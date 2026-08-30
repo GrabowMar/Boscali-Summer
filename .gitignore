@@ -1,0 +1,140 @@
+# ---------------------------------------------------------------------------------------------
+# Build output
+# ---------------------------------------------------------------------------------------------
+**/bin/
+**/obj/
+build/
+dist/
+*.dll
+*.pdb
+*.exe
+*.nupkg
+.dll-backup/
+
+# Test and run artifacts (sim reports, offline renders, result dumps)
+TestResults/
+*.trx
+*.log
+/reports/
+/output/
+/trajectory-*.json
+# nomodkit owns development tools and links its tests into the mod checkout.
+/tests/
+/tools/*
+# Architecture map generator and boundary check (see tools/arch/README.md).
+!/tools/arch/
+!/tools/MapAssets/
+
+# ---------------------------------------------------------------------------------------------
+# Documentation: Markdown is local-only (specs, plans, agent notes); only these are published
+# ---------------------------------------------------------------------------------------------
+*.md
+!/README.md
+!/CHANGELOG.md
+!/CONTRIBUTING.md
+/docs/*
+!/docs/COMMUNITY_FIXES_2026-10-14.md
+!/docs/MISSION_COMPATIBILITY.md
+!/docs/GAMEMODES.md
+# Architecture docs for contributors and AI agents: the guide, generated maps and per-module maps.
+!/docs/README.md
+!/docs/architecture/
+!/docs/generated/
+!/AGENTS.md
+!/CLAUDE.md
+!**/MODULE.md
+!/tools/arch/README.md
+
+# ---------------------------------------------------------------------------------------------
+# Source art stays local: Blender files, textures, previews and versioned bundle exports.
+# Only the bundles the csproj embeds are published.
+# ---------------------------------------------------------------------------------------------
+/assets/**
+!/assets/BoscaliSummer.nobp
+*.blend
+*.blend1
+modules/Vanguard/Assets/Models/
+modules/Events/Assets/Source/
+
+# ---------------------------------------------------------------------------------------------
+# Local material kept on disk, out of the repo
+# ---------------------------------------------------------------------------------------------
+/design/
+/docs/superpowers/
+/archive/
+/screenshots/
+/research_notes/
+/Python/
+/tmp/
+decompiled_src/
+/custom gui.png
+
+# Local coding assistants, instructions and session state
+.agents/
+.codex/
+.codex-remote-attachments/
+.superpowers/
+.claude/
+.claude.json
+.gemini/
+.opencode/
+opencode.json
+opencode.jsonc
+.cursor/
+.cursorrules
+.aider.*
+.continue/
+.windsurf/
+.windsurfrules
+.clinerules
+.roo/
+.mcp.json
+.github/copilot-instructions.md
+.github/agents/
+.github/instructions/
+.github/prompts/
+.github/skills/
+AGENTS.md
+AGENTS.override.md
+CLAUDE.md
+GEMINI.md
+llms.txt
+llms-full.txt
+
+# Local tooling state
+.nomodkit/
+.paw-work/
+.appdata/
+
+# CI workflows are maintained outside the repo
+.github/workflows/
+
+# ---------------------------------------------------------------------------------------------
+# Editors, OS and merge cruft
+# ---------------------------------------------------------------------------------------------
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+*.DotSettings.user
+Thumbs.db
+desktop.ini
+.DS_Store
+*.orig
+*.rej
+*.bak
+*.tmp
+*.swp
+__pycache__/
+
+.env.local
+
+# Map bundles are loose files, rebuilt by `nomod map make <id>` and shipped in the release package: too large for the
+# repo. The tracked sidecar <id>.map.json (bundleHash, bundleBytes) is the map's identity. Fixture and spike maps
+# (fx_*, spike*) are never committed.
+src/Features/World/Maps/Assets/*.bsmap
+src/Features/World/Maps/Assets/fx_*
+src/Features/World/Maps/Assets/spike*
+src/Features/Interface/Command/Assets/bs_fx_*
+src/Features/Interface/Command/Assets/bs_spike*

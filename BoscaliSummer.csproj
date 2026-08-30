@@ -1,0 +1,307 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <AssemblyName>BoscaliSummer</AssemblyName>
+    <RootNamespace>BoscaliSummer</RootNamespace>
+    <Version>0.2.16</Version>
+    <DebugType>portable</DebugType>
+    <NoWarn>$(NoWarn);CS0436;MSB3277</NoWarn>
+    <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
+    <EnableNETAnalyzers>true</EnableNETAnalyzers>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <LangVersion>12</LangVersion>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <EnableDefaultItems>false</EnableDefaultItems>
+  </PropertyGroup>
+
+  <ItemGroup Label="Third-party notices">
+    <EmbeddedResource Include="THIRD-PARTY-NOTICES.txt" LogicalName="BoscaliSummer.THIRD-PARTY-NOTICES.txt" />
+  </ItemGroup>
+
+  <ItemGroup Label="Source roots">
+    <Compile Include="src\**\*.cs" Exclude="src\**\Assets\Editor\**" />
+
+    <EmbeddedResource Include="src\Ui\ThirdParty\UIEffect\LICENSE.txt" LogicalName="BoscaliSummer.AvionicsUi.ThirdParty.UIEffect.LICENSE.txt" />
+    <EmbeddedResource Include="src\Ui\ThirdParty\UIEffect\NOTICE.txt" LogicalName="BoscaliSummer.AvionicsUi.ThirdParty.UIEffect.NOTICE.txt" />
+    <EmbeddedResource Include="src\Ui\ThirdParty\UIToolkitExtensions\LICENSE.txt" LogicalName="BoscaliSummer.AvionicsUi.ThirdParty.UIToolkitExtensions.LICENSE.txt" />
+    <EmbeddedResource Include="src\Ui\ThirdParty\UIToolkitExtensions\NOTICE.txt" LogicalName="BoscaliSummer.AvionicsUi.ThirdParty.UIToolkitExtensions.NOTICE.txt" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <GameDir Condition="'$(GameDir)' == ''">C:\Program Files (x86)\Steam\steamapps\common\Nuclear Option</GameDir>
+    <ManagedDir>$(GameDir)\NuclearOption_Data\Managed</ManagedDir>
+    <BepInExDir>$(GameDir)\BepInEx\core</BepInExDir>
+  </PropertyGroup>
+
+  <Target Name="CheckLocalDependencies" BeforeTargets="ResolveAssemblyReferences">
+    <Error Condition="!Exists('$(ManagedDir)\Assembly-CSharp.dll')"
+           Text="Nuclear Option assemblies not found under $(ManagedDir). Set GameDir to your game installation." />
+    <Error Condition="!Exists('$(BepInExDir)\BepInEx.dll')"
+           Text="BepInEx 5 not found under $(BepInExDir). Install it in the game directory and launch once." />
+  </Target>
+
+  <Target Name="CheckPluginVersionMatchesCsproj" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <_PluginSource>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/src/Core/Plugin.cs'))</_PluginSource>
+      <_DeclaredVersion>$([System.Text.RegularExpressions.Regex]::Match($(_PluginSource), 'PluginVersion\s*=\s*"([^"]*)"').Groups[1].Value)</_DeclaredVersion>
+    </PropertyGroup>
+    <Error Condition="'$(_DeclaredVersion)' == ''"
+           Text="Could not find Plugin.PluginVersion in src/Core/Plugin.cs." />
+    <Error Condition="'$(_DeclaredVersion)' != '$(Version)'"
+           Text="Version mismatch: csproj &lt;Version&gt; is '$(Version)' but Plugin.PluginVersion is '$(_DeclaredVersion)'. Bump both." />
+  </Target>
+
+  <ItemGroup Label="Build-time tools">
+    <PackageReference Include="BepInEx.AssemblyPublicizer.MSBuild" Version="0.4.3" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.Unity.Analyzers" Version="1.28.0" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup Label="BepInEx and Harmony">
+    <Reference Include="BepInEx"><HintPath>$(BepInExDir)\BepInEx.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="0Harmony"><HintPath>$(BepInExDir)\0Harmony.dll</HintPath><Private>false</Private></Reference>
+  </ItemGroup>
+
+  <ItemGroup Label="Game">
+    <Reference Include="Assembly-CSharp" Publicize="true"><HintPath>$(ManagedDir)\Assembly-CSharp.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Assembly-CSharp-firstpass"><HintPath>$(ManagedDir)\Assembly-CSharp-firstpass.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Newtonsoft.Json"><HintPath>$(ManagedDir)\Newtonsoft.Json.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Mirage"><HintPath>$(ManagedDir)\Mirage.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Mirage.SocketLayer"><HintPath>$(ManagedDir)\Mirage.SocketLayer.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UniTask"><HintPath>$(ManagedDir)\UniTask.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="com.rlabrecque.steamworks.net"><HintPath>$(ManagedDir)\com.rlabrecque.steamworks.net.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Rewired_Core"><HintPath>$(ManagedDir)\Rewired_Core.dll</HintPath><Private>false</Private></Reference>
+  </ItemGroup>
+
+  <ItemGroup Label="Unity">
+    <Reference Include="UnityEngine"><HintPath>$(ManagedDir)\UnityEngine.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.CoreModule"><HintPath>$(ManagedDir)\UnityEngine.CoreModule.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.PhysicsModule"><HintPath>$(ManagedDir)\UnityEngine.PhysicsModule.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.TerrainModule"><HintPath>$(ManagedDir)\UnityEngine.TerrainModule.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.TerrainPhysicsModule"><HintPath>$(ManagedDir)\UnityEngine.TerrainPhysicsModule.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.ParticleSystemModule"><HintPath>$(ManagedDir)\UnityEngine.ParticleSystemModule.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.ImageConversionModule"><HintPath>$(ManagedDir)\UnityEngine.ImageConversionModule.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.AudioModule"><HintPath>$(ManagedDir)\UnityEngine.AudioModule.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.VideoModule"><HintPath>$(ManagedDir)\UnityEngine.VideoModule.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.JSONSerializeModule"><HintPath>$(ManagedDir)\UnityEngine.JSONSerializeModule.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.UI"><HintPath>$(ManagedDir)\UnityEngine.UI.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.UIModule"><HintPath>$(ManagedDir)\UnityEngine.UIModule.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.InputLegacyModule"><HintPath>$(ManagedDir)\UnityEngine.InputLegacyModule.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.TextRenderingModule"><HintPath>$(ManagedDir)\UnityEngine.TextRenderingModule.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Unity.TextMeshPro"><HintPath>$(ManagedDir)\Unity.TextMeshPro.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.UnityWebRequestModule"><HintPath>$(ManagedDir)\UnityEngine.UnityWebRequestModule.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.UnityWebRequestAudioModule"><HintPath>$(ManagedDir)\UnityEngine.UnityWebRequestAudioModule.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Unity.RenderPipelines.Universal.Runtime"><HintPath>$(ManagedDir)\Unity.RenderPipelines.Universal.Runtime.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Unity.RenderPipelines.Core.Runtime"><HintPath>$(ManagedDir)\Unity.RenderPipelines.Core.Runtime.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.AnimationModule"><HintPath>$(ManagedDir)\UnityEngine.AnimationModule.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.AssetBundleModule"><HintPath>$(ManagedDir)\UnityEngine.AssetBundleModule.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.IMGUIModule"><HintPath>$(ManagedDir)\UnityEngine.IMGUIModule.dll</HintPath><Private>false</Private></Reference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="src\Ui\avionics.fui.avss"><LogicalName>NOAvionics.avionics.fui.avss</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="src\Ui\avionics.portal.avss"><LogicalName>NOAvionics.avionics.portal.avss</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="src\Ui\avionics.steel.avss"><LogicalName>NOAvionics.avionics.steel.avss</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="src\Ui\avionics.ace.avss"><LogicalName>NOAvionics.avionics.ace.avss</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="src\Ui\avionics.phosphor.avss"><LogicalName>NOAvionics.avionics.phosphor.avss</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="src\Ui\avionics.fieldops.avss"><LogicalName>NOAvionics.avionics.fieldops.avss</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="src\Ui\avionics.amber.avss"><LogicalName>NOAvionics.avionics.amber.avss</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="src\Ui\avionics.glass.avss"><LogicalName>NOAvionics.avionics.glass.avss</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="src\Ui\avionics.nightops.avss"><LogicalName>NOAvionics.avionics.nightops.avss</LogicalName></EmbeddedResource>
+  </ItemGroup>
+
+  <ItemGroup Label="Blueprinter bundle">
+    <EmbeddedResource Include="assets\BoscaliSummer.nobp" Condition="Exists('assets\BoscaliSummer.nobp')">
+      <LogicalName>BoscaliSummer.Assets.nobp</LogicalName>
+    </EmbeddedResource>
+  </ItemGroup>
+  <ItemGroup Label="Radial menu icons">
+    <EmbeddedResource Include="src\Features\Cockpit\CockpitControls\Assets\menu-icons.txt" LogicalName="BoscaliSummer.CockpitControls.menu-icons.txt" />
+  </ItemGroup>
+  <ItemGroup Label="Skylark cockpit">
+    <EmbeddedResource Include="src\Features\Aircraft\Skylark\Assets\SkylarkFrontProfile.png" LogicalName="BoscaliSummer.Skylark.FrontProfile.png" />
+  </ItemGroup>
+  <ItemGroup Label="Custom maps">
+    <EmbeddedResource Include="src\Features\World\Maps\Assets\*.map.json;src\Features\World\Maps\Assets\*.modes.json;src\Features\World\Maps\Assets\*.card.png;src\Features\World\Maps\Assets\*.chart.png;src\Features\World\Maps\Assets\*.bskit" LogicalName="BoscaliSummer.Maps.%(Filename)%(Extension)" />
+    <!-- The baked maps ship inside the DLL, so a bare-DLL install is complete; a loose Maps\<id>.bsmap of the right size still overrides it. -->
+    <EmbeddedResource Include="src\Features\World\Maps\Assets\*.bsmap" LogicalName="BoscaliSummer.Maps.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="src\Features\World\Maps\Assets\scenery-instancing.bundle" Condition="Exists('src\Features\World\Maps\Assets\scenery-instancing.bundle')" LogicalName="BoscaliSummer.Maps.scenery-instancing.bundle" />
+  </ItemGroup>
+  <Target Name="WarnWhenNoMapBundle" BeforeTargets="CoreCompile">
+    <ItemGroup><MapSidecar Include="src\Features\World\Maps\Assets\*.map.json" /></ItemGroup>
+    <ItemGroup><MapSidecar Update="@(MapSidecar)" Bundle="src\Features\World\Maps\Assets\$([System.String]::Copy('%(Filename)').Replace('.map', '')).bsmap" /></ItemGroup>
+    <Warning Condition="'%(MapSidecar.Bundle)' != '' And !Exists('%(MapSidecar.Bundle)')" Text="No %(MapSidecar.Bundle): this build ships without that map. Run nomod map bake." />
+    <Warning Condition="'@(MapSidecar)' == ''" Text="No baked map in src\Features\World\Maps\Assets: this build ships without the mod's own maps. Run nomod map gen and nomod map bake." />
+    <Warning Condition="!Exists('src\Features\World\Maps\Assets\mapkit.bskit')" Text="No src\Features\World\Maps\Assets\mapkit.bskit: this build ships without the scenery kit. Run nomod map kit." />
+  </Target>
+  <ItemGroup Label="SA-74N bomb artwork">
+    <EmbeddedResource Include="src\Features\Aircraft\Vanguard\Assets\sa74-mushroom.bundle" Condition="Exists('src\Features\Aircraft\Vanguard\Assets\sa74-mushroom.bundle')">
+      <LogicalName>BoscaliSummer.Vanguard.sa74-mushroom.bundle</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="src\Features\Aircraft\Vanguard\Assets\sa74n.bundle" Condition="Exists('src\Features\Aircraft\Vanguard\Assets\sa74n.bundle')" LogicalName="BoscaliSummer.Vanguard.sa74n.bundle" />
+  </ItemGroup>
+  <ItemGroup Label="KY-44 Groza artwork">
+    <EmbeddedResource Include="src\Features\Aircraft\Megaplane\Assets\megaplane.bundle" Condition="Exists('src\Features\Aircraft\Megaplane\Assets\megaplane.bundle')" LogicalName="BoscaliSummer.Megaplane.megaplane.bundle" />
+    <EmbeddedResource Include="src\Features\Aircraft\Megaplane\Assets\megaplane-status.txt" Condition="Exists('src\Features\Aircraft\Megaplane\Assets\megaplane-status.txt')" LogicalName="BoscaliSummer.Megaplane.megaplane-status.txt" />
+    <EmbeddedResource Include="src\Features\Aircraft\Megaplane\Assets\BS_Megaplane_Status.png" LogicalName="BoscaliSummer.Megaplane.BS_Megaplane_Status.png" />
+  </ItemGroup>
+  <ItemGroup Label="Avionics UI bundle">
+    <EmbeddedResource Include="src\Ui\Assets\avionics-ui.bundle" Condition="Exists('src\Ui\Assets\avionics-ui.bundle')">
+      <LogicalName>NOAvionics.avionics-ui.bundle</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="src\Ui\Assets\avionics-fx.bundle" Condition="Exists('src\Ui\Assets\avionics-fx.bundle')">
+      <LogicalName>NOAvionics.avionics-fx.bundle</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="src\Ui\Assets\avionics-icons.bundle" Condition="Exists('src\Ui\Assets\avionics-icons.bundle')">
+      <LogicalName>NOAvionics.avionics-icons.bundle</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="src\Ui\Assets\console-ground.png" LogicalName="NOAvionics.console-ground.png" />
+    <EmbeddedResource Include="src\Ui\Assets\Art\*.png" LogicalName="NOAvionics.art.%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup Label="Radio station assets">
+    <EmbeddedResource Include="src\Features\Radio\Radio\Assets\*.png">
+      <LogicalName>BoscaliSummer.RadioAssets.%(Filename)%(Extension)</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="src\Features\Radio\Radio\Assets\stations-readme.txt">
+      <LogicalName>BoscaliSummer.RadioAssets.stations-readme.txt</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="src\Features\Radio\Radio\Assets\Broadcast\*.mp3;src\Features\Radio\Radio\Assets\Broadcast\broadcast.tsv">
+      <LogicalName>BoscaliSummer.RadioAssets.Broadcast.%(Filename)%(Extension)</LogicalName>
+    </EmbeddedResource>
+  </ItemGroup>
+
+  <ItemGroup Label="Command map display data">
+    <EmbeddedResource Include="src\Features\Interface\Command\Assets\terrain2_map.bmap">
+      <LogicalName>BoscaliSummer.Command.terrain2_map.bmap</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="src\Features\Interface\Command\Assets\terrain2_intel.png">
+      <LogicalName>BoscaliSummer.Command.terrain2_intel.png</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="src\Features\Interface\Command\Assets\terrain_naval_map.bmap">
+      <LogicalName>BoscaliSummer.Command.terrain_naval_map.bmap</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="src\Features\Interface\Command\Assets\terrain_naval_intel.png">
+      <LogicalName>BoscaliSummer.Command.terrain_naval_intel.png</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="src\Features\Interface\Command\Assets\bs_*_map.bmap" LogicalName="BoscaliSummer.Command.%(Filename).bmap" />
+    <EmbeddedResource Include="src\Features\Interface\Command\Assets\bs_*_intel.png" LogicalName="BoscaliSummer.Command.%(Filename).png" />
+    <EmbeddedResource Include="src\Features\Interface\Command\Assets\vehicle-map-icons.png">
+      <LogicalName>BoscaliSummer.Command.vehicle-map-icons.png</LogicalName>
+    </EmbeddedResource>
+  </ItemGroup>
+
+  <ItemGroup Label="Cinematic effects">
+  </ItemGroup>
+
+  <ItemGroup Label="Weather shader bundle">
+
+    <EmbeddedResource Include="src\Features\Effects\Effects\Assets\buildings.mesh.gz">
+      <LogicalName>BoscaliSummer.Destruction.buildings.mesh.gz</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="src\Features\Effects\Effects\Assets\forestfire.bundle" Condition="Exists('src\Features\Effects\Effects\Assets\forestfire.bundle')">
+      <LogicalName>BoscaliSummer.Fire.forestfire.bundle</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="src\Features\Effects\Effects\Assets\structure.bundle" Condition="Exists('src\Features\Effects\Effects\Assets\structure.bundle')">
+      <LogicalName>BoscaliSummer.Destruction.structure.bundle</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="src\Core\Fx\Assets\particles.bundle" Condition="Exists('src\Core\Fx\Assets\particles.bundle')">
+      <LogicalName>BoscaliSummer.Fx.particles.bundle</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="src\Features\World\SeaStructures\Assets\*.seamodel">
+      <LogicalName>BoscaliSummer.Sea.%(Filename)%(Extension)</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="src\Features\World\SeaStructures\Assets\sea.bundle" Condition="Exists('src\Features\World\SeaStructures\Assets\sea.bundle')" LogicalName="BoscaliSummer.Sea.sea.bundle" />
+    <EmbeddedResource Include="src\Features\Mission\Spooktober\Kaiju\Assets\kaiju.bundle" Condition="Exists('src\Features\Mission\Spooktober\Kaiju\Assets\kaiju.bundle')">
+      <LogicalName>BoscaliSummer.Kaiju.kaiju.bundle</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="src\Features\Aircraft\Vanguard\Assets\vanguard-stores.bundle" Condition="Exists('src\Features\Aircraft\Vanguard\Assets\vanguard-stores.bundle')">
+      <LogicalName>BoscaliSummer.Vanguard.vanguard-stores.bundle</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="src\Features\Aircraft\Vanguard\Assets\Icons\*.png" LogicalName="BoscaliSummer.Vanguard.Icons.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="src\Features\Tactical\Support\Assets\Art\*.png" LogicalName="BoscaliSummer.Support.Art.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="src\Features\Tactical\Support\Assets\ops-compounds.bundle" Condition="Exists('src\Features\Tactical\Support\Assets\ops-compounds.bundle')" LogicalName="BoscaliSummer.Support.ops-compounds.bundle" />
+    <EmbeddedResource Include="src\Features\Mission\Spooktober\Assets\spooktober.bundle" Condition="Exists('src\Features\Mission\Spooktober\Assets\spooktober.bundle')">
+      <LogicalName>BoscaliSummer.Spooktober.spooktober.bundle</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="src\Features\Mission\Spooktober\Assets\hell-meshes.bundle" Condition="Exists('src\Features\Mission\Spooktober\Assets\hell-meshes.bundle')" LogicalName="BoscaliSummer.Spooktober.hell-meshes.bundle" />
+      <EmbeddedResource Include="src\Features\Mission\Spooktober\Assets\hell-particles.bundle" Condition="Exists('src\Features\Mission\Spooktober\Assets\hell-particles.bundle')" LogicalName="BoscaliSummer.Spooktober.hell-particles.bundle" />
+    <EmbeddedResource Include="src\Features\Mission\Spooktober\Assets\Dossiers\*.png" LogicalName="BoscaliSummer.Spooktober.Dossiers.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="src\Features\World\Weather\Assets\weatherrain.bundle" Condition="Exists('src\Features\World\Weather\Assets\weatherrain.bundle')">
+      <LogicalName>BoscaliSummer.Weather.weatherrain.bundle</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="src\Features\World\Weather\Assets\surfaces.bundle" Condition="Exists('src\Features\World\Weather\Assets\surfaces.bundle')">
+      <LogicalName>BoscaliSummer.Weather.surfaces.bundle</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="src\Features\World\Weather\Assets\sky.bundle" Condition="Exists('src\Features\World\Weather\Assets\sky.bundle')">
+      <LogicalName>BoscaliSummer.Weather.sky.bundle</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="src\Features\World\Weather\Assets\orbit-clouds.png">
+      <LogicalName>BoscaliSummer.Weather.orbit-clouds.png</LogicalName>
+    </EmbeddedResource>
+  </ItemGroup>
+
+  <ItemGroup Label="Night vision shader bundle">
+    <EmbeddedResource Include="src\Features\Interface\Command\Assets\relief.bundle" Condition="Exists('src\Features\Interface\Command\Assets\relief.bundle')">
+      <LogicalName>BoscaliSummer.Command.relief.bundle</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="src\Features\Effects\Effects\Assets\nightvision.bundle" Condition="Exists('src\Features\Effects\Effects\Assets\nightvision.bundle')">
+      <LogicalName>BoscaliSummer.QoL.nightvision.bundle</LogicalName>
+    </EmbeddedResource>
+  </ItemGroup>
+
+  <ItemGroup Label="Tail-fin insignia bake shader bundle">
+    <EmbeddedResource Include="src\Features\Wing\Progression\Assets\emblem.bundle" Condition="Exists('src\Features\Wing\Progression\Assets\emblem.bundle')">
+      <LogicalName>BoscaliSummer.Progression.emblem.bundle</LogicalName>
+    </EmbeddedResource>
+  </ItemGroup>
+
+  <ItemGroup Label="Cockpit pilot shader bundle">
+    <EmbeddedResource Include="src\Features\Effects\Immersion\Assets\world-detail.bundle" Condition="Exists('src\Features\Effects\Immersion\Assets\world-detail.bundle')" LogicalName="BoscaliSummer.WorldDetail.bundle" />
+    <EmbeddedResource Include="src\Features\Effects\Immersion\Assets\WorldDetail\world-detail.png" LogicalName="BoscaliSummer.WorldDetail.png" />
+    <EmbeddedResource Include="src\Features\Effects\Immersion\Assets\pilot.bundle" Condition="Exists('src\Features\Effects\Immersion\Assets\pilot.bundle')">
+      <LogicalName>BoscaliSummer.Immersion.pilot.bundle</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="src\Features\Effects\Immersion\Assets\pilot-models.bundle" Condition="Exists('src\Features\Effects\Immersion\Assets\pilot-models.bundle')">
+      <LogicalName>BoscaliSummer.Immersion.pilot-models.bundle</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="src\Features\Effects\Immersion\Assets\Kneeboard\*.png">
+      <LogicalName>BoscaliSummer.Immersion.Kneeboard.%(Filename)%(Extension)</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="src\Core\Fx\Audio\**\*.wav">
+      <LogicalName>BoscaliSummer.Sfx.%(Filename)%(Extension)</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="src\Core\Fx\Sfx\*.wav">
+      <LogicalName>BoscaliSummer.Sfx.%(Filename)%(Extension)</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="src\Features\Radio\Chatter\Assets\Packs\*.chatter">
+      <LogicalName>BoscaliSummer.Chatter.%(Filename)%(Extension)</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="src\Features\Radio\Chatter\Assets\Voices\**\*.mp3;src\Features\Radio\Chatter\Assets\Voices\**\pack.txt">
+      <LogicalName>BoscaliSummer.ChatterVoices.%(RecursiveDir)%(Filename)%(Extension)</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="src\Features\Mission\Scenario\Assets\*.scenario;src\Features\Mission\Scenario\Assets\*.mp3;src\Features\Mission\Scenario\Assets\*.ogg;src\Features\Mission\Scenario\Assets\*.mp4">
+      <LogicalName>BoscaliSummer.Scenario.%(Filename)%(Extension)</LogicalName>
+    </EmbeddedResource>
+  </ItemGroup>
+
+  <ItemGroup Label="Nation doctrine emblems (ChatGPT, 256 px; docs/superpowers/specs/2026-11-14-politics-design.md)">
+    <EmbeddedResource Include="src\Features\Strategic\Strategic\Nation\Assets\Doctrine\*.png">
+      <LogicalName>BoscaliSummer.NationArt.%(Filename)%(Extension)</LogicalName>
+    </EmbeddedResource>
+  </ItemGroup>
+
+  <ItemGroup Label="Superevent posters">
+    <EmbeddedResource Include="src\Features\Strategic\Events\Assets\Posters\*.jpg">
+      <LogicalName>BoscaliSummer.EventsArt.%(Filename)%(Extension)</LogicalName>
+    </EmbeddedResource>
+  </ItemGroup>
+
+  <ItemGroup Label="Wing assets (merged from Wing Command; logical names kept)">
+    <EmbeddedResource Include="src\Features\Wing\Wing\Assets\Icons\*.png" LogicalName="WingCommand.Icons.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="src\Features\Wing\Wing\Assets\Data\formations.json" LogicalName="WingCommand.formations.json" />
+    <EmbeddedResource Include="src\Core\Flight\airframes.json" LogicalName="WingCommand.airframes.json" />
+    <EmbeddedResource Include="src\Features\Wing\Wing\Assets\Pilots\layers.png" LogicalName="WingCommand.PilotLayers.png" />
+    <EmbeddedResource Include="src/Features/Wing/Progression/Assets/emblem-art.bin" LogicalName="BoscaliSummer.Progression.emblem-art.bin" />
+  </ItemGroup>
+
+</Project>

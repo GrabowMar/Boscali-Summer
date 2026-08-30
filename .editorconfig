@@ -1,0 +1,36 @@
+root = true
+
+# The conventions every tracked file already follows, so any editor keeps them.
+[*]
+indent_style = space
+indent_size = 4
+insert_final_newline = true
+trim_trailing_whitespace = true
+
+[*.{csproj,props,json,asmdef,avss,Config}]
+indent_size = 2
+
+[*.sln]
+indent_style = tab
+
+[*.cs]
+
+# Dead-code tripwire, matching Wing Command's build.
+#
+# IDE0052 (private field/property is assigned but never read) has no blind spot here,
+# so it is a build warning: a hit is real dead code to remove.
+#
+# IDE0051 (unused private member) cannot see that Unity invokes MonoBehaviour messages
+# (Awake/Update/OnDestroy/...) and Harmony invokes [Harmony*] patch methods by
+# reflection, so left at "warning" it drowns real hits in ~100 false positives. Patch
+# methods carry explicit [HarmonyPrefix]/[HarmonyPostfix]/... attributes (which the
+# analyser then trusts); the residual noise is Unity messages, so IDE0051 is kept at
+# "suggestion" — still surfaced in the IDE, just not failing an otherwise-clean build.
+dotnet_diagnostic.IDE0052.severity = warning
+dotnet_diagnostic.IDE0051.severity = suggestion
+
+# Unity null rule: compare UnityEngine.Object with == null, never ?. ?? or is null.
+dotnet_diagnostic.UNT0007.severity = warning
+dotnet_diagnostic.UNT0008.severity = warning
+dotnet_diagnostic.UNT0029.severity = warning
+dotnet_diagnostic.UNT0006.severity = warning

@@ -1,0 +1,153 @@
+using System.Collections.Generic;
+using NuclearOption.Networking;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace BoscaliSummer.Core.Game
+{
+    internal static class GameAccess
+    {
+        public static bool MapBuildingHitPointsAvailable => true;
+        public static bool MapBuildingSetBuildingsAvailable => true;
+        public static bool MfdAvailable => true;
+        public static bool MusicSourcesAvailable => true;
+        public static bool HqSensorsAvailable => true;
+        public static bool AiPilotCombatAvailable => true;
+        public static bool AiHeloCombatAvailable => true;
+        public static bool CockpitRenderersAvailable => true;
+        public static bool NightVisionAvailable => true;
+
+        // Kept as a no-op: feature modules still call it.
+        public static void Initialise() { }
+
+        public static float GetMapBuildingHitPoints(MapBuilding building) => building != null ? building.hitPoints : 100f;
+
+        public static void SetMapBuildingHitPoints(MapBuilding building, float hitPoints)
+        {
+            if (building != null) building.hitPoints = hitPoints;
+        }
+
+        public static bool TryGetMapBuilding(MapBuildingSet set, int index, out MapBuilding building)
+        {
+            building = null;
+            MapBuilding[] buildings = set != null ? set.mapBuildings : null;
+            if (buildings == null || index < 0 || index >= buildings.Length) return false;
+            building = buildings[index];
+            return building != null;
+        }
+
+        public static List<Button> GetLeftMfdButtons(VirtualMFD mfd) => mfd == null ? null : mfd.leftButtons;
+        public static List<Button> GetRightMfdButtons(VirtualMFD mfd) => mfd == null ? null : mfd.rightButtons;
+        public static List<MFDScreen> GetLeftMfdScreens(VirtualMFD mfd) => mfd == null ? null : mfd.leftScreens;
+        public static List<MFDScreen> GetRightMfdScreens(VirtualMFD mfd) => mfd == null ? null : mfd.rightScreens;
+        public static AudioSource GetCurrentMusicSource(MusicManager music) => music == null ? null : music.currentSource;
+        public static AudioSource GetFadeMusicSource(MusicManager music) => music == null ? null : music.fadeSource;
+
+        public static List<Radar> GetHqRadars(FactionHQ hq) => hq == null ? null : hq.radars;
+
+        public static Unit GetAiCurrentTarget(AIPilotCombatModes modes) => modes == null ? null : modes.currentTarget;
+
+        public static void SetAiCurrentTarget(AIPilotCombatModes modes, Unit target)
+        {
+            if (modes != null) modes.currentTarget = target;
+        }
+
+        public static Unit GetAiHeloCurrentTarget(AIHeloCombatState modes) => modes == null ? null : modes.currentTarget;
+
+        public static void SetAiHeloCurrentTarget(AIHeloCombatState modes, Unit target)
+        {
+            if (modes != null) modes.currentTarget = target;
+        }
+
+        public static Renderer[] GetCockpitRenderers(Aircraft aircraft) => aircraft == null ? null : aircraft.cockpitRenderers;
+
+        public static bool TryGetNightVisionState(out bool selected, out bool active)
+        {
+            selected = active = false;
+            NightVision nv = NightVision.i;
+            if (nv == null) return false;
+            selected = nv.nightVisSelected;
+            active = nv.nightVisActive;
+            return true;
+        }
+
+        public static bool SetNightVisionSelected(bool on)
+        {
+            NightVision nv = NightVision.i;
+            if (nv == null) return false;
+            nv.nightVisSelected = on;
+            UnityEngine.Rendering.Volume volume = nv.postProcessing;
+            LevelInfo level = NetworkSceneSingleton<LevelInfo>.i;
+            if (volume != null && level != null && level.PostProcessing != null && nv.nightVisActive != on)
+            {
+                nv.nightVisActive = on;
+                volume.enabled = on;
+                level.PostProcessing.enabled = !on;
+            }
+            return true;
+        }
+
+        public static bool TryGetNightVisionRig(out UnityEngine.Rendering.Volume volume, out float gainMin, out float gainMax)
+        {
+            volume = null;
+            gainMin = gainMax = 0f;
+            NightVision nv = NightVision.i;
+            if (nv == null) return false;
+            volume = nv.postProcessing;
+            gainMin = nv.gainMin;
+            gainMax = nv.gainMax;
+            return volume != null;
+        }
+
+        public static List<IRSource> GetIrSources(Unit unit) => unit == null ? null : unit.IRSources;
+
+        public static bool IsServer()
+        {
+            try
+            {
+                NetworkManagerNuclearOption network = NetworkManagerOrNull;
+                return network != null && network.Server != null && network.Server.Active;
+            }
+            catch { return false; }
+        }
+
+        public static NetworkManagerNuclearOption NetworkManagerOrNull =>
+            NetworkManagerNuclearOption.IsLoaded ? NetworkManagerNuclearOption.i : null;
+
+        public static Encyclopedia EncyclopediaOrNull => Encyclopedia.loader.IsLoaded ? Encyclopedia.i : null;
+
+        public static GameAssets GameAssetsOrNull => GameAssets.loader.IsLoaded ? GameAssets.i : null;
+
+        private static VLSBooster vlsBooster;
+
+        public static VLSBooster VlsBoosterOrNull()
+        {
+            if (vlsBooster != null) return vlsBooster;
+            Encyclopedia e = EncyclopediaOrNull;
+            if (e == null) return null;
+            foreach (WeaponMount mount in e.weaponMounts)
+            {
+                GameObject prefab = mount != null && mount.info != null ? mount.info.weaponPrefab : null;
+                VLSBooster found = prefab != null ? prefab.GetComponentInChildren<VLSBooster>(true) : null;
+                if (found != null) return vlsBooster = found;
+            }
+            return null;
+        }
+
+        public static bool TryGetLocalFaction(out FactionHQ hq)
+        {
+            hq = null;
+            if (!GameManager.GetLocalHQ(out FactionHQ local) || local == null || local.faction == null)
+                return false;
+            hq = local;
+            return true;
+        }
+
+        public static bool TryGetActiveObjectives(FactionHQ hq, out List<NuclearOption.SavedMission.Objective> objectives)
+        {
+            objectives = null;
+            return hq != null && MissionManager.Runner != null &&
+                MissionPosition.TryGetActiveObjectives(hq, out objectives) && objectives != null;
+        }
+    }
+}
