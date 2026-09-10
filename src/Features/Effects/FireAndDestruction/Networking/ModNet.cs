@@ -1,0 +1,240 @@
+using System.Collections;
+using Mirage;
+using Mirage.Serialization;
+using NuclearOption.Networking;
+using UnityEngine;
+using BoscaliSummer.Core;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Core.Net;
+using BoscaliSummer.Core.Lifecycle;
+using BoscaliSummer.Core.Services;
+using BoscaliSummer.Features.FireAndDestruction.Configuration;
+using BoscaliSummer.Features.FireAndDestruction.Runtime;
+
+namespace BoscaliSummer.Features.FireAndDestruction.Networking
+{
+    [NetworkMessage]
+    internal struct FireIgnitedMessage
+    {
+        public float X;
+        public float Y;
+        public float Z;
+        public float RemainingLifetime;
+        public float ClusterScale;
+        public bool Forest;
+    }
+
+    [NetworkMessage]
+    internal struct RuinCreatedMessage
+    {
+        public float X;
+        public float Y;
+        public float Z;
+        public float HalfX;
+        public float HalfZ;
+        public float AgeSeconds;
+    }
+
+    internal sealed class ModNet : MonoBehaviour, ISceneService
+    {
+        private static bool serializersInstalled;
+        private MessageHandler registeredClientHandler;
+        private NetworkServer subscribedServer;
+        private float nextRegistrationCheck;
+        private FireAndDestructionSettings fire;
+
+        internal void Configure(FireAndDestructionSettings settings) => fire = settings;
+
+        private void Awake()
+        {
+            InstallSerializers();
+        }
+
+        private void OnDestroy()
+        {
+            if (subscribedServer != null) subscribedServer.Authenticated.RemoveListener(OnServerAuthenticated);
+            if (registeredClientHandler != null)
+            {
+                registeredClientHandler.UnregisterHandler<FireIgnitedMessage>();
+                registeredClientHandler.UnregisterHandler<RuinCreatedMessage>();
+            }
+        }
+
+        public void ResetForScene()
+        {
+            StopAllCoroutines();
+            if (registeredClientHandler != null)
+            {
+                registeredClientHandler.UnregisterHandler<FireIgnitedMessage>();
+                registeredClientHandler.UnregisterHandler<RuinCreatedMessage>();
+                registeredClientHandler = null;
+            }
+            nextRegistrationCheck = 0f;
+        }
+
+        private void Update()
+        {
+            if (Time.unscaledTime >= nextRegistrationCheck)
+            {
+                nextRegistrationCheck = Time.unscaledTime + 0.5f;
+                RegisterLiveEndpoints();
+            }
+        }
+
+        internal static void BroadcastFire(
+            GlobalPosition position, float remainingLifetime, bool forest, float clusterScale)
+        {
+            if (!GameAccess.IsServer()) return;
+            GameAccess.NetworkManagerOrNull.Server.SendToAll(
+                ToFireMessage(position, remainingLifetime, forest, clusterScale),
+                authenticatedOnly: true,
+                excludeLocalPlayer: true);
+        }
+
+        internal static void SendFire(INetworkPlayer player, GlobalPosition position,
+            float remainingLifetime, bool forest, float clusterScale)
+        {
+            if (!GameAccess.IsServer() || player == null || remainingLifetime <= 0f) return;
+            player.Send(ToFireMessage(position, remainingLifetime, forest, clusterScale));
+        }
+
+        internal static void BroadcastRuin(GlobalPosition position, Vector2 halfExtents)
+        {
+            if (!GameAccess.IsServer()) return;
+            GameAccess.NetworkManagerOrNull.Server.SendToAll(
+                ToRuinMessage(position, halfExtents, 0f),
+                authenticatedOnly: true,
+                excludeLocalPlayer: true);
+        }
+
+        internal static void SendRuin(
+            INetworkPlayer player, GlobalPosition position, Vector2 halfExtents, float ageSeconds)
+        {
+            if (!GameAccess.IsServer() || player == null) return;
+            player.Send(ToRuinMessage(position, halfExtents, ageSeconds));
+        }
+
+        private void RegisterLiveEndpoints()
+        {
+            NetworkManagerNuclearOption manager;
+            try { manager = GameAccess.NetworkManagerOrNull; }
+            catch { return; }
+            if (manager == null) return;
+
+            if (manager.Server != null && manager.Server.Active && subscribedServer != manager.Server)
+            {
+                if (subscribedServer != null) subscribedServer.Authenticated.RemoveListener(OnServerAuthenticated);
+                subscribedServer = manager.Server;
+                subscribedServer.Authenticated.AddListener(OnServerAuthenticated);
+            }
+
+            MessageHandler handler = manager.Client != null ? manager.Client.MessageHandler : null;
+            if (handler != registeredClientHandler)
+            {
+                registeredClientHandler?.UnregisterHandler<FireIgnitedMessage>();
+                registeredClientHandler?.UnregisterHandler<RuinCreatedMessage>();
+                registeredClientHandler = handler;
+                registeredClientHandler?.RegisterHandler<FireIgnitedMessage>(ReceiveFire, false);
+                registeredClientHandler?.RegisterHandler<RuinCreatedMessage>(ReceiveRuin, false);
+                if (registeredClientHandler != null)
+                    Plugin.Logger.LogInfo("Registered Boscali Summer multiplayer event handlers.");
+            }
+        }
+
+        private void OnServerAuthenticated(INetworkPlayer player)
+        {
+            StartCoroutine(SendLateJoinSnapshot(player));
+        }
+
+        private IEnumerator SendLateJoinSnapshot(INetworkPlayer player)
+        {
+            yield return new WaitForSecondsRealtime(3f);
+            SendSnapshot(player);
+            yield return new WaitForSecondsRealtime(6f);
+            SendSnapshot(player);
+        }
+
+        private static void SendSnapshot(INetworkPlayer player)
+        {
+            if (!GameAccess.IsServer() || player == null || !player.IsAuthenticated) return;
+            if (ImpactFireManager.Instance != null) ImpactFireManager.Instance.SendSnapshot(player);
+            if (RuinLedger.Instance != null) RuinLedger.Instance.SendSnapshot(player);
+        }
+
+        private void ReceiveFire(INetworkPlayer player, FireIgnitedMessage message)
+        {
+            if (!float.IsFinite(message.X) || !float.IsFinite(message.Y) || !float.IsFinite(message.Z) ||
+                !float.IsFinite(message.RemainingLifetime) || message.RemainingLifetime <= 0f ||
+                !float.IsFinite(message.ClusterScale) || message.ClusterScale <= 0f)
+                return;
+            if (fire != null && ModuleServices.TryGet(out IFireVisuals visuals))
+                visuals.ShowFire(new GlobalPosition(message.X, message.Y, message.Z),
+                    message.RemainingLifetime, fire.FireLifetime, message.Forest, message.ClusterScale);
+        }
+
+        private void ReceiveRuin(INetworkPlayer player, RuinCreatedMessage message)
+        {
+            if (!float.IsFinite(message.X) || !float.IsFinite(message.Y) || !float.IsFinite(message.Z) ||
+                !float.IsFinite(message.HalfX) || !float.IsFinite(message.HalfZ) ||
+                message.HalfX <= 0f || message.HalfZ <= 0f ||
+                !float.IsFinite(message.AgeSeconds) || message.AgeSeconds < 0f)
+                return;
+            if (ModuleServices.TryGet(out IFireVisuals visuals))
+                visuals.ShowRuin(new GlobalPosition(message.X, message.Y, message.Z),
+                    new Vector2(message.HalfX, message.HalfZ), message.AgeSeconds);
+        }
+
+        private static void InstallSerializers()
+        {
+            if (serializersInstalled) return;
+            serializersInstalled = true;
+            MirageSerializers.Install<FireIgnitedMessage>(WriteFire, ReadFire);
+            MirageSerializers.Install<RuinCreatedMessage>(WriteRuin, ReadRuin);
+        }
+
+        private static void WriteFire(NetworkWriter writer, FireIgnitedMessage message)
+        {
+            writer.WriteSingle(message.X); writer.WriteSingle(message.Y); writer.WriteSingle(message.Z);
+            writer.WriteSingle(message.RemainingLifetime);
+            writer.WriteSingle(message.ClusterScale);
+            writer.WriteBooleanExtension(message.Forest);
+        }
+
+        private static FireIgnitedMessage ReadFire(NetworkReader reader) => new FireIgnitedMessage
+        {
+            X = reader.ReadSingle(), Y = reader.ReadSingle(), Z = reader.ReadSingle(),
+            RemainingLifetime = reader.ReadSingle(), ClusterScale = reader.ReadSingle(),
+            Forest = reader.ReadBooleanExtension()
+        };
+
+        private static void WriteRuin(NetworkWriter writer, RuinCreatedMessage message)
+        {
+            writer.WriteSingle(message.X); writer.WriteSingle(message.Y); writer.WriteSingle(message.Z);
+            writer.WriteSingle(message.HalfX); writer.WriteSingle(message.HalfZ);
+            writer.WriteSingle(message.AgeSeconds);
+        }
+
+        private static RuinCreatedMessage ReadRuin(NetworkReader reader) => new RuinCreatedMessage
+        {
+            X = reader.ReadSingle(), Y = reader.ReadSingle(), Z = reader.ReadSingle(),
+            HalfX = reader.ReadSingle(), HalfZ = reader.ReadSingle(),
+            AgeSeconds = reader.ReadSingle()
+        };
+
+        private static FireIgnitedMessage ToFireMessage(
+            GlobalPosition position, float lifetime, bool forest, float clusterScale) => new FireIgnitedMessage
+        {
+            X = position.x, Y = position.y, Z = position.z, RemainingLifetime = lifetime,
+            Forest = forest, ClusterScale = clusterScale
+        };
+
+        private static RuinCreatedMessage ToRuinMessage(
+            GlobalPosition position, Vector2 halfExtents, float ageSeconds) => new RuinCreatedMessage
+        {
+            X = position.x, Y = position.y, Z = position.z,
+            HalfX = halfExtents.x, HalfZ = halfExtents.y,
+            AgeSeconds = ageSeconds
+        };
+    }
+}
