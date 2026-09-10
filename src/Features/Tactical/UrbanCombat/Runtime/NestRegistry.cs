@@ -1,0 +1,156 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace BoscaliSummer.Features.UrbanCombat.Runtime
+{
+    internal static class NestRegistry
+    {
+        private sealed class Entry
+        {
+            public Building Nest;
+            public GameObject Shell;
+            public string Zone;
+            public int Tier;
+        }
+
+        private const int MaxEntries = 96;
+
+        private static readonly Dictionary<int, Entry> byNest = new Dictionary<int, Entry>(MaxEntries);
+        private static readonly Dictionary<int, Entry> byShell = new Dictionary<int, Entry>(MaxEntries);
+        private static readonly RaycastHit[] rayHits = new RaycastHit[4];
+
+        public static void Add(Building nest)
+        {
+            if (nest == null) return;
+            string name = nest.NetworkUniqueName;
+            if (string.IsNullOrEmpty(name) ||
+                !name.StartsWith(RooftopPlacement.NamePrefix, System.StringComparison.Ordinal))
+                return;
+            int nestId = nest.GetInstanceID();
+            if (byNest.Count >= MaxEntries && !byNest.ContainsKey(nestId))
+            {
+                Prune();
+                if (byNest.Count >= MaxEntries) return;
+            }
+
+            GarrisonMarkerInfo.TryReadZone(name, ZoneGarrisonManager.NamePrefix, out string zone);
+            if (!GarrisonMarkerInfo.TryReadTier(name, out int tier)) tier = 0;
+            var entry = new Entry
+            {
+                Nest = nest,
+                Zone = zone,
+                Tier = tier,
+                Shell = ResolveShell(nest)
+            };
+            if (byNest.TryGetValue(nestId, out Entry previous) &&
+                previous.Shell != null && previous.Shell != entry.Shell)
+                byShell.Remove(previous.Shell.GetInstanceID());
+            byNest[nestId] = entry;
+            if (entry.Shell != null)
+                byShell[entry.Shell.GetInstanceID()] = entry;
+        }
+
+        public static bool IsStrongpointShell(MapBuilding shell)
+        {
+            if (shell == null) return false;
+            GameObject go = shell.gameObject;
+            if (go == null) return false;
+            int id = go.GetInstanceID();
+            if (!byShell.TryGetValue(id, out Entry entry)) return false;
+            if (entry.Shell == null)
+            {
+                byShell.Remove(id);
+                return false;
+            }
+
+            return ReferenceEquals(entry.Shell, go);
+        }
+
+        public static int TierForZone(string zone)
+        {
+            if (string.IsNullOrEmpty(zone)) return 0;
+            int best = 0;
+            foreach (KeyValuePair<int, Entry> candidate in byNest)
+            {
+                if (candidate.Value.Nest == null) continue;
+                if (!zone.Equals(candidate.Value.Zone, System.StringComparison.Ordinal)) continue;
+                if (candidate.Value.Tier > best) best = candidate.Value.Tier;
+            }
+            return best;
+        }
+
+        public static int IntactCount(string zone, FactionHQ owner)
+        {
+            if (string.IsNullOrEmpty(zone) || owner == null) return 0;
+            int intact = 0;
+            foreach (KeyValuePair<int, Entry> candidate in byNest)
+            {
+                Entry entry = candidate.Value;
+                if (entry.Nest == null || entry.Nest.disabled) continue;
+                if (!zone.Equals(entry.Zone, System.StringComparison.Ordinal)) continue;
+                if (entry.Nest.NetworkHQ != owner) continue;
+                intact++;
+            }
+            return intact;
+        }
+
+        public static int CopyLiveNests(List<Building> dest, int cap)
+        {
+            if (dest == null || cap <= 0) return 0;
+            int count = 0;
+            foreach (KeyValuePair<int, Entry> candidate in byNest)
+            {
+                if (count >= cap) break;
+                Building nest = candidate.Value.Nest;
+                if (nest == null || nest.disabled) continue;
+                if (!nest.gameObject.scene.IsValid()) continue;
+                dest.Add(nest);
+                count++;
+            }
+            return count;
+        }
+
+        private static readonly List<int> pruneNests = new List<int>(MaxEntries);
+        private static readonly List<int> pruneShells = new List<int>(MaxEntries);
+
+        public static void Prune()
+        {
+            pruneNests.Clear();
+            foreach (KeyValuePair<int, Entry> candidate in byNest)
+                if (candidate.Value.Nest == null) pruneNests.Add(candidate.Key);
+            for (int i = 0; i < pruneNests.Count; i++)
+            {
+                if (byNest.TryGetValue(pruneNests[i], out Entry entry) && entry.Shell != null)
+                    byShell.Remove(entry.Shell.GetInstanceID());
+                byNest.Remove(pruneNests[i]);
+            }
+            pruneShells.Clear();
+            foreach (KeyValuePair<int, Entry> candidate in byShell)
+                if (candidate.Value.Shell == null) pruneShells.Add(candidate.Key);
+            for (int i = 0; i < pruneShells.Count; i++) byShell.Remove(pruneShells[i]);
+        }
+
+        public static void Reset()
+        {
+            byNest.Clear();
+            byShell.Clear();
+        }
+
+        private static GameObject ResolveShell(Building nest)
+        {
+            Vector3 origin = nest.transform.position + Vector3.up * 10f;
+            int count = Physics.RaycastNonAlloc(origin, Vector3.down, rayHits, 40f,
+                PhysicsLayers.StaticsMask, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < count; i++)
+            {
+                Collider collider = rayHits[i].collider;
+                if (collider == null) continue;
+                Transform hit = collider.transform;
+                if (hit == nest.transform || hit.IsChildOf(nest.transform)) continue;
+                MapBuilding shell = collider.GetComponentInParent<MapBuilding>();
+                if (shell != null) return shell.gameObject;
+            }
+            return null;
+        }
+    }
+}
