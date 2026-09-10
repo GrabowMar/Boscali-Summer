@@ -1,0 +1,537 @@
+using System;
+using TMPro;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.UI;
+using BoscaliSummer.Features.Support.Domain.Calls;
+using BoscaliSummer.Features.Support.Domain.Fronts;
+using BoscaliSummer.Features.Support.Presentation.C2;
+using BoscaliSummer.Features.Support.Presentation.Fronts;
+using BoscaliSummer.Features.Support.Presentation.Ops;
+using BoscaliSummer.Features.Support.Runtime;
+using BoscaliSummer.Ui;
+using BoscaliSummer.Ui.Fui;
+using BoscaliSummer.Ui.Pure;
+
+namespace BoscaliSummer.Features.Support.Presentation
+{
+    internal static class OpsParts
+    {
+        public static TMP_Text Wrapped(RectTransform p, string name, float x, float y, float w, float h, float size, bool strong = false)
+        {
+            TMP_Text t = FrontKit.Mono(p, name, x, y, w, h, size, TextAlignmentOptions.TopLeft, strong);
+            t.enableWordWrapping = true;
+            return t;
+        }
+
+        public static Image[] Pips(RectTransform p, string name, int count)
+        {
+            var pips = new Image[count];
+            for (int i = 0; i < count; i++) pips[i] = FrontKit.Solid(p, name + i, 0f, 0f, 1f, 1f, Color.clear);
+            return pips;
+        }
+
+        public static void PlacePips(Image[] pips, float x, float y, float w, float h, float step)
+        {
+            for (int i = 0; i < pips.Length; i++) AvLay.Place(pips[i].rectTransform, x + i * step, y, w, h);
+        }
+
+        public static void Fill(Image[] pips, int filled, Color on, Color off)
+        {
+            for (int i = 0; i < pips.Length; i++)
+            {
+                Color c = i < filled ? on : off;
+                if (pips[i].color != c) pips[i].color = c;
+            }
+        }
+    }
+
+    internal sealed class OpsTag
+    {
+        private readonly AvFrame frame;
+        private readonly TMP_Text text;
+
+        public OpsTag(RectTransform parent, string name, float size, float tracking = 1f)
+        {
+            frame = FrontKit.Panel(parent, name + "Tag", 0f, 0f, 10f, 10f);
+            text = FrontKit.Mono(parent, name + "Word", 0f, 0f, 10f, 10f, size, TextAlignmentOptions.Center, true, tracking);
+        }
+
+        public void Place(float x, float y, float w, float h, float inset = 0f)
+        {
+            AvLay.Place(frame.rectTransform, x, y, w, h);
+            AvLay.Place(text.rectTransform, x + inset, y, w - inset, h);
+        }
+
+        public void Set(string word, Color ink, Color fill, Color edge)
+        {
+            FrontKit.Set(text, word, ink);
+            frame.Paint(fill, edge);
+        }
+
+        public void Show(bool on)
+        {
+            if (frame.gameObject.activeSelf == on) return;
+            frame.gameObject.SetActive(on);
+            text.gameObject.SetActive(on);
+        }
+
+        public void Tone(string word, AvState state)
+        {
+            Color hue = AvInk.State(state);
+            Set(word, FrontKit.Tone(state), hue.WithAlpha(0.14f), hue.WithAlpha(0.9f));
+        }
+    }
+
+    internal sealed class FrontCardPart : AvPart
+    {
+        private const float PadX = 12f;
+        public const float Height = 98f;
+        private static readonly string[] Rooms = { "ORBIT", "NETWORK", "SHADOW" };
+        private static readonly string[] GradeWords = BuildWords("G", "", CallSheet.MaxGrade);
+        private static readonly string[] QueueWords = BuildWords("", "/" + FrontRules.MaxQueue, FrontRules.MaxQueue);
+
+        private static string[] BuildWords(string prefix, string suffix, int max)
+        {
+            var words = new string[max + 1];
+            for (int i = 0; i < words.Length; i++) words[i] = prefix + i + suffix;
+            return words;
+        }
+
+        private readonly FrontSkin skin = new FrontSkin();
+        private readonly AvFrame back;
+        private readonly Image rail;
+        private readonly TMP_Text icon, name, codename, stampIcon, blocker, readiness, supLabel, supWord, supValue;
+        private readonly TMP_Text buildName, buildNote, queueLabel, queueCount, dirLabel, dirValue;
+        private readonly OpsTag stamp, phase;
+        private readonly Image supWell, supFill, supNeedle;
+        private readonly Image[] pips, queuePips;
+        private readonly FrontBar buildBar;
+        private readonly AvControl open;
+        private float width = 458f, barX, barW;
+        private FrontCardView shown;
+        private bool painted;
+        private FrontStatus lastStatus = (FrontStatus)255;
+
+        public FrontCardPart(RectTransform parent, Front front, Action<Front> onOpen)
+        {
+            Rect = AvLay.Child(parent, "Front " + front);
+            back = FrontKit.Panel(Rect, "Back", 0f, 0f, width, Height, 0f, 0f);
+            rail = FrontKit.Solid(Rect, "Rail", 0f, 0f, 3f, Height, Color.clear);
+
+            icon = AvIcons.Make(Rect, front == Front.Space ? AvIcon.Satellite : front == Front.Cyber ? AvIcon.Antenna : AvIcon.UsersGroup, 16f, AvInk.Ink);
+            name = FrontKit.Cond(Rect, "Name", 34f, 5f, 124f, 26f, 13f, TextAlignmentOptions.MidlineLeft);
+            name.characterSpacing = 2f;
+            name.text = FrontRules.Name(front) + " · " + Rooms[(int)front];
+            codename = FrontKit.Mono(Rect, "Codename", 160f, 5f, 66f, 26f, 10f, TextAlignmentOptions.MidlineLeft, false, 1.5f);
+            codename.text = FrontWords.Callsign(front);
+            stamp = new OpsTag(Rect, "Stamp", 10f);
+            stampIcon = AvIcons.Make(Rect, AvIcon.Clock, 14f, AvInk.Dim);
+            open = AvControl.Make(Rect, new AvControl.Spec("OPEN", () => onOpen?.Invoke(front), AvButtonStyle.Primary));
+            open.SingleLine();
+            open.Help = "Open the " + FrontRules.Name(front) + " front window: map, rail, programmes and perks.";
+
+            pips = OpsParts.Pips(Rect, "Pip", CallSheet.MaxGrade - 1);
+            readiness = FrontKit.Mono(Rect, "Readiness", 86f, 36f, 26f, 18f, 12f, TextAlignmentOptions.MidlineLeft, true);
+            supLabel = FrontKit.Mono(Rect, "SupLabel", 114f, 36f, 70f, 18f, 10f, TextAlignmentOptions.MidlineLeft, false, 0.5f);
+            supLabel.text = "SUPERIORITY";
+            supWell = FrontKit.Solid(Rect, "SupWell", 0f, 0f, 0f, 12f, Color.clear);
+            supFill = FrontKit.Solid(Rect, "SupFill", 0f, 0f, 0f, 10f, Color.clear);
+            supNeedle = FrontKit.Solid(Rect, "SupNeedle", 0f, 0f, 3f, 16f, Color.clear);
+            supWord = FrontKit.Mono(Rect, "SupWord", 0f, 36f, 84f, 18f, 11f, TextAlignmentOptions.MidlineLeft, true, 0.5f);
+            supValue = FrontKit.Mono(Rect, "SupValue", 0f, 36f, 42f, 18f, 11f, TextAlignmentOptions.MidlineRight, true);
+
+            dirLabel = FrontKit.Mono(Rect, "DirLabel", PadX, 58f, 72f, 16f, 10f, TextAlignmentOptions.MidlineLeft, false, 0.5f);
+            dirLabel.text = "DIRECTIVE";
+            dirValue = FrontKit.Mono(Rect, "DirValue", 86f, 58f, 200f, 16f, 11f, TextAlignmentOptions.MidlineLeft, true);
+            queueLabel = FrontKit.Mono(Rect, "QueueLabel", 0f, 58f, 44f, 16f, 10f, TextAlignmentOptions.MidlineLeft, false, 0.5f);
+            queueLabel.text = "QUEUE";
+            queuePips = OpsParts.Pips(Rect, "QueuePip", FrontRules.MaxQueue);
+            queueCount = FrontKit.Mono(Rect, "QueueCount", 0f, 58f, 34f, 16f, 11f, TextAlignmentOptions.MidlineRight, true);
+
+            blocker = FrontKit.Mono(Rect, "Blocker", PadX, 78f, 434f, 16f, 11f, TextAlignmentOptions.MidlineLeft, true);
+            phase = new OpsTag(Rect, "Phase", 10f);
+            buildName = FrontKit.Mono(Rect, "BuildName", 80f, 78f, 150f, 16f, 11.5f, TextAlignmentOptions.MidlineLeft, true);
+            buildBar = new FrontBar(Rect, skin, 236f, 81f, 100f, 10f);
+            buildNote = FrontKit.Mono(Rect, "BuildNote", 0f, 78f, 104f, 16f, 10.5f, TextAlignmentOptions.MidlineRight);
+            skin.Add(StyleStatic);
+            LayoutFor(width);
+        }
+
+        public override float Measure(float w) => Height;
+
+        public override void Place(AvSlot s)
+        {
+            base.Place(s);
+            if (Mathf.Abs(s.W - width) > 0.5f) LayoutFor(s.W);
+        }
+
+        private void LayoutFor(float w)
+        {
+            width = w;
+            AvLay.Place(back.rectTransform, 0f, 0f, w, Height);
+            AvLay.Place(rail.rectTransform, 0f, 0f, 3f, Height);
+            AvLay.Place(icon.rectTransform, 12f, 9f, 18f, 18f);
+            stamp.Place(228f, 7f, 124f, 22f, 22f);
+            AvLay.Place(stampIcon.rectTransform, 234f, 11f, 14f, 14f);
+            AvLay.Place(open.Rect, w - 82f, 5f, 72f, 26f);
+            OpsParts.PlacePips(pips, 12f, 39f, 11f, 11f, 14f);
+            barX = 186f; barW = Mathf.Max(80f, w - barX - 150f);
+            AvLay.Place(supWell.rectTransform, barX, 39f, barW, 12f);
+            AvLay.Place(supWord.rectTransform, barX + barW + 8f, 36f, 84f, 18f);
+            AvLay.Place(supValue.rectTransform, w - 54f, 36f, 42f, 18f);
+            AvLay.Place(dirValue.rectTransform, 86f, 58f, w - 270f, 16f);
+            AvLay.Place(queueLabel.rectTransform, w - 134f, 58f, 44f, 16f);
+            OpsParts.PlacePips(queuePips, w - 90f, 61f, 10f, 10f, 13f);
+            AvLay.Place(queueCount.rectTransform, w - 44f, 58f, 34f, 16f);
+            AvLay.Place(blocker.rectTransform, PadX, 78f, w - 2f * PadX, 16f);
+            phase.Place(PadX, 78f, 62f, 16f);
+            AvLay.Place(buildNote.rectTransform, w - 116f, 78f, 104f, 16f);
+            if (painted) Paint(shown);
+        }
+
+        private void StyleStatic()
+        {
+            back.Paint(AvInk.Surface, AvInk.Hairline);
+            supWell.color = AvInk.Ground.WithAlpha(0.92f);
+            supNeedle.color = AvInk.Ink;
+            Color dim = AvInk.Dim;
+            supLabel.color = dim; codename.color = dim; icon.color = dim; queueLabel.color = dim; dirLabel.color = dim;
+            name.color = AvInk.Ink;
+        }
+
+        public override void Restyle()
+        {
+            skin.Apply();
+            if (painted) Paint(shown);
+        }
+
+        private static AvState StatusState(FrontStatus s) =>
+            s == FrontStatus.Operational ? AvState.Ready : s == FrontStatus.Degraded ? AvState.Caution : s == FrontStatus.Offline ? AvState.Danger : AvState.Inert;
+
+        private static string StatusWord(FrontStatus s) =>
+            s == FrontStatus.Operational ? "OPERATIONAL" : s == FrontStatus.Degraded ? "DEGRADED" : s == FrontStatus.Offline ? "OFFLINE" : "WAITING";
+
+        private static AvIcon StatusIcon(FrontStatus s) =>
+            s == FrontStatus.Operational ? AvIcon.CircleCheck : s == FrontStatus.Degraded ? AvIcon.AlertTriangle : s == FrontStatus.Offline ? AvIcon.Unlink : AvIcon.Clock;
+
+        public void Paint(in FrontCardView c)
+        {
+            shown = c;
+            painted = true;
+            AvState status = StatusState(c.Status);
+            Color hue = AvInk.State(status);
+            rail.color = c.Status == FrontStatus.Waiting ? AvInk.Frame : hue;
+            if (lastStatus != c.Status) { lastStatus = c.Status; AvIcons.Set(stampIcon, StatusIcon(c.Status), 14f); }
+            stampIcon.color = FrontKit.Tone(status);
+            stamp.Tone(StatusWord(c.Status), status);
+
+            FrontKit.Set(readiness, GradeWords[Mathf.Clamp(c.Grade, 0, CallSheet.MaxGrade)], AvInk.Ink);
+            OpsParts.Fill(pips, c.Grade - 1, AvInk.Select, AvInk.Frame.WithAlpha(0.45f));
+            Color tone = FrontKit.Tone(c.Tone);
+            float half = barW * 0.5f, len = Mathf.Abs(c.Superiority) / 100f * half;
+            supFill.color = AvInk.State(c.Tone).WithAlpha(c.Known ? 0.85f : 0f);
+            AvLay.Place(supFill.rectTransform, barX + half + (c.Superiority >= 0 ? 0f : -len), 40f, len, 10f);
+            AvLay.Place(supNeedle.rectTransform, barX + half + c.Superiority / 100f * half - 1.5f, 37f, 3f, 16f);
+            supNeedle.gameObject.SetActive(c.Known);
+            FrontKit.Set(supLabel, c.Known && !string.IsNullOrEmpty(c.Power) ? c.Power : "SUPERIORITY", AvInk.Ink);
+            FrontKit.Set(supWord, c.Word, tone);
+            FrontKit.Set(supValue, c.Known ? FrontKit.Signed(c.Superiority) : "—", tone);
+
+            FrontKit.Set(dirValue, c.Known ? c.Directive : "—", AvInk.Ink);
+            FrontKit.Set(queueCount, c.Known ? QueueWords[Mathf.Clamp(c.QueueCount, 0, FrontRules.MaxQueue)] : "—", AvInk.Ink);
+            OpsParts.Fill(queuePips, c.Known ? c.QueueCount : 0, AvInk.Select, AvInk.Frame.WithAlpha(0.45f));
+
+            bool blocked = !string.IsNullOrEmpty(c.Alert);
+            bool building = !blocked && c.Phase != ProgrammePhase.None;
+            FrontKit.Set(blocker, blocked ? c.Alert : "", c.AlertTone == AvState.Inert ? AvInk.Dim : FrontKit.Tone(c.AlertTone));
+            phase.Show(building);
+            buildBar.Show(building);
+            if (building)
+            {
+                phase.Tone(c.Phase == ProgrammePhase.Building ? "BUILDING" : "FUNDING", c.Phase == ProgrammePhase.Building ? AvState.Ready : AvState.Info);
+                buildBar.Set(c.BuildProgress, c.Phase == ProgrammePhase.Building ? AvInk.State(AvState.Ready) : AvInk.Select);
+            }
+            FrontKit.Set(buildName, building ? c.Building : "", AvInk.Ink);
+            FrontKit.Set(buildNote, building ? c.BuildNote ?? "" : "", AvInk.Dim);
+        }
+    }
+
+    internal sealed class PerkRowPart : AvPart
+    {
+        public const float Height = 21f;
+        private const float StateX = 314f;
+        private static readonly string[] RungWords = { "", "G1", "G2", "G3", "G4", "G5", "G6" };
+
+        private readonly AvFrame back;
+        private readonly Image rail;
+        private readonly OpsTag badge;
+        private readonly TMP_Text name, rung, price, state;
+        private readonly Image[] pips;
+        private PerkRowView shown;
+        private bool has, hover;
+        private float width = 458f;
+
+        public PerkRowPart(RectTransform parent, Action<SupportActionId> inspect, SupportActionId id)
+        {
+            Rect = AvLay.Child(parent, "Perk " + id);
+            back = FrontKit.Panel(Rect, "Back", 0f, 0f, width, Height);
+            rail = FrontKit.Solid(Rect, "Rail", 0f, 0f, 3f, Height, Color.clear);
+            badge = new OpsTag(Rect, "Code", 10f);
+            badge.Place(10f, 1.5f, 36f, 18f);
+            name = FrontKit.Mono(Rect, "Name", 52f, 0f, 134f, Height, 12f, TextAlignmentOptions.MidlineLeft, true);
+            pips = OpsParts.Pips(Rect, "RungPip", CallSheet.MaxGrade - 1);
+            OpsParts.PlacePips(pips, 190f, 5.5f, 7f, 10f, 9f);
+            rung = FrontKit.Mono(Rect, "Rung", 238f, 0f, 22f, Height, 10f, TextAlignmentOptions.MidlineLeft);
+            price = FrontKit.Mono(Rect, "Price", 262f, 0f, 48f, Height, 11f, TextAlignmentOptions.MidlineLeft, true);
+            state = FrontKit.Mono(Rect, "State", StateX, 0f, 136f, Height, 10f, TextAlignmentOptions.MidlineLeft, true);
+            AvHit hit = AvHit.On(back);
+            hit.Hover = h => { hover = h; Look(); };
+            hit.Click = e => { if (e.button == PointerEventData.InputButton.Left && has) inspect?.Invoke(shown.Id); };
+            AvHelpTip.Attach(back.gameObject, "Arm this perk: the strip above shows its effect and price and offers FIRE. Nothing is spent until FIRE.");
+            Layout(width);
+            Restyle();
+        }
+
+        public override float Measure(float w) => Height;
+
+        public override void Place(AvSlot s)
+        {
+            base.Place(s);
+            if (Mathf.Abs(s.W - width) > 0.5f) Layout(s.W);
+        }
+
+        private void Layout(float w)
+        {
+            width = w;
+            AvLay.Place(back.rectTransform, 0f, 0f, w, Height);
+            AvLay.Place(state.rectTransform, StateX, 0f, Mathf.Max(90f, w - StateX - 8f), Height);
+        }
+
+        public override void Restyle()
+        {
+            if (has) Paint(shown);
+            else { Look(); rail.color = AvInk.Frame; rung.color = AvInk.Dim; }
+        }
+
+        private void Look()
+        {
+            bool sel = has && shown.Inspected;
+            float stroke = sel ? 1.4f : 0.65f;
+            if (back.Stroke != stroke) { back.Stroke = stroke; back.SetVerticesDirty(); }
+            back.Paint(sel ? AvInk.Raised.WithAlpha(0.85f) : AvInk.Surface.WithAlpha(hover ? 0.8f : 0.55f), sel ? AvInk.Select : hover ? AvInk.Frame : AvInk.Hairline);
+
+            badge.Set(has ? shown.Code : "", sel ? C2Kit.SlabInk : AvInk.Dim, sel ? AvInk.Select : AvInk.Ground.WithAlpha(0.6f), sel ? AvInk.Select : AvInk.Frame.WithAlpha(0.8f));
+        }
+
+        public void Paint(in PerkRowView r)
+        {
+            has = true; shown = r;
+            bool live = r.Enabled || r.Armed;
+            FrontKit.Set(name, r.Name, live ? AvInk.Ink : AvInk.Dim);
+            FrontKit.Set(rung, RungWords[Mathf.Clamp(r.Rung, 0, RungWords.Length - 1)], AvInk.Dim);
+            FrontKit.Set(price, r.Price, live ? AvInk.Ink : AvInk.Dim);
+            FrontKit.Set(state, r.State, FrontKit.Tone(r.Tone));
+            rail.color = AvInk.State(r.Tone == AvState.Inert ? AvState.Info : r.Tone).WithAlpha(r.Tone == AvState.Inert ? 0.5f : 1f);
+            OpsParts.Fill(pips, Mathf.Max(0, r.Rung - 1), AvInk.Select, AvInk.Frame.WithAlpha(0.45f));
+            Look();
+        }
+    }
+
+    internal sealed class OrderStrip : AvPart
+    {
+        public const float Height = 92f;
+        private const float RightW = 100f;
+
+        private readonly Image under;
+        private readonly AvFrame back;
+        private readonly Image rail;
+        private readonly OpsTag badge, stamp;
+        private readonly TMP_Text name, meta, price, brief, gate;
+        private readonly AvControl primary, disarm;
+        private readonly Action<bool, int> press;
+        private StripView shown;
+        private bool has, coded = true;
+        private float width = 458f;
+
+        public OrderStrip(RectTransform parent, Action<bool, int> press, Action disarmClick)
+        {
+            this.press = press;
+            Rect = AvLay.Child(parent, "OrderStrip");
+            under = FrontKit.Solid(Rect, "Under", 0f, 0f, width, Height, Color.clear);
+            under.raycastTarget = true;
+            back = FrontKit.Panel(Rect, "Back", 0f, 0f, width, Height, 6f, 7f);
+            rail = FrontKit.Solid(Rect, "Rail", 0f, 0f, 3f, Height, Color.clear);
+            badge = new OpsTag(Rect, "Code", 10f);
+            name = FrontKit.Cond(Rect, "Name", 52f, 4f, 148f, 22f, 14f, TextAlignmentOptions.MidlineLeft);
+            name.characterSpacing = 1.5f;
+            stamp = new OpsTag(Rect, "Stamp", 10f);
+            meta = FrontKit.Mono(Rect, "Meta", 286f, 4f, 70f, 22f, 10f, TextAlignmentOptions.MidlineLeft);
+            price = FrontKit.Mono(Rect, "Price", 0f, 4f, 92f, 22f, 13f, TextAlignmentOptions.MidlineRight, true);
+            brief = OpsParts.Wrapped(Rect, "Brief", 12f, 28f, 338f, 30f, 10.5f);
+            gate = OpsParts.Wrapped(Rect, "Gate", 12f, 60f, 338f, 30f, 11f, true);
+            primary = AvControl.Make(Rect, new AvControl.Spec("ARM", () => { if (has) this.press?.Invoke(shown.PrimaryFire, shown.Id); }, AvButtonStyle.Primary));
+            primary.SingleLine();
+            primary.Help = "ARM prepares the shown perk or package (nothing is spent). Once armed, FIRE sends it to the host, which charges and answers.";
+            disarm = AvControl.Make(Rect, new AvControl.Spec("DISARM", disarmClick, AvButtonStyle.Quiet));
+            disarm.SingleLine();
+            disarm.Help = "Disarm whatever is armed. Nothing is spent or claimed.";
+            Dock(AvGridTokens.Pad, width, 0f);
+            Restyle();
+        }
+
+        public void Dock(float x, float w, float top)
+        {
+            width = w;
+            AvLay.Place(Rect, x, top, w, Height);
+            AvLay.Place(under.rectTransform, 0f, 0f, w, Height);
+            AvLay.Place(back.rectTransform, 0f, 0f, w, Height);
+            AvLay.Place(rail.rectTransform, 0f, 0f, 3f, Height);
+            badge.Place(10f, 6f, 36f, 18f);
+            stamp.Place(204f, 6f, 78f, 18f);
+            AvLay.Place(price.rectTransform, w - RightW, 4f, 92f, 22f);
+            float zone = w - RightW - 20f;
+            AvLay.Place(brief.rectTransform, 12f, 28f, zone, 30f);
+            AvLay.Place(gate.rectTransform, 12f, 60f, zone, 30f);
+            AvLay.Place(primary.Rect, w - RightW + 4f, 28f, RightW - 12f, 26f);
+            AvLay.Place(disarm.Rect, w - RightW + 4f, 58f, RightW - 12f, 26f);
+            PlaceName(true);
+        }
+
+        private void PlaceName(bool withBadge)
+        {
+            coded = withBadge;
+            AvLay.Place(name.rectTransform, withBadge ? 52f : 12f, 4f, withBadge ? 148f : 190f, 22f);
+        }
+
+        public override void Restyle()
+        {
+            under.color = AvInk.Ground.WithAlpha(1f);
+            back.Paint(AvInk.Surface.WithAlpha(0.92f), AvInk.Frame);
+            back.BracketColor = AvInk.Frame.WithAlpha(0.8f);
+            name.color = AvInk.Ink;
+            if (has) Paint(shown);
+        }
+
+        public void Paint(in StripView s)
+        {
+            shown = s; has = true;
+            bool withBadge = !string.IsNullOrEmpty(s.Code);
+            if (withBadge != coded) PlaceName(withBadge);
+            badge.Show(withBadge);
+            stamp.Show(!string.IsNullOrEmpty(s.Stamp));
+            rail.color = AvInk.State(s.StampTone == AvState.Inert ? AvState.Info : s.StampTone);
+            badge.Set(s.Code ?? "", AvInk.Dim, AvInk.Ground.WithAlpha(0.6f), AvInk.Frame.WithAlpha(0.8f));
+            stamp.Tone(s.Stamp ?? "", s.StampTone);
+            FrontKit.Set(name, s.Name ?? "", AvInk.Ink);
+            FrontKit.Set(meta, s.Meta ?? "", AvInk.Dim);
+            FrontKit.Set(price, s.Price ?? "", AvInk.Ink);
+            FrontKit.Set(brief, s.Brief ?? "", AvInk.Ink);
+            FrontKit.Set(gate, s.Gate ?? "", FrontKit.Tone(s.GateTone == AvState.Inert ? AvState.Info : s.GateTone));
+            OpsKit.Label(primary, s.Primary ?? "ARM");
+            primary.SetStyle(s.PrimaryFire ? AvButtonStyle.Danger : s.PrimaryEnabled ? AvButtonStyle.Primary : AvButtonStyle.Quiet);
+            primary.Armed = s.PrimaryFire;
+            OpsKit.Enable(primary, s.PrimaryEnabled);
+            OpsKit.Enable(disarm, s.DisarmEnabled);
+        }
+    }
+
+    internal sealed class CruisePart : AvPart
+    {
+        public const float Height = 78f;
+        private static readonly string[] LegWords = BuildLegWords();
+
+        private static string[] BuildLegWords()
+        {
+            var words = new string[StrikeBallistics.MaxLegs + 1];
+            for (int i = 0; i < words.Length; i++) words[i] = i + "/" + StrikeBallistics.MaxLegs + " LEGS";
+            return words;
+        }
+
+        private readonly AvFrame back;
+        private readonly Image rail;
+        private readonly TMP_Text icon, name, legs, route, hint;
+        private readonly OpsTag tag;
+        private readonly Image[] pips;
+        private readonly AvControl add, clear;
+        private float width = 458f;
+
+        public CruisePart(RectTransform parent, Action addLeg, Action cancelPick, Action clearRoute)
+        {
+            Rect = AvLay.Child(parent, "Perk Cruise");
+            back = FrontKit.Panel(Rect, "Back", 0f, 0f, width, Height, 6f, 7f);
+            rail = FrontKit.Solid(Rect, "Rail", 0f, 0f, 3f, Height, Color.clear);
+            icon = AvIcons.Make(Rect, AvIcon.Bolt, 16f, AvInk.Dim);
+            AvLay.Place(icon.rectTransform, 12f, 9f, 18f, 18f);
+            name = FrontKit.Cond(Rect, "Name", 34f, 5f, 92f, 24f, 13f, TextAlignmentOptions.MidlineLeft);
+            name.characterSpacing = 2f;
+            name.text = "CRUISE SALVO";
+            tag = new OpsTag(Rect, "Tag", 10f);
+            tag.Place(130f, 8f, 92f, 20f);
+            pips = OpsParts.Pips(Rect, "LegPip", StrikeBallistics.MaxLegs);
+            OpsParts.PlacePips(pips, 286f, 12f, 9f, 12f, 12f);
+            legs = FrontKit.Mono(Rect, "Legs", 366f, 5f, 80f, 24f, 11f, TextAlignmentOptions.MidlineRight, true);
+            route = FrontKit.Mono(Rect, "Route", 12f, 31f, 434f, 16f, 11f, TextAlignmentOptions.MidlineLeft, true);
+            hint = FrontKit.Mono(Rect, "Hint", 12f, 50f, 196f, 24f, 10.5f, TextAlignmentOptions.MidlineLeft, true);
+            hint.enableWordWrapping = true;
+            add = AvControl.Make(Rect, new AvControl.Spec("ADD LEG", null, AvButtonStyle.Primary));
+            add.SingleLine();
+            clear = AvControl.Make(Rect, new AvControl.Spec("CLEAR ROUTE", clearRoute, AvButtonStyle.Default));
+            clear.SingleLine();
+            add.Clicked += () => { if (steering) cancelPick?.Invoke(); else addLeg?.Invoke(); };
+            add.Help = "ADD LEG: arm one map pick, then right-click the map for the next leg. While a pick is armed this reads CANCEL PICK: it drops the pick and keeps the confirmed route.";
+            clear.Help = "CLEAR ROUTE: ask the host to drop every confirmed leg; the missiles fly direct again.";
+            LayoutFor(width);
+            Restyle();
+        }
+
+        private bool steering, painted;
+        private AvState tone = AvState.Ready;
+
+        public override float Measure(float w) => Height;
+
+        public override void Place(AvSlot s)
+        {
+            base.Place(s);
+            if (Mathf.Abs(s.W - width) > 0.5f) LayoutFor(s.W);
+        }
+
+        private void LayoutFor(float w)
+        {
+            width = w;
+            AvLay.Place(back.rectTransform, 0f, 0f, w, Height);
+            AvLay.Place(legs.rectTransform, w - 92f, 5f, 80f, 24f);
+            AvLay.Place(route.rectTransform, 12f, 31f, w - 24f, 16f);
+            AvLay.Place(add.Rect, w - 242f, 50f, 112f, 24f);
+            AvLay.Place(clear.Rect, w - 124f, 50f, 112f, 24f);
+            OpsParts.PlacePips(pips, w - 92f - pips.Length * 12f - 8f, 12f, 9f, 12f, 12f);
+        }
+
+        public override void Restyle()
+        {
+            back.Paint(AvInk.Surface.WithAlpha(0.62f), AvInk.Hairline);
+            back.BracketColor = AvInk.Frame.WithAlpha(0.8f);
+            name.color = AvInk.Ink;
+            icon.color = AvInk.Dim;
+            if (painted) rail.color = AvInk.State(tone);
+        }
+
+        public void Paint(OpsPageView v)
+        {
+            painted = true;
+            steering = v.Steering;
+            tone = v.Steering ? AvState.Caution : AvState.Ready;
+            rail.color = AvInk.State(tone);
+            tag.Tone(v.Steering ? "PICKING" : "IN FLIGHT", tone);
+            FrontKit.Set(legs, LegWords[Mathf.Clamp(v.CruiseLegs, 0, StrikeBallistics.MaxLegs)], AvInk.Ink);
+            OpsParts.Fill(pips, v.CruiseLegs, AvInk.Select, AvInk.Frame.WithAlpha(0.45f));
+            bool routed = v.CruiseRoute.Length > 0;
+            FrontKit.Set(route, routed ? v.CruiseRoute : "FLYING DIRECT", routed ? FrontKit.Tone(AvState.Info) : AvInk.Dim);
+            FrontKit.Set(hint, v.Steering ? "RIGHT-CLICK THE MAP FOR LEG " + (v.CruiseLegs + 1) : "", FrontKit.Tone(AvState.Caution));
+            OpsKit.Label(add, v.Steering ? "CANCEL PICK" : "ADD LEG");
+            add.SetStyle(v.Steering ? AvButtonStyle.Default : AvButtonStyle.Primary);
+            OpsKit.Enable(add, v.Steering || v.CruiseLegs < StrikeBallistics.MaxLegs);
+            OpsKit.Enable(clear, routed || v.CruiseLegs > 0);
+        }
+    }
+}

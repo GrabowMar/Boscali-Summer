@@ -1,0 +1,54 @@
+using System;
+using BoscaliSummer.Features.Support.Runtime;
+
+namespace BoscaliSummer.Features.Support.Domain.Calls
+{
+    internal enum CallState : byte { Ready, Armed, Pending, Cooldown, Locked, LowCredit, Offline }
+
+    internal readonly struct CallTile
+    {
+        public readonly SupportActionId Id;
+        public readonly string Label, GradeWord, CostText, Reason, StateWord;
+        public readonly CallState State;
+        public readonly bool Enabled;
+
+        public CallTile(SupportActionId id, string label, string gradeWord, string costText, string reason,
+            CallState state, string stateWord, bool enabled)
+        {
+            Id = id;
+            Label = label;
+            GradeWord = gradeWord;
+            CostText = costText;
+            Reason = reason;
+            State = state;
+            StateWord = stateWord;
+            Enabled = enabled;
+        }
+    }
+
+    internal static class CallsView
+    {
+        public static string RowWord(string word)
+        {
+            if (string.IsNullOrEmpty(word) || word.Length <= 20) return word ?? "";
+            return word.Replace(" · LAUNCH ONE", "").Replace(" · RELAUNCH IT", "").Replace("NEED ", "");
+        }
+
+        public static CallTile Tile(in CallRow row, in CallQuote quote, string lockedReason, float balance,
+            float cooldownLeft, bool armed, bool pending, bool offline)
+        {
+            CallState state;
+            string word;
+            if (offline) { state = CallState.Offline; word = "OFFLINE"; }
+            else if (pending) { state = CallState.Pending; word = "PENDING"; }
+            else if (armed) { state = CallState.Armed; word = "ARMED — PRESS AGAIN"; }
+            else if (!string.IsNullOrEmpty(lockedReason)) { state = CallState.Locked; word = lockedReason; }
+            else if (cooldownLeft > 0.05f) { state = CallState.Cooldown; word = (int)Math.Ceiling(cooldownLeft) + "s"; }
+            else if (balance + 0.001f < quote.Cost) { state = CallState.LowCredit; word = "NEED " + quote.Cost + " ALLOC"; }
+            else { state = CallState.Ready; word = "READY"; }
+
+            return new CallTile(row.Id, row.Label, row.GradeWord, quote.Cost + " ALLOC", quote.Reason ?? "",
+                state, word, state == CallState.Ready || state == CallState.Armed);
+        }
+    }
+}

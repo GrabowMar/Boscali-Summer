@@ -1,0 +1,45 @@
+using BoscaliSummer.Features.Support.Domain.Calls;
+using BoscaliSummer.Features.Support.Domain.Space;
+
+namespace BoscaliSummer.Features.Support.Runtime
+{
+    internal static class SupportWords
+    {
+        public static string OutsideFootprint(string bird) => "TARGET OUTSIDE " + bird + " SWATH · CHECK ORBIT FORECAST";
+
+        public static string Refusal(SupportResult result)
+        {
+            switch (result)
+            {
+                case SupportResult.Accepted: return "";
+                case SupportResult.OutOfCoverage: return "NEGATIVE: " + OutsideFootprint("SATELLITE");
+                case SupportResult.Disabled: return "NEGATIVE: CALL DISABLED — TRY ANOTHER CALL";
+                case SupportResult.NotUnlocked: return CallWords.Refusal(CallRefusal.Locked);
+                case SupportResult.InvalidTarget: return "NEGATIVE: UNUSABLE AIM — MOVE THE AIM";
+                case SupportResult.NoMarkTarget: return "NEGATIVE: NO CONTACT — MARK A UNIT";
+                case SupportResult.NoCamp: return "NEGATIVE: NO LIVE CAMP — RESTORE A SOF CAMP";
+                case SupportResult.NoAnchor: return "NEGATIVE: NO ENEMY ANCHOR NEAR THE AIM — MOVE THE AIM";
+                case SupportResult.NoMovers: return "NEGATIVE: NO MOVING CONTACTS NEAR THE AIM";
+                case SupportResult.NothingToSiphon: return "NEGATIVE: NOTHING TO SIPHON";
+                case SupportResult.NoReadyTeam: return "NEGATIVE: NO READY TEAM";
+                case SupportResult.NoHighValue: return "NEGATIVE: NO HIGH-VALUE TARGET NEAR THE AIM";
+                case SupportResult.OutOfRange: return CallWords.Refusal(CallRefusal.OutOfRange);
+                case SupportResult.NotAirborne: return "NEGATIVE: NO AIRCRAFT — SPAWN AN AIRCRAFT";
+                case SupportResult.InsufficientAllocation: return "NEGATIVE: LOW ALLOCATION — EARN MORE OR TRY A CHEAPER PERK";
+                case SupportResult.NoStock: return "NEGATIVE: NO STOCK — TRY ANOTHER CALL";
+                case SupportResult.Cooldown: return "NEGATIVE: COOLDOWN — STAND BY";
+                case SupportResult.Busy:
+                case SupportResult.RateLimited: return CallWords.Refusal(CallRefusal.Busy);
+                case SupportResult.Duplicate: return "NEGATIVE: ALREADY HANDLED — CHECK THE CALL STATUS";
+                case SupportResult.CapabilityUnavailable: return "NEGATIVE: UNAVAILABLE ON THIS MAP — TRY ANOTHER CALL";
+                case SupportResult.UplinkDown: return "NEGATIVE: NO LIVE PAD — BUILD ONE";
+                case SupportResult.BirdNotReady: return "NEGATIVE: BIRD BUSY — WAIT FOR THE NEXT TASK";
+                case SupportResult.OpticalNight: return SpaceFeedRules.OpticalRefusal(OpticalVerdict.NightUnavailable);
+                case SupportResult.SkyUnknown: return SpaceFeedRules.OpticalRefusal(OpticalVerdict.SkyUnknown);
+                case SupportResult.FriendlyNear: return "NEGATIVE: FRIENDLY TOO CLOSE TO THE IMPACT — MOVE THE AIM";
+                case SupportResult.SpawnFailed: return "NEGATIVE: DELIVERY FAILED — TRY AGAIN";
+                default: return CallWords.Refusal(CallRefusal.Unavailable);
+            }
+        }
+    }
+}

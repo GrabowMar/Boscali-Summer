@@ -1,0 +1,55 @@
+using System;
+using BoscaliSummer.Features.Support.Domain.Space;
+
+namespace BoscaliSummer.Features.Support.Domain.Fronts
+{
+    internal enum FrontNoticeKind : byte { None, Up, Failed, Lost }
+
+    internal readonly struct FrontNotice
+    {
+        public static readonly FrontNotice None = new FrontNotice(FrontNoticeKind.None, "");
+        public readonly FrontNoticeKind Kind;
+        public readonly string Text;
+        public FrontNotice(FrontNoticeKind kind, string text) { Kind = kind; Text = text; }
+    }
+
+    internal sealed class FrontNoticeTracker : NoticeTrackerBase
+    {
+        private readonly float[] seen = { -1f, -1f, -1f };
+
+        public void Reset() { seen[0] = seen[1] = seen[2] = -1f; ResetGate(); }
+
+        public FrontNotice Observe(bool known, FrontStateData state, float now, bool quiet)
+        {
+            if (!known || state == null) { Reset(); return FrontNotice.None; }
+            FrontNotice found = FrontNotice.None;
+            for (int f = 0; f < state.Fronts.Length && f < seen.Length; f++)
+            {
+                FrontRow row = state.Fronts[f];
+                float newest = 0f;
+                foreach (FrontLogRow l in row.Log) newest = Math.Max(newest, l.Time);
+                if (seen[f] < 0f) { seen[f] = newest; continue; }
+                foreach (FrontLogRow l in row.Log)
+                {
+                    if (l.Time <= seen[f]) continue;
+                    FrontNotice n = Classify((Front)f, l);
+                    if (n.Kind > found.Kind) found = n;
+                }
+                seen[f] = Math.Max(seen[f], newest);
+            }
+            return Admit(found.Kind != FrontNoticeKind.None, now, quiet) ? found : FrontNotice.None;
+        }
+
+        private static FrontNotice Classify(Front f, in FrontLogRow l)
+        {
+            switch ((FrontLogCode)l.Code)
+            {
+                case FrontLogCode.Done:
+                    return new FrontNotice(FrontNoticeKind.Up, FrontWords.Line(f, l));
+                case FrontLogCode.Failed: return new FrontNotice(FrontNoticeKind.Failed, FrontWords.Line(f, l));
+                case FrontLogCode.Rebuild: return new FrontNotice(FrontNoticeKind.Lost, FrontWords.Line(f, l));
+                default: return FrontNotice.None;
+            }
+        }
+    }
+}
