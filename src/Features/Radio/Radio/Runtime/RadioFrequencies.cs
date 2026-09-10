@@ -1,0 +1,164 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+
+namespace BoscaliSummer.Features.Radio.Runtime
+{
+    internal enum RadioBand
+    {
+        Fm,
+        Air,
+        Mw
+    }
+
+    internal enum RadioModulation
+    {
+        Fm,
+        Am
+    }
+
+    internal static class RadioBands
+    {
+        public const int FmMinKilohertz = 87500;
+        public const int FmMaxKilohertz = 108000;
+        public const int FmStepKilohertz = 100;
+        public const int AirMinKilohertz = 118000;
+        public const int AirMaxKilohertz = 136975;
+        public const int AirStepKilohertz = 25;
+        public const int MwMinKilohertz = 530;
+        public const int MwMaxKilohertz = 1700;
+        public const int MwStepKilohertz = 10;
+
+        public static readonly RadioBand[] All = { RadioBand.Fm, RadioBand.Air, RadioBand.Mw };
+
+        public static int Min(RadioBand band) => band == RadioBand.Fm
+            ? FmMinKilohertz
+            : band == RadioBand.Air ? AirMinKilohertz : MwMinKilohertz;
+
+        public static int Max(RadioBand band) => band == RadioBand.Fm
+            ? FmMaxKilohertz
+            : band == RadioBand.Air ? AirMaxKilohertz : MwMaxKilohertz;
+
+        public static int Step(RadioBand band) => band == RadioBand.Fm
+            ? FmStepKilohertz
+            : band == RadioBand.Air ? AirStepKilohertz : MwStepKilohertz;
+
+        public static RadioModulation Modulation(RadioBand band) =>
+            band == RadioBand.Fm ? RadioModulation.Fm : RadioModulation.Am;
+
+        public static string BandText(RadioBand band) => band == RadioBand.Fm
+            ? "FM"
+            : band == RadioBand.Air ? "VHF" : "MW";
+
+        public static string UnitText(RadioBand band) => band == RadioBand.Mw ? "kHz" : "MHz";
+
+        public static string Format(RadioBand band, int kilohertz)
+        {
+            if (band == RadioBand.Mw)
+                return kilohertz.ToString(CultureInfo.InvariantCulture);
+            return band == RadioBand.Air
+                ? (kilohertz / 1000f).ToString("0.000", CultureInfo.InvariantCulture)
+                : (kilohertz / 1000f).ToString("0.0", CultureInfo.InvariantCulture);
+        }
+    }
+
+    internal readonly struct RadioDial : IEquatable<RadioDial>
+    {
+        public RadioBand Band { get; }
+        public int Kilohertz { get; }
+
+        private RadioDial(RadioBand band, int kilohertz)
+        {
+            Band = band;
+            Kilohertz = kilohertz;
+        }
+
+        public static RadioDial Fm(int kilohertz) => new RadioDial(RadioBand.Fm, kilohertz);
+        public static RadioDial Mw(int kilohertz) => new RadioDial(RadioBand.Mw, kilohertz);
+
+        public static RadioDial At(RadioBand band, int kilohertz) =>
+            new RadioDial(band, kilohertz);
+        public RadioModulation Modulation => RadioBands.Modulation(Band);
+        public string BandText => RadioBands.BandText(Band);
+        public string UnitText => RadioBands.UnitText(Band);
+
+        public string FrequencyText => RadioBands.Format(Band, Kilohertz);
+
+        public float Fraction
+        {
+            get
+            {
+                int min = RadioBands.Min(Band);
+                int max = RadioBands.Max(Band);
+                return max <= min ? 0f : (Kilohertz - min) / (float)(max - min);
+            }
+        }
+
+        public bool Equals(RadioDial other) => Band == other.Band && Kilohertz == other.Kilohertz;
+        public override bool Equals(object obj) => obj is RadioDial other && Equals(other);
+        public override int GetHashCode() => ((int)Band * 397) ^ Kilohertz;
+    }
+
+    internal static class RadioDialAllocation
+    {
+        public const int FmSlotCount =
+            (RadioBands.FmMaxKilohertz - RadioBands.FmMinKilohertz) / RadioBands.FmStepKilohertz + 1;
+
+        public static bool TryBuiltIn(string stationId, out RadioDial dial)
+        {
+            switch (stationId)
+            {
+                case BuiltInStationRules.AgrapolId:
+                    dial = RadioDial.Fm(88500);
+                    return true;
+                case BuiltInStationRules.MarisId:
+                    dial = RadioDial.Fm(101900);
+                    return true;
+                case BuiltInStationRules.BaseId:
+                    dial = RadioDial.Mw(780);
+                    return true;
+                default:
+                    dial = default;
+                    return false;
+            }
+        }
+
+        public static RadioDial Allocate(string name, HashSet<int> usedSlots)
+        {
+            usedSlots ??= new HashSet<int>();
+            int start = SlotForName(name ?? string.Empty);
+            for (int probe = 0; probe < FmSlotCount; probe++)
+            {
+                int slot = (start + probe) % FmSlotCount;
+                if (!usedSlots.Add(slot))
+                    continue;
+                return RadioDial.Fm(RadioBands.FmMinKilohertz + slot * RadioBands.FmStepKilohertz);
+            }
+            return RadioDial.Fm(RadioBands.FmMinKilohertz);
+        }
+
+        public static bool TryFmSlot(RadioDial dial, out int slot)
+        {
+            if (dial.Band == RadioBand.Fm && dial.Kilohertz >= RadioBands.FmMinKilohertz &&
+                dial.Kilohertz <= RadioBands.FmMaxKilohertz &&
+                (dial.Kilohertz - RadioBands.FmMinKilohertz) % RadioBands.FmStepKilohertz == 0)
+            {
+                slot = (dial.Kilohertz - RadioBands.FmMinKilohertz) / RadioBands.FmStepKilohertz;
+                return true;
+            }
+            slot = -1;
+            return false;
+        }
+
+        private static int SlotForName(string name)
+        {
+            uint hash = 2166136261u;
+            for (int i = 0; i < name.Length; i++)
+            {
+                hash ^= char.ToLowerInvariant(name[i]);
+                hash *= 16777619u;
+            }
+            return (int)(hash % FmSlotCount);
+        }
+    }
+}
