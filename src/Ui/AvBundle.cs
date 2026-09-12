@@ -1,0 +1,196 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using TMPro;
+using UnityEngine;
+
+namespace BoscaliSummer.Ui
+{
+    public static class AvBundle
+    {
+        public const string ResourceName = "NOAvionics.avionics-ui.bundle";
+        private const int MaxBytes = 4 * 1024 * 1024;
+
+        private static bool attempted;
+        private static AssetBundle bundle;
+        private static readonly Dictionary<string, TMP_FontAsset> Fonts = new Dictionary<string, TMP_FontAsset>(5);
+        private static readonly Dictionary<string, Shader> Shaders = new Dictionary<string, Shader>(3);
+        private static Texture2D noise;
+
+        public static bool Available { get; private set; }
+        public static Texture2D Noise => noise;
+        public static Texture2D Illustration(string name) => bundle != null ? bundle.LoadAsset<Texture2D>(name) : null;
+
+        public const string GroundResourceName = "NOAvionics.console-ground.png";
+        private static Texture2D ground;
+        private static bool groundTried;
+
+        public static Texture2D Ground
+        {
+            get
+            {
+                if (groundTried) return ground;
+                groundTried = true;
+                try
+                {
+                    byte[] png = ReadResource(GroundResourceName, 4 << 20);
+                    if (png == null) return null;
+                    var t = new Texture2D(2, 2, TextureFormat.RGBA32, false) { name = "NOA console ground", wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.HideAndDontSave };
+                    if (!ImageConversion.LoadImage(t, png, false)) return null;
+
+                    if (QualitySettings.activeColorSpace == ColorSpace.Linear)
+                    {
+                        Color32[] px = t.GetPixels32();
+                        var lut = new byte[256];
+                        for (int i = 0; i < 256; i++) lut[i] = (byte)Mathf.RoundToInt(Mathf.Pow(i / 255f, 2.2f) * 255f);
+                        for (int i = 0; i < px.Length; i++) px[i].a = lut[px[i].a];
+                        t.SetPixels32(px);
+                    }
+                    t.Apply(false, true);
+                    ground = t;
+                }
+                catch (Exception) { ground = null; }
+                return ground;
+            }
+        }
+
+        public static float OverlayAlpha(float a) => QualitySettings.activeColorSpace == ColorSpace.Linear ? Mathf.Pow(Mathf.Clamp01(a), 2.2f) : a;
+
+        private static readonly System.Collections.Generic.Dictionary<string, Texture2D> consoleArt =
+            new System.Collections.Generic.Dictionary<string, Texture2D>(16);
+
+        public static Texture2D ConsoleArt(string id)
+        {
+            if (string.IsNullOrEmpty(id)) return null;
+
+            if (consoleArt.TryGetValue(id, out Texture2D hit) && (ReferenceEquals(hit, null) || hit != null)) return hit;
+            Texture2D t = null;
+            try
+            {
+                byte[] png = ReadResource("NOAvionics.art." + id.ToLowerInvariant() + ".png", 2 << 20);
+                if (png != null)
+                {
+                    t = new Texture2D(2, 2, TextureFormat.RGBA32, false) { name = "NOA art " + id, wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.HideAndDontSave };
+                    if (ImageConversion.LoadImage(t, png, false))
+                    {
+                        bool linear = QualitySettings.activeColorSpace == ColorSpace.Linear;
+                        var lut = new byte[256];
+                        for (int i = 0; i < 256; i++) lut[i] = linear ? (byte)Mathf.RoundToInt(Mathf.Pow(i / 255f, 2.2f) * 255f) : (byte)i;
+                        Color32[] px = t.GetPixels32();
+                        for (int i = 0; i < px.Length; i++) px[i] = new Color32(255, 255, 255, lut[px[i].r]);
+                        t.SetPixels32(px);
+                        if ((t.width & 3) == 0 && (t.height & 3) == 0) t.Compress(false);
+                        t.Apply(false, true);
+                    }
+                    else { UnityEngine.Object.Destroy(t); t = null; }
+                }
+            }
+            catch (Exception) { t = null; }
+            consoleArt[id] = t;
+            return t;
+        }
+
+        public static void Load(Action<string> log = null)
+        {
+            if (attempted) return;
+            byte[] bytes = null;
+            try { bytes = ReadResource(ResourceName, MaxBytes); }
+            catch (Exception e) { log?.Invoke("avionics-ui.bundle unreadable: " + e.Message); }
+            if (bytes == null) { attempted = true; log?.Invoke("avionics-ui.bundle not embedded; using vanilla fonts, no UI effects"); return; }
+            LoadFromBytes(bytes, log);
+            LoadFx(log);
+        }
+
+        public const string FxResourceName = "NOAvionics.avionics-fx.bundle";
+        private static AssetBundle fxBundle;
+
+        private static void LoadFx(Action<string> log)
+        {
+            if (fxBundle != null) return;
+            try { LoadFxFromBytes(ReadResource(FxResourceName, 1024 * 1024), log); }
+            catch (Exception e) { log?.Invoke("avionics-fx.bundle error: " + e.Message); }
+        }
+
+        private static byte[] ReadResource(string name, int maxBytes)
+        {
+            using (Stream s = typeof(AvBundle).Assembly.GetManifestResourceStream(name))
+            {
+                if (s == null || s.Length <= 0 || s.Length > maxBytes) return null;
+                var bytes = new byte[s.Length];
+                int read = 0;
+                while (read < bytes.Length) { int n = s.Read(bytes, read, bytes.Length - read); if (n <= 0) break; read += n; }
+                return bytes;
+            }
+        }
+
+        public static void LoadFxFromBytes(byte[] bytes, Action<string> log)
+        {
+            if (fxBundle != null || bytes == null) return;
+            fxBundle = AssetBundle.LoadFromMemory(bytes);
+            if (fxBundle == null) { log?.Invoke("avionics-fx.bundle failed to load; first-generation UI shaders stay in use"); return; }
+            int count = 0;
+            foreach (Shader shader in fxBundle.LoadAllAssets<Shader>())
+                if (shader != null && shader.isSupported) { Shaders[shader.name] = shader; count++; }
+                else if (shader != null) log?.Invoke("UI shader unsupported on this GPU: " + shader.name);
+            log?.Invoke("avionics-fx.bundle loaded: " + count + " shaders");
+        }
+
+        public static void LoadFromBytes(byte[] bytes, Action<string> log)
+        {
+            if (attempted && bundle != null) return;
+            attempted = true;
+            try
+            {
+                foreach (AssetBundle loaded in AssetBundle.GetAllLoadedAssetBundles())
+                    if (loaded != null && loaded.name == "boscali-mfd-ui.bundle") { bundle = loaded; break; }
+                if (bundle == null) bundle = AssetBundle.LoadFromMemory(bytes);
+                if (bundle == null) { log?.Invoke("avionics-ui.bundle failed to load; using vanilla fonts, no UI effects"); return; }
+
+                foreach (TMP_FontAsset f in bundle.LoadAllAssets<TMP_FontAsset>()) if (f != null) Fonts[f.name] = f;
+                foreach (Shader s in bundle.LoadAllAssets<Shader>())
+                    if (s != null && s.isSupported) Shaders[s.name] = s;
+                    else if (s != null) log?.Invoke("UI shader unsupported on this GPU: " + s.name);
+                noise = bundle.LoadAsset<Texture2D>("noise64");
+
+                Shader sdf = UnityEngine.Shader.Find("TextMeshPro/Distance Field");
+                if (sdf != null) foreach (TMP_FontAsset f in Fonts.Values) if (f.material != null) f.material.shader = sdf;
+
+                Available = Fonts.Count > 0 || Shaders.Count > 0;
+                log?.Invoke("avionics-ui.bundle loaded: " + Fonts.Count + " fonts, " + Shaders.Count + " shaders");
+                LoadIcons(log);
+            }
+            catch (Exception e) { Available = false; log?.Invoke("avionics-ui.bundle error: " + e.Message); }
+        }
+
+        public const string IconResourceName = "NOAvionics.avionics-icons.bundle";
+        private static AssetBundle iconBundle;
+
+        private static void LoadIcons(Action<string> log)
+        {
+            if (iconBundle != null) return;
+            try { LoadIconsFromBytes(ReadResource(IconResourceName, MaxBytes), log); }
+            catch (Exception e) { log?.Invoke("avionics-icons.bundle error: " + e.Message); }
+        }
+
+        public static void LoadIconsFromBytes(byte[] bytes, Action<string> log)
+        {
+            if (iconBundle != null || bytes == null) return;
+            iconBundle = AssetBundle.LoadFromMemory(bytes);
+            if (iconBundle == null) { log?.Invoke("avionics-icons.bundle failed to load; the older icon face stays in use"); return; }
+            Shader sdf = UnityEngine.Shader.Find("TextMeshPro/Distance Field");
+            foreach (TMP_FontAsset f in iconBundle.LoadAllAssets<TMP_FontAsset>())
+            {
+                if (f == null) continue;
+                if (sdf != null && f.material != null) f.material.shader = sdf;
+                Fonts[f.name] = f;
+            }
+            log?.Invoke("avionics-icons.bundle loaded");
+        }
+
+        public static TMP_FontAsset Font(string assetName) =>
+            assetName != null && Fonts.TryGetValue(assetName, out TMP_FontAsset f) ? f : null;
+
+        public static Shader Shader(string name) =>
+            name != null && Shaders.TryGetValue(name, out Shader s) ? s : null;
+    }
+}
