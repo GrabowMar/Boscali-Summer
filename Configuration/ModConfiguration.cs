@@ -1,0 +1,69 @@
+using BepInEx.Configuration;
+using BoscaliSummer.Features.Autopilot.Configuration;
+using BoscaliSummer.Features.Command.Configuration;
+using BoscaliSummer.Features.DynamicOperations.Configuration;
+using BoscaliSummer.Features.Events.Configuration;
+using BoscaliSummer.Features.FireAndDestruction.Configuration;
+using BoscaliSummer.Features.HighCommand.Configuration;
+using BoscaliSummer.Features.Progression.Configuration;
+using BoscaliSummer.Features.QoL.Configuration;
+using BoscaliSummer.Features.Radio.Configuration;
+using BoscaliSummer.Features.Support.Configuration;
+using BoscaliSummer.Features.Squad.Configuration;
+using BoscaliSummer.Features.Trenches.Configuration;
+using BoscaliSummer.Features.UrbanCombat.Configuration;
+using BoscaliSummer.Infrastructure.Diagnostics;
+
+namespace BoscaliSummer
+{
+    /// <summary>
+    /// Composes module-owned settings. Features read their own settings object, not a
+    /// flattened property list.
+    /// </summary>
+    internal sealed class ModConfiguration
+    {
+        public FireAndDestructionSettings FireAndDestruction { get; }
+        public UrbanCombatSettings UrbanCombat { get; }
+        public RadioSettings Radio { get; }
+        public ProgressionSettings Progression { get; }
+        public SquadSettings Squad { get; }
+        public SupportSettings Support { get; }
+        public CommandSettings Command { get; }
+        public HighCommandSettings HighCommand { get; }
+        public DynamicOperationsSettings DynamicOperations { get; }
+        public TrenchesSettings Trenches { get; }
+        public EventsSettings Events { get; }
+        public QoLSettings QoL { get; }
+        public AutopilotSettings Autopilot { get; }
+        public DiagnosticSettings Diagnostics { get; }
+
+        public ModConfiguration(ConfigFile config)
+        {
+            bool saveOnSet = config.SaveOnConfigSet;
+            config.SaveOnConfigSet = false;
+            try
+            {
+                FireAndDestruction = new FireAndDestructionSettings(config);
+                UrbanCombat = new UrbanCombatSettings(config);
+                Radio = new RadioSettings(config);
+                Progression = new ProgressionSettings(config);
+                Squad = new SquadSettings(config);
+                Support = new SupportSettings(config);
+                Command = new CommandSettings(config);
+                HighCommand = new HighCommandSettings(config);
+                DynamicOperations = new DynamicOperationsSettings(config);
+                Trenches = new TrenchesSettings(config);
+                Events = new EventsSettings(config);
+                QoL = new QoLSettings(config);
+                Autopilot = new AutopilotSettings(config);
+                Diagnostics = new DiagnosticSettings(config);
+                LegacyConfigMigration.RemoveEntries(config);
+            }
+            finally
+            {
+                config.SaveOnConfigSet = saveOnSet;
+            }
+            config.Save();
+        }
+    }
+}
