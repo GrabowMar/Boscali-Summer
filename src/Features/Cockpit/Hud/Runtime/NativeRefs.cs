@@ -1,0 +1,16 @@
+using UnityEngine;
+
+namespace BoscaliSummer.Features.Hud.Runtime
+{
+    internal static class NativeRefs
+    {
+        public static bool HudCanvas(out CombatHUD hud, out Canvas canvas)
+        {
+            canvas = null;
+            hud = SceneSingleton<CombatHUD>.i;
+            if (hud == null || hud.iconLayer == null || !hud.iconLayer.gameObject.activeInHierarchy) return false;
+            canvas = hud.iconLayer.GetComponentInParent<Canvas>();
+            return canvas != null;
+        }
+    }
+}

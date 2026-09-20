@@ -1,0 +1,173 @@
+using System;
+using BoscaliSummer.Core.Contracts;
+
+namespace BoscaliSummer.Features.Hud.Domain
+{
+    internal struct TickerLine
+    {
+        public HudTone Tone;
+        public string Channel, Text, Detail;
+
+        public int Count;
+
+        public float Age;
+    }
+
+    internal sealed class NoticeTicker
+    {
+        public const int Capacity = 6;
+        public const float InfoSeconds = 6f, CautionSeconds = 8f, WarningSeconds = 20f;
+        public const float QueueSeconds = 20f;
+
+        public const float FreshSeconds = 1.2f;
+
+        public const float PhaseSeconds = 3f;
+
+        public const int PageChars = 44, WarningPageChars = 34;
+        public const int MaxCount = 99;
+
+        private struct Entry
+        {
+            public bool Active, Shown;
+            public string Channel, Text, Detail;
+            public HudTone Tone;
+            public int Count;
+            public long Seq;
+            public float Expires, ShownAt;
+        }
+
+        private readonly Entry[] entries = new Entry[Capacity];
+        private long seq;
+
+        public static float Dwell(HudTone tone) =>
+            tone == HudTone.Warning ? WarningSeconds : tone == HudTone.Caution ? CautionSeconds : InfoSeconds;
+
+        private static float Hold(HudTone tone, string text, string detail) =>
+            Math.Max(Dwell(tone), (PageCount(text, Budget(tone)) + (string.IsNullOrEmpty(detail) ? 0 : PageCount(detail, Budget(tone)))) * PhaseSeconds);
+
+        public static int Budget(HudTone tone) => tone == HudTone.Warning ? WarningPageChars : PageChars;
+
+        public void Push(string channel, HudTone tone, string text, string detail, float now)
+        {
+            if (string.IsNullOrEmpty(text)) return;
+            for (int i = 0; i < Capacity; i++)
+            {
+                if (!entries[i].Active) continue;
+                if (!Same(entries[i].Channel, channel) || !Same(entries[i].Text, text)) continue;
+                entries[i].Count = Math.Min(MaxCount, entries[i].Count + 1);
+                entries[i].Detail = detail;
+                if (tone > entries[i].Tone) entries[i].Tone = tone;
+                entries[i].Seq = ++seq;
+                entries[i].Expires = now + (entries[i].Shown ? Hold(entries[i].Tone, entries[i].Text, entries[i].Detail) : QueueSeconds);
+                return;
+            }
+
+            int slot = -1;
+            for (int i = 0; i < Capacity && slot < 0; i++) if (!entries[i].Active) slot = i;
+            if (slot < 0)
+            {
+                int weakest = 0;
+                for (int i = 1; i < Capacity; i++)
+                    if (entries[i].Tone < entries[weakest].Tone || entries[i].Tone == entries[weakest].Tone && entries[i].Seq < entries[weakest].Seq) weakest = i;
+                if (tone < entries[weakest].Tone) return;
+                slot = weakest;
+            }
+            entries[slot] = new Entry
+            {
+                Active = true, Channel = channel, Text = text, Detail = detail, Tone = tone, Count = 1, Seq = ++seq,
+                Expires = now + QueueSeconds,
+            };
+        }
+
+        public bool Peek(float now, out TickerLine line)
+        {
+            line = default;
+            int best = -1;
+            for (int i = 0; i < Capacity; i++)
+            {
+                if (!entries[i].Active) continue;
+                if (entries[i].Expires <= now) { entries[i].Active = false; continue; }
+                if (best < 0 || entries[i].Tone > entries[best].Tone || entries[i].Tone == entries[best].Tone && entries[i].Seq > entries[best].Seq) best = i;
+            }
+            if (best < 0) return false;
+            if (!entries[best].Shown)
+            {
+                entries[best].Shown = true;
+                entries[best].ShownAt = now;
+                entries[best].Expires = now + Hold(entries[best].Tone, entries[best].Text, entries[best].Detail);
+            }
+            line = new TickerLine
+            {
+                Tone = entries[best].Tone, Channel = entries[best].Channel, Text = entries[best].Text,
+                Detail = entries[best].Detail, Count = entries[best].Count, Age = now - entries[best].ShownAt,
+            };
+            return true;
+        }
+
+        public void Clear()
+        {
+            for (int i = 0; i < Capacity; i++) entries[i] = default;
+        }
+
+        public static string CountWord(in TickerLine line) => line.Count > 1 ? "x" + line.Count : null;
+
+        public static int Phase(in TickerLine line)
+        {
+            int budget = Budget(line.Tone), pages = PageCount(line.Text, budget) + (string.IsNullOrEmpty(line.Detail) ? 0 : PageCount(line.Detail, budget));
+            return pages <= 1 ? 0 : (int)(line.Age / PhaseSeconds) % pages;
+        }
+
+        public static string Words(in TickerLine line)
+        {
+            int budget = Budget(line.Tone), phase = Phase(line), textPages = PageCount(line.Text, budget);
+            if (phase < textPages) return Page(line.Text, phase, budget);
+            string head = line.Text ?? "";
+            int cut = head.IndexOf(" - ", StringComparison.Ordinal);
+            string detail = Page(line.Detail, phase - textPages, budget);
+            return cut > 0 ? head.Substring(0, cut) + " · " + detail : detail;
+        }
+
+        public static int PageCount(string s, int budget = PageChars)
+        {
+            int n = 0;
+            for (int at = 0; s != null && at < s.Length; at = Next(s, Cut(s, at, budget))) n++;
+            return Math.Max(1, n);
+        }
+
+        public static string Page(string s, int index, int budget = PageChars)
+        {
+            int n = 0;
+            for (int at = 0; s != null && at < s.Length; at = Next(s, Cut(s, at, budget)), n++)
+                if (n == index) return s.Substring(at, Cut(s, at, budget) - at);
+            return "";
+        }
+
+        private static int Cut(string s, int at, int budget)
+        {
+            if (s.Length - at <= budget) return s.Length;
+            int cut = at + budget, space = s.LastIndexOf(' ', cut);
+            cut = space > at ? space : cut;
+            while (cut - at > 2 && IsSeparator(s[cut - 1]) && s[cut - 2] == ' ') cut -= 2;
+            return cut;
+        }
+
+        private static bool IsSeparator(char c) => c == '-' || c == '·';
+
+        private static int Next(string s, int at)
+        {
+            at = SkipSpaces(s, at);
+            if (at < s.Length && IsSeparator(s[at]) && (at + 1 == s.Length || s[at + 1] == ' ')) at = SkipSpaces(s, at + 1);
+            return at;
+        }
+
+        private static int SkipSpaces(string s, int at)
+        {
+            while (at < s.Length && s[at] == ' ') at++;
+            return at;
+        }
+
+        public static bool IsFresh(in TickerLine line) => line.Age < FreshSeconds;
+
+        private static bool Same(string a, string b) => string.Equals(a, b, StringComparison.Ordinal);
+    }
+}

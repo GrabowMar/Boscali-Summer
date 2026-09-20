@@ -1,0 +1,134 @@
+using UnityEngine;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Features.Hud.Domain;
+using BoscaliSummer.Features.Hud.Presentation.Scope;
+using BoscaliSummer.Features.Hud.Runtime;
+using BoscaliSummer.Ui;
+
+namespace BoscaliSummer.Features.Hud.Presentation
+{
+    internal sealed class VisorRim
+    {
+        private const int Quads = 160;
+        private const float TextAlpha = 1f, TextPt = HudType.Label, TextY = 1073f, TextInset = 34f;
+
+        private RectTransform canvasRoot, root;
+
+        internal Transform Root => root;
+        private AvVector mesh;
+        private ScopeText text;
+        private readonly char[] etched = new char[64];
+        private int etchedLen, drawnSig = int.MinValue;
+        private bool on;
+        private float lastK, drawnRefW;
+        private string callsign = "", airframe = "";
+        private Color drawnInk;
+
+        public float Boot = 1f;
+
+        private CanvasGroup group;
+        private int flashStep, drawnFlash;
+        private FlashKind flashKind;
+
+        public void ApplyFx(float alpha, float flash, FlashKind kind)
+        {
+            if (group != null && group.alpha != alpha) group.alpha = alpha;
+            flashStep = VisorTone.Step(flash);
+            flashKind = kind;
+        }
+
+        internal bool Shown => root != null && root.gameObject.activeSelf;
+        internal string EtchedText => etchedLen > 0 ? new string(etched, 0, etchedLen) : "";
+
+        public bool Ensure()
+        {
+            if (root != null && canvasRoot != null) return true;
+            root = null;
+            if (!NativeRefs.HudCanvas(out _, out Canvas canvas)) return false;
+            canvasRoot = (RectTransform)canvas.transform;
+            VanillaHudStyle.TryHudFont(out TMPro.TMP_FontAsset font, out Material fontMaterial);
+            root = CombatAlerts.Holder(BoscaliSummer.Core.Ui.HudLayer.Ensure() ? BoscaliSummer.Core.Ui.HudLayer.Static : canvasRoot, "BoscaliRim");
+            group = root.gameObject.AddComponent<CanvasGroup>();
+            group.interactable = group.blocksRaycasts = false;
+            mesh = AvVector.Create(root, "Rim", Quads, BoscaliSummer.Core.Contracts.HudGlow.Stroke, BoscaliSummer.Core.Contracts.HudGlow.Alpha);
+            text = new ScopeText(CombatAlerts.Holder(root, "Words"), font, fontMaterial);
+            root.gameObject.SetActive(false);
+            lastK = 0f;
+            drawnSig = int.MinValue;
+            drawnRefW = 0f;
+            return true;
+        }
+
+        public void Read(bool show, string pilot, string type, float sortieS, IHudBoard board)
+        {
+            on = show;
+            if (!on) return;
+            callsign = pilot ?? "";
+            airframe = type ?? "";
+        }
+
+        public void Frame()
+        {
+            if (root == null) return;
+            if (root.gameObject.activeSelf != on) root.gameObject.SetActive(on);
+            if (!on) return;
+            float k = canvasRoot.rect.height / 1080f;
+            if (!(k > 0.01f)) return;
+            if (k != lastK) { root.localScale = new Vector3(k, k, 1f); lastK = k; }
+            float refW = canvasRoot.rect.width / k;
+            Color ink = VisorTone.Ink(VanillaHudStyle.Colours.AllClear, flashKind, flashStep);
+            int step = Boot >= 1f ? 31 : Mathf.Clamp((int)(Boot * 30f), 0, 30);
+            int sig = step * 31 + callsign.GetHashCode() * 13 + airframe.GetHashCode() * 17;
+            if (sig == drawnSig && refW == drawnRefW && ink == drawnInk && flashStep == drawnFlash) return;
+            drawnFlash = flashStep;
+            Paint(refW, step);
+            drawnSig = sig;
+            drawnRefW = refW;
+            drawnInk = ink;
+        }
+
+        private void Paint(float refW, int step)
+        {
+            float p = step > 30 ? 1f : step / 30f;
+            float cx = refW * 0.5f;
+            mesh.Buffer.Clear();
+            mesh.Commit();
+
+            text.Begin();
+            if (p >= 0.55f)
+            {
+                float shown = Mathf.Clamp01((p - 0.55f) / 0.45f);
+                Color tc = VanillaHudStyle.InkDim.WithAlpha(VisorTone.Alpha(TextAlpha, flashStep));
+                etchedLen = Compose(etched);
+                int n = Mathf.Min(etchedLen, Mathf.CeilToInt(etchedLen * shown));
+                if (n > 0) text.Draw(new System.ReadOnlySpan<char>(etched, 0, n), cx - TextInset, TextY - 540f, TextPt, ScopeAlign.Right, tc, false);
+            }
+            else etchedLen = 0;
+            text.End();
+        }
+
+        private int Compose(char[] into) => Put(into, 0, airframe);
+
+        private static int Put(char[] into, int n, string s)
+        {
+            for (int i = 0; i < s.Length && n < into.Length; i++) into[n++] = s[i];
+            return n;
+        }
+
+        public void Hide()
+        {
+            on = false;
+            if (root != null) root.gameObject.SetActive(false);
+        }
+
+        public void Destroy()
+        {
+            if (root != null) Object.Destroy(root.gameObject);
+            root = null;
+            canvasRoot = null;
+            group = null;
+            on = false;
+        }
+    }
+}
