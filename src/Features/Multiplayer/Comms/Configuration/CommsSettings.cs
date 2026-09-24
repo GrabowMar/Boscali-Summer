@@ -1,0 +1,63 @@
+using BepInEx.Configuration;
+using UnityEngine;
+
+namespace BoscaliSummer.Features.Comms.Configuration
+{
+    internal sealed class CommsSettings
+    {
+        public ConfigEntry<bool> Enabled { get; }
+
+        public ConfigEntry<int> PingSeconds { get; }
+        public ConfigEntry<int> StickerSeconds { get; }
+        public ConfigEntry<int> DrawingSeconds { get; }
+        public ConfigEntry<bool> AllowAllChannel { get; }
+        public ConfigEntry<bool> AllowDrawing { get; }
+
+        public ConfigEntry<bool> ShowOnMap { get; }
+        public ConfigEntry<bool> HudNotices { get; }
+        public ConfigEntry<bool> CockpitPingMarkers { get; }
+        public ConfigEntry<bool> PingSound { get; }
+        public ConfigEntry<KeyCode> DrawHoldKey { get; }
+
+        public CommsSettings(ConfigFile config)
+        {
+            const string section = "Comms";
+            Enabled = config.Bind(section, "Enabled", true,
+                "Run the COM bezel screen: shared map pings, drawings and labels, brevity " +
+                "calls between players. On the host this also stops relaying " +
+                "everyone's comms; on a client it hides the screen and the overlays.");
+
+            PingSeconds = config.Bind(section, "PingSeconds", 60,
+                new ConfigDescription(
+                    "How long a map ping stays up. Host-authoritative.",
+                    new AcceptableValueRange<int>(10, 600)));
+            StickerSeconds = config.Bind(section, "StickerSeconds", 900,
+                new ConfigDescription(
+                    "How long text labels stay on the map. Host-authoritative.",
+                    new AcceptableValueRange<int>(30, 3600)));
+            DrawingSeconds = config.Bind(section, "DrawingSeconds", 1200,
+                new ConfigDescription(
+                    "How long drawn strokes and shapes stay on the map. Host-authoritative.",
+                    new AcceptableValueRange<int>(30, 3600)));
+            AllowAllChannel = config.Bind(section, "AllowAllChannel", true,
+                "Let players post to ALL, which the other side sees too. Off keeps every ping, " +
+                "drawing and label inside each team. Host-authoritative.");
+            AllowDrawing = config.Bind(section, "AllowDrawing", true,
+                "Let players draw strokes and shapes on the shared map. Pings and labels " +
+                "stay available either way. Host-authoritative.");
+            ShowOnMap = config.Bind(section, "ShowOnMap", true,
+                "Draw shared comms on your tactical map. Client-local.");
+            HudNotices = config.Bind(section, "HudNotices", true,
+                "Show teammates' pings and calls as cockpit HUD notices. " +
+                "Client-local.");
+            CockpitPingMarkers = config.Bind(section, "CockpitPingMarkers", true,
+                "Project recent pings into the cockpit view as markers with range, so a teammate's " +
+                "SAM call can be found without opening the map. Client-local.");
+            PingSound = config.Bind(section, "PingSound", true,
+                "Play a short tick when a ping or call arrives. Client-local.");
+            DrawHoldKey = config.Bind(section, "DrawHoldKey", KeyCode.LeftShift,
+                "Hold this key and left-drag on the open map to draw with the current pen, without " +
+                "opening COM first. None disables it. Client-local.");
+        }
+    }
+}
