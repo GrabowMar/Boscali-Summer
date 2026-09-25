@@ -1,0 +1,110 @@
+using System;
+using UnityEngine;
+using BoscaliSummer.Core.Assets;
+using BoscaliSummer.Features.Immersion.Configuration;
+
+namespace BoscaliSummer.Features.Immersion.Visuals
+{
+    internal static class PilotShaderBundle
+    {
+        private const string Resource = "BoscaliSummer.Immersion.pilot.bundle", ModelsResource = "BoscaliSummer.Immersion.pilot-models.bundle";
+        private static AssetBundle bundle, models;
+        private static Shader body, reflection, visor, ink;
+        private static readonly Mesh[] firstPerson = new Mesh[4];
+        private static readonly Texture2D[] bodyAlbedo = new Texture2D[4];
+        private static readonly string[] suffixes = { "", "-recon", "-rescue", "-nightops" };
+        private static Texture2D bodyNormal, bodyMask;
+        private static Texture2D boardAlbedo, boardNormal, boardMask;
+        private static bool attempted;
+        internal static Shader GetBody() { Load(); return body; }
+        internal static Shader GetReflection() { Load(); return reflection; }
+        internal static Shader GetVisor() { Load(); return visor; }
+        internal static Shader GetKneeboardInk() { Load(); return ink; }
+        internal static Mesh GetFirstPersonMesh(PilotModelStyle style = PilotModelStyle.Standard)
+        { Load(); Mesh mesh = firstPerson[Index(style)]; return mesh != null ? mesh : firstPerson[0]; }
+        private static int Index(PilotModelStyle style) => (uint)style < 4 ? (int)style : 0;
+
+        internal static bool GetBodyTextures(out Texture2D albedo, out Texture2D normal, out Texture2D mask)
+            => GetBodyTextures(PilotModelStyle.Standard, out albedo, out normal, out mask);
+
+        internal static bool GetBodyTextures(PilotModelStyle style, out Texture2D albedo, out Texture2D normal, out Texture2D mask)
+        {
+            Load();
+            albedo = bodyAlbedo[Index(style)]; if (albedo == null) albedo = bodyAlbedo[0]; normal = bodyNormal; mask = bodyMask;
+            return albedo != null && normal != null && mask != null;
+        }
+        internal static bool GetKneeboardTextures(out Texture2D albedo, out Texture2D normal, out Texture2D mask)
+        {
+            Load(); albedo = boardAlbedo; normal = boardNormal; mask = boardMask;
+            return albedo != null && normal != null && mask != null;
+        }
+        internal static void Release()
+        {
+            ModAssets.Release(Resource, true);
+            ModAssets.Release(ModelsResource, true);
+            bundle = models = null; body = reflection = visor = null; attempted = false;
+            ClearArt();
+        }
+        private static void ClearArt()
+        {
+            Array.Clear(firstPerson, 0, firstPerson.Length); Array.Clear(bodyAlbedo, 0, bodyAlbedo.Length);
+            bodyNormal = bodyMask = null;
+            boardAlbedo = boardNormal = boardMask = null;
+            ink = null;
+        }
+        private static void Load()
+        {
+            if (attempted) return;
+            attempted = true;
+            try
+            {
+                bundle = ModAssets.Bundle(Resource, 4 * 1024 * 1024);
+                if (bundle == null) return;
+                Shader[] shaders = bundle.LoadAllAssets<Shader>();
+                for (int i = 0; i < shaders.Length; i++)
+                {
+                    Shader shader = shaders[i];
+                    if (!shader.isSupported) continue;
+                    if (shader.name == "Boscali/PilotBody") body = shader;
+                    if (shader.name == "Boscali/PilotCanopyReflection") reflection = shader;
+                    if (shader.name == "Boscali/VisorOverlay") visor = shader;
+                }
+
+                try
+                {
+                    models = ModAssets.Bundle(ModelsResource, 24 * 1024 * 1024);
+                    if (models != null) LoadArt(models);
+                }
+                catch (Exception)
+                {
+                    ClearArt();
+                    ModAssets.Release(ModelsResource, true);
+                    models = null;
+                }
+                if (models == null)
+                {
+                    try { LoadArt(bundle); }
+                    catch (Exception) { ClearArt(); }
+                }
+            }
+            catch (Exception) { Release(); attempted = true; }
+        }
+        private static void LoadArt(AssetBundle art)
+        {
+            for (int i = 0; i < firstPerson.Length; i++)
+            {
+                Mesh mesh = art.LoadAsset<Mesh>("assets/pilotshader/pilot-first-person" + suffixes[i] + ".asset");
+                if (mesh != null && mesh.vertexCount <= 50000 && mesh.subMeshCount == 1) firstPerson[i] = mesh;
+                string textureSuffix = suffixes[i].Replace('-', '_');
+                bodyAlbedo[i] = art.LoadAsset<Texture2D>("assets/pilotshader/body/pilot_albedo" + textureSuffix + ".png");
+            }
+            bodyNormal = art.LoadAsset<Texture2D>("assets/pilotshader/body/pilot_normal.png");
+            bodyMask = art.LoadAsset<Texture2D>("assets/pilotshader/body/pilot_mask.png");
+            boardAlbedo = art.LoadAsset<Texture2D>("assets/pilotshader/body/kneeboard_albedo.png");
+            boardNormal = art.LoadAsset<Texture2D>("assets/pilotshader/body/kneeboard_normal.png");
+            boardMask = art.LoadAsset<Texture2D>("assets/pilotshader/body/kneeboard_mask.png");
+            Shader cardInk = art.LoadAsset<Shader>("assets/pilotshader/kneeboardink.shader");
+            if (cardInk != null && cardInk.isSupported) ink = cardInk;
+        }
+    }
+}
