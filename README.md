@@ -1,307 +1,285 @@
 # Boscali Summer
 
-**Battlefield destruction, spreading fires, persistent ruins, occupied urban positions, a
-local map radio, a score-driven perk & support layer, and an expanded tactical map for
-Nuclear Option** — every expensive system pooled, event-driven, and globally bounded.
+A living-battlefield mod for the flight game Nuclear Option:
+fires that spread and leave ruins, occupied cities and dug-in trench lines, a theater
+director that fights the ground war, world events, a pilot career with enemy ace hunts,
+orbital, cyber and special-operations support, a modelled radio, dynamic weather, and an
+expanded tactical map. Every expensive system is pooled, event-driven and has a hard budget.
 
-| | |
-|---|---|
-| **Development build** | `0.1.1` (unreleased) |
-| **Game** | Nuclear Option `0.34.2` |
-| **Requires** | BepInEx `5.4.23.4`+ and Wing Command `0.9.2.6`+ with its Squad API |
-| **Play** | Single-player, and multiplayer with the mod on **every** peer |
-| **Licence** | MIT |
-
-> [!WARNING]
-> No public binary release yet — this repo is a development build for local testing. Build
-> `BoscaliSummer.dll` from source (below).
+- **Version:** `0.1.1`, a development build. There is no binary release yet; build from source.
+- **Game:** Nuclear Option 0.34.2 (Unity 2022.3, Mono).
+- **Requires:** [BepInEx 5](https://github.com/BepInEx/BepInEx/releases) (5.4.23 or newer) and
+  [Wing Command](https://github.com/GrabowMar/NuclearOption-WingCommand) 0.9.2.6 or newer.
+- **Multiplayer:** supported; the host and every client must run the same version. While
+  connected, a client plays on the host's gameplay settings (prices, rules, timers) and gets
+  its own back on leaving; a version, module-switch or missing-mod mismatch is reported once
+  on the HUD.
+- **Licence:** [MIT](LICENSE).
 
 > [!NOTE]
-> Ignition, destruction, garrison, pilot careers, ace hunts, progression and support decisions are host-authoritative.
-> In multiplayer the host and every client must run the same version. Balance, effects and
-> config may change between releases.
+> World state is host-authoritative: the host decides fires, garrisons, trench growth,
+> careers, support requests, events and the theater director, and replicates the results to
+> clients, including late joiners. The one exception is trench earthworks: their carved
+> ditches, wire and map marks are drawn on the host only. Many features still await in-game
+> and multiplayer acceptance, and balance may change between versions.
 
-## What it does
+## Contents
 
-- **Dynamic trenches (experimental)** — trench systems are dug only on contested frontline
-  sectors, where opposing ground forces actually meet near the border, and hug the line.
-  A 132m fire-trench line grows into a deliberate field position (support line at 110m,
-  rear redoubt at 220m, dugouts, weapon pits, traversed communication trenches, forward
-  saps with listening posts, up to ±176m wide), then joins its same-faction neighbours so
-  a chain of sectors becomes one continuous front line spanning kilometres. Works are
-  small infantry-scale game assets — HESCO, sandbag and light gabion pieces selected at
-  runtime by keyword and footprint — placed on the ditch line itself, with four native
-  MG/ATGM/MANPADS emplacements per sector: sparse, interlocking, and lethal. The carved
-  ditch follows the terrain on both sides of its cross-section, and placement rejects
-  ground too broken to hold a line. Hits pause construction for a minute; lost defenders
-  stay lost. Requires Command. Native defenders and scenery replicate; carved ditches and
-  map marks remain host-local. The tactical map draws the fire line with NATO crenellations
-  facing the enemy and previews the contested line where trenches will spawn.
-  Combat/placement acceptance in-game is pending.
+- [Features](#features)
+- [Cockpit screens and keys](#cockpit-screens-and-keys)
+- [Installation](#installation)
+- [Configuration](#configuration)
+- [Building from source](#building-from-source)
+- [Testing](#testing)
+- [Architecture](#architecture)
+- [Contributing](#contributing)
+- [Licence](#licence)
 
-- **Fire & destruction** — guns, missiles and destroyed ground vehicles can ignite civilian
-  buildings or procedural forests (deliberately low, probabilistic chance). Forest fires
-  grow, throw wind-biased downwind fronts, clear trees and leave ash scars. Buildings pass
-  intact → burning → ruined; an explosive hit also stamps a local scorch decal. Ruins get
-  pooled collapse dust and permanent intermittent smoulder. Destroyed aircraft wreckage
-  lingers and smokes instead of vanishing after 30 s.
-- **Occupied buildings** — suitable civilian roofs receive visible native MG, AT-145 or
-  23 mm AA nests, sandbag cover and faction-coloured flags. One weapon per occupied building,
-  capped at six buildings per zone and 96 overall; small, obstructed or sloping roofs are
-  skipped. Native spawning carries weapons to clients and late joiners; matching builds
-  reconstruct the decoration. In-game/multiplayer acceptance is pending.
-  Air assault adds bounded, visible insertion sequences (presentation
-  only; vanilla emplacements own the combat). Ibis fast-rope insertions consume eight
-  troops each, allowing two drops from a sixteen-man load, with MG / AT / AA / MG
-  encampments. MC-260 Chimera and Tarantula cargo can load a sixteen-troop paradrop
-  station that survives hangar → spawn. Empty troop benches disappear and the ammunition
-  display decreases.
-- **Radio** — a client-local map-MFD receiver (`RAD` bezel) for your own OGG/WAV
-  stations, routed through the game's music mixer. TUNE steps the dial (FM 0.2 MHz /
-  MW 10 kHz) with dead air between stations, SEEK jumps stations, BAND flips FM/MW, and
-  the panel carries a signal meter, a programme log of the tuned station's tracks (click
-  to play), presets, SCAN, a volume knob and a rotating wire line of channel traffic —
-  including intercepted enemy chatter.
-  Carrier static, squelch and the morse station ident are synthesized in memory, MW keeps
-  the AM curve, and an optional broadcast filter colours FM. Three starter stations; no
-  bundled audio.
-- **Squad & aces** — `SQD` holds **PILOT**, **SKILLS**, **WINGS** and **STUDIO**. **PILOT**
-  is the dossier: the pilot portrait generated by Wing Command, rank/score record, service
-  background and the local squadron emblem. **SKILLS** is the shared skill board — the
-  combat skills AI and enemy aces use (Toughness, Countermeasures, Notch Expert, Ghost),
-  economy passives, and **support authorisations** (Satellite Scan, Combat Engineering,
-  Orbital Strike, Electronic Warfare) each with its own code and icon. **WINGS** lists the
-  enemy ace roster with portraits, tier and skill badges. **STUDIO** edits Wing Command
-  custom pilots in place (name, callsign, appearance, bio, save, recruit) and designs the
-  local squadron name and emblem — procedural or a user PNG. Emblems and the optional local
-  pilot profile are client-local cosmetics, never networked. Wing Command generates the
-  player pilot and enemy ace identities. F1 offers respawning pilots (default) or one-life
-  careers; a confirmed pilot death creates a successor in one-life mode without blocking
-  native aircraft respawns. Hostile damage attracts escalating ace-led wings, with symbols,
-  pursuit status, enemy chatter and hunt music. A credited ace defeat grants one bonus perk
-  point; surviving ejected rivals may return. Friendly wing management stays in WMC.
-  See [docs/ACE_HUNTS.md](docs/ACE_HUNTS.md).
-- **Support** — `OPS` holds server-validated requests (satellite scan, zone fortification,
-  Rod from God, EMP shock, flare barrage). Flare barrage shares the Satellite Scan
-  authorisation; there is no extra perk. **SPACE** commands the faction constellation:
-  launch RECON / STRIKE / EW satellites onto three orbital shells, burn fuel to slide a
-  satellite's ground track over a target, and recall it for a partial refund. Satellite
-  scan, Rod from God and EMP require a satellite of the matching role overhead; the panel
-  and the map reticle show live coverage before you commit. **CYBER** invests allocation
-  into SIGINT, crypto, C2-disruptor and EW facilities whose levels unlock and strengthen
-  ping sweep, track uplink, radar blackout, ghost shield and spoof contacts. CRYPTO
-  discounts hack cost; it does not shorten the host support-request cooldown. Camera marks
-  are on the TGT screen's CAMERA page; the third-person HUD toggle is in SET. Perk purchases
-  remain in SQD. OPS STATUS and STR surface a base-defense ticker when hostiles approach a
-  friendly airbase.
-  Satellites and infrastructure are faction assets, host-authoritative; protocol 7 requires
-  matching peers. New orbital and cyber behavior still needs in-game multiplayer acceptance.
-- **Strategic layer** — an `STR` map-MFD with the theater picture: DEFCON and the air
-  balance with a friendly-AI sortie board (**SA**), the live sector field and contested
-  nodes (**FRONT**), the faction objective board (**TASKING**), the theater account and
-  stockpile (**LOG**), and mission-AI scoring doctrine plus map overlays (**CMD**). Empty
-  air or territory ratios read as a dash, not 50%. CMD blurbs are scoring bias for
-  friendly mission AI, not orders. Aircraft command stays Wing Command's job; this mod
-  never tasks a recruited wing.
-- **Chain of command** (`HighCommand.Enabled`, new, in-game acceptance pending) — the STR
-  console adds **COC**: both factions' generated staffs with seed-stable names, the same
-  generated portraits Wing Command draws for aces and wingmen, traits and service bios,
-  command posts placed at faction airbases, VIP convoys between bases, intel on enemy
-  posts, and economy-only survival stipends and kill bounties. Destroying an enemy commander
-  promotes a successor and degrades that faction's cohesion; effects are funds/score only —
-  no vanilla AI, spawn or damage behaviour changes.
-- **World events** (`Events.Enabled`, new, in-game acceptance pending) — an `EVN` map-MFD
-  feed of rotating mission-wide events drawn from a curated catalog (a global supply chain
-  crisis, sanctions, a depot fire, a volunteer logistics corps, a black-market surplus,
-  monsoon season, and more). The host rolls one event at a time on a randomized gap and
-  broadcasts it; the panel pins the active event with its live countdown and a badge for
-  its real effect, and keeps a bounded history of what already happened this mission.
-  Modifiers are real: support requisition costs rise or fall by the event's multiplier
-  while it is active (the honored seam is the OPS support economy, not vanilla purchase
-  prices), with a global `EffectStrength` scalar and two flavor-only entries so not every
-  event is mechanical. Each costed event is also a decision: spend allocation to **contain**
-  a penalty or **leverage** a discount for the rest of its run (host-validated, one response
-  per player, priced by severity), and the active card shows a progress bar, the countdown
-  and the response's effect on your own price.
-- **Expanded tactical map** — `Command.ExpandedMapUi` (default on): left-side MFD pages and
-  event log, central map, right-side bezel rail, native spawn footer, with shared Wing
-  Command bezel and map-input ownership.
-  MAP separates **Layers** from **Readability**, with larger labeled controls, explicit
-  ON/OFF states, Show all / Hide all, and native hover-detail/symbol-size settings.
-- **Target presets** — TGT captures the current filter state into a named profile (up to
-  12, editable, delete confirmed), assigns three quick slots, and shows the active profile
-  in the data bar and on the preset card. Quick slots apply with **F6 / F9 / F10** or from
-  the native radial menu (**Boscali Summer → TARGET FILTERS**); the library persists in
-  `Command.TargetPresets` and neutral units keep vanilla filtering rules. Selected contacts
-  can be dropped with a right click on the SELECTED page.
-- **Faction resources** — larger funds, warheads and active-asset manpower readouts, with
-  selectable recent-history graphs. Morale is stored per faction for the mission: 0–100,
-  initially 100, with host-side read/write access and no gameplay effects yet. Remote
-  clients show Morale as unavailable. In-game panel acceptance remains pending.
-- **Quality of life** (`QoL.Enabled`, client-local, independent of Support/Progression) —
-  smooth third-person orbit/chase framing with a steady horizon and room to aim, HUD and
-  native-minimap restore in external views, a framed target-camera feed while targets are
-  selected, and one expiring camera-observation mark (**F8** / TGT **MARK CAMERA**).
-- **Autopilot landing** (`Autopilot.Enabled`, client-local) — a **Boscali Summer** entry in
-  the native radial menu opens a small submenu. **Autopilot: Land** hands your own aircraft
-  to the game's own autopilot for a runway or vertical-pad landing, then returns control.
-  Any deliberate stick input cancels it; wing and friendly aircraft are never commanded.
-  The submenu also hosts **TARGET FILTERS** when Command presets are assigned to quick slots.
-- **Dynamic operations** (`DynamicOperations.Enabled`, **default off**, experimental) —
-  randomized, acceptance-based contracts: capture, defense, ground/air hunts, patrol,
-  sustained jamming and Ibis ground/rooftop insertions, plus rescue-and-return, reconnaissance,
-  strike assessment, supply escort/interdiction, repair cover, jammer hunts, intelligence
-  return and aftermath surveys (17 families; in-game acceptance pending). MIS → SECONDARY has Available,
-  Active and Results tabs; accepted objectives receive native map markers, cockpit pointers with
-  distance and a sized mission-area ring, plus a zone readout with enter/leave feedback. One-time faction money,
-  mission-score XP (feeding existing perk progression), morale and finite convoy/fortification rewards. See
-  [docs/DYNAMIC_OPERATIONS.md](docs/DYNAMIC_OPERATIONS.md).
+## Features
 
-Active fires, ruins and garrisons sync for multiplayer and late joiners; only authoritative
-transitions go on the wire. Hard global budgets keep large city battles practical — see
-[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+Each feature is a self-contained module under `modules/` with its own settings section. The
+tables name its main switch; [Configuration](#configuration) explains what each one covers.
 
-## Install
+### Battlefield
+
+| Feature | Switch | What it does |
+|---|---|---|
+| **Fire and destruction** | `Fires.Enabled` | Gun, missile and vehicle-loss impacts can ignite forests and civilian buildings. Forest fires spread downwind and leave burnt ground; buildings burn to smouldering ruins; explosive hits leave scorch marks; aircraft wrecks linger and smoke. |
+| **Urban combat** | `Garrisons.Enabled` | Civilian buildings near owned airbases become defensive positions with rooftop MG, AT and AA nests. Cities resist capture (urban siege), armour leads urban assaults, and an air-raid siren sounds near cities. Air-assault insertions (paradrop and fast-rope) are shown as visible sequences. |
+| **Trenches** | `Trenches.Enabled` | Trench positions grow along contested stretches of the front: man-scale earthworks carved into the terrain, with fire bays, wire, support and redoubt belts and manned native MG, ATGM and AA nests. The defenders replicate to every player; the carved ditches, wire and NATO map marks show on the host only. Needs Command. |
+
+### Theater
+
+| Feature | Switch | What it does |
+|---|---|---|
+| **Command** | `Command.Enabled` | The `STR` theater screen (DEFCON, air picture, sortie board, sector control, chain of command and the operations board) and the expanded tactical map: rebuilt `MAP`, `TGT`, `MIS` and `FAC` pages, a bezel rail, control-field, front-line and threat-heat overlays, target-filter presets and a news ticker. Needs Progression. |
+| **Theater operations** | `TheaterOps.Enabled` | On the host, a staff director fights the ground war for every faction with players on it (`TheaterOps.DirectorFactions`), dedicated servers included: it names the main effort, funds offensives from the shared faction pool in waves, and stages newly spawned ground vehicles at the front. Players steer it with standing orders (stance, hold, war chest, axes) on the `STR` CMD page. Friendly AI reinforcements and units without better orders favour the main effort. |
+| **High command** | `HighCommand.Enabled` | Generated staffs for both factions with portraits and service records, command posts at airbases, VIP convoys between bases, survival stipends and kill bounties. Killing a commander promotes a successor at reduced cohesion. |
+| **World events** | `Events.Enabled` | The `EVN` screen and a host-run event director: one event at a time, most with a real modifier on support costs and cooldowns, and rare scripted superevents when the theater leans: some aid the side losing ground, others hit the leader or both sides. |
+| **Dynamic operations** | `DynamicOperations.Enabled` (off by default) | Experimental pool of 17 contract families (capture, defence, hunts, patrol, jamming, insertion, rescue, reconnaissance, escort and more) on the `MIS` page, with map markers, cockpit pointers and money and score rewards. |
+| **Campaign** | `Campaign.Enabled` | Installs the authored *Boscali Summer* mission into the game's own mission list at startup, once per shipped revision. A same-named mission the mod did not write is never overwritten. |
+
+### Pilot and support
+
+| Feature | Switch | What it does |
+|---|---|---|
+| **Squad and aces** | `Progression.Enabled`; hunts: `Squad.EnemyAceHunts` | Pilot careers from Wing Command identities, either respawning or one life. Hostile damage draws escalating enemy ace wings that hunt you; beating an ace grants a bonus pick. |
+| **Progression** | `Progression.Enabled` | The `SQD` screen: the pilot dossier; a skill board of four qualifications (STRIKE, RECON, SIGNALS, ENGINEER) with six grades each, earned from mission score; the enemy ace roster; a studio for Wing Command custom pilots and the local squadron emblem; and a preflight engine tune for your aircraft. |
+| **Support** | `Support.Enabled` | The `OPS` screen, with three domains. **SPACE**: design and fly your faction's orbital station for radar scans, ELINT and MTI sweeps, kinetic rod strikes and EMP. **CYBER**: a spectrum-defence network of airbase nodes and field trucks, attacked by a simulated adversary. **SPEC OPS**: teams sent to real map objectives, whose posts unlock spotting, suppression and zone fortification. A flare-barrage rocket that seduces IR missiles is also on call. Each tool needs its qualification on the `SQD` skill board, and a career holds two, so plan which tools to take. Needs Progression. |
+
+### Cockpit and presentation
+
+| Feature | Switch | What it does |
+|---|---|---|
+| **Radio** | `Radio.Enabled` | The `RAD` screen: a receiver with modelled reception (range, radio horizon and terrain to each station's tower), a band scope that is also the tuning control, station text, and a music deck for your own OGG/WAV folders. No audio is bundled. |
+| **Comms** | `Comms.Enabled` | The `COM` screen for multiplayer: shared map pings, stickers, labels and drawings, brevity calls, polls and small games, kept inside each team unless posted to ALL. |
+| **HUD** | `Hud.Enabled` | One common cockpit HUD element for feature status lines and notices, an external-view instrument board, and third-person HUD and camera options. |
+| **Weather** | `Weather.Enabled` | The `ENV` screen and dynamic weather: smooth regime changes over mission time, procedural rain with canopy droplets and runoff, wet terrain and synthesized rain audio. |
+| **Visuals** | `Visuals.Enabled` | A filmic colour grade, stronger bloom, contrast-adaptive sharpening, cockpit G effects and wind-driven tree and grass sway. |
+| **Immersion** | `Immersion.Enabled` | Head movement under G, extra camera shake from guns and touchdowns, and sun glare. |
+| **Quality of life** | `QoL.Enabled` | A camera observation mark (one local point at the centre of the live camera view, expiring after two minutes), a fuel and divert-field line on the HUD, and night vision that survives camera switches. It also turns off the game's stick-input aim assist for guns, keeping its lead and impact prediction. |
+| **Autopilot landing** | `Autopilot.Enabled` | A **Boscali Summer** entry in the native radial menu that lands your own aircraft on a runway or pad with the game's autopilot, plus a gear-down ILS line on the HUD. Any stick input cancels it. |
+| **Spawn priority** | always on | When you request an aircraft and the only suitable hangar is blocked by an AI aircraft sitting on its spawn point (never a Wing Command wingman), the AI aircraft is removed so you can spawn. |
+
+Quality of life, autopilot, visuals and immersion are client-side presentation and are
+skipped on a headless dedicated server.
+
+## Cockpit screens and keys
+
+Boscali Summer adds its screens to the maximised tactical map's MFD bezel, beside the game's
+own pages and Wing Command's `WMC`.
+
+| Screen | Purpose |
+|---|---|
+| `STR` | Theater picture, chain of command and the operations board |
+| `OPS` | Support: SPACE, CYBER and SPEC OPS |
+| `SQD` | Pilot dossier, skill board, enemy aces, studio and engine tune |
+| `EVN` | World events |
+| `RAD` | Radio receiver and music deck |
+| `COM` | Multiplayer map comms and Crew Deck: polls, hunts, direct duels, rematches and session rivalry |
+| `ENV` | Weather briefing |
+| `SET` | Map, style and HUD settings, and the host-only server page |
+
+| Key | Action | Setting |
+|---|---|---|
+| F6, F9, F10 | Apply target-filter quick slot 1, 2 or 3 | `Command.TargetPresetKey1`–`3` |
+| F7 | Toggle the HUD in external views | `Avionics.ThirdPersonHudKey` |
+| F8 | Capture a camera observation mark | `QoL.MarkCameraKey` |
+| F11 | Debug: cycle weather regimes (Shift cycles rain mode) | `Weather.DebugKey` |
+| Left Shift + drag | Draw on the open map | `Comms.DrawHoldKey` |
+| Middle mouse | Drop a ping at the cursor on the open map | `Comms.QuickPingKey` |
+
+Every key above can be rebound or set to `None` in the configuration. Inside the `OPS`
+window, Ctrl+1 to Ctrl+3 switch domain, Ctrl+Tab cycles them and Esc closes it; the SPACE
+imager pans with WASD or the arrow keys and zooms with Q and E.
+
+## Installation
 
 1. Install [BepInEx 5](https://github.com/BepInEx/BepInEx/releases) into the Nuclear Option
-   directory and launch the game once.
-2. Install Wing Command `0.9.2.6` or newer with its Squad API. It is now a required
-   runtime dependency on every peer. The SQD **STUDIO** page additionally uses Wing
-   Command's additive companion pilot API; without that build the page shows why it is
-   unavailable and every other page keeps working. Build `BoscaliSummer.dll` from source
-   (below) and copy it to:
-
-   ```text
-   Nuclear Option/BepInEx/plugins/BoscaliSummer/BoscaliSummer.dll
-   ```
-
-3. Launch and check `BepInEx/LogOutput.log` for:
+   folder and start the game once.
+2. Install Wing Command 0.9.2.6 or newer on every peer. Boscali Summer will not load without it.
+3. [Build](#building-from-source) `BoscaliSummer.dll` and copy it to
+   `Nuclear Option/BepInEx/plugins/BoscaliSummer/BoscaliSummer.dll`.
+4. Start the game and check `BepInEx/LogOutput.log` for:
 
    ```text
    Boscali Summer 0.1.1 loaded. All world changes remain host authoritative.
    ```
 
-`nomod package` can also produce `BoscaliSummer-0.1.1.zip`, which mirrors the game directory
-and extracts at the Nuclear Option root — don't install both copies.
+Optional content goes beside the plugin or in the config folder:
 
-Settings are generated at `BepInEx/config/com.marci.boscalisummer.cfg` and can be edited
-in-game with [ConfigurationManager](https://github.com/BepInEx/BepInEx.ConfigurationManager)
-(**F1**), which shows every key with an inline description.
-
-## Quick start
-
-1. Host or start a mission; wait a few seconds for the procedural-forest index to build.
-2. Attack wooded terrain or civilian buildings with guns or missiles; destroy vehicles near
-   a town or tree line for a secondary ignition chance.
-3. Capture an airbase and inspect nearby civilian buildings — selected shells keep their
-   look but behave as defensive positions.
-4. Maximise the tactical map. Press **`RAD`** for the radio receiver — TUNE/SEEK work the
-   band, SCAN sweeps it, SET then a preset stores one (**FOLDER** adds OGG/WAV
-   stations). Press **`SQD`** for your pilot dossier, shared skill board, enemy aces and the
-   pilot/emblem studio; press **`OPS`**
-   to call support over a valid map target. Press **`STR`** for the theater picture and
-   friendly-AI doctrine; **`SET`** groups map settings into **MAP / STYLE / IMAGE**, and **`WMC`** holds your friendly wing. SET uses one background selector, separate console opacity and map darkening, and local PNG/JPEG wallpaper controls. Existing layered configurations display as MIXED until you choose a replacement.
-5. After the first 60 mission seconds, inflict hostile damage to draw an ace hunt. The
-   default trigger is 25 credited part-damage points. Put your own OGG/WAV tracks in
-   `BepInEx/plugins/BoscaliSummer/Music/Hunt` for hunt music; otherwise the installed
-   tactical soundtrack plays. The previous music state returns at hunt end, and manual
-   radio controls take priority. Flight balance and multiplayer play remain unverified.
+| Content | Location |
+|---|---|
+| Radio music: one folder per station, OGG or WAV | `BepInEx/plugins/BoscaliSummer/Music/` |
+| Event poster art: `<event key>.png` or `default.png`, up to 2 MB | `BepInEx/plugins/BoscaliSummer/Events/` |
+| Squadron emblem (PNG) | `BepInEx/config/BoscaliSummer/Emblems/` |
+| Map wallpaper | `BepInEx/config/BoscaliSummer/wallpapers/` |
+| Panel stylesheet override | `BepInEx/config/NOAvionics/avionics.avss` |
 
 ## Configuration
 
-The public surface is intentionally compact — particle counts, spatial budgets and spread
-depth are derived and bounded so a setting can't turn a long mission into a slideshow. Every
-entry says whether it is **host-authoritative** (on a server only the host's value decides
-anything) or **client-local**. This table is a curated subset; F1 shows the rest.
+Settings live in `BepInEx/config/com.marci.boscalisummer.cfg`. Edit them in game with
+[ConfigurationManager](https://github.com/BepInEx/BepInEx.ConfigurationManager) (**F1**):
+its Modules group lists every module switch, and ticking "Advanced settings" shows the rest,
+each with its description. The `SET` screen also edits the map, HUD and server settings;
+it belongs to Command, as does `STR`. Descriptions say whether a setting is **host-authoritative** (in
+multiplayer only the host's value applies) or **client-local** (your own game only).
+Budgets such as particle counts and active fires stay bounded whatever a setting says.
 
-| Section | Setting | Default | Purpose |
-|---|---|---:|---|
-| Fires | `Enabled` / `Intensity` | `true` / `1.0` | Impact & vehicle-loss fires; scale ignition + visual intensity |
-| Fires | `DemolishUnoccupiedBuildings` | `true` | Leave vanilla ruins after building fires burn out |
-| Buildings | `ImpactScorchEnabled` | `true` | Local scorch decal where an explosive hit meets a wall (client-local) |
-| Garrisons | `Enabled` / `BuildingsPerZone` | `true` / `3` | Occupy civilian shells around controlled zones |
-| Radio | `Enabled` / `CrossfadeSeconds` | `true` / `1.5` | Client-local map receiver; blend between tracks |
-| Radio | `BroadcastFilter` / `StationIdents` / `CarrierNoise` | `Broadcast` / `true` / `true` | FM receiver colour; synthesized morse ident; tuning and dead-air static (client-local) |
-| Radio | `Volume` / `ScanDwellSeconds` / `Preset1`–`Preset6` | `1.0` / `5` / `-1` | Receiver volume knob; SCAN dwell per station; stored station per preset (`-1` empty) |
-| Squad | `PilotLives` | `Respawning` | `OneLife` retires a confirmed dead pilot and starts a fresh successor career |
-| Squad | `EnemyAceHunts` | `true` | Enemy ace wings, pursuit, return encounters and bonus points |
-| Squad | `DamageThreshold` / `HuntCooldown` | `25` / `180` | Initial credited part damage; seconds before fresh threat can accumulate |
-| QoL | `Enabled` | `true` | Local HUD/camera conveniences + observation marks |
-| QoL | `CameraMarks` / `MarkCameraKey` | `true` / `F8` | Camera observation mark |
-| Autopilot | `Enabled` | `true` | Native-radial **Autopilot: Land** for your own aircraft (client-local) |
-| Avionics | `ThirdPersonFlightCameraEnabled` | `true` | Smooth orbit/rear-chase framing (disable → native motion) |
-| Avionics | `ThirdPersonHudEnabled` / `ThirdPersonHudKey` | `true` / `F7` | Keep the flight HUD in external views; toggle key |
-| Progression | `Enabled` | `true` | Score-earned skill board (off also disables Support) |
-| Progression | `ScorePerPoint` / `MaximumPoints` | `500` / `6` | Score per point and score-point cap; ace bonuses add beyond it (board costs 12) |
-| Progression | `PerkStrength` | `1.0` | Scale every passive perk without editing the board |
-| Squadron | `Name` / `Emblem` / `EmblemFile` | `BOSCALI SUMMER` / `0.2.3` / *(empty)* | Client-local dossier identity: squadron name, procedural emblem code (`shape.charge.palette`) or a PNG under `BepInEx/config/BoscaliSummer/Emblems` |
-| Squadron | `PilotProfile` | *(empty)* | Optional Wing Command custom-pilot callsign shown as your local SQD profile (name, callsign, background, portrait) |
-| Support | `Enabled` / `CostMultiplier` | `true` / `1.0` | OPS support pipeline; scale every cost at once |
-| Support | `ReconSweep` `Fortification` `RodFromGod` `EmpShock` `FlareBarrage` | `true` | Per-action toggles (flare barrage shares the Satellite Scan authorisation) |
-| Support | `CyberOperations` | `true` | CYBER page: infrastructure and the five hacks it unlocks |
-| Support | `MaximumSatellites` / per-role launch costs | `4` | Constellation cap; RECON / STRIKE / EW launch prices |
-| Support | `SatelliteRecallRefund` | `0.4` | Fraction of the launch price returned on recall |
-| Support | `MaximumRangeMeters` / `RequestCooldownSeconds` | `30000` / `30` | Strike delivery reach; cooldown per player |
-| Support | `FireMissionDefinitionKey` | *(empty)* | Missile for Rod from God / EMP; empty auto-picks a yield ≤ 200 vanilla missile |
-| Support | Map effect areas | — | Abilities and hacks show icons and radii; rod has a 150 m core inside a 420 m blast boundary. Active markers use host-approved values (support protocol 7; matching peers required). |
-| Command | `Enabled` / `ExpandedMapUi` | `true` / `true` | STR screen + overlays + AI target scoring; full tactical map GUI |
-| HighCommand | `Enabled` / `EconomyEnabled` | `true` / `true` | Chain-of-command page, command posts, VIP convoys and funds/score payouts |
-| Events | `Enabled` / `EffectStrength` | `true` / `1.0` | `EVN` rotating world-event feed; scale every event modifier (0 = flavor only) |
-| Events | `RotationGapMinSeconds` / `MaxSeconds` | `90` / `240` | Calm window between events; one event at a time, 5–15 min each |
-| Events | `HistoryLength` | `16` | Finished events kept on the EVN screen this mission (max 16) |
-| Command | `FrontlinesOverlay` / `OverlayOpacity` | `true` / `0.35` | Sector-control grid on the map |
-| DynamicOperations | `Enabled` / `RewardMultiplier` | `false` / `1.0` | Experimental secondary missions; scale money & XP |
-| Debug | `VerboseLogging` `BypassRequirements` `DisableOpsCooldowns` | `false` | Diagnostics and testing aids |
+Module switches. Most are read at startup and leave the whole module out when off; a module
+whose dependency is off is skipped with a warning in the log. Fires, Garrisons, Hud and
+Radio are always loaded, and their switch turns off only the core behaviour: fire ignition,
+the garrisons, the common HUD element and the radio. Their other parts have their
+own settings, such as `Buildings.ImpactScorchEnabled`, `Garrisons.UrbanAmbience` and
+`Hud.BoardEnabled`.
 
-Removed experimental keys are migrated out automatically on upgrade.
+| Section | Setting | Default | Depends on |
+|---|---|---|---|
+| Fires | `Enabled` | `true` | |
+| Garrisons | `Enabled` | `true` | |
+| Trenches | `Enabled` | `true` | Command |
+| Command | `Enabled` | `true` | Progression |
+| TheaterOps | `Enabled` | `true` | |
+| HighCommand | `Enabled` | `true` | |
+| Events | `Enabled` | `true` | |
+| DynamicOperations | `Enabled` | `false` | |
+| Campaign | `Enabled` | `true` | |
+| Progression | `Enabled` | `true` | (off also skips Squad, Support, Command and Trenches) |
+| Support | `Enabled` | `true` | Progression |
+| Radio | `Enabled` | `true` | |
+| Comms | `Enabled` | `true` | |
+| Hud | `Enabled` | `true` | |
+| Weather | `Enabled` | `true` | |
+| Visuals | `Enabled` | `true` | |
+| Immersion | `Enabled` | `true` | |
+| QoL | `Enabled` | `true` | |
+| Autopilot | `Enabled` | `true` | |
+
+The `Debug` section holds testing aids, such as `BypassRequirements` and
+`DisableOpsCooldowns`; leave them off for play. Settings that a version retires are removed
+from the file automatically on the next start.
 
 ## Building from source
 
-The repo is self-contained: no package feed, no external source. It references the locally
-installed Nuclear Option and BepInEx assemblies only. Override `GameDir` for another Steam
-library:
+Requirements: the [.NET SDK](https://dotnet.microsoft.com/download) 8 or newer, and Nuclear
+Option with BepInEx installed. The project references the game's and BepInEx's own
+assemblies from your install; there are no package downloads.
 
 ```powershell
-dotnet build .\BoscaliSummer.sln -c Release -p:GameDir='D:\SteamLibrary\steamapps\common\Nuclear Option'
+dotnet build BoscaliSummer.sln -c Release
 ```
 
-The build uses Wing Command's public runtime API without compiling against or copying
-its implementation. Wing Command must still be installed at the required version to run.
+The default game folder is `C:\Program Files (x86)\Steam\steamapps\common\Nuclear Option`.
+For another Steam library, pass it explicitly:
 
-The Release build drops `bin\Release\netstandard2.1\BoscaliSummer.dll`; copy it, with the
-`Avionics.avss` default and the starter radio PNGs it embeds, to `BepInEx\plugins\`.
-
-Run the deterministic checks before shipping a build:
-
-```bash
-dotnet run --project tests/BoscaliSummer.Tests -c Release
-dotnet run --project tests/BoscaliSummer.PatchProbe -c Release -- "<game dir>" bin/Release/netstandard2.1/BoscaliSummer.dll
+```powershell
+dotnet build BoscaliSummer.sln -c Release -p:GameDir="D:\SteamLibrary\steamapps\common\Nuclear Option"
 ```
 
-The first runs the module, framework and architecture assertions. The second reflects over
-the installed game and the built plugin to confirm every Harmony target, private field,
-bound parameter name and wire contract still resolves — the check to run after a game
-update.
+The plugin lands in `bin/Release/netstandard2.1/BoscaliSummer.dll`. The stylesheet, radio
+station art, event art, the campaign mission and the canopy rain shader are embedded in it,
+so it is the only file to install. The build fails if `<Version>` in `BoscaliSummer.csproj`
+and `Plugin.PluginVersion` in `Bootstrap/Plugin.cs` disagree; bump both together.
 
-The `netstandard2.1` plugin and the two `net8.0` test projects live in one solution;
-`BoscaliSummer.csproj` is at the repo root and lists its source roots explicitly. The
-engine-free avionics protocol and widget kit (`namespace NOAvionics`) live in `Avionics/`
-and `AvionicsUi/`, compiled straight into the plugin.
+## Testing
 
-## Scope and docs
+| Check | Command | Needs |
+|---|---|---|
+| Unit and architecture tests | `dotnet run --project tests/BoscaliSummer.Tests -c Release` | .NET SDK only |
+| Game-update probe | `dotnet run --project tests/BoscaliSummer.PatchProbe -c Release -- "<game dir>" bin/Release/netstandard2.1/BoscaliSummer.dll` | The game and a built plugin |
+| Editor render checks | `tests/**/Run-*UnityCheck.ps1` | Unity 2022.3 editor and the game |
+| In-game scenarios | `tests/ingame/*.json` | The game, run by maintainer tooling |
 
-`0.1.x` is the tactical battlefield layer: fire, visible destruction, persistent aftermath,
-urban defensive positions, an expanded map, and a development progression/support/theater
-slice. It does **not** add unbounded wildfire, continuous secondary fire damage, Rigidbody
-debris, autonomous infantry, cross-mission perk profiles, or carrier requisitions. Weather
-was an experiment and was removed — see the CHANGELOG. Later utilities are gated by
-[docs/ROADMAP.md](docs/ROADMAP.md), not implied by the current version.
+- **Unit tests** cover the modules' engine-free domain code, plus architecture rules such
+  as module boundaries. They need neither the game nor Unity, so they run anywhere.
+- **The patch probe** reflects over the installed game and the built plugin. It confirms that
+  every Harmony target, private field, parameter name and network message layout still
+  resolves. Run it after every game update, before publishing.
+- **The editor checks** build panels in a throwaway Unity project and check layout, legibility
+  and overlap.
 
-Design rationale lives in [docs/](docs/):
-[ARCHITECTURE](docs/ARCHITECTURE.md) (composition, lifecycle, replication, hard budgets),
-[MODULE_BOUNDARIES](docs/MODULE_BOUNDARIES.md) (the editing map),
-[DESIGN_NOTES](docs/DESIGN_NOTES.md) (decisions and why), and
-[MODULE_STATUS](docs/MODULE_STATUS.md) (what currently works vs. is unverified).
+The `tools/` scripts rebuild and validate the campaign mission JSON
+(`build-boscali-summer-mission.ps1`, `validate-boscali-summer-mission.ps1`) and compile the
+canopy rain shader bundle (`Compile-WeatherAssets.ps1`).
+
+## Architecture
+
+```mermaid
+flowchart TD
+    Plugin["Bootstrap/Plugin<br/>BepInEx entry point"] --> Root["ModCompositionRoot<br/>chooses features from settings"]
+    Root --> Host["FeatureHost<br/>install order, scene lifecycle, teardown"]
+    Host --> Modules["modules/*<br/>one feature each"]
+    Modules --> Contracts["Framework/Contracts<br/>services modules publish and consume"]
+    Modules --> Infra["Infrastructure<br/>game reflection, MFD bezel, diagnostics"]
+    Modules --> Avionics["Avionics and AvionicsUi<br/>MFD widget kit shared with Wing Command"]
+```
+
+- **Modules never reference each other.** A module that needs another's data asks for a
+  service interface from `Framework/Contracts`, and must still work when that service is
+  missing. `tests/BoscaliSummer.Tests/Architecture/ModuleBoundaryTests.cs` enforces this.
+- **Layers inside a module:** `Domain/` holds pure, unit-tested logic with no Unity types;
+  `Runtime/` holds the MonoBehaviours and services; `Presentation/` holds the UI;
+  `Networking/` holds the module's own messages; `Configuration/` holds its settings; and,
+  where present, `Patches/` holds its Harmony patches.
+- **Game access:** private game members are resolved once by reflection, in
+  `Infrastructure/GameInterop` for shared ones and inside the module for its own. When a game
+  update moves one, the matching feature degrades with a log warning instead of failing.
+  `CapabilityReport` logs what resolved at startup.
+
+| Path | Contents |
+|---|---|
+| `Bootstrap/` | Plugin entry point and composition root |
+| `Configuration/` | Settings composition, the F1 menu layout, legacy key migration |
+| `Core/` | Deterministic hashing shared by every module |
+| `Framework/` | Feature host, service registry, scene lifecycle and cross-module contracts |
+| `Infrastructure/` | Game reflection, MFD bezel and screen hosting, diagnostics |
+| `modules/` | The features, one folder each |
+| `Avionics/`, `AvionicsUi/` | Shared avionics protocol and widget kit |
+| `missions/` | The authored campaign mission |
+| `tests/` | Unit tests, the patch probe, editor checks and in-game scenarios |
+| `tools/` | Mission and asset build scripts |
+
+### Shared avionics
+
+`Avionics/` and `AvionicsUi/` (namespace `NOAvionics`) are compiled into both Boscali
+Summer and Wing Command from parallel source copies. They let the two mods share the MFD
+bezel, map clicks and a presence board through the AppDomain, without either mod referencing
+the other. Change them in step with Wing Command's copy. The panels' look comes from
+`AvionicsUi/avionics.avss`, embedded as the default and overridable per install (see
+[Installation](#installation)).
+
+## Contributing
+
+- Run the unit tests before every commit, and the patch probe before every release.
+- Keep the build free of warnings. `.editorconfig` makes IDE0052 (a field written but never
+  read) a warning, so dead state shows up in the build.
+- New Harmony patch classes need a class-level `[HarmonyPatch]`; without it, Harmony's
+  `PatchAll` skips them silently. Add every new game member the mod touches to the patch probe.
+- A default change for an existing setting only reaches new installs: BepInEx keeps values
+  already written to the config file. Rename the key when the new default must apply to
+  everyone.
+- Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/)
+  (`feat:`, `fix:`, `refactor:`, `test:`, `chore:`).
 
 ## Licence
 

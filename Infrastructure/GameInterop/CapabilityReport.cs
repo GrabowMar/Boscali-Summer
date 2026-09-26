@@ -14,9 +14,16 @@ namespace BoscaliSummer.Runtime
             bool missile = AccessTools.Method(typeof(Missile), "UserCode_RpcDetonate_897349600") != null;
             bool vehicle = AccessTools.Method(typeof(GroundVehicle), nameof(GroundVehicle.UnitDisabled)) != null;
             bool capture = AccessTools.Method(typeof(Airbase), "CaptureFaction") != null;
+            bool siege = AccessTools.Method(typeof(Airbase), "ICapturable.get_CaptureDefense") != null &&
+                AccessTools.Method(typeof(Unit), "get_CaptureStrength") != null &&
+                AccessTools.Method(typeof(Capture), "ApplyChange") != null &&
+                AccessTools.Field(typeof(Capture), "target") != null;
             bool blast = AccessTools.Method(typeof(BlastManager), "AddBlast") != null;
             bool blastStamp = AccessTools.Method(typeof(BlastManager), "DrawBlast") != null;
             bool scorchDecal = AccessTools.Field(typeof(GameAssets), "scorchMarkDecal") != null;
+            bool shockwave = AccessTools.Method(typeof(MapBuilding), "TakeShockwave") != null;
+            bool destruct = AccessTools.Method(typeof(MapBuilding), "Destruct") != null;
+            bool cmdGuard = AccessTools.Method(typeof(MapBuildingSet), "UserCode_CmdDestroyBuilding_1002795805") != null;
             bool musicManager = AccessTools.Method(typeof(MusicManager), nameof(MusicManager.PlayMusic)) != null &&
                 AccessTools.Method(typeof(MusicManager), nameof(MusicManager.CrossFadeMusic)) != null;
             bool soundtrackCatalog =
@@ -28,8 +35,8 @@ namespace BoscaliSummer.Runtime
             bool supportSpawning = AccessTools.Method(typeof(Spawner), nameof(Spawner.SpawnVehicle)) != null &&
                 AccessTools.Method(typeof(Spawner), nameof(Spawner.SpawnBuilding)) != null &&
                 AccessTools.Method(typeof(DynamicMap), nameof(DynamicMap.TryGetCursorCoordinates)) != null;
-            bool supportRecon = AccessTools.Method(typeof(FactionHQ), "SetTrackingState",
-                new[] { typeof(PersistentID), typeof(GlobalPosition), typeof(float) }) != null;
+            bool supportRecon = AccessTools.Method(typeof(FactionHQ), nameof(FactionHQ.RpcUpdateTrackingInfo),
+                new[] { typeof(PersistentID) }) != null;
             bool dynamicOperations = AccessTools.Property(typeof(MissionManager), nameof(MissionManager.IsRunning)) != null &&
                 AccessTools.Method(typeof(FactionHQ), nameof(FactionHQ.RewardPlayer)) != null &&
                   AccessTools.Method(typeof(FactionHQ), nameof(FactionHQ.GetTrackingData)) != null &&
@@ -53,17 +60,27 @@ namespace BoscaliSummer.Runtime
                 AccessTools.Method(typeof(FactionHQ), nameof(FactionHQ.AddFunds)) != null &&
                 AccessTools.Method(typeof(FactionHQ), nameof(FactionHQ.AddScore)) != null &&
                 AccessTools.Method(typeof(Unit), "add_onDisableUnit") != null;
+            bool threatPictureFeed = AccessTools.Method(typeof(FactionHQ), "add_onDiscoverUnit") != null &&
+                AccessTools.Method(typeof(FactionHQ), "add_onForgetUnit") != null &&
+                AccessTools.Field(typeof(FactionHQ), nameof(FactionHQ.trackingDatabase)) != null;
             Plugin.Logger.LogInfo(
                 "Capabilities: " +
                 $"BulletImpacts={bullet}, MissileImpacts={missile}, VehicleLosses={vehicle}, " +
                 $"MapBuildingHP={GameAccess.MapBuildingHitPointsAvailable}, " +
-                $"ScorchMap={blast}, ScorchStamps={blastStamp}, FacadeScorch={scorchDecal}, AirbaseCapture={capture}, " +
+                $"BuildingHits={shockwave}, Ruins={destruct}, " +
+                $"SetIndex={GameAccess.MapBuildingSetBuildingsAvailable}, CmdGuard={cmdGuard}, " +
+                $"ScorchMap={blast}, ScorchStamps={blastStamp}, FacadeScorch={scorchDecal}, AirbaseCapture={capture}, UrbanSiege={siege}, " +
                 $"RadioMFD={GameAccess.MfdAvailable}, MusicMixer={musicManager}, " +
                 $"MusicOwnership={GameAccess.MusicSourcesAvailable}, " +
                 $"SoundtrackCatalog={soundtrackCatalog}, Progression={progression}, " +
                 $"SquadWingCommandApi={WingLink.SquadAvailable}, " +
                 $"SupportSpawning={supportSpawning}, SupportRecon={supportRecon}, SupportOrbitalScan={supportRecon}, DynamicOperations={dynamicOperations}, OperationServices={operationServices}, " +
-                $"HighCommand={highCommand}, AutopilotLanding={autopilotLanding}.");
+                $"HighCommand={highCommand}, AutopilotLanding={autopilotLanding}, ThreatPictureFeed={threatPictureFeed}.");
+            Plugin.Logger.LogInfo(
+                "Wing Command API: squad " +
+                (WingLink.SquadAvailable ? "OK" : WingLink.SquadUnavailableReason) +
+                "; pilot studio " +
+                (WingLink.PilotStudioAvailable ? "OK" : WingLink.PilotStudioUnavailableReason) + ".");
 
             try
             {

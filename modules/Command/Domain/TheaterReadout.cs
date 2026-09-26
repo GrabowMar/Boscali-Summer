@@ -1,5 +1,6 @@
 using System;
 using System.Globalization;
+using BoscaliSummer.Framework.Contracts;
 
 namespace BoscaliSummer.Features.Command.Domain
 {
@@ -48,21 +49,61 @@ namespace BoscaliSummer.Features.Command.Domain
                    .ToString(CultureInfo.InvariantCulture) + "%";
         }
 
+        /// <summary>A length in metres as kilometres, one decimal. The front's honest figure.</summary>
+        public static string Kilometres(float metres)
+        {
+            if (float.IsNaN(metres) || float.IsInfinity(metres)) return "—";
+            return (Math.Max(0f, metres) / 1000f).ToString("0.0", CultureInfo.InvariantCulture) + " km";
+        }
+
         /// <summary>
-        /// Time left on a tasking, counted down. Minutes while there are minutes, seconds
-        /// once it is close enough that seconds are what you act on.
+        /// Seconds since an event as a short age stamp. The log needs "how long ago" at a
+        /// glance, so the unit changes with the magnitude rather than printing 738 seconds.
         /// </summary>
-        public static string Countdown(float seconds)
+        public static string Age(float seconds)
         {
             if (float.IsNaN(seconds) || float.IsInfinity(seconds)) return "—";
-            if (seconds <= 0f) return "EXPIRED";
+            int value = (int)Math.Round(Math.Max(0f, seconds), MidpointRounding.AwayFromZero);
+            if (value < 60) return value.ToString(CultureInfo.InvariantCulture) + "s";
+            if (value < 3600) return (value / 60).ToString(CultureInfo.InvariantCulture) + "m";
+            return (value / 3600).ToString(CultureInfo.InvariantCulture) + "h";
+        }
 
-            int total = (int)Math.Ceiling(seconds);
-            if (total < 60) return "T-" + total + "s";
-
-            int minutes = total / 60;
-            int rest = total % 60;
-            return "T-" + minutes + ":" + rest.ToString("00", CultureInfo.InvariantCulture);
+        /// <summary>
+        /// The SA page's known enemy air defence in one line: distinct known sites, how many
+        /// carry a radar SAM, how many are still only pre-war intel, and how many have gone
+        /// stale. A picture that is not ready reads as a dash; a ready one with nothing in it
+        /// says so in words rather than printing a row of confident zeroes.
+        /// </summary>
+        public static string KnownAirDefence(bool ready, AirDefenceRing[] rings, int count)
+        {
+            if (!ready || rings == null) return "—";
+            if (count > rings.Length) count = rings.Length;
+            int sites = 0, radar = 0, preWar = 0, stale = 0;
+            for (int i = 0; i < count; i++)
+            {
+                int site = rings[i].SiteHash;
+                bool counted = false;
+                for (int j = 0; j < i && !counted; j++) counted = rings[j].SiteHash == site;
+                if (counted) continue;
+                bool anyRadar = false, allPreWar = true, allStale = true;
+                for (int j = i; j < count; j++)
+                {
+                    if (rings[j].SiteHash != site) continue;
+                    anyRadar |= rings[j].Kind == AirDefenceKind.RadarSam;
+                    allPreWar &= rings[j].Source == RingSource.PreWar && !rings[j].Confirmed;
+                    allStale &= rings[j].Stale;
+                }
+                sites++;
+                if (anyRadar) radar++;
+                if (allPreWar) preWar++;
+                if (allStale) stale++;
+            }
+            if (sites == 0) return "NONE KNOWN";
+            return sites.ToString(CultureInfo.InvariantCulture) + (sites == 1 ? " SITE · " : " SITES · ") +
+                   radar.ToString(CultureInfo.InvariantCulture) + " RADAR (" +
+                   preWar.ToString(CultureInfo.InvariantCulture) + " PRE-WAR, " +
+                   stale.ToString(CultureInfo.InvariantCulture) + " STALE)";
         }
 
         /// <summary>
@@ -87,15 +128,111 @@ namespace BoscaliSummer.Features.Command.Domain
         }
 
         /// <summary>
-        /// Pressure on a contested node as copy. Below the noise floor it is not pressure,
-        /// it is a rounding artefact, and saying "1%" about it overstates what is known.
+        /// Pressure as a word, for rows whose figure column already carries the number.
+        /// Below the noise floor it is not pressure, it is a rounding artefact, and calling
+        /// it pressure would overstate what is known.
         /// </summary>
-        public static string Pressure(float captureProgress)
+        public static string PressureState(float captureProgress)
         {
-            if (float.IsNaN(captureProgress) || float.IsInfinity(captureProgress)) return "—";
+            if (float.IsNaN(captureProgress) || float.IsInfinity(captureProgress)) return "UNKNOWN";
             if (captureProgress < 0.05f) return "HOLDING";
-            if (captureProgress >= 0.75f) return "FALLING · " + Percent(captureProgress);
-            return "PRESSURE " + Percent(captureProgress);
+            if (captureProgress >= 0.75f) return "FALLING";
+            return "UNDER PRESSURE";
+        }
+
+        /// <summary>
+        /// The state word an offensive wears, one word for the phase and, once it is over,
+        /// the outcome. It is the reading the rail colour repeats, never the only carrier.
+        /// </summary>
+        public static string OffensivePhaseWord(TheaterOperationPhase phase, TheaterOperationOutcome outcome)
+        {
+            switch (phase)
+            {
+                case TheaterOperationPhase.Mustering: return "MUSTERING";
+                case TheaterOperationPhase.Planning: return "PLANNING";
+                case TheaterOperationPhase.AwaitingTarget: return "AWAITING TARGET";
+                case TheaterOperationPhase.Launching: return "H-HOUR";
+                case TheaterOperationPhase.Assault: return "ASSAULT";
+                case TheaterOperationPhase.Holding: return "HOLDING";
+                default: return OffensiveOutcomeWord(outcome);
+            }
+        }
+
+        /// <summary>
+        /// The stage an offensive has reached on the staff's own timeline, 0..4. Gathering,
+        /// planning, the target, H-hour and the push itself are the five things that happen,
+        /// and the board draws them as one strip so a plan that runs itself still reads as a
+        /// sequence rather than a single progress bar.
+        /// </summary>
+        public static int OffensiveStage(TheaterOperationPhase phase)
+        {
+            switch (phase)
+            {
+                case TheaterOperationPhase.Mustering: return 0;
+                case TheaterOperationPhase.Planning: return 1;
+                case TheaterOperationPhase.AwaitingTarget: return 2;
+                case TheaterOperationPhase.Launching: return 3;
+                default: return 4;
+            }
+        }
+
+        /// <summary>The five stage captions the strip is drawn with, in order.</summary>
+        public static readonly string[] OffensiveStages =
+        {
+            "MUSTER", "PLAN", "TARGET", "H-HOUR", "PUSH",
+        };
+
+        /// <summary>
+        /// A duration as clock time, minutes and seconds. A battle report says how long the
+        /// push ran, and "7m" cannot say whether a fight lasted 7:02 or 7:58.
+        /// </summary>
+        public static string Clock(float seconds)
+        {
+            if (float.IsNaN(seconds) || float.IsInfinity(seconds)) return "—";
+            int total = (int)Math.Round(Math.Max(0f, seconds), MidpointRounding.AwayFromZero);
+            return (total / 60).ToString(CultureInfo.InvariantCulture) + ":" +
+                   (total % 60).ToString("00", CultureInfo.InvariantCulture);
+        }
+
+        /// <summary>How a concluded offensive reads in its state word.</summary>
+        public static string OffensiveOutcomeWord(TheaterOperationOutcome outcome)
+        {
+            switch (outcome)
+            {
+                case TheaterOperationOutcome.ObjectiveSecured: return "SECURED";
+                case TheaterOperationOutcome.ObjectiveLost: return "OBJECTIVE CLOSED";
+                case TheaterOperationOutcome.Stalled: return "STALLED";
+                case TheaterOperationOutcome.CommitmentSpent: return "COMMITMENT SPENT";
+                case TheaterOperationOutcome.Cancelled: return "CANCELLED";
+                default: return "CONCLUDED";
+            }
+        }
+
+        /// <summary>
+        /// The rail state for an offensive: gathering and planning are armed, awaiting a
+        /// target wants the commander's attention, H-hour is imminent, the assault is running,
+        /// a hold needs a decision, and only a secured objective reads as nominal; a stalled
+        /// or lost one reads danger.
+        /// </summary>
+        public static string OffensiveRail(TheaterOperationPhase phase, TheaterOperationOutcome outcome)
+        {
+            switch (phase)
+            {
+                case TheaterOperationPhase.Mustering:
+                case TheaterOperationPhase.Planning: return "armed";
+                case TheaterOperationPhase.AwaitingTarget: return "contested";
+                case TheaterOperationPhase.Launching: return "info";
+                case TheaterOperationPhase.Holding: return "cooling";
+                case TheaterOperationPhase.Assault: return "ready";
+                default:
+                    switch (outcome)
+                    {
+                        case TheaterOperationOutcome.ObjectiveSecured: return "ready";
+                        case TheaterOperationOutcome.ObjectiveLost:
+                        case TheaterOperationOutcome.Stalled: return "danger";
+                        default: return "locked";
+                    }
+            }
         }
     }
 }

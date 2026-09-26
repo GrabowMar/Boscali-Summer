@@ -37,7 +37,8 @@ namespace BoscaliSummer.Features.DynamicOperations.Runtime
 
             public void Unwatch()
             {
-                if (!ReferenceEquals(Unit, null)) Unit.onDisableUnit -= OnDisabled;
+                if (Unit != null) Unit.onDisableUnit -= OnDisabled;
+                Unit = null;
             }
 
             private void OnDisabled(Unit unit)
@@ -51,6 +52,9 @@ namespace BoscaliSummer.Features.DynamicOperations.Runtime
             public readonly OperationBoard Rules = new OperationBoard();
             public readonly List<Target> Targets = new List<Target>(OperationBoard.MaximumCards);
             public float NextGeneration;
+            public OperationKind? PendingFollowOn;
+            public int PendingChainDepth;
+            public bool CompletedContract;
         }
 
         private readonly Dictionary<FactionHQ, FactionBoard> boards = new Dictionary<FactionHQ, FactionBoard>();
@@ -71,8 +75,20 @@ namespace BoscaliSummer.Features.DynamicOperations.Runtime
         public static OperationsManager Active { get; private set; }
         public event Action<int, float> MoraleAwarded;
 
+        public bool HasCompletedContract(int factionInstanceId)
+        {
+            if (!GameAccess.IsServer() || settings?.Enabled.Value != true ||
+                !MissionManager.IsRunning || !ReferenceEquals(missionIdentity, MissionManager.CurrentMission) ||
+                factionInstanceId == 0) return false;
+            foreach (var entry in boards)
+                if (entry.Key != null && entry.Key.GetInstanceID() == factionInstanceId)
+                    return entry.Value.CompletedContract;
+            return false;
+        }
+
         public IReadOnlyList<SecondaryObjectiveView> Objectives { get; private set; } = Array.Empty<SecondaryObjectiveView>();
         public string Status { get; private set; } = "Waiting for a running mission.";
+        public int ActiveLimit => OperationBoard.MaximumActive;
 
         public void Configure(DynamicOperationsSettings configuration, OperationsNet transport, ManualLogSource log)
         {
@@ -188,7 +204,7 @@ namespace BoscaliSummer.Features.DynamicOperations.Runtime
                 {
                     TickExtended(hq, target, now, elapsed);
                     if (!op.IsLive) target.Unwatch();
-                    if (op.TryTakeAward()) Pay(hq, target, participant);
+                    if (op.TryTakeAward()) Pay(hq, board, target, participant);
                     continue;
                 }
                 bool interdict = op.IsStrike || op.Kind == OperationKind.Jam;
@@ -202,20 +218,93 @@ namespace BoscaliSummer.Features.DynamicOperations.Runtime
                 bool present = op.Kind == OperationKind.Jam ? now - target.LastJam <= 1.5f : HasPlayerOnStation(hq, target);
                 op.Observe(now, elapsed, valid, owned, neutralized, present, target.Inserted);
                 if (!op.IsLive) target.Unwatch();
-                if (op.TryTakeAward()) Pay(hq, target, participant);
+                if (op.TryTakeAward()) Pay(hq, board, target, participant);
             }
             board.Rules.Prune(now);
-            if (participant == null || generatedThisTick || now < board.NextGeneration || !board.Rules.HasCapacity) return;
-            generatedThisTick = true;
-            board.NextGeneration = now + 30f;
-            Generate(hq, board, now);
+            if (participant != null && !generatedThisTick && now >= board.NextGeneration && board.Rules.HasCapacity)
+            {
+                generatedThisTick = true;
+                // The escalation ladder can change at any time; each offer is priced and paced
+                // by the stage read at the tick that creates it, never by a stored plan.
+                MissionManager mission = NetworkSceneSingleton<MissionManager>.i;
+                float interval = mission == null ? OperationTempo.ConventionalInterval :
+                    OperationTempo.Interval(mission.currentEscalation, mission.tacticalThreshold, mission.strategicThreshold);
+                board.NextGeneration = now + interval;
+                Generate(hq, board, now, null, 0);
+            }
+            TryFollowOn(hq, board, now);
         }
 
-        private void Generate(FactionHQ hq, FactionBoard board, float now)
+        private void Generate(FactionHQ hq, FactionBoard board, float now, OperationKind? only, int chainDepth)
         {
-            // ponytail: at most 64 bases and 4096 known-unit candidates per faction/30s;
+            // ponytail: at most 64 bases and two 4096-unit candidate passes per faction/interval;
             // use these native registries until profiling justifies a separate spatial index.
-            Airbase capture = null, defend = null;
+            MissionManager mission = NetworkSceneSingleton<MissionManager>.i;
+            bool validTempo = mission != null &&
+                OperationTempo.Finite(mission.currentEscalation, mission.tacticalThreshold, mission.strategicThreshold);
+            if (!validTempo) logger.LogWarning("[Operations] Nonfinite escalation fields; conventional tempo used for this cycle.");
+            float scale = validTempo
+                ? OperationTempo.RewardScale(mission.currentEscalation, mission.tacticalThreshold, mission.strategicThreshold)
+                : OperationTempo.ConventionalReward;
+            Airbase capture = ClosestCaptureCandidate(hq, board);
+            Unit strike = FindStrikeCandidate(hq, board, out Airbase strikeBase, out Airbase defend);
+            List<Unit> units = UnitRegistry.allUnits;
+            int count = Math.Min(4096, units?.Count ?? 0);
+            GatherMissionCandidates(hq, board, units, count, now);
+            // Shuffle viable mission families so a capture/defense pair cannot monopolize every board.
+            var kinds = (OperationKind[])Enum.GetValues(typeof(OperationKind));
+            for (int i = kinds.Length - 1; i > 0; i--)
+            { int j = random.Next(i + 1); OperationKind swap = kinds[i]; kinds[i] = kinds[j]; kinds[j] = swap; }
+            foreach (OperationKind kind in kinds)
+            {
+                if (only.HasValue && kind != only.Value) continue;
+                if (!board.Rules.HasCapacity) break;
+                if (HasKind(board, kind)) continue;
+                if (kind == OperationKind.Capture && capture != null)
+                    Add(board, now, kind, capture, null, hq, rewards.CanOffer(OperationReward.Fortification, hq) ? OperationReward.Fortification : OperationReward.None, 1800, 150, scale, chainDepth);
+                else if (kind == OperationKind.Defend && defend != null)
+                    Add(board, now, kind, defend, null, hq, rewards.CanOffer(OperationReward.Convoy, hq) ? OperationReward.Convoy : OperationReward.None, 1200, 100, scale, chainDepth);
+                else if (kind == OperationKind.Interdict && strike != null)
+                    Add(board, now, kind, strikeBase, strike, hq, OperationReward.None, 800, 75, scale, chainDepth);
+                else if (kind == OperationKind.Intercept || kind == OperationKind.Jam || IsExtended(kind))
+                {
+                    AddMissionCandidate(hq, board, kind, now, scale, chainDepth);
+                }
+                else if (kind == OperationKind.Patrol || kind == OperationKind.Rappel || kind == OperationKind.Rooftop)
+                {
+                    if (kind != OperationKind.Patrol && assault?.Available != true) continue;
+                    int start = random.Next(Math.Max(1, bases.Count));
+                    for (int i = 0; i < bases.Count; i++)
+                    {
+                        Airbase anchor = bases[(start + i) % bases.Count];
+                        if (anchor.CurrentHQ != hq || board.Rules.WasIssued(kind, anchor.GetInstanceID())) continue;
+                        Vector3 position = anchor.center.GlobalPosition().AsVector3();
+                        int shellId = 0;
+                        if (kind == OperationKind.Rooftop && (!assault.TryRooftop(position.x, position.z, out shellId, out position.x, out position.z) ||
+                            board.Rules.WasIssued(kind, shellId))) continue;
+                        if (kind == OperationKind.Rappel)
+                        {
+                            Vector3 local = anchor.center.position + new Vector3(250f, 0f, 250f);
+                            if (!Physics.Raycast(local + Vector3.up * 300f, Vector3.down, out RaycastHit hit, 1000f,
+                                PhysicsLayers.StaticsMask, QueryTriggerInteraction.Ignore) || hit.point.y <= Datum.LocalSeaY + 1f ||
+                                hit.normal.y < 0.95f || GameAssets.i?.terrainMaterial == null || hit.collider.sharedMaterial != GameAssets.i.terrainMaterial) continue;
+                            position = hit.point.ToGlobalPosition().AsVector3();
+                        }
+                        Target added = Add(board, now, kind, anchor, null, hq, OperationReward.None,
+                            kind == OperationKind.Patrol ? 700 : 1500, kind == OperationKind.Patrol ? 60 : 125,
+                            scale, chainDepth, shellId);
+                        if (added != null)
+                        { added.Position = position; added.ShellId = shellId; added.Radius = kind == OperationKind.Patrol ? 1500f : kind == OperationKind.Rooftop ? 40f : 100f; }
+                        break;
+                    }
+                }
+            }
+        }
+
+        /// <summary>Capture anchor: the nearest capturable hostile base within 40 km of a friendly one.</summary>
+        private Airbase ClosestCaptureCandidate(FactionHQ hq, FactionBoard board)
+        {
+            Airbase capture = null;
             float nearestFront = 40000f * 40000f;
             for (int i = 0; i < bases.Count; i++)
             {
@@ -226,8 +315,14 @@ namespace BoscaliSummer.Features.DynamicOperations.Runtime
                 float distance = DistanceToOwnedBase(candidate.center.GlobalPosition().AsVector3(), hq, out _);
                 if (distance < nearestFront) { nearestFront = distance; capture = candidate; }
             }
+            return capture;
+        }
+
+        /// <summary>One hostile-unit pass yields both the interdiction target and the defense anchor.</summary>
+        private Unit FindStrikeCandidate(FactionHQ hq, FactionBoard board, out Airbase strikeBase, out Airbase defend)
+        {
+            strikeBase = null; defend = null;
             Unit strike = null;
-            Airbase strikeBase = null;
             float bestThreat = 0f, closestThreat = 6500f * 6500f;
             List<Unit> units = UnitRegistry.allUnits;
             int count = Math.Min(4096, units?.Count ?? 0);
@@ -253,64 +348,39 @@ namespace BoscaliSummer.Features.DynamicOperations.Runtime
                 float score = role / (1000000f + distance);
                 if (score > bestThreat) { bestThreat = score; strike = unit; strikeBase = anchor; }
             }
-            GatherMissionCandidates(hq, board, units, count, now);
-            // Shuffle viable mission families so a capture/defense pair cannot monopolize every board.
-            var kinds = (OperationKind[])Enum.GetValues(typeof(OperationKind));
-            for (int i = kinds.Length - 1; i > 0; i--)
-            { int j = random.Next(i + 1); OperationKind swap = kinds[i]; kinds[i] = kinds[j]; kinds[j] = swap; }
-            foreach (OperationKind kind in kinds)
-            {
-                if (!board.Rules.HasCapacity) break;
-                if (HasKind(board, kind)) continue;
-                if (kind == OperationKind.Capture && capture != null)
-                    Add(board, now, kind, capture, null, hq, rewards.CanOffer(OperationReward.Fortification, hq) ? OperationReward.Fortification : OperationReward.None, 1800, 150);
-                else if (kind == OperationKind.Defend && defend != null)
-                    Add(board, now, kind, defend, null, hq, rewards.CanOffer(OperationReward.Convoy, hq) ? OperationReward.Convoy : OperationReward.None, 1200, 100);
-                else if (kind == OperationKind.Interdict && strike != null)
-                    Add(board, now, kind, strikeBase, strike, hq, OperationReward.None, 800, 75);
-                else if (kind == OperationKind.Intercept || kind == OperationKind.Jam || IsExtended(kind))
-                {
-                    AddMissionCandidate(hq, board, kind, now);
-                }
-                else if (kind == OperationKind.Patrol || kind == OperationKind.Rappel || kind == OperationKind.Rooftop)
-                {
-                    if (kind != OperationKind.Patrol && assault?.Available != true) continue;
-                    int start = random.Next(Math.Max(1, bases.Count));
-                    for (int i = 0; i < bases.Count; i++)
-                    {
-                        Airbase anchor = bases[(start + i) % bases.Count];
-                        if (anchor.CurrentHQ != hq || board.Rules.WasIssued(kind, anchor.GetInstanceID())) continue;
-                        Vector3 position = anchor.center.GlobalPosition().AsVector3();
-                        int shellId = 0;
-                        if (kind == OperationKind.Rooftop && (!assault.TryRooftop(position.x, position.z, out shellId, out position.x, out position.z) ||
-                            board.Rules.WasIssued(kind, shellId))) continue;
-                        if (kind == OperationKind.Rappel)
-                        {
-                            Vector3 local = anchor.center.position + new Vector3(250f, 0f, 250f);
-                            if (!Physics.Raycast(local + Vector3.up * 300f, Vector3.down, out RaycastHit hit, 1000f,
-                                PhysicsLayers.StaticsMask, QueryTriggerInteraction.Ignore) || hit.point.y <= Datum.LocalSeaY + 1f ||
-                                hit.normal.y < 0.95f || GameAssets.i?.terrainMaterial == null || hit.collider.sharedMaterial != GameAssets.i.terrainMaterial) continue;
-                            position = hit.point.ToGlobalPosition().AsVector3();
-                        }
-                        Target added = Add(board, now, kind, anchor, null, hq, OperationReward.None,
-                            kind == OperationKind.Patrol ? 700 : 1500, kind == OperationKind.Patrol ? 60 : 125, shellId);
-                        if (added != null)
-                        { added.Position = position; added.ShellId = shellId; added.Radius = kind == OperationKind.Patrol ? 1500f : kind == OperationKind.Rooftop ? 40f : 100f; }
-                        break;
-                    }
-                }
-            }
+            return strike;
+        }
+
+        /// <summary>
+        /// Deliver the single follow-on a completion may have queued. The candidate scan and
+        /// Add run fresh against the current board, so a follow-on with no valid candidate is
+        /// skipped instead of becoming a placeholder card, and the queue is cleared whether it
+        /// succeeds or not — the chain never retries and never recurses within a tick.
+        /// </summary>
+        private void TryFollowOn(FactionHQ hq, FactionBoard board, float now)
+        {
+            if (!board.PendingFollowOn.HasValue || !board.Rules.HasCapacity) return;
+            OperationKind kind = board.PendingFollowOn.Value;
+            int depth = board.PendingChainDepth;
+            board.PendingFollowOn = null;
+            board.PendingChainDepth = 0;
+            if (HasKind(board, kind)) return;
+            Generate(hq, board, now, kind, depth);
         }
 
         private Target Add(FactionBoard board, float now, OperationKind kind, Airbase airbase, Unit unit,
-            FactionHQ hq, OperationReward reward, int money, int xp, int shellId = 0)
+            FactionHQ hq, OperationReward reward, int money, int xp, float tempoScale, int chainDepth = 0, int shellId = 0)
         {
             int targetId = shellId != 0 ? shellId : unit != null ? unit.GetInstanceID() : airbase.GetInstanceID();
             float multiplier = settings.RewardMultiplier.Value;
             if (!Operation.Finite(multiplier)) multiplier = 1f;
             multiplier = Mathf.Clamp(multiplier, 0.25f, 4f);
+            float scale = multiplier * OperationTempo.Scale(tempoScale);
+            if (ModServices.TryGet(out IFactionMoraleView morale) &&
+                morale.TryGetContractMultiplier(hq.GetInstanceID(), out float moodScale))
+                scale *= moodScale;
             var op = new Operation(++nextId, targetId, kind, reward, now,
-                Mathf.RoundToInt(money * multiplier), Mathf.RoundToInt(xp * multiplier));
+                Mathf.RoundToInt(money * scale), Mathf.RoundToInt(xp * scale), chainDepth);
             if (!board.Rules.TryAdd(op)) return null;
             var target = new Target
             {
@@ -328,20 +398,32 @@ namespace BoscaliSummer.Features.DynamicOperations.Runtime
             return target;
         }
 
-        private void Pay(FactionHQ hq, Target target, Player participant)
+        private void Pay(FactionHQ hq, FactionBoard board, Target target, Player participant)
         {
             // Marked taken before any side effects: neither another poll nor a callback may pay twice.
             Operation op = target.Mission;
+            board.CompletedContract = true;
             MoraleAwarded?.Invoke(hq.GetInstanceID(), 3f);
             if (target.OriginalOwner != null && target.OriginalOwner != hq)
                 MoraleAwarded?.Invoke(target.OriginalOwner.GetInstanceID(), -3f);
             int credited = 0, failures = 0;
             paidPlayers.Clear();
+            int crew = 0;
             for (int i = 0; i < Math.Min(64, hq.factionPlayers.Count); i++)
             {
                 Player player = hq.factionPlayers[i].Player;
                 if (player == null || player.HQ != hq || !paidPlayers.Add(PlayerIdentity.Of(player))) continue;
-                try { hq.RewardPlayer(player, null, op.Money, op.Xp, FactionHQ.RewardType.None); credited++; }
+                crew++;
+            }
+            paidPlayers.Clear();
+            float teamShare = settings != null ? settings.ContractTeamShare.Value : 0.25f;
+            for (int i = 0; i < Math.Min(64, hq.factionPlayers.Count); i++)
+            {
+                Player player = hq.factionPlayers[i].Player;
+                if (player == null || player.HQ != hq || !paidPlayers.Add(PlayerIdentity.Of(player))) continue;
+                bool completer = op.AcceptorId == 0 || PlayerIdentity.Of(player) == op.AcceptorId;
+                float share = ContractShares.Share(completer, crew, teamShare);
+                try { hq.RewardPlayer(player, null, ContractShares.Scaled(op.Money, share), ContractShares.Scaled(op.Xp, share), FactionHQ.RewardType.None); credited++; }
                 catch (Exception ex) { failures++; logger.LogWarning("[Operations] Award failed: " + ex.Message); }
             }
             string deployment = "";
@@ -356,10 +438,26 @@ namespace BoscaliSummer.Features.DynamicOperations.Runtime
                 deployment = "Special deployment failed.";
                 logger.LogWarning("[Operations] " + deployment + " " + ex.Message);
             }
+            string split = credited > 1 && op.AcceptorId != 0
+                ? "Completer " + (string.IsNullOrEmpty(op.AcceptedBy) ? "its pilot" : op.AcceptedBy) + " takes the full reward, the rest the team share. "
+                : "";
             target.Outcome = (failures > 0 ? "Payment incomplete; see host log. " :
-                credited == 0 ? "No connected faction players to credit. " : "Faction players credited (money after tax). ") + deployment;
+                credited == 0 ? "No connected faction players to credit. " : "Faction players credited (money after tax). " + split) + deployment;
             target.Outcome = OperationsNet.Text(target.Outcome);
             logger.LogInfo("[Operations] Completed " + op.Kind + " #" + op.Id + ": " + target.Name + ". " + target.Outcome);
+            SeedFollowOn(board, op);
+        }
+
+        /// <summary>
+        /// A paid completion may seed one follow-on for the same board. Cancelled and expired
+        /// contracts never reach Pay, so they can never chain, and a chain stops at
+        /// <see cref="OperationChains.MaximumDepth"/> links.
+        /// </summary>
+        private static void SeedFollowOn(FactionBoard board, Operation completed)
+        {
+            if (board.PendingFollowOn.HasValue || !OperationChains.CanSeed(completed.Kind, completed.ChainDepth)) return;
+            board.PendingFollowOn = OperationChains.FollowOn(completed.Kind);
+            board.PendingChainDepth = completed.ChainDepth + 1;
         }
 
         private float DistanceToOwnedBase(Vector3 position, FactionHQ hq, out Airbase nearest)
@@ -411,7 +509,16 @@ namespace BoscaliSummer.Features.DynamicOperations.Runtime
             {
                 if (target.Mission.Id != id) continue;
                 if (cancel && target.Mission.IsLive)
-                { target.Mission.Cancel(now); return "Contract dismissed. No reward or penalty."; }
+                {
+                    if (!ContractShares.MayCancel(target.Mission.State, PlayerIdentity.Of(player),
+                            target.Mission.AcceptorId, AcceptorPresent(player.HQ, target.Mission.AcceptorId)))
+                        return "Only " + (string.IsNullOrEmpty(target.Mission.AcceptedBy) ? "its pilot" : target.Mission.AcceptedBy) +
+                            " may abort this contract.";
+                    bool abortingActive = OperationFailure.DeliberateAbort(target.Mission);
+                    target.Mission.Cancel(now);
+                    if (abortingActive) MoraleAwarded?.Invoke(player.HQ.GetInstanceID(), OperationFailure.AbortMoralePenalty);
+                    return OperationFailure.DismissalMessage(abortingActive);
+                }
                 bool combat = target.Mission.IsStrike || target.Mission.Kind == OperationKind.Jam;
                 bool valid = combat ? !target.Life.Despawned && target.Unit != null && target.Unit.NetworkHQ == target.OriginalOwner :
                     Usable(target.Base) && (target.Base.CurrentHQ == target.OriginalOwner || target.Base.CurrentHQ == player.HQ);
@@ -420,11 +527,28 @@ namespace BoscaliSummer.Features.DynamicOperations.Runtime
                 if (target.Mission.State == OperationState.Offered)
                     target.Mission.Observe(now, 0f, valid, target.Base != null && target.Base.CurrentHQ == player.HQ,
                         target.Life.Neutralized || target.Unit != null && target.Unit.disabled);
-                if (cancel || !board.Rules.TryAccept(id, now)) return "Cannot accept: offer ended, target unavailable or two contracts already active.";
+                if (cancel) return "Contract already ended.";
+                if (!board.Rules.TryAccept(id, now, AcceptingPilot(player), PlayerIdentity.Of(player))) return "Cannot accept: offer ended, target unavailable or two contracts already active.";
                 target.LastJam = -100f; target.Inserted = false; target.Serviced = false; target.Observer = null;
                 return "Contract accepted for your faction. Objective marked on map.";
             }
             return "Offer no longer available to your faction.";
+        }
+
+        private static string AcceptingPilot(Player player)
+        {
+            return OperationsNet.PilotText(player?.ToString());
+        }
+
+        private static bool AcceptorPresent(FactionHQ hq, ulong acceptor)
+        {
+            if (hq == null || hq.factionPlayers == null || acceptor == 0) return false;
+            for (int i = 0; i < Math.Min(64, hq.factionPlayers.Count); i++)
+            {
+                Player pilot = hq.factionPlayers[i].Player;
+                if (pilot != null && pilot.HQ == hq && PlayerIdentity.Of(pilot) == acceptor) return true;
+            }
+            return false;
         }
 
         private static bool TryKnownPosition(FactionHQ hq, Unit unit, out Vector3 position)
@@ -494,7 +618,8 @@ namespace BoscaliSummer.Features.DynamicOperations.Runtime
             { snapshot.Status = "Join a faction to see its secondary objectives."; return snapshot; }
             if (!boards.TryGetValue(player.HQ, out FactionBoard board)) return snapshot;
             float now = NetworkSceneSingleton<MissionManager>.i.MissionTime;
-            snapshot.Status = "Accept up to 2 faction contracts. Holds reset when interrupted. Money is before tax; XP is mission score.";
+            snapshot.Status = "Accept up to " + OperationBoard.MaximumActive +
+                " faction contracts. Holds reset when interrupted. Money is before tax; XP is mission score.";
             snapshot.Cards = new SecondaryObjectiveView[board.Targets.Count];
             for (int i = 0; i < board.Targets.Count; i++)
             {
@@ -507,7 +632,8 @@ namespace BoscaliSummer.Features.DynamicOperations.Runtime
                     op.IsLive || op.State == OperationState.Completed ? target.Outcome : "No reward: " + op.State.ToString().ToLowerInvariant() + ".",
                     op.Progress, op.IsLive ? Mathf.Clamp(op.Deadline - now, 0f, 1200f) : 0f, op.Money, op.Xp,
                     op.State == OperationState.Completed, op.State == OperationState.Offered, active, marker,
-                    marker ? target.Position.x : 0f, marker ? target.Position.z : 0f, marker ? target.Radius : 0f);
+                    marker ? target.Position.x : 0f, marker ? target.Position.z : 0f, marker ? target.Radius : 0f,
+                    op.AcceptedBy);
             }
             return snapshot;
         }

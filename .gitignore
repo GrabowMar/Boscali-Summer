@@ -15,9 +15,14 @@ TestResults/
 # Logs
 *.log
 
+# Local session trace exports
+/trajectory-*.json
+
 # Stray local tooling droppings
 .appdata/
 .codex-remote-attachments/
+decompiled_src/
+/custom gui.png
 
 # Editors / IDEs
 .vs/
@@ -31,18 +36,24 @@ TestResults/
 Thumbs.db
 .DS_Store
 
-# Local agent instructions and tooling (kept on disk, out of the repo)
-AGENTS.md
-**/AGENTS.md
+# Markdown docs and agent instructions are local-only, never published; the README is the
+# one public document.
+*.md
+!/README.md
+
+# Local agent tooling (kept on disk, out of the repo)
 .agents/
 .superpowers/
 .claude/
 .opencode/
 .cursor/
 .cursorrules
-CLAUDE.md
-GEMINI.md
-.github/copilot-instructions.md
+.nomodkit/
+
+# Local design/spec/archive material (kept on disk, out of the repo)
+/design/
+/docs/superpowers/
+/archive/
 
 # CI workflows are maintained outside the repo
 .github/workflows/

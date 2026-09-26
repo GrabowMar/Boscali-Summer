@@ -57,6 +57,7 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
         {
             if (Selection != null) Selection.enabled = selected;
             color = selected ? AvTheme.Accent : restColor;
+            if (NativeIcon != null) NativeIcon.color = AvTheme.TextPrimary;
         }
 
         private static string Kind(string text)
@@ -70,6 +71,10 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
                 case "GROUND": case "GND": case "VEH": case "VEHICLES": case "ARMOR": case "A2G": return "ground";
                 case "MISSILES": case "MSL": case "AMMO": case "WARHEADS": case "GUN": return "missile";
                 case "SEAD": case "EW": case "JAMMING": case "LASER": return "radar";
+                case "THEATER": case "FRONTAGE": return "theater";
+                case "CONTROL": case "SECTOR": return "control";
+                case "FRONT": case "FRONTLINE": return "front";
+                case "GRID": case "COORDINATES": return "grid";
                 case "RECON": case "SURVEY": case "SCOUT": return "eye";
                 case "REPAIR": case "ENGINEER": case "ENGINEERS": return "repair";
                 case "SUPPLY": case "CONVOY": case "ESCORT": return "convoy";
@@ -87,9 +92,11 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
                 case "FILTERS": case "PRESETS": case "LAYERS": return "filter";
                 case "MAP": return "map";
                 case "RAD": case "RADIO": return "radio";
+                case "COM": case "COMMS": case "CHAT": return "comms";
+                case "ENV": case "WEATHER": return "weather";
                 case "SET": case "SETTINGS": case "CONFIG": return "settings";
                 case "OPS": case "SUPPORT": case "AIRDROP": return "support";
-                case "STR": case "THEATER": case "FRONT": return "theater";
+                case "STR": return "theater";
                 default: return "list";
             }
         }
@@ -100,10 +107,17 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
             switch (kind)
             {
                 case "air":
-                    Path(mesh, .5f,.95f, .6f,.55f, .95f,.3f, .6f,.36f, .6f,.13f, .72f,.04f, .5f,.12f, .28f,.04f, .4f,.13f, .4f,.36f, .05f,.3f, .4f,.55f, .5f,.95f); break;
+                    Path(mesh,.5f,.9f,.58f,.55f,.84f,.42f,.84f,.33f,.57f,.39f,
+                        .57f,.14f,.5f,.2f,.43f,.14f,.43f,.39f,.16f,.33f,.16f,.42f,
+                        .42f,.55f,.5f,.9f); break;
                 case "ship":
                     Path(mesh, .06f,.4f, .25f,.15f, .75f,.15f, .94f,.4f, .06f,.4f);
                     Path(mesh, .3f,.4f, .3f,.65f, .65f,.65f, .65f,.4f); Line(mesh,.5f,.65f,.5f,.9f); break;
+                case "weather":
+                    Arc(mesh,.34f,.62f,.16f,0f,290f,12);
+                    Line(mesh,.34f,.88f,.34f,.96f); Line(mesh,.08f,.62f,.16f,.62f);
+                    Path(mesh,.18f,.22f,.18f,.34f,.34f,.43f,.5f,.39f,.59f,.52f,
+                        .74f,.52f,.84f,.39f,.84f,.22f,.18f,.22f); break;
                 case "building":
                     Path(mesh,.15f,.1f,.15f,.8f,.5f,.95f,.85f,.8f,.85f,.1f,.15f,.1f);
                     Line(mesh,.35f,.35f,.35f,.65f); Line(mesh,.65f,.35f,.65f,.65f); break;
@@ -119,11 +133,12 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
                 case "shield":
                     Path(mesh,.15f,.9f,.85f,.9f,.8f,.4f,.5f,.08f,.2f,.4f,.15f,.9f); break;
                 case "faction":
-                    Path(mesh,.15f,.9f,.85f,.9f,.8f,.4f,.5f,.08f,.2f,.4f,.15f,.9f);
-                    Line(mesh,.5f,.82f,.5f,.24f); break;
+                    Path(mesh,.5f,.9f,.82f,.72f,.82f,.31f,.5f,.1f,.18f,.31f,.18f,.72f,.5f,.9f);
+                    Path(mesh,.31f,.54f,.5f,.68f,.69f,.54f); Line(mesh,.5f,.68f,.5f,.34f); break;
                 case "target":
-                    Path(mesh,.5f,.9f,.9f,.5f,.5f,.1f,.1f,.5f,.5f,.9f);
-                    Line(mesh,.5f,.3f,.5f,.7f); Line(mesh,.3f,.5f,.7f,.5f); break;
+                    Arc(mesh,.5f,.5f,.4f,20f,70f,4); Arc(mesh,.5f,.5f,.4f,110f,160f,4);
+                    Arc(mesh,.5f,.5f,.4f,200f,250f,4); Arc(mesh,.5f,.5f,.4f,290f,340f,4);
+                    Path(mesh,.5f,.68f,.68f,.5f,.5f,.32f,.32f,.5f,.5f,.68f); break;
                 case "reset":
                     Path(mesh,.85f,.35f,.85f,.75f,.65f,.9f,.25f,.9f,.1f,.65f,.1f,.3f,.35f,.1f,.7f,.1f);
                     Path(mesh,.02f,.88f,.1f,.65f,.35f,.72f); break;
@@ -135,33 +150,62 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
                     Line(mesh,.5f,.16f,.5f,.84f);
                     Line(mesh,.34f,.68f,.66f,.68f); Line(mesh,.34f,.32f,.66f,.32f); break;
                 case "person":
-                    Path(mesh,.35f,.9f,.65f,.9f,.65f,.6f,.35f,.6f,.35f,.9f);
-                    Path(mesh,.15f,.1f,.2f,.4f,.5f,.5f,.8f,.4f,.85f,.1f); break;
+                    Ring(mesh,.5f,.69f,.14f,12);
+                    Path(mesh,.16f,.15f,.2f,.36f,.37f,.49f,.63f,.49f,.8f,.36f,.84f,.15f);
+                    Line(mesh,.26f,.15f,.74f,.15f); break;
                 case "gauge":
                     Arc(mesh,.5f,.3f,.42f, 20f, 160f, 8);
                     Line(mesh,.5f,.3f,.55f,.66f);
                     Line(mesh,.3f,.3f,.7f,.3f); break;
                 case "nav": Path(mesh,.5f,.95f,.9f,.15f,.5f,.35f,.1f,.15f,.5f,.95f); break;
                 case "hud":
-                    Path(mesh,.3f,.9f,.1f,.9f,.1f,.1f,.3f,.1f); Path(mesh,.7f,.9f,.9f,.9f,.9f,.1f,.7f,.1f);
-                    Line(mesh,.25f,.5f,.75f,.5f); Line(mesh,.5f,.35f,.5f,.65f); break;
+                    Path(mesh,.32f,.87f,.13f,.87f,.13f,.68f);
+                    Path(mesh,.68f,.87f,.87f,.87f,.87f,.68f);
+                    Path(mesh,.13f,.32f,.13f,.13f,.32f,.13f);
+                    Path(mesh,.68f,.13f,.87f,.13f,.87f,.32f);
+                    Path(mesh,.43f,.57f,.57f,.57f,.57f,.43f,.43f,.43f,.43f,.57f); break;
                 case "map":
-                    Path(mesh,.05f,.25f,.35f,.4f,.65f,.25f,.95f,.4f,.95f,.8f,.65f,.65f,.35f,.8f,.05f,.65f,.05f,.25f);
-                    Line(mesh,.35f,.8f,.35f,.4f); Line(mesh,.65f,.65f,.65f,.25f); break;
+                    Path(mesh,.1f,.24f,.33f,.34f,.67f,.24f,.9f,.34f,.9f,.76f,
+                        .67f,.66f,.33f,.76f,.1f,.66f,.1f,.24f);
+                    Line(mesh,.33f,.76f,.33f,.34f); Line(mesh,.67f,.66f,.67f,.24f);
+                    Line(mesh,.43f,.53f,.57f,.46f); break;
                 case "radio":
-                    Line(mesh,.5f,.08f,.5f,.6f); Line(mesh,.32f,.08f,.68f,.08f);
-                    Path(mesh,.36f,.62f,.44f,.88f,.56f,.88f,.64f,.62f);
-                    Path(mesh,.2f,.58f,.32f,.98f,.68f,.98f,.8f,.58f); break;
+                    Ring(mesh,.5f,.62f,.07f,8);
+                    Line(mesh,.5f,.13f,.5f,.52f); Line(mesh,.3f,.13f,.7f,.13f);
+                    Arc(mesh,.5f,.62f,.24f,25f,155f,8);
+                    Arc(mesh,.5f,.62f,.41f,25f,155f,10); break;
+                // A speech bubble with a map pin in it: talk about places.
+                case "comms":
+                    Path(mesh,.06f,.92f,.94f,.92f,.94f,.34f,.42f,.34f,.2f,.08f,.24f,.34f,.06f,.34f,.06f,.92f);
+                    Path(mesh,.5f,.46f,.36f,.64f,.4f,.8f,.5f,.84f,.6f,.8f,.64f,.64f,.5f,.46f); break;
                 case "settings":
-                    Line(mesh,.1f,.32f,.9f,.32f); Line(mesh,.1f,.7f,.9f,.7f);
-                    Circle(mesh,.34f,.32f,.11f,10); Circle(mesh,.66f,.7f,.11f,10); break;
+                    Line(mesh,.12f,.24f,.88f,.24f); Line(mesh,.12f,.5f,.88f,.5f);
+                    Line(mesh,.12f,.76f,.88f,.76f);
+                    Line(mesh,.32f,.13f,.32f,.35f); Line(mesh,.68f,.39f,.68f,.61f);
+                    Line(mesh,.45f,.65f,.45f,.87f); break;
+                case "pulse":
+                    Path(mesh,.08f,.5f,.27f,.5f,.36f,.69f,.46f,.28f,.55f,.74f,
+                        .64f,.42f,.73f,.5f,.92f,.5f); break;
                 case "support":
-                    Path(mesh,.15f,.1f,.85f,.1f,.85f,.6f,.15f,.6f,.15f,.1f);
-                    Line(mesh,.15f,.35f,.85f,.35f); Line(mesh,.5f,.1f,.5f,.6f); break;
+                    Path(mesh,.14f,.73f,.43f,.73f,.55f,.83f,.86f,.83f);
+                    Path(mesh,.14f,.5f,.43f,.5f,.55f,.6f,.86f,.6f);
+                    Path(mesh,.14f,.27f,.43f,.27f,.55f,.37f,.86f,.37f); break;
                 case "theater":
-                    Ring(mesh,.5f,.5f,.3f,16);
-                    Line(mesh,.5f,.06f,.5f,.34f); Line(mesh,.5f,.66f,.5f,.94f);
-                    Line(mesh,.06f,.5f,.34f,.5f); Line(mesh,.66f,.5f,.94f,.5f); break;
+                    Arc(mesh,.5f,.5f,.4f,25f,155f,8);
+                    Arc(mesh,.5f,.5f,.4f,205f,335f,8);
+                    Path(mesh,.12f,.46f,.32f,.46f,.43f,.62f,.58f,.34f,.7f,.52f,.88f,.52f); break;
+                case "front":
+                    Path(mesh,.04f,.42f,.28f,.6f,.5f,.38f,.72f,.56f,.96f,.34f);
+                    Line(mesh,.16f,.5f,.16f,.3f); Line(mesh,.38f,.48f,.38f,.28f);
+                    Line(mesh,.6f,.46f,.6f,.26f); Line(mesh,.82f,.44f,.82f,.24f); break;
+                // A ground split in two: the control field's own mark.
+                case "control":
+                    Path(mesh,.08f,.12f,.08f,.88f,.92f,.88f,.92f,.12f,.08f,.12f);
+                    Line(mesh,.5f,.88f,.5f,.12f); break;
+                case "grid":
+                    Path(mesh,.08f,.12f,.08f,.88f,.92f,.88f,.92f,.12f,.08f,.12f);
+                    Line(mesh,.08f,.37f,.92f,.37f); Line(mesh,.08f,.63f,.92f,.63f);
+                    Line(mesh,.36f,.88f,.36f,.12f); Line(mesh,.64f,.88f,.64f,.12f); break;
                 case "eye":
                     Path(mesh,.04f,.5f,.5f,.88f,.96f,.5f,.5f,.12f,.04f,.5f);
                     Circle(mesh,.5f,.5f,.19f,12);
@@ -178,7 +222,9 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
                     Circle(mesh,.78f,.26f,.08f,8); break;
                 case "dot":
                     Circle(mesh,.5f,.5f,.32f,12); break;
-                case "flag": Path(mesh,.15f,.05f,.15f,.95f,.85f,.8f,.15f,.55f); break;
+                case "flag":
+                    Line(mesh,.18f,.1f,.18f,.9f);
+                    Path(mesh,.18f,.86f,.82f,.72f,.18f,.58f); break;
                 case "filter": Path(mesh,.05f,.9f,.95f,.9f,.6f,.5f,.6f,.15f,.4f,.05f,.4f,.5f,.05f,.9f); break;
                 default:
                     Line(mesh,.1f,.8f,.9f,.8f); Line(mesh,.1f,.5f,.75f,.5f); Line(mesh,.1f,.2f,.9f,.2f); break;
@@ -237,7 +283,7 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
             Vector2 a = new Vector2(r.x + x1*r.width, r.y + y1*r.height);
             Vector2 b = new Vector2(r.x + x2*r.width, r.y + y2*r.height);
             Vector2 d = (b-a).normalized;
-            Vector2 n = new Vector2(-d.y,d.x) * .7f;
+            Vector2 n = new Vector2(-d.y,d.x) * 0.95f;
             int start = mesh.currentVertCount;
             mesh.AddVert(a-n, color, Vector2.zero); mesh.AddVert(a+n, color, Vector2.zero);
             mesh.AddVert(b+n, color, Vector2.zero); mesh.AddVert(b-n, color, Vector2.zero);
@@ -251,6 +297,9 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
             string classes, System.Action action, AvButtonStyle style = AvButtonStyle.Default)
         {
             AvButton button = AvStyled.Button(parent, area, text, classes, action, style);
+            // Compact actions read as words; a decorative symbol must not take the
+            // width required by RESET, RENAME or a filter's explicit ON/OFF state.
+            if (area.width < 140f) return button.WithTooltip(text);
             var root = (RectTransform)button.transform;
             TMP_Text label = button.GetComponentInChildren<TMP_Text>();
             AvKit.Place(label.rectTransform, new Rect(28f, 0f, area.width - 38f, area.height));
@@ -266,16 +315,22 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
             glyph.raycastTarget = false;
             glyph.NativeIcon = AvKit.Panel(root, new Rect(7f, -(area.height-18f)/2f, 18f, 18f), AvTheme.TextPrimary);
             glyph.NativeIcon.preserveAspect = true;
-            glyph.Selection = AvKit.Rule(root, new Rect(area.width-6f, -6f, 2f, area.height-12f), AvTheme.Accent);
+            glyph.Selection = AvKit.Panel(root, new Rect(area.width - 13f, -(area.height - 10f) / 2f, 9f, 9f), AvTheme.RailReady, AvSprites.Led);
             glyph.Set(text);
             button.WithTooltip(text);
             return button;
         }
 
+        /// <summary>
+        /// Paint a filter chip from its live state. The state is the word in the label, the
+        /// chip's LED and the toggle paint; a solid accent plate under a latched chip made
+        /// a row of filters look like a row of armed actions and hid the label contrast.
+        /// </summary>
         private static void PaintButton(AvButton button, string text, bool selected, Sprite sprite = null)
         {
             button.SetText(text);
             button.SetLatched(selected);
+            button.ClearCustomColors();
             button.GetComponentInChildren<MfdGlyph>(true)?.Set(text, sprite, selected);
         }
     }

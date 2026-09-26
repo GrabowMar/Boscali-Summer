@@ -26,7 +26,7 @@ namespace BoscaliSummer.Fire
         public static RuinAftermathManager Instance { get; private set; }
 
         private readonly List<RuinSite> ruins = new List<RuinSite>(128);
-        private readonly FuelDepotSmokePool smokePool = new FuelDepotSmokePool();
+        private readonly FuelDepotSmokePool smokePool = new FuelDepotSmokePool(24);
         private readonly CollapseBurstPool collapsePool = new CollapseBurstPool();
         private float nextSelection;
         private float nextVisualTick;
@@ -78,6 +78,9 @@ namespace BoscaliSummer.Fire
         {
             float now = Time.timeSinceLevelLoad;
             collapsePool.Update(now);
+            if (now < nextSelection && now < nextVisualTick) return;
+            if (ruins.Count == 0) return;
+
             Camera camera = SceneSingleton<CameraStateManager>.i?.mainCamera ?? Camera.main;
             if (camera == null) return;
             Vector3 camPos = camera.transform.position;

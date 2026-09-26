@@ -4,29 +4,37 @@ using UnityEngine;
 using UnityEngine.UI;
 using TMPro;
 public class SceneSingleton<T> { public static T i; }
-public class DynamicMap : MonoBehaviour { public static bool mapMaximized; public Canvas maximizedMapCanvas; }
+public class DynamicMap : MonoBehaviour { public static bool mapMaximized; public Canvas maximizedMapCanvas; public FactionHQ HQ; public Image mapImage; public GameObject iconLayer; }
+public struct GlobalPosition
+{
+    public static Vector3 OriginOffset;
+    private readonly float x, y, z;
+    public GlobalPosition(float x, float y, float z) { this.x=x; this.y=y; this.z=z; }
+    public Vector3 AsVector3() => new Vector3(x, y, z) - OriginOffset;
+}
 public class VirtualMFD : MonoBehaviour { }
+public class FactionHQ { }
+public static class GameplayUI { public static bool AllowPauseKeybind = true; }
+public static class UnitConverter
+{
+    public static string ValueReading(float value) => value.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
+}
 public class MFDScreen : MonoBehaviour
 {
     public string shortName; public GameObject displayPanel; public bool aircraftOnly; public bool isActive;
     public TextMeshProUGUI label; public Image highlight;
 }
-namespace BoscaliSummer.Framework.Contracts
-{
-    internal interface IThirdPersonHud
-    {
-        bool IsEnabled { get; }
-        void Toggle();
-        bool HidePitchLadder { get; set; }
-        bool CameraFeedEnabled { get; set; }
-        bool FlightCameraEnabled { get; set; }
-    }
-}
-namespace BoscaliSummer.Framework.Features { internal static class ModServices { public static bool TryGet<T>(out T service) { service=default; return false; } } }
+namespace BoscaliSummer.Framework.Features { internal static class ModServices { public static readonly Dictionary<System.Type, object> Services = new Dictionary<System.Type, object>(); public static bool TryGet<T>(out T service) { if (Services.TryGetValue(typeof(T), out object value)) { service=(T)value; return true; } service=default; return false; } } }
 namespace BoscaliSummer.Framework.Lifecycle { public interface ISceneService { void ResetForScene(); } }
 namespace BoscaliSummer.Runtime
 {
-    public static class MfdSlots { public const string Set = "SET"; }
+    public static class MfdSlots { public const string Set = "SET"; public const string Str = "STR"; }
+    public static class GameAccess
+    {
+        public static bool IsServer() => false;
+        public static bool MfdAvailable => false;
+        public static bool HqSensorsAvailable => false;
+    }
     public static class MfdBezel
     {
         public static bool TryClaim(string id, bool preferLeft, VirtualMFD mfd, out List<Button> buttons,
@@ -40,7 +48,11 @@ namespace BoscaliSummer.Runtime
 }
 namespace BoscaliSummer.Features.Command.Presentation
 {
-    public class ComMapOverlay { public static ComMapOverlay Instance; public void SyncSettings() { } }
+    public partial class ComMapOverlay
+    {
+        public static ComMapOverlay Instance;
+        public void SyncSettings() { }
+    }
 }
 namespace BoscaliSummer.Features.Command.Presentation.MapUi
 {
@@ -66,7 +78,20 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
 namespace NuclearOption.UIStyleSystem
 {
     public static class ThemeManager { public static Theme Active => throw new System.InvalidOperationException(); }
-    public class Theme { public Palette ColorTheme; }
+    public class Theme { public Palette ColorTheme; public TacticalScreenTheme TacScreenTheme; }
+    public class TacticalScreenTheme { public List<TacticalTextStyle> TextStyles; }
+    public class TacticalTextStyle { public TacticalStyle Style; }
+    public class TacticalStyle { public TMP_FontAsset Font; }
     public class Palette { public Color AllClear, MapIconFriendly, HudUnitFriendly, Warning, Alert; }
+}
+namespace Rewired
+{
+    public sealed class Keyboard { public bool enabled; }
+    public sealed class Controllers { public Keyboard Keyboard => null; }
+    public static class ReInput
+    {
+        public static bool isReady => false;
+        public static Controllers controllers => null;
+    }
 }
 #endif

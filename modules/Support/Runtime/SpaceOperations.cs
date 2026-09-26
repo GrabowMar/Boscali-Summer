@@ -1,5 +1,9 @@
 using System;
 using System.Collections.Generic;
+using BoscaliSummer.Features.Support.Domain;
+using BoscaliSummer.Features.Support.Domain.Cyber;
+using BoscaliSummer.Features.Support.Domain.Orbital;
+using BoscaliSummer.Features.Support.Domain.SpecOps;
 using NuclearOption.Networking;
 using UnityEngine;
 
@@ -7,133 +11,212 @@ namespace BoscaliSummer.Features.Support.Runtime
 {
     internal enum OpsCommand : byte
     {
+        /// <summary>Launch the core (Arg = <see cref="ModuleKind.Core"/>, Arg2 = orbit band) or a
+        /// module (Arg = <see cref="ModuleKind"/>, Arg2 = grid cell).</summary>
         Launch = 0,
-        Move = 1,
-        Recall = 2,
-        Upgrade = 3,
-        EwDeploy = 4,
-        EwReposition = 5
+
+        // 1 was the station-keeping transfer; retired with the constellation model.
+
+        /// <summary>Jettison the module in a grid cell; the core deorbits the station. Arg = cell.</summary>
+        Jettison = 2,
+
+        /// <summary>Buy a network-wide CYBER upgrade with allocation. Arg = <see cref="CyberUpgrade"/>.</summary>
+        CyberUpgrade = 3,
+        // 4 and 5 were the single EW truck's deploy and move; retired with the truck network.
+
+        // 6 funded a SPEC OPS/INTEL program and 8 raised a doctrine rank; retired with the
+        // detachment remake (2026-09-21). 7 was the EW truck's posture retune.
+
+        /// <summary>Relocate to a fixed theatre sector. Protocol 18: Arg = sector 0..8.</summary>
+        Rephase = 9,
+
+        /// <summary>Raise or lower the station. Arg = target orbit band.</summary>
+        OrbitShift = 10,
+
+        /// <summary>Launch a cargo vehicle that refills fuel and rods.</summary>
+        Resupply = 11,
+
+        /// <summary>Breach a location. Arg = node slot, Arg2 = <see cref="BreachTool"/>.</summary>
+        CyberBreach = 12,
+
+        /// <summary>Choose a mastered location's capstone. Arg = <see cref="Capstone"/>.</summary>
+        CyberChoice = 13,
+
+        /// <summary>Console verb. Arg = slot or incident, Arg2 = <see cref="CyberVerb"/>.</summary>
+        CyberVerb = 14,
+
+        // 15 was the jammer posture retune and 16 the site move; retired with the truck network.
+
+        // 18 and 19 started and played the retired SPEC OPS infiltration board.
+
+        /// <summary>Raise an empty SPEC OPS team slot. Arg = team.</summary>
+        SpecOpsRaise = 20,
+
+        /// <summary>Send a team on a mission. Arg = team, Arg2 = <see cref="FieldMission"/>,
+        /// Revision = the objective's anchor id, so a reshuffled list can never retarget it.</summary>
+        SpecOpsLaunch = 21,
+
+        /// <summary>Bring a deployed team home. Arg = team.</summary>
+        SpecOpsRecall = 22
     }
 
     /// <summary>
-    /// Per-faction orbital and cyber systems. The host owns every mutation and charge; a
-    /// client keeps the same model objects and rebuilds them from snapshots, so station
-    /// coverage is computed locally while authority stays with the server. At most eight
-    /// factions, four satellites and four facilities are tracked; scene teardown clears it.
+    /// Per-faction orbital, CYBER network and SPEC OPS detachment systems. The host owns every
+    /// mutation and charge; a client keeps the same model objects and rebuilds them from
+    /// snapshots, so pass geometry is computed locally while authority stays with the server. At
+    /// most eight factions, one station, one network and one detachment each, plus up to four
+    /// foreign stations a client has been told about; scene teardown clears it.
     /// </summary>
     internal sealed class SpaceOperations
     {
         public const int MaximumFactions = 8;
-        public const int MaximumSatellites = Constellation.MaximumSatellites;
+        public const int MaximumForeign = 4;
+        public const double DebrisOfflineSeconds = 45.0;
+        private const float DebrisMinimumSeconds = 360f;
+        private const float DebrisMaximumSeconds = 600f;
 
         private sealed class FactionSystems
         {
-            public Constellation Constellation;
-            public readonly InfoNetwork Info = new InfoNetwork();
+            public readonly OrbitalPlatform Platform = new OrbitalPlatform();
+            public readonly CyberNetwork Cyber = new CyberNetwork();
+            public readonly SpecOpsDetachment Detachment = new SpecOpsDetachment();
         }
 
         private readonly Dictionary<FactionHQ, FactionSystems> systems = new Dictionary<FactionHQ, FactionSystems>();
+        private readonly List<FactionHQ> order = new List<FactionHQ>(MaximumFactions);
+        private float cyberReach = CyberLocations.DefaultReach;
 
-        public Constellation ConstellationFor(FactionHQ hq)
+        /// <summary>
+        /// Base breach reach of every network, from <c>CyberReachMeters</c>. The host's value
+        /// authorises breaches and is replicated to clients, whose pages predict with it.
+        /// </summary>
+        public float CyberReach
         {
-            FactionSystems state = Get(hq);
-            return state == null ? null : state.Constellation;
+            get => cyberReach;
+            set
+            {
+                if (cyberReach == value) return;
+                cyberReach = value;
+                foreach (FactionSystems state in systems.Values) state.Cyber.BaseReach = value;
+            }
         }
 
-        public InfoNetwork InfoFor(FactionHQ hq)
+        /// <summary>Factions with systems, in the order they were first seen.</summary>
+        public int FactionCount => order.Count;
+
+        public FactionHQ FactionAt(int index) => index >= 0 && index < order.Count ? order[index] : null;
+
+        /// <summary>The faction's spectrum-defence network; the host owns it, clients mirror it.</summary>
+        public CyberNetwork CyberFor(FactionHQ hq)
         {
             FactionSystems state = Get(hq);
-            return state == null ? null : state.Info;
+            return state == null ? null : state.Cyber;
+        }
+        private readonly List<ForeignPlatform> foreign = new List<ForeignPlatform>(MaximumForeign);
+
+        /// <summary>Other factions' stations as the last snapshot described them.</summary>
+        public IReadOnlyList<ForeignPlatform> Foreign => foreign;
+
+        public OrbitalPlatform PlatformFor(FactionHQ hq)
+        {
+            FactionSystems state = Get(hq);
+            return state == null ? null : state.Platform;
         }
 
-        public void Tick(float deltaTime, bool hostAuthoritative)
+        /// <summary>The faction's SPEC OPS detachment; the host owns it, clients mirror it.</summary>
+        public SpecOpsDetachment DetachmentFor(FactionHQ hq) => Get(hq)?.Detachment;
+
+        /// <summary>
+        /// Host tick: station docking, power, drag and debris, and the CYBER campaign. Clients only
+        /// mirror all of it. Debris rolls use Unity's random source; the model decides the outcome.
+        /// </summary>
+        public void TickHost(double now, float deltaTime, bool theaterDaylight, bool debris,
+                             float cyberIntensity, Action<FactionHQ, OrbitalPlatform> onDebris)
         {
-            foreach (FactionSystems state in systems.Values)
-                state.Constellation.Tick(deltaTime, hostAuthoritative);
+            foreach (KeyValuePair<FactionHQ, FactionSystems> entry in systems)
+            {
+                OrbitalPlatform platform = entry.Value.Platform;
+                platform.Tick(now, deltaTime, theaterDaylight);
+                entry.Value.Cyber.Tick(now, deltaTime, cyberIntensity);
+                if (!platform.Exists || !debris) continue;
+                if (platform.NextDebris <= 0.0)
+                {
+                    platform.NextDebris = now + UnityEngine.Random.Range(DebrisMinimumSeconds, DebrisMaximumSeconds);
+                    continue;
+                }
+                if (now < platform.NextDebris) continue;
+                platform.NextDebris = now + UnityEngine.Random.Range(DebrisMinimumSeconds, DebrisMaximumSeconds);
+                if (platform.StrikeDebris(UnityEngine.Random.Range(0, 1 << 16), now, DebrisOfflineSeconds))
+                    onDebris?.Invoke(entry.Key, platform);
+            }
         }
 
         public void Clear()
         {
             systems.Clear();
+            order.Clear();
+            foreign.Clear();
         }
 
         // ---- Host commands -----------------------------------------------------------------
 
-        public OrbitalFailure Deploy(FactionHQ hq, SatelliteRole role, byte altitude, float x, float z,
-                                     int capacity, float launchTransitSeconds, out Satellite satellite)
+        /// <summary>Host: up to <see cref="MaximumForeign"/> stations belonging to anyone but
+        /// <paramref name="hq"/>, for the sky, the map and ENEMY ACTIVITY. Modules are not
+        /// disclosed, only which cells are occupied.</summary>
+        public int CollectForeign(FactionHQ hq, double now, byte[] regimes, int[] seeds, float[] clocks, int[] layouts)
         {
-            satellite = null;
-            FactionSystems state = Get(hq);
-            if (state == null) return OrbitalFailure.UnknownSatellite;
-            return state.Constellation.TryDeploy(role, altitude, x, z, capacity, launchTransitSeconds,
-                out satellite, out OrbitalFailure failure) ? OrbitalFailure.None : failure;
-        }
-
-        public OrbitalFailure Retask(FactionHQ hq, byte satelliteId, float x, float z, out float fuelCost)
-        {
-            fuelCost = 0f;
-            FactionSystems state = Get(hq);
-            if (state == null) return OrbitalFailure.UnknownSatellite;
-            return state.Constellation.TryRetask(satelliteId, x, z, out _, out fuelCost,
-                out OrbitalFailure failure) ? OrbitalFailure.None : failure;
-        }
-
-        public bool Recall(FactionHQ hq, byte satelliteId, out Satellite satellite)
-        {
-            satellite = null;
-            FactionSystems state = Get(hq);
-            return state != null && state.Constellation.TryRecall(satelliteId, out satellite);
-        }
-
-        public bool Upgrade(FactionHQ hq, FacilityId facility)
-        {
-            FactionSystems state = Get(hq);
-            return state != null && state.Info.TryUpgrade(facility);
+            int count = 0;
+            foreach (KeyValuePair<FactionHQ, FactionSystems> entry in systems)
+            {
+                if (entry.Key == hq) continue;
+                OrbitalPlatform platform = entry.Value.Platform;
+                if (!platform.Exists) continue;
+                if (count >= MaximumForeign || count >= regimes.Length || count >= seeds.Length ||
+                    count >= clocks.Length || count >= layouts.Length) return count;
+                regimes[count] = platform.Regime;
+                seeds[count] = platform.Seed;
+                clocks[count] = (float)(now - platform.CycleStart);
+                layouts[count] = platform.LayoutMask();
+                count++;
+            }
+            return count;
         }
 
         // ---- Client mirror -----------------------------------------------------------------
 
-        public void Mirror(FactionHQ hq, byte sigint, byte crypto, byte disrupt, byte ew)
+        public void MirrorDetachment(FactionHQ hq, SpecOpsSnapshot snapshot, double now)
         {
             FactionSystems state = Get(hq);
-            if (state != null) state.Info.Mirror(sigint, crypto, disrupt, ew);
+            if (state != null) state.Detachment.Mirror(snapshot, now);
         }
 
-        public void Mirror(FactionHQ hq, byte id, SatelliteRole role, byte altitude,
-                           float stationX, float stationZ, float originX, float originZ,
-                           float transitLeft, float transitTotal, float fuel, SatelliteState satelliteState)
+        public void MirrorCyber(FactionHQ hq, CyberSnapshot snapshot, double now)
         {
             FactionSystems state = Get(hq);
-            if (state == null) return;
-            if (state.Constellation.Satellites.Count >= MaximumSatellites &&
-                state.Constellation.Find(id) == null) return;
-            state.Constellation.Mirror(id, role, altitude, stationX, stationZ, originX, originZ,
-                transitLeft, transitTotal, fuel, satelliteState);
+            if (state != null) state.Cyber.Mirror(snapshot, now);
         }
 
-        public void RemoveById(FactionHQ hq, byte id)
+        public void MirrorPlatform(FactionHQ hq, PlatformSnapshot snapshot, double now)
         {
             FactionSystems state = Get(hq);
-            if (state != null) state.Constellation.RemoveById(id);
+            if (state != null) state.Platform.Mirror(snapshot, now);
         }
 
-        /// <summary>Mirror teardown: drop satellites the host no longer lists.</summary>
-        public void RemoveUnlisted(FactionHQ hq, byte[] ids, int count)
+        public void MirrorForeign(byte[] regimes, int[] seeds, float[] clocks, int[] layouts, int count, double now)
         {
-            Constellation constellation = ConstellationFor(hq);
-            if (constellation == null) return;
-            for (int i = constellation.Satellites.Count - 1; i >= 0; i--)
+            int bounded = Math.Min(Math.Min(count, MaximumForeign), Math.Min(regimes?.Length ?? 0,
+                Math.Min(seeds?.Length ?? 0, Math.Min(clocks?.Length ?? 0, layouts?.Length ?? 0))));
+            bounded = Math.Max(0, bounded);
+            int accepted = 0;
+            for (int i = 0; i < bounded; i++)
             {
-                byte id = constellation.Satellites[i].Id;
-                bool listed = false;
-                for (int j = 0; j < count && ids != null && j < ids.Length; j++)
-                {
-                    if (ids[j] != id) continue;
-                    listed = true;
-                    break;
-                }
-                if (!listed) constellation.RemoveById(id);
+                if (!OrbitRegimes.Valid(regimes[i]) || !StationKeeping.ValidRoute(seeds[i]) ||
+                    float.IsNaN(clocks[i]) || float.IsInfinity(clocks[i])) continue;
+                if (accepted >= foreign.Count) foreign.Add(new ForeignPlatform());
+                foreign[accepted++].Mirror(regimes[i], seeds[i], now - clocks[i],
+                    (ushort)(layouts[i] & ((1 << OrbitalPlatform.CellCount) - 1)));
             }
+            while (foreign.Count > accepted) foreign.RemoveAt(foreign.Count - 1);
         }
 
         private FactionSystems Get(FactionHQ hq)
@@ -141,15 +224,17 @@ namespace BoscaliSummer.Features.Support.Runtime
             if (hq == null) return null;
             if (systems.TryGetValue(hq, out FactionSystems state)) return state;
             if (systems.Count >= MaximumFactions) return null;
-            float radius = OrbitalBounds.Radius();
-            if (radius <= 0f) return null;
-            state = new FactionSystems { Constellation = new Constellation(radius) };
+            if (OrbitalBounds.Radius() <= 0f) return null;
+            state = new FactionSystems();
+            state.Cyber.BaseReach = cyberReach;
+            state.Cyber.Seed(hq.GetInstanceID() ^ Environment.TickCount);
             systems.Add(hq, state);
+            order.Add(hq);
             return state;
         }
     }
 
-    /// <summary>Map extents used to size the schematic. Zero when no map is loaded.</summary>
+    /// <summary>Map extents. Zero when no map is loaded.</summary>
     internal static class OrbitalBounds
     {
         public static float Radius()

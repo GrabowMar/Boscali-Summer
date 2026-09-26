@@ -2,77 +2,108 @@ using System;
 using System.Collections.Generic;
 using BepInEx.Logging;
 using BoscaliSummer.Features.Trenches.Configuration;
-using BoscaliSummer.Features.Trenches.Visuals;
-using BoscaliSummer.Framework.Lifecycle;
-using BoscaliSummer.Framework.Contracts;
 using BoscaliSummer.Features.Trenches.Domain;
+using BoscaliSummer.Features.Trenches.Visuals;
+using BoscaliSummer.Framework.Contracts;
+using BoscaliSummer.Framework.Features;
+using BoscaliSummer.Framework.Lifecycle;
 using BoscaliSummer.Runtime;
 using NuclearOption.Networking;
 using UnityEngine;
 
 namespace BoscaliSummer.Features.Trenches.Runtime
 {
-    /// <summary>Where the next trench sector is expected to be dug, for map symbology.</summary>
-    internal readonly struct PlannedEntrenchment
-    {
-        public readonly FactionHQ Owner;
-        public readonly Vector3 Position;
-        public readonly Vector3 Threat;
-        public readonly float HalfSpan;
-        public readonly float Pressure;
-
-        public PlannedEntrenchment(FactionHQ owner, Vector3 position, Vector3 threat, float halfSpan, float pressure)
-        {
-            Owner = owner;
-            Position = position;
-            Threat = threat;
-            HalfSpan = halfSpan;
-            Pressure = pressure;
-        }
-    }
-
     /// <summary>
-    /// Central manager for the dynamic trench system.
-    /// Manages network lifecycles, server-authoritative growth ticks, 3D visual chunks,
-    /// and ensures strict bounded ceilings and scene cleanup.
+    /// Server-authoritative field positions. Command's front traces arrive as ordered
+    /// contour polylines — a beachhead ring, a diagonal front, a whole frontier — and each
+    /// becomes a natural Bezier line offset onto its owner's side, trimmed to the ground
+    /// that accepts it and matured into a belt. Placement and ditch geometry are host-local;
+    /// native defenders and scenery replicate through vanilla Mirage spawning.
     /// </summary>
-    internal sealed class TrenchManager : MonoBehaviour, ISceneService
+    internal sealed class TrenchManager : MonoBehaviour, ISceneService, IFieldworksReadiness
     {
-        public const int MaximumActiveNetworks = 16;
-        private const float SeedSlotSpacing = 380f;
+        public const int MaximumActiveLines = 16;
+        private const float TraceRefreshSeconds = 5f;
+        private const float BuildAttemptSeconds = 2f;
+        private const float SimulationSeconds = 0.75f;
+        private const float RetireSeconds = 300f;
         private const float SameOwnerSpacing = 360f;
         private const float OtherOwnerSpacing = 250f;
-        private const float ClearedSiteSpacing = 300f;
+        private const int MaximumFactions = 8;
+        private const int RefusalReportAttempts = 15;
+        private const float RefusalReportSeconds = 60f;
 
         private TrenchesSettings settings;
         private ManualLogSource logger;
-
-        private readonly List<TrenchNetwork> networks = new List<TrenchNetwork>(MaximumActiveNetworks);
-        private readonly Dictionary<int, TrenchVisualChunk> visualChunks = new Dictionary<int, TrenchVisualChunk>(MaximumActiveNetworks);
-
-        private float nextSimulationTick;
-        private readonly Dictionary<int, TrenchGarrison> garrisons = new Dictionary<int, TrenchGarrison>(MaximumActiveNetworks);
-        private readonly Dictionary<int, TrenchWorks> works = new Dictionary<int, TrenchWorks>(MaximumActiveNetworks);
-        private int nextNetworkId = 1;
-        private float nextLinkAttempt;
         private ITerritoryIngress territory;
-        private readonly FrontlineSite[] sites = new FrontlineSite[256];
-        private readonly List<(FactionHQ owner, Vector3 position, Vector3 threat, float flankLimit, int rank, float pressure)> candidates =
-            new List<(FactionHQ, Vector3, Vector3, float, int, float)>(2048);
-        private readonly List<PlannedEntrenchment> plannedSites = new List<PlannedEntrenchment>(2048);
-        private int candidateIndex;
-        private int rejected;
-        private float nextGarrisonWarning;
+
+        private readonly List<TrenchLine> lines = new List<TrenchLine>(MaximumActiveLines);
+        private readonly Dictionary<int, TrenchVisualChunk> visualChunks = new Dictionary<int, TrenchVisualChunk>(MaximumActiveLines);
+        private readonly Dictionary<int, TrenchGarrison> garrisons = new Dictionary<int, TrenchGarrison>(MaximumActiveLines);
+        private readonly Dictionary<int, TrenchWorks> works = new Dictionary<int, TrenchWorks>(MaximumActiveLines);
+
+        private readonly FrontlineTracePoint[] tracePoints = new FrontlineTracePoint[FrontlineTraceLimits.MaximumPoints];
+        private readonly int[] traceLengths = new int[FrontlineTraceLimits.MaximumTraces];
+        private readonly float[] tracePressure = new float[FrontlineTraceLimits.MaximumTraces];
+        private readonly int[] traceOrder = new int[FrontlineTraceLimits.MaximumTraces];
+        private readonly int[] traceOffset = new int[FrontlineTraceLimits.MaximumTraces];
+        private readonly FactionHQ[] factions = new FactionHQ[MaximumFactions];
+        private int factionCount;
+        private int factionIndex;
+        private int traceCount;
+        private int traceIndex;
+        private int windowStart;
+        private int lastOrderedTrace;
+
+        private int nextLineId = 1;
+        private float nextTraceRefresh;
+        private float nextBuildAttempt;
+        private float nextSimulationTick;
+        private float nextSeedDelay;
         private float nextGrowthWarning;
-        private float nextPlannedRefresh;
-        private readonly List<Vector3> clearedSites = new List<Vector3>(64);
+        private float nextGarrisonWarning;
+        private float nextRefusalWarning;
+        private int planRefusals;
+        private readonly int[] lastTraceReport = new int[MaximumFactions];
 
-        public event Action OnNetworksChanged;
+        public event Action OnLinesChanged;
 
-        public IReadOnlyList<TrenchNetwork> Networks => networks;
+        public IReadOnlyList<TrenchLine> Lines => lines;
 
-        /// <summary>Contested frontline sectors where a new trench belt may be dug.</summary>
-        public IReadOnlyList<PlannedEntrenchment> PlannedSites => plannedSites;
+        public void CountNear(FactionHQ observer, float x, float z, float radius,
+            out int friendlyDefenders, out int observedHostileDefenders, out int suppressedFriendly)
+        {
+            friendlyDefenders = observedHostileDefenders = suppressedFriendly = 0;
+            if (observer == null || settings == null || !settings.Enabled.Value ||
+                !GameAccess.IsServer() || radius <= 0f) return;
+            float radiusSq = radius * radius;
+            for (int i = 0; i < lines.Count; i++)
+            {
+                TrenchLine line = lines[i];
+                if (line == null || line.Overrun || line.DefenderCount <= 0 || line.Curve == null) continue;
+                float dx = line.Center.x - x, dz = line.Center.z - z;
+                float reach = radius + line.Radius;
+                if (dx * dx + dz * dz > reach * reach) continue;
+                bool near = false;
+                for (int station = 0; station < line.Curve.Length; station++)
+                {
+                    dx = line.Curve[station].x - x;
+                    dz = line.Curve[station].z - z;
+                    if (dx * dx + dz * dz > radiusSq) continue;
+                    near = true;
+                    break;
+                }
+                if (!near) continue;
+                if (ReferenceEquals(line.OwnerHq, observer))
+                {
+                    friendlyDefenders += line.DefenderCount;
+                    if (line.Suppressed) suppressedFriendly += line.DefenderCount;
+                }
+                else if (garrisons.TryGetValue(line.Id, out TrenchGarrison garrison) &&
+                         garrison.ObservedBy(observer))
+                    observedHostileDefenders += line.DefenderCount;
+            }
+        }
 
         public void Configure(TrenchesSettings config, ManualLogSource log, ITerritoryIngress control)
         {
@@ -89,26 +120,28 @@ namespace BoscaliSummer.Features.Trenches.Runtime
             garrisons.Clear();
             foreach (var chunk in visualChunks.Values)
             {
-                if (chunk != null)
-                {
-                    Destroy(chunk.gameObject);
-                }
+                if (chunk != null) Destroy(chunk.gameObject);
             }
             visualChunks.Clear();
-            networks.Clear();
+            lines.Clear();
 
             TrenchMaterialResolver.ResetForScene();
+            TrenchRoadIndex.ResetForScene();
 
-            nextNetworkId = 1;
-            nextGarrisonWarning = 0;
-            nextGrowthWarning = 0;
+            nextLineId = 1;
+            factionCount = 0;
+            factionIndex = 0;
+            traceCount = traceIndex = windowStart = 0;
+            lastOrderedTrace = -1;
+            nextTraceRefresh = 0f;
+            nextBuildAttempt = 0f;
             nextSimulationTick = 0f;
-            nextPlannedRefresh = 0f;
-            candidates.Clear();
-            plannedSites.Clear();
-            clearedSites.Clear();
-            candidateIndex = rejected = 0;
-            nextSeedAttemptAt = Time.unscaledTime + 2.5f;
+            nextGrowthWarning = 0f;
+            nextGarrisonWarning = 0f;
+            nextRefusalWarning = 0f;
+            planRefusals = 0;
+            Array.Clear(lastTraceReport, 0, lastTraceReport.Length);
+            nextSeedDelay = Time.unscaledTime + 2.5f;
         }
 
         private void OnDestroy()
@@ -116,311 +149,372 @@ namespace BoscaliSummer.Features.Trenches.Runtime
             ResetForScene();
         }
 
-        private float nextSeedAttemptAt;
-
         private void Update()
         {
             if (settings == null || !settings.Enabled.Value || !GameAccess.IsServer() || Datum.origin == null) return;
+            if (Time.unscaledTime < nextSeedDelay) return;
 
-            if (candidates.Count > 0) TrySeedInitialNetworks();
-            else if (clearedSites.Count < 64 && networks.Count < Math.Min(MaximumActiveNetworks, settings.MaxTrenchNetworks.Value) &&
-                Time.unscaledTime >= nextSeedAttemptAt) RefreshCandidates();
+            if (Time.unscaledTime >= nextTraceRefresh)
+            {
+                nextTraceRefresh = Time.unscaledTime + TraceRefreshSeconds;
+                RebuildFactionList();
+                RefreshTraces();
+            }
+            int maximum = Math.Min(MaximumActiveLines, settings.MaxTrenchPositions.Value);
+            if (lines.Count < maximum && Time.unscaledTime >= nextBuildAttempt)
+            {
+                nextBuildAttempt = Time.unscaledTime + BuildAttemptSeconds;
+                TryBuildOne(maximum);
+            }
 
             float now = Time.time;
             if (now >= nextSimulationTick)
             {
-                nextSimulationTick = now + 0.5f;
-                TickSimulation();
+                nextSimulationTick = now + SimulationSeconds;
+                TickSimulation(now);
             }
-        }
-
-        private void RefreshCandidates()
-        {
-            nextSeedAttemptAt = Time.unscaledTime + 30f;
-            nextPlannedRefresh = Time.unscaledTime + 5f;
-            ScanPlacement();
-            logger?.LogInfo($"[TRENCHES] Placement scan: {candidates.Count} contested frontline slots, {networks.Count} active networks.");
         }
 
         /// <summary>
-        /// Re-reads the frontline for map display (host and clients). Returns true when the
-        /// projected trace changed. Never interrupts an in-progress seeding walk.
+        /// Rebuilds the faction list without restarting the scan. Resetting the index here
+        /// (the first shape of this loop) meant only the first faction's first windows were
+        /// ever planned: every refresh sent the scan back to the start of the same front.
         /// </summary>
-        public bool RefreshPlannedSites()
+        private void RebuildFactionList()
         {
-            if (settings == null || !settings.Enabled.Value || territory == null || candidates.Count > 0) return false;
-            if (Time.unscaledTime < nextPlannedRefresh) return false;
-            nextPlannedRefresh = Time.unscaledTime + 5f;
-            ScanPlacement();
-            return true;
-        }
-
-        // One border cell side becomes a chain of sector slots spaced along the border.
-        // Only borders where both sides actually hold ground are fortifiable, and the
-        // hottest (most balanced) sectors sort first, so trenches erupt where troops meet.
-        private void ScanPlacement()
-        {
-            candidates.Clear();
-            plannedSites.Clear();
-            int factions = 0;
+            int previousIndex = factionIndex;
+            factionCount = 0;
             foreach (FactionHQ owner in FactionRegistry.GetAllHQs())
             {
                 if (owner == null) continue;
-                if (++factions > 8) break;
-                int count = territory.CopyFrontlineSites(owner.GetInstanceID(), sites);
-                for (int i = 0; i < count; i++) ExpandSite(owner, sites[i], i);
+                if (factionCount >= MaximumFactions) break;
+                factions[factionCount++] = owner;
             }
-            candidates.Sort((a, b) =>
-            {
-                int order = b.pressure.CompareTo(a.pressure);
-                if (order != 0) return order;
-                order = a.rank.CompareTo(b.rank);
-                return order != 0 ? order : a.owner.GetInstanceID().CompareTo(b.owner.GetInstanceID());
-            });
-            candidateIndex = rejected = 0;
+            factionIndex = factionCount > 0 ? previousIndex % factionCount : 0;
         }
 
-        private void ExpandSite(FactionHQ owner, FrontlineSite site, int rank)
+        private void AdvanceFaction()
         {
-            if (candidates.Count >= 2048 || plannedSites.Count >= 2048 || site.Pressure <= 0f) return;
-            float flankLimit = TrenchTacticalMath.CapFlankLimit(site.HalfLength);
-            Vector3 center = new Vector3(site.X, 0, site.Z);
-            Vector3 tangent = new Vector3(-site.ThreatZ, 0, site.ThreatX);
-            Vector3 threat = new Vector3(site.ThreatX, 0, site.ThreatZ);
-            int slots = Mathf.Clamp(Mathf.FloorToInt((site.HalfLength * 2f - 120f) / SeedSlotSpacing), 1, 8);
-            for (int i = 0; i < slots; i++)
+            if (factionCount <= 0)
             {
-                float offset = (i - (slots - 1) * 0.5f) * SeedSlotSpacing;
-                Vector3 position = center + tangent * offset;
-                candidates.Add((owner, position, threat, flankLimit, rank, site.Pressure));
-                plannedSites.Add(new PlannedEntrenchment(owner, position, threat, flankLimit, site.Pressure));
-            }
-        }
-
-        private void TrySeedInitialNetworks()
-        {
-            if (clearedSites.Count >= 64) { candidates.Clear(); return; }
-            // One bounded corridor reserve per frame, always working outward from the frontline.
-            if (candidateIndex >= candidates.Count)
-            {
-                logger?.LogInfo($"[TRENCHES] Placement finished: {networks.Count} networks; {rejected} slots rejected (terrain, ownership, or spacing).");
-                candidates.Clear();
+                traceCount = traceIndex = windowStart = 0;
                 return;
             }
-            var candidate = candidates[candidateIndex++];
-            if (candidate.owner == null) return;
-            Vector3 center = candidate.position;
-            foreach (var cleared in clearedSites)
-            {
-                Vector3 delta = cleared - center; delta.y = 0;
-                if (delta.sqrMagnitude < ClearedSiteSpacing * ClearedSiteSpacing) return;
-            }
-            foreach (var existing in networks)
-            {
-                float spacing = existing.OwnerHq == candidate.owner ? SameOwnerSpacing : OtherOwnerSpacing;
-                Vector3 delta = existing.SeedCenter - center;
-                delta.y = 0;
-                if (delta.sqrMagnitude < spacing * spacing) return;
-            }
-            var network = CreateTrenchNetwork(center, candidate.threat, candidate.flankLimit,
-                candidate.owner, candidate.owner.name + "_Sector");
-            if (network == null) { rejected++; return; }
-            logger?.LogInfo($"[TRENCHES] Seeded '{network.Name}' at global {network.Center}, flank half-width {candidate.flankLimit:0}m.");
-            if (networks.Count >= Math.Min(MaximumActiveNetworks, settings.MaxTrenchNetworks.Value))
-            {
-                candidates.Clear();
-            }
+            factionIndex = (factionIndex + 1) % factionCount;
+            CopyTraces();
         }
 
-        public TrenchNetwork CreateTrenchNetwork(Vector3 center, Vector3 threatDir, float flankLimit, FactionHQ owner, string name)
+        /// <summary>
+        /// Re-reads the current front on the trace refresh timer while keeping the scan
+        /// cursor, so a long front is walked window by window. The cursor only resets when
+        /// its faction has no traces or a trace is exhausted, which rotates the faction.
+        /// </summary>
+        private void RefreshTraces()
         {
-            if (!GameAccess.IsServer() || owner == null || territory == null ||
-                !TrenchPlacement.ValidateCorridor(center, threatDir, flankLimit, owner.GetInstanceID(),
-                    territory, out Vector3 groundCenter)) return null;
-            if (networks.Count >= Math.Min(MaximumActiveNetworks, settings?.MaxTrenchNetworks?.Value ?? MaximumActiveNetworks))
+            if (factionCount <= 0)
             {
-                logger?.LogWarning("[TRENCHES] Cannot create network: maximum ceiling reached.");
-                return null;
+                traceCount = traceIndex = windowStart = 0;
+                return;
+            }
+            int previousTrace = traceIndex;
+            int previousWindow = windowStart;
+            CopyTraces();
+            if (traceCount <= 0)
+            {
+                AdvanceFaction();
+                return;
+            }
+            traceIndex = Math.Min(previousTrace, traceCount - 1);
+            // The scan walks the traces hottest first, so the cursor can land on a different
+            // stretch of front after a refresh: the saved window only survives when it is
+            // still on the same trace, or a position would be fitted to the wrong ground.
+            int ordered = traceOrder[traceIndex];
+            windowStart = ordered == lastOrderedTrace ? Math.Max(0, previousWindow) : 0;
+            lastOrderedTrace = ordered;
+        }
+
+        private void CopyTraces()
+        {
+            traceIndex = 0;
+            windowStart = 0;
+            traceCount = territory.CopyFrontlineTraces(factions[factionIndex].GetInstanceID(),
+                tracePoints, traceLengths, tracePressure);
+            TrenchTraceMath.OrderByPressure(tracePressure, traceCount, traceOrder);
+            int offset = 0;
+            for (int t = 0; t < traceCount; t++)
+            {
+                traceOffset[t] = offset;
+                offset += traceLengths[t];
+            }
+            // A front that is reported but never planned is the one failure that used to be
+            // silent; the intake line makes that state visible in the log.
+            int slot = factionIndex;
+            if (slot < 0 || slot >= lastTraceReport.Length || lastTraceReport[slot] == traceCount) return;
+            lastTraceReport[slot] = traceCount;
+            int stations = 0;
+            for (int t = 0; t < traceCount; t++) stations += traceLengths[t];
+            logger?.LogInfo($"[TRENCHES] Front traces for {factions[factionIndex].name}: " +
+                $"{traceCount} trace(s), {stations} stations.");
+        }
+
+        /// <summary>One planning attempt per call; the scan walks the hottest traces first so
+        /// positions dig where the fighting is before the quiet stretches.</summary>
+        private void TryBuildOne(int maximum)
+        {
+            if (traceCount <= 0 || traceIndex >= traceCount)
+            {
+                AdvanceFaction();
+                return;
+            }
+            FactionHQ owner = factions[factionIndex];
+            int trace = traceOrder[traceIndex];
+            int offset = traceOffset[trace];
+            int length = traceLengths[trace];
+            if (length < 2 || owner == null || lines.Count >= maximum)
+            {
+                NextTrace();
+                return;
             }
 
-            int id = nextNetworkId++;
-            var net = new TrenchNetwork(id, name, owner, groundCenter, threatDir, flankLimit);
-            net.PlacementValidator = p => net.Contains(p) &&
-                territory.OwnsPosition(owner.GetInstanceID(), p.x, p.z) && TrenchPlacement.TryGround(p, out _);
+            // Strategic siting probes, both optional: a missing forest index or road
+            // network plans the same relief-only position as before.
+            Func<float, float, bool> foliageAt = null;
+            if (ModServices.TryGet<IFoliageCover>(out IFoliageCover foliage) && foliage.Ready)
+                foliageAt = foliage.Contains;
+            Func<float, float, float> roadAt = null;
+            if (TrenchRoadIndex.EnsureBuilt())
+                roadAt = (x, z) => TrenchRoadIndex.TryDistance(x, z, TrenchTraceMath.RoadClearDistance,
+                    out float ditch) ? ditch : float.NaN;
+            bool planned = TrenchPlanner.TryPlanWindow(nextLineId, owner.name + "_Front_" + nextLineId, owner,
+                tracePressure[trace], tracePoints, offset, length, windowStart, territory,
+                out TrenchLine line, out int next, out TrenchRefusal refusal, foliageAt, roadAt);
+            if (!planned)
+            {
+                NotePlanRefusal(refusal);
+                AdvanceWindow(next);
+                return;
+            }
+            nextLineId++;
+            if (!SpacingOk(line))
+            {
+                NotePlanRefusal(TrenchRefusal.TooClose);
+                AdvanceWindow(next);
+                return;
+            }
+            planRefusals = 0;
+            Commit(line, maximum);
+            AdvanceWindow(next);
+        }
 
-            if (!TrenchGrowthSimulator.Seed(net, SnapToGround)) return null;
-            var garrison = new TrenchGarrison(net);
-            TrenchWorks netWorks = null;
+        /// <summary>
+        /// Bounded honesty: a front that keeps refusing positions says so once a minute
+        /// instead of leaving an empty theater unexplained.
+        /// </summary>
+        private void NotePlanRefusal(TrenchRefusal refusal)
+        {
+            planRefusals++;
+            if (lines.Count > 0 || planRefusals < RefusalReportAttempts ||
+                Time.unscaledTime < nextRefusalWarning) return;
+            nextRefusalWarning = Time.unscaledTime + RefusalReportSeconds;
+            planRefusals = 0;
+            logger?.LogWarning($"[TRENCHES] No position accepted yet: the front was refused ({refusal}) " +
+                "on every attempt. Check the control field and terrain probe.");
+        }
+
+        private void AdvanceWindow(int next)
+        {
+            if (next <= 0 || next <= windowStart) NextTrace();
+            else windowStart = next;
+        }
+
+        private void NextTrace()
+        {
+            traceIndex++;
+            windowStart = 0;
+            if (traceIndex >= traceCount) AdvanceFaction();
+        }
+
+        private bool SpacingOk(TrenchLine candidate)
+        {
+            for (int i = 0; i < lines.Count; i++)
+            {
+                TrenchLine existing = lines[i];
+                float spacing = existing.OwnerHq == candidate.OwnerHq ? SameOwnerSpacing : OtherOwnerSpacing;
+                float dx = existing.Center.x - candidate.Center.x;
+                float dz = existing.Center.z - candidate.Center.z;
+                if (dx * dx + dz * dz < spacing * spacing) return false;
+            }
+            return true;
+        }
+
+        private bool Commit(TrenchLine line, int maximum)
+        {
+            if (lines.Count >= maximum) return false;
+            TrenchGarrison garrison = null;
+            TrenchWorks lineWorks = null;
+            TrenchVisualChunk chunk = null;
             try
             {
+                garrison = new TrenchGarrison(line);
+                if (TrenchRoadIndex.EnsureBuilt())
+                    garrison.RoadDistanceAt = (x, z) => TrenchRoadIndex.TryDistance(x, z,
+                        TrenchTraceMath.RoadWatchDistance, out float watch) ? watch : float.NaN;
                 if (!garrison.Establish())
                 {
                     if (Time.unscaledTime >= nextGarrisonWarning)
                     {
                         nextGarrisonWarning = Time.unscaledTime + 30f;
-                        logger?.LogWarning("[TRENCHES] Site rejected: native MG definition, clear footprint or spawn unavailable. No empty cosmetic position was created.");
+                        logger?.LogWarning("[TRENCHES] Position rejected: " + garrison.LastFailure +
+                            ". No empty cosmetic position was created.");
                     }
-                    return null;
+                    return false;
                 }
-                CreateVisualChunk(net);
-                netWorks = new TrenchWorks(net);
-                works.Add(net.Id, netWorks);
-                netWorks.Deploy(net.Stage);
+                chunk = CreateVisualChunk(line);
+                lineWorks = new TrenchWorks(line);
+                lineWorks.Deploy(line.Stage);
             }
             catch (Exception ex)
             {
-                netWorks?.Remove();
-                works.Remove(net.Id);
-                garrison.Remove();
-                logger?.LogWarning("[TRENCHES] Site creation rolled back: " + ex.Message);
-                return null;
+                lineWorks?.Remove();
+                if (chunk != null) Destroy(chunk.gameObject);
+                garrison?.Remove();
+                logger?.LogWarning("[TRENCHES] Position creation rolled back: " + ex.Message);
+                return false;
             }
-            garrisons.Add(net.Id, garrison);
-            net.DefenderCount = garrison.Alive;
-            net.NextGrowthAt = Time.time + Math.Max(15f, settings.GrowthIntervalSeconds.Value);
 
-            networks.Add(net);
-
-            OnNetworksChanged?.Invoke();
-            return net;
+            lines.Add(line);
+            garrisons.Add(line.Id, garrison);
+            works.Add(line.Id, lineWorks);
+            visualChunks.Add(line.Id, chunk);
+            line.DefenderCount = garrison.Alive;
+            line.DugAt = Time.time;
+            line.HostileSince = -1f;
+            line.NextGrowthAt = Time.time + Math.Max(15f, settings.GrowthIntervalSeconds.Value);
+            logger?.LogInfo($"[TRENCHES] '{line.Name}' dug at global {line.Center}: {line.Curve.Length} curve stations, {line.Anchors.Length} anchors, pressure {line.Pressure:0.00}.");
+            OnLinesChanged?.Invoke();
+            return true;
         }
 
-        private void CreateVisualChunk(TrenchNetwork net)
+        private TrenchVisualChunk CreateVisualChunk(TrenchLine line)
         {
-            var go = new GameObject($"TrenchVisualChunk_{net.Id}");
+            var go = new GameObject($"TrenchVisual_{line.Id}");
             var chunk = go.AddComponent<TrenchVisualChunk>();
-            chunk.Lod0Distance = settings != null ? settings.LODDistanceNear.Value : 250f;
-            chunk.Lod1Distance = 1200f;
-            chunk.Lod2Distance = settings != null ? settings.LODDistanceFar.Value : 3500f;
+            chunk.Lod2Distance = settings != null ? settings.LODDistanceFar.Value : 12000f;
+            chunk.Lod0Distance = settings != null ? settings.LODDistanceNear.Value : 600f;
+            chunk.Lod1Distance = Mathf.Max(chunk.Lod0Distance * 2f, chunk.Lod2Distance * 0.22f);
 
-            try { chunk.Initialize(net); }
+            try { chunk.Initialize(line); }
             catch { Destroy(go); throw; }
-            visualChunks[net.Id] = chunk;
-            logger?.LogInfo($"[TRENCHES] World chunk {net.Id}: {chunk.MeshCount} meshes, local center={chunk.WorldCenter}, camera distance={chunk.CameraDistance:0}m, material={chunk.EarthMaterial}.");
+            logger?.LogInfo($"[TRENCHES] World chunk {line.Id}: {chunk.MeshCount} meshes, center={chunk.WorldCenter}, camera distance={chunk.CameraDistance:0}m, lod={chunk.ActiveLod} (near {chunk.Lod0Distance:0}/{chunk.Lod1Distance:0}/{chunk.Lod2Distance:0}m), material={chunk.EarthMaterial}.");
+            return chunk;
         }
 
-        private void TickSimulation()
+        private void TickSimulation(float now)
         {
             bool anyChanged = false;
             bool advancedOne = false;
-
-            for (int i = networks.Count - 1; i >= 0; i--)
+            for (int i = lines.Count - 1; i >= 0; i--)
             {
-                TrenchNetwork net = networks[i];
-                TrenchGarrison garrison = garrisons[net.Id];
-                bool changed = garrison.Poll(Time.time);
-                if (works.TryGetValue(net.Id, out TrenchWorks netWorks)) netWorks.Deploy(net.Stage);
-                bool rebuild = false;
-                net.DefenderCount = garrison.Alive;
-                bool suppressed = Time.time < garrison.SuppressedUntil;
-                changed |= net.Suppressed != suppressed;
-                net.Suppressed = suppressed;
-                if (!net.Overrun && (garrison.Overrun || !StillOwned(net)))
+                TrenchLine line = lines[i];
+                TrenchGarrison garrison = garrisons[line.Id];
+                bool changed = garrison.Poll(now);
+                if (works.TryGetValue(line.Id, out TrenchWorks lineWorks)) lineWorks.Deploy(line.Stage);
+                int previousDefenders = line.DefenderCount;
+                line.DefenderCount = garrison.Alive;
+
+                bool suppressed = now < garrison.SuppressedUntil;
+                changed |= line.Suppressed != suppressed;
+                line.Suppressed = suppressed;
+
+                // The field's verdict is hysteretic: one hostile sample never ends a line.
+                if (StillOwned(line)) line.HostileSince = -1f;
+                else if (line.HostileSince < 0f) line.HostileSince = now;
+
+                if (!line.Overrun && garrison.Overrun)
                 {
-                    net.Overrun = true;
-                    net.RetireAt = Time.time + 300f;
-                    if (clearedSites.Count < 64) clearedSites.Add(net.SeedCenter);
-                    if (!garrison.Overrun) garrison.Remove();
-                    net.DefenderCount = 0;
+                    line.Overrun = true;
+                    line.RetireAt = now + RetireSeconds;
+                    line.DefenderCount = 0;
                     changed = true;
-                    rebuild = true;
-                    logger?.LogInfo($"[TRENCHES] '{net.Name}' neutralized or abandoned; growth stopped, no defender respawns.");
+                    logger?.LogInfo($"[TRENCHES] '{line.Name}' neutralized: no defenders remain; growth stopped, no respawns.");
                 }
-                if (net.Overrun && Time.time >= net.RetireAt)
+                else if (!line.Overrun && TrenchTraceMath.FieldAbandons(now, line.DugAt, line.HostileSince))
                 {
-                    if (visualChunks.TryGetValue(net.Id, out var obsolete) && obsolete != null) Destroy(obsolete.gameObject);
-                    visualChunks.Remove(net.Id);
-                    if (works.TryGetValue(net.Id, out TrenchWorks obsoleteWorks)) obsoleteWorks.Remove();
-                    works.Remove(net.Id);
-                    networks.RemoveAt(i);
+                    // Cut off, not destroyed: living nests keep fighting until they are killed,
+                    // and the earthwork retires only after the last of them.
+                    line.Overrun = true;
+                    line.RetireAt = now + RetireSeconds;
+                    changed = true;
+                    logger?.LogInfo($"[TRENCHES] '{line.Name}' cut off: the front moved past it; growth stopped, {line.DefenderCount} defenders fight on without relief.");
+                }
+                if (line.Overrun && previousDefenders > 0 && line.DefenderCount == 0)
+                    line.RetireAt = now + RetireSeconds;
+                if (line.Overrun && now >= line.RetireAt && garrison.Alive == 0)
+                {
+                    if (visualChunks.TryGetValue(line.Id, out TrenchVisualChunk obsolete) && obsolete != null)
+                        Destroy(obsolete.gameObject);
+                    visualChunks.Remove(line.Id);
+                    if (works.TryGetValue(line.Id, out TrenchWorks obsoleteWorks)) obsoleteWorks.Remove();
+                    works.Remove(line.Id);
                     garrison.Remove();
-                    garrisons.Remove(net.Id);
+                    garrisons.Remove(line.Id);
+                    lines.RemoveAt(i);
                     anyChanged = true;
                     continue;
                 }
-                if (suppressed) net.NextGrowthAt = Math.Max(net.NextGrowthAt, garrison.SuppressedUntil);
-                if (!advancedOne && TrenchTacticalMath.CanConstruct(net.Overrun, Time.time, garrison.SuppressedUntil, net.NextGrowthAt))
+
+                if (suppressed) line.NextGrowthAt = Math.Max(line.NextGrowthAt, garrison.SuppressedUntil);
+                if (!advancedOne && TrenchTraceMath.CanAdvance(line.Overrun, now, garrison.SuppressedUntil, line.NextGrowthAt))
                 {
                     advancedOne = true;
-                    net.NextGrowthAt = Time.time + Math.Max(15f, settings.GrowthIntervalSeconds.Value);
-                    rebuild = TrenchGrowthSimulator.AdvanceSimulation(net, SnapToGround);
-                    if (!rebuild && net.Stage != TrenchStage.Stage5_Redoubt && net.Stage != TrenchStage.Stage6_Saps &&
-                        Time.unscaledTime >= nextGrowthWarning)
+                    line.NextGrowthAt = now + Math.Max(15f, settings.GrowthIntervalSeconds.Value);
+                    TrenchStage before = line.Stage;
+                    if (TrenchPlanner.TryGrowBelt(line, territory))
+                    {
+                        changed = true;
+                        string missing = MissingBeltTrace(line, before);
+                        if (missing != null)
+                            logger?.LogInfo($"[TRENCHES] '{line.Name}' advanced to {line.Stage} without its {missing}: the ground refused it {TrenchTraceMath.BeltRefusalLimit} times.");
+                        if (visualChunks.TryGetValue(line.Id, out TrenchVisualChunk chunk) && chunk != null) chunk.Rebuild();
+                        garrison.Reinforce();
+                        garrison.Poll(now);
+                        line.DefenderCount = garrison.Alive;
+                    }
+                    else if (line.Stage != TrenchStage.Saps && Time.unscaledTime >= nextGrowthWarning)
                     {
                         nextGrowthWarning = Time.unscaledTime + 60f;
-                        logger?.LogWarning($"[TRENCHES] '{net.Name}' growth held at {net.Stage}: {TrenchGrowthSimulator.LastFailure}");
+                        logger?.LogWarning($"[TRENCHES] '{line.Name}' growth held at {line.Stage}: the ground refused the next belt trace.");
                     }
-                    changed |= rebuild;
-                    garrison.Reinforce();
-                    changed |= garrison.Poll(Time.time);
-                    net.DefenderCount = garrison.Alive;
                 }
+
                 if (changed)
                 {
                     anyChanged = true;
-                    logger?.LogInfo($"[TRENCHES] '{net.Name}': {net.Stage}, {net.DefenderCount} defenders, {net.NodeCount} nodes/{net.EdgeCount} edges, suppressed={net.Suppressed}, overrun={net.Overrun}.");
-                    if (rebuild && visualChunks.TryGetValue(net.Id, out TrenchVisualChunk chunk) && chunk != null)
-                    {
-                        chunk.Rebuild();
-                    }
+                    logger?.LogInfo($"[TRENCHES] '{line.Name}': {line.Stage}, {line.DefenderCount} defenders, {line.Curve.Length} curve stations/{line.Anchors.Length} anchors, suppressed={line.Suppressed}, overrun={line.Overrun}.");
                 }
             }
 
-            if (Time.time >= nextLinkAttempt)
-            {
-                nextLinkAttempt = Time.time + 5f;
-                anyChanged |= TryLinkNeighbors();
-            }
-
-            if (anyChanged)
-            {
-                OnNetworksChanged?.Invoke();
-            }
+            if (anyChanged) OnLinesChanged?.Invoke();
         }
 
-        /// <summary>
-        /// Joins the fire-trench ends of adjacent same-faction sectors with a short junction
-        /// trench, so a chain of sectors becomes one continuous front line.
-        /// </summary>
-        private bool TryLinkNeighbors()
+        /// <summary>Name of the belt trace the stage just entered was meant to add but could not.</summary>
+        private static string MissingBeltTrace(TrenchLine line, TrenchStage before)
         {
-            bool linked = false;
-            for (int i = 0; i < networks.Count; i++)
-            {
-                TrenchNetwork a = networks[i];
-                if (a.Stage < TrenchStage.Stage5_Redoubt) continue;
-                for (int j = i + 1; j < networks.Count; j++)
-                {
-                    TrenchNetwork b = networks[j];
-                    if (b.OwnerHq != a.OwnerHq || b.Stage < TrenchStage.Stage5_Redoubt) continue;
-                    TrenchNode endA = a.NearestFrontNode(b.SeedCenter, out _);
-                    if (endA == null) continue;
-                    TrenchNode endB = b.NearestFrontNode(endA.Position, out _);
-                    if (endB == null) continue;
-                    float gap = Vector3.Distance(endA.Position, endB.Position);
-                    if (!TrenchTacticalMath.IsSappingEligible(gap)) continue;
-                    int before = a.EdgeCount;
-                    a.AddEdge(endA.Id, endB.Id, TrenchEdgeType.ZigzagFireTrench, TrenchStage.Stage5_Redoubt, SnapToGround);
-                    if (a.EdgeCount == before) continue;
-                    if (visualChunks.TryGetValue(a.Id, out TrenchVisualChunk chunkA) && chunkA != null) chunkA.Rebuild();
-                    if (visualChunks.TryGetValue(b.Id, out TrenchVisualChunk chunkB) && chunkB != null) chunkB.Rebuild();
-                    logger?.LogInfo($"[TRENCHES] Junction trench joined '{a.Name}' to '{b.Name}' ({gap:0}m).");
-                    linked = true;
-                }
-            }
-            return linked;
+            if (line.Stage == before) return null;
+            if (line.Stage == TrenchStage.Support && line.Support == null) return "support trace";
+            if (line.Stage == TrenchStage.Redoubt && line.Redoubt == null) return "redoubt trace";
+            if (line.Stage == TrenchStage.Saps && line.Spurs == null) return "saps";
+            return null;
         }
 
-        public static Vector3 SnapToGround(Vector3 position)
+        private bool StillOwned(TrenchLine line)
         {
-            return TrenchPlacement.TryGround(position, out Vector3 ground) ? ground : position;
-        }
-
-        private bool StillOwned(TrenchNetwork net)
-        {
-            // Frontline proximity gates new sites. Existing defenders must not erase
-            // their own position when their troop pressure advances the border.
-            return net.OwnerHq != null && territory.OwnsPosition(net.OwnerHq.GetInstanceID(), net.SeedCenter.x, net.SeedCenter.z);
+            // The line sits inside the contested band, where only the signed control field
+            // separates the sides. A line the enemy has pushed past is neutralized; existing
+            // defenders must not erase their own position while pressure advances the border.
+            return line.OwnerHq != null &&
+                territory.TryGetHoldStrength(line.OwnerHq.GetInstanceID(), line.Center.x, line.Center.z,
+                    out float hold) && TrenchTraceMath.HoldsOwnSide(hold);
         }
     }
 }

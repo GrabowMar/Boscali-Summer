@@ -30,6 +30,18 @@ namespace BoscaliSummer.Features.Events
 
             EventsMfdPanel panel = context.AddSceneService<EventsMfdPanel>(63);
             panel.Configure(context.Settings.Events, manager, context.Logger);
+
+            SuperEventAlert alert = context.AddSceneService<SuperEventAlert>(67);
+            alert.Configure(context.Settings.Events, manager, context.Logger);
+
+            // How hard events bite, and whether the scripted ones fire at all. The calm
+            // period between them is rotation pacing, set once in the config file.
+            context.AddHostSettings(new HostSettingsTable("WORLD EVENTS")
+                .Toggle(1, context.Settings.Events.SuperEventsEnabled, "SUPEREVENTS",
+                    "Allow scripted, faction-targeted superevents when the theater leans.")
+                .Number(2, context.Settings.Events.EffectStrength, "EFFECT STRENGTH",
+                    "Scales every event modifier without editing the catalog. 0 makes events flavour only.",
+                    0.05f, v => v.ToString("P0")));
         }
     }
 }

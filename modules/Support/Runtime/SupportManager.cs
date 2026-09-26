@@ -4,7 +4,12 @@ using System.Collections.Generic;
 using BepInEx.Configuration;
 using BepInEx.Logging;
 using BoscaliSummer.Features.Support.Configuration;
+using BoscaliSummer.Features.Support.Domain;
+using BoscaliSummer.Features.Support.Domain.Cyber;
+using BoscaliSummer.Features.Support.Domain.Orbital;
+using BoscaliSummer.Features.Support.Domain.SpecOps;
 using BoscaliSummer.Features.Support.Networking;
+using BoscaliSummer.Features.Support.Runtime.Actions;
 using BoscaliSummer.Framework.Contracts;
 using BoscaliSummer.Framework.Features;
 using BoscaliSummer.Framework.Lifecycle;
@@ -18,11 +23,12 @@ namespace BoscaliSummer.Features.Support.Runtime
     /// <summary>
     /// Validates and dispatches support requests. Everything an action does lives in the
     /// action; this class owns only authority, economy, bounded concurrency and the client's
-    /// view of its own request. It also owns the host-authoritative fleet and cyber systems:
-    /// launch, move, recall and upgrade commands are validated and charged here, never in a
-    /// panel.
+    /// view of its own request. It also owns the host-authoritative orbital stations, CYBER
+    /// networks and program systems: launch, jettison, burn, resupply, site, console verb,
+    /// upgrade and invest commands are validated and charged here, never in a panel.
     /// </summary>
-        internal sealed class SupportManager : MonoBehaviour, ISceneService, ISupportHost, ICameraTargetService
+        internal sealed class SupportManager : MonoBehaviour, ISceneService, ISupportHost, ICameraTargetService,
+            IGroundForceReadiness, ITheaterStrikePicture
         {
         private const int MaximumStrikeJobs = 2;
         private const int RequestsPerSecond = 2;
@@ -36,15 +42,18 @@ namespace BoscaliSummer.Features.Support.Runtime
 
         internal readonly SpaceOperations Space = new SpaceOperations();
         internal readonly CyberEffects Cyber = new CyberEffects();
-        internal readonly EwAssets Ew = new EwAssets();
+        internal readonly CyberDefense Spectrum = new CyberDefense();
+        internal readonly SpecOpsTheater Field = new SpecOpsTheater();
         SpaceOperations ISupportHost.Space => Space;
+        SpecOpsTheater ISupportHost.SpecOps => Field;
 
-        public OpsStateMessage OpsState { get; private set; }
         private float opsReceived = -100f;
         public bool OpsStateFresh => Time.unscaledTime - opsReceived < 3f;
         private float nextOpsQuery;
         private int pendingCommand;
         private string pendingCommandLabel;
+        private OpsCommand? pendingCommandKind;
+        private byte pendingCommandArg;
         private float commandTimeout;
 
         public void PollOps()
@@ -56,28 +65,26 @@ namespace BoscaliSummer.Features.Support.Runtime
 
         internal void ReceiveOps(OpsStateMessage state)
         {
-            if (state.SatelliteCount > SpaceOperations.MaximumSatellites) return;
-            if (!ValidSatelliteArrays(state)) return;
+            if (!OpsStateMessageBuffers.ValidArrays(state)) return;
+            if (!OpsStateMessageBuffers.ValidCyber(state)) return;
 
             GameManager.GetLocalPlayer<Player>(out Player player);
             if (player != null && player.HQ != null)
             {
                 FactionHQ hq = player.HQ;
-                for (int i = 0; i < state.SatelliteCount; i++)
+                double now = OrbitNow;
+                // The host's own station is the authority: rebasing its clocks from a float
+                // snapshot would only add rounding. Clients rebuild everything from the snapshot.
+                if (!GameAccess.IsServer())
                 {
-                    if (!Finite(state.StationXs[i]) || !Finite(state.StationZs[i]) ||
-                        !Finite(state.OriginXs[i]) || !Finite(state.OriginZs[i]) ||
-                        !Finite(state.TransitLeft[i]) || !Finite(state.TransitTotal[i])) continue;
-                    if (state.SatelliteRoles[i] > (byte)SatelliteRole.Ew) continue;
-                    if (state.SatelliteAltitudes[i] >= Constellation.AltitudeCount) continue;
-                    Space.Mirror(hq, state.SatelliteIds[i], (SatelliteRole)state.SatelliteRoles[i],
-                        state.SatelliteAltitudes[i], state.StationXs[i], state.StationZs[i],
-                        state.OriginXs[i], state.OriginZs[i], state.TransitLeft[i], state.TransitTotal[i],
-                        Mathf.Clamp(state.SatelliteFuel[i], 0f, Constellation.MaximumFuel),
-                        (SatelliteState)Math.Min(state.SatelliteStates[i], (byte)SatelliteState.Transit));
+                    OpsStateMessageBuffers.Read(state, mirrorSnapshot);
+                    Space.MirrorPlatform(hq, mirrorSnapshot, now);
+                    Space.MirrorCyber(hq, state.Cyber, now);
                 }
-                Space.RemoveUnlisted(hq, state.SatelliteIds, state.SatelliteCount);
-                Space.Mirror(hq, state.Sigint, state.Crypto, state.Disrupt, state.Ew);
+                for (int i = 0; i < cyberOrigins.Length; i++)
+                    cyberOrigins[i] = i < state.CyberOriginCount ? state.CyberOrigins[i] : null;
+                Space.MirrorForeign(state.ForeignRegimes, state.ForeignSeeds, state.ForeignClocks, state.ForeignLayouts,
+                    state.ForeignCount, now);
             }
 
             if (state.RequestId != 0 && state.RequestId == pendingCommand)
@@ -85,34 +92,56 @@ namespace BoscaliSummer.Features.Support.Runtime
                 pendingCommand = 0;
                 SupportResult result = (SupportResult)state.Result;
                 Status = result == SupportResult.Accepted
-                    ? pendingCommandLabel + " accepted."
+                    ? AcceptedStatus()
                     : pendingCommandLabel + " denied: " + Explain(result) + ".";
+                pendingCommandKind = null;
+                pendingCommandArg = 0;
             }
 
-            OpsState = state;
+            if (state.TeamCooldown != null)
+                for (int i = 0; i < TeamGates.Count && i < state.TeamCooldown.Length; i++)
+                    teamMirror[i] = Mathf.Max(0f, state.TeamCooldown[i]);
+
             opsReceived = Time.unscaledTime;
         }
 
-        private static bool ValidSatelliteArrays(in OpsStateMessage state)
+        /// <summary>
+        /// A launch reply names the odds the host fixed; the client has already mirrored the
+        /// snapshot that carried them.
+        /// </summary>
+        private string AcceptedStatus()
         {
-            int count = state.SatelliteCount;
-            return state.SatelliteIds != null && state.SatelliteRoles != null &&
-                   state.SatelliteAltitudes != null && state.SatelliteStates != null &&
-                   state.SatelliteFuel != null && state.StationXs != null && state.StationZs != null &&
-                   state.OriginXs != null && state.OriginZs != null &&
-                   state.TransitLeft != null && state.TransitTotal != null &&
-                   state.SatelliteIds.Length >= count && state.SatelliteRoles.Length >= count &&
-                   state.SatelliteAltitudes.Length >= count && state.SatelliteStates.Length >= count &&
-                   state.SatelliteFuel.Length >= count && state.StationXs.Length >= count &&
-                   state.StationZs.Length >= count && state.OriginXs.Length >= count &&
-                   state.OriginZs.Length >= count && state.TransitLeft.Length >= count &&
-                   state.TransitTotal.Length >= count;
+            if (pendingCommandKind != OpsCommand.SpecOpsLaunch || pendingCommandArg >= SpecOpsDetachment.TeamCount)
+                return pendingCommandLabel + " accepted.";
+            FieldTeam team = LocalDetachment?.Team(pendingCommandArg) ?? default;
+            return team.State == TeamState.EnRoute
+                ? FieldWords.Callsign(pendingCommandArg) + " MOVING OUT · " + FieldWords.Mission(team.Mission) + " · " +
+                  team.Target + " · " + team.Chance + "% SUCCESS."
+                : pendingCommandLabel + " accepted.";
         }
+
+        /// <summary>
+        /// The SPEC OPS half of a poll, arriving just before the ops snapshot. The host's own
+        /// detachment is the authority; mirroring its own snapshot back would only round its clocks.
+        /// </summary>
+        internal void ReceiveSpecOps(SpecOpsStateMessage state)
+        {
+            if (state.State == null || GameAccess.IsServer()) return;
+            GameManager.GetLocalPlayer<Player>(out Player player);
+            if (player != null && player.HQ != null) Space.MirrorDetachment(player.HQ, state.State, OrbitNow);
+        }
+
+        private readonly PlatformSnapshot mirrorSnapshot = new PlatformSnapshot();
+        private readonly PlatformSnapshot exportSnapshot = new PlatformSnapshot();
+        private readonly string[] cyberOrigins = new string[OpsStateMessageBuffers.MaximumOriginNames];
+        private readonly float[] teamMirror = new float[TeamGates.Count];
 
         private readonly SupportRequestLedger ledger = new SupportRequestLedger();
         private readonly SupportRequestLedger commandLedger = new SupportRequestLedger();
         private readonly SupportMapGesture mapGesture = new SupportMapGesture();
-        private readonly int[] reserved = new int[2];
+        private const int MaximumFactionLedgers = 8;
+        private readonly Dictionary<FactionHQ, TeamLedger> teamLedgers = new Dictionary<FactionHQ, TeamLedger>();
+        private readonly TeamLedger fallbackLedger = new TeamLedger();
         private readonly Dictionary<int, int> contactReplies = new Dictionary<int, int>();
 
         private SupportSettings settings;
@@ -137,63 +166,130 @@ namespace BoscaliSummer.Features.Support.Runtime
         private SupportActionId pendingAction;
         private readonly List<ActiveStrikeInfo> activeStrikes = new List<ActiveStrikeInfo>(8);
 
-        private OpsCommand? armedCommand;
-        private byte armedArg, armedArg2;
+        private Action<GlobalPosition> localPick;
 
         public IReadOnlyList<ActiveStrikeInfo> ActiveStrikes => activeStrikes;
+
+        public bool TryGetNear(float x, float z, float vicinity,
+            out string label, out float secondsToImpact)
+        {
+            label = null;
+            secondsToImpact = 0f;
+            if (float.IsNaN(x) || float.IsNaN(z) || float.IsNaN(vicinity) ||
+                float.IsInfinity(x) || float.IsInfinity(z) || float.IsInfinity(vicinity) ||
+                vicinity < 0f)
+                return false;
+            float now = Time.timeSinceLevelLoad;
+            float soonest = float.MaxValue;
+            for (int i = 0; i < activeStrikes.Count; i++)
+            {
+                ActiveStrikeInfo strike = activeStrikes[i];
+                if (!strike.IsActive(now) ||
+                    (strike.ActionId != SupportActionId.Artillery &&
+                     strike.ActionId != SupportActionId.FlareMissile &&
+                     strike.ActionId != SupportActionId.Emp)) continue;
+                GlobalPosition point = strike.Target;
+                if (float.IsNaN(point.x) || float.IsNaN(point.z) ||
+                    float.IsInfinity(point.x) || float.IsInfinity(point.z) ||
+                    float.IsNaN(strike.Radius) || float.IsInfinity(strike.Radius)) continue;
+                float dx = point.x - x, dz = point.z - z;
+                float reach = Mathf.Max(vicinity, strike.Radius);
+                if (dx * dx + dz * dz > reach * reach) continue;
+                float eta = strike.SecondsRemaining(now);
+                if (eta >= soonest) continue;
+                soonest = eta;
+                secondsToImpact = eta;
+                label = strike.ActionId == SupportActionId.FlareMissile ? "FLARE BARRAGE"
+                    : strike.ActionId == SupportActionId.Artillery ? "KINETIC ROD" : "EMP STRIKE";
+            }
+            return label != null;
+        }
         public SupportSettings Settings => settings;
-        public bool CommandArmed => armedCommand.HasValue;
         public bool CommandPending => pendingCommand != 0;
-        public OpsCommand ArmedCommand => armedCommand.GetValueOrDefault();
-        public byte ArmedCommandArg => armedArg;
-        public byte ArmedCommandArg2 => armedArg2;
 
-        /// <summary>Local faction fleet for the panel and the tactical overlay.</summary>
-        public Constellation LocalConstellation
+        /// <summary>The local faction's station for the console, the uplink, the sky and the map.</summary>
+        public OrbitalPlatform LocalPlatform
         {
             get
             {
                 GameManager.GetLocalPlayer<Player>(out Player player);
-                return player == null ? null : Space.ConstellationFor(player.HQ);
+                return player == null ? null : Space.PlatformFor(player.HQ);
             }
         }
 
-        /// <summary>Client-local map focus; the overlay draws this satellite's swath.</summary>
-        public int SelectedSatelliteId { get; set; }
+        /// <summary>The clock passes are computed against. Scene-local and reset with the stations.</summary>
+        public double OrbitNow => Time.timeSinceLevelLoadAsDouble;
 
-        public InfoNetwork LocalInfo
+        double ISupportHost.OrbitNow => OrbitNow;
+
+        /// <summary>Client-local uplink aim, remembered between uplink sessions; theatre centre until set.</summary>
+        public GlobalPosition UplinkAim { get; private set; }
+
+        public bool UplinkAimSet { get; private set; }
+
+        public void SetUplinkAim(GlobalPosition point)
+        {
+            UplinkAim = point;
+            UplinkAimSet = true;
+        }
+
+        /// <summary>Latest accepted radar scan of the local player, for the uplink and PLATFORM products.</summary>
+        public int RadarScanSerial { get; private set; }
+        public GlobalPosition RadarScanTarget { get; private set; }
+        public int RadarScanContacts { get; private set; }
+
+        /// <summary>The local faction's CYBER network: the host's own model or a client mirror.</summary>
+        public CyberNetwork LocalCyber
         {
             get
             {
                 GameManager.GetLocalPlayer<Player>(out Player player);
-                return player == null ? null : Space.InfoFor(player.HQ);
+                return player == null ? null : Space.CyberFor(player.HQ);
             }
         }
 
-        /// <summary>The local faction's EW asset state, mirrored from the last snapshot —
-        /// same pattern as <see cref="LocalConstellation"/>/<see cref="LocalInfo"/>, except an
-        /// asset's state is a single byte, so it rides <see cref="OpsState"/> directly rather
-        /// than needing its own per-faction model object.</summary>
-        public EwAssetState LocalEwAssetState => (EwAssetState)Math.Min(OpsState.EwAssetState, (byte)EwAssetState.Encampment);
+        /// <summary>The enemy faction an incident origin byte names, as the host last reported it.</summary>
+        public string CyberOriginName(int origin)
+        {
+            if (GameAccess.IsServer())
+            {
+                GameManager.GetLocalPlayer<Player>(out Player player);
+                FactionHQ hq = player != null ? Spectrum.Origin(player.HQ, origin) : null;
+                if (hq != null) return CyberDefense.Name(hq);
+            }
+            string name = origin >= 0 && origin < cyberOrigins.Length ? cyberOrigins[origin] : null;
+            return string.IsNullOrEmpty(name) ? "HOSTILE ACTOR " + (origin + 1) : name;
+        }
 
-        /// <summary>Which satellite role, if any, an ability needs overhead.</summary>
-        public static SatelliteRole? CoverageRole(SupportActionId action)
+        /// <summary>The local faction's SPEC OPS detachment: the host's own model or a client mirror.</summary>
+        public SpecOpsDetachment LocalDetachment
+        {
+            get
+            {
+                GameManager.GetLocalPlayer<Player>(out Player player);
+                return player == null ? null : Space.DetachmentFor(player.HQ);
+            }
+        }
+
+        /// <summary>Which station ability, if any, a support action needs.</summary>
+        public static PlatformAbility? OrbitalAbility(SupportActionId action)
         {
             switch (action)
             {
-                case SupportActionId.Recon: return SatelliteRole.Recon;
-                case SupportActionId.Artillery: return SatelliteRole.Strike;
-                case SupportActionId.Emp: return SatelliteRole.Ew;
+                case SupportActionId.MtiSweep: return PlatformAbility.RadarScan;
+                case SupportActionId.Recon: return PlatformAbility.RadarScan;
+                case SupportActionId.ElintSweep: return PlatformAbility.Elint;
+                case SupportActionId.Artillery: return PlatformAbility.RodStrike;
+                case SupportActionId.Emp: return PlatformAbility.EmpBurst;
                 default: return null;
             }
         }
 
-        public bool CoverageNow(SupportActionId action, float x, float z)
+        /// <summary>Client prediction of the host's station check for an ability, same model and clock rules.</summary>
+        public PlatformDenial PlatformCheck(PlatformAbility ability)
         {
-            SatelliteRole? role = CoverageRole(action);
-            if (!role.HasValue) return true;
-            Constellation constellation = LocalConstellation;
-            return constellation != null && constellation.Covers(role.Value, x, z);
+            OrbitalPlatform platform = LocalPlatform;
+            return platform == null ? PlatformDenial.NoPlatform : platform.Check(ability, OrbitNow);
         }
 
         /// <summary>Display snapping for zone-targeted actions (Fortify resolves an owned base).</summary>
@@ -212,32 +308,73 @@ namespace BoscaliSummer.Features.Support.Runtime
 
         public float GetEffectRadius(SupportActionId action, FactionHQ owner)
         {
-            InfoNetwork info = Space.InfoFor(owner);
+            OrbitalPlatform platform = Space.PlatformFor(owner);
+            bool station = platform != null && platform.Exists;
             switch (action)
             {
                 case SupportActionId.Artillery:
                     return SupportEffectPolicy.RodBlastRadius;
                 case SupportActionId.Emp:
-                    return settings != null ? settings.EmpRadius.Value : 12000f;
+                    return (settings != null ? settings.EmpRadius.Value : 12000f) * (station ? platform.EmpScaleAt(OrbitNow) : 1f);
+                case SupportActionId.MtiSweep:
                 case SupportActionId.Recon:
-                    return settings != null ? settings.ReconRadius.Value : 6000f;
+                    return (settings != null ? settings.SarSceneRadius.Value : 1000f) *
+                           (station ? platform.ScanScale(OrbitNow) : 1f);
+                case SupportActionId.ElintSweep:
+                    return (settings != null ? settings.ElintRadius.Value : 8000f) *
+                           (station ? platform.ElintScale(OrbitNow) : 1f);
                 case SupportActionId.FlareMissile:
                     return settings != null ? settings.FlareBarrageRadius.Value : 4000f;
                 case SupportActionId.Fortify:
                     return 650f; // Selection radius; the overlay resolves the actual owned zone.
                 case SupportActionId.HackPing:
-                    return info != null ? info.Powers.RevealRadius : 3500f;
                 case SupportActionId.HackTrack:
-                    return info != null ? info.Powers.TrackRadius : 8000f;
                 case SupportActionId.HackBlackout:
-                    return info != null ? info.Powers.JamRadius : 5000f;
+                    return CyberCatalog.Radius((HackKind)((byte)action - (byte)SupportActionId.HackPing));
+                case SupportActionId.HackScan:
+                    return CyberCatalog.Radius(HackKind.Scan);
+                case SupportActionId.HackHijack:
+                    return CyberCatalog.Radius(HackKind.Hijack);
+                case SupportActionId.HackOverload:
+                    return CyberCatalog.Radius(HackKind.Overload);
                 case SupportActionId.HackGhost:
                 case SupportActionId.HackSpoof:
                     return 0f; // Fleet-wide track deception; no area ring to draw.
+                case SupportActionId.SpecSpot:
+                    return FieldCatalog.SpotRadius(BestPostRank(owner, FieldMission.Recon));
+                case SupportActionId.SpecSuppress:
+                    return FieldCatalog.SuppressRadius(BestPostRank(owner, FieldMission.Sabotage));
+                case SupportActionId.SpecSkywatch:
+                    return FieldCatalog.SkywatchRadius(BestPostRank(owner, FieldMission.Recon));
+                case SupportActionId.SpecEavesdrop:
+                    return FieldCatalog.EavesdropRadius(BestPostRank(owner, FieldMission.Steal));
+                case SupportActionId.SpecHunt:
+                    return FieldCatalog.HuntRadius(BestPostRank(owner, FieldMission.Sabotage));
                 default:
                     return 1000f;
             }
         }
+
+        /// <summary>The rank of the best team holding a post of this kind; 0 when none is held.</summary>
+        private int BestPostRank(FactionHQ owner, FieldMission post)
+        {
+            SpecOpsDetachment detachment = Space.DetachmentFor(owner);
+            if (detachment == null) return 0;
+            int best = 0;
+            for (int i = 0; i < SpecOpsDetachment.TeamCount; i++)
+            {
+                FieldTeam team = detachment.Team(i);
+                if (team.State == TeamState.Holding && team.Mission == post && team.Rank > best) best = team.Rank;
+            }
+            return best;
+        }
+
+        /// <summary>How long an accepted SUPPRESS lasts, for the map overlay's countdown.</summary>
+        public float FieldEffectDuration(SupportActionId action, FactionHQ owner) =>
+            action == SupportActionId.SpecSuppress
+                ? FieldCatalog.SuppressSeconds(BestPostRank(owner, FieldMission.Sabotage))
+                : action == SupportActionId.SpecHunt
+                    ? FieldCatalog.HuntSeconds(BestPostRank(owner, FieldMission.Sabotage)) : 10f;
 
         private static FactionHQ LocalHQ()
         {
@@ -266,7 +403,7 @@ namespace BoscaliSummer.Features.Support.Runtime
                 activeStrikes.RemoveAt(0);
             }
 
-            activeStrikes.Add(new ActiveStrikeInfo(requestId, action, target, radius, now, impact, expiry, name));
+            activeStrikes.Add(new ActiveStrikeInfo(requestId, action, target, radius, impact, expiry));
             RegisterInboundStrike(name, etaSeconds);
         }
 
@@ -311,37 +448,25 @@ namespace BoscaliSummer.Features.Support.Runtime
         SupportSettings ISupportHost.Settings => settings;
         ManualLogSource ISupportHost.Logger => logger;
         VanillaSupportCatalog ISupportHost.Vanilla => vanilla;
-        EwAsset ISupportHost.EwAssetFor(FactionHQ owner) => Ew.ForFaction(owner);
+        void ISupportHost.ReportOperation(Player caster, GlobalPosition target)
+        {
+            if (caster != null) Spectrum.ReportOperation(Space, caster.HQ, target, OrbitNow);
+        }
 
         public IReadOnlyList<SupportActionDefinition> Actions => catalog.Actions;
         public bool BypassRequirements => bypassRequirements != null && bypassRequirements.Value;
         public bool DisableCooldowns => disableCooldowns != null && disableCooldowns.Value;
         public bool RequestPending => pending;
 
-        private IFireSuppressionService fireSuppressionService;
-
-        public string FireTelemetry
-        {
-            get
-            {
-                if (fireSuppressionService == null) return string.Empty;
-                int active = fireSuppressionService.ActiveFireCount;
-                if (active <= 0) return string.Empty;
-                string hazard = active >= 6 ? "CRITICAL" : active >= 3 ? "HIGH" : "MODERATE";
-                return $"[WILDFIRE CONDITIONS // {active} ACTIVE FRONTS · HAZARD {hazard}]";
-            }
-        }
-
         public void Configure(
             SupportSettings supportSettings, IPlayerPerks playerPerks,
-            IZoneFortificationService fortifications, SupportNet net, ManualLogSource log,
-            IFireSuppressionService fireSuppression = null)
+            IZoneFortificationService fortifications, SupportNet net, ManualLogSource log)
         {
+            Field.Fortifications = fortifications;
             settings = supportSettings;
             perks = playerPerks;
             network = net;
             logger = log;
-            fireSuppressionService = fireSuppression;
             catalog = new SupportCatalog(supportSettings, fortifications);
         }
 
@@ -355,24 +480,36 @@ namespace BoscaliSummer.Features.Support.Runtime
         {
             Visuals.EmpVisualEffect.Reset();
             Visuals.KineticRodStrikeVisuals.Reset();
+            Visuals.FlareMissileBurstVisuals.Reset();
+            Visuals.SupportParticles.Reset();
             Space.Clear();
+            mirrorSnapshot.Clear();
+            UplinkAim = default;
+            UplinkAimSet = false;
             Cyber.Clear();
-            Ew.Clear();
-            OpsState = default;
+            Spectrum.Clear();
+            Field.Clear();
+            Array.Clear(cyberOrigins, 0, cyberOrigins.Length);
+            Array.Clear(teamMirror, 0, teamMirror.Length);
             opsReceived = -100f;
             nextOpsQuery = 0f;
             pendingCommand = 0;
             pendingCommandLabel = null;
+            pendingCommandKind = null;
+            pendingCommandArg = 0;
+            inboundStrikeName = null;
+            inboundStrikeImpactTime = 0f;
+            inboundStrikeConfirmedUntil = 0f;
             ledger.Clear();
             commandLedger.Clear();
             contactReplies.Clear();
-            Array.Clear(reserved, 0, reserved.Length);
+            teamLedgers.Clear();
+            fallbackLedger.Clear();
             StopAllCoroutines();
             pending = false;
             localCooldownUntil = 0f;
             ArmedAction = null;
             ArmedFrame = 0;
-            armedCommand = null;
             activeStrikes.Clear();
             mapGesture.Reset();
             SupportMapMode.GestureArmed = false;
@@ -388,15 +525,24 @@ namespace BoscaliSummer.Features.Support.Runtime
         private void Update()
         {
             bool host = GameAccess.IsServer();
+            // Read every frame so a change from the in-game settings page applies at once.
+            if (settings != null) Space.CyberReach = settings.CyberReach.Value;
             if (host)
             {
-                Space.Tick(Time.deltaTime, true);
-                Ew.Tick(Time.unscaledTime);
+                LevelInfo level = NetworkSceneSingleton<LevelInfo>.i;
+                double orbitNow = OrbitNow;
+                bool spectrum = settings != null && settings.EwEnabled.Value;
+                Spectrum.Sync(Space, orbitNow, Time.unscaledTime, spectrum);
+                Space.TickHost(orbitNow, Time.deltaTime, level != null && level.isDayLight,
+                    settings != null && settings.PlatformDebrisEvents.Value,
+                    spectrum ? settings.CyberCampaignIntensity.Value : 0f, LogDebris);
+                if (spectrum) Spectrum.Apply(Space, orbitNow, Time.unscaledTime, logger);
+                Field.Tick(Space, orbitNow, Time.unscaledTime, settings == null || settings.SpecOpsEnabled.Value,
+                    Field.Fortifications != null && Field.Fortifications.Available, logger);
             }
             else
             {
-                Space.Tick(Time.unscaledDeltaTime, false);
-                // Keep the mirrored constellation warm for the map overlay, not just the panel.
+                // Keep the mirrored station warm for the sky and the map overlay, not just the panel.
                 PollOps();
             }
             Cyber.Tick(Time.timeSinceLevelLoad);
@@ -411,7 +557,8 @@ namespace BoscaliSummer.Features.Support.Runtime
 
             // Publish the armed state for Wing Command to read (BoscaliLink), so a wing
             // point-order and a support call-in never both fire on one right-click.
-            SupportMapMode.GestureArmed = (ArmedAction.HasValue || armedCommand.HasValue) && mapGesture.Armed;
+            bool anyArmed = ArmedAction.HasValue || localPick != null;
+            SupportMapMode.GestureArmed = anyArmed && mapGesture.Armed;
             mapGesture.Advance(Time.frameCount);
             if (pending && Time.unscaledTime - pendingSince > ReplyTimeout)
             {
@@ -421,10 +568,12 @@ namespace BoscaliSummer.Features.Support.Runtime
             if (pendingCommand != 0 && Time.unscaledTime > commandTimeout)
             {
                 pendingCommand = 0;
+                pendingCommandKind = null;
+                pendingCommandArg = 0;
                 Status = "No response from host.";
             }
 
-            if (ArmedAction.HasValue || armedCommand.HasValue)
+            if (anyArmed)
             {
                 if (Input.GetKeyDown(KeyCode.Escape))
                 {
@@ -450,20 +599,18 @@ namespace BoscaliSummer.Features.Support.Runtime
                             map != null && DynamicMap.mapMaximized &&
                             map.TryGetCursorCoordinates(out GlobalPosition target))
                         {
-                            if (ArmedAction.HasValue)
+                            if (localPick != null)
+                            {
+                                Action<GlobalPosition> pick = localPick;
+                                CancelArmed();
+                                pick(target);
+                            }
+                            else
                             {
                                 SupportActionId action = ArmedAction.Value;
                                 ArmedAction = null;
                                 mapGesture.Complete(Time.frameCount);
                                 RequestAt(action, target);
-                            }
-                            else
-                            {
-                                OpsCommand command = armedCommand.Value;
-                                byte arg = armedArg;
-                                byte arg2 = armedArg2;
-                                CancelArmed();
-                                SendCommand(command, arg, arg2, target);
                             }
                         }
                     }
@@ -479,20 +626,51 @@ namespace BoscaliSummer.Features.Support.Runtime
         public float LocalCooldownRemaining =>
             DisableCooldowns ? 0f : Mathf.Max(0f, localCooldownUntil - Time.unscaledTime);
 
+        /// <summary>
+        /// The cooldown this peer would show: the host's configured seconds scaled by the
+        /// local player's own re-tasking perk, so the countdown matches what the host applies.
+        /// </summary>
         public float LocalCooldownTotal =>
-            DisableCooldowns ? 0f : settings != null ? settings.RequestCooldown.Value : 0f;
+            DisableCooldowns ? 0f : settings != null ? CooldownFor(
+                GameManager.GetLocalPlayer<Player>(out Player local) ? local : null) : 0f;
+
+        /// <summary>
+        /// Seconds until the local faction's team gate reopens. The host answers from its own
+        /// ledger; a client counts down from the last ops snapshot.
+        /// </summary>
+        public float TeamCooldownRemaining(TeamGate gate)
+        {
+            int index = (int)gate;
+            if (index < 0 || index >= TeamGates.Count) return 0f;
+            if (GameAccess.IsServer())
+            {
+                GameManager.GetLocalPlayer<Player>(out Player host);
+                return TeamLedgerFor(host != null ? host.HQ : null).Remaining(gate, Time.unscaledTime, TeamCooldownFor(gate));
+            }
+            return Mathf.Max(0f, teamMirror[index] - (Time.unscaledTime - opsReceived));
+        }
 
         public bool IsAuthorised(SupportActionDefinition action)
         {
             if (BypassRequirements) return true;
             if (!GameManager.GetLocalPlayer<Player>(out Player player) || player == null) return false;
-            if (action.IsHack)
+            if (action.IsCyber)
             {
-                InfoNetwork info = Space.InfoFor(player.HQ);
-                HackKind kind = action.Hack.Value;
-                return info != null && info.Level(CyberCatalog.Facility(kind)) >= CyberCatalog.RequiredLevel(kind);
+                CyberNetwork cyber = Space.CyberFor(player.HQ);
+                if (cyber == null) return false;
+                if (action.Hack.HasValue)
+                    return cyber.AnyTier(CyberCatalog.RequiredStage(action.Hack.Value) - 1);
+                return cyber.AnyCapstone(action.Cap.Value);
             }
+            if (action.IsField) return HoldsPost(player, action.Field.Value);
             return perks.Grants(PlayerIdentity.Of(player), action.Capability);
+        }
+
+        /// <summary>A SPEC OPS ability is authorised while a team holds its kind of post.</summary>
+        private bool HoldsPost(Player player, FieldAbility ability)
+        {
+            SpecOpsDetachment detachment = player != null ? Space.DetachmentFor(player.HQ) : null;
+            return detachment != null && detachment.Enabled && detachment.Posts(FieldCatalog.PostFor(ability)) > 0;
         }
 
         /// <summary>
@@ -505,35 +683,53 @@ namespace BoscaliSummer.Features.Support.Runtime
             return Cost(action, player);
         }
 
-        public float SatelliteCost(SatelliteRole role)
+        /// <summary>Launch price of a module, the core or cargo for the local player.</summary>
+        public float LaunchCost(ModuleKind kind)
         {
             GameManager.GetLocalPlayer<Player>(out Player player);
-            return SatelliteCost(player, role);
+            return LaunchCost(player, kind);
         }
 
-        public float FacilityCost(FacilityId facility)
+        /// <summary>The share of what was paid a jettison refunds.</summary>
+        public float JettisonRefund => settings != null ? Mathf.Clamp01(settings.PlatformJettisonRefund.Value) : 0f;
+
+        /// <summary>Price of the next network-wide CYBER upgrade for the local player.</summary>
+        public float CyberUpgradeCost(CyberUpgrade upgrade)
         {
-            InfoNetwork info = LocalInfo;
-            if (info == null || !info.CanUpgrade(facility)) return 0f;
+            CyberNetwork cyber = LocalCyber;
+            if (cyber == null || settings == null || !cyber.CanUpgrade(upgrade)) return 0f;
             GameManager.GetLocalPlayer<Player>(out Player player);
             return player == null ? 0f
-                : info.UpgradeCost(facility) * Price(player, settings.CostMultiplier.Value);
+                : cyber.UpgradeCost(upgrade) * settings.CyberUpgradeCostScale.Value *
+                  Price(player, settings.CostMultiplier.Value);
         }
 
-        public float EwTruckCost()
+        /// <summary>SPEC OPS prices for the local player, with the same multipliers the host charges.</summary>
+        public float SpecOpsRaiseCost()
         {
             GameManager.GetLocalPlayer<Player>(out Player player);
-            if (player == null || settings == null) return 0f;
-            return settings.EwTruckCost.Value * Price(player, settings.CostMultiplier.Value);
+            return SpecOpsPrice(player, FieldCatalog.RaiseCost);
         }
 
-        private float SatelliteCost(Player player, SatelliteRole role)
+        public float SpecOpsMissionCost(FieldMission mission)
+        {
+            GameManager.GetLocalPlayer<Player>(out Player player);
+            return SpecOpsPrice(player, FieldCatalog.MissionCost(mission));
+        }
+
+        public bool SpecOpsEnabled => settings == null || settings.SpecOpsEnabled.Value;
+
+        private float SpecOpsPrice(Player player, float baseCost) =>
+            player == null || settings == null ? 0f
+                : Price(player, baseCost * settings.SpecOpsCostScale.Value * settings.CostMultiplier.Value);
+
+        public bool CyberEnabled => settings == null || settings.EwEnabled.Value;
+
+        private float LaunchCost(Player player, ModuleKind kind)
         {
             if (player == null || settings == null) return 0f;
-            float baseCost = role == SatelliteRole.Recon ? settings.SatelliteReconCost.Value
-                : role == SatelliteRole.Strike ? settings.SatelliteStrikeCost.Value
-                : settings.SatelliteEwCost.Value;
-            return baseCost * Price(player, settings.CostMultiplier.Value);
+            return PlatformModules.LaunchPrice(kind) * settings.PlatformCostScale.Value *
+                   Price(player, settings.CostMultiplier.Value);
         }
 
         private float Price(Player player, float baseCost)
@@ -544,6 +740,19 @@ namespace BoscaliSummer.Features.Support.Runtime
         }
 
         /// <summary>
+        /// The cooldown the host will apply to this player's next request. Scaled by the
+        /// requester's re-tasking perk, and used for both the check and the reply, so the
+        /// countdown a client shows is the one the host enforced.
+        /// </summary>
+        private float CooldownFor(Player player)
+        {
+            if (DisableCooldowns || player == null) return 0f;
+            return settings.RequestCooldown.Value *
+                   perks.Multiplier(PlayerIdentity.Of(player), PerkEffect.SupportCooldown) *
+                   EventsCooldownMultiplier(player);
+        }
+
+        /// <summary>
         /// The Events module's live world modifier for one player, resolved late so neither
         /// module has to install first. Exactly 1 when Events is absent or the theater is calm.
         /// </summary>
@@ -551,6 +760,90 @@ namespace BoscaliSummer.Features.Support.Runtime
             player != null && ModServices.TryGet<IActiveEventsView>(out IActiveEventsView events)
                 ? events.SupportCostMultiplierFor(PlayerIdentity.Of(player))
                 : 1f;
+
+        internal static float EventsCooldownMultiplier(Player player) =>
+            player != null && ModServices.TryGet<IActiveEventsView>(out IActiveEventsView events)
+                ? events.SupportCooldownMultiplierFor(PlayerIdentity.Of(player))
+                : 1f;
+
+        /// <summary>The shared team gate a support action waits on, if any.</summary>
+        private static TeamGate? TeamGateFor(SupportActionId action)
+        {
+            switch (action)
+            {
+                case SupportActionId.FlareMissile: return TeamGate.FlareBarrage;
+                case SupportActionId.Fortify: return TeamGate.Fortify;
+                default: return null;
+            }
+        }
+
+        /// <summary>The host's current cooldown for one team gate; 0 turns the gate off.</summary>
+        private float TeamCooldownFor(TeamGate gate)
+        {
+            if (DisableCooldowns || settings == null) return 0f;
+            switch (gate)
+            {
+                case TeamGate.FlareBarrage: return settings.TeamFlareCooldown.Value;
+                case TeamGate.Fortify: return settings.TeamFortifyCooldown.Value;
+                case TeamGate.Relocate: return settings.TeamRelocateCooldown.Value;
+                case TeamGate.Isolate: return settings.TeamIsolateCooldown.Value;
+                default: return 0f;
+            }
+        }
+
+        /// <summary>Faction pilots on station, bounded like every other faction scan.</summary>
+        private static int FactionPilots(FactionHQ hq)
+        {
+            if (hq == null || hq.factionPlayers == null) return 0;
+            int pilots = 0;
+            for (int i = 0; i < hq.factionPlayers.Count && i < 64; i++)
+            {
+                Player player = hq.factionPlayers[i].Player;
+                if (player != null && player.HQ == hq) pilots++;
+            }
+            return pilots;
+        }
+
+        private static bool PilotPresent(FactionHQ hq, ulong identity)
+        {
+            if (hq == null || hq.factionPlayers == null || identity == 0) return false;
+            for (int i = 0; i < hq.factionPlayers.Count && i < 64; i++)
+            {
+                Player player = hq.factionPlayers[i].Player;
+                if (player != null && player.HQ == hq && PlayerIdentity.Of(player) == identity) return true;
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// A module answers to the pilot who paid for it; deorbiting the core needs the largest
+        /// share. Both give way for a faction of one, an unpaid station or a switched-off guard.
+        /// </summary>
+        private bool TeamGuardJettison(Player player, OrbitalPlatform platform, int cell)
+        {
+            bool guard = settings != null && settings.TeamOwnershipGuards.Value;
+            int players = FactionPilots(player.HQ);
+            if (!guard || players <= 1) return true;
+            ulong requester = PlayerIdentity.Of(player);
+            if (cell == OrbitalPlatform.CoreCell)
+            {
+                var payers = new ulong[OrbitalPlatform.CellCount];
+                var paid = new float[OrbitalPlatform.CellCount];
+                for (int i = 0; i < OrbitalPlatform.CellCount; i++)
+                {
+                    payers[i] = platform.Payer(i);
+                    paid[i] = platform.Paid(i);
+                }
+                var owners = new ulong[OrbitalPlatform.CellCount];
+                var amounts = new float[OrbitalPlatform.CellCount];
+                var present = new bool[OrbitalPlatform.CellCount];
+                int shares = TeamRules.Shares(payers, paid, OrbitalPlatform.CellCount, owners, amounts);
+                for (int i = 0; i < shares; i++) present[i] = PilotPresent(player.HQ, owners[i]);
+                return TeamRules.MayDeorbit(requester, owners, amounts, present, shares, players, true);
+            }
+            ulong owner = platform.Payer(cell);
+            return TeamRules.MayTouch(requester, owner, PilotPresent(player.HQ, owner), players, true);
+        }
 
         public void Arm(SupportActionId action)
         {
@@ -571,21 +864,8 @@ namespace BoscaliSummer.Features.Support.Runtime
             if (!TryArmMap(name + " ARMED · RIGHT-CLICK MAP")) return;
 
             ArmedAction = action;
-            armedCommand = null;
             ArmedFrame = Time.frameCount;
             Status = "ARMED: " + name + " — Right-click on map to execute (ESC to cancel).";
-        }
-
-        /// <summary>Arms the map for a fleet command: launch at a point, or move a satellite.</summary>
-        public void ArmCommand(OpsCommand command, byte arg, byte arg2, string label)
-        {
-            if (!TryArmMap(label + " · RIGHT-CLICK MAP")) return;
-            armedCommand = command;
-            armedArg = arg;
-            armedArg2 = arg2;
-            ArmedAction = null;
-            ArmedFrame = Time.frameCount;
-            Status = "ARMED: " + label + " — Right-click on map to confirm (ESC to cancel).";
         }
 
         private bool TryArmMap(string prompt)
@@ -611,24 +891,90 @@ namespace BoscaliSummer.Features.Support.Runtime
             return true;
         }
 
-        public void RequestRecall(byte satelliteId)
+        /// <summary>Arms a right-click on the map that only reports the point back; nothing is sent.</summary>
+        public void ArmLocalPick(string label, Action<GlobalPosition> onPick)
         {
-            SendCommand(OpsCommand.Recall, satelliteId, 0, default);
+            if (onPick == null || !TryArmMap(label + " · RIGHT-CLICK MAP")) return;
+            localPick = onPick;
+            ArmedAction = null;
+            ArmedFrame = Time.frameCount;
+            Status = "PICK: " + label + " — Right-click on map (ESC to cancel).";
         }
 
-        public void RequestUpgrade(FacilityId facility)
+        public bool LocalPickArmed => localPick != null;
+
+        /// <summary>Launch the core onto <paramref name="band"/>.</summary>
+        public void RequestCoreLaunch(byte band = OrbitRegimes.Standard) => SendCommand(OpsCommand.Launch, (byte)ModuleKind.Core, band, default);
+
+        /// <summary>Launch a module to dock at <paramref name="cell"/>.</summary>
+        public void RequestModuleLaunch(ModuleKind kind, int cell) =>
+            SendCommand(OpsCommand.Launch, (byte)kind, (byte)cell, default);
+
+        public void RequestJettison(int cell) => SendCommand(OpsCommand.Jettison, (byte)cell, 0, default);
+
+        public void RequestRelocate(int sector)
         {
-            SendCommand(OpsCommand.Upgrade, (byte)facility, 0, default);
+            if (StationKeeping.Valid(sector)) SendCommand(OpsCommand.Rephase, (byte)sector, 0, default);
         }
 
-        private void SendCommand(OpsCommand command, byte arg, byte arg2, GlobalPosition target)
+        public void RequestResupply() => SendCommand(OpsCommand.Resupply, 0, 0, default);
+
+        public void RequestCyberUpgrade(CyberUpgrade upgrade) =>
+            SendCommand(OpsCommand.CyberUpgrade, (byte)upgrade, 0, default);
+
+        /// <summary>Raise an empty SPEC OPS team slot.</summary>
+        public void RequestSpecOpsRaise(int team) =>
+            SendCommand(OpsCommand.SpecOpsRaise, (byte)Mathf.Clamp(team, 0, 255), 0, default);
+
+        /// <summary>Send a team on a mission to the objective carrying <paramref name="anchor"/>.</summary>
+        public void RequestSpecOpsLaunch(int team, FieldMission mission, int anchor) =>
+            SendCommand(OpsCommand.SpecOpsLaunch, (byte)Mathf.Clamp(team, 0, 255), (byte)mission, default,
+                unchecked((uint)anchor));
+
+        public void RequestSpecOpsRecall(int team) =>
+            SendCommand(OpsCommand.SpecOpsRecall, (byte)Mathf.Clamp(team, 0, 255), 0, default);
+
+        /// <summary>Pick the capstone a mastered location takes.</summary>
+        public void RequestCyberChoice(Capstone capstone) =>
+            SendCommand(OpsCommand.CyberChoice, (byte)capstone, 0, default);
+
+        /// <summary>A breach order: start quiet or loud, retune, spoof or disconnect.</summary>
+        public void RequestCyberBreach(int target, BreachTool tool) =>
+            SendCommand(OpsCommand.CyberBreach, (byte)Mathf.Clamp(target, 0, 255), (byte)tool, default);
+
+        /// <summary>A console verb on a node slot or, for TRACE and BURN THROUGH, an incident index.</summary>
+        public void RequestCyberVerb(CyberVerb verb, int target) =>
+            SendCommand(OpsCommand.CyberVerb, (byte)Mathf.Clamp(target, 0, 255), (byte)verb, default);
+
+        private void SendCommand(OpsCommand command, byte arg, byte arg2, GlobalPosition target, uint revision = 0)
         {
+            if (pending || pendingCommand != 0)
+            {
+                Status = "REQUEST PENDING — wait for host acknowledgement.";
+                return;
+            }
+            TeamGate? gate = command == OpsCommand.Rephase ? TeamGate.Relocate :
+                command == OpsCommand.CyberVerb && arg2 == (byte)CyberVerb.Isolate ? TeamGate.Isolate : (TeamGate?)null;
+            if (gate == TeamGate.Isolate && LocalCyber != null &&
+                LocalCyber.Exists(arg) && LocalCyber.Node(arg).Isolated)
+                gate = null;
+            if (gate.HasValue)
+            {
+                float teamLeft = TeamCooldownRemaining(gate.Value);
+                if (teamLeft > 0.5f)
+                {
+                    Status = "SUPPORT TEAM RE-TASKING: T-" + Mathf.CeilToInt(teamLeft) + "s.";
+                    return;
+                }
+            }
             int requestId = ++nextRequestId;
             pendingCommand = requestId;
             pendingCommandLabel = CommandLabel(command, arg, arg2);
+            pendingCommandKind = command;
+            pendingCommandArg = arg;
             commandTimeout = Time.unscaledTime + ReplyTimeout;
             Status = pendingCommandLabel + " sent to host.";
-            network.Command(requestId, command, arg, arg2, target);
+            network.Command(requestId, command, arg, arg2, target, revision);
         }
 
         private string CommandLabel(OpsCommand command, byte arg, byte arg2)
@@ -636,33 +982,55 @@ namespace BoscaliSummer.Features.Support.Runtime
             switch (command)
             {
                 case OpsCommand.Launch:
-                    return "LAUNCH " + RoleName((SatelliteRole)arg2) + " SATELLITE";
-                case OpsCommand.Move:
-                    return "ORBIT BURN";
-                case OpsCommand.Recall:
-                    return "SATELLITE RECALL";
-                case OpsCommand.EwDeploy:
-                    return "DEPLOY EW TRUCK";
-                case OpsCommand.EwReposition:
-                    return "EW TRUCK REPOSITION";
+                    return arg == (byte)ModuleKind.Core
+                        ? "LAUNCH CORE TO " + OrbitRegimes.Get(arg2).Code
+                        : "LAUNCH " + PlatformModules.Info((ModuleKind)arg).Code + " TO " + OrbitalPlatform.CellName(arg2);
+                case OpsCommand.Jettison:
+                {
+                    ModuleKind module = LocalPlatform?.Cell(arg) ?? ModuleKind.None;
+                    return module == ModuleKind.Core
+                        ? "DEORBIT " + OrbitalPlatform.Callsign
+                        : "JETTISON " + PlatformModules.Info(module).Code + " " + OrbitalPlatform.CellName(arg);
+                }
+                case OpsCommand.Rephase:
+                    return "RELOCATE TO " + StationKeeping.Name(arg);
+                case OpsCommand.OrbitShift:
+                {
+                    OrbitalPlatform platform = LocalPlatform;
+                    string verb = platform != null && arg < platform.Regime ? "LOWER" : "RAISE";
+                    return verb + " TO " + OrbitRegimes.Get(arg).Code;
+                }
+                case OpsCommand.Resupply:
+                    return "CARGO RESUPPLY";
+                case OpsCommand.CyberUpgrade:
+                    return "BUY " + CyberLocations.UpgradeName((CyberUpgrade)arg);
+                case OpsCommand.CyberBreach:
+                    return ((BreachTool)arg2 == BreachTool.Spoof ? "SPOOF · " :
+                            (BreachTool)arg2 == BreachTool.Disconnect ? "DISCONNECT · " :
+                            ((BreachTool)arg2 == BreachTool.Force ? "FORCE BREACH · " : "BREACH · ")) +
+                           CyberWords.Callsign(LocalCyber, arg);
+                case OpsCommand.CyberChoice:
+                    return "CAPSTONE " + Capstones.Name((Capstone)arg);
+                case OpsCommand.CyberVerb:
+                {
+                    var verb = (CyberVerb)Math.Min(arg2, (byte)(CyberNetwork.VerbCount - 1));
+                    return CyberWords.Verb(verb) + (CyberNetwork.TargetsIncident(verb)
+                        ? " " + CyberWords.Incident(LocalCyber?.Incident(arg).Kind ?? IncidentKind.None)
+                        : " " + CyberWords.Callsign(LocalCyber, arg));
+                }
+                case OpsCommand.SpecOpsRaise: return "RAISE " + FieldWords.Callsign(arg);
+                case OpsCommand.SpecOpsLaunch:
+                    return FieldWords.Callsign(arg) + " · " +
+                           (FieldCatalog.KnownMission(arg2) ? FieldWords.Mission((FieldMission)arg2) : "MISSION");
+                case OpsCommand.SpecOpsRecall: return "RECALL " + FieldWords.Callsign(arg);
                 default:
-                    return "BUILD " + InfoNetwork.Facility((FacilityId)arg).Name;
-            }
-        }
-
-        private static string RoleName(SatelliteRole role)
-        {
-            switch (role)
-            {
-                case SatelliteRole.Recon: return "RECON";
-                case SatelliteRole.Strike: return "STRIKE";
-                default: return "EW";
+                    return "CYBER ORDER";
             }
         }
 
         public void Disarm()
         {
-            if (!ArmedAction.HasValue && !armedCommand.HasValue) return;
+            if (!ArmedAction.HasValue && localPick == null) return;
             CancelArmed();
             Status = "Support request cancelled.";
         }
@@ -670,13 +1038,19 @@ namespace BoscaliSummer.Features.Support.Runtime
         private void CancelArmed()
         {
             ArmedAction = null;
-            armedCommand = null;
+            localPick = null;
             mapGesture.Complete(Time.frameCount);
         }
 
-        public void Request(SupportActionId action)
+        /// <summary>Deliver the armed action at a point chosen off the map (the uplink
+        /// crosshair). Consumes the arming exactly as a map click would.</summary>
+        public bool CallArmedAt(GlobalPosition target)
         {
-            Arm(action);
+            if (GameplayUI.GameIsPaused || pending || !ArmedAction.HasValue) return false;
+            SupportActionId action = ArmedAction.Value;
+            CancelArmed();
+            RequestAt(action, target);
+            return true;
         }
 
         public void RequestAtMark(IObservationSource observations)
@@ -694,9 +1068,9 @@ namespace BoscaliSummer.Features.Support.Runtime
 
         public void RequestAt(SupportActionId action, GlobalPosition target)
         {
-            if (pending)
+            if (pending || pendingCommand != 0)
             {
-                Status = "REQUEST PENDING — wait for host acknowledgement.";
+                Status = "REQUEST PENDING - wait for host acknowledgement.";
                 return;
             }
 
@@ -707,8 +1081,9 @@ namespace BoscaliSummer.Features.Support.Runtime
                 return;
             }
 
-            float cost = Cost(def);
-            if (cost <= 0f)
+            bool cyber = def.IsCyber;
+            float cost = cyber ? 0f : Cost(def);
+            if (!cyber && cost <= 0f)
             {
                 Status = "Action unavailable on this map.";
                 return;
@@ -716,8 +1091,27 @@ namespace BoscaliSummer.Features.Support.Runtime
 
             if (!IsAuthorised(def))
             {
-                Status = def.IsHack ? "Infrastructure not built (see CYBER)." : "Action not authorised.";
+                Status = cyber ? "No location of that stage covers anything yet (see CYBER)."
+                    : def.IsField ? FieldWords.AbilityLocked(def.Field.Value) + "."
+                    : "Action not authorised.";
                 return;
+            }
+
+            if (cyber)
+            {
+                CyberNetwork model = LocalCyber;
+                float intel = def.Hack.HasValue ? CyberCatalog.Intel(def.Hack.Value) : Capstones.Intel;
+                if (model != null && model.AnyFoothold(OrbitNow)) intel *= HackAction.FootholdDiscount;
+                if (model != null && model.Intel + 0.001f < intel)
+                {
+                    Status = "Insufficient intel (" + intel.ToString("0") + " required).";
+                    return;
+                }
+                if (def.Cap.HasValue && model != null && model.CapstoneRechargeRemaining(def.Cap.Value, OrbitNow) > 0f)
+                {
+                    Status = def.Name + " recharging.";
+                    return;
+                }
             }
 
             if (LocalCooldownRemaining > 0.5f)
@@ -726,7 +1120,18 @@ namespace BoscaliSummer.Features.Support.Runtime
                 return;
             }
 
-            if (!BypassRequirements && LocalAllocation + 0.001f < cost)
+            TeamGate? gate = TeamGateFor(action);
+            if (gate.HasValue)
+            {
+                float teamLeft = TeamCooldownRemaining(gate.Value);
+                if (teamLeft > 0.5f)
+                {
+                    Status = "Support team re-tasking: T-" + Mathf.CeilToInt(teamLeft) + "s.";
+                    return;
+                }
+            }
+
+            if (!cyber && !BypassRequirements && LocalAllocation + 0.001f < cost)
             {
                 Status = "Insufficient allocation (" + cost.ToString("0") + " required).";
                 return;
@@ -744,6 +1149,8 @@ namespace BoscaliSummer.Features.Support.Runtime
         {
             pending = false;
             pendingCommand = 0;
+            pendingCommandKind = null;
+            pendingCommandArg = 0;
             Status = "No host connection.";
         }
 
@@ -758,10 +1165,25 @@ namespace BoscaliSummer.Features.Support.Runtime
             {
                 localCooldownUntil = DisableCooldowns ? 0f : Time.unscaledTime + message.CooldownSeconds;
                 bool sweep = action != null &&
-                    (action.Id == SupportActionId.Recon || action.Hack == HackKind.Ping);
+                    (action.Id == SupportActionId.Recon || action.Id == SupportActionId.ElintSweep ||
+                     action.Id == SupportActionId.MtiSweep ||
+                     action.Hack == HackKind.Ping || action.Id == SupportActionId.SpecSpot ||
+                     action.Id == SupportActionId.SpecSkywatch || action.Id == SupportActionId.SpecEavesdrop ||
+                     action.Id == SupportActionId.SpecHunt);
                 Status = sweep
                     ? name + " complete: " + Mathf.Max(0, message.Contacts) + " contact(s)."
                     : name + " accepted.";
+                if (action != null && action.Id == SupportActionId.ElintSweep)
+                    Status = name + " complete: " + Mathf.Max(0, message.Contacts) + " emitting radar(s) located.";
+                if (action != null && (action.Id == SupportActionId.Recon || action.Id == SupportActionId.MtiSweep) &&
+                    Finite(message.X) && Finite(message.Z))
+                {
+                    RadarScanTarget = new GlobalPosition(message.X, message.Y, message.Z);
+                    RadarScanContacts = Mathf.Max(0, message.Contacts);
+                    RadarScanSerial++;
+                    Status = name + " accepted: imaging, " + RadarScanContacts +
+                        (action.Id == SupportActionId.MtiSweep ? " moving contact(s) tracked." : " stationary contact(s) exploited.");
+                }
                 float eta = action != null && action.Id == SupportActionId.Artillery ? 8f :
                             action != null && action.Id == SupportActionId.Emp ? SupportEffectPolicy.EmpDelay :
                             action != null && action.Id == SupportActionId.FlareMissile ? 5.5f : 0f;
@@ -781,23 +1203,51 @@ namespace BoscaliSummer.Features.Support.Runtime
         {
             switch (result)
             {
-                case SupportResult.OutOfCoverage: return "no satellite coverage — task one in SPACE";
-                case SupportResult.NotBuilt: return "infrastructure not built in CYBER";
-                case SupportResult.NoEwAsset: return "needs an EW asset near the target";
+                case SupportResult.OutOfCoverage: return "station not overhead — see the pass clock in SPACE";
+                case SupportResult.PlatformExpended: return "rod magazine empty — launch a cargo resupply";
+                case SupportResult.PlatformLowPower: return "station energy too low — let it recharge";
+                case SupportResult.PlatformRecharging: return "station ability recharging";
+                case SupportResult.ModuleNotFitted: return "module not fitted — build it in the station console";
+                case SupportResult.ModuleOffline: return "module offline after a debris strike";
+                case SupportResult.NoPlatform: return "no station on orbit — launch a core in the station console";
+                case SupportResult.PlatformBrownout: return "station browned out — shed load and recharge";
+                case SupportResult.NoFuel: return "not enough fuel";
+                case SupportResult.LaunchInFlight: return "a launch is already in flight";
+                case SupportResult.OverMass: return "station mass limit reached";
+                case SupportResult.CellBlocked: return "that cell cannot take the module";
+                case SupportResult.CopyLimit: return "copy limit for that module reached";
+                case SupportResult.WouldStrand: return "it would strand other modules";
+                case SupportResult.PlatformExists: return "the faction already has a station";
+                case SupportResult.NotBuilt: return "no location of that stage yet (see CYBER)";
+                case SupportResult.NoEwAsset: return "no hacked location covers the target";
+                case SupportResult.WrongPosture: return "the network is not in the right state";
+                case SupportResult.LowIntel: return "not enough intel";
+                case SupportResult.NoFieldPost: return "no SPEC OPS post of that kind covers the target";
+                case SupportResult.NeedsCyberCommand: return "build Cyber Command first";
+                case SupportResult.NetworkFull: return "the network is full";
+                case SupportResult.CommandCompromised: return "Cyber Command is compromised - patch it";
                 case SupportResult.Disabled: return "action disabled";
                 case SupportResult.NotUnlocked: return "not authorised";
                 case SupportResult.InvalidTarget: return "unusable target";
                 case SupportResult.OutOfRange: return "target out of range";
                 case SupportResult.NotAirborne: return "you must be in an aircraft";
                 case SupportResult.InsufficientAllocation: return "not enough allocation";
-                case SupportResult.NoStock: return "no stock at HQ";
+                case SupportResult.NoStock: return "none left";
                 case SupportResult.Cooldown: return "cooling down";
+                case SupportResult.TeamCoolingDown: return "faction team re-tasking";
+                case SupportResult.TeamDenied: return "owned by another pilot who is still here";
                 case SupportResult.Busy: return "too many jobs in flight";
                 case SupportResult.Duplicate: return "already handled";
                 case SupportResult.CapabilityUnavailable: return "unavailable on this map";
                 case SupportResult.SpawnFailed: return "could not be delivered";
                 case SupportResult.RateLimited: return "too many requests";
-                default: return result.ToString();
+                default:
+                    if ((byte)result > (byte)SupportResult.CyberRefused &&
+                        (byte)result <= (byte)SupportResult.CyberRefused + (byte)CyberDenial.Recharging)
+                        return CyberWords.Denial((CyberDenial)((byte)result - (byte)SupportResult.CyberRefused)).ToLowerInvariant();
+                    if ((byte)result > (byte)SupportResult.SpecOpsRefused)
+                        return FieldWords.Denial((SpecOpsDenial)((byte)result - (byte)SupportResult.SpecOpsRefused)).ToLowerInvariant();
+                    return result.ToString();
             }
         }
 
@@ -820,15 +1270,35 @@ namespace BoscaliSummer.Features.Support.Runtime
             if (ledger.WasAccepted(playerId, request.RequestId)) return SupportResult.Duplicate;
             if (!DisableCooldowns && ledger.IsRateLimited(playerId, now, RequestsPerSecond, 1f)) return SupportResult.RateLimited;
             if (!action.Enabled) return SupportResult.Disabled;
-            if (!bypass && !HostAuthorised(player, action)) return action.IsHack ? SupportResult.NotBuilt : SupportResult.NotUnlocked;
-            if (!DisableCooldowns && ledger.IsCoolingDown(playerId, now, settings.RequestCooldown.Value))
+            if (!bypass && !HostAuthorised(player, action))
+                return action.IsCyber ? SupportResult.NotBuilt : action.IsField ? SupportResult.NoFieldPost : SupportResult.NotUnlocked;
+            if (!DisableCooldowns && ledger.IsCoolingDown(playerId, now, CooldownFor(player)))
+                return SupportResult.Cooldown;
+            TeamGate? gate = TeamGateFor(action.Id);
+            if (gate.HasValue && !DisableCooldowns &&
+                TeamLedgerFor(player.HQ).Remaining(gate.Value, now, TeamCooldownFor(gate.Value)) > 0f)
+                return SupportResult.TeamCoolingDown;
+
+            // Cyber abilities are paid in intel out of the faction's network, not in allocation;
+            // a foothold still discounts them. Everything else keeps the allocation path.
+            CyberNetwork cyber = action.IsCyber ? Space.CyberFor(player.HQ) : null;
+            if (action.IsCyber && cyber == null) return SupportResult.CapabilityUnavailable;
+            float intelCost = action.Hack.HasValue ? CyberCatalog.Intel(action.Hack.Value) :
+                action.Cap.HasValue ? Capstones.Intel : 0f;
+            if (intelCost > 0f && cyber.AnyFoothold(OrbitNow)) intelCost *= HackAction.FootholdDiscount;
+            if (intelCost > 0f && !bypass && cyber.Intel + 0.001f < intelCost) return SupportResult.LowIntel;
+            if (action.Cap.HasValue && cyber.CapstoneRechargeRemaining(action.Cap.Value, OrbitNow) > 0f)
+                return SupportResult.Cooldown;
+            SpecOpsDetachment detachment = action.IsField ? Space.DetachmentFor(player.HQ) : null;
+            if (action.IsField && (detachment == null || !detachment.Enabled)) return SupportResult.Disabled;
+            if (action.IsField && detachment.AbilityRechargeRemaining(action.Field.Value, OrbitNow) > 0f)
                 return SupportResult.Cooldown;
 
             var context = new SupportContext(
                 player, new GlobalPosition(request.X, request.Y, request.Z), request.RequestId, this);
-            float cost = Cost(action, player);
-            if (cost <= 0f) return SupportResult.CapabilityUnavailable;
-            if (!bypass && player.Allocation + 0.001f < cost) return SupportResult.InsufficientAllocation;
+            float cost = action.IsCyber ? 0f : Cost(action, player);
+            if (!action.IsCyber && cost <= 0f) return SupportResult.CapabilityUnavailable;
+            if (!action.IsCyber && !bypass && player.Allocation + 0.001f < cost) return SupportResult.InsufficientAllocation;
 
             SupportResult result = action.Action.Execute(context);
             if (result != SupportResult.Accepted)
@@ -838,20 +1308,33 @@ namespace BoscaliSummer.Features.Support.Runtime
                 return result;
             }
 
-            if (!bypass) player.SetAllocation(Mathf.Max(0f, player.Allocation - cost));
+            if (!bypass)
+            {
+                if (cost > 0f) player.SetAllocation(Mathf.Max(0f, player.Allocation - cost));
+                if (intelCost > 0f) cyber.SpendIntel(intelCost);
+                if (action.Cap.HasValue) cyber.TryUseCapstone(action.Cap.Value, OrbitNow);
+            }
+            // The recharge runs even under the debug bypass: it is the ability's own rhythm.
+            if (action.IsField) detachment.TryUseAbility(action.Field.Value, OrbitNow);
+            if (gate.HasValue) TeamLedgerFor(player.HQ).Accept(gate.Value, now);
             ledger.Accept(playerId, request.RequestId, now);
             logger.LogInfo("[Support] Accepted " + action.Name + " request " + request.RequestId +
-                " from " + player + " at " + context.Target + " for " + Mathf.RoundToInt(cost) + " alloc.");
+                " from " + player + " at " + context.Target +
+                (cost > 0f ? " for " + Mathf.RoundToInt(cost) + " alloc." : intelCost > 0f
+                    ? " for " + Mathf.RoundToInt(intelCost) + " intel." : "."));
             return SupportResult.Accepted;
         }
 
         private bool HostAuthorised(Player player, SupportActionDefinition action)
         {
-            if (!action.IsHack)
+            if (action.IsField) return HoldsPost(player, action.Field.Value);
+            if (!action.IsCyber)
                 return perks.Grants(PlayerIdentity.Of(player), action.Capability);
-            InfoNetwork info = Space.InfoFor(player.HQ);
-            HackKind kind = action.Hack.Value;
-            return info != null && info.Level(CyberCatalog.Facility(kind)) >= CyberCatalog.RequiredLevel(kind);
+            CyberNetwork cyber = Space.CyberFor(player.HQ);
+            if (cyber == null) return false;
+            if (action.Hack.HasValue)
+                return cyber.AnyTier(CyberCatalog.RequiredStage(action.Hack.Value) - 1);
+            return cyber.AnyCapstone(action.Cap.Value);
         }
 
         /// <summary>Host validation for one fleet or infrastructure command.</summary>
@@ -872,97 +1355,238 @@ namespace BoscaliSummer.Features.Support.Runtime
 
             switch ((OpsCommand)message.Command)
             {
-                case OpsCommand.Launch:
+                case OpsCommand.SpecOpsRaise:
                 {
-                    SatelliteRole role = (SatelliteRole)message.Arg2;
-                    if (role > SatelliteRole.Ew) return SupportResult.InvalidTarget;
-                    if (message.Arg >= Constellation.AltitudeCount) return SupportResult.InvalidTarget;
-                    float cost = SatelliteCost(player, role);
-                    if (cost <= 0f) return SupportResult.CapabilityUnavailable;
+                    SpecOpsDetachment detachment = Space.DetachmentFor(player.HQ);
+                    if (detachment == null) return SupportResult.CapabilityUnavailable;
+                    SpecOpsDenial denial = detachment.CheckRaise(message.Arg);
+                    if (denial != SpecOpsDenial.None) return SpecOpsRefusal(denial);
+                    float cost = SpecOpsPrice(player, FieldCatalog.RaiseCost);
                     if (!bypass && player.Allocation + 0.001f < cost) return SupportResult.InsufficientAllocation;
-                    OrbitalFailure failure = Space.Deploy(player.HQ, role, message.Arg, message.X, message.Z,
-                        settings.MaximumSatellites.Value, settings.SatelliteLaunchTransitSeconds.Value,
-                        out Satellite satellite);
-                    if (failure != OrbitalFailure.None)
-                        return failure == OrbitalFailure.AtCapacity ? SupportResult.Busy : SupportResult.InvalidTarget;
-                    satellite.Paid = bypass ? 0f : cost;
+                    if (!detachment.TryRaise(message.Arg)) return SupportResult.Busy;
                     if (!bypass) player.SetAllocation(Mathf.Max(0f, player.Allocation - cost));
-                    break;
-                }
-                case OpsCommand.Move:
-                {
-                    OrbitalFailure failure = Space.Retask(player.HQ, message.Arg, message.X, message.Z, out float fuel);
-                    if (failure != OrbitalFailure.None)
-                        return failure == OrbitalFailure.InsufficientFuel ? SupportResult.Busy : SupportResult.InvalidTarget;
-                    logger.LogInfo("[Support] Station transfer on satellite " + message.Arg + " costing " +
-                        Mathf.RoundToInt(fuel) + "% fuel.");
-                    break;
-                }
-                case OpsCommand.Recall:
-                {
-                    if (!Space.Recall(player.HQ, message.Arg, out Satellite satellite))
-                        return SupportResult.InvalidTarget;
-                    float refund = Mathf.Clamp01(settings.SatelliteRecallRefund.Value) * satellite.Paid;
-                    if (refund > 0f && !bypass) player.SetAllocation(player.Allocation + refund);
-                    logger.LogInfo("[Support] Satellite " + message.Arg + " recalled; refunded " +
-                        Mathf.RoundToInt(refund) + " alloc.");
-                    break;
-                }
-                case OpsCommand.Upgrade:
-                {
-                    if (message.Arg >= InfoNetwork.Facilities.Length) return SupportResult.InvalidTarget;
-                    InfoNetwork info = Space.InfoFor(player.HQ);
-                    if (info == null) return SupportResult.CapabilityUnavailable;
-                    FacilityId facility = (FacilityId)message.Arg;
-                    if (!info.CanUpgrade(facility)) return SupportResult.NotBuilt;
-                    float cost = info.UpgradeCost(facility) * Price(player, settings.CostMultiplier.Value);
-                    if (!bypass && player.Allocation + 0.001f < cost) return SupportResult.InsufficientAllocation;
-                    if (!info.TryUpgrade(facility)) return SupportResult.NotBuilt;
-                    if (!bypass) player.SetAllocation(Mathf.Max(0f, player.Allocation - cost));
-                    logger.LogInfo("[Support] " + InfoNetwork.Facility(facility).Name + " upgraded to LV" +
-                        info.Level(facility) + " for " + Mathf.RoundToInt(cost) + " alloc.");
-                    break;
-                }
-                case OpsCommand.EwDeploy:
-                {
-                    if (!settings.EwEnabled.Value) return SupportResult.Disabled;
-                    if (Ew.ForFaction(player.HQ) != null) return SupportResult.Busy;
-                    if (!SupportTargeting.TryGround(new GlobalPosition(message.X, 0f, message.Z), out Vector3 ground))
-                        return SupportResult.InvalidTarget;
-                    VehicleDefinition definition = vanilla.EwTruck();
-                    if (definition == null || definition.unitPrefab == null || NetworkSceneSingleton<Spawner>.i == null)
-                        return SupportResult.CapabilityUnavailable;
-                    Airbase depot = SupportTargeting.NearestOwnedAirbase(player, ground, out _);
-                    if (depot == null) return SupportResult.InvalidTarget;
-                    Vector3 spawnPoint = depot.center != null ? depot.center.position : depot.transform.position;
-                    float cost = settings.EwTruckCost.Value * Price(player, settings.CostMultiplier.Value);
-                    if (!bypass && player.Allocation + 0.001f < cost) return SupportResult.InsufficientAllocation;
-                    Vector3 facing = ground - spawnPoint;
-                    facing.y = 0f;
-                    Quaternion rotation = facing.sqrMagnitude > 1f
-                        ? Quaternion.LookRotation(facing.normalized) : Quaternion.identity;
-                    GroundVehicle truck = NetworkSceneSingleton<Spawner>.i.SpawnVehicle(
-                        definition.unitPrefab, spawnPoint.ToGlobalPosition(), rotation, Vector3.zero,
-                        player.HQ, "BoscaliSummer:Support:EwTruck:" + PlayerIdentity.Of(player) + ":" + message.RequestId,
-                        1f, true, player);
-                    if (truck == null || truck.UnitCommand == null) return SupportResult.SpawnFailed;
-                    if (!Ew.TryDeployTruck(player.HQ, truck, bypass ? 0f : cost)) return SupportResult.Busy;
-                    truck.UnitCommand.SetDestination(ground.ToGlobalPosition(), false);
-                    if (!bypass) player.SetAllocation(Mathf.Max(0f, player.Allocation - cost));
-                    logger.LogInfo("[Support] EW truck deployed from depot, en route, for " +
+                    logger.LogInfo("[Support] SPEC OPS " + FieldWords.Callsign(message.Arg) + " raised for " +
                         Mathf.RoundToInt(cost) + " alloc.");
                     break;
                 }
-                case OpsCommand.EwReposition:
+                case OpsCommand.SpecOpsLaunch:
+                {
+                    SpecOpsDetachment detachment = Space.DetachmentFor(player.HQ);
+                    if (detachment == null) return SupportResult.CapabilityUnavailable;
+                    // The objective is named by its anchor, never by a slot a relisting could reshuffle.
+                    int anchor = unchecked((int)message.Revision);
+                    var mission = (FieldMission)message.Arg2;
+                    SpecOpsDenial denial = detachment.CheckLaunch(message.Arg, mission, anchor);
+                    if (denial != SpecOpsDenial.None) return SpecOpsRefusal(denial);
+                    float cost = SpecOpsPrice(player, FieldCatalog.MissionCost(mission));
+                    if (!bypass && player.Allocation + 0.001f < cost) return SupportResult.InsufficientAllocation;
+                    FieldObjective objective = detachment.Objective(detachment.SlotOf(anchor));
+                    float travel = SpecOpsTheater.TravelMetres(player.HQ, objective.X, objective.Z);
+                    denial = detachment.TryLaunch(message.Arg, mission, anchor, travel, OrbitNow);
+                    if (denial != SpecOpsDenial.None) return SpecOpsRefusal(denial);
+                    if (message.Arg < SpecOpsDetachment.TeamCount)
+                        TeamLedgerFor(player.HQ).Launcher[message.Arg] = PlayerIdentity.Of(player);
+                    if (!bypass) player.SetAllocation(Mathf.Max(0f, player.Allocation - cost));
+                    FieldTeam team = detachment.Team(message.Arg);
+                    logger.LogInfo("[Support] SPEC OPS " + FieldWords.Callsign(message.Arg) + " " +
+                        FieldWords.Mission(mission) + " on " + team.Target + ": " + team.Chance + "% success, " +
+                        team.Loss + "% loss, " + Mathf.RoundToInt(cost) + " alloc.");
+                    break;
+                }
+                case OpsCommand.SpecOpsRecall:
+                {
+                    SpecOpsDetachment detachment = Space.DetachmentFor(player.HQ);
+                    if (detachment == null) return SupportResult.CapabilityUnavailable;
+                    SpecOpsDenial denial = detachment.CheckRecall(message.Arg);
+                    if (denial != SpecOpsDenial.None) return SpecOpsRefusal(denial);
+                    if (message.Arg < SpecOpsDetachment.TeamCount)
+                    {
+                        ulong launcher = TeamLedgerFor(player.HQ).Launcher[message.Arg];
+                        bool guard = settings != null && settings.TeamOwnershipGuards.Value;
+                        if (!TeamRules.MayTouch(PlayerIdentity.Of(player), launcher,
+                                PilotPresent(player.HQ, launcher), FactionPilots(player.HQ), guard))
+                            return SupportResult.TeamDenied;
+                    }
+                    if (!detachment.TryRecall(message.Arg, OrbitNow)) return SupportResult.Busy;
+                    if (message.Arg < SpecOpsDetachment.TeamCount)
+                        TeamLedgerFor(player.HQ).Launcher[message.Arg] = 0;
+                    break;
+                }
+                case OpsCommand.Launch:
+                {
+                    var kind = (ModuleKind)message.Arg;
+                    if (!PlatformModules.Placeable(message.Arg)) return SupportResult.InvalidTarget;
+                    OrbitalPlatform platform = Space.PlatformFor(player.HQ);
+                    if (platform == null) return SupportResult.CapabilityUnavailable;
+                    bool core = kind == ModuleKind.Core;
+                    int cell = core ? OrbitalPlatform.CoreCell : message.Arg2;
+                    byte band = core ? message.Arg2 : (byte)0;
+                    double orbitNow = OrbitNow;
+                    SupportResult placement = Placement(platform.CheckPlacement(kind, cell, band, orbitNow));
+                    if (placement != SupportResult.Accepted) return placement;
+                    float cost = LaunchCost(player, kind);
+                    if (!bypass && player.Allocation + 0.001f < cost) return SupportResult.InsufficientAllocation;
+                    int seed = UnityEngine.Random.Range(1, int.MaxValue);
+                    placement = Placement(platform.TryLaunch(kind, cell, band, seed, orbitNow, bypass ? 0f : cost,
+                        settings.PlatformInsertionSeconds.Value, settings.PlatformDockingSeconds.Value,
+                        bypass ? 0UL : PlayerIdentity.Of(player)));
+                    if (placement != SupportResult.Accepted) return placement;
+                    if (!bypass) player.SetAllocation(Mathf.Max(0f, player.Allocation - cost));
+                    ModuleInfo info = PlatformModules.Info(kind);
+                    logger.LogInfo("[Support] Liftoff: " + info.Name + " on a " + PlatformModules.VehicleFor(info.Mass).Code +
+                        " vehicle " + (core ? "to " + OrbitRegimes.Get(band).Name : "for cell " + OrbitalPlatform.CellName(cell)) +
+                        ", " + Mathf.RoundToInt(cost) + " alloc.");
+                    break;
+                }
+                case OpsCommand.Jettison:
+                {
+                    OrbitalPlatform platform = Space.PlatformFor(player.HQ);
+                    if (platform == null) return SupportResult.CapabilityUnavailable;
+                    if (!TeamGuardJettison(player, platform, message.Arg)) return SupportResult.TeamDenied;
+                    SupportResult removal = Placement(platform.TryJettison(message.Arg, out ModuleKind removed,
+                        out float paid));
+                    if (removal != SupportResult.Accepted) return removal;
+                    float refund = JettisonRefund * paid;
+                    if (refund > 0f && !bypass) player.SetAllocation(player.Allocation + refund);
+                    logger.LogInfo("[Support] " + (removed == ModuleKind.Core
+                        ? OrbitalPlatform.Callsign + " deorbited"
+                        : PlatformModules.Info(removed).Name + " jettisoned from " + OrbitalPlatform.CellName(message.Arg)) +
+                        "; refunded " + Mathf.RoundToInt(refund) + " alloc.");
+                    break;
+                }
+                case OpsCommand.Rephase:
+                {
+                    OrbitalPlatform platform = Space.PlatformFor(player.HQ);
+                    if (platform == null) return SupportResult.CapabilityUnavailable;
+                    if (!StationKeeping.Valid(message.Arg)) return SupportResult.InvalidTarget;
+                    PlatformDenial denial = platform.CheckRelocate(message.Arg, OrbitNow);
+                    if (denial == PlatformDenial.SameOrbit) return SupportResult.InvalidTarget;
+                    if (denial != PlatformDenial.None) return SupportContext.Refusal(denial);
+                    if (!DisableCooldowns &&
+                        TeamLedgerFor(player.HQ).Remaining(TeamGate.Relocate, now, TeamCooldownFor(TeamGate.Relocate)) > 0f)
+                        return SupportResult.TeamCoolingDown;
+                    if (!platform.TryRelocate(message.Arg, OrbitNow))
+                        return SupportResult.Busy;
+                    TeamLedgerFor(player.HQ).Accept(TeamGate.Relocate, now);
+                    logger.LogInfo("[Support] " + OrbitalPlatform.Callsign + " relocating to " + StationKeeping.Name(message.Arg) + "; " +
+                        Mathf.RoundToInt(platform.Fuel) + " fuel left.");
+                    break;
+                }
+                case OpsCommand.OrbitShift:
+                {
+                    OrbitalPlatform platform = Space.PlatformFor(player.HQ);
+                    if (platform == null) return SupportResult.CapabilityUnavailable;
+                    PlatformDenial denial = platform.CheckShift(message.Arg, OrbitNow);
+                    if (denial == PlatformDenial.SameOrbit) return SupportResult.InvalidTarget;
+                    if (denial != PlatformDenial.None) return SupportContext.Refusal(denial);
+                    if (!platform.TryShift(message.Arg, OrbitNow, UnityEngine.Random.Range(1, int.MaxValue)))
+                        return SupportResult.Busy;
+                    logger.LogInfo("[Support] " + OrbitalPlatform.Callsign + " transfer burn to " +
+                        platform.Orbit.Name + "; " + Mathf.RoundToInt(platform.Fuel) + " fuel left.");
+                    break;
+                }
+                case OpsCommand.Resupply:
+                {
+                    OrbitalPlatform platform = Space.PlatformFor(player.HQ);
+                    if (platform == null) return SupportResult.CapabilityUnavailable;
+                    if (!platform.Exists) return SupportResult.NoPlatform;
+                    if (platform.Pending != ModuleKind.None) return SupportResult.LaunchInFlight;
+                    float cost = LaunchCost(player, ModuleKind.Cargo);
+                    if (!bypass && player.Allocation + 0.001f < cost) return SupportResult.InsufficientAllocation;
+                    SupportResult launch = Placement(platform.TryResupply(OrbitNow, settings.PlatformDockingSeconds.Value));
+                    if (launch != SupportResult.Accepted) return launch;
+                    if (!bypass) player.SetAllocation(Mathf.Max(0f, player.Allocation - cost));
+                    logger.LogInfo("[Support] Cargo resupply launched to " + OrbitalPlatform.Callsign + " for " +
+                        Mathf.RoundToInt(cost) + " alloc.");
+                    break;
+                }
+                case OpsCommand.CyberUpgrade:
                 {
                     if (!settings.EwEnabled.Value) return SupportResult.Disabled;
-                    EwAsset asset = Ew.ForFaction(player.HQ);
-                    if (asset == null || asset.State != EwAssetState.Truck || asset.Truck == null ||
-                        asset.Truck.UnitCommand == null)
+                    if (message.Arg > (byte)CyberUpgrade.Trace) return SupportResult.InvalidTarget;
+                    CyberNetwork cyber = Space.CyberFor(player.HQ);
+                    if (cyber == null) return SupportResult.CapabilityUnavailable;
+                    var upgrade = (CyberUpgrade)message.Arg;
+                    if (!cyber.CanUpgrade(upgrade)) return SupportResult.NotBuilt;
+                    float cost = cyber.UpgradeCost(upgrade) * settings.CyberUpgradeCostScale.Value *
+                                 Price(player, settings.CostMultiplier.Value);
+                    if (!bypass && player.Allocation + 0.001f < cost) return SupportResult.InsufficientAllocation;
+                    if (!cyber.TryUpgrade(upgrade)) return SupportResult.NotBuilt;
+                    if (!bypass) player.SetAllocation(Mathf.Max(0f, player.Allocation - cost));
+                    logger.LogInfo("[Support] CYBER " + CyberLocations.UpgradeName(upgrade) + " to level " +
+                        cyber.UpgradeLevel(upgrade) + " for " + Mathf.RoundToInt(cost) + " alloc.");
+                    break;
+                }
+                case OpsCommand.CyberBreach:
+                {
+                    if (!settings.EwEnabled.Value) return SupportResult.Disabled;
+                    CyberNetwork cyber = Space.CyberFor(player.HQ);
+                    if (cyber == null) return SupportResult.CapabilityUnavailable;
+                    var tool = (BreachTool)message.Arg2;
+                    BreachDenial denial;
+                    TeamLedger teams = TeamLedgerFor(player.HQ);
+                    bool starting = tool == BreachTool.Quiet || tool == BreachTool.Force;
+                    if (!starting)
+                    {
+                        bool guard = settings != null && settings.TeamOwnershipGuards.Value;
+                        if (!TeamRules.MayTouch(PlayerIdentity.Of(player), teams.BreachOwner,
+                                PilotPresent(player.HQ, teams.BreachOwner), FactionPilots(player.HQ), guard))
+                            return SupportResult.TeamDenied;
+                    }
+                    switch (tool)
+                    {
+                        case BreachTool.Quiet:
+                            denial = cyber.TryStartBreach(message.Arg, true, OrbitNow);
+                            if (denial == BreachDenial.None) teams.BreachOwner = PlayerIdentity.Of(player);
+                            break;
+                        case BreachTool.Force:
+                            denial = cyber.TryStartBreach(message.Arg, false, OrbitNow);
+                            if (denial == BreachDenial.None) teams.BreachOwner = PlayerIdentity.Of(player);
+                            break;
+                        case BreachTool.RetuneQuiet:
+                        case BreachTool.RetuneForce:
+                            if (!cyber.TryBreachMode(tool == BreachTool.RetuneQuiet)) return SupportResult.InvalidTarget;
+                            denial = BreachDenial.None;
+                            break;
+                        case BreachTool.Spoof:
+                            denial = cyber.TrySpoof(OrbitNow);
+                            break;
+                        default:
+                            if (!cyber.TryDisconnect(OrbitNow)) return SupportResult.InvalidTarget;
+                            teams.BreachOwner = 0;
+                            denial = BreachDenial.None;
+                            break;
+                    }
+                    if (denial != BreachDenial.None)
+                        return (SupportResult)((byte)SupportResult.CyberRefused + (byte)denial);
+                    break;
+                }
+                case OpsCommand.CyberChoice:
+                {
+                    if (!settings.EwEnabled.Value) return SupportResult.Disabled;
+                    if (!Capstones.Known(message.Arg) || message.Arg == (byte)Capstone.None) return SupportResult.InvalidTarget;
+                    CyberNetwork cyber = Space.CyberFor(player.HQ);
+                    if (cyber == null || !cyber.TryChooseCapstone((Capstone)message.Arg, OrbitNow))
                         return SupportResult.InvalidTarget;
-                    if (!SupportTargeting.TryGround(new GlobalPosition(message.X, 0f, message.Z), out Vector3 ground))
-                        return SupportResult.InvalidTarget;
-                    asset.Truck.UnitCommand.SetDestination(ground.ToGlobalPosition(), false);
+                    logger.LogInfo("[Support] CYBER capstone " + Capstones.Name((Capstone)message.Arg) + " fielded.");
+                    break;
+                }
+                case OpsCommand.CyberVerb:
+                {
+                    if (!settings.EwEnabled.Value) return SupportResult.Disabled;
+                    if (message.Arg2 >= CyberNetwork.VerbCount) return SupportResult.InvalidTarget;
+                    CyberNetwork cyber = Space.CyberFor(player.HQ);
+                    if (cyber == null) return SupportResult.CapabilityUnavailable;
+                    var verb = (CyberVerb)message.Arg2;
+                    bool isolating = verb == CyberVerb.Isolate &&
+                        !(cyber.Exists(message.Arg) && cyber.Node(message.Arg).Isolated);
+                    if (isolating && !DisableCooldowns &&
+                        TeamLedgerFor(player.HQ).Remaining(TeamGate.Isolate, now, TeamCooldownFor(TeamGate.Isolate)) > 0f)
+                        return SupportResult.TeamCoolingDown;
+                    CyberDenial denial = cyber.TryVerb(verb, message.Arg, OrbitNow);
+                    if (denial != CyberDenial.None)
+                        return (SupportResult)((byte)SupportResult.CyberRefused + (byte)denial);
+                    if (isolating) TeamLedgerFor(player.HQ).Accept(TeamGate.Isolate, now);
                     break;
                 }
                 default:
@@ -973,7 +1597,39 @@ namespace BoscaliSummer.Features.Support.Runtime
             return SupportResult.Accepted;
         }
 
-        internal float ServerCooldown => DisableCooldowns ? 0f : settings.RequestCooldown.Value;
+        internal float ServerCooldownFor(Player player) => CooldownFor(player);
+
+        private static SupportResult SpecOpsRefusal(SpecOpsDenial denial) =>
+            (SupportResult)((byte)SupportResult.SpecOpsRefused + (byte)denial);
+
+        private static SupportResult Placement(PlacementFailure failure)
+        {
+            switch (failure)
+            {
+                case PlacementFailure.None: return SupportResult.Accepted;
+                case PlacementFailure.NoPlatform: return SupportResult.NoPlatform;
+                case PlacementFailure.PlatformExists: return SupportResult.PlatformExists;
+                case PlacementFailure.LaunchInFlight: return SupportResult.LaunchInFlight;
+                case PlacementFailure.OverMass: return SupportResult.OverMass;
+                case PlacementFailure.CopyLimit: return SupportResult.CopyLimit;
+                case PlacementFailure.WouldStrand: return SupportResult.WouldStrand;
+                case PlacementFailure.OutsideGrid:
+                case PlacementFailure.CellOccupied:
+                case PlacementFailure.NotAttached:
+                case PlacementFailure.EmptyCell:
+                    return SupportResult.CellBlocked;
+                default:
+                    return SupportResult.InvalidTarget;
+            }
+        }
+
+        private void LogDebris(FactionHQ owner, OrbitalPlatform platform)
+        {
+            string module = PlatformModules.Info(platform.Cell(platform.NoticeCell)).Name;
+            logger?.LogInfo("[Support] " + (owner != null && owner.faction != null ? owner.faction.factionName : "?") +
+                " station debris strike on " + module + " (" + OrbitalPlatform.CellName(platform.NoticeCell) + "): " +
+                (platform.Notice == PlatformNotice.DebrisDeflected ? "deflected." : "offline for 45 s."));
+        }
 
         /// <summary>
         /// Price for one player. No action prices itself from the target, so costing uses a
@@ -984,21 +1640,31 @@ namespace BoscaliSummer.Features.Support.Runtime
             if (player == null) return 0f;
             float baseCost = action.Action.BaseCost(new SupportContext(player, default, 0, this));
             if (baseCost <= 0f) return 0f;
-            return baseCost * EventsCostMultiplier(player) *
+            float price = baseCost * EventsCostMultiplier(player) *
                    perks.Multiplier(PlayerIdentity.Of(player), PerkEffect.SupportCost);
+            if ((action.Id == SupportActionId.FlareMissile || action.Id == SupportActionId.Fortify) && settings != null)
+                price *= TeamRules.SizeScale(FactionPilots(player.HQ), settings.TeamCostPerExtra.Value, settings.TeamCostCap.Value);
+            return price;
         }
 
         // ---- Host services ---------------------------------------------------------------
 
-        bool ISupportHost.TryReserve(SupportPool pool)
+        /// <summary>The faction's team ledger, created on demand; ownerless work shares one fallback.</summary>
+        private TeamLedger TeamLedgerFor(FactionHQ owner)
         {
-            if (reserved[(int)pool] >= MaximumStrikeJobs) return false;
-            reserved[(int)pool]++;
-            return true;
+            if (owner == null) return fallbackLedger;
+            if (teamLedgers.TryGetValue(owner, out TeamLedger ledger)) return ledger;
+            if (teamLedgers.Count >= MaximumFactionLedgers) teamLedgers.Clear();
+            ledger = new TeamLedger();
+            teamLedgers.Add(owner, ledger);
+            return ledger;
         }
 
-        void ISupportHost.Release(SupportPool pool) =>
-            reserved[(int)pool] = Math.Max(0, reserved[(int)pool] - 1);
+        bool ISupportHost.TryReserve(FactionHQ owner, SupportPool pool) =>
+            TeamLedgerFor(owner).TryReserve((int)pool, MaximumStrikeJobs);
+
+        void ISupportHost.Release(FactionHQ owner, SupportPool pool) =>
+            TeamLedgerFor(owner).Release((int)pool);
 
         void ISupportHost.Run(IEnumerator routine) => StartCoroutine(routine);
 
@@ -1097,51 +1763,55 @@ namespace BoscaliSummer.Features.Support.Runtime
             return true;
         }
 
+        // ---- Ground readiness read-out -----------------------------------------------------
+
+        /// <summary>
+        /// What Urban Combat may do on the ground for one faction: one position or camp plus the
+        /// best SPEC OPS team's rank. The host answers from its own detachment; a client mirror
+        /// would be its own faction, which is also correct because placement is host-only.
+        /// </summary>
+        int IGroundForceReadiness.InsertionCamps(FactionHQ owner) =>
+            owner != null ? Space.DetachmentFor(owner)?.GroundReadiness ?? 1 : 1;
+
         internal OpsStateMessage Snapshot(Player player, int requestId, SupportResult result)
         {
-            Constellation constellation = player != null ? Space.ConstellationFor(player.HQ) : null;
-            InfoNetwork info = player != null ? Space.InfoFor(player.HQ) : null;
-            int count = constellation != null ? constellation.Satellites.Count : 0;
-            var message = new OpsStateMessage
+            OrbitalPlatform platform = player != null ? Space.PlatformFor(player.HQ) : null;
+            double now = OrbitNow;
+            OpsStateMessage message = OpsStateMessageBuffers.Create();
+            // Without the header a client's reader drops the whole snapshot as an old protocol.
+            message.Protocol = SupportNet.ProtocolVersion;
+            message.RequestId = requestId;
+            message.Result = (byte)result;
+            if (platform != null)
             {
-                SatelliteCount = (byte)count,
-                RequestId = requestId,
-                Result = (byte)result,
-                SatelliteIds = new byte[SpaceOperations.MaximumSatellites],
-                SatelliteRoles = new byte[SpaceOperations.MaximumSatellites],
-                SatelliteAltitudes = new byte[SpaceOperations.MaximumSatellites],
-                SatelliteStates = new byte[SpaceOperations.MaximumSatellites],
-                SatelliteFuel = new byte[SpaceOperations.MaximumSatellites],
-                StationXs = new float[SpaceOperations.MaximumSatellites],
-                StationZs = new float[SpaceOperations.MaximumSatellites],
-                OriginXs = new float[SpaceOperations.MaximumSatellites],
-                OriginZs = new float[SpaceOperations.MaximumSatellites],
-                TransitLeft = new float[SpaceOperations.MaximumSatellites],
-                TransitTotal = new float[SpaceOperations.MaximumSatellites]
-            };
-            for (int i = 0; i < count; i++)
-            {
-                Satellite satellite = constellation.Satellites[i];
-                message.SatelliteIds[i] = satellite.Id;
-                message.SatelliteRoles[i] = (byte)satellite.Role;
-                message.SatelliteAltitudes[i] = satellite.Altitude;
-                message.SatelliteStates[i] = (byte)satellite.State;
-                message.SatelliteFuel[i] = (byte)Mathf.Clamp(Mathf.RoundToInt(satellite.Fuel), 0, 100);
-                message.StationXs[i] = satellite.StationX;
-                message.StationZs[i] = satellite.StationZ;
-                message.OriginXs[i] = satellite.OriginX;
-                message.OriginZs[i] = satellite.OriginZ;
-                message.TransitLeft[i] = satellite.TransitLeft;
-                message.TransitTotal[i] = satellite.TransitTotal;
+                platform.Export(now, exportSnapshot);
+                OpsStateMessageBuffers.Write(exportSnapshot, ref message);
             }
-            if (info != null)
+            message.ForeignCount = player != null
+                ? (byte)Space.CollectForeign(player.HQ, now, message.ForeignRegimes, message.ForeignSeeds,
+                    message.ForeignClocks, message.ForeignLayouts)
+                : (byte)0;
+            CyberNetwork cyber = player != null ? Space.CyberFor(player.HQ) : null;
+            if (cyber != null)
             {
-                message.Sigint = (byte)info.Level(FacilityId.Sigint);
-                message.Crypto = (byte)info.Level(FacilityId.Crypto);
-                message.Disrupt = (byte)info.Level(FacilityId.Disrupt);
-                message.Ew = (byte)info.Level(FacilityId.Ew);
+                cyber.Export(now, message.Cyber);
+                message.CyberOriginCount = (byte)Spectrum.OriginNames(player.HQ, message.CyberOrigins);
             }
-            message.EwAssetState = player != null ? Ew.StateByteFor(player.HQ) : (byte)0;
+            TeamLedger teams = TeamLedgerFor(player != null ? player.HQ : null);
+            float stampNow = Time.unscaledTime;
+            for (int i = 0; i < TeamGates.Count; i++)
+            {
+                var teamGate = (TeamGate)i;
+                message.TeamCooldown[i] = teams.Remaining(teamGate, stampNow, TeamCooldownFor(teamGate));
+            }
+            return message;
+        }
+
+        internal SpecOpsStateMessage SpecOpsSnapshot(Player player)
+        {
+            var message = new SpecOpsStateMessage { Protocol = SupportNet.ProtocolVersion, State = new SpecOpsSnapshot() };
+            SpecOpsDetachment detachment = player != null ? Space.DetachmentFor(player.HQ) : null;
+            if (detachment != null) detachment.Export(OrbitNow, message.State);
             return message;
         }
 

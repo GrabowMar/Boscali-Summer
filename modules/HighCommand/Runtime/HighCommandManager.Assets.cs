@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using BoscaliSummer.Core;
 using BoscaliSummer.Features.HighCommand.Domain;
+using BoscaliSummer.Framework.Contracts;
 using BoscaliSummer.Runtime;
 using NuclearOption.Networking;
 using UnityEngine;
@@ -148,18 +149,20 @@ namespace BoscaliSummer.Features.HighCommand.Runtime
 
             Airbase baseTarget = FindBase(owner, slot.SiteName);
             if (baseTarget == null || baseTarget.center == null) return false;
-            Vector3 anchor = owner.HasAnchor[slot.Id] ? owner.Anchors[slot.Id] : baseTarget.center.position;
+            // Record the anchor before placement, so a post that is between spawns still has
+            // a place on the map instead of reporting the origin.
+            if (!owner.HasAnchor[slot.Id])
+            {
+                owner.Anchors[slot.Id] = baseTarget.center.position;
+                owner.HasAnchor[slot.Id] = true;
+            }
+            Vector3 anchor = owner.Anchors[slot.Id];
 
             int angleSeed = unchecked((int)(uint)(owner.SpawnSerial * 31 + slot.Id * 7));
             if (!TryPlaceAround(definition, anchor, angleSeed, out Vector3 position, out Quaternion rotation))
             {
                 anchor = baseTarget.center.position;
                 if (!TryPlaceAround(definition, anchor, angleSeed + 5, out position, out rotation)) return false;
-            }
-            if (!owner.HasAnchor[slot.Id])
-            {
-                owner.Anchors[slot.Id] = anchor;
-                owner.HasAnchor[slot.Id] = true;
             }
 
             string name = "BoscaliSummer:HighCommand:" + owner.FactionToken + ":" + slot.Id + ":" + (++owner.SpawnSerial);
@@ -214,6 +217,19 @@ namespace BoscaliSummer.Features.HighCommand.Runtime
             if (victim == null || !assetLookup.TryGetValue(victim.GetInstanceID(), out AssetWatch watch)) return;
             if (lastDamage.Count >= MaximumAssets && !lastDamage.ContainsKey(victim.GetInstanceID())) return;
             lastDamage[victim.GetInstanceID()] = dealer;
+
+            // The first hit of a window is the beat the page shows; further hits only keep
+            // the window open, so a strafing run is one alert, not one per bullet.
+            float now = MissionTime;
+            bool raised = now >= watch.Slot.AlertUntil;
+            watch.Slot.AlertUntil = now + AlertSeconds;
+            if (raised)
+            {
+                Broadcast(watch.Owner, GlobalId(FactionIndex(watch.Owner.Hq), watch.Slot.Id),
+                    CommanderLogTone.Alert,
+                    (watch.Kind == AssetKind.ConvoyLead ? "VIP CONVOY UNDER FIRE · " : "POST UNDER FIRE · ") +
+                    watch.Slot.SiteName, now);
+            }
         }
 
         private void OnAssetDisabled(AssetWatch watch, Unit unit)
@@ -224,7 +240,6 @@ namespace BoscaliSummer.Features.HighCommand.Runtime
             assets.Remove(watch);
             lastDamage.Remove(instanceId);
             watch.Unwatch();
-            watch.LastPosition = unit.transform.position;
 
             FactionCommand owner = watch.Owner;
             CommandSlot slot = watch.Slot;
@@ -240,7 +255,8 @@ namespace BoscaliSummer.Features.HighCommand.Runtime
 
             if (slot.Status == CommanderStatus.InTransit)
             {
-                Broadcast(owner, slot.Person.Name + " WAS AFIELD — SURVIVED THE STRIKE ON THEIR POST", now);
+                Broadcast(owner, GlobalId(FactionIndex(owner.Hq), slot.Id), CommanderLogTone.Alert,
+                    slot.Person.Name + " WAS AFIELD — SURVIVED THE STRIKE ON THEIR POST", now);
                 owner.RespawnScheduled[slot.Id] = true;
                 owner.RespawnAt[slot.Id] = now + settings.PostRespawnSeconds.Value;
             }
@@ -258,6 +274,7 @@ namespace BoscaliSummer.Features.HighCommand.Runtime
             int displaced = owner.Tree.Promote(slot.Id, nextSeed);
             slot.Status = CommanderStatus.Disrupted;
             slot.StatusUntil = now + disruption;
+            slot.AlertUntil = 0f;
             if (displaced >= 0)
             {
                 CommandSlot successor = owner.Tree.Find(displaced);
@@ -272,8 +289,9 @@ namespace BoscaliSummer.Features.HighCommand.Runtime
                 owner.RespawnScheduled[slot.Id] = true;
                 owner.RespawnAt[slot.Id] = now + settings.PostRespawnSeconds.Value;
             }
-            Broadcast(owner, dead.Rank + " " + dead.Name + " " + cause + " · " +
-                      slot.Person.Rank + " " + slot.Person.Name + " ASSUMES POST", now);
+            Broadcast(owner, GlobalId(FactionIndex(owner.Hq), slot.Id), CommanderLogTone.Loss,
+                dead.Rank + " " + dead.Name + " " + cause + " · " +
+                slot.Person.Rank + " " + slot.Person.Name + " ASSUMES POST", now);
         }
 
         private void CreditKill(FactionCommand owner, CommandSlot slot, int instanceId)
@@ -285,9 +303,8 @@ namespace BoscaliSummer.Features.HighCommand.Runtime
             if (killer == null || killer == owner.Hq) return;
 
             FactionCommand killerCommand = FindFaction(killer);
-            bool marked = killerCommand != null && slot.MarkedByFaction == killerCommand.FactionToken;
             float trait = CommandTraits.BountyMultiplier(slot.Person.Traits);
-            int funds = CommandEconomy.BountyFunds(slot.Tier, marked, settings.MarkedBountyPercent.Value,
+            int funds = CommandEconomy.BountyFunds(slot.Tier,
                 settings.BountyBaseFunds.Value, settings.BountyComponentFunds.Value,
                 settings.BountyTheaterFunds.Value, trait);
             if (funds <= 0) return;
@@ -296,9 +313,9 @@ namespace BoscaliSummer.Features.HighCommand.Runtime
             killer.AddScore(CommandEconomy.BountyScore(slot.Tier));
             if (killerCommand != null)
             {
-                killerCommand.CommandPoints = Math.Min(settings.CommandPointsMaximum.Value, killerCommand.CommandPoints + 1);
-                Broadcast(killerCommand, "BOUNTY PAID +" + funds + " · " + slot.Person.Rank + " " +
-                          slot.Person.Name + " ELIMINATED", MissionTime);
+                Broadcast(killerCommand, GlobalId(FactionIndex(owner.Hq), slot.Id), CommanderLogTone.Loss,
+                    "KILL PAID +" + funds + " · " + slot.Person.Rank + " " +
+                    slot.Person.Name + " ELIMINATED", MissionTime);
             }
         }
 
@@ -316,8 +333,9 @@ namespace BoscaliSummer.Features.HighCommand.Runtime
 
                 CommandSlot pick = PickTransferSlot(command);
                 if (pick != null && TryStartTransfer(command, pick))
-                    Broadcast(command, pick.Person.Name + " IS TRAVELLING TO " +
-                              (FindConvoy(command, pick)?.DestinationName ?? "A FORWARD BASE"), now);
+                    Broadcast(command, GlobalId(FactionIndex(command.Hq), pick.Id), CommanderLogTone.Contact,
+                        pick.Person.Name + " IS TRAVELLING TO " +
+                        (FindConvoy(command, pick)?.DestinationName ?? "A FORWARD BASE"), now);
             }
         }
 
@@ -488,7 +506,9 @@ namespace BoscaliSummer.Features.HighCommand.Runtime
             if (arrived)
             {
                 convoy.Slot.Status = CommanderStatus.Active;
-                Broadcast(convoy.Owner, convoy.Slot.Person.Name + " RETURNED TO " + convoy.Slot.SiteName, MissionTime);
+                Broadcast(convoy.Owner, GlobalId(FactionIndex(convoy.Owner.Hq), convoy.Slot.Id),
+                    CommanderLogTone.Staff,
+                    convoy.Slot.Person.Name + " RETURNED TO " + convoy.Slot.SiteName, MissionTime);
             }
             else
             {
@@ -560,9 +580,23 @@ namespace BoscaliSummer.Features.HighCommand.Runtime
                     if (intelOwners[c] == observer) continue;
                     float radius = intelRadii[c];
                     if ((position - intelPositions[c]).sqrMagnitude > radius * radius) continue;
-                    sight[observer, intelKeys[c]] = now <= 0f ? 0.01f : now;
+                    int key = intelKeys[c];
+                    bool first = sight[observer, key] <= 0f;
+                    sight[observer, key] = now <= 0f ? 0.01f : now;
+                    if (first) ConfirmContact(observer, intelOwners[c], key, now);
                 }
             }
+        }
+
+        /// <summary>One log beat per observer and post, the first time a patrol reports it.</summary>
+        private void ConfirmContact(int observer, int ownerIndex, int globalId, float now)
+        {
+            if (observer < 0 || observer >= factions.Count ||
+                ownerIndex < 0 || ownerIndex >= factions.Count) return;
+            CommandSlot slot = factions[ownerIndex].Tree.Find(LocalId(globalId));
+            if (slot?.Person == null) return;
+            Broadcast(factions[observer], globalId, CommanderLogTone.Contact,
+                "CONTACT · " + slot.Person.Rank + " " + slot.Person.Name + " AT " + slot.SiteName, now);
         }
 
         private int FactionIndex(FactionHQ hq)
@@ -591,10 +625,15 @@ namespace BoscaliSummer.Features.HighCommand.Runtime
 
         // ---- Signals ----------------------------------------------------------------------
 
-        private void Broadcast(FactionCommand command, string text, float now)
+        /// <summary>
+        /// The one place a staff event is stated: the status-strip signal and the page's log
+        /// are the same sentence, remembered with its subject and its tone.
+        /// </summary>
+        private void Broadcast(FactionCommand command, int targetId, CommanderLogTone tone, string text, float now)
         {
             command.Signal = text.Length > 96 ? text.Substring(0, 96) : text;
             command.SignalUntil = now + SignalSeconds;
+            command.Log.Append(targetId, tone, text, now);
         }
 
         // ---- Placement and catalogues -----------------------------------------------------
@@ -618,7 +657,7 @@ namespace BoscaliSummer.Features.HighCommand.Runtime
                 {
                     BuildingDefinition candidate = encyclopedia.buildings[i];
                     if (candidate == null || candidate.buildingType != preference[p]) continue;
-                    if (!Usable(candidate) || candidate.unitPrefab.GetComponent<Building>() == null) continue;
+                    if (!GroundPlacement.Usable(candidate) || candidate.unitPrefab.GetComponent<Building>() == null) continue;
                     if (postDefinition == null || candidate.value < postDefinition.value) postDefinition = candidate;
                 }
             }
@@ -638,72 +677,40 @@ namespace BoscaliSummer.Features.HighCommand.Runtime
             for (int i = 0; i < count; i++)
             {
                 VehicleDefinition candidate = encyclopedia.vehicles[i];
-                if (candidate == null || !Usable(candidate) ||
+                if (candidate == null || !GroundPlacement.Usable(candidate) ||
                     candidate.unitPrefab.GetComponent<GroundVehicle>()?.UnitCommand == null) continue;
                 if (convoyDefinition == null || candidate.value < convoyDefinition.value) convoyDefinition = candidate;
             }
             return convoyDefinition;
         }
 
-        private static bool Usable(UnitDefinition definition) => definition != null && definition.unitPrefab != null &&
-            definition.IsAllowed(MissionManager.AllowEventContent) &&
-            Finite(definition.spawnOffset) && definition.spawnOffset.sqrMagnitude <= 400f &&
-            Finite(definition.value) && definition.value > 0f &&
-            Finite(definition.width) && definition.width > 0f && definition.width <= 20f &&
-            Finite(definition.length) && definition.length > 0f && definition.length <= 25f &&
-            Finite(definition.height) && definition.height > 0f && definition.height <= 20f;
-
         private bool TryPlaceAround(UnitDefinition definition, Vector3 anchor, int seed, out Vector3 position, out Quaternion rotation)
-            => TryPlaceAround(definition, anchor, seed, 0f, out position, out rotation);
+            => TryPlaceAround(definition, anchor, seed, 0f, 3, out position, out rotation);
 
         private bool TryPlaceAround(UnitDefinition definition, Vector3 anchor, int seed, float radiusOffset,
             out Vector3 position, out Quaternion rotation)
+            => TryPlaceAround(definition, anchor, seed, radiusOffset, 1, out position, out rotation);
+
+        private bool TryPlaceAround(UnitDefinition definition, Vector3 anchor, int seed, float radiusOffset,
+            int rings, out Vector3 position, out Quaternion rotation)
         {
             position = default;
             rotation = Quaternion.identity;
-            if (!Usable(definition)) return false;
-            float radius = 90f + radiusOffset;
-            for (int attempt = 0; attempt < 12; attempt++)
+            if (!GroundPlacement.Usable(definition)) return false;
+            // A post is more valuable than a tight footprint: a base apron or a slope can leave
+            // the near ring unusable, so widen outwards before declaring the site unspawnable.
+            for (int ring = 0; ring < rings; ring++)
             {
-                float angle = (seed * 0.618f + attempt) * Mathf.PI / 6f;
-                Vector3 direction = new Vector3(Mathf.Sin(angle), 0f, Mathf.Cos(angle));
-                rotation = Quaternion.LookRotation(direction);
-                if (TryPlace(definition, anchor + direction * radius, rotation, out position)) return true;
+                float radius = (90f + radiusOffset) * (1f + ring * 0.9f);
+                for (int attempt = 0; attempt < 12; attempt++)
+                {
+                    float angle = (seed * 0.618f + attempt + ring * 5) * Mathf.PI / 6f;
+                    Vector3 direction = new Vector3(Mathf.Sin(angle), 0f, Mathf.Cos(angle));
+                    rotation = Quaternion.LookRotation(direction);
+                    if (GroundPlacement.TryPlace(definition, anchor + direction * radius, rotation, out position)) return true;
+                }
             }
             return false;
         }
-
-        private static bool TryPlace(UnitDefinition definition, Vector3 desired, Quaternion rotation, out Vector3 position)
-        {
-            position = default;
-            if (!Usable(definition)) return false;
-            Vector3 offset = rotation * definition.spawnOffset;
-            desired += new Vector3(offset.x, 0f, offset.z);
-            if (!DryGround(desired, out Vector3 center)) return false;
-            Vector3 half = new Vector3(definition.width * 0.5f + 1f, definition.height * 0.5f, definition.length * 0.5f + 1f);
-            for (int i = 0; i < 4; i++)
-            {
-                Vector3 corner = center + rotation * new Vector3((i & 1) == 0 ? -half.x : half.x, 0f, (i & 2) == 0 ? -half.z : half.z);
-                if (!DryGround(corner, out Vector3 hit) || Mathf.Abs(hit.y - center.y) > 1f) return false;
-            }
-            Vector3 volume = center + Vector3.up * (half.y + 0.15f);
-            if (Physics.CheckBox(volume, half, rotation, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) return false;
-            position = center + Vector3.up * (offset.y + 0.2f);
-            return Finite(position);
-        }
-
-        private static bool DryGround(Vector3 desired, out Vector3 point)
-        {
-            point = default;
-            if (!Finite(desired) || GameAssets.i?.terrainMaterial == null ||
-                !Physics.Raycast(desired + Vector3.up * 500f, Vector3.down, out RaycastHit hit, 2000f,
-                    Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) ||
-                hit.collider == null || hit.collider.sharedMaterial != GameAssets.i.terrainMaterial ||
-                hit.normal.y < 0.96f || hit.point.y <= Datum.LocalSeaY + 1f) return false;
-            point = hit.point;
-            return Finite(point);
-        }
-
-        private static bool Finite(Vector3 value) => Finite(value.x) && Finite(value.y) && Finite(value.z);
     }
 }

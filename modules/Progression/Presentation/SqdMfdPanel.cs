@@ -16,7 +16,7 @@ using UnityEngine.UI;
 namespace BoscaliSummer.Features.Progression.Presentation
 {
     /// <summary>
-    /// "SQD" — pilot dossier, shared skill board with support authorisations, enemy ace
+    /// "SQD" — pilot status, shared skill board with support authorisations, enemy ace
     /// roster, and the local pilot studio / squadron identity page. Reads encounter
     /// snapshots only; Wing Command owns aircraft orders, custom-pilot files and pilot
     /// generation. Emblems and the local pilot profile are client-local cosmetics.
@@ -28,15 +28,35 @@ namespace BoscaliSummer.Features.Progression.Presentation
         private const float RefreshInterval = 0.20f;
         private const float SpineInset = 14f;
 
+        /// <summary>
+        /// The vertical rhythm the four pages share: the gap between two blocks at rest,
+        /// and the ceiling it may grow to when the bezel hands back spare glass. A page
+        /// never opens a band wider than the ceiling — that is what used to read as a
+        /// hole above the status strip.
+        /// </summary>
+        private const float SheetBaseGap = 10f;
+        private const float SheetGapMax = 22f;
+
+        private const float SheetHeaderHeight = 28f;
+        private const float SheetHeadingHeight = 24f;
+
         private const int ChipCount = 3;
 
         private const int TabPilot = 0;
         private const int TabSkills = 1;
         private const int TabWings = 2;
         private const int TabStudio = 3;
+        private const int TabPlane = 4;
 
         private const int MaximumBudgetPips = 20;
         private const int WingRowsPerPage = 2;
+
+        /// <summary>What each operational page is called, in tab order.</summary>
+        private static readonly string[] SheetNames =
+        {
+            "PILOT STATUS", "QUALIFICATIONS", "ACE INTELLIGENCE", "PILOT STUDIO", "PLANE STATUS",
+        };
+        private static readonly string[] TabLabels = { "PILOT", "SKILLS", "ACES", "STUDIO", "PLANE" };
 
         private ProgressionManager progression;
         private ProgressionSettings settings;
@@ -103,6 +123,7 @@ namespace BoscaliSummer.Features.Progression.Presentation
             ResetPilotPage();
             ResetWingsPage();
             ResetStudioPage();
+            ResetPlanePage();
 
             emblemSprite = null;
             emblemSpriteKey = null;
@@ -238,18 +259,19 @@ namespace BoscaliSummer.Features.Progression.Presentation
             AvKit.Stretch(content);
 
             shell = AvScreen.Build(
-                content, "SQD",
-                new[] { "PILOT", "SKILLS", "WINGS", "STUDIO" },
+                content, "PILOT",
+                TabLabels,
                 new[]
                 {
-                    new[] { "PILOT SCORE", "PTS · THIS PILOT" },
-                    new[] { "SKILL POINTS", "UNSPENT" },
+                    new[] { "PILOT SCORE", "THIS PILOT" },
+                    new[] { "QUAL. PICKS", "UNSPENT" },
                 },
                 ChipCount, Width, height, OnTabChanged);
 
             dataBar = shell.DataBar;
             scoreMetric = shell.Metrics[0];
             budgetMetric = shell.Metrics[1];
+            PrepareShell();
 
             Rect body = shell.Body;
 
@@ -257,9 +279,11 @@ namespace BoscaliSummer.Features.Progression.Presentation
             BuildSkillsPage((RectTransform)shell.CreatePage(TabSkills, "SkillsPage").transform, body);
             BuildWingsPage((RectTransform)shell.CreatePage(TabWings, "WingsPage").transform, body);
             BuildStudioPage((RectTransform)shell.CreatePage(TabStudio, "StudioPage").transform, body);
+            BuildPlanePage((RectTransform)shell.CreatePage(TabPlane, "PlanePage").transform, body);
 
             MFDScreen result = root.AddComponent<MFDScreen>();
-            result.shortName = MfdSlots.Sqd;
+            // The registry still owns SQD; the cockpit-facing screen name is PILOT.
+            result.shortName = "PILOT";
             result.displayPanel = contentObject;
             result.aircraftOnly = false;
             result.label = bezel != null ? bezel.GetComponentInChildren<TextMeshProUGUI>(true) : null;
@@ -284,6 +308,82 @@ namespace BoscaliSummer.Features.Progression.Presentation
                 studioDirty = true;
                 studioArtDirty = true;
             }
+        }
+
+        /// <summary>
+        /// The shell builds the metric row and the tabs; their copy is the panel's. The
+        /// metric units and captions are single-line readouts at a tracked font, so they
+        /// shrink to the micro floor rather than clipping a figure into an ellipsis, and
+        /// every tab gets the tooltip the other controls already carry.
+        /// </summary>
+        private void PrepareShell()
+        {
+            PrepareMetric(scoreMetric);
+            PrepareMetric(budgetMetric);
+
+            string[] hints =
+            {
+                "Pilot status, current sortie, service background and career totals.",
+                "Compare qualification grades and spend an available pick.",
+                "Review known hostile aces; friendly-wing management stays in Wing Command.",
+                "Manage local pilot profiles and squadron identity.",
+                "Inspect the aircraft you are piloting: flight, systems, stores and damage.",
+            };
+            if (shell?.Tabs == null) return;
+            SqdMark[] marks = { SqdMark.Recon, SqdMark.Combat, SqdMark.Strike,
+                SqdMark.Recon, SqdMark.Aircraft };
+            for (int i = 0; i < shell.Tabs.Length && i < hints.Length; i++)
+            {
+                AvButton tab = shell.Tabs[i];
+                tab.WithTooltip(hints[i]);
+                RectTransform root = (RectTransform)tab.transform;
+                float width = root.sizeDelta.x > 1f ? root.sizeDelta.x : root.rect.width;
+                float height = root.sizeDelta.y > 1f ? root.sizeDelta.y : root.rect.height;
+                if (width <= 1f) width = Width / TabLabels.Length;
+                if (height <= 1f) height = AvTokens.TabBarHeight;
+                SqdGlyph glyph = SqdGlyph.Create(root,
+                    new Rect(7f, -(height - 14f) * 0.5f, 14f, 14f), marks[i]);
+                glyph.color = AvTheme.RailInfo;
+                TMP_Text label = tab.GetComponentInChildren<TMP_Text>();
+                if (label == null) continue;
+                AvKit.Place(label.rectTransform, new Rect(24f, 0f, width - 28f, height));
+                label.alignment = TextAlignmentOptions.MidlineLeft;
+                label.fontSizeMax = label.fontSize;
+                label.fontSizeMin = AvTokens.FontMicro;
+                label.enableAutoSizing = true;
+            }
+        }
+
+        private static void PrepareMetric(AvStyled.Metric metric)
+        {
+            if (metric == null) return;
+            FitSingleLine(metric.Unit);
+            FitSingleLine(metric.Caption);
+        }
+
+        /// <summary>
+        /// A readout that must never end in "...": auto-size down to the micro floor and
+        /// let the label overflow its box rather than trade a figure for an ellipsis.
+        /// </summary>
+        private static void FitSingleLine(TMP_Text label)
+        {
+            if (label == null) return;
+            label.enableWordWrapping = false;
+            label.overflowMode = TextOverflowModes.Overflow;
+            label.enableAutoSizing = true;
+            label.fontSizeMin = AvTokens.FontMicro;
+            label.fontSizeMax = label.fontSize;
+        }
+
+        /// <summary>
+        /// The gap between two page blocks once the bezel's spare height is shared out.
+        /// Calling this the same way on every page keeps the four pages on one rhythm.
+        /// </summary>
+        private static float SheetGap(float bodyHeight, float contentHeight, int gapCount)
+        {
+            float slack = bodyHeight - contentHeight;
+            if (slack <= 0f || gapCount <= 0) return SheetBaseGap;
+            return SheetBaseGap + Mathf.Min(slack * 0.6f / gapCount, SheetGapMax - SheetBaseGap);
         }
 
         // ---- Refresh ---------------------------------------------------------------------
@@ -312,6 +412,7 @@ namespace BoscaliSummer.Features.Progression.Presentation
                 case TabSkills: RefreshSkillsPage(); break;
                 case TabWings: RefreshWingsPage(); break;
                 case TabStudio: RefreshStudioPage(); break;
+                case TabPlane: RefreshPlanePage(); break;
             }
 
             UpdateStatusStrip();
@@ -320,35 +421,42 @@ namespace BoscaliSummer.Features.Progression.Presentation
         private void RefreshDataBar(bool bypass)
         {
             bool hunted = squad != null && squad.HuntActive;
-            dataBar.State.text = hunted ? "ACE WING HUNTING YOU" : bypass
-                ? "DEBUG BYPASS — ALL SKILLS ACTIVE" : "PILOT DOSSIER & SHARED SKILL BOARD";
+            string page = shell.Page >= 0 && shell.Page < TabLabels.Length
+                ? TabLabels[shell.Page]
+                : "PILOT";
+            dataBar.State.text = (hunted ? "ACE HUNT ACTIVE" : bypass
+                ? "DEBUG BYPASS" : "PERSONNEL FILE") + "  /  " + page;
             dataBar.State.color = hunted ? AvTheme.Alert : bypass ? AvTheme.Warning : AvTheme.RailReady;
             dataBar.SetChip(0, hunted ? "HUNT ACTIVE" : "NO HUNT", hunted);
             dataBar.SetChip(1, "RANK " + Progress.Rank, true);
             int available = Progress.AvailablePoints;
-            dataBar.SetChip(2, bypass ? "ALL ACTIVE" : available + "P AVAIL", available > 0 || bypass);
+            dataBar.SetChip(2, bypass ? "ALL OPEN" : available + " PICK" + (available == 1 ? "" : "S"),
+                available > 0 || bypass);
         }
 
         private void RefreshMetrics(bool bypass, int score, int bonus)
         {
             IProgressionView view = Progress;
-            int perPoint = Math.Max(1, view.ScorePerPoint);
-            int intoPoint = score % perPoint;
             int ceiling = Mathf.Max(1, view.MaximumPoints);
             int available = view.AvailablePoints;
             bool capped = view.EarnedPoints >= ceiling;
+            // The same ramp the host pays out, so the header never divides score itself.
+            int remaining = PerkPoints.RemainingToNext(score, view.ScorePerPoint);
 
             scoreMetric.Set(
                 bypass ? "BYPASS" : score.ToString("N0"),
-                bypass ? "ALL SKILLS ACTIVE" : capped ? "SCORE BUDGET COMPLETE" : (perPoint - intoPoint) + " PTS TO NEXT PERK",
-                bypass || capped ? 1f : intoPoint / (float)perPoint,
+                bypass ? "EVERY GRADE OPEN" : capped ? "CEILING REACHED"
+                    : remaining < 0 ? "LADDER COMPLETE"
+                    : "NEXT IN " + remaining,
+                bypass || capped || remaining < 0 ? 1f
+                    : 1f - remaining / (float)Mathf.Max(1, view.ScorePerPoint * Mathf.Max(1, PerkCatalog.MaximumDepth)),
                 bypass ? AvTheme.Warning : AvTheme.RailReady);
-            scoreMetric.Unit.text = "PTS · THIS PILOT";
+            scoreMetric.Unit.text = "THIS PILOT";
 
             int earned = view.EarnedPoints;
             budgetMetric.Set(
-                bypass ? "FREE" : available + "P",
-                bypass ? "UNLIMITED POINTS" : $"{earned}/{ceiling} EARNED · {bonus} ACE BONUS",
+                bypass ? "FREE" : available + " PICK" + (available == 1 ? "" : "S"),
+                bypass ? "UNLIMITED PICKS" : $"{earned}/{ceiling} EARNED · +{bonus}",
                 bypass ? 1f : earned / (float)ceiling,
                 available > 0 ? AvTheme.RailReady : AvTheme.RailInfo);
             budgetMetric.Unit.text = "UNSPENT";
@@ -360,46 +468,200 @@ namespace BoscaliSummer.Features.Progression.Presentation
             string baseLine = shell.Page == TabWings
                 ? (squad != null ? squad.Status : "Enemy wing reports are unavailable.")
                 : shell.Page == TabStudio ? StudioStatusLine()
-                : progression.BypassRequirements ? "DEBUG BYPASS — ALL SKILLS ACTIVE"
+                : shell.Page == TabPlane ? planeStatus
+                : progression.BypassRequirements ? "DEBUG BYPASS — EVERY GRADE OPEN"
                 : progression.LastResult;
-            shell.WriteStatus(null, MapPicker.Prompt, baseLine);
+
+            string pageTag = shell.Page >= 0 && shell.Page < SheetNames.Length
+                ? SheetNames[shell.Page] + "  ·  "
+                : string.Empty;
+            shell.WriteStatus(null, MapPicker.Prompt, pageTag + baseLine);
         }
 
         // ---- Shared drawing helpers ------------------------------------------------------
 
-        private static float DrawSectionTitle(
+        /// <summary>A quiet instrument section: accent cue, title, optional context and rule.</summary>
+        private float DrawSectionTitle(
             RectTransform parent, float x, float y, float width, string title, string note, bool band)
-        {
-            if (band) AvStyled.Box(parent, new Rect(x - 6f, y + 4f, width + 12f, 22f), "section band");
-            AvStyled.SpineTick(parent, x - SpineInset + 3f, y - 7f);
+            => DrawSectionTitle(parent, x, y, width, title, note, band, out _);
 
-            float half = width * 0.50f;
-            AvStyled.Label(parent, new Rect(x, y, half, 14f), title, "section-title");
+        private float DrawSectionTitle(
+            RectTransform parent, float x, float y, float width, string title, string note, bool band,
+            out TMP_Text noteLabel)
+        {
+            noteLabel = null;
+            AvKit.Rule(parent, new Rect(x, y - 1f, 3f, 14f),
+                band ? AvTheme.RailInfo : AvTheme.Accent.WithAlpha(0.75f));
+            TMP_Text heading = PlainLabel(parent, new Rect(x + 10f, y, width - 10f, 14f),
+                title, "section-title");
+
             if (!string.IsNullOrEmpty(note))
             {
-                AvStyled.Label(parent, new Rect(x + half, y, width - half, 14f), note,
-                               "section-title-note", align: TextAlignmentOptions.MidlineRight);
+                noteLabel = PlainLabel(parent, new Rect(x + width * 0.46f, y,
+                    width * 0.54f, 14f), note, "section-title-note");
+                noteLabel.alignment = TextAlignmentOptions.MidlineRight;
             }
-            return y - 22f;
+
+            AvKit.Rule(parent, new Rect(x, y - 18f, width, 1f), AvTheme.Hairline.WithAlpha(0.34f));
+            return y - 24f;
         }
 
-        private static void RowSeparator(RectTransform parent, Rect area) =>
-            AvKit.Rule(parent, new Rect(area.x, area.y - area.height, area.width, 1f),
-                       AvTheme.Unity(AvTokens.Hairline.WithAlpha(0.13f)));
-
-        private static TMP_Text KeyValue(
-            RectTransform parent, float x, float y, float width, string key)
+        /// <summary>One compact page identity; the tab and data bar already carry location.</summary>
+        private static float DrawPageHeader(
+            RectTransform parent, float x, float y, float width, string title, string meta, SqdMark mark)
         {
-            AvStyled.Label(parent, new Rect(x, y, width * 0.60f, 16f), key, "kv-key");
-            return AvStyled.Label(parent, new Rect(x + width * 0.60f, y, width * 0.40f, 16f),
-                                  "—", "kv-value", align: TextAlignmentOptions.MidlineRight);
+            AvKit.Rule(parent, new Rect(x, y - 8f, 8f, 2f), AvTheme.RailInfo);
+            SqdGlyph glyph = SqdGlyph.Create(parent, new Rect(x + 14f, y - 2f, 15f, 15f), mark);
+            glyph.color = AvTheme.RailInfo;
+            PlainLabel(parent, new Rect(x + 36f, y - 1f, width * 0.52f - 36f, 19f),
+                title, "row-name");
+            if (!string.IsNullOrEmpty(meta))
+            {
+                TMP_Text note = PlainLabel(parent, new Rect(x + width * 0.52f, y - 1f,
+                    width * 0.48f, 19f), meta, "section-title-note");
+                note.alignment = TextAlignmentOptions.MidlineRight;
+            }
+
+            AvKit.Rule(parent, new Rect(x, y - 23f, width, 1f), AvTheme.Hairline);
+            return y - SheetHeaderHeight;
         }
 
-        private static Color RailColour(string state) =>
-            AvStyleHost.Resolve(AvStyleHost.Style("rail " + state).Background, AvTheme.RailInert);
+        /// <summary>A flat, word-labelled status badge.</summary>
+        private static (GameObject Root, Image Fill, TMP_Text Label) StatusBadge(
+            RectTransform parent, Rect area, string text, string state)
+        {
+            var go = new GameObject("StatusBadge", typeof(RectTransform));
+            var rect = (RectTransform)go.transform;
+            rect.SetParent(parent, false);
+            AvKit.Place(rect, area);
+            Image fill = AvKit.Panel(rect, new Rect(0f, 0f, area.width, area.height), AvTheme.SurfaceInert);
+            AvKit.Outline(rect, new Rect(0f, 0f, area.width, area.height), StateColour(state).WithAlpha(0.7f));
+            TMP_Text label = PlainLabel(rect, new Rect(0f, 0f, area.width, area.height), text, "row-sub");
+            label.color = StateColour(state);
+            label.alignment = TextAlignmentOptions.Center;
+            return (go, fill, label);
+        }
+
+        /// <summary>Restate a status badge without rebuilding its frame.</summary>
+        private static void PaintStatusBadge(Image fill, TMP_Text label, string state, string text)
+        {
+            label.text = text;
+            label.color = StateColour(state);
+            if (fill != null) fill.color = StateColour(state).WithAlpha(0.08f);
+        }
+
+        private static Color StateColour(string state) => state == "bad" ? AvTheme.RailDanger
+            : state == "warn" ? AvTheme.RailCaution
+            : state == "ok" ? AvTheme.RailReady
+            : AvTheme.RailInfo;
+
+        /// <summary>An explicit visual-unavailable state used by every portrait frame.</summary>
+        private static GameObject VisualPlaceholder(RectTransform parent, Rect area)
+        {
+            var block = new GameObject("VisualPlaceholder", typeof(RectTransform));
+            var rect = (RectTransform)block.transform;
+            rect.SetParent(parent, false);
+            AvKit.Place(rect, area);
+
+            AvKit.Panel(rect, new Rect(0f, 0f, area.width, area.height), AvTheme.SurfaceInert);
+            AvKit.Rule(rect, new Rect(0f, 0f, 3f, area.height), AvTheme.RailInert);
+            float labelPad = area.width < 60f ? 2f : 6f;
+            TMP_Text label = PlainLabel(rect,
+                new Rect(labelPad, 0f, Mathf.Max(0f, area.width - labelPad * 2f), area.height),
+                area.width < 60f ? "NO\nPHOTO" : "NO VISUAL", "row-sub");
+            label.alignment = TextAlignmentOptions.Center;
+            label.enableWordWrapping = false;
+            label.enableAutoSizing = true;
+            label.fontSizeMin = AvTokens.FontMicro;
+            label.fontSizeMax = label.fontSize;
+            return block;
+        }
+
+        /// <summary>A single structural rail shared by all SQD pages.</summary>
+        private static void PageRail(RectTransform parent, Rect body)
+        {
+            Image rail = AvKit.Rule(parent, new Rect(body.x, body.y, 2f, body.height),
+                AvTheme.RailInfo.WithAlpha(0.45f));
+            rail.raycastTarget = false;
+        }
+
+        /// <summary>
+        /// One aligned status field: key at left and value at right. The value shrinks to
+        /// the micro floor and overflows its own box rather than ending in an ellipsis.
+        /// Built once per field and re-bound on refresh.
+        /// </summary>
+        private sealed class FormRow
+        {
+            private readonly TMP_Text key;
+            public readonly TMP_Text Value;
+
+            public FormRow(RectTransform parent, float lineHeight)
+            {
+                key = PlainLabel(parent, new Rect(0f, 0f, 10f, lineHeight), "", "form-key");
+                Value = PlainLabel(parent, new Rect(0f, 0f, 10f, lineHeight), "—", "form-value");
+                Value.alignment = TextAlignmentOptions.MidlineRight;
+                Value.enableAutoSizing = true;
+                Value.fontSizeMin = AvTokens.FontMicro;
+                Value.fontSizeMax = Value.fontSize;
+                Value.overflowMode = TextOverflowModes.Overflow;
+                key.enableAutoSizing = true;
+                key.fontSizeMin = AvTokens.FontMicro;
+                key.fontSizeMax = key.fontSize;
+                key.overflowMode = TextOverflowModes.Overflow;
+            }
+
+            /// <summary>Lay the field at y; returns the y the next field uses.</summary>
+            public float Bind(float x, float y, float width, float pitch, string keyText, string valueText)
+            {
+                float line = Mathf.Max(12f, pitch - 2f);
+                key.text = keyText ?? "";
+                float keyWidth = width * 0.46f;
+                AvKit.Place(key.rectTransform, new Rect(x, y, keyWidth, line));
+
+                Value.text = string.IsNullOrEmpty(valueText) ? "—" : valueText;
+                float valueWidth = Mathf.Max(44f, width - keyWidth - 8f);
+                AvKit.Place(Value.rectTransform, new Rect(x + width - valueWidth, y, valueWidth, line));
+                return y - pitch;
+            }
+        }
+
+        /// <summary>
+        /// A roster cell that carries a name off the wire: shrink to the micro floor
+        /// rather than cut a pilot's identity into an ellipsis.
+        /// </summary>
+        private static TMP_Text Fitted(TMP_Text label)
+        {
+            if (label == null) return null;
+            label.enableAutoSizing = true;
+            label.fontSizeMin = AvTokens.FontMicro;
+            label.fontSizeMax = label.fontSize;
+            label.overflowMode = TextOverflowModes.Overflow;
+            return label;
+        }
+
+        /// <summary>A field row with its cursor advanced, for a straight run of fields.</summary>
+        private static TMP_Text Field(
+            RectTransform parent, float pitch, float x, ref float y, float width, string key)
+        {
+            var row = new FormRow(parent, pitch - 2f);
+            y = row.Bind(x, y, width, pitch, key, "—");
+            return row.Value;
+        }
 
         private static Color HoverFill() =>
             AvStyleHost.Resolve(AvStyleHost.Style("row", "hover").Background, AvTheme.SurfaceRaised);
+
+        /// <summary>Small vector hunt/ace mark, drawn into an area without allocating art.</summary>
+        private static void Glyph(RectTransform parent, Rect area, HuntMark mark, Color color)
+        {
+            var go = new GameObject(mark.ToString(), typeof(RectTransform), typeof(CanvasRenderer), typeof(HuntGlyph));
+            go.transform.SetParent(parent, false);
+            AvKit.Place((RectTransform)go.transform, area);
+            HuntGlyph glyph = go.GetComponent<HuntGlyph>();
+            glyph.Mark = mark;
+            glyph.color = color;
+            glyph.raycastTarget = false;
+        }
 
         private static TMP_Text PlainLabel(RectTransform parent, Rect area, string text, string classes)
         {
@@ -482,7 +744,7 @@ namespace BoscaliSummer.Features.Progression.Presentation
         {
             if (hasLocalProfile && localProfile.HasPortrait)
             {
-                string key = localProfile.Body + "|" + localProfile.Face + "|" + localProfile.Hair + "|" +
+                string key = "p|" + localProfile.Body + "|" + localProfile.Face + "|" + localProfile.Hair + "|" +
                     localProfile.Uniform + "|" + localProfile.Accessory + "|" + localProfile.Backdrop;
                 if (profilePortraitKey != key)
                 {
@@ -493,15 +755,22 @@ namespace BoscaliSummer.Features.Progression.Presentation
                 }
                 if (profilePortrait != null) return profilePortrait;
             }
-            profilePortraitKey = null;
-            return WingLink.PilotPortrait(name, callsign);
+            // The identity portrait goes through the same cache: Wing Command's companion API
+            // is a reflection seam, and a refresh must not re-enter it for an unchanged face.
+            string identityKey = "i|" + name + "|" + callsign;
+            if (profilePortraitKey != identityKey)
+            {
+                profilePortraitKey = identityKey;
+                profilePortrait = WingLink.PilotPortrait(name, callsign);
+            }
+            return profilePortrait;
         }
 
-        private static void SetPortrait(Image image, TMP_Text fallback, Sprite sprite)
+        private static void SetPortrait(Image image, GameObject fallback, Sprite sprite)
         {
             image.sprite = sprite;
             image.enabled = sprite != null;
-            fallback.gameObject.SetActive(sprite == null);
+            if (fallback != null) fallback.SetActive(sprite == null);
         }
 
         // ---- Row pooling -----------------------------------------------------------------
@@ -510,23 +779,33 @@ namespace BoscaliSummer.Features.Progression.Presentation
         {
             public byte Id;
             public AvButton Select;
-            public AvButton Confirm;
+            public Image Fill;
+            public Image Hover;
+            public Image[] Frame;
             public Image Rail;
-            public Image Background;
             public SqdGlyph Icon;
-            public TMP_Text Code;
             public TMP_Text Name;
+            public TMP_Text State;
+        }
+
+        /// <summary>One lane's caption and committed count, refreshed as grades are taken.</summary>
+        private sealed class SkillBranchRow
+        {
+            public TMP_Text Caption;
+            public TMP_Text Note;
+            public readonly List<byte> Ids = new List<byte>(PerkCatalog.MaximumDepth);
         }
 
         private sealed class WingRow
         {
             public RectTransform Root;
             public GameObject Empty;
+            public TMP_Text EmptyLabel;
             public Image Rail;
             public Image Crest;
             public string CrestKey;
             public Image Portrait;
-            public TMP_Text PortraitFallback;
+            public GameObject PortraitFallback;
             public TMP_Text Symbol;
             public TMP_Text Wing;
             public TMP_Text Ace;

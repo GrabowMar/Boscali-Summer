@@ -1,4 +1,5 @@
 using System.Collections;
+using BoscaliSummer.Features.Support.Domain.Orbital;
 using NuclearOption.Networking;
 using UnityEngine;
 
@@ -6,8 +7,8 @@ namespace BoscaliSummer.Features.Support.Runtime.Actions
 {
     /// <summary>
     /// EMP shock: a burst from high altitude that blinds radars across a wide area. The
-    /// missile is a delivery visual; the effect is a vanilla <c>Unit.Jam</c> on every unit in
-    /// the radius - friendly and hostile alike.
+    /// missile is a delivery visual; the effect is a vanilla <c>Unit.Jam</c> on every hostile
+    /// unit in the radius. Friendly units keep their radars.
     /// </summary>
     internal sealed class EmpAction : ISupportAction
     {
@@ -38,16 +39,21 @@ namespace BoscaliSummer.Features.Support.Runtime.Actions
                     return SupportResult.OutOfRange;
             }
 
-            if (!context.HasCoverage(SatelliteRole.Ew))
-                return SupportResult.OutOfCoverage;
+            OrbitalPlatform platform = context.PlatformAccess(PlatformAbility.EmpBurst, out PlatformDenial denial);
+            if (platform == null) return SupportContext.Refusal(denial);
 
-            if (!context.Host.TryReserve(SupportPool.Strike)) return SupportResult.Busy;
+            if (!context.Host.TryReserve(context.Owner, SupportPool.Strike)) return SupportResult.Busy;
+            platform.Consume(PlatformAbility.EmpBurst, context.Host.OrbitNow);
+            context.Logger.LogInfo("[Support] EMP burst package released by " + OrbitalPlatform.Callsign + " from " +
+                                   platform.Orbit.Code + " orbit.");
 
             context.Logger.LogInfo("[Support] EMP airburst using " + definition.jsonKey +
                                    " at " + ground.y.ToString("F0") + " m AGL-local, burst +" +
                                    SupportEffectPolicy.EmpBurstAltitude.ToString("F0") + " m");
+            // The station's online battery banks widen both the jam and its replicated effect.
+            float radius = context.Settings.EmpRadius.Value * platform.EmpScaleAt(context.Host.OrbitNow);
             context.Host.Run(Discharge(context.Host, context.Player, context.Owner, definition, ground,
-                context.Settings.EmpRadius.Value, SupportEffectPolicy.EmpName(SupportNaming.Unique("Emp", context), context.Settings.EmpRadius.Value)));
+                radius, SupportEffectPolicy.EmpName(SupportNaming.Unique("Emp", context), radius)));
             return SupportResult.Accepted;
         }
 
@@ -109,6 +115,7 @@ namespace BoscaliSummer.Features.Support.Runtime.Actions
                         {
                             Unit unit = units[i];
                             if (unit == null || unit.disabled) continue;
+                            if (owner != null && unit.NetworkHQ == owner) continue;
 
                             float dx = unit.transform.position.x - target.x;
                             float dz = unit.transform.position.z - target.z;
@@ -130,7 +137,7 @@ namespace BoscaliSummer.Features.Support.Runtime.Actions
 
                     if (elapsed < 0.5f)
                     {
-                        Visuals.CockpitEmpDisruption.CheckLocalDisruption(burstPoint, radius);
+                        Visuals.CockpitEmpDisruption.CheckLocalDisruption(burstPoint, radius, owner);
                     }
 
                     yield return new WaitForSeconds(0.25f);
@@ -139,7 +146,7 @@ namespace BoscaliSummer.Features.Support.Runtime.Actions
             }
             finally
             {
-                host.Release(SupportPool.Strike);
+                host.Release(owner, SupportPool.Strike);
             }
         }
     }

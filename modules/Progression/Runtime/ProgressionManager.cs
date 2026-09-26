@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using BepInEx.Configuration;
 using BepInEx.Logging;
 using BoscaliSummer.Features.Progression.Configuration;
+using BoscaliSummer.Features.Progression.Domain;
 using BoscaliSummer.Features.Progression.Networking;
 using BoscaliSummer.Framework.Contracts;
 using BoscaliSummer.Framework.Lifecycle;
@@ -23,6 +24,7 @@ namespace BoscaliSummer.Features.Progression.Runtime
         /// <summary>Snapshot poll cadence while a view is open. Nothing is sent while it is closed.</summary>
         private const float PollInterval = 2f;
         private const float ReplyTimeout = 5f;
+        private const string LadderComplete = "Grade ladder complete. Defeat enemy aces for bonus picks.";
 
         private readonly Dictionary<ulong, PerkState> states = new Dictionary<ulong, PerkState>();
         private readonly Dictionary<ulong, int> generations = new Dictionary<ulong, int>();
@@ -43,7 +45,7 @@ namespace BoscaliSummer.Features.Progression.Runtime
         private bool unlockPending;
         private float unlockPendingSince;
 
-        public string LastResult { get; private set; } = "Fly to earn perk points.";
+        public string LastResult { get; private set; } = "Fly to earn a qualification grade.";
 
         int IProgressionView.Rank => localRank;
         int IProgressionView.Score => localScore;
@@ -51,7 +53,6 @@ namespace BoscaliSummer.Features.Progression.Runtime
         int IProgressionView.AvailablePoints => localState.AvailablePoints(localEarnedPoints);
         int IProgressionView.MaximumPoints => localMaximumPoints;
         int IProgressionView.ScorePerPoint => localScorePerPoint;
-        string IProgressionView.Status => LastResult;
         bool IProgressionView.UnlockPending => unlockPending;
 
         public bool BypassRequirements => bypassRequirements != null && bypassRequirements.Value;
@@ -78,6 +79,22 @@ namespace BoscaliSummer.Features.Progression.Runtime
             LastResult = "No host connection.";
         }
 
+        internal void RequestTune(Aircraft aircraft, int index) =>
+            network?.RequestPlaneTune(aircraft, index);
+
+        internal byte TuneFor(Aircraft aircraft) => network?.TuneFor(aircraft) ?? PlaneEngineMap.Stock;
+
+        internal string TuneFeedback { get; private set; }
+        internal uint TuneFeedbackAircraft { get; private set; }
+        internal float TuneFeedbackUntil { get; private set; }
+        internal void ReportTune(bool accepted, uint aircraftId)
+        {
+            TuneFeedback = accepted ? "ENGINE MAP SET FOR THIS AIRCRAFT" :
+                "HOST REFUSED · LAND TO CHANGE ENGINE MAP";
+            TuneFeedbackAircraft = aircraftId;
+            TuneFeedbackUntil = Time.unscaledTime + 4f;
+        }
+
         public void ResetForScene()
         {
             states.Clear();
@@ -91,7 +108,10 @@ namespace BoscaliSummer.Features.Progression.Runtime
             nextPoll = 0f;
             unlockPending = false;
             unlockPendingSince = 0f;
-            LastResult = "Fly to earn perk points.";
+            LastResult = "Fly to earn a qualification grade.";
+            TuneFeedback = null;
+            TuneFeedbackAircraft = 0;
+            TuneFeedbackUntil = 0f;
         }
 
         private void Update()
@@ -118,25 +138,23 @@ namespace BoscaliSummer.Features.Progression.Runtime
         PerkView[] IProgressionView.GetPerks()
         {
             bool bypass = BypassRequirements;
-            int available = localState.AvailablePoints(localEarnedPoints);
             var result = new PerkView[PerkCatalog.All.Length];
             for (int i = 0; i < PerkCatalog.All.Length; i++)
             {
                 PerkDefinition definition = PerkCatalog.All[i];
                 bool unlocked = localState.Has(definition.Id);
+                // The same rule the host applies, so the panel cannot offer a grade the
+                // server would refuse: grade order, the career's two-tool cap, or the price.
+                byte block = unlocked || bypass
+                    ? PerkView.BlockNone
+                    : localState.BlockOf(definition.Id, localEarnedPoints);
+                bool affordable = !unlocked && block == PerkView.BlockNone;
                 result[i] = new PerkView(
-                    definition.Id, definition.Group, definition.Name, definition.Description,
-                    definition.Cost, unlocked,
-                    !unlockPending && !unlocked && (bypass || available >= definition.Cost));
+                    definition.Id, PerkCatalog.Qualifications, definition.Lane, definition.Name,
+                    definition.Description, definition.Cost, PerkCatalog.PrerequisiteOf(definition.Id),
+                    block, unlocked, !unlockPending && affordable);
             }
             return result;
-        }
-
-        string IProgressionView.PerkNameFor(string capability)
-        {
-            for (int i = 0; i < PerkCatalog.All.Length; i++)
-                if (PerkCatalog.All[i].Capability == capability) return PerkCatalog.All[i].Name;
-            return "unknown";
         }
 
         void IProgressionView.RequestUnlock(byte perkId)
@@ -179,7 +197,9 @@ namespace BoscaliSummer.Features.Progression.Runtime
                 Result = result,
                 Generation = GetGeneration(id),
                 MaximumPoints = (byte)Mathf.Min(20, settings.MaximumPoints.Value + squad.GetBonusPoints(id)),
-                ScorePerPoint = settings.ScorePerPoint.Value
+                ScorePerPoint = settings.ScorePerPoint.Value,
+                PlaneId = player?.Aircraft != null ? player.Aircraft.persistentID.Id : 0,
+                EngineMap = network.TuneFor(player?.Aircraft)
             };
         }
 
@@ -202,6 +222,7 @@ namespace BoscaliSummer.Features.Progression.Runtime
             localScore = snapshot.Score;
             localEarnedPoints = snapshot.EarnedPoints;
             localMaximumPoints = snapshot.MaximumPoints; localScorePerPoint = snapshot.ScorePerPoint;
+            network.AcceptSnapshotTune(snapshot.PlaneId, snapshot.EngineMap);
             // Effect lookups read the shared map, so the local entry has to track every
             // snapshot. Keeping only the first one left a client applying a stale perk mask
             // to its own fuel, rewards and support authorisations for the rest of the mission.
@@ -209,19 +230,21 @@ namespace BoscaliSummer.Features.Progression.Runtime
             if (localPlayerId != PlayerIdentity.None)
             { states[localPlayerId] = localState; generations[localPlayerId] = snapshot.Generation; }
 
-            if (snapshot.Result == ProgressionSnapshot.Unlocked) LastResult = "Perk activated.";
-            else if (snapshot.Result == ProgressionSnapshot.Denied) LastResult = "Not enough perk points.";
+            if (snapshot.Result == ProgressionSnapshot.Unlocked) LastResult = "Qualification grade earned.";
+            else if (snapshot.Result == ProgressionSnapshot.Denied)
+                LastResult = "Pick refused. Check grade order and the two-tool career cap.";
             else LastResult = NextPointHint();
         }
 
         private string NextPointHint()
         {
-            if (localEarnedPoints >= 20) return "Pilot perk-point budget complete.";
-            if (localEarnedPoints >= localMaximumPoints)
-                return "Score budget complete. Defeat enemy aces for bonus perk points.";
-            int perPoint = Mathf.Max(1, localScorePerPoint);
+            if (localEarnedPoints >= 20) return "Pilot pick budget complete.";
+            if (localEarnedPoints >= localMaximumPoints) return LadderComplete;
             int origin = GameManager.GetLocalPlayer<Player>(out Player player) && player != null ? squad.GetScoreOrigin(PlayerIdentity.Of(player)) : 0;
-            return (perPoint - Mathf.Max(0, localScore - origin) % perPoint) + " more score for the next perk point.";
+            int remaining = PerkPoints.RemainingToNext(Math.Max(0, localScore - origin), localScorePerPoint);
+            return remaining < 0
+                ? LadderComplete
+                : remaining + " more score for the next qualification grade.";
         }
 
         // ---- Effects ---------------------------------------------------------------------
@@ -283,7 +306,7 @@ namespace BoscaliSummer.Features.Progression.Runtime
 
     /// <summary>
     /// Static locator for the two Harmony patches, which cannot resolve a service instance.
-    /// Nothing else may use it — cross-feature access goes through the service registry.
+    /// Nothing else may use it â€” cross-feature access goes through the service registry.
     /// </summary>
     internal static class ProgressionRuntime
     {

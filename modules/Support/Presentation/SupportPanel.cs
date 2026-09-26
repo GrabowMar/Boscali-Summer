@@ -1,6 +1,13 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using BepInEx.Logging;
+using BoscaliSummer.Features.Support.Domain;
+using BoscaliSummer.Features.Support.Domain.Cyber;
+using BoscaliSummer.Features.Support.Domain.Orbital;
+using BoscaliSummer.Features.Support.Domain.SpecOps;
+using BoscaliSummer.Features.Support.Presentation.Viz;
+using BoscaliSummer.Features.Support.Presentation.Window;
 using BoscaliSummer.Features.Support.Runtime;
 using BoscaliSummer.Framework.Contracts;
 using BoscaliSummer.Framework.Lifecycle;
@@ -14,10 +21,15 @@ using UnityEngine.UI;
 namespace BoscaliSummer.Features.Support.Presentation
 {
     /// <summary>
-    /// "OPS" — tactical support, the orbital constellation, cyber infrastructure and battle
-    /// status on the maximised map. Pilot abilities and enemy ace records live on SQD; the
-    /// ability list stays on SUPPORT, while SPACE and CYBER only command the systems that
-    /// enable it.
+    /// "OPS" — the multi-domain operations MFD: SPACE, CYBER and SPEC OPS.
+    ///
+    /// <para>The panel owns no policy. Every figure it shows comes from
+    /// <see cref="SupportManager"/> (host snapshot or the same pricing the host charges) and
+    /// every control is a request the host validates. A row that cannot act says why, in
+    /// words on the row and in the status strip, never by colour alone.</para>
+    ///
+    /// <para>This file is the shell: bezel install, header, refresh cadence and the shared
+    /// row components. Each domain page lives in its own partial.</para>
     /// </summary>
     internal sealed partial class SupportPanel : MonoBehaviour, ISceneService
     {
@@ -25,65 +37,30 @@ namespace BoscaliSummer.Features.Support.Presentation
         private const float PanelHeight = AvTokens.PanelHeight;
         private const float RefreshInterval = 0.15f;
 
-        /// <summary>How far the spine sits inside the panel padding.</summary>
-        private const float SpineInset = 14f;
-
         private const int ChipCount = 3;
+        private const float SectionGap = 16f;
 
-        /// <summary>Fixed height for a strike row's dynamic status line, and the hard cap on
-        /// how many lines it may ever render. The row's overall height used to be measured
-        /// from whatever placeholder string was on hand at build time, then a completely
-        /// different (and often longer) status string was drawn into that same space at
-        /// refresh — the two disagreed and the live text bled into the row below. Fixing the
-        /// height and clamping line count makes that structurally impossible regardless of
-        /// what the status string says.</summary>
-        private const float StatusRowHeight = 30f;
-        private const int StatusMaxLines = 2;
+        private const int TabSpace = (int)OpsDomain.Space;
+        private const int TabCyber = (int)OpsDomain.Cyber;
+        private const int TabSpecOps = (int)OpsDomain.SpecialOperations;
 
-        private const int TabSupport = 0;
-        private const int TabSpace = 1;
-        private const int TabCyber = 2;
-        private const int TabEw = 3;
-        private const int TabStatus = 4;
-
-        private sealed class StrikeRow
-        {
-            public SupportActionDefinition Definition;
-            public AvButton Action;
-            public Image Rail;
-            public Image Background;
-            public TMP_Text Code;
-            public TMP_Text Name;
-            public TMP_Text Status;
-            public TMP_Text Status2;
-            public TMP_Text Cost;
-        }
+        private static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
 
         private SupportManager support;
         private IProgressionView progression;
-        private IBaseDefenseAlarmService baseAlarm;
         private ManualLogSource logger;
 
         private MFDScreen screen;
         private GameObject screenRoot;
-        private TMP_FontAsset font;
         private AvScreen shell;
 
-        private AvStyled.DataBar dataBar;
-        private AvStyled.Metric allocMetric;
-        private AvStyled.Metric scoreMetric;
+        private AvStyled.Metric allocationMetric;
+        private AvStyled.Metric orbitMetric;
+        private AvStyled.Metric stationMetric;
+        private AvStyled.Metric reserveMetric;
 
-        private readonly List<StrikeRow> strikeRows = new List<StrikeRow>();
-
-        // ---- Battle Page Controls --------------------------------------------------------
-
-        private Image baseAlarmRail;
-        private TMP_Text baseAlarmLabel;
-        private TMP_Text baseAlarmDetails;
-        private Image strikeTelemetryRail;
-        private TMP_Text strikeTelemetryLabel;
-        private TMP_Text strikeTelemetryDetails;
-        private TMP_Text committedValue;
+        /// <summary>Support-action rows on every page, refreshed by the page that owns them.</summary>
+        private readonly List<ActionRow> actionRows = new List<ActionRow>(12);
 
         private float nextAttempt;
         private float nextRefresh;
@@ -91,43 +68,35 @@ namespace BoscaliSummer.Features.Support.Presentation
         private bool viewOpen;
 
         public void Configure(
-            SupportManager manager, IProgressionView progressionView, ManualLogSource log,
-            IBaseDefenseAlarmService alarm = null)
+            SupportManager manager,
+            IProgressionView progressionView,
+            ManualLogSource log,
+            IBaseDefenseAlarmService _ = null)
         {
             support = manager;
             progression = progressionView;
             logger = log;
-            baseAlarm = alarm;
         }
 
         public void ResetForScene()
         {
             MfdBezel.Release(MfdSlots.Ops);
             if (screenRoot != null) UnityEngine.Object.Destroy(screenRoot);
+
             screenRoot = null;
             screen = null;
-            font = null;
             shell = null;
-            dataBar = null;
-            allocMetric = null;
-            scoreMetric = null;
-            strikeRows.Clear();
-
-            baseAlarmRail = null;
-            baseAlarmLabel = null;
-            baseAlarmDetails = null;
-            strikeTelemetryRail = null;
-            strikeTelemetryLabel = null;
-            strikeTelemetryDetails = null;
-            committedValue = null;
-
+            allocationMetric = orbitMetric = stationMetric = reserveMetric = null;
+            actionRows.Clear();
+            ResetOpsWindow();
             ResetSpacePage();
             ResetCyberPage();
-            ResetEwPage();
+            ResetSpecOpsPage();
 
             nextAttempt = 0f;
             nextRefresh = 0f;
             failed = false;
+            opsSnapshotSeen = false;
             SetViewOpen(false);
         }
 
@@ -147,18 +116,26 @@ namespace BoscaliSummer.Features.Support.Presentation
                 return;
             }
 
-            bool visible = screen.isActive && SceneSingleton<DynamicMap>.i?.maximizedMapCanvas?.isActiveAndEnabled == true;
+            bool visible = screen.isActive &&
+                SceneSingleton<DynamicMap>.i?.maximizedMapCanvas?.isActiveAndEnabled == true;
             SetViewOpen(visible);
-            if (visible)
+            // The launch count, the voice loop and SAR hand-off keep running with the screen closed.
+            TickSpaceBackground();
+            TickCyberBackground();
+            TickSpecOpsBackground();
+            if (!visible || Time.unscaledTime < nextRefresh) return;
+
+            nextRefresh = Time.unscaledTime + RefreshInterval;
+            try
             {
-                UpdateSpaceMotion();
-                if (shell.Page == TabCyber) TickScanSweep(ref cyberScan, Time.unscaledDeltaTime);
-                else if (shell.Page == TabEw) TickScanSweep(ref ewScan, Time.unscaledDeltaTime);
-                if (Time.unscaledTime >= nextRefresh)
-                {
-                    nextRefresh = Time.unscaledTime + RefreshInterval;
-                    Refresh();
-                }
+                support.PollOps();
+                Refresh();
+            }
+            catch (Exception e)
+            {
+                // A refresh fault must not throw every frame; stop drawing and say so once.
+                failed = true;
+                logger?.LogError("OPS MFD refresh failed: " + e);
             }
         }
 
@@ -183,7 +160,7 @@ namespace BoscaliSummer.Features.Support.Presentation
                     out List<Button> buttons, out List<MFDScreen> screens, out int slot, out bool left))
                 {
                     failed = true;
-                    logger.LogWarning("OPS MFD unavailable: no free bezel slot.");
+                    logger?.LogWarning("OPS MFD unavailable: no free bezel slot.");
                     return;
                 }
 
@@ -209,27 +186,29 @@ namespace BoscaliSummer.Features.Support.Presentation
                     screenRoot = null;
                     screen = null;
                     failed = true;
-                    logger.LogWarning("OPS MFD unavailable: claimed bezel changed before binding.");
+                    logger?.LogWarning("OPS MFD unavailable: claimed bezel changed before binding.");
                     return;
                 }
-                logger.LogInfo("OPS MFD installed on " + (left ? "left" : "right") +
-                    " bezel slot " + (slot + 1) + ".");
+
+                logger?.LogInfo("OPS MFD installed on " + (left ? "left" : "right") +
+                                " bezel slot " + (slot + 1) + ".");
             }
             catch (Exception e)
             {
                 MfdBezel.Release(MfdSlots.Ops);
                 failed = true;
-                logger.LogError("OPS MFD install failed: " + e);
+                logger?.LogError("OPS MFD install failed: " + e);
             }
         }
 
         private MFDScreen Build(MFDScreen template, Button bezel)
         {
             TMP_Text sourceText = template.GetComponentInChildren<TMP_Text>(true);
-            font = sourceText != null ? sourceText.font : null;
+            TMP_FontAsset font = sourceText != null ? sourceText.font : null;
             if (font != null) AvFont.Font = font;
 
             var root = new GameObject("BoscaliOperations.Screen", typeof(RectTransform), typeof(Image));
+            screenRoot = root;
             RectTransform rootRect = root.GetComponent<RectTransform>();
             rootRect.SetParent(template.transform.parent, false);
 
@@ -257,25 +236,30 @@ namespace BoscaliSummer.Features.Support.Presentation
 
             shell = AvScreen.Build(
                 content, "OPS",
-                new[] { "SUPPORT", "SPACE", "CYBER", "EW", "STATUS" },
+                OpsDomains.TabLabels(),
                 new[]
                 {
-                    new[] { "ALLOCATION", "ALLOC" },
-                    new[] { "MISSION SCORE", "PTS" },
+                    new[] { "ALLOCATION", "" },
+                    new[] { "ORBIT", "MOD" },
+                    new[] { "CYBER", "NET" },
+                    new[] { "SPEC OPS", "RDY" }
                 },
-                ChipCount, Width, height, _ => nextRefresh = 0f);
+                ChipCount, Width, height, _ =>
+                {
+                    AvButton.ClearTooltip();
+                    nextRefresh = 0f;
+                });
 
-            dataBar = shell.DataBar;
-            allocMetric = shell.Metrics[0];
-            scoreMetric = shell.Metrics[1];
+            DecorateDomainTabs();
 
-            Rect body = shell.Body;
+            allocationMetric = FitMetric(shell.Metrics[0]);
+            orbitMetric = FitMetric(shell.Metrics[1]);
+            stationMetric = FitMetric(shell.Metrics[2]);
+            reserveMetric = FitMetric(shell.Metrics[3]);
 
-            BuildStrikesPage((RectTransform)shell.CreatePage(TabSupport, "SupportPage").transform, body);
-            BuildSpacePage((RectTransform)shell.CreatePage(TabSpace, "SpacePage").transform, body);
-            BuildCyberPage((RectTransform)shell.CreatePage(TabCyber, "CyberPage").transform, body);
-            BuildEwPage((RectTransform)shell.CreatePage(TabEw, "EwPage").transform, body);
-            BuildStatusPage((RectTransform)shell.CreatePage(TabStatus, "StatusPage").transform, body);
+            BuildSpacePage();
+            BuildCyberPage();
+            BuildSpecOpsPage();
 
             MFDScreen result = root.AddComponent<MFDScreen>();
             result.shortName = MfdSlots.Ops;
@@ -286,382 +270,455 @@ namespace BoscaliSummer.Features.Support.Presentation
             if (result.label == null || result.highlight == null)
             {
                 UnityEngine.Object.Destroy(root);
+                screenRoot = null;
+                shell = null;
                 return null;
             }
 
-            screenRoot = root;
-            shell.SetPage(TabSupport);
+            shell.SetPage(TabSpace);
             return result;
         }
 
-        // ---- Page scaffolding ------------------------------------------------------------
-
-        private static AvNode Section(string name, IList<string> descriptions)
+        /// <summary>
+        /// Four metrics share the bezel, so a wide allocation figure or caption would otherwise
+        /// ellipsize. Shrink-to-fit keeps the sheet's size as the ceiling and never drops below
+        /// the 10px floor; values align right so "0/15" fractions share one edge.
+        /// </summary>
+        private static AvStyled.Metric FitMetric(AvStyled.Metric metric)
         {
-            AvNode section = AvBox.Column(name).Pad(12f, 14f, 14f, 12f).Gaps(0f)
-                .Add(AvBox.Cell("title").Height(20f));
-            for (int i = 0; i < descriptions.Count; i++)
-                section.Add(RowNode("r" + i, descriptions[i]));
-            return section;
+            if (metric?.Value == null) return metric;
+            metric.Value.enableAutoSizing = true;
+            metric.Value.fontSizeMax = metric.Value.fontSize;
+            metric.Value.fontSizeMin = AvTokens.FontMicro;
+            metric.Value.alignment = TextAlignmentOptions.MidlineRight;
+            if (metric.Caption != null)
+            {
+                metric.Caption.enableAutoSizing = true;
+                metric.Caption.fontSizeMax = metric.Caption.fontSize;
+                metric.Caption.fontSizeMin = AvTokens.FontMicro;
+            }
+            if (metric.Unit != null)
+            {
+                metric.Unit.enableAutoSizing = true;
+                metric.Unit.fontSizeMax = metric.Unit.fontSize;
+                metric.Unit.fontSizeMin = AvTokens.FontMicro;
+            }
+            return metric;
         }
 
-        private static AvNode RowNode(string name, string description) =>
-            AvBox.Row(name).Pad(8f, 0f, 8f, 0f).Gaps(10f)
-                .Add(AvBox.Cell("rail").Width(3f))
-                .Add(AvBox.Cell("code").Width(30f))
-                .Add(AvBox.Column("text").Grow().Gaps(3f)
-                    .Add(AvBox.Cell("name").Height(15f))
-                    .Add(AvBox.Cell("status").Height(StatusRowHeight))
-                    .Add(AvBox.Text("desc", description, "row-sub")))
-                .Add(AvBox.Cell("trail").Width(96f).Intrinsic(46f));
-
-        private void DrawSectionHeader(RectTransform parent, AvNode node, Rect area,
-                                       string title, string note, bool band)
+        private void DecorateDomainTabs()
         {
-            AvStyled.Box(parent, area, band ? "section band" : "section");
-            AvStyled.SpineTick(parent, area.x - SpineInset + 3f, area.y - 16f);
-
-            Rect titleRect = node.At("title");
-            float titleWidth = titleRect.width * 0.45f;
-
-            AvStyled.Label(parent, new Rect(titleRect.x, titleRect.y, titleWidth, titleRect.height),
-                           title, "section-title");
-
-            if (!string.IsNullOrEmpty(note))
+            OpsSprites.Ensure();
+            int[] marks = { OpsSprites.G.Space, OpsSprites.G.Cyber, OpsSprites.G.SpecOps };
+            for (int i = 0; i < shell.Tabs.Length && i < marks.Length; i++)
             {
-                AvStyled.Label(parent,
-                    new Rect(titleRect.x + titleWidth, titleRect.y,
-                             titleRect.width - titleWidth, titleRect.height),
-                    note, "section-title-note", align: TextAlignmentOptions.MidlineRight);
+                RectTransform root = (RectTransform)shell.Tabs[i].transform;
+                float width = root.sizeDelta.x > 1f ? root.sizeDelta.x : Width / marks.Length;
+                float height = root.sizeDelta.y > 1f ? root.sizeDelta.y : AvTokens.TabBarHeight;
+                Image glyph = AvKit.Panel(root, new Rect(10f, -(height - 17f) * 0.5f, 17f, 17f),
+                    AvTheme.RailInfo, OpsSprites.Glyph(marks[i]));
+                glyph.raycastTarget = false;
+                TMP_Text label = shell.Tabs[i].GetComponentInChildren<TMP_Text>();
+                if (label == null) continue;
+                AvKit.Place(label.rectTransform, new Rect(34f, 0f, width - 40f, height));
+                label.alignment = TextAlignmentOptions.MidlineLeft;
+                label.enableAutoSizing = true;
+                label.fontSizeMin = AvTokens.FontMicro;
+                label.fontSizeMax = label.fontSize;
             }
         }
 
-        private static float DrawSectionTitle(
-            RectTransform parent, float x, float y, float width, string title, string note, bool band)
+        private static Image FindHighlight(Button button)
         {
-            if (band) AvStyled.Box(parent, new Rect(x - 6f, y + 4f, width + 12f, 22f), "section band");
-            AvStyled.SpineTick(parent, x - SpineInset + 3f, y - 7f);
-
-            float half = width * 0.48f;
-            AvStyled.Label(parent, new Rect(x, y, half, 14f), title, "section-title");
-            if (!string.IsNullOrEmpty(note))
+            if (button == null) return null;
+            Image[] images = button.GetComponentsInChildren<Image>(true);
+            for (int i = 0; i < images.Length; i++)
             {
-                AvStyled.Label(parent, new Rect(x + half, y, width - half, 14f), note,
-                               "section-title-note", align: TextAlignmentOptions.MidlineRight);
+                if (images[i].gameObject != button.gameObject) return images[i];
             }
-            return y - 22f;
+            return button.GetComponent<Image>();
         }
 
-        private static void RowSeparator(RectTransform parent, Rect area) =>
-            AvKit.Rule(parent, new Rect(area.x, area.y - area.height, area.width, 1f),
-                       AvTheme.Unity(AvTokens.Hairline.WithAlpha(0.13f)));
+        // ---- Rows ------------------------------------------------------------------------
 
-        /// <summary>A band-backed section title with a right-hand note and a bright accent
-        /// underline, at an AvBox-resolved rect. Shared by SPACE, CYBER and EW, which all hang
-        /// numbered bands ("01 / ...") off their spine; lives here so no tab owns a helper the
-        /// others depend on. The underline is deliberately drawn here rather than in the
-        /// shared ".section.band" style — that class is used by other mods' panels too, and
-        /// this accent is specific to Support's own bands.</summary>
-        private static TMP_Text DrawBandTitle(RectTransform parent, Rect area, string title, string note)
+        private enum Tone : byte
         {
-            AvStyled.Box(parent, new Rect(area.x + SpineInset, area.y + 3f,
-                area.width - SpineInset, 15f), "section band");
-            AvKit.Rule(parent, new Rect(area.x + SpineInset, area.y - 12f, area.width - SpineInset, 1f),
-                AvTheme.RailInfo.WithAlpha(0.45f));
-            AvStyled.SpineTick(parent, area.x + SpineInset, area.y + 3f);
-            AvStyled.Label(parent, new Rect(area.x + SpineInset + 8f, area.y,
-                area.width - SpineInset - 8f, 15f), title, "section-title");
-            return AvStyled.Label(parent, new Rect(area.x + area.width * 0.40f, area.y,
-                area.width * 0.60f - SpineInset, 15f), note, "section-title-note",
-                align: TextAlignmentOptions.MidlineRight);
-        }
-
-        // ---- Scan sweep --------------------------------------------------------------------
-        //
-        // A thin bright line translating down a tab body on a loop: the "this is a live feed"
-        // motion cue CYBER and EW need, since neither has SPACE's natural rotating radar sweep.
-
-        private struct ScanSweep
-        {
-            public Image Bar;
-            public Image Glow;
-            public float Top;
-            public float Bottom;
-            public float Y;
-        }
-
-        private const float ScanSweepSpeed = 70f;
-
-        private ScanSweep cyberScan;
-        private ScanSweep ewScan;
-
-        private static ScanSweep BuildScanSweep(RectTransform parent, Rect area)
-        {
-            var sweep = new ScanSweep { Top = area.y, Bottom = area.y - area.height, Y = area.y };
-            sweep.Glow = AvKit.Panel(parent, new Rect(area.x, area.y, area.width, 14f),
-                AvTheme.RailInfo.WithAlpha(0.07f));
-            sweep.Glow.raycastTarget = false;
-            sweep.Bar = AvKit.Panel(parent, new Rect(area.x, area.y, area.width, 1.5f),
-                AvTheme.RailInfo.WithAlpha(0.6f));
-            sweep.Bar.raycastTarget = false;
-            return sweep;
-        }
-
-        private static void TickScanSweep(ref ScanSweep sweep, float deltaTime)
-        {
-            if (sweep.Bar == null) return;
-            sweep.Y -= ScanSweepSpeed * deltaTime;
-            if (sweep.Y < sweep.Bottom) sweep.Y = sweep.Top;
-            RectTransform barRect = sweep.Bar.rectTransform;
-            barRect.anchoredPosition = new Vector2(barRect.anchoredPosition.x, sweep.Y);
-            RectTransform glowRect = sweep.Glow.rectTransform;
-            glowRect.anchoredPosition = new Vector2(glowRect.anchoredPosition.x, sweep.Y);
-        }
-
-        /// <summary>A key/value stat pair: dim label left, bold value right. Shared by SPACE
-        /// and CYBER for compact stat readouts inside a card.</summary>
-        private static TMP_Text Stat(RectTransform parent, float x, float y, float width, string key)
-        {
-            AvStyled.Label(parent, new Rect(x, y, width * 0.55f, 14f), key, "kv-key");
-            return AvStyled.Label(parent, new Rect(x + width * 0.5f, y, width * 0.5f, 14f),
-                "—", "kv-value", align: TextAlignmentOptions.MidlineRight);
+            Locked,
+            Ready,
+            Armed,
+            Pending,
+            Danger
         }
 
         /// <summary>
-        /// A faint CRT scanline band tiled over an entire page, drawn first so everything else
-        /// sits on top of it. The one cheap trick that actually reads as "phosphor terminal"
-        /// rather than "flat dark UI" — reused by SPACE and CYBER, the two tabs asked to be
-        /// visually distinctive.
+        /// The one row shape every page uses: name and value, a full-width readiness line,
+        /// then explanation and labelled controls. Fixed heights keep refreshes stable;
+        /// compact rows omit the explanation but retain a two-line readiness lane.
         /// </summary>
-        private static void AddScanlineOverlay(RectTransform parent, Rect area)
+        private sealed class OpsRow
         {
-            var go = new GameObject("Scanlines", typeof(RectTransform), typeof(Image));
-            var rect = (RectTransform)go.transform;
-            rect.SetParent(parent, false);
-            AvKit.Place(rect, area);
-
-            Image image = go.GetComponent<Image>();
-            image.sprite = SupportTacticalIcons.ScanlineSprite;
-            image.type = Image.Type.Tiled;
-            image.raycastTarget = false;
+            public Image Background;
+            public Image Rail;
+            public TMP_Text Status;
+            public TMP_Text Detail;
+            public TMP_Text Value;
+            public AvButton Primary;
+            public string LastStatus;
+            public Tone LastTone = (Tone)255;
         }
 
-        /// <summary>
-        /// A soft halo behind a hero card: a slightly larger, low-alpha copy of the card's own
-        /// rail colour. Cheap layered-glow, the same "second wider low-alpha copy underneath"
-        /// trick <c>MfdResourceChart</c> already uses for its line glow, applied to a card
-        /// instead of a line. Must be built BEFORE the card it sits behind.
-        /// </summary>
-        private static void AddCardGlow(RectTransform parent, Rect cardArea, Color tint, float bleed = 7f)
+        private const float RowHeight = 100f;
+        private const float CompactRowHeight = 68f;
+        /// <summary>Value and action columns: a cost figure is never crowded by its button.</summary>
+        private const float RowValueWidth = 100f;
+        private const float RowActionWidth = 96f;
+        private const float RowColumnGap = 8f;
+
+        private static OpsRow Row(
+            RectTransform parent, float x, float y, float width, bool compact,
+            string code, string name, string detail,
+            string primaryText, Action onPrimary,
+            string secondaryText = null, Action onSecondary = null,
+            AvButtonStyle primaryStyle = AvButtonStyle.Default, Action onSelect = null,
+            float height = 0f, string selectTooltip = null, int glyph = OpsSprites.G.SpecOps)
         {
-            Rect glowArea = new Rect(cardArea.x - bleed, cardArea.y + bleed,
-                cardArea.width + bleed * 2f, cardArea.height + bleed * 2f);
-            AvKit.Panel(parent, glowArea, tint.WithAlpha(0.16f));
+            float baseHeight = compact ? CompactRowHeight : RowHeight;
+            float slot = height > baseHeight ? height : baseHeight;
+            var row = new OpsRow();
+
+            row.Background = AvKit.Panel(parent, new Rect(x - 4f, y, width + 4f, slot), AvTheme.SurfaceInert);
+            AvKit.Rule(parent, new Rect(x, y, width, 1f), AvTheme.RailInfo.WithAlpha(0.65f));
+            AvKit.Rule(parent, new Rect(x + 12f, y - slot + 1f, width - 24f, 1f), AvTheme.Hairline);
+            AvKit.Rule(parent, new Rect(x + 62f, y - 10f, 1f, 46f), AvTheme.RailInfo.WithAlpha(0.32f));
+
+            bool trail = primaryText != null;
+            float actionWidth = secondaryText != null ? 152f : RowActionWidth;
+            float actionX = x + width - actionWidth - 8f;
+            float textRight = x + width - 8f;
+
+            AvButton select = null;
+            if (onSelect != null)
+                select = AvKit.HitButton(parent, new Rect(x, y, trail ? actionX - x - RowColumnGap : width, slot), onSelect);
+            if (select != null && selectTooltip != null) select.WithTooltip(selectTooltip);
+
+            row.Rail = AvKit.Rule(parent, new Rect(x - 4f, y, 3f, slot), AvTheme.RailInert);
+            Image symbol = AvKit.Panel(parent, new Rect(x + 14f, y - 13f, 32f, 32f), AvTheme.RailInfo,
+                OpsSprites.Glyph(glyph));
+            symbol.raycastTarget = false;
+            AvKit.Label(parent, code, new Rect(x + 10f, y - 51f, 42f, 16f),
+                AvTheme.Dim, AvTokens.FontMicro, FontStyles.Bold, TextAlignmentOptions.Center);
+
+            float textX = x + 74f;
+            float textWidth = textRight - textX - (trail ? RowValueWidth + RowColumnGap : 0f);
+
+            AvStyled.Label(parent, new Rect(textX, y - 12f, textWidth, 20f), name, "row-name");
+            row.Status = Wrapped(AvStyled.Label(parent,
+                new Rect(textX, y - 40f, compact && trail ? actionX - textX - 8f : width - 86f, 30f), "", "row-sub"));
+            if (!compact)
+            {
+                if (slot > 120f)
+                    AvKit.Label(parent, "EFFECT / MAP DELIVERY", new Rect(x + 12f, y - 75f, width - 24f, 12f),
+                        AvTheme.RailInfo, AvTokens.FontMicro, FontStyles.Bold);
+                row.Detail = Wrapped(AvStyled.Label(parent,
+                    new Rect(x + 12f, y - Mathf.Max(66f, slot * 0.58f), trail ? actionX - x - 20f : width - 24f, 34f),
+                    detail ?? "", "row-sub"));
+                row.Detail.color = AvTheme.Dim;
+                row.Detail.enableAutoSizing = true;
+                row.Detail.fontSizeMin = AvTokens.FontMicro;
+                row.Detail.fontSizeMax = 11f;
+            }
+
+            if (trail)
+            {
+                row.Value = AvStyled.Label(parent, new Rect(textRight - RowValueWidth, y - 12f, RowValueWidth, 18f),
+                                           "", "row-value", align: TextAlignmentOptions.MidlineRight);
+                float buttonY = y - slot + 36f;
+                if (secondaryText != null)
+                {
+                    float half = (actionWidth - 8f) * 0.5f;
+                    AvStyled.Button(parent, new Rect(actionX, buttonY, half, 28f),
+                                    secondaryText, "btn", onSecondary, AvButtonStyle.Danger);
+                    row.Primary = AvStyled.Button(parent, new Rect(actionX + half + 8f, buttonY, half, 28f),
+                                                  primaryText, "btn", onPrimary, primaryStyle);
+                }
+                else
+                {
+                    row.Primary = AvStyled.Button(parent, new Rect(actionX, buttonY, RowActionWidth, 28f),
+                                                  primaryText, "btn", onPrimary, primaryStyle);
+                }
+                if (selectTooltip != null) row.Primary.WithTooltip(selectTooltip);
+            }
+
+            return row;
         }
 
-        private bool TryCursor(out float x, out float z)
+        private static TMP_Text Wrapped(TMP_Text label)
         {
-            x = z = 0f;
-            DynamicMap map = SceneSingleton<DynamicMap>.i;
-            if (map == null || !DynamicMap.mapMaximized) return false;
-            if (!map.TryGetCursorCoordinates(out GlobalPosition cursor)) return false;
-            x = cursor.x;
-            z = cursor.z;
+            label.enableWordWrapping = true;
+            label.maxVisibleLines = 2;
+            label.fontSize = 11f;
+            label.characterSpacing = 0f;
+            label.overflowMode = TextOverflowModes.Ellipsis;
+            label.alignment = TextAlignmentOptions.TopLeft;
+            return label;
+        }
+
+        private static TMP_Text SingleLine(TMP_Text label)
+        {
+            label.enableWordWrapping = false;
+            label.overflowMode = TextOverflowModes.Ellipsis;
+            label.alignment = TextAlignmentOptions.MidlineLeft;
+            return label;
+        }
+
+        /// <summary>Write a row's state. Text carries the meaning; the rail and colour repeat it.</summary>
+        private static bool Paint(OpsRow row, Tone tone, string status)
+        {
+            if (row.LastTone == tone && row.LastStatus == status) return false;
+            row.LastTone = tone;
+            row.LastStatus = status;
+            row.Rail.color = RailColor(tone);
+            row.Status.text = status;
+            row.Status.color = StatusColor(tone);
+            if (row.Background != null)
+            {
+                switch (tone)
+                {
+                    case Tone.Armed:
+                        row.Background.color = AvTheme.RailCaution.WithAlpha(0.07f);
+                        break;
+                    case Tone.Ready:
+                        row.Background.color = AvTheme.Unity(AvTokens.Surface);
+                        break;
+                    case Tone.Danger:
+                        row.Background.color = AvTheme.RailDanger.WithAlpha(0.08f);
+                        break;
+                    default:
+                        row.Background.color = AvTheme.Unity(AvTokens.Surface.WithAlpha(0.85f));
+                        break;
+                }
+            }
             return true;
         }
 
-        // ---- Tab 1: SUPPORT -------------------------------------------------------------
-
-        private void BuildStrikesPage(RectTransform parent, Rect body)
+        private static Color RailColor(Tone tone)
         {
-            var actions = new List<SupportActionDefinition>();
-            foreach (var action in support.Actions)
-                if (!action.IsHack) actions.Add(action);
-
-            var descriptions = new List<string>();
-            for (int i = 0; i < actions.Count; i++)
-                descriptions.Add(actions[i].Description);
-
-            AvNode page = AvBox.Column("support").Gaps(0f)
-                .Add(Section("strikes", descriptions))
-                .Add(AvBox.Filler());
-            page.Arrange(body);
-
-            float contentHeight = page.At("strikes").height + 16f;
-            if (contentHeight > body.height)
+            switch (tone)
             {
-                parent = AvScreen.Scroll(parent, body, contentHeight, out Rect scrolled);
-                page.Arrange(scrolled);
-                body = scrolled;
+                case Tone.Ready: return AvTheme.RailReady;
+                case Tone.Armed: return AvTheme.RailCaution;
+                case Tone.Pending: return AvTheme.RailInfo;
+                case Tone.Danger: return AvTheme.RailDanger;
+                default: return AvTheme.RailInert;
             }
-
-            AvStyled.Spine(parent, new Rect(body.x, body.y, 3f, body.height));
-
-            AvNode section = page.Find("strikes");
-            DrawSectionHeader(parent, section, page.At("strikes"),
-                              "TACTICAL SUPPORT", "SCROLL · RIGHT-CLICK MAP", band: false);
-
-            for (int i = 0; i < actions.Count; i++)
-                AddStrikeRow(parent, section.Find("r" + i), actions[i]);
         }
 
-        private void AddStrikeRow(RectTransform parent, AvNode row, SupportActionDefinition definition)
+        private static Color StatusColor(Tone tone)
         {
-            Rect area = row.Rect.ToUnity();
-            var strike = new StrikeRow { Definition = definition };
+            switch (tone)
+            {
+                case Tone.Ready: return AvTheme.RailReady;
+                case Tone.Armed: return AvTheme.RailCaution;
+                case Tone.Pending: return AvTheme.RailInfo;
+                case Tone.Danger: return AvTheme.RailDanger;
+                default: return AvTheme.Dim;
+            }
+        }
 
-            strike.Background = AvKit.Panel(parent, area, Color.clear);
-            RowSeparator(parent, area);
+        // ---- Support-action rows (shared by SPACE, CYBER and SPEC OPS) --------------------
 
-            strike.Rail = AvStyled.Rail(parent, row.At("rail"), "locked");
-            strike.Code = AvStyled.Label(parent, row.At("code"), ActionCode(definition.Id), "row-sub",
-                                         align: TextAlignmentOptions.MidlineLeft);
-            strike.Name = AvStyled.Label(parent, row.At("text.name"),
-                                         definition.Name.ToUpperInvariant(), "row-name");
-            strike.Status = AvStyled.Label(parent, row.At("text.status"), "", "row-sub");
-            strike.Status.maxVisibleLines = StatusMaxLines;
-            strike.Status2 = AvStyled.Label(parent, row.At("text.desc"), definition.Description, "row-sub");
-            strike.Status2.maxVisibleLines = StatusMaxLines;
+        private sealed class ActionRow
+        {
+            public SupportActionDefinition Definition;
+            public OpsRow View;
+            public int Tab;
+            public string Verb;
+        }
 
-            Rect trail = row.At("trail");
-            strike.Cost = AvStyled.Label(parent, new Rect(trail.x, trail.y, trail.width, 15f),
-                                         "", "row-value", align: TextAlignmentOptions.MidlineRight);
+        /// <summary>Which domain page hosts an action. Nothing is left without a page.</summary>
+        private static int HomeTab(SupportActionDefinition action)
+        {
+            if (action.IsCyber) return TabCyber;
+            if (SupportManager.OrbitalAbility(action.Id).HasValue) return TabSpace;
+            if (action.Id == SupportActionId.FlareMissile) return TabCyber;
+            return TabSpecOps;
+        }
 
-            SupportActionId id = definition.Id;
-            strike.Action = AvStyled.Button(parent,
-                new Rect(trail.x + 10f, trail.y - 20f, trail.width - 10f, 26f),
-                "CALL IN", "btn",
-                () => { support.Request(id); nextRefresh = 0f; },
-                AvButtonStyle.Primary);
+        private int CountActions(int tab)
+        {
+            int count = 0;
+            foreach (SupportActionDefinition action in support.Actions)
+                if (HomeTab(action) == tab) count++;
+            return count;
+        }
 
-            string perkHint = progression != null ? progression.PerkNameFor(definition.Capability) : "Perk";
-            string unlockHint = definition.Id == SupportActionId.FlareMissile
-                ? " Shares Recon authorisation (SQD Satellite Scan)."
-                : " Unlocked in SQD / ABILITIES ('" + perkHint + "').";
-            strike.Action.WithTooltip(
-                definition.Name.ToUpperInvariant() + " — " +
-                support.Cost(definition).ToString("0") + " alloc. " + definition.Description +
-                unlockHint);
-
-            strikeRows.Add(strike);
+        /// <summary>Build every action row this tab hosts, post-gated SPEC OPS abilities first;
+        /// returns the new y.</summary>
+        private float BuildActionRows(RectTransform parent, int tab, float x, float y, float width, string verb,
+                                      float rowHeight = 0f)
+        {
+            float step = rowHeight > RowHeight ? rowHeight : RowHeight;
+            for (int pass = 0; pass < 2; pass++)
+            foreach (SupportActionDefinition action in support.Actions)
+            {
+                if (HomeTab(action) != tab || action.IsField != (pass == 0)) continue;
+                SupportActionId id = action.Id;
+                string code = action.IsHack ? CyberCatalog.Code(action.Hack.Value)
+                    : action.IsCapstone ? Capstones.Code(action.Cap.Value)
+                    : action.IsField ? FieldWords.AbilityCode(action.Field.Value) : ActionCode(id);
+                string detail = action.IsHack ? CyberCatalog.Description(action.Hack.Value)
+                    : action.IsCapstone ? Capstones.Summary(action.Cap.Value) : action.Description;
+                var row = new ActionRow
+                {
+                    Definition = action,
+                    Tab = tab,
+                    Verb = verb,
+                    View = Row(parent, x, y, width, false, code, action.Name, detail, verb,
+                               () =>
+                               {
+                                   support.Arm(id);
+                                   nextRefresh = 0f;
+                               }, height: rowHeight,
+                               glyph: action.Field == FieldAbility.Spot || action.Field == FieldAbility.Skywatch
+                                   ? OpsSprites.G.Spot : action.Field == FieldAbility.Eavesdrop
+                                   ? OpsSprites.G.SpecOps : action.Field == FieldAbility.Suppress || action.Field == FieldAbility.Hunt
+                                   ? OpsSprites.G.Suppress : OpsSprites.G.Fortify)
+                };
+                actionRows.Add(row);
+                y -= step;
+            }
+            return y;
         }
 
         private static string ActionCode(SupportActionId id)
         {
             switch (id)
             {
-                case SupportActionId.Artillery: return "ART";
-                case SupportActionId.Fortify: return "FTF";
-                case SupportActionId.Recon: return "SAT";
+                case SupportActionId.MtiSweep: return "MTI";
+                case SupportActionId.Recon: return "SAR";
+                case SupportActionId.Artillery: return "ROD";
                 case SupportActionId.Emp: return "EMP";
                 case SupportActionId.FlareMissile: return "FLR";
+                case SupportActionId.Fortify: return "FTF";
                 default: return "OPS";
             }
         }
 
-        // ---- Tab 4: STATUS ---------------------------------------------------------------
-
-        private void BuildStatusPage(RectTransform parent, Rect body)
+        private void RefreshActionRows(int tab, bool bypass)
         {
-            parent = AvScreen.Scroll(parent, body, 320f, out body);
-            AvStyled.Spine(parent, new Rect(body.x, body.y, 3f, body.height));
+            for (int i = 0; i < actionRows.Count; i++)
+            {
+                ActionRow row = actionRows[i];
+                if (row.Tab != tab) continue;
 
-            float x = body.x + SpineInset;
-            float width = body.width - SpineInset;
-            float y = body.y;
+                SupportActionDefinition action = row.Definition;
+                bool cyber = action.IsCyber;
+                float cost = cyber ? 0f : support.Cost(action);
+                float intel = AbilityStatus.Intel(action);
+                bool armed = support.ArmedAction.HasValue && support.ArmedAction.Value == action.Id;
+                AbilityFacts facts = AbilityStatus.For(support, action, bypass);
+                row.View.Value.text = facts.CostText;
+                if (action.Id == SupportActionId.Fortify)
+                {
+                    SpecOpsDetachment detachment = support.LocalDetachment;
+                    if (detachment != null)
+                    {
+                        int shells = detachment.GroundReadiness;
+                        row.View.Detail.text = "Owned zones, or near a SPEC OPS safehouse. Each order occupies " + shells +
+                                              (shells == 1 ? " position" : " positions") + " (best team " +
+                                              FieldWords.Rank(detachment.BestRank) + ").";
+                    }
+                }
 
-            y = DrawSectionTitle(parent, x, y, width, "AIRBASE INTEGRITY", "LOCAL DEFENSE · SCROLL", band: false);
-            AvStyled.Box(parent, new Rect(x, y, width, 56f), "section");
-            AvStyled.SpineTick(parent, x - SpineInset + 3f, y - 14f);
-            baseAlarmRail = AvStyled.Rail(parent, new Rect(x + 6f, y - 6f, 3f, 44f), "ready");
-            baseAlarmLabel = AvStyled.Label(parent, new Rect(x + 16f, y - 6f, width - 24f, 16f),
-                "BASE AIRSPACE SECURE", "section-title");
-            baseAlarmDetails = AvStyled.Label(parent, new Rect(x + 16f, y - 24f, width - 24f, 28f),
-                "No hostile incursions detected near home base.", "row-sub");
+                Tone tone = facts.Tone == AbilityTone.Ready ? Tone.Ready
+                    : facts.Tone == AbilityTone.Armed ? Tone.Armed
+                    : facts.Tone == AbilityTone.Pending ? Tone.Pending
+                    : facts.Tone == AbilityTone.Danger ? Tone.Danger
+                    : Tone.Locked;
+                string status = facts.Readiness;
+                bool enabled = facts.Enabled;
 
-            y -= 68f;
-
-            y = DrawSectionTitle(parent, x, y, width, "FIRE SUPPORT TELEMETRY", "IN-FLIGHT ASSETS", band: true);
-            AvStyled.Box(parent, new Rect(x, y, width, 76f), "section band");
-            AvStyled.SpineTick(parent, x - SpineInset + 3f, y - 14f);
-            strikeTelemetryRail = AvStyled.Rail(parent, new Rect(x + 6f, y - 6f, 3f, 64f), "ready");
-            strikeTelemetryLabel = AvStyled.Label(parent, new Rect(x + 16f, y - 6f, width - 24f, 16f),
-                "ORBITAL & ARTILLERY NET", "section-title");
-            strikeTelemetryDetails = AvStyled.Label(parent, new Rect(x + 16f, y - 24f, width - 24f, 44f),
-                "Idle telemetry.", "row-sub");
-
-            y -= 88f;
-
-            y = DrawSectionTitle(parent, x, y, width, "COMMITTED SYSTEMS", null, band: true);
-            committedValue = AvStyled.Label(parent, new Rect(x, y, width, 70f),
-                                             "NONE", "row-sub");
+                row.View.Primary.SetEnabled(enabled);
+                row.View.Primary.SetLatched(armed);
+                row.View.Primary.SetText(armed ? "ABORT" : row.Verb);
+                // Armed/ready read from the shared accent wash; no solid plate at rest.
+                row.View.Primary.ClearCustomColors();
+                if (Paint(row.View, tone, status))
+                {
+                    row.View.Primary.WithTooltip(action.Name + " — " +
+                        (cyber ? Figure(intel) + " INTEL. " : cost > 0f ? Figure(cost) + " ALLOC. " : "") +
+                        action.Description + " " + status + ".");
+                }
+            }
         }
 
-        // ---- State refresh ---------------------------------------------------------------
+        // ---- Refresh ---------------------------------------------------------------------
 
         private void Refresh()
         {
-            if (allocMetric == null) return;
-
+            if (shell == null || allocationMetric == null) return;
             bool bypass = support.BypassRequirements;
 
             RefreshDataBar(bypass);
             RefreshMetrics(bypass);
-            RefreshStrikeRows(bypass);
-            RefreshSpace(bypass);
-            RefreshCyber(bypass);
-            RefreshEw(bypass);
-            RefreshStatusPage();
 
-            UpdateStatusStrip();
+            switch (shell.Page)
+            {
+                case TabSpace: RefreshSpace(bypass); break;
+                case TabCyber: RefreshCyber(bypass); break;
+                case TabSpecOps: RefreshSpecOps(bypass); break;
+            }
+            RefreshActionRows(shell.Page, bypass);
+
+            bool armed = support.ArmedAction.HasValue || support.LocalPickArmed;
+            string alert = opsSnapshotSeen && !support.OpsStateFresh
+                ? "HOST SNAPSHOT STALE · FIGURES MAY BE OUT OF DATE"
+                : null;
+            shell.WriteStatus(alert, armed ? support.Status : null,
+                              support.Status ?? OpsDomains.Mission((OpsDomain)Mathf.Max(0, shell.Page)));
         }
+
+        private bool opsSnapshotSeen;
 
         private void RefreshDataBar(bool bypass)
         {
-            bool underAttack = baseAlarm != null && baseAlarm.IsBaseUnderAttack;
+            AvStyled.DataBar bar = shell.DataBar;
+            string domain = shell.Page == TabSpace ? "SPACE" : shell.Page == TabCyber ? "CYBER" : "SPEC OPS";
+            int sub = shell.Page == TabSpace ? spaceSub : shell.Page == TabCyber ? cyberSub : specSub;
+            string location = domain + " / " + (sub == 0 ? "STATUS" : "ACTIONS");
             bool pending = support.RequestPending || support.CommandPending;
-            bool cooling = support.LocalCooldownRemaining > 0.5f;
-            bool wingPresent = WingLink.Available;
-            int satellites = support.LocalConstellation?.Satellites.Count ?? 0;
-            int maximum = support.Settings != null ? support.Settings.MaximumSatellites.Value : 4;
+            bool armed = support.ArmedAction.HasValue || support.LocalPickArmed;
+            float cooldown = support.LocalCooldownRemaining;
+            bool fresh = support.OpsStateFresh;
+            opsSnapshotSeen |= fresh;
 
-            if (underAttack)
+            if (pending)
             {
-                dataBar.State.text = "BASE UNDER ATTACK";
-                dataBar.State.color = AvTheme.Alert;
+                bar.State.text = location + " · HOST ACK";
+                bar.State.color = AvTheme.Warning;
             }
-            else if (pending)
+            else if (armed)
             {
-                dataBar.State.text = "AWAITING HOST ACKNOWLEDGEMENT";
-                dataBar.State.color = AvTheme.Warning;
+                bar.State.text = location + " · R-CLICK MAP";
+                bar.State.color = AvTheme.RailCaution;
             }
             else if (bypass)
             {
-                dataBar.State.text = "DEBUG BYPASS";
-                dataBar.State.color = AvTheme.Warning;
-            }
-            else if (support.CommandArmed)
-            {
-                dataBar.State.text = "FLEET COMMAND ARMED · RIGHT-CLICK MAP";
-                dataBar.State.color = AvTheme.RailCaution;
-            }
-            else if (support.ArmedAction.HasValue)
-            {
-                dataBar.State.text = "ARMED: " + support.ArmedAction.Value.ToString().ToUpperInvariant() + " · RIGHT-CLICK MAP";
-                dataBar.State.color = AvTheme.RailCaution;
+                bar.State.text = location + " · DEBUG BYPASS";
+                bar.State.color = AvTheme.Warning;
             }
             else
             {
-                dataBar.State.text = "TACTICAL BATTLEFIELD SUPPORT";
-                dataBar.State.color = AvTheme.Dim;
+                bar.State.text = location;
+                bar.State.color = AvTheme.Dim;
             }
 
-            dataBar.SetChip(0, pending ? "PENDING" : cooling ? "NET COOL" : "NET READY",
-                            pending || cooling ? "warn" : "live");
-            dataBar.SetChip(1, satellites + "/" + maximum + " SATS",
-                            satellites > 0 ? "live" : "inert");
-            dataBar.SetChip(2, wingPresent ? "WING LINK" : "NO WING",
-                            wingPresent ? "info" : "inert");
+            bar.SetChip(0, pending ? "PENDING" : cooldown > 0.5f ? "NET COOL" : "NET READY",
+                        pending || cooldown > 0.5f ? "warn" : "live");
+            bar.SetChip(1, fresh ? "LINKED" : opsSnapshotSeen ? "LINK STALE" : "SYNCING",
+                        fresh ? "live" : opsSnapshotSeen ? "danger" : "info");
+            bar.SetChip(2, armed ? "MAP ARMED" : WingLink.WingMapGestureArmed ? "WING MAP" : "MAP IDLE",
+                        armed ? "warn" : WingLink.WingMapGestureArmed ? "info" : "inert");
         }
 
         private void RefreshMetrics(bool bypass)
@@ -670,264 +727,77 @@ namespace BoscaliSummer.Features.Support.Presentation
             float cooldown = support.LocalCooldownRemaining;
             float cooldownTotal = support.LocalCooldownTotal;
 
-            string allocCaption;
-            float allocFraction;
-            Color allocFill;
-
-            if (support.RequestPending)
-            {
-                allocCaption = "REQUEST PENDING · AWAITING HOST";
-                allocFraction = 1f;
-                allocFill = AvTheme.RailInfo;
-            }
+            if (support.RequestPending || support.CommandPending)
+                allocationMetric.Set(Compact(allocation), "AWAITING HOST", 1f, AvTheme.RailInfo);
             else if (cooldown > 0.5f && cooldownTotal > 0f)
+                allocationMetric.Set(Compact(allocation), "NET T-" + Mathf.CeilToInt(cooldown) + "s",
+                                     1f - cooldown / cooldownTotal, AvTheme.RailCaution);
+            else
+                allocationMetric.Set(Compact(allocation), bypass ? "BYPASS" : "NET READY", 1f,
+                                     bypass ? AvTheme.Warning : AvTheme.RailReady);
+
+            OrbitalPlatform platform = support.LocalPlatform;
+            double now = support.OrbitNow;
+            if (platform == null || !platform.Exists)
             {
-                allocCaption = "NET RECHARGING · T-" + Mathf.CeilToInt(cooldown) + "s";
-                allocFraction = 1f - cooldown / cooldownTotal;
-                allocFill = AvTheme.RailCaution;
-            }
-            else if (support.DisableCooldowns)
-            {
-                allocCaption = "NO COOLDOWN LIMIT";
-                allocFraction = 1f;
-                allocFill = AvTheme.RailInfo;
+                orbitMetric.Set("0/" + OrbitalPlatform.CellCount, "NO STATION", 0f, AvTheme.RailInert);
             }
             else
             {
-                allocCaption = "SUPPORT NET READY";
-                allocFraction = 1f;
-                allocFill = AvTheme.RailReady;
+                PlatformStats stats = platform.Stats(now);
+                OrbitState state = platform.State(now);
+                bool holding = platform.HoldAt(now) != PlatformHold.None;
+                orbitMetric.Set(stats.Modules + "/" + OrbitalPlatform.CellCount,
+                                holding ? PlatformWords.Hold(platform.HoldAt(now))
+                                : "ON STATION",
+                                stats.Mass / OrbitalPlatform.MassLimit,
+                                platform.Brownout ? AvTheme.RailDanger
+                                : holding ? AvTheme.RailInfo
+                                : state.InPass ? AvTheme.RailReady : AvTheme.RailCaution);
             }
 
-            allocMetric.Set(allocation.ToString("N0"), allocCaption, allocFraction, allocFill);
-
-            int score = progression != null ? progression.Score : 0;
-            int available = progression != null ? progression.AvailablePoints : 0;
-            int maximum = Math.Max(1, progression != null ? progression.MaximumPoints : 1);
-            int rank = progression != null ? progression.Rank : 0;
-
-            bool unlockPending = progression != null && progression.UnlockPending;
-            scoreMetric.Set(
-                bypass ? "FREE" : score.ToString("N0"),
-                bypass
-                    ? "ALL PERKS UNLOCKED"
-                    : unlockPending
-                        ? "PERK REQUEST · AWAITING HOST"
-                        : available + "P AVAILABLE · ABILITIES IN SQD",
-                bypass ? 1f : available / (float)maximum,
-                bypass ? AvTheme.Warning : unlockPending ? AvTheme.RailInfo : AvTheme.RailReady);
-            scoreMetric.Unit.text = bypass ? "BYPASS" : "PTS · RANK " + rank;
-        }
-
-        private void RefreshStrikeRows(bool bypass)
-        {
-            float allocation = support.LocalAllocation;
-            float cooldown = support.LocalCooldownRemaining;
-            bool cursor = TryCursor(out float cursorX, out float cursorZ);
-
-            for (int i = 0; i < strikeRows.Count; i++)
+            CyberNetwork cyber = support.LocalCyber;
+            if (cyber == null || !cyber.HasCommand)
             {
-                StrikeRow row = strikeRows[i];
-                float cost = support.Cost(row.Definition);
-                bool isAuth = support.IsAuthorised(row.Definition);
-                bool isArmed = support.ArmedAction.HasValue &&
-                               support.ArmedAction.Value == row.Definition.Id;
-                SatelliteRole? role = SupportManager.CoverageRole(row.Definition.Id);
-
-                row.Cost.text = cost > 0f ? cost.ToString("N0") : "—";
-
-                if (support.RequestPending)
-                {
-                    SetRowState(row, "cooling", "REQUEST PENDING · AWAITING HOST",
-                        AvTheme.RailInfo, "PENDING", false, false);
-                }
-                else if (!row.Definition.Enabled)
-                {
-                    SetRowState(row, "locked", "SERVER DISABLED", AvTheme.Dim, "OFF", false, false);
-                }
-                else if (cost <= 0f)
-                {
-                    SetRowState(row, "locked", "UNAVAILABLE ON THIS MAP", AvTheme.Dim, "N/A", false, false);
-                }
-                else if (!isAuth)
-                {
-                    string perkName = progression != null ? progression.PerkNameFor(row.Definition.Capability) : "Perk";
-                    string lockText = row.Definition.Id == SupportActionId.FlareMissile
-                        ? "LOCKED · SHARES RECON AUTHORISATION"
-                        : "LOCKED · UNLOCK IN SQD / ABILITIES ('" + perkName.ToUpperInvariant() + "')";
-                    SetRowState(row, "locked", lockText, AvTheme.Warning, "LOCKED", false, false);
-                }
-                else if (cooldown > 0.5f)
-                {
-                    SetRowState(row, "cooling", "NET COOLING DOWN", AvTheme.RailCaution,
-                        "WAIT " + Mathf.CeilToInt(cooldown) + "s", false, false);
-                }
-                else if (!bypass && allocation + 0.001f < cost)
-                {
-                    SetRowState(row, "danger", "INSUFFICIENT ALLOCATION", AvTheme.RailDanger,
-                        "NO ALLOC", false, false);
-                }
-                else if (isArmed)
-                {
-                    SetRowState(row, "armed", "ARMED · RIGHT-CLICK MAP OR CAMERA MARK",
-                        AvTheme.RailCaution, "ABORT", true, true);
-                }
-                else if (role.HasValue && !(cursor && support.CoverageNow(row.Definition.Id, cursorX, cursorZ)))
-                {
-                    // Coverage is advisory here, not a gate: the player arms the call, then
-                    // right-clicks the target, and the host verifies coverage at that point.
-                    // Pre-checking the cursor only stopped every out-of-coverage call from
-                    // ever being attempted, so the typed denial could never be seen.
-                    string coverage = !cursor
-                        ? "COVERAGE UNVERIFIED"
-                        : CoverageLine(role.Value, cursorX, cursorZ);
-                    SetRowState(row, "armed", coverage + " · ARM, THEN RIGHT-CLICK TARGET",
-                        cursor ? CoverageColor(role.Value, cursorX, cursorZ) : AvTheme.Warning,
-                        "CALL IN", true, false);
-                }
-                else
-                {
-                    string status = role.HasValue
-                        ? CoverageLine(role.Value, cursorX, cursorZ)
-                        : "AUTH: " + ProgressionName(row.Definition);
-                    SetRowState(row, "ready", status, AvTheme.RailReady, "CALL IN", true, false);
-                }
-
-                row.Cost.color = row.Status.color;
-            }
-        }
-
-        private string ProgressionName(SupportActionDefinition definition)
-        {
-            if (definition.Id == SupportActionId.FlareMissile) return "RECON AUTHORISATION · CLEARED";
-            string perkName = progression != null ? progression.PerkNameFor(definition.Capability) : "Perk";
-            return perkName.ToUpperInvariant() + " · CLEARED";
-        }
-
-        private string CoverageLine(SatelliteRole role, float x, float z)
-        {
-            Constellation constellation = support.LocalConstellation;
-            if (constellation == null) return "THEATER NOT LOADED";
-            StationCoverage coverage = constellation.Query(role, x, z);
-            if (coverage.Covered)
-                return "COVERED BY " + SatelliteName(constellation, coverage.SatelliteId);
-            if (!coverage.HasSatellite) return "NO SATELLITE IN THIS ROLE";
-            return "NO COVERAGE · NEAREST " + (coverage.NearestGap / 1000f).ToString("0.0") + " KM";
-        }
-
-        private Color CoverageColor(SatelliteRole role, float x, float z)
-        {
-            Constellation constellation = support.LocalConstellation;
-            if (constellation == null) return AvTheme.Dim;
-            StationCoverage coverage = constellation.Query(role, x, z);
-            if (coverage.Covered) return AvTheme.RailReady;
-            return coverage.HasSatellite ? AvTheme.RailCaution : AvTheme.RailDanger;
-        }
-
-        private static string SatelliteName(Constellation constellation, byte id)
-        {
-            Satellite satellite = constellation.Find(id);
-            return satellite == null ? "SAT-" + id : SatelliteNaming.Callsign(satellite.Role, id);
-        }
-
-        private static void SetRowState(
-            StrikeRow row, string railState, string status, Color statusColor,
-            string button, bool ready, bool armed)
-        {
-            Color rail = RailColour(railState);
-            row.Rail.color = rail;
-            row.Code.color = rail;
-
-            row.Status.text = status;
-            row.Status.color = statusColor;
-
-            row.Action.SetText(button);
-            row.Action.SetEnabled(ready || armed);
-            row.Action.SetLatched(armed);
-            row.Action.WithTooltip(status + " — " + row.Definition.Description);
-        }
-
-        private static Color RailColour(string state) =>
-            AvStyleHost.Resolve(AvStyleHost.Style("rail " + state).Background, AvTheme.RailInert);
-
-        private void RefreshStatusPage()
-        {
-            if (baseAlarmLabel == null) return;
-
-            bool underAttack = baseAlarm != null && baseAlarm.IsBaseUnderAttack;
-            if (underAttack)
-            {
-                baseAlarmRail.color = AvTheme.Alert;
-                baseAlarmLabel.text = "BASE UNDER ATTACK";
-                baseAlarmLabel.color = AvTheme.Alert;
-                baseAlarmDetails.text = baseAlarm.ActiveAlertTicker ?? "Hostile units engaging base perimeter!";
+                stationMetric.Set("0/0", "NO AIRBASE", 0f, AvTheme.RailInert);
             }
             else
             {
-                baseAlarmRail.color = AvTheme.RailReady;
-                baseAlarmLabel.text = "BASE AIRSPACE SECURE";
-                baseAlarmLabel.color = AvTheme.RailReady;
-                baseAlarmDetails.text = "Perimeter radar clear. No local base assault in progress.";
+                int infocon = cyber.Infocon;
+                CyberStats stats = cyber.Stats();
+                // Hacked locations over nodes held: airbase infrastructure plus taken locations.
+                float computing = cyber.ComputingCapacity() > 0f ? cyber.Computing / cyber.ComputingCapacity() : 0f;
+                stationMetric.Set(stats.Hacked + "/" + stats.Nodes, CyberWords.Infocon(infocon), computing,
+                                  infocon >= 5 ? AvTheme.RailReady : infocon >= 3 ? AvTheme.RailCaution : AvTheme.RailDanger);
             }
 
-            string fire = support != null ? support.FireTelemetry : string.Empty;
-            if (!string.IsNullOrEmpty(fire))
+            SpecOpsDetachment detachment = support.LocalDetachment;
+            if (detachment == null || !detachment.Enabled || !support.SpecOpsEnabled)
             {
-                strikeTelemetryRail.color = AvTheme.RailCaution;
-                strikeTelemetryLabel.text = "ACTIVE FIRE SUPPORT IN FLIGHT";
-                strikeTelemetryLabel.color = AvTheme.RailCaution;
-                strikeTelemetryDetails.text = fire;
+                reserveMetric.Set("—", detachment == null ? "NO DATA" : "OFF", 0f, AvTheme.RailInert);
             }
             else
             {
-                strikeTelemetryRail.color = AvTheme.RailInert;
-                strikeTelemetryLabel.text = "FIRE SUPPORT NET STANDBY";
-                strikeTelemetryLabel.color = AvTheme.Dim;
-                strikeTelemetryDetails.text = "No active artillery or orbital strikes currently en route.";
+                int ready = detachment.Count(TeamState.Ready);
+                int posts = detachment.Posts();
+                int field = detachment.Count(TeamState.EnRoute) + detachment.Count(TeamState.OnTask);
+                reserveMetric.Set(ready + "/" + detachment.Formed,
+                                  posts > 0 ? posts + (posts == 1 ? " POST" : " POSTS")
+                                  : field > 0 ? field + " OUT" : "STANDBY",
+                                  ready / (float)SpecOpsDetachment.TeamCount,
+                                  posts > 0 ? AvTheme.RailReady : field > 0 ? AvTheme.RailInfo : AvTheme.RailInert);
             }
-
-            if (committedValue == null) return;
-            if (progression == null)
-            {
-                committedValue.text = "—";
-                committedValue.color = AvTheme.Dim;
-                return;
-            }
-
-            PerkView[] perks = progression.GetPerks();
-            var committed = new List<string>();
-            for (int i = 0; i < perks.Length; i++)
-                if (perks[i].Unlocked) committed.Add(perks[i].Name.ToUpperInvariant());
-
-            committedValue.text = committed.Count == 0
-                ? "Nothing committed yet. Unlock pilot abilities in SQD / ABILITIES."
-                : string.Join("  ·  ", committed.ToArray());
-            committedValue.color = committed.Count == 0 ? AvTheme.Dim : AvTheme.TextPrimary;
         }
 
-        private void UpdateStatusStrip()
+        // ---- Formatting ------------------------------------------------------------------
+
+        private static string Figure(float value) => Mathf.Round(value).ToString("N0", Invariant);
+
+        private static string Compact(float value)
         {
-            if (shell == null) return;
-
-            string fire = support != null ? support.FireTelemetry : string.Empty;
-            string baseLine = (progression != null ? progression.Status : "") + " · " +
-                              (support != null ? support.Status : "");
-
-            shell.WriteStatus(
-                baseAlarm != null ? baseAlarm.ActiveAlertTicker : null,
-                MapPicker.Prompt,
-                string.IsNullOrEmpty(fire) ? baseLine : baseLine + " · " + fire);
-        }
-
-        // ---- Highlights ------------------------------------------------------------------
-
-        private static Image FindHighlight(Button button)
-        {
-            if (button == null) return null;
-            Image[] images = button.GetComponentsInChildren<Image>(true);
-            for (int i = 0; i < images.Length; i++)
-                if (images[i].gameObject != button.gameObject) return images[i];
-            return button.GetComponent<Image>();
+            if (value >= 100000f) return (value / 1000f).ToString("0", Invariant) + "K";
+            if (value >= 10000f) return (value / 1000f).ToString("0.0", Invariant) + "K";
+            return Figure(value);
         }
     }
 }

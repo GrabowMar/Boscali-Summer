@@ -31,6 +31,15 @@ namespace BoscaliSummer
             BindAndRemove(config, "Fires", "SpreadDistance", 62f);
             BindAndRemove(config, "Fires", "SpreadGenerations", 2);
 
+            // Replaced by BloomBoost, a multiplier on the game's own bloom (2026-09-24).
+            BindAndRemove(config, "Visuals", "BloomIntensity", 0.4f);
+            // The game's own renderer already runs SSAO; the duplicate switch was dropped.
+            BindAndRemove(config, "Visuals", "AmbientOcclusionEnabled", false);
+            // URP camera motion blur smears the whole view through the game's overlay post camera.
+            BindAndRemove(config, "Visuals", "MotionBlurEnabled", true);
+            // Runtime point lights never reached the cockpit shaders (tested 2026-09-25).
+            BindAndRemove(config, "Immersion", "CockpitFloodLightEnabled", true);
+
             BindAndRemove(config, "Destruction", "MaximumPersistentRuins", 256);
             BindAndRemove(config, "Destruction", "MaximumRuinSmokeVisuals", 24);
             BindAndRemove(config, "Destruction", "MaximumCollapseBursts", 4);
@@ -48,6 +57,16 @@ namespace BoscaliSummer
             BindAndRemove(config, "Air Assault", "InfantryPerFastRope", 8);
             BindAndRemove(config, "Radio", "Volume", 0.65f);
 
+            // The sector grid moved from a fixed dimension count to cells on the map's own
+            // base grid, so the old size knob no longer means anything.
+            BindAndRemove(config, "Command", "GridResolution", 32);
+
+            // Offensives stopped charging one price for the staff work and the first wave
+            // together: the overhead and each wave slot are priced apart now. The old keys are
+            // purged rather than reused so the new defaults are not read as 60 and 40.
+            BindAndRemove(config, "TheaterOps", "OperationSetupCost", 60f);
+            BindAndRemove(config, "TheaterOps", "OperationCommitCost", 40f);
+
             // Support costs stopped being hand-picked constants and became vanilla-value
             // derived. The old keys are purged rather than reused: an existing config would
             // otherwise keep charging 10 and 8 allocation against a four-figure balance.
@@ -56,6 +75,35 @@ namespace BoscaliSummer
             BindAndRemove(config, "Support", "VehicleAirdrops", true);
             BindAndRemove(config, "Support", "VehicleAirdropCost", 12f);
             BindAndRemove(config, "Support", "ArtilleryDefinitionKey", string.Empty);
+            // Stations hold a fixed sector now, so there are no pass gaps left to scale.
+            BindAndRemove(config, "Support", "OrbitGapScale", 1f);
+
+            // The original dynamic weather module was removed wholesale. Purge its
+            // retired presentation and simulation keys so old legacy entries are cleaned.
+            // ForecastSteps, ForecastStepMinutes, RainOnCanopy, RainAudio, Hud and
+            // RadarRangeKm are deliberately not purged: the merged synoptic module owns
+            // those keys again (some with new types), and rebinding a live key here throws.
+            BindAndRemove(config, "Weather", "RainEffects", true);
+            BindAndRemove(config, "Weather", "RainEffectDensity", 1f);
+            // RainVolume is deliberately not purged: the current module owns that key again.
+            BindAndRemove(config, "Weather", "CanopyRainEnabled", true);
+            BindAndRemove(config, "Weather", "Supercells", true);
+            BindAndRemove(config, "Weather", "SupercellDetail", 0.6f);
+            BindAndRemove(config, "Weather", "ReplaceVanillaClouds", false);
+            BindAndRemove(config, "Weather", "CloudSortFudge", -100f);
+
+            // The weather overhaul's own [WeatherFronts] section is gone with the module.
+            BindAndRemove(config, "WeatherFronts", "Enabled", true);
+            BindAndRemove(config, "WeatherFronts", "LocalRendering", true);
+            BindAndRemove(config, "WeatherFronts", "Seed", 13u);
+            BindAndRemove(config, "WeatherFronts", "Heading", 90f);
+            BindAndRemove(config, "WeatherFronts", "Speed", 25f);
+            BindAndRemove(config, "WeatherFronts", "Width", 12000f);
+            BindAndRemove(config, "WeatherFronts", "Base", 2000f);
+            BindAndRemove(config, "WeatherFronts", "Top", 6000f);
+            BindAndRemove(config, "WeatherFronts", "Intensity", 1f);
+            BindAndRemove(config, "WeatherFronts", "Quality", "standard");
+            BindAndRemove(config, "WeatherFronts", "DebugActions", false);
         }
 
         private static void BindAndRemove<T>(ConfigFile config, string section, string key, T defaultValue)

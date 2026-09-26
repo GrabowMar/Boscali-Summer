@@ -1,5 +1,6 @@
 using System;
 using System.Reflection;
+using BoscaliSummer.Features.Progression.Domain;
 using BoscaliSummer.Features.Progression.Runtime;
 using BoscaliSummer.Framework.Contracts;
 using BoscaliSummer.Runtime;
@@ -40,15 +41,43 @@ namespace BoscaliSummer.Features.Progression.Networking
         public uint Scene, Token;
         public int ScorePerPoint;
         public byte MaximumPoints;
+        public uint PlaneId;
+        public byte EngineMap;
+    }
+
+    [NetworkMessage]
+    internal struct PlaneTuneRequest
+    {
+        public byte Protocol;
+        public uint AircraftId;
+        public byte Mode;
+    }
+
+    [NetworkMessage]
+    internal struct PlaneTuneState
+    {
+        public byte Protocol;
+        public uint AircraftId;
+        public byte Mode;
+        public byte Accepted;
     }
 
     internal sealed class ProgressionNet : MonoBehaviour
     {
-        /// <summary>Version 3 includes pilot generation so a retired career cannot be restored by an old reply.</summary>
-        internal const byte ProtocolVersion = 3;
+        /// <summary>
+        /// Version 5 adds host-approved per-aircraft engine maps.
+        /// </summary>
+        internal const byte ProtocolVersion = 5;
 
         /// <summary>Perk id meaning "send me a snapshot, change nothing".</summary>
         internal const byte QueryOnly = byte.MaxValue;
+
+        // A client polls every 2 s while a view is open and holds each pick until its reply, so
+        // these only bind a peer that floods; queries and picks are limited apart so a poll can
+        // never swallow the pick clicked right after it.
+        private const float QueryInterval = 1f;
+        private const float IntentInterval = 0.25f;
+        private const int MaximumSenders = 64;
 
         private ProgressionManager manager;
         private MessageHandler serverHandler;
@@ -57,8 +86,32 @@ namespace BoscaliSummer.Features.Progression.Networking
         private uint scene, token;
         private ulong requestedPlayer;
         private FactionHQ requestedHq;
+        private readonly System.Collections.Generic.Dictionary<ulong, float> lastTuneChange =
+            new System.Collections.Generic.Dictionary<ulong, float>();
+        private readonly System.Collections.Generic.Dictionary<uint, byte> tunes =
+            new System.Collections.Generic.Dictionary<uint, byte>();
+        private readonly System.Collections.Generic.Dictionary<ulong, float> nextQuery =
+            new System.Collections.Generic.Dictionary<ulong, float>();
+        private readonly System.Collections.Generic.Dictionary<ulong, float> nextIntent =
+            new System.Collections.Generic.Dictionary<ulong, float>();
+        private readonly System.Collections.Generic.List<ulong> expired = new System.Collections.Generic.List<ulong>(64);
+        private float nextPrune;
 
-        internal void ResetScene() { scene++; requestedPlayer = PlayerIdentity.None; requestedHq = null; }
+        internal void ResetScene()
+        {
+            scene++; requestedPlayer = PlayerIdentity.None; requestedHq = null;
+            lastTuneChange.Clear(); tunes.Clear(); nextQuery.Clear(); nextIntent.Clear();
+        }
+
+        internal byte TuneFor(Aircraft aircraft) => aircraft != null &&
+            tunes.TryGetValue(aircraft.persistentID.Id, out byte mode) ? mode : (byte)0;
+
+        internal void AcceptSnapshotTune(uint aircraftId, byte mode)
+        {
+            if (aircraftId == 0 || !PlaneEngineMap.IsDefined(mode)) return;
+            if (tunes.Count >= 128 && !tunes.ContainsKey(aircraftId)) tunes.Clear();
+            tunes[aircraftId] = mode;
+        }
 
         public void Configure(ProgressionManager progression)
         {
@@ -76,21 +129,86 @@ namespace BoscaliSummer.Features.Progression.Networking
                 network.Server.MessageHandler != null && network.Server.MessageHandler != serverHandler)
             {
                 serverHandler?.UnregisterHandler<ProgressionSubmit>();
+                serverHandler?.UnregisterHandler<PlaneTuneRequest>();
                 serverHandler = network.Server.MessageHandler;
                 serverHandler.RegisterHandler<ProgressionSubmit>(ReceiveSubmit, false);
+                serverHandler.RegisterHandler<PlaneTuneRequest>(ReceivePlaneTune, false);
             }
             if (network.Client?.MessageHandler != null && network.Client.MessageHandler != clientHandler)
             {
                 clientHandler?.UnregisterHandler<ProgressionSnapshot>();
+                clientHandler?.UnregisterHandler<PlaneTuneState>();
                 clientHandler = network.Client.MessageHandler;
                 clientHandler.RegisterHandler<ProgressionSnapshot>(ReceiveSnapshot, false);
+                clientHandler.RegisterHandler<PlaneTuneState>(ReceivePlaneTuneState, false);
             }
         }
 
         private void OnDestroy()
         {
             serverHandler?.UnregisterHandler<ProgressionSubmit>();
+            serverHandler?.UnregisterHandler<PlaneTuneRequest>();
             clientHandler?.UnregisterHandler<ProgressionSnapshot>();
+            clientHandler?.UnregisterHandler<PlaneTuneState>();
+        }
+
+        internal void RequestPlaneTune(Aircraft aircraft, int mode)
+        {
+            if (aircraft == null || mode < 0 || mode > byte.MaxValue ||
+                !PlaneEngineMap.IsDefined((byte)mode) ||
+                !GameManager.GetLocalPlayer<Player>(out Player local) || local?.Aircraft != aircraft) return;
+            if (GameAccess.IsServer())
+            {
+                manager.ReportTune(ApplyPlaneTune(local, aircraft.persistentID.Id, (byte)mode),
+                    aircraft.persistentID.Id);
+                return;
+            }
+            NetworkClient client = NetworkManagerNuclearOption.i?.Client;
+            if (client != null && client.Active)
+                client.Send(new PlaneTuneRequest { Protocol = ProtocolVersion,
+                    AircraftId = aircraft.persistentID.Id, Mode = (byte)mode });
+        }
+
+        private void ReceivePlaneTune(INetworkPlayer sender, PlaneTuneRequest request)
+        {
+            if (!GameAccess.IsServer() || request.Protocol != ProtocolVersion || sender == null ||
+                !sender.IsAuthenticated || !sender.TryGetPlayer<Player>(out Player player) || player == null ||
+                !Allow(nextIntent, PlayerIdentity.Of(player), IntentInterval)) return;
+            if (!ApplyPlaneTune(player, request.AircraftId, request.Mode))
+                sender.Send(new PlaneTuneState { Protocol = ProtocolVersion,
+                    AircraftId = request.AircraftId, Mode = request.Mode, Accepted = 0 });
+        }
+
+        private bool ApplyPlaneTune(Player player, uint aircraftId, byte mode)
+        {
+            Aircraft aircraft = player?.Aircraft;
+            if (aircraft == null || aircraft.persistentID.Id != aircraftId || aircraft.disabled ||
+                !aircraft.IsLanded() || !PlaneEngineMap.IsDefined(mode)) return false;
+            ulong owner = PlayerIdentity.Of(player);
+            if (lastTuneChange.TryGetValue(owner, out float last) && Time.unscaledTime - last < 2f) return false;
+            if (lastTuneChange.Count >= 128) lastTuneChange.Clear();
+            lastTuneChange[owner] = Time.unscaledTime;
+            if (tunes.Count >= 128 && !tunes.ContainsKey(aircraftId)) tunes.Clear();
+            tunes[aircraftId] = mode;
+            NetworkServer server = NetworkManagerNuclearOption.i?.Server;
+            if (server != null && server.Active)
+                server.SendToAll(new PlaneTuneState { Protocol = ProtocolVersion,
+                    AircraftId = aircraftId, Mode = mode, Accepted = 1 },
+                    authenticatedOnly: true, excludeLocalPlayer: true);
+            return true;
+        }
+
+        private void ReceivePlaneTuneState(INetworkPlayer _, PlaneTuneState applied)
+        {
+            if (GameAccess.IsServer() || applied.Protocol != ProtocolVersion) return;
+            if (applied.Accepted == 0) { manager.ReportTune(false, applied.AircraftId); return; }
+            if (!PlaneEngineMap.IsDefined(applied.Mode)) return;
+            if (tunes.Count >= 128 && !tunes.ContainsKey(applied.AircraftId)) tunes.Clear();
+            tunes[applied.AircraftId] = applied.Mode;
+            var id = new PersistentID { Id = applied.AircraftId };
+            UnitRegistry.TryGetUnit<Aircraft>(id, out Aircraft aircraft);
+            if (aircraft != null && GameManager.GetLocalPlayer<Player>(out Player local) && local?.Aircraft == aircraft)
+                manager.ReportTune(true, applied.AircraftId);
         }
 
         /// <summary>
@@ -124,11 +242,35 @@ namespace BoscaliSummer.Features.Progression.Networking
                 !sender.TryGetPlayer<Player>(out Player player) || player == null)
                 return;
             if (submit.Perk != QueryOnly && !PerkCatalog.IsDefined(submit.Perk)) return;
+            if (!Allow(submit.Perk == QueryOnly ? nextQuery : nextIntent, PlayerIdentity.Of(player),
+                    submit.Perk == QueryOnly ? QueryInterval : IntentInterval)) return;
             bool oldCareer = submit.Perk != QueryOnly && submit.Generation != manager.Generation(player);
             ProgressionSnapshot snapshot = manager.Handle(player, oldCareer ? QueryOnly : submit.Perk);
             if (oldCareer) snapshot.Result = ProgressionSnapshot.Denied;
             snapshot.Scene = submit.Scene; snapshot.Token = submit.Token;
             sender.Send(snapshot);
+        }
+
+        /// <summary>Bounded per-player throttle; stale entries are pruned so the cap never locks out a newcomer.</summary>
+        private bool Allow(System.Collections.Generic.Dictionary<ulong, float> limits, ulong id, float interval)
+        {
+            float now = Time.unscaledTime;
+            if (now >= nextPrune)
+            {
+                nextPrune = now + 10f;
+                Prune(nextQuery, now); Prune(nextIntent, now);
+            }
+            if (limits.TryGetValue(id, out float next) ? now < next : limits.Count >= MaximumSenders) return false;
+            limits[id] = now + interval;
+            return true;
+        }
+
+        private void Prune(System.Collections.Generic.Dictionary<ulong, float> limits, float now)
+        {
+            expired.Clear();
+            foreach (var pair in limits)
+                if (now - pair.Value > 30f) expired.Add(pair.Key);
+            for (int i = 0; i < expired.Count; i++) limits.Remove(expired[i]);
         }
 
         private void ReceiveSnapshot(INetworkPlayer _, ProgressionSnapshot snapshot)
@@ -153,10 +295,17 @@ namespace BoscaliSummer.Features.Progression.Networking
                 writer.WriteByte(value.Perk);
                 writer.WritePackedUInt32(value.Scene); writer.WritePackedUInt32(value.Token); writer.WritePackedInt32(value.Generation);
             });
-            SetReader<ProgressionSubmit>(reader => new ProgressionSubmit
+            // A foreign protocol keeps only its header: its layout may differ, and reading past the
+            // end would throw inside a Mirage handler.
+            SetReader<ProgressionSubmit>(reader =>
             {
-                Protocol = reader.ReadByte(),
-                Perk = reader.ReadByte(), Scene = reader.ReadPackedUInt32(), Token = reader.ReadPackedUInt32(), Generation = reader.ReadPackedInt32()
+                byte protocol = reader.ReadByte();
+                if (protocol != ProtocolVersion) return new ProgressionSubmit { Protocol = protocol };
+                return new ProgressionSubmit
+                {
+                    Protocol = protocol,
+                    Perk = reader.ReadByte(), Scene = reader.ReadPackedUInt32(), Token = reader.ReadPackedUInt32(), Generation = reader.ReadPackedInt32()
+                };
             });
             SetWriter<ProgressionSnapshot>((writer, value) =>
             {
@@ -169,20 +318,54 @@ namespace BoscaliSummer.Features.Progression.Networking
                 writer.WritePackedInt32(value.Generation);
                 writer.WritePackedUInt32(value.Scene); writer.WritePackedUInt32(value.Token);
                 writer.WritePackedInt32(value.ScorePerPoint); writer.WriteByte(value.MaximumPoints);
+                writer.WritePackedUInt32(value.PlaneId); writer.WriteByte(value.EngineMap);
             });
-            SetReader<ProgressionSnapshot>(reader => new ProgressionSnapshot
+            SetReader<ProgressionSnapshot>(reader =>
             {
-                Protocol = reader.ReadByte(),
-                PerkMask = reader.ReadPackedUInt32(),
-                Score = reader.ReadPackedInt32(),
-                EarnedPoints = reader.ReadByte(),
-                Rank = reader.ReadByte(),
-                Result = reader.ReadByte(),
-                Generation = reader.ReadPackedInt32(), Scene = reader.ReadPackedUInt32(), Token = reader.ReadPackedUInt32(),
-                ScorePerPoint = reader.ReadPackedInt32(), MaximumPoints = reader.ReadByte()
+                byte protocol = reader.ReadByte();
+                if (protocol != ProtocolVersion) return new ProgressionSnapshot { Protocol = protocol };
+                return new ProgressionSnapshot
+                {
+                    Protocol = protocol,
+                    PerkMask = reader.ReadPackedUInt32(),
+                    Score = reader.ReadPackedInt32(),
+                    EarnedPoints = reader.ReadByte(),
+                    Rank = reader.ReadByte(),
+                    Result = reader.ReadByte(),
+                    Generation = reader.ReadPackedInt32(), Scene = reader.ReadPackedUInt32(), Token = reader.ReadPackedUInt32(),
+                    ScorePerPoint = reader.ReadPackedInt32(), MaximumPoints = reader.ReadByte(),
+                    PlaneId = reader.ReadPackedUInt32(), EngineMap = reader.ReadByte()
+                };
+            });
+            SetWriter<PlaneTuneRequest>((writer, value) =>
+            {
+                writer.WriteByte(value.Protocol); writer.WritePackedUInt32(value.AircraftId); writer.WriteByte(value.Mode);
+            });
+            SetReader<PlaneTuneRequest>(reader =>
+            {
+                byte protocol = reader.ReadByte();
+                if (protocol != ProtocolVersion) return new PlaneTuneRequest { Protocol = protocol };
+                return new PlaneTuneRequest { Protocol = protocol, AircraftId = reader.ReadPackedUInt32(), Mode = reader.ReadByte() };
+            });
+            SetWriter<PlaneTuneState>((writer, value) =>
+            {
+                writer.WriteByte(value.Protocol); writer.WritePackedUInt32(value.AircraftId); writer.WriteByte(value.Mode);
+                writer.WriteByte(value.Accepted);
+            });
+            SetReader<PlaneTuneState>(reader =>
+            {
+                byte protocol = reader.ReadByte();
+                if (protocol != ProtocolVersion) return new PlaneTuneState { Protocol = protocol };
+                return new PlaneTuneState
+                {
+                    Protocol = protocol, AircraftId = reader.ReadPackedUInt32(), Mode = reader.ReadByte(),
+                    Accepted = reader.ReadByte()
+                };
             });
             MessagePacker.RegisterMessage<ProgressionSubmit>();
             MessagePacker.RegisterMessage<ProgressionSnapshot>();
+            MessagePacker.RegisterMessage<PlaneTuneRequest>();
+            MessagePacker.RegisterMessage<PlaneTuneState>();
         }
 
         // A failed install used to be swallowed by a null-conditional, leaving every message

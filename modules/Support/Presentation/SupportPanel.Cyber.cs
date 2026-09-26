@@ -1,5 +1,6 @@
-using System.Collections.Generic;
-using BoscaliSummer.Features.Support.Runtime;
+using BoscaliSummer.Features.Support.Domain;
+using BoscaliSummer.Features.Support.Domain.Cyber;
+using BoscaliSummer.Features.Support.Domain.Layout;
 using NOAvionics;
 using NOAvionics.Ui;
 using TMPro;
@@ -9,623 +10,341 @@ using UnityEngine.UI;
 namespace BoscaliSummer.Features.Support.Presentation
 {
     /// <summary>
-    /// The facility node-graph renderer shared by CYBER and EW: nodes sit in lanes traced
-    /// back to each independent root and are linked by edges derived from
-    /// <see cref="InfoNetwork.Facilities"/>' real prerequisite data (<see cref="SupportCyberGraph"/>),
-    /// so the drawn tree can never show a dependency the game doesn't actually enforce. Hacks
-    /// attach to their gating facility as small chips; a single shared detail card — not five
-    /// full rows — carries the active hack's full description, cost and ARM/ABORT control.
-    ///
-    /// CYBER and EW each own one <see cref="FacilityGraphSection"/> — a fully separate set of
-    /// widgets and derived state for their own facility/hack subset — built and refreshed
-    /// through the same methods below. Splitting SIGINT/CRYPTO from DISRUPT/EW into two tabs
-    /// is therefore a filter on which ids each section covers, not two hand-written copies of
-    /// this rendering code.
+    /// CYBER — the faction's cyber network. STATUS is the watch floor: INFOCON, resources, the
+    /// node mesh, the live breach and the voice loop. ACTIONS holds the map abilities the
+    /// network has earned. All hacking lives in the full-screen console. This file is the shell
+    /// plus STATUS and the work that keeps running with the page closed: the voice loop and the
+    /// alarm. Every figure comes from the network model; every control is a host request.
     /// </summary>
     internal sealed partial class SupportPanel
     {
-        private const float NodePad = 6f;
-        private const float NodeRowGap = 2f;
-        private const float NodeHeaderHeight = 16f;
-        private const float NodeSummaryHeight = 13f;
-        private const float NodeLevelHeight = 13f;
-        private const float NodeCostRowHeight = 24f;
-        private const float NodeChipHeight = 18f;
-        private const float NodeChipRowHeight = 22f;
-        private const float NodeChipWidth = 52f;
-        private const float NodeChipGap = 4f;
-        private const float NodeGapVertical = 18f;
-        private const float LaneGap = 12f;
-        private const float DetailStripHeight = 96f;
-        private const int DetailMaxLines = 2;
+        private const int CyberStatusSub = 0;
+        private const int CyberActionsSub = 1;
+        private const float CyberBannerHeight = 120f;
+        private const float CyberGraphHeight = 202f;
+        private const int Ladder = 5;
 
-        private static readonly FacilityId[] CyberFacilities = { FacilityId.Sigint, FacilityId.Crypto };
-        private static readonly HackKind[] CyberHacks = { HackKind.Ping, HackKind.Track };
-        private static readonly FacilityId[] EwFacilities = { FacilityId.Disrupt, FacilityId.Ew };
-        private static readonly HackKind[] EwHacks = { HackKind.Blackout, HackKind.Ghost, HackKind.Spoof };
-
-        private sealed class NodeChip
+        private static readonly string[] CyberSubTips =
         {
-            public HackKind Kind;
-            public Image Background;
-            public TMP_Text Label;
-            public AvButton Hit;
-        }
+            "Watch floor: INFOCON, resources, the node mesh and the voice loop.",
+            "The map abilities the network has earned."
+        };
+        private static readonly string[] CyberTileKeys =
+            { "COMPUTING", "INTEL", "NODES", "STAGES", "INTRUSION", "JAMMING", "FOOTHOLD", "ADVERSARY" };
 
-        private sealed class FacilityRow
-        {
-            public FacilityId Id;
-            public Image Rail;
-            public TMP_Text Name;
-            public Image[] Pips;
-            public TMP_Text LevelLine;
-            public TMP_Text Cost;
-            public AvButton Build;
-            public NodeChip[] Chips;
-        }
+        private readonly GameObject[] cyberSubPages = new GameObject[2];
+        private readonly string[] cyberLoop = new string[LoopLines];
+        private readonly string[] cyberLoopShown = new string[LoopLines];
+        private readonly Image[] ladderFill = new Image[Ladder];
+        private readonly TMP_Text[] ladderText = new TMP_Text[Ladder];
+        private readonly Tile[] cyberTiles = new Tile[8];
+        private int cyberSub;
+        private int cyberLoggedSerial = -1;
+        private int selectedSite = -1;
 
-        /// <summary>One hack's computed display state, shared between its chip and the detail
-        /// card so the gating logic is written once.</summary>
-        private struct HackDisplayState
-        {
-            public HackKind Kind;
-            public SupportActionDefinition Definition;
-            public bool Armed;
-            public bool ButtonReady;
-            public float Cost;
-            public string RailState;
-            public Color StatusColor;
-            public string StatusText;
-            public string ButtonText;
-        }
-
-        /// <summary>Everything one tab's facility-graph + hack-detail card needs, kept
-        /// per-tab so CYBER and EW each own a live graph without sharing widgets.</summary>
-        private sealed class FacilityGraphSection
-        {
-            public FacilityId[] FacilityIds;
-            public HackKind[] HackIds;
-            public readonly Dictionary<FacilityId, FacilityRow> Rows = new Dictionary<FacilityId, FacilityRow>();
-            public HackDisplayState[] HackStates;
-            public CyberEdge[] Edges;
-            public TMP_Text Summary;
-            public Image[] Pips;
-            public Image[] EdgeLines;
-            public HackKind? SelectedHack;
-            public Image DetailRail;
-            public TMP_Text DetailName;
-            public TMP_Text DetailStatus;
-            public TMP_Text DetailCost;
-            public AvButton DetailAction;
-        }
-
-        private FacilityGraphSection cyberGraph;
+        private Image cyberRail;
+        private TMP_Text cyberInfocon, cyberPhase, cyberNote;
+        private Image cyberBand;
+        private TMP_Text cyberBandText;
+        private Views.MiniNetmap cyberMap;
+        private TMP_Text[] cyberLoopLabels;
+        private AvButton openConsoleButton;
+        private CyberAlarm alarm;
 
         private void ResetCyberPage()
         {
-            cyberGraph = null;
-            cyberScan = default;
-        }
-
-        private void BuildCyberPage(RectTransform parent, Rect body)
-        {
-            cyberGraph = new FacilityGraphSection { FacilityIds = CyberFacilities, HackIds = CyberHacks };
-
-            AvNode page = AvBox.Column("cyber").Gaps(0f)
-                .Add(AvBox.Cell("header").Height(20f))
-                .Add(AvBox.Cell("summary").Height(16f));
-            AppendGraphBlock(page, cyberGraph);
-            page.Add(AvBox.Filler());
-
-            page.Arrange(body);
-            float graphHeight = page.At("graph").height;
-            float contentHeight = 20f + 16f + 18f + graphHeight + 18f + DetailStripHeight + 20f;
-            parent = AvScreen.Scroll(parent, body, contentHeight, out body);
-            page.Arrange(body);
-
-            AddScanlineOverlay(parent, body);
-            cyberScan = BuildScanSweep(parent, body);
-            AvStyled.Spine(parent, new Rect(body.x, body.y, 3f, body.height));
-
-            Rect header = page.At("header");
-            AvStyled.Label(parent, new Rect(header.x + SpineInset, header.y, header.width * 0.5f, 18f),
-                "CYBER INFRASTRUCTURE", "section-title");
-            AvStyled.Label(parent, new Rect(header.x + header.width * 0.5f, header.y,
-                header.width * 0.5f - SpineInset, 18f), "SIGNALS INTELLIGENCE · SPEND ALLOCATION",
-                "section-title-note", align: TextAlignmentOptions.MidlineRight);
-            AvKit.Rule(parent, new Rect(header.x + SpineInset, header.y - 18f,
-                header.width - SpineInset, 1f), AvTheme.Unity(AvTokens.Hairline.WithAlpha(0.4f)));
-
-            Rect summary = page.At("summary");
-            BuildGraphSummary(parent, summary, cyberGraph);
-
-            BuildGraphBlockWidgets(parent, page, cyberGraph,
-                "INFRASTRUCTURE NETWORK", "BUILD ORDER FLOWS DOWN EACH BRANCH");
-        }
-
-        /// <summary>The network-tier caption plus its level pips, sized to the section's own
-        /// facility subset rather than the game's whole cyber network.</summary>
-        private static void BuildGraphSummary(RectTransform parent, Rect area, FacilityGraphSection section)
-        {
-            int pipCount = InfoNetwork.MaxLevel * section.FacilityIds.Length;
-            float pipsWidth = pipCount * 11f;
-            section.Summary = AvStyled.Label(parent, new Rect(area.x + SpineInset, area.y,
-                area.width - SpineInset - pipsWidth - 8f, 15f), "", "row-main");
-            section.Pips = new Image[pipCount];
-            for (int i = 0; i < section.Pips.Length; i++)
-                section.Pips[i] = AvKit.Panel(parent,
-                    new Rect(area.x + area.width - pipsWidth + i * 11f, area.y - 4f, 8f, 8f),
-                    AvTheme.SurfaceInert);
-        }
-
-        /// <summary>Phase 1 (before Arrange): appends the graph-title, graph and detail-card
-        /// cells to <paramref name="page"/> for exactly <paramref name="section"/>'s facilities.</summary>
-        private static void AppendGraphBlock(AvNode page, FacilityGraphSection section)
-        {
-            page.Add(AvBox.Cell("graphTitle").Height(18f));
-            AppendGraphRow(page, "graph", section.FacilityIds);
-            page.Add(AvBox.Cell("detailTitle").Height(18f))
-                .Add(AvBox.Cell("detailStrip").Height(DetailStripHeight));
-        }
-
-        /// <summary>Phase 2 (after Arrange): the actual widgets for the block appended above.</summary>
-        private void BuildGraphBlockWidgets(RectTransform parent, AvNode page, FacilityGraphSection section,
-            string title, string note)
-        {
-            DrawBandTitle(parent, page.At("graphTitle"), title, note);
-            BuildGraphNodes(parent, page, "graph", section);
-            DrawBandTitle(parent, page.At("detailTitle"), "OPERATION DETAIL", "SELECT OR ARM A NODE'S HACK");
-            AddCardGlow(parent, page.At("detailStrip"), AvTheme.RailInfo);
-            BuildOperationDetail(parent, page.At("detailStrip"), section);
-        }
-
-        /// <summary>Groups exactly these facilities by their real <see cref="SupportCyberGraph"/>
-        /// lane (so a filtered tab never has to know the graph's shape) and appends the
-        /// resulting lane columns as a row cell named <paramref name="cellName"/>.</summary>
-        private static AvNode AppendGraphRow(AvNode page, string cellName, FacilityId[] ids)
-        {
-            var laneOrder = new List<int>();
-            var laneNodes = new Dictionary<int, List<FacilityId>>();
-            for (int i = 0; i < ids.Length; i++)
+            for (int i = 0; i < cyberSubPages.Length; i++) cyberSubPages[i] = null;
+            for (int i = 0; i < cyberLoop.Length; i++) cyberLoop[i] = cyberLoopShown[i] = null;
+            for (int i = 0; i < Ladder; i++)
             {
-                int lane = SupportCyberGraph.Layout(ids[i]).Lane;
-                if (!laneNodes.TryGetValue(lane, out List<FacilityId> list))
+                ladderFill[i] = null;
+                ladderText[i] = null;
+            }
+            for (int i = 0; i < cyberTiles.Length; i++) cyberTiles[i] = null;
+            cyberSub = CyberStatusSub;
+            cyberLoggedSerial = -1;
+            selectedSite = -1;
+            cyberRail = cyberBand = null;
+            cyberInfocon = cyberPhase = cyberNote = cyberBandText = null;
+            cyberMap = null;
+            cyberLoopLabels = null;
+            openConsoleButton = null;
+            alarm?.Dispose();
+            alarm = null;
+            ResetCyberOpsPage();
+        }
+
+        // ---- Build -------------------------------------------------------------------------------
+
+        private void BuildCyberPage()
+        {
+            var page = (RectTransform)shell.CreatePage(TabCyber, "CyberPage").transform;
+            // Each sub-page carries its own title row with the STATUS / ACTIONS toggle (M1).
+            Rect subBody = shell.Body;
+            for (int i = 0; i < cyberSubPages.Length; i++)
+            {
+                var go = new GameObject("Cyber" + i, typeof(RectTransform));
+                var rect = (RectTransform)go.transform;
+                rect.SetParent(page, false);
+                AvKit.Stretch(rect);
+                cyberSubPages[i] = go;
+            }
+
+            BuildStatusPage((RectTransform)cyberSubPages[CyberStatusSub].transform, subBody);
+            BuildCyberOpsPage((RectTransform)cyberSubPages[CyberActionsSub].transform, subBody);
+            SelectCyberSub(CyberStatusSub);
+            alarm = new CyberAlarm(screenRoot != null ? screenRoot.transform : transform);
+            CyberLog("WATCH FLOOR ONLINE · " + CyberWords.NetworkName + " STANDING BY");
+        }
+
+        private void SelectCyberSub(int sub)
+        {
+            cyberSub = Mathf.Clamp(sub, 0, cyberSubPages.Length - 1);
+            AvButton.ClearTooltip();
+            for (int i = 0; i < cyberSubPages.Length; i++)
+                if (cyberSubPages[i] != null) cyberSubPages[i].SetActive(i == cyberSub);
+            nextRefresh = 0f;
+        }
+
+        /// <summary>The board's node click: remember it and open the console on it.</summary>
+        private void SelectSite(int slot)
+        {
+            selectedSite = slot;
+            nextRefresh = 0f;
+        }
+
+        private void BuildStatusPage(RectTransform root, Rect body)
+        {
+            Rect content = PageFrame(root, body, OpsDomain.Cyber, CyberWords.NetworkName + " · WATCH FLOOR", CyberStatusSub, SelectCyberSub,
+                CyberSubTips, out _);
+            Rect[] at = Stack(content, new[]
+            {
+                new StackPiece(1, Mathf.Min(CyberBannerHeight, content.height), 0f, false),
+                new StackPiece(2, CyberGraphHeight, 170f, false),
+                new StackPiece(3, TileHeight * 2f + 24f, TileHeight * 2f + 24f, false),
+                new StackPiece(4, 0f, 60f, true)
+            }, 8f);
+
+            RectTransform banner = Section(root, "Infocon", at[0]);
+            float w = at[0].width, h = at[0].height;
+            cyberRail = InstrumentPlate(banner, new Rect(0f, 0f, w, h), AvTheme.RailInfo);
+            AvKit.Label(banner, "NETWORK CONDITION / C2", new Rect(12f, -4f, w - 176f, 11f), AvTheme.RailInfo,
+                AvTokens.FontMicro, FontStyles.Bold).characterSpacing = 0.8f;
+            cyberInfocon = AvKit.Label(banner, "", new Rect(12f, -16f, w - 176f, 30f), AvTheme.Dim, 22f, FontStyles.Bold);
+            cyberInfocon.enableAutoSizing = true;
+            cyberInfocon.fontSizeMin = AvTokens.FontLead;
+            cyberInfocon.fontSizeMax = 22f;
+            cyberPhase = SingleLine(AvKit.Label(banner, "", new Rect(12f, -46f, w - 176f, 16f), AvTheme.Dim, AvTokens.FontSmall,
+                FontStyles.Bold));
+            openConsoleButton = AvStyled.Button(banner, new Rect(w - 152f, -10f, 140f, 28f), "OPEN CONSOLE", "btn",
+                OpenConsole, AvButtonStyle.Primary)
+                .WithTooltip("The network-ops terminal: breach locations, answer incidents, buy network upgrades.");
+            cyberBandText = SingleLine(AvKit.Label(banner, "", new Rect(12f, -66f, w - 24f, 16f), AvTheme.Dim,
+                AvTokens.FontSmall, FontStyles.Normal));
+            cyberBand = AvKit.ProgressBar(banner, new Rect(12f, -84f, w - 24f, 4f), 0f, AvTheme.RailInfo);
+            cyberNote = Wrapped(AvStyled.Label(banner, new Rect(12f, -91f, w - 24f, Mathf.Max(14f, h - 98f)), "", "row-sub"));
+            cyberNote.gameObject.SetActive(h >= 112f);
+
+            // The INFOCON ladder beside the compact wire netmap (the page's second instrument).
+            if (at[1].height > 0f)
+            {
+                RectTransform board = Section(root, "Netmap", at[1]);
+                AvKit.Rule(board, new Rect(72f, 0f, at[1].width - 72f, 1f), AvTheme.RailInfo.WithAlpha(0.6f));
+                float rung = (at[1].height - 4f * 4f) / Ladder;
+                for (int i = 0; i < Ladder; i++)
                 {
-                    list = new List<FacilityId>();
-                    laneNodes[lane] = list;
-                    laneOrder.Add(lane);
+                    var r = new Rect(0f, -i * (rung + 4f), 64f, rung);
+                    ladderFill[i] = AvKit.Panel(board, r, AvTheme.Surface);
+                    ladderText[i] = AvKit.Label(board, "INFOCON\n" + (Ladder - i), r, AvTheme.Dim, AvTokens.FontMicro, FontStyles.Bold,
+                        TextAlignmentOptions.Center);
                 }
-                list.Add(ids[i]);
+                cyberMap = new Views.MiniNetmap();
+                cyberMap.Build(board, new Rect(72f, 0f, at[1].width - 72f, at[1].height), slot =>
+                {
+                    SelectSite(slot);
+                    OpenConsole();
+                });
             }
-            laneOrder.Sort();
-            foreach (List<FacilityId> list in laneNodes.Values)
-                list.Sort((a, b) => SupportCyberGraph.Layout(a).Rank.CompareTo(SupportCyberGraph.Layout(b).Rank));
 
-            AvNode graphRow = AvBox.Row(cellName).Gaps(LaneGap);
-            for (int l = 0; l < laneOrder.Count; l++)
+            if (at[2].height > 0f)
             {
-                AvNode laneCol = AvBox.Column("lane" + laneOrder[l]).Grow().Gaps(NodeGapVertical);
-                List<FacilityId> list = laneNodes[laneOrder[l]];
-                for (int i = 0; i < list.Count; i++)
-                    laneCol.Add(AvBox.Cell("node" + (int)list[i]).Height(NodeHeight(HasChips(list[i]))));
-                graphRow.Add(laneCol);
+                RectTransform health = Section(root, "Health", at[2]);
+                AvStyled.Label(health, new Rect(0f, 0f, at[2].width, 16f), "NETWORK HEALTH · RESOURCES · HOLDINGS · THREATS",
+                    "section-title");
+                float tileWidth = (at[2].width - 12f) / 4f;
+                for (int i = 0; i < cyberTiles.Length; i++)
+                    cyberTiles[i] = BuildTile(health, new Rect((i % 4) * (tileWidth + 4f), -20f - (i / 4) * (TileHeight + 4f), tileWidth,
+                        TileHeight), CyberTileKeys[i]);
             }
-            page.Add(graphRow);
-            return graphRow;
+
+            if (at[3].height > 0f)
+                cyberLoopLabels = BuildLoopLines(Section(root, "Shell", at[3]), at[3].width, at[3].height, "EVENT LOG · NEWEST FIRST");
         }
 
-        private void BuildGraphNodes(RectTransform parent, AvNode page, string cellName, FacilityGraphSection section)
+        /// <summary>The log in shell style: a prompt and monospace figures, written only when a line changes.</summary>
+        private void WriteShellLoop()
         {
-            BuildGraphEdges(parent, page, cellName, section);
-            for (int i = 0; i < section.FacilityIds.Length; i++)
+            for (int i = 0; i < cyberLoopLabels.Length && i < cyberLoop.Length; i++)
             {
-                FacilityId id = section.FacilityIds[i];
-                int lane = SupportCyberGraph.Layout(id).Lane;
-                Rect area = page.At(cellName + ".lane" + lane + ".node" + (int)id);
-                BuildFacilityNode(parent, area, id, section);
-            }
-        }
-
-        private void BuildGraphEdges(RectTransform parent, AvNode page, string cellName, FacilityGraphSection section)
-        {
-            var idSet = new HashSet<FacilityId>(section.FacilityIds);
-            CyberEdge[] all = SupportCyberGraph.Edges;
-            var edges = new List<CyberEdge>();
-            for (int i = 0; i < all.Length; i++)
-                if (idSet.Contains(all[i].Parent) && idSet.Contains(all[i].Child)) edges.Add(all[i]);
-
-            section.Edges = edges.ToArray();
-            section.EdgeLines = new Image[edges.Count];
-            for (int i = 0; i < edges.Count; i++)
-            {
-                int parentLane = SupportCyberGraph.Layout(edges[i].Parent).Lane;
-                int childLane = SupportCyberGraph.Layout(edges[i].Child).Lane;
-                Rect parentRect = page.At(cellName + ".lane" + parentLane + ".node" + (int)edges[i].Parent);
-                Rect childRect = page.At(cellName + ".lane" + childLane + ".node" + (int)edges[i].Child);
-
-                float midX = parentRect.x + parentRect.width * 0.5f;
-                float parentBottom = parentRect.y - parentRect.height;
-                float height = Mathf.Max(1f, parentBottom - childRect.y);
-                section.EdgeLines[i] = AvKit.Rule(parent, new Rect(midX - 1f, parentBottom, 2f, height),
-                    AvTheme.RailInert);
+                if (cyberLoopShown[i] == cyberLoop[i]) continue;
+                cyberLoopShown[i] = cyberLoop[i];
+                cyberLoopLabels[i].text = cyberLoop[i] == null ? "" : Mono("$ " + cyberLoop[i]);
             }
         }
 
-        private static bool HasChips(FacilityId id) => HacksFor(id).Count > 0;
-
-        private static float NodeHeight(bool hasChips)
+        private void PaintLadder(int infocon)
         {
-            float height = NodePad * 2f + NodeHeaderHeight + NodeRowGap + NodeSummaryHeight +
-                           NodeRowGap + NodeLevelHeight + NodeRowGap + NodeCostRowHeight;
-            return hasChips ? height + NodeRowGap + NodeChipRowHeight : height;
-        }
-
-        /// <summary>Every hack gated on this facility. The facility→hack mapping never crosses
-        /// the CYBER/EW split (Sigint's hacks are never EW's, and vice versa), so this needs no
-        /// section filter — it already returns exactly the right set for whichever tab asks.</summary>
-        private static List<HackKind> HacksFor(FacilityId id)
-        {
-            var result = new List<HackKind>(2);
-            for (int i = 0; i < CyberCatalog.All.Length; i++)
-                if (CyberCatalog.Facility(CyberCatalog.All[i]) == id) result.Add(CyberCatalog.All[i]);
-            return result;
-        }
-
-        private void BuildFacilityNode(RectTransform parent, Rect area, FacilityId id, FacilityGraphSection section)
-        {
-            FacilityInfo info = InfoNetwork.Facility(id);
-            var row = new FacilityRow { Id = id };
-
-            var card = AvKit.TacticalCard(parent, area, AvTheme.RailInert);
-            row.Rail = card.Rail;
-
-            float x = area.x + NodePad;
-            float width = area.width - NodePad * 2f;
-            float y = area.y - NodePad;
-
-            row.Pips = new Image[InfoNetwork.MaxLevel];
-            float pipsWidth = row.Pips.Length * 11f;
-            AvStyled.Label(parent, new Rect(x, y - 1f, 28f, 13f), info.Code, "row-sub",
-                align: TextAlignmentOptions.MidlineLeft);
-            row.Name = AvStyled.Label(parent,
-                new Rect(x + 30f, y - 1f, width - 30f - pipsWidth - 4f, 13f), info.Name, "row-name");
-            for (int i = 0; i < row.Pips.Length; i++)
-                row.Pips[i] = AvKit.Panel(parent,
-                    new Rect(x + width - pipsWidth + i * 11f, y - 3f, 8f, 8f), AvTheme.SurfaceInert);
-            y -= NodeHeaderHeight + NodeRowGap;
-
-            AvStyled.Label(parent, new Rect(x, y, width, NodeSummaryHeight), info.Summary, "row-sub");
-            y -= NodeSummaryHeight + NodeRowGap;
-
-            row.LevelLine = AvStyled.Label(parent, new Rect(x, y, width, NodeLevelHeight), "", "row-sub");
-            y -= NodeLevelHeight + NodeRowGap;
-
-            row.Cost = AvStyled.Label(parent, new Rect(x, y - 5f, width - 74f, 15f), "—", "row-value",
-                align: TextAlignmentOptions.MidlineLeft);
-            row.Build = AvStyled.Button(parent,
-                new Rect(x + width - 70f, y - NodeCostRowHeight + 2f, 70f, NodeCostRowHeight - 2f),
-                "BUILD", "btn", () => { support.RequestUpgrade(id); nextRefresh = 0f; }, AvButtonStyle.Primary)
-                .WithTooltip("Buy the next infrastructure level for this facility.");
-            y -= NodeCostRowHeight + NodeRowGap;
-
-            List<HackKind> hacks = HacksFor(id);
-            if (hacks.Count > 0)
+            if (ladderFill[0] == null) return;
+            for (int i = 0; i < Ladder; i++)
             {
-                row.Chips = new NodeChip[hacks.Count];
-                float chipX = x;
-                for (int i = 0; i < hacks.Count; i++)
-                {
-                    Rect chipRect = new Rect(chipX, y, NodeChipWidth, NodeChipHeight);
-                    row.Chips[i] = BuildHackChip(parent, chipRect, hacks[i], section);
-                    chipX += NodeChipWidth + NodeChipGap;
-                }
-            }
-
-            section.Rows[id] = row;
-        }
-
-        private NodeChip BuildHackChip(RectTransform parent, Rect area, HackKind kind, FacilityGraphSection section)
-        {
-            (Image background, TMP_Text label) = AvKit.Chip(
-                parent, CyberCatalog.Code(kind), area, AvTheme.RailInert, AvTheme.Dim, AvTokens.FontMicro);
-            AvButton hit = AvKit.HitButton(parent, area, () => { section.SelectedHack = kind; nextRefresh = 0f; });
-            return new NodeChip { Kind = kind, Background = background, Label = label, Hit = hit };
-        }
-
-        private void BuildOperationDetail(RectTransform parent, Rect area, FacilityGraphSection section)
-        {
-            var card = AvKit.TacticalCard(parent, area, AvTheme.RailInert);
-            section.DetailRail = card.Rail;
-
-            float x = area.x + NodePad + 6f;
-            float width = area.width - NodePad * 2f - 6f;
-            float y = area.y - 8f;
-
-            section.DetailName = AvStyled.Label(parent, new Rect(x, y, width - 100f, 16f),
-                "NO OPERATIONS CONFIGURED", "row-name");
-            section.DetailCost = AvStyled.Label(parent, new Rect(x + width - 100f, y, 100f, 16f),
-                "", "row-value", align: TextAlignmentOptions.MidlineRight);
-            y -= 20f;
-
-            section.DetailStatus = AvStyled.Label(parent, new Rect(x, y, width, 42f), "", "row-sub");
-            section.DetailStatus.maxVisibleLines = DetailMaxLines;
-            y -= 46f;
-
-            section.DetailAction = AvStyled.Button(parent, new Rect(x, y, width, 26f), "—", "btn",
-                null, AvButtonStyle.Primary);
-        }
-
-        private SupportActionDefinition FindHackDefinition(HackKind kind)
-        {
-            foreach (SupportActionDefinition action in support.Actions)
-                if (action.IsHack && action.Hack.Value == kind) return action;
-            return null;
-        }
-
-        // ---- Refresh -----------------------------------------------------------------------
-
-        private void RefreshCyber(bool bypass) => RefreshGraphSection(support.LocalInfo, bypass, cyberGraph);
-
-        private void RefreshGraphSection(InfoNetwork info, bool bypass, FacilityGraphSection section)
-        {
-            if (section == null) return;
-
-            int levelSum = 0;
-            for (int i = 0; i < section.FacilityIds.Length; i++)
-                levelSum += info != null ? info.Level(section.FacilityIds[i]) : 0;
-
-            int ready = 0;
-            for (int i = 0; i < section.HackIds.Length; i++)
-                if (info != null && info.Powers.Has(section.HackIds[i])) ready++;
-
-            if (section.Summary != null)
-            {
-                section.Summary.text = info == null ? "NETWORK DATA UNAVAILABLE"
-                    : "TIER " + levelSum + " · " + ready + "/" + section.HackIds.Length + " OPERATIONS READY" +
-                      (info.Powers.Tier > 0 ? " · HACK COST ×" + info.Powers.CostScale.ToString("0.00") : "");
-                section.Summary.color = info == null ? AvTheme.Dim
-                    : ready > 0 ? AvTheme.RailReady : AvTheme.Dim;
-            }
-
-            if (section.Pips != null)
-                for (int i = 0; i < section.Pips.Length; i++)
-                    section.Pips[i].color = i < levelSum ? AvTheme.RailInfo : AvTheme.SurfaceInert;
-
-            RefreshFacilityNodes(info, bypass, section);
-            RefreshEdges(section);
-            ComputeHackStates(info, bypass, section);
-            RefreshChips(section);
-            RefreshOperationDetail(section);
-        }
-
-        private void RefreshFacilityNodes(InfoNetwork info, bool bypass, FacilityGraphSection section)
-        {
-            foreach (KeyValuePair<FacilityId, FacilityRow> entry in section.Rows)
-            {
-                FacilityRow row = entry.Value;
-                FacilityId id = entry.Key;
-                int level = info != null ? info.Level(id) : 0;
-                bool canBuild = info != null && info.CanUpgrade(id);
-                float cost = support.FacilityCost(id);
-                bool affordable = bypass || support.LocalAllocation + 0.001f >= cost;
-
-                row.Rail.color = level >= InfoNetwork.MaxLevel ? AvTheme.RailReady
-                    : level > 0 ? AvTheme.RailInfo : AvTheme.RailInert;
-                row.Name.color = level > 0 ? AvTheme.TextPrimary : AvTheme.Dim;
-                for (int p = 0; p < row.Pips.Length; p++)
-                    row.Pips[p].color = p < level ? AvTheme.RailInfo : AvTheme.SurfaceInert;
-
-                row.LevelLine.text = "LV " + level + "/" + InfoNetwork.MaxLevel + " · " +
-                    (level >= InfoNetwork.MaxLevel ? "MAXIMUM LEVEL" : "NEXT: " + InfoNetwork.Facility(id).Levels[level]);
-                row.LevelLine.color = level > 0 ? AvTheme.RailInfo : AvTheme.Dim;
-
-                if (canBuild && cost > 0f)
-                {
-                    row.Cost.text = affordable ? cost.ToString("N0") + " ALLOC" : "NEED " + cost.ToString("N0");
-                    row.Cost.color = affordable ? AvTheme.TextPrimary : AvTheme.Warning;
-                    row.Build.SetEnabled(affordable && !support.CommandPending);
-                    row.Build.SetText(affordable ? "BUILD" : "NO ALLOC");
-                }
-                else
-                {
-                    row.Cost.text = level >= InfoNetwork.MaxLevel ? "FULLY BUILT"
-                        : info != null ? info.Requirement(id) : "THEATER DATA UNAVAILABLE";
-                    row.Cost.color = level >= InfoNetwork.MaxLevel ? AvTheme.RailReady : AvTheme.Warning;
-                    row.Build.SetEnabled(false);
-                    row.Build.SetText(level >= InfoNetwork.MaxLevel ? "MAX" : "LOCKED");
-                    row.Build.WithTooltip(info == null ? "Theater data unavailable."
-                        : info.Requirement(id) ?? "Requirement not met.");
-                }
+                int level = Ladder - i;
+                bool lit = level == infocon;
+                Color colour = level >= 4 ? AvTheme.RailReady : level == 3 ? AvTheme.RailCaution : AvTheme.RailDanger;
+                ladderFill[i].color = lit ? colour.WithAlpha(0.3f) : AvTheme.Surface;
+                ladderText[i].color = lit ? colour : AvTheme.Dim;
             }
         }
 
-        private void RefreshEdges(FacilityGraphSection section)
+        // ---- Console and loop --------------------------------------------------------------------
+
+        private void OpenConsole()
         {
-            if (section.EdgeLines == null) return;
-            CyberEdge[] edges = section.Edges;
-            InfoNetwork info = support.LocalInfo;
-            for (int i = 0; i < edges.Length; i++)
-            {
-                int level = info != null ? info.Level(edges[i].Child) : 0;
-                section.EdgeLines[i].color = level >= InfoNetwork.MaxLevel
-                    ? AvTheme.RailInfo.WithAlpha(0.55f + 0.35f * Mathf.Sin(Time.unscaledTime * 1.5f))
-                    : level > 0 ? AvTheme.RailInfo : AvTheme.RailInert;
-            }
+            if (FullscreenInput.AnyOpen && !Window.OpsWindow.IsOpen) return;
+            OpenRoom(CyberRoom(), selectedSite, openConsoleButton);
+            CyberLog("CONSOLE · " + CyberWords.NetworkName + " ON THE BIG BOARD");
         }
 
-        /// <summary>One gating pass per hack in this section, shared by its compact chips and
-        /// its single detail card. A Disrupt/Ew hack additionally needs a live EW asset near
-        /// the target — this is an advisory client-side preview only; the host re-checks
-        /// distance authoritatively in <see cref="Actions.HackAction.Execute"/>.</summary>
-        private void ComputeHackStates(InfoNetwork info, bool bypass, FacilityGraphSection section)
+        /// <summary>Work that must not wait for the CYBER page: the loop and the alarm.</summary>
+        private void TickCyberBackground()
         {
-            if (section.HackStates == null || section.HackStates.Length != section.HackIds.Length)
-                section.HackStates = new HackDisplayState[section.HackIds.Length];
-
-            float allocation = support.LocalAllocation;
-            float cooldown = support.LocalCooldownRemaining;
-
-            for (int i = 0; i < section.HackIds.Length; i++)
+            if (cyberSubPages[CyberStatusSub] == null) return;
+            CyberNetwork network = support.LocalCyber;
+            if (network == null) return;
+            if (cyberLoggedSerial < 0)
             {
-                HackKind kind = section.HackIds[i];
-                SupportActionDefinition definition = FindHackDefinition(kind);
-                bool unlocked = info != null && info.Powers.Has(kind);
-                bool armed = definition != null && support.ArmedAction.HasValue &&
-                             support.ArmedAction.Value == definition.Id;
-                float cost = definition != null ? support.Cost(definition) : 0f;
-
-                FacilityId facility = CyberCatalog.Facility(kind);
-                bool needsEwAsset = (facility == FacilityId.Disrupt || facility == FacilityId.Ew) &&
-                                    support.LocalEwAssetState == EwAssetState.None;
-
-                string rail;
-                string status;
-                Color statusColor;
-                string button;
-                bool ready;
-
-                if (definition == null || !definition.Enabled)
-                {
-                    rail = "locked"; status = "SERVER DISABLED"; statusColor = AvTheme.Dim;
-                    button = "OFF"; ready = false;
-                }
-                else if (!unlocked)
-                {
-                    string name = InfoNetwork.Facility(facility).Name;
-                    byte level = CyberCatalog.RequiredLevel(kind);
-                    rail = "locked"; status = "REQUIRES " + name + " LV" + level;
-                    statusColor = AvTheme.Warning; button = "LOCKED"; ready = false;
-                }
-                else if (support.RequestPending)
-                {
-                    rail = "cooling"; status = "REQUEST PENDING · AWAITING HOST";
-                    statusColor = AvTheme.RailInfo; button = "PENDING"; ready = false;
-                }
-                else if (cooldown > 0.5f)
-                {
-                    rail = "cooling"; status = "NET COOLING DOWN"; statusColor = AvTheme.RailCaution;
-                    button = "WAIT " + Mathf.CeilToInt(cooldown) + "s"; ready = false;
-                }
-                else if (!bypass && allocation + 0.001f < cost)
-                {
-                    rail = "danger"; status = "INSUFFICIENT ALLOCATION"; statusColor = AvTheme.RailDanger;
-                    button = "NO ALLOC"; ready = false;
-                }
-                else if (armed)
-                {
-                    rail = "armed"; status = "ARMED · RIGHT-CLICK TARGET AREA";
-                    statusColor = AvTheme.RailCaution; button = "ABORT"; ready = true;
-                }
-                else if (needsEwAsset)
-                {
-                    rail = "cooling"; status = "NEEDS EW ASSET NEARBY · DEPLOY IN 01";
-                    statusColor = AvTheme.RailCaution; button = "NO EW ASSET"; ready = false;
-                }
-                else
-                {
-                    rail = "ready"; status = "ONLINE · READY TO ARM"; statusColor = AvTheme.RailReady;
-                    button = "ARM"; ready = true;
-                }
-
-                section.HackStates[i] = new HackDisplayState
-                {
-                    Kind = kind,
-                    Definition = definition,
-                    Armed = armed,
-                    ButtonReady = ready,
-                    Cost = cost,
-                    RailState = rail,
-                    StatusColor = statusColor,
-                    StatusText = status,
-                    ButtonText = button,
-                };
-            }
-        }
-
-        private static HackDisplayState HackState(FacilityGraphSection section, HackKind kind)
-        {
-            if (section.HackStates != null)
-                for (int i = 0; i < section.HackStates.Length; i++)
-                    if (section.HackStates[i].Kind == kind) return section.HackStates[i];
-            return default;
-        }
-
-        private void RefreshChips(FacilityGraphSection section)
-        {
-            foreach (FacilityRow row in section.Rows.Values)
-            {
-                if (row.Chips == null) continue;
-                for (int c = 0; c < row.Chips.Length; c++)
-                {
-                    NodeChip chip = row.Chips[c];
-                    HackDisplayState state = HackState(section, chip.Kind);
-                    Color color = RailColour(state.RailState);
-                    chip.Label.color = color;
-                    chip.Background.color = new Color(color.r * 0.18f, color.g * 0.18f, color.b * 0.18f, 0.85f);
-
-                    string name = state.Definition != null ? state.Definition.Name : CyberCatalog.Name(chip.Kind);
-                    string desc = state.Definition != null
-                        ? state.Definition.Description
-                        : CyberCatalog.Description(chip.Kind);
-                    chip.Hit.WithTooltip(name + " — " + desc);
-                }
-            }
-        }
-
-        private void RefreshOperationDetail(FacilityGraphSection section)
-        {
-            if (section.DetailName == null) return;
-
-            HackKind? active = null;
-            for (int i = 0; i < section.HackStates.Length; i++)
-                if (section.HackStates[i].Armed) { active = section.HackStates[i].Kind; break; }
-
-            if (active == null && section.SelectedHack.HasValue) active = section.SelectedHack;
-
-            if (active == null)
-                for (int i = 0; i < section.HackStates.Length; i++)
-                    if (section.HackStates[i].ButtonReady) { active = section.HackStates[i].Kind; break; }
-
-            if (active == null && section.HackStates.Length > 0) active = section.HackStates[0].Kind;
-
-            if (active == null)
-            {
-                section.DetailRail.color = AvTheme.RailInert;
-                section.DetailName.text = "NO OPERATIONS CONFIGURED";
-                section.DetailStatus.text = "";
-                section.DetailCost.text = "";
-                section.DetailAction.SetEnabled(false);
-                section.DetailAction.SetText("—");
+                cyberLoggedSerial = network.NoticeSerial;
                 return;
             }
-
-            HackDisplayState state = HackState(section, active.Value);
-            string name = state.Definition != null ? state.Definition.Name : CyberCatalog.Name(active.Value);
-            string desc = state.Definition != null
-                ? state.Definition.Description
-                : CyberCatalog.Description(active.Value);
-
-            section.DetailRail.color = RailColour(state.RailState);
-            section.DetailName.text = name;
-            section.DetailStatus.text = state.StatusText + "\n" + desc;
-            section.DetailStatus.color = state.StatusColor;
-            section.DetailCost.text = state.Cost > 0f ? state.Cost.ToString("N0") : "—";
-            section.DetailCost.color = state.StatusColor;
-
-            section.DetailAction.SetText(state.ButtonText);
-            section.DetailAction.SetEnabled(state.ButtonReady);
-            section.DetailAction.SetLatched(state.Armed);
-            section.DetailAction.WithTooltip(name + " — " + desc);
-
-            if (state.Definition != null)
+            int fresh = Mathf.Min(network.NoticeSerial - cyberLoggedSerial, network.NoticeCount);
+            if (network.NoticeSerial < cyberLoggedSerial) fresh = 0;
+            cyberLoggedSerial = network.NoticeSerial;
+            bool alarmed = false;
+            for (int age = fresh - 1; age >= 0; age--)
             {
-                SupportActionId id = state.Definition.Id;
-                section.DetailAction.SetAction(() => { support.Request(id); nextRefresh = 0f; });
+                CyberNotice notice = network.NoticeKind(age);
+                string line = CyberWords.Notice(notice, CyberWords.Callsign(network, network.NoticeSite(age)),
+                    support.CyberOriginName(network.NoticeOrigin(age)), network.NoticeOrigin(age));
+                if (line == null) continue;
+                if (CyberWords.Klaxon(notice)) alarmed = true;
+                CyberLog(CyberWords.Alarm(notice) ? "!! " + line : line);
+            }
+            if (alarmed) alarm?.Sound();
+        }
+
+        private void CyberLog(string line)
+        {
+            if (string.IsNullOrEmpty(line)) return;
+            for (int i = cyberLoop.Length - 1; i > 0; i--) cyberLoop[i] = cyberLoop[i - 1];
+            cyberLoop[0] = TheaterGrid.Elapsed(support != null ? support.OrbitNow : 0.0) + "  " + line;
+        }
+
+        // ---- Refresh ---------------------------------------------------------------------------------
+
+        private void RefreshCyber(bool bypass)
+        {
+            if (cyberSubPages[CyberStatusSub] == null) return;
+            CyberNetwork network = support.LocalCyber;
+            double now = support.OrbitNow;
+            if (cyberSub == CyberStatusSub) RefreshStatusPage(network, now);
+            else RefreshCyberOpsPage(bypass, network, now);
+        }
+
+        private void RefreshStatusPage(CyberNetwork network, double now)
+        {
+            if (cyberInfocon == null) return;
+            bool built = network != null && network.HasCommand;
+            CyberStats stats = network != null ? network.Stats() : default;
+
+            if (!support.CyberEnabled)
+            {
+                cyberRail.color = AvTheme.RailInert;
+                cyberInfocon.text = "OFFLINE";
+                cyberInfocon.color = AvTheme.Dim;
+                cyberPhase.text = "DISABLED IN HOST CONFIG";
+                cyberNote.text = "The host has switched cyber operations off.";
+            }
+            else if (!built)
+            {
+                cyberRail.color = AvTheme.RailInert;
+                cyberInfocon.text = "NO NETWORK";
+                cyberInfocon.color = AvTheme.Dim;
+                cyberPhase.text = "HOLD AN AIRBASE";
+                cyberNote.text = CyberWords.Advice(network, now, out _, out _);
             }
             else
             {
-                section.DetailAction.SetAction(null);
+                int infocon = network.Infocon;
+                Color colour = infocon >= 5 ? AvTheme.RailReady : infocon >= 3 ? AvTheme.RailCaution : AvTheme.RailDanger;
+                cyberRail.color = colour;
+                cyberInfocon.text = CyberWords.Infocon(infocon);
+                cyberInfocon.color = colour;
+                cyberPhase.text = network.CommandCompromised ? "C2 BREACHED"
+                    : CyberWords.Phase(network.Phase) + " · HEAT " + Mathf.RoundToInt(network.Heat);
+                cyberNote.text = CyberWords.Advice(network, now, out _, out _);
             }
+
+            float computing = network != null ? network.Computing : 0f;
+            float intel = network != null ? network.Intel : 0f;
+            float computingCap = Mathf.Max(1f, network != null ? network.ComputingCapacity() : 1f);
+            float intelCap = Mathf.Max(1f, network != null ? network.IntelCapacity() : 1f);
+            string breach = "";
+            if (network != null && network.BreachActive)
+                breach = " · BREACH " + CyberWords.PhaseOf(network.BreachPhase) + " " +
+                         Mathf.RoundToInt(network.BreachTrace * 100f) + "%";
+            else if (network != null && network.BreachAwaitingChoice)
+                breach = " · CAPSTONE PENDING";
+            cyberBandText.text = "COMP " + Mathf.FloorToInt(computing) + "/" + Mathf.RoundToInt(computingCap) +
+                                 " +" + (network != null ? network.ComputingIncome() : 0f).ToString("0.#", Invariant) + "/S" +
+                                 " · INTEL " + Mathf.FloorToInt(intel) + "/" + Mathf.RoundToInt(intelCap) +
+                                 " +" + (network != null ? network.IntelIncome() : 0f).ToString("0.#", Invariant) + "/S" +
+                                 breach;
+            cyberBand.fillAmount = computing / computingCap;
+            cyberBand.color = computing < 20f ? AvTheme.RailCaution : AvTheme.RailInfo;
+
+            RefreshCyberTiles(network, stats, now, built);
+            PaintLadder(built ? network.Infocon : 0);
+            cyberMap?.Paint(network, now, selectedSite);
+            if (cyberLoopLabels != null) WriteShellLoop();
+        }
+
+        private void RefreshCyberTiles(CyberNetwork network, in CyberStats stats, double now, bool built)
+        {
+            if (!built)
+            {
+                for (int i = 0; i < cyberTiles.Length; i++) PaintTile(cyberTiles[i], "—", Tone.Locked);
+                return;
+            }
+            float computing = network.ComputingCapacity() > 0f ? network.Computing / network.ComputingCapacity() : 0f;
+            PaintTile(cyberTiles[0], computing < 0.25f ? "LOW" : "NOMINAL",
+                computing < 0.25f ? Tone.Armed : Tone.Ready);
+            float intel = network.IntelCapacity() > 0f ? network.Intel / network.IntelCapacity() : 0f;
+            PaintTile(cyberTiles[1], Mathf.FloorToInt(network.Intel) + " BANKED",
+                intel < 0.2f ? Tone.Pending : Tone.Ready);
+            int home = network.Count(NodeKind.Command) + network.Count(NodeKind.Base);
+            PaintTile(cyberTiles[2], stats.Hacked + " LOC · " + home + " HOME",
+                stats.Hacked > 0 ? Tone.Ready : Tone.Locked);
+            PaintTile(cyberTiles[3], stats.StageTotal > 0 ? "STAGE " + stats.StageTotal : "NONE",
+                stats.StageTotal >= 8 ? Tone.Ready : stats.StageTotal > 0 ? Tone.Pending : Tone.Locked);
+            int intrusions = network.ActiveIncidents(IncidentKind.Intrusion);
+            PaintTile(cyberTiles[4], network.CommandCompromised ? "C2 BREACH" : intrusions > 0 ? intrusions + " ACTIVE" : "CLEAR",
+                network.CommandCompromised || intrusions > 0 ? Tone.Danger : Tone.Ready);
+            int raids = network.ActiveIncidents(IncidentKind.Raid);
+            PaintTile(cyberTiles[5], raids > 0 ? "RAID" : "CLEAR", raids > 0 ? Tone.Armed : Tone.Ready);
+            PaintTile(cyberTiles[6], network.AnyFoothold(now) ? "ESTABLISHED" : "NONE",
+                network.AnyFoothold(now) ? Tone.Ready : Tone.Locked);
+            PaintTile(cyberTiles[7], CyberWords.Phase(network.Phase),
+                network.Phase == CampaignPhase.Offensive ? Tone.Danger
+                : network.Phase == CampaignPhase.Active ? Tone.Armed : Tone.Pending);
         }
     }
 }

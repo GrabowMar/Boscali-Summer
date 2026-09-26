@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using BoscaliSummer.Features.Support.Domain.Cyber;
 using NuclearOption.Networking;
 using UnityEngine;
 
@@ -28,8 +29,6 @@ namespace BoscaliSummer.Features.Support.Runtime
 
         private readonly List<Active> active = new List<Active>(MaximumActive);
         private float nextApply;
-
-        public int ActiveCount => active.Count;
 
         public bool Begin(HackKind kind, FactionHQ attacker, float x, float z, float duration, float now)
         {

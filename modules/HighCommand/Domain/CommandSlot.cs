@@ -20,21 +20,20 @@ namespace BoscaliSummer.Features.HighCommand.Domain
         public int ParentId;
         public int Tier;
         public string Role;
-        public int SiteIndex;
         public string SiteName;
         public CommandPerson Person;
         public CommanderStatus Status;
         public float StatusUntil;
 
-        /// <summary>0 = nobody's kill list; faction id + 1 while marked.</summary>
-        public byte MarkedByFaction;
+        /// <summary>Mission time the post stops reading as under fire; 0 when never hit.</summary>
+        public float AlertUntil = 0f;
 
         public bool Alive => Status != CommanderStatus.Kia;
 
-        public CommandSlot(int id, int parentId, int tier, string role, int siteIndex, string siteName)
+        public CommandSlot(int id, int parentId, int tier, string role, string siteName)
         {
             Id = id; ParentId = parentId; Tier = tier; Role = role;
-            SiteIndex = siteIndex; SiteName = siteName ?? "FIELD HQ";
+            SiteName = siteName ?? "FIELD HQ";
             StatusUntil = 0f;
         }
     }

@@ -14,7 +14,20 @@ namespace BoscaliSummer.Features.Support.Runtime
         HackTrack = 11,
         HackBlackout = 12,
         HackGhost = 13,
-        HackSpoof = 14
+        HackSpoof = 14,
+        ElintSweep = 15,
+        CapReveal = 16,
+        CapJammer = 17,
+        CapSabotage = 18,
+        SpecSpot = 19,
+        SpecSuppress = 20,
+        HackScan = 21,
+        HackHijack = 22,
+        HackOverload = 23,
+        MtiSweep = 24,
+        SpecSkywatch = 25,
+        SpecEavesdrop = 26,
+        SpecHunt = 27
     }
 
     internal enum SupportResult : byte
@@ -34,9 +47,50 @@ namespace BoscaliSummer.Features.Support.Runtime
         RateLimited = 12,
         NotAirborne = 13,
         OutOfRange = 14,
+        /// <summary>The station is not overhead (or is holding in a transfer).</summary>
         OutOfCoverage = 15,
         NotBuilt = 16,
-        NoEwAsset = 17
+
+        /// <summary>No working CYBER jammer reaches the target.</summary>
+        NoEwAsset = 17,
+        WrongPosture = 18,
+        PlatformExpended = 19,
+        PlatformLowPower = 20,
+        PlatformRecharging = 21,
+        ModuleNotFitted = 22,
+        ModuleOffline = 23,
+        NoPlatform = 24,
+        PlatformBrownout = 25,
+        NoFuel = 26,
+        LaunchInFlight = 27,
+        OverMass = 28,
+        CellBlocked = 29,
+        CopyLimit = 30,
+        WouldStrand = 31,
+        PlatformExists = 32,
+
+        /// <summary>Another present pilot owns the asset and the faction guards it.</summary>
+        TeamDenied = 33,
+        NeedsCyberCommand = 34,
+        NetworkFull = 35,
+
+        /// <summary>The faction's Cyber Command is compromised; offensive operations are locked.</summary>
+        CommandCompromised = 36,
+
+        /// <summary>The faction's intel pool is too low for the ability.</summary>
+        LowIntel = 37,
+
+        /// <summary>No held SPEC OPS post of the ability's kind covers the target.</summary>
+        NoFieldPost = 38,
+
+        /// <summary>The faction's team for this asset is still re-tasking.</summary>
+        TeamCoolingDown = 39,
+
+        /// <summary>A console verb refused by the network model: <c>CyberRefused + (byte)CyberDenial</c>.</summary>
+        CyberRefused = 64,
+
+        /// <summary>Field-operation refusal: <c>SpecOpsRefused + SpecOpsDenial</c>.</summary>
+        SpecOpsRefused = 128
     }
 
     /// <summary>

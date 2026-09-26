@@ -53,20 +53,27 @@ namespace BoscaliSummer.Features.DynamicOperations.Domain
         public bool IsStrike => Kind == OperationKind.Interdict || Kind == OperationKind.Intercept ||
             Kind == OperationKind.SupplyInterdict || Kind == OperationKind.ElectronicWarfare;
         public bool AwardTaken { get; private set; }
+        // Who took the contract: the name on the card, and the identity the host pays and guards by.
+        public string AcceptedBy { get; private set; } = string.Empty;
+        public ulong AcceptorId { get; private set; }
+        public int ChainDepth { get; }
         public const float RequiredHold = 180f;
 
         public Operation(int id, int targetId, OperationKind kind, OperationReward reward,
-            float now, int money, int xp)
+            float now, int money, int xp, int chainDepth = 0)
         {
             if (!Finite(now)) throw new ArgumentOutOfRangeException(nameof(now));
             Id = id; TargetId = targetId; Kind = kind; Reward = reward;
+            ChainDepth = Math.Clamp(chainDepth, 0, OperationChains.MaximumDepth);
             Deadline = now + 300f; Money = Math.Clamp(money, 0, 100000); Xp = Math.Clamp(xp, 0, 10000);
         }
 
-        public bool Accept(float now)
+        public bool Accept(float now, string acceptedBy = null, ulong acceptor = 0)
         {
             if (State != OperationState.Offered || !Finite(now) || now >= Deadline) return false;
             State = OperationState.Active;
+            AcceptedBy = acceptedBy ?? string.Empty;
+            AcceptorId = acceptor;
             Deadline = now + (Kind == OperationKind.Intercept ? 600f : 1200f);
             return true;
         }
@@ -144,7 +151,7 @@ namespace BoscaliSummer.Features.DynamicOperations.Domain
 
         public bool WasIssued(OperationKind kind, int targetId) => issued.Contains(Key(kind, targetId));
 
-        public bool TryAccept(int id, float now)
+        public bool TryAccept(int id, float now, string acceptedBy = null, ulong acceptor = 0)
         {
             int active = 0;
             Operation selected = null;
@@ -153,7 +160,7 @@ namespace BoscaliSummer.Features.DynamicOperations.Domain
                 if (operation.State == OperationState.Active) active++;
                 if (operation.Id == id) selected = operation;
             }
-            return active < MaximumActive && selected != null && selected.Accept(now);
+            return active < MaximumActive && selected != null && selected.Accept(now, acceptedBy, acceptor);
         }
 
         public bool TryAdd(Operation operation)

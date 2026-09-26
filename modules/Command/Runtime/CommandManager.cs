@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using BepInEx.Logging;
 using BoscaliSummer.Features.Command.Domain;
+using BoscaliSummer.Features.Command.Networking;
 using BoscaliSummer.Framework.Contracts;
 using BoscaliSummer.Framework.Features;
 using BoscaliSummer.Framework.Lifecycle;
@@ -11,20 +12,29 @@ using UnityEngine;
 
 namespace BoscaliSummer.Features.Command.Runtime
 {
-    internal sealed class CommandManager : MonoBehaviour, ISceneService
+    internal sealed class CommandManager : MonoBehaviour, ISceneService, IFactionMoraleView
     {
         public static CommandManager Active { get; internal set; }
 
         private ManualLogSource logger;
         private IOperationOutcomeSource operationOutcomes;
+        private IActiveEventsView activeEvents;
+        private FactionMoraleNet moraleNet;
 
         private void Update()
         {
             ModServices.TryGet(out IOperationOutcomeSource source);
-            if (ReferenceEquals(source, operationOutcomes)) return;
-            if (operationOutcomes != null) operationOutcomes.MoraleAwarded -= OnOperationMorale;
-            operationOutcomes = source;
-            if (operationOutcomes != null) operationOutcomes.MoraleAwarded += OnOperationMorale;
+            if (!ReferenceEquals(source, operationOutcomes))
+            {
+                if (operationOutcomes != null) operationOutcomes.MoraleAwarded -= OnOperationMorale;
+                operationOutcomes = source;
+                if (operationOutcomes != null) operationOutcomes.MoraleAwarded += OnOperationMorale;
+            }
+            ModServices.TryGet(out IActiveEventsView events);
+            if (ReferenceEquals(events, activeEvents)) return;
+            if (activeEvents != null) activeEvents.MoraleAwarded -= OnOperationMorale;
+            activeEvents = events;
+            if (activeEvents != null) activeEvents.MoraleAwarded += OnOperationMorale;
         }
 
         private void OnOperationMorale(int faction, float delta)
@@ -33,7 +43,14 @@ namespace BoscaliSummer.Features.Command.Runtime
                 Morale.TrySet(faction, Mathf.Clamp(value + delta, 0f, 100f));
         }
 
-        public CommandDoctrine ActiveDoctrine { get; private set; } = CommandDoctrine.Balanced;
+        public bool TryGetContractMultiplier(int factionId, out float multiplier)
+        {
+            multiplier = 1f;
+            if (!GameAccess.IsServer() || !Morale.TryGet(factionId, out float morale)) return false;
+            multiplier = FactionMoraleState.ContractMultiplier(morale);
+            return true;
+        }
+
         public readonly TacticalTheaterState TheaterState = new TacticalTheaterState();
         internal readonly FactionMoraleState Morale = new FactionMoraleState();
 
@@ -42,52 +59,34 @@ namespace BoscaliSummer.Features.Command.Runtime
 
         private const int EmitterCacheLimit = 512;
 
-        public void Configure(ManualLogSource log)
+        internal bool TryGetRemoteMorale(string factionName, out float morale)
+        {
+            morale = 0f;
+            return moraleNet != null && moraleNet.TryGet(factionName, out morale);
+        }
+
+        public void Configure(ManualLogSource log, FactionMoraleNet network)
         {
             logger = log;
+            moraleNet = network;
             Active = this;
-            logger?.LogInfo("[COM] Faction Morale storage ready: host-only, 0–100, mission-scoped; no gameplay effects.");
+            logger?.LogInfo("[COM] Faction Morale ready: host-owned, 0–100; new contract rewards scale from 0.8x to 1.1x.");
         }
 
         public void ResetForScene()
         {
-            ActiveDoctrine = CommandDoctrine.Balanced;
             TheaterState.Reset();
             Morale.Reset();
+            moraleNet?.ResetScene();
             emitterCache.Clear();
         }
 
         private void OnDestroy()
         {
             if (operationOutcomes != null) operationOutcomes.MoraleAwarded -= OnOperationMorale;
+            if (activeEvents != null) activeEvents.MoraleAwarded -= OnOperationMorale;
+            moraleNet?.ResetScene();
             if (Active == this) Active = null;
-        }
-
-        public bool TrySetDoctrine(CommandDoctrine doctrine)
-        {
-            ActiveDoctrine = doctrine;
-            logger?.LogInfo("[COM] Friendly mission-AI doctrine: " + CommandDoctrineHelper.GetName(doctrine));
-            return true;
-        }
-
-        public float GetTargetScoreMultiplier(Unit searcher, Unit target)
-        {
-            if (searcher == null || target == null) return 1f;
-
-            bool analyzerIsFriendly = false;
-            if (GameManager.GetLocalPlayer<Player>(out Player player) && player != null && player.HQ != null)
-                analyzerIsFriendly = searcher.NetworkHQ == player.HQ;
-
-            bool targetIsAntiAir = target.definition != null && target.definition.roleIdentity.antiAir > 0.1f;
-            return CommandScoring.Bias(
-                analyzerIsFriendly,
-                WingLink.IsWingMember(searcher.persistentID.GetHashCode()),
-                WingLink.IsWingMember(target.persistentID.GetHashCode()),
-                (int)ActiveDoctrine,
-                false,
-                target is Aircraft,
-                target is Building,
-                targetIsAntiAir);
         }
 
         public void SyncSectorTelemetry(TacticalSectorGrid grid)
@@ -100,8 +99,8 @@ namespace BoscaliSummer.Features.Command.Runtime
             TheaterState.TerritoryControlRatio = grid.TerritoryControlRatio;
             TheaterState.ActiveClashesCount = grid.ActiveClashesCount;
             TheaterState.TotalNodesCount = grid.TotalNodesCount;
-            TheaterState.TotalSectorCount = grid.TotalSectors;
             TheaterState.FrontlineSegmentCount = grid.FrontlineSegmentCount;
+            TheaterState.FrontlineLengthMetres = grid.FrontlineLengthMetres;
 
             // Which bases are being argued over is a property of the field, not of the
             // airbase list: an airbase is contested when the ground around it is.

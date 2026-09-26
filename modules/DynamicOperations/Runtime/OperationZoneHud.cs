@@ -1,173 +1,195 @@
-using System;
 using System.Collections.Generic;
 using BoscaliSummer.Features.DynamicOperations.Domain;
 using BoscaliSummer.Framework.Contracts;
+using BoscaliSummer.Framework.Features;
 using BoscaliSummer.Framework.Lifecycle;
 using BoscaliSummer.Runtime;
-using NOAvionics.Ui;
 using NuclearOption.Networking;
-using TMPro;
 using UnityEngine;
-using UnityEngine.UI;
-
 namespace BoscaliSummer.Features.DynamicOperations.Runtime
 {
     /// <summary>
-    /// Compact mission-area readout for the cockpit: distance to the zone edge while
-    /// approaching, hold progress inside, and a short banner on the enter/leave transition.
-    /// The vanilla pointer already points at the objective; this states what the area means.
+    /// Accepted contracts on the common HUD element: one line each, the contracted title above
+    /// the distance and clock, a thin vanilla-style bar under the text, and a notice the moment
+    /// the pilot enters or leaves the objective area. Colours come from the live vanilla theme.
+    /// A contract whose contact the host lost stays listed as CONTACT LOST, because that is the
+    /// state the pilot most needs to see.
+    ///
+    /// <para>Lines are held per slot rather than per contract, so a mission that issues a hundred
+    /// contracts still costs three lines. The board's own visibility rule keeps the element off
+    /// the screen while the map is open or the pilot is not flying.</para>
     /// </summary>
     internal sealed class OperationZoneHud : MonoBehaviour, ISceneService
     {
-        private const int MaxRows = 2;
-        private const float RefreshSeconds = 0.25f;
-        private const float ToastSeconds = 4.5f;
-        private const float PanelWidth = 760f;
-        private const float PanelHeight = 96f;
+        private const string Owner = "dynamic-operations";
+        private const string Channel = "contracts";
 
-        private static readonly Color Ground = new Color32(10, 14, 17, 210);
+        private const int MaxRows = OperationBoard.MaximumCards;
+        private const float ContentSeconds = 0.25f;
+        private const float ServerRefreshSeconds = 2f;
+
         private OperationsManager manager;
-        private GameObject root;
-        private TMP_Text toast;
-        private readonly TMP_Text[] titles = new TMP_Text[MaxRows];
-        private readonly TMP_Text[] details = new TMP_Text[MaxRows];
-        private readonly Image[] rails = new Image[MaxRows];
+        private IHudBoard board;
+        private readonly IHudLine[] lines = new IHudLine[MaxRows];
         private readonly int[] shownIds = new int[MaxRows];
         private readonly bool[] inside = new bool[MaxRows];
-        private readonly string[] titleCache = new string[MaxRows];
-        private readonly string[] detailCache = new string[MaxRows];
-        private float nextRefresh, toastUntil;
+        private readonly ContractCard[] cards = new ContractCard[MaxRows];
+        private readonly ContractCard[] selected = new ContractCard[MaxRows];
+        private readonly float[] distances = new float[MaxRows];
+        private float nextContent, nextServer;
+        private bool wanted;
 
-        internal void Configure(OperationsManager owner) => manager = owner;
+        internal void Configure(OperationsManager owner)
+        {
+            manager = owner;
+            Clear();
+        }
 
         public void ResetForScene()
         {
-            if (root != null) Destroy(root);
-            root = null; toast = null; toastUntil = 0f; nextRefresh = 0f;
-            for (int i = 0; i < MaxRows; i++)
-            {
-                titles[i] = null; details[i] = null; rails[i] = null;
-                shownIds[i] = 0; inside[i] = false; titleCache[i] = detailCache[i] = "";
-            }
+            ReleaseLines();
+            Clear();
+            nextContent = 0f;
+            nextServer = 0f;
+            wanted = false;
+            VanillaHudStyle.Invalidate();
         }
 
         private void OnDestroy() => ResetForScene();
 
         private void Update()
         {
-            if (manager == null) { Hide(); return; }
-            if (Time.unscaledTime < nextRefresh) return;
-            nextRefresh = Time.unscaledTime + RefreshSeconds;
-            if (DynamicMap.mapMaximized || !GameManager.GetLocalAircraft(out Aircraft aircraft) || aircraft == null ||
+            if (manager == null)
+            {
+                if (wanted) ResetForScene();
+                return;
+            }
+            if (Time.unscaledTime >= nextContent)
+            {
+                nextContent = Time.unscaledTime + ContentSeconds;
+                Refresh();
+            }
+            if (wanted && Time.unscaledTime >= nextServer)
+            {
+                nextServer = Time.unscaledTime + ServerRefreshSeconds;
+                manager.Refresh();
+            }
+        }
+
+        private void Refresh()
+        {
+            if (!GameManager.GetLocalAircraft(out Aircraft aircraft) || aircraft == null ||
                 aircraft.disabled || aircraft.HasEjected())
-            { Hide(); return; }
-
-            IReadOnlyList<SecondaryObjectiveView> cards = manager.Objectives;
-            if (cards == null || cards.Count == 0) { Hide(); return; }
-            if (root == null) Build();
-
-            Vector3 self = aircraft.transform.position.ToGlobalPosition().AsVector3();
-            if (!Operation.Finite(self.x) || !Operation.Finite(self.z)) { Hide(); return; }
-            int row = 0;
-            for (int c = 0; c < cards.Count && row < MaxRows; c++)
             {
-                SecondaryObjectiveView card = cards[c];
-                if (card == null || !card.IsActive || !card.HasMarker || card.Radius <= 0f) continue;
-                float dx = self.x - card.X, dz = self.z - card.Z;
-                float distance = Mathf.Sqrt(dx * dx + dz * dz);
-                float band = card.Radius + Mathf.Max(card.Radius * 2f, 2000f);
-                bool isInside = distance <= card.Radius;
-                if (shownIds[row] != card.Id)
-                {
-                    shownIds[row] = card.Id; inside[row] = isInside; titleCache[row] = detailCache[row] = "";
-                }
-                else if (isInside && !inside[row]) { inside[row] = true; Toast("MISSION AREA ENTERED  —  " + card.Title, AvTheme.RailReady); }
-                else if (!isInside && inside[row] && distance > card.Radius * 1.1f) { inside[row] = false; Toast("MISSION AREA LEFT  —  " + card.Title, AvTheme.Disabled); }
-                if (!inside[row] && distance > band) continue;
-
-                string title = "#" + card.Id + "  " + card.Title;
-                bool returning = card.Status != null && card.Status.IndexOf("RETURN", StringComparison.Ordinal) >= 0;
-                string detail = inside[row]
-                    ? returning ? "IN AREA  ·  LAND TO DELIVER" : "IN AREA  ·  HOLD " + Mathf.RoundToInt(card.Progress * 100f) + "%"
-                    : (Mathf.Max(0f, distance - card.Radius) / 1000f).ToString("0.0") + " KM TO EDGE";
-                SetRow(row, title, detail, inside[row] ? AvTheme.RailReady : AvTheme.RailInfo);
-                row++;
+                ReleaseLines();
+                wanted = false;
+                return;
             }
 
-            for (int i = row; i < MaxRows; i++) SetRow(i, null, null, AvTheme.RailInfo);
-            bool toastVisible = Time.unscaledTime < toastUntil;
-            if (!toastVisible && toast != null && toast.gameObject.activeSelf)
+            IReadOnlyList<SecondaryObjectiveView> views = manager.Objectives;
+            int count = 0;
+            if (views != null)
+                for (int i = 0; i < views.Count && count < cards.Length; i++)
+                    if (ContractCard.TryRead(views[i], out ContractCard card)) cards[count++] = card;
+            if (count == 0)
             {
-                toast.text = ""; toast.gameObject.SetActive(false);
+                ReleaseLines();
+                wanted = false;
+                return;
             }
-            root.SetActive(row > 0 || toastVisible);
+
+            if (!ModServices.TryGet(out board)) return;
+            board.DeclareChannel(Channel, "CONTRACTS");
+
+            var self = aircraft.transform.position.ToGlobalPosition().AsVector3();
+            int shown = ContractSelection.Select(cards, count, self.x, self.z, selected, distances, MaxRows);
+
+            bool metric = VanillaHudStyle.Metric;
+
+            for (int row = 0; row < shown; row++)
+            {
+                ContractCard card = selected[row];
+                float distance = distances[row];
+                bool isInside = card.HasMarker && card.Inside(distance);
+                Watch(row, card, isInside, distance);
+                Write(row, card, distance, isInside, metric);
+            }
+            for (int row = shown; row < MaxRows; row++)
+                if (lines[row] != null) lines[row].Release();
+
+            wanted = shown > 0;
         }
 
-        private void SetRow(int row, string title, string detail, Color color)
+        private void Write(int row, in ContractCard card, float distance, bool isInside, bool metric)
         {
-            if (titles[row] == null) return;
-            bool visible = title != null;
-            titles[row].gameObject.SetActive(visible);
-            details[row].gameObject.SetActive(visible);
-            rails[row].gameObject.SetActive(visible);
-            if (!visible) return;
-            if (titleCache[row] != title) { titleCache[row] = title; titles[row].text = title; }
-            if (detailCache[row] != detail) { detailCache[row] = detail; details[row].text = detail; }
-            titles[row].color = color;
-            details[row].color = color;
-            rails[row].color = color;
+            if (lines[row] == null)
+            {
+                lines[row] = board.Acquire(Owner, Channel, "card" + row);
+                if (lines[row] == null) return;
+            }
+
+            if (!card.HasMarker)
+            {
+                lines[row].Set(HudTone.Warning, card.TitleLine, "CONTACT LOST", 0f);
+                return;
+            }
+
+            string clock = OperationMarkerCopy.Clock(card.Seconds);
+            string detail = OperationMarkerCopy.Distance(distance, metric);
+            if (!string.IsNullOrEmpty(clock)) detail += "  ·  " + clock;
+
+            lines[row].Set(
+                card.Tone == MarkerTone.Caution ? HudTone.Caution : HudTone.Info,
+                card.TitleLine, detail,
+                OperationMarkerCopy.Bar(distance, card.Radius, isInside, card.Progress));
         }
 
-        private void Toast(string text, Color color)
+        /// <summary>
+        /// Announce the area boundary once per crossing. The notice is the pilot's cue; the line
+        /// above already carries the standing state, so nothing is said twice on the same line.
+        /// </summary>
+        private void Watch(int row, in ContractCard card, bool isInside, float distance)
         {
-            if (root == null) return;
-            toast.text = text;
-            toast.color = color;
-            toast.gameObject.SetActive(true);
-            toastUntil = Time.unscaledTime + ToastSeconds;
+            if (shownIds[row] != card.Id)
+            {
+                shownIds[row] = card.Id;
+                inside[row] = isInside;
+                return;
+            }
+
+            HudTone tone = card.Tone == MarkerTone.Caution ? HudTone.Caution : HudTone.Info;
+            if (isInside && !inside[row])
+            {
+                inside[row] = true;
+                board.Notice(Channel, tone, "ENTERING AREA  ·  " + card.TitleLine);
+            }
+            else if (!isInside && inside[row] && card.Radius > 0f && distance > card.Radius * 1.1f)
+            {
+                inside[row] = false;
+                board.Notice(Channel, HudTone.Info, "LEAVING AREA  ·  " + card.TitleLine);
+            }
         }
 
-        private void Hide()
+        private void ReleaseLines()
         {
-            if (root != null && root.activeSelf) root.SetActive(false);
+            for (int i = 0; i < lines.Length; i++)
+            {
+                if (lines[i] == null) continue;
+                lines[i].Release();
+                lines[i] = null;
+            }
         }
 
-        private void Build()
+        private void Clear()
         {
-            root = new GameObject("Boscali Zone Feedback", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler));
-            root.transform.SetParent(transform, false);
-            Canvas canvas = root.GetComponent<Canvas>();
-            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-            canvas.sortingOrder = 4;
-            canvas.pixelPerfect = true;
-            CanvasScaler scaler = root.GetComponent<CanvasScaler>();
-            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(1920f, 1080f);
-            scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
-
-            RectTransform panel = AvKit.Panel((RectTransform)root.transform, new Rect(0f, 132f, PanelWidth, PanelHeight), Ground).rectTransform;
-            panel.name = "Mission Area";
-            panel.anchorMin = panel.anchorMax = new Vector2(0.5f, 0f);
-            panel.pivot = new Vector2(0.5f, 0f);
-            panel.gameObject.AddComponent<CanvasGroup>().blocksRaycasts = false;
-            AvKit.Outline(panel, new Rect(0f, 0f, PanelWidth, PanelHeight), AvTheme.Hairline);
-            AvKit.CornerTicks(panel, new Rect(0f, 0f, PanelWidth, PanelHeight), AvTheme.Hairline);
-
-            toast = AvKit.Label(panel, "", new Rect(14f, -5f, PanelWidth - 28f, 18f),
-                AvTheme.RailReady, 13f, FontStyles.Bold, TextAlignmentOptions.MidlineLeft);
             for (int i = 0; i < MaxRows; i++)
             {
-                float y = -28f - i * 26f;
-                rails[i] = AvKit.Rule(panel, new Rect(12f, y, 3f, 18f), AvTheme.RailInfo);
-                titles[i] = AvKit.Label(panel, "", new Rect(22f, y, 430f, 18f),
-                    AvTheme.TextPrimary, 13f, FontStyles.Bold, TextAlignmentOptions.MidlineLeft);
-                titles[i].richText = false;
-                details[i] = AvKit.Label(panel, "", new Rect(456f, y, PanelWidth - 470f, 18f),
-                    AvTheme.RailInfo, 12f, FontStyles.Normal, TextAlignmentOptions.MidlineRight);
-                details[i].richText = false;
+                shownIds[i] = 0;
+                inside[i] = false;
+                cards[i] = default;
+                selected[i] = default;
+                distances[i] = 0f;
             }
-            foreach (Graphic graphic in root.GetComponentsInChildren<Graphic>(true)) graphic.raycastTarget = false;
-            root.SetActive(false);
         }
     }
 }
