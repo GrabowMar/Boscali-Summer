@@ -2,7 +2,7 @@ using System;
 using NuclearOption.UIStyleSystem;
 using UnityEngine;
 
-namespace NOAvionics.Ui
+namespace NOAvionics
 {
     /// <summary>
     /// Live game theme accessor and color/string conversion helpers shared across mods.
@@ -52,6 +52,33 @@ namespace NOAvionics.Ui
             {
                 try { return ThemeManager.Active.ColorTheme.Alert; }
                 catch { return new Color(1.00f, 0.18f, 0.12f, 1f); }
+            }
+        }
+
+        public static Color Hostile
+        {
+            get
+            {
+                try { return ThemeManager.Active.ColorTheme.HudUnitHostile; }
+                catch { return new Color(1.00f, 0.08f, 0.04f, 1f); }
+            }
+        }
+
+        public static Color Neutral
+        {
+            get
+            {
+                try { return ThemeManager.Active.ColorTheme.HudUnitNeutral; }
+                catch { return new Color(0.50f, 0.50f, 0.50f, 1f); }
+            }
+        }
+
+        public static Color Selected
+        {
+            get
+            {
+                try { return ThemeManager.Active.ColorTheme.HudUnitSelected; }
+                catch { return new Color(0.30f, 1.00f, 0.35f, 1f); }
             }
         }
 

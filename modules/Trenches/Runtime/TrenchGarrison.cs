@@ -1,8 +1,8 @@
 using System;
-using BoscaliSummer.Features.Trenches.Domain;
+using BoscaliSummer.Modules.Trenches.Domain;
 using UnityEngine;
 
-namespace BoscaliSummer.Features.Trenches.Runtime
+namespace BoscaliSummer.Modules.Trenches.Runtime
 {
     // Native buildings own targeting, ammunition, damage, rewards and Mirage replication.
     internal sealed class TrenchGarrison
@@ -101,10 +101,20 @@ namespace BoscaliSummer.Features.Trenches.Runtime
             catch { Remove(); throw; }
         }
 
+        /// <summary>
+        /// A new stage digs new ground: uncommitted slots get a fresh attempt budget so one
+        /// bad stage never starves the finished position.
+        /// </summary>
+        internal void ResetAttempts()
+        {
+            for (int i = 0; i < attempts.Length; i++)
+                if (!committed[i]) attempts[i] = 0;
+        }
+
         internal void Reinforce()
         {
             if (Overrun) return;
-            int desired = TrenchTraceMath.DefenderBudget(line.Stage);
+            int desired = Math.Min(TrenchTraceMath.DefenderBudget(line.Stage), TrenchTraceMath.MaxDefendersForPressure(line.Pressure));
             for (int slot = 0; slot < desired && slot < defenders.Length; slot++)
                 if (!committed[slot] && attempts[slot] < 3) Spawn(slot);
         }

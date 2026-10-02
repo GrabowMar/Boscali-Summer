@@ -1,26 +1,27 @@
-using BoscaliSummer.Features.Immersion.Domain;
+using BoscaliSummer.Modules.Immersion.Domain;
 using UnityEngine;
 
-namespace BoscaliSummer.Features.Immersion.Runtime
+namespace BoscaliSummer.Modules.Immersion.Runtime
 {
     /// <summary>
-    /// Extra shake sources fed into the game's own cockpit shake (<c>CameraStateManager.ShakeCamera</c>,
-    /// cockpit view only), so they share its Perlin offsets, decay and rattle sound. The game already
-    /// shakes for AoA buffet, transonic buffet, damage, explosions and sonic booms; this adds the
-    /// pilot's own guns, touchdowns and the runway roll.
+    /// Cockpit camera vibrations fed into CameraStateManager.ShakeCamera:
+    /// - Pilot's own gunfire recoil
+    /// - Touchdown thump proportional to sink rate
+    /// - High-speed runway roll rumble
+    /// - Transonic aerodynamic Mach buffeting & sound barrier crossing jolt
     /// </summary>
     internal sealed class CockpitShake
     {
         private Aircraft subscribed;
         private float lastVerticalSpeed;
+        private float lastMach = -1f;
         private float strength = 1f;
         private bool active;
 
         public int Shots { get; private set; }
         public int Touchdowns { get; private set; }
 
-        /// <summary>Update: follow the camera's aircraft and add the runway rumble.</summary>
-        public void Tick(CameraStateManager cameras, Aircraft aircraft, bool on, float shakeStrength, float dt)
+        public void Tick(CameraStateManager cameras, Aircraft aircraft, bool on, bool machBuffetOn, float shakeStrength, float dt)
         {
             active = on;
             strength = shakeStrength;
@@ -28,17 +29,47 @@ namespace BoscaliSummer.Features.Immersion.Runtime
             if (!on || aircraft == null || aircraft.rb == null) return;
 
             lastVerticalSpeed = aircraft.rb.velocity.y;
-            if (aircraft.radarAlt > 0.3f) return;
-            (float low, float high) = ImmersionMath.GroundRumble(aircraft.speed, strength);
-            // Vanilla decays low at 5/s and high at 4/s; feeding level*rate*dt settles on that level.
-            if (low > 0f || high > 0f) cameras.ShakeCamera(low * 5f * dt, high * 4f * dt);
+
+            // Runway roll rumble
+            if (aircraft.radarAlt <= 0.3f)
+            {
+                (float low, float high) = ImmersionMath.GroundRumble(aircraft.speed, strength);
+                if (low > 0f || high > 0f)
+                {
+                    cameras.ShakeCamera(low * 5f * dt, high * 4f * dt);
+                }
+            }
+
+            // Transonic aerodynamic buffeting
+            if (machBuffetOn && aircraft.radarAlt > 5f)
+            {
+                float alt = aircraft.transform.position.y;
+                float mach = ImmersionMath.MachNumber(aircraft.speed, alt);
+                float buffet = ImmersionMath.MachBuffet(mach, strength);
+                if (buffet > 0f)
+                {
+                    cameras.ShakeCamera(0f, buffet * 4f * dt);
+                }
+
+                // Sound barrier transition bump
+                if (lastMach > 0f)
+                {
+                    if ((lastMach < 1.0f && mach >= 1.0f) || (lastMach > 1.0f && mach <= 1.0f))
+                    {
+                        cameras.ShakeCamera(0.06f * strength, 0.12f * strength);
+                    }
+                }
+                lastMach = mach;
+            }
+            else
+            {
+                lastMach = -1f;
+            }
         }
 
-        /// <summary>Called for every round a gun spawns (Harmony postfix on <c>Gun.SpawnBullet</c>).</summary>
         public void OnShot(Gun gun, CameraStateManager cameras)
         {
             if (!active || gun == null || gun.info == null || cameras == null) return;
-            if (!ReferenceEquals(gun.attachedUnit, cameras.followingUnit)) return;
             (float low, float high) = ImmersionMath.ShotShake(gun.info.massPerRound * gun.info.muzzleVelocity, strength);
             cameras.ShakeCamera(low, high);
             Shots++;
@@ -49,6 +80,7 @@ namespace BoscaliSummer.Features.Immersion.Runtime
             if (subscribed != null) subscribed.OnTouchdown -= OnTouchdown;
             subscribed = aircraft;
             if (subscribed != null) subscribed.OnTouchdown += OnTouchdown;
+            lastMach = -1f;
         }
 
         private void OnTouchdown()
@@ -63,6 +95,7 @@ namespace BoscaliSummer.Features.Immersion.Runtime
         public void Release()
         {
             Follow(null);
+            lastMach = -1f;
         }
     }
 }

@@ -1,6 +1,6 @@
 using System;
 
-namespace BoscaliSummer.Features.Trenches.Domain
+namespace BoscaliSummer.Modules.Trenches.Domain
 {
     /// <summary>How far a field position has been built out.</summary>
     internal enum TrenchStage
@@ -30,6 +30,26 @@ namespace BoscaliSummer.Features.Trenches.Domain
     /// owned side, the traversed ditch polyline, and the stages a position matures through.
     /// Unit-testable without the game running.
     /// </summary>
+    /// <summary>One trace of a staged chunk rebuild, ordered near-visible first by PlanBuildSteps.</summary>
+    internal enum TrenchBuildStep
+    {
+        Fire = 0,
+        Colliders,
+        Wire,
+        WireOuter,
+        Support,
+        Redoubt,
+        Links,
+        Spurs,
+        FireLod1,
+        SupportLod1,
+        RedoubtLod1,
+        FireLod2,
+        SupportLod2,
+        RedoubtLod2,
+        Cover
+    }
+
     internal static class TrenchTraceMath
     {
         // The contour arrives one point per control-grid cell, so the trace is resampled
@@ -103,6 +123,9 @@ namespace BoscaliSummer.Features.Trenches.Domain
         public const float UndulationWeight = 6f;
         public const float SapDepth = 45f;
         public const float SapLateralFraction = 0.3f;
+        public const int MaximumLinkTraces = 3;
+        public const int MaximumSpurTraces = 2;
+        public const float SapGapRadius = 7f;
 
         // Siting: a real position is dug for observation and drainage, not for shelter. The
         // fire line belongs on a crest or knoll standing above the ground either side of the
@@ -581,6 +604,77 @@ namespace BoscaliSummer.Features.Trenches.Domain
         /// dug, and an unbuildable stretch breaks the line instead of failing it whole.
         /// <paramref name="route"/> receives one candidate index per station, or -1.
         /// </summary>
+        private static float[,] routeCumulative;
+        private static int[,] routeBack;
+
+        /// <summary>Wire leaves a gap where a sap pushes through the belt.</summary>
+        public static bool WithinSapGap(float x, float z, float headX, float headZ)
+        {
+            float dx = x - headX, dz = z - headZ;
+            return dx * dx + dz * dz < SapGapRadius * SapGapRadius;
+        }
+
+        public const int MaximumBuildSteps = 15;
+
+        // Overhead cover against observation and plunging fire from above: timber-and-earth
+        // roof panels over the fire ditch between the open firing bays, the single most cited
+        // field adaptation of the drone age (KJMS 2026; BALTOPS 2025 Seabee/Marine trench
+        // network). Panels appear once the position matures past its open scrape-and-rifle
+        // stage, never over a bay a nest stands in.
+        public const float CoverSpacing = 12f;
+        public const float CoverLength = 5f;
+        public const float CoverSpanExtra = 2f;
+        public const float CoverNodeClearance = 7f;
+        public const int MaximumCoverSpans = 256;
+
+        /// <summary>True once a position is mature enough to roof its fire ditch between bays.</summary>
+        public static bool HasOverheadCover(TrenchStage stage) => stage >= TrenchStage.Support;
+
+        /// <summary>
+        /// True when a roof panel at (x, z) would sit over a bay node: panels keep clear of
+        /// the open firing bays so nests keep their crest and their field of fire.
+        /// </summary>
+        public static bool WithinCoverClearance(float x, float z, float nodeX, float nodeZ)
+        {
+            float dx = x - nodeX, dz = z - nodeZ;
+            return dx * dx + dz * dz < CoverNodeClearance * CoverNodeClearance;
+        }
+
+        /// <summary>
+        /// Build order for one chunk rebuild, near-visible first: the fire ditch, its
+        /// colliders, wire and overhead cover, the belt at full detail, then the coarser
+        /// LOD passes. One step per trace keeps every frame of a staged rebuild under
+        /// budget. Writes at most <paramref name="steps"/> entries and returns the number
+        /// written.
+        /// </summary>
+        public static int PlanBuildSteps(bool support, bool redoubt, int links, int spurs,
+            TrenchBuildStep[] steps)
+        {
+            if (steps == null) return 0;
+            int count = 0;
+            PlanBuildStep(TrenchBuildStep.Fire, steps, ref count);
+            PlanBuildStep(TrenchBuildStep.Colliders, steps, ref count);
+            PlanBuildStep(TrenchBuildStep.Wire, steps, ref count);
+            PlanBuildStep(TrenchBuildStep.WireOuter, steps, ref count);
+            PlanBuildStep(TrenchBuildStep.Cover, steps, ref count);
+            if (support) PlanBuildStep(TrenchBuildStep.Support, steps, ref count);
+            if (redoubt) PlanBuildStep(TrenchBuildStep.Redoubt, steps, ref count);
+            if (links > 0) PlanBuildStep(TrenchBuildStep.Links, steps, ref count);
+            if (spurs > 0) PlanBuildStep(TrenchBuildStep.Spurs, steps, ref count);
+            PlanBuildStep(TrenchBuildStep.FireLod1, steps, ref count);
+            if (support) PlanBuildStep(TrenchBuildStep.SupportLod1, steps, ref count);
+            if (redoubt) PlanBuildStep(TrenchBuildStep.RedoubtLod1, steps, ref count);
+            PlanBuildStep(TrenchBuildStep.FireLod2, steps, ref count);
+            if (support) PlanBuildStep(TrenchBuildStep.SupportLod2, steps, ref count);
+            if (redoubt) PlanBuildStep(TrenchBuildStep.RedoubtLod2, steps, ref count);
+            return count;
+        }
+
+        private static void PlanBuildStep(TrenchBuildStep step, TrenchBuildStep[] steps, ref int count)
+        {
+            if (count < steps.Length) steps[count++] = step;
+        }
+
         public static bool PlanRoute(float[,] groundHeight, float[,] positionCost, int stations,
             float undulationWeight, int[] route)
         {
@@ -588,8 +682,14 @@ namespace BoscaliSummer.Features.Trenches.Domain
             int candidates = groundHeight.GetLength(1);
             if (stations <= 0 || candidates == 0 || route.Length < stations) return false;
 
-            var cumulative = new float[stations, candidates];
-            var back = new int[stations, candidates];
+            float[,] cumulative = routeCumulative;
+            int[,] back = routeBack;
+            if (cumulative == null || cumulative.GetLength(0) < stations || cumulative.GetLength(1) < candidates)
+            {
+                cumulative = routeCumulative = new float[stations, candidates];
+                back = routeBack = new int[stations, candidates];
+            }
+
             for (int k = 0; k < candidates; k++)
             {
                 cumulative[0, k] = RouteValid(groundHeight, positionCost, 0, k)
@@ -766,6 +866,128 @@ namespace BoscaliSummer.Features.Trenches.Domain
                 : stage >= TrenchStage.FireTrench ? 3
                 : stage >= TrenchStage.Scrape ? 2
                 : 0;
+
+        // Spacing is measured on position centres. Same-side positions hold 360m apart
+        // so parallel lines never stack; opposing lines may close to 120m, because a
+        // mirror pair dug 80m behind the same trace sits ~160m apart — inside the
+        // historical 90-275m no-man's-land band — and must not refuse each other. The
+        // old 250m cross-faction floor did exactly that: only one side of any front
+        // ever got a ditch.
+        public const float SameOwnerSpacing = 360f;
+        public const float OtherOwnerSpacing = 120f;
+
+        /// <summary>
+        /// Next faction slot in the build rotation, wrapping around: every attempt digs
+        /// on another side, so no single front can fill the theater's quota alone.
+        /// </summary>
+        public static int RotateFaction(int current, int count)
+            => count <= 1 ? 0 : (current + 1) % count;
+
+        public static float SpacingFor(bool sameOwner)
+            => sameOwner ? SameOwnerSpacing : OtherOwnerSpacing;
+
+        public static bool CentresConflict(float distance, bool sameOwner)
+            => !(distance >= 0f) || distance < SpacingFor(sameOwner);
+
+        /// <summary>
+        /// Growth pacing for one position: a hot sector digs with priority (half the
+        /// base interval at full pressure) while a quiet one still matures, slowly.
+        /// Never faster than one stage per 15s.
+        /// </summary>
+        public static float GrowthInterval(float baseSeconds, float pressure)
+        {
+            float p = float.IsNaN(pressure) ? 0f : Math.Clamp(pressure, 0f, 1f);
+            return Math.Max(15f, Math.Max(0f, baseSeconds) * (1.3f - 0.8f * p));
+        }
+
+        /// <summary>
+        /// Heaviest garrison a sector's pressure pays for: a quiet line holds a light
+        /// MG screen (the first four slots), a warm one adds its road and air watch,
+        /// and only a hot one stands the full eight with both 23mm guns.
+        /// </summary>
+        public static int MaxDefendersForPressure(float pressure)
+        {
+            float p = float.IsNaN(pressure) ? 0f : Math.Clamp(pressure, 0f, 1f);
+            return p < 0.3f ? 4 : p < 0.6f ? 6 : 8;
+        }
+
+        // Harassing bombardment between opposing lines. Mortars work close pairs with
+        // single shells, guns work distant pairs with three-round salvos, and every
+        // round aims at no-man's-land with a radial miss: the wire gets churned, the
+        // ditch only catches the odd short round, and the payoff is suppression — the
+        // historical creeping barrage worked the same way.
+        public const float BarragePairRange = 2500f;
+        public const float MortarPairDistance = 800f;
+        public const float MortarScatter = 60f;
+        public const float ArtilleryScatter = 150f;
+        public const int MortarRounds = 1;
+        public const int ArtilleryRounds = 3;
+        public const int BarrageInflightCeiling = 4;
+
+        public static bool InBarrageRange(float distance)
+            => distance > 1f && distance <= BarragePairRange;
+
+        public static int BarrageRounds(float pairDistance)
+            => pairDistance < MortarPairDistance ? MortarRounds : ArtilleryRounds;
+
+        public static float BarrageScatter(float pairDistance)
+            => pairDistance < MortarPairDistance ? MortarScatter : ArtilleryScatter;
+
+        /// <summary>
+        /// Aim point of one shell: the no-man's-land midpoint of the two centres plus
+        /// a square miss of <paramref name="scatter"/> metres. <paramref name="ux"/> and
+        /// <paramref name="uz"/> are unit offsets (-1..1, clamped); zero scatter lands
+        /// exactly on the midpoint.
+        /// </summary>
+        public static void BarrageAim(float ownX, float ownZ, float enemyX, float enemyZ,
+            float ux, float uz, float scatter, out float x, out float z)
+        {
+            float mx = (ownX + enemyX) * 0.5f;
+            float mz = (ownZ + enemyZ) * 0.5f;
+            if (!(scatter > 0f))
+            {
+                x = mx;
+                z = mz;
+                return;
+            }
+            x = mx + Math.Clamp(ux, -1f, 1f) * scatter;
+            z = mz + Math.Clamp(uz, -1f, 1f) * scatter;
+        }
+
+        /// <summary>
+        /// Seconds until a position's next fire mission: a uniform draw from the
+        /// configured window, quickened by pressure so hot sectors shoot often and
+        /// quiet ones only occasionally. Corrupt inputs fail closed to the 5s floor
+        /// instead of a NaN that would fire every tick.
+        /// </summary>
+        public static float BarrageDelay(float minSeconds, float maxSeconds, float pressure, float unit)
+        {
+            float lo = Math.Max(5f, Math.Min(minSeconds, maxSeconds));
+            float hi = Math.Max(lo, Math.Max(minSeconds, maxSeconds));
+            if (!(lo >= 5f)) lo = 5f;
+            if (!(hi >= lo)) hi = lo;
+            float p = float.IsNaN(pressure) ? 0f : Math.Clamp(pressure, 0f, 1f);
+            float u = float.IsNaN(unit) ? 0.5f : Math.Clamp(unit, 0f, 1f);
+            return Math.Max(5f, (lo + (hi - lo) * u) * (1.3f - 0.8f * p));
+        }
+
+        // Runways are never dug: ground inside the clear radius of any airbase centre
+        // refuses the ditch, so a position sidesteps the field instead of crossing it.
+        public const float AirfieldClearDistance = 500f;
+        public const int MaximumAirfields = 64;
+
+        public static bool NearAirfield(float x, float z, float[] airfieldX, float[] airfieldZ, int count)
+        {
+            if (airfieldX == null || airfieldZ == null || count <= 0) return false;
+            float radiusSq = AirfieldClearDistance * AirfieldClearDistance;
+            int n = Math.Min(count, Math.Min(airfieldX.Length, airfieldZ.Length));
+            for (int i = 0; i < n; i++)
+            {
+                float dx = airfieldX[i] - x, dz = airfieldZ[i] - z;
+                if (dx * dx + dz * dz < radiusSq) return true;
+            }
+            return false;
+        }
 
         public static int WorksBudget(TrenchStage stage)
             => stage >= TrenchStage.Saps ? 10

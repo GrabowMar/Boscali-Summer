@@ -1,6 +1,6 @@
 using System;
 
-namespace BoscaliSummer.Features.Weather.Domain
+namespace BoscaliSummer.Modules.Weather.Domain
 {
     /// <summary>
     /// Pure response curves for the rain atmosphere layer: how much local rain thickens
@@ -36,6 +36,12 @@ namespace BoscaliSummer.Features.Weather.Domain
 
         public static float AmbientMultiplier(float rain) => 1f - (1f - MinAmbientMultiplier) * Clamp01(rain);
 
+        /// <summary>Ambient kept under a cloud deck: a full overcast overhead takes 28 %.</summary>
+        public static float ShadeAmbient(float shade) => 1f - 0.28f * Clamp01(shade);
+
+        /// <summary>Extra low haze under a cloud deck: up to 35 % thicker.</summary>
+        public static float ShadeFog(float shade) => 1f + 0.35f * Clamp01(shade);
+
         /// <summary>
         /// True when a value read back equals the one we last wrote (float re-read noise
         /// tolerated); false means vanilla or someone else rewrote it since.
@@ -53,7 +59,7 @@ namespace BoscaliSummer.Features.Weather.Domain
         public static void StreakColor(float fogR, float fogG, float fogB, float lightLevel,
             out float r, out float g, out float b)
         {
-            float light = Clamp01(lightLevel);
+            float light = Math.Max(Clamp01(lightLevel), 0.22f) * 0.55f;
             const float blend = 0.45f;
             r = (fogR + (0.80f - fogR) * blend) * light;
             g = (fogG + (0.86f - fogG) * blend) * light;

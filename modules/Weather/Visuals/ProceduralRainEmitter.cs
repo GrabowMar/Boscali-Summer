@@ -1,15 +1,17 @@
-using BoscaliSummer.Features.Weather.Domain;
+using BoscaliSummer.Modules.Weather.Domain;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Fx;
 using UnityEngine;
 using UnityEngine.Rendering;
 
-namespace BoscaliSummer.Features.Weather.Visuals
+namespace BoscaliSummer.Modules.Weather.Visuals
 {
     /// <summary>
     /// Camera-relative procedural rain emitter for combat flight simulators.
     /// Orientates along apparent relative wind velocity and uses stretched billboards.
     /// 100% C# code; requires 0 external asset files.
     /// </summary>
-    internal sealed class ProceduralRainEmitter : MonoBehaviour
+    internal sealed class ProceduralRainEmitter : MonoBehaviour, IClientEffect
     {
         private const float RainTerminalVelocity = 9.0f; // m/s
 
@@ -23,8 +25,32 @@ namespace BoscaliSummer.Features.Weather.Visuals
         private bool positioned;
         private Color fogTint = new Color(0.62f, 0.66f, 0.72f, 1f);
 
+        public string EffectId => "streaks";
+
+        public FxBudget Budget => new FxBudget(0, 1, 0, true);
+
+        public void ReleaseFx()
+        {
+            if (ps != null) Destroy(ps);
+            ps = null;
+        }
+
+        public void DescribeFx(System.Collections.Generic.IDictionary<string, object> state)
+        {
+            state["fx.streaks.alive"] = ps != null ? ps.particleCount : 0;
+        }
+
+        /// <summary>Live diagnostics for the automation readout (sim report).</summary>
+        internal int AliveParticles => ps != null ? ps.particleCount : -1;
+        internal bool Playing => ps != null && ps.isPlaying;
+        internal float EmissionNow => ps != null ? ps.emission.rateOverTime.constant : -1f;
+        internal float ApparentSpeedNow { get; private set; }
+        internal string ShaderNow =>
+            rainMaterial != null && rainMaterial.shader != null ? rainMaterial.shader.name : "none";
+
         public void Initialize(Camera cam)
         {
+            if (!FxBus.Register(this)) return;
             targetCamera = cam;
             streakTexture = RainStreakMaterial.CreateTexture();
             rainMaterial = RainStreakMaterial.CreateMaterial(streakTexture);
@@ -37,13 +63,14 @@ namespace BoscaliSummer.Features.Weather.Visuals
             // Stretched billboard aligned to relative velocity: thin, and longer with speed.
             psRenderer.renderMode = ParticleSystemRenderMode.Stretch;
             psRenderer.cameraVelocityScale = 0.0f;
-            psRenderer.velocityScale = 0.009f;
-            psRenderer.lengthScale = 1.6f;
+            // Short photographic exposure: a moving drop reads as a streak, not a spark.
+            psRenderer.velocityScale = 1f / 120f;
+            psRenderer.lengthScale = 2f;
             psRenderer.sharedMaterial = rainMaterial;
             psRenderer.shadowCastingMode = ShadowCastingMode.Off;
             psRenderer.receiveShadows = false;
             // Screen-space clamp: drops passing the lens can never balloon into view-filling blobs.
-            psRenderer.maxParticleSize = 0.10f;
+            psRenderer.maxParticleSize = 0.025f;
 
             // Main module
             var main = ps.main;
@@ -58,7 +85,7 @@ namespace BoscaliSummer.Features.Weather.Visuals
             main.simulationSpace = ParticleSystemSimulationSpace.Custom;
             main.customSimulationSpace = simulationFrame;
             main.scalingMode = ParticleSystemScalingMode.Hierarchy;
-            main.startSize = 0.032f;
+            main.startSize = new ParticleSystem.MinMaxCurve(0.02f, 0.04f);
             main.startColor = new Color(0.72f, 0.80f, 0.92f, 0.30f);
 
             // Emission box shape: upstream plane
@@ -103,10 +130,14 @@ namespace BoscaliSummer.Features.Weather.Visuals
 
             Vector3 position = targetCamera.transform.position;
             Vector3 travel = position - previousCameraPosition;
-            if (positioned && travel.sqrMagnitude < 10000f && Time.deltaTime > 0f)
+            // Render-space snaps shorter than a rebase would spike the velocity; resync instead.
+            float snapLimit = Mathf.Max(ApparentSpeedNow, 6f) * Mathf.Max(Time.deltaTime, 0.001f) * 4f + 3f;
+            bool snapped = positioned && travel.sqrMagnitude > snapLimit * snapLimit;
+            if (positioned && !snapped && travel.sqrMagnitude < 10000f && Time.deltaTime > 0f)
                 aircraftVelocity = travel / Time.deltaTime;
             else if (positioned) ps.Clear(); // teleport / floating-origin relocation
             simulationFrame.position = position;
+            psRenderer.bounds = new Bounds(position, Vector3.one * 120f);
             simulationFrame.rotation = Quaternion.identity;
             previousCameraPosition = position;
             positioned = true;
@@ -123,6 +154,7 @@ namespace BoscaliSummer.Features.Weather.Visuals
             Vector3 rainWorldVelocity = worldWind - (Vector3.up * RainTerminalVelocity);
             Vector3 apparentVelocity = rainWorldVelocity - aircraftVelocity;
             float apparentSpeed = apparentVelocity.magnitude;
+            ApparentSpeedNow = apparentSpeed;
             // Hovering in matching wind collapses V_rel; fall straight down instead of
             // feeding LookRotation a degenerate vector.
             Vector3 streamDir = apparentSpeed > 0.5f ? apparentVelocity / apparentSpeed : Vector3.down;
@@ -131,8 +163,11 @@ namespace BoscaliSummer.Features.Weather.Visuals
             float boxLength = Mathf.Clamp(16f + apparentSpeed * 0.09f, 16f, 45f);
             float leadDistance = boxLength * 0.45f;
 
-            transform.position = targetCamera.transform.position - (streamDir * leadDistance);
+            // Bias the bounded volume toward the view without changing upstream travel distance.
+            Vector3 viewBias = Vector3.ProjectOnPlane(targetCamera.transform.forward, streamDir) * 4f;
+            transform.position = targetCamera.transform.position - (streamDir * leadDistance) + viewBias;
             transform.rotation = Quaternion.LookRotation(streamDir);
+            psRenderer.velocityScale = Mathf.Min(1f / 120f, 0.85f / Mathf.Max(1f, apparentSpeed));
 
             // Speed and lifetime matching to keep active particle count bounded
             var main = ps.main;
@@ -144,17 +179,21 @@ namespace BoscaliSummer.Features.Weather.Visuals
             float alpha = RainVisualMath.StreakAlpha(rainIntensity);
             RainSkyMath.StreakColor(fogTint.r, fogTint.g, fogTint.b, Mathf.Clamp(lightLevel, 0.04f, 1f),
                 out float r, out float g, out float b);
-            main.startColor = new Color(r, g, b, alpha);
+            main.startColor = new ParticleSystem.MinMaxGradient(
+                new Color(r, g, b, alpha * 0.75f), new Color(r, g, b, alpha));
 
             // Emission rate preserves spatial particle density across speeds, clamped so
             // density and gusts can never overflow the particle budget.
             var emission = ps.emission;
             float rate = RainVisualMath.EmissionRate(apparentSpeed, rainIntensity, density, gust);
-            emission.rateOverTime = RainVisualMath.ClampRateToBudget(rate, lifetime, RainVisualMath.MaxParticles);
+            int budget = Mathf.Max(64, Mathf.RoundToInt(
+                RainVisualMath.MaxParticles * FxBus.Scales.Particles));
+            emission.rateOverTime = RainVisualMath.ClampRateToBudget(rate, lifetime, budget);
         }
 
         private void OnDestroy()
         {
+            FxBus.Unregister(this);
             if (simulationFrame != null) Destroy(simulationFrame.gameObject);
             if (rainMaterial != null) Destroy(rainMaterial);
             if (streakTexture != null) Destroy(streakTexture);

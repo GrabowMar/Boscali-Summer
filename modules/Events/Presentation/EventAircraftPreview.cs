@@ -1,9 +1,10 @@
 using System.Collections.Generic;
+using BoscaliSummer.Core.Fx;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.UI;
 
-namespace BoscaliSummer.Features.Events.Presentation
+namespace BoscaliSummer.Modules.Events.Presentation
 {
     /// <summary>
     /// A selected aircraft's render meshes, with no Unit, colliders, audio or network objects.
@@ -31,13 +32,18 @@ namespace BoscaliSummer.Features.Events.Presentation
                 useMipMap = false,
             };
             texture.Create();
+            if (!FxRtPool.Own(texture))
+            {
+                texture.Release();
+                Object.Destroy(texture);
+            }
             output.texture = texture;
 
             var cameraObject = new GameObject("FieldArchivePreviewCamera", typeof(Camera));
             camera = cameraObject.GetComponent<Camera>();
             camera.enabled = false;
             camera.clearFlags = CameraClearFlags.SolidColor;
-            camera.backgroundColor = new Color(.035f, .065f, .075f, 1f);
+            camera.backgroundColor = new Color(.02f, .031f, .047f, 1f);
             camera.cullingMask = 1 << PreviewLayer;
             camera.fieldOfView = 32f;
             camera.targetTexture = texture;
@@ -112,6 +118,7 @@ namespace BoscaliSummer.Features.Events.Presentation
 
         private void Render()
         {
+            if (texture == null) return;
             float radius = Mathf.Max(1f, bounds.extents.magnitude);
             Vector3 direction = Quaternion.Euler(0f, yaw, 0f) * new Vector3(0f, .34f, -1f);
             camera.transform.position = bounds.center + direction.normalized * radius * 3.3f;
@@ -134,8 +141,12 @@ namespace BoscaliSummer.Features.Events.Presentation
             ClearModel();
             output.texture = null;
             camera.targetTexture = null;
-            texture.Release();
-            Object.Destroy(texture);
+            FxRtPool.Disown(texture);
+            if (texture != null)
+            {
+                texture.Release();
+                Object.Destroy(texture);
+            }
             Object.Destroy(camera.gameObject);
             Object.Destroy(light.gameObject);
         }

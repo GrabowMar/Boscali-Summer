@@ -1,11 +1,11 @@
 using System;
 using System.Collections.Generic;
-using BoscaliSummer.Framework.Contracts;
+using BoscaliSummer.Core.Contracts;
 #if !NET8_0_OR_GREATER
 using UnityEngine;
 #endif
 
-namespace BoscaliSummer.Features.Command.Runtime
+namespace BoscaliSummer.Modules.Command.Runtime
 {
 #if NET8_0_OR_GREATER
     internal struct Color32
@@ -69,7 +69,12 @@ namespace BoscaliSummer.Features.Command.Runtime
         public uint GridVersion { get; private set; }
 
         /// <summary>What the texture bake draws: display clusters plus contested stripe shares.</summary>
-        public ulong DisplayHash { get; private set; }
+        private ulong displayHash;
+        public ulong DisplayHash
+        {
+            get { EnsureDisplay(); return displayHash; }
+            private set { displayHash = value; }
+        }
 
         /// <summary>What the vector front draws: contour segments, metre endpoints, pressure.</summary>
         public ulong FrontlineHash { get; private set; }
@@ -141,10 +146,11 @@ namespace BoscaliSummer.Features.Command.Runtime
         private readonly int[] pocketStack;
         private readonly int[] pocketRegion;
 
-        // Quadtree clusters of the current field, rebuilt with every evaluation.
+        // Quadtree clusters are only needed when the large map draws its tint.
         private readonly byte[] cellKeys;
         private SectorClusterTree.Cluster[] displayClusters;
         private int displayQuadCount;
+        private bool displayDirty = true;
 
         // Ordered front traces, chained from frontSegments on demand (never per 2 Hz eval).
         private readonly FrontlineTracePoint[] tracePoints = new FrontlineTracePoint[FrontlineTraceLimits.MaximumPoints];
@@ -174,7 +180,7 @@ namespace BoscaliSummer.Features.Command.Runtime
         public int ActiveClashesCount => ContestedSectorCount;
 
         /// <summary>Uniform blocks the last evaluation clustered the cells into.</summary>
-        public int ClusterCount => displayQuadCount;
+        public int ClusterCount { get { EnsureDisplay(); return displayQuadCount; } }
 
         /// <summary>
         /// Cell edges where friendly control meets hostile or contested control — the
@@ -321,6 +327,7 @@ namespace BoscaliSummer.Features.Command.Runtime
             strategicDirty = true;
             displayQuadCount = 0;
             DisplayHash = 0UL;
+            displayDirty = true;
             FrontlineHash = 0UL;
             GridVersion++;
         }
@@ -613,8 +620,7 @@ namespace BoscaliSummer.Features.Command.Runtime
                 }
             }
 
-            ComputeFrontBand();
-            BuildDisplayQuads(cellCount);
+            displayDirty = true;
 
             int segmentCount = SectorContour.Extract(holdStrength, friendlyForce, hostileForce,
                 ResolutionX, ResolutionY, CellSize, OriginX, OriginZ, frontSegments);
@@ -828,6 +834,14 @@ namespace BoscaliSummer.Features.Command.Runtime
             }
             displayQuadCount = SectorClusterTree.Build(cellKeys, ResolutionX, ResolutionY, displayClusters);
             DisplayHash = HashDisplay(displayClusters, displayQuadCount);
+            displayDirty = false;
+        }
+
+        private void EnsureDisplay()
+        {
+            if (!displayDirty) return;
+            ComputeFrontBand();
+            BuildDisplayQuads(ResolutionX * ResolutionY);
         }
 
         /// <summary>
@@ -1052,13 +1066,11 @@ namespace BoscaliSummer.Features.Command.Runtime
             Array.Fill(pixelBuffer, clearColor);
 
             if (!showSectors || globalOpacity <= 0f) return pixelBuffer;
+            EnsureDisplay();
 
             byte fillAlpha = (byte)Math.Clamp((int)(globalOpacity * 255f * 0.45f), 18, 56);
-            byte gridLineAlpha = 12;
-
             Color32 friendlyBase = new Color32(FriendlyTint.r, FriendlyTint.g, FriendlyTint.b, fillAlpha);
             Color32 hostileBase = new Color32(HostileTint.r, HostileTint.g, HostileTint.b, fillAlpha);
-            Color32 gridLineColor = new Color32(80, 110, 130, gridLineAlpha);
 
             float pxPerCellX = CellSize / WorldSizeX * texWidth;
             float pxPerCellY = CellSize / WorldSizeY * texHeight;
@@ -1082,10 +1094,6 @@ namespace BoscaliSummer.Features.Command.Runtime
                 Color32 friendly = WeightedAlpha(friendlyBase, weight);
                 Color32 hostile = WeightedAlpha(hostileBase, weight);
                 bool striped = state == SectorControl.Contested;
-                // A lone 1 km square is about three texture pixels: its own grid line would be
-                // most of the square, so only clusters big enough to read as a block get one.
-                bool drawLines = band != 0 && pxMax - pxMin >= 3 && pyMax - pyMin >= 3;
-
                 // A contested square is hatched red/blue, never a third colour: the stripe
                 // runs follow the cell's control value, so the wider run is the side that
                 // holds more of the square. Every square keeps at least one pixel of each
@@ -1107,10 +1115,6 @@ namespace BoscaliSummer.Features.Command.Runtime
                         pixelBuffer[rowOffset + x] = state == SectorControl.Friendly ? friendly : hostile;
                     }
                 }
-
-                if (!drawLines) continue;
-                for (int y = pyMin; y <= pyMax; y++) pixelBuffer[y * texWidth + pxMin] = gridLineColor;
-                for (int x = pxMin; x <= pxMax; x++) pixelBuffer[pyMin * texWidth + x] = gridLineColor;
             }
 
             // 2. The front line itself is no longer rasterised here: the map draws it as one

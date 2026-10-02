@@ -1,215 +1,217 @@
-using System.Collections.Generic;
-using BoscaliSummer.Features.Comms.Domain;
 using NOAvionics;
-using NOAvionics.Ui;
+using System;
+using System.Collections.Generic;
+using BoscaliSummer.Modules.Comms.Domain;
 using TMPro;
 using UnityEngine;
-using UnityEngine.UI;
 
-namespace BoscaliSummer.Features.Comms.Presentation
+namespace BoscaliSummer.Modules.Comms.Presentation
 {
     internal sealed partial class CommsMfdPanel
     {
-        private const int RecentCalls = 8;
-        private const float CallButton = 34f;
-        private const float OptionHeight = 28f;
+        private const int RecentCalls = 18;
+        private const int MinRecentCalls = 3;
+        private const int PollHistoryRows = 8;
+
+        // Part heights, gaps and padding of everything on the CALL page except its recent list (biased a few px high).
+        private const float CallFixedHeight = 175f;
+
+        // POLL page: the fixed part plus 33 px per visible option, and 16 px more while a poll is on screen (its row is two lines).
+        private const float PollFixedHeight = 407f;
+        private static readonly string[] PollSeconds = { "30s", "1m", "2m", "5m" };
+
+        private static readonly AvIcon[] CallIcons =
+        {
+            AvIcon.ArrowUpRight, AvIcon.AlertTriangle, AvIcon.Target, AvIcon.Radar2, AvIcon.AlertCircle,
+            AvIcon.Clock, AvIcon.ArrowBackUp, AvIcon.CircleCheck, AvIcon.InfoCircle, AvIcon.X, AvIcon.Heart, AvIcon.Flag,
+        };
 
         // ---- CALL --------------------------------------------------------------------------
-        private TMP_Text callNote;
-        private TMP_Text[] recentTimes;
-        private TMP_Text[] recentLines;
-        private Image[] recentRails;
+        private AvSection callSection;
+        private AvRow[] recentRows;
 
         // ---- POLL --------------------------------------------------------------------------
-        private TMP_Text pollNote;
-        private TMP_Text pollQuestion;
-        private TMP_Text pollMeta;
-        private TMP_Text pollEmpty;
-        private AvButton pollClose;
-        private AvButton pollPrev;
-        private AvButton pollNext;
-        private RectTransform[] optionRows;
-        private AvButton[] optionVotes;
-        private Image[] optionFills;
-        private TMP_Text[] optionCounts;
-        private float optionTrackWidth;
+        private CommsHeaderPart pollHeader;
+        private AvRow pollRow;
+        private AvControl pollClose;
+        private PollOptionRow[] optionRows;
         private int pollIndex;
         private int pollStep;
         private uint shownPoll;
         private readonly List<CommsPoll> orderedPolls = new List<CommsPoll>(8);
 
-        private TMP_Text askNote;
-        private TMP_Text templateValue;
-        private TMP_Text durationValue;
-        private TMP_InputField questionField;
-        private TMP_InputField optionsField;
-        private int templateIndex;
+        private AvRow[] templateRows;
+        private string templateHelpKey;
+        private AvSegmented durationStrip;
+        private AvField questionField;
+        private AvField optionsField;
+        private AvSection historySection;
+        private AvRow[] historyRows;
+        private readonly uint[] historyIds = new uint[PollHistoryRows];
+        private AvNote pollTips;
 
         private void ResetTalk()
         {
-            callNote = null;
-            recentTimes = null;
-            recentLines = null;
-            recentRails = null;
-            pollNote = pollQuestion = pollMeta = pollEmpty = null;
-            pollClose = pollPrev = pollNext = null;
+            callSection = null;
+            recentRows = null;
+            pollHeader = null;
+            pollRow = null;
+            pollClose = null;
             optionRows = null;
-            optionVotes = null;
-            optionFills = null;
-            optionCounts = null;
             pollIndex = 0;
             pollStep = 0;
             shownPoll = 0;
             orderedPolls.Clear();
-            askNote = templateValue = durationValue = null;
+            templateRows = null;
+            templateHelpKey = null;
+            durationStrip = null;
             questionField = optionsField = null;
+            historySection = null;
+            historyRows = null;
+            for (int i = 0; i < historyIds.Length; i++) historyIds[i] = 0;
+            pollTips = null;
         }
 
-        private void BuildCallPage(GameObject page)
+        private void BuildCallPage(AvFlow p)
         {
-            int rows = (CommsCatalog.Calls.Length + 1) / 2;
-            float build = HeadingHeight * 2 + rows * (CallButton + Gap) + SectionGap + RecentCalls * 20f + 12f;
-            RectTransform parent = PageBody(page, build, out float x, out float y, out float width);
-
-            callNote = Heading(parent, x, ref y, width, "BREVITY CALLS", "");
-            for (int i = 0; i < CommsCatalog.Calls.Length; i++)
+            // Twelve calls in four rows of three: icon, code, and the meaning in the tip. No header: the tab says CALL.
+            var callSpecs = new AvControl.Spec[CommsCatalog.Calls.Length];
+            var callHelps = new string[callSpecs.Length];
+            for (int i = 0; i < callSpecs.Length; i++)
             {
                 int call = i;
                 BrevityCall brevity = CommsCatalog.Calls[i];
-                string glyph = brevity.MarksPosition ? CommsCatalog.Pings[brevity.PingAtSelf].Glyph : "comms";
-                string tip = brevity.Meaning + (brevity.MarksPosition ? " Also drops a ping at your aircraft." : "");
-                IconButton(parent, Cell(x, y - (i / 2) * (CallButton + Gap), width, CallButton, 2, i % 2), glyph,
-                    brevity.Code, ToneColour(brevity.Tone), () => comms.Call(call), tip, out _);
+                callSpecs[i] = new AvControl.Spec(brevity.Code, () => comms.Call(call), ToneStyle(brevity.Tone), CallIcons[i % CallIcons.Length]);
+                callHelps[i] = brevity.Code + ": " + brevity.Meaning +
+                    (brevity.MarksPosition ? " Also drops a ping at your aircraft." : "") +
+                    " Goes to the audience on the chip above (TEAM or ALL).";
             }
-            y -= rows * (CallButton + Gap) + SectionGap;
+            ButtonGrid(p, callSpecs, 3, callHelps);
 
-            Heading(parent, x, ref y, width, "RECENT CALLS", "NEWEST FIRST");
-            recentTimes = new TMP_Text[RecentCalls];
-            recentLines = new TMP_Text[RecentCalls];
-            recentRails = new Image[RecentCalls];
-            for (int i = 0; i < RecentCalls; i++)
-            {
-                recentRails[i] = AvKit.Panel(parent, new Rect(x, y - 3f, 3f, 12f), AvTheme.RailInert);
-                recentTimes[i] = AvStyled.Label(parent, new Rect(x + 8f, y, 36f, 18f), "", "row-sub");
-                recentLines[i] = AvStyled.Label(parent, new Rect(x + 46f, y, width - 46f, 18f), "", "row-main");
-                recentLines[i].enableWordWrapping = false;
-                recentLines[i].overflowMode = TextOverflowModes.Ellipsis;
-                y -= 20f;
-            }
+            // The list is what fills the page: as many calls as fit, newest first.
+            callSection = p.Section(AvIcon.ListDetails, "RECENT CALLS", "");
+            recentRows = new AvRow[RecentCalls];
+            for (int i = 0; i < RecentCalls; i++) recentRows[i] = p.Add(new AvRow(p.Content));
         }
 
         private void RefreshCalls(float now)
         {
-            if (recentLines == null) return;
-            callNote.text = comms.Channel == CommsChannel.Team ? "ONE CLICK · TO YOUR TEAM" : "ONE CLICK · TO ALL PLAYERS";
+            if (recentRows == null) return;
 
             IReadOnlyList<CommsFeedLine> feed = comms.State.Feed;
+            int fit = FitRows(console.Page(TabCall), CallFixedHeight, RecentCalls, MinRecentCalls);
             int shown = 0;
-            for (int i = feed.Count - 1; i >= 0 && shown < RecentCalls; i--)
+            for (int i = feed.Count - 1; i >= 0 && shown < fit; i--)
             {
                 CommsFeedLine line = feed[i];
                 if (line.Kind != CommsFeedKind.Call || comms.State.IsMuted(line.Author)) continue;
-                recentRails[shown].color = ToneColour(line.Tone);
-                recentTimes[shown].text = Ago(now - line.Time);
-                recentLines[shown].text = Who(line.Author, line.AuthorName) + " · " + line.Text;
-                Show(recentRails[shown], true);
+                recentRows[shown].Set(Who(line.Author, line.AuthorName) + " · " + line.Text, null, Ago(now - line.Time), ToneState(line.Tone));
+                Show(recentRows[shown], true);
                 shown++;
             }
+            callSection?.SetCaption((comms.Channel == CommsChannel.Team ? "TO TEAM" : "TO ALL") +
+                (shown == 0 ? "" : " · " + AvNum.Fixed(shown, 0) + " SHOWN"));
             for (int i = shown; i < RecentCalls; i++)
             {
-                recentTimes[i].text = "";
-                recentLines[i].text = i == 0 && shown == 0 ? "No calls yet. Everything your side calls shows up here." : "";
-                Show(recentRails[i], false);
+                if (i == 0 && shown == 0)
+                {
+                    recentRows[0].Set("NO CALLS YET · TAP ONE ABOVE, YOUR TEAM HEARS IT AT ONCE", null, "", AvState.Inert);
+                    Show(recentRows[0], true);
+                }
+                else Show(recentRows[i], false);
             }
         }
 
         // ---- POLL --------------------------------------------------------------------------
 
-        private void BuildPollPage(GameObject page)
+        private void BuildPollPage(AvFlow p)
         {
-            float build = HeadingHeight * 3 + 36f + CommsPoll.MaxOptions * (OptionHeight + Gap) + SectionGap * 3 +
-                          (RowButton + Gap) * 4 + 30f;
-            RectTransform parent = PageBody(page, build, out float x, out float y, out float width);
+            pollHeader = p.Add(new CommsHeaderPart(p.Content, AvIcon.QuestionMark, "POLL",
+                new AvControl.Spec(string.Empty, () => pollStep--, AvButtonStyle.Quiet, AvIcon.ChevronLeft),
+                new AvControl.Spec(string.Empty, () => pollStep++, AvButtonStyle.Quiet, AvIcon.ChevronRight)));
+            pollHeader[0].Help = "Previous poll. Open polls come first, then the ones that closed.";
+            pollHeader[1].Help = "Next poll.";
 
-            pollNote = Heading(parent, x, ref y, width, "OPEN POLL", "");
-            // The pager sits right after the title so it never collides with the count on the right.
-            pollPrev = Button(parent, new Rect(x + 96f, y + HeadingHeight + 1f, 24f, 16f), "<", () => pollStep--,
-                "Previous poll.", AvButtonStyle.Quiet);
-            pollNext = Button(parent, new Rect(x + 124f, y + HeadingHeight + 1f, 24f, 16f), ">", () => pollStep++,
-                "Next poll.", AvButtonStyle.Quiet);
-
-            pollQuestion = AvStyled.Label(parent, new Rect(x, y, width - 84f, 18f), "", "row-name");
-            pollClose = Button(parent, new Rect(x + width - 78f, y, 78f, 20f), "CLOSE", () =>
+            pollRow = p.Add(new AvRow(p.Content));
+            pollClose = pollRow.AddTrailing(new AvControl.Spec("CLOSE", () =>
             {
                 if (shownPoll != 0) comms.ClosePoll(shownPoll);
-            }, "Close your poll now and announce the result.", AvButtonStyle.Danger);
-            y -= 20f;
-            pollMeta = AvStyled.Label(parent, new Rect(x, y, width, 16f), "", "row-sub");
-            y -= 20f;
-            pollEmpty = AvStyled.Label(parent, new Rect(x, y, width, 34f),
-                "No poll is open. Ask one below: everyone who can see it gets a HUD notice and one click to vote.", "hint");
+            }, AvButtonStyle.Danger, AvIcon.X));
+            pollClose.Help = "Close your poll now and announce the result. The host can close any poll.";
 
-            optionRows = new RectTransform[CommsPoll.MaxOptions];
-            optionVotes = new AvButton[CommsPoll.MaxOptions];
-            optionFills = new Image[CommsPoll.MaxOptions];
-            optionCounts = new TMP_Text[CommsPoll.MaxOptions];
-            float voteWidth = Mathf.Floor(width * 0.42f);
-            optionTrackWidth = width - voteWidth - 52f;
+            // Options sit two to a line: a poll of four is two lines, not four.
+            optionRows = new PollOptionRow[CommsPoll.MaxOptions];
             for (int i = 0; i < CommsPoll.MaxOptions; i++)
             {
                 int option = i;
-                RectTransform row = Container(parent, new Rect(x, y - i * (OptionHeight + Gap), width, OptionHeight), "Option" + i);
-                optionRows[i] = row;
-                optionVotes[i] = Button(row, new Rect(0f, 0f, voteWidth, OptionHeight), "", () =>
+                optionRows[i] = new PollOptionRow(p.Content, () =>
                 {
                     if (shownPoll != 0) comms.Vote(shownPoll, option);
-                }, "Vote for this option. You can change your mind until the poll closes.");
-                AvKit.Panel(row, new Rect(voteWidth + 8f, -(OptionHeight - 8f) * 0.5f, optionTrackWidth, 8f), AvTheme.SurfaceInert);
-                optionFills[i] = AvKit.Panel(row, new Rect(voteWidth + 8f, -(OptionHeight - 8f) * 0.5f, 0f, 8f), AvTheme.Accent);
-                optionCounts[i] = AvStyled.Label(row, new Rect(width - 40f, 0f, 40f, OptionHeight), "", "row-value",
-                    align: TextAlignmentOptions.MidlineRight);
+                }, "Vote for this option. You can change your mind until the poll closes; the bar and number are the live tally.");
             }
-            y -= CommsPoll.MaxOptions * (OptionHeight + Gap) + SectionGap;
+            p.Row(optionRows[0], optionRows[1]);
+            p.Row(optionRows[2], optionRows[3]);
 
-            askNote = Heading(parent, x, ref y, width, "ASK", "");
-            AvKit.Stepper(parent, x, y, width - 96f, out templateValue,
-                () => templateIndex = Wrap(templateIndex - 1, CommsCatalog.PollTemplates.Length),
-                () => templateIndex = Wrap(templateIndex + 1, CommsCatalog.PollTemplates.Length),
-                "Ready-made questions, so a vote mid-flight costs one click.");
-            Button(parent, new Rect(x + width - 90f, y, 90f, RowButton), "ASK", () =>
+            // Ready-made questions: one click asks. The length strip below applies to these and to your own.
+            p.Section(AvIcon.QuestionMark, "QUICK POLLS", "CLICK TO ASK");
+            templateRows = new AvRow[CommsCatalog.PollTemplates.Length];
+            for (int i = 0; i < templateRows.Length; i++)
             {
-                PollTemplate template = CommsCatalog.PollTemplates[Wrap(templateIndex, CommsCatalog.PollTemplates.Length)];
-                comms.CreatePoll(template.Question, template.Options);
-            }, "Ask the selected question.", AvButtonStyle.Primary);
-            y -= RowButton + Gap;
-            AvKit.Stepper(parent, x, y, width - 96f, out durationValue,
-                () => comms.PollDurationIndex = Wrap(comms.PollDurationIndex - 1, CommsCatalog.PollDurations.Length),
-                () => comms.PollDurationIndex = Wrap(comms.PollDurationIndex + 1, CommsCatalog.PollDurations.Length),
-                "How long the poll stays open.");
-            y -= RowButton + SectionGap;
+                int template = i;
+                templateRows[i] = p.Add(new AvRow(p.Content, () =>
+                {
+                    PollTemplate t = CommsCatalog.PollTemplates[template];
+                    comms.CreatePoll(t.Question, t.Options);
+                }));
+                PollTemplate shownTemplate = CommsCatalog.PollTemplates[i];
+                templateRows[i].Set(shownTemplate.Question + " · " + string.Join(" / ", shownTemplate.Options), null, "", AvState.Info);
+            }
 
-            Heading(parent, x, ref y, width, "CUSTOM POLL", "2-4 OPTIONS, SEPARATED BY COMMAS");
-            questionField = AvKit.InputField(parent, new Rect(x, y, width, RowButton), CommsText.MaxQuestion, null,
-                placeholderText: "QUESTION…", tooltip: "Up to " + CommsText.MaxQuestion + " characters.");
-            y -= RowButton + Gap;
-            optionsField = AvKit.InputField(parent, new Rect(x, y, width - 96f, RowButton), 80, null,
-                placeholderText: "YES, NO, MAYBE", tooltip: "Two to four options, separated by commas.");
-            Button(parent, new Rect(x + width - 90f, y, 90f, RowButton), "ASK", AskCustom,
-                "Ask your own question.", AvButtonStyle.Primary);
+            questionField = new AvField(p.Content, "YOUR QUESTION…", CommsText.MaxQuestion, _ => AskCustom());
+            Tip(questionField, "Your own question, up to " + CommsText.MaxQuestion + " characters. Fill in the options too, then press ASK.");
+            optionsField = new AvField(p.Content, "OPTIONS: YES, NO", 80, _ => AskCustom());
+            Tip(optionsField, "Two to four options, separated by commas.");
+            p.Row(questionField, optionsField);
+
+            durationStrip = new AvSegmented(p.Content, "OPEN FOR", PollSeconds,
+                () => comms.PollDurationIndex, index => comms.PollDurationIndex = index);
+            for (int i = 0; i < durationStrip.Options.Length; i++)
+                durationStrip.Options[i].Help = "Keep the poll open for " + CommsText.Countdown(CommsCatalog.PollDuration(i)) + ", for quick polls and your own.";
+            var askRow = new AvButtons(p.Content, new[] { new AvControl.Spec("ASK", AskCustom, AvButtonStyle.Primary, AvIcon.QuestionMark) });
+            askRow.Controls[0].Help = "Ask your own question with the options typed above, to the audience on the chip (TEAM or ALL).";
+            p.Row(durationStrip, askRow);
+
+            // Every poll on record: fills the rest of the page, and a click puts that poll on screen above.
+            historySection = p.Section(AvIcon.ListDetails, "ALL POLLS", "");
+            historyRows = new AvRow[PollHistoryRows];
+            for (int i = 0; i < PollHistoryRows; i++)
+            {
+                int row = i;
+                historyRows[i] = p.Add(new AvRow(p.Content, () =>
+                {
+                    if (historyIds[row] == 0) return;
+                    shownPoll = historyIds[row];
+                    pollStep = 0;
+                    nextRefresh = 0f;
+                }));
+            }
+            pollTips = p.Add(new AvNote(p.Content,
+                "HOW POLLS WORK · anyone on the audience can vote once and change their mind until it closes. " +
+                "The asker or the host can close early; the result is posted to the log. One open poll per player."));
         }
 
         private void AskCustom()
         {
-            string question = questionField != null ? questionField.text : "";
-            string[] options = CommsText.SplitOptions(optionsField != null ? optionsField.text : "", CommsPoll.MaxOptions);
+            string question = questionField != null ? questionField.Text : "";
+            string[] options = CommsText.SplitOptions(optionsField != null ? optionsField.Text : "", CommsPoll.MaxOptions);
             if (CommsText.Clean(question, CommsText.MaxQuestion).Length == 0 || options.Length < CommsPoll.MinOptions)
             {
                 comms.State.SetNotice("TYPE A QUESTION AND 2-4 OPTIONS, E.G. YES, NO", true, Time.unscaledTime);
                 return;
             }
             comms.CreatePoll(question, options);
-            if (questionField != null) questionField.text = "";
-            if (optionsField != null) optionsField.text = "";
+            if (questionField != null) questionField.Text = "";
+            if (optionsField != null) optionsField.Text = "";
         }
 
         private void RefreshPolls(float now)
@@ -230,48 +232,127 @@ namespace BoscaliSummer.Features.Comms.Presentation
                 if (ordered[i].Id == shownPoll) pollIndex = i;
             pollIndex = ordered.Count == 0 ? 0 : Wrap(pollIndex + pollStep, ordered.Count);
             pollStep = 0;
-            pollNote.text = ordered.Count == 0 ? "NONE" : (pollIndex + 1) + " OF " + ordered.Count + (open > 0 ? " · " + open + " OPEN" : "");
-            Show(pollPrev, ordered.Count > 1);
-            Show(pollNext, ordered.Count > 1);
+            pollHeader.SetCaption(ordered.Count == 0 ? "NONE" :
+                AvNum.Fixed(pollIndex + 1, 0) + " OF " + AvNum.Fixed(ordered.Count, 0) + (open > 0 ? " · " + AvNum.Fixed(open, 0) + " OPEN" : ""));
+            Show(pollHeader[0], ordered.Count > 1);
+            Show(pollHeader[1], ordered.Count > 1);
 
             CommsPoll poll = ordered.Count > 0 ? ordered[pollIndex] : null;
             shownPoll = poll != null ? poll.Id : 0;
-            Show(pollEmpty, poll == null);
-            Show(pollQuestion, poll != null);
-            Show(pollMeta, poll != null);
             Show(pollClose, poll != null && !poll.Closed && (poll.Author == comms.LocalId || comms.IsHost));
 
+            if (poll != null)
+            {
+                string when = poll.Closed ? "CLOSED · " + poll.Verdict() : "CLOSES IN " + CommsText.Countdown(poll.Closes - now);
+                string meta = Who(poll.Author, poll.AuthorName) + " · " +
+                    (poll.Channel == CommsChannel.All ? "ALL" : "TEAM") + " · " + AvNum.Fixed(poll.Total, 0) + " VOTES · " + when;
+                pollRow.Set(poll.Question, meta, "", poll.Closed ? AvState.Ready : AvState.Info);
+            }
+            else pollRow.Set("NO POLL OPEN · PICK A QUICK POLL OR ASK YOUR OWN BELOW", null, "", AvState.Inert);
+
+            int optionCount = poll != null ? Mathf.Min(poll.Options.Length, optionRows.Length) : 0;
             for (int i = 0; i < optionRows.Length; i++)
             {
-                bool shown = poll != null && i < poll.Options.Length;
+                bool shown = i < optionCount;
                 Show(optionRows[i], shown);
                 if (!shown) continue;
                 int total = Mathf.Max(1, poll.Total);
                 bool mine = poll.LocalVote == i;
                 bool winner = poll.Closed && poll.Leader == i;
-                optionVotes[i].SetText((mine ? "> " : "") + poll.Options[i]);
-                optionVotes[i].SetLatched(mine || winner);
-                optionVotes[i].SetEnabled(!poll.Closed);
-                optionFills[i].rectTransform.sizeDelta = new Vector2(optionTrackWidth * poll.Tally[i] / total, 8f);
-                optionFills[i].color = winner ? AvTheme.RailReady : mine ? AvTheme.Accent : AvTheme.RailInfo;
-                optionCounts[i].text = poll.Tally[i].ToString();
+                optionRows[i].Set(poll.Options[i], mine, winner, poll.Closed, poll.Tally[i] / (float)total, poll.Tally[i]);
             }
 
-            if (poll != null)
+            // Template tips carry the audience and length, refreshed only when those change.
+            string helpKey = (comms.Channel == CommsChannel.Team ? "TEAM" : "ALL") + comms.PollDurationIndex;
+            if (helpKey != templateHelpKey)
             {
-                pollQuestion.text = poll.Question;
-                string when = poll.Closed ? "CLOSED · " + poll.Verdict() : "CLOSES IN " + CommsText.Countdown(poll.Closes - now);
-                pollMeta.text = "ASKED BY " + Who(poll.Author, poll.AuthorName) + " · " +
-                                (poll.Channel == CommsChannel.All ? "ALL" : "TEAM") + " · " + poll.Total + " VOTES · " + when;
-                pollMeta.color = poll.Closed ? AvTheme.RailReady : AvTheme.Dim;
+                templateHelpKey = helpKey;
+                string audience = comms.Channel == CommsChannel.Team ? "your team" : "everyone";
+                string length = CommsText.Countdown(CommsCatalog.PollDuration(comms.PollDurationIndex));
+                for (int i = 0; i < templateRows.Length; i++)
+                    templateRows[i].Help = "Ask \"" + CommsCatalog.PollTemplates[i].Question + "\" to " + audience +
+                        ", open for " + length + ". One click sends it.";
             }
+            durationStrip.Refresh();
 
-            askNote.text = comms.Channel == CommsChannel.Team ? "YOUR TEAM VOTES" : "EVERY PLAYER VOTES";
-            PollTemplate template = CommsCatalog.PollTemplates[Wrap(templateIndex, CommsCatalog.PollTemplates.Length)];
-            templateValue.text = template.Question;
-            durationValue.text = "OPEN FOR " + CommsText.Countdown(CommsCatalog.PollDuration(comms.PollDurationIndex));
+            // ---- every poll on record, sized to what is left of the page
+            float fixedHeight = PollFixedHeight + ((optionCount + 1) / 2) * 33f + (poll != null ? 16f : 0f);
+            int fit = FitRows(console.Page(TabPoll), fixedHeight, PollHistoryRows, 0);
+            int rows = Mathf.Min(fit, ordered.Count);
+            for (int i = 0; i < PollHistoryRows; i++)
+            {
+                bool shown = i < rows;
+                Show(historyRows[i], shown);
+                if (!shown) { historyIds[i] = 0; continue; }
+                CommsPoll entry = ordered[i];
+                historyIds[i] = entry.Id;
+                historyRows[i].Set(entry.Question,
+                    null,
+                    entry.Closed ? "CLOSED" : CommsText.Countdown(entry.Closes - now),
+                    entry.Closed ? AvState.Inert : AvState.Ready);
+                historyRows[i].Armed = entry.Id == shownPoll;
+                historyRows[i].Help = "Show this poll above: " + AvNum.Fixed(entry.Total, 0) + " votes" +
+                    (entry.Closed ? ", settled: " + entry.Verdict() + "." : ", still open.");
+            }
+            Show(historySection, rows > 0);
+            historySection.SetCaption(ordered.Count > rows ? AvNum.Fixed(rows, 0) + " OF " + AvNum.Fixed(ordered.Count, 0) : "CLICK TO SHOW");
+            Show(pollTips, ordered.Count == 0);
         }
 
         private static int Wrap(int value, int count) => count <= 0 ? 0 : ((value % count) + count) % count;
+
+        /// <summary>One poll option: a vote toggle, a tally bar (data) and a count — the kit has no
+        /// vote-bar primitive, so this composes an AvControl with an <see cref="AvGaugeGraphic"/>.</summary>
+        private sealed class PollOptionRow : AvPart
+        {
+            private readonly AvControl vote;
+            private readonly AvGaugeGraphic track;
+            private readonly TMP_Text count;
+
+            public PollOptionRow(RectTransform parent, Action onVote, string voteHelp)
+            {
+                Rect = AvLay.Child(parent, "Poll Option");
+                vote = AvControl.Make(Rect, new AvControl.Spec("", onVote));
+                vote.Help = voteHelp;
+                var go = new GameObject("Track", typeof(RectTransform), typeof(CanvasRenderer));
+                go.transform.SetParent(Rect, false);
+                track = go.AddComponent<AvGaugeGraphic>();
+                track.Shape = AvGaugeShape.Bar;
+                track.raycastTarget = false;
+                count = AvText.Make(Rect, "Count", AvTextRole.DataSmall, "", TextAlignmentOptions.MidlineRight);
+                Restyle();
+            }
+
+            public void Set(string label, bool mine, bool winner, bool closed, float fill01, int tally)
+            {
+                vote.Label = (mine ? "> " : "") + (label ?? "");
+                vote.Latched = mine || winner;
+                vote.Interactable = !closed;
+                track.Value = fill01;
+                track.FillColor = track.FillEnd = winner
+                    ? AvStyleHost.FuiColor("ready", AvTheme.RailReady)
+                    : mine ? AvStyleHost.FuiColor("select", AvTheme.Accent) : AvStyleHost.FuiColor("info", AvTheme.RailInfo);
+                track.SetVerticesDirty();
+                count.text = AvNum.Fixed(tally, 0) + "\u00b7" + AvNum.Percent(fill01);
+            }
+
+            public override float Measure(float width) => AvGridTokens.Row;
+
+            public override void Place(AvSlot s)
+            {
+                base.Place(s);
+                float countW = 64f, voteW = (s.W - countW) * 0.55f, trackW = Mathf.Max(0f, s.W - voteW - countW - 8f);
+                AvLay.Place(vote.Rect, 0f, 0f, voteW, s.H);
+                AvLay.Place((RectTransform)track.transform, voteW + 4f, (s.H - 6f) * 0.5f, trackW, 6f);
+                AvLay.Place(count.rectTransform, s.W - countW, 0f, countW, s.H);
+            }
+
+            public override void Restyle()
+            {
+                vote.Restyle();
+                track.Track = AvStyleHost.Resolve(AvStyleHost.FuiStyle("gauge-track").Background, AvTheme.Hairline);
+                track.SetVerticesDirty();
+            }
+        }
     }
 }

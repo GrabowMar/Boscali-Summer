@@ -1,10 +1,9 @@
-using System.Collections.Generic;
 using NOAvionics;
-using NOAvionics.Ui;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 
-namespace BoscaliSummer.Features.Command.Presentation.MapUi
+namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 {
     /// <summary>
     /// The left column every MFD screen is shown in.
@@ -176,9 +175,8 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
             rt.anchoredPosition = Vector2.zero;
             rt.localScale = Vector3.one;
 
-            // Own the presentation surface outright. The native controller remains alive
-            // behind it as the data/action authority, without leaving its prefab layout in
-            // the rendering or input path.
+            // The adapter keeps each native controller alive as the data/action authority.
+            // HUD and MIS defer their owned surfaces until the first time they are shown.
             if (IsStockScreen(screen)) VanillaMfdRebuild.TryApply(screen);
 
             // CloseScreen may have run while the screen still belonged to the vanilla
@@ -356,9 +354,12 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
 
             AlignToBottom(screen, slot);
 
-            if (IsStockScreen(screen) && !VanillaMfdRebuild.IsHosted(screen))
+            bool attached = IsStockScreen(screen) && !VanillaMfdRebuild.IsHosted(screen) &&
                 VanillaMfdRebuild.TryApply(screen);
-            VanillaMfdRebuild.OnShown(screen);
+            if (!attached) VanillaMfdRebuild.OnShown(screen);
+            // HUD and MIS build their console on first show, after the align above measured the stock
+            // 596 px panel: re-align against the console that is now attached, or ~300 px hang below the screen.
+            if (attached) AlignToBottom(screen, slot);
         }
 
         /// <summary>Dock every screen the two mods own, on both vanilla bezel columns.</summary>

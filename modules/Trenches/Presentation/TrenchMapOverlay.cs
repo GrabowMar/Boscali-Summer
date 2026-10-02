@@ -1,15 +1,19 @@
 using System;
 using System.Collections.Generic;
 using BepInEx.Logging;
-using BoscaliSummer.Features.Trenches.Configuration;
-using BoscaliSummer.Features.Trenches.Domain;
-using BoscaliSummer.Features.Trenches.Runtime;
-using BoscaliSummer.Framework.Lifecycle;
-using BoscaliSummer.Runtime;
+using BoscaliSummer.Modules.Trenches.Configuration;
+using BoscaliSummer.Modules.Trenches.Domain;
+using BoscaliSummer.Modules.Trenches.Runtime;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Modules;
+using BoscaliSummer.Core.Services;
+using BoscaliSummer.Core.Ui;
+using BoscaliSummer.Core.Lifecycle;
+using BoscaliSummer.Core.Game;
 using UnityEngine;
 using UnityEngine.UI;
 
-namespace BoscaliSummer.Features.Trenches.Presentation
+namespace BoscaliSummer.Modules.Trenches.Presentation
 {
     /// <summary>
     /// Hosts the trench belt's tactical map layer. The layer is a mesh pass over the drawn
@@ -30,6 +34,8 @@ namespace BoscaliSummer.Features.Trenches.Presentation
         private bool isMapMaximized;
         private float lastZoom = -1f;
         private FactionHQ lastHq;
+        private bool lastProjectionActive;
+        private int lastProjectionRevision;
 
         public void Configure(TrenchesSettings config, TrenchManager manager, ManualLogSource log)
         {
@@ -56,6 +62,8 @@ namespace BoscaliSummer.Features.Trenches.Presentation
             isMapMaximized = false;
             lastZoom = -1f;
             lastHq = null;
+            lastProjectionActive = false;
+            lastProjectionRevision = 0;
         }
 
         private void OnDestroy()
@@ -115,6 +123,14 @@ namespace BoscaliSummer.Features.Trenches.Presentation
             {
                 lastHq = dynamicMap.HQ;
                 if (layer != null) layer.SetVerticesDirty();
+            }
+            bool projected = ModuleServices.TryGet(out IMapProjection projection) && projection.IsActive;
+            int projectionRevision = projected ? projection.Revision : 0;
+            if (projected != lastProjectionActive || projectionRevision != lastProjectionRevision)
+            {
+                lastProjectionActive = projected;
+                lastProjectionRevision = projectionRevision;
+                layer?.SetVerticesDirty();
             }
         }
 
@@ -178,11 +194,13 @@ namespace BoscaliSummer.Features.Trenches.Presentation
         private const int MaximumSegmentsPerStroke = 200;
         private const int MaximumVertices = 12000;
 
-        private static readonly Color32 Under = new Color32(10, 12, 16, 150);
-        private static readonly Color32 FriendlyInk = new Color32(65, 210, 255, 235);
-        private static readonly Color32 HostileInk = new Color32(255, 100, 80, 235);
-        private static readonly Color32 SuppressedInk = new Color32(255, 195, 65, 235);
+        private static readonly Color32 Under = new Color32(5, 8, 12, 160);
+        private static readonly Color32 FriendlyInk = new Color32(88, 200, 255, 235);
+        private static readonly Color32 HostileInk = new Color32(255, 74, 61, 235);
+        private static readonly Color32 SuppressedInk = new Color32(255, 176, 46, 235);
         private static readonly Color32 NeutralizedInk = new Color32(150, 150, 150, 190);
+
+        private static IMapProjection populateProjection;
 
         private TrenchManager manager;
         private DynamicMap map;
@@ -201,12 +219,13 @@ namespace BoscaliSummer.Features.Trenches.Presentation
 
             float factor = map.mapDisplayFactor;
             if (!(factor > 0.0001f)) return;
+            ModuleServices.TryGet(out populateProjection);
 
             float scale = Mathf.Abs(transform.lossyScale.x);
             if (!(scale > 1e-4f)) scale = 1f;
             float pixel = 1f / scale;
 
-            IReadOnlyList<TrenchLine> lines = manager.Lines;
+            IReadOnlyList<TrenchLine> lines = manager.DisplayLines;
 
             // Zoomed in, the belt is far longer on screen than the segment budget. Widening
             // every step keeps all of it drawn, a little coarser, instead of spending the
@@ -272,7 +291,10 @@ namespace BoscaliSummer.Features.Trenches.Presentation
         {
             if (line.Overrun) return NeutralizedInk;
             if (line.Suppressed) return SuppressedInk;
-            return line.OwnerHq != null && line.OwnerHq == map.HQ ? FriendlyInk : HostileInk;
+            if (line.OwnerHq != null) return line.OwnerHq == map.HQ ? FriendlyInk : HostileInk;
+            if (map.HQ != null && line.OwnerHash != 0 && line.OwnerHash == TrenchWire.OwnerHashFor(map.HQ.name))
+                return FriendlyInk;
+            return HostileInk;
         }
 
         /// <summary>Strongpoints: one per living defender, spread over the bays, plus the
@@ -391,7 +413,12 @@ namespace BoscaliSummer.Features.Trenches.Presentation
         }
 
         private static Vector2 ToLocal(Vector3 world, float factor)
-            => new Vector2(world.x * factor, world.z * factor);
+        {
+            if (populateProjection != null &&
+                populateProjection.TryProject(world.x, world.z, out float x, out float y))
+                return new Vector2(x, y);
+            return new Vector2(world.x * factor, world.z * factor);
+        }
 
         private static void AddStroke(VertexHelper vh, Vector2 a, Vector2 b, float halfWidth, Color32 ink)
         {

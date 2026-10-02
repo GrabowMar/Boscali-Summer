@@ -1,76 +1,74 @@
-using System.Collections.Generic;
-using BoscaliSummer.Features.Comms.Domain;
-using BoscaliSummer.Features.Comms.Runtime;
 using NOAvionics;
-using NOAvionics.Ui;
-using TMPro;
+using System.Collections.Generic;
+using BoscaliSummer.Modules.Comms.Domain;
+using BoscaliSummer.Modules.Comms.Runtime;
+using BoscaliSummer.Core.Game;
 using UnityEngine;
-using UnityEngine.UI;
 
-namespace BoscaliSummer.Features.Comms.Presentation
+namespace BoscaliSummer.Modules.Comms.Presentation
 {
     internal sealed partial class CommsMfdPanel
     {
         private const int DuelRows = 3;
         private const int HuntRows = 2;
-        private const int ScoreRows = 6;
-        private const float GameRow = 30f;
+        private const int ScoreRows = 14;
+        private const int MinScoreRows = 3;
 
-        private TMP_Text diceNote;
-        private TMP_Text lastRoll;
-        private TMP_Text liveNow;
-        private AvButton liveAction;
+        // Part heights, gaps and padding of the CREW page with one duel row and one hunt row on screen (biased a few
+        // px high); each extra duel or hunt row adds 33 px. The leaderboard takes what is left.
+        private const float GameFixedHeight = 346f;
+        private static readonly string[] HuntSeconds = { "30s", "45s", "60s", "90s" };
+
+        private AvSection huntSection;
+        private AvRow liveRow;
+        private AvControl liveAction;
         private uint liveHunt;
-        private TMP_Text duelNote;
-        private TMP_Text rivalryNote;
-        private TMP_Text profileNote;
-        private AvButton ggButton;
+
+        private AvSection diceSection;
+
         private float nextGg;
         private ulong rematchTarget;
         private string rematchName;
         private CommsChannel rematchChannel;
 
-        private RectTransform[] duelRows;
-        private TMP_Text[] duelLabels;
-        private AvButton[][] duelAnswers;
-        private AvButton[] duelWithdraw;
+        private AvRow[] duelRows;
+        private AvControl[][] duelAnswers;
+        private bool[] duelMine;
         private uint[] duelIds;
 
-        private TMP_Text huntDuration;
-        private RectTransform[] huntRows;
-        private TMP_Text[] huntLabels;
-        private AvButton[] huntGuess;
+        private AvSegmented huntDuration;
+        private AvRow[] huntRows;
+        private AvControl[] huntGuess;
         private uint[] huntIds;
-        private TMP_Text huntEmpty;
 
-        private TMP_Text[] scoreRanks;
-        private TMP_Text[] scoreNames;
-        private TMP_Text[] scorePoints;
-        private TMP_Text scoreEmpty;
+        private AvRow sessionRow;
+        private AvControl ggButton;
+
+        private AvRow[] scoreRows;
+        private AvNote scoreTips;
 
         private void ResetGames()
         {
-            diceNote = lastRoll = null;
-            liveNow = duelNote = rivalryNote = profileNote = null;
+            liveRow = null;
             liveAction = null;
-            ggButton = null;
-            nextGg = 0f;
             liveHunt = 0;
+            huntSection = null;
+            diceSection = null;
+            nextGg = 0f;
             rematchTarget = 0;
             rematchName = null;
             duelRows = null;
-            duelLabels = null;
             duelAnswers = null;
-            duelWithdraw = null;
+            duelMine = null;
             duelIds = null;
             huntDuration = null;
             huntRows = null;
-            huntLabels = null;
             huntGuess = null;
             huntIds = null;
-            huntEmpty = null;
-            scoreRanks = scoreNames = scorePoints = null;
-            scoreEmpty = null;
+            sessionRow = null;
+            ggButton = null;
+            scoreRows = null;
+            scoreTips = null;
         }
 
         private void SelectRematch(ulong player, string name, CommsChannel channel)
@@ -81,148 +79,114 @@ namespace BoscaliSummer.Features.Comms.Presentation
             nextRefresh = 0f;
         }
 
-        private void BuildGamePage(GameObject page)
+        private void BuildGamePage(AvFlow p)
         {
-            float build = HeadingHeight * 7 + (GameRow + Gap) * (3 + DuelRows + 1 + HuntRows) + 70f +
-                          SectionGap * 6 + ScoreRows * 20f + 10f;
-            RectTransform parent = PageBody(page, build, out float x, out float y, out float width);
-
-            Heading(parent, x, ref y, width, "LIVE NOW", "JOIN THE MOMENT");
-            liveNow = AvStyled.Label(parent, new Rect(x, y, width - 112f, GameRow), "Nothing running. Start a hunt, poll or challenge.", "row-main");
-            liveNow.overflowMode = TextOverflowModes.Ellipsis;
-            liveAction = Button(parent, new Rect(x + width - 106f, y, 106f, GameRow), "JOIN", () =>
+            // One "what needs me now" line, then the quick games: dice and throws share one header, whose caption
+            // carries the latest roll (or the rematch target) instead of a row of its own.
+            liveRow = p.Add(new AvRow(p.Content));
+            liveAction = liveRow.AddTrailing(new AvControl.Spec("JOIN", () =>
             {
                 if (liveHunt != 0) comms.ArmHuntGuess(liveHunt);
-                else shell.SetPage(TabPoll);
-            }, "Join the current hunt or poll.");
-            y -= GameRow + SectionGap;
+                else console.SetPage(TabPoll);
+            }, AvButtonStyle.Default, AvIcon.ArrowUpRight));
+            liveAction.Help = "Join the hunt or poll that needs you: arm your one guess, or jump to the poll to vote.";
+            liveRow.Help = "What is live right now for you: a hidden target to find, an open poll to vote on, or a challenge to answer.";
 
-            // ---- dice
-            diceNote = Heading(parent, x, ref y, width, "DICE", "");
-            for (int i = 0; i < CommsCatalog.DiceSides.Length; i++)
+            diceSection = p.Section(AvIcon.Gauge, "DICE · ROCK PAPER SCISSORS", "");
+            var diceSpecs = new AvControl.Spec[CommsCatalog.DiceSides.Length];
+            var diceHelps = new string[diceSpecs.Length];
+            for (int i = 0; i < diceSpecs.Length; i++)
             {
                 int die = i;
-                IconButton(parent, Cell(x, y, width, GameRow, CommsCatalog.DiceSides.Length, i), "dice",
-                    CommsCatalog.DiceNames[i], ToneColour(CommsTone.Fun), () => comms.Roll(die),
-                    i == 0 ? "Flip a coin. The host flips it, so nobody can load it." : "Roll a " + CommsCatalog.DiceNames[i] + ". The host rolls it, so nobody can load it.",
-                    out _);
+                diceSpecs[i] = new AvControl.Spec(CommsCatalog.DiceNames[i], () => comms.Roll(die));
+                diceHelps[i] = i == 0 ? "Flip a coin. The host flips it, so nobody can load it. The result shows in the header."
+                    : "Roll a " + CommsCatalog.DiceNames[i] + ". The host rolls it, so nobody can load it. The result shows in the header.";
             }
-            y -= GameRow + Gap;
-            lastRoll = AvStyled.Label(parent, new Rect(x, y, width, 18f), "", "row-sub");
-            y -= 20f + SectionGap;
+            ButtonGrid(p, diceSpecs, diceSpecs.Length, diceHelps);
 
-            // ---- rock paper scissors
-            duelNote = Heading(parent, x, ref y, width, "ROCK · PAPER · SCISSORS", "PICK A THROW TO CHALLENGE");
-            duelNote.overflowMode = TextOverflowModes.Ellipsis;
-            for (int i = 0; i < CommsCatalog.Throws.Length; i++)
+            var throwSpecs = new AvControl.Spec[CommsCatalog.Throws.Length];
+            var throwHelps = new string[throwSpecs.Length];
+            for (int i = 0; i < throwSpecs.Length; i++)
             {
                 int throwIndex = i;
-                IconButton(parent, Cell(x, y, width, GameRow, CommsCatalog.Throws.Length, i), "rps", CommsCatalog.Throws[i],
-                    ToneColour(CommsTone.Fun), () =>
-                    {
-                        comms.Challenge(throwIndex, rematchTarget, rematchTarget == 0 ? (CommsChannel?)null : rematchChannel);
-                        rematchTarget = 0;
-                        rematchName = null;
-                    },
-                    "Challenge with " + CommsCatalog.Throws[i] + ". Your throw stays secret on the host until someone answers.", out _);
+                throwSpecs[i] = new AvControl.Spec(CommsCatalog.Throws[i], () =>
+                {
+                    comms.Challenge(throwIndex, rematchTarget, rematchTarget == 0 ? (CommsChannel?)null : rematchChannel);
+                    rematchTarget = 0;
+                    rematchName = null;
+                });
+                throwHelps[i] = "Challenge the audience with " + CommsCatalog.Throws[i] +
+                    ". Your throw stays secret on the host until someone answers. After a duel, LOG rematch lines aim this at that pilot.";
             }
-            y -= GameRow + Gap;
+            ButtonGrid(p, throwSpecs, throwSpecs.Length, throwHelps);
 
-            duelRows = new RectTransform[DuelRows];
-            duelLabels = new TMP_Text[DuelRows];
-            duelAnswers = new AvButton[DuelRows][];
-            duelWithdraw = new AvButton[DuelRows];
+            // A challenge is one line: the answers are the row's own keys, and on your own challenge the first key turns into CANCEL.
+            duelRows = new AvRow[DuelRows];
+            duelAnswers = new AvControl[DuelRows][];
+            duelMine = new bool[DuelRows];
             duelIds = new uint[DuelRows];
-            float answerWidth = 62f;
             for (int r = 0; r < DuelRows; r++)
             {
                 int row = r;
-                RectTransform container = Container(parent, new Rect(x, y - r * (GameRow + Gap), width, GameRow), "Duel" + r);
-                duelRows[r] = container;
-                duelLabels[r] = AvStyled.Label(container, new Rect(0f, 0f, width - answerWidth * 3f - Gap * 3f, GameRow), "", "row-main");
-                duelLabels[r].enableWordWrapping = false;
-                duelAnswers[r] = new AvButton[CommsCatalog.Throws.Length];
+                duelRows[r] = p.Add(new AvRow(p.Content));
+                duelAnswers[r] = new AvControl[CommsCatalog.Throws.Length];
                 for (int t = 0; t < CommsCatalog.Throws.Length; t++)
                 {
                     int throwIndex = t;
-                    float bx = width - (CommsCatalog.Throws.Length - t) * (answerWidth + Gap) + Gap;
-                    duelAnswers[r][t] = Button(container, new Rect(bx, 0f, answerWidth, GameRow), CommsCatalog.Throws[t].Substring(0, 1) +
-                        CommsCatalog.Throws[t].Substring(1).ToLowerInvariant(), () =>
-                        {
-                            if (duelIds[row] != 0) comms.AcceptDuel(duelIds[row], throwIndex);
-                        }, "Answer with " + CommsCatalog.Throws[t] + ".");
-                }
-                duelWithdraw[r] = Button(container, new Rect(width - answerWidth * 3f - Gap * 2f, 0f, answerWidth * 3f + Gap * 2f, GameRow),
-                    "WITHDRAW", () =>
+                    duelAnswers[r][t] = duelRows[r].AddTrailing(new AvControl.Spec(ThrowLabel(t), () =>
                     {
-                        if (duelIds[row] != 0) comms.CancelDuel(duelIds[row]);
-                    }, "Take your challenge back.", AvButtonStyle.Quiet);
+                        if (duelIds[row] == 0) return;
+                        if (duelMine[row]) comms.CancelDuel(duelIds[row]);
+                        else comms.AcceptDuel(duelIds[row], throwIndex);
+                    }));
+                    duelAnswers[r][t].Help = "Answer with " + CommsCatalog.Throws[t] + ".";
+                }
             }
-            y -= DuelRows * (GameRow + Gap) + SectionGap;
 
-            // ---- map hunt
-            Heading(parent, x, ref y, width, "MAP HUNT", "HIDE A POINT · CLOSEST GUESS SCORES");
-            AvKit.Stepper(parent, x, y, width - 150f, out huntDuration,
-                () => comms.HuntDurationIndex = Wrap(comms.HuntDurationIndex - 1, CommsCatalog.HuntDurations.Length),
-                () => comms.HuntDurationIndex = Wrap(comms.HuntDurationIndex + 1, CommsCatalog.HuntDurations.Length),
-                "How long everyone has to guess.");
-            IconButton(parent, new Rect(x + width - 144f, y, 144f, GameRow), "hunt", "HIDE TARGET",
-                ToneColour(CommsTone.Fun), () => comms.SetTool(CommsTool.HuntHide),
-                "Click the map to hide a target. Everyone else gets one click to find it; closest three score, a bullseye scores extra.",
-                out _);
-            y -= GameRow + Gap;
+            huntSection = p.Section(AvIcon.Target, "MAP HUNT", "HIDE · GUESS · SCORE");
+            huntDuration = AvSegmented.Strip(p.Content, HuntSeconds,
+                () => comms.HuntDurationIndex, index => comms.HuntDurationIndex = index);
+            for (int i = 0; i < huntDuration.Options.Length; i++)
+                huntDuration.Options[i].Help = "Round length: everyone has " + CommsText.Countdown(CommsCatalog.HuntDuration(i)) + " to guess.";
+            var hideRow = new AvButtons(p.Content, new[] { new AvControl.Spec("HIDE TARGET", () => comms.SetTool(CommsTool.HuntHide), AvButtonStyle.Default, AvIcon.Target) });
+            hideRow.Controls[0].Help = "Click the map to hide a target. Everyone else gets one click to find it; closest three score, a bullseye scores extra.";
+            p.Row(huntDuration, hideRow);
 
-            huntRows = new RectTransform[HuntRows];
-            huntLabels = new TMP_Text[HuntRows];
-            huntGuess = new AvButton[HuntRows];
+            huntRows = new AvRow[HuntRows];
+            huntGuess = new AvControl[HuntRows];
             huntIds = new uint[HuntRows];
-            huntEmpty = AvStyled.Label(parent, new Rect(x, y, width, GameRow), "No hunt running. Hide a target and see who reads the map best.", "hint");
             for (int r = 0; r < HuntRows; r++)
             {
                 int row = r;
-                RectTransform container = Container(parent, new Rect(x, y - r * (GameRow + Gap), width, GameRow), "Hunt" + r);
-                huntRows[r] = container;
-                huntLabels[r] = AvStyled.Label(container, new Rect(0f, 0f, width - 100f, GameRow), "", "row-main");
-                huntLabels[r].enableWordWrapping = false;
-                huntGuess[r] = IconButton(container, new Rect(width - 94f, 0f, 94f, GameRow), "guess", "GUESS",
-                    ToneColour(CommsTone.Fun), () =>
-                    {
-                        if (huntIds[row] != 0) comms.ArmHuntGuess(huntIds[row]);
-                    }, "Arm your one guess, then click the map.", out _);
+                huntRows[r] = p.Add(new AvRow(p.Content));
+                huntGuess[r] = huntRows[r].AddTrailing(new AvControl.Spec("GUESS", () =>
+                {
+                    if (huntIds[row] != 0) comms.ArmHuntGuess(huntIds[row]);
+                }, AvButtonStyle.Default, AvIcon.Target));
+                huntGuess[r].Help = "Arm your one guess, then click the map.";
             }
-            y -= HuntRows * (GameRow + Gap) + SectionGap;
 
-            Heading(parent, x, ref y, width, "RIVALRY", "SINCE YOU JOINED");
-            rivalryNote = AvStyled.Label(parent, new Rect(x, y, width, 20f), "Challenge someone twice to start a friendly rivalry.", "row-sub");
-            rivalryNote.overflowMode = TextOverflowModes.Ellipsis;
-            y -= 20f + SectionGap;
-
-            Heading(parent, x, ref y, width, "YOUR SESSION", "FOR FUN ONLY");
-            profileNote = AvStyled.Label(parent, new Rect(x, y, width - 76f, GameRow), "No rounds yet.", "row-sub");
-            profileNote.overflowMode = TextOverflowModes.Ellipsis;
-            ggButton = Button(parent, new Rect(x + width - 70f, y, 70f, GameRow), "GG", () =>
+            // Your line (score, hunts, rival) sits on top of the board it belongs to; the board fills the page.
+            p.Section(AvIcon.Crown, "LEADERBOARD", "THIS MISSION");
+            sessionRow = p.Add(new AvRow(p.Content));
+            sessionRow.Help = "Your points, wins and best hunt this mission, and your most active rival.";
+            ggButton = sessionRow.AddTrailing(new AvControl.Spec("GG", () =>
             {
                 if (Time.unscaledTime < nextGg) return;
                 for (int i = 0; i < CommsCatalog.Calls.Length; i++)
                     if (CommsCatalog.Calls[i].Code == "GG") { comms.Call(i); nextGg = Time.unscaledTime + 8f; break; }
-            }, "Send a quiet GG to your team for the latest game result.");
-            y -= GameRow + SectionGap;
+            }, AvButtonStyle.Default, AvIcon.Flag));
+            ggButton.Help = "Send a quiet GG to your team for the latest game result. Appears for a short while after a duel or hunt ends.";
 
-            // ---- leaderboard
-            Heading(parent, x, ref y, width, "LEADERBOARD", "FUN POINTS · THIS MISSION");
-            scoreRanks = new TMP_Text[ScoreRows];
-            scoreNames = new TMP_Text[ScoreRows];
-            scorePoints = new TMP_Text[ScoreRows];
-            scoreEmpty = AvStyled.Label(parent, new Rect(x, y, width, 18f), "Win a duel or a hunt to get on the board.", "hint");
-            for (int i = 0; i < ScoreRows; i++)
-            {
-                scoreRanks[i] = AvStyled.Label(parent, new Rect(x, y, 30f, 18f), "", "kv-key");
-                scoreNames[i] = AvStyled.Label(parent, new Rect(x + 32f, y, width - 170f, 18f), "", "row-name");
-                scorePoints[i] = AvStyled.Label(parent, new Rect(x + width - 136f, y, 136f, 18f), "", "kv-value",
-                    align: TextAlignmentOptions.MidlineRight);
-                y -= 20f;
-            }
+            scoreRows = new AvRow[ScoreRows];
+            for (int i = 0; i < ScoreRows; i++) scoreRows[i] = p.Add(new AvRow(p.Content));
+            scoreTips = p.Add(new AvNote(p.Content,
+                "HOW TO SCORE · win rock-paper-scissors duels and map hunts to climb the board. In a hunt the closest three " +
+                "guesses score and a bullseye scores extra. Scores reset with the mission; GG appears after a result."));
         }
+
+        private static string ThrowLabel(int t) =>
+            CommsCatalog.Throws[t].Substring(0, 1) + CommsCatalog.Throws[t].Substring(1).ToLowerInvariant();
 
         private void RefreshGames(float now)
         {
@@ -231,13 +195,13 @@ namespace BoscaliSummer.Features.Comms.Presentation
 
             liveHunt = 0;
             bool pollLive = false;
-            bool duelLive = false;
+            string liveText = null;
             for (int i = state.Hunts.Count - 1; i >= 0; i--)
             {
                 HuntView hunt = state.Hunts[i];
                 if (hunt.Revealed || hunt.Author == comms.LocalId || hunt.HasLocalGuess || state.IsMuted(hunt.Author)) continue;
                 liveHunt = hunt.Id;
-                liveNow.text = hunt.AuthorName + " HID A TARGET · " + CommsText.Countdown(hunt.Ends - now);
+                liveText = hunt.AuthorName + " HID A TARGET · " + CommsText.Countdown(hunt.Ends - now);
                 break;
             }
             if (liveHunt == 0)
@@ -246,7 +210,7 @@ namespace BoscaliSummer.Features.Comms.Presentation
                     CommsPoll poll = state.Polls[i];
                     if (poll.Closed || poll.LocalVote >= 0 || state.IsMuted(poll.Author)) continue;
                     pollLive = true;
-                    liveNow.text = "POLL · " + poll.Question;
+                    liveText = "POLL · " + poll.Question;
                     break;
                 }
             if (liveHunt == 0 && !pollLive)
@@ -255,17 +219,14 @@ namespace BoscaliSummer.Features.Comms.Presentation
                     DuelView duel = state.Duels[i];
                     if (duel.Challenger == comms.LocalId || state.IsMuted(duel.Challenger) ||
                         duel.TargetPlayer != 0 && duel.TargetPlayer != comms.LocalId) continue;
-                    duelLive = true;
-                    liveNow.text = duel.ChallengerName + " CHALLENGES · PICK A THROW BELOW";
+                    liveText = duel.ChallengerName + " CHALLENGES · PICK A THROW";
                     break;
                 }
-            if (liveHunt == 0 && !pollLive && !duelLive)
-                liveNow.text = "Nothing to join. Start a hunt, poll or challenge.";
-            liveAction.SetText(liveHunt != 0 ? "GUESS" : "VOTE");
+            liveRow.Set(liveText ?? "NOTHING LIVE · ROLL, THROW OR HIDE A TARGET", null, "", liveText == null ? AvState.Inert : AvState.Info);
+            liveAction.Label = liveHunt != 0 ? "GUESS" : "VOTE";
             Show(liveAction, liveHunt != 0 || pollLive);
-            duelNote.text = rematchTarget == 0 ? "PICK A THROW TO CHALLENGE" : "REMATCH " + rematchName;
 
-            // ---- dice: the latest roll anyone in earshot made
+            // ---- dice: the latest roll anyone in earshot made, or the rematch in progress
             string roll = null;
             IReadOnlyList<CommsFeedLine> feed = state.Feed;
             for (int i = feed.Count - 1; i >= 0; i--)
@@ -275,74 +236,87 @@ namespace BoscaliSummer.Features.Comms.Presentation
                 roll = Who(line.Author, line.AuthorName) + " " + line.Text + " · " + Ago(now - line.Time) + " AGO";
                 break;
             }
-            lastRoll.text = roll ?? "Settle it the old way: the host rolls, everyone sees the same number.";
-            diceNote.text = comms.Channel == CommsChannel.Team ? "ROLLED FOR YOUR TEAM" : "ROLLED FOR EVERYONE";
+            diceSection.SetCaption(rematchTarget != 0 ? "REMATCH " + rematchName : roll ?? "HOST ROLLS FOR ALL");
 
             // ---- duels
             IReadOnlyList<DuelView> duels = state.Duels;
-            int shown = 0;
-            for (int i = duels.Count - 1; i >= 0 && shown < DuelRows; i--)
+            int duelShown = 0;
+            for (int i = duels.Count - 1; i >= 0 && duelShown < DuelRows; i--)
             {
                 DuelView duel = duels[i];
                 if (state.IsMuted(duel.Challenger) ||
                     (duel.TargetPlayer != 0 && duel.TargetPlayer != comms.LocalId && duel.Challenger != comms.LocalId)) continue;
                 bool mine = duel.Challenger == comms.LocalId;
-                duelIds[shown] = duel.Id;
-                duelLabels[shown].text = (mine ? duel.TargetPlayer == 0 ? "YOUR CHALLENGE" : "YOUR DIRECT CHALLENGE" :
+                duelIds[duelShown] = duel.Id;
+                duelMine[duelShown] = mine;
+                string label = (mine ? duel.TargetPlayer == 0 ? "YOUR CHALLENGE" : "YOUR DIRECT CHALLENGE" :
                     duel.ChallengerName + (duel.TargetPlayer == comms.LocalId ? " CHALLENGES YOU" : " CHALLENGES")) + " · " +
-                                         CommsText.Countdown(duel.Expires - now);
-                for (int t = 0; t < duelAnswers[shown].Length; t++) Show(duelAnswers[shown][t], !mine &&
-                    (duel.TargetPlayer == 0 || duel.TargetPlayer == comms.LocalId));
-                Show(duelWithdraw[shown], mine);
-                Show(duelRows[shown], true);
-                shown++;
+                    CommsText.Countdown(duel.Expires - now);
+                duelRows[duelShown].Set(label, null, "", AvState.Info);
+                bool canAnswer = !mine && (duel.TargetPlayer == 0 || duel.TargetPlayer == comms.LocalId);
+                for (int t = 0; t < duelAnswers[duelShown].Length; t++)
+                {
+                    AvControl key = duelAnswers[duelShown][t];
+                    Show(key, canAnswer || mine && t == 0);
+                    key.Label = mine ? "CANCEL" : ThrowLabel(t);
+                    key.Help = mine ? "Take your challenge back." : "Answer with " + CommsCatalog.Throws[t] + ".";
+                }
+                Show(duelRows[duelShown], true);
+                duelShown++;
             }
-            for (int i = shown; i < DuelRows; i++)
+            for (int i = duelShown; i < DuelRows; i++)
             {
                 duelIds[i] = 0;
-                Show(duelRows[i], i == 0 && shown == 0);
-                if (i != 0 || shown != 0) continue;
-                duelLabels[0].text = "No open challenges.";
-                for (int t = 0; t < duelAnswers[0].Length; t++) Show(duelAnswers[0][t], false);
-                Show(duelWithdraw[0], false);
+                duelMine[i] = false;
+                if (i == 0 && duelShown == 0)
+                {
+                    duelRows[0].Set("NO OPEN CHALLENGES · THROW ABOVE TO START ONE", null, "", AvState.Inert);
+                    for (int t = 0; t < duelAnswers[0].Length; t++) Show(duelAnswers[0][t], false);
+                    Show(duelRows[0], true);
+                }
+                else Show(duelRows[i], false);
             }
+            int duelLines = Mathf.Max(1, duelShown);
 
             // ---- hunts
-            huntDuration.text = "GUESSING TIME " + CommsText.Countdown(CommsCatalog.HuntDuration(comms.HuntDurationIndex));
+            huntDuration.Refresh();
             IReadOnlyList<HuntView> hunts = state.Hunts;
-            shown = 0;
-            for (int i = hunts.Count - 1; i >= 0 && shown < HuntRows; i--)
+            int huntShown = 0;
+            for (int i = hunts.Count - 1; i >= 0 && huntShown < HuntRows; i--)
             {
                 HuntView hunt = hunts[i];
                 if (state.IsMuted(hunt.Author)) continue;
                 bool mine = hunt.Author == comms.LocalId;
-                huntIds[shown] = hunt.Id;
-                if (hunt.Revealed)
-                {
-                    huntLabels[shown].text = hunt.Placings.Count == 0
+                huntIds[huntShown] = hunt.Id;
+                string label = hunt.Revealed
+                    ? (hunt.Placings.Count == 0
                         ? "OVER · NOBODY GUESSED " + Who(hunt.Author, hunt.AuthorName) + "'S TARGET"
-                        : "OVER · " + hunt.Placings[0].Name + " WINS, " + CommsText.Distance(hunt.Placings[0].Metres, BoscaliSummer.Runtime.VanillaHudStyle.Metric) + " OFF";
-                }
-                else
-                {
-                    huntLabels[shown].text = (mine ? "YOUR TARGET" : hunt.AuthorName + " HID A TARGET") + " · " +
-                                             CommsText.Countdown(hunt.Ends - now) + " · " + hunt.GuessCount +
-                                             (hunt.GuessCount == 1 ? " GUESS" : " GUESSES");
-                }
+                        : "OVER · " + hunt.Placings[0].Name + " WINS, " +
+                          CommsText.Distance(hunt.Placings[0].Metres, VanillaHudStyle.Metric) + " OFF")
+                    : (mine ? "YOUR TARGET" : hunt.AuthorName + " HID A TARGET") + " · " +
+                      CommsText.Countdown(hunt.Ends - now) + " · " + AvNum.Fixed(hunt.GuessCount, 0) +
+                      (hunt.GuessCount == 1 ? " GUESS" : " GUESSES");
+                huntRows[huntShown].Set(label, null, "", AvState.Info);
                 bool canGuess = !hunt.Revealed && !mine && !hunt.HasLocalGuess;
-                Show(huntGuess[shown], canGuess);
-                huntGuess[shown].SetLatched(comms.Tool == CommsTool.HuntGuess);
-                Show(huntRows[shown], true);
-                shown++;
+                Show(huntGuess[huntShown], canGuess);
+                huntGuess[huntShown].Latched = comms.Tool == CommsTool.HuntGuess;
+                Show(huntRows[huntShown], true);
+                huntShown++;
             }
-            for (int i = shown; i < HuntRows; i++)
+            for (int i = huntShown; i < HuntRows; i++)
             {
                 huntIds[i] = 0;
-                Show(huntRows[i], false);
+                if (i == 0 && huntShown == 0)
+                {
+                    huntRows[0].Set("NO HUNT RUNNING · HIDE A TARGET FOR THE OTHERS TO FIND", null, "", AvState.Inert);
+                    Show(huntGuess[0], false);
+                    Show(huntRows[0], true);
+                }
+                else Show(huntRows[i], false);
             }
-            Show(huntEmpty, shown == 0);
+            int huntLines = Mathf.Max(1, huntShown);
 
-            // ---- the local player's most active head-to-head story
+            // ---- your line: the score, plus the local player's most active head-to-head story
             RivalryView rivalry = null;
             IReadOnlyList<RivalryView> rivalries = state.Rivalries;
             for (int i = 0; i < rivalries.Count; i++)
@@ -353,26 +327,24 @@ namespace BoscaliSummer.Features.Comms.Presentation
                 if (rivalry == null || row.FirstWins + row.SecondWins + row.Draws >
                     rivalry.FirstWins + rivalry.SecondWins + rivalry.Draws) rivalry = row;
             }
-            if (rivalryNote != null)
+            string rivalText = "NO RIVAL YET · DUEL SOMEONE";
+            if (rivalry != null)
             {
-                if (rivalry == null) rivalryNote.text = "Challenge someone twice to start a friendly rivalry.";
-                else
-                {
-                    bool first = rivalry.First == comms.LocalId;
-                    string opponent = first ? rivalry.SecondName : rivalry.FirstName;
-                    int mine = first ? rivalry.FirstWins : rivalry.SecondWins;
-                    int theirs = first ? rivalry.SecondWins : rivalry.FirstWins;
-                    rivalryNote.text = (mine + theirs + rivalry.Draws >= 3 ? "NEMESIS · " : "RIVAL · ") +
-                        opponent + " · YOU " + mine + " : " + theirs + " · " + rivalry.Draws + " DRAWS";
-                }
+                bool first = rivalry.First == comms.LocalId;
+                string opponent = first ? rivalry.SecondName : rivalry.FirstName;
+                int mine = first ? rivalry.FirstWins : rivalry.SecondWins;
+                int theirs = first ? rivalry.SecondWins : rivalry.FirstWins;
+                rivalText = (mine + theirs + rivalry.Draws >= 3 ? "NEMESIS · " : "RIVAL · ") + opponent + " · YOU " +
+                    AvNum.Fixed(mine, 0) + " : " + AvNum.Fixed(theirs, 0) + " · " + AvNum.Fixed(rivalry.Draws, 0) + " DRAWS";
             }
             int wins = 0;
-            IReadOnlyList<ScoreRow> allScores = state.Scores.Rows;
-            for (int i = 0; i < allScores.Count; i++)
-                if (allScores[i].Player == comms.LocalId) { wins = allScores[i].Wins; break; }
-            profileNote.text = state.Scores.PointsOf(comms.LocalId) + " PTS · " + wins + " WINS · " +
-                state.HuntWins + " HUNTS WON" + (state.BestHuntMetres == int.MaxValue ? "" :
-                " · CLOSEST " + CommsText.Distance(state.BestHuntMetres, BoscaliSummer.Runtime.VanillaHudStyle.Metric));
+            IReadOnlyList<ScoreRow> rows = state.Scores.Rows;
+            for (int i = 0; i < rows.Count; i++)
+                if (rows[i].Player == comms.LocalId) { wins = rows[i].Wins; break; }
+            string profile = AvNum.Fixed(state.Scores.PointsOf(comms.LocalId), 0) + " PTS · " + AvNum.Fixed(wins, 0) + " WINS · " +
+                AvNum.Fixed(state.HuntWins, 0) + " HUNTS WON" + (state.BestHuntMetres == int.MaxValue ? "" :
+                " · CLOSEST " + CommsText.Distance(state.BestHuntMetres, VanillaHudStyle.Metric));
+            sessionRow.Set("YOU · " + profile, rivalText, "", AvState.Ready);
             bool recentResult = false;
             for (int i = state.Feed.Count - 1; i >= 0; i--)
             {
@@ -383,22 +355,27 @@ namespace BoscaliSummer.Features.Comms.Presentation
             }
             Show(ggButton, recentResult && now >= nextGg);
 
-            // ---- leaderboard
-            IReadOnlyList<ScoreRow> rows = state.Scores.Rows;
+            // ---- leaderboard, sized to what is left of the page
+            float fixedHeight = GameFixedHeight + (duelLines - 1) * 33f + (huntLines - 1) * 33f;
+            int fit = FitRows(console.Page(TabGame), fixedHeight, ScoreRows, MinScoreRows);
+            // A short console can't hold the hunt header and a full board: the header goes, the hunt strip explains itself.
+            bool compact = console.Page(TabGame).ViewportHeight > 0f &&
+                FitRows(console.Page(TabGame), fixedHeight, ScoreRows, 0) < MinScoreRows;
+            Show(huntSection, !compact);
+            if (compact) fit = FitRows(console.Page(TabGame), fixedHeight - 33f, ScoreRows, 1);
             for (int i = 0; i < ScoreRows; i++)
             {
-                bool has = i < rows.Count;
-                Show(scoreRanks[i], has);
-                Show(scoreNames[i], has);
-                Show(scorePoints[i], has);
+                bool has = i < rows.Count && i < fit;
+                Show(scoreRows[i], has);
                 if (!has) continue;
                 bool me = rows[i].Player == comms.LocalId;
-                scoreRanks[i].text = "#" + (i + 1);
-                scoreNames[i].text = me ? rows[i].Name + " (YOU)" : rows[i].Name;
-                scoreNames[i].color = me ? AvTheme.Accent : AvTheme.TextPrimary;
-                scorePoints[i].text = rows[i].Points + " PTS · " + rows[i].Wins + (rows[i].Wins == 1 ? " WIN" : " WINS");
+                // Wins ride in the name (it wraps); the value column only ever holds a short points figure.
+                string name = "#" + AvNum.Fixed(i + 1, 0) + " " + (me ? rows[i].Name + " (YOU)" : rows[i].Name) + " · " +
+                    AvNum.Fixed(rows[i].Wins, 0) + (rows[i].Wins == 1 ? " WIN" : " WINS");
+                string value = AvNum.Fixed(rows[i].Points, 0) + " PTS";
+                scoreRows[i].Set(name, null, value, me ? AvState.Ready : AvState.Info);
             }
-            Show(scoreEmpty, rows.Count == 0);
+            Show(scoreTips, rows.Count == 0);
         }
     }
 }

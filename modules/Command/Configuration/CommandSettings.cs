@@ -1,7 +1,8 @@
 using BepInEx.Configuration;
+using NOAvionics;
 using UnityEngine;
 
-namespace BoscaliSummer.Features.Command.Configuration
+namespace BoscaliSummer.Modules.Command.Configuration
 {
     internal sealed class CommandSettings
     {
@@ -26,6 +27,8 @@ namespace BoscaliSummer.Features.Command.Configuration
         public ConfigEntry<float> BackgroundImageOpacity { get; }
 
         public ConfigEntry<bool> MapTerrainImage { get; }
+        public ConfigEntry<bool> MapRelief3D { get; }
+        public ConfigEntry<bool> MapSymbology { get; }
         public ConfigEntry<float> MapTerrainOpacity { get; }
         public ConfigEntry<float> MapTrayOpacity { get; }
 
@@ -51,6 +54,10 @@ namespace BoscaliSummer.Features.Command.Configuration
         public ConfigEntry<float> DisplayVignette { get; }
         public ConfigEntry<int> DisplayTint { get; }
         public ConfigEntry<float> DisplayTintStrength { get; }
+        public ConfigEntry<AvThemeId> AvionicsTheme { get; }
+        public ConfigEntry<AvFxTier> AvionicsFxTier { get; }
+        public ConfigEntry<bool> AvionicsBlurBehind { get; }
+        public ConfigEntry<bool> AvionicsReducedMotion { get; }
 
         public CommandSettings(ConfigFile config)
         {
@@ -58,7 +65,7 @@ namespace BoscaliSummer.Features.Command.Configuration
                 "Enable client-local MFD glass and display overlays. OFF gives a clean display.");
             DisplayAutoLight = config.Bind("Command", "DisplayAutoLight", true,
                 "Adjust glass reflection strength to ambient lighting.");
-            DisplayGlass = config.Bind("Command", "DisplayGlass", 0.6f,
+            DisplayGlass = config.Bind("Command", "DisplayGlass", 0.35f,
                 new ConfigDescription("MFD glass reflection strength.", new AcceptableValueRange<float>(0f, 1f)));
             DisplayScanlines = config.Bind("Command", "DisplayScanlines", 0f,
                 new ConfigDescription("Static CRT scanline strength over the maximized MFD; no flicker.", new AcceptableValueRange<float>(0f, 1f)));
@@ -68,6 +75,14 @@ namespace BoscaliSummer.Features.Command.Configuration
                 new ConfigDescription("MFD color wash: 0 Neutral, 1 Green, 2 Amber, 3 Ice, 4 Rose.", new AcceptableValueRange<int>(0, 4)));
             DisplayTintStrength = config.Bind("Command", "DisplayTintStrength", 0.25f,
                 new ConfigDescription("Color wash strength; limited to preserve symbols and warning colors.", new AcceptableValueRange<float>(0f, 1f)));
+            AvionicsTheme = config.Bind("Avionics", "Theme", AvThemeId.Portal,
+                "Panel look. Portal is the only theme; older saved names fall back to it.");
+            AvionicsFxTier = config.Bind("Avionics", "FxTier", AvFxTier.Full,
+                "Panel effects: Off (none), Lite (glass and static glow), Full (shine, scan-in, alerts, EMP glitch).");
+            AvionicsBlurBehind = config.Bind("Avionics", "BlurBehind", false,
+                "Blur the world behind floating windows (up to ~0.4 ms GPU; frosted glass when off).");
+            AvionicsReducedMotion = config.Bind("Avionics", "ReducedMotion", false,
+                "Snap every panel animation to its end state.");
 
             ExpandedMapUi = config.Bind("Command", "ExpandedMapUi", true,
                 "Use Boscali's full tactical display: left panel and log, central map, right button rail, and spawn footer.");
@@ -81,7 +96,7 @@ namespace BoscaliSummer.Features.Command.Configuration
                 "Draw the front line trace above the control tint. Only drawn while the control field is on; the MAP bezel's FRONT LINE layer switches it in game.");
 
             ThreatHeat = config.Bind("Command", "ThreatHeat", true,
-                "Heat-map tracked hostile sensor coverage: how strongly each tracked enemy radar would see your aircraft at that spot, with its optical/IR range merged in more quietly. Only the local faction's tracked picture is drawn. The MAP bezel's THREAT HEAT layer switches it in game.");
+                "Tracked hostile sensor coverage as range contours. The local faction's tracked picture and your aircraft's detection envelope drive it. The MAP bezel's SENSOR CONTOURS layer switches it in game.");
 
             OverlayOpacity = config.Bind("Command", "OverlayOpacity", 0.35f,
                 new ConfigDescription(
@@ -104,22 +119,22 @@ namespace BoscaliSummer.Features.Command.Configuration
                     new AcceptableValueRange<float>(0.10f, 1.0f)));
 
             DeckGrid = config.Bind("Command", "DeckGrid", false,
-                "Legacy decoration: backdrop grid. The SET background selector chooses one decoration at a time.");
+                "Retired backdrop grid flag, retained for config compatibility. Renders as matte.");
 
             CheckerboardOverlay = config.Bind("Command", "CheckerboardOverlay", false,
-                "Render subtle tactical checkerboard overlay grid on the backdrop surface.");
+                "Retired checkerboard flag, retained for config compatibility. Renders as matte.");
 
             CheckerboardOpacity = config.Bind("Command", "CheckerboardOpacity", 0.08f,
                 new ConfigDescription(
-                    "Alpha opacity of the tactical checkerboard overlay pattern.",
+                    "Retired checkerboard opacity, retained for config compatibility.",
                     new AcceptableValueRange<float>(0.02f, 0.40f)));
 
             BackgroundImage = config.Bind("Command", "BackgroundImage", false,
-                "Display custom or procedural tactical wallpaper on the backdrop deck.");
+                "Display a local custom wallpaper when BackgroundImagePreset is 3.");
 
             BackgroundImagePreset = config.Bind("Command", "BackgroundImagePreset", 0,
                 new ConfigDescription(
-                    "Wallpaper pattern preset (0: Hexagon, 1: Carbon, 2: Radar, 3: Custom file).",
+                    "Wallpaper source (3: Custom file; retired presets 0-2 render the matte instrument surface).",
                     new AcceptableValueRange<int>(0, 3)));
 
             CustomWallpaperFile = config.Bind("Command", "CustomWallpaperFile", "images.jpg",
@@ -137,6 +152,12 @@ namespace BoscaliSummer.Features.Command.Configuration
 
             MapTerrainImage = config.Bind("Command", "MapTerrainImage", true,
                 "Display satellite terrain map image under tactical overlays.");
+
+            MapRelief3D = config.Bind("Command", "MapRelief3D", true,
+                "Show a tilted tactical model from baked game terrain when the expanded map is open. The native map remains available when terrain data is missing or this is off.");
+
+            MapSymbology = config.Bind("Command", "MapSymbology", true,
+                "Draw expanded-map contacts as framed symbols: a frame shape for allegiance (square friendly, diamond hostile, circle unknown), a glyph per platform class and a dark plate that lifts them off the terrain. Off keeps the game's bare icons.");
 
             MapTerrainOpacity = config.Bind("Command", "MapTerrainOpacity", 1.0f,
                 new ConfigDescription(

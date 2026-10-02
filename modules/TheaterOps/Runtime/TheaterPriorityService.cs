@@ -1,16 +1,17 @@
 using System;
 using System.Collections.Generic;
 using BepInEx.Logging;
-using BoscaliSummer.Features.TheaterOps.Configuration;
-using BoscaliSummer.Features.TheaterOps.Domain;
-using BoscaliSummer.Features.TheaterOps.Networking;
-using BoscaliSummer.Framework.Contracts;
-using BoscaliSummer.Framework.Lifecycle;
-using BoscaliSummer.Runtime;
+using BoscaliSummer.Modules.TheaterOps.Configuration;
+using BoscaliSummer.Modules.TheaterOps.Domain;
+using BoscaliSummer.Modules.TheaterOps.Networking;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Lifecycle;
+using BoscaliSummer.Core.Ui;
+using BoscaliSummer.Core.Game;
 using NuclearOption.SavedMission;
 using UnityEngine;
 
-namespace BoscaliSummer.Features.TheaterOps.Runtime
+namespace BoscaliSummer.Modules.TheaterOps.Runtime
 {
     /// <summary>
     /// Host-authoritative main effort. It stores at most one objective per faction, rebuilt
@@ -120,6 +121,19 @@ namespace BoscaliSummer.Features.TheaterOps.Runtime
             network?.BroadcastState(hq.faction.factionName, directive);
             logger?.LogInfo("Theater priority " + label + " set for " + hq.faction.factionName + ".");
             RebuildOptions();
+            return true;
+        }
+
+        /// <summary>Host-selected frontline sector; its fix comes from the live territory field.</summary>
+        internal bool SetDirectedFix(FactionHQ hq, string key, string label, float x, float z)
+        {
+            if (!authoritative || hq == null || hq.faction == null ||
+                string.IsNullOrEmpty(key) || key.Length > PriorityDirective.MaximumKeyLength ||
+                float.IsNaN(x) || float.IsNaN(z) || float.IsInfinity(x) || float.IsInfinity(z))
+                return false;
+            var directive = new PriorityDirective(key, label, x, 0f, z);
+            if (!table.TrySet(hq.faction.factionName, directive)) return false;
+            network?.BroadcastState(hq.faction.factionName, directive);
             return true;
         }
 

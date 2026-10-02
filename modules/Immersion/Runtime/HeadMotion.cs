@@ -1,18 +1,15 @@
-using BoscaliSummer.Features.Immersion.Domain;
+using BoscaliSummer.Modules.Immersion.Domain;
 using UnityEngine;
 
-namespace BoscaliSummer.Features.Immersion.Runtime
+namespace BoscaliSummer.Modules.Immersion.Runtime
 {
     /// <summary>
-    /// Rotational head movement in the cockpit. The game already translates the eye point on a
-    /// spring (<c>CameraCockpitState.camRelativePos</c>) but never rotates it. This measures the
-    /// specific force and body rates on the cockpit rigidbody in FixedUpdate, runs a damped spring
-    /// per axis in Update (smooth at any frame rate), and exposes the result as a local rotation
-    /// that <c>CockpitCameraPatches</c> writes onto the camera pivot, which vanilla leaves at identity.
+    /// Rotational head movement in the cockpit.
+    /// Measures specific force and angular velocity on the cockpit rigidbody in FixedUpdate,
+    /// runs a critically damped spring per axis in Update, and outputs a local rotation offset.
     /// </summary>
     internal sealed class HeadMotion
     {
-        /// <summary>Anything above this is a respawn, teleport or physics glitch, not a manoeuvre.</summary>
         private const float MaxForceG = 15f;
         private const float FilterSeconds = 0.08f;
 
@@ -23,7 +20,6 @@ namespace BoscaliSummer.Features.Immersion.Runtime
         private Vector3 rateDeg;
         private float pitch, pitchVel, yaw, yawVel, roll, rollVel;
 
-        // Automation only: pretend a specific force for a few seconds.
         private Vector3 debugForce;
         private float debugUntil = -1f;
 
@@ -37,7 +33,6 @@ namespace BoscaliSummer.Features.Immersion.Runtime
             debugUntil = Time.unscaledTime + seconds;
         }
 
-        /// <summary>FixedUpdate: sample the cockpit rigidbody.</summary>
         public void Measure(Aircraft aircraft, float dt)
         {
             Rigidbody rb = aircraft != null ? aircraft.CockpitRB() : null;
@@ -73,23 +68,19 @@ namespace BoscaliSummer.Features.Immersion.Runtime
             rateDeg = Vector3.Lerp(rateDeg, rates, k);
         }
 
-        /// <summary>Update: move the head towards where the forces put it (or back to centre).</summary>
         public void Step(float dt, float strength, bool active)
         {
             float tp = 0f, ty = 0f, tr = 0f;
             if (active)
             {
                 Vector3 f = Time.unscaledTime < debugUntil ? debugForce : force;
-                // Unity rolls counter-clockwise about +z, so a right roll is a negative z rate.
                 (tp, ty, tr) = ImmersionMath.HeadTarget(f.x, f.y, f.z, -rateDeg.z, rateDeg.y, strength);
-                // The pilot keeps breathing under G: ~13 breaths/min at rest, faster when loaded.
                 float breathRate = 13f + Mathf.Min(9f, Mathf.Abs(f.y - 1f) * 4f);
                 tp += ImmersionMath.BreathingOffset(Time.unscaledTime, breathRate, 0.12f) * strength;
             }
             (pitch, pitchVel) = ImmersionMath.SpringStep(pitch, pitchVel, tp, dt);
             (yaw, yawVel) = ImmersionMath.SpringStep(yaw, yawVel, ty, dt);
             (roll, rollVel) = ImmersionMath.SpringStep(roll, rollVel, tr, dt);
-            // +roll means "tilt right", which is a negative Euler z.
             Offset = Quaternion.Euler(pitch, yaw, -roll);
         }
 

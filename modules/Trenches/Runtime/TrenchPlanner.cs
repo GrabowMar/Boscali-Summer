@@ -1,10 +1,10 @@
 using System;
 using System.Collections.Generic;
-using BoscaliSummer.Features.Trenches.Domain;
-using BoscaliSummer.Framework.Contracts;
+using BoscaliSummer.Modules.Trenches.Domain;
+using BoscaliSummer.Core.Contracts;
 using UnityEngine;
 
-namespace BoscaliSummer.Features.Trenches.Runtime
+namespace BoscaliSummer.Modules.Trenches.Runtime
 {
     /// <summary>
     /// Turns a Command front trace into natural trench positions: a Bezier chain through the
@@ -19,8 +19,6 @@ namespace BoscaliSummer.Features.Trenches.Runtime
         public const float AnchorSpacing = 60f;
         public const float CorridorWidth = 80f;
         private const int MaximumRuns = 8;
-        private const int MaximumLinks = 3;
-        private const int MaximumSaps = 2;
 
         private static readonly float[] traceX = new float[FrontlineTraceLimits.MaximumPoints];
         private static readonly float[] traceZ = new float[FrontlineTraceLimits.MaximumPoints];
@@ -51,7 +49,8 @@ namespace BoscaliSummer.Features.Trenches.Runtime
         public static bool TryPlanWindow(int lineId, string name, FactionHQ owner, float pressure,
             FrontlineTracePoint[] points, int pointOffset, int pointCount, int windowStartStation,
             ITerritoryIngress territory, out TrenchLine line, out int nextStation, out TrenchRefusal refusal,
-            Func<float, float, bool> foliageAt = null, Func<float, float, float> roadDistanceAt = null)
+            Func<float, float, bool> foliageAt = null, Func<float, float, float> roadDistanceAt = null,
+            float[] airfieldX = null, float[] airfieldZ = null, int airfieldCount = 0)
         {
             line = null;
             nextStation = 0;
@@ -120,7 +119,7 @@ namespace BoscaliSummer.Features.Trenches.Runtime
             for (int pass = 0; pass < 2 && !placed; pass++)
             {
                 depthCenter = TrenchTraceMath.FireDepth + pass * TrenchTraceMath.BeachFallbackExtraDepth;
-                if (!SearchOffsets(territory, owner, count, depthCenter, foliageAt, roadDistanceAt,
+                if (!SearchOffsets(territory, owner, count, depthCenter, foliageAt, roadDistanceAt, airfieldX, airfieldZ, airfieldCount,
                     out refusal))
                 {
                     // Only refused ground retries deeper: a missing side never resolves landward.
@@ -186,7 +185,7 @@ namespace BoscaliSummer.Features.Trenches.Runtime
         /// </summary>
         private static bool SearchOffsets(ITerritoryIngress territory, FactionHQ owner, int count,
             float depthCenter, Func<float, float, bool> foliageAt,
-            Func<float, float, float> roadDistanceAt, out TrenchRefusal refusal)
+            Func<float, float, float> roadDistanceAt, float[] airfieldX, float[] airfieldZ, int airfieldCount, out TrenchRefusal refusal)
         {
             float sector = (TrenchTraceMath.DepthSearchLevels - 1) * 0.5f;
             int faction = owner.GetInstanceID();
@@ -223,8 +222,9 @@ namespace BoscaliSummer.Features.Trenches.Runtime
                     float groundZ = stationZ[s] + iz * depth;
                     // The chosen depth must stay on the faction's own side of the front, so a
                     // ragged trace leaves a gap instead of digging into the enemy's ground.
-                    if (!TrenchTerrain.TryGround(groundX, groundZ, out Vector3 ground) ||
-                        !Diggable(territory, faction, ground))
+                    if (TrenchTraceMath.NearAirfield(groundX, groundZ, airfieldX, airfieldZ, airfieldCount) ||
+                        !Diggable(territory, faction, groundX, groundZ) ||
+                        !TrenchTerrain.TryGround(groundX, groundZ, out Vector3 ground))
                     {
                         height[s, k] = float.NaN;
                         cost[s, k] = float.NaN;
@@ -287,14 +287,20 @@ namespace BoscaliSummer.Features.Trenches.Runtime
         /// control field, which still separates the sides inside the wide contested band a
         /// real front digs its fieldworks in.
         /// </summary>
+        private static ITerritoryIngress inwardTerritory;
+        private static int inwardFaction;
+        private static readonly Func<float, float, float> inwardProbe = ProbeInwardHold;
+
+        private static float ProbeInwardHold(float px, float pz)
+            => inwardTerritory.TryGetHoldStrength(inwardFaction, px, pz, out float hold)
+                ? hold : float.NaN;
+
         private static bool TryInward(ITerritoryIngress territory, FactionHQ owner, float x, float z,
             float nx, float nz, out float ix, out float iz)
         {
-            int faction = owner.GetInstanceID();
-            return TrenchTraceMath.TryResolveInward(x, z, nx, nz,
-                (px, pz) => territory.TryGetHoldStrength(faction, px, pz, out float hold)
-                    ? hold : float.NaN,
-                out ix, out iz);
+            inwardTerritory = territory;
+            inwardFaction = owner.GetInstanceID();
+            return TrenchTraceMath.TryResolveInward(x, z, nx, nz, inwardProbe, out ix, out iz);
         }
 
         /// <summary>
@@ -302,9 +308,12 @@ namespace BoscaliSummer.Features.Trenches.Runtime
         /// Firmer than the floor a dug line survives at (<see cref="TrenchTraceMath.HoldsOwnSide"/>),
         /// so a fresh position is not abandoned by the next sample of a moving front.
         /// </summary>
-        private static bool Diggable(ITerritoryIngress territory, int faction, Vector3 ground)
-            => territory.TryGetHoldStrength(faction, ground.x, ground.z, out float hold) &&
+        private static bool Diggable(ITerritoryIngress territory, int faction, float x, float z)
+            => territory.TryGetHoldStrength(faction, x, z, out float hold) &&
                 TrenchTraceMath.CanDig(hold);
+
+        private static bool Diggable(ITerritoryIngress territory, int faction, Vector3 ground)
+            => Diggable(territory, faction, ground.x, ground.z);
 
         /// <summary>Height of the terrain at a point, or NaN where the probe refuses (water, cliff).</summary>
         private static float ProbeHeight(float x, float z)
@@ -314,7 +323,8 @@ namespace BoscaliSummer.Features.Trenches.Runtime
         /// Lays out the ground the next stage adds. Every stage is atomic: an invalid belt
         /// leaves the position untouched and the stage retries on the next growth tick.
         /// </summary>
-        public static bool TryGrowBelt(TrenchLine line, ITerritoryIngress territory)
+        public static bool TryGrowBelt(TrenchLine line, ITerritoryIngress territory,
+            float[] airfieldX = null, float[] airfieldZ = null, int airfieldCount = 0)
         {
             if (line == null || territory == null) return false;
             switch (line.Stage)
@@ -326,7 +336,7 @@ namespace BoscaliSummer.Features.Trenches.Runtime
                 case TrenchStage.FireTrench:
                     if (line.Support == null)
                     {
-                        if (!TryBuildBelt(line, territory, out Vector3[] support)) return false;
+                        if (!TryBuildBelt(line, territory, out Vector3[] support, airfieldX, airfieldZ, airfieldCount)) return false;
                         line.Support = support; // null once the stage advances without it
                     }
                     if (line.Links == null) BuildLinks(line);
@@ -338,7 +348,7 @@ namespace BoscaliSummer.Features.Trenches.Runtime
                 case TrenchStage.Support:
                     if (line.Redoubt == null)
                     {
-                        if (!TryBuildBelt(line, territory, out Vector3[] redoubt)) return false;
+                        if (!TryBuildBelt(line, territory, out Vector3[] redoubt, airfieldX, airfieldZ, airfieldCount)) return false;
                         line.Redoubt = redoubt;
                     }
                     line.RedoubtAnchors = SampleAnchors(line.Redoubt, AnchorSpacing);
@@ -347,7 +357,7 @@ namespace BoscaliSummer.Features.Trenches.Runtime
                     return true;
 
                 case TrenchStage.Redoubt:
-                    if (line.Spurs == null && !TryBuildSaps(line, territory) && !NoteBeltRefusal(line)) return false;
+                    if (line.Spurs == null && !TryBuildSaps(line, territory, airfieldX, airfieldZ, airfieldCount) && !NoteBeltRefusal(line)) return false;
                     line.BeltRefusals = 0;
                     line.Stage = TrenchStage.Saps;
                     return true;
@@ -363,14 +373,15 @@ namespace BoscaliSummer.Features.Trenches.Runtime
         /// closer in. True with a null trace once the stage has refused often enough to
         /// advance without it: the belt never holds the defender budget hostage.
         /// </summary>
-        private static bool TryBuildBelt(TrenchLine line, ITerritoryIngress territory, out Vector3[] trace)
+        private static bool TryBuildBelt(TrenchLine line, ITerritoryIngress territory, out Vector3[] trace,
+            float[] airfieldX = null, float[] airfieldZ = null, int airfieldCount = 0)
         {
             trace = null;
             for (int rung = 0; rung < TrenchTraceMath.BeltLadderLength; rung++)
             {
                 float depth = TrenchTraceMath.BeltDepth(line.Stage, rung);
                 if (float.IsNaN(depth)) break;
-                if (TryBuildBeltTrace(line, territory, depth - TrenchTraceMath.FireDepth, out trace)) return true;
+                if (TryBuildBeltTrace(line, territory, depth - TrenchTraceMath.FireDepth, out trace, airfieldX, airfieldZ, airfieldCount)) return true;
             }
             trace = null;
             return NoteBeltRefusal(line);
@@ -388,7 +399,7 @@ namespace BoscaliSummer.Features.Trenches.Runtime
         /// ground that accepts it. A rear trace may be shorter than the fire line.
         /// </summary>
         private static bool TryBuildBeltTrace(TrenchLine line, ITerritoryIngress territory,
-            float extraDepth, out Vector3[] trace)
+            float extraDepth, out Vector3[] trace, float[] airfieldX = null, float[] airfieldZ = null, int airfieldCount = 0)
         {
             trace = null;
             int faction = line.OwnerHq != null ? line.OwnerHq.GetInstanceID() : 0;
@@ -399,6 +410,7 @@ namespace BoscaliSummer.Features.Trenches.Runtime
                 Vector3 p = line.Base[i] + line.Inward[i] * (line.Offset[i] + extraDepth);
                 if (!TrenchTerrain.TryGround(p, out Vector3 ground)) continue;
                 if (!Diggable(territory, faction, ground)) continue;
+                if (TrenchTraceMath.NearAirfield(ground.x, ground.z, airfieldX, airfieldZ, airfieldCount)) continue;
                 curveX[i] = ground.x;
                 curveZ[i] = ground.z;
                 height[i, 0] = ground.y;
@@ -423,12 +435,12 @@ namespace BoscaliSummer.Features.Trenches.Runtime
         /// <summary>Short communication trenches joining the fire and support traces.</summary>
         private static void BuildLinks(TrenchLine line)
         {
-            var links = new List<Vector3[]>(MaximumLinks);
+            var links = new List<Vector3[]>(TrenchTraceMath.MaximumLinkTraces);
             if (line.Support != null && line.Support.Length > 1)
             {
-                for (int k = 1; k <= MaximumLinks; k++)
+                for (int k = 1; k <= TrenchTraceMath.MaximumLinkTraces; k++)
                 {
-                    int i = Mathf.Clamp(line.Curve.Length * k / (MaximumLinks + 1), 0, line.Curve.Length - 1);
+                    int i = Mathf.Clamp(line.Curve.Length * k / (TrenchTraceMath.MaximumLinkTraces + 1), 0, line.Curve.Length - 1);
                     int j = Nearest(line.Support, line.Curve[i]);
                     Vector3 a = line.Curve[i];
                     Vector3 b = line.Support[j];
@@ -443,13 +455,14 @@ namespace BoscaliSummer.Features.Trenches.Runtime
         }
 
         /// <summary>Two listening posts pushed out of the fire line toward the enemy.</summary>
-        private static bool TryBuildSaps(TrenchLine line, ITerritoryIngress territory)
+        private static bool TryBuildSaps(TrenchLine line, ITerritoryIngress territory,
+            float[] airfieldX = null, float[] airfieldZ = null, int airfieldCount = 0)
         {
-            var spurs = new List<Vector3[]>(MaximumSaps);
+            var spurs = new List<Vector3[]>(TrenchTraceMath.MaximumSpurTraces);
             int faction = line.OwnerHq != null ? line.OwnerHq.GetInstanceID() : 0;
-            for (int k = 0; k < MaximumSaps; k++)
+            for (int k = 0; k < TrenchTraceMath.MaximumSpurTraces; k++)
             {
-                float fraction = 0.5f + (k - (MaximumSaps - 1) * 0.5f) * TrenchTraceMath.SapLateralFraction;
+                float fraction = 0.5f + (k - (TrenchTraceMath.MaximumSpurTraces - 1) * 0.5f) * TrenchTraceMath.SapLateralFraction;
                 int i = Mathf.Clamp(Mathf.RoundToInt(fraction * (line.Curve.Length - 1)), 0,
                     line.Curve.Length - 1);
                 Vector3 anchor = line.Curve[i];
@@ -457,6 +470,7 @@ namespace BoscaliSummer.Features.Trenches.Runtime
                 Vector3 end = anchor + forward * TrenchTraceMath.SapDepth;
                 if (!TrenchTerrain.TryGround(end, out Vector3 head)) continue;
                 if (!Diggable(territory, faction, head)) continue;
+                if (TrenchTraceMath.NearAirfield(head.x, head.z, airfieldX, airfieldZ, airfieldCount)) continue;
                 Vector3 mid = anchor + forward * (TrenchTraceMath.SapDepth * 0.5f);
                 Vector3 midGround = TrenchTerrain.TryGround(mid, out Vector3 sampled) ? sampled : mid;
                 spurs.Add(new[] { anchor, midGround, head });

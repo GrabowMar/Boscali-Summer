@@ -1,13 +1,13 @@
-﻿using System;
-using System.Collections.Generic;
-using BoscaliSummer.Framework.Contracts;
-using BoscaliSummer.Framework.Features;
 using NOAvionics;
-using NOAvionics.Ui;
+using System;
+using System.Collections.Generic;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Modules;
+using BoscaliSummer.Core.Services;
+using BoscaliSummer.Core.Ui;
 using UnityEngine;
-using UnityEngine.UI;
 
-namespace BoscaliSummer.Features.Command.Presentation.MapUi
+namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 {
     internal static partial class VanillaMfdRebuild
     {
@@ -21,44 +21,48 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
             private readonly List<Unit> selectedUnits = new List<Unit>();
             private readonly List<TargetPresetSnapshot> catalog = new List<TargetPresetSnapshot>();
 
-            private RectTransform[] pages;
+            private AvEqualizer rangeProfile;
+            private readonly float[] rangeBins = new float[20];
+            private AvEqualizer trackedProfile;
+            private readonly float[] trackedBars = new float[16];
+            private AvEqualizer cameraLife;
+            private readonly float[] cameraLifeBars = new float[12];
             private MfdPagingGrid factionGrid;
             private MfdPagingGrid unitGrid;
             private MfdPagingGrid vehicleGrid;
-            private TMPro.TMP_Text filterCountReadout;
-            private TMPro.TMP_Text filterProfileReadout;
-            private Image filterGauge;
+            private AvGauge[] filterMetrics;
             private MfdPagingGrid selectedGrid;
             private MfdPagingGrid candidateGrid;
             private readonly List<TargetCandidate> candidates = new List<TargetCandidate>(128);
             private Unit candidateFocus;
             private float nextCandidateScan;
-            private AvButton missilePreference;
-            private AvButton weaponPreference;
-            private AvButton airPreference;
-            private AvButton rangePreference;
-            private AvButton designateCandidate;
-            private AvButton nextCandidate;
-            private AvButton incomingCandidate;
-            private TMPro.TMP_Text candidateNote;
+            private AvControl missilePreference;
+            private AvControl weaponPreference;
+            private AvControl airPreference;
+            private AvControl rangePreference;
+            private AvControl designateCandidate;
+            private AvSlab focusSlab;
+            private AvHazardBar focusRange;
+            private AvControl nextCandidate;
+            private AvControl incomingCandidate;
+            private AvSection contactsSection;
             private readonly List<Unit>[] targetGroups =
                 { new List<Unit>(16), new List<Unit>(16), new List<Unit>(16) };
-            private readonly AvButton[] groupButtons = new AvButton[3];
+            private MfdPagingGrid groupGrid;
             private MfdPagingGrid quickGrid;
             private MfdPagingGrid presetGrid;
-            private AvButton resetFilters;
-            private AvButton clearTargets;
-            private AvButton followHud;
-            private AvButton laser;
-            private AvButton saveAs;
-            private AvButton updatePreset;
-            private AvButton renamePreset;
-            private AvButton deletePreset;
-            private TMPro.TMP_Text presetStatus;
-            private TMPro.TMP_Text presetSummary;
-            private TMPro.TMP_Text editorLabel;
-            private TMPro.TMP_InputField nameField;
-            private RectTransform editor;
+            private AvControl resetFilters;
+            private AvControl clearTargets;
+            private AvControl followHud;
+            private AvControl laser;
+            private AvControl saveAs;
+            private AvControl updatePreset;
+            private AvControl renamePreset;
+            private AvControl deletePreset;
+            private AvReadout presetReadout;
+            private AvSection presetSection;
+            private AvSection selectedSection;
+            private PresetEditor editorPart;
 
             private string activePreset = MfdTargetPresets.Names[0];
             private string selectedPreset = "";
@@ -71,26 +75,25 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
             private int activeStamp = -1;
             private string activeCached = TargetPresetLibrary.CustomProfile;
             private EditMode editorMode = EditMode.None;
-            private TMPro.TMP_Text selectedNote;
-            private TMPro.TMP_Text presetNote;
-            private int selectedVisible = 9;
-            private int presetVisible = 6;
+
+            private const int PresetVisible = 12;
+            private const int SelectedVisible = 8;
 
             // Camera surface mark: state lives in Support through a narrow contract.
             private ICameraTargetService cameraService;
-            private Image cameraRail;
-            private TMPro.TMP_Text cameraState;
-            private TMPro.TMP_Text cameraDetails;
-            private AvButton cameraCapture;
-            private AvButton cameraCall;
-            private AvButton cameraClear;
-            private TMPro.TMP_Text cameraPos;
-            private TMPro.TMP_Text cameraElev;
-            private TMPro.TMP_Text cameraRange;
-            private TMPro.TMP_Text cameraAge;
-            private TMPro.TMP_Text cameraArmed;
-            private TMPro.TMP_Text cameraReticleStatus;
-            private Image[] cameraReticleBorder;
+            private AvSlab cameraSlab;
+            private AvGauge[] cameraRings;
+            private AvHazardBar cameraAge;
+            private readonly AvRow[] cameraRows = new AvRow[2];
+            private AvControl cameraCapture;
+            private AvControl cameraCall;
+            private AvControl cameraClear;
+
+            private static readonly (AvIcon Icon, string Label)[] Pages =
+            {
+                (AvIcon.Filter, "FILTERS"), (AvIcon.Radar2, "ACQUIRE"), (AvIcon.Star, "PRESETS"),
+                (AvIcon.Target, "TARGETS"), (AvIcon.Camera, "CAMERA"),
+            };
 
             public TargetPresenter(MFDScreen screen, TargetListSelector selector)
                 : base(screen, VanillaMfdPanelId.Tgt)
@@ -102,65 +105,39 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
             {
                 get
                 {
-                    if (cameraService == null) ModServices.TryGet(out cameraService);
+                    if (cameraService == null) ModuleServices.TryGet(out cameraService);
                     return cameraService;
                 }
             }
 
-            protected override int TabCount => 5;
-            protected override bool PageHasTitle => false;
+            protected override string Title => "TARGETING";
+            protected override (AvIcon Icon, string Label)[] TabItems => Pages;
 
-            private static readonly string[] PageStates =
+            protected override string[] TabTips { get; } = new[]
             {
-                "FILTERS / ACQUISITION", "ACQUIRE / CONTACTS", "PRESETS / LIBRARY",
-                "TARGETS / TRACKED", "CAMERA / SENSOR MARK"
+                "Filters: gate the target list by faction, class and platform, and link it to the HUD or the laser.",
+                "Acquire: browse the nearest known contacts, preview one on the map and designate it onto the target list.",
+                "Presets: three quick-switch slots and the saved preset library. Save, update, rename or delete your own.",
+                "Targets: the tracked targets with three recall groups. Right-click a target to drop it.",
+                "Camera: mark the surface point under the native camera and deliver an armed operation onto it.",
             };
-
-            private static float TargetHeading(RectTransform page, float y, float width,
-                                               string title, string note = null)
-            {
-                SectionHead head = Head(page, y, width, title, note);
-                string kind = title.Contains("CAMERA") ? "eye"
-                    : title.Contains("TELEMETRY") ? "chart"
-                    : title.Contains("SENSOR") || title.Contains("CONTACT") ? "radar"
-                    : title.Contains("FACTION") ? "faction"
-                    : title.Contains("PLATFORM") ? "ground"
-                    : title.Contains("PRESET") || title.Contains("FILTER") ? "filter"
-                    : title.Contains("QUICK") ? "nav" : "target";
-                var iconObject = new GameObject("SectionIcon", typeof(RectTransform), typeof(MfdGlyph));
-                var icon = iconObject.GetComponent<MfdGlyph>();
-                iconObject.transform.SetParent(page, false);
-                AvKit.Place(icon.rectTransform, new Rect(AvTokens.Space3, y - 1f, 13f, 13f));
-                icon.raycastTarget = false;
-                icon.SetKind(kind, AvTheme.RailInfo);
-                AvKit.Place(head.Title.rectTransform,
-                    new Rect(AvTokens.Space3 + 19f, y,
-                        width * .55f - AvTokens.Space3 - 19f, 16f));
-                return y - HeadingPitch;
-            }
 
             protected override void BuildContent()
             {
-                ConfigureTabs(new[] { "FILTERS", "ACQUIRE", "PRESETS", "TARGETS", "CAMERA" }, SelectPage);
-                // The active-profile chip carries the whole saved name: tracking off and
-                // the micro floor keep it inside the fixed chip instead of cutting it.
-                TMPro.TMP_Text profileChip = Shell.DataBar.Chips[1];
-                profileChip.characterSpacing = 0f;
-                profileChip.enableAutoSizing = true;
-                profileChip.fontSizeMin = AvTokens.FontMicro;
-                profileChip.fontSizeMax = profileChip.fontSize;
-                profileChip.overflowMode = TMPro.TextOverflowModes.Overflow;
-                pages = new[]
-                {
-                    CreatePage("Filters", 112f), CreatePage("Acquire"), CreatePage("Presets"),
-                    CreatePage("Target Deck"), CreatePage("Sensor Mark")
-                };
-                BuildFiltersPage(pages[0]);
-                BuildAcquirePage(pages[1]);
-                BuildPresetsPage(pages[2]);
-                BuildSelectedPage(pages[3]);
-                BuildCameraPage(pages[4]);
-                SelectPage(0);
+                // The filter-count / preset / HUD-link chips repeated the rings, the preset readout and the two
+                // toggles below them, so the console header carries only the tab bar.
+                BuildFiltersPage(CreatePage());
+                BuildAcquirePage(CreatePage());
+                BuildPresetsPage(CreatePage());
+                BuildSelectedPage(CreatePage());
+                BuildCameraPage(CreatePage());
+            }
+
+            protected override void OnPageChanged(int index)
+            {
+                CancelDeleteConfirm();
+                CloseEditor();
+                RequestRefresh();
             }
 
             protected override void RefreshContent()
@@ -170,13 +147,7 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
                 if (!Ready)
                 {
                     SetFilterInput(false);
-                    filterCountReadout.text = "—";
-                    filterProfileReadout.text = "NO TARGET LINK";
-                    if (filterGauge != null) filterGauge.gameObject.SetActive(false);
-                    Shell.DataBar.State.text = "FILTER LINK WAIT";
-                    Shell.DataBar.SetChip(0, "LINK", false);
-                    Shell.DataBar.SetChip(1, "DATA", false);
-                    Shell.DataBar.SetChip(2, "—", false);
+                    foreach (AvGauge ring in filterMetrics) ring.Set(0f, "—", AvState.Inert);
                     return;
                 }
 
@@ -194,32 +165,21 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
                 int filters = CountEnabled(selector.toggleFactionItems) +
                               CountEnabled(selector.toggleUnitTypesItems) +
                               CountEnabled(selector.toggleVehicleTypesItems);
-                filterCountReadout.text = filters.ToString("00");
-                filterProfileReadout.text = "PROFILE / " + activePreset.ToUpperInvariant();
-                if (filterGauge != null)
-                {
-                    int total = selector.toggleFactionItems.Count + selector.toggleUnitTypesItems.Count +
-                                selector.toggleVehicleTypesItems.Count;
-                    filterGauge.gameObject.SetActive(total > 0);
-                    filterGauge.fillAmount = total > 0 ? filters / (float)total : 0f;
-                }
-                Shell.DataBar.State.text = PageStates[Mathf.Clamp(Shell.Page, 0, PageStates.Length - 1)];
-                Shell.DataBar.SetChip(0, filters + " FILTERS", filters > 0);
-                Shell.DataBar.SetChip(1, activePreset,
-                                      activePreset != TargetPresetLibrary.CustomProfile);
-                Shell.DataBar.SetChip(2, selector.toggleFollowHUD.status ? "HUD LINK" :
-                                      selector.toggleLaser.status ? "LASER" : "MANUAL",
-                                      selector.toggleFollowHUD.status || selector.toggleLaser.status);
+                SetFilterRing(filterMetrics[0], selector.toggleFactionItems);
+                SetFilterRing(filterMetrics[1], selector.toggleUnitTypesItems);
+                SetFilterRing(filterMetrics[2], selector.toggleVehicleTypesItems);
+
 
                 int tracked = SelectedCount();
-                clearTargets.SetEnabled(tracked > 0);
-                clearTargets.WithTooltip(tracked > 0
+                clearTargets.Interactable = tracked > 0;
+                clearTargets.Help = tracked > 0
                     ? "Drop every tracked contact from the target list."
-                    : "No tracked contacts to clear.");
-                PaintButton(followHud, selector.toggleFollowHUD.status ? "HUD ON" : "HUD OFF",
-                            selector.toggleFollowHUD.status);
-                PaintButton(laser, selector.toggleLaser.status ? "LASER ON" : "LASER OFF",
-                            selector.toggleLaser.status);
+                    : "No tracked contacts to clear.";
+
+                followHud.Label = selector.toggleFollowHUD.status ? "HUD ON" : "HUD OFF";
+                followHud.Latched = selector.toggleFollowHUD.status;
+                laser.Label = selector.toggleLaser.status ? "LASER ON" : "LASER OFF";
+                laser.Latched = selector.toggleLaser.status;
 
                 SetGrid(factionGrid, selector.toggleFactionItems, ToggleFaction);
                 SetGrid(unitGrid, selector.toggleUnitTypesItems, ToggleUnitType);
@@ -229,23 +189,18 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
                 RefreshQuickSlots();
                 RefreshLibrary();
 
-                presetStatus.text = selector.toggleFollowHUD.status
-                    ? "ACTIVE PROFILE  HUD LINK"
-                    : "ACTIVE PROFILE  " + activePreset;
-                presetSummary.text = DescribeSelected();
+                presetReadout.Set(selector.toggleFollowHUD.status ? "HUD LINK" : activePreset,
+                    "ACTIVE PROFILE", DescribeSelected());
             }
 
             protected override string AmbientStatus()
             {
                 if (!string.IsNullOrEmpty(echo) && Time.unscaledTime < echoUntil) return echo;
-                if (Shell == null) return "LEFT CLICK TO TOGGLE — RIGHT CLICK TO SHOW ONLY ONE FILTER";
-                if (Shell.Page == 1)
-                    return "CHOOSE A CONTACT, THEN DESIGNATE; PREFS AFFECT THIS BROWSER";
-                if (Shell.Page == 2)
-                    return "LEFT CLICK APPLIES — RIGHT CLICK ASSIGNS A QUICK SLOT";
-                if (Shell.Page == 3)
-                    return "RIGHT-CLICK GROUP TO SAVE · LEFT-CLICK TO RECALL · RIGHT-CLICK CONTACT TO DROP";
-                return "LEFT CLICK TO TOGGLE — RIGHT CLICK TO SHOW ONLY ONE FILTER";
+                int page = Console.CurrentPage;
+                if (page == 1) return "PICK · DESIGNATE";
+                if (page == 2) return "L APPLY · R QUICK SLOT";
+                if (page == 3) return "L RECALL · R STORE / DROP";
+                return "L TOGGLE · R SOLO";
             }
 
             private void Echo(string text)
@@ -256,54 +211,22 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
 
             // ------------------------------------------------------------- filters
 
-            private void BuildFiltersPage(RectTransform page)
+            private void BuildFiltersPage(AvFlow page)
             {
-                DrawSpine(page);
-                float width = PageWidth;
-                float gap = AvTokens.Gap;
+                // Three rings (faction / class / platform): each shows how much of its mask is open.
+                filterMetrics = new[]
+                {
+                    new AvGauge(page.Content, "FACTION", AvGaugeShape.Ring, 56f),
+                    new AvGauge(page.Content, "CLASS", AvGaugeShape.Ring, 56f),
+                    new AvGauge(page.Content, "PLATFORM", AvGaugeShape.Ring, 56f),
+                };
+                filterMetrics[0].Help = "Faction gate: how many sides are open. Every ring full means the target list follows everything.";
+                filterMetrics[1].Help = "Class gate: aircraft, missiles, ground, buildings and ships that stay in the target list.";
+                filterMetrics[2].Help = "Platform gate: which ground vehicle types stay in the target list.";
+                page.Row(filterMetrics);
 
-                // Keep every filter visible, and let tall bays give each target a larger hit area.
-                float cell = Mathf.Clamp((PageHeight - 170f) / 9f, 40f, 60f);
-
-                float y = TargetHeading(page, -AvTokens.Space1, width,
-                                  "ACQUISITION GATE", "SENSOR LOGIC");
-                Rect gate = new Rect(AvTokens.Space3, y, width - AvTokens.Space3, 84f);
-                AvKit.Panel(page, gate, AvTheme.SurfaceInert);
-                AvKit.Outline(page, gate, AvTheme.Hairline.WithAlpha(0.65f));
-                AvKit.Rule(page, new Rect(gate.x, y, 58f, 2f), AvTheme.RailInfo);
-                AvStyled.Label(page, new Rect(gate.x + 15f, y - 9f, 180f, 14f),
-                    "ENABLED FILTERS", "metric-key");
-                filterCountReadout = AvStyled.Label(page, new Rect(gate.x + 14f, y - 24f, 90f, 35f),
-                    "—", "readout");
-                filterProfileReadout = AvStyled.Label(page,
-                    new Rect(gate.x + 104f, y - 37f, gate.width - 188f, 24f),
-                    "NO TARGET LINK", "row-sub");
-                filterProfileReadout.enableAutoSizing = true;
-                filterProfileReadout.fontSizeMin = AvTokens.FontMicro;
-                float reticleX = gate.x + gate.width - 70f;
-                float reticleY = y - 11f;
-                Rect reticle = new Rect(reticleX, reticleY, 56f, 56f);
-                AvKit.CornerTicks(page, reticle, AvTheme.RailInfo, 9f);
-                AvKit.Rule(page, new Rect(reticleX + 27f, reticleY - 8f, 1f, 40f),
-                    AvTheme.RailInfo.WithAlpha(0.55f));
-                AvKit.Rule(page, new Rect(reticleX + 8f, reticleY - 27f, 40f, 1f),
-                    AvTheme.RailInfo.WithAlpha(0.55f));
-                AvKit.Panel(page, new Rect(reticleX + 25f, reticleY - 25f, 5f, 5f), AvTheme.Accent);
-                Rect gauge = new Rect(gate.x + 14f, y - gate.height + 10f,
-                                      gate.width - 28f, 3f);
-                AvKit.Panel(page, gauge, AvTheme.Surface);
-                filterGauge = AvKit.Panel(page, gauge, AvTheme.RailInfo);
-                filterGauge.sprite = AvSprites.White;
-                filterGauge.type = Image.Type.Filled;
-                filterGauge.fillMethod = Image.FillMethod.Horizontal;
-                filterGauge.fillOrigin = 0;
-                filterGauge.fillAmount = 0f;
-                y -= gate.height + AvTokens.Space2;
-
-                y = TargetHeading(page, y, width, "FILTER ACTIONS", "L TOGGLE / R SOLO");
-                float chipWidth = (width - AvTokens.Space3 - gap * 3f) / 4f;
-                resetFilters = PanelButton(page, new Rect(AvTokens.Space3, y, chipWidth, AvTokens.RowHeight),
-                    "RESET", "btn", () =>
+                AvButtons actionRow = page.Buttons(
+                    new AvControl.Spec("RESET", () =>
                     {
                         if (!Ready) return;
                         CancelDeleteConfirm();
@@ -311,55 +234,74 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
                         selector.NeedUpdateIcons();
                         Echo("FILTERS RESET");
                         RequestRefresh();
-                    }, AvButtonStyle.Default);
-                clearTargets = PanelButton(page,
-                    new Rect(AvTokens.Space3 + (chipWidth + gap), y, chipWidth, AvTokens.RowHeight),
-                    "CLEAR", "btn", () =>
+                    }, AvButtonStyle.Default, AvIcon.Refresh),
+                    new AvControl.Spec("CLEAR", () =>
                     {
                         if (!Ready) return;
                         selector.DeselectAll();
                         RequestRefresh();
-                    }, AvButtonStyle.Default);
-                followHud = PanelButton(page,
-                    new Rect(AvTokens.Space3 + 2f * (chipWidth + gap), y, chipWidth, AvTokens.RowHeight),
-                    "HUD LINK", "toggle", () =>
+                    }, AvButtonStyle.Default, AvIcon.Eraser),
+                    new AvControl.Spec("HUD LINK", () =>
                     {
                         if (!Ready) return;
                         CancelDeleteConfirm();
                         selector.toggleFollowHUD.Toggle();
                         selector.NeedUpdateIcons();
                         RequestRefresh();
-                    },
-                    AvButtonStyle.Toggle);
-                laser = PanelButton(page,
-                    new Rect(AvTokens.Space3 + 3f * (chipWidth + gap), y, chipWidth, AvTokens.RowHeight),
-                    "LASER", "toggle", () =>
+                    }, AvButtonStyle.Toggle, AvIcon.Link),
+                    new AvControl.Spec("LASER", () =>
                     {
                         if (!Ready) return;
                         CancelDeleteConfirm();
                         selector.toggleLaser.Toggle();
                         selector.NeedUpdateIcons();
                         RequestRefresh();
-                    }, AvButtonStyle.Toggle);
-                resetFilters.WithTooltip("Restore the ALL profile: every faction and unit class, laser off.");
-                clearTargets.WithTooltip("Drop every tracked contact from the target list.");
-                followHud.WithTooltip("Follow the HUD: the target list tracks whatever the HUD is following.");
-                laser.WithTooltip("Laser only: the target list keeps lased targets.");
-                y -= AvTokens.RowHeight + AvTokens.Space2;
+                    }, AvButtonStyle.Toggle, AvIcon.Bolt));
+                resetFilters = actionRow.Controls[0];
+                clearTargets = actionRow.Controls[1];
+                followHud = actionRow.Controls[2];
+                laser = actionRow.Controls[3];
+                resetFilters.Help = "Reset: restore the ALL profile. Every faction and unit class is open and the laser filter is off.";
+                followHud.Help = "HUD link: the target list tracks whatever the HUD is following, so the two never disagree.";
+                laser.Help = "Laser only: the target list keeps only targets that are being lased.";
 
-                y = TargetHeading(page, y, width, "FACTION", "FRIEND / FOE");
-                factionGrid = new MfdPagingGrid(page, y, width, 2, 1, pager: false, rowHeight: cell);
-                AddRightClickActions(factionGrid, OnlyFaction);
-                y -= cell + AvTokens.Space2;
+                page.Section(AvIcon.Shield, "FACTION", "R-CLICK: ONLY THIS");
+                factionGrid = AddGrid(page, new MfdPagingGrid(page.Content, 2, 1, pager: false, rowHeight: 56f, tile: true));
+                factionGrid.SetGlyphs(i => FilterGlyph(selector == null ? null : selector.toggleFactionItems, i,
+                    i == 0 ? "FRIENDLY" : i == 1 ? "ENEMY" : ""));
+                AddRightClickActions(factionGrid, 2, OnlyFaction);
 
-                y = TargetHeading(page, y, width, "UNIT CLASS", "AIR / LAND / SEA");
-                unitGrid = new MfdPagingGrid(page, y, width, 2, 3, pager: false, rowHeight: cell);
-                AddRightClickActions(unitGrid, OnlyUnitType);
-                y -= cell * 3f + AvTokens.Space2;
+                page.Section(AvIcon.LayersSubtract, "CLASS", "R-CLICK: ONLY THIS");
+                unitGrid = AddGrid(page, new MfdPagingGrid(page.Content, 3, 2, pager: false, rowHeight: 56f, tile: true));
+                unitGrid.SetGlyphs(i => FilterGlyph(selector == null ? null : selector.toggleUnitTypesItems, i,
+                    i >= 0 && i < UnitFallback.Length ? UnitFallback[i] : ""));
+                AddRightClickActions(unitGrid, 6, OnlyUnitType);
 
-                y = TargetHeading(page, y, width, "PLATFORM TYPE", "TYPE MASK");
-                vehicleGrid = new MfdPagingGrid(page, y, width, 2, 5, pager: false, rowHeight: cell);
-                AddRightClickActions(vehicleGrid, OnlyVehicleType);
+                page.Section(AvIcon.Stack2, "PLATFORM", "R-CLICK: ONLY THIS");
+                vehicleGrid = AddGrid(page, new MfdPagingGrid(page.Content, 5, 2, pager: false, rowHeight: 56f, tile: true));
+                vehicleGrid.SetGlyphs(i => VehicleGlyph(
+                    selector != null && selector.toggleVehicleTypesItems != null && i >= 0 && i < selector.toggleVehicleTypesItems.Count
+                        ? NativeTargetLabel(selector.toggleVehicleTypesItems[i]) : "", i));
+                AddRightClickActions(vehicleGrid, 10, OnlyVehicleType);
+
+            }
+
+            private static readonly string[] UnitFallback =
+                { "AIRCRAFT", "MISSILES", "GROUND", "BUILDINGS", "SHIPS" };
+
+            private static AvIcon FilterGlyph(List<TargetListSelector_ToggleButton> entries, int index, string fallback = "")
+            {
+                switch (entries != null && index >= 0 && index < entries.Count ? NativeTargetLabel(entries[index]) : fallback)
+                {
+                    case "FRIENDLY": return AvIcon.Shield;
+                    case "ENEMY": return AvIcon.Skull;
+                    case "AIRCRAFT": return AvIcon.Plane;
+                    case "MISSILES": return AvIcon.ArrowUpRight;
+                    case "GROUND": return AvIcon.ChartArrows;
+                    case "BUILDINGS": return AvIcon.BuildingBank;
+                    case "SHIPS": return AvIcon.Flag;
+                    default: return AvIcon.Circle;
+                }
             }
 
             // ------------------------------------------------------------- acquire
@@ -370,50 +312,64 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
                 public float DistanceKm;
             }
 
-            private void BuildAcquirePage(RectTransform page)
+            private void BuildAcquirePage(AvFlow page)
             {
-                DrawSpine(page);
-                float width = PageWidth;
-                float y = TargetHeading(page, -AvTokens.Space1, width, "CONTACT BROWSER", "NEAREST KNOWN FIRST");
-                float half = (width - AvTokens.Space3 - AvTokens.Gap) * 0.5f;
-                missilePreference = PanelButton(page, new Rect(AvTokens.Space3, y, half, 40f),
-                    "MISSILES", "toggle", () => ToggleAcquirePreference(0), AvButtonStyle.Toggle);
-                weaponPreference = PanelButton(page, new Rect(AvTokens.Space3 + half + AvTokens.Gap, y, half, 40f),
-                    "WEAPON FIT", "toggle", () => ToggleAcquirePreference(1), AvButtonStyle.Toggle);
-                y -= 40f + AvTokens.Gap;
-                airPreference = PanelButton(page, new Rect(AvTokens.Space3, y, half, 40f),
-                    "AIR ONLY", "toggle", () => ToggleAcquirePreference(2), AvButtonStyle.Toggle);
-                rangePreference = PanelButton(page, new Rect(AvTokens.Space3 + half + AvTokens.Gap, y, half, 40f),
-                    "RANGE ALL", "toggle", () => ToggleAcquirePreference(3), AvButtonStyle.Toggle);
-                missilePreference.WithTooltip("Include tracked missiles in this browser. Native TGT filters remain independent.");
-                weaponPreference.WithTooltip("Only list contacts the selected weapon can engage.");
-                airPreference.WithTooltip("Only list aircraft. Press again to show all allowed classes.");
-                rangePreference.WithTooltip("Cycle maximum distance: all, 10, 25, 50 and 100 km.");
-                y -= 40f + AvTokens.Space3;
+                AvButtons prefs = page.Buttons(
+                    new AvControl.Spec("MSL OFF", () => ToggleAcquirePreference(0), AvButtonStyle.Toggle, AvIcon.ArrowUpRight),
+                    new AvControl.Spec("FIT OFF", () => ToggleAcquirePreference(1), AvButtonStyle.Toggle, AvIcon.Target),
+                    new AvControl.Spec("ALL CLASS", () => ToggleAcquirePreference(2), AvButtonStyle.Toggle, AvIcon.Plane),
+                    new AvControl.Spec("ALL RNG", () => ToggleAcquirePreference(3), AvButtonStyle.Toggle, AvIcon.Ruler2));
+                missilePreference = prefs.Controls[0];
+                weaponPreference = prefs.Controls[1];
+                airPreference = prefs.Controls[2];
+                rangePreference = prefs.Controls[3];
+                missilePreference.Help = "Missiles: include tracked missiles in this browser. The native target filters stay independent.";
+                weaponPreference.Help = "Weapon fit: only list contacts the selected weapon can engage right now.";
+                airPreference.Help = "Air only: list aircraft only. Press again to show every class the filters allow.";
+                rangePreference.Help = "Range: cycle the maximum distance through all, 10, 25, 50 and 100 km.";
 
-                float noteY = y;
-                y = TargetHeading(page, y, width, "CONTACTS", null);
-                candidateNote = AvStyled.Label(page,
-                    new Rect(width * 0.65f, noteY, width * 0.35f, 14f), "0 KNOWN",
-                    "section-title-note", align: TMPro.TextAlignmentOptions.MidlineRight);
-                int rows = Mathf.Clamp(Mathf.FloorToInt((PageHeight - 380f) / 42f), 3, 7);
-                candidateGrid = new MfdPagingGrid(page, y, width, 1, rows, rowHeight: 42f, exclusive: true);
-                candidateGrid.SetEmptyMessage("NO CONTACTS MATCH THESE PREFERENCES");
-                y -= rows * 42f + AvTokens.RowHeight + AvTokens.Space2;
-                float third = (width - AvTokens.Space3 - AvTokens.Gap * 2f) / 3f;
-                nextCandidate = PanelButton(page, new Rect(AvTokens.Space3, y, third, 42f),
-                    "NEXT", "btn", NextCandidate, AvButtonStyle.Default);
-                incomingCandidate = PanelButton(page,
-                    new Rect(AvTokens.Space3 + third + AvTokens.Gap, y, third, 42f),
-                    "INCOMING", "btn", PreviewIncoming, AvButtonStyle.Default);
-                designateCandidate = PanelButton(page,
-                    new Rect(AvTokens.Space3 + 2f * (third + AvTokens.Gap), y, third, 42f),
-                    "DESIGNATE", "btn", DesignateCandidate, AvButtonStyle.Primary);
-                nextCandidate.WithTooltip("Preview the next known contact without selecting it.");
-                incomingCandidate.WithTooltip("Highlight the nearest tracked missile targeting your aircraft. Does not select it.");
-                designateCandidate.WithTooltip("Add the previewed contact to the native target list.");
+                contactsSection = page.Section(AvIcon.Eye, "NEAREST", "0 KNOWN");
+                focusSlab = new AvSlab(page.Content, "NO CONTACT", AvState.Inert);
+                focusRange = new AvHazardBar(page.Content, "RANGE");
+                focusRange.Set(0f, "—", AvState.Inert);
+                focusRange.Help = "Range to the previewed contact, full at your aircraft and empty at the range limit. Known position only.";
+                page.Row(focusSlab, focusRange);
+                candidateGrid = AddGrid(page, new MfdPagingGrid(page.Content, 1, 7, rowHeight: 40f));
+                candidateGrid.SetEmptyMessage("NO CONTACTS");
+                AvButtons candidateRow = page.Buttons(
+                    new AvControl.Spec("NEXT", NextCandidate, AvButtonStyle.Default, AvIcon.ChevronRight, true),
+                    new AvControl.Spec("INCOMING", PreviewIncoming, AvButtonStyle.Default, AvIcon.AlertTriangle),
+                    new AvControl.Spec("DESIGNATE", DesignateCandidate, AvButtonStyle.Primary, AvIcon.Target));
+                nextCandidate = candidateRow.Controls[0];
+                incomingCandidate = candidateRow.Controls[1];
+                designateCandidate = candidateRow.Controls[2];
+                nextCandidate.Help = "Next: preview the next known contact on the map without selecting it.";
+                incomingCandidate.Help = "Incoming: highlight the nearest tracked missile aimed at your aircraft. It does not select it.";
+                designateCandidate.Help = "Designate: add the previewed contact to the native target list.";
+
+                rangeProfile = new AvEqualizer(page.Content, "RANGE PROFILE", 36f);
+                rangeProfile.Set(rangeBins, "—", AvState.Inert);
+                rangeProfile.Help = "Range profile: known contacts per distance band from your aircraft out to the range limit, nearest on the left. " +
+                                    "Tall bars are where the contacts are.";
+                page.Add(rangeProfile, 1f);
             }
 
+            /// <summary>Histogram of the listed contacts by distance (nearest left), out to the range limit.</summary>
+            private void RefreshRangeProfile(int limitKm)
+            {
+                for (int i = 0; i < rangeBins.Length; i++) rangeBins[i] = 0f;
+                float span = limitKm > 0 ? limitKm : 100f;
+                float peak = 0f;
+                for (int i = 0; i < candidates.Count; i++)
+                {
+                    int bin = Mathf.Clamp((int)(candidates[i].DistanceKm / span * rangeBins.Length), 0, rangeBins.Length - 1);
+                    rangeBins[bin] += 1f;
+                    peak = Mathf.Max(peak, rangeBins[bin]);
+                }
+                if (peak > 0f) for (int i = 0; i < rangeBins.Length; i++) rangeBins[i] /= peak;
+                rangeProfile.Set(rangeBins, candidates.Count == 0 ? "—" : candidates.Count + " · 0-" + AvNum.Fixed(span, 0) + " KM",
+                    candidates.Count > 0 ? AvState.Info : AvState.Inert);
+            }
             private void ToggleAcquirePreference(int which)
             {
                 var settings = TargetPresetRuntime.Settings;
@@ -438,20 +394,20 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
             {
                 var settings = TargetPresetRuntime.Settings;
                 if (settings == null || candidateGrid == null) return;
-                PaintButton(missilePreference, settings.TargetShowMissiles.Value ? "MISSILES ON" : "MISSILES OFF",
-                            settings.TargetShowMissiles.Value);
-                PaintButton(weaponPreference, settings.TargetWeaponOnly.Value ? "WEAPON FIT ON" : "WEAPON FIT OFF",
-                            settings.TargetWeaponOnly.Value);
-                PaintButton(airPreference, settings.TargetAirOnly.Value ? "AIR ONLY" : "ALL CLASSES",
-                            settings.TargetAirOnly.Value);
+                missilePreference.Label = settings.TargetShowMissiles.Value ? "MSL ON" : "MSL OFF";
+                missilePreference.Latched = settings.TargetShowMissiles.Value;
+                weaponPreference.Label = settings.TargetWeaponOnly.Value ? "FIT ON" : "FIT OFF";
+                weaponPreference.Latched = settings.TargetWeaponOnly.Value;
+                airPreference.Label = settings.TargetAirOnly.Value ? "AIR ONLY" : "ALL CLASS";
+                airPreference.Latched = settings.TargetAirOnly.Value;
                 int range = settings.TargetRangeKm.Value;
-                PaintButton(rangePreference, range <= 0 ? "RANGE ALL" : "RANGE " + range + " KM", range > 0);
-                if (Shell.Page != 1) return;
+                rangePreference.Label = range <= 0 ? "ALL RNG" : range + " KM";
+                rangePreference.Latched = range > 0;
+                if (Console.CurrentPage != 1) return;
                 CombatHUD hud = SceneSingleton<CombatHUD>.i;
                 bool flying = hud != null && hud.aircraft != null && !hud.aircraft.disabled;
-                candidateGrid.SetEmptyMessage(flying ? "NO CONTACTS MATCH THESE PREFERENCES" :
-                    "ENTER AN AIRCRAFT TO BROWSE CONTACTS");
-                incomingCandidate.SetEnabled(flying);
+                candidateGrid.SetEmptyMessage(flying ? "NO CONTACTS" : "NO AIRCRAFT");
+                incomingCandidate.Interactable = flying;
                 if (Time.unscaledTime >= nextCandidateScan)
                 {
                     ScanCandidates();
@@ -462,10 +418,36 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
                     i => candidates[i].Unit == candidateFocus,
                     PreviewCandidate,
                     icons: i => candidates[i].Unit.definition == null ? null : candidates[i].Unit.definition.mapIcon,
-                    subs: i => candidates[i].DistanceKm.ToString("0.0") + " KM · KNOWN POSITION");
-                candidateNote.text = flying ? candidates.Count + " MATCH" : "NO AIRCRAFT";
-                nextCandidate.SetEnabled(candidates.Count > 0);
-                designateCandidate.SetEnabled(candidateFocus != null && candidates.Exists(c => c.Unit == candidateFocus));
+                    subs: i => AvNum.Fixed(candidates[i].DistanceKm, 1) + " KM");
+                RefreshFocus(settings.TargetRangeKm.Value);
+                RefreshRangeProfile(settings.TargetRangeKm.Value);
+                if (contactsSection != null) contactsSection.SetCaption(flying ? candidates.Count + " MATCH" : "NO AIRCRAFT");
+                nextCandidate.Interactable = candidates.Count > 0;
+                designateCandidate.Interactable = candidateFocus != null && candidates.Exists(c => c.Unit == candidateFocus);
+            }
+
+            /// <summary>IFF slab and range bar for the previewed contact (known position only).</summary>
+            private void RefreshFocus(int rangeLimitKm)
+            {
+                int index = candidates.FindIndex(c => c.Unit == candidateFocus);
+                if (index < 0)
+                {
+                    focusSlab.Set("NO CONTACT", AvState.Inert);
+                    focusRange.Set(0f, "—", AvState.Inert);
+                    return;
+                }
+                string word;
+                AvState state;
+                switch (DynamicMap.GetFactionMode(candidates[index].Unit.NetworkHQ, true))
+                {
+                    case FactionMode.Friendly: word = "FRIENDLY"; state = AvState.Info; break;
+                    case FactionMode.Enemy: word = "HOSTILE"; state = AvState.Danger; break;
+                    default: word = "UNKNOWN"; state = AvState.Caution; break;
+                }
+                focusSlab.Set(word, state);
+                float km = candidates[index].DistanceKm;
+                float span = rangeLimitKm > 0 ? rangeLimitKm : 100f;
+                focusRange.Set(Mathf.Clamp01(1f - km / span), AvNum.Fixed(km, 1) + " KM", AvState.Info);
             }
 
             private void ScanCandidates()
@@ -507,7 +489,7 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
                 if (index < 0 || index >= candidates.Count) return;
                 candidateFocus = candidates[index].Unit;
                 SceneSingleton<DynamicMap>.i?.HighlightIcon(candidateFocus);
-                Echo("PREVIEW " + TargetUnitLabel(candidateFocus) + " · PRESS DESIGNATE TO SELECT");
+                Echo("PREVIEW " + TargetUnitLabel(candidateFocus));
                 RequestRefresh();
             }
 
@@ -560,97 +542,103 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
 
             // ------------------------------------------------------------- presets
 
-            private void BuildPresetsPage(RectTransform page)
+            private void BuildPresetsPage(AvFlow page)
             {
-                DrawSpine(page);
-                float width = PageWidth;
                 string[] keys =
                 {
                     KeyLabel(TargetPresetRuntime.Key(0)),
                     KeyLabel(TargetPresetRuntime.Key(1)),
                     KeyLabel(TargetPresetRuntime.Key(2)),
                 };
-                float y = TargetHeading(page, -AvTokens.Space1, width, "QUICK SWITCH",
-                                  "RADIAL · " + string.Join(" ", keys));
-
-                // Three columns: quick slots 1-3 fill a single balanced row, eliminating
-                // the dead 4th slot and reclaiming 46px vertically.
-                quickGrid = new MfdPagingGrid(page, y, width, 3, 1, pager: false, rowHeight: 44f, exclusive: true);
+                page.Section(AvIcon.Star, "QUICK SWITCH", "RADIAL · " + string.Join(" ", keys));
+                quickGrid = AddGrid(page, new MfdPagingGrid(page.Content, 3, 1, pager: false, rowHeight: 56f, tile: true));
+                quickGrid.SetGlyphs(i => AvIcon.Star);
                 AddSlotActions();
-                y -= 44f + AvTokens.Space3;
 
-                float libraryY = y;
-                y = TargetHeading(page, y, width, "PRESET LIBRARY", null);
-                presetNote = AvStyled.Label(page,
-                    new Rect(width * 0.52f, libraryY, width * 0.48f, 14f), SavedNote(),
-                    "section-title-note", align: TMPro.TextAlignmentOptions.MidlineRight);
-
-                // Exactly 4 rows x 2 columns = 8 slots, framing the 8 built-in presets
-                // without any empty ghost boxes at the bottom. Custom presets page cleanly.
-                const int libraryRows = 4;
-                const float libraryCell = 42f;
-                presetVisible = 2 * libraryRows;
-                presetGrid = new MfdPagingGrid(page, y, width, 2, libraryRows, rowHeight: libraryCell, exclusive: true);
+                presetSection = page.Section(AvIcon.Bookmark, "PRESET LIBRARY", SavedNote());
+                presetGrid = AddGrid(page, new MfdPagingGrid(page.Content, 2, 6, rowHeight: 40f));
                 AddPresetActions();
-                y -= libraryRows * libraryCell + AvTokens.Space1 + AvTokens.RowHeight;
 
-                presetStatus = AvStyled.Label(page, new Rect(AvTokens.Space3, y, width - AvTokens.Space3, 16f),
-                    "ACTIVE PROFILE", "row-main");
-                y -= 20f;
+                presetReadout = page.Add(new AvReadout(page.Content));
 
-                presetSummary = AvStyled.Label(page,
-                    new Rect(AvTokens.Space3, y, width - AvTokens.Space3 * 2f, 30f),
-                    "", "row-sub", state: null);
-                y -= 36f;
+                AvButtons presetActions = page.Buttons(
+                    new AvControl.Spec("SAVE AS", BeginSaveAs, AvButtonStyle.Primary, AvIcon.Plus),
+                    new AvControl.Spec("UPDATE", UpdateSelected, AvButtonStyle.Toggle, AvIcon.Refresh),
+                    new AvControl.Spec("RENAME", BeginRename, AvButtonStyle.Toggle, AvIcon.Pencil),
+                    new AvControl.Spec("DELETE", PressDelete, AvButtonStyle.Danger, AvIcon.X));
+                saveAs = presetActions.Controls[0];
+                updatePreset = presetActions.Controls[1];
+                renamePreset = presetActions.Controls[2];
+                deletePreset = presetActions.Controls[3];
+                saveAs.Help = "Save as: store the current filters as a new named preset. Names are A-Z, 0-9, up to 14 characters.";
 
-                float gap = AvTokens.Gap;
-                float buttonWidth = (width - AvTokens.Space3 - gap * 3f) / 4f;
-                saveAs = PanelButton(page, new Rect(AvTokens.Space3, y, buttonWidth, AvTokens.RowHeight),
-                    "SAVE AS", "toggle", BeginSaveAs, AvButtonStyle.Primary);
-                updatePreset = PanelButton(page,
-                    new Rect(AvTokens.Space3 + (buttonWidth + gap), y, buttonWidth, AvTokens.RowHeight),
-                    "UPDATE", "toggle", UpdateSelected, AvButtonStyle.Toggle);
-                renamePreset = PanelButton(page,
-                    new Rect(AvTokens.Space3 + 2f * (buttonWidth + gap), y, buttonWidth, AvTokens.RowHeight),
-                    "RENAME", "toggle", BeginRename, AvButtonStyle.Toggle);
-                deletePreset = PanelButton(page,
-                    new Rect(AvTokens.Space3 + 3f * (buttonWidth + gap), y, buttonWidth, AvTokens.RowHeight),
-                    "DELETE", "toggle", PressDelete, AvButtonStyle.Danger);
-                y -= AvTokens.RowHeight + AvTokens.Space2;
-
-                // Belt and braces: the measured layout already lands here; the clamp keeps
-                // the editor's top from ever crossing the body bottom if a token changes.
-                BuildNameEditor(page, Mathf.Max(y, -PageHeight + AvTokens.Space2 + 52f), width);
+                editorPart = page.Add(new PresetEditor(page, CommitEdit, CancelEdit));
             }
-
             private string SavedNote() =>
                 TargetPresetRuntime.Library.Count + " / " + TargetPresetLibrary.MaxCustomPresets + " SAVED";
 
             private static string KeyLabel(KeyCode key) => key == KeyCode.None ? "NONE" : key.ToString();
 
-            private void BuildNameEditor(RectTransform page, float y, float width)
+            /// <summary>Local kit v2 part: a name field plus CONFIRM/CANCEL, hidden (zero height) until
+            /// <see cref="Show"/>. AvField has no public focus/select seam (kit gap): the field no longer
+            /// auto-activates the keyboard on open, the way <c>TMP_InputField.ActivateInputField</c> did.</summary>
+            private sealed class PresetEditor : AvPart
             {
-                var go = new GameObject("NameEditor", typeof(RectTransform));
-                editor = go.GetComponent<RectTransform>();
-                editor.SetParent(page, worldPositionStays: false);
-                float editorWidth = width - AvTokens.Space3 * 2f;
-                AvKit.Place(editor, new Rect(AvTokens.Space3, y, editorWidth, 52f));
+                private readonly AvFlow page;
+                private readonly TMPro.TMP_Text label;
+                private readonly AvField field;
+                private readonly AvControl confirm, cancel;
+                private bool visible;
 
-                editorLabel = AvStyled.Label(editor, new Rect(0f, 0f, editorWidth, 14f),
-                    "PRESET NAME", "section-title-note");
-                float gap = AvTokens.Space2;
-                float okWidth = 96f;
-                float cancelWidth = 96f;
-                float fieldWidth = Mathf.Max(80f, editorWidth - (okWidth + cancelWidth + gap * 2f));
-                nameField = AvKit.InputField(editor, new Rect(0f, -18f, fieldWidth, 26f),
-                    TargetPresetLibrary.MaxNameLength, null, null, null,
-                    "A-Z 0-9, 14 characters", "PRESET NAME");
-                PanelButton(editor, new Rect(fieldWidth + gap, -18f, okWidth, 26f),
-                    "CONFIRM", "toggle", CommitEdit, AvButtonStyle.Primary);
-                PanelButton(editor,
-                    new Rect(fieldWidth + gap * 2f + okWidth, -18f, cancelWidth, 26f),
-                    "CANCEL", "toggle", CancelEdit, AvButtonStyle.Toggle);
-                editor.gameObject.SetActive(false);
+                public PresetEditor(AvFlow flow, Action commit, Action cancelAction)
+                {
+                    page = flow;
+                    Rect = AvLay.Child(flow.Content, "Editor");
+                    label = AvText.Make(Rect, "Label", AvTextRole.Micro, "");
+                    field = new AvField(Rect, "A-Z 0-9, 14 characters", TargetPresetLibrary.MaxNameLength, _ => commit());
+                    confirm = AvControl.Make(Rect, new AvControl.Spec("CONFIRM", commit, AvButtonStyle.Primary));
+                    cancel = AvControl.Make(Rect, new AvControl.Spec("CANCEL", cancelAction, AvButtonStyle.Toggle));
+                    Rect.gameObject.SetActive(false);
+                }
+
+                public string Text { get => field.Text; set => field.Text = value; }
+
+                public void Show(string labelText)
+                {
+                    label.text = labelText ?? "";
+                    visible = true;
+                    Rect.gameObject.SetActive(true);
+                    page.RequestRelayout();
+                }
+
+                public void Hide()
+                {
+                    if (!visible) return;
+                    visible = false;
+                    Rect.gameObject.SetActive(false);
+                    page.RequestRelayout();
+                }
+
+                public override float Measure(float width) => visible ? 18f + AvGridTokens.Row : 0f;
+
+                public override void Place(AvSlot s)
+                {
+                    base.Place(s);
+                    if (!visible) return;
+                    AvLay.Place(label.rectTransform, 0f, 0f, s.W, 16f);
+                    float okW = 90f, cancelW = 90f, gap = AvGridTokens.Gap;
+                    float fieldW = Mathf.Max(80f, s.W - okW - cancelW - gap * 2f);
+                    field.Place(new AvSlot(0f, 18f, fieldW, AvGridTokens.Row));
+                    AvLay.Place(confirm.Rect, fieldW + gap, 18f, okW, AvGridTokens.Row);
+                    AvLay.Place(cancel.Rect, fieldW + gap * 2f + okW, 18f, cancelW, AvGridTokens.Row);
+                }
+
+                public override void Restyle()
+                {
+                    field.Restyle();
+                    confirm.Restyle();
+                    cancel.Restyle();
+                }
             }
 
             private void AddSlotActions()
@@ -658,23 +646,31 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
                 for (int slot = 0; slot < TargetPresetLibrary.SlotCount; slot++)
                 {
                     int index = slot;
-                    AvButton button = quickGrid.ButtonAt(slot);
-                    if (button == null) continue;
-                    button.SetAction(() => ApplyQuickSlot(index));
-                    MfdRightClickAction right = button.gameObject.AddComponent<MfdRightClickAction>();
-                    right.Configure(() => ClearQuickSlot(index));
+                    MfdIconCell cell = quickGrid.CellAt(slot);
+                    if (cell == null) continue;
+                    cell.OnRightClick = () => ClearQuickSlot(index);
                 }
             }
 
             private void AddPresetActions()
             {
-                for (int slot = 0; slot < presetVisible; slot++)
+                for (int slot = 0; slot < PresetVisible; slot++)
                 {
                     int index = slot;
-                    AvButton button = presetGrid.ButtonAt(slot);
-                    if (button == null) continue;
-                    MfdRightClickAction right = button.gameObject.AddComponent<MfdRightClickAction>();
-                    right.Configure(() => AssignQuickSlot(presetGrid.CurrentIndex(index)));
+                    MfdIconCell cell = presetGrid.CellAt(slot);
+                    if (cell == null) continue;
+                    cell.OnRightClick = () => AssignQuickSlot(presetGrid.CurrentIndex(index));
+                }
+            }
+
+            private void AddGroupActions()
+            {
+                for (int slot = 0; slot < targetGroups.Length; slot++)
+                {
+                    int index = slot;
+                    MfdIconCell cell = groupGrid.CellAt(slot);
+                    if (cell == null) continue;
+                    cell.OnRightClick = () => StoreGroup(index);
                 }
             }
 
@@ -732,19 +728,16 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
                     slot => SlotLabel(slot),
                     slot => TargetPresetRuntime.QuickSlotName(slot).Length > 0 &&
                             TargetPresetRuntime.QuickSlotName(slot) == activePreset,
-                    null,
+                    ApplyQuickSlot,
+                    details: slot =>
+                    {
+                        string name = TargetPresetRuntime.QuickSlotName(slot);
+                        return name.Length == 0
+                            ? "Quick slot " + (slot + 1) + " is empty. Right-click a preset below to assign it."
+                            : "Apply " + name + " (quick slot " + (slot + 1) + ", key " +
+                              KeyLabel(TargetPresetRuntime.Key(slot)) + "). Right-click to clear.";
+                    },
                     subs: slot => "SLOT " + (slot + 1) + " · " + KeyLabel(TargetPresetRuntime.Key(slot)));
-                for (int slot = 0; slot < TargetPresetLibrary.SlotCount; slot++)
-                {
-                    AvButton button = quickGrid.ButtonAt(slot);
-                    if (button == null) continue;
-                    string name = TargetPresetRuntime.QuickSlotName(slot);
-                    button.SetEnabled(true);
-                    button.WithTooltip(name.Length == 0
-                        ? "Quick slot " + (slot + 1) + " is empty. Right-click a preset below to assign it."
-                        : "Apply " + name + " (quick slot " + (slot + 1) + ", key " +
-                          KeyLabel(TargetPresetRuntime.Key(slot)) + "). Right-click to clear.");
-                }
             }
 
             private static string SlotLabel(int slot)
@@ -756,30 +749,23 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
             private void RefreshLibrary()
             {
                 EnsureCatalog();
-                if (presetNote != null) presetNote.text = SavedNote();
+                if (presetSection != null) presetSection.SetCaption(SavedNote());
                 presetGrid.SetData(catalog.Count,
                     LibraryLabel,
                     index => catalog[index] != null && catalog[index].Name == activePreset,
                     ApplyCatalog,
-                    icons: index => null);
-                for (int slot = 0; slot < presetVisible; slot++)
-                {
-                    AvButton button = presetGrid.ButtonAt(slot);
-                    if (button == null) continue;
-                    int index = presetGrid.CurrentIndex(slot);
-                    if (index < 0 || index >= catalog.Count)
+                    icons: index => null,
+                    subs: index => TargetPresetRuntime.IsBuiltIn(index) ? "BUILT-IN" : "SAVED",
+                    details: index =>
                     {
-                        button.WithTooltip(null);
-                        continue;
-                    }
-                    TargetPresetSnapshot preset = catalog[index];
-                    string badge = PresetSlotBadge(preset.Name);
-                    button.WithTooltip(preset.Name + badge + " — " +
-                        (TargetPresetRuntime.IsBuiltIn(index)
-                            ? MfdTargetPresets.Descriptions[index]
-                            : TargetPresetRules.Summary(preset)) +
-                        "  ·  Left click applies, right click assigns a quick slot.");
-                }
+                        TargetPresetSnapshot preset = catalog[index];
+                        if (preset == null) return null;
+                        return preset.Name + PresetSlotBadge(preset.Name) + " — " +
+                            (TargetPresetRuntime.IsBuiltIn(index)
+                                ? MfdTargetPresets.Descriptions[index]
+                                : TargetPresetRules.Summary(preset)) +
+                            "  ·  Left click applies, right click assigns a quick slot.";
+                    });
             }
 
             private string LibraryLabel(int index)
@@ -868,7 +854,7 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
             {
                 if (!Ready) return;
                 CancelDeleteConfirm();
-                nameField.text = TargetPresetRuntime.SuggestName();
+                editorPart.Text = TargetPresetRuntime.SuggestName();
                 OpenEditor(EditMode.SaveAs, "SAVE CURRENT FILTERS AS");
             }
 
@@ -883,25 +869,21 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
                     return;
                 }
                 CancelDeleteConfirm();
-                nameField.text = preset.Name;
+                editorPart.Text = preset.Name;
                 OpenEditor(EditMode.Rename, "RENAME " + preset.Name);
             }
 
             private void OpenEditor(EditMode mode, string label)
             {
                 editorMode = mode;
-                editorLabel.text = label;
-                editor.gameObject.SetActive(true);
-                nameField.ActivateInputField();
-                nameField.Select();
+                editorPart.Show(label);
                 RequestRefresh();
             }
 
             private void CloseEditor()
             {
                 editorMode = EditMode.None;
-                if (editor != null) editor.gameObject.SetActive(false);
-                if (nameField != null) nameField.DeactivateInputField();
+                editorPart?.Hide();
             }
 
             private void CancelEdit()
@@ -914,7 +896,7 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
             private void CommitEdit()
             {
                 if (editorMode == EditMode.None) return;
-                string name = TargetPresetRules.SanitiseName(nameField.text);
+                string name = TargetPresetRules.SanitiseName(editorPart.Text);
                 if (name.Length == 0)
                 {
                     Echo("NAME REQUIRED — A-Z, 0-9, 14 CHARACTERS");
@@ -1026,7 +1008,7 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
             private string DescribeSelected()
             {
                 int index = TargetPresetRuntime.IndexOfCatalogName(selectedPreset);
-                if (index < 0) return "Select a preset to apply. SAVE AS stores the current filters.";
+                if (index < 0) return "—";
                 if (index < TargetPresetRuntime.BuiltInCount)
                     return "Built-in. " + MfdTargetPresets.Descriptions[index];
                 TargetPresetSnapshot preset = TargetPresetRuntime.Library.At(
@@ -1036,48 +1018,54 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
 
             // ------------------------------------------------------------ selected
 
-            private void BuildSelectedPage(RectTransform page)
+            private void BuildSelectedPage(AvFlow page)
             {
-                DrawSpine(page);
-                float width = PageWidth;
-                float y = TargetHeading(page, -AvTokens.Space1, width, "SELECTED TARGETS", null);
-                selectedNote = AvStyled.Label(page,
-                    new Rect(width * 0.52f, -AvTokens.Space1, width * 0.48f, 14f),
-                    "0 TRACKED", "section-title-note", align: TMPro.TextAlignmentOptions.MidlineRight);
-                float groupWidth = (width - AvTokens.Space3 - AvTokens.Gap * 2f) / 3f;
-                for (int group = 0; group < groupButtons.Length; group++)
-                {
-                    int slot = group;
-                    groupButtons[group] = PanelButton(page,
-                        new Rect(AvTokens.Space3 + group * (groupWidth + AvTokens.Gap), y, groupWidth, 42f),
-                        "GROUP " + (group + 1), "btn", () => RecallGroup(slot), AvButtonStyle.Default);
-                    groupButtons[group].WithTooltip("Left click recalls this mission group. Right click stores up to 32 selected targets.");
-                    MfdRightClickAction right = groupButtons[group].gameObject.AddComponent<MfdRightClickAction>();
-                    right.Configure(() => StoreGroup(slot));
-                }
-                y -= 42f + AvTokens.Space2;
-                // The same 70px chrome as the HUD list pages: heading, pager and the two
-                // small gaps outside them. The pitch takes the body's slack so the pager
-                // sits on the footer instead of a dead band.
-                const float chrome = 70f + 42f + AvTokens.Space2;
-                selectedVisible = Mathf.Clamp(
-                    Mathf.FloorToInt((PageHeight - chrome) / AvTokens.RowHeight), 3, 9);
-                float cell = Mathf.Clamp((PageHeight - chrome) / selectedVisible,
-                                         AvTokens.RowHeight, 72f);
-                selectedGrid = new MfdPagingGrid(page, y, width, 1, selectedVisible,
-                                                 readOnly: true, rowHeight: cell);
-                selectedGrid.SetEmptyMessage("NO TARGETS TRACKED\nDESIGNATE CONTACTS ON MAP OR ENGAGE HUD LINK");
-                for (int slot = 0; slot < selectedVisible; slot++)
-                {
-                    int index = slot;
-                    AvButton button = selectedGrid.ButtonAt(slot);
-                    if (button == null) continue;
-                    button.SetEnabled(true);
-                    MfdRightClickAction right = button.gameObject.AddComponent<MfdRightClickAction>();
-                    right.Configure(() => DeselectSelected(selectedGrid.CurrentIndex(index)));
-                }
+                selectedSection = page.Section(AvIcon.Target, "SELECTED TARGETS", "0 TRACKED");
+
+                groupGrid = AddGrid(page, new MfdPagingGrid(page.Content, 3, 1, pager: false, rowHeight: 56f, tile: true));
+                groupGrid.SetGlyphs(i => AvIcon.UsersGroup);
+                AddGroupActions();
+
+                selectedGrid = AddGrid(page, new MfdPagingGrid(page.Content, 1, SelectedVisible, readOnly: true, rowHeight: 44f));
+                selectedGrid.SetEmptyMessage("NO TARGETS");
+                AddRightClickActions(selectedGrid, SelectedVisible, DeselectSelected);
+
+                trackedProfile = new AvEqualizer(page.Content, "RANGE PROFILE", 36f);
+                trackedProfile.Set(trackedBars, "—", AvState.Inert);
+                trackedProfile.Help = "Range profile: one bar per tracked target in list order, tall for far and short for near, scaled to the farthest. " +
+                                      "Right-click a target in the list to drop it.";
+                page.Add(trackedProfile, 1f);
             }
 
+            /// <summary>Distance of each tracked target from the player, as bars scaled to the farthest.</summary>
+            private void RefreshTrackedProfile()
+            {
+                for (int i = 0; i < trackedBars.Length; i++) trackedBars[i] = 0f;
+                DynamicMap map = SceneSingleton<DynamicMap>.i;
+                CombatHUD hud = SceneSingleton<CombatHUD>.i;
+                if (map == null || map.HQ == null || hud == null || hud.aircraft == null || selectedUnits.Count == 0)
+                {
+                    trackedProfile.Set(trackedBars, "—", AvState.Inert);
+                    return;
+                }
+                float far = 0f, near = float.MaxValue;
+                int known = 0;
+                for (int i = 0; i < selectedUnits.Count && i < trackedBars.Length; i++)
+                {
+                    GlobalPosition at;
+                    if (selectedUnits[i] == null || !map.HQ.TryGetKnownPosition(selectedUnits[i], out at)) continue;
+                    float km = FastMath.Distance(hud.aircraft.GlobalPosition(), at) / 1000f;
+                    if (float.IsNaN(km) || float.IsInfinity(km)) continue;
+                    trackedBars[i] = km;
+                    far = Mathf.Max(far, km);
+                    near = Mathf.Min(near, km);
+                    known++;
+                }
+                if (known == 0) { trackedProfile.Set(trackedBars, "—", AvState.Inert); return; }
+                for (int i = 0; i < trackedBars.Length; i++)
+                    if (trackedBars[i] > 0f) trackedBars[i] = Mathf.Max(0.08f, trackedBars[i] / Mathf.Max(0.01f, far));
+                trackedProfile.Set(trackedBars, "NEAREST " + AvNum.Fixed(near, 1) + " KM", AvState.Info);
+            }
             private void DeselectSelected(int index)
             {
                 if (index < 0 || index >= selectedUnits.Count) return;
@@ -1127,135 +1115,51 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
 
             // ------------------------------------------------------------ camera
 
-            private void BuildCameraPage(RectTransform page)
+            private void BuildCameraPage(AvFlow page)
             {
-                DrawSpine(page);
-                float width = PageWidth;
-                float y = TargetHeading(page, -AvTokens.Space1, width, "CAMERA MARK", "SURFACE SENSOR TARGET");
+                cameraSlab = new AvSlab(page.Content, "NO MARK", AvState.Inert);
+                cameraAge = new AvHazardBar(page.Content, "MARK AGE");
+                cameraAge.Help = "Mark age: the mark expires 120 seconds after it was taken. The bar empties as it ages.";
+                page.Row(cameraSlab, cameraAge);
+                AvButtons cameraActions = page.Buttons(
+                    new AvControl.Spec("MARK", () => { Camera?.Capture(); RequestRefresh(); }, AvButtonStyle.Default, AvIcon.Camera),
+                    new AvControl.Spec("CALL AT MARK", () => { Camera?.CallAtMark(); RequestRefresh(); }, AvButtonStyle.Default, AvIcon.CurrentLocation),
+                    new AvControl.Spec("CLEAR", () => { Camera?.Clear(); RequestRefresh(); }, AvButtonStyle.Default, AvIcon.Eraser));
+                cameraCapture = cameraActions.Controls[0];
+                cameraCall = cameraActions.Controls[1];
+                cameraClear = cameraActions.Controls[2];
 
-                // Keep the mark, actions and readout together at every bezel height.
-                const float plate = 112f;
-                const float keyPitch = 28f;
+                cameraRings = new[]
+                {
+                    new AvGauge(page.Content, "RANGE KM", AvGaugeShape.Ring, 76f),
+                    new AvGauge(page.Content, "ELEV M", AvGaugeShape.Ring, 76f),
+                };
+                cameraRings[0].Help = "Range: distance from your aircraft to the mark, full ring at 20 km.";
+                cameraRings[1].Help = "Elevation: height of the marked surface point above sea level, full ring at 3000 m.";
+                page.Row(cameraRings);
+                for (int i = 0; i < cameraRows.Length; i++) cameraRows[i] = page.Add(new AvRow(page.Content));
 
-                Rect markCard = new Rect(AvTokens.Space3, y, width - AvTokens.Space3 * 2f, plate);
-                AvKit.Panel(page, markCard, AvTheme.Surface, AvSprites.Card);
-                AvKit.Outline(page, markCard, AvTheme.Hairline);
-                cameraRail = AvStyled.Rail(page,
-                    new Rect(AvTokens.Space3 + 6f, y - 6f, 3f, Mathf.Max(10f, plate - 12f)), "locked");
-                Rect sensorBadge = new Rect(markCard.x + markCard.width - 56f, y - 28f, 40f, 40f);
-                AvKit.CornerTicks(page, sensorBadge, AvTheme.RailInfo, 7f);
-                var sensorObject = new GameObject("CameraSensorIcon", typeof(RectTransform), typeof(MfdGlyph));
-                var sensorIcon = sensorObject.GetComponent<MfdGlyph>();
-                sensorObject.transform.SetParent(page, false);
-                AvKit.Place(sensorIcon.rectTransform,
-                    new Rect(sensorBadge.x + 12f, sensorBadge.y - 12f, 16f, 16f));
-                sensorIcon.raycastTarget = false;
-                sensorIcon.SetKind("eye", AvTheme.RailInfo);
-                float groupTop = y - Mathf.Max(6f, (plate - 54f) * 0.5f);
-                cameraState = AvStyled.Label(page,
-                    new Rect(AvTokens.Space3 + 16f, groupTop, markCard.width - 88f, 16f),
-                    "NO ACTIVE MARK", "section-title");
-                cameraDetails = AvStyled.Label(page,
-                    new Rect(AvTokens.Space3 + 16f, groupTop - 18f, markCard.width - 88f, 36f),
-                    "Aim the cockpit camera at a surface point and press MARK CAMERA.", "row-sub");
-                y -= plate + AvTokens.Space2;
-
-                float gap = AvTokens.Gap;
-                float buttonWidth = (width - AvTokens.Space3 * 2f - gap * 2f) / 3f;
-                cameraCapture = PanelButton(page,
-                    new Rect(AvTokens.Space3, y, buttonWidth, AvTokens.RowHeight),
-                    "MARK CAMERA", "btn",
-                    () => { Camera?.Capture(); RequestRefresh(); }, AvButtonStyle.Default);
-                cameraCall = PanelButton(page,
-                    new Rect(AvTokens.Space3 + buttonWidth + gap, y, buttonWidth, AvTokens.RowHeight),
-                    "CALL AT MARK", "btn",
-                    () => { Camera?.CallAtMark(); RequestRefresh(); }, AvButtonStyle.Default);
-                cameraClear = PanelButton(page,
-                    new Rect(AvTokens.Space3 + (buttonWidth + gap) * 2f, y, buttonWidth, AvTokens.RowHeight),
-                    "CLEAR MARK", "btn",
-                    () => { Camera?.Clear(); RequestRefresh(); }, AvButtonStyle.Default);
-                y -= AvTokens.RowHeight + AvTokens.Space2;
-
-                y = TargetHeading(page, y, width, "TARGET TELEMETRY", "COORDINATES & RANGE");
-                const float telemHeight = 152f;
-                Rect telemCard = new Rect(AvTokens.Space3, y, width - AvTokens.Space3 * 2f, telemHeight);
-                AvKit.Panel(page, telemCard, AvTheme.Unity(AvTokens.Surface), AvSprites.Card);
-                AvKit.Outline(page, telemCard, AvTheme.Hairline);
-
-                float ty = y - 8f;
-                cameraPos = CameraKey(page, ty, width, "GRID (X / Z)");
-                ty -= keyPitch;
-                cameraElev = CameraKey(page, ty, width, "ELEVATION (Y)");
-                ty -= keyPitch;
-                cameraRange = CameraKey(page, ty, width, "SLANT RANGE");
-                ty -= keyPitch;
-                cameraAge = CameraKey(page, ty, width, "MARK AGE");
-                ty -= keyPitch;
-                cameraArmed = CameraKey(page, ty, width, "ARMED CALL-IN");
-                y -= telemHeight + AvTokens.Space2;
-
-                y = TargetHeading(page, y, width, "SENSOR ALIGNMENT", "LINE-OF-SIGHT DATUM");
-                // A taller bezel gives the sensor its own scope rather than leaving a dead
-                // strip below a fixed 136px card. Compact bays retain the original floor.
-                float reticleHeight = Mathf.Clamp(PageHeight + y - AvTokens.Space2, 136f, 320f);
-                Rect reticleCard = new Rect(AvTokens.Space3, y, width - AvTokens.Space3 * 2f, reticleHeight);
-                AvKit.Panel(page, reticleCard, AvTheme.Unity(AvTokens.Surface), AvSprites.Card);
-                cameraReticleBorder = AvKit.Outline(page, reticleCard, AvTheme.Hairline);
-
-                float cardW = width - AvTokens.Space3 * 2f;
-                float midY = y - reticleHeight * 0.38f;
-                float centerX = AvTokens.Space3 + cardW * .5f;
-                float scopeSize = reticleHeight > 200f ? 60f : 40f;
-                AvKit.CornerTicks(page, new Rect(centerX - scopeSize * .5f,
-                    midY + scopeSize * .2f, scopeSize, scopeSize * .65f),
-                                  AvTheme.RailInfo, 6f);
-                AvKit.Rule(page, new Rect(centerX - 12f, midY - 5f, 24f, 1f), AvTheme.RailInfo);
-                AvKit.Rule(page, new Rect(centerX, midY + 6f, 1f, 22f), AvTheme.RailInfo);
-                AvKit.Panel(page, new Rect(centerX - 1f, midY - 4f, 3f, 3f), AvTheme.Accent);
-                cameraReticleStatus = AvStyled.Label(page,
-                    new Rect(AvTokens.Space3 + 10f,
-                        midY - (scopeSize > 40f ? 48f : 26f), cardW - 20f, 16f),
-                    "BORESIGHT STANDBY · SLEW CAMERA TO DESIGNATE", "row-sub",
-                    align: TMPro.TextAlignmentOptions.Center);
-                TMPro.TMP_Text markHelp = AvStyled.Label(page,
-                    new Rect(AvTokens.Space3 + 10f, y - reticleHeight + 38f, cardW - 20f, 28f),
-                    "A surface reference for OPS. Arm support, then CALL AT MARK.",
-                    "row-sub", align: TMPro.TextAlignmentOptions.Center);
-                markHelp.enableWordWrapping = true;
-                markHelp.overflowMode = TMPro.TextOverflowModes.Truncate;
+                cameraLife = new AvEqualizer(page.Content, "MARK LIFE", 36f);
+                cameraLife.Set(cameraLifeBars, "—", AvState.Inert);
+                cameraLife.Help = "Mark life: twelve steps of ten seconds. Each lit step is time the mark has left before it expires.";
+                page.Add(cameraLife, 1f);
             }
-
-            private static TMPro.TMP_Text CameraKey(RectTransform page, float y, float width, string key)
-            {
-                AvStyled.Label(page, new Rect(AvTokens.Space3 + 12f, y, width * 0.55f - 12f, 16f), key, "kv-key");
-                return AvStyled.Label(page,
-                    new Rect(AvTokens.Space3 + width * 0.55f, y, width * 0.45f - AvTokens.Space3 - 12f, 16f),
-                    "—", "kv-value", align: TMPro.TextAlignmentOptions.MidlineRight);
-            }
-
             private void RefreshCamera()
             {
-                if (cameraState == null) return;
+                if (cameraSlab == null) return;
                 ICameraTargetService service = Camera;
                 if (service == null || !service.Available)
                 {
-                    cameraRail.color = AvTheme.RailInert;
-                    cameraState.text = "CAMERA MARKING UNAVAILABLE";
-                    cameraState.color = AvTheme.Dim;
-                    cameraDetails.text = "The support module or its observation source is not installed.";
-                    cameraCapture?.SetEnabled(false);
-                    cameraCall?.SetEnabled(false);
-                    cameraClear?.SetEnabled(false);
-                    cameraCapture?.WithTooltip("Camera marking is unavailable: the support module or its observation source is not installed.");
-                    cameraCall?.WithTooltip("Camera marking is unavailable: the support module or its observation source is not installed.");
-                    cameraClear?.WithTooltip("Camera marking is unavailable: the support module or its observation source is not installed.");
-                    SetCameraTelemetry("—", "—", "—", "—", "—");
-                    if (cameraReticleStatus != null)
-                    {
-                        cameraReticleStatus.text = "SENSOR INTERFACE OFFLINE";
-                        cameraReticleStatus.color = AvTheme.Disabled;
-                    }
-                    SetCameraReticle(AvTheme.Hairline);
+                    cameraSlab.Set("OFFLINE", AvState.Inert);
+                    if (cameraCapture != null) cameraCapture.Interactable = false;
+                    if (cameraCall != null) cameraCall.Interactable = false;
+                    if (cameraClear != null) cameraClear.Interactable = false;
+                    const string cameraOffline =
+                        "Camera marking is unavailable: the support module or its observation source is not installed.";
+                    if (cameraCapture != null) cameraCapture.Help = cameraOffline;
+                    if (cameraCall != null) cameraCall.Help = cameraOffline;
+                    if (cameraClear != null) cameraClear.Help = cameraOffline;
+                    SetCameraTelemetry("—", "—", false, 0f, 0f, 0f);
                     return;
                 }
 
@@ -1264,78 +1168,57 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
                 if (marked)
                 {
                     ObservationPoint point = service.Mark;
-                    cameraRail.color = AvTheme.RailReady;
-                    cameraState.text = (point.Source ?? "SENSOR").ToUpperInvariant() + " SURFACE MARK";
-                    cameraState.color = AvTheme.RailReady;
-                    cameraDetails.text = "Surface reference recorded; expires 120 seconds after capture.";
+                    cameraSlab.Set((point.Source ?? "SENSOR").ToUpperInvariant() + " MARK", AvState.Ready);
                     SetCameraTelemetry(
-                        "X " + point.X.ToString("0") + " · Z " + point.Z.ToString("0"),
-                        point.Y.ToString("0") + " m ASL",
-                        (point.Range / 1000f).ToString("0.0") + " km",
-                        service.AgeSeconds.ToString("0") + "s",
-                        armed ? service.ArmedActionName : "NONE (ARM IN OPS)");
-                    if (cameraReticleStatus != null)
-                    {
-                        cameraReticleStatus.text = "SURFACE MARK LOCKED · REFERENCE RECORDED";
-                        cameraReticleStatus.color = AvTheme.Accent;
-                    }
-                    SetCameraReticle(AvTheme.Accent);
+                        "X " + AvNum.Fixed(point.X, 0) + " · Z " + AvNum.Fixed(point.Z, 0),
+                        armed ? service.ArmedActionName : "NONE",
+                        true, Mathf.Max(0f, point.Range / 1000f), point.Y, Mathf.Max(0f, service.AgeSeconds));
                 }
                 else
                 {
-                    cameraRail.color = AvTheme.RailInert;
-                    cameraState.text = "NO ACTIVE MARK";
-                    cameraState.color = AvTheme.Dim;
-                    cameraDetails.text = service.Status.ToUpperInvariant() + " · AIM AND PRESS MARK CAMERA.";
-                    SetCameraTelemetry("—", "—", "—", "—", armed ? service.ArmedActionName : "NONE (ARM IN OPS)");
-                    if (cameraReticleStatus != null)
-                    {
-                        cameraReticleStatus.text = "BORESIGHT STANDBY · SLEW CAMERA TO DESIGNATE";
-                        cameraReticleStatus.color = AvTheme.Dim;
-                    }
-                    SetCameraReticle(AvTheme.Hairline);
+                    cameraSlab.Set("NO MARK", AvState.Inert);
+                    SetCameraTelemetry("—", armed ? service.ArmedActionName : "NONE", false, 0f, 0f, 0f);
                 }
 
-                cameraCapture.SetEnabled(service.CanCapture);
-                cameraCall.SetEnabled(service.CanCallAtMark);
-                cameraCall.SetText(armed ? "CALL AT MARK" : "SELECT IN OPS");
-                cameraClear.SetEnabled(marked);
-                cameraCapture.WithTooltip(service.CanCapture
-                    ? "Record the surface point under the native camera."
-                    : "Requires an active native camera view on your aircraft.");
-                cameraCall.WithTooltip(!marked ? "Capture a mark first."
-                    : !armed ? "Arm an operation on OPS / SUPPORT first."
-                    : "Deliver the armed operation onto this mark.");
-                cameraClear.WithTooltip(marked ? "Clear the active mark." : "No mark to clear.");
+                if (cameraCapture != null) cameraCapture.Interactable = service.CanCapture;
+                if (cameraCall != null)
+                {
+                    cameraCall.Interactable = service.CanCallAtMark;
+                    cameraCall.Label = armed ? "CALL AT MARK" : "SELECT IN OPS";
+                }
+                if (cameraClear != null) cameraClear.Interactable = marked;
+                if (cameraCapture != null)
+                    cameraCapture.Help = service.CanCapture
+                        ? "Record the surface point under the native camera."
+                        : "Requires an active native camera view on your aircraft.";
+                if (cameraCall != null)
+                    cameraCall.Help = !marked ? "Capture a mark first."
+                        : !armed ? "Arm an operation on OPS / SUPPORT first."
+                        : "Deliver the armed operation onto this mark.";
+                if (cameraClear != null) cameraClear.Help = marked ? "Clear the active mark." : "No mark to clear.";
             }
 
-            private void SetCameraReticle(Color colour)
+            /// <summary>Range and elevation ride rings, the 120 s expiry a hazard bar; grid and armed call-in stay
+            /// as rows so a long action name can wrap.</summary>
+            private void SetCameraTelemetry(string position, string armed, bool marked, float rangeKm,
+                float elevationM, float ageSeconds)
             {
-                if (cameraReticleBorder == null) return;
-                for (int i = 0; i < cameraReticleBorder.Length; i++) cameraReticleBorder[i].color = colour;
-            }
-
-            private void SetCameraTelemetry(string position, string elevation, string range, string age, string armed)
-            {
-                cameraPos.text = position;
-                if (cameraElev != null) cameraElev.text = elevation;
-                cameraRange.text = range;
-                cameraAge.text = age;
-                cameraAge.color = AvTheme.TextPrimary;
-                cameraArmed.text = armed;
-                cameraArmed.color = armed.StartsWith("NONE") ? AvTheme.Dim : AvTheme.RailCaution;
+                cameraRings[0].Set(marked ? Mathf.Clamp01(rangeKm / 20f) : 0f,
+                    marked ? AvNum.Fixed(rangeKm, 1) : "\u2014", marked ? AvState.Info : AvState.Inert);
+                cameraRings[1].Set(marked ? Mathf.Clamp01(elevationM / 3000f) : 0f,
+                    marked ? AvNum.Fixed(elevationM, 0) : "\u2014", marked ? AvState.Info : AvState.Inert);
+                cameraAge.Set(marked ? Mathf.Clamp01(1f - ageSeconds / 120f) : 0f,
+                    marked ? AvNum.Fixed(ageSeconds, 0) + " S" : "—",
+                    !marked ? AvState.Inert : ageSeconds > 90f ? AvState.Caution : AvState.Info);
+                for (int i = 0; i < cameraLifeBars.Length; i++)
+                    cameraLifeBars[i] = marked ? ((120f - ageSeconds) > i * 10f ? 1f : 0.12f) : 0.12f;
+                cameraLife.Set(cameraLifeBars, marked ? AvNum.Fixed(Mathf.Max(0f, 120f - ageSeconds), 0) + " S LEFT" : "—",
+                    !marked ? AvState.Inert : ageSeconds > 90f ? AvState.Caution : AvState.Info);
+                cameraRows[0]?.Set("GRID", position, "", marked ? AvState.Info : AvState.Inert);
+                cameraRows[1]?.Set("ARMED", armed, "", armed.StartsWith("NONE") ? AvState.Inert : AvState.Caution);
             }
 
             // ------------------------------------------------------------ plumbing
-
-            private void SelectPage(int selected)
-            {
-                CancelDeleteConfirm();
-                CloseEditor();
-                for (int i = 0; i < pages.Length; i++) pages[i].gameObject.SetActive(i == selected);
-                SetSelectedTab(selected);
-                RequestRefresh();
-            }
 
             private void SetGrid(MfdPagingGrid grid, List<TargetListSelector_ToggleButton> entries,
                                  Action<int> onClick)
@@ -1343,18 +1226,54 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
                 grid.SetData(entries == null ? 0 : entries.Count,
                     i => NativeTargetLabel(entries[i]),
                     i => entries[i] != null && entries[i].status,
-                    onClick, icons: i => entries[i] == null || entries[i].image == null ? null : entries[i].image.sprite);
+                    onClick, icons: i => entries[i] == null || entries[i].image == null ? null : entries[i].image.sprite,
+                    details: i => (FilterNote(NativeTargetLabel(entries[i])) ?? NativeTargetLabel(entries[i])) +
+                                  ". Left click toggles it in the target list; right click keeps only this one.");
             }
 
-            private void AddRightClickActions(MfdPagingGrid grid, Action<int> onOnly)
+            /// <summary>One line under each filter name, MAP-style, so every switch reads the same height and weight.</summary>
+            private static string FilterNote(string label)
             {
-                for (int i = 0; i < 12; i++)
+                switch (label)
+                {
+                    case "FRIENDLY": return "Friendly contacts";
+                    case "ENEMY": return "Hostile contacts";
+                    case "AIRCRAFT": return "Airborne tracks";
+                    case "MISSILES": return "Missiles in flight";
+                    case "GROUND": return "Vehicles & troops";
+                    case "BUILDINGS": return "Bases & structures";
+                    case "SHIPS": return "Naval contacts";
+                    case "TRUCK": return "Supply trucks";
+                    case "UGV": return "Unmanned ground";
+                    case "LCV": return "Light combat";
+                    case "AFV": return "Armored vehicles";
+                    case "MBT": return "Main battle tanks";
+                    case "ART": return "Field artillery";
+                    case "AAA": return "Anti-air guns";
+                    case "IR SAM": return "Heat-seeking SAM";
+                    case "R SAM": return "Radar-guided SAM";
+                    case "RDR":
+                    case "RADAR": return "Search radars";
+                    default: return null;
+                }
+            }
+
+            private static void SetFilterRing(AvGauge ring, List<TargetListSelector_ToggleButton> entries)
+            {
+                int total = entries == null ? 0 : entries.Count;
+                int open = CountEnabled(entries);
+                ring.Set(total > 0 ? open / (float)total : 0f, AvNum.Fixed(open, 0) + "/" + AvNum.Fixed(total, 0),
+                    total == 0 ? AvState.Inert : open == total ? AvState.Ready : open == 0 ? AvState.Caution : AvState.Info);
+            }
+
+            private static void AddRightClickActions(MfdPagingGrid grid, int slots, Action<int> onOnly)
+            {
+                for (int i = 0; i < slots; i++)
                 {
                     int slot = i;
-                    AvButton button = grid.ButtonAt(i);
-                    if (button == null) continue;
-                    MfdRightClickAction action = button.gameObject.AddComponent<MfdRightClickAction>();
-                    action.Configure(() => onOnly(grid.CurrentIndex(slot)));
+                    MfdIconCell cell = grid.CellAt(i);
+                    if (cell == null) continue;
+                    cell.OnRightClick = () => onOnly(grid.CurrentIndex(slot));
                 }
             }
 
@@ -1402,13 +1321,17 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
                 selectedGrid.SetData(selectedUnits.Count,
                     i => TargetUnitLabel(selectedUnits[i]), i => false, null,
                     icons: i => selectedUnits[i].definition == null ? null : selectedUnits[i].definition.mapIcon);
-                if (selectedNote != null) selectedNote.text = selectedUnits.Count + " TRACKED";
-                for (int i = 0; i < groupButtons.Length; i++)
-                {
+                if (selectedSection != null) selectedSection.SetCaption(selectedUnits.Count + " TRACKED");
+                RefreshTrackedProfile();
+                for (int i = 0; i < targetGroups.Length; i++)
                     targetGroups[i].RemoveAll(unit => unit == null || unit.disabled);
-                    PaintButton(groupButtons[i], "GROUP " + (i + 1) + " · " + targetGroups[i].Count,
-                                targetGroups[i].Count > 0);
-                }
+                groupGrid.SetData(targetGroups.Length,
+                    i => "GROUP " + (i + 1) + " · " + targetGroups[i].Count,
+                    i => targetGroups[i].Count > 0,
+                    RecallGroup,
+                    details: i => "Group " + (i + 1) + " holds " + targetGroups[i].Count + " targets. Left click recalls the group onto the " +
+                                  "target list; right click stores up to 32 of the currently selected targets in it.",
+                    subs: i => targetGroups[i].Count + " STORED");
             }
 
             private int SelectedCount()
@@ -1425,56 +1348,56 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
 
             private void SetFilterInput(bool enabled)
             {
-                resetFilters?.SetEnabled(enabled);
-                clearTargets?.SetEnabled(enabled);
-                followHud?.SetEnabled(enabled);
-                laser?.SetEnabled(enabled);
+                if (resetFilters != null) resetFilters.Interactable = enabled;
+                if (clearTargets != null) clearTargets.Interactable = enabled;
+                if (followHud != null) followHud.Interactable = enabled;
+                if (laser != null) laser.Interactable = enabled;
                 factionGrid?.SetInteractable(enabled);
                 unitGrid?.SetInteractable(enabled);
                 vehicleGrid?.SetInteractable(enabled);
                 selectedGrid?.SetInteractable(enabled);
                 candidateGrid?.SetInteractable(enabled);
-                missilePreference?.SetEnabled(enabled);
-                weaponPreference?.SetEnabled(enabled);
-                airPreference?.SetEnabled(enabled);
-                rangePreference?.SetEnabled(enabled);
-                nextCandidate?.SetEnabled(enabled && candidates.Count > 0);
-                incomingCandidate?.SetEnabled(enabled);
-                designateCandidate?.SetEnabled(enabled && candidateFocus != null);
-                for (int i = 0; i < groupButtons.Length; i++) groupButtons[i]?.SetEnabled(enabled);
+                if (missilePreference != null) missilePreference.Interactable = enabled;
+                if (weaponPreference != null) weaponPreference.Interactable = enabled;
+                if (airPreference != null) airPreference.Interactable = enabled;
+                if (rangePreference != null) rangePreference.Interactable = enabled;
+                if (nextCandidate != null) nextCandidate.Interactable = enabled && candidates.Count > 0;
+                if (incomingCandidate != null) incomingCandidate.Interactable = enabled;
+                if (designateCandidate != null) designateCandidate.Interactable = enabled && candidateFocus != null;
+                groupGrid?.SetInteractable(enabled);
                 quickGrid?.SetInteractable(enabled);
                 presetGrid?.SetInteractable(enabled);
-                saveAs?.SetEnabled(enabled);
-                updatePreset?.SetEnabled(enabled);
-                renamePreset?.SetEnabled(enabled);
-                deletePreset?.SetEnabled(enabled);
+                if (saveAs != null) saveAs.Interactable = enabled;
+                if (updatePreset != null) updatePreset.Interactable = enabled;
+                if (renamePreset != null) renamePreset.Interactable = enabled;
+                if (deletePreset != null) deletePreset.Interactable = enabled;
                 if (!enabled)
                 {
                     editorMode = EditMode.None;
-                    if (editor != null) editor.gameObject.SetActive(false);
+                    editorPart?.Hide();
                     confirmDelete = null;
-                    clearTargets?.WithTooltip("Waiting for target filters.");
-                    updatePreset?.WithTooltip("Waiting for target filters.");
-                    renamePreset?.WithTooltip("Waiting for target filters.");
-                    deletePreset?.WithTooltip("Waiting for target filters.");
+                    const string waiting = "Waiting for target filters.";
+                    if (clearTargets != null) clearTargets.Help = waiting;
+                    if (updatePreset != null) updatePreset.Help = waiting;
+                    if (renamePreset != null) renamePreset.Help = waiting;
+                    if (deletePreset != null) deletePreset.Help = waiting;
                 }
                 else
                 {
                     // A disabled preset action states the one thing it is waiting for,
                     // the way the camera and map preset buttons do.
                     bool custom = SelectedCustom() != null;
-                    updatePreset?.SetEnabled(custom);
-                    updatePreset?.WithTooltip(custom
-                        ? "Overwrite the selected saved preset with the current filters."
-                        : "Select a saved preset first.");
-                    renamePreset?.SetEnabled(custom);
-                    renamePreset?.WithTooltip(custom
-                        ? "Rename the selected saved preset."
-                        : "Select a saved preset first.");
-                    deletePreset?.SetEnabled(custom);
-                    deletePreset?.WithTooltip(custom
-                        ? "Delete the selected saved preset. Deletion asks for a second press."
-                        : "Select a saved preset first.");
+                    if (updatePreset != null) updatePreset.Interactable = custom;
+                    if (renamePreset != null) renamePreset.Interactable = custom;
+                    if (deletePreset != null) deletePreset.Interactable = custom;
+                    const string selectFirst = "Select a saved preset first.";
+                    if (updatePreset != null)
+                        updatePreset.Help = custom ? "Overwrite the selected saved preset with the current filters." : selectFirst;
+                    if (renamePreset != null)
+                        renamePreset.Help = custom ? "Rename the selected saved preset." : selectFirst;
+                    if (deletePreset != null)
+                        deletePreset.Help = custom
+                            ? "Delete the selected saved preset. Deletion asks for a second press." : selectFirst;
                 }
             }
 
@@ -1489,7 +1412,7 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
 
             /// <summary>
             /// The native filter's full name. It is not cut here: the cell wraps it over
-            /// two lines at the micro floor, so "GROUND VEHICLES" never prints as "GND".
+            /// two lines, so "GROUND VEHICLES" never prints as "GND".
             /// </summary>
             private static string NativeTargetLabel(TargetListSelector_ToggleButton entry)
             {

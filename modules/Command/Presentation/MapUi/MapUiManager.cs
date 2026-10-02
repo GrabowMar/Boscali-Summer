@@ -1,15 +1,29 @@
-using BoscaliSummer.Framework.Lifecycle;
+using BoscaliSummer.Core.Lifecycle;
+using BoscaliSummer.Core.Ui;
 using UnityEngine;
 
-namespace BoscaliSummer.Features.Command.Presentation.MapUi
+namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 {
     internal sealed class MapUiManager : MonoBehaviour, ISceneService
     {
         private float nextRefresh;
         private int screenCount = -1;
+        private bool mapWasMaximized;
         private void LateUpdate()
         {
-            if (!DynamicMap.mapMaximized) return;
+            if (!DynamicMap.mapMaximized)
+            {
+                if (mapWasMaximized)
+                {
+                    MfdMapInteractions.Restore();
+                    MfdTerrainRelief.Restore();
+                    mapWasMaximized = false;
+                }
+                return;
+            }
+            mapWasMaximized = true;
+            MfdTerrainRelief.Tick();
+            MfdMapInteractions.Tick(SceneSingleton<DynamicMap>.i);
             MfdNewsTicker.Tick();
             if (Time.unscaledTime < nextRefresh) return;
             nextRefresh = Time.unscaledTime + 0.1f;
@@ -39,9 +53,12 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
         {
             MapMfdLookup.Reset();
             MfdRailPatch.Reset();
+            MfdTerrainRelief.Reset();
+            MfdMapInteractions.Restore();
             MfdNewsTicker.Reset();
             nextRefresh = 0f;
             screenCount = -1;
+            mapWasMaximized = false;
         }
         private void OnDestroy() => ResetForScene();
     }

@@ -1,32 +1,29 @@
 using System;
 
-namespace BoscaliSummer.Features.Immersion.Domain
+namespace BoscaliSummer.Modules.Immersion.Domain
 {
     /// <summary>
-    /// Pure curves behind the cockpit feel. Nothing here touches Unity, so the tests can pin them.
-    /// The head model is a mass on a spring with a damper per rotation axis, as in the MIT-licensed
-    /// MSFS Physics Camera (github.com/martijns/martijns-msfs2024-physics-camera), driven by the
-    /// specific force the pilot feels instead of the sim's acceleration channels.
+    /// Pure, deterministic formulas for cockpit head motion, camera shake, sun visibility,
+    /// dynamic MFD glow, airframe stress audio, surface shaders, G-force audio attenuation,
+    /// transonic Mach buffeting, canopy wind rush, and physiological G-vignette parameters.
+    /// Pure C# only (no Unity types), testable in isolation.
     /// </summary>
-    public static class ImmersionMath
+    internal static class ImmersionMath
     {
-        /// <summary>Natural frequency (rad/s) and damping ratio of the neck: quick, barely overshooting.</summary>
-        public const float HeadOmega = 9f;
-        public const float HeadDamping = 0.75f;
+        public const float MaxPitchDeg = 12f;
+        public const float MaxYawDeg = 15f;
+        public const float MaxRollDeg = 10f;
 
-        public const float MaxPitchDeg = 4.5f;
-        public const float MaxRollDeg = 4f;
-        public const float MaxYawDeg = 3f;
+        private const float HeadOmega = 22f; // rad/s natural frequency (~3.5 Hz)
+        private const float HeadDamping = 0.85f; // critically-ish damped; quick settle
 
         /// <summary>
-        /// Where the head wants to rest (degrees; +pitch looks down, +roll tilts right, +yaw looks right)
-        /// for a specific force in the cockpit frame, in G (at rest: 0, 1, 0), and a body rotation
-        /// rate in deg/s (pitch, yaw, roll about x, y, z). Positive load pushes the head down; a skid's
-        /// side force tilts it; the head leads a little into a roll and a yaw, like a pilot looking
-        /// where they are turning.
+        /// Cockpit head target rotation in degrees (pitch, yaw, roll) from local specific force in G
+        /// and body angular rates in deg/s.
         /// </summary>
         public static (float pitch, float yaw, float roll) HeadTarget(
-            float forceX, float forceY, float forceZ, float rollRateDeg, float yawRateDeg, float strength)
+            float forceX, float forceY, float forceZ,
+            float rollRateDeg, float yawRateDeg, float strength)
         {
             if (strength <= 0f) return (0f, 0f, 0f);
             float load = forceY - 1f;
@@ -39,8 +36,10 @@ namespace BoscaliSummer.Features.Immersion.Domain
                     Clamp(roll * strength, -MaxRollDeg, MaxRollDeg));
         }
 
-        /// <summary>One semi-implicit Euler step of a critically-ish damped spring towards
-        /// <paramref name="target"/>. Sub-steps long frames so a hitch cannot blow it up.</summary>
+        /// <summary>
+        /// One semi-implicit Euler step of a damped spring towards <paramref name="target"/>.
+        /// Sub-steps long frames so a hitch cannot blow it up.
+        /// </summary>
         public static (float position, float velocity) SpringStep(float position, float velocity, float target, float dt)
         {
             if (dt <= 0f) return (position, velocity);
@@ -57,9 +56,8 @@ namespace BoscaliSummer.Features.Immersion.Domain
         }
 
         /// <summary>
-        /// Camera shake added by one round leaving the gun, from its momentum (kg·m/s): a 20 mm round
-        /// (~0.1 kg at 1000 m/s) is a buzz, a 30 mm round a thump. Returns vanilla's low/high
-        /// frequency shake units (they clamp to 1 and decay on their own).
+        /// Camera shake added by one round leaving the gun, from its momentum (kg·m/s).
+        /// Returns vanilla low/high frequency shake units.
         /// </summary>
         public static (float low, float high) ShotShake(float momentum, float strength)
         {
@@ -77,14 +75,97 @@ namespace BoscaliSummer.Features.Immersion.Domain
         }
 
         /// <summary>
-        /// Steady runway rumble level (low, high) for a ground speed in m/s. The caller feeds it in
-        /// proportion to the frame time so vanilla's own decay settles on this level.
+        /// Steady runway rumble level (low, high) for a ground speed in m/s.
         /// </summary>
         public static (float low, float high) GroundRumble(float groundSpeed, float strength)
         {
             if (groundSpeed < 2f || strength <= 0f) return (0f, 0f);
             float t = Clamp((groundSpeed - 2f) / 70f, 0f, 1f);
             return (0.18f * t * strength, 0.3f * t * strength);
+        }
+
+        /// <summary>
+        /// Speed of sound in m/s as a function of altitude in meters using standard atmosphere lapse.
+        /// </summary>
+        public static float SpeedOfSound(float altitudeM)
+        {
+            float tempC = 15f - 0.0065f * Math.Max(0f, altitudeM);
+            float tempK = Math.Max(180f, tempC + 273.15f);
+            return (float)(20.05 * Math.Sqrt(tempK));
+        }
+
+        /// <summary>
+        /// Mach number from true airspeed in m/s and altitude in meters.
+        /// </summary>
+        public static float MachNumber(float speedMps, float altitudeM)
+        {
+            float c = SpeedOfSound(altitudeM);
+            return c > 0f ? Math.Max(0f, speedMps / c) : 0f;
+        }
+
+        /// <summary>
+        /// Transonic aerodynamic buffeting shake between Mach 0.86 and 1.12, peaking around Mach 0.98.
+        /// </summary>
+        public static float MachBuffet(float machNumber, float strength)
+        {
+            if (strength <= 0f) return 0f;
+            float dist = Math.Abs(machNumber - 0.98f);
+            if (dist >= 0.12f) return 0f;
+            float norm = 1f - dist / 0.12f;
+            float intensity = norm * norm * 0.28f * strength;
+            return Clamp(intensity, 0f, 0.5f);
+        }
+
+        /// <summary>
+        /// Canopy wind rush / aerodynamic slipstream volume (0-1) and pitch multiplier.
+        /// </summary>
+        public static (float volume, float pitch) WindRush(float airspeedMps, float gLoad, float strength)
+        {
+            if (strength <= 0f || airspeedMps < 40f) return (0f, 1f);
+            float speedNorm = Clamp((airspeedMps - 40f) / 280f, 0f, 1f);
+            float gNorm = Clamp(gLoad / 8f, 0f, 0.4f);
+            float volume = Clamp((speedNorm * 0.72f + gNorm * 0.28f) * strength, 0f, 0.85f);
+            float pitch = 0.85f + speedNorm * 0.5f + gNorm * 0.2f;
+            return (volume, pitch);
+        }
+
+        /// <summary>
+        /// Physiological G-vignette parameters (weight, vignette intensity, saturation drop, redout factor).
+        /// Positive G (&gt; 4G) produces greyout / tunnel vision.
+        /// Negative G (&lt; -1G) produces redout.
+        /// </summary>
+        public static (float weight, float intensity, float saturation, float redout) GVignette(float forceY, bool cockpit)
+        {
+            if (!cockpit) return (0f, 0f, 0f, 0f);
+
+            if (forceY > 4f)
+            {
+                float excess = Clamp((forceY - 4f) / 5f, 0f, 1f); // 0 at 4G, 1 at 9G
+                float weight = excess;
+                float intensity = 0.25f + 0.45f * excess;
+                float saturation = -excess * 75f;
+                return (weight, intensity, saturation, 0f);
+            }
+            else if (forceY < -1f)
+            {
+                float excess = Clamp((-forceY - 1f) / 3f, 0f, 1f); // 0 at -1G, 1 at -4G
+                float weight = excess;
+                float intensity = 0.2f + 0.35f * excess;
+                return (weight, intensity, 0f, excess);
+            }
+
+            return (0f, 0f, 0f, 0f);
+        }
+
+        /// <summary>
+        /// Anti-G Straining Maneuver (AGSM) breathing interval in seconds under high positive G.
+        /// Returns 0 when below 4.5 G threshold.
+        /// </summary>
+        public static float PilotStrainInterval(float forceY)
+        {
+            if (forceY < 4.5f) return 0f;
+            float t = Clamp((forceY - 4.5f) / 4.5f, 0f, 1f);
+            return 3.2f - t * 1.0f;
         }
 
         /// <summary>
@@ -99,8 +180,7 @@ namespace BoscaliSummer.Features.Immersion.Domain
         }
 
         /// <summary>
-        /// Pilot breathing: a slow asymmetric pitch sway in degrees. Exhale is longer than inhale
-        /// (the 2:3 duty comes from the second harmonic), so it reads as breath, not a metronome.
+        /// Pilot breathing: a slow asymmetric pitch sway in degrees. Exhale is longer than inhale.
         /// </summary>
         public static float BreathingOffset(float timeSec, float breathsPerMin, float amplitudeDeg)
         {
@@ -111,7 +191,7 @@ namespace BoscaliSummer.Features.Immersion.Domain
 
         /// <summary>
         /// Airframe creak volume 0-1 from the specific-force jerk in G/s: silence below the
-        /// threshold, then a quick ramp to a low ceiling. Creaks season the cockpit, never lead it.
+        /// threshold, then a quick ramp to a low ceiling.
         /// </summary>
         public static float CreakVolume(float jerkGPerSec, float thresholdGPerSec = 2.5f)
         {
@@ -120,8 +200,8 @@ namespace BoscaliSummer.Features.Immersion.Domain
         }
 
         /// <summary>
-        /// MFD glass brightness multiplier from ambient light 0-1: a whisper by day (the tubes are
-        /// already bright), up to ~1.5x on a dark night so the panels glow against the cockpit.
+        /// MFD glass brightness multiplier from ambient light 0-1: a whisper by day,
+        /// up to ~1.5x on a dark night so panels glow against the cockpit.
         /// </summary>
         public static float MfdBoost(float ambient01)
         {
@@ -129,8 +209,8 @@ namespace BoscaliSummer.Features.Immersion.Domain
         }
 
         /// <summary>
-        /// Environmental canopy/airframe surface wetness 0-1 (inspired by D.I.R.T.):
-        /// accumulates with rain rate and cloud density, and shears away at airspeed (> 40 m/s).
+        /// Environmental canopy/airframe surface wetness 0-1: accumulates with rain and cloud,
+        /// shears away at airspeed (> 40 m/s).
         /// </summary>
         public static float SurfaceWetnessStep(float current, float rainRate, float cloudDensity, float airspeedMps, float dt)
         {
@@ -141,9 +221,8 @@ namespace BoscaliSummer.Features.Immersion.Domain
         }
 
         /// <summary>
-        /// High-altitude canopy/wing frost 0-1:
-        /// standard lapse rate (-6.5°C/km from sea level 15°C) yields freezing above ~2300 m.
-        /// Cold air and high altitude accumulate frost; descending into warm low air melts it.
+        /// High-altitude canopy/wing frost 0-1: standard lapse rate (-6.5°C/km from sea level 15°C)
+        /// yields freezing above ~2300 m. Melts descending into warm air.
         /// </summary>
         public static float SurfaceFrostStep(float current, float altitudeM, float dt)
         {
@@ -162,8 +241,8 @@ namespace BoscaliSummer.Features.Immersion.Domain
         }
 
         /// <summary>
-        /// Combat scorch / carbon soot 0-1:
-        /// spikes upon damage/blast impact or prolonged afterburner, with slow environmental weathering.
+        /// Combat scorch / carbon soot 0-1: spikes on damage/blast impact or afterburner,
+        /// slow environmental weathering.
         /// </summary>
         public static float SurfaceScorchStep(float current, float damageSpike, float throttle, float dt)
         {
@@ -174,8 +253,8 @@ namespace BoscaliSummer.Features.Immersion.Domain
         }
 
         /// <summary>
-        /// Runway and low-altitude dirt / dust accumulation 0-1:
-        /// kicks up during ground roll or flight < 30 m AGL over terrain, washed away by rain/wetness.
+        /// Runway and low-altitude dirt / dust accumulation 0-1: kicks up during ground roll or
+        /// flight &lt; 30 m AGL, washed away by rain/wetness.
         /// </summary>
         public static float SurfaceDirtStep(float current, float radarAltM, float groundSpeedMps, bool onGround, float wetness, float dt)
         {
@@ -191,6 +270,32 @@ namespace BoscaliSummer.Features.Immersion.Domain
             }
             float wash = (0.001f + wetness * 0.06f) * dt;
             return Clamp(current + kickup - wash, 0f, 1f);
+        }
+
+        /// <summary>
+        /// Cutoff frequency (Hz) for the pilot's auditory narrowing under G-load.
+        /// When outside the cockpit, returns 22000 Hz (full bandwidth).
+        /// In cockpit, high positive G (> 4G) drains blood from the head, muffling high frequencies down to ~800 Hz.
+        /// Negative G (&lt; -1G, redout) exerts venous pressure, rolling off to ~1200 Hz.
+        /// </summary>
+        public static float GAudioCutoffFrequency(float forceY, bool cockpit)
+        {
+            if (!cockpit) return 22000f;
+
+            const float baseCutoff = 20000f;
+
+            if (forceY > 4f)
+            {
+                float excess = Clamp((forceY - 4f) / 5f, 0f, 1f);
+                return baseCutoff * (float)Math.Pow(800f / baseCutoff, excess);
+            }
+            else if (forceY < -1f)
+            {
+                float redout = Clamp((-forceY - 1f) / 3f, 0f, 1f);
+                return baseCutoff * (float)Math.Pow(1200f / baseCutoff, redout);
+            }
+
+            return baseCutoff;
         }
 
         private static float Clamp(float v, float min, float max) => v < min ? min : (v > max ? max : v);

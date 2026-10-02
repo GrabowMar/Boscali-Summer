@@ -1,16 +1,20 @@
+using NOAvionics;
 using System.Collections.Generic;
 using BepInEx.Logging;
-using BoscaliSummer.Features.Comms.Configuration;
-using BoscaliSummer.Features.Comms.Domain;
-using BoscaliSummer.Features.Comms.Runtime;
-using BoscaliSummer.Framework.Lifecycle;
-using BoscaliSummer.Runtime;
-using NOAvionics.Ui;
+using BoscaliSummer.Modules.Comms.Configuration;
+using BoscaliSummer.Modules.Comms.Domain;
+using BoscaliSummer.Modules.Comms.Runtime;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Modules;
+using BoscaliSummer.Core.Services;
+using BoscaliSummer.Core.Ui;
+using BoscaliSummer.Core.Lifecycle;
+using BoscaliSummer.Core.Game;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
-namespace BoscaliSummer.Features.Comms.Presentation
+namespace BoscaliSummer.Modules.Comms.Presentation
 {
     /// <summary>
     /// The shared comms on the tactical map. Everything is parented to the map image, so it
@@ -45,6 +49,8 @@ namespace BoscaliSummer.Features.Comms.Presentation
         private int lastBoardRevision = -1;
         private float lastZoom = -1f;
         private float nextTags;
+        private bool lastProjectionActive;
+        private int lastProjectionRevision;
 
         public void Configure(CommsSettings config, CommsManager owner, ManualLogSource log)
         {
@@ -65,6 +71,8 @@ namespace BoscaliSummer.Features.Comms.Presentation
             lastRevision = lastBoardRevision = -1;
             lastZoom = -1f;
             nextTags = 0f;
+            lastProjectionActive = false;
+            lastProjectionRevision = 0;
         }
 
         private void OnDestroy() => ResetForScene();
@@ -88,6 +96,14 @@ namespace BoscaliSummer.Features.Comms.Presentation
             float factor = map.mapDisplayFactor;
             if (!(zoom > 1e-4f) || !(factor > 1e-6f)) return;
             bool zoomed = Mathf.Abs(zoom - lastZoom) > Mathf.Max(0.0005f, lastZoom * 0.01f);
+            bool projected = ModuleServices.TryGet(out IMapProjection projection) && projection.IsActive;
+            int projectionRevision = projected ? projection.Revision : 0;
+            if (projected != lastProjectionActive || projectionRevision != lastProjectionRevision)
+            {
+                lastProjectionActive = projected;
+                lastProjectionRevision = projectionRevision;
+                zoomed = true;
+            }
 
             CommsClientState state = manager.State;
             if (zoomed || state.Revision != lastRevision || state.Board.Revision != lastBoardRevision)
@@ -96,6 +112,7 @@ namespace BoscaliSummer.Features.Comms.Presentation
                 lastBoardRevision = state.Board.Revision;
                 lastZoom = zoom;
                 ink.SetVerticesDirty();
+                pulse.SetVerticesDirty();
                 nextTags = 0f;
             }
             if (pulse.Animating(Time.unscaledTime)) pulse.SetVerticesDirty();
@@ -167,7 +184,7 @@ namespace BoscaliSummer.Features.Comms.Presentation
             {
                 CommsItem item = items[i];
                 if (state.IsMuted(item.Author)) continue;
-                Vector2 at = new Vector2(item.X * factor, item.Z * factor);
+                Vector2 at = CommsProjection.At(item.X, item.Z, factor);
                 bool enemy = item.Faction != side;
                 if (item.Kind == CommsItemKind.Label)
                 {
@@ -190,19 +207,19 @@ namespace BoscaliSummer.Features.Comms.Presentation
                 HuntView hunt = hunts[i];
                 if (hunt.Revealed)
                 {
-                    Tag(new Vector2(hunt.HiddenX * factor, hunt.HiddenZ * factor), inverse,
+                    Tag(CommsProjection.At(hunt.HiddenX, hunt.HiddenZ, factor), inverse,
                         "HIDDEN BY " + hunt.AuthorName, CommsMesh.Tone(CommsTone.Fun), new Vector2(0f, 22f), 12f, bold: true);
                     for (int g = 0; g < hunt.Placings.Count && usedTags < MaxTags; g++)
                     {
                         HuntPlacingView placing = hunt.Placings[g];
-                        Tag(new Vector2(placing.X * factor, placing.Z * factor), inverse,
+                        Tag(CommsProjection.At(placing.X, placing.Z, factor), inverse,
                             "#" + (g + 1) + " " + placing.Name + " · " + CommsText.Distance(placing.Metres, VanillaHudStyle.Metric),
                             g == 0 ? CommsMesh.Tone(CommsTone.Fun) : CommsMesh.Tone(CommsTone.Info), new Vector2(0f, -16f), 11f, bold: g == 0);
                     }
                 }
                 else if (hunt.HasLocalGuess)
                 {
-                    Tag(new Vector2(hunt.LocalGuessX * factor, hunt.LocalGuessZ * factor), inverse,
+                    Tag(CommsProjection.At(hunt.LocalGuessX, hunt.LocalGuessZ, factor), inverse,
                         hunt.Author == self ? "YOUR HIDDEN TARGET" : "YOUR GUESS", CommsMesh.Tone(CommsTone.Fun),
                         new Vector2(0f, -16f), 11f, bold: false);
                 }
@@ -213,9 +230,9 @@ namespace BoscaliSummer.Features.Comms.Presentation
                 float dx = manager.MeasureBX - manager.MeasureAX, dz = manager.MeasureBZ - manager.MeasureAZ;
                 float metres = Mathf.Sqrt(dx * dx + dz * dz);
                 int bearing = CommsText.Bearing(manager.MeasureAX, manager.MeasureAZ, manager.MeasureBX, manager.MeasureBZ);
-                Vector2 mid = new Vector2((manager.MeasureAX + manager.MeasureBX) * 0.5f * factor,
-                                          (manager.MeasureAZ + manager.MeasureBZ) * 0.5f * factor);
-                Tag(mid, inverse, CommsText.Distance(metres, VanillaHudStyle.Metric) + " · " + bearing.ToString("000") + "°",
+                Vector2 mid = CommsProjection.At((manager.MeasureAX + manager.MeasureBX) * 0.5f,
+                    (manager.MeasureAZ + manager.MeasureBZ) * 0.5f, factor);
+                Tag(mid, inverse, CommsText.Distance(metres, VanillaHudStyle.Metric) + " · " + AvNum.Fixed(bearing, 0).PadLeft(3, '0') + "°",
                     CommsMesh.Tone(CommsTone.Caution), new Vector2(0f, 14f), 13f, bold: true);
             }
 
@@ -238,7 +255,7 @@ namespace BoscaliSummer.Features.Comms.Presentation
         private const float Height = 18f;
 
         private readonly RectTransform root;
-        private readonly Image plate;
+        private readonly AvFrame plate;
         private readonly TMP_Text label;
         private string text;
 
@@ -251,19 +268,24 @@ namespace BoscaliSummer.Features.Comms.Presentation
             root.pivot = new Vector2(0.5f, 0.5f);
             root.sizeDelta = new Vector2(Width, Height);
 
-            plate = AvKit.Panel(root, new Rect(0f, 0f, Width, Height), new Color(0.02f, 0.03f, 0.04f, 0.62f));
+            plate = AvFrame.Add(root, "Plate", AvChamfer.All(0f));
+            plate.Stroke = 1f;
+            plate.Bracket = 4f;
+            plate.raycastTarget = false;
+            // Portal: hairline frame plus corner brackets in the caption's own tone.
+            plate.Paint(AvStyleHost.FuiColor("ground", AvTheme.Ground).WithAlpha(0.7f), AvTheme.Hairline.WithAlpha(0.45f));
             plate.rectTransform.anchorMin = plate.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
             plate.rectTransform.pivot = new Vector2(0.5f, 0.5f);
             plate.rectTransform.anchoredPosition = Vector2.zero;
+            plate.rectTransform.sizeDelta = new Vector2(Width, Height);
 
-            label = AvKit.Label(root, "", new Rect(0f, 0f, Width, Height), Color.white, 11f,
-                FontStyles.Normal, TextAlignmentOptions.Center);
+            label = AvText.Make(root, "Label", AvTextRole.ProseSmall, "", TextAlignmentOptions.Center);
             label.rectTransform.anchorMin = label.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
             label.rectTransform.pivot = new Vector2(0.5f, 0.5f);
             label.rectTransform.anchoredPosition = Vector2.zero;
+            label.rectTransform.sizeDelta = new Vector2(Width, Height);
             label.richText = false;
             label.raycastTarget = false;
-            plate.raycastTarget = false;
             go.SetActive(false);
         }
 
@@ -275,13 +297,19 @@ namespace BoscaliSummer.Features.Comms.Presentation
             if (text != value)
             {
                 text = value;
+                // Captions are player text, so they keep case: a prose role (or the strong mono for emphasis), never a caps role.
+                AvTextRole role = bold ? AvTextRole.DataStrong : size >= 12.5f ? AvTextRole.Prose : AvTextRole.ProseSmall;
+                AvType.Apply(label, role);
                 label.text = value;
-                label.fontSize = size;
-                label.fontStyle = bold ? FontStyles.Bold : FontStyles.Normal;
                 float width = Mathf.Min(Width, Mathf.Ceil(label.GetPreferredValues(value).x) + 10f);
-                plate.rectTransform.sizeDelta = new Vector2(width, size + 5f);
+                plate.rectTransform.sizeDelta = new Vector2(width, AvTypeScale.Of(role).Size + 5f);
             }
             label.color = colour;
+            if (plate.BracketColor != colour)
+            {
+                plate.BracketColor = colour;
+                plate.SetVerticesDirty();
+            }
         }
 
         public void SetVisible(bool visible)
@@ -328,7 +356,7 @@ namespace BoscaliSummer.Features.Comms.Presentation
             {
                 CommsItem item = items[i];
                 if (state.IsMuted(item.Author)) continue;
-                Vector2 at = new Vector2(item.X * factor, item.Z * factor);
+                Vector2 at = CommsProjection.At(item.X, item.Z, factor);
                 if (item.Kind == CommsItemKind.Sticker && CommsCatalog.ValidSticker(item.Style))
                 {
                     StickerKind sticker = CommsCatalog.Stickers[item.Style];
@@ -355,12 +383,12 @@ namespace BoscaliSummer.Features.Comms.Presentation
             {
                 HuntView hunt = hunts[i];
                 if (!hunt.Revealed) continue;
-                Vector2 hidden = new Vector2(hunt.HiddenX * factor, hunt.HiddenZ * factor);
+                Vector2 hidden = CommsProjection.At(hunt.HiddenX, hunt.HiddenZ, factor);
                 Color32 fun = CommsMesh.Tone(CommsTone.Fun);
                 for (int g = 0; g < hunt.Placings.Count; g++)
                 {
                     HuntPlacingView placing = hunt.Placings[g];
-                    Vector2 guess = new Vector2(placing.X * factor, placing.Z * factor);
+                    Vector2 guess = CommsProjection.At(placing.X, placing.Z, factor);
                     Color32 tone = g == 0 ? fun : CommsMesh.Tone(CommsTone.Info, 200);
                     CommsMesh.Dashed(vh, guess, hidden, 0.8f * px, 6f * px, 4f * px, CommsMesh.Fade(tone, 0.7f));
                     CommsMesh.Glyph(vh, "guess", guess, 7f * px, 1.1f * px, tone, under: true);
@@ -382,7 +410,8 @@ namespace BoscaliSummer.Features.Comms.Presentation
         }
 
         private static Vector2 Local(int[] points, int index, float factor) =>
-            new Vector2(StrokeCodec.Restore(points[index]) * factor, StrokeCodec.Restore(points[index + 1]) * factor);
+            CommsProjection.At(StrokeCodec.Restore(points[index]),
+                StrokeCodec.Restore(points[index + 1]), factor);
     }
 
     /// <summary>
@@ -413,7 +442,7 @@ namespace BoscaliSummer.Features.Comms.Presentation
         {
             if (manager == null) return false;
             bool active = manager.PreviewActive || manager.HasMeasure || manager.HighlightUntil > now ||
-                          manager.State.Board.CountOf(CommsItemKind.Ping) > 0 || AnyLocalHunt();
+                          AnimatingPing(now) || AnyLocalHunt();
             bool rebuild = active || drewLastFrame;
             drewLastFrame = active;
             return rebuild;
@@ -424,6 +453,18 @@ namespace BoscaliSummer.Features.Comms.Presentation
             IReadOnlyList<HuntView> hunts = manager.State.Hunts;
             for (int i = 0; i < hunts.Count; i++)
                 if (!hunts[i].Revealed && hunts[i].HasLocalGuess) return true;
+            return false;
+        }
+
+        private bool AnimatingPing(float now)
+        {
+            IReadOnlyList<CommsItem> items = manager.State.Board.Items;
+            for (int i = 0; i < items.Count; i++)
+            {
+                CommsItem item = items[i];
+                if (item.Kind != CommsItemKind.Ping || manager.State.IsMuted(item.Author)) continue;
+                if (now - item.Created < PulseSeconds || item.Expires - now < FadeSeconds) return true;
+            }
             return false;
         }
 
@@ -445,7 +486,7 @@ namespace BoscaliSummer.Features.Comms.Presentation
                 CommsItem item = items[i];
                 if (item.Kind != CommsItemKind.Ping || !CommsCatalog.ValidPing(item.Style) || state.IsMuted(item.Author)) continue;
                 PingKind kind = CommsCatalog.Pings[item.Style];
-                Vector2 at = new Vector2(item.X * factor, item.Z * factor);
+                Vector2 at = CommsProjection.At(item.X, item.Z, factor);
                 float fade = Mathf.Clamp01((item.Expires - now) / FadeSeconds);
                 // The other side's ALL pings wear one colour everywhere: tags, markers and here.
                 CommsTone ink = item.Faction != manager.LocalFaction ? CommsTone.Caution : kind.Tone;
@@ -466,7 +507,7 @@ namespace BoscaliSummer.Features.Comms.Presentation
             {
                 HuntView hunt = hunts[i];
                 if (hunt.Revealed || !hunt.HasLocalGuess) continue;
-                Vector2 at = new Vector2(hunt.LocalGuessX * factor, hunt.LocalGuessZ * factor);
+                Vector2 at = CommsProjection.At(hunt.LocalGuessX, hunt.LocalGuessZ, factor);
                 float breathe = 0.65f + 0.35f * Mathf.Sin(now * 4f);
                 CommsMesh.Glyph(vh, hunt.Author == manager.LocalId ? "hunt" : "guess", at, 10f * px, 1.2f * px,
                     CommsMesh.Fade(CommsMesh.Tone(CommsTone.Fun), breathe), under: true);
@@ -476,8 +517,8 @@ namespace BoscaliSummer.Features.Comms.Presentation
 
             if (manager.HasMeasure)
             {
-                Vector2 a = new Vector2(manager.MeasureAX * factor, manager.MeasureAZ * factor);
-                Vector2 b = new Vector2(manager.MeasureBX * factor, manager.MeasureBZ * factor);
+                Vector2 a = CommsProjection.At(manager.MeasureAX, manager.MeasureAZ, factor);
+                Vector2 b = CommsProjection.At(manager.MeasureBX, manager.MeasureBZ, factor);
                 Color32 caution = CommsMesh.Tone(CommsTone.Caution);
                 CommsMesh.Segment(vh, a, b, 2.2f * px, CommsMesh.Under);
                 CommsMesh.Dashed(vh, a, b, 1.1f * px, 8f * px, 4f * px, caution);
@@ -489,7 +530,7 @@ namespace BoscaliSummer.Features.Comms.Presentation
             {
                 float left = manager.HighlightUntil - now;
                 float phase = (left % 0.9f) / 0.9f;
-                Vector2 at = new Vector2(manager.HighlightX * factor, manager.HighlightZ * factor);
+                Vector2 at = CommsProjection.At(manager.HighlightX, manager.HighlightZ, factor);
                 CommsMesh.Ring(vh, at, Mathf.Lerp(46f, 12f, phase) * px, 1.6f * px,
                     CommsMesh.Tone(CommsTone.Caution, (byte)(255 * phase)), 32);
             }
@@ -499,16 +540,16 @@ namespace BoscaliSummer.Features.Comms.Presentation
         {
             Color32 ink = CommsMesh.Ink(manager.PenInk, 210);
             float half = CommsCatalog.PenWidths[Mathf.Clamp(manager.PenWidth, 0, CommsCatalog.PenWidths.Length - 1)] * px;
-            Vector2 a = new Vector2(manager.PreviewAX * factor, manager.PreviewAZ * factor);
-            Vector2 b = new Vector2(manager.PreviewBX * factor, manager.PreviewBZ * factor);
+            Vector2 a = CommsProjection.At(manager.PreviewAX, manager.PreviewAZ, factor);
+            Vector2 b = CommsProjection.At(manager.PreviewBX, manager.PreviewBZ, factor);
             switch (manager.PreviewTool)
             {
                 case CommsTool.Pen:
                 {
                     IReadOnlyList<float> pen = manager.PreviewPen;
                     for (int i = 2; i + 1 < pen.Count; i += 2)
-                        CommsMesh.Segment(vh, new Vector2(pen[i - 2] * factor, pen[i - 1] * factor),
-                            new Vector2(pen[i] * factor, pen[i + 1] * factor), half, ink);
+                        CommsMesh.Segment(vh, CommsProjection.At(pen[i - 2], pen[i - 1], factor),
+                            CommsProjection.At(pen[i], pen[i + 1], factor), half, ink);
                     break;
                 }
                 case CommsTool.Measure:
@@ -526,12 +567,23 @@ namespace BoscaliSummer.Features.Comms.Presentation
                     {
                         float[] p = strokes[s];
                         for (int i = 2; i + 1 < p.Length; i += 2)
-                            CommsMesh.Segment(vh, new Vector2(p[i - 2] * factor, p[i - 1] * factor),
-                                new Vector2(p[i] * factor, p[i + 1] * factor), half, ink);
+                            CommsMesh.Segment(vh, CommsProjection.At(p[i - 2], p[i - 1], factor),
+                                CommsProjection.At(p[i], p[i + 1], factor), half, ink);
                     }
                     break;
                 }
             }
+        }
+    }
+
+    internal static class CommsProjection
+    {
+        internal static Vector2 At(float worldX, float worldZ, float mapFactor)
+        {
+            if (ModuleServices.TryGet(out IMapProjection projection) &&
+                projection.TryProject(worldX, worldZ, out float x, out float y))
+                return new Vector2(x, y);
+            return new Vector2(worldX * mapFactor, worldZ * mapFactor);
         }
     }
 }

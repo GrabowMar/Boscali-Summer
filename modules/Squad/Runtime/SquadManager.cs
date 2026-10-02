@@ -1,18 +1,19 @@
 using System;
 using System.Collections.Generic;
 using BepInEx.Logging;
-using BoscaliSummer.Features.Squad.Configuration;
-using BoscaliSummer.Features.Squad.Domain;
-using BoscaliSummer.Features.Squad.Networking;
-using BoscaliSummer.Framework.Contracts;
-using BoscaliSummer.Framework.Lifecycle;
-using BoscaliSummer.Runtime;
+using BoscaliSummer.Modules.Squad.Configuration;
+using BoscaliSummer.Modules.Squad.Domain;
+using BoscaliSummer.Modules.Squad.Networking;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Lifecycle;
+using BoscaliSummer.Core.Ui;
+using BoscaliSummer.Core.Game;
 using NuclearOption.Networking;
 using UnityEngine;
 
-namespace BoscaliSummer.Features.Squad.Runtime
+namespace BoscaliSummer.Modules.Squad.Runtime
 {
-    internal sealed class SquadManager : MonoBehaviour, ISceneService, ISquadView
+    internal sealed class SquadManager : MonoBehaviour, ISceneService, ISquadView, IAircraftTaskExclusion
     {
         private sealed class Career
         {
@@ -92,6 +93,18 @@ namespace BoscaliSummer.Features.Squad.Runtime
         public int ActiveEnemyWingIndex { get; private set; } = -1;
         public int ActiveHuntId { get; private set; }
         public EnemyWingView GetEnemyWing(int index) => index >= 0 && index < enemies.Length ? enemies[index] : default;
+        public bool IsExcluded(int persistentIdHash)
+        {
+            for (int i = 0; i < hunts.Count; i++)
+            {
+                Aircraft[] wing = hunts[i].Aircraft;
+                if (wing == null) continue;
+                for (int j = 0; j < wing.Length; j++)
+                    if (wing[j] != null && wing[j].persistentID.GetHashCode() == persistentIdHash)
+                        return true;
+            }
+            return false;
+        }
         public int GetBonusPoints(ulong id) => GameAccess.IsServer()
             ? careers.TryGetValue(id, out Career c) ? c.Rules.BonusPoints : 0 : id == localIdentity ? localBonus : 0;
         public int GetPilotGeneration(ulong id) => GameAccess.IsServer()
@@ -99,9 +112,9 @@ namespace BoscaliSummer.Features.Squad.Runtime
         public int GetScoreOrigin(ulong id) => GameAccess.IsServer()
             ? careers.TryGetValue(id, out Career c) ? c.Rules.ScoreOrigin : 0 : id == localIdentity ? localOrigin : 0;
 
-        private BoscaliSummer.Framework.Features.ServiceRegistry services;
+        private BoscaliSummer.Core.Services.ServiceRegistry services;
         internal void Configure(SquadSettings config, SquadNet transport, ManualLogSource log,
-            BoscaliSummer.Framework.Features.ServiceRegistry registry)
+            BoscaliSummer.Core.Services.ServiceRegistry registry)
         {
             services = registry;
             settings = config; network = transport; logger = log; SquadRuntime.Active = this;

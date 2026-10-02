@@ -1,14 +1,12 @@
-using BoscaliSummer.Features.Immersion.Runtime;
+using BoscaliSummer.Modules.Immersion.Runtime;
 using HarmonyLib;
 using UnityEngine;
 
-namespace BoscaliSummer.Features.Immersion.Patches
+namespace BoscaliSummer.Modules.Immersion.Patches
 {
     /// <summary>
-    /// Vanilla parents the cockpit camera to <c>cameraPivot</c>, sets the pivot's local rotation to
-    /// identity once on entry and never touches it again (only its position). The head rotation is
-    /// therefore written there after every cockpit update, and cleared before the state is left so
-    /// the next camera state inherits the identity it expects.
+    /// Writes rotational head inertia to cameraPivot during cockpit view, and resets to identity
+    /// upon leaving cockpit state.
     /// </summary>
     [HarmonyPatch(typeof(CameraCockpitState), "UpdateState")]
     internal static class CockpitHeadRotationPatch
@@ -26,20 +24,27 @@ namespace BoscaliSummer.Features.Immersion.Patches
     {
         private static void Prefix(CameraStateManager cam)
         {
-            if (ImmersionManager.Live == null || cam == null) return;
-            cam.cameraPivot.localRotation = Quaternion.identity;
-            ImmersionManager.Live.Head.Reset();
+            if (cam != null && cam.cameraPivot != null)
+            {
+                cam.cameraPivot.localRotation = Quaternion.identity;
+            }
+            ImmersionManager.Live?.Head.Reset();
         }
     }
 
-    /// <summary>Once per round spawned, for the gun shake. Kept to a reference check and a return
-    /// for everyone else's guns.</summary>
+    /// <summary>
+    /// Recoil shake on gunfire.
+    /// Exits in one nanosecond for all foreign aircraft bullets, and when outside cockpit view.
+    /// </summary>
     [HarmonyPatch(typeof(Gun), "SpawnBullet")]
     internal static class GunShotShakePatch
     {
         private static void Postfix(Gun __instance)
         {
-            ImmersionManager.Live?.OnShot(__instance);
+            if (ImmersionManager.IsCockpitActive && ReferenceEquals(__instance.attachedUnit, ImmersionManager.FollowingUnit))
+            {
+                ImmersionManager.OnGunShot(__instance);
+            }
         }
     }
 }

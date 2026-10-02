@@ -1,262 +1,362 @@
+using NOAvionics;
 using System;
 using System.Collections.Generic;
-using System.Globalization;
-using BoscaliSummer.Framework.Contracts;
-using BoscaliSummer.Framework.Features;
-using BoscaliSummer.Runtime;
-using NOAvionics;
-using NOAvionics.Ui;
-using TMPro;
+using BoscaliSummer.Modules.Command.Domain;
+using BoscaliSummer.Core.Config;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Modules;
+using BoscaliSummer.Core.Services;
+using BoscaliSummer.Core.Ui;
 using UnityEngine;
-using UnityEngine.UI;
 
-namespace BoscaliSummer.Features.Command.Presentation.MapUi
+namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 {
-    /// <summary>
-    /// The SET SERVER page: the host's side of the mod, moved here from the deleted ADM
-    /// bezel. One scrolling page — the faction tasking board plus every host-authoritative
-    /// setting published by an installed feature. A remote client sees the same page
-    /// read-only, because the values that steer the mission should at least be legible to
-    /// the people flying it.
-    /// </summary>
+    /// <summary>SERVER pages: faction tasking and live host controls, read-only for remote clients.</summary>
     internal sealed partial class SettingsMfdPanel
     {
-        private const int TaskRowCount = 3;
-        /// <summary>The tasking board is host state, not a video: ask again at most this often.</summary>
+        private const int TaskRowPool = 12;
+        private const float TaskRowHeight = 58f;
         private const float TaskingRefreshSeconds = 2f;
-
         private ISecondaryObjectivesView tasking;
-        private AvButton taskRequest;
-        private TMP_Text taskNote;
-        private readonly ListRow[] taskRows = new ListRow[TaskRowCount];
+        private AvControl taskRequest;
+        private NoteLine taskNote;
+        private StrNodeBoard taskList;
+        private StrNote taskFill;
+        private IReadOnlyList<SecondaryObjectiveView> taskCards;
         private float nextTaskingRefresh;
 
-        private void BuildServerPage(RectTransform parent, Rect body)
+        private void BuildTaskingPage(AvFlow flow, int page)
         {
-            int settingRows = 0;
-            int sections = 1; // the tasking heading; every view below adds one
-            if (hostSettings != null)
+            flow.Section(AvIcon.ListDetails, "FACTION TASKING", "SECONDARY OBJECTIVES");
+            // The board's status line and the refresh button share one line.
+            taskNote = new NoteLine(flow.Content);
+            var refresh = new AvButtons(flow.Content, new[]
             {
-                for (int i = 0; i < hostSettings.Views.Count; i++)
-                {
-                    sections++;
-                    settingRows += hostSettings.Views[i].Rows.Count;
-                }
-            }
-
-            // The tasking board is fixed-height furniture: the request button, the status
-            // line and the three card rows do not stretch, so Page() spreads the bay's
-            // slack over the host setting rows instead. The tasking heading is one of the
-            // page's sections, so its height is not part of this block.
-            const float taskingBlock = 32f + 36f + TaskRowCount * ListRow.Pitch + 10f;
-            parent = Page(ServerDisplay, parent, body, settingRows, sections,
-                taskingBlock, out Rect area);
-
-            // Providers re-read their config before the row widgets paint: values, bounds and
-            // availability all come from the owning module, never from a copy kept here.
-            if (hostSettings != null)
-            {
-                refreshers.Add(() =>
-                {
-                    for (int i = 0; i < hostSettings.Views.Count; i++) hostSettings.Views[i].Refresh();
-                });
-            }
-            refreshers.Add(RefreshTasking);
-
-            float x = area.x;
-            float width = area.width;
-
-            Heading(parent, ref area, "01", "FACTION TASKING", "SECONDARY OBJECTIVES");
-
-            taskRequest = AvStyled.Button(parent, new Rect(x, area.y - 2f, 144f, 28f), "REFRESH BOARD", "btn",
-                () =>
+                new AvControl.Spec("REFRESH BOARD", () =>
                 {
                     tasking?.Refresh();
                     nextTaskingRefresh = Time.unscaledTime + TaskingRefreshSeconds;
-                    nextTick = 0f;
-                });
-            area.y -= 32f;
+                }, AvButtonStyle.Default, AvIcon.Refresh),
+            });
+            taskRequest = refresh.Controls[0];
+            flow.Row(taskNote, refresh);
 
-            taskNote = AvStyled.Label(parent, new Rect(x, area.y, width, 30f), "", "row-sub");
-            area.y -= 36f;
+            // Give the available height to named contracts, with paging when the board exceeds it.
+            taskList = flow.Add(new StrNodeBoard(flow.Content, flow.Ticker, TaskRowPool, BindTaskRow, TaskRowHeight), 1f);
+            // The growing bottom element: a counts summary under the board, or the empty-state card
+            // when there is nothing to list. Without it the page ends in dead panel.
+            taskFill = flow.Add(new StrNote(flow.Content, AvIcon.ListDetails), 1f);
 
-            for (int i = 0; i < taskRows.Length; i++)
-                taskRows[i] = new ListRow(parent, x, area.y - i * ListRow.Pitch, width);
-            area.y -= TaskRowCount * ListRow.Pitch + 10f;
-
-            if (hostSettings == null) return;
-
-            int section = 2;
-            for (int v = 0; v < hostSettings.Views.Count; v++)
-            {
-                IHostSettingsView view = hostSettings.Views[v];
-                Heading(parent, ref area, section.ToString("00", CultureInfo.InvariantCulture), view.Section, null);
-
-                for (int r = 0; r < view.Rows.Count; r++)
-                {
-                    HostSettingView row = view.Rows[r];
-                    Rect rect = TakeRow(ref area);
-                    if (row.Kind == HostSettingKind.Toggle)
-                    {
-                        Toggle(parent, rect, row.Label, row.Help,
-                            () => row.Value, _ => view.Toggle(row.Id),
-                            () => RowInteractive(row), () => RowReason(row));
-                    }
-                    else
-                    {
-                        Stepper(parent, rect, row.Label, () => row.ValueText,
-                            d => view.Step(row.Id, d),
-                            () => RowInteractive(row) && row.CanDecrease,
-                            () => RowInteractive(row) && row.CanIncrease,
-                            row.Help,
-                            () => RowInteractive(row), () => RowReason(row), readOnlyValue: true);
-                    }
-                }
-                section++;
-            }
+            flow.Ticker.Add(page, AvTickRate.Slow, RefreshTasking);
+            RefreshTasking();
         }
 
-        private static bool RowInteractive(HostSettingView row) => HostAuthority() && row.Interactive;
+        private void BindTaskRow(int index, AvRow row)
+        {
+            if (taskCards == null || index >= taskCards.Count)
+            {
+                row.Set("", "", "", AvState.Inert);
+                return;
+            }
 
-        private static string RowReason(HostSettingView row) =>
-            !HostAuthority()
-                ? "Host only. This is the host's value; only the host can change how the mission plays."
-                : row.Reason ?? row.Help;
+            SecondaryObjectiveView card = taskCards[index];
+            bool active = card.IsActive;
+            AvState state = card.IsComplete ? AvState.Ready : active ? AvState.Caution : AvState.Inert;
+            string clock = card.IsOffered || active ? MfdSecondaryObjectives.ChipLabel(card) : "";
+            string detail = card.Target + " \u00b7 " + card.Status +
+                            (string.IsNullOrEmpty(clock) ? "" : " \u00b7 " + clock) +
+                            "\n" + card.Reward;
+            row.Set(card.Title, detail, AvNum.Percent(Mathf.Clamp01(card.Progress)), state);
+            row.Help = string.IsNullOrWhiteSpace(card.Description)
+                ? "Faction contract issued by the host."
+                : MfdSecondaryObjectives.PlainObjective(card.Description);
+        }
 
         private void RefreshTasking()
         {
-            if (tasking == null) ModServices.TryGet(out tasking);
-            // The board only paints from the last snapshot, so the SERVER page has to keep
+            if (tasking == null) ModuleServices.TryGet(out tasking);
+            // The board only paints from the last snapshot, so the TASKING page has to keep
             // asking even when no HUD or map layer is pulling snapshots on its own.
             if (tasking != null && Time.unscaledTime >= nextTaskingRefresh)
             {
                 nextTaskingRefresh = Time.unscaledTime + TaskingRefreshSeconds;
                 tasking.Refresh();
             }
+
+            bool host = HostAuthority();
             if (taskRequest != null)
             {
-                bool host = HostAuthority();
-                taskRequest.SetEnabled(host && tasking != null);
-                taskRequest.WithTooltip(!host
+                taskRequest.Interactable = host && tasking != null;
+                taskRequest.Help = !host
                     ? "Host only. The host issues faction tasking."
                     : tasking == null
                         ? "Dynamic operations are not running on this host."
                         : "Ask the host for the current faction objective board. The board is " +
-                          "issued by the host; this does not create work.");
+                          "issued by the host; this does not create work.";
             }
-            if (taskNote == null) return;
 
             if (tasking == null)
             {
-                taskNote.text = "Dynamic operations are not running on this host. " +
-                                "Nothing is issuing faction tasking.";
-                taskNote.color = AvTheme.Dim;
-                for (int i = 0; i < taskRows.Length; i++) taskRows[i]?.Hide();
+                taskNote?.Set("Dynamic operations are not running on this host. Nothing is issuing faction tasking.");
+                taskCards = null;
+                taskList?.SetCount(0);
+                taskList?.SetShown(false);
+                taskFill?.Set("NO TASKING SOURCE", "Dynamic operations are not running on this host. Faction contracts appear here when the host runs them.");
+                taskFill?.SetShown(true);
                 return;
             }
 
-            taskNote.text = tasking.Status ?? "";
-            taskNote.color = AvTheme.Dim;
+            taskNote?.Set(tasking.Status ?? "");
+            taskCards = tasking.Objectives;
+            int count = taskCards?.Count ?? 0;
+            taskList?.SetCount(count);
+            taskList?.SetShown(count > 0);
+            PaintTaskFill(count);
+        }
 
-            IReadOnlyList<SecondaryObjectiveView> cards = tasking.Objectives;
-            int count = cards == null ? 0 : cards.Count;
-
-            for (int i = 0; i < taskRows.Length; i++)
+        /// <summary>The board's bottom card: a counts summary under contracts, or the empty-state
+        /// card when the host has issued nothing. Always shown, so the page never ends in dead panel.</summary>
+        private void PaintTaskFill(int count)
+        {
+            if (taskFill == null) return;
+            if (count <= 0)
             {
-                if (i >= count)
+                taskFill.Set("NO CONTRACTS ON THE BOARD", "The host has not issued faction tasking. Press REFRESH BOARD to pull the latest.");
+                taskFill.SetShown(true);
+                return;
+            }
+            int active = 0, offered = 0, complete = 0;
+            if (taskCards != null)
+                for (int i = 0; i < taskCards.Count; i++)
                 {
-                    taskRows[i]?.Hide();
-                    continue;
+                    SecondaryObjectiveView card = taskCards[i];
+                    if (card.IsComplete) complete++;
+                    else if (card.IsActive) active++;
+                    else if (card.IsOffered) offered++;
                 }
-
-                SecondaryObjectiveView card = cards[i];
-                bool active = card.IsActive;
-
-                string rail = card.IsComplete ? "ready" : active ? "armed" : "locked";
-                Color tint = card.IsComplete ? AvTheme.RailReady
-                           : active ? AvTheme.RailCaution
-                           : AvTheme.Disabled;
-
-                string clock = card.IsOffered || active ? MfdSecondaryObjectives.ChipLabel(card) : "";
-                string detail = card.Target + " · " + card.Status +
-                                (string.IsNullOrEmpty(clock) ? "" : " · " + clock) +
-                                "\n" + card.Reward;
-
-                taskRows[i].Bind(
-                    rail,
-                    card.Title,
-                    detail,
-                    Percent(card.Progress),
-                    card.Progress,
-                    tint,
-                    tint);
-            }
+            string headline = count + (count == 1 ? " CONTRACT" : " CONTRACTS") + " ON THE BOARD";
+            if (active > 0) headline += " \u00b7 " + active + " IN PROGRESS";
+            if (offered > 0) headline += " \u00b7 " + offered + " OFFERED";
+            if (complete > 0) headline += " \u00b7 " + complete + " COMPLETE";
+            taskFill.Set(headline, "Issued by the host; progress updates as objectives resolve.");
+            taskFill.SetShown(true);
         }
 
-        private static string Percent(float ratio)
+        /// <summary>Which SERVER tab lists a host-settings section. Effects come from the section's own page.</summary>
+        private static int ServerGroupOf(IHostSettingsView view)
         {
-            if (float.IsNaN(ratio) || float.IsInfinity(ratio)) return "—";
-            float clamped = ratio < 0f ? 0f : ratio > 1f ? 1f : ratio;
-            return ((int)Math.Round(clamped * 100f, MidpointRounding.AwayFromZero))
-                   .ToString(CultureInfo.InvariantCulture) + "%";
+            if (view.Page == HostSettingsPage.Effects) return SEffects;
+            switch ((view.Section ?? "").ToUpperInvariant())
+            {
+                case "HIGH COMMAND":
+                case "SUPPORT CALL-INS":
+                case "SQUAD AND ACES":
+                case "PROGRESSION":
+                case "COMMS":
+                    return SForces;
+                default:
+                    return SWorld; // new sections default to the general rules tab
+            }
         }
 
-        /// <summary>One objective card: rail, title, detail, progress figure and track.</summary>
-        private sealed class ListRow
+        // Reading order inside a tab; sections a module adds later follow in registration order.
+        private static readonly string[] SectionOrder =
         {
-            public const float Pitch = 64f;
+            "DYNAMIC OPERATIONS", "WORLD EVENTS", "TRENCHES", "URBAN COMBAT",
+            "HIGH COMMAND", "SUPPORT CALL-INS", "SQUAD AND ACES", "PROGRESSION", "COMMS",
+            "FIRE AND DESTRUCTION", "WEATHER"
+        };
 
-            private readonly GameObject root;
-            private readonly Image rail;
-            private readonly TMP_Text name;
-            private readonly TMP_Text detail;
-            private readonly TMP_Text value;
-            private readonly Image bar;
-
-            public ListRow(RectTransform parent, float x, float y, float width)
+        private static AvIcon SectionIcon(string section)
+        {
+            switch ((section ?? "").ToUpperInvariant())
             {
-                root = new GameObject("ListRow", typeof(RectTransform));
-                var rect = root.GetComponent<RectTransform>();
-                rect.SetParent(parent, false);
-                AvKit.Place(rect, new Rect(x, y, width, Pitch - 4f));
-
-                const float trail = 56f;
-                float textWidth = width - trail - 20f;
-
-                rail = AvStyled.Rail(rect, new Rect(0f, 0f, 3f, Pitch - 8f), "locked");
-                name = AvStyled.Label(rect, new Rect(12f, 0f, textWidth, 15f), "", "row-name");
-                detail = AvStyled.Label(rect, new Rect(12f, -20f, textWidth, 34f), "", "row-sub");
-                value = AvStyled.Label(rect, new Rect(width - trail, 0f, trail, 15f), "",
-                                       "row-value", align: TextAlignmentOptions.MidlineRight);
-                bar = AvKit.ProgressBar(rect, new Rect(width - trail, -22f, trail, 6f), 0f,
-                                        AvTheme.RailReady);
-
-                AvKit.Rule(rect, new Rect(0f, -(Pitch - 8f), width, 1f),
-                           AvTheme.Unity(AvTokens.Hairline.WithAlpha(0.13f)));
-                root.SetActive(false);
-            }
-
-            public void Bind(string railState, string title, string sub, string figure,
-                             float fraction, Color figureColor, Color barColor)
-            {
-                rail.color = AvStyleHost.Resolve(
-                    AvStyleHost.Style("rail " + railState).Background, AvTheme.RailInert);
-
-                name.text = title ?? "";
-                detail.text = sub ?? "";
-                value.text = figure ?? "";
-                value.color = figureColor;
-
-                bar.color = barColor;
-                bar.fillAmount = Mathf.Clamp01(fraction);
-
-                if (!root.activeSelf) root.SetActive(true);
-            }
-
-            public void Hide()
-            {
-                if (root.activeSelf) root.SetActive(false);
+                case "DYNAMIC OPERATIONS": return AvIcon.Target;
+                case "WORLD EVENTS": return AvIcon.Flag;
+                case "TRENCHES": return AvIcon.Ruler2;
+                case "URBAN COMBAT": return AvIcon.Shield;
+                case "HIGH COMMAND": return AvIcon.Crown;
+                case "SUPPORT CALL-INS": return AvIcon.Radio;
+                case "SQUAD AND ACES": return AvIcon.UsersGroup;
+                case "PROGRESSION": return AvIcon.Star;
+                case "COMMS": return AvIcon.Antenna;
+                case "FIRE AND DESTRUCTION": return AvIcon.Flame;
+                case "WEATHER": return AvIcon.CloudRain;
+                default: return AvIcon.Settings;
             }
         }
+
+        private static int SectionRank(string section)
+        {
+            int i = Array.IndexOf(SectionOrder, (section ?? "").ToUpperInvariant());
+            return i < 0 ? int.MaxValue : i;
+        }
+
+        private void BuildServerGroupPage(AvFlow flow, int page, int group)
+        {
+            var views = new List<IHostSettingsView>();
+            if (hostSettings != null)
+            {
+                for (int i = 0; i < hostSettings.Views.Count; i++)
+                    if (ServerGroupOf(hostSettings.Views[i]) == group) views.Add(hostSettings.Views[i]);
+            }
+
+            // Stable by registration order among equals.
+            for (int i = 1; i < views.Count; i++)
+            {
+                IHostSettingsView v = views[i];
+                int j = i - 1;
+                while (j >= 0 && SectionRank(views[j].Section) > SectionRank(v.Section)) { views[j + 1] = views[j]; j--; }
+                views[j + 1] = v;
+            }
+
+            if (views.Count == 0)
+            {
+                flow.Section(group == SEffects ? AvIcon.CloudRain : group == SForces ? AvIcon.Shield : AvIcon.Flag,
+                    group == SEffects ? "WORLD EFFECTS" : group == SForces ? "FORCES & ECONOMY" : "WORLD RULES", "NOT INSTALLED");
+                flow.Add(new NoteLine(flow.Content)).Set("No settings are published here. The features that own them are not running in this session.");
+                return;
+            }
+
+            // One line up top says how many of this tab's switches are on: the tab's state at a glance.
+            var summary = flow.Add(new AvHazardBar(flow.Content, "SWITCHES"));
+            summary.Help = "SWITCHES: how many of this tab's on/off settings are on right now. The dials and rows below tune the rest.";
+            void RefreshSummary()
+            {
+                int total = 0, live = 0;
+                for (int i = 0; i < views.Count; i++)
+                    for (int r = 0; r < views[i].Rows.Count; r++)
+                    {
+                        HostSettingView row = views[i].Rows[r];
+                        if (row.Kind != HostSettingKind.Toggle) continue;
+                        total++;
+                        if (row.Value) live++;
+                    }
+                summary.Set(total > 0 ? live / (float)total : 0f, total > 0 ? live + " OF " + total + " ON" : "NO SWITCHES",
+                    total > 0 ? AvState.Info : AvState.Inert);
+            }
+            flow.Ticker.Add(page, AvTickRate.Slow, () =>
+            {
+                for (int i = 0; i < views.Count; i++) views[i].Refresh();
+                RefreshSummary();
+            });
+
+            for (int v = 0; v < views.Count; v++)
+            {
+                IHostSettingsView view = views[v];
+                AvSection section = flow.Section(SectionIcon(view.Section), view.Section, null);
+                string count = AvNum.Fixed(view.Rows.Count, 0) + " SET";
+                void Caption() => section.SetCaption(count + (HostAuthority() ? " \u00b7 LIVE" : " \u00b7 LOCKED, HOST ONLY"));
+                Caption();
+                flow.Ticker.Add(page, AvTickRate.Slow, Caption);
+
+                // Toggles become a two-up grid of icon cells (name + LED + ON/OFF, sentence on hover), levels
+                // that print a percentage become dials, and every other stepper keeps a +/- row.
+                AvCellGrid grid = null;
+                SetRingRow dials = null;
+                int dialCount = 0;
+                for (int r = 0; r < view.Rows.Count; r++)
+                {
+                    HostSettingView row = view.Rows[r];
+                    if (row.Kind == HostSettingKind.Toggle)
+                    {
+                        grid = grid ?? flow.Grid(2);
+                        dials = null;
+                        ServerToggleCell(flow, grid, page, view, row);
+                    }
+                    else if (TryPercent(row.ValueText, out _))
+                    {
+                        grid = null;
+                        if (dials == null || dialCount >= 3) { dials = flow.Add(new SetRingRow(flow.Content)); dialCount = 0; }
+                        dialCount++;
+                        ServerLevelRing(flow, dials, page, view, row);
+                    }
+                    else
+                    {
+                        grid = null;
+                        dials = null;
+                        Stepper(flow, page, row.Label, () => row.ValueText,
+                            d => view.Step(row.Id, d),
+                            () => RowInteractive(row) && row.CanDecrease,
+                            () => RowInteractive(row) && row.CanIncrease,
+                            row.Help, () => RowInteractive(row), () => RowReason(row), readOnlyValue: true);
+                    }
+                }
+            }
+            RefreshSummary();
+            AddChangeLog(flow, page);
+        }
+
+        /// <summary>
+        /// The tab's growing element: what has been changed on this screen this session, newest first, with its
+        /// age. It is the audit trail the one-line footer echo cannot be, and it takes whatever height is left.
+        /// </summary>
+        private void AddChangeLog(AvFlow flow, int page)
+        {
+            AvSection section = flow.Section(AvIcon.Clock, "SESSION CHANGES", "NEWEST FIRST");
+            var board = flow.Add(new StrLogBoard(flow.Content, ChangeLogSize, null, 2), 1f);
+            var note = flow.Add(new StrNote(flow.Content, AvIcon.ListDetails), 1f);
+            note.Set("NO CHANGES YET", "Anything changed on this screen this session is listed here with its age.");
+            void Refresh()
+            {
+                board.Begin();
+                for (int i = changeCount - 1; i >= 0; i--)
+                    board.Add(TheaterReadout.Age(Time.unscaledTime - changeTime[i]).ToUpperInvariant(), changeText[i],
+                        AvState.Info, false, "Changed this session, " + TheaterReadout.Age(Time.unscaledTime - changeTime[i]) + " ago.");
+                board.End();
+                board.SetShown(changeCount > 0);
+                note.SetShown(changeCount == 0);
+                section.SetCaption(changeCount == 0 ? "NONE YET" : changeCount + (changeCount == 1 ? " CHANGE" : " CHANGES"));
+            }
+            Refresh();
+            flow.Ticker.Add(page, AvTickRate.Slow, Refresh);
+        }
+
+        private void ServerToggleCell(AvFlow flow, AvCellGrid grid, int page, IHostSettingsView view, HostSettingView row)
+        {
+            AvCell cell = null;
+            cell = grid.Toggle(row.Label, "", () => row.Value, v =>
+            {
+                if (!RowInteractive(row)) return;
+                view.Toggle(row.Id);
+                Echo(row.Label + " \u2014 " + (row.Value ? "ON" : "OFF"));
+                Changed();
+            });
+            void Refresh()
+            {
+                cell.Interactable = RowInteractive(row);
+                cell.Help = RowReason(row);
+                cell.Refresh();
+            }
+            Refresh();
+            flow.Ticker.Add(page, AvTickRate.Slow, Refresh);
+        }
+
+        /// <summary>A host level whose printed value is a percentage (e.g. "60%"), as a dial with - / +.</summary>
+        private void ServerLevelRing(AvFlow flow, SetRingRow dials, int page, IHostSettingsView view, HostSettingView row)
+        {
+            Ring(flow, dials, page, row.Label, () => row.ValueText,
+                () => TryPercent(row.ValueText, out float v) ? Mathf.Clamp01(v) : 0f,
+                d => view.Step(row.Id, d),
+                () => RowInteractive(row) && row.CanDecrease, () => RowInteractive(row) && row.CanIncrease,
+                row.Help, () => RowInteractive(row), () => RowReason(row));
+        }
+
+        private static bool TryPercent(string text, out float v01)
+        {
+            v01 = 0f;
+            if (string.IsNullOrEmpty(text) || !text.EndsWith("%", StringComparison.Ordinal)) return false;
+            if (!float.TryParse(text.Substring(0, text.Length - 1).Trim(), System.Globalization.NumberStyles.Float,
+                    System.Globalization.CultureInfo.InvariantCulture, out float pct)) return false;
+            v01 = pct / 100f;
+            return true;
+        }
+
+        private static bool RowInteractive(HostSettingView row) => HostAuthority() && row.Interactive;
+
+        private static string RowReason(HostSettingView row) =>
+            !HostAuthority()
+                ? "LOCKED \u00b7 " + row.Help
+                : row.Reason ?? row.Help;
     }
 }

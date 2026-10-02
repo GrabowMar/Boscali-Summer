@@ -1,18 +1,37 @@
 using System.Collections.Generic;
-using BoscaliSummer.Features.Immersion.Configuration;
-using BoscaliSummer.Framework.Contracts;
-using BoscaliSummer.Framework.Lifecycle;
+using BepInEx.Logging;
+using BoscaliSummer.Modules.Immersion.Audio;
+using BoscaliSummer.Modules.Immersion.Configuration;
+using BoscaliSummer.Modules.Immersion.Visuals;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Modules;
+using BoscaliSummer.Core.Services;
+using BoscaliSummer.Core.Ui;
+using BoscaliSummer.Core.Lifecycle;
 using UnityEngine;
 
-namespace BoscaliSummer.Features.Immersion.Runtime
+namespace BoscaliSummer.Modules.Immersion.Runtime
 {
     /// <summary>
-    /// Owns the cockpit-feel pieces and ticks them for whatever aircraft the camera follows.
-    /// Client-only presentation: nothing is networked and nothing changes the simulation.
+    /// Manager for client-side cockpit immersion effects:
+    /// - Rotational head inertia and breathing under G-loads
+    /// - Dynamic vibrations for gunfire, touchdowns, runway roll, and transonic Mach buffet
+    /// - Procedural airframe stress audio and high-G auditory filter
+    /// - Canopy aerodynamic wind rush / slipstream audio
+    /// - Pilot AGSM high-G straining breathing audio
+    /// - Physiological G-vignette (greyout / redout / tunnel vision)
+    /// - Data-driven sun lens glare with occlusion
+    /// - Dynamic MFD night glow and canopy environmental surface shaders
     /// </summary>
-    internal sealed class ImmersionManager : MonoBehaviour, ISceneService, IImmersionSettings
+    internal sealed class ImmersionManager : MonoBehaviour, ISceneService, IClientEffect, IImmersionSettings
     {
         public static ImmersionManager Live { get; private set; }
+
+        /// <summary>Ultra-fast static check for Harmony patches: true only when actively in cockpit view.</summary>
+        public static bool IsCockpitActive { get; private set; }
+
+        /// <summary>Ultra-fast static reference to the currently followed unit for patch filtering.</summary>
+        public static Unit FollowingUnit { get; private set; }
 
         private ImmersionSettings settings;
         private readonly HeadMotion head = new HeadMotion();
@@ -20,9 +39,13 @@ namespace BoscaliSummer.Features.Immersion.Runtime
         private readonly SunGlare glare = new SunGlare();
         private readonly MfdGlow mfdGlow = new MfdGlow();
         private readonly SurfaceImmersion surface = new SurfaceImmersion();
-        private Audio.AirframeAudio airframeAudio;
+        private readonly CockpitAudioFilter audioFilter = new CockpitAudioFilter();
+        private readonly GVignette gVignette = new GVignette();
+        private AirframeAudio airframeAudio;
+        private CanopyWindAudio windAudio;
+        private PilotStrainAudio pilotStrainAudio;
 
-        public void Configure(ImmersionSettings immersionSettings, BepInEx.Logging.ManualLogSource logger)
+        public void Configure(ImmersionSettings immersionSettings, ManualLogSource logger)
         {
             settings = immersionSettings;
             mfdGlow.Logger = logger;
@@ -30,13 +53,25 @@ namespace BoscaliSummer.Features.Immersion.Runtime
             Live = this;
         }
 
-        /// <summary>The pivot rotation the cockpit camera patch applies (identity when off).</summary>
-        public Quaternion HeadOffset => head.Offset;
+        public string EffectId => "immersion";
+        public FxBudget Budget => new FxBudget(0, 0, 3, true);
 
+        public void ReleaseFx() => ResetForScene();
+
+        public void DescribeFx(IDictionary<string, object> state)
+        {
+            Describe(state);
+        }
+
+        public Quaternion HeadOffset => head.Offset;
         internal HeadMotion Head => head;
         internal SunGlare Glare => glare;
 
-        public bool IsEnabled => settings != null && settings.Enabled.Value;
+        public bool IsEnabled
+        {
+            get => settings != null && settings.Enabled.Value;
+            set { if (settings != null) settings.Enabled.Value = value; }
+        }
 
         public bool HeadMotionEnabled
         {
@@ -86,6 +121,36 @@ namespace BoscaliSummer.Features.Immersion.Runtime
             set { if (settings != null) settings.SurfaceImmersionEnabled.Value = value; }
         }
 
+        public bool GForceAudioEnabled
+        {
+            get => settings != null && settings.GForceAudioEnabled.Value;
+            set { if (settings != null) settings.GForceAudioEnabled.Value = value; }
+        }
+
+        public bool WindAudioEnabled
+        {
+            get => settings != null && settings.WindAudioEnabled.Value;
+            set { if (settings != null) settings.WindAudioEnabled.Value = value; }
+        }
+
+        public bool GVignetteEnabled
+        {
+            get => settings != null && settings.GVignetteEnabled.Value;
+            set { if (settings != null) settings.GVignetteEnabled.Value = value; }
+        }
+
+        public bool MachBuffetEnabled
+        {
+            get => settings != null && settings.MachBuffetEnabled.Value;
+            set { if (settings != null) settings.MachBuffetEnabled.Value = value; }
+        }
+
+        public bool PilotStrainAudioEnabled
+        {
+            get => settings != null && settings.PilotStrainAudioEnabled.Value;
+            set { if (settings != null) settings.PilotStrainAudioEnabled.Value = value; }
+        }
+
         public void ResetForScene()
         {
             head.Reset();
@@ -93,7 +158,13 @@ namespace BoscaliSummer.Features.Immersion.Runtime
             glare.Release();
             mfdGlow.Release();
             surface.Reset();
+            audioFilter.Release();
+            gVignette.Release();
             if (airframeAudio != null) airframeAudio.Silence();
+            if (windAudio != null) windAudio.Silence();
+            if (pilotStrainAudio != null) pilotStrainAudio.Silence();
+            IsCockpitActive = false;
+            FollowingUnit = null;
         }
 
         private void OnDestroy()
@@ -113,13 +184,22 @@ namespace BoscaliSummer.Features.Immersion.Runtime
         {
             if (settings == null) return;
             CameraStateManager cameras = SceneSingleton<CameraStateManager>.i;
-            if (cameras == null) return;
+            if (cameras == null)
+            {
+                IsCockpitActive = false;
+                FollowingUnit = null;
+                return;
+            }
+
             var aircraft = cameras.followingUnit as Aircraft;
             bool cockpit = CameraStateManager.cameraMode == CameraMode.cockpit && cameras.currentState == cameras.cockpitState;
             float dt = Time.deltaTime;
 
+            FollowingUnit = aircraft;
+            IsCockpitActive = cockpit && settings.Enabled.Value;
+
             head.Step(dt, settings.HeadMotionStrength.Value, cockpit && settings.HeadMotionEnabled.Value);
-            shake.Tick(cameras, aircraft, settings.ExtraShakeEnabled.Value, settings.ShakeStrength.Value, dt);
+            shake.Tick(cameras, aircraft, settings.ExtraShakeEnabled.Value, settings.MachBuffetEnabled.Value, settings.ShakeStrength.Value, dt);
 
             LevelInfo level = NetworkSceneSingleton<LevelInfo>.i;
             glare.Tick(level, cameras.mainCamera, settings.SunGlareEnabled.Value, Time.unscaledDeltaTime);
@@ -128,19 +208,56 @@ namespace BoscaliSummer.Features.Immersion.Runtime
             mfdGlow.Tick(aircraft, cockpit, ambient, settings.MfdGlowEnabled.Value);
             surface.Tick(aircraft, cockpit, level, settings.SurfaceImmersionEnabled.Value, dt);
 
-            if (airframeAudio == null)
+            EnsureAudioComponents();
+
+            if (airframeAudio != null)
             {
-                airframeAudio = gameObject.AddComponent<Audio.AirframeAudio>();
-                airframeAudio.Initialize();
+                airframeAudio.TryRoute();
+                airframeAudio.Tick(head.ForceG, dt, cockpit, 1f, settings.AirframeAudioEnabled.Value);
             }
-            airframeAudio.TryRoute();
-            airframeAudio.Tick(head.ForceG, dt, cockpit, 1f, settings.AirframeAudioEnabled.Value);
+
+            if (windAudio != null)
+            {
+                windAudio.TryRoute();
+                float airspeed = aircraft != null ? aircraft.speed : 0f;
+                float gLoad = Mathf.Abs(head.ForceG.y - 1f);
+                windAudio.Tick(airspeed, gLoad, cockpit, settings.WindAudioEnabled.Value, dt);
+            }
+
+            if (pilotStrainAudio != null)
+            {
+                pilotStrainAudio.TryRoute();
+                pilotStrainAudio.Tick(head.ForceG, cockpit, settings.PilotStrainAudioEnabled.Value, dt);
+            }
+
+            audioFilter.Tick(cameras.mainCamera, head.ForceG, cockpit, settings.GForceAudioEnabled.Value, dt);
+            gVignette.Tick(head.ForceG, cockpit, settings.GVignetteEnabled.Value, dt);
         }
 
-        /// <summary>Harmony hook: one round left a gun.</summary>
-        internal void OnShot(Gun gun) => shake.OnShot(gun, SceneSingleton<CameraStateManager>.i);
+        private void EnsureAudioComponents()
+        {
+            if (airframeAudio == null)
+            {
+                airframeAudio = gameObject.AddComponent<AirframeAudio>();
+                airframeAudio.Initialize();
+            }
+            if (windAudio == null)
+            {
+                windAudio = gameObject.AddComponent<CanopyWindAudio>();
+                windAudio.Initialize();
+            }
+            if (pilotStrainAudio == null)
+            {
+                pilotStrainAudio = gameObject.AddComponent<PilotStrainAudio>();
+                pilotStrainAudio.Initialize();
+            }
+        }
 
-        /// <summary>State for the automation readout.</summary>
+        internal static void OnGunShot(Gun gun)
+        {
+            Live?.shake.OnShot(gun, SceneSingleton<CameraStateManager>.i);
+        }
+
         public void Describe(IDictionary<string, object> state)
         {
             Vector3 angles = head.AnglesDeg;
@@ -161,38 +278,13 @@ namespace BoscaliSummer.Features.Immersion.Runtime
             state["surfaceScorch"] = surface.Scorch;
             state["surfaceDirt"] = surface.Dirt;
             state["creaks"] = airframeAudio != null ? airframeAudio.Creaks : 0;
+            state["audioCutoff"] = audioFilter.CutoffFrequency;
+            state["audioFilteringActive"] = audioFilter.IsFilteringActive;
+            state["gVignetteWeight"] = gVignette.Weight;
+
             LevelInfo level = NetworkSceneSingleton<LevelInfo>.i;
             state["ambient"] = level != null ? level.GetAmbientLight() : -1f;
-            state["timeOfDay"] = level != null ? level.timeOfDay : -1f;
             state["cockpitView"] = CameraStateManager.cameraMode == CameraMode.cockpit;
-
-            // Diagnostics for the pipeline features these effects depend on.
-            var asset = UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline as UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset;
-            if (asset != null)
-            {
-                state["lensFlareSupported"] = asset.supportDataDrivenLensFlare;
-                }
-            state["flaresRegistered"] = !UnityEngine.Rendering.LensFlareCommonSRP.Instance.IsEmpty();
-            state["sunActive"] = level != null && level.sun != null && level.sun.gameObject.activeInHierarchy;
-            CameraStateManager cameras = SceneSingleton<CameraStateManager>.i;
-            if (cameras != null && cameras.followingUnit is Aircraft aircraft && aircraft.cockpit != null)
-            {
-                var seen = new HashSet<string>();
-                foreach (Renderer r in aircraft.cockpit.GetComponentsInChildren<Renderer>(true))
-                {
-                    if (seen.Count >= 8) break;
-                    seen.Add(r.gameObject.layer + "/rl" + r.renderingLayerMask + ":" + (r.sharedMaterial != null && r.sharedMaterial.shader != null ? r.sharedMaterial.shader.name : "?"));
-                }
-                state["cockpitRenderers"] = string.Join(" | ", seen);
-                state["cockpitCamMask"] = cameras.cockpitCamRender != null ? cameras.cockpitCamRender.cullingMask : -1;
-            }
-            if (cameras != null && cameras.mainCamera != null)
-            {
-                var far = new List<string>();
-                foreach (Camera c in cameras.mainCamera.GetComponentsInChildren<Camera>(true))
-                    far.Add(c.name + "=" + c.farClipPlane.ToString("0") + "/m" + c.cullingMask);
-                state["farClips"] = string.Join(" ", far);
-            }
         }
     }
 }

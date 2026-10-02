@@ -1,9 +1,9 @@
-﻿using System;
-using BoscaliSummer.Features.Command.Presentation.MapUi;
+using System;
+using BoscaliSummer.Modules.Command.Presentation.MapUi;
 using HarmonyLib;
 using UnityEngine;
 
-namespace BoscaliSummer.Features.Command.Patches
+namespace BoscaliSummer.Modules.Command.Patches
 {
     [HarmonyPatch(typeof(DynamicMap), "Maximize")]
     internal static class DynamicMapMaximizePatch
@@ -39,11 +39,26 @@ namespace BoscaliSummer.Features.Command.Patches
     [HarmonyPatch(typeof(DynamicMap), "MapControls")]
     internal static class MapControlsPanelGuardPatch
     {
-        private static bool Prefix()
+        private static bool Prefix(DynamicMap __instance)
         {
+            if (MfdMapInteractions.BlockNativeControls(__instance)) return false;
             if (!MapUiPointer.OverControls()) return true;
             if (Input.mouseScrollDelta.y != 0f) return false;
             return !Input.GetMouseButton(0) && !Input.GetMouseButton(1);
+        }
+
+        /// <summary>Runs even when a prefix skipped the method: the relief keeps the native sheet still.</summary>
+        private static void Postfix(DynamicMap __instance) => MfdTerrainRelief.PinNative(__instance);
+    }
+
+    /// <summary>A completed box or relief grab drag must not also click the icon beneath its release.</summary>
+    [HarmonyPatch(typeof(UnitMapIcon), nameof(UnitMapIcon.ClickIcon))]
+    internal static class MapBoxIconClickGuardPatch
+    {
+        private static bool Prefix(UnitMapIcon __instance)
+        {
+            if (MfdMapInteractions.BlockIconClick() || ReliefNavigator.BlockIconClick()) return false;
+            return !MfdMapInteractions.HandleUnitClick(__instance);
         }
     }
 

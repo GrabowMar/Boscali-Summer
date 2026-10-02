@@ -1,14 +1,17 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
-using BoscaliSummer.Core;
-using BoscaliSummer.Features.FireAndDestruction.Configuration;
-using BoscaliSummer.Features.FireAndDestruction.Domain;
-using BoscaliSummer.Framework.Contracts;
-using BoscaliSummer.Framework.Features;
-using BoscaliSummer.Framework.Lifecycle;
-using BoscaliSummer.Infrastructure.Diagnostics;
-using BoscaliSummer.Runtime;
+using BoscaliSummer.Core.Math;
+using BoscaliSummer.Modules.FireAndDestruction.Configuration;
+using BoscaliSummer.Modules.FireAndDestruction.Domain;
+using BoscaliSummer.Modules.FireAndDestruction.Networking;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Modules;
+using BoscaliSummer.Core.Services;
+using BoscaliSummer.Core.Ui;
+using BoscaliSummer.Core.Lifecycle;
+using BoscaliSummer.Core.Diagnostics;
+using BoscaliSummer.Core.Game;
 using NuclearOption.Effects;
 using NuclearOption.Networking;
 using UnityEngine;
@@ -553,7 +556,9 @@ namespace BoscaliSummer.Fire
                 if (forest) QueueForestScorch(position, fires[i].ClusterScale);
                 return;
             }
-            if (fires.Count >= Fire.MaxActiveFires) return;
+            // A late join can receive fire snapshots before the host setting handshake.
+            // Accept every site the host can legally own, even if this client's saved cap is lower.
+            if (fires.Count >= FireAndDestructionSettings.MaximumFireSites) return;
             var site = new FireSite
             {
                 Position = position,

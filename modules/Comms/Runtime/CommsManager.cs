@@ -1,19 +1,20 @@
+using NOAvionics;
 using System;
 using System.Collections.Generic;
 using BepInEx.Logging;
-using BoscaliSummer.Features.Comms.Configuration;
-using BoscaliSummer.Features.Comms.Domain;
-using BoscaliSummer.Features.Comms.Networking;
-using BoscaliSummer.Framework.Contracts;
-using BoscaliSummer.Framework.Features;
-using BoscaliSummer.Framework.Lifecycle;
-using BoscaliSummer.Runtime;
-using NOAvionics;
-using NOAvionics.Ui;
+using BoscaliSummer.Modules.Comms.Configuration;
+using BoscaliSummer.Modules.Comms.Domain;
+using BoscaliSummer.Modules.Comms.Networking;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Modules;
+using BoscaliSummer.Core.Services;
+using BoscaliSummer.Core.Ui;
+using BoscaliSummer.Core.Lifecycle;
+using BoscaliSummer.Core.Game;
 using NuclearOption.Networking;
 using UnityEngine;
 
-namespace BoscaliSummer.Features.Comms.Runtime
+namespace BoscaliSummer.Modules.Comms.Runtime
 {
     /// <summary>What a left click on the open map does while COM owns it.</summary>
     internal enum CommsTool : byte
@@ -44,7 +45,7 @@ namespace BoscaliSummer.Features.Comms.Runtime
     /// The two quick paths — hold-to-draw and the quick-ping key — are momentary and stand
     /// down whenever another owner holds the map.</para>
     /// </summary>
-    internal sealed class CommsManager : MonoBehaviour, ISceneService
+    internal sealed class CommsManager : MonoBehaviour, ISceneService, IMapBoxInput, IQuickCalls
     {
         public const string PickerOwner = "boscali.comms";
         private const string HudChannel = "comms";
@@ -65,6 +66,11 @@ namespace BoscaliSummer.Features.Comms.Runtime
         private CommsSettings settings;
         private CommsNet net;
         private ManualLogSource logger;
+
+        bool IMapBoxInput.BlocksBoxSelection => CommsInput.Typing() ||
+            CommsInput.DrawToolArmed || CommsInput.GestureActive ||
+            (settings != null && settings.DrawHoldKey.Value != KeyCode.None &&
+             Input.GetKey(settings.DrawHoldKey.Value));
 
         private readonly CommsAuthority authority = new CommsAuthority(Environment.TickCount);
         private readonly CommsClientState client = new CommsClientState();
@@ -384,7 +390,7 @@ namespace BoscaliSummer.Features.Comms.Runtime
 
             bool sound = false;
             IHudBoard board = null;
-            if (settings.HudNotices.Value && ModServices.TryGet(out board) && !hudDeclared)
+            if (settings.HudNotices.Value && ModuleServices.TryGet(out board) && !hudDeclared)
             {
                 board.DeclareChannel(HudChannel, "COMMS");
                 hudDeclared = true;
@@ -766,6 +772,12 @@ namespace BoscaliSummer.Features.Comms.Runtime
                 Op = CommsOp.Call, Channel = CommsChannel.Team, Style = (byte)call, Points = points, Target = altitude,
             });
         }
+
+        bool IQuickCalls.CanCall => settings != null && settings.Enabled.Value;
+        int IQuickCalls.CallCount => CommsCatalog.Calls.Length;
+        string IQuickCalls.CallLabel(int index) =>
+            CommsCatalog.ValidCall(index) ? CommsCatalog.Calls[index].Code : string.Empty;
+        void IQuickCalls.Call(int index) => Call(index);
 
         public void CreatePoll(string question, string[] options)
         {

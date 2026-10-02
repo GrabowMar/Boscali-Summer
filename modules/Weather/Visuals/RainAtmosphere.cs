@@ -1,7 +1,10 @@
-using BoscaliSummer.Features.Weather.Domain;
+using System.Collections.Generic;
+using BoscaliSummer.Modules.Weather.Domain;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Fx;
 using UnityEngine;
 
-namespace BoscaliSummer.Features.Weather.Visuals
+namespace BoscaliSummer.Modules.Weather.Visuals
 {
     /// <summary>
     /// Rain haze layered on vanilla's lighting without a patch. LevelInfo rewrites fog and
@@ -9,7 +12,7 @@ namespace BoscaliSummer.Features.Weather.Visuals
     /// write itself as the new vanilla base, and re-applies the local rain modifiers on top.
     /// Underwater and foreign dense fog are left alone. Restore puts the base back.
     /// </summary>
-    internal sealed class RainAtmosphere
+    internal sealed class RainAtmosphere : IClientEffect
     {
         private struct Slot
         {
@@ -33,13 +36,31 @@ namespace BoscaliSummer.Features.Weather.Visuals
         private Slot fog, ambient;
         private ColorSlot fogColor, skyColor, equatorColor, groundColor;
 
+        public string EffectId => "rain-haze";
+
+        public FxBudget Budget => new FxBudget(0, 0, 0, false);
+
+        public void ReleaseFx()
+        {
+            Restore();
+        }
+
+        public void DescribeFx(IDictionary<string, object> state)
+        {
+            state["fx.rain-haze.applied"] = applied;
+            state["fx.rain-haze.fog"] = LastFogMultiplier;
+        }
+
         internal bool Applied => applied;
         internal float LastFogMultiplier { get; private set; } = 1f;
 
-        internal void Apply(float rain, bool underwater)
+        /// <param name="shade">0..1 how much cloud deck hangs overhead; dims and greys the air
+        /// under overcast even when it is dry.</param>
+        internal void Apply(float rain, bool underwater, float shade = 0f)
         {
             rain = Mathf.Clamp01(rain);
-            if (underwater || rain <= 0.001f) { Restore(); return; }
+            shade = Mathf.Clamp01(shade);
+            if (underwater || (rain <= 0.001f && shade <= 0.001f)) { Restore(); return; }
 
             fog.Track(RenderSettings.fogDensity, applied);
             ambient.Track(RenderSettings.ambientIntensity, applied);
@@ -51,11 +72,16 @@ namespace BoscaliSummer.Features.Weather.Visuals
             // Vanilla storm fog peaks near 0.0014; the underwater preset is 0.05. Never amplify the latter.
             if (fog.Base > 0.02f) { Restore(); return; }
 
-            LastFogMultiplier = RainSkyMath.FogMultiplier(rain);
-            float dim = RainSkyMath.AmbientMultiplier(rain);
-            fog.Written = fog.Base * LastFogMultiplier;
+            LastFogMultiplier = RainSkyMath.FogMultiplier(rain) * RainSkyMath.ShadeFog(shade);
+            float dim = RainSkyMath.AmbientMultiplier(rain) * RainSkyMath.ShadeAmbient(shade);
+            // Vanilla's near-opaque storm fog erases the cloud bodies and terrain a pilot
+            // must still be able to navigate by. Heavy rain keeps several km of contrast.
+            // Forced local showers also need haze when the mission starts with zero fog.
+            fog.Written = Mathf.Min(Mathf.Max(fog.Base * LastFogMultiplier, rain * 0.00012f), 0.00055f);
+            // Cloud extinction belongs to the ray-marched volume. Applying it to global
+            // fog as well erased gaps and local geometry as soon as the camera crossed an edge.
             ambient.Written = ambient.Base * dim;
-            fogColor.Written = Tint(fogColor.Base, rain);
+            fogColor.Written = Tint(fogColor.Base, Mathf.Max(rain, 0.4f * shade));
             skyColor.Written = Dim(skyColor.Base, dim);
             equatorColor.Written = Dim(equatorColor.Base, dim);
             groundColor.Written = Dim(groundColor.Base, dim);

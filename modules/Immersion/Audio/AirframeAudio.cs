@@ -1,14 +1,15 @@
 using System.Threading;
-using BoscaliSummer.Features.Immersion.Domain;
+using BoscaliSummer.Modules.Immersion.Domain;
+using BoscaliSummer.Core.Fx;
 using UnityEngine;
 using UnityEngine.Audio;
 
-namespace BoscaliSummer.Features.Immersion.Audio
+namespace BoscaliSummer.Modules.Immersion.Audio
 {
     /// <summary>
-    /// Procedural airframe creaks: one baked stick-slip groan clip, fired when the specific-force
-    /// jerk spikes (hard pull, buffet onset, touchdown thump) with a cooldown so it never nags.
-    /// Same shape as the Weather rain audio: worker-thread bake, main-thread clip, mixer-routed.
+    /// Procedural airframe creaks: baked stick-slip mechanical groan clips, fired when specific-force
+    /// jerk spikes (hard pull, buffet onset, touchdown thump) with a cooldown so it seasons without nagging.
+    /// Uses FxVoiceBus to adhere to the client FX voice budget.
     /// </summary>
     internal sealed class AirframeAudio : MonoBehaviour
     {
@@ -60,13 +61,20 @@ namespace BoscaliSummer.Features.Immersion.Audio
             }
             float jerk = dt > 0f ? (forceG - lastForce).magnitude / dt : 0f;
             lastForce = forceG;
-            if (!enabled || !cockpitView || !clipsReady && !TryCreateClip()) return;
+
+            if (!enabled || !cockpitView) return;
+            if (!clipsReady && !TryCreateClip()) return;
             if (cooldown > 0f || masterVolume <= 0.01f) return;
+
             float volume = ImmersionMath.CreakVolume(jerk);
             if (volume <= 0f) return;
-            creakSource.pitch = 0.7f + (float)rng.NextDouble() * 0.6f;
+
+            // Check global client FX voice bus allocation
+            if (!FxVoiceBus.TryOneShot(1.2f)) return;
+
+            creakSource.pitch = 0.75f + (float)rng.NextDouble() * 0.5f;
             creakSource.PlayOneShot(creakClip, volume * masterVolume);
-            cooldown = 0.5f + (float)rng.NextDouble() * 1.2f;
+            cooldown = 0.6f + (float)rng.NextDouble() * 1.2f;
             Creaks++;
         }
 
@@ -89,7 +97,7 @@ namespace BoscaliSummer.Features.Immersion.Audio
 
         private bool TryCreateClip()
         {
-            if (bakeState != 1) return false;
+            if (bakeState != 1 || creakBake == null) return false;
             creakClip = AudioClip.Create("BoscaliAirframeCreak", creakBake.Length / 2, 2, SampleRate, false);
             creakClip.SetData(creakBake, 0);
             creakBake = null;
@@ -103,8 +111,6 @@ namespace BoscaliSummer.Features.Immersion.Audio
             int total = (int)(duration * sampleRate);
             float[] samples = new float[total * 2];
             var rng = new System.Random(5150);
-            // Overlapping stick-slip groans: each is a downward-chirping resonant mode pair
-            // with gritty friction noise, under a slow swell so it breathes rather than ticks.
             int slips = 7;
             for (int k = 0; k < slips; k++)
             {

@@ -1,126 +1,91 @@
 using System;
 
-namespace BoscaliSummer.Features.Weather.Domain
+namespace BoscaliSummer.Modules.Weather.Domain
 {
-    /// <summary>Gameplay switches the host decides for everyone. Travels inside the key.</summary>
-    [Flags]
-    internal enum WeatherFlags : byte
-    {
-        None = 0,
-        StormTurbulence = 1,
-        SensorEffects = 2,
-        LightningHazard = 4,
-        All = StormTurbulence | SensorEffects | LightningHazard,
-    }
-
-    /// <summary>One authored or forced change of regime, effective from <see cref="Time"/>.</summary>
-    internal readonly struct RegimeOverride : IEquatable<RegimeOverride>
-    {
-        public readonly float Time;
-        public readonly WeatherRegime Regime;
-
-        public RegimeOverride(float time, WeatherRegime regime)
-        {
-            Time = time;
-            Regime = regime;
-        }
-
-        public bool Equals(RegimeOverride other) => Time == other.Time && Regime == other.Regime;
-        public override bool Equals(object obj) => obj is RegimeOverride other && Equals(other);
-        public override int GetHashCode() => Time.GetHashCode() * 31 + (int)Regime;
-    }
-
     /// <summary>
     /// Everything the host decides about the weather, and the only weather data that ever
-    /// crosses the network. Every peer derives the whole sky — schedule, front, cells, strikes,
-    /// rain — from this key and the synced mission clock, so nothing else is sent and a late
-    /// joiner is correct the moment it has the key.
-    ///
-    /// <para>Immutable. <see cref="WithOverride"/> returns a new key; at most
-    /// <see cref="MaxOverrides"/> keyframes are kept, oldest dropped first, and they are always
-    /// in time order.</para>
+    /// crosses the network. Every peer derives the same state timeline and the same static cloud
+    /// layout from this key and the synced mission clock. Immutable, compared by value.
     /// </summary>
     internal sealed class WeatherKey : IEquatable<WeatherKey>
     {
-        public const int MaxOverrides = 4;
+        /// <summary>No authored starting state: the seed picks one.</summary>
+        public const byte AutoState = 255;
 
-        /// <summary>No authored starting regime: the seed picks one.</summary>
-        public const byte AutoRegime = 255;
-
-        private readonly RegimeOverride[] overrides;
-
-        public WeatherKey(uint seed, float epoch, bool dynamic, byte startRegime, WeatherFlags flags,
-            RegimeOverride[] overrides = null)
+        public WeatherKey(uint seed, float epoch, bool dynamic, byte startState,
+            float intervalMinutes = 5f, float fadeSeconds = 60f, byte sets = 0, byte layoutSalt = 0,
+            bool hasAnchor = false, float anchorX = 0f, float anchorZ = 0f, byte frontTurn = 0)
         {
+            HasAnchor = hasAnchor && !float.IsNaN(anchorX) && !float.IsNaN(anchorZ);
+            AnchorX = HasAnchor ? anchorX : 0f;
+            AnchorZ = HasAnchor ? anchorZ : 0f;
+            FrontTurn = (byte)(frontTurn % 8);
             Seed = seed;
             Epoch = epoch;
             Dynamic = dynamic;
-            StartRegime = startRegime;
-            Flags = flags;
-            this.overrides = Normalise(overrides);
+            StartState = startState;
+            IntervalMinutes = Math.Max(1f, intervalMinutes);
+            FadeSeconds = Math.Max(5f, fadeSeconds);
+            Sets = (byte)(sets & Superstructures.AllSets);
+            LayoutSalt = layoutSalt;
         }
 
         public uint Seed { get; }
         public float Epoch { get; }
+
+        /// <summary>False holds the start state for the whole mission.</summary>
         public bool Dynamic { get; }
-        public byte StartRegime { get; }
-        public WeatherFlags Flags { get; }
-        public int OverrideCount => overrides.Length;
+        public byte StartState { get; }
+        public float IntervalMinutes { get; }
+        public float FadeSeconds { get; }
 
-        public RegimeOverride Override(int index) => overrides[index];
+        /// <summary>Set-piece storms the host forced on from the weather console, whatever the
+        /// state (bit per <see cref="SuperstructureKind"/> slot, see <see cref="Superstructures"/>).</summary>
+        public byte Sets { get; }
 
-        public bool Has(WeatherFlags flag) => (Flags & flag) == flag;
+        /// <summary>Re-rolls the cloud layout (and set-piece sites) without touching the timeline.</summary>
+        public byte LayoutSalt { get; }
 
-        /// <summary>The regime the schedule opens with.</summary>
-        public WeatherRegime OpeningRegime()
+        /// <summary>Where console-placed set-pieces (storm eye, lenticulars) stand; map frame metres.</summary>
+        public bool HasAnchor { get; }
+        public float AnchorX { get; }
+        public float AnchorZ { get; }
+
+        /// <summary>Turns the frontal boundary by 45 degree steps (0..7).</summary>
+        public byte FrontTurn { get; }
+
+        public WeatherKey WithSets(byte sets) => With(sets: sets);
+        public WeatherKey WithLayoutSalt(byte salt) => With(salt: salt);
+        public WeatherKey WithAnchor(float x, float z) => With(anchor: true, x: x, z: z);
+        public WeatherKey WithoutAnchor() => With(anchor: false);
+        public WeatherKey WithFrontTurn(int turn) => With(turn: (byte)(((turn % 8) + 8) % 8));
+
+        private WeatherKey With(byte? sets = null, byte? salt = null, bool? anchor = null, float? x = null,
+            float? z = null, byte? turn = null) =>
+            new WeatherKey(Seed, Epoch, Dynamic, StartState, IntervalMinutes, FadeSeconds,
+                sets ?? Sets, salt ?? LayoutSalt, anchor ?? HasAnchor, x ?? AnchorX, z ?? AnchorZ, turn ?? FrontTurn);
+
+        /// <summary>The state the timeline opens with.</summary>
+        public WeatherRegimeType OpeningState()
         {
-            if (StartRegime != AutoRegime) return RegimeTable.Clamp(StartRegime);
-            // Missions open flyable: mostly fair-weather skies, sometimes something brewing.
+            if (StartState != AutoState) return StateTable.Clamp(StartState);
+            // Missions open flyable: mostly fair skies, sometimes something brewing.
             float roll = WeatherMath.Hash01(Seed, 7, 1);
-            if (roll < 0.25f) return WeatherRegime.Clear;
-            if (roll < 0.60f) return WeatherRegime.Fair;
-            if (roll < 0.80f) return WeatherRegime.Showers;
-            if (roll < 0.92f) return WeatherRegime.Frontal;
-            return WeatherRegime.Storms;
+            if (roll < 0.20f) return WeatherRegimeType.Clear;
+            if (roll < 0.55f) return WeatherRegimeType.Fair;
+            if (roll < 0.80f) return WeatherRegimeType.Scattered;
+            if (roll < 0.92f) return WeatherRegimeType.Broken;
+            return WeatherRegimeType.Overcast;
         }
-
-        public WeatherKey WithOverride(float time, WeatherRegime regime)
-        {
-            var list = new RegimeOverride[Math.Min(overrides.Length + 1, MaxOverrides + 1)];
-            int n = 0;
-            for (int i = 0; i < overrides.Length; i++)
-            {
-                // A new keyframe supersedes any that would take effect at or after it.
-                if (overrides[i].Time < time) list[n++] = overrides[i];
-            }
-            list[n++] = new RegimeOverride(time, regime);
-            Array.Resize(ref list, n);
-            return new WeatherKey(Seed, Epoch, Dynamic, StartRegime, Flags, list);
-        }
-
-        public WeatherKey WithFlags(WeatherFlags flags)
-            => new WeatherKey(Seed, Epoch, Dynamic, StartRegime, flags, overrides);
-
-        public WeatherKey WithSchedule(bool dynamic, byte startRegime)
-            => new WeatherKey(Seed, Epoch, dynamic, startRegime, Flags, overrides);
-
-        public WeatherKey WithoutOverrides()
-            => new WeatherKey(Seed, Epoch, Dynamic, StartRegime, Flags, null);
 
         public bool Equals(WeatherKey other)
         {
             if (other is null) return false;
-            if (Seed != other.Seed || Epoch != other.Epoch || Dynamic != other.Dynamic ||
-                StartRegime != other.StartRegime || Flags != other.Flags ||
-                overrides.Length != other.overrides.Length)
-            {
-                return false;
-            }
-            for (int i = 0; i < overrides.Length; i++)
-            {
-                if (!overrides[i].Equals(other.overrides[i])) return false;
-            }
-            return true;
+            return Seed == other.Seed && Epoch == other.Epoch && Dynamic == other.Dynamic &&
+                StartState == other.StartState && IntervalMinutes == other.IntervalMinutes &&
+                FadeSeconds == other.FadeSeconds && Sets == other.Sets && LayoutSalt == other.LayoutSalt &&
+                HasAnchor == other.HasAnchor && AnchorX == other.AnchorX && AnchorZ == other.AnchorZ &&
+                FrontTurn == other.FrontTurn;
         }
 
         public override bool Equals(object obj) => Equals(obj as WeatherKey);
@@ -132,22 +97,17 @@ namespace BoscaliSummer.Features.Weather.Domain
                 int h = (int)Seed;
                 h = h * 31 + Epoch.GetHashCode();
                 h = h * 31 + (Dynamic ? 1 : 0);
-                h = h * 31 + StartRegime;
-                h = h * 31 + (int)Flags;
-                for (int i = 0; i < overrides.Length; i++) h = h * 31 + overrides[i].GetHashCode();
+                h = h * 31 + StartState;
+                h = h * 31 + IntervalMinutes.GetHashCode();
+                h = h * 31 + FadeSeconds.GetHashCode();
+                h = h * 31 + Sets;
+                h = h * 31 + LayoutSalt;
+                h = h * 31 + (HasAnchor ? 1 : 0);
+                h = h * 31 + AnchorX.GetHashCode();
+                h = h * 31 + AnchorZ.GetHashCode();
+                h = h * 31 + FrontTurn;
                 return h;
             }
-        }
-
-        private static RegimeOverride[] Normalise(RegimeOverride[] source)
-        {
-            if (source == null || source.Length == 0) return Array.Empty<RegimeOverride>();
-            var copy = (RegimeOverride[])source.Clone();
-            Array.Sort(copy, (a, b) => a.Time.CompareTo(b.Time));
-            if (copy.Length <= MaxOverrides) return copy;
-            var kept = new RegimeOverride[MaxOverrides];
-            Array.Copy(copy, copy.Length - MaxOverrides, kept, 0, MaxOverrides);
-            return kept;
         }
     }
 }
