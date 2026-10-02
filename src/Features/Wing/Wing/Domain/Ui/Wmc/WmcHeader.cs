@@ -1,0 +1,115 @@
+using static BoscaliSummer.Features.Wing.Domain.Ui.Wmc.WmcText;
+using BoscaliSummer.Features.Wing.Networking;
+namespace BoscaliSummer.Features.Wing.Domain.Ui.Wmc
+{
+    internal struct WingVitals
+    {
+        public int Count;
+        public float MinFuel, MinAmmo;
+        public int BingoSlot, JokerSlot, WinchesterSlot, DefendingSlot;
+
+        public static WingVitals Of(SnapshotMember[] rows, int count)
+        {
+            var v = new WingVitals { MinFuel = float.NaN, MinAmmo = float.NaN, BingoSlot = -1, JokerSlot = -1, WinchesterSlot = -1, DefendingSlot = -1 };
+            for (int i = 0; i < count && rows != null && i < rows.Length; i++)
+            {
+                SnapshotMember m = rows[i];
+                v.Count++;
+                float fuel = m.Fuel / 255f, ammo = m.Ammo / 255f;
+                if (float.IsNaN(v.MinFuel) || fuel < v.MinFuel) v.MinFuel = fuel;
+                if (float.IsNaN(v.MinAmmo) || ammo < v.MinAmmo) v.MinAmmo = ammo;
+                var flags = (SnapshotFlags)m.Flags;
+                if ((flags & SnapshotFlags.Bingo) != 0 && v.BingoSlot < 0) v.BingoSlot = m.Slot;
+                if ((flags & SnapshotFlags.Joker) != 0 && v.JokerSlot < 0) v.JokerSlot = m.Slot;
+                if ((flags & SnapshotFlags.Winchester) != 0 && v.WinchesterSlot < 0) v.WinchesterSlot = m.Slot;
+                if ((MemberDuty)m.Duty == MemberDuty.Defending && v.DefendingSlot < 0) v.DefendingSlot = m.Slot;
+            }
+            return v;
+        }
+    }
+
+    internal static class WmcHeader
+    {
+        public const string None = "—";
+
+        public static string Title(int count, int max, int airborne, int inbound, bool client, bool stale, out string state)
+        {
+            string wing = "WING " + N(count) + (client ? "" : "/" + N(max));
+            if (client)
+            {
+                state = stale ? "danger" : "info";
+                return stale ? "LINK LOST · " + wing : "CLIENT · HOST'S " + wing;
+            }
+            if (count <= 0 && inbound <= 0)
+            {
+                state = "inert";
+                return "NO WING";
+            }
+            state = "live";
+            string up = count > 0 ? " · " + (airborne > 0 ? N(airborne) : "NONE") + " AIRBORNE" : "";
+
+            string down = inbound > 0 ? " · " + N(inbound) + " INBOUND" : "";
+            if ((wing + up + down).Length > 24) down = "";
+            if ((wing + up).Length > 24) up = "";
+            return wing + up + down;
+        }
+
+        public static string Fuel(in WingVitals v, out string state)
+        {
+            if (v.Count <= 0 || float.IsNaN(v.MinFuel))
+            {
+                state = "inert";
+                return "FUEL " + None;
+            }
+            if (v.BingoSlot >= 0)
+            {
+                state = "danger";
+                return "BINGO " + WingRows.Number(v.BingoSlot);
+            }
+            if (v.JokerSlot >= 0)
+            {
+                state = "warn";
+                return "JOKER " + WingRows.Number(v.JokerSlot);
+            }
+            state = "live";
+            return "FUEL MIN " + WmcText.Percent(v.MinFuel);
+        }
+
+        public static string Ammo(in WingVitals v, out string state)
+        {
+            if (v.Count <= 0 || float.IsNaN(v.MinAmmo))
+            {
+                state = "inert";
+                return "AMMO " + None;
+            }
+            if (v.WinchesterSlot >= 0)
+            {
+                state = "warn";
+                return "WINCHESTER " + WingRows.Number(v.WinchesterSlot);
+            }
+            state = "live";
+            return "AMMO MIN " + WmcText.Percent(v.MinAmmo);
+        }
+
+        public static string Threat(in WingVitals v, int hostiles, out string state)
+        {
+            if (v.DefendingSlot >= 0)
+            {
+                state = "danger";
+                return "MISSILE " + WingRows.Number(v.DefendingSlot);
+            }
+            if (hostiles < 0)
+            {
+                state = "inert";
+                return "THREAT " + None;
+            }
+            if (hostiles == 0)
+            {
+                state = "live";
+                return "THREAT CLEAR";
+            }
+            state = "warn";
+            return "THREAT " + (hostiles > 99 ? "99+" : N(hostiles)) + " AIR";
+        }
+    }
+}

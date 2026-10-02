@@ -1,0 +1,187 @@
+using System;
+using TMPro;
+using UnityEngine;
+using UnityEngine.UI;
+using BoscaliSummer.Ui;
+using BoscaliSummer.Ui.Fui;
+using BoscaliSummer.Ui.Pure;
+
+namespace BoscaliSummer.Features.Wing.Presentation.Wmc
+{
+    internal sealed class WmcPilotCard : AvPart
+    {
+        private const float Height = 40f, ArrowW = 34f;
+        private readonly AvFrame frame;
+        private readonly Image rail;
+        private readonly TMP_Text nameText, infoText;
+        private string nameFull = "", infoFull = "";
+        private float width;
+        private AvState state = AvState.Inert;
+
+        public WmcPilotCard(RectTransform parent, Action<int> step)
+        {
+            Rect = AvLay.Child(parent, "PilotCard");
+            frame = WmcDraw.FillFrame(Rect);
+            rail = AvLay.Solid(Rect, "Rail", Color.clear);
+            Portrait = WmcPortrait.Build(Rect, new Rect(8f, -3f, 30f, 34f));
+            nameText = WmcSheet.Text(Rect, "Name", AvTextRole.Label);
+            infoText = WmcSheet.Text(Rect, "Info", AvTextRole.ProseSmall);
+            Prev = WmcSheet.Chevron(Rect, () => step(-1), true, null);
+            Next = WmcSheet.Chevron(Rect, () => step(1), false, null);
+            Restyle();
+        }
+
+        public WmcPortrait Portrait { get; }
+
+        public AvControl Prev { get; }
+
+        public AvControl Next { get; }
+
+        public void Set(string name, string rank, string status, AvState s)
+        {
+            nameFull = name ?? "";
+            infoFull = string.IsNullOrEmpty(rank) ? status ?? "" : string.IsNullOrEmpty(status) ? rank : rank + " · " + status;
+            Fit();
+            if (s == state) return;
+            state = s;
+            Restyle();
+        }
+
+        public override float Measure(float w) => Height;
+
+        public override void Place(AvSlot s)
+        {
+            base.Place(s);
+            width = s.W;
+            AvLay.Place(rail.rectTransform, 0f, 0f, 3f, s.H);
+            AvLay.Place(Next.Rect, s.W - 6f - ArrowW, 6f, ArrowW, 28f);
+            AvLay.Place(Prev.Rect, s.W - 8f - 2f * ArrowW, 6f, ArrowW, 28f);
+            Fit();
+        }
+
+        private void Fit()
+        {
+            float w = Mathf.Max(0f, (width > 0f ? width : 400f) - 46f - 2f * ArrowW - 18f);
+            AvText.Set(nameText, nameFull);
+            AvText.Set(infoText, infoFull);
+            AvLay.Place(nameText.rectTransform, 46f, 3f, w, 18f);
+            AvLay.Place(infoText.rectTransform, 46f, 21f, w, 16f);
+        }
+
+        public override void Restyle()
+        {
+            AvStyle r = AvStyleHost.FuiStyle("row " + AvStates.Class(state));
+            WmcDraw.PaintRow(frame, r);
+            rail.color = AvStyleHost.Resolve(r.Rail, AvTheme.RailInfo);
+            nameText.color = AvInk.Ink;
+            infoText.color = AvInk.Dim;
+            if (Prev != null)
+            {
+                Prev.Restyle();
+                Next.Restyle();
+            }
+        }
+    }
+
+    internal sealed class WmcDispatchCard : AvPart
+    {
+        private const float Pad = 8f, ChipW = 96f, TopH = 20f, ButtonH = 26f;
+        private readonly AvFrame frame;
+        private readonly Image rail, icon;
+        private readonly AvChip chip;
+        private readonly TMP_Text title, line, meta, blocker;
+        private AvState state = AvState.Info;
+        private string blockerLevel = "", titleFull = "";
+        private float width;
+
+        public WmcDispatchCard(RectTransform parent, string requisitionLabel, Action requisition)
+        {
+            Rect = AvLay.Child(parent, "DispatchCard");
+            frame = WmcDraw.FillFrame(Rect, AvChamfer.Diagonal(6f));
+            rail = AvLay.Solid(Rect, "Rail", Color.clear);
+            chip = new AvChip(Rect);
+            title = WmcSheet.Text(Rect, "Title", AvTextRole.Label);
+            icon = AvLay.Solid(Rect, "Icon", Color.white);
+            icon.preserveAspect = true;
+            icon.enabled = false;
+            line = AvText.Make(Rect, "Line", AvTextRole.ProseSmall, "", TextAlignmentOptions.TopLeft, true);
+            meta = AvText.Make(Rect, "Meta", AvTextRole.ProseSmall, "", TextAlignmentOptions.MidlineLeft, true);
+            blocker = AvText.Make(Rect, "Blocker", AvTextRole.ProseSmall, "", TextAlignmentOptions.TopLeft, true);
+            Button = AvControl.Make(Rect, new AvControl.Spec(requisitionLabel, requisition, AvButtonStyle.Primary));
+            Restyle();
+        }
+
+        public AvControl Button { get; }
+
+        public void SetMeta(string text)
+        {
+            AvText.Set(meta, text);
+            Changed();
+        }
+
+        public void Set(string word, AvState s, string titleText, Sprite sprite, string lineText, string blockerText, string level)
+        {
+            chip.Set(word, s);
+            titleFull = titleText ?? "";
+            icon.sprite = sprite;
+            icon.enabled = sprite != null;
+            AvText.Set(line, lineText);
+            AvText.Set(blocker, blockerText);
+            blockerLevel = level ?? "";
+            state = s;
+            Restyle();
+            Fit();
+            Changed();
+        }
+
+        private float LineW(float w) => Mathf.Max(1f, w - 2f * Pad - 4f);
+
+        private float ButtonW(float w) => Mathf.Min(w * 0.5f, Mathf.Max(150f, WmcSheet.ChipW(Button.Label) + 8f));
+
+        private float MetaW(float w) => Mathf.Max(1f, LineW(w) - ButtonW(w) - 8f);
+
+        private float RowC(float w) => Mathf.Max(ButtonH, AvText.Height(meta, MetaW(w)));
+
+        public override float Measure(float w) =>
+            Pad + TopH + 4f + AvText.Height(line, LineW(w)) + 4f + RowC(w) + (blocker.text.Length > 0 ? 2f + AvText.Height(blocker, LineW(w)) : 0f) + Pad;
+
+        public override void Place(AvSlot s)
+        {
+            base.Place(s);
+            width = s.W;
+            AvLay.Place(rail.rectTransform, 0f, 0f, 3f, s.H);
+            chip.Place(new AvSlot(Pad, Pad + 1f, ChipW, AvGridTokens.ChipStrip));
+            AvLay.Place(icon.rectTransform, s.W - Pad - 20f, Pad, 20f, 20f);
+            Fit();
+            float y = Pad + TopH + 4f, lh = AvText.Height(line, LineW(s.W));
+            AvLay.Place(line.rectTransform, Pad + 4f, y, LineW(s.W), lh);
+            y += lh + 4f;
+            float rc = RowC(s.W), bw = ButtonW(s.W);
+            AvLay.Place(meta.rectTransform, Pad + 4f, y, MetaW(s.W), rc);
+            AvLay.Place(Button.Rect, s.W - Pad - bw, y + (rc - ButtonH) * 0.5f, bw, ButtonH);
+            y += rc;
+            AvLay.Place(blocker.rectTransform, Pad + 4f, y + 2f, LineW(s.W), AvText.Height(blocker, LineW(s.W)));
+        }
+
+        private void Fit()
+        {
+            float w = width > 0f ? width : 400f;
+            float tw = Mathf.Max(0f, w - Pad - ChipW - 8f - Pad - (icon.enabled ? 26f : 0f));
+            AvText.Set(title, titleFull);
+            AvLay.Place(title.rectTransform, Pad + ChipW + 8f, Pad, tw, TopH);
+        }
+
+        public override void Restyle()
+        {
+            WmcDraw.PaintCard(frame, "card " + AvStates.Class(state), AvTheme.SurfaceInert);
+            rail.color = WmcState.Color(AvStates.Class(state));
+            title.color = AvInk.Ink;
+            line.color = AvInk.Dim;
+            meta.color = AvInk.Dim;
+            blocker.color = blockerLevel == "info" ? AvStyleHost.FuiColor("info", AvTheme.RailInfo)
+                : blockerLevel.Length > 0 ? WmcUi.LevelColor(blockerLevel) : line.color;
+            chip.Restyle();
+            if (Button != null) Button.Restyle();
+        }
+    }
+}

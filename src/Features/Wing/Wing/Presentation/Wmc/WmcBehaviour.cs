@@ -1,0 +1,553 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using BoscaliSummer.Features.Wing.Configuration;
+using BoscaliSummer.Features.Wing.Domain.Ai;
+using BoscaliSummer.Features.Wing.Domain.Combat;
+using BoscaliSummer.Features.Wing.Domain.Orders;
+using BoscaliSummer.Features.Wing.Domain.Pure;
+using BoscaliSummer.Features.Wing.Domain.Ui.Wmc;
+using BoscaliSummer.Features.Wing.Networking;
+using BoscaliSummer.Features.Wing.Runtime;
+using BoscaliSummer.Ui.Fui;
+using BoscaliSummer.Ui.Pure;
+
+namespace BoscaliSummer.Features.Wing.Presentation.Wmc
+{
+    internal sealed class WmcBehaviour : IWmcPage
+    {
+        private const int MaxOverrides = WcSnapshot.MaxMembers;
+        private const int MaxNameChars = 16;
+        private const string MembersOnlyWhy = "Pick the wing or an element: this setting is the same for a whole element.";
+
+        private enum Kind { Axis, Missiles, FallBack, Winchester, Bingo, Power, Radio }
+
+        private sealed class Row
+        {
+            public WmcTuneRow Seg;
+            public string[] Tips;
+            public Kind Kind;
+            public DoctrineAxis Axis;
+            public int Value = -2, Base = -2;
+        }
+
+        private readonly List<Row> rows = new List<Row>(12);
+        private readonly ConfirmGate gate = new ConfirmGate();
+        private AvFlow flow, tuning;
+        private WmcScopeBar scope;
+        private AvSection nowSection, tuneSection, overrideSection;
+        private WmcLines says;
+        private WmcStanceSlots plates;
+        private AvControl saveButton, updateButton, deleteButton;
+        private WmcTuneRow keyRow;
+        private WmcNameField nameField;
+        private WmcCollapsible nameGate;
+        private OverrideView overrides;
+        private WmcContext last;
+        private int serial = 1, version = 1;
+        private long plateKey = long.MinValue, overrideKey = long.MinValue;
+        private string saysShown;
+
+        private Stance lit, nearest;
+        private int nearMask;
+        private byte[] live;
+
+        private readonly string[] ovName = new string[MaxOverrides], ovSub = new string[MaxOverrides];
+        private readonly uint[] ovMember = new uint[MaxOverrides];
+
+        public string Hint => last != null && last.CanOrder
+            ? "Tuning takes effect immediately. Save a profile to reuse it."
+            : "The host manages wing profiles and rules.";
+
+        public string Alert => null;
+
+        private static StanceBook Book => WmcStanceActions.Book;
+
+        public void Build(AvFlow pageFlow, AvTicker ticker, int pageIndex)
+        {
+            flow = pageFlow;
+            scope = flow.Add(new WmcScopeBar(flow.Content, "APPLY TO"));
+
+            nowSection = flow.Section(AvIcon.Activity, "WING PROFILE", "");
+            says = flow.Add(new WmcLines(flow.Content, 1));
+
+            var sections = WmcSubPages.AddTabbed(flow, new[] { "PROFILES", "TUNING & RULES" },
+                new[] { AvIcon.ListDetails, AvIcon.AdjustmentsHorizontal });
+            AvFlow profiles = sections.Flow(0);
+            tuning = sections.Flow(1);
+            profiles.Section(AvIcon.Bookmark, "SAVED PROFILES", "WING KEY + 1–6");
+            plates = profiles.Add(new WmcStanceSlots(profiles.Content, PickPreset, null, StanceBook.MaxStances, true));
+            AvControl[] bar = profiles.Buttons(
+                new AvControl.Spec("SAVE NEW", SaveNew, AvButtonStyle.Default, AvIcon.Bookmark),
+                new AvControl.Spec("UPDATE", Update, AvButtonStyle.Default, AvIcon.Refresh),
+                new AvControl.Spec("DELETE", Delete, AvButtonStyle.Danger, AvIcon.X)).Controls;
+            saveButton = bar[0];
+            updateButton = bar[1];
+            deleteButton = bar[2];
+            nameField = new WmcNameField(profiles.Content, "NAME", MaxNameChars, CommitName, "The profile's name: Enter keeps it (16 characters at most).");
+            nameGate = profiles.Add(new WmcCollapsible(nameField));
+            var keys = new[] { "W+1", "W+2", "W+3", "W+4", "W+5", "W+6" };
+            keyRow = profiles.Add(new WmcTuneRow(profiles.Content, "WING KEY", keys, PickKey));
+            for (int i = 0; i < keys.Length; i++) keyRow.Options[i].Help = "Wing key + " + (i + 1) + " flies the lit profile.";
+
+            tuneSection = tuning.Section(AvIcon.AdjustmentsHorizontal, "TUNE", "");
+            Add("SHOOT AT", new[] { "HOLD", "AIR", "GROUND", "BOTH", "COVER" },
+                new[]
+                {
+                    "Hold fire: shoot only when ordered.", "Engage enemy aircraft in range on their own.",
+                    "Engage ground targets in range on their own.", "Engage air and ground targets in range on their own.",
+                    "Cover: take the one air threat nearest the protected aircraft.",
+                }, Kind.Axis, DoctrineAxis.Targets);
+            Add("RANGE", new[] { "6 KM", "12 KM" },
+                new[] { "Short: engage what comes within 6 km.", "Long: reach out to 12 km." }, Kind.Axis, DoctrineAxis.Reach);
+            Add("WEAPONS", new[] { "AUTO", "MISSILE", "GUN", "NO A-G" },
+                new[] { "Every weapon aboard.", "Missiles only: no guns, no bombs.", "Guns only.", "Every weapon, at air targets only (keep the bombs)." },
+                Kind.Axis, DoctrineAxis.Weapons);
+            Add("RADAR", new[] { "ON", "SILENT", "OFF" },
+                new[]
+                {
+                    "Radar on: the wing sees and shares its picture.",
+                    "Silent: radar off until engaged (enemy warners stay quiet).",
+                    "Off: no radar, no radar-guided shots; they find little on their own.",
+                }, Kind.Axis, DoctrineAxis.Radar);
+            Add("MISSILES", new[] { "HOLD SLOT", "BREAK", "PRESS" },
+                new[]
+                {
+                    "Incoming missile: stay in formation, flares and chaff only.",
+                    "Incoming missile: notch, beam or flare out of it.",
+                    "Incoming radar missile while ours is in the air: hold heading (chaff) until it is 3 s out, then break.",
+                }, Kind.Missiles, DoctrineAxis.Guard);
+
+            tuning.Section(AvIcon.Radio, "WING RULES", "WHOLE WING");
+            Add("FALL BACK", new[] { "NEVER", "1.5 : 1", "2 : 1", "3 : 1" },
+                new[]
+                {
+                    "Never fall back, however outnumbered.", "Fall back into formation facing 1.5 enemy aircraft per fighting wingman.",
+                    "Fall back facing 2 enemy aircraft per fighting wingman.", "Fall back facing 3 enemy aircraft per fighting wingman.",
+                }, Kind.FallBack, DoctrineAxis.Guard);
+            Add("WINCHESTER", new[] { "REJOIN", "RTB", "REFIT" },
+                new[] { "Out of ammunition: rejoin the formation.", "Out of ammunition: land and return to the reserve.", "Out of ammunition: land, rearm and take off again." },
+                Kind.Winchester, DoctrineAxis.Guard);
+            Add("BINGO", new[] { "RTB", "REFIT" },
+                new[] { "At bingo fuel: land and return to the reserve.", "At bingo fuel: land, refuel and take off again." },
+                Kind.Bingo, DoctrineAxis.Guard);
+            Add("POWER", new[] { "BUSTER", "GATE" },
+                new[] { "Full power, no afterburner.", "Afterburner allowed." }, Kind.Power, DoctrineAxis.Guard);
+            Add("CALLS", new[] { "OFF", "ESSENTIAL", "FULL" },
+                new[] { "No wingman radio calls.", "Emergencies, tactical and status calls only.", "Everything, chatter included." },
+                Kind.Radio, DoctrineAxis.Guard);
+
+            overrideSection = tuning.Section(AvIcon.Target, "OVERRIDES", "");
+            overrides = tuning.Add(new OverrideView(tuning.Content, ticker, MaxOverrides, BindOverride));
+            overrides.Prime(MaxOverrides);
+            overrideSection.SetShown(false);
+        }
+
+        private void Add(string key, string[] labels, string[] tips, Kind kind, DoctrineAxis axis)
+        {
+            var row = new Row { Tips = tips, Kind = kind, Axis = axis };
+            row.Seg = tuning.Add(new WmcTuneRow(tuning.Content, key, labels, i => Pick(row, i)));
+            for (int i = 0; i < labels.Length; i++) row.Seg.Options[i].Help = tips[i];
+            rows.Add(row);
+        }
+
+        public void Shown(WmcContext c)
+        {
+            plateKey = overrideKey = long.MinValue;
+            saysShown = null;
+        }
+
+        public void Refresh(WmcContext c)
+        {
+            last = c;
+            scope.Refresh(c);
+            scope.SetShown(c.Count > 0);
+            bool host = c.CanOrder, changed = false;
+            live = host && c.ScopeDoctrine(out WingDoctrine d) ? StanceDoctrine.Axes(d) : null;
+            lit = live != null ? WmcStanceActions.Matching(live) : null;
+            nearMask = 0;
+            nearest = lit ?? (live != null ? StanceWords.Closest(Book.All, live, out nearMask) : null);
+
+            WingConfig cfg = WingSettings.Instance;
+            string now = c.Count == 0 ? "No aircraft assigned to the wing."
+                : !host ? (c.Client ? "The host tunes the wing." : "Wing Command is not ready.")
+                : live == null ? "The aircraft in scope fly different settings: tap a profile or a TUNE setting to line them up."
+                : StanceWords.Says(live, FallBackIndex(cfg), cfg != null ? (int)cfg.AfterWinchester.Value : -1, cfg != null ? (int)cfg.AfterBingo.Value : -1);
+            if (now != saysShown)
+            {
+                saysShown = now;
+                says.Set(0, now);
+                changed = true;
+            }
+            int diff = StanceDiff.Count(nearMask);
+            nowSection.SetCaption(c.Count == 0 ? "UNASSIGNED" : !host ? "" : live == null ? c.ScopeLabel + " · MIXED"
+                : lit != null ? c.ScopeLabel + " · " + lit.Name
+                : nearest != null ? c.ScopeLabel + " · " + nearest.Name + " +" + diff + (diff == 1 ? " CHANGE" : " CHANGES")
+                : c.ScopeLabel + " · CUSTOM");
+            tuneSection.SetCaption(host && c.Count > 0 ? c.ScopeLabel + " · CHANGES FLY AT ONCE" : "");
+
+            RefreshPresets(c, ref changed);
+            RefreshRows(c, cfg);
+            RefreshOverrides(c);
+            if (changed) flow.RequestRelayout();
+        }
+
+        private void RefreshPresets(WmcContext c, ref bool changed)
+        {
+            bool host = c.CanOrder, own = lit != null && !lit.BuiltIn;
+            long key = version * 131L + Book.All.Count * 7L + (lit?.Id.GetHashCode() ?? 0) + (own && gate.IsArmed("del" + lit.Id, Time.unscaledTime) ? 1 : 0);
+            if (key != plateKey)
+            {
+                plateKey = key;
+                int n = Book.All.Count;
+                plates.SetShown(n);
+                for (int i = 0; i < n; i++)
+                {
+                    Stance s = Book.All[i];
+                    int slot = SlotOf(s);
+                    plates.SetHint(i, slot >= 0 ? "W+" + (slot + 1) : "");
+                    plates.Set(i, s.Name, StanceSlotWords.Summary(s.Axes), true, s == lit);
+                    plates.SetHelp(i, StanceWords.Says(s.Axes, s.FallBack, s.Winchester, s.Bingo) + (s.BuiltIn ? " (BUILT-IN)" : " (YOURS)") + " Tap to fly it.");
+                }
+                changed = true;
+            }
+
+            Enable(saveButton, host && live != null && Book.All.Count < StanceBook.MaxStances,
+                !host ? WmcPostureActions.Cannot(c) : live == null ? "Line the scope up on one setting first." : "The profile list is full.",
+                "Keep what the scope flies now (and the wing rules) as a new profile.");
+            bool canUpdate = host && live != null && nearest != null && !nearest.BuiltIn && nearMask != 0;
+            updateButton.Label = canUpdate ? "UPDATE " + nearest.Name : "UPDATE";
+            Enable(updateButton, canUpdate, "Tune one of your profiles, then UPDATE writes the changes into it (built-ins stay as they are).",
+                "Write what the scope flies now into " + (nearest?.Name ?? "") + ".");
+            deleteButton.Label = own && gate.IsArmed("del" + lit.Id, Time.unscaledTime) ? "DELETE?" : "DELETE";
+            Enable(deleteButton, own, "Fly one of your profiles to delete it (built-ins stay).", "Delete the lit profile (asks first).");
+
+            changed |= nameGate.Set(own);
+            if (own)
+            {
+                nameField.EditingId = lit.Id;
+                nameField.SetText(lit.Name);
+                nameField.SetInteractable(true);
+            }
+            keyRow.Show(SlotOf(lit), -1, false);
+            foreach (AvControl o in keyRow.Options)
+                if (o.Interactable != (lit != null)) o.Interactable = lit != null;
+        }
+
+        private void RefreshRows(WmcContext c, WingConfig cfg)
+        {
+            bool host = c.CanOrder, members = c.Scope.Kind == ScopeKind.Members;
+            foreach (Row r in rows)
+            {
+                int v = Value(r, c, cfg), b = BaseValue(r);
+                if (r.Value != v || r.Base != b)
+                {
+                    r.Value = v;
+                    r.Base = b;
+                    r.Seg.Show(v, b, b >= 0 && v >= 0 && b != v);
+                }
+                bool perElement = r.Kind == Kind.Missiles || (r.Kind == Kind.Axis && !MemberDoctrines.PerAircraft(r.Axis));
+                bool on = r.Kind == Kind.Radio || (host && !(members && perElement));
+                string why = !host ? WmcPostureActions.Cannot(c) : MembersOnlyWhy;
+                AvControl[] options = r.Seg.Options;
+                for (int i = 0; i < options.Length; i++)
+                {
+                    if (options[i].Interactable != on) options[i].Interactable = on;
+                    string tip = on ? r.Tips[i] : why;
+                    if (options[i].Help != tip) options[i].Help = tip;
+                }
+            }
+        }
+
+        private static int Value(Row r, WmcContext c, WingConfig cfg)
+        {
+            switch (r.Kind)
+            {
+                case Kind.Radio: return cfg != null ? (int)cfg.Radio.Value : -1;
+                case Kind.Power: return c.Wing != null && !c.Client ? (c.Wing.AfterburnerAllowed ? 1 : 0) : -1;
+                case Kind.FallBack: return c.Client ? -1 : FallBackIndex(cfg);
+                case Kind.Winchester: return cfg != null && !c.Client ? (int)cfg.AfterWinchester.Value : -1;
+                case Kind.Bingo: return cfg != null && !c.Client ? (int)cfg.AfterBingo.Value : -1;
+                case Kind.Missiles:
+                {
+                    if (!c.CanOrder) return -1;
+                    int g = c.ScopeValue(DoctrineAxis.Guard), p = c.ScopeValue(DoctrineAxis.Response);
+                    return g < 0 ? -1 : g == 0 ? 0 : p < 0 ? -1 : 1 + p;
+                }
+                default: return c.CanOrder ? c.ScopeValue(r.Axis) : -1;
+            }
+        }
+
+        private int BaseValue(Row r)
+        {
+            if (nearest == null) return -1;
+            switch (r.Kind)
+            {
+                case Kind.Axis: return nearest.Axes[(int)r.Axis];
+                case Kind.Missiles: return nearest.Axes[(int)DoctrineAxis.Guard] == 0 ? 0 : 1 + nearest.Axes[(int)DoctrineAxis.Response];
+                default: return -1;
+            }
+        }
+
+        private static int FallBackIndex(WingConfig cfg)
+        {
+            if (cfg == null) return -1;
+            float v = cfg.FallBackRatio.Value;
+            float[] ratios = WmcPostureActions.FallBackRatios;
+            int best = 0;
+            for (int i = 1; i < ratios.Length; i++)
+                if (Mathf.Abs(ratios[i] - v) < Mathf.Abs(ratios[best] - v)) best = i;
+            return best;
+        }
+
+        private static void Enable(AvControl b, bool on, string why, string tip)
+        {
+            if (b.Interactable != on) b.Interactable = on;
+            string help = on ? tip : why;
+            if (help != null && b.Help != help) b.Help = help;
+        }
+
+        private void Pick(Row r, int i)
+        {
+            WmcContext c = last;
+            if (c == null) return;
+            WingConfig cfg = WingSettings.Instance;
+            switch (r.Kind)
+            {
+                case Kind.Radio:
+                    if (cfg != null) cfg.Radio.Value = (RadioLevel)i;
+                    break;
+                case Kind.Power:
+                    WmcPostureActions.Power(c, i);
+                    break;
+                case Kind.FallBack:
+                    if (cfg != null && c.CanOrder) cfg.FallBackRatio.Value = WmcPostureActions.FallBackRatios[i];
+                    break;
+                case Kind.Winchester:
+                    if (cfg != null && c.CanOrder) cfg.AfterWinchester.Value = (WinchesterAction)i;
+                    break;
+                case Kind.Bingo:
+                    if (cfg != null && c.CanOrder) cfg.AfterBingo.Value = (BingoAction)i;
+                    break;
+                case Kind.Missiles:
+
+                    WmcPostureActions.Axis(c, DoctrineAxis.Guard, i == 0 ? 0 : 1);
+                    if (i > 0) WmcPostureActions.Axis(c, DoctrineAxis.Response, i - 1);
+                    break;
+                default:
+                    WmcPostureActions.Axis(c, r.Axis, i);
+                    break;
+            }
+            saysShown = null;
+            Refresh(c);
+        }
+
+        private void PickPreset(int i)
+        {
+            if (last == null || i < 0 || i >= Book.All.Count) return;
+            WmcMotion.Punch(plates.Rect);
+            WmcStanceActions.Apply(last, Book.All[i]);
+            gate.Press("", Time.unscaledTime);
+            plateKey = long.MinValue;
+            saysShown = null;
+            Refresh(last);
+        }
+
+        private void PickKey(int i)
+        {
+            if (lit == null || !Book.Assign(i, lit.Id)) return;
+            WingToast.Show(lit.Name + " is on wing key + " + (i + 1));
+            Saved();
+        }
+
+        private Stance FromLive()
+        {
+            WingConfig cfg = WingSettings.Instance;
+            return new Stance
+            {
+                Axes = (byte[])live.Clone(),
+                FallBack = (sbyte)FallBackIndex(cfg),
+                Winchester = cfg != null ? (sbyte)cfg.AfterWinchester.Value : (sbyte)-1,
+                Bingo = cfg != null ? (sbyte)cfg.AfterBingo.Value : (sbyte)-1,
+            };
+        }
+
+        private void SaveNew()
+        {
+            if (live == null) return;
+            Stance s = FromLive();
+            do s.Id = "user" + serial++;
+            while (Book.Find(s.Id) != null);
+            s.Name = NewName(nearest != null ? nearest.Name : "CUSTOM");
+            if (!Book.Add(s))
+            {
+                WingToast.Show("The profile list is full (" + StanceBook.MaxStances + ")");
+                return;
+            }
+            WingToast.Show("Saved " + s.Name);
+            Saved();
+        }
+
+        private void Update()
+        {
+            if (live == null || nearest == null || nearest.BuiltIn) return;
+            Stance s = FromLive();
+            nearest.Axes = s.Axes;
+            nearest.FallBack = s.FallBack;
+            nearest.Winchester = s.Winchester;
+            nearest.Bingo = s.Bingo;
+            WingToast.Show("Updated " + nearest.Name);
+            Saved();
+        }
+
+        private void Delete()
+        {
+            Stance s = lit;
+            if (s == null || s.BuiltIn) return;
+            if (!gate.Press("del" + s.Id, Time.unscaledTime))
+            {
+                WingToast.Show("DELETE again to delete " + s.Name);
+                plateKey = long.MinValue;
+                if (last != null) Refresh(last);
+                return;
+            }
+            Book.Remove(s.Id);
+            WingToast.Show("Deleted " + s.Name);
+            Saved();
+        }
+
+        private void CommitName(string id, string typed)
+        {
+            Stance s = Book.Find(id);
+            string name = (typed ?? "").Trim().ToUpperInvariant();
+            if (s == null || s.BuiltIn || name.Length == 0) return;
+            s.Name = name.Length > MaxNameChars ? name.Substring(0, MaxNameChars) : name;
+            Saved();
+        }
+
+        private void Saved()
+        {
+            if (!WmcStanceFiles.Save()) WingToast.Show("Could not save your profiles (see the log)");
+            version++;
+            plateKey = long.MinValue;
+            saysShown = null;
+            if (last != null) Refresh(last);
+        }
+
+        private static string NewName(string basis)
+        {
+            string stem = basis.Length > MaxNameChars - 3 ? basis.Substring(0, MaxNameChars - 3) : basis;
+            for (int n = 2; n < 100; n++)
+            {
+                string name = stem + " " + n;
+                bool taken = false;
+                foreach (Stance s in Book.All) taken |= s.Name == name;
+                if (!taken) return name;
+            }
+            return stem;
+        }
+
+        private static int SlotOf(Stance s)
+        {
+            if (s == null) return -1;
+            for (int i = 0; i < StanceBook.Slots; i++)
+                if (Book.Slot(i) == s) return i;
+            return -1;
+        }
+
+        private void RefreshOverrides(WmcContext c)
+        {
+            WingService w = c.CanOrder ? c.Wing : null;
+            long key = c.Client ? 19L : 17L;
+            if (w != null)
+                foreach (WingMember m in w.Members)
+                {
+                    if (m.Released || !m.Alive || (object)m.Aircraft == null) continue;
+                    key = Hash(Hash(key * 31L + m.Number, w.DoctrineFor(m)), w.DoctrineOf(w.ElementOf(m))) * 2L + (w.KeepsOwn(m) ? 1L : 0L);
+                }
+            if (key == overrideKey) return;
+            overrideKey = key;
+            int n = 0;
+            if (w != null)
+                foreach (WingMember m in w.Members)
+                {
+                    if (n >= MaxOverrides) break;
+                    if (m.Released || !m.Alive || (object)m.Aircraft == null) continue;
+                    byte[] own = StanceDoctrine.Axes(w.DoctrineFor(m));
+                    int mask = StanceDiff.Mask(own, StanceDoctrine.Axes(w.DoctrineOf(w.ElementOf(m))));
+                    if (mask == 0 && !w.KeepsOwn(m)) continue;
+                    ovName[n] = "#" + AvNum.Fixed(m.Number, 0);
+                    ovSub[n] = mask == 0 ? "SAME AS ITS ELEMENT · KEEPS ITS OWN" : StanceWords.ChangedWords(mask, own);
+                    ovMember[n++] = m.Aircraft.persistentID.Id;
+                }
+            overrides.SetCount(n);
+            overrideSection.SetCaption(AvNum.Fixed(n, 0) + " AIRCRAFT");
+            overrideSection.SetShown(n > 0);
+            flow.RequestRelayout();
+        }
+
+        private static long Hash(long key, in WingDoctrine d)
+        {
+            for (int a = 0; a < Stance.AxisCount; a++) key = key * 31L + d.Get((DoctrineAxis)a);
+            return key;
+        }
+
+        private void BindOverride(int item, AvRow row)
+        {
+            row.Set(ovName[item] ?? "", ovSub[item] ?? "", "", AvState.Caution);
+            if (overrides.Clears[item] != null) return;
+            int k = item;
+            AvControl clear = row.AddTrailing(new AvControl.Spec("CLEAR", () => Clear(k)));
+            if (clear == null) return;
+            clear.Help = "Back to what its element flies.";
+            overrides.Clears[item] = clear;
+        }
+
+        private void Clear(int i)
+        {
+            uint member = ovMember[i];
+            if (last?.Wing == null || member == 0u) return;
+            WmcUi.Order(last, () => WingOrders.Run(new WingOrder { Kind = OrderKind.ClearDoctrine, Scope = WingScope.OfMembers(member) }));
+        }
+
+        private sealed class OverrideView : AvPart
+        {
+            private readonly AvList list;
+            private int count;
+
+            public readonly AvControl[] Clears;
+
+            public OverrideView(RectTransform parent, AvTicker ticker, int max, Action<int, AvRow> binder)
+            {
+                Rect = AvLay.Child(parent, "Overrides");
+                Clears = new AvControl[max];
+                list = new AvList(Rect, ticker, max, binder);
+                SetCount(0);
+            }
+
+            public void Prime(int max)
+            {
+                list.SetCount(max);
+                SetCount(0);
+            }
+
+            public void SetCount(int n)
+            {
+                count = n;
+                list.SetCount(n);
+                list.Rect.gameObject.SetActive(n > 0);
+                SetShown(n > 0);
+            }
+
+            public override float Measure(float width) => count > 0 ? list.Measure(width) : 0f;
+
+            public override void Place(AvSlot s)
+            {
+                base.Place(s);
+                if (count > 0) list.Place(new AvSlot(0f, 0f, s.W, s.H));
+            }
+
+            public override void Restyle() { }
+        }
+    }
+}

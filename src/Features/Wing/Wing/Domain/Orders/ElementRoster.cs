@@ -1,0 +1,144 @@
+using System.Collections.Generic;
+
+namespace BoscaliSummer.Features.Wing.Domain.Orders
+{
+    internal struct ScopeTarget
+    {
+        public int Element;
+
+        public bool Everyone;
+
+        public bool Detached;
+
+        public int From;
+        public string Reason;
+    }
+
+    internal sealed class ElementRoster
+    {
+        public const int MaxElements = WingScope.MaxElements, MaxName = 12;
+
+        private readonly List<uint> order = new List<uint>();
+        private readonly Dictionary<uint, int> of = new Dictionary<uint, int>();
+        private readonly string[] names = new string[MaxElements];
+        private readonly List<uint> picked = new List<uint>();
+        private readonly List<KeyValuePair<uint, int>> moved = new List<KeyValuePair<uint, int>>();
+
+        private static readonly string[] Letters = { "A", "B", "C", "D", "E", "F", "G", "H" };
+
+        public static string Letter(int e) => e >= 0 && e < Letters.Length ? Letters[e] : ((char)('A' + e)).ToString();
+
+        public void Add(uint id)
+        {
+            if (of.ContainsKey(id)) return;
+            of[id] = 0;
+            order.Add(id);
+        }
+
+        public void Remove(uint id)
+        {
+            if (!of.TryGetValue(id, out int e)) return;
+            of.Remove(id);
+            order.Remove(id);
+            if (e > 0 && Count(e) == 0) names[e] = null;
+        }
+
+        public int ElementOf(uint id) => of.TryGetValue(id, out int e) ? e : 0;
+
+        public int Count(int e)
+        {
+            int n = 0;
+            foreach (uint id in order)
+                if (of[id] == e) n++;
+            return n;
+        }
+
+        public bool InUse(int e) => e == 0 || (e > 0 && e < MaxElements && Count(e) > 0);
+
+        public string Name(int e) => names[e] ?? Letter(e);
+
+        public string Rename(int e, string name)
+        {
+            string n = (name ?? "").Trim().ToUpperInvariant();
+            if (n.Length == 0) return "no name";
+            if (n.Length > MaxName) return "name too long";
+            names[e] = n;
+            return null;
+        }
+
+        public string Check(in WingScope scope)
+        {
+            switch (scope.Kind)
+            {
+                case ScopeKind.Element:
+                    return InUse(scope.Element) ? null : "element " + Letter(scope.Element) + " is empty";
+                case ScopeKind.Members:
+                    if (scope.Members != null)
+                        foreach (uint id in scope.Members)
+                            if (of.ContainsKey(id)) return null;
+                    return "nobody selected is in the wing";
+                default:
+                    return null;
+            }
+        }
+
+        public void UndoDetach()
+        {
+            foreach (KeyValuePair<uint, int> m in moved)
+                if (of.ContainsKey(m.Key)) of[m.Key] = m.Value;
+            moved.Clear();
+        }
+
+        public ScopeTarget Resolve(in WingScope scope)
+        {
+            moved.Clear();
+            switch (scope.Kind)
+            {
+                case ScopeKind.Wing:
+                    return new ScopeTarget { Element = 0, Everyone = true };
+                case ScopeKind.Element:
+                    if (!InUse(scope.Element)) return Refuse("element " + Letter(scope.Element) + " is empty");
+                    return new ScopeTarget { Element = scope.Element };
+            }
+            picked.Clear();
+            if (scope.Members != null)
+                foreach (uint id in scope.Members)
+                    if (of.ContainsKey(id) && !picked.Contains(id)) picked.Add(id);
+            if (picked.Count == 0) return Refuse("nobody selected is in the wing");
+            if (picked.Count == order.Count) return new ScopeTarget { Element = 0, Everyone = true };
+            for (int e = 0; e < MaxElements; e++)
+                if (Count(e) == picked.Count && AllIn(e)) return new ScopeTarget { Element = e };
+            int free = -1;
+            for (int e = 1; e < MaxElements && free < 0; e++)
+                if (Count(e) == 0) free = e;
+            if (free < 0) return Refuse("all four elements are in use");
+            names[free] = null;
+            int from = of[picked[0]];
+            foreach (uint id in picked)
+            {
+                int was = of[id];
+                moved.Add(new KeyValuePair<uint, int>(id, was));
+                of[id] = free;
+                if (was > 0 && Count(was) == 0) names[was] = null;
+            }
+            return new ScopeTarget { Element = free, Detached = true, From = from };
+        }
+
+        public void Merge(int e)
+        {
+            if (e <= 0) return;
+            foreach (uint id in order)
+                if (of[id] == e) of[id] = 0;
+            names[e] = null;
+        }
+
+        private bool AllIn(int e)
+        {
+            foreach (uint id in picked)
+                if (of[id] != e) return false;
+            return true;
+        }
+
+        private static ScopeTarget Refuse(string reason) => new ScopeTarget { Element = -1, Reason = reason };
+    }
+}

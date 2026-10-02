@@ -1,0 +1,36 @@
+namespace BoscaliSummer.Features.Wing.Runtime
+{
+    internal enum WingDiagnosticEvent
+    {
+        PluginReady,
+        PatchesInstalled,
+        MissionStarted,
+        WingReset,
+        VerboseLoggingChanged,
+    }
+
+    internal sealed class WingDiagnostic
+    {
+        internal WingDiagnostic(WingDiagnosticEvent kind, int value)
+        {
+            Kind = kind;
+            Value = value;
+        }
+
+        internal WingDiagnosticEvent Kind { get; }
+        internal int Value { get; }
+
+        public override string ToString()
+        {
+            switch (Kind)
+            {
+                case WingDiagnosticEvent.PluginReady: return "Plugin ready";
+                case WingDiagnosticEvent.PatchesInstalled: return $"Harmony patches installed: count={Value}";
+                case WingDiagnosticEvent.MissionStarted: return $"Mission started: performanceMode={Value != 0}";
+                case WingDiagnosticEvent.WingReset: return $"Wing reset: previousMemberCount={Value}";
+                case WingDiagnosticEvent.VerboseLoggingChanged: return $"Verbose logging enabled={Value != 0}";
+                default: return "Unknown mod diagnostic";
+            }
+        }
+    }
+}
