@@ -1,0 +1,249 @@
+using UnityEngine;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Features.Vanguard.Domain;
+
+namespace BoscaliSummer.Features.Vanguard.Runtime
+{
+    internal sealed partial class VanguardFlight
+    {
+        private const float PlanInterval = 0.2f;
+        private const float EffectInterval = 0.5f;
+
+        private const float DropPhase = AegisEnvelope.SlewEnd;
+        private const float DropSlewDegPerSec = 1000f;
+
+
+        private readonly Missile missile;
+        private readonly VanguardRole role;
+        private readonly Unit launcher;
+        private readonly float seed;
+        private readonly int slot;
+        private readonly GlobalPosition launchPos;
+        private readonly GlobalPosition fallbackAim;
+        private readonly Vector3 bearing;
+        private readonly float cruiseAltitude;
+        private Unit target;
+
+        private readonly GlobalPosition? landingZone;
+        private bool fins;
+        private Vector3 previousInterceptRelative;
+        private bool hasInterceptSample;
+        private float nextPlan;
+        private float nextEffect;
+        private bool underwater;
+        private Vector3 swimHeading;
+        private float lostFor;
+        private float searchFor = -1f;
+        private bool piloted;
+        private readonly System.Collections.Generic.List<Missile> inbound = new System.Collections.Generic.List<Missile>();
+
+        public VanguardFlight(Missile missile, VanguardRole role, Unit target, GlobalPosition aimpoint, int slot)
+        {
+            this.missile = missile;
+            this.role = role;
+            this.target = target;
+            this.slot = slot;
+            seed = unchecked((uint)missile.GetInstanceID()) % 997 / 997f;
+            launcher = missile.owner;
+            manta = RemoraBoard.IsManta(missile);
+            if (manta) flareBursts = MantaRules.FlareBursts;
+            if (role == VanguardRole.Interceptor) InitAegis();
+            if (role == VanguardRole.Towed) KiteInit();
+            fallbackAim = aimpoint;
+            launchPos = missile.GlobalPosition();
+            cruiseAltitude = Mathf.Max(launchPos.y, 300f);
+            Vector3 forward = missile.transform.forward;
+            forward.y = 0f;
+            bearing = forward.sqrMagnitude > 1e-4f ? forward.normalized : Vector3.forward;
+            if ((role == VanguardRole.Glider || role == VanguardRole.Lander) &&
+                LandingZones.TryGet(launcher, out GlobalPosition zone)) landingZone = zone;
+            if (role == VanguardRole.Gunship) InitGunship(target, aimpoint);
+            if (role == VanguardRole.Sentinel) InitSentinel(target);
+            if (role == VanguardRole.Scout) InitScout(target);
+            if (role == VanguardRole.Lander) InitHamilcar();
+        }
+
+        public VanguardRole Role => role;
+        public Unit Launcher => launcher;
+        public Missile Missile => missile;
+        public Unit Target => target;
+
+        public void Tick()
+        {
+            if (missile.disabled) return;
+            if (!fins && missile.timeSinceSpawn > 0.3f)
+            {
+                missile.DeployFins();
+                fins = true;
+            }
+            if (DronePilot.IsPiloting(missile))
+            {
+                if (!piloted)
+                {
+                    piloted = true;
+                    DroneOrders.Claim(missile, null);
+                    missile.SetTarget(null);
+                }
+                TickPilotWeapons();
+                if (role == VanguardRole.Scout && scout != null) scout.TickPiloted();
+                if (role == VanguardRole.Drone && Time.timeSinceLevelLoad >= nextEffect)
+                {
+                    nextEffect = Time.timeSinceLevelLoad + EffectInterval;
+                    Effects();
+                }
+                return;
+            }
+            if (piloted)
+            {
+                piloted = false;
+                nextPlan = 0f;
+            }
+            if (role == VanguardRole.Sentinel)
+            {
+                TickSentinel();
+                return;
+            }
+            if (role == VanguardRole.Gunship)
+            {
+                TickGunship();
+                return;
+            }
+            if (role == VanguardRole.Scout)
+            {
+                TickScout();
+                return;
+            }
+            if (role == VanguardRole.Lander)
+            {
+                TickHamilcar();
+                return;
+            }
+            if (role == VanguardRole.Towed) HoldTow();
+            if (role == VanguardRole.Interceptor)
+            {
+                if (missile.timeSinceSpawn >= AegisEnvelope.DropClearSeconds && missile.timeSinceSpawn < DropPhase) SlewDuringDrop();
+                CheckIntercept();
+                if (missile.disabled) return;
+
+                if (missile.IsServer && missile.timeSinceSpawn >= DropPhase) PlanIntercept(missile.GlobalPosition());
+            }
+            if (role == VanguardRole.Drone)
+            {
+                RamFuse();
+                if (missile.disabled) return;
+                GunTick();
+            }
+            float now = Time.timeSinceLevelLoad;
+            if (now >= nextPlan)
+            {
+                nextPlan = now + PlanInterval;
+                Plan(missile.timeSinceSpawn);
+            }
+            if (now >= nextEffect)
+            {
+                nextEffect = now + EffectInterval;
+                Effects();
+            }
+        }
+
+        public void SlowCheck()
+        {
+            if (missile.disabled) return;
+            missile.UpdateRadarAlt();
+            float age = missile.timeSinceSpawn;
+            if (!missile.IsTangible() && age > (role == VanguardRole.Scout ? KestrelProfile.ClearSeconds : role == VanguardRole.Lander ? 2.5f : 1.5f)) missile.SetTangible(true);
+            if (role == VanguardRole.Scout) return;
+            float minimumSpeed = role == VanguardRole.Sentinel ? 0f : role == VanguardRole.Lander ? HamilcarMinSpeed()
+                : VanguardKeys.IsGunDrone(role) || role == VanguardRole.Drone ? 25f : 60f;
+            if (age > Lifetime() || (age > 10f && missile.speed < minimumSpeed && role != VanguardRole.Towed && !underwater)) Detonate();
+        }
+
+        private float Lifetime()
+        {
+            switch (role)
+            {
+                case VanguardRole.Decoy: return MaldxRules.Lifetime;
+                case VanguardRole.Drone: return manta ? MantaRules.Lifetime : 480f;
+                case VanguardRole.Interceptor: return AegisLifetime();
+                case VanguardRole.Torpedo: return OrcaLifetime();
+                case VanguardRole.Sentinel:
+                case VanguardRole.Gunship: return 420f;
+                case VanguardRole.Towed: return 300f;
+                case VanguardRole.Glider: return 900f;
+                case VanguardRole.Lander: return HamilcarLifetime();
+                case VanguardRole.Jammer: return MaldjShadow.Lifetime;
+                default: return 600f;
+            }
+        }
+
+        private void Plan(float age)
+        {
+            GlobalPosition pos = missile.GlobalPosition();
+            switch (role)
+            {
+                case VanguardRole.Glider: PlanHawcx(pos, age); break;
+                case VanguardRole.Decoy: PlanBait(pos); break;
+                case VanguardRole.Jammer: PlanJammer(pos); break;
+                case VanguardRole.Drone: PlanDrone(pos); break;
+                case VanguardRole.Interceptor: PlanIntercept(pos); break;
+                case VanguardRole.Torpedo: PlanTorpedo(pos); break;
+            }
+        }
+
+        private GlobalPosition TargetPosition(out Vector3 velocity)
+        {
+            velocity = Vector3.zero;
+            if (target == null || target.disabled) return fallbackAim;
+            velocity = target.rb != null ? target.rb.velocity : Vector3.zero;
+            if (missile.NetworkHQ != null && missile.NetworkHQ.TryGetKnownPosition(target, out GlobalPosition known))
+                return known;
+            return target.GlobalPosition();
+        }
+
+        private void PlanDecoy(GlobalPosition pos)
+        {
+            Vector3 flown = pos - launchPos;
+            float travelled = Vector3.Dot(new Vector3(flown.x, 0f, flown.z), bearing);
+            GlobalPosition point;
+            if (DecoyRoute.Outbound(travelled))
+            {
+                Vector3 right = new Vector3(bearing.z, 0f, -bearing.x);
+                point = launchPos + bearing * (travelled + DecoyRoute.Lookahead) + right * DecoyRoute.Lateral(travelled, seed);
+            }
+            else
+            {
+                Vector3 fwd = missile.transform.forward;
+                fwd.y = 0f;
+                fwd = fwd.sqrMagnitude > 1e-4f ? fwd.normalized : bearing;
+                point = pos + fwd * 3000f + new Vector3(fwd.z, 0f, -fwd.x) * 3000f;
+            }
+            point.y = cruiseAltitude;
+            missile.SetAimpoint(point, Vector3.zero);
+        }
+
+        private void Effects()
+        {
+            if (role == VanguardRole.Decoy) { CountDrawn(); return; }
+            if (role == VanguardRole.Drone)
+            { SeduceThreats(); PopFlares(); PopJam(); DroneSense(); }
+            if (role == VanguardRole.Jammer) JamNoise();
+            if (role == VanguardRole.Towed) SeduceTowed();
+        }
+
+        private void SeduceThreats()
+        {
+            if (!(launcher is Aircraft aircraft) || aircraft.disabled) return;
+            GlobalPosition self = missile.GlobalPosition();
+            ThreatScan.Inbound(aircraft, inbound);
+            for (int i = 0; i < inbound.Count; i++)
+            {
+                Missile threat = inbound[i];
+                float range = FastMath.Distance(threat.GlobalPosition(), self);
+                if (manta ? MantaRules.Seduces(threat.GetSeekerType(), range, Random.value) : SeductionRule.Seduces(threat.GetSeekerType(), range, Random.value))
+                    SeekerCapture.Retarget(threat, missile);
+            }
+        }
+
+        private void Detonate() => missile.Detonate(missile.rb.velocity, false, false);
+    }
+}

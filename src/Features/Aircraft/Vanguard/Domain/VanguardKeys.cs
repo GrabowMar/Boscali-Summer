@@ -1,0 +1,57 @@
+namespace BoscaliSummer.Features.Vanguard.Domain
+{
+    internal enum VanguardRole { None, Decoy, Jammer, Drone, Glider, Interceptor, Torpedo, Towed, Sentinel, Gunship, Scout, Lander }
+
+    internal static class VanguardKeys
+    {
+        public const string MaldX = "VG_MaldX";
+        public const string MaldJ = "VG_MaldJ";
+        public const string Remora = "VG_Remora";
+        public const string HawcX = "VG_HawcX";
+        public const string AegisDart = "VG_AegisDart";
+        public const string Glaive2A = "VG_Glaive2A";
+        public const string Glaive2S = "VG_Glaive2S";
+        public const string Orca = "VG_Orca";
+        public const string AleX = "VG_AleX";
+        public const string Kestrel = "VG_Kestrel";
+        public const string KestrelMount = "VG_Kestrel_Sled";
+        public const string Hamilcar = "VG_Hamilcar";
+        public const string AegisInfo = "WI_VG_Aegis";
+        public const string LanceInfo = "WI_VG_Lance";
+        public const string SkywellInfo = "WI_VG_Skywell";
+        public const string SkywellMount = "VG_Skywell_Kit";
+
+        public const string TorchMount = "VG_Torch";
+        public const string SunspearMount = "VG_Sunspear";
+        public const string StormcellMount = "VG_Stormcell";
+        public const string WatchtowerMount = "VG_Watchtower";
+        public const string Manta = "VG_Manta";
+        public const string MantaMount = "VG_Manta_Wing";
+
+        public static bool IsGunDrone(VanguardRole role) => role == VanguardRole.Sentinel || role == VanguardRole.Gunship;
+
+        public static bool IsSteerable(VanguardRole role) =>
+            role == VanguardRole.Decoy || role == VanguardRole.Jammer || role == VanguardRole.Drone || role == VanguardRole.Glider ||
+            role == VanguardRole.Sentinel || role == VanguardRole.Gunship || role == VanguardRole.Scout || role == VanguardRole.Lander;
+
+        public static VanguardRole RoleOf(string jsonKey)
+        {
+            switch (jsonKey)
+            {
+                case MaldX: return VanguardRole.Decoy;
+                case MaldJ: return VanguardRole.Jammer;
+                case Remora:
+                case Manta: return VanguardRole.Drone;
+                case HawcX: return VanguardRole.Glider;
+                case AegisDart: return VanguardRole.Interceptor;
+                case Glaive2A: return VanguardRole.Sentinel;
+                case Glaive2S: return VanguardRole.Gunship;
+                case Orca: return VanguardRole.Torpedo;
+                case AleX: return VanguardRole.Towed;
+                case Kestrel: return VanguardRole.Scout;
+                case Hamilcar: return VanguardRole.Lander;
+                default: return VanguardRole.None;
+            }
+        }
+    }
+}

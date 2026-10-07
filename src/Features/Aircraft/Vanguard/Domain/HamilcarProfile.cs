@@ -1,0 +1,203 @@
+using System.Globalization;
+using UnityEngine;
+
+namespace BoscaliSummer.Features.Vanguard.Domain
+{
+    internal enum HamilcarPhase : byte { Release, Glide, Final, Flare, Slide, Unload, Husk, Lost }
+
+    internal readonly struct HamilcarPose
+    {
+        public readonly float Fold, Visor, Ramp, Roll, Spin;
+
+        public HamilcarPose(float fold, float visor, float ramp, float roll, float spin)
+        {
+            Fold = fold;
+            Visor = visor;
+            Ramp = ramp;
+            Roll = roll;
+            Spin = spin;
+        }
+    }
+
+    internal static class HamilcarProfile
+    {
+        public const float GlideRatio = 15f;
+        public const float MaxReach = 45000f;
+        public const float StandOff = 250f;
+        public const float RingStep = 40f, RingMax = 240f;
+        public const int RingPoints = 8;
+        public const float BackStep = 150f, BackMax = 1500f;
+        public const float GlideSpeed = 120f;
+        public const float FinalSpeed = 60f;
+        public const float TouchSpeed = 34f;
+        public const float GateRange = 700f, GateHeight = 70f;
+        public const float FlareRange = 160f, FlareHeight = 9f;
+        public const float TouchSink = 1.5f;
+        public const float SlideDecel = 12f;
+        public const float MaxAccel = 25f;
+        public const float MaxTurnRate = 12f;
+        public const float DeployStart = 0.4f, DeployEnd = 1.6f;
+        public const float UnloadSeconds = 3.2f;
+        public const float RollOff = 6f;
+        public const float HuskSeconds = 180f;
+        public const float RestHeight = 0.03f;
+
+        public const float SlideDistance = TouchSpeed * TouchSpeed / (2f * SlideDecel);
+        public const float SlideSeconds = TouchSpeed / SlideDecel;
+        public const float Gravity = 9.81f, DropGain = 0.8f, MinSpeedCap = 35f;
+        public const float LostHeight = 60f;
+        public const float TouchSlack = 0.15f;
+        public const float StopSpeed = 0.2f;
+        public const float ArrestDecel = 12f;
+        public const float FloorSink = 7f;
+        public const float PropRpm = 1500f;
+        public const float PropSpinUp = 1f;
+
+        public const float VisorEnd = 1f, RampStart = 0.6f, RampEnd = 1.4f, RollStart = 1.4f;
+
+        public const float OuterStow = -120f;
+        public static readonly Vector3 OuterAxisR = new Vector3(-1f, -1f, 1f).normalized, OuterAxisL = new Vector3(-1f, 1f, -1f).normalized;
+
+        private const int Rings = (int)(RingMax / RingStep + 0.5f);
+        private const int BackSteps = (int)(BackMax / BackStep + 0.5f);
+        public const int CandidateCount = 1 + Rings * RingPoints + BackSteps;
+
+        private const float FlareLinear = TouchSink * FlareRange / (TouchSpeed * FlareHeight);
+
+        public static float Reach(float heightAboveSpot) => Mathf.Clamp(GlideRatio * heightAboveSpot, 0f, MaxReach);
+
+        public static Vector3 Centre(Vector3 launch, Vector3 target, float reach, out bool isShort) =>
+            Centre(launch, target, reach, StandOff, out isShort);
+
+        public static Vector3 Centre(Vector3 launch, Vector3 target, float reach, float standOff, out bool isShort)
+        {
+            Vector3 flat = new Vector3(target.x - launch.x, 0f, target.z - launch.z);
+            float distance = flat.magnitude;
+            Vector3 direction = distance > 1e-3f ? flat / distance : Vector3.forward;
+            float along = Mathf.Max(0f, distance - Mathf.Max(0f, standOff));
+            isShort = along > reach;
+            if (isShort) along = reach;
+            return new Vector3(launch.x + direction.x * along, target.y, launch.z + direction.z * along);
+        }
+
+        public static Vector2 Candidate(int i, float seed01)
+        {
+            if (i <= 0 || i >= CandidateCount) return Vector2.zero;
+            i--;
+            if (i >= Rings * RingPoints) return new Vector2(0f, -BackStep * (i - Rings * RingPoints + 1));
+            float radius = RingStep * (1 + i / RingPoints);
+            float angle = 2f * Mathf.PI * ((i % RingPoints) / (float)RingPoints + seed01);
+            return new Vector2(Mathf.Sin(angle) * radius, Mathf.Cos(angle) * radius);
+        }
+
+        public static float SpeedCap(float releaseSpeed, float dropped) =>
+            Mathf.Max(MinSpeedCap, Mathf.Sqrt(releaseSpeed * releaseSpeed + 2f * Gravity * DropGain * Mathf.Max(0f, dropped)));
+
+        public static float PhaseSpeed(HamilcarPhase phase, float distToTouchdown)
+        {
+            switch (phase)
+            {
+                case HamilcarPhase.Final: return Mathf.Lerp(GlideSpeed, FinalSpeed, Mathf.InverseLerp(GateRange, FlareRange, distToTouchdown));
+                case HamilcarPhase.Flare: return Mathf.Lerp(FinalSpeed, TouchSpeed, Mathf.InverseLerp(FlareRange, 0f, distToTouchdown));
+                case HamilcarPhase.Slide: return Mathf.Sqrt(Mathf.Max(0f, TouchSpeed * TouchSpeed - 2f * SlideDecel * distToTouchdown));
+                case HamilcarPhase.Unload:
+                case HamilcarPhase.Husk: return 0f;
+                default: return GlideSpeed;
+            }
+        }
+
+        public static float PathHeight(HamilcarPhase phase, float distToTouchdown, float glideSlopeHeight)
+        {
+            switch (phase)
+            {
+                case HamilcarPhase.Final: return Mathf.Lerp(GateHeight, FlareHeight, Mathf.InverseLerp(GateRange, FlareRange, distToTouchdown));
+                case HamilcarPhase.Flare: return FlareCurve(Mathf.Clamp01(distToTouchdown / FlareRange));
+                case HamilcarPhase.Slide:
+                case HamilcarPhase.Unload:
+                case HamilcarPhase.Husk: return 0f;
+                default: return Mathf.Max(GateHeight, glideSlopeHeight);
+            }
+        }
+
+        private static float FlareCurve(float u) => FlareHeight * u * (FlareLinear + (1f - FlareLinear) * u);
+
+        public static float SinkLimit(float aboveFloor) => FloorSink + Mathf.Sqrt(2f * ArrestDecel * Mathf.Max(0f, aboveFloor));
+
+        public static HamilcarPhase Next(HamilcarPhase phase, float age, float distToTouchdown, float heightAboveGround, float speed, float phaseAge, bool hasLandingZone)
+        {
+            if (phase <= HamilcarPhase.Flare && !hasLandingZone && heightAboveGround <= LostHeight) return HamilcarPhase.Lost;
+            switch (phase)
+            {
+                case HamilcarPhase.Release: return age >= DeployEnd ? HamilcarPhase.Glide : phase;
+                case HamilcarPhase.Glide: return distToTouchdown <= GateRange ? HamilcarPhase.Final : phase;
+                case HamilcarPhase.Final: return distToTouchdown <= FlareRange ? HamilcarPhase.Flare : phase;
+                case HamilcarPhase.Flare: return heightAboveGround <= RestHeight + TouchSlack ? HamilcarPhase.Slide : phase;
+                case HamilcarPhase.Slide: return speed <= StopSpeed ? HamilcarPhase.Unload : phase;
+                case HamilcarPhase.Unload: return phaseAge >= UnloadSeconds ? HamilcarPhase.Husk : phase;
+                default: return phase;
+            }
+        }
+
+        public static HamilcarPose Pose(HamilcarPhase phase, float age, float phaseAge)
+        {
+            float fold = 1f - Ease(DeployStart, DeployEnd, age);
+            float spin = phase <= HamilcarPhase.Flare ? Ease(DeployEnd, DeployEnd + PropSpinUp, age)
+                : phase == HamilcarPhase.Slide ? 1f - Ease(0f, SlideSeconds, phaseAge) : 0f;
+            if (phase != HamilcarPhase.Unload && phase != HamilcarPhase.Husk) return new HamilcarPose(fold, 0f, 0f, 0f, spin);
+            float t = phase == HamilcarPhase.Husk ? UnloadSeconds : phaseAge;
+            return new HamilcarPose(fold, Ease(0f, VisorEnd, t), Ease(RampStart, RampEnd, t), Ease(RollStart, UnloadSeconds, t), 0f);
+        }
+
+        private static float Ease(float from, float to, float t) => Mathf.Clamp01(Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(from, to, t)));
+
+        public const string DownText = "HAMILCAR DOWN", DownDetail = "HEXHOUND OUT";
+        public const string ShortText = "HAMILCAR SHORT";
+        public const string LostText = "HAMILCAR LOST";
+
+        public static string Km(float metres) => (metres / 1000f).ToString("0.0", CultureInfo.InvariantCulture) + " KM";
+
+        private static readonly string[] Held = new string[1000];
+
+        public static string HudText(float metres)
+        {
+            int tenths = Mathf.RoundToInt(metres / 100f);
+            return tenths >= 0 && tenths < Held.Length ? Held[tenths] ??= "HAMILCAR " + Km(tenths * 100f) : "HAMILCAR " + Km(metres);
+        }
+
+        public static string HudDetail(HamilcarPhase phase)
+        {
+            switch (phase)
+            {
+                case HamilcarPhase.Release:
+                case HamilcarPhase.Glide: return "GLIDE";
+                case HamilcarPhase.Final: return "FINAL";
+                case HamilcarPhase.Flare: return "FLARE";
+                case HamilcarPhase.Slide:
+                case HamilcarPhase.Unload: return "ROLLING OUT";
+                default: return "";
+            }
+        }
+
+        public static string ShortDetail(float metres) => "LZ " + Km(metres) + " FROM TARGET";
+
+        public static string LostDetail(bool shotDown) => shotDown ? "SHOT DOWN" : "NO LANDING ZONE";
+
+        public static float HudProgress(HamilcarPhase phase, float distToTouchdown, float startDist, float phaseAge)
+        {
+            switch (phase)
+            {
+                case HamilcarPhase.Release:
+                case HamilcarPhase.Glide:
+                    if (startDist > GateRange)
+                        return Mathf.Clamp01(1f - (distToTouchdown - GateRange) / (startDist - GateRange)) * 0.65f;
+                    return phase == HamilcarPhase.Release ? 0.05f : 0.35f;
+                case HamilcarPhase.Final: return 0.65f + Mathf.InverseLerp(GateRange, FlareRange, distToTouchdown) * 0.15f;
+                case HamilcarPhase.Flare: return 0.80f + Mathf.InverseLerp(FlareRange, 0f, distToTouchdown) * 0.10f;
+                case HamilcarPhase.Slide: return 0.90f + Mathf.Clamp01(phaseAge / SlideSeconds) * 0.05f;
+                case HamilcarPhase.Unload: return 0.95f + Mathf.Clamp01(phaseAge / UnloadSeconds) * 0.05f;
+                case HamilcarPhase.Husk: return 1f;
+                default: return 0f;
+            }
+        }
+    }
+}

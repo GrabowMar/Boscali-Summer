@@ -1,0 +1,203 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.Rendering.Universal;
+using BoscaliSummer.Features.Vanguard.Domain;
+using BoscaliSummer.Features.Vanguard.Presentation;
+
+namespace BoscaliSummer.Features.Vanguard.Runtime
+{
+    internal static class Sa74NativeGround
+    {
+        private static Material soot;
+        internal static Material SootMaterial
+        {
+            get
+            {
+                if (soot != null) return soot;
+                foreach (DecalSpawner spawner in Resources.FindObjectsOfTypeAll<DecalSpawner>())
+                {
+                    Material material = spawner.decalMaterial;
+                    if (material != null && material.name.Contains("scorch", StringComparison.OrdinalIgnoreCase))
+                        return soot = material;
+                }
+                return null;
+            }
+        }
+
+        internal static void Prepare(GameObject blast, float targetKilotons, bool groundBurst)
+        {
+            if (blast == null || targetKilotons <= 0f) return;
+            Shockwave source = blast.GetComponentInChildren<Shockwave>(true);
+            float originalKilotons = source != null ? source.yieldKilotons : 0f;
+            if (originalKilotons <= 0f) return;
+            float scale = Mathf.Pow(targetKilotons / originalKilotons, 1f / 3f);
+            if (source != null)
+            {
+                GameObject decalObj = source.groundDecal;
+                DecalProjector projector = decalObj != null ? decalObj.GetComponent<DecalProjector>() : null;
+                if (projector != null)
+                {
+                    projector.drawDistance = Mathf.Max(projector.drawDistance, 90000f);
+                    projector.fadeScale = Mathf.Min(projector.fadeScale, 0.25f);
+                }
+            }
+            foreach (DecalSpawner spawner in blast.GetComponentsInChildren<DecalSpawner>(true))
+            {
+                Material material = spawner.decalMaterial;
+
+                if (material == null || material.name.IndexOf("scorch", StringComparison.OrdinalIgnoreCase) < 0) continue;
+                soot = material;
+
+                if (!groundBurst) { spawner.enabled = false; continue; }
+                spawner.decalSize *= scale;
+            }
+        }
+
+        internal static void Reset()
+        {
+            soot = null;
+        }
+    }
+
+    [DefaultExecutionOrder(2050)]
+    internal sealed class Sa74NativeGroundLifetime : MonoBehaviour
+    {
+        private DecalProjector dust;
+        private Renderer vapor;
+        private Renderer[] mushroomVisuals;
+        private ParticleSystem[] mushroomParticles;
+        private Renderer[] rings;
+        private bool[] ringsSuppressed, ringsWereVisible;
+        private Renderer[] supports;
+        private bool[] supportSuppressed, supportWasVisible;
+        private Renderer[] groundRenderers;
+        private ParticleSystem[] groundParticles;
+        private GameObject dustObject;
+        private uint siteId;
+        private float created;
+        private bool vaporSuppressed, vaporWasVisible;
+
+        internal void Initialize(Shockwave shockwave, uint id)
+        {
+            siteId = id; created = Time.time;
+            mushroomVisuals = GetComponentsInChildren<Renderer>(true);
+            mushroomParticles = GetComponentsInChildren<ParticleSystem>(true);
+            var support = new List<Renderer>();
+            var ground = new List<Renderer>();
+            var groundPs = new List<ParticleSystem>();
+            foreach (Renderer renderer in mushroomVisuals)
+            {
+                if (renderer.name == "BaseCloud")
+                {
+                    ground.Add(renderer);
+                    if (renderer.TryGetComponent(out ParticleSystem ps)) groundPs.Add(ps);
+                }
+                else if (renderer.name == "stemParticles" || renderer.name == "stemTop") support.Add(renderer);
+            }
+            groundRenderers = ground.ToArray();
+            groundParticles = groundPs.ToArray();
+            var condensation = new List<Renderer>();
+            foreach (MushroomCloud mushroom in GetComponentsInChildren<MushroomCloud>(true))
+            {
+                MushroomCloud.Cloud cloudOwner = mushroom.cloud;
+                ParticleSystem capParticles = cloudOwner != null ? cloudOwner.cloudParticles : null;
+                ParticleSystemRenderer capRenderer = capParticles != null ? capParticles.GetComponent<ParticleSystemRenderer>() : null;
+                if (capRenderer != null && !support.Contains(capRenderer)) support.Add(capRenderer);
+                if (mushroom.cloudRings == null) continue;
+                foreach (MushroomCloud.CloudRing ring in mushroom.cloudRings)
+                    if (ring != null && ring.renderer is Renderer renderer)
+                        condensation.Add(renderer);
+            }
+            supports = support.ToArray();
+            supportSuppressed = new bool[supports.Length]; supportWasVisible = new bool[supports.Length];
+            rings = condensation.ToArray();
+            ringsSuppressed = new bool[rings.Length]; ringsWereVisible = new bool[rings.Length];
+            if (shockwave == null) return;
+            dustObject = shockwave.groundDecal;
+            dust = dustObject != null ? dustObject.GetComponent<DecalProjector>() : null;
+            if (dust != null) dust.drawDistance = Mathf.Max(dust.drawDistance, 90000f);
+            GameObject cloud = shockwave.vaporCloud;
+            vapor = cloud != null ? cloud.GetComponent<Renderer>() : null;
+        }
+
+        private void LateUpdate()
+        {
+            float age = Time.time - created;
+            foreach (Sa74Fallout.Site site in Sa74Fallout.Sites)
+                if (site.Id == siteId) { age = Mathf.Max(0f, Time.time - site.Started); break; }
+            bool retired = age > Sa74BlastShape.ArrivalSeconds(Sa74Fallout.ShockRadius) + 15f;
+            if (retired && dust != null) dust.enabled = false;
+            if (retired)
+            {
+                foreach (Renderer renderer in groundRenderers) if (renderer != null && renderer.enabled) renderer.enabled = false;
+                foreach (ParticleSystem particles in groundParticles)
+                    if (particles != null && particles.isPlaying) particles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            }
+            else if (age < Sa74BlastShape.MaximumVisualAge)
+            {
+                foreach (Renderer renderer in groundRenderers) if (renderer != null && !renderer.enabled) renderer.enabled = true;
+            }
+            if (age >= Sa74BlastShape.MaximumVisualAge)
+            {
+                foreach (Renderer renderer in mushroomVisuals) if (renderer != null) renderer.enabled = false;
+                foreach (ParticleSystem particles in mushroomParticles)
+                    if (particles != null && particles.isPlaying) particles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            }
+            bool replaced = Sa74Mushroom.DrawsSite(siteId);
+            bool supportHidden = replaced || age >= Sa74BlastShape.MaximumVisualAge;
+            for (int i = 0; i < supports.Length; i++)
+            {
+                Renderer renderer = supports[i];
+                if (renderer == null) continue;
+                if (supportHidden && !supportSuppressed[i])
+                {
+                    supportWasVisible[i] = renderer.enabled; renderer.enabled = false; supportSuppressed[i] = true;
+                }
+                else if (!supportHidden && supportSuppressed[i])
+                {
+                    renderer.enabled = supportWasVisible[i]; supportSuppressed[i] = false;
+                }
+            }
+            bool hidden = retired || replaced || Sa74Particles.DrawsPressure(siteId);
+
+            for (int i = 0; i < rings.Length; i++)
+            {
+                Renderer ring = rings[i];
+                if (ring == null) continue;
+                if (hidden && !ringsSuppressed[i])
+                {
+                    ringsWereVisible[i] = ring.enabled; ring.enabled = false; ringsSuppressed[i] = true;
+                }
+                else if (!hidden && ringsSuppressed[i])
+                {
+                    ring.enabled = ringsWereVisible[i]; ringsSuppressed[i] = false;
+                }
+            }
+            if (vapor == null) return;
+            if (hidden && !vaporSuppressed)
+            {
+                vaporWasVisible = vapor.enabled;
+                vapor.enabled = false; vaporSuppressed = true;
+            }
+            else if (!hidden && vaporSuppressed)
+            {
+                vapor.enabled = vaporWasVisible; vaporSuppressed = false;
+            }
+        }
+
+        private void OnDestroy()
+        {
+
+            if (dustObject != null) Destroy(dustObject);
+            if (mushroomParticles == null || Datum.origin == null) return;
+            foreach (ParticleSystem particles in mushroomParticles)
+            {
+                if (particles == null) continue;
+                Transform frame = particles.main.customSimulationSpace;
+                if (frame != null && frame != Datum.origin && frame.parent == Datum.origin && frame.childCount == 0)
+                    Destroy(frame.gameObject);
+            }
+        }
+    }
+}
