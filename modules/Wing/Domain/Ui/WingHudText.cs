@@ -2,15 +2,6 @@ using System;
 using System.Globalization;
 using System.Text;
 
-using BoscaliSummer.Modules.Wing.Domain;
-using BoscaliSummer.Modules.Wing.Runtime;
-using BoscaliSummer.Modules.Wing.Presentation;
-using BoscaliSummer.Modules.Wing.Patches;
-using BoscaliSummer.Modules.Wing.Networking;
-using BoscaliSummer.Modules.Wing.Configuration;
-using BoscaliSummer.Core.Math;
-using BoscaliSummer.Core.Util;
-using BoscaliSummer.Core.Storage;
 namespace BoscaliSummer.Modules.Wing.Domain
 {
     /// <summary>Text for the wing HUD panel: member phase, slot error and the most urgent binding limit, plus the
@@ -70,7 +61,7 @@ namespace BoscaliSummer.Modules.Wing.Domain
             Member(slot, phase, slotErrorM, string.IsNullOrEmpty(bingo) ? binding : string.IsNullOrEmpty(binding) ? bingo : bingo + " " + binding);
 
         public static string Member(int slot, string phase, float slotErrorM, string binding) =>
-            string.Format(CultureInfo.InvariantCulture, "{0}  {1,-6}{2,5:0}m  {3}", slot + 2, phase, slotErrorM, binding)
+            string.Format(CultureInfo.InvariantCulture, "{0}  {1,-6} {2,5:0}m  {3}", slot + 2, phase, slotErrorM, binding)
                 .TrimEnd();
 
         public static string Autopilot(in HoldSpec h, bool lateralOverride, bool verticalOverride) =>

@@ -333,7 +333,7 @@ public sealed class WeatherUnityCheck : MonoBehaviour
         typeof(TerrainRainDressing).GetField("material", BindingFlags.Instance | BindingFlags.NonPublic)
             .SetValue(terrain, new Material(Resources.Load<Shader>("TerrainRain")));
         var historyKey = new BoscaliSummer.Modules.Weather.Domain.WeatherKey(90210u, 0f, false,
-            (byte)BoscaliSummer.Modules.Weather.Domain.WeatherRegimeType.Clear, 5f, 60f);
+            (byte)BoscaliSummer.Modules.Weather.Domain.WeatherRegimeType.Clear);
         history.Build(historyKey, 60f, 60000f, 60000f, 13f);
         terrain.Update(terrainMap.transform, camera, 0f, 0f, history, 60f, 1f);
         Check(terrain.Wetness > .99f, "New ground surface replays recent mission precipitation");
@@ -519,9 +519,9 @@ public sealed class WeatherUnityCheck : MonoBehaviour
         Check(!rain.IsPlaying && !rushSource.isPlaying && !patterSource.isPlaying &&
             rain.RushVolume == 0f && rain.PatterVolume == 0f && LoopCount() == 0,
             "Audio-off stops rain immediately and frees its voice");
-        rain.UpdateAudio(0f, 1f, 1f, true, true);
-        Check(!rain.IsPlaying && !rushSource.isPlaying && !patterSource.isPlaying,
-            "Dry cloud condensation does not create falling-rain audio");
+        rain.UpdateAudio(0f, 1f, 1f, true, true, 200f);
+        Check(patterSource.isPlaying && !rushSource.isPlaying && LoopCount() == 1,
+            "Cockpit cloud at speed owns exactly one audible patter loop");
         rain.Release(); rain.Release(); SoundManager.i = null;
         Check(LoopCount() == 0, "Repeated rain release leaves no voice reservation");
     }

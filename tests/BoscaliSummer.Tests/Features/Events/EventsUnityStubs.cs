@@ -34,11 +34,9 @@ public class Encyclopedia
     public List<AircraftDefinition> aircraft = new List<AircraftDefinition>();
 }
 
-namespace NuclearOption.Networking
-{
-    public class MissionManager { public float MissionTime; }
-    public static class NetworkSceneSingleton<T> where T : class { public static T i; }
-}
+public class MissionManager { public float MissionTime; }
+public static class NetworkSceneSingleton<T> where T : class { public static T i; }
+namespace NuclearOption.Networking { internal static class FixtureNetworkNamespace { } }
 
 namespace BoscaliSummer.Core.Ui { internal static class FixtureUiNamespace { } }
 
@@ -66,6 +64,10 @@ namespace BoscaliSummer.Core.Game
     }
     internal static class MfdBezel
     {
+        public static bool TryClaim(string id, bool preferLeft, VirtualMFD mfd, out List<Button> buttons,
+            out List<MFDScreen> screens, out int slot, out bool left)
+        { buttons = null; screens = null; slot = 0; left = false; return false; }
+        public static void Release(string id) { }
         public static MFDScreen FindTemplate(List<MFDScreen> screens) => null;
         public static MFDScreen FindTemplate(VirtualMFD mfd) => null;
         public static bool Bind(VirtualMFD mfd, List<Button> buttons, List<MFDScreen> screens, int slot, bool left, MFDScreen screen) => false;

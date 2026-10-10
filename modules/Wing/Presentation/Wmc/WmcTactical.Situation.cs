@@ -1,16 +1,8 @@
 using NOAvionics;
 using System.Collections.Generic;
-using UnityEngine;
 
 using BoscaliSummer.Modules.Wing.Domain;
 using BoscaliSummer.Modules.Wing.Runtime;
-using BoscaliSummer.Modules.Wing.Presentation;
-using BoscaliSummer.Modules.Wing.Patches;
-using BoscaliSummer.Modules.Wing.Networking;
-using BoscaliSummer.Modules.Wing.Configuration;
-using BoscaliSummer.Core.Math;
-using BoscaliSummer.Core.Util;
-using BoscaliSummer.Core.Storage;
 namespace BoscaliSummer.Modules.Wing.Presentation
 {
     /// <summary>TACTICAL's alerts (spec 2026-10-04 §4.2): the wing's alerts, worst first. The wing table's summary line carries the worst
@@ -26,7 +18,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
         private int alertCount = -1, alertKey = int.MinValue, alertViewKey = int.MinValue;
         private string alertText;
         private AvRow alertStrip;
-        private WmcContext alertBinding;
 
         /// <summary>Alerts standing now (automation).</summary>
         public int AlertsShown => alertCount < 0 ? 0 : alertCount;
@@ -98,7 +89,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
 
         private void RefreshAlertStrip(WmcContext c)
         {
-            alertBinding = c;
             for (int r = 0; r < alertLineIds.Length; r++) alertLineIds[r] = r < alertCount ? alerts[r].Id : 0u;
             // The strip only shows with the full table: a collapsed table's summary line says the same word.
             bool on = alertCount > 0 && !table.Collapsed;

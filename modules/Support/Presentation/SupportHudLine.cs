@@ -6,7 +6,6 @@ using BoscaliSummer.Modules.Support.Domain.Sof;
 using BoscaliSummer.Modules.Support.Domain.Space;
 using BoscaliSummer.Modules.Support.Runtime;
 using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Core.Ui;
 using NOAvionics;
 
@@ -35,13 +34,11 @@ namespace BoscaliSummer.Modules.Support.Presentation
 
         protected override string Owner => WidgetOwner;
         protected override string ChannelKey => "support";
-        protected override string ChannelLabel => "Support net";
 
         internal void Configure(SupportManager manager, CallsController calls)
         {
             this.manager = manager;
             this.calls = calls;
-            DeclareFeed();
         }
 
         protected override bool WantsLine()
@@ -52,7 +49,7 @@ namespace BoscaliSummer.Modules.Support.Presentation
             {
                 SupportActionId id = calls.Armed.Value;
                 text = "CALL ARMED · " + (CallSheet.TryGet(id, out CallRow row) ? row.Label : id.ToString());
-                detail = manager.Quote(id).Cost + " CR · " + Aim.Label(calls.AimNow);
+                detail = manager.Quote(id).Cost + " ALLOC · " + Aim.Label(calls.AimNow);
                 tone = HudTone.Caution;
                 return true;
             }

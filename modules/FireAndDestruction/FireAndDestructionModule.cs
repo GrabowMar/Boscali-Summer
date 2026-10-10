@@ -2,9 +2,7 @@ using System;
 using BoscaliSummer.Fire;
 using BoscaliSummer.Core.Contracts;
 using BoscaliSummer.Core.Modules;
-using BoscaliSummer.Core.Services;
 using BoscaliSummer.Core.Ui;
-using BoscaliSummer.Core.Game;
 using BoscaliSummer.Modules.FireAndDestruction.Networking;
 
 namespace BoscaliSummer.Modules.FireAndDestruction
@@ -20,6 +18,7 @@ namespace BoscaliSummer.Modules.FireAndDestruction
             typeof(GroundVehicleDestructionPatch),
             typeof(BuildingHitPatch),
             typeof(BuildingDestructPatch),
+            typeof(BuildingDestructPatch.NativeRubbleCapture),
             typeof(AircraftWreckPersistencePatch)
         };
 
@@ -31,6 +30,7 @@ namespace BoscaliSummer.Modules.FireAndDestruction
             ImpactFireManager fires = context.AddSceneService<ImpactFireManager>(10);
             fires.Configure(context.Services);
             context.AddSceneService<ImpactScorchManager>(15);
+            context.AddSceneService<BuildingCarver>(16);
             context.AddSceneService<BuildingHitLedger>(17);
             context.AddSceneService<RuinAftermathManager>(20);
             context.AddSceneService<ModNet>(100);

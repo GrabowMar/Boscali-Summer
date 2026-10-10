@@ -38,12 +38,10 @@ namespace BoscaliSummer.Modules.Support.Domain.Ops
         private readonly List<WatchLogRow> rows = new List<WatchLogRow>(Capacity);
         private int seq;
 
-        public int Newest => seq;
-
         public int Add(WatchDomain domain, WatchCode code, int a, int b)
         {
             if (seq == int.MaxValue) return seq;
-            rows.Add(new WatchLogRow { Seq = ++seq, Domain = domain, Code = code, A = Clamp(a), B = Clamp(b) });
+            rows.Add(new WatchLogRow { Seq = ++seq, Domain = domain, Code = code, A = (byte)Math.Clamp(a, 0, 255), B = (byte)Math.Clamp(b, 0, 255) });
             while (rows.Count > Capacity) rows.RemoveAt(0);
             return seq;
         }
@@ -55,8 +53,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Ops
         }
 
         public void Clear() { rows.Clear(); seq = 0; }
-
-        private static byte Clamp(int v) => (byte)Math.Max(0, Math.Min(255, v));
     }
 
     /// <summary>The words of an OVERLORD action, one function for the host log, the sim transcripts and the faction console. Pure.</summary>
@@ -113,13 +109,41 @@ namespace BoscaliSummer.Modules.Support.Domain.Ops
             if (SpaceRules.MissionTime(now) && now > lastHumanAt) lastHumanAt = now;
         }
 
-        public bool Idle(int humans, float now)
+        /// <summary>OPS FRONTS S2: the director is always on; a human's live intrusion or team is respected asset by asset (an engaged node, a team another raised), not by silencing the domain.</summary>
+        public bool Idle(int humans, float now) => true;
+
+        /// <summary>The old rule (solo 60 s, company 300 s after a human domain verb), kept for the record and its tests.</summary>
+        public bool QuietOfHumans(int humans, float now)
         {
             if (humans <= 0) return true;
             return now - lastHumanAt >= (humans == 1 ? WatchOfficerPolicy.SoloIdleSeconds : WatchOfficerPolicy.GroupIdleSeconds);
         }
 
         public void Reset() { lastHumanAt = float.NegativeInfinity; }
+    }
+
+    /// <summary>The think cadence every OVERLORD brain shares: the idle rule, when it next thinks, and the cheap poll a host adapter uses while nothing can happen.</summary>
+    internal abstract class WatchBrainBase
+    {
+        private readonly WatchIdle idle = new WatchIdle();
+        protected float nextThinkAt;
+
+        /// <summary>A human of this faction did a domain verb: OVERLORD yields (60 s alone, 300 s with company).</summary>
+        public void RecordHuman(float now) => idle.RecordHuman(now);
+
+        public bool Idle(int humans, float now) => idle.Idle(humans, now);
+
+        public bool QuietOfHumans(int humans, float now) => idle.QuietOfHumans(humans, now);
+
+        public bool Due(float now) => SpaceRules.MissionTime(now) && now >= nextThinkAt;
+
+        /// <summary>Do not think again for <paramref name="seconds"/> (the adapter's cheap poll while nothing can happen).</summary>
+        public void Defer(float now, float seconds)
+        {
+            if (SpaceRules.MissionTime(now) && float.IsFinite(seconds) && seconds > 0f) nextThinkAt = Math.Max(nextThinkAt, now + seconds);
+        }
+
+        public virtual void Reset() { idle.Reset(); nextThinkAt = 0f; }
     }
 
     /// <summary>

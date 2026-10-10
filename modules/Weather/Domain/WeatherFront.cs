@@ -55,9 +55,6 @@ namespace BoscaliSummer.Modules.Weather.Domain
                 0.35f * ((float)Math.Sin(phase * 2.1f + MeanderPhase) -
                          (float)Math.Sin(MeanderPhase * 2.1f + MeanderPhase)));
         }
-
-        /// <summary>Seconds until the line reaches a point (negative once passed).</summary>
-        public float SecondsUntil(float x, float z) => Speed > 0.01f ? -SignedDistance(x, z) / Speed : float.PositiveInfinity;
     }
 
     /// <summary>What a front contributes at one point, before strength weighting.</summary>
@@ -88,7 +85,7 @@ namespace BoscaliSummer.Modules.Weather.Domain
         /// The layout's frontal bands. They never move: the state's frontal level strengthens
         /// the first band from OVERCAST and adds a second, parallel one in RAIN SQUALL and STORM.
         /// </summary>
-        public static int Fill(FrontState[] fronts, uint layout, StateParams sky, float halfX, float halfZ,
+        public static int Fill(FrontState[] fronts, uint layout, SkyParams sky, float halfX, float halfZ,
             float prevailingHeading, SkySplit split)
         {
             int count = 0;

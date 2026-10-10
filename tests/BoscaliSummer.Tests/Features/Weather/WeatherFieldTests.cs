@@ -31,17 +31,15 @@ namespace BoscaliSummer.Tests.Features.Weather
             ConsoleFormationsFollowTheKey();
             FrontCloudProfilesHaveVerticalStructure();
             FieldIsDeterministic();
-            ForecastEqualsLiveField();
             VisibilityFollowsRain();
             ClassificationAndConditions();
-            MetarReadsLikeOne();
+            WordsBasics();
             CloudDensityMapsCover();
             FlightLevelPrecipitation();
         }
 
-        private static WeatherKey Key(uint seed = 20260918u, bool dynamic = true,
-            WeatherRegimeType? start = null, float interval = 5f, float fade = 60f)
-            => new WeatherKey(seed, 0f, dynamic, start.HasValue ? (byte)start.Value : WeatherKey.AutoState, interval, fade);
+        private static WeatherKey Key(uint seed = 20260918u, bool dynamic = true, WeatherRegimeType? start = null)
+            => new WeatherKey(seed, 0f, dynamic, start.HasValue ? (byte)start.Value : WeatherKey.AutoState);
 
         private static WeatherKey Held(WeatherRegimeType state, uint seed = 24u) => Key(seed, false, state);
 
@@ -55,8 +53,7 @@ namespace BoscaliSummer.Tests.Features.Weather
             TestAssert.That(WeatherTimeline.Evaluate(key, 361f).Blend == 1f, "the fade lasts sixty seconds");
             TestAssert.That(WeatherTimeline.Evaluate(key, 330f).Blend > 0f && WeatherTimeline.Evaluate(key, 330f).Blend < 1f,
                 "the change fades in");
-            WeatherKey slow = Key(7u, interval: 12f);
-            TestAssert.That(WeatherTimeline.Evaluate(slow, 700f).Step == 0, "the interval follows the host setting");
+            TestAssert.That(WeatherTimeline.Evaluate(key, 700f).Step == 2, "the interim step interval is five minutes");
         }
 
         private static void StatesMoveOnlyToNeighbours()
@@ -97,7 +94,7 @@ namespace BoscaliSummer.Tests.Features.Weather
                 WeatherKey key = Key(seed);
                 for (int step = 0; step < 24; step++)
                 {
-                    float settled = step * 300f + WeatherTimeline.SettleSeconds(key) + 1f, late = step * 300f + 299f;
+                    float settled = step * 300f + WeatherTimeline.SettleSeconds() + 1f, late = step * 300f + 299f;
                     field.Build(key, settled, HalfX, HalfZ);
                     WeatherPoint a = field.Sample(9000f, -14000f);
                     int cells = field.CellCount;
@@ -333,14 +330,8 @@ namespace BoscaliSummer.Tests.Features.Weather
             field.Build(key.WithoutAnchor(), 600f, HalfX, HalfZ);
             TestAssert.That(field.SuperstructureAt(0).X != 12000f, "without an anchor set-pieces take their default spot");
 
-            field.Build(Held(WeatherRegimeType.Overcast, 11u), 600f, HalfX, HalfZ);
-            float heading = field.Split.Heading;
-            field.Build(Held(WeatherRegimeType.Overcast, 11u).WithFrontTurn(2), 600f, HalfX, HalfZ);
-            TestAssert.That(Math.Abs(field.Split.Heading - heading - 90f) < 0.01f, "the console turns the front by 45 degree steps");
-            TestAssert.That(Held(WeatherRegimeType.Clear).WithFrontTurn(9).FrontTurn == 1 &&
-                Held(WeatherRegimeType.Clear).WithFrontTurn(-1).FrontTurn == 7, "front turns wrap around");
-            TestAssert.That(!key.Equals(key.WithoutAnchor()) && !key.Equals(key.WithFrontTurn(1)),
-                "placement and front turn are part of the synced key");
+            TestAssert.That(!key.Equals(key.WithoutAnchor()) && !key.Equals(key.WithLayoutSalt(1)),
+                "placement and layout are part of the synced key");
         }
 
         private static void FieldIsDeterministic()
@@ -362,25 +353,6 @@ namespace BoscaliSummer.Tests.Features.Weather
             }
         }
 
-        private static void ForecastEqualsLiveField()
-        {
-            WeatherKey key = Key(11u);
-            var scratch = new WeatherField();
-            var live = new WeatherField();
-            var entries = new ForecastEntry[6];
-            int n = WeatherWords.Forecast(scratch, key, 1000f, 600f, 5000f, -3000f, HalfX, HalfZ, 10f, entries);
-            TestAssert.That(n == 6, "forecast fills its buffer");
-            for (int i = 0; i < n; i++)
-            {
-                float at = 1000f + entries[i].OffsetSeconds;
-                live.Build(key, at, HalfX, HalfZ, (10f + entries[i].OffsetSeconds / 3600f) % 24f);
-                WeatherPoint p = live.Sample(5000f, -3000f);
-                TestAssert.That(p.RainRate == entries[i].RainRate && p.Cover == entries[i].Cover,
-                    "forecast must be the live field sampled ahead");
-                TestAssert.That(live.Timeline.Dominant == entries[i].Regime, "forecast state matches");
-            }
-        }
-
         private static void ClassificationAndConditions()
         {
             TestAssert.That(WeatherField.Classify(0f) == PrecipitationKind.None, "none");
@@ -392,8 +364,8 @@ namespace BoscaliSummer.Tests.Features.Weather
             TestAssert.That(StateTable.FromConditions(0.05f) == WeatherRegimeType.Clear, "clear band");
             TestAssert.That(StateTable.FromConditions(0.7f) == WeatherRegimeType.Overcast, "overcast band");
             TestAssert.That(StateTable.FromConditions(1f) == WeatherRegimeType.Storm, "storm band");
-            TestAssert.That(StateTable.At(2.5f).Overcast > StateTable.Get(WeatherRegimeType.Scattered).Overcast &&
-                StateTable.At(2.5f).Overcast < StateTable.Get(WeatherRegimeType.Broken).Overcast,
+            TestAssert.That(StateTable.At(2.5f).SheetCover > StateTable.Get(WeatherRegimeType.Scattered).SheetCover &&
+                StateTable.At(2.5f).SheetCover < StateTable.Get(WeatherRegimeType.Broken).SheetCover,
                 "a fade sits between its neighbours");
         }
 
@@ -424,22 +396,8 @@ namespace BoscaliSummer.Tests.Features.Weather
             TestAssert.That(RadarScale.Level(WeatherField.Reflectivity(100f)) == 5, "100 mm/h is extreme");
         }
 
-        private static void MetarReadsLikeOne()
+        private static void WordsBasics()
         {
-            var p = new WeatherPoint
-            {
-                RainRate = 30f, Cover = 0.95f, CloudBase = 250f, VisibilityKm = 1.8f,
-                WindX = -7f, WindZ = 0f, Gust = 8f, Turbulence = 0.5f, LightningRate = 3f,
-                CoreDepth = 0.7f, ConvectiveShare = 0.8f, Qnh = 998.4f, Temperature = 18.2f, Dewpoint = 17.4f,
-            };
-            string metar = WeatherWords.Metar(p, 18, 15.55f);
-            TestAssert.That(metar.StartsWith("BSCL 181530Z "), "time group: " + metar);
-            // Wind blowing toward the west comes FROM the east: 090.
-            TestAssert.That(metar.Contains(" 09014G29KT "), "wind group: " + metar);
-            TestAssert.That(metar.Contains(" 1800 "), "visibility group: " + metar);
-            TestAssert.That(metar.Contains(" +TSRA "), "present weather: " + metar);
-            TestAssert.That(metar.Contains(" OVC008CB "), "cloud group: " + metar);
-            TestAssert.That(metar.EndsWith(" 18/17 Q0998"), "temperature and pressure: " + metar);
             TestAssert.That(WeatherWords.WindFrom(0f) == 180f, "a northward wind comes from the south");
             TestAssert.That(WeatherWords.Cardinal(44f) == "NE" && WeatherWords.Cardinal(350f) == "N", "cardinals");
             TestAssert.That(WeatherWords.Category(1f, 1000f) == FlightCategory.Lifr, "LIFR by visibility");

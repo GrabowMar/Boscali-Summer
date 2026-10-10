@@ -1,5 +1,7 @@
 using NOAvionics;
 using System.Reflection;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Modules.Hud.Domain;
 using HarmonyLib;
 using NuclearOption.UIStyleSystem;
@@ -14,17 +16,37 @@ namespace BoscaliSummer.Modules.Hud.Presentation
     /// (docs/superpowers/specs/2026-09-28-wingview-third-person-design.md, "Third-person HUD").
     /// Our own objects, parented directly under the native HUDCanvas root (found the same way
     /// <see cref="StatusPanel"/> finds its own dock), active only while the caller says third
-    /// person is showing. All geometry comes from <see cref="ThirdPersonHudLayout"/>; this class
-    /// only builds/positions widgets and writes text on change. Numbers are formatted through
-    /// <see cref="AvNumFormat"/>/<see cref="AvUnitTable"/> into a reused buffer -- a string is
-    /// allocated only the tick a displayed value actually changes, never every frame.
+    /// person is showing. All geometry comes from <see cref="ThirdPersonHudLayout"/>, all cue
+    /// rules from <see cref="HudCues"/>; this class only builds/positions widgets and writes
+    /// text on change, through a reused buffer -- a string is allocated only the tick a
+    /// displayed value actually changes.
+    /// Look (2026-10-07, base-game aligned; not configurable): bare HUD-ink numbers in the native
+    /// weapon label font framed by thin corner brackets, thin tick scales for throttle and fuel,
+    /// and a black slab with a sharp outline for the target card -- the same symbology language as
+    /// the native flight HUD, no plates. Cues light brackets and text like annunciators: SPD on
+    /// over-G, ALT on low ground (radar altitude replaces its caption under 300 m; PULL UP in alert
+    /// colour), the fuel scale on low fuel. HDG adds the compass point; the card shows range and closure.
+    /// Legibility (2026-10-10): a dark scrim behind every box and bar label so thin ink survives bright haze, captions at
+    /// 12-13 pt, the whole cluster scaled by the player's own HUD text size (the layout runs in a virtual screen of
+    /// screen / scale and the root is scaled back up), AoA in the SPD caption row, the real load factor against the airframe's
+    /// limit, and the fuel scale on the same 25 % / 10 % thresholds as the board's fuel row.
     /// </summary>
     internal sealed class ThirdPersonHudCluster
     {
         private static readonly FieldInfo WeaponStatusField = AccessTools.Field(typeof(CombatHUD), "weaponStatus");
         private static readonly FieldInfo NameTextField = AccessTools.Field(typeof(WeaponStatus), "nameText");
 
-        private readonly char[] buf = new char[32];
+        /// <summary>One tick of own-aircraft flight data.</summary>
+        internal struct Flight
+        {
+            public float SpeedMps, AltitudeM, RadarAltM, ClimbMps, HeadingDeg, Mach, G, GLimit, Fuel, Throttle, BankDeg, SlipDeg;
+            /// <summary>Angle of attack in degrees; NaN below the native readout's speed gate.</summary>
+            public float AoaDeg;
+            /// <summary>The fuel row's BINGO / JOKER flags, so the fuel scale says the same thing as the board.</summary>
+            public bool FuelBingo, FuelJoker;
+        }
+
+        private readonly char[] buf = new char[48];
 
         private RectTransform canvasRoot;
         private RectTransform root;
@@ -36,28 +58,47 @@ namespace BoscaliSummer.Modules.Hud.Presentation
         private TargetCardWidgets card;
 
         private bool builtActive;
+        private AvVector symbols;
+        private int lastSymbols;
+        private const float Bracket = 9f, Stroke = 1.5f;
+        private float lastScale = 1f;
 
         private struct Box
         {
             public RectTransform Root;
             public Image Backing;
+            public TextMeshProUGUI Caption;
+            /// <summary>Right end of the caption row (the SPD box's AoA).</summary>
+            public TextMeshProUGUI CaptionRight;
             public TextMeshProUGUI Value;
             public TextMeshProUGUI SubLine;
+            public RectTransform Track;
+            public Image TrackImage;
             public Image Bar;
+            public TextMeshProUGUI BarLabel;
             public float LastValue;
             public float LastSub;
+            public float LastCaption;
+            public float LastRight;
+            public float LastBar;
             public bool Initialized;
         }
 
         private struct TargetCardWidgets
         {
             public RectTransform Root;
-            public Image Border;
             public Image Backing;
+            public Image Tag;
+            public TextMeshProUGUI TagText;
             public TextMeshProUGUI Header;
+            public TextMeshProUGUI Range;
+            public TextMeshProUGUI Closure;
             public RawImage Feed;
+            public Image[] Reticle;
             public bool Active;
             public string LastHeader;
+            public float LastRange;
+            public float LastClosure;
         }
 
         public bool Available => root != null;
@@ -95,17 +136,32 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             root.pivot = new Vector2(0.5f, 0.5f);
             root.anchoredPosition = Vector2.zero;
             root.sizeDelta = Vector2.zero;
+            lastScale = 1f;
 
-            spd = BuildBox("SPD");
-            alt = BuildBox("ALT");
-            hdg = BuildBox("HDG", withBar: false);
+            spd = BuildBox("SPD", "SPD");
+            alt = BuildBox("ALT", "ALT");
+            hdg = BuildBox("HDG", null, withBar: false);
             card = BuildTargetCard();
+            // Root is zero-size at screen centre, so this surface's origin is screen centre: RectF space.
+            symbols = AvVector.Create(root, "Symbols", 900);
+            lastSymbols = 0;
 
             rootObject.SetActive(false);
             builtActive = false;
         }
 
-        private Box BuildBox(string name, bool withBar = true)
+        private TextMeshProUGUI Label(RectTransform parent, string name, TextAlignmentOptions alignment, float size,
+            Vector2 anchorMin, Vector2 anchorMax, Vector2 offsetMin, Vector2 offsetMax)
+        {
+            TextMeshProUGUI label = HudText.Make(parent, name, font, fontMaterial, alignment, size);
+            label.rectTransform.anchorMin = anchorMin;
+            label.rectTransform.anchorMax = anchorMax;
+            label.rectTransform.offsetMin = offsetMin;
+            label.rectTransform.offsetMax = offsetMax;
+            return label;
+        }
+
+        private Box BuildBox(string name, string caption, bool withBar = true)
         {
             var boxObject = new GameObject(name, typeof(RectTransform), typeof(Image));
             RectTransform rect = (RectTransform)boxObject.transform;
@@ -113,107 +169,164 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             rect.pivot = new Vector2(0.5f, 0.5f);
             Image backing = boxObject.GetComponent<Image>();
             backing.raycastTarget = false;
-            backing.color = new Color(0f, 0f, 0f, 0.35f);
+            backing.sprite = AvSprites.White;
+            backing.color = Color.clear;
 
-            TextMeshProUGUI value = BuildText(rect, "Value", TextAlignmentOptions.Center, 22f);
-            value.rectTransform.anchorMin = new Vector2(0f, 0.4f);
-            value.rectTransform.anchorMax = new Vector2(1f, 1f);
-            value.rectTransform.offsetMin = Vector2.zero;
-            value.rectTransform.offsetMax = Vector2.zero;
-
-            TextMeshProUGUI sub = BuildText(rect, "SubLine", TextAlignmentOptions.Center, 13f);
-            sub.rectTransform.anchorMin = new Vector2(0f, 0f);
-            sub.rectTransform.anchorMax = new Vector2(1f, 0.4f);
-            sub.rectTransform.offsetMin = Vector2.zero;
-            sub.rectTransform.offsetMax = Vector2.zero;
-            sub.color = new Color(1f, 1f, 1f, 0.7f);
-
-            Image bar = null;
-            if (withBar)
+            bool hasSub = caption != null;
+            TextMeshProUGUI captionText = null, captionRight = null;
+            if (hasSub)
             {
-            var barObject = new GameObject("Bar", typeof(RectTransform), typeof(Image));
-            RectTransform barRect = (RectTransform)barObject.transform;
-            barRect.SetParent(root, false);
-            barRect.pivot = new Vector2(0.5f, 0f);
-            bar = barObject.GetComponent<Image>();
-            bar.raycastTarget = false;
-            // Filled needs a sprite: without one Unity ignores fillAmount and draws the full rect.
-            bar.sprite = AvSprites.White;
-            bar.type = Image.Type.Filled;
-            bar.fillMethod = Image.FillMethod.Vertical;
-            bar.fillOrigin = 0;
-            bar.fillAmount = 0f;
+                captionText = Label(rect, "Caption", TextAlignmentOptions.TopLeft, 13f,
+                    new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(7f, -19f), new Vector2(-7f, -4f));
+                captionText.characterSpacing = 6f;
+                captionText.text = caption;
+                captionRight = Label(rect, "CaptionRight", TextAlignmentOptions.TopRight, 13f,
+                    new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(7f, -19f), new Vector2(-7f, -4f));
             }
 
-            return new Box { Root = rect, Backing = backing, Value = value, SubLine = sub, Bar = bar, LastValue = float.NaN, LastSub = float.NaN };
-        }
+            // Caption owns the top 16 px; the value sits between it and the sub-line (mono faces run wide).
+            TextMeshProUGUI value = Label(rect, "Value", TextAlignmentOptions.Center, hasSub ? 22f : 21f,
+                new Vector2(0f, hasSub ? 0.3f : 0f), new Vector2(1f, 1f), Vector2.zero, new Vector2(0f, hasSub ? -17f : 0f));
 
-        private TextMeshProUGUI BuildText(Transform parent, string name, TextAlignmentOptions alignment, float size)
-        {
-            var textObject = new GameObject(name, typeof(RectTransform));
-            textObject.transform.SetParent(parent, false);
-            TextMeshProUGUI text = textObject.AddComponent<TextMeshProUGUI>();
-            text.font = font;
-            text.fontSharedMaterial = fontMaterial;
-            text.fontSize = size;
-            text.alignment = alignment;
-            text.enableWordWrapping = false;
-            text.raycastTarget = false;
-            return text;
+            TextMeshProUGUI sub = Label(rect, "SubLine", TextAlignmentOptions.Center, 13f,
+                Vector2.zero, new Vector2(1f, 0.34f), new Vector2(0f, 3f), Vector2.zero);
+            sub.gameObject.SetActive(hasSub);
+
+            RectTransform track = null;
+            Image trackImage = null;
+            Image bar = null;
+            TextMeshProUGUI barLabel = null;
+            if (withBar)
+            {
+                // A visible track so a low reading still reads as "a little of a bar", not a stray dot.
+                var trackObject = new GameObject(name + "Track", typeof(RectTransform), typeof(Image));
+                track = (RectTransform)trackObject.transform;
+                track.SetParent(root, false);
+                track.pivot = new Vector2(0.5f, 0.5f);
+                trackImage = trackObject.GetComponent<Image>();
+                trackImage.raycastTarget = false;
+                trackImage.sprite = AvSprites.White;
+                trackImage.color = Scrim(null);   // the scale sits on a plate, not straight on the sky
+
+                // The fill is a solid 3 px line up the middle of the tick scale drawn in PaintSymbols.
+                bar = HudSprites.Child(track, "Bar", AvSprites.White, sliced: false);
+                ((RectTransform)bar.transform).offsetMin = new Vector2(1.5f, 0f);
+                ((RectTransform)bar.transform).offsetMax = new Vector2(-1.5f, 0f);
+                // Filled needs a sprite: without one Unity ignores fillAmount and draws the full rect.
+                bar.type = Image.Type.Filled;
+                bar.fillMethod = Image.FillMethod.Vertical;
+                bar.fillOrigin = 0;
+                bar.fillAmount = 0f;
+
+                // Live percentage under the track, wider than the bar itself, on its own scrim (it sits outside the box's).
+                var scrimObject = new GameObject("LabelScrim", typeof(RectTransform), typeof(Image));
+                var scrim = (RectTransform)scrimObject.transform;
+                scrim.SetParent(track, false);
+                scrim.anchorMin = scrim.anchorMax = new Vector2(0.5f, 0f);
+                scrim.offsetMin = new Vector2(-36f, -19f);
+                scrim.offsetMax = new Vector2(36f, -1f);
+                Image scrimImage = scrimObject.GetComponent<Image>();
+                scrimImage.raycastTarget = false;
+                scrimImage.sprite = AvSprites.White;
+                scrimImage.color = Scrim(null);
+                barLabel = Label(track, "BarLabel", TextAlignmentOptions.Top, 12f,
+                    new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-35f, -18f), new Vector2(35f, -2f));
+            }
+
+            return new Box
+            {
+                Root = rect, Backing = backing, Caption = captionText, CaptionRight = captionRight, Value = value, SubLine = sub,
+                Track = track, TrackImage = trackImage, Bar = bar, BarLabel = barLabel,
+                LastValue = float.NaN, LastSub = float.NaN, LastCaption = float.NaN, LastRight = float.NaN, LastBar = float.NaN
+            };
         }
 
         private TargetCardWidgets BuildTargetCard()
         {
+            const float header = ThirdPersonHudLayout.TargetCardHeaderHeight;
             var cardObject = new GameObject("TargetCard", typeof(RectTransform), typeof(Image));
             RectTransform rect = (RectTransform)cardObject.transform;
             rect.SetParent(root, false);
             rect.pivot = new Vector2(0.5f, 0.5f);
             Image backing = cardObject.GetComponent<Image>();
             backing.raycastTarget = false;
-            backing.color = new Color(0f, 0f, 0f, 0.55f);
-
-            var borderObject = new GameObject("Border", typeof(RectTransform), typeof(Image));
-            RectTransform borderRect = (RectTransform)borderObject.transform;
-            borderRect.SetParent(rect, false);
-            // A thin header strip, not a full tinted overlay behind the feed.
-            borderRect.anchorMin = new Vector2(0f, 1f);
-            borderRect.anchorMax = new Vector2(1f, 1f);
-            borderRect.pivot = new Vector2(0.5f, 1f);
-            borderRect.anchoredPosition = Vector2.zero;
-            borderRect.sizeDelta = new Vector2(0f, ThirdPersonHudLayout.TargetCardHeaderHeight);
-            Image border = borderObject.GetComponent<Image>();
-            border.raycastTarget = false;
-            border.color = new Color(1f, 1f, 1f, 0f); // tinted per theme in Present()
-
-            TextMeshProUGUI header = BuildText(rect, "Header", TextAlignmentOptions.MidlineLeft, 12f);
-            header.rectTransform.anchorMin = new Vector2(0f, 1f);
-            header.rectTransform.anchorMax = new Vector2(1f, 1f);
-            header.rectTransform.pivot = new Vector2(0f, 1f);
-            header.rectTransform.anchoredPosition = new Vector2(4f, 0f);
-            header.rectTransform.sizeDelta = new Vector2(-8f, ThirdPersonHudLayout.TargetCardHeaderHeight);
+            backing.sprite = AvSprites.White;
 
             var feedObject = new GameObject("Feed", typeof(RectTransform), typeof(RawImage));
             RectTransform feedRect = (RectTransform)feedObject.transform;
             feedRect.SetParent(rect, false);
             feedRect.anchorMin = new Vector2(0f, 0f);
             feedRect.anchorMax = new Vector2(1f, 1f);
-            feedRect.offsetMin = new Vector2(1f, 1f);
-            feedRect.offsetMax = new Vector2(-1f, -ThirdPersonHudLayout.TargetCardHeaderHeight);
+            feedRect.offsetMin = new Vector2(4f, 4f);
+            feedRect.offsetMax = new Vector2(-4f, -header);
             RawImage feed = feedObject.GetComponent<RawImage>();
             feed.raycastTarget = false;
 
+            // Centre reticle: four short ticks around a gap, the RWR's plane-cross idiom.
+            var reticle = new Image[4];
+            for (int i = 0; i < 4; i++)
+            {
+                var tickObject = new GameObject("Tick" + i, typeof(RectTransform), typeof(Image));
+                RectTransform tick = (RectTransform)tickObject.transform;
+                tick.SetParent(feedRect, false);
+                tick.anchorMin = tick.anchorMax = tick.pivot = new Vector2(0.5f, 0.5f);
+                bool horizontal = i < 2;
+                float sign = i % 2 == 0 ? -1f : 1f;
+                tick.sizeDelta = horizontal ? new Vector2(10f, 1.5f) : new Vector2(1.5f, 10f);
+                tick.anchoredPosition = horizontal ? new Vector2(sign * 11f, 0f) : new Vector2(0f, sign * 11f);
+                reticle[i] = tickObject.GetComponent<Image>();
+                reticle[i].raycastTarget = false;
+            }
+
+            // Closure reads in the feed's lower-right corner, over a small plate.
+            TextMeshProUGUI closure = Label(feedRect, "Closure", TextAlignmentOptions.BottomRight, 12f,
+                new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(6f, 4f), new Vector2(-6f, 20f));
+
+            // Outlined "TGT" tag (outline drawn in PaintSymbols), then the target name, then its range right-aligned.
+            var tagObject = new GameObject("Tag", typeof(RectTransform), typeof(Image));
+            RectTransform tagRect = (RectTransform)tagObject.transform;
+            tagRect.SetParent(rect, false);
+            tagRect.anchorMin = tagRect.anchorMax = tagRect.pivot = new Vector2(0f, 1f);
+            tagRect.anchoredPosition = new Vector2(5f, -4f);
+            tagRect.sizeDelta = new Vector2(34f, header - 7f);
+            Image tag = tagObject.GetComponent<Image>();
+            tag.raycastTarget = false;
+            tag.sprite = AvSprites.White;
+            tag.color = Color.clear;
+            TextMeshProUGUI tagText = Label(tagRect, "TagText", TextAlignmentOptions.Center, 11f,
+                Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+            tagText.text = "TGT";
+
+            TextMeshProUGUI title = HudText.Make(rect, "Header", font, fontMaterial, TextAlignmentOptions.MidlineLeft, 13f,
+                TextOverflowModes.Ellipsis);
+            title.rectTransform.anchorMin = new Vector2(0f, 1f);
+            title.rectTransform.anchorMax = new Vector2(1f, 1f);
+            title.rectTransform.pivot = new Vector2(0f, 1f);
+            title.rectTransform.anchoredPosition = new Vector2(45f, -1f);
+            title.rectTransform.sizeDelta = new Vector2(-45f - 70f, header - 2f);
+
+            TextMeshProUGUI range = HudText.Make(rect, "Range", font, fontMaterial, TextAlignmentOptions.MidlineRight, 13f);
+            range.rectTransform.anchorMin = new Vector2(1f, 1f);
+            range.rectTransform.anchorMax = new Vector2(1f, 1f);
+            range.rectTransform.pivot = new Vector2(1f, 1f);
+            range.rectTransform.anchoredPosition = new Vector2(-7f, -1f);
+            range.rectTransform.sizeDelta = new Vector2(66f, header - 2f);
+
             cardObject.SetActive(false);
-            return new TargetCardWidgets { Root = rect, Backing = backing, Border = border, Header = header, Feed = feed, Active = false };
+            return new TargetCardWidgets
+            {
+                Root = rect, Backing = backing, Tag = tag, TagText = tagText, Header = title, Range = range,
+                Closure = closure, Feed = feed, Reticle = reticle, Active = false, LastRange = float.NaN, LastClosure = float.NaN
+            };
         }
 
         /// <summary>Refresh from this tick's flight data. <paramref name="active"/> is the
-        /// caller's third-person-own-aircraft gate; false hides the whole cluster (native-child
-        /// style: no per-widget SetActive churn beyond the one root toggle). Called at the same
-        /// cadence as <see cref="StatusPanel.Present"/> (throttled by the caller).</summary>
-        public void Present(bool active, AvUnits units,
-            float speedMps, float altitudeM, float climbMps, float headingDeg, float mach, float gForce,
-            float fuelFraction, float throttleFraction,
-            bool cameraVisible, Texture cameraTexture, string cameraCode, string cameraRange)
+        /// caller's third-person-own-aircraft gate; false hides the whole cluster (one root
+        /// toggle). Called at 10 Hz by the board. <paramref name="cameraTexture"/> null hides the
+        /// target card; <paramref name="rangeM"/>/<paramref name="closureMps"/> NaN show "--".
+        /// Colour writes are no-ops when unchanged (Graphic only dirties on a different value).</summary>
+        public void Present(bool active, AvUnits units, in Flight f,
+            Texture cameraTexture, string cameraCode, float rangeM, float closureMps, float scale)
         {
             if (root == null) return;
             if (active != builtActive)
@@ -225,40 +338,198 @@ namespace BoscaliSummer.Modules.Hud.Presentation
 
             // Reference frame is the HUD canvas's own local rect, not raw Screen.width/height:
             // anchoredPosition under this canvas is in the canvas's own (possibly scaled) units.
-            float screenW = canvasRoot.rect.width;
-            float screenH = canvasRoot.rect.height;
+            // The layout runs in a virtual screen of screen / scale and the root is scaled back up, so every box, text and stroke
+            // follows the player's own HUD text size and the cluster still lands where the screen edges are.
+            scale = float.IsFinite(scale) && scale > 0.1f ? scale : 1f;
+            if (scale != lastScale)
+            {
+                root.localScale = new Vector3(scale, scale, 1f);
+                lastScale = scale;
+            }
+            float screenW = canvasRoot.rect.width / scale;
+            float screenH = canvasRoot.rect.height / scale;
             if (screenW <= 0f || screenH <= 0f) return;
 
             ColorTheme theme = ThemeManager.Active.ColorTheme;
-            Color allClear = theme.AllClear;
+            Color ink = theme.AllClear;
+            Color caution = theme.Warning;
+            Color alert = theme.Alert;
 
-            PositionBox(spd, ThirdPersonHudLayout.SpeedBox(screenW, screenH));
-            PositionBox(alt, ThirdPersonHudLayout.AltitudeBox(screenW, screenH));
-            PositionBox(hdg, ThirdPersonHudLayout.HeadingBox(screenW, screenH));
+            RectF spdRect = ThirdPersonHudLayout.SpeedBox(screenW, screenH);
+            RectF altRect = ThirdPersonHudLayout.AltitudeBox(screenW, screenH);
+            PositionRect(spd.Root, spdRect);
+            PositionRect(alt.Root, altRect);
+            PositionRect(hdg.Root, ThirdPersonHudLayout.HeadingBox(screenW, screenH));
+            PositionRect(spd.Track, ThirdPersonHudLayout.SideBar(spdRect, outwardIsLeft: true));
+            PositionRect(alt.Track, ThirdPersonHudLayout.SideBar(altRect, outwardIsLeft: false));
 
-            RectF spdBar = ThirdPersonHudLayout.SideBar(ThirdPersonHudLayout.SpeedBox(screenW, screenH), outwardIsLeft: true);
-            RectF altBar = ThirdPersonHudLayout.SideBar(ThirdPersonHudLayout.AltitudeBox(screenW, screenH), outwardIsLeft: false);
-            PositionRect((RectTransform)spd.Bar.transform, spdBar);
-            PositionRect((RectTransform)alt.Bar.transform, altBar);
-            if (spd.Bar.fillAmount != Mathf.Clamp01(throttleFraction)) spd.Bar.fillAmount = Mathf.Clamp01(throttleFraction);
-            spd.Bar.color = allClear;
-            if (alt.Bar.fillAmount != Mathf.Clamp01(fuelFraction)) alt.Bar.fillAmount = Mathf.Clamp01(fuelFraction);
-            alt.Bar.color = fuelFraction < 0.2f ? theme.Warning : allClear;
+            bool overG = float.IsFinite(f.G) && Mathf.Abs(f.G) >= BoscaliSummer.Core.Math.FlightLoad.CautionAt(f.GLimit);
+            TerrainCue terrain = HudCues.Terrain(f.RadarAltM, f.ClimbMps);
+            HudTone fuelTone = FuelEndurance.Tone(f.Fuel, f.FuelBingo, f.FuelJoker);
+            Color fuelColor = fuelTone == HudTone.Warning ? alert : fuelTone == HudTone.Caution ? caution : ink;
+            Color? spdLit = overG ? caution : (Color?)null;
+            Color? altLit = terrain == TerrainCue.PullUp ? alert : terrain == TerrainCue.Low ? caution : (Color?)null;
+            Style(spd, ink, spdLit);
+            Style(alt, ink, altLit);
+            Style(hdg, ink, null);
+            Fill(ref spd, Mathf.Clamp01(f.Throttle), ink, "THR ");
+            Fill(ref alt, Mathf.Clamp01(f.Fuel), fuelColor, FuelText.Legend(f.FuelBingo, f.FuelJoker, fuelTone) + " ");
+            bool pullUpFlash = terrain == TerrainCue.PullUp && (int)(Time.unscaledTime * 4f) % 2 == 0;
+            PaintSymbols(screenW, screenH, ink, spdLit, altLit, fuelColor, cameraTexture != null, pullUpFlash,
+                f.BankDeg, f.SlipDeg);
 
-            spd.Value.color = alt.Value.color = hdg.Value.color = allClear;
-            spd.SubLine.color = alt.SubLine.color = hdg.SubLine.color = new Color(allClear.r, allClear.g, allClear.b, 0.9f);
-            spd.Backing.color = alt.Backing.color = hdg.Backing.color = new Color(0.01f, 0.03f, 0.05f, 0.55f);
+            WriteSpeedCaption(overG);
+            WriteSpeed(f.SpeedMps, units);
+            WriteAltitude(f.AltitudeM, units);
+            WriteAltCaption(f.RadarAltM, terrain, units);
+            WriteHeading(f.HeadingDeg);
+            WriteMachG(f.Mach, f.G);
+            WriteAoa(overG ? float.NaN : f.AoaDeg);   // the 106 px caption row holds OVER-G or the AoA beside SPD, not both
+            WriteClimb(f.ClimbMps, units);
 
-            WriteSpeed(speedMps, units);
-            WriteAltitude(altitudeM, climbMps, units);
-            WriteHeading(headingDeg);
-            WriteMachG(mach, gForce);
-            WriteClimb(climbMps, units);
-
-            PresentTargetCard(cameraVisible, screenW, screenH, allClear, cameraTexture, cameraCode, cameraRange);
+            PresentTargetCard(cameraTexture, cameraCode, rangeM, closureMps, screenW, screenH, ink, units);
         }
 
-        private void PositionBox(Box box, RectF rect) => PositionRect(box.Root, rect);
+        /// <summary>The RWR panel look: near-black plate tinted toward the theme ink.</summary>
+        private static Color PlateTint(Color ink) => new Color(ink.r * 0.04f, ink.g * 0.07f, ink.b * 0.08f, 0.62f);
+
+        private static Color WithAlpha(Color c, float a) => new Color(c.r, c.g, c.b, a);
+
+        /// <summary>A dark scrim so thin ink survives bright haze (a lit cue tints it toward its colour).</summary>
+        private static Color Scrim(Color? lit) => lit.HasValue
+            ? new Color(0.01f + lit.Value.r * 0.10f, 0.02f + lit.Value.g * 0.10f, 0.03f + lit.Value.b * 0.10f, 0.88f)
+            : new Color(0.01f, 0.02f, 0.03f, 0.72f);
+
+        /// <summary>Normal: ink on the scrim. Lit: value, caption and sub-line in <paramref name="lit"/>, on a scrim tinted with
+        /// it so the cue survives a bright sky (brackets light in PaintSymbols).</summary>
+        private static void Style(Box box, Color ink, Color? lit)
+        {
+            box.Backing.color = Scrim(lit);
+            box.Value.color = lit.HasValue ? lit.Value : ink;
+            if (box.Caption != null) box.Caption.color = lit.HasValue ? lit.Value : WithAlpha(ink, 0.75f);
+            if (box.CaptionRight != null) box.CaptionRight.color = lit.HasValue ? lit.Value : ink;
+            box.SubLine.color = lit.HasValue ? lit.Value : WithAlpha(ink, 0.9f);
+        }
+
+        private void Fill(ref Box box, float amount, Color color, string prefix)
+        {
+            if (box.Bar.fillAmount != amount) box.Bar.fillAmount = amount;
+            box.Bar.color = WithAlpha(color, 0.95f);
+            box.BarLabel.color = WithAlpha(color, 0.85f);
+            // Percent plus which prefix is showing (BINGO vs FUEL), as one change key.
+            float key = Mathf.Round(amount * 100f) + (prefix.Length * 1000f);
+            if (box.LastBar == key) return;
+            int len = AvNumFormat.Append(buf, 0, prefix);
+            len = AvNumFormat.Write(buf, len, Mathf.Round(amount * 100f), 0);
+            box.BarLabel.text = new string(buf, 0, len);
+            box.LastBar = key;
+        }
+
+        /// <summary>Brackets round each box, tick scales for the bars, the card's outline and its tag box.
+        /// Rebuilt only when the layout or a lit state changes.</summary>
+        private void PaintSymbols(float screenW, float screenH, Color ink, Color? spdLit, Color? altLit, Color fuel,
+            bool cardShown, bool flash, float bankDeg, float slipDeg)
+        {
+            // Bank in 2 degree steps and slip in whole degrees: finer motion is not visible and would rebuild the mesh every tick in a turn.
+            int key = (int)screenW * 7919 + (int)screenH * 31 + (int)(lastScale * 100f) * 977 + Code(spdLit) * 5 + Code(altLit) * 3 + Code(fuel) + Code(ink) * 17 +
+                (cardShown ? 11 : 0) + (flash ? 13 : 0) + Mathf.RoundToInt(bankDeg / 2f) * 104729 + Mathf.RoundToInt(slipDeg) * 7;
+            if (key == lastSymbols) return;
+            lastSymbols = key;
+
+            AvQuadBuffer b = symbols.Buffer;
+            b.Clear();
+            RectF spdRect = ThirdPersonHudLayout.SpeedBox(screenW, screenH);
+            RectF altRect = ThirdPersonHudLayout.AltitudeBox(screenW, screenH);
+            Brackets(b, spdRect, (spdLit ?? ink).ToRgba());
+            Brackets(b, altRect, (flash ? Color.clear : altLit ?? ink).ToRgba());
+            Brackets(b, ThirdPersonHudLayout.HeadingBox(screenW, screenH), ink.ToRgba().WithAlpha(0.8f));
+            Scale(b, ThirdPersonHudLayout.SideBar(spdRect, outwardIsLeft: true), ink.ToRgba());
+            Scale(b, ThirdPersonHudLayout.SideBar(altRect, outwardIsLeft: false), fuel.ToRgba());
+            BankAndSlip(b, ThirdPersonHudLayout.HeadingBox(screenW, screenH), bankDeg, slipDeg, ink.ToRgba());
+            if (cardShown)
+            {
+                RectF card = ThirdPersonHudLayout.TargetCard(screenW, screenH, true);
+                Rgba line = ink.ToRgba().WithAlpha(0.9f);
+                Outline(b, card.Left, card.Bottom, card.Right, card.Top, Stroke, line);
+                float tagTop = card.Top - 4f, tagLeft = card.Left + 5f;
+                Outline(b, tagLeft, tagTop - (ThirdPersonHudLayout.TargetCardHeaderHeight - 7f), tagLeft + 34f, tagTop, 1f, line);
+                AvStrokes.Line(b, card.Left, card.Top - ThirdPersonHudLayout.TargetCardHeaderHeight + 2f,
+                    card.Right, card.Top - ThirdPersonHudLayout.TargetCardHeaderHeight + 2f, 1f, line.WithAlpha(0.5f));
+            }
+            BufferGuard.Check(b, "third-person cluster");
+            symbols.Commit();
+        }
+
+        private static readonly float[] BankTicks = { -45f, -30f, -20f, -10f, 0f, 10f, 20f, 30f, 45f };
+
+        /// <summary>
+        /// Bank &amp; slip under the HDG box (after NO_Tactitools): a ±45° tick arc with a pointer swung to the bank side
+        /// (clamped at 50°), and a slip ball between cage marks that rolls away from the slip like a real inclinometer.
+        /// </summary>
+        private static void BankAndSlip(AvQuadBuffer b, RectF hdg, float bankDeg, float slipDeg, Rgba ink)
+        {
+            const float R = 64f, MaxBank = 45f, BallTravel = 22f, SlipFull = 10f;
+            float cx = hdg.CenterX, top = hdg.Bottom - 12f, cy = top - R;
+            Rgba dim = ink.WithAlpha(0.7f);
+            // A dark plate behind the arc, ticks and tube so the thin ink survives a bright haze.
+            float plateBottom = top - R * (1f - Mathf.Cos(MaxBank * Mathf.Deg2Rad)) - 24f;
+            AvStrokes.Fill(b, cx - R * 0.72f - 12f, plateBottom, R * 1.44f + 24f, top + 12f - plateBottom, new Rgba(0.01f, 0.02f, 0.03f, 0.72f));
+            AvStrokes.Arc(b, cx, cy, R, 90f - MaxBank, 90f + MaxBank, 24, 1.5f, dim);
+            foreach (float tick in BankTicks)
+            {
+                float a = (90f - tick) * Mathf.Deg2Rad, len = tick == 0f || Mathf.Abs(tick) == 45f ? 10f : 6f;
+                AvStrokes.Line(b, cx + Mathf.Cos(a) * R, cy + Mathf.Sin(a) * R, cx + Mathf.Cos(a) * (R + len), cy + Mathf.Sin(a) * (R + len), 1.5f, dim);
+            }
+            float p = (90f - Mathf.Clamp(bankDeg, -50f, 50f)) * Mathf.Deg2Rad;
+            float px = cx + Mathf.Cos(p) * (R - 2f), py = cy + Mathf.Sin(p) * (R - 2f);
+            AvStrokes.Chevron(b, px, py, 9f, p * Mathf.Rad2Deg, 2f, ink);
+
+            float tubeY = top - R * (1f - Mathf.Cos(MaxBank * Mathf.Deg2Rad)) - 12f, ballX = cx - Mathf.Clamp(slipDeg / SlipFull, -1f, 1f) * BallTravel;
+            AvStrokes.Line(b, cx - BallTravel - 6f, tubeY, cx + BallTravel + 6f, tubeY, 1.5f, dim);
+            AvStrokes.Line(b, cx - 7f, tubeY - 6f, cx - 7f, tubeY + 6f, 1.5f, dim);
+            AvStrokes.Line(b, cx + 7f, tubeY - 6f, cx + 7f, tubeY + 6f, 1.5f, dim);
+            AvStrokes.Ring(b, ballX, tubeY, 2.2f, 10, 4.4f, ink);
+        }
+
+        private static int Code(Color? c) => c.HasValue ? Code(c.Value) : 0;
+        private static int Code(Color c)
+        {
+            Color32 p = c;
+            return (p.r << 24) | (p.g << 16) | (p.b << 8) | p.a;
+        }
+
+        /// <summary>The native HUD's corner-bracket frame: open sides, short arms top and bottom.</summary>
+        private static void Brackets(AvQuadBuffer b, RectF r, Rgba c)
+        {
+            float l = r.Left, rt = r.Right, t = r.Top, bt = r.Bottom;
+            AvStrokes.Line(b, l, bt, l, t, Stroke, c);
+            AvStrokes.Line(b, l, t, l + Bracket, t, Stroke, c);
+            AvStrokes.Line(b, l, bt, l + Bracket, bt, Stroke, c);
+            AvStrokes.Line(b, rt, bt, rt, t, Stroke, c);
+            AvStrokes.Line(b, rt, t, rt - Bracket, t, Stroke, c);
+            AvStrokes.Line(b, rt, bt, rt - Bracket, bt, Stroke, c);
+        }
+
+        /// <summary>A thin vertical scale: spine plus five ticks; the live fill is the bar image over it.</summary>
+        private static void Scale(AvQuadBuffer b, RectF r, Rgba c)
+        {
+            Rgba dim = c.WithAlpha(0.45f);
+            AvStrokes.Line(b, r.CenterX, r.Bottom, r.CenterX, r.Top, 1f, dim);
+            for (int i = 0; i <= 4; i++)
+            {
+                float y = r.Bottom + r.Height * i / 4f;
+                float arm = i == 0 || i == 4 ? 5f : 3f;
+                AvStrokes.Line(b, r.CenterX - arm, y, r.CenterX + arm, y, 1f, dim);
+            }
+        }
+
+        private static void Outline(AvQuadBuffer b, float x0, float y0, float x1, float y1, float w, Rgba c)
+        {
+            AvStrokes.Line(b, x0, y0, x1, y0, w, c);
+            AvStrokes.Line(b, x1, y0, x1, y1, w, c);
+            AvStrokes.Line(b, x1, y1, x0, y1, w, c);
+            AvStrokes.Line(b, x0, y1, x0, y0, w, c);
+        }
 
         private static void PositionRect(RectTransform rt, RectF rect)
         {
@@ -279,7 +550,7 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             spd.Initialized = true;
         }
 
-        private void WriteAltitude(float altitudeM, float climbMps, AvUnits units)
+        private void WriteAltitude(float altitudeM, AvUnits units)
         {
             if (!float.IsFinite(altitudeM)) return;
             float rounded = Mathf.Round(AvUnitTable.Altitude(altitudeM, units));
@@ -288,6 +559,34 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             alt.Value.text = new string(buf, 0, len);
             alt.LastValue = rounded;
             alt.Initialized = true;
+        }
+
+        /// <summary>"SPD" normally, "OVER-G" while the load factor cautions (the amber box says why).</summary>
+        private void WriteSpeedCaption(bool overG)
+        {
+            float key = overG ? -2f : -1f;
+            if (spd.LastCaption == key) return;
+            spd.Caption.text = overG ? "OVER-G" : "SPD";
+            spd.LastCaption = key;
+        }
+
+        /// <summary>"ALT" normally; "R 120ft" under <see cref="HudCues.ShowRadarBelowM"/>, "LOW R 120ft" when sinking low;
+        /// "PULL UP" when the ground is seconds away.</summary>
+        private void WriteAltCaption(float radarAltM, TerrainCue terrain, AvUnits units)
+        {
+            bool showRadar = float.IsFinite(radarAltM) && radarAltM < HudCues.ShowRadarBelowM, low = terrain == TerrainCue.Low;
+            float key = terrain == TerrainCue.PullUp ? -2f : showRadar ? Mathf.Round(AvUnitTable.Altitude(radarAltM, units) / 10f) + (low ? 1e6f : 0f) : -1f;
+            if (alt.LastCaption == key) return;
+            int len;
+            if (key == -2f) len = AvNumFormat.Append(buf, 0, "PULL UP");
+            else if (key == -1f) len = AvNumFormat.Append(buf, 0, "ALT");
+            else
+            {
+                len = AvNumFormat.Append(buf, 0, low ? "LOW R " : "R ");
+                len = AvUnitTable.AltitudeReading(buf, len, radarAltM, units);
+            }
+            alt.Caption.text = new string(buf, 0, len);
+            alt.LastCaption = key;
         }
 
         private void WriteHeading(float headingDeg)
@@ -299,7 +598,9 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             buf[1] = (char)('0' + rounded / 10 % 10);
             buf[2] = (char)('0' + rounded % 10);
             buf[3] = '°';
-            hdg.Value.text = new string(buf, 0, 4);
+            int len = AvNumFormat.Append(buf, 4, " <size=70%>");
+            len = AvNumFormat.Append(buf, len, HudCues.Cardinal(rounded));
+            hdg.Value.text = new string(buf, 0, len);
             hdg.LastValue = rounded;
             hdg.Initialized = true;
         }
@@ -320,6 +621,23 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             spd.LastSub = key;
         }
 
+        /// <summary>"AOA 4.2°" at the right end of the SPD caption row; blank while the native readout is off (slow or no data) and while OVER-G fills the row.</summary>
+        private void WriteAoa(float aoaDeg)
+        {
+            if (spd.CaptionRight == null) return;
+            float key = float.IsFinite(aoaDeg) ? Mathf.Round(aoaDeg * 10f) : float.NaN;
+            if (spd.LastRight == key || (float.IsNaN(spd.LastRight) && float.IsNaN(key))) return;
+            if (float.IsNaN(key)) spd.CaptionRight.text = "";
+            else
+            {
+                int len = AvNumFormat.Append(buf, 0, "AOA ");
+                len = AvNumFormat.Write(buf, len, aoaDeg, 1);
+                buf[len++] = '°';
+                spd.CaptionRight.text = new string(buf, 0, len);
+            }
+            spd.LastRight = key;
+        }
+
         private void WriteClimb(float climbMps, AvUnits units)
         {
             if (!float.IsFinite(climbMps)) return;
@@ -331,10 +649,10 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             alt.LastSub = key;
         }
 
-        private void PresentTargetCard(bool visible, float screenW, float screenH, Color allClear,
-            Texture cameraTexture, string code, string range)
+        private void PresentTargetCard(Texture cameraTexture, string code, float rangeM, float closureMps,
+            float screenW, float screenH, Color ink, AvUnits units)
         {
-            bool show = visible && cameraTexture != null;
+            bool show = cameraTexture != null;
             if (card.Active != show)
             {
                 card.Root.gameObject.SetActive(show);
@@ -342,19 +660,45 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             }
             if (!show) return;
 
-            RectF rect = ThirdPersonHudLayout.TargetCard(screenW, screenH, true);
-            PositionRect(card.Root, rect);
-            card.Border.color = new Color(allClear.r, allClear.g, allClear.b, 0.18f);
-            card.Backing.color = new Color(0f, 0f, 0f, 0.55f);
+            PositionRect(card.Root, ThirdPersonHudLayout.TargetCard(screenW, screenH, true));
+            card.Backing.color = new Color(0.020f, 0.039f, 0.059f, 0.88f);
+            card.TagText.color = ink;
+            for (int i = 0; i < card.Reticle.Length; i++) card.Reticle[i].color = WithAlpha(ink, 0.7f);
             if (!ReferenceEquals(card.Feed.texture, cameraTexture)) card.Feed.texture = cameraTexture;
 
-            string header = "TGT · " + (code ?? "--") + " · " + (range ?? "--");
+            string header = code ?? "--";
             if (card.LastHeader != header)
             {
                 card.Header.text = header;
-                card.Header.color = allClear;
                 card.LastHeader = header;
             }
+            card.Header.color = ink;
+
+            float rangeKey = float.IsFinite(rangeM) ? Mathf.Round(rangeM / 100f) : -1f;
+            if (card.LastRange != rangeKey)
+            {
+                int len = rangeKey < 0f ? AvNumFormat.Unknown(buf, 0) : AvUnitTable.DistanceReading(buf, 0, rangeM, units);
+                card.Range.text = new string(buf, 0, len);
+                card.LastRange = rangeKey;
+            }
+            card.Range.color = WithAlpha(ink, 0.85f);
+
+            // Closing reads in ink, opening dimmer; under 5 m/s either way is "steady".
+            float closureKey = float.IsFinite(closureMps) ? Mathf.Round(AvUnitTable.Speed(closureMps, units) / 5f) : float.NaN;
+            if (!(card.LastClosure == closureKey) && !(float.IsNaN(card.LastClosure) && float.IsNaN(closureKey)))
+            {
+                int len;
+                if (float.IsNaN(closureKey)) len = 0;
+                else if (Mathf.Abs(closureMps) < 5f) len = AvNumFormat.Append(buf, 0, "STEADY");
+                else
+                {
+                    len = AvNumFormat.Append(buf, 0, closureMps > 0f ? "CLOSING " : "OPENING ");
+                    len = AvUnitTable.SpeedReading(buf, len, Mathf.Abs(closureMps), units);
+                }
+                card.Closure.text = new string(buf, 0, len);
+                card.LastClosure = closureKey;
+            }
+            card.Closure.color = float.IsFinite(closureMps) && closureMps > 5f ? ink : WithAlpha(ink, 0.6f);
         }
 
         /// <summary>Take the cluster out of view without destroying it. Idempotent.</summary>
@@ -376,6 +720,8 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             alt = default;
             hdg = default;
             card = default;
+            symbols = null;
+            lastSymbols = 0;
             builtActive = false;
         }
     }

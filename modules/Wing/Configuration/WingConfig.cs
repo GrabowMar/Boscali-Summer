@@ -1,18 +1,9 @@
-using System;
 using System.IO;
-using System.Reflection;
 using BepInEx;
 using BepInEx.Configuration;
 
 using BoscaliSummer.Modules.Wing.Domain;
 using BoscaliSummer.Modules.Wing.Runtime;
-using BoscaliSummer.Modules.Wing.Presentation;
-using BoscaliSummer.Modules.Wing.Patches;
-using BoscaliSummer.Modules.Wing.Networking;
-using BoscaliSummer.Modules.Wing.Configuration;
-using BoscaliSummer.Core.Math;
-using BoscaliSummer.Core.Util;
-using BoscaliSummer.Core.Storage;
 namespace BoscaliSummer.Modules.Wing.Configuration
 {
     internal enum RadioLevel { Off, Essential, Full }
@@ -23,16 +14,12 @@ namespace BoscaliSummer.Modules.Wing.Configuration
     internal enum HighlightMode { Off, Wing, WingAndTargets }
 
     /// <summary>Wing Command 1.0 settings, owned by Boscali Summer's shared config file.
-    /// The first launch after the merge imports a standalone 1.0 file's values once
-    /// (0.9 values never migrate, per the 1.0 rule) and archives it beside itself.
     /// Data files (formations, profiles, roster) live under <see cref="DataRoot"/>.
     /// The Avionics keys are gone on purpose: Command owns that section and its
     /// bridge applies it; a second bind would share one entry and fight it.</summary>
     internal sealed class WingConfig
     {
         internal const int SchemaVersion = 1;
-        private const string SchemaMarker = "SchemaVersion = 1";
-        private const string LegacyConfigName = "com.marci.wingcommand.cfg";
 
         internal static string DataRoot => Path.Combine(Paths.ConfigPath, "WingCommand", "v1");
 
@@ -52,12 +39,9 @@ namespace BoscaliSummer.Modules.Wing.Configuration
         public ConfigEntry<SpacingPreset> DefaultSpacing { get; }
         public ConfigEntry<int> MaxWingmen { get; }
         public ConfigEntry<string> CallAirframe { get; }
-        public ConfigEntry<bool> ShowHud { get; }
         public ConfigEntry<bool> ShowWmc { get; }
         public ConfigEntry<bool> ReduceMotion { get; }
         public ConfigEntry<HighlightMode> MapMarkers { get; }
-        public ConfigEntry<float> HudX { get; }
-        public ConfigEntry<float> HudY { get; }
         public ConfigEntry<KeyboardShortcut> KeyCallWingman { get; }
         public ConfigEntry<KeyboardShortcut> KeyFormUp { get; }
         public ConfigEntry<KeyboardShortcut> KeyNextShape { get; }
@@ -107,15 +91,8 @@ namespace BoscaliSummer.Modules.Wing.Configuration
         public ConfigEntry<bool> VerboseLogging { get; }
         public ConfigEntry<bool> DevTools { get; }
         public ConfigEntry<bool> Overlay { get; }
-        public ConfigEntry<KeyboardShortcut> KeyDumpTelemetry { get; }
-        public ConfigEntry<KeyboardShortcut> KeyStepTest { get; }
 
-        public WingConfig(ConfigFile c) : this(c, false)
-        {
-            ImportLegacyOneOh(c, this);
-        }
-
-        private WingConfig(ConfigFile c, bool legacyKeys)
+        public WingConfig(ConfigFile c)
         {
             c.Bind("Meta", "SchemaVersion", SchemaVersion, new ConfigDescription(
                 "Settings schema written by Wing Command. Do not edit.", null,
@@ -175,15 +152,15 @@ namespace BoscaliSummer.Modules.Wing.Configuration
                 "(targets of opportunity, long range), or a custom line guard,response,interval,spread,targets,reach. Cycle it " +
                 "from the radial Combat page.", null, new ConfigurationManagerAttributes { Order = 87 }));
             Radio = c.Bind("Radio", "Level", RadioLevel.Full, new ConfigDescription(
-                "Wingman radio calls: Off, Essential (emergencies, tactical and status calls) or Full (also chatter such as " +
-                "touchdowns).", null, new ConfigurationManagerAttributes { Order = 80 }));
-            RadioVoiceMode = c.Bind("Radio", "Voice", RadioVoice.FollowGame, new ConfigDescription(
+                "Battlefield radio: Off, Essential (urgent, tactical and status reports) or Full (also sparse, contextual " +
+                "pilot exchanges during quiet flight).", null, new ConfigurationManagerAttributes { Order = 80 }));
+            RadioVoiceMode = c.Bind("Radio", "Voice", RadioVoice.Off, new ConfigDescription(
                 "Speak wingman calls with the game's text-to-speech: Off, On, or FollowGame (on when the game's chat " +
                 "text-to-speech is on; its speed and volume are used either way).", null, new ConfigurationManagerAttributes { Order = 79 }));
             VoicePacks = c.Bind("Radio", "VoicePacks", "", new ConfigDescription(
-                "Yappinator-format voice packs for wingman calls, comma-separated (wingman #2 uses the first, #3 the second, " +
-                "round robin). Packs are folders under config/WingCommand/v1/voicepacks or Yappinator's plugins/WSOYappinator/audio. " +
-                "Calls a pack has no clip for use the text-to-speech. Empty: no packs.", null, new ConfigurationManagerAttributes { Order = 77 }));
+                "Yappinator-compatible voice packs, comma-separated (one stable pack per pilot, round robin). Folders under " +
+                "config/BoscaliSummer/voicepacks, config/WingCommand/v1/voicepacks or plugins/WSOYappinator/audio. " +
+                "Missing clips keep subtitles and use TTS only when Voice enables it. No Yappinator DLL required.", null, new ConfigurationManagerAttributes { Order = 77 }));
             VoicePackVolume = c.Bind("Radio", "VoicePackVolume", 0.8f, new ConfigDescription(
                 "Voice pack volume.", new AcceptableValueRange<float>(0f, 1f), new ConfigurationManagerAttributes { Order = 76 }));
             ContactCalls = c.Bind("Radio", "ContactCalls", true, new ConfigDescription(
@@ -196,16 +173,6 @@ namespace BoscaliSummer.Modules.Wing.Configuration
                 "The livery each airframe's wingmen wear (airframe|token; B = built in, A = app-data skin, W = workshop item). " +
                 "Clear it for every faction's standard livery.", null, new ConfigurationManagerAttributes { IsAdvanced = true, Order = 59 }));
 
-            ShowHud = c.Bind("Hud", "Show", true, new ConfigDescription(
-                "Show the wing strip and autopilot annunciator.", null, new ConfigurationManagerAttributes { Order = 80 }));
-            // Renamed from OffsetX/OffsetY: the shared file already has Hud/OffsetX as an int,
-            // and a same-key re-bind with another type throws.
-            HudX = c.Bind("Hud", legacyKeys ? "OffsetX" : "WingOffsetX", 0f, new ConfigDescription(
-                "Move the wing strip right (+) or left (-), in HUD pixels.", new AcceptableValueRange<float>(-1500f, 1500f),
-                new ConfigurationManagerAttributes { Order = 79 }));
-            HudY = c.Bind("Hud", legacyKeys ? "OffsetY" : "WingOffsetY", 0f, new ConfigDescription(
-                "Move the wing strip up (+) or down (-), in HUD pixels.", new AcceptableValueRange<float>(-1000f, 1000f),
-                new ConfigurationManagerAttributes { Order = 78 }));
             ShowWmc = c.Bind("Wmc", "Show", true, new ConfigDescription(
                 "Show the WMC panel on a map bezel button (maximized map).", null, new ConfigurationManagerAttributes { Order = 70 }));
             ReduceMotion = c.Bind("Wmc", "ReduceMotion", false, new ConfigDescription(
@@ -248,19 +215,12 @@ namespace BoscaliSummer.Modules.Wing.Configuration
                 null, new ConfigurationManagerAttributes { Order = 31 }));
 
             DevTools = c.Bind("Debug", "DevTools", false, new ConfigDescription(
-                "Enable developer tools: debug overlay, telemetry recorder, step tests and calibration.",
+                "Enable developer tools: the debug overlay and the nomodkit bridge snapshot.",
                 null, new ConfigurationManagerAttributes { IsAdvanced = true, Order = 70 }));
 
             Overlay = c.Bind("Debug", "Overlay", true, new ConfigDescription(
                 "With DevTools on, draw each wingman's slot (green), tracked reference (yellow), velocity command (cyan) " +
                 "and collision bias (red).", null, new ConfigurationManagerAttributes { IsAdvanced = true, Order = 69 }));
-            KeyDumpTelemetry = c.Bind("Debug", "DumpTelemetry", KeyboardShortcut.Empty, new ConfigDescription(
-                "With DevTools on, write the last 120 s of wing telemetry to v1/telemetry.", null,
-                new ConfigurationManagerAttributes { IsAdvanced = true, Order = 68 }));
-
-            KeyStepTest = c.Bind("Debug", "StepTest", KeyboardShortcut.Empty, new ConfigDescription(
-                "With DevTools on, fly wingman #2 through a 38 s step test (above 1500 m; it recovers between short stick pulses) and calibrate its airframe.",
-                null, new ConfigurationManagerAttributes { IsAdvanced = true, Order = 67 }));
 
             c.Bind("Debug", "ExportLogs", false, new ConfigDescription(
                 "Export the latest Wing Command log events from this session beside dll " +
@@ -275,7 +235,7 @@ namespace BoscaliSummer.Modules.Wing.Configuration
 
             // Renamed from VerboseLogging: the shared file already has that key, and a
             // second bind would silently share one entry between two features.
-            VerboseLogging = c.Bind("Debug", legacyKeys ? "VerboseLogging" : "WingVerboseLogging", false, new ConfigDescription(
+            VerboseLogging = c.Bind("Debug", "WingVerboseLogging", false, new ConfigDescription(
                 "Log decisions, state transitions and flight diagnostics. Applies immediately.",
                 null, new ConfigurationManagerAttributes { DispName = "Debug action logging", Order = 60 }));
 
@@ -285,65 +245,5 @@ namespace BoscaliSummer.Modules.Wing.Configuration
         private static ConfigEntry<KeyboardShortcut> Key(ConfigFile c, string name, string what, int order) =>
             c.Bind("Keys", name, KeyboardShortcut.Empty, new ConfigDescription(what + " Unbound by default.", null,
                 new ConfigurationManagerAttributes { Order = order }));
-
-        /// <summary>First-launch migration from a standalone Wing Command 1.0 file beside
-        /// ours: bind its values through the legacy key names, copy them over, and archive
-        /// the legacy file so it is never read twice. Anything unexpected fails closed to
-        /// the 1.0 defaults above; the shared file is never archived.</summary>
-        private static void ImportLegacyOneOh(ConfigFile live, WingConfig target)
-        {
-            string directory;
-            try { directory = Path.GetDirectoryName(live.ConfigFilePath); }
-            catch { return; }
-            if (string.IsNullOrEmpty(directory)) return;
-            string legacyPath = Path.Combine(directory, LegacyConfigName);
-            if (!File.Exists(legacyPath)) return;
-            try
-            {
-                if (File.ReadAllText(legacyPath).IndexOf(SchemaMarker, StringComparison.Ordinal) < 0) return;
-            }
-            catch { return; }
-            WingConfig legacy;
-            try { legacy = new WingConfig(new ConfigFile(legacyPath, false), true); }
-            catch { return; }
-            CopyEntries(legacy, target);
-            try
-            {
-                string archived = legacyPath + ".migrated.bak";
-                if (File.Exists(archived)) File.Delete(archived);
-                File.Move(legacyPath, archived);
-            }
-            catch
-            {
-                // The archive failed; the values are already ours, so a re-import next
-                // launch copies the same values again.
-            }
-        }
-
-        private static void CopyEntries(WingConfig from, WingConfig to)
-        {
-            foreach (PropertyInfo property in typeof(WingConfig).GetProperties(BindingFlags.Public | BindingFlags.Instance))
-            {
-                if (!typeof(ConfigEntryBase).IsAssignableFrom(property.PropertyType)) continue;
-                try
-                {
-                    var source = (ConfigEntryBase)property.GetValue(from, null);
-                    var entry = (ConfigEntryBase)property.GetValue(to, null);
-                    if (source != null && entry != null && source.SettingType == entry.SettingType)
-                        entry.BoxedValue = source.BoxedValue;
-                }
-                catch { /* one stale value never blocks the rest */ }
-            }
-            if (from.Hotas == null || to.Hotas == null) return;
-            for (int i = 0; i < from.Hotas.Length && i < to.Hotas.Length; i++)
-            {
-                try
-                {
-                    if (from.Hotas[i].Value != null && to.Hotas[i].Value != null)
-                        to.Hotas[i].Value.Value = from.Hotas[i].Value.Value;
-                }
-                catch { /* one stale value never blocks the rest */ }
-            }
-        }
     }
 }

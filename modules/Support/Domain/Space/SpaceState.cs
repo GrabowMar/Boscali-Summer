@@ -35,6 +35,8 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
         private readonly bool[] dead = new bool[SpaceRules.BirdCount];
         private readonly float[] buildEndsAt = new float[SpaceRules.BirdCount];
         private readonly RebuildBar[] bars = { new RebuildBar(SpaceRules.BirdRebuildGoal), new RebuildBar(SpaceRules.BirdRebuildGoal), new RebuildBar(SpaceRules.BirdRebuildGoal) };
+        private readonly GeoBird[] geo = { new GeoBird(0.40f, 0.50f, 100f), new GeoBird(0.50f, 0.50f, 100f), new GeoBird(0.60f, 0.50f, 100f) };
+        private readonly float[] homeU = { 0.40f, 0.50f, 0.60f }, homeV = { 0.50f, 0.50f, 0.50f };
         private float allDownAt = float.PositiveInfinity;
         private int nextToken;
         private bool retired;
@@ -48,7 +50,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
         }
 
         public int UplinkCount => health.Length;
-        public int BirdCount => SpaceRules.BirdCount;
         public int Generation { get; private set; } = 1;
         public int LiveUplinkCount
         {
@@ -59,15 +60,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
                 return count;
             }
         }
-        public int ReservationCount
-        {
-            get
-            {
-                int count = 0;
-                for (int i = 0; i < birds.Length; i++) if (birds[i].Token != 0) count++;
-                return count;
-            }
-        }
         /// <summary>CYBER BIRD JAM: the host sets the multiplier an enemy intrusion puts on this faction's task cooldowns (1 = none).</summary>
         public float JamFactor { get; set; } = 1f;
 
@@ -75,7 +67,7 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
         {
             get
             {
-                float jam = SpaceRules.Finite(JamFactor) && JamFactor >= 1f && JamFactor <= 4f ? JamFactor : 1f;
+                float jam = float.IsFinite(JamFactor) && JamFactor >= 1f && JamFactor <= 4f ? JamFactor : 1f;
                 for (int i = 0; i < health.Length; i++)
                     if (health[i] <= SpaceRules.DamagedHealth) return SpaceRules.DamagedCooldownFactor * jam;
                 return jam;
@@ -87,7 +79,31 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
 
         public bool BirdDown(BirdKind bird) => (byte)bird < SpaceRules.BirdCount && dead[(byte)bird];
 
-        /// <summary>Bit i set while bird i (OPTICAL, RADAR, KINETIC) is dead.</summary>
+        /// <summary>The bird's geostationary state (position, burn under way, fuel).</summary>
+        public GeoBird Geo(BirdKind bird) => geo[(byte)bird < SpaceRules.BirdCount ? (byte)bird : 0];
+
+        /// <summary>The default parked points (over the faction's side of the front): every bird is placed there with a full tank. A relaunched bird returns to its own point.</summary>
+        public void SetHomes(float[] u, float[] v)
+        {
+            for (int i = 0; i < SpaceRules.BirdCount && i < u.Length && i < v.Length; i++) { homeU[i] = u[i]; homeV[i] = v[i]; geo[i] = new GeoBird(u[i], v[i], 100f); }
+        }
+
+        /// <summary>Starts a burn of one bird to map point (u,v). Fuel is spent up front; nothing changes when it is refused.</summary>
+        public GeoSpace.Refusal Relocate(BirdKind bird, float now, float u, float v)
+        {
+            if ((byte)bird >= SpaceRules.BirdCount || !SpaceRules.MissionTime(now) || !float.IsFinite(u) || !float.IsFinite(v)) return GeoSpace.Refusal.Dead;
+            int i = (int)bird;
+            GeoSpace.Refusal why = GeoSpace.Check(geo[i], !dead[i], now, u, v);
+            if (why == GeoSpace.Refusal.None) geo[i] = geo[i].Relocate(now, u, v);
+            return why;
+        }
+
+        /// <summary>The bird is alive and its footprint covers the map point: the gate for a perk that needs a satellite over its target.</summary>
+        public bool Covers(BirdKind bird, float now, float u, float v) => HasBird(bird) && geo[(int)bird].Covers(now, u, v, GeoSpace.Reach[(int)bird]);
+
+        private void Reset(int i) => geo[i] = new GeoBird(homeU[i], homeV[i], 100f);
+
+        /// <summary>Bit i set (OPTICAL, RADAR, KINETIC) is dead.</summary>
         public byte DownMask
         {
             get { byte m = 0; for (int i = 0; i < dead.Length; i++) if (dead[i]) m |= (byte)(1 << i); return m; }
@@ -115,6 +131,18 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
             return true;
         }
 
+        /// <summary>OPS FRONTS S1b: a LAUNCH SATELLITE programme finished (its own build time has run): the lowest dead bird is on station at once. Returns it, or -1 when none is down.</summary>
+        public int RestoreBird()
+        {
+            for (int i = 0; i < dead.Length; i++)
+            {
+                if (!dead[i]) continue;
+                dead[i] = false; buildEndsAt[i] = 0f; bars[i].Reset(); Reset(i);
+                return i;
+            }
+            return -1;
+        }
+
         /// <summary>Starts the build once a dead bird's bar is full and finishes it after 6 minutes. Returns the mask of birds restored by this call.</summary>
         public byte TickBirds(float now)
         {
@@ -126,19 +154,17 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
                 if (buildEndsAt[i] <= 0f && bars[i].Complete) buildEndsAt[i] = now + SpaceRules.BirdBuildSeconds;
                 if (buildEndsAt[i] > 0f && now >= buildEndsAt[i])
                 {
-                    dead[i] = false; buildEndsAt[i] = 0f; bars[i].Reset();
+                    dead[i] = false; buildEndsAt[i] = 0f; bars[i].Reset(); Reset(i);
                     restored |= (byte)(1 << i);
                 }
             }
             return restored;
         }
-        public bool UplinkDown(int index) => index < 0 || index >= down.Length || down[index];
-        public float UplinkHealthFraction(int index) => index < 0 || index >= health.Length ? 0f : health[index];
 
         public void SetUplink(int index, float nativeHealthFraction, bool isDown, float now)
         {
             if (index < 0 || index >= health.Length || !SpaceRules.MissionTime(now) ||
-                !SpaceRules.Finite(nativeHealthFraction) || nativeHealthFraction < 0f || nativeHealthFraction > 1f) return;
+                !float.IsFinite(nativeHealthFraction) || nativeHealthFraction < 0f || nativeHealthFraction > 1f) return;
             bool wasAllDown = LiveUplinkCount == 0;
             health[index] = isDown ? 0f : nativeHealthFraction;
             down[index] = isDown;
@@ -195,7 +221,7 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
                 now < birds[bird].ReservedAt || !SpaceRules.MissionTime(taskSeconds)) return false;
             float busyUntil = now + taskSeconds;
             float coolingUntil = now + SpaceRules.Cooldown(reservation.Task) * CooldownFactor;
-            return SpaceRules.Finite(busyUntil) && SpaceRules.Finite(coolingUntil);
+            return float.IsFinite(busyUntil) && float.IsFinite(coolingUntil);
         }
 
         public bool Commit(in SpaceTaskReservation reservation, float now, float taskSeconds)
@@ -212,14 +238,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
             if (!Owns(reservation, out int bird)) return false;
             birds[bird] = default;
             return true;
-        }
-
-        public bool TryStart(BirdTask task, float now, float taskSeconds)
-        {
-            if (!SpaceRules.MissionTime(taskSeconds) || !TryReserve(task, now, out var reservation)) return false;
-            if (Commit(reservation, now, taskSeconds)) return true;
-            Cancel(reservation);
-            return false;
         }
 
         public float CooldownRemaining(BirdTask task, float now) =>

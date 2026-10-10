@@ -21,10 +21,12 @@ namespace BoscaliSummer.Modules.Wing.Presentation
     internal sealed class WingIdCard : AvPart
     {
         private const float PadX = 10f, PortraitW = 72f, PortraitH = 96f, HeadH = 40f, FieldsX = 96f, KeyW = 62f, RowH = 16f, Pitch = 20f;
+        private const float InsigniaW = 28f, InsigniaH = 32f;
         private static readonly string[] Keys = { "CALLSIGN", "NAME", "RANK", "RADIO" };
         private readonly AvFrame frame, portraitBox;
         private readonly Image portrait;
         private readonly AvVector art;
+        private readonly WingInsigniaImage mark;
         private readonly TMP_Text title, subtitle, number, bio;
         private readonly TMP_Text[] key = new TMP_Text[4], value = new TMP_Text[4];
         private readonly IdCardFace face = new IdCardFace();
@@ -37,6 +39,7 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             frame = AvFrame.Add(Rect, "Frame", AvChamfer.Diagonal(8f));
             AvLay.Fill(frame.rectTransform);
             art = AvVector.Create(Rect, "Art", 200);
+            mark = new WingInsigniaImage(Rect);
             title = AvText.Make(Rect, "Title", AvTextRole.Label, SquadronWords.SquadronTitle);
             AvText.Fit(title, false);
             subtitle = AvText.Make(Rect, "Subtitle", AvTextRole.Micro, "AIRCREW IDENTIFICATION · NOT TRANSFERABLE");
@@ -57,14 +60,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             Restyle();
         }
 
-        public string CallsignText => value[0].text;
-
-        public string NumberText => number.text;
-
-        public string BioText => bio.text;
-
-        public string RankText => value[2].text;
-
         public void Show(IdCardFace f)
         {
             bool bioMoved = bio.text != f.Bio;
@@ -76,12 +71,12 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             face.Number = f.Number;
             face.Bio = f.Bio;
             face.Portrait = f.Portrait;
-            WmcKit.Set(number, f.Number);
-            WmcKit.Set(value[0], f.Callsign.Length > 0 ? "\"" + f.Callsign + "\"" : WmcText.Unknown);
-            WmcKit.Set(value[1], f.Name.Length > 0 ? f.Name.ToUpperInvariant() : WmcText.Unknown);
-            WmcKit.Set(value[2], f.RankWord);
-            WmcKit.Set(value[3], f.Radio);
-            WmcKit.Set(bio, f.Bio);
+            AvText.Set(number, f.Number);
+            AvText.Set(value[0], f.Callsign.Length > 0 ? "\"" + f.Callsign + "\"" : WmcText.Unknown);
+            AvText.Set(value[1], f.Name.Length > 0 ? f.Name.ToUpperInvariant() : WmcText.Unknown);
+            AvText.Set(value[2], f.RankWord);
+            AvText.Set(value[3], f.Radio);
+            AvText.Set(bio, f.Bio);
             portrait.sprite = f.Portrait;
             portrait.enabled = f.Portrait != null;
             PersonnelFile.Pattern(f.Callsign, f.Name, bars);
@@ -102,6 +97,7 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             AvLay.Place(title.rectTransform, PadX + 40f, 6f, s.W - PadX - 40f - 96f, 16f);
             AvLay.Place(subtitle.rectTransform, PadX + 40f, 22f, s.W - PadX - 40f - 10f, 16f);
             AvLay.Place(number.rectTransform, s.W - PadX - 90f, 6f, 90f, 16f);
+            mark.Place(PadX, 4f, InsigniaW, InsigniaH);
             float py = HeadH + 4f;
             AvLay.Place(portraitBox.rectTransform, PadX, py, PortraitW, PortraitH);
             AvLay.Place(portrait.rectTransform, PadX + 1f, py + 1f, PortraitW - 2f, PortraitH - 2f);
@@ -126,11 +122,11 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             b.Clear();
             float h = Measure(width);
             var ink = new WingInk(b, h);
-            ink.Insignia(PadX, 4f, 28f, 32f, AvStyleHost.FuiColor("frame", AvTheme.Frame), WmcState.Color("warn"));
+            if (!mark.Show()) ink.Insignia(PadX, 4f, InsigniaW, InsigniaH, AvStyleHost.FuiColor("frame", AvTheme.Frame), WmcState.Color("warn"));
             ink.Rect(PadX, HeadH - 2f, width - 2f * PadX, 1f, AvStyleHost.FuiColor("hairline", AvTheme.Hairline));
             float py = HeadH + 4f;
             ink.Rank(FieldsX + KeyW + 8f, py + 2 * Pitch + RowH * 0.5f, 14f, face.Rank, WingRankColor.Of(face.Rank));
-            ink.Barcode(FieldsX, py + 4 * Pitch + 2f, 12f, bars, bars.Length, 1.6f, WingRankColor.Dim);
+            ink.Barcode(FieldsX, py + 4 * Pitch + 2f, 12f, bars, bars.Length, 1.6f, AvInk.Dim);
             art.Commit();
         }
 
@@ -139,14 +135,14 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             AvStyle c = AvStyleHost.FuiStyle("card");
             frame.Paint(AvStyleHost.Resolve(c.Background, AvTheme.Surface), AvStyleHost.Resolve(c.Border, AvTheme.Hairline));
             portraitBox.Paint(AvStyleHost.FuiColor("surface-inert", AvTheme.SurfaceInert), AvStyleHost.FuiColor("frame", AvTheme.Frame));
-            title.color = AvStyleHost.Resolve(AvStyleHost.FuiStyle("row-name").Color, AvTheme.TextPrimary);
-            subtitle.color = WingRankColor.Dim;
-            number.color = WingRankColor.Dim;
-            bio.color = WingRankColor.Dim;
+            title.color = AvStyleHost.FuiInk("row-name", AvTheme.TextPrimary);
+            subtitle.color = AvInk.Dim;
+            number.color = AvInk.Dim;
+            bio.color = AvInk.Dim;
             for (int i = 0; i < 4; i++)
             {
-                key[i].color = WingRankColor.Dim;
-                value[i].color = WingRankColor.Ink;
+                key[i].color = AvInk.Dim;
+                value[i].color = AvInk.Ink;
             }
             Draw();
         }

@@ -1,9 +1,7 @@
 using NOAvionics;
-using UnityEngine;
 
 using BoscaliSummer.Modules.Wing.Domain;
 using BoscaliSummer.Modules.Wing.Domain.Pure;
-using BoscaliSummer.Modules.Wing.Runtime;
 namespace BoscaliSummer.Modules.Wing.Presentation
 {
     /// <summary>TACTICAL › ORDERS › STANCE (spec 2026-10-04 §4.1; mockup board/orders.html .slots and .tune): six stance slots (W+1 … W+6,
@@ -69,7 +67,7 @@ namespace BoscaliSummer.Modules.Wing.Presentation
                     ids.Add("tac.posture." + TuneKeys[a] + "." + TuneOptionKeys[a][i], tuneRows[a].Options[i]);
                 }
             }
-            tuneBox = f.Add(new WmcTuneBox(f.Content, ResetStance, SaveStance, EditStance, tuneRows));
+            tuneBox = f.Add(new WmcTuneBox(f.Content, ResetStance, SaveStance, EditStance, tuneRows, () => flow.RequestRelayout()));
             tuneBox.Reset.Help = "Fly the stance's own settings again.";
             tuneBox.Save.Help = "Keep these settings as a new stance in the next free slot.";
             tuneBox.Edit.Help = "BEHAVIOUR: write and edit stances.";

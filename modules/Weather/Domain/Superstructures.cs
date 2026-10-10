@@ -1,4 +1,5 @@
 using System;
+using BoscaliSummer.Core.Math;
 
 namespace BoscaliSummer.Modules.Weather.Domain
 {
@@ -48,13 +49,13 @@ namespace BoscaliSummer.Modules.Weather.Domain
             LenticularSet = 16, FogBankSet = 32;
         public const byte AllSets = SquallLineSet | SupercellSet | DistantCellSet | StormEyeSet | LenticularSet | FogBankSet;
 
-        public static int Fill(Superstructure[] into, uint layout, StateParams convection,
+        public static int Fill(Superstructure[] into, uint layout, SkyParams convection,
             float halfX, float halfZ, float prevailingHeading, byte forced = 0,
             bool hasAnchor = false, float anchorX = 0f, float anchorZ = 0f)
         {
             float half = Math.Max(halfX, halfZ);
             int count = 0;
-            float conv = WeatherMath.Clamp01(convection.Convective);
+            float conv = Scalar.Clamp01(convection.Convective);
 
             // A squall line on the upwind horizon, its shelf facing the theater.
             float shelf = Forced(forced, SquallLineSet, WeatherMath.Smoothstep(0.45f, 0.9f, conv));

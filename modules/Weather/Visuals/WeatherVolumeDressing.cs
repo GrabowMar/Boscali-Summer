@@ -2,7 +2,6 @@ using System;
 using System.Threading;
 using BepInEx.Logging;
 using BoscaliSummer.Modules.Weather.Domain;
-using BoscaliSummer.Core.Game;
 using UnityEngine;
 using UnityEngine.Rendering;
 using BoscaliSummer.Core.Contracts;
@@ -92,7 +91,8 @@ namespace BoscaliSummer.Modules.Weather.Visuals
         private float nativeSkyClouds;
         private readonly WeatherCloudShadows shadows;
         private readonly Func<float, float, WeatherPoint> displayedWeather;
-        private StateParams displayedSky;
+        private TapeSampler displayedTape;
+        private TapeFrame displayedFrame;
         private SkySplit displayedSplit;
         private float displayedHeading;
 
@@ -104,7 +104,7 @@ namespace BoscaliSummer.Modules.Weather.Visuals
         internal int ShadowUpdates => shadows.UpdateCount;
         internal string ShadowFailure => shadows.FailureReason ?? string.Empty;
         internal bool Active => renderer != null && renderer.enabled && near.Current != null && noise != null;
-        internal bool DeckActive => Active && activeField.Params.Overcast > 0.75f &&
+        internal bool DeckActive => Active && activeField.Params.SheetCover > 0.75f &&
             activeField.Params.Convective < 0.25f;
         /// <summary>True while the reduced-resolution pass draws the sky.</summary>
         internal bool HalfResolution => Active && halfResolution;
@@ -200,8 +200,16 @@ namespace BoscaliSummer.Modules.Weather.Visuals
                 (float)global.y - local.y, (float)global.z - local.z);
             // The mesh only supplies a ray for each screen pixel. Keep its far faces well
             // inside the camera clip plane; the shader intersects the world-anchored volume.
-            root.transform.position = camera.transform.position;
-            root.transform.localScale = Vector3.one * 1000f;
+            // Parent, don't chase: the camera rides the interpolated aircraft hierarchy and
+            // moves after LateUpdate, past the transform sync. A child relationship carries
+            // the cube through the sync, so culling always sees it on the render pose.
+            if (root.transform.parent != camera.transform)
+            {
+                root.transform.SetParent(camera.transform, false);
+                root.transform.localPosition = Vector3.zero;
+                root.transform.localRotation = Quaternion.identity;
+                root.transform.localScale = Vector3.one * 1000f;
+            }
             float mapBlend = FadeWeight(missionTime);
             BlendMaps(mapBlend);
             bool blended = !blendUnavailable && near.BlendReady && far.BlendReady;
@@ -265,7 +273,8 @@ namespace BoscaliSummer.Modules.Weather.Visuals
                 DeltaTime = Time.deltaTime,
             };
             uniforms.Apply(material, field, frame, noise);
-            displayedSky = field.Params;
+            displayedTape = field.Tape;
+            displayedFrame = field.Frame;
             displayedSplit = field.Split;
             displayedHeading = field.PrevailingHeading;
             renderer.enabled = !wantHalfResolution || halfResolution;
@@ -359,7 +368,7 @@ namespace BoscaliSummer.Modules.Weather.Visuals
             if (!Active || activeField == null) return 0f;
             byte[] data = NoiseData;
             if (data == null || data.Length != NoiseTexels * 4) return 0f;
-            var bodies = new CloudBodies(data, NoiseSize, displayedSky, displayedHeading,
+            var bodies = new CloudBodies(data, NoiseSize, displayedTape, displayedFrame, displayedHeading,
                 displayedSplit, uniforms.FogShown, activeField, uniforms.HeroStrengths, true, displayedWeather);
             return Mathf.Clamp01(bodies.Density(SampleDisplayedWeather(x, z), x, y, z, cloudShift));
         }
@@ -462,7 +471,7 @@ namespace BoscaliSummer.Modules.Weather.Visuals
             volumeTop = result.Top;
             fadeStart = missionTime;
             // Finish together with the weather: the map shows the settled state.
-            fadeLength = first ? 0f : Mathf.Max(mapKey != null ? mapKey.FadeSeconds * 0.5f : 5f,
+            fadeLength = first ? 0f : Mathf.Max(WeatherTimeline.FadeSeconds * 0.5f,
                 result.SettledAt - missionTime);
             nextBlend = 0f;
             blendedAt = -1f;
@@ -543,6 +552,13 @@ namespace BoscaliSummer.Modules.Weather.Visuals
         private bool Prepare()
         {
             if (failed) return false;
+            if (!TapeTexture.Supported)
+            {
+                // The tape is a float texture: without the format the volume cannot read its rows. Native clouds stay.
+                logger?.LogWarning("[Weather] RGBAFloat textures unsupported; native clouds remain visible.");
+                failed = true;
+                return false;
+            }
             if (material == null)
             {
                 Shader shader = CanopyShaderBundle.GetFlightCloudShader();

@@ -10,11 +10,11 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 using Object = UnityEngine.Object;
+using static UnityCheckHarness;
 
 // Production COM builders and refresh methods over synthetic mirrored state. No network or game scene runs.
 public static class CommsUnityCheck
 {
-    private const BindingFlags All = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static;
     private const string Ns = "BoscaliSummer.Modules.Comms.";
     private static readonly Assembly Asm = typeof(AvConsole).Assembly;
     private static readonly List<string> Failures = new List<string>();
@@ -22,29 +22,12 @@ public static class CommsUnityCheck
 
     public static void Run()
     {
-        if (Shader.Find("TextMeshPro/Distance Field") == null)
-        {
-            var package = UnityEditor.PackageManager.PackageInfo.FindForAssembly(typeof(TMP_Text).Assembly);
-            UnityEditor.AssetDatabase.importPackageCompleted += _ => UnityEditor.EditorApplication.delayCall += Run;
-            UnityEditor.AssetDatabase.ImportPackage(Path.Combine(package.resolvedPath, "Package Resources/TMP Essential Resources.unitypackage"), false);
-            return;
-        }
+        if (!EnsureTmpEssentials(Run)) return;
         try
         {
             Directory.CreateDirectory("com");
-            MethodInfo setPaths = typeof(BepInEx.Paths).GetMethod("SetExecutablePath", All);
-            ParameterInfo[] pathParameters = setPaths.GetParameters();
-            var pathArguments = new object[pathParameters.Length];
-            pathArguments[0] = Path.GetFullPath("CommsPreview.exe");
-            for (int i = 1; i < pathArguments.Length; i++)
-                pathArguments[i] = pathParameters[i].HasDefaultValue ? pathParameters[i].DefaultValue : null;
-            setPaths.Invoke(null, pathArguments);
-            AvStyleHost.Configure(Directory.GetCurrentDirectory(), Debug.Log, Debug.LogWarning);
-            Shader.SetGlobalFloat("_NOA_Now", 1e6f);
-            AvBundle.ResetForTests();
-            AvBundle.Load(Debug.Log);
-            if (!AvBundle.Available || !AvIcons.Available) throw new Exception("Production fonts and icons did not load.");
-            AvFxDriver.Configure(AvFxTier.Off, false);
+            SetExecutablePath("CommsPreview.exe");
+            InitAvionics();
             new GameObject("Events", typeof(UnityEngine.EventSystems.EventSystem));
             foreach (AvThemeId theme in (AvThemeId[])Enum.GetValues(typeof(AvThemeId)))
             {
@@ -54,17 +37,13 @@ public static class CommsUnityCheck
             }
         }
         catch (Exception e) { Failures.Add("exception: " + e); }
-        File.WriteAllText("result.txt", Failures.Count == 0
+        Finish(Failures.Count == 0
             ? "PASS: COM " + textChecks + " text checks, " + audienceChecks + " audience interaction checks, " + captures + " captures"
-            : "FAIL (" + Failures.Count + "):\n" + string.Join("\n", Failures));
-        UnityEditor.EditorApplication.Exit(Failures.Count == 0 ? 0 : 1);
+            : "FAIL (" + Failures.Count + "):\n" + string.Join("\n", Failures), Failures.Count == 0);
     }
 
     private static Type T(string name) => Asm.GetType(Ns + name, true);
     private static object New(string name) => Activator.CreateInstance(T(name), true);
-    private static object Get(object o, string name) => o.GetType().GetField(name, All)?.GetValue(o) ?? o.GetType().GetProperty(name, All).GetValue(o);
-    private static void Set(object o, string name, object value) => o.GetType().GetField(name, All).SetValue(o, value);
-    private static object Call(object o, string name, params object[] args) => o.GetType().GetMethod(name, All).Invoke(o, args);
     private static object Record(string name, params object[] fields)
     {
         object o = New("Domain." + name);
@@ -84,17 +63,8 @@ public static class CommsUnityCheck
             "Expires", now + 60f + i), false, null);
         var feed = (IList)Get(state, "feed");
         for (int i = 0; i < 30; i++) feed.Add(Record("CommsFeedLine", "Author", 2UL, "AuthorName", "Long Callsign Overwatch",
-            "Time", now - i * 2f, "Kind", Enum.ToObject(T("Domain.CommsFeedKind"), i % 3),
+            "Time", now - i * 2f, "Kind", Enum.ToObject(T("Domain.CommsFeedKind"), i % 2 == 0 ? 0 : 5),
             "Text", "SAM CONTACT NORTH · CHECK TARGET BEFORE COMMIT", "X", 1000f, "Z", 2000f));
-        ((IList)Get(state, "polls")).Add(Record("CommsPoll", "Id", 1U, "Author", 2UL, "AuthorName", "Long Callsign Overwatch",
-            "Question", "Next sortie: low level strike or combat air patrol?", "Options", new[] { "LOW LEVEL STRIKE", "COMBAT AIR PATROL", "REARM AND REFUEL", "HOLD POSITION" },
-            "Tally", new[] { 3, 12, 2, 1 }, "Closes", now + 90f));
-        ((IList)Get(state, "duels")).Add(Record("DuelView", "Id", 1U, "Challenger", 2UL, "ChallengerName", "Long Callsign Overwatch", "Expires", now + 45f));
-        ((IList)Get(state, "hunts")).Add(Record("HuntView", "Id", 1U, "Author", 3UL, "AuthorName", "VIPER 3", "Ends", now + 60f, "GuessCount", 8));
-        ((IList)Get(state, "rivalries")).Add(Record("RivalryView", "First", 1UL, "Second", 2UL,
-            "FirstName", "YOU", "SecondName", "Long Callsign Overwatch", "FirstWins", 7, "SecondWins", 5, "Draws", 2));
-        object scores = Get(state, "Scores");
-        for (ulong i = 1; i <= 14; i++) Call(scores, "Award", i, i == 1 ? "YOU" : "Long Callsign Overwatch " + i, 90 - (int)i, true);
     }
 
     private static void Render(string state, AvThemeId theme, float height, bool pictures)
@@ -124,15 +94,15 @@ public static class CommsUnityCheck
         Call(panel, "Configure", settings, manager, null);
         if (state != "empty") Populate(Get(manager, "State"));
         if (state == "stale") Set(manager, "<HostSilent>k__BackingField", true);
-        var con = AvConsole.Build(host, "COM", "MULTIPLAYER COMMS", 5, AvTokens.PanelWidth, height);
+        var con = AvConsole.Build(host, "COM", "MULTIPLAYER COMMS", 2, AvTokens.PanelWidth, height);
         Set(panel, "console", con);
         Set(panel, "chips", con.Chips(3));
         if (T("Presentation.CommsMfdPanel").GetMethod("BindAudienceChip", All) != null) Call(panel, "BindAudienceChip");
-        con.Tabs((AvIcon.Map2, "MAP"), (AvIcon.Message2, "CALL"), (AvIcon.QuestionMark, "POLL"), (AvIcon.UsersGroup, "CREW"), (AvIcon.ListDetails, "LOG"));
-        string[] builders = { "BuildMapPage", "BuildCallPage", "BuildPollPage", "BuildGamePage", "BuildLogPage" };
-        for (int i = 0; i < builders.Length; i++) Call(panel, builders[i], con.Page(i));
+        con.Tabs((AvIcon.Map2, "MAP"), (AvIcon.Message2, "COMMS"));
+        Call(panel, "BuildMapPage", con.Page(0));
+        Call(panel, "BuildCommsPage", con.Page(1));
         con.Finish();
-        for (int page = 0; page < 5; page++)
+        for (int page = 0; page < 2; page++)
         {
             con.SetPage(page);
             for (int i = 0; i < 4; i++) { con.Ticker.TickNow(); Call(panel, "Refresh"); }
@@ -191,14 +161,7 @@ public static class CommsUnityCheck
 
     private static void Capture(Camera cam, RenderTexture rt, string path)
     {
-        cam.Render();
-        RenderTexture.active = rt;
-        var tex = new Texture2D(rt.width, rt.height, TextureFormat.RGB24, false);
-        tex.ReadPixels(new Rect(0, 0, rt.width, rt.height), 0, 0);
-        tex.Apply();
-        File.WriteAllBytes(path, tex.EncodeToPNG());
-        Object.DestroyImmediate(tex);
-        RenderTexture.active = null;
+        CapturePng(cam, rt, path);
         captures++;
     }
     private static void Gate(AvConsole con, string where)
@@ -275,16 +238,6 @@ public static class CommsUnityCheck
         foreach (Transform s in con.Root.GetComponentsInChildren<Transform>(true))
             if (s.name.StartsWith("Section ") && s.Find("Icon None") != null)
                 Failures.Add(where + ": section without icon " + s.name);
-    }
-
-    private static bool CanvasOn(TMP_Text t)
-    {
-        for (Transform x = t.transform; x != null; x = x.parent)
-        {
-            var c = x.GetComponent<Canvas>();
-            if (c != null && !c.enabled) return false;
-        }
-        return true;
     }
 
     private static Color BackgroundOf(TMP_Text t, Color ground)

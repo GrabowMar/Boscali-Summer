@@ -11,22 +11,16 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
     internal static class SpaceFireControl
     {
         public const float StandardCep = 120f, OpticalRadius = 25f, SarRadius = 30f;
+        /// <summary>A perk aimed within this many metres of a fresh own-faction MARK snaps to it (spec 3.7).</summary>
+        public const float MarkSnapRadius = 300f;
         private const float LargestUnitSample = .99999994f;
-
-        public static SpaceImpact Sample(float x, float z, bool confirmedMark, bool sarOnly,
-            float angleSample, float radiusSample)
-        {
-            if (!TrySample(x, z, confirmedMark, sarOnly, angleSample, radiusSample, out SpaceImpact impact))
-                throw new ArgumentOutOfRangeException("inputs", "Finite global coordinates and finite scatter samples are required.");
-            return impact;
-        }
 
         /// <summary>Only the host's immutable confirmed MARK provenance may select the optical/SAR disk.</summary>
         public static bool TrySample(float x, float z, bool confirmedMark, bool sarOnly,
             float angleSample, float radiusSample, out SpaceImpact impact)
         {
             impact = default;
-            if (!Coordinate(x) || !Coordinate(z) || !SpaceRules.Finite(angleSample) || !SpaceRules.Finite(radiusSample)) return false;
+            if (!Coordinate(x) || !Coordinate(z) || !float.IsFinite(angleSample) || !float.IsFinite(radiusSample)) return false;
             double angle = UnitSample(angleSample) * 2d * Math.PI;
             double sample = UnitSample(radiusSample);
             double maximum = sarOnly ? SarRadius : OpticalRadius;
@@ -56,6 +50,22 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
         public static bool TrySampleAim(in TaskedAim aim, float angleSample, float radiusSample, out SpaceImpact impact) =>
             TrySample(aim.X, aim.Z, aim.ConfirmedMark, aim.SarOnly, angleSample, radiusSample, out impact);
 
+        /// <summary>The nearest live mark within <see cref="MarkSnapRadius"/> of the aim point, or false.</summary>
+        public static bool TryNearestMark(System.Collections.Generic.IReadOnlyList<SpaceMark> marks, float x, float z, float now, out SpaceMark nearest)
+        {
+            nearest = default;
+            double best = (double)MarkSnapRadius * MarkSnapRadius;
+            bool found = false;
+            for (int i = 0; marks != null && i < marks.Count; i++)
+            {
+                if (now >= marks[i].ExpiresAt) continue;
+                double dx = (double)marks[i].X - x, dz = (double)marks[i].Z - z, d = dx * dx + dz * dz;
+                if (d > best) continue;
+                best = d; nearest = marks[i]; found = true;
+            }
+            return found;
+        }
+
         private static double DistanceSquared(in SpaceImpact impact, float x, float z)
         {
             double dx = (double)impact.X - x, dz = (double)impact.Z - z;
@@ -63,6 +73,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
         }
 
         private static float UnitSample(float value) => Math.Max(0, Math.Min(LargestUnitSample, value));
-        private static bool Coordinate(float value) => SpaceRules.Finite(value) && Math.Abs(value) <= 10000000f;
+        private static bool Coordinate(float value) => float.IsFinite(value) && Math.Abs(value) <= 10000000f;
     }
 }

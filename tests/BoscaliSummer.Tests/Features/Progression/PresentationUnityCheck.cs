@@ -12,6 +12,7 @@ using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
 using Object = UnityEngine.Object;
+using static UnityCheckHarness;
 
 /// <summary>Production presentation builders with deterministic display fixtures; no game session.</summary>
 public static class PresentationUnityCheck
@@ -44,13 +45,7 @@ public static class PresentationUnityCheck
                 return;
             }
 
-            MethodInfo setPaths = typeof(BepInEx.Paths).GetMethod("SetExecutablePath", All);
-            ParameterInfo[] pathParameters = setPaths.GetParameters();
-            var pathArguments = new object[pathParameters.Length];
-            pathArguments[0] = Path.GetFullPath("PresentationPreview.exe");
-            for (int i = 1; i < pathArguments.Length; i++)
-                pathArguments[i] = pathParameters[i].HasDefaultValue ? pathParameters[i].DefaultValue : null;
-            setPaths.Invoke(null, pathArguments);
+            SetExecutablePath("PresentationPreview.exe");
             AvStyleHost.Configure(Directory.GetCurrentDirectory(), Debug.Log, Debug.LogWarning);
             AvBundle.ResetForTests();
             AvBundle.Load(Debug.Log);
@@ -112,10 +107,6 @@ public static class PresentationUnityCheck
         Set(panel, "settings", settings);
         Set(panel, "console", console);
 
-        Type wingLink = TypeOf("BoscaliSummer.Core.Game.WingLink");
-        SetStatic(wingLink, "studioResolved", true);
-        SetStatic(wingLink, "studioUnavailableReason", string.Empty);
-
         string[] methods = { "BuildPilotPage", "BuildSkillsPage", "BuildWingsPage", "BuildStudioPage", "BuildPlanePage" };
         string[] names = { "pilot", "skills", "wings", "studio", "plane" };
         for (int i = 0; i < methods.Length; i++) Call(panel, methods[i], console.Page(i));
@@ -163,20 +154,18 @@ public static class PresentationUnityCheck
         Gate(console, root, "SQD skills populated");
         ValidateSkillNodes(panel);
         CaptureConsole(canvasObject, height, "sqd-skills-" + height);
-        // Real node selection, including locked and held grades: inspection must never issue an unlock.
+        // Real node selection: a tap arms an open grade (3) and nothing else. A held (0) or capped (12) grade
+        // answers on hover, so its tap must leave the selection empty and unlock disabled.
         foreach (byte id in new byte[] { 0, 3, 12 })
         {
-            ScrollRect skillScroll = console.Page(1).Content.GetComponentInParent<ScrollRect>();
-            skillScroll.verticalNormalizedPosition = 0f;
+            Set(panel, "skillAwaitingConfirmation", null);
             Call(panel, "SelectSkill", id);
-            Settle(console);
-            Check((byte?)Get(panel, "skillAwaitingConfirmation") == id, "any grade must be inspectable");
-            Check(skillScroll.content.rect.height <= skillScroll.viewport.rect.height + .5f ||
-                skillScroll.verticalNormalizedPosition > .99f,
-                "grade selection must bring its detail into view");
+            Call(panel, "RefreshSkillsPage");
+            Check((byte?)Get(panel, "skillAwaitingConfirmation") == (id == 3 ? id : (byte?)null),
+                "only an open grade may be armed");
             AvControl unlock = (AvControl)Get(panel, "skillConfirmButton");
-            Check(unlock.Interactable == (id == 3), "held or capped grade inspection must keep unlock disabled");
-            Gate(console, root, "SQD skill inspection " + id);
+            Check(unlock.Interactable == (id == 3), "a held or capped grade must never arm unlock");
+            Gate(console, root, "SQD skill selection " + id);
             CaptureConsole(canvasObject, height, "sqd-skills-inspect-" + id + "-" + height);
         }
         Set(panel, "skillAwaitingConfirmation", null);
@@ -338,29 +327,16 @@ public static class PresentationUnityCheck
 
     private static void SeedStudio(object panel, Sprite portrait, Sprite crest)
     {
-        Call(Get(panel, "studioSection"), "SetCaption", "1–2 OF 4 · WING COMMAND");
-        Call(Get(panel, "studioEmpty"), "SetShown", false);
-        Call(Get(panel, "studioPager"), "SetShown", true);
-        string[] calls = { "DAYMAN", "VIXEN" };
-        int index = 0;
-        foreach (object row in (Array)Get(panel, "studioRows"))
-        {
-            Call(row, "SetShown", true);
-            Call(row, "Set", calls[index], "M. Fontaine   ·   ROOKIE " + (index + 1),
-                index == 0 ? "IN SQUADRON" : "READY", index == 0 ? "EDITING" : null,
-                index == 0 ? AvState.Ready : AvState.Info);
-            Call(row, "set_Armed", index == 0);
-            index++;
-        }
-        Call(Get(panel, "studioPortrait"), "Set", portrait);
-        Call(Get(panel, "studioEmblem"), "Set", crest);
-        Call(Get(panel, "studioEditorSection"), "SetCaption", "DAYMAN");
-        Call(Get(panel, "studioCallsignField"), "set_Text", "DAYMAN");
-        Call(Get(panel, "studioNameField"), "set_Text", "M. Fontaine");
-        Call(Get(panel, "studioBioField"), "set_Text", "Coastal patrol pilot with a steady radio voice.");
+        Call(Get(panel, "studioLauncher"), "Set", "WING COMMAND NOT CONNECTED", "The Wing feature is not installed.");
+        // The populated capture shows the real generator: the shipped default insignia, drawn by production code.
+        Type design = TypeOf("BoscaliSummer.Modules.Progression.Runtime.EmblemDesign");
+        object canvas = Activator.CreateInstance(TypeOf("BoscaliSummer.Modules.Progression.Presentation.EmblemCanvas"));
+        Call(Get(panel, "studioEmblem"), "Set",
+            canvas.GetType().GetMethod("Draw", All).Invoke(canvas, new[] { design.GetProperty("Default", All).GetValue(null) }));
         Call(Get(panel, "studioSquadronField"), "set_Text", "BOSCALI SUMMER");
         Call(Get(panel, "studioMessageText"), "SetShown", true);
-        Call(Get(panel, "studioMessageText"), "Set", "Saved DAYMAN to the custom pilots folder.");
+        // AvNote.Set is overloaded; the property setter is the unambiguous reflection target.
+        Call(Get(panel, "studioMessageText"), "set_Text", "Four fresh proofs printed. Tap one to adopt it.");
     }
 
     private static void SeedPlane(object panel)
@@ -368,8 +344,9 @@ public static class PresentationUnityCheck
         Call(panel, "SetPlaneLive", true);
         Call(Get(panel, "planeIdentity"), "Set", "SAF-22 CHICANE", "AIRBORNE", AvState.Ready, .36f, .82f);
         ((TMP_Text)Get(Get(panel, "planeDamage"), "state")).text = "NATIVE PREVIEW OFFLINE";
-        Call(Get(panel, "planeTuneName"), "Set", "RANGE");
-        Call(Get(panel, "planeTuneState"), "Set", "RANGE: 10% less fuel draw; 85% throttle ceiling.");
+        // AvNote again: set_Text, not the overloaded Set.
+        Call(Get(panel, "planeTuneName"), "set_Text", "RANGE");
+        Call(Get(panel, "planeTuneState"), "set_Text", "RANGE: 10% less fuel draw; 85% throttle ceiling.");
         string[] flight = { "940 km/h", "870 km/h", "6,120m", "+18.2m/s", "287°", "3.4 G" };
         Array tiles = (Array)Get(panel, "planeFlight");
         for (int i = 0; i < tiles.Length; i++) Call(tiles.GetValue(i), "Set", flight[i], AvState.Inert);
@@ -580,18 +557,17 @@ public static class PresentationUnityCheck
         Type cache = TypeOf("BoscaliSummer.Modules.Events.Presentation.EventArtCache");
         Type catalog = TypeOf("BoscaliSummer.Modules.Events.Domain.EventCatalog");
         Array entries = (Array)catalog.GetField("All", All).GetValue(null);
-        MethodInfo atlasTile = cache.GetMethod("AtlasTile", All);
-        Texture2D sharedTexture = null;
+        MethodInfo getArt = cache.GetMethod("Get", All);
+        var eventTextures = new HashSet<Texture>();
         for (int i = 0; i < entries.Length; i++)
         {
             string key = (string)entries.GetValue(i).GetType().GetProperty("IconKey", All)
                 .GetValue(entries.GetValue(i));
-            Sprite tile = (Sprite)atlasTile.Invoke(null, new object[] { key });
-            Check(tile != null && tile.rect.width == 192f && tile.rect.height == 108f,
-                "Every event must resolve a 192x108 atlas tile.");
-            if (sharedTexture == null) sharedTexture = tile.texture;
-            Check(ReferenceEquals(sharedTexture, tile.texture),
-                "All event tiles must share one decoded atlas texture.");
+            Sprite posterArt = (Sprite)getArt.Invoke(null, new object[] { key, "default" });
+            Check(posterArt != null && posterArt.rect.width == 1024f && posterArt.rect.height == 576f,
+                "Every event must resolve a 1024x576 embedded image: " + key);
+            Check(posterArt != null && eventTextures.Add(posterArt.texture),
+                "Every event must own a distinct decoded image: " + key);
         }
         Sprite poster = (Sprite)cache.GetMethod("Get", All).Invoke(null,
             new object[] { "ceasefire_ultimatum", "tier_super" });
@@ -695,23 +671,9 @@ public static class PresentationUnityCheck
         foreach (AvReveal reveal in canvas.GetComponentsInChildren<AvReveal>(true)) reveal.Finish();
         Canvas.ForceUpdateCanvases();
         foreach (TMP_Text text in canvas.GetComponentsInChildren<TMP_Text>(true)) text.ForceMeshUpdate();
-        var cameraObject = new GameObject("Capture", typeof(Camera));
-        Camera camera = cameraObject.GetComponent<Camera>();
-        camera.orthographic = true;
-        camera.orthographicSize = height * .5f;
-        camera.transform.position = new Vector3(0f, 0f, -10f);
-        camera.backgroundColor = AvTheme.SurfaceInert;
-        camera.clearFlags = CameraClearFlags.SolidColor;
-        var target = new RenderTexture((int)width * 2, (int)height * 2, 24);
-        camera.targetTexture = target;
-        camera.Render();
-        RenderTexture.active = target;
-        var image = new Texture2D(target.width, target.height, TextureFormat.RGB24, false);
-        image.ReadPixels(new Rect(0, 0, target.width, target.height), 0, 0);
-        image.Apply();
-        File.WriteAllBytes(Path.GetFullPath(file), image.EncodeToPNG());
-        RenderTexture.active = null;
-        Object.DestroyImmediate(image); Object.DestroyImmediate(cameraObject); Object.DestroyImmediate(target);
+        Camera camera = OrthoCamera("Capture", height * .5f, AvTheme.SurfaceInert);
+        CapturePng(camera, (int)width * 2, (int)height * 2, Path.GetFullPath(file));
+        Object.DestroyImmediate(camera.gameObject);
         captures++;
     }
 
@@ -720,12 +682,6 @@ public static class PresentationUnityCheck
         Activator.CreateInstance(TypeOf(type), new ConfigFile(Path.GetFullPath(file), false));
     private static object Get(object target, string field) => target.GetType().GetField(field, All)?.GetValue(target);
     private static object GetStatic(Type type, string field) => type.GetField(field, All)?.GetValue(null);
-    private static void Set(object target, string field, object value) => target.GetType().GetField(field, All).SetValue(target, value);
-    private static void SetStatic(Type type, string field, object value) => type.GetField(field, All).SetValue(null, value);
-    private static object Call(object target, string method, params object[] args) =>
-        target.GetType().GetMethod(method, All).Invoke(target, args);
-    private static object CallStatic(Type type, string method, params object[] args) =>
-        type.GetMethod(method, All).Invoke(null, args);
     private static void Text(object target, string field, string value)
     {
         TMP_Text label = target == null ? null : target.GetType().GetField(field, All)?.GetValue(target) as TMP_Text;

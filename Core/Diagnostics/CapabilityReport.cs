@@ -79,18 +79,17 @@ namespace BoscaliSummer.Core.Diagnostics
                 $"HighCommand={highCommand}, AutopilotLanding={autopilotLanding}, ThreatPictureFeed={threatPictureFeed}.");
             Plugin.Logger.LogInfo(
                 "Wing Command API: squad " +
-                (WingLink.SquadAvailable ? "OK" : WingLink.SquadUnavailableReason) +
-                "; pilot studio " +
-                (WingLink.PilotStudioAvailable ? "OK" : WingLink.PilotStudioUnavailableReason) + ".");
+                (WingLink.SquadAvailable ? "OK" : WingLink.SquadUnavailableReason) + ".");
 
             try
             {
-                if (Encyclopedia.i != null)
+                Encyclopedia encyclopedia = GameAccess.EncyclopediaOrNull;
+                if (encyclopedia?.buildings != null)
                 {
                     var labels = new List<string>();
-                    for (int i = 0; i < Encyclopedia.i.buildings.Count; i++)
+                    for (int i = 0; i < encyclopedia.buildings.Count; i++)
                     {
-                        BuildingDefinition definition = Encyclopedia.i.buildings[i];
+                        BuildingDefinition definition = encyclopedia.buildings[i];
                         if (definition != null && definition.buildingType == BuildingType.DEF)
                             labels.Add(definition.jsonKey + " (" + definition.unitName + ")");
                     }

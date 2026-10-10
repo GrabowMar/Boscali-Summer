@@ -1,6 +1,5 @@
 using BoscaliSummer.Modules.Progression.Domain;
 using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Core.Ui;
 
 namespace BoscaliSummer.Modules.Progression.Presentation
@@ -22,12 +21,10 @@ namespace BoscaliSummer.Modules.Progression.Presentation
 
         protected override string Owner => WidgetOwner;
         protected override string ChannelKey => "ace-hunt";
-        protected override string ChannelLabel => "Ace hunt";
 
         internal void Configure(ISquadView view)
         {
             squad = view;
-            DeclareFeed();
         }
 
         protected override bool WantsLine()

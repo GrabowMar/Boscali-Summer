@@ -1,5 +1,4 @@
 using BoscaliSummer.Modules.Immersion.Domain;
-using BoscaliSummer.Core.Game;
 using UnityEngine;
 
 namespace BoscaliSummer.Modules.Immersion.Runtime
@@ -29,12 +28,6 @@ namespace BoscaliSummer.Modules.Immersion.Runtime
         public Quaternion Offset { get; private set; } = Quaternion.identity;
         public Vector3 ForceG => force;
         public Vector3 AnglesDeg => new Vector3(pitch, yaw, roll);
-
-        public void DebugForce(Vector3 forceG, float seconds)
-        {
-            debugForce = forceG;
-            debugUntil = Time.unscaledTime + seconds;
-        }
 
         public void Measure(Aircraft aircraft, float dt)
         {
@@ -90,7 +83,7 @@ namespace BoscaliSummer.Modules.Immersion.Runtime
             rateDeg = Vector3.Lerp(rateDeg, rates, k);
         }
 
-        public void Step(float dt, float strength, bool active, float pilotStrain = 0f, bool comfort = false)
+        public void Step(float dt, float strength, bool active, float exertion01 = 0f, float breathLift01 = .5f, bool comfort = false)
         {
             float tp = 0f, ty = 0f, tr = 0f;
             if (active)
@@ -102,7 +95,7 @@ namespace BoscaliSummer.Modules.Immersion.Runtime
                 ty *= 0.28f;
                 tr *= 0.28f;
                 if (!comfort)
-                    tp += ImmersionMath.BreathingOffset(Time.time, 13f + pilotStrain * 9f, 0.06f) * strength;
+                    tp += (Mathf.Clamp01(breathLift01) - .5f) * (.12f + .1f * Mathf.Clamp01(exertion01)) * strength;
             }
             (pitch, pitchVel) = ImmersionMath.SpringStep(pitch, pitchVel, tp, dt);
             (yaw, yawVel) = ImmersionMath.SpringStep(yaw, yawVel, ty, dt);

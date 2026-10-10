@@ -1,18 +1,16 @@
 using System;
 using System.Collections.Generic;
-using BepInEx.Logging;
 using BoscaliSummer.Modules.TheaterOps.Configuration;
 using BoscaliSummer.Modules.TheaterOps.Domain;
 using BoscaliSummer.Modules.TheaterOps.Networking;
 using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Modules;
 using BoscaliSummer.Core.Services;
-using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Core.Game;
 using NuclearOption.SavedMission;
 using NuclearOption.SavedMission.Objectives;
 using UnityEngine;
+using BoscaliSummer.Core.Math;
 
 namespace BoscaliSummer.Modules.TheaterOps.Runtime
 {
@@ -35,6 +33,9 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
             new FrontlineTracePoint[FrontlineTraceLimits.MaximumPoints];
         private readonly int[] traceLengths = new int[FrontlineTraceLimits.MaximumTraces];
         private readonly float[] tracePressure = new float[FrontlineTraceLimits.MaximumTraces];
+        private readonly float[] pointDistance = new float[FrontlineTraceLimits.MaximumPoints];
+        private readonly int[] pointOrder = new int[FrontlineTraceLimits.MaximumPoints];
+        private readonly List<Vector2> ownGround = new List<Vector2>(256);
         private readonly List<WarOffer> choices = new List<WarOffer>(LivingWarRules.MaximumOffers);
         private readonly Dictionary<string, FactionWar> wars = new Dictionary<string, FactionWar>(MaximumFactions);
         private readonly List<FactionHQ> hqs = new List<FactionHQ>(MaximumFactions);
@@ -44,7 +45,6 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
         private TheaterLogisticsService logistics;
         private LivingFrontNet network;
         private NavalFrontService naval;
-        private ManualLogSource logger;
         private float nextRoll;
         private int cursor;
         private string localCommandStatus = "";
@@ -93,14 +93,13 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
 
         internal void Configure(TheaterOpsSettings config, TheaterPriorityService priorityService,
             TheaterLogisticsService logisticsService, LivingFrontNet transport,
-            NavalFrontService navalService, ManualLogSource log)
+            NavalFrontService navalService)
         {
             settings = config;
             priority = priorityService;
             logistics = logisticsService;
             network = transport;
             naval = navalService;
-            logger = log;
         }
 
         private void Awake() => Active = this;
@@ -241,7 +240,7 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
                 if (unit == null || unit.disabled || !ReferenceEquals(unit.NetworkHQ, war.HQ))
                     continue;
                 GlobalPosition point = unit.GlobalPosition();
-                if (DistanceSquared(point.x, point.z, op.X, op.Z) >
+                if (Scalar.Distance2DSquared(point.x, point.z, op.X, op.Z) >
                     PresenceRadius * PresenceRadius) continue;
                 if (unit is Aircraft) op.AirGroups++;
                 else if (unit is Ship) op.NavalGroups++;
@@ -312,7 +311,8 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
             if (war.Active?.Objective == true)
                 AddObjective(war, MissionManager.Objectives?.GetObjective(war.Active.Key), active);
             for (int i = 0; i < war.Proposals.Count; i++)
-                AddObjective(war, MissionManager.Objectives?.GetObjective(war.Proposals[i].TargetKey), active);
+                if (!war.Proposals[i].TargetKey.StartsWith("S:", StringComparison.Ordinal))   // front sectors are not missions; GetObjective throws on them
+                    AddObjective(war, MissionManager.Objectives?.GetObjective(war.Proposals[i].TargetKey), active);
             if (active.Count == 0) return;
             int inspected = 0;
             while (inspected < Math.Min(active.Count, MaximumObjectiveScan) && war.Candidates.Count < 4)
@@ -333,7 +333,7 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
                     !(objective is IObjectiveWithPosition positioned) || positioned.Positions.Count == 0)
                     return;
                 GlobalPosition point = positioned.Positions[0].Position;
-                if (!Finite(point.x) || !Finite(point.z)) return;
+                if (!float.IsFinite(point.x) || !float.IsFinite(point.z)) return;
                 string key = objective.SavedObjective.UniqueName;
                 if (string.IsNullOrEmpty(key)) return;
                 for (int i = 0; i < war.Candidates.Count; i++)
@@ -352,15 +352,25 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
             if (territory == null) return;
             int count = Mathf.Clamp(territory.CopyFrontlineTraces(war.HQ.GetInstanceID(),
                 tracePoints, traceLengths, tracePressure), 0, FrontlineTraceLimits.MaximumTraces);
+            CollectOwnGround(war);
+            // Pin the live operation's and the offers' sector fronts where they were offered, as SenseObjectives does for
+            // objectives: the samples below follow moving units, and Pick / AdvanceOperation look the front up by key.
+            if (war.Active != null && !war.Active.Objective) Pin(war, war.Active.Key, war.Active.Label, war.Active.X, war.Active.Z);
+            for (int i = 0; i < war.Proposals.Count; i++)
+                if (war.Proposals[i].TargetKey.StartsWith("S:", StringComparison.Ordinal))
+                    Pin(war, war.Proposals[i].TargetKey, war.Proposals[i].Label, war.Proposals[i].X, war.Proposals[i].Z);
             int start = 0;
             for (int trace = 0; trace < count && war.Candidates.Count < LivingWarRules.MaximumFronts; trace++)
             {
                 int length = Mathf.Clamp(traceLengths[trace], 0, tracePoints.Length - start);
-                for (int part = 1; part <= 3 && war.Candidates.Count < LivingWarRules.MaximumFronts; part++)
+                // Sample the stretches nearest our own ground forces: fixed quarter points along a 100+ km
+                // line almost never fall inside the 3 km presence radius, so the staff never saw anyone.
+                int tries = OrderByOwnGround(start, length);
+                for (int k = 0, added = 0; k < tries && added < 3 && war.Candidates.Count < LivingWarRules.MaximumFronts; k++)
                 {
                     if (length < 2) break;
-                    FrontlineTracePoint point = tracePoints[start + (length - 1) * part / 4];
-                    if (!Finite(point.X) || !Finite(point.Z)) continue;
+                    FrontlineTracePoint point = tracePoints[pointOrder[k]];
+                    if (!float.IsFinite(point.X) || !float.IsFinite(point.Z)) continue;
                     int gx = Mathf.FloorToInt(point.X / LocalSectorSize);
                     int gz = Mathf.FloorToInt(point.Z / LocalSectorSize);
                     string key = "S:" + gx + ":" + gz;
@@ -368,17 +378,72 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
                     for (int i = 0; i < war.Candidates.Count; i++)
                         if (war.Candidates[i].Key == key ||
                             (!war.Candidates[i].Objective &&
-                             DistanceSquared(war.Candidates[i].X, war.Candidates[i].Z,
-                                point.X, point.Z) < 2000f * 2000f)) { duplicate = true; break; }
+                             Scalar.Distance2DSquared(war.Candidates[i].X, war.Candidates[i].Z,
+                                point.X, point.Z) < 2000f * 2000f))
+                        {
+                            duplicate = true;   // a pinned front takes the pressure of the trace running through it
+                            if (!war.Candidates[i].Objective)
+                                war.Candidates[i].Pressure = Mathf.Max(war.Candidates[i].Pressure, Mathf.Clamp01(tracePressure[trace]));
+                            break;
+                        }
                     if (duplicate) continue;
                     war.Candidates.Add(new FrontCandidate
                     {
                         Key = key, Label = "FRONT " + gx + "/" + gz,
                         X = point.X, Z = point.Z, Pressure = Mathf.Clamp01(tracePressure[trace]),
                     });
+                    added++;
                 }
                 start += length;
             }
+        }
+
+        private static void Pin(FactionWar war, string key, string label, float x, float z)
+        {
+            if (war.Candidates.Count >= LivingWarRules.MaximumFronts || !float.IsFinite(x) || !float.IsFinite(z)) return;
+            for (int i = 0; i < war.Candidates.Count; i++) if (war.Candidates[i].Key == key) return;
+            war.Candidates.Add(new FrontCandidate { Key = key, Label = label, X = x, Z = z });
+        }
+
+        private void CollectOwnGround(FactionWar war)
+        {
+            ownGround.Clear();
+            List<Unit> all = UnitRegistry.allUnits;
+            if (all == null) return;
+            int cap = Math.Min(all.Count, MaximumUnitScan);
+            for (int i = 0; i < cap; i++)
+            {
+                Unit unit = all[i];
+                if (!(unit is GroundVehicle) || unit.disabled || !ReferenceEquals(unit.NetworkHQ, war.HQ)) continue;
+                GlobalPosition position = unit.GlobalPosition();
+                if (float.IsFinite(position.x) && float.IsFinite(position.z)) ownGround.Add(new Vector2(position.x, position.z));
+            }
+        }
+
+        /// <summary>Fills <see cref="pointOrder"/> with this trace's point indices, nearest own ground first; with no own
+        /// ground it is the old quarter points. Returns how many entries to try.</summary>
+        private int OrderByOwnGround(int start, int length)
+        {
+            if (length < 2) return 0;
+            if (ownGround.Count == 0)
+            {
+                for (int part = 1; part <= 3; part++) pointOrder[part - 1] = start + (length - 1) * part / 4;
+                return 3;
+            }
+            // ponytail: at most 64 evenly spaced points per trace (~2.5 km apart on a 160 km line) x own vehicles per
+            // 10 s review; a spatial index would be the upgrade if factions field thousands of vehicles.
+            int stride = Mathf.Max(1, length / 64), n = 0;
+            for (int i = 0; i < length; i += stride, n++)
+            {
+                FrontlineTracePoint point = tracePoints[start + i];
+                float best = float.MaxValue;
+                for (int u = 0; u < ownGround.Count; u++)
+                    best = Mathf.Min(best, Scalar.Distance2DSquared(point.X, point.Z, ownGround[u].x, ownGround[u].y));
+                pointDistance[n] = float.IsFinite(point.X) && float.IsFinite(point.Z) ? best : float.MaxValue;
+                pointOrder[n] = start + i;
+            }
+            Array.Sort(pointDistance, pointOrder, 0, n);
+            return n;
         }
 
         private static void CountUnits(FactionWar war)
@@ -407,12 +472,14 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
                 GlobalPosition position;
                 if (friendly) position = unit.GlobalPosition();
                 else if (!war.HQ.TryGetKnownPosition(unit, out position)) continue;
-                if (!Finite(position.x) || !Finite(position.z)) continue;
+                if (!float.IsFinite(position.x) || !float.IsFinite(position.z)) continue;
                 for (int j = 0; j < war.Candidates.Count; j++)
                 {
                     FrontCandidate front = war.Candidates[j];
-                    if (DistanceSquared(position.x, position.z, front.X, front.Z) >
-                        PresenceRadius * PresenceRadius) continue;
+                    // Own forces count within the radius an operation assigns from (they hold ~10 km behind the line);
+                    // hostiles only at the fix itself, so "resistance" stays local.
+                    float reach = friendly ? AssignmentRadius : PresenceRadius;
+                    if (Scalar.Distance2DSquared(position.x, position.z, front.X, front.Z) > reach * reach) continue;
                     if (friendly) front.Friendly++; else front.Hostile++;
                 }
             }
@@ -434,7 +501,7 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
                     airbase == null || airbase.AttachedAirbase || airbase.UnitDestroyed()) continue;
                 Transform center = airbase.center != null ? airbase.center : airbase.transform;
                 GlobalPosition position = center.GlobalPosition();
-                float distance = DistanceSquared(x, z, position.x, position.z);
+                float distance = Scalar.Distance2DSquared(x, z, position.x, position.z);
                 if (distance > nearest) continue;
                 nearest = distance;
                 owned = ReferenceEquals(airbase.CurrentHQ, hq);
@@ -459,7 +526,8 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
         private static string RiskOf(WarFrontRead front) => !front.Observed ? "UNKNOWN"
             : front.Hostile > front.Friendly ? "HIGH" : "MODERATE";
 
-        private static string ForcesOf(WarFrontRead front) => front.Friendly + " nearby friendly units / " +
+        private static string ForcesOf(WarFrontRead front) =>
+            front.Friendly + (front.Friendly == 1 ? " friendly unit" : " friendly units") + " / " +
             (front.Observed ? front.Hostile + " tracked hostile" : "resistance unknown");
 
         private static string AimOf(string kind, string key, bool objective) =>
@@ -478,7 +546,7 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
                 {
                     front = war.Reads[i];
                     return LivingWarRules.Score(front, war.Posture, out string kind) > 0f &&
-                        kind == offer.Kind && DistanceSquared(offer.X, offer.Z, front.X, front.Z) <= 1f;
+                        kind == offer.Kind && Scalar.Distance2DSquared(offer.X, offer.Z, front.X, front.Z) <= 1f;
                 }
             return false;
         }
@@ -496,7 +564,7 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
                 string brief = AimOf(offer.Kind, offer.Front.Key, offer.Front.Objective);
                 war.Proposals.Add(new TheaterProposalView(war.NextId++, war.Revision,
                     offer.Kind, offer.Front.Label, offer.Front.Key, offer.Front.X, offer.Front.Z,
-                    brief + ". Native convoy <=35% pool /120s.", RiskOf(offer.Front), ForcesOf(offer.Front),
+                    brief + ".", RiskOf(offer.Front), ForcesOf(offer.Front),
                     Mathf.Max(0f, war.OfferDeadline - now)));
             }
             war.OfferedOnce = true;
@@ -546,7 +614,7 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
             if (!secured && !repulsed && !timedOut) return false;
             string outcome = secured ? "SECURED" : repulsed ? "REPULSED" : "STALLED";
             war.Log.Add(op.Label + " · " + outcome);
-            logger?.LogInfo("Living Front " + war.HQ.faction.factionName + " " + op.Label + " " + outcome);
+            Plugin.Logger?.LogInfo("Living Front " + war.HQ.faction.factionName + " " + op.Label + " " + outcome);
             ClearOperationDirective(war);
             naval?.ClearObjective(war.HQ, op.Key);
             war.Active = null;
@@ -637,12 +705,12 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
             out PriorityDirective directive, out bool offensive)
         {
             directive = default; offensive = false;
-            if (!Authoritative || !Finite(x) || !Finite(z) || hq?.faction == null ||
+            if (!Authoritative || !float.IsFinite(x) || !float.IsFinite(z) || hq?.faction == null ||
                 !wars.TryGetValue(hq.faction.factionName, out FactionWar war)) return false;
             if (war.GroupAssignments.TryGetValue(groupId, out var assigned))
             {
                 if (war.Active != null && war.Active.Key == assigned.Key &&
-                    DistanceSquared(x, z, war.Active.X, war.Active.Z) <= AssignmentRadius * AssignmentRadius)
+                    Scalar.Distance2DSquared(x, z, war.Active.X, war.Active.Z) <= AssignmentRadius * AssignmentRadius)
                 {
                     Operation active = war.Active;
                     directive = new PriorityDirective(active.Key, active.Label, active.X, 0f, active.Z);
@@ -652,7 +720,7 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
                 for (int i = 0; i < war.Fronts.Count; i++)
                 {
                     TheaterFrontView held = war.Fronts[i];
-                    if (held.Key != assigned.Key || DistanceSquared(x, z, held.X, held.Z) >
+                    if (held.Key != assigned.Key || Scalar.Distance2DSquared(x, z, held.X, held.Z) >
                         AssignmentRadius * AssignmentRadius) continue;
                     directive = new PriorityDirective(held.Key, held.Label, held.X, 0f, held.Z);
                     return true;
@@ -669,7 +737,7 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
             if (war.Active != null && groupId % 3 == 0)
             {
                 Operation op = war.Active;
-                float distance = DistanceSquared(x, z, op.X, op.Z);
+                float distance = Scalar.Distance2DSquared(x, z, op.X, op.Z);
                 if (distance <= nearest)
                 {
                     nearest = distance; key = op.Key; label = op.Label;
@@ -680,7 +748,7 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
                 for (int i = 0; i < war.Fronts.Count; i++)
                 {
                     TheaterFrontView front = war.Fronts[i];
-                    float distance = DistanceSquared(x, z, front.X, front.Z);
+                    float distance = Scalar.Distance2DSquared(x, z, front.X, front.Z);
                     if (distance > nearest) continue;
                     nearest = distance; key = front.Key; label = front.Label;
                     targetX = front.X; targetZ = front.Z;
@@ -853,11 +921,5 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
         internal bool HasSnapshotFor(string faction) =>
             wars.TryGetValue(faction, out FactionWar war) && war.HasSnapshot;
 
-        private static bool Finite(float value) => !float.IsNaN(value) && !float.IsInfinity(value);
-        private static float DistanceSquared(float ax, float az, float bx, float bz)
-        {
-            float dx = ax - bx, dz = az - bz;
-            return dx * dx + dz * dz;
-        }
     }
 }

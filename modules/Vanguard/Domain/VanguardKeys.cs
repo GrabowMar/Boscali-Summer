@@ -1,0 +1,48 @@
+namespace BoscaliSummer.Modules.Vanguard.Domain
+{
+    internal enum VanguardRole { None, Decoy, Jammer, Drone, Glider, Interceptor, Carrier, Torpedo, Towed, Sentinel, Gunship, Scout, Lander }
+
+    /// <summary>Unit jsonKeys baked into Vanguard.nobp by VanguardBuilder. Renaming one is a save/MP break.</summary>
+    internal static class VanguardKeys
+    {
+        public const string MaldX = "VG_MaldX";
+        public const string MaldJ = "VG_MaldJ";
+        public const string Remora = "VG_Remora";
+        public const string HawcX = "VG_HawcX";
+        public const string AegisDart = "VG_AegisDart";
+        public const string Glaive2A = "VG_Glaive2A";
+        public const string Glaive2S = "VG_Glaive2S";
+        public const string Orca = "VG_Orca";
+        public const string AleX = "VG_AleX";
+        public const string Kestrel = "VG_Kestrel";
+        public const string KestrelMount = "VG_Kestrel_Sled"; // KS-01 launch sled (hold mount)
+        public const string Hamilcar = "VG_Hamilcar";
+        public const string AegisInfo = "WI_VG_Aegis"; // WeaponInfo asset name of the AEGIS pod
+        public const string LanceInfo = "WI_VG_Lance";   // RG-12 LANCE railgun pod WeaponInfo
+        public const string SkywellInfo = "WI_VG_Skywell";   // SKYWELL kit WeaponInfo (cargo MountedMissile)
+        public const string SkywellMount = "VG_Skywell_Kit";
+
+        /// <summary>GLAIVE family (gun drones carried as missiles); Carrier is the legacy shared role.</summary>
+        public static bool IsGunDrone(VanguardRole role) => role == VanguardRole.Sentinel || role == VanguardRole.Gunship || role == VanguardRole.Carrier;
+
+        public static VanguardRole RoleOf(string jsonKey)
+        {
+            switch (jsonKey)
+            {
+                case MaldX: return VanguardRole.Decoy;
+                case MaldJ: return VanguardRole.Jammer;
+                case Remora: return VanguardRole.Drone;
+                case HawcX: return VanguardRole.Glider;
+                case AegisDart: return VanguardRole.Interceptor;
+                case Glaive2A: return VanguardRole.Sentinel;
+                case Glaive2S: return VanguardRole.Gunship;
+                case Orca: return VanguardRole.Torpedo;
+                case AleX: return VanguardRole.Towed;
+                case Kestrel: return VanguardRole.Scout;
+                case Hamilcar: return VanguardRole.Lander;
+                default: return VanguardRole.None;
+            }
+        }
+
+    }
+}

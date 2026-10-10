@@ -5,7 +5,6 @@ using BoscaliSummer.Modules.Progression.Runtime;
 using BoscaliSummer.Modules.Progression.Presentation;
 using BoscaliSummer.Core.Contracts;
 using BoscaliSummer.Core.Modules;
-using BoscaliSummer.Core.Services;
 using BoscaliSummer.Core.Ui;
 
 namespace BoscaliSummer.Modules.Progression
@@ -52,6 +51,9 @@ namespace BoscaliSummer.Modules.Progression
                     manager, squad, context.Settings.Progression, context.Logger);
                 context.AddSceneService<AceHuntHud>(54).Configure(squad);
                 context.AddSceneService<AceHuntHudLine>(55).Configure(squad);
+                context.AddService<ISquadronInsignia>(new SquadronInsignia(context.Settings.Progression));
+                context.AddSceneService<Visuals.TailPaint>(56).Configure(
+                    context.Settings.Progression, context.Logger, network.Crests, network);
             }
         }
     }

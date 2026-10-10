@@ -4,13 +4,18 @@
     <TargetFramework>net8.0</TargetFramework>
     <AssemblyName>BoscaliSummer.Tests</AssemblyName>
     <RootNamespace>BoscaliSummer.Tests</RootNamespace>
+    <!-- The isolated runner links telemetry DTOs and native stubs without their game/runtime writers.
+         Keep other diagnostics enabled, including the production dead-code tripwire. -->
+    <NoWarn>$(NoWarn);CS0649</NoWarn>
     <GameDir Condition="'$(GameDir)' == ''">C:\Program Files (x86)\Steam\steamapps\common\Nuclear Option</GameDir>
     <ManagedDir>$(GameDir)\NuclearOption_Data\Managed</ManagedDir>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="..\..\Core\Storage\AtomicFile.cs" Link="Framework\AtomicFile.cs" />
     <Compile Include="..\..\Core\Contracts\PortraitRole.cs" Link="Framework\PortraitRole.cs" />
     <Compile Include="..\..\modules\Wing\Domain\Personnel\PilotPortraitGenerator.cs" Link="Features\Wing\PilotPortraitGenerator.cs" />
     <Compile Include="..\..\modules\Weather\Domain\*.cs" LinkBase="Features\Weather" />
+    <Compile Include="..\..\modules\Vanguard\Domain\*.cs" LinkBase="Features\Vanguard" />
     <Compile Include="..\..\modules\Weather\Audio\EnvironmentAudioMath.cs" Link="Features\Weather\EnvironmentAudioMath.cs" />
     <Compile Include="..\..\modules\Immersion\Audio\CanopyWindMath.cs" Link="Features\Immersion\CanopyWindMath.cs" />
     <Compile Include="..\..\modules\Support\Domain\Calls\*.cs" LinkBase="Features\Support\Calls" />
@@ -18,6 +23,7 @@
     <Compile Include="..\..\modules\Support\Domain\Cyber\*.cs" LinkBase="Features\Support\Cyber" />
     <Compile Include="..\..\modules\Support\Domain\Sof\*.cs" LinkBase="Features\Support\Sof" />
     <Compile Include="..\..\modules\Support\Domain\Ops\*.cs" LinkBase="Features\Support\Ops" />
+    <Compile Include="..\..\modules\Support\Domain\Fronts\*.cs" LinkBase="Features\Support\Fronts" />
     <Compile Include="..\..\modules\Support\Domain\C2\*.cs" LinkBase="Features\Support\C2" />
     <Compile Include="..\..\Core\Contracts\FxBudget.cs" Link="Framework\FxBudget.cs" />
     <Compile Include="..\..\Core\Contracts\IWeatherView.cs" Link="Framework\IWeatherView.cs" />
@@ -42,11 +48,7 @@
     <Compile Include="..\..\modules\Autopilot\Domain\CarrierPattern.cs" Link="Features\Autopilot\CarrierPattern.cs" />
     <Compile Include="..\..\modules\Autopilot\Domain\AirframeSeverity.cs" Link="Features\Autopilot\AirframeSeverity.cs" />
     <Compile Include="..\..\modules\Autopilot\Domain\IlsGuidance.cs" Link="Features\Autopilot\IlsGuidance.cs" />
-    <Compile Include="..\..\modules\Autopilot\Domain\IlsHudCopy.cs" Link="Features\Autopilot\IlsHudCopy.cs" />
-    <Compile Include="..\..\modules\Autopilot\Domain\AceRadialMath.cs" Link="Features\Autopilot\AceRadialMath.cs" />
-    <Compile Include="..\..\modules\Autopilot\Domain\AceRadialAction.cs" Link="Features\Autopilot\AceRadialAction.cs" />
-    <Compile Include="..\..\modules\Autopilot\Domain\AceRadialStyle.cs" Link="Features\Autopilot\AceRadialStyle.cs" />
-    <Compile Include="..\..\modules\Autopilot\Domain\AceRadialMenuTree.cs" Link="Features\Autopilot\AceRadialMenuTree.cs" />
+    <Compile Include="..\..\modules\Autopilot\Domain\Menu\*.cs" LinkBase="Features\Autopilot\Menu" />
     <Compile Include="..\..\modules\FireAndDestruction\Domain\CookoffPolicy.cs" Link="Features\FireAndDestruction\CookoffPolicy.cs" />
     <Compile Include="..\..\modules\FireAndDestruction\Domain\HitEscalation.cs" Link="Features\FireAndDestruction\HitEscalation.cs" />
     <Compile Include="..\..\modules\UrbanCombat\Runtime\StrongpointHitPolicy.cs" Link="Features\UrbanCombat\StrongpointHitPolicy.cs" />
@@ -57,6 +59,7 @@
     <Compile Include="..\..\modules\DynamicOperations\Domain\OperationPresentation.cs" Link="Features\DynamicOperations\OperationPresentation.cs" />
     <Compile Include="..\..\modules\DynamicOperations\Domain\OperationRequestPolicy.cs" Link="Features\DynamicOperations\OperationRequestPolicy.cs" />
     <Compile Include="..\..\modules\DynamicOperations\Domain\OperationChains.cs" Link="Features\DynamicOperations\OperationChains.cs" />
+    <Compile Include="..\..\Core\Math\EscalationStage.cs" Link="Infrastructure\EscalationStage.cs" />
     <Compile Include="..\..\modules\DynamicOperations\Domain\OperationTempo.cs" Link="Features\DynamicOperations\OperationTempo.cs" />
     <Compile Include="..\..\modules\DynamicOperations\Domain\OperationFailure.cs" Link="Features\DynamicOperations\OperationFailure.cs" />
     <Compile Include="..\..\modules\DynamicOperations\Domain\ContractShares.cs" Link="Features\DynamicOperations\ContractShares.cs" />
@@ -64,7 +67,7 @@
     <Compile Include="..\..\modules\DynamicOperations\Domain\ContractMarkerMath.cs" Link="Features\DynamicOperations\ContractMarkerMath.cs" />
     <Compile Include="..\..\modules\DynamicOperations\Domain\ContractMarkerLook.cs" Link="Features\DynamicOperations\ContractMarkerLook.cs" />
     <Compile Include="..\..\modules\DynamicOperations\Domain\ContractSelection.cs" Link="Features\DynamicOperations\ContractSelection.cs" />
-    <Compile Include="..\..\modules\Campaign\Domain\MissionInstallPlan.cs" Link="Features\Campaign\MissionInstallPlan.cs" />
+    <Compile Include="..\..\modules\DynamicOperations\Domain\ObjectiveScopeRules.cs" Link="Features\DynamicOperations\ObjectiveScopeRules.cs" />
     <Compile Include="..\..\Core\Contracts\IObservationSource.cs" Link="Framework\IObservationSource.cs" />
     <Compile Include="..\..\Core\Contracts\IHostSettingsView.cs" Link="Framework\IHostSettingsView.cs" />
     <Compile Include="..\..\Core\Contracts\ISecondaryObjectivesView.cs" Link="Framework\ISecondaryObjectivesView.cs" />
@@ -84,6 +87,9 @@
     <Compile Include="..\..\modules\Command\Presentation\MapUi\MfdNewsFeed.cs" Link="Features\Command\MfdNewsFeed.cs" />
     <Compile Include="..\..\modules\Support\Runtime\SupportMapGesture.cs" Link="Features\Support\SupportMapGesture.cs" />
     <Compile Include="..\..\Core\Math\Deterministic.cs" Link="Core\Math\Deterministic.cs" />
+    <Compile Include="..\..\Core\Math\Scalar.cs" Link="Core\Math\Scalar.cs" />
+    <Compile Include="..\..\Core\Math\FlightLoad.cs" Link="Core\Math\FlightLoad.cs" />
+    <Compile Include="..\..\Core\Game\MissionClock.cs" Link="Framework\MissionClock.cs" />
     <Compile Include="..\..\modules\FireAndDestruction\Buildings\ImpactScorchPolicy.cs" Link="Features\FireAndDestruction\ImpactScorchPolicy.cs" />
     <Compile Include="..\..\modules\FireAndDestruction\Runtime\FireScorchPolicy.cs" Link="Features\FireAndDestruction\FireScorchPolicy.cs" />
     <Compile Include="..\..\modules\FireAndDestruction\Runtime\FireGroundSnapPolicy.cs" Link="Features\FireAndDestruction\FireGroundSnapPolicy.cs" />
@@ -98,20 +104,23 @@
     <Compile Include="..\..\modules\Radio\Runtime\RadioProgramming.cs" Link="Features\Radio\RadioProgramming.cs" />
     <Compile Include="..\..\modules\Squad\Domain\AceCareer.cs" Link="Features\Squad\AceCareer.cs" />
     <Compile Include="..\..\modules\Squad\Domain\SnapshotRevision.cs" Link="Features\Squad\SnapshotRevision.cs" />
-    <Compile Include="..\..\modules\Radio\Presentation\PngIconHeader.cs" Link="Features\Radio\PngIconHeader.cs" />
+    <Compile Include="..\..\Core\Util\PngSprites.cs" Link="Core\PngSprites.cs" />
+    <Compile Include="..\..\Core\Util\PcmWav.cs" Link="Core\PcmWav.cs" />
     <Compile Include="..\..\Core\Contracts\IPlayerPerks.cs" Link="Framework\IPlayerPerks.cs" />
     <Compile Include="..\..\Core\Contracts\IProgressionView.cs" Link="Framework\IProgressionView.cs" />
     <Compile Include="..\..\modules\Progression\Runtime\PerkCatalog.cs" Link="Features\Progression\PerkCatalog.cs" />
     <Compile Include="..\..\modules\Progression\Presentation\SkillBoardLayout.cs" Link="Features\Progression\SkillBoardLayout.cs" />
     <Compile Include="..\..\modules\Progression\Runtime\AceSkillCatalog.cs" Link="Features\Progression\AceSkillCatalog.cs" />
     <Compile Include="..\..\modules\Progression\Runtime\EmblemDesign.cs" Link="Features\Progression\EmblemDesign.cs" />
-    <Compile Include="..\..\modules\Progression\Runtime\PilotDraft.cs" Link="Features\Progression\PilotDraft.cs" />
+    <Compile Include="..\..\modules\Progression\Runtime\CrestBoard.cs" Link="Features\Progression\CrestBoard.cs" />
+    <Compile Include="..\..\modules\Progression\Runtime\EmblemRaster.cs" Link="Features\Progression\EmblemRaster.cs" />
+    <Compile Include="..\..\modules\Progression\Runtime\LiveryCodec.cs" Link="Features\Progression\LiveryCodec.cs" />
     <Compile Include="..\..\modules\Support\Runtime\SupportModel.cs" Link="Features\Support\SupportModel.cs" />
     <Compile Include="..\..\modules\Support\Runtime\JtacResolve.cs" Link="Features\Support\JtacResolve.cs" />
     <Compile Include="..\..\modules\Support\Runtime\StrikeBallistics.cs" Link="Features\Support\StrikeBallistics.cs" />
-    <Compile Include="..\..\modules\Support\Runtime\IntelGate.cs" Link="Features\Support\IntelGate.cs" />
-    <Compile Include="..\..\modules\Support\Runtime\WindowMath.cs" Link="Features\Support\WindowMath.cs" />
     <Compile Include="..\..\modules\UrbanCombat\Runtime\TroopDeploymentMath.cs" Link="Features\UrbanCombat\TroopDeploymentMath.cs" />
+    <Compile Include="..\..\modules\UrbanCombat\Runtime\HaloGlidePlan.cs" Link="Features\UrbanCombat\HaloGlidePlan.cs" />
+    <Compile Include="..\..\modules\UrbanCombat\Runtime\FastRopePlan.cs" Link="Features\UrbanCombat\FastRopePlan.cs" />
     <Compile Include="..\..\modules\UrbanCombat\Runtime\GarrisonMarkerInfo.cs" Link="Features\UrbanCombat\GarrisonMarkerInfo.cs" />
     <Compile Include="..\..\modules\UrbanCombat\Runtime\SiegeMath.cs" Link="Features\UrbanCombat\SiegeMath.cs" />
     <Compile Include="..\..\modules\UrbanCombat\Runtime\GarrisonComposition.cs" Link="Features\UrbanCombat\GarrisonComposition.cs" />
@@ -129,13 +138,9 @@
     <Compile Include="..\..\modules\Command\Runtime\SectorContour.cs" Link="Features\Command\SectorContour.cs" />
     <Compile Include="..\..\modules\Command\Domain\SortieClassifier.cs" Link="Features\Command\SortieClassifier.cs" />
     <Compile Include="..\..\modules\Command\Domain\TheaterReadout.cs" Link="Features\Command\TheaterReadout.cs" />
-    <Compile Include="..\..\modules\Command\Domain\OperationsBoardFit.cs" Link="Features\Command\OperationsBoardFit.cs" />
     <Compile Include="..\..\modules\Command\Domain\ControlFieldCore.cs" Link="Features\Command\ControlFieldCore.cs" />
-    <Compile Include="..\..\modules\Command\Domain\StrOperationsBoard.cs" Link="Features\Command\StrOperationsBoard.cs" />
-    <Compile Include="..\..\modules\Command\Domain\RoomPlotModel.cs" Link="Features\Command\RoomPlotModel.cs" />
     <Compile Include="..\..\modules\HighCommand\Domain\CommandEconomy.cs" Link="Features\HighCommand\CommandEconomy.cs" />
     <Compile Include="..\..\modules\HighCommand\Domain\CommandLog.cs" Link="Features\HighCommand\CommandLog.cs" />
-    <Compile Include="..\..\modules\HighCommand\Domain\CommandMarkerPolicy.cs" Link="Features\HighCommand\CommandMarkerPolicy.cs" />
     <Compile Include="..\..\Core\Contracts\CommanderLogLine.cs" Link="Framework\CommanderLogLine.cs" />
     <Compile Include="..\..\modules\HighCommand\Domain\CommanderGenerator.cs" Link="Features\HighCommand\CommanderGenerator.cs" />
     <Compile Include="..\..\modules\HighCommand\Domain\CommandSlot.cs" Link="Features\HighCommand\CommandSlot.cs" />
@@ -150,14 +155,8 @@
     <Compile Include="..\..\modules\TheaterOps\Domain\NavalTask.cs" Link="Features\TheaterOps\NavalTask.cs" />
     <Compile Include="..\..\modules\AirSurvival\Domain\AirStationPolicy.cs" Link="Features\AirSurvival\AirStationPolicy.cs" />
     <Compile Include="..\..\modules\TheaterOps\Domain\ReinforcementGate.cs" Link="Features\TheaterOps\ReinforcementGate.cs" />
-    <Compile Include="..\..\modules\TheaterOps\Domain\OffensivePlan.cs" Link="Features\TheaterOps\OffensivePlan.cs" />
     <Compile Include="..\..\modules\TheaterOps\Domain\FrontlineTactics.cs" Link="Features\TheaterOps\FrontlineTactics.cs" />
-    <Compile Include="..\..\modules\TheaterOps\Domain\InfluenceState.cs" Link="Features\TheaterOps\InfluenceState.cs" />
-    <Compile Include="..\..\modules\TheaterOps\Domain\DirectorDecision.cs" Link="Features\TheaterOps\Domain\DirectorDecision.cs" />
-    <Compile Include="..\..\modules\TheaterOps\Domain\AreaResistance.cs" Link="Features\TheaterOps\Domain\AreaResistance.cs" />
     <Compile Include="..\..\modules\TheaterOps\Domain\StaffLog.cs" Link="Features\TheaterOps\StaffLog.cs" />
-    <Compile Include="..\..\modules\TheaterOps\Domain\DirectorWords.cs" Link="Features\TheaterOps\DirectorWords.cs" />
-    <Compile Include="..\..\Core\Contracts\ITheaterOperationsView.cs" Link="Framework\ITheaterOperationsView.cs" />
     <Compile Include="..\..\Core\Contracts\IThreatPicture.cs" Link="Framework\IThreatPicture.cs" />
     <Compile Include="..\..\modules\Intel\Domain\*.cs" LinkBase="Features\Intel\Domain" />
     <Compile Include="..\..\modules\Events\Domain\EventDefinition.cs" Link="Features\Events\EventDefinition.cs" />
@@ -167,16 +166,12 @@
     <Compile Include="..\..\Core\Contracts\HudLayout.cs" Link="Framework\HudLayout.cs" />
     <Compile Include="..\..\Core\Contracts\HudPrimitives.cs" Link="Framework\HudPrimitives.cs" />
     <Compile Include="..\..\Core\Contracts\IHudBoard.cs" Link="Framework\IHudBoard.cs" />
-    <Compile Include="..\..\modules\Hud\Domain\HudFeedStore.cs" Link="Features\Hud\HudFeedStore.cs" />
-    <Compile Include="..\..\modules\Hud\Domain\HudNoticeQueue.cs" Link="Features\Hud\HudNoticeQueue.cs" />
-    <Compile Include="..\..\modules\Autopilot\Domain\AutopilotHudCopy.cs" Link="Features\Autopilot\AutopilotHudCopy.cs" />
-    <Compile Include="..\..\modules\QoL\Domain\FuelHudCopy.cs" Link="Features\QoL\FuelHudCopy.cs" />
-    <Compile Include="..\..\modules\Hud\Domain\ChannelFilter.cs" Link="Features\Hud\ChannelFilter.cs" />
-    <Compile Include="..\..\modules\Hud\Domain\WingviewMath.cs" Link="Features\Hud\WingviewMath.cs" />
-    <Compile Include="..\..\modules\Hud\Domain\ThirdPersonHudLayout.cs" Link="Features\Hud\ThirdPersonHudLayout.cs" />
+    <!-- Everything under modules/Hud/Domain and Core/Contracts/Scope is pure and compiles into the tests by wildcard: a page group adds files without touching this project. -->
+    <Compile Include="..\..\modules\Hud\Domain\**\*.cs" LinkBase="Features\Hud" />
+    <Compile Include="..\..\Core\Contracts\Scope\**\*.cs" LinkBase="Framework\Scope" />
+    <Compile Include="..\..\modules\Wing\Domain\Ai\RecoveryRules.cs" Link="Features\Wing\RecoveryRules.cs" />
     <Compile Include="..\..\modules\Progression\Domain\AceHuntHudCopy.cs" Link="Features\Progression\AceHuntHudCopy.cs" />
     <Compile Include="..\..\modules\Radio\Domain\RadioHudCopy.cs" Link="Features\Radio\RadioHudCopy.cs" />
-    <Compile Include="..\..\modules\TheaterOps\Domain\TheaterOpsHudCopy.cs" Link="Features\TheaterOps\TheaterOpsHudCopy.cs" />
     <Compile Include="..\..\modules\Weather\Visuals\CloudNoise3D.cs" Link="Features\Weather\CloudNoise3D.cs" />
     <Compile Include="..\..\modules\Weather\Visuals\CloudBodies.cs" Link="Features\Weather\CloudBodies.cs" />
     <Compile Include="..\..\modules\Weather\Visuals\CloudMaps.cs" Link="Features\Weather\CloudMaps.cs" />
@@ -201,7 +196,6 @@
     <EmbeddedResource Include="..\..\AvionicsUi\Assets\avionics-ui.manifest.json" LogicalName="BoscaliSummer.Tests.avionics-ui.manifest.json" Condition="Exists('..\..\AvionicsUi\Assets\avionics-ui.manifest.json')" />
   </ItemGroup>
   <ItemGroup Label="Concurrent weather and immersion tests">
-    <Compile Include="..\*Tests.cs" />
     <Compile Include="..\..\modules\Immersion\Domain\*.cs" LinkBase="Features\Immersion" />
     <Compile Include="..\..\Core\Contracts\IFlightEnvironmentView.cs" Link="Core\IFlightEnvironmentView.cs" Condition="Exists('..\..\Core\Contracts\IFlightEnvironmentView.cs')" />
     <Reference Include="UnityEngine.CoreModule"><HintPath>$(ManagedDir)\UnityEngine.CoreModule.dll</HintPath><Private>true</Private></Reference>

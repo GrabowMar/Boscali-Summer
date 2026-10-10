@@ -3,16 +3,10 @@ using System.Collections.Generic;
 using UnityEngine;
 
 using BoscaliSummer.Modules.Wing.Domain;
-using BoscaliSummer.Modules.Wing.Runtime;
-using BoscaliSummer.Modules.Wing.Presentation;
 using BoscaliSummer.Modules.Wing.Patches;
 using BoscaliSummer.Modules.Wing.Networking;
 using BoscaliSummer.Modules.Wing.Configuration;
-using BoscaliSummer.Core.Math;
 using BoscaliSummer.Core.Lifecycle;
-using BoscaliSummer.Core.Ui;
-using BoscaliSummer.Core.Util;
-using BoscaliSummer.Core.Storage;
 // Unity calls Awake, Update, FixedUpdate and OnDestroy by reflection.
 #pragma warning disable IDE0051
 
@@ -77,12 +71,17 @@ namespace BoscaliSummer.Modules.Wing.Runtime
 
         private void OnDestroy()
         {
+            ResetForScene();
             if (settings != null)
                 settings.VerboseLogging.SettingChanged -= OnLoggingChanged;
             settings = null;
             if (WingLog.Logger != null)
-                WingLogExport.Stop(WingLog.Logger);
-            if (ReferenceEquals(Instance, this)) Instance = null;
+                WingLogExport.Stop();
+            if (ReferenceEquals(Instance, this))
+            {
+                WingNet.Release();
+                Instance = null;
+            }
         }
 
         private void OnLoggingChanged(object sender, EventArgs e)
@@ -98,7 +97,7 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             if (!patchCheckDone)
             {
                 patchCheckDone = true;
-                PatchManifest.Verify(WingLog.Logger);
+                PatchManifest.Verify();
             }
             // The network is up before a mission is (the lobby): its hooks and hellos run regardless.
             try
@@ -152,7 +151,8 @@ namespace BoscaliSummer.Modules.Wing.Runtime
         // Dispatch by phase rather than delegate so the per-frame path allocates nothing.
         private void Run(IWingService service, Phase phase, float dt)
         {
-            if (faulted.Contains(service)) return;
+            // A fault stops simulation, but must never suppress resource teardown.
+            if (phase != Phase.Deactivate && faulted.Contains(service)) return;
             try
             {
                 switch (phase)

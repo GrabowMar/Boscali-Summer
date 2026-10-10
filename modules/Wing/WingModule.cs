@@ -5,8 +5,6 @@ using BoscaliSummer.Modules.Wing.Presentation;
 using BoscaliSummer.Modules.Wing.Runtime;
 using BoscaliSummer.Core.Contracts;
 using BoscaliSummer.Core.Modules;
-using BoscaliSummer.Core.Services;
-using BoscaliSummer.Core.Ui;
 
 namespace BoscaliSummer.Modules.Wing
 {
@@ -56,10 +54,10 @@ namespace BoscaliSummer.Modules.Wing
             if (context == null) throw new ArgumentNullException(nameof(context));
             WingLog.Init(context.Logger);
             WingSettings.Instance = context.Settings.Wing;
-            WingLogExport.Start(context.Logger);
+            WingLogExport.Start();
             GameAccess.Initialise();
             WingNet.Init();
-            WingData.Load(context.Logger);
+            WingData.Load();
 
             var wing = new WingService();
             wing.RosterChanged += () => WingMembership.Publish(wing.Members);
@@ -68,15 +66,19 @@ namespace BoscaliSummer.Modules.Wing
             runtime.Register(wing);
             runtime.Register(new WingPlans());
             runtime.Register(new DebriefService());
-            runtime.Register(new RadioDirector());
+            var chatter = new RadioDirector();
+            runtime.Register(chatter);
+            context.AddService<IChatterChannel>(chatter);
             runtime.Register(new SpawnService());
             runtime.Register(new PlayerAutopilot());
             runtime.Register(new WingHotkeys());
             runtime.Register(new WingHudPanel());
+            runtime.Register(new WingScopeFeed());
             runtime.Register(new WmcPanel());
             runtime.Register(new DevService());
             context.AddComponent<BridgeState>();
             context.AddService<IWingSquad>(new WingSquadService());
+            context.AddService<IWingOrders>(new WingRadialOrders());
 
             context.Logger.LogInfo($"Wing {WingLog.FullVersion} loaded.");
             context.Logger.LogInfo(new WingDiagnostic(WingDiagnosticEvent.PluginReady, 0));

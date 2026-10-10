@@ -41,9 +41,9 @@ namespace BoscaliSummer.Modules.DynamicOperations.Runtime
         public void Place(float x, float y, float inverseZoom, float zoom)
         {
             root.anchoredPosition = new Vector2(x, y);
-            float scale = OperationMarkerCopy.Finite(inverseZoom) && inverseZoom > 0f ? inverseZoom : 1f;
+            float scale = float.IsFinite(inverseZoom) && inverseZoom > 0f ? inverseZoom : 1f;
             root.localScale = new Vector3(scale, scale, 1f);
-            float map = OperationMarkerCopy.Finite(zoom) && zoom > 0f ? zoom : 1f;
+            float map = float.IsFinite(zoom) && zoom > 0f ? zoom : 1f;
             ring.rectTransform.localScale = new Vector3(map, map, 1f);
         }
 
@@ -56,7 +56,8 @@ namespace BoscaliSummer.Modules.DynamicOperations.Runtime
             icon.rectTransform.sizeDelta = new Vector2(size, size);
             icon.color = Color.white;
             label.enabled = true;
-            if (label.text != card.TitleLine) label.text = card.TitleLine;
+            string titleText = card.TitleLine;
+            if (label.text != titleText) label.text = titleText;
             label.rectTransform.anchoredPosition = new Vector2(0f, size);
             label.color = labelColour;
         }

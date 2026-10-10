@@ -41,25 +41,24 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
         public SpaceMark MarkAt(int index) => marks[index];
 
         public EffortShare ShareAt(int index) => shares[index];
-        public SpaceMark[] CopyMarks() => marks == null ? Array.Empty<SpaceMark>() : (SpaceMark[])marks.Clone();
         public EffortShare[] CopyShares() => shares == null ? Array.Empty<EffortShare>() : (EffortShare[])shares.Clone();
 
         internal bool Valid(float now)
         {
             if (Id <= 0 || (!WatchOfficer && Maker == 0) || !TaskedFees.ValidProfile(HumanProfile) ||
                 !TaskedKinds.TryGet(Action, out _) || !SpaceRules.MissionTime(CreatedAt) ||
-                !SpaceRules.MissionTime(now) || now < CreatedAt || !SpaceRules.Finite(ExpiresAt) ||
+                !SpaceRules.MissionTime(now) || now < CreatedAt || !float.IsFinite(ExpiresAt) ||
                 ExpiresAt <= CreatedAt || now >= ExpiresAt || marks == null || marks.Length == 0 || shares == null) return false;
             for (int i = 0; i < marks.Length; i++)
             {
                 SpaceMark mark = marks[i];
                 if (mark.Id <= 0 || !Coordinate(mark.X) || !Coordinate(mark.Z) ||
-                    !SpaceRules.Finite(mark.ExpiresAt) || CreatedAt >= mark.ExpiresAt ||
+                    !float.IsFinite(mark.ExpiresAt) || CreatedAt >= mark.ExpiresAt ||
                     (mark.Source != BirdKind.Optical && mark.Source != BirdKind.Radar)) return false;
                 for (int j = 0; j < i; j++) if (marks[j].Id == mark.Id) return false;
             }
             for (int i = 0; i < shares.Length; i++)
-                if (shares[i].Player == 0 || !SpaceRules.Finite(shares[i].Effort) || shares[i].Effort < 0) return false;
+                if (shares[i].Player == 0 || !float.IsFinite(shares[i].Effort) || shares[i].Effort < 0) return false;
             return true;
         }
 
@@ -70,7 +69,7 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
             return true;
         }
 
-        private static bool Coordinate(float value) => SpaceRules.Finite(value) && Math.Abs(value) <= 10000000f;
+        private static bool Coordinate(float value) => float.IsFinite(value) && Math.Abs(value) <= 10000000f;
     }
 
     internal readonly struct TaskedPostInfo
@@ -156,16 +155,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
         public int Posted { get { SyncContacts(); return posted; } }
         public int Fired { get { SyncContacts(); return fired; } }
         public int Generation { get { SyncContacts(); return retired ? 0 : sceneGeneration; } }
-        public int ConsumedTokenCount { get { SyncContacts(); return consumed.Count; } }
-
-        /// <summary>Live posts made by WATCH OFFICER OVERLORD (inside their own 600 s life).</summary>
-        public int CountWatchOfficer(float now)
-        {
-            SyncContacts();
-            int n = 0;
-            foreach (Entry entry in calls.Values) if (entry.Call.WatchOfficer && entry.Call.Valid(now)) n++;
-            return n;
-        }
 
         /// <summary>Live OVERLORD posts of one domain: SPACE, CYBER and SOF each keep their own allowance, so one domain's posts never use up another's.</summary>
         public int CountWatchOfficer(float now, TaskedDomain domain)
@@ -231,14 +220,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
             Add(candidate, true);
             call = candidate;
             return true;
-        }
-
-        public float EffortBalance(SpaceContacts contacts, ulong player)
-        {
-            SyncContacts();
-            if (contacts == null || player == 0 || (workOwner != null && !ReferenceEquals(workOwner, contacts))) return 0;
-            effortAdjustments.TryGetValue(player, out float adjustment);
-            return contacts.Effort(player) + adjustment;
         }
 
         public bool TryGet(int callId, out TaskedCall call)
@@ -427,14 +408,7 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
 
         private static void ResetClaim(Entry entry) { entry.Status = Status.Available; entry.Claim = default; entry.Claims.Clear(); }
         private void Adjust(ulong player, float amount) { effortAdjustments.TryGetValue(player, out float existing); effortAdjustments[player] = existing + amount; }
-        private static bool Deadline(float now, float seconds, out float deadline) { deadline = now + seconds; return SpaceRules.Finite(deadline) && deadline > now; }
-    }
-
-    internal readonly struct ContributorPayout
-    {
-        public readonly ulong Player;
-        public readonly float Amount;
-        public ContributorPayout(ulong player, float amount) { Player = player; Amount = amount; }
+        private static bool Deadline(float now, float seconds, out float deadline) { deadline = now + seconds; return float.IsFinite(deadline) && deadline > now; }
     }
 
     /// <summary>Adjacent census boundaries (1/2, 4/5, 16/17) must stay crossed for sixty mission seconds.</summary>
@@ -466,54 +440,9 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
         private static int Category(int humans) => humans == 1 ? 0 : humans <= 4 ? 1 : humans <= 16 ? 2 : 3;
     }
 
-    internal readonly struct FeeSettlement
-    {
-        public readonly float Hq;
-        public readonly ContributorPayout[] Payouts;
-        public FeeSettlement(float hq, ContributorPayout[] payouts) { Hq = hq; Payouts = payouts; }
-    }
-
+    /// <summary>The human-census rules of the board (a claim itself is free since OPS FRONTS S0).</summary>
     internal static class TaskedFees
     {
-        public static int Quote(SupportActionId action, int hostBaselinePrice, int humanProfile, bool ownCall)
-        {
-            if (SofPosts.IsPost(action)) return ValidProfile(humanProfile) ? 0 : -1; // a SOF post is a service: free to claim
-            if (hostBaselinePrice <= 0 || !ValidProfile(humanProfile) || !TaskedKinds.TryGet(action, out TaskedKind row)) return -1;
-            if ((humanProfile == 1 && ownCall) || (humanProfile >= 2 && humanProfile <= 4)) return 0;
-            return action == SupportActionId.Artillery ? Math.Max(1, (int)Math.Round(hostBaselinePrice * .25d, MidpointRounding.AwayFromZero)) :
-                row.Tier == CallTier.Light ? 10 : row.Tier == CallTier.Heavy ? 25 : 120;
-        }
-
-        public static FeeSettlement Split(int chargedFee, bool watchOfficer, EffortShare[] verifiedShares, int humanProfile = 5)
-        {
-            if (chargedFee <= 0) return new FeeSettlement(0, Array.Empty<ContributorPayout>());
-            if (watchOfficer || !ValidProfile(humanProfile) || humanProfile <= 4 || verifiedShares == null ||
-                verifiedShares.Length == 0 || verifiedShares.Length > TaskedBoard.MaxMarks)
-                return new FeeSettlement(chargedFee, Array.Empty<ContributorPayout>());
-            var players = new List<ulong>(TaskedBoard.MaxMarks);
-            var weights = new List<double>(TaskedBoard.MaxMarks);
-            double total = 0;
-            foreach (EffortShare share in verifiedShares)
-            {
-                if (share.Player == 0 || !SpaceRules.Finite(share.Effort) || share.Effort < 0)
-                    return new FeeSettlement(chargedFee, Array.Empty<ContributorPayout>());
-                if (share.Effort == 0) continue;
-                int index = players.IndexOf(share.Player);
-                if (index < 0) { players.Add(share.Player); weights.Add(share.Effort); }
-                else weights[index] += share.Effort;
-                total += share.Effort;
-            }
-            if (total <= 0) return new FeeSettlement(chargedFee, Array.Empty<ContributorPayout>());
-            var payouts = new ContributorPayout[players.Count];
-            float distributed = 0;
-            for (int i = 0; i < payouts.Length; i++)
-            {
-                float amount = (float)(chargedFee * .7d * weights[i] / total);
-                payouts[i] = new ContributorPayout(players[i], amount); distributed += amount;
-            }
-            return new FeeSettlement(chargedFee - distributed, payouts);
-        }
-
         internal static bool ValidProfile(int humanProfile) => humanProfile > 0 && humanProfile <= SpaceContacts.MaxPlayers;
     }
 }

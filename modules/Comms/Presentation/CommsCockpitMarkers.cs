@@ -4,11 +4,11 @@ using BoscaliSummer.Modules.Comms.Configuration;
 using BoscaliSummer.Modules.Comms.Domain;
 using BoscaliSummer.Modules.Comms.Runtime;
 using BoscaliSummer.Core.Lifecycle;
-using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Core.Game;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
+using BoscaliSummer.Core.Math;
 
 namespace BoscaliSummer.Modules.Comms.Presentation
 {
@@ -31,6 +31,7 @@ namespace BoscaliSummer.Modules.Comms.Presentation
         private CommsManager manager;
         private GameObject root;
         private RectTransform canvasRect;
+        private Canvas canvas;
         private Marker[] markers;
         private readonly List<CommsItem> pings = new List<CommsItem>(16);
         private readonly Rect[] captions = new Rect[MaxMarkers];
@@ -50,6 +51,7 @@ namespace BoscaliSummer.Modules.Comms.Presentation
             if (root != null) Destroy(root);
             root = null;
             canvasRect = null;
+            canvas = null;
             markers = null;
             pings.Clear();
             nextContent = 0f;
@@ -60,7 +62,7 @@ namespace BoscaliSummer.Modules.Comms.Presentation
         private void Update()
         {
             if (settings == null || manager == null || !settings.Enabled.Value || !settings.CockpitPingMarkers.Value ||
-                Application.isBatchMode || DynamicMap.mapMaximized ||
+                !CockpitOverlayGate.Open() ||
                 !GameManager.GetLocalAircraft(out Aircraft aircraft) || aircraft == null || aircraft.disabled)
             {
                 Hide();
@@ -137,7 +139,7 @@ namespace BoscaliSummer.Modules.Comms.Presentation
 
             float now = Time.unscaledTime;
             bool metric = VanillaHudStyle.Metric;
-            float minimumFontSize = AvTypeScale.Floor / Mathf.Max(.1f, canvasRect.GetComponent<Canvas>().scaleFactor);
+            float minimumFontSize = AvTypeScale.Floor / Mathf.Max(.1f, canvas.scaleFactor);
             int captionCount = 0;
             // Reserve every fixed glyph before placing any caption, including older calls.
             for (int i = 0; i < markers.Length; i++)
@@ -157,8 +159,7 @@ namespace BoscaliSummer.Modules.Comms.Presentation
                 }
                 CommsItem ping = pings[i];
                 PingKind kind = CommsCatalog.Pings[ping.Style];
-                float dx = ping.X - self.x, dz = ping.Z - self.z;
-                float range = Mathf.Sqrt(dx * dx + dz * dz);
+                float range = Scalar.Distance2D(ping.X, ping.Z, self.x, self.z);
                 string who = ping.Author == manager.LocalId ? "YOU" : ping.AuthorName;
                 float fade = Mathf.Clamp01((ping.Expires - now) / 5f);
                 Color colour = CommsMesh.Tone(ping.Faction == manager.LocalFaction ? kind.Tone : CommsTone.Caution);
@@ -248,7 +249,7 @@ namespace BoscaliSummer.Modules.Comms.Presentation
         {
             root = new GameObject("Boscali Comms Markers", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler));
             root.transform.SetParent(transform, false);
-            Canvas canvas = root.GetComponent<Canvas>();
+            canvas = root.GetComponent<Canvas>();
             canvas.renderMode = RenderMode.ScreenSpaceOverlay;
             canvas.sortingOrder = 1;
             canvas.pixelPerfect = false;

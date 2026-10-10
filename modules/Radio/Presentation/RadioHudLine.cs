@@ -1,7 +1,6 @@
 using BoscaliSummer.Modules.Radio.Domain;
 using BoscaliSummer.Modules.Radio.Runtime;
 using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Core.Ui;
 
 namespace BoscaliSummer.Modules.Radio.Presentation
@@ -23,13 +22,11 @@ namespace BoscaliSummer.Modules.Radio.Presentation
 
         protected override string Owner => WidgetOwner;
         protected override string ChannelKey => "radio";
-        protected override string ChannelLabel => "Radio now playing";
         protected override float RefreshSeconds => 0.5f;
 
         internal void Configure(RadioManager source)
         {
             manager = source;
-            DeclareFeed();
         }
 
         protected override bool WantsLine()

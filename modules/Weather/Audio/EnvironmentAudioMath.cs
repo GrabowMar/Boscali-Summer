@@ -6,16 +6,23 @@ namespace BoscaliSummer.Modules.Weather.Audio
     internal static class EnvironmentAudioMath
     {
         internal static (float gain, float cutoff) Rain(float rain, bool cockpit, float speedMps,
-            float heightAboveGroundM, float exposure, float time)
+            float heightAboveGroundM, float exposure, float time, float cloudMoisture = 0f)
         {
-            rain = Unit(rain); exposure = Unit(exposure);
-            float variation = 1f + 0.055f * (float)Math.Sin(Finite(time) * 0.37f)
-                + 0.025f * (float)Math.Sin(Finite(time) * 1.13f + 2.1f);
+            rain = Unit(rain); exposure = Unit(exposure); cloudMoisture = Unit(cloudMoisture);
+            float variation = 1f + 0.055f * (float)Math.Sin((float.IsFinite(time) ? time : 0f) * 0.37f)
+                + 0.025f * (float)Math.Sin((float.IsFinite(time) ? time : 0f) * 1.13f + 2.1f);
             if (cockpit)
             {
                 // Impact energy changes with slipstream; falling water never changes pitch.
-                float speed = Unit(Finite(speedMps) / 250f);
-                return ((float)Math.Pow(rain, 0.7f) * (0.15f + speed * 0.12f) * exposure * variation,
+                // Suspended cloud droplets strike only with forward speed: hovering in cloud
+                // is silent, while fast flight through it patters like light rain.
+                // The base sits above engine/rotor masking: hover in heavy rain peaks near
+                // -12 dBFS through the 0.78-capped patter clip instead of vanishing at -19.
+                float speed = Unit((float.IsFinite(speedMps) ? speedMps : 0f) / 250f);
+                float rainGain = (float)Math.Pow(rain, 0.7f) * (0.40f + speed * 0.14f);
+                float cloudGain = (float)Math.Pow(cloudMoisture, 0.7f) * speed * 0.38f;
+                float water = Math.Max(rainGain, cloudGain);
+                return (water * exposure * variation,
                     4200f + speed * 1100f);
             }
             // Most audible rainfall strikes nearby surfaces. The free-air bed is quieter;
@@ -32,12 +39,11 @@ namespace BoscaliSummer.Modules.Weather.Audio
 
         internal static float ThunderCutoff(float distanceM, bool cockpit)
         {
-            float distance = Math.Max(0f, Finite(distanceM));
+            float distance = Math.Max(0f, (float.IsFinite(distanceM) ? distanceM : 0f));
             float cutoff = 1000f + 8500f / (1f + distance / 850f);
             return cockpit ? Math.Min(2600f, cutoff * 0.62f) : cutoff;
         }
 
-        private static float Unit(float value) => Math.Max(0f, Math.Min(1f, Finite(value)));
-        private static float Finite(float value) => float.IsNaN(value) || float.IsInfinity(value) ? 0f : value;
+        private static float Unit(float value) => Math.Max(0f, Math.Min(1f, (float.IsFinite(value) ? value : 0f)));
     }
 }

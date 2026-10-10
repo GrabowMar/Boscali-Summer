@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using BoscaliSummer.Modules.Support.Domain.Calls;
 using BoscaliSummer.Modules.Support.Domain.Space;
 
 namespace BoscaliSummer.Modules.Support.Domain.Cyber
@@ -36,7 +37,7 @@ namespace BoscaliSummer.Modules.Support.Domain.Cyber
                 case CyberOutcome.HeldCap: return "NEGATIVE: " + CyberRules.MaxHeldPerFaction + " NODES HELD — BURN OR DROP ONE";
                 case CyberOutcome.TruckDown: return "NEGATIVE: EW TRUCK DOWN — NO REACH UNTIL IT IS RESTORED";
                 case CyberOutcome.TruckLocked: return "NEGATIVE: EW TRUCK TRACED — LOCKED " + Math.Max(0, detail) + " S";
-                case CyberOutcome.LowCredit: return "NEGATIVE: LOW CREDIT — NEED " + Math.Max(0, detail) + " CR";
+                case CyberOutcome.LowCredit: return CallWords.Refusal(CallRefusal.LowCredit, need: Math.Max(0, detail));
                 case CyberOutcome.Frozen: return "NEGATIVE: CREDIT FROZEN — STAND BY";
                 case CyberOutcome.RateLimited: return "NEGATIVE: RATE LIMITED — SLOW DOWN";
                 case CyberOutcome.BoardFull: return "NEGATIVE: BOARD FULL — FIRE A POST OR DROP THE NODE";
@@ -302,12 +303,14 @@ namespace BoscaliSummer.Modules.Support.Domain.Cyber
         public NodeIdTable Ids { get; } = new NodeIdTable();
         public NodeReveal Reveal { get; } = new NodeReveal();
         public IReadOnlyList<CyberNode> Visible => visible;
-        public IReadOnlyList<EwSource> Trucks => trucks;
         /// <summary>
         /// Cross-faction trace multiplier (an enemy holding this faction's DATA CENTER node, x1.3). Effects live in the HOLDER's desk, so the runtime
         /// folds every other faction's book into this port; the desk only multiplies. Null reads as 1.
         /// </summary>
         public Func<float, float> EnemyTraceFactor { get; set; }
+
+        /// <summary>The enemy SOF front's counter pressure on trace (1 = none, 1.3 = SOF leads by 40 or more). The host sets it.</summary>
+        public float CounterTrace { get; set; } = 1f;
         /// <summary>Raised once per intrusion event after the desk has applied it (console lines, notices, the mirror's event ring).</summary>
         public event Action<CyberEvent> Happened;
 
@@ -466,7 +469,7 @@ namespace BoscaliSummer.Modules.Support.Domain.Cyber
         {
             float f = Anchors.DataCenterUp ? CyberRules.DataCenterTraceFactor : 1f;
             float enemy = EnemyTraceFactor != null ? EnemyTraceFactor(now) : 1f;
-            return CyberRules.ClampFactor(f * (float.IsNaN(enemy) || enemy < 1f ? 1f : enemy) * Effects.TraceCut(ports.Owner, now));
+            return CyberRules.ClampFactor(f * (float.IsNaN(enemy) || enemy < 1f ? 1f : enemy) * Effects.TraceCut(ports.Owner, now) * (float.IsNaN(CounterTrace) || CounterTrace < 1f ? 1f : CounterTrace));
         }
 
         /// <summary>The scene ended: every intrusion ends and every effect clears.</summary>

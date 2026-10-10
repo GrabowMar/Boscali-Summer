@@ -60,6 +60,18 @@ Assembly pluginAssembly = AssemblyLoadContext.Default.LoadFromAssemblyPath(plugi
     ("MapBuilding", "Destruct"),
     ("MapBuildingSet", "UserCode_CmdDestroyBuilding_1002795805"),
     ("Missile", "UserCode_RpcDetonate_897349600"),
+    ("Missile", "StartMissile"),
+    ("Missile", "GetSeekerType"),
+    ("Countermeasure", "GetThreatTypes"),
+    ("Aircraft", "GetFuelLevel"),
+    ("Aircraft", "GetFuelTanks"),
+    ("PartDamageTracker", "GetDetachedRatio"),
+    // TAC BOARD SYSTEMS page (HUD v8): lost parts by side, the jammer's charge.
+    ("UnitPart", "IsDetached"),
+    ("Aircraft", "GetPowerSupply"),
+    ("PowerSupply", "GetCharge"),
+    ("FlareEjector", "GetMaxAmmo"),
+    ("ChaffEjector", "GetMaxAmmo"),
     ("Missile", "Detonate"),
     ("Missile", "OnStartClient"),
     ("MusicManager", "PlayMusic"),
@@ -107,6 +119,7 @@ Assembly pluginAssembly = AssemblyLoadContext.Default.LoadFromAssemblyPath(plugi
     ("RadialMenuMain", "SetupMain"),
     ("RadialMenuMain", "OpenMenu"),
     ("RadialMenuMain", "OnDestroy"),
+    ("RadialMenuMain", "Update"),
     ("RadialMenuAction", "AllowedOnAircraft"),
     ("RadialMenuAction", "TriggerAction"),
     ("PilotPlayerState", "FixedUpdateState"),
@@ -221,7 +234,12 @@ foreach ((string typeName, string methodName) in targets)
     ("WeaponInfo", "muzzleVelocity"),
     ("CombatHUD", "iconLayer"),
     ("CombatHUD", "topRightPanel"),
-    ("CombatHUD", "weaponStatus")
+    ("CombatHUD", "weaponStatus"),
+    // TAC BOARD seeker cones and the countermeasure bank (ShotBook, MenuGame.Aircraft): private members read by name through AccessTools.
+    ("ARHSeeker", "maxTrackingAngle"),
+    ("ARHSeeker", "terminalRange"),
+    ("SARHSeeker", "seekerAngle"),
+    ("CountermeasureManager", "countermeasureStations")
 };
 
 foreach ((string typeName, string fieldName) in fields)
@@ -241,12 +259,17 @@ foreach ((string typeName, string fieldName) in fields)
 (string Type, string Field, string FieldType)[] cameraFields =
 {
     // First-person pilot binding and native control anchors (cached generic-rig access).
+    ("Aircraft", "cockpit", "UnitPart"),
     ("Pilot", "skinnedMeshRenderer", "UnityEngine.SkinnedMeshRenderer"),
     ("Pilot", "animator", "UnityEngine.Animator"),
     ("Cockpit", "joysticks", "Cockpit+Joystick[]"),
     ("Cockpit", "throttles", "Cockpit+Throttle[]"),
     ("Cockpit+Joystick", "transform", "UnityEngine.Transform"),
     ("Cockpit+Throttle", "transform", "UnityEngine.Transform"),
+    ("Cockpit+Joystick", "range", "System.Single"),
+    ("Cockpit+Throttle", "range", "System.Single"),
+    ("Cockpit+Throttle", "rotation", "System.Boolean"),
+    ("Cockpit+Throttle", "motion", "System.Boolean"),
     ("ControlsFilter", "aircraft", "Aircraft"),
     ("ControlsFilter", "aimAssist", "ControlsFilter+AimAssist"),
     ("Hangar", "spawnedObject", "UnityEngine.GameObject"),
@@ -257,6 +280,39 @@ foreach ((string typeName, string fieldName) in fields)
     ("UnitPart", "hitPoints", "System.Single"),
     ("Unit", "disabled", "System.Boolean"),
     ("WeaponStatus", "nameText", "TMPro.TextMeshProUGUI"),
+    // Tactical HUD (2026-10-07): StatusPanel reads the native label font and safety lamp, ThreatWatch and MissileTracker the warning systems.
+    ("WeaponStatus", "safetyImage", "UnityEngine.UI.Image"),
+    // Corner takeover (2026-10-10): NativeCorner hides the three boxes of the native TopRightPanel (weaponPanel, countermeasuresBackground, PowerPanel) behind owned CanvasGroups; the stores
+    // feed reads the guns' LINK (WeaponManager.gunsLinked, pinned below), the reload times of guns and missile launchers and the capacitor's full charge.
+    ("WeaponStatus", "weaponPanel", "UnityEngine.GameObject"),
+    ("CombatHUD", "weaponStatus", "WeaponStatus"),
+    ("CombatHUD", "countermeasureBackground", "UnityEngine.GameObject"),
+    ("Gun", "reloadTime", "System.Single"),
+    ("MissileLauncher", "reloadTime", "System.Single"),
+    ("PowerSupply", "maxCharge", "System.Single"),
+    ("Missile", "target", "Unit"),
+    ("Unit", "onRegisterMissile", "System.Action`1<Missile>"),
+    ("MissileWarning", "onMissileWarning", "System.Action`1<MissileWarning+OnMissileWarning>"),
+    ("MissileWarning", "offMissileWarning", "System.Action`1<MissileWarning+OffMissileWarning>"),
+    ("Missile", "seekerMode", "Missile+SeekerMode"),
+    ("Countermeasure", "displayName", "System.String"),
+    ("Countermeasure", "ammo", "System.Int32"),
+    ("Countermeasure", "chargeable", "System.Boolean"),
+    ("FuelTank", "isLeaking", "System.Boolean"),
+    ("FuelTank", "ruptured", "System.Boolean"),
+    ("FuelTank", "onFire", "System.Boolean"),
+    // TAC BOARD SYSTEMS page: the jammer's "jamming now" (CountermeasureWatch).
+    ("RadarJammer", "jammingIntensity", "System.Single"),
+    ("Aircraft", "engineStates", "System.Collections.Generic.List`1<IEngine>"),
+    ("Aircraft", "partDamageTracker", "PartDamageTracker"),
+    ("AircraftParameters", "aircraftGLimit", "System.Single"),
+    ("AircraftParameters", "PIDReferenceAirspeed", "System.Single"),
+    ("AircraftParameters", "maxSpeed", "System.Single"),
+    ("WeaponInfo", "blastDamage", "System.Single"),
+    ("WeaponInfo", "jammer", "System.Boolean"),
+    ("Unit", "onDeregisterMissile", "System.Action`1<Missile>"),
+    ("MissileWarning", "knownMissiles", "System.Collections.Generic.List`1<Missile>"),
+    ("Aircraft", "onRadarWarning", "System.Action`1<Aircraft+OnRadarWarning>"),
     ("FlightHud", "canvas", "UnityEngine.Canvas"),
     ("RadialMenuMain", "actionsMain", "RadialMenuAction[]"),
     ("RadialMenuMain", "aircraft", "Aircraft"),
@@ -344,6 +400,19 @@ foreach (var seam in cameraFields)
     if (actualType != seam.FieldType)
         throw new InvalidOperationException($"Camera seam {seam.Type}.{seam.Field} changed type: {actualType}");
 }
+
+// Aircraft.cockpit is a physics part. Its Cockpit behaviour may live on an inactive
+// child, so control binding must resolve that component before reflecting its arrays.
+Type nativeCockpitPart = gameAssembly.GetType("UnitPart", true)!;
+Type nativeControlOwner = gameAssembly.GetType("Cockpit", true)!;
+MethodInfo controlOwnerLookup = nativeCockpitPart.GetMethods(AllMembers).FirstOrDefault(method =>
+    method.Name == "GetComponentInChildren" && method.IsGenericMethodDefinition &&
+    method.GetGenericArguments().Length == 1 &&
+    method.GetParameters() is { Length: 1 } parameters && parameters[0].ParameterType == typeof(bool))
+    ?? throw new MissingMethodException("UnitPart.GetComponentInChildren<Cockpit>(bool)");
+if (controlOwnerLookup.MakeGenericMethod(nativeControlOwner).ReturnType != nativeControlOwner)
+    throw new InvalidOperationException("Cockpit component lookup no longer returns the native control owner");
+
 Type nativeAimAssist = gameAssembly.GetType("ControlsFilter+AimAssist", true)!;
 if (nativeAimAssist.GetField("Enabled", AllMembers)?.FieldType != typeof(bool))
     throw new MissingFieldException("ControlsFilter+AimAssist.Enabled");
@@ -384,6 +453,7 @@ if (runwayProjection.ReturnType != typeof(void) || glideslopeProjection.ReturnTy
 (string Type, string Method, string[] Parameters)[] parameterNames =
 {
     ("ControlsFilter", "SetFlightAssist", new[] { "enabled", "aircraft" }),
+    ("Missile", "UserCode_RpcDetonate_897349600", new[] { "hitArmor", "useUnit", "hitTerrain" }),
     ("Hangar", "TrySpawnAircraft", new[] { "player", "definition" }),
     ("Aircraft", "UseFuel", new[] { "fuelDrawn" }),
     ("FactionHQ", "RewardPlayer", new[] { "player", "rewardAllocation", "missionType" })
@@ -435,10 +505,6 @@ if (!priorityDistanceNames.SequenceEqual(new[] { "factionHQ", "transform", "dist
     throw new MissingMemberException(
         "MissionPosition.TryGetClosestDistance parameters changed: " + string.Join(", ", priorityDistanceNames));
 
-// The Chimera paratrooper mount registers after vanilla indexing; AfterLoad is overloaded
-// (a static Action<Encyclopedia> wrapper), so pin the parameterless instance method.
-if (gameAssembly.GetType("Encyclopedia", true)!.GetMethod("AfterLoad", AllMembers, null, Type.EmptyTypes, null) is not { IsStatic: false })
-    throw new MissingMethodException("Encyclopedia", "AfterLoad()");
 Type levelInfo = gameAssembly.GetType("LevelInfo", true)!;
 if (levelInfo.GetProperty("LoadedMapSettings", AllMembers) == null)
     throw new MissingMemberException("LevelInfo.LoadedMapSettings");
@@ -492,9 +558,11 @@ string[] patchTypes =
     "BoscaliSummer.Garrisons.ShellDamagePatch",
     "BoscaliSummer.Garrisons.ShellDestructPatch",
     "BoscaliSummer.Garrisons.StrongpointDamagePatch",
+    "BoscaliSummer.Garrisons.ShellShockwavePatch",
+    "BoscaliSummer.Garrisons.PartShockwavePatch",
+    "BoscaliSummer.Garrisons.NestDamageRedirectPatch",
     "BoscaliSummer.Garrisons.StrongpointClientGuardPatch",
     "BoscaliSummer.Garrisons.DestroyCommandGuardPatch",
-    "BoscaliSummer.Garrisons.ChimeraMountRegistrationPatch",
     "BoscaliSummer.Modules.Radio.Patches.VanillaPlayMusicPatch",
     "BoscaliSummer.Modules.Radio.Patches.VanillaCrossFadeMusicPatch",
     "BoscaliSummer.Modules.Radio.Patches.VanillaQueueMusicPatch",
@@ -517,7 +585,6 @@ string[] patchTypes =
     "BoscaliSummer.Modules.Support.Patches.SupportMissileDetonatePatch",
     "BoscaliSummer.Modules.Support.Patches.SupportMissileAuthorityPatch",
     "BoscaliSummer.Modules.Support.Patches.SupportMissileDescentPatch",
-    "BoscaliSummer.Modules.Support.Patches.CreditRewardPatch",
     "BoscaliSummer.Modules.Support.Patches.CyberLaunchMountPatch",
     "BoscaliSummer.Modules.Support.Patches.CyberLaunchFirePatch",
     "BoscaliSummer.Modules.Support.Patches.CyberDetectScopePatch",
@@ -552,6 +619,7 @@ string[] patchTypes =
     ,"BoscaliSummer.Modules.Comms.Patches.CommsMapControlsPatch"
     ,"BoscaliSummer.Modules.Trenches.Runtime.TrenchWorksDetectionPatch"
     ,"BoscaliSummer.Modules.Hud.Patches.WingviewCameraPatch"
+    ,"BoscaliSummer.Modules.Hud.Patches.ShotDetonatePatch"
 };
 
 foreach (string patchType in patchTypes)
@@ -574,7 +642,6 @@ string[] featureTypes =
     ,"BoscaliSummer.Modules.TheaterOps.TheaterOpsModule"
     ,"BoscaliSummer.Modules.AirSurvival.AirSurvivalModule"
     ,"BoscaliSummer.Modules.Events.EventsModule"
-    ,"BoscaliSummer.Modules.Campaign.CampaignModule"
     ,"BoscaliSummer.Modules.Trenches.TrenchesModule"
     ,"BoscaliSummer.Modules.Hud.HudModule"
     ,"BoscaliSummer.Modules.Comms.CommsModule"
@@ -645,6 +712,10 @@ using (Stream pilotResource = pluginAssembly.GetManifestResourceStream("BoscaliS
     ,("BoscaliSummer.Modules.Progression.Networking.ProgressionSnapshot", "MaximumPoints", typeof(byte))
     ,("BoscaliSummer.Modules.Progression.Networking.PlaneTuneRequest", "AircraftId", typeof(uint))
     ,("BoscaliSummer.Modules.Progression.Networking.PlaneTuneState", "AircraftId", typeof(uint))
+    ,("BoscaliSummer.Modules.Progression.Networking.CrestSubmit", "Protocol", typeof(byte))
+    ,("BoscaliSummer.Modules.Progression.Networking.CrestSubmit", "Paint", typeof(byte))
+    ,("BoscaliSummer.Modules.Progression.Networking.CrestState", "Owner", typeof(ulong))
+    ,("BoscaliSummer.Modules.Progression.Networking.CrestState", "Paint", typeof(byte))
     ,("BoscaliSummer.Modules.Support.Networking.SupportRequestMessage", "RequestId", typeof(int))
     ,("BoscaliSummer.Modules.Support.Networking.SupportRequestMessage", "Protocol", typeof(byte))
     ,("BoscaliSummer.Modules.Support.Networking.SupportRequestMessage", "Action", typeof(byte))
@@ -663,11 +734,6 @@ using (Stream pilotResource = pluginAssembly.GetManifestResourceStream("BoscaliS
     ,("BoscaliSummer.Modules.Support.Networking.SupportResultMessage", "Result", typeof(byte))
     ,("BoscaliSummer.Modules.Support.Networking.SupportResultMessage", "CooldownSeconds", typeof(float))
     ,("BoscaliSummer.Modules.Support.Networking.SupportResultMessage", "Contacts", typeof(int))
-    ,("BoscaliSummer.Modules.Support.Networking.CreditStateMessage", "Protocol", typeof(byte))
-    ,("BoscaliSummer.Modules.Support.Networking.CreditStateMessage", "Balance", typeof(int))
-    ,("BoscaliSummer.Modules.Support.Networking.CreditStateMessage", "FrozenSeconds", typeof(int))
-    ,("BoscaliSummer.Modules.Support.Networking.CreditStateMessage", "EventFactor", typeof(float))
-    ,("BoscaliSummer.Modules.Support.Networking.CreditStateMessage", "SilentFactor", typeof(float))
     ,("BoscaliSummer.Modules.HighCommand.Networking.HighCommandQuery", "Protocol", typeof(byte))
     ,("BoscaliSummer.Modules.HighCommand.Networking.HighCommandQuery", "Scene", typeof(uint))
 ,("BoscaliSummer.Modules.HighCommand.Networking.HighCommandQuery", "Token", typeof(uint))
@@ -878,6 +944,8 @@ foreach (var seam in intelMethods)
 };
 foreach (var seam in intelFields)
     RequireMetadataField(operationAssembly, seam.Type, seam.Field, seam.FieldType);
+// TAC BOARD SYSTEMS page: a helicopter is told by its rotor shaft (DamageWatch).
+if (gameAssembly.GetType("RotorShaft", false) == null) throw new TypeLoadException("RotorShaft");
 if (gameAssembly.GetType("Radar", true)!.BaseType?.FullName != "TargetDetector")
     throw new TypeLoadException("Radar no longer derives from TargetDetector; Intel reads Unit.radar as a Radar");
 foreach (string type in new[] {
@@ -899,11 +967,57 @@ foreach (string type in new[] {
     if (pluginAssembly.GetType(type, false) == null) throw new TypeLoadException(type);
 foreach (string type in new[] {
     "BoscaliSummer.Core.Contracts.IHudBoard",
-    "BoscaliSummer.Core.Contracts.IHudChannel",
     "BoscaliSummer.Core.Contracts.IHudLine",
     "BoscaliSummer.Core.Contracts.HudLayout",
     "BoscaliSummer.Modules.Hud.Presentation.HudBoard",
-    "BoscaliSummer.Modules.Hud.Presentation.StatusPanel" })
+    "BoscaliSummer.Modules.Hud.Presentation.StatusPanel",
+    // TAC BOARD (HUD v8): the offline check reaches these by name; the page groups' feeds register through them.
+    "BoscaliSummer.Core.Contracts.ScopeFeeds",
+    "BoscaliSummer.Core.Contracts.ScopeGauges",
+    "BoscaliSummer.Core.Contracts.GaugeSpec",
+    "BoscaliSummer.Modules.Hud.Domain.SystemsScope",
+    // Corner takeover: the stores header's feed structs are filled by name in the offline fixtures; NativeCorner is the one class that hides native objects.
+    "BoscaliSummer.Modules.Hud.Domain.StoresScope",
+    "BoscaliSummer.Modules.Hud.Domain.StoreStation",
+    "BoscaliSummer.Modules.Hud.Domain.StoreClass",
+    "BoscaliSummer.Modules.Hud.Domain.ThreatScope",
+    "BoscaliSummer.Modules.Hud.Domain.ThreatMissile",
+    "BoscaliSummer.Modules.Hud.Domain.ThreatEmitter",
+    "BoscaliSummer.Modules.Hud.Domain.ThreatSeeker",
+    "BoscaliSummer.Modules.Hud.Presentation.StoresHeader",
+    "BoscaliSummer.Modules.Hud.Presentation.ThreatPage",
+    "BoscaliSummer.Modules.Hud.Runtime.StoresFeed",
+    "BoscaliSummer.Modules.Hud.Runtime.NativeCorner",
+    "BoscaliSummer.Modules.Hud.Presentation.ScopePages",
+    "BoscaliSummer.Modules.Hud.Presentation.SystemsPage",
+    // APPROACH, WING and DOCK (tb-flight): their feed structs and enums are filled by name in the offline fixtures.
+    "BoscaliSummer.Core.Contracts.ApproachScope",
+    "BoscaliSummer.Core.Contracts.ApproachStage",
+    "BoscaliSummer.Core.Contracts.WingBoardScope",
+    "BoscaliSummer.Core.Contracts.WingBoardMember",
+    "BoscaliSummer.Core.Contracts.WingBoardAck",
+    "BoscaliSummer.Core.Contracts.WingState",
+    "BoscaliSummer.Core.Contracts.DockScope",
+    "BoscaliSummer.Core.Contracts.DockPhase",
+    "BoscaliSummer.Modules.Hud.Presentation.ApproachPage",
+    "BoscaliSummer.Modules.Hud.Presentation.WingPage",
+    "BoscaliSummer.Modules.Hud.Presentation.DockPage",
+    "BoscaliSummer.Modules.Autopilot.Runtime.ApproachScopeFeed",
+    "BoscaliSummer.Modules.Wing.Runtime.WingScopeFeed",
+    "BoscaliSummer.Modules.Vanguard.Presentation.SkywellScopeFeed",
+    // STRIKE and OBJECTIVE (tb-ops): their feed structs and enums are filled by name in the offline fixtures.
+    "BoscaliSummer.Core.Contracts.StrikeScope",
+    "BoscaliSummer.Core.Contracts.StrikeTrack",
+    "BoscaliSummer.Core.Contracts.PerkTile",
+    "BoscaliSummer.Core.Contracts.StrikeKind",
+    "BoscaliSummer.Core.Contracts.PerkFront",
+    "BoscaliSummer.Core.Contracts.PerkPhase",
+    "BoscaliSummer.Core.Contracts.ChainNodeKind",
+    "BoscaliSummer.Core.Contracts.ObjectiveScope",
+    "BoscaliSummer.Modules.Hud.Presentation.StrikePage",
+    "BoscaliSummer.Modules.Hud.Presentation.ObjectivePage",
+    "BoscaliSummer.Modules.Support.Runtime.StrikeScopeFeed",
+    "BoscaliSummer.Modules.DynamicOperations.Runtime.ObjectiveScopeFeed" })
     if (pluginAssembly.GetType(type, false) == null) throw new TypeLoadException(type);
 foreach (string type in new[] {
     "BoscaliSummer.Modules.HighCommand.Runtime.HighCommandManager",
@@ -915,7 +1029,6 @@ foreach (string type in new[] {
 foreach (string type in new[] {
     "BoscaliSummer.Modules.TheaterOps.Runtime.TheaterPriorityService",
     "BoscaliSummer.Modules.TheaterOps.Runtime.TheaterLogisticsService",
-    "BoscaliSummer.Modules.TheaterOps.Runtime.TheaterOperationsService",
     "BoscaliSummer.Modules.TheaterOps.Runtime.GroundFrontService",
     "BoscaliSummer.Modules.TheaterOps.Runtime.LivingFrontService",
     "BoscaliSummer.Modules.TheaterOps.Runtime.NavalFrontService",
@@ -923,11 +1036,6 @@ foreach (string type in new[] {
     "BoscaliSummer.Modules.TheaterOps.Networking.TheaterOpsNet",
     "BoscaliSummer.Modules.TheaterOps.Domain.PriorityTable",
     "BoscaliSummer.Modules.TheaterOps.Domain.ReinforcementGatePolicy",
-    "BoscaliSummer.Modules.TheaterOps.Domain.OffensiveTable",
-    "BoscaliSummer.Modules.TheaterOps.Domain.OffensivePlan",
-    "BoscaliSummer.Core.Contracts.ITheaterPriorityView",
-    "BoscaliSummer.Core.Contracts.ITheaterLogisticsView",
-    "BoscaliSummer.Core.Contracts.ITheaterOperationsView",
     "BoscaliSummer.Core.Contracts.ITheaterWarView",
     "BoscaliSummer.Core.Contracts.ITheaterAirStationView" })
     if (pluginAssembly.GetType(type, false) == null) throw new TypeLoadException(type);
@@ -948,13 +1056,13 @@ Type highCommandNet = pluginAssembly.GetType("BoscaliSummer.Modules.HighCommand.
     if ((byte)highCommandNet.GetField("ProtocolVersion", AllMembers)!.GetRawConstantValue()! != 4)
     throw new InvalidOperationException("High command protocol changed without updating its probe");
 Type weatherNet = pluginAssembly.GetType("BoscaliSummer.Modules.Weather.Networking.WeatherNet", true)!;
-// Version 7 retains the wire layout and pins the front-aligned generator/independent cloud ceilings.
-if ((byte)weatherNet.GetField("ProtocolVersion", AllMembers)!.GetRawConstantValue()! != 7)
+// Version 8 carries the whole weather-tape key (seed, story, pin, salt, class, opening base, heading, epoch,
+// offset, speed, dynamic, sets, anchor, set origins) and drops the stepping timeline's fields.
+if ((byte)weatherNet.GetField("ProtocolVersion", AllMembers)!.GetRawConstantValue()! != 8)
     throw new InvalidOperationException("Weather protocol changed without updating its probe");
 foreach (var contract in new[] {
     ("BoscaliSummer.Modules.Support.Networking.SupportRequestMessage", new[] { "Protocol:System.Byte", "RequestId:System.Int32", "Action:System.Byte", "X:System.Single", "Y:System.Single", "Z:System.Single" }),
     ("BoscaliSummer.Modules.Support.Networking.SupportResultMessage", new[] { "Protocol:System.Byte", "RequestId:System.Int32", "Action:System.Byte", "Result:System.Byte", "CooldownSeconds:System.Single", "Radius:System.Single", "Duration:System.Single", "Contacts:System.Int32", "X:System.Single", "Y:System.Single", "Z:System.Single" }),
-    ("BoscaliSummer.Modules.Support.Networking.CreditStateMessage", new[] { "Protocol:System.Byte", "Balance:System.Int32", "FrozenSeconds:System.Int32", "EventFactor:System.Single", "SilentFactor:System.Single" }),
     ("BoscaliSummer.Modules.Support.Networking.CruiseWaypointMessage", new[] { "Protocol:System.Byte", "RequestId:System.Int32", "X:System.Single", "Z:System.Single", "Clear:System.Boolean" }),
     ("BoscaliSummer.Modules.Support.Networking.CruiseLegsMessage", new[] { "Protocol:System.Byte", "RequestId:System.Int32", "OwnerId:System.UInt64", "Result:System.Byte", "FactionName:System.String", "LegCount:System.Byte", "X:System.Single[]", "Z:System.Single[]", "Dive:System.Boolean", "Tti:System.Single" }),
     ("BoscaliSummer.Modules.DynamicOperations.Networking.OperationsQuery", new[] { "Protocol:System.Byte", "Scene:System.UInt32", "Token:System.UInt32", "OperationId:System.Int32", "Action:System.Byte" }),
@@ -963,6 +1071,8 @@ foreach (var contract in new[] {
     ("BoscaliSummer.Modules.Progression.Networking.ProgressionSnapshot", new[] { "Protocol:System.Byte", "PerkMask:System.UInt32", "Score:System.Int32", "EarnedPoints:System.Byte", "Rank:System.Byte", "Result:System.Byte", "Generation:System.Int32", "Scene:System.UInt32", "Token:System.UInt32", "ScorePerPoint:System.Int32", "MaximumPoints:System.Byte", "PlaneId:System.UInt32", "EngineMap:System.Byte" }),
     ("BoscaliSummer.Modules.Progression.Networking.PlaneTuneRequest", new[] { "Protocol:System.Byte", "AircraftId:System.UInt32", "Mode:System.Byte" }),
     ("BoscaliSummer.Modules.Progression.Networking.PlaneTuneState", new[] { "Protocol:System.Byte", "AircraftId:System.UInt32", "Mode:System.Byte", "Accepted:System.Byte" }),
+    ("BoscaliSummer.Modules.Progression.Networking.CrestSubmit", new[] { "Protocol:System.Byte", "Shape:System.Byte", "Division:System.Byte", "Charge:System.Byte", "Accent:System.Byte", "Field:System.Byte", "Second:System.Byte", "Ink:System.Byte", "Number:System.Byte", "Paint:System.Byte" }),
+    ("BoscaliSummer.Modules.Progression.Networking.CrestState", new[] { "Protocol:System.Byte", "Owner:System.UInt64", "Shape:System.Byte", "Division:System.Byte", "Charge:System.Byte", "Accent:System.Byte", "Field:System.Byte", "Second:System.Byte", "Ink:System.Byte", "Number:System.Byte", "Paint:System.Byte" }),
     ("BoscaliSummer.Modules.Squad.Networking.SquadQuery", new[] { "Protocol:System.Byte", "Scene:System.UInt32", "Token:System.UInt32", "Revision:System.UInt32" }),
     ("BoscaliSummer.Modules.Squad.Networking.SquadSnapshot", new[] { "Protocol:System.Byte", "Scene:System.UInt32", "Token:System.UInt32", "Event:System.UInt32", "Pilot:BoscaliSummer.Core.Contracts.PilotView", "Hunt:System.Boolean", "Bonus:System.Int32", "Origin:System.Int32", "ActiveIndex:System.Int32", "HuntId:System.Int32", "Status:System.String", "Speaker:System.String", "Chatter:System.String", "Wings:BoscaliSummer.Core.Contracts.EnemyWingView[]", "Revision:System.UInt32", "Unchanged:System.Boolean" }),
     ("BoscaliSummer.Modules.Command.Networking.FactionMoraleChanged", new[] { "Protocol:System.Byte", "FactionHash:System.Int32", "Morale:System.Single" }),
@@ -980,9 +1090,8 @@ foreach (var contract in new[] {
     ("BoscaliSummer.Modules.TheaterOps.Networking.LivingFrontSnapshot", new[] { "Protocol:System.Byte", "Posture:System.Byte", "HasSnapshot:System.Boolean", "Session:System.Int32", "HostEpoch:System.Int32", "Faction:System.String", "Fronts:BoscaliSummer.Core.Contracts.TheaterFrontView[]", "Proposals:BoscaliSummer.Core.Contracts.TheaterProposalView[]", "Operation:BoscaliSummer.Core.Contracts.TheaterLiveOperationView", "Log:System.String[]" }),
     ("BoscaliSummer.Modules.Comms.Networking.CommsUpMessage", new[] { "Protocol:System.Byte", "Op:System.Byte", "Channel:System.Byte", "Kind:System.Byte", "Style:System.Byte", "Size:System.Byte", "Target:System.UInt32", "Points:System.Int32[]", "Text:System.String", "Items:System.String[]" }),
     ("BoscaliSummer.Modules.Comms.Networking.CommsDownMessage", new[] { "Protocol:System.Byte", "Event:System.Byte", "Id:System.UInt32", "Author:System.UInt64", "AuthorName:System.String", "Faction:System.Int32", "Channel:System.Byte", "Kind:System.Byte", "Style:System.Byte", "Size:System.Byte", "Flags:System.Byte", "Ttl:System.Single", "Points:System.Int32[]", "Text:System.String", "Items:System.String[]", "Values:System.Int32[]", "Players:System.UInt64[]", "Ids:System.UInt32[]" }),
-    ("BoscaliSummer.Modules.Weather.Networking.WeatherSyncMessage", new[] { "Protocol:System.Byte", "TargetConditions:System.Single", "TargetCloudHeight:System.Single", "TargetWindX:System.Single", "TargetWindZ:System.Single", "TargetTurbulence:System.Single", "TransitionProgress:System.Single", "MissionTimeSeconds:System.UInt32", "ForcedRain:System.Single", "FieldSeed:System.UInt32", "FieldEpoch:System.Single", "FieldStartRegime:System.Byte", "FieldDynamic:System.Boolean", "FieldManual:System.Boolean", "HoldMinutes:System.Single", "BlendMinutes:System.Single", "FieldSets:System.Byte", "FieldSalt:System.Byte", "FieldHasAnchor:System.Boolean", "FieldAnchorX:System.Single", "FieldAnchorZ:System.Single", "FieldFrontTurn:System.Byte" }),
-    ("BoscaliSummer.Modules.TheaterOps.Networking.TheaterPriorityState", new[] { "Protocol:System.Byte", "Active:System.Byte", "Faction:System.String", "Key:System.String", "Label:System.String", "X:System.Single", "Y:System.Single", "Z:System.Single" }),
-    ("BoscaliSummer.Modules.TheaterOps.Networking.TheaterOperationState", new[] { "Protocol:System.Byte", "Count:System.Byte", "Index:System.Byte", "Faction:System.String", "Phase:System.Byte", "Outcome:System.Byte", "Name:System.String", "Target:System.String", "Progress:System.Single", "Budget:System.Single", "Committed:System.Single", "Spent:System.Single", "Duration:System.Single", "Countdown:System.Single", "WavesPlanned:System.Int32", "WavesLaunched:System.Int32", "Holder:System.String" }) })
+    ("BoscaliSummer.Modules.Weather.Networking.WeatherSyncMessage", new[] { "Protocol:System.Byte", "TargetConditions:System.Single", "TargetCloudHeight:System.Single", "TargetWindX:System.Single", "TargetWindZ:System.Single", "TargetTurbulence:System.Single", "MissionTimeSeconds:System.UInt32", "ForcedRain:System.Single", "FieldSeed:System.UInt32", "FieldStory:System.Byte", "FieldSkyPin:System.Byte", "FieldSalt:System.Byte", "FieldMissionClass:System.Byte", "FieldOpeningBase:System.Single", "FieldHeading:System.Single", "FieldEpoch:System.Single", "FieldOffset:System.Single", "FieldSystemSpeed:System.Single", "FieldDynamic:System.Boolean", "FieldManual:System.Boolean", "FieldSets:System.Byte", "FieldHasAnchor:System.Boolean", "FieldAnchorX:System.Single", "FieldAnchorZ:System.Single", "FieldSetOriginSquall:System.Single", "FieldSetOriginSupercell:System.Single", "FieldSetOriginCell:System.Single" }),
+    ("BoscaliSummer.Modules.TheaterOps.Networking.TheaterPriorityState", new[] { "Protocol:System.Byte", "Active:System.Byte", "Faction:System.String", "Key:System.String", "Label:System.String", "X:System.Single", "Y:System.Single", "Z:System.Single" }) })
 {
     Type type = pluginAssembly.GetType(contract.Item1, true)!;
     string[] actual = type.GetFields(BindingFlags.Public | BindingFlags.Instance).OrderBy(field => field.MetadataToken)
@@ -996,6 +1105,8 @@ ProbeEventsSerialization(pluginAssembly, mirageAssembly);
 ProbeFactionMoraleSerialization(pluginAssembly, mirageAssembly);
 ProbeTrenchSerialization(pluginAssembly, mirageAssembly);
 ProbeSessionSerialization(pluginAssembly, mirageAssembly);
+ProbeWeatherSerialization(pluginAssembly, mirageAssembly);
+ProbeWeatherConfig(pluginAssembly);
 ProbeTheaterOpsSerialization(pluginAssembly, mirageAssembly);
 // Wing integration is optional and the supported contract is compiled in-tree. A hard
 // external dependency prevents BepInEx from loading the entire plugin when Wing is absent.
@@ -1283,7 +1394,7 @@ static void ProbeSquadSerialization(Assembly plugin, Assembly mirage)
         throw new InvalidOperationException("Squad protocol changed without updating its probe");
     net.GetMethod("InstallSerializers", flags)!.Invoke(null, null);
     Type progression = plugin.GetType("BoscaliSummer.Modules.Progression.Networking.ProgressionNet", true)!;
-    if ((byte)progression.GetField("ProtocolVersion", flags)!.GetRawConstantValue()! != 5)
+    if ((byte)progression.GetField("ProtocolVersion", flags)!.GetRawConstantValue()! != 6)
         throw new InvalidOperationException("Progression protocol changed without updating its probe");
     progression.GetMethod("InstallSerializers", flags)!.Invoke(null, null);
     Type writerType = mirage.GetType("Mirage.Serialization.NetworkWriter", true)!;
@@ -1383,7 +1494,7 @@ static void ProbeSquadSerialization(Assembly plugin, Assembly mirage)
     Reject(excessiveCount);
     Type progressType = plugin.GetType("BoscaliSummer.Modules.Progression.Networking.ProgressionSnapshot", true)!;
     object progress = Activator.CreateInstance(progressType)!;
-    Set(progress, "Protocol", (byte)5); Set(progress, "Generation", 10001); Set(progress, "PerkMask", 123u);
+    Set(progress, "Protocol", (byte)6); Set(progress, "Generation", 10001); Set(progress, "PerkMask", 123u);
     Set(progress, "Score", 70000); Set(progress, "Scene", 456u); Set(progress, "Token", 789u);
     Set(progress, "ScorePerPoint", 10000); Set(progress, "MaximumPoints", (byte)20);
     object progressResult = Decode(progressType, Encode(progressType, progress));
@@ -1393,7 +1504,7 @@ static void ProbeSquadSerialization(Assembly plugin, Assembly mirage)
         throw new InvalidOperationException("Progression generation roundtrip failed");
     Type submitType = plugin.GetType("BoscaliSummer.Modules.Progression.Networking.ProgressionSubmit", true)!;
     object submit = Activator.CreateInstance(submitType)!;
-    Set(submit, "Protocol", (byte)5); Set(submit, "Perk", (byte)4); Set(submit, "Scene", 456u); Set(submit, "Token", 789u); Set(submit, "Generation", 10001);
+    Set(submit, "Protocol", (byte)6); Set(submit, "Perk", (byte)4); Set(submit, "Scene", 456u); Set(submit, "Token", 789u); Set(submit, "Generation", 10001);
     object submitResult = Decode(submitType, Encode(submitType, submit));
     foreach (FieldInfo field in submitType.GetFields(BindingFlags.Public | BindingFlags.Instance))
         if (!Equals(field.GetValue(submit), field.GetValue(submitResult))) throw new InvalidOperationException("Progression intent roundtrip changed " + field.Name);
@@ -1401,14 +1512,31 @@ static void ProbeSquadSerialization(Assembly plugin, Assembly mirage)
     object oldProgress = Decode(progressType, Encode(progressType, progress));
     if ((byte)Get(oldProgress, "Protocol") != 4 || (int)Get(oldProgress, "Generation") != 0)
         throw new InvalidOperationException("Progression reader must keep only the header of a foreign protocol");
-    Console.WriteLine("  Squad protocol-3 serializers: pilot/wing/query/revision roundtrip, header-only unchanged reply, 8-wing/192-char bounds, invalid strength/tier/return/header/count read as protocol 0; progression v5 foreign-header drop");
+    string[] crestLayers = { "Shape", "Division", "Charge", "Accent", "Field", "Second", "Ink", "Number" };
+    foreach (string crestType in new[] { "CrestSubmit", "CrestState" })
+    {
+        Type crest = plugin.GetType("BoscaliSummer.Modules.Progression.Networking." + crestType, true)!;
+        object sent = Activator.CreateInstance(crest)!;
+        Set(sent, "Protocol", (byte)6); Set(sent, "Paint", (byte)2);
+        for (int i = 0; i < crestLayers.Length; i++) Set(sent, crestLayers[i], (byte)(i + 3));
+        if (crestType == "CrestState") Set(sent, "Owner", 76561198000000000UL);
+        object received = Decode(crest, Encode(crest, sent));
+        foreach (FieldInfo field in crest.GetFields(BindingFlags.Public | BindingFlags.Instance))
+            if (!Equals(field.GetValue(sent), field.GetValue(received)))
+                throw new InvalidOperationException(crestType + " roundtrip changed " + field.Name);
+        Set(sent, "Protocol", (byte)5);
+        object foreignCrest = Decode(crest, Encode(crest, sent));
+        if ((byte)Get(foreignCrest, "Protocol") != 5 || (byte)Get(foreignCrest, "Paint") != 0 || (byte)Get(foreignCrest, "Shape") != 0)
+            throw new InvalidOperationException(crestType + " reader must keep only the header of a foreign protocol");
+    }
+    Console.WriteLine("  Squad protocol-3 serializers: pilot/wing/query/revision roundtrip, header-only unchanged reply, 8-wing/192-char bounds, invalid strength/tier/return/header/count read as protocol 0; progression v6 foreign-header drop, crest submit/state roundtrip");
 }
 
 static void ProbeSupportSerialization(Assembly plugin, Assembly mirage)
 {
     const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance;
     Type net = plugin.GetType("BoscaliSummer.Modules.Support.Networking.SupportNet", true)!;
-    if ((byte)net.GetField("ProtocolVersion", flags)!.GetRawConstantValue()! != 36)
+    if ((byte)net.GetField("ProtocolVersion", flags)!.GetRawConstantValue()! != 39)
         throw new InvalidOperationException("Support protocol differs from the operations contract");
     net.GetMethod("InstallSerializers", flags)!.Invoke(null, null);
 
@@ -1459,13 +1587,13 @@ static void ProbeSupportSerialization(Assembly plugin, Assembly mirage)
 
     Type requestType = plugin.GetType("BoscaliSummer.Modules.Support.Networking.SupportRequestMessage", true)!;
     object request = Activator.CreateInstance(requestType)!;
-    Set(request, "Protocol", (byte)36); Set(request, "RequestId", 7123); Set(request, "Action", (byte)6);
+    Set(request, "Protocol", (byte)39); Set(request, "RequestId", 7123); Set(request, "Action", (byte)6);
     Set(request, "X", 1234.5f); Set(request, "Y", 2345.5f); Set(request, "Z", -3456.5f);
     Roundtrip(requestType, request, "request");
 
     Type resultType = plugin.GetType("BoscaliSummer.Modules.Support.Networking.SupportResultMessage", true)!;
     object resultMessage = Activator.CreateInstance(resultType)!;
-    Set(resultMessage, "Protocol", (byte)36); Set(resultMessage, "RequestId", 7123);
+    Set(resultMessage, "Protocol", (byte)39); Set(resultMessage, "RequestId", 7123);
     Set(resultMessage, "Action", (byte)4); Set(resultMessage, "Result", (byte)1);
     Set(resultMessage, "CooldownSeconds", 30f); Set(resultMessage, "Radius", 6000f);
     Set(resultMessage, "Duration", 10f); Set(resultMessage, "Contacts", 48);
@@ -1474,15 +1602,10 @@ static void ProbeSupportSerialization(Assembly plugin, Assembly mirage)
     if ((int)Get(resultBack, "Contacts") != 48)
         throw new InvalidOperationException("Support result lost the sweep contact count");
 
-    Type creditType = plugin.GetType("BoscaliSummer.Modules.Support.Networking.CreditStateMessage", true)!;
-    object credit = Activator.CreateInstance(creditType)!;
-    Set(credit, "Protocol", (byte)36); Set(credit, "Balance", 420);
-    Set(credit, "FrozenSeconds", 12); Set(credit, "EventFactor", 1.5f); Set(credit, "SilentFactor", 0.8f);
-    Roundtrip(creditType, credit, "owner credit state");
     // Request parsing preserves its header; the host rejects it in Evaluate after decoding.
     Set(request, "Protocol", (byte)27);
     Roundtrip(requestType, request, "retired request header");
-    foreach (Type type in new[] { resultType, creditType })
+    foreach (Type type in new[] { resultType })
     {
         object rejected = Decode(type, new byte[] { 27 });
         if ((byte)Get(rejected, "Protocol") != 27 ||
@@ -1492,7 +1615,7 @@ static void ProbeSupportSerialization(Assembly plugin, Assembly mirage)
 
     Type waypointType = plugin.GetType("BoscaliSummer.Modules.Support.Networking.CruiseWaypointMessage", true)!;
     object waypoint = Activator.CreateInstance(waypointType)!;
-    Set(waypoint, "Protocol", (byte)36); Set(waypoint, "RequestId", 913);
+    Set(waypoint, "Protocol", (byte)39); Set(waypoint, "RequestId", 913);
     Set(waypoint, "X", 1234.5f); Set(waypoint, "Z", -3456.5f); Set(waypoint, "Clear", true);
     object waypointBack = Roundtrip(waypointType, waypoint, "cruise waypoint");
     if ((int)Get(waypointBack, "RequestId") != 913 || !(bool)Get(waypointBack, "Clear"))
@@ -1502,7 +1625,7 @@ static void ProbeSupportSerialization(Assembly plugin, Assembly mirage)
 
     Type legsType = plugin.GetType("BoscaliSummer.Modules.Support.Networking.CruiseLegsMessage", true)!;
     object legs = Activator.CreateInstance(legsType)!;
-    Set(legs, "Protocol", (byte)36); Set(legs, "RequestId", 913); Set(legs, "OwnerId", 0x123456789ABCDEF0UL);
+    Set(legs, "Protocol", (byte)39); Set(legs, "RequestId", 913); Set(legs, "OwnerId", 0x123456789ABCDEF0UL);
     Set(legs, "Result", (byte)1); Set(legs, "FactionName", "BOSCALI"); Set(legs, "LegCount", (byte)2);
     Set(legs, "X", new float[] { 1000f, 2000f, 0f, 0f, 0f, 0f });
     Set(legs, "Z", new float[] { -1000f, -2000f, 0f, 0f, 0f, 0f });
@@ -1518,12 +1641,12 @@ static void ProbeSupportSerialization(Assembly plugin, Assembly mirage)
     Type cyberType = plugin.GetType("BoscaliSummer.Modules.Support.Networking.CyberStateMessage", true)!;
     Type cyberDataType = plugin.GetType("BoscaliSummer.Modules.Support.Domain.Cyber.CyberStateData", true)!;
     object cyberData = Activator.CreateInstance(cyberDataType)!;
-    Set(cyberData, "Protocol", (byte)36); Set(cyberData, "Active", true); Set(cyberData, "Seq", 7);
+    Set(cyberData, "Protocol", (byte)39); Set(cyberData, "Active", true); Set(cyberData, "Seq", 7);
     Set(cyberData, "Now", 12.5f); Set(cyberData, "IntrusionCap", (byte)2); Set(cyberData, "HeldTotal", (byte)1);
     object cyberMessage = Activator.CreateInstance(cyberType)!;
     Set(cyberMessage, "Data", cyberData);
     object cyberBack = Get(Decode(cyberType, Encode(cyberType, cyberMessage)), "Data");
-    if ((byte)Get(cyberBack, "Protocol") != 36 || (int)Get(cyberBack, "Seq") != 7 || !(bool)Get(cyberBack, "Active") ||
+    if ((byte)Get(cyberBack, "Protocol") != 39 || (int)Get(cyberBack, "Seq") != 7 || !(bool)Get(cyberBack, "Active") ||
         Math.Abs((float)Get(cyberBack, "Now") - 12.5f) > 0.001f || (byte)Get(cyberBack, "IntrusionCap") != 2 || (byte)Get(cyberBack, "HeldTotal") != 1)
         throw new InvalidOperationException("CYBER state roundtrip failed");
     object cyberForeign = Get(Decode(cyberType, new byte[] { 27 }), "Data");
@@ -1536,12 +1659,12 @@ static void ProbeSupportSerialization(Assembly plugin, Assembly mirage)
     Type sofType = plugin.GetType("BoscaliSummer.Modules.Support.Networking.SofStateMessage", true)!;
     Type sofDataType = plugin.GetType("BoscaliSummer.Modules.Support.Domain.Sof.SofStateData", true)!;
     object sofData = Activator.CreateInstance(sofDataType)!;
-    Set(sofData, "Protocol", (byte)36); Set(sofData, "Active", true); Set(sofData, "Seq", 9);
+    Set(sofData, "Protocol", (byte)39); Set(sofData, "Active", true); Set(sofData, "Seq", 9);
     Set(sofData, "Now", 20.5f); Set(sofData, "TeamCap", (byte)3); Set(sofData, "TapIntrusions", (byte)2);
     object sofMessage = Activator.CreateInstance(sofType)!;
     Set(sofMessage, "Data", sofData);
     object sofBack = Get(Decode(sofType, Encode(sofType, sofMessage)), "Data");
-    if ((byte)Get(sofBack, "Protocol") != 36 || (int)Get(sofBack, "Seq") != 9 || !(bool)Get(sofBack, "Active") ||
+    if ((byte)Get(sofBack, "Protocol") != 39 || (int)Get(sofBack, "Seq") != 9 || !(bool)Get(sofBack, "Active") ||
         Math.Abs((float)Get(sofBack, "Now") - 20.5f) > 0.001f || (byte)Get(sofBack, "TeamCap") != 3 || (byte)Get(sofBack, "TapIntrusions") != 2)
         throw new InvalidOperationException("SOF state roundtrip failed");
     object sofForeign = Get(Decode(sofType, new byte[] { 33 }), "Data");
@@ -1553,12 +1676,12 @@ static void ProbeSupportSerialization(Assembly plugin, Assembly mirage)
     Type opsType = plugin.GetType("BoscaliSummer.Modules.Support.Networking.OpsStateMessage", true)!;
     Type opsDataType = plugin.GetType("BoscaliSummer.Modules.Support.Domain.Ops.OpsStateData", true)!;
     object opsData = Activator.CreateInstance(opsDataType)!;
-    Set(opsData, "Protocol", (byte)36); Set(opsData, "Active", true); Set(opsData, "CyberOps", true); Set(opsData, "Seq", 11);
+    Set(opsData, "Protocol", (byte)39); Set(opsData, "Active", true); Set(opsData, "CyberOps", true); Set(opsData, "Seq", 11);
     Set(opsData, "Now", 30.5f); Set(opsData, "BirdsDown", (byte)5);
     object opsMessage = Activator.CreateInstance(opsType)!;
     Set(opsMessage, "Data", opsData);
     object opsBack = Get(Decode(opsType, Encode(opsType, opsMessage)), "Data");
-    if ((byte)Get(opsBack, "Protocol") != 36 || (int)Get(opsBack, "Seq") != 11 || !(bool)Get(opsBack, "Active") || !(bool)Get(opsBack, "CyberOps") ||
+    if ((byte)Get(opsBack, "Protocol") != 39 || (int)Get(opsBack, "Seq") != 11 || !(bool)Get(opsBack, "Active") || !(bool)Get(opsBack, "CyberOps") ||
         Math.Abs((float)Get(opsBack, "Now") - 30.5f) > 0.001f || (byte)Get(opsBack, "BirdsDown") != 5)
         throw new InvalidOperationException("OPERATIONS state roundtrip failed");
     object opsForeign = Get(Decode(opsType, new byte[] { 34 }), "Data");
@@ -1567,7 +1690,25 @@ static void ProbeSupportSerialization(Assembly plugin, Assembly mirage)
     if ((byte)Get(Get(Decode(opsType, new byte[0]), "Data"), "Protocol") != 0)
         throw new InvalidOperationException("An empty OPERATIONS message must read inert");
 
-    Console.WriteLine("  Support protocol-36 serializers: requests, results, owner credits, cruise waypoints/legs, the faction-only CYBER, SOF and OPERATIONS states and retired-header rejection");
+    Type frontType = plugin.GetType("BoscaliSummer.Modules.Support.Networking.FrontStateMessage", true)!;
+    Type frontDataType = plugin.GetType("BoscaliSummer.Modules.Support.Domain.Fronts.FrontStateData", true)!;
+    object frontData = Activator.CreateInstance(frontDataType)!;
+    Set(frontData, "Protocol", (byte)39); Set(frontData, "Seq", 13); Set(frontData, "Now", 41.5f); Set(frontData, "PriorityBy", "VIPER-2");
+    // The reader rejects a directive the front does not offer; a default row is Recon, which CYBER lacks.
+    Type directiveType = plugin.GetType("BoscaliSummer.Modules.Support.Domain.Fronts.FrontDirective", true)!;
+    Set(((Array)Get(frontData, "Fronts")).GetValue(1)!, "Directive", Enum.ToObject(directiveType, (byte)2));
+    object frontMessage = Activator.CreateInstance(frontType)!;
+    Set(frontMessage, "Data", frontData);
+    object frontBack = Get(Decode(frontType, Encode(frontType, frontMessage)), "Data");
+    if ((byte)Get(frontBack, "Protocol") != 39 || (int)Get(frontBack, "Seq") != 13 || Math.Abs((float)Get(frontBack, "Now") - 41.5f) > 0.001f)
+        throw new InvalidOperationException("FRONT state roundtrip failed");
+    object frontForeign = Get(Decode(frontType, new byte[] { 37 }), "Data");
+    if ((byte)Get(frontForeign, "Protocol") != 37)
+        throw new InvalidOperationException("FRONT state did not leave a foreign header unread");
+    if ((byte)Get(Get(Decode(frontType, new byte[0]), "Data"), "Protocol") != 0)
+        throw new InvalidOperationException("An empty FRONT message must read inert");
+
+    Console.WriteLine("  Support protocol-39 serializers: requests, results, cruise waypoints/legs, the faction-only CYBER, SOF, OPERATIONS and FRONT states and retired-header rejection");
 }
 
 static void ProbeEventsSerialization(Assembly plugin, Assembly mirage)
@@ -1706,6 +1847,89 @@ static void ProbeSessionSerialization(Assembly plugin, Assembly mirage)
     if ((byte)message.GetField("Protocol")!.GetValue(foreign)! != 9 || message.GetField("Keys")!.GetValue(foreign) != null)
         throw new InvalidOperationException("Host settings reader must stop at a foreign protocol header");
     Console.WriteLine("  Session protocol-1 host settings roundtrip");
+}
+
+static void ProbeWeatherSerialization(Assembly plugin, Assembly mirage)
+{
+    const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance;
+    Type net = plugin.GetType("BoscaliSummer.Modules.Weather.Networking.WeatherNet", true)!;
+    if ((byte)net.GetField("ProtocolVersion", flags)!.GetRawConstantValue()! != 8)
+        throw new InvalidOperationException("Weather protocol changed without updating its probe");
+    net.GetMethod("InstallSerializers", flags)!.Invoke(null, null);
+    Type message = plugin.GetType("BoscaliSummer.Modules.Weather.Networking.WeatherSyncMessage", true)!;
+    Type writerType = mirage.GetType("Mirage.Serialization.NetworkWriter", true)!;
+    Type readerType = mirage.GetType("Mirage.Serialization.NetworkReader", true)!;
+    var write = (Delegate)mirage.GetType("Mirage.Serialization.Writer`1", true)!.MakeGenericType(message)
+        .GetProperty("Write", flags)!.GetValue(null)!;
+    var read = (Delegate)mirage.GetType("Mirage.Serialization.Reader`1", true)!.MakeGenericType(message)
+        .GetProperty("Read", flags)!.GetValue(null)!;
+
+    object Roundtrip(byte[] bytes)
+    {
+        object reader = Activator.CreateInstance(readerType)!;
+        try
+        {
+            readerType.GetMethod("Reset", new[] { typeof(byte[]) })!.Invoke(reader, new object[] { bytes });
+            return read.DynamicInvoke(reader)!;
+        }
+        finally { ((IDisposable)reader).Dispose(); }
+    }
+
+    // One distinct value per field, so a swapped or dropped field cannot pass.
+    var expected = new (string Name, object Value)[]
+    {
+        ("Protocol", (byte)8), ("TargetConditions", 0.31f), ("TargetCloudHeight", 1850f), ("TargetWindX", -7.5f),
+        ("TargetWindZ", 12.25f), ("TargetTurbulence", 0.4f), ("MissionTimeSeconds", 4321u), ("ForcedRain", 0.65f),
+        ("FieldSeed", 4000000007u), ("FieldStory", (byte)3), ("FieldSkyPin", (byte)46), ("FieldSalt", (byte)201),
+        ("FieldMissionClass", (byte)5), ("FieldOpeningBase", 2410f), ("FieldHeading", 271.5f), ("FieldEpoch", 123.5f),
+        ("FieldOffset", -45000.25f), ("FieldSystemSpeed", 31.5f), ("FieldDynamic", true), ("FieldManual", true),
+        ("FieldSets", (byte)37), ("FieldHasAnchor", true), ("FieldAnchorX", 1111f), ("FieldAnchorZ", -2222f),
+        ("FieldSetOriginSquall", 3333f), ("FieldSetOriginSupercell", 4444f), ("FieldSetOriginCell", 5555f),
+    };
+    if (message.GetFields(BindingFlags.Public | BindingFlags.Instance).Length != expected.Length)
+        throw new InvalidOperationException("Weather sync probe sample does not cover every message field");
+    object sample = Activator.CreateInstance(message)!;
+    foreach (var (name, value) in expected) message.GetField(name)!.SetValue(sample, value);
+    object writer = Activator.CreateInstance(writerType, 256)!;
+    write.DynamicInvoke(writer, sample);
+    object copy = Roundtrip((byte[])writerType.GetMethod("ToArray")!.Invoke(writer, null)!);
+    foreach (var (name, value) in expected)
+        if (!Equals(message.GetField(name)!.GetValue(copy), value))
+            throw new InvalidOperationException("Weather sync field " + name + " changed in the roundtrip: " +
+                message.GetField(name)!.GetValue(copy) + " != " + value);
+    object foreign = Roundtrip(new byte[] { 7 });
+    if ((byte)message.GetField("Protocol")!.GetValue(foreign)! != 7 || (uint)message.GetField("FieldSeed")!.GetValue(foreign)! != 0u)
+        throw new InvalidOperationException("Weather sync reader must stop at a foreign protocol header");
+    Console.WriteLine("  Weather protocol-8 sync roundtrip: every field, foreign-protocol rejection");
+}
+
+static void ProbeWeatherConfig(Assembly plugin)
+{
+    const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance;
+    Assembly bepInEx = Assembly.Load("BepInEx");
+    Type configFile = bepInEx.GetType("BepInEx.Configuration.ConfigFile", true)!;
+    string path = Path.Combine(Path.GetTempPath(), "boscali-weather-config-probe-" + Environment.ProcessId + ".cfg");
+    try
+    {
+        // A player's file from before the tape: the old switch is off and the old step timing is customised.
+        File.WriteAllText(path, "[Weather]\n\nDynamicWeatherEnabled = false\nStateIntervalMinutes = 9\nStateFadeSeconds = 120\n");
+        object config = Activator.CreateInstance(configFile, path, true)!;
+        Type settingsType = plugin.GetType("BoscaliSummer.Modules.Weather.Configuration.WeatherSettings", true)!;
+        object settings = Activator.CreateInstance(settingsType, config)!;
+        plugin.GetType("BoscaliSummer.Core.Config.LegacyConfigMigration", true)!
+            .GetMethod("RemoveEntries", flags)!.Invoke(null, new[] { config });
+        configFile.GetMethod("Save")!.Invoke(config, null);
+        string text = File.ReadAllText(path);
+        foreach (string gone in new[] { "DynamicWeatherEnabled", "StateIntervalMinutes", "StateFadeSeconds" })
+            if (text.Contains(gone + " ="))
+                throw new InvalidOperationException("Weather config key " + gone + " survived the migration:\n" + text);
+        // The stored false is deliberately not carried over: TapeMoves starts at its default.
+        foreach (string kept in new[] { "TapeMoves = true", "Pace = 3", "SeedMode = Random", "FixedSeed = 0" })
+            if (!text.Contains(kept))
+                throw new InvalidOperationException("Weather config is missing '" + kept + "':\n" + text);
+        Console.WriteLine("  Weather config: old keys purged, TapeMoves on, Pace 3, SeedMode Random, FixedSeed 0");
+    }
+    finally { File.Delete(path); }
 }
 
 static void ProbeFactionMoraleSerialization(Assembly plugin, Assembly mirage)
@@ -1854,12 +2078,6 @@ static void ProbeTheaterOpsSerialization(Assembly plugin, Assembly mirage)
     Type net = plugin.GetType("BoscaliSummer.Modules.TheaterOps.Networking.TheaterOpsNet", true)!;
     if ((byte)net.GetField("ProtocolVersion", flags)!.GetRawConstantValue()! != 3)
         throw new InvalidOperationException("TheaterOps protocol changed without updating its probe");
-    if ((byte)net.GetField("InfluenceStance", flags)!.GetRawConstantValue()! != 0 ||
-        (byte)net.GetField("InfluenceHold", flags)!.GetRawConstantValue()! != 1 ||
-        (byte)net.GetField("InfluenceChest", flags)!.GetRawConstantValue()! != 2 ||
-        (byte)net.GetField("InfluenceAxis", flags)!.GetRawConstantValue()! != 3)
-        // Retired with RequestClearAxis; a zero-weight axis clears instead. Was: (byte)net.GetField("InfluenceClearAxis", flags)!.GetRawConstantValue()! != 4)
-        throw new InvalidOperationException("TheaterOps influence kinds changed without updating its probe");
     net.GetMethod("InstallSerializers", flags)!.Invoke(null, null);
 
     Type writerType = mirage.GetType("Mirage.Serialization.NetworkWriter", true)!;
@@ -1931,77 +2149,6 @@ static void ProbeTheaterOpsSerialization(Assembly plugin, Assembly mirage)
         (byte)Get(Decode(stateType, new byte[] { 9 }), "Active") != 0)
         throw new InvalidOperationException("TheaterOps did not reject an unknown state header");
 
-    Type operationType = plugin.GetType("BoscaliSummer.Modules.TheaterOps.Networking.TheaterOperationState", true)!;
-    object operation = Activator.CreateInstance(operationType)!;
-    Set(operation, "Protocol", (byte)3); Set(operation, "Count", (byte)2); Set(operation, "Index", (byte)1);
-    Set(operation, "Faction", "Coalition");
-    Set(operation, "Phase", (byte)4); Set(operation, "Outcome", (byte)0);
-    Set(operation, "Name", "STEEL RAIN"); Set(operation, "Target", "Northern Corridor");
-    Set(operation, "Progress", 0.5f); Set(operation, "Budget", 35f); Set(operation, "Committed", 100f);
-    Set(operation, "Spent", 65f); Set(operation, "Duration", 252f);
-    Set(operation, "Countdown", -1f); Set(operation, "WavesPlanned", 3); Set(operation, "WavesLaunched", 1);
-    Set(operation, "Holder", "IRON HAMMER");
-    Roundtrip(operationType, operation, "operation");
-
-    // The held-at-H-hour plan carries the effort's owner; the free one carries nothing.
-    object unheld = Activator.CreateInstance(operationType)!;
-    Set(unheld, "Protocol", (byte)3); Set(unheld, "Count", (byte)1); Set(unheld, "Index", (byte)0);
-    Set(unheld, "Faction", "Coalition");
-    Set(unheld, "Phase", (byte)3); Set(unheld, "Outcome", (byte)0);
-    Set(unheld, "Name", "RED TIDE"); Set(unheld, "Target", "");
-    Set(unheld, "Progress", 0f); Set(unheld, "Budget", 70f); Set(unheld, "Committed", 70f);
-    Set(unheld, "Spent", 0f); Set(unheld, "Duration", 0f);
-    Set(unheld, "Countdown", 0f); Set(unheld, "WavesPlanned", 1); Set(unheld, "WavesLaunched", 0);
-    Set(unheld, "Holder", "");
-    Roundtrip(operationType, unheld, "unheld operation");
-
-    // A board clear carries the header, the faction and the nil count.
-    object operationClear = Activator.CreateInstance(operationType)!;
-    Set(operationClear, "Protocol", (byte)3); Set(operationClear, "Count", (byte)0);
-    Set(operationClear, "Faction", "Coalition");
-    object operationClearResult = Decode(operationType, Encode(operationType, operationClear));
-    if ((byte)Get(operationClearResult, "Count") != 0 ||
-        (string)Get(operationClearResult, "Faction") != "Coalition" ||
-        Get(operationClearResult, "Name") != null || Get(operationClearResult, "Target") != null)
-        throw new InvalidOperationException("TheaterOps operation clear lost its faction or sentinel");
-
-    if ((byte)Get(Decode(operationType, new byte[] { 1 }), "Protocol") != 1 ||
-        (byte)Get(Decode(operationType, new byte[] { 1 }), "Count") != 0)
-        throw new InvalidOperationException("TheaterOps did not reject an old operation header");
-
-    Type intentType = plugin.GetType("BoscaliSummer.Modules.TheaterOps.Networking.TheaterInfluenceIntent", true)!;
-    object intent = Activator.CreateInstance(intentType)!;
-    Set(intent, "Protocol", (byte)3); Set(intent, "Kind", (byte)3);
-    Set(intent, "Value", 1f); Set(intent, "Value2", 0f); Set(intent, "Key", "obj-north");
-    Roundtrip(intentType, intent, "influence intent");
-
-    Type directorType = plugin.GetType("BoscaliSummer.Modules.TheaterOps.Networking.TheaterDirectorState", true)!;
-    object director = Activator.CreateInstance(directorType)!;
-    Set(director, "Protocol", (byte)3); Set(director, "Faction", "Coalition");
-    Set(director, "Stance", 0.7f); Set(director, "Hold", (byte)0);
-    Set(director, "MaxEscrow", 15f); Set(director, "Reserve", 3f); Set(director, "Setter", "VIPER-1");
-    Set(director, "AxisKey0", "obj-north"); Set(director, "AxisWeight0", 1f);
-    Set(director, "AxisKey1", "obj-south"); Set(director, "AxisWeight1", -0.5f);
-    Set(director, "AxisKey2", ""); Set(director, "AxisWeight2", 0f);
-    Set(director, "AxisKey3", ""); Set(director, "AxisWeight3", 0f);
-    Set(director, "Posture", (byte)1); Set(director, "EffortDefense", (byte)0);
-    Set(director, "DefenseLabel", ""); Set(director, "ActivePlans", (byte)2);
-    Roundtrip(directorType, director, "director state");
-
-    Type directorLogType = plugin.GetType("BoscaliSummer.Modules.TheaterOps.Networking.TheaterDirectorLog", true)!;
-    object directorLog = Activator.CreateInstance(directorLogType)!;
-    Set(directorLog, "Protocol", (byte)3); Set(directorLog, "Faction", "Coalition");
-    Set(directorLog, "Line0", "OPENING NORTHERN CORRIDOR: 2 WAVES");
-    Set(directorLog, "Line1", "EFFORT AT OBJ-NORTH");
-    Set(directorLog, "Line2", ""); Set(directorLog, "Line3", "");
-    Set(directorLog, "Line4", ""); Set(directorLog, "Line5", "");
-    Set(directorLog, "Line6", ""); Set(directorLog, "Line7", "");
-    Roundtrip(directorLogType, directorLog, "director log");
-
-    if ((byte)Get(Decode(intentType, new byte[] { 2 }), "Protocol") != 2 ||
-        (byte)Get(Decode(intentType, new byte[] { 2 }), "Kind") != 0)
-        throw new InvalidOperationException("TheaterOps did not reject an old intent header");
-
     Type livingNet = plugin.GetType("BoscaliSummer.Modules.TheaterOps.Networking.LivingFrontNet", true)!;
     if ((byte)livingNet.GetField("ProtocolVersion", flags)!.GetRawConstantValue()! != 2)
         throw new InvalidOperationException("Living Front protocol changed without updating its probe");
@@ -2034,7 +2181,7 @@ static void ProbeTheaterOpsSerialization(Assembly plugin, Assembly mirage)
         ((string[])Get(livingDecoded, "Log"))[0] != "CONTACT NORTH")
         throw new InvalidOperationException("Living Front snapshot did not roundtrip");
 
-    Console.WriteLine("  TheaterOps protocol-3 serializers: query, active priority, clear sentinel, operation board, board clear, old-header rejection, influence intent, director state, director log");
+    Console.WriteLine("  TheaterOps protocol-3 serializers: query, active priority, clear sentinel, unknown-header rejection");
     Console.WriteLine("  Living Front protocol-2 serializers: faction snapshot, front, query, and validated intent roundtrip");
 }
 

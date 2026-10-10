@@ -1,6 +1,9 @@
+using System;
 using System.Reflection;
-using BoscaliSummer.Modules.Hud.Domain;
 using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Ui;
+using BoscaliSummer.Modules.Hud.Domain;
+using BoscaliSummer.Modules.Hud.Runtime;
 using HarmonyLib;
 using NOAvionics;
 using NuclearOption.UIStyleSystem;
@@ -11,72 +14,49 @@ using UnityEngine.UI;
 namespace BoscaliSummer.Modules.Hud.Presentation
 {
     /// <summary>
-    /// The one status item this module draws: a compact card of plain UGUI objects parented
-    /// directly under the native weapons panel (<c>HUDCanvas/HMDCenter/TopRightPanel</c>,
-    /// resolved through <see cref="CombatHUD"/> the same way the reference KaceyTronic-RWR mod
-    /// finds its own HUD canvas). No owned canvas, no CanvasGroup on a native object, no
-    /// SetActive on anything we did not create ourselves: this panel is native's own child, so
-    /// it shows and hides exactly when native HUD objects do -- cockpit and chase views always;
-    /// orbit only while <c>Runtime.ExternalHudEnabler</c> is holding the native canvas open for
-    /// the pilot's own aircraft; hidden in the map and while paused. Lost on scene reload;
-    /// <see cref="Ensure"/> rebuilds lazily. Its position is unchanged by the 2026-09-28
-    /// wingview-third-person restyle (a themed 1px border and a small "STATUS" header on a
-    /// darker plate); the target-camera feed moved out to
-    /// <see cref="ThirdPersonHudCluster"/>'s bottom-right card, third-person only.
+    /// The TAC BOARD (HUD v8, 2026-10-10): an opaque chamfered plate that owns the whole top-right corner of the screen (8 px from the edges at 1080p), a child of the native
+    /// <c>HUDCanvas/HMDCenter/TopRightPanel</c> so it follows the native HUD's visibility. Top to bottom: the stores header (weapon cell with its station rail, countermeasure cell, capacitor row:
+    /// <see cref="StoresHeader"/>), the lamp strip (the aircraft's switches, threat lamps at the right end), the scope (ONE page chosen by context, see <see cref="ScopePageBase"/>; the compact
+    /// SYSTEMS strip in cruise), the gauge row (up to four <see cref="GaugeSpec"/>s) and the notice ticker. A row with nothing to say takes no room. One design unit is a 1080p pixel scaled by
+    /// the screen's height (never under 0.85). The board hides the native weapon, countermeasure and capacitor boxes it replaces through <see cref="NativeCorner"/> and nothing else native; every
+    /// other Unity object it touches is its own. The class is partial: <c>StatusPanel.Board.cs</c> holds the update and the painters.
     /// </summary>
-    internal sealed class StatusPanel
+    internal sealed partial class StatusPanel
     {
-        private const float RowHeight = 22f;
-        private const float DetailHeight = 18f;
-        private const float RowFontSize = 13f;
-        private const float DetailFontSize = 12f;
-        private const float HeaderFontSize = 11f;
-        private const float RowPad = 3f;
-        private const float GlyphSize = 6f;
-        private const float DockGap = 4f;
-        private const float HeaderHeight = 16f;
+        private const int ShellQuads = 1800, PageQuads = 6000, OverlayQuads = 1200, FrameQuads = 300, StoresQuads = 3200;
 
         private static readonly FieldInfo TopRightPanelField = AccessTools.Field(typeof(CombatHUD), "topRightPanel");
         private static readonly FieldInfo WeaponStatusField = AccessTools.Field(typeof(CombatHUD), "weaponStatus");
         private static readonly FieldInfo NameTextField = AccessTools.Field(typeof(WeaponStatus), "nameText");
+        private static readonly FieldInfo SafetyField = AccessTools.Field(typeof(WeaponStatus), "safetyImage");
 
         private RectTransform dock;
+        private Canvas rootCanvas;
+        private RectTransform canvasRect;
         private RectTransform root;
-        private CanvasGroup group;
-        private Image backing;
-        private Image border;
-        private TextMeshProUGUI header;
-        private Color nativeBackingColor = new Color(0f, 0f, 0f, 1f);
+        private CanvasGroup rootGroup;
+        private Image plate;
+        private RectTransform scopeRect, pageRect, overlayRect, frameRect, storesRect;
+        private AvVector shellVector, pageVector, overlayVector, frameVector, storesVector;
+        private ScopeText shellText, pageText, overlayText, storesText;
+        private ScopeCanvas shellCanvas, pageCanvas, overlayCanvas, frameCanvas, storesCanvas;
         private TMP_FontAsset font;
         private Material fontMaterial;
+        private Image nativeSafety;
+        private NativeCorner corner;
+        /// <summary>Canvas units per design unit, and where the screen's top-right corner (less the margin) is in dock-local units: both measured every update.</summary>
+        private float unit = 1f, cornerX, cornerY;
 
-        private readonly Row[] rows = new Row[HudLayout.MaxRows];
-        private float lastGroupAlpha = -1f;
-
-        private struct Row
-        {
-            public RectTransform Root;
-            public Image Glyph;
-            public TextMeshProUGUI Text;
-            public TextMeshProUGUI Detail;
-            public Image Bar;
-            public bool Active;
-            public bool Initialized;
-            public HudTone LastTone;
-            public string LastText;
-            public string LastDetail;
-            public bool LastDetailsOn;
-            public float LastBar;
-            public float LastFontSize;
-        }
+        private readonly Vector3[] corners = new Vector3[4];
 
         public bool Available => root != null;
 
+        /// <summary>Where a page's events go (the board's ticker): set by the owner of the board.</summary>
+        public Action<string, HudTone, string, string> Notice;
+
         /// <summary>
         /// Find the native dock and, on first success or after it is lost, (re)build our own
-        /// tree under it. Cheap when already built (two null checks). Never touches, replays or
-        /// forces anything native -- only reads <see cref="CombatHUD.iconLayer"/> the way the
-        /// reference mod does, to know the native HUD canvas actually exists this frame.
+        /// tree under it. Cheap when already built (two null checks).
         /// </summary>
         public bool Ensure()
         {
@@ -99,291 +79,160 @@ namespace BoscaliSummer.Modules.Hud.Presentation
 
         private void Build(CombatHUD hud, RectTransform panelRect)
         {
-            dock = panelRect;
-
             WeaponStatus weaponStatus = WeaponStatusField?.GetValue(hud) as WeaponStatus;
-            TextMeshProUGUI nameLabel = weaponStatus != null ? NameTextField?.GetValue(weaponStatus) as TextMeshProUGUI : null;
+            Build(panelRect,
+                weaponStatus != null ? NameTextField?.GetValue(weaponStatus) as TextMeshProUGUI : null,
+                weaponStatus != null ? SafetyField?.GetValue(weaponStatus) as Image : null);
+            // The native boxes the stores header replaces (a stand-in build for the offline check has none): hidden only while the header draws them.
+            corner?.Dispose();
+            corner = new NativeCorner();
+            corner.Find(hud, panelRect, root);
+        }
+
+        /// <summary>The native pieces the board is fonted from are parameters, so an offline render can stand in for them.</summary>
+        private void Build(RectTransform panelRect, TextMeshProUGUI nameLabel, Image safety)
+        {
+            dock = panelRect;
+            Canvas canvas = dock.GetComponentInParent<Canvas>();
+            rootCanvas = canvas != null ? canvas.rootCanvas : null;
+            canvasRect = rootCanvas != null ? rootCanvas.transform as RectTransform : null;
+
+            nativeSafety = safety;
             font = nameLabel != null ? nameLabel.font : null;
+            if (font == null) font = AvType.Face(AvFace.Mono);
             fontMaterial = nameLabel != null ? nameLabel.fontSharedMaterial : null;
 
             var rootObject = new GameObject("BoscaliStatusPanel", typeof(RectTransform));
             root = (RectTransform)rootObject.transform;
             root.SetParent(dock, false);
-            root.anchorMin = new Vector2(0f, 0f);
-            root.anchorMax = new Vector2(1f, 0f);
-            root.pivot = new Vector2(0.5f, 1f);
-            root.anchoredPosition = new Vector2(0f, -DockGap);
-            root.sizeDelta = new Vector2(0f, RowHeight);
+            // Anchored to the dock's bottom-left; Repaint() puts its top-right corner at the screen's.
+            root.anchorMin = root.anchorMax = Vector2.zero;
+            root.pivot = new Vector2(1f, 1f);
+            // The panel's own group (see NativeCorner) must never dim the board: it ignores every group above it.
+            rootGroup = rootObject.AddComponent<CanvasGroup>();
+            rootGroup.ignoreParentGroups = true;
 
-            group = rootObject.AddComponent<CanvasGroup>();
-            group.interactable = false;
-            group.blocksRaycasts = false;
-            lastGroupAlpha = -1f;
+            plate = HudSprites.Child(root, "Plate", HudSprites.Slab, sliced: true);
+            plate.color = new Color(ScopePalette.PlateColor.R, ScopePalette.PlateColor.G, ScopePalette.PlateColor.B, 1f);
+            shellVector = AvVector.Create(root, "Shell", ShellQuads);
+            shellText = new ScopeText(Holder(root, "ShellWords"), font, fontMaterial);
+            shellCanvas = new ScopeCanvas(shellVector.Buffer, shellText, "scope.shell");
 
-            Image nativeImage = dock.GetComponent<Image>();
-            if (nativeImage == null) nativeImage = dock.GetComponentInChildren<Image>(true);
-            backing = rootObject.AddComponent<Image>();
-            backing.raycastTarget = false;
-            if (nativeImage != null)
-            {
-                backing.sprite = nativeImage.sprite;
-                backing.type = nativeImage.type;
-                backing.pixelsPerUnitMultiplier = nativeImage.pixelsPerUnitMultiplier;
-                nativeBackingColor = nativeImage.color;
-            }
+            // The stores header: one surface over the top of the plate (board coordinates), above the shell, away from the scope.
+            storesRect = Pinned(root, "Stores", false);
+            storesVector = AvVector.Create(storesRect, "Strokes", StoresQuads);
+            storesText = new ScopeText(Holder(storesRect, "Words"), font, fontMaterial);
+            storesCanvas = new ScopeCanvas(storesVector.Buffer, storesText, "scope.stores");
 
-            var borderObject = new GameObject("Border", typeof(RectTransform), typeof(Image));
-            RectTransform borderRect = (RectTransform)borderObject.transform;
-            borderRect.SetParent(root, false);
-            // One hairline under the header, not a tinted copy of the whole panel.
-            borderRect.anchorMin = new Vector2(0f, 1f);
-            borderRect.anchorMax = new Vector2(1f, 1f);
-            borderRect.pivot = new Vector2(0.5f, 1f);
-            borderRect.anchoredPosition = new Vector2(0f, -HeaderHeight);
-            borderRect.sizeDelta = new Vector2(-RowPad * 2f, 1f);
-            border = borderObject.GetComponent<Image>();
-            border.raycastTarget = false;
-            border.color = new Color(0f, 0f, 0f, 0f); // filled with the tone colour per Present()
+            // The scope: a mask of its own (the page's strokes and words are clipped to it), the page body inside a second mask, then the header
+            // and strip overlay, then the frame and the wipe edge on top of everything.
+            scopeRect = Pinned(root, "Scope", true);
+            pageRect = Pinned(scopeRect, "Page", true);
+            pageVector = AvVector.Create(pageRect, "Strokes", PageQuads);
+            pageText = new ScopeText(Holder(pageRect, "Words"), font, fontMaterial);
+            pageCanvas = new ScopeCanvas(pageVector.Buffer, pageText, "scope.page");
+            overlayRect = Pinned(scopeRect, "Overlay", false);
+            overlayVector = AvVector.Create(overlayRect, "Strokes", OverlayQuads);
+            overlayText = new ScopeText(Holder(overlayRect, "Words"), font, fontMaterial);
+            overlayCanvas = new ScopeCanvas(overlayVector.Buffer, overlayText, "scope.overlay");
+            frameRect = Pinned(scopeRect, "Frame", false);
+            frameVector = AvVector.Create(frameRect, "Strokes", FrameQuads);
+            frameCanvas = new ScopeCanvas(frameVector.Buffer, null, "scope.frame");
 
-            header = BuildLabel("Header", TextAlignmentOptions.MidlineLeft);
-            header.rectTransform.anchorMin = new Vector2(0f, 1f);
-            header.rectTransform.anchorMax = new Vector2(1f, 1f);
-            header.rectTransform.pivot = new Vector2(0f, 1f);
-            header.rectTransform.anchoredPosition = new Vector2(RowPad, 0f);
-            header.rectTransform.sizeDelta = new Vector2(-RowPad * 2f, HeaderHeight);
-            header.text = "STATUS";
-            // Fixed sizes in this canvas's units: the native label's own size (the HUD text
-            // setting, ~40) ellipsised every row away in a short row.
-            header.fontSize = HeaderFontSize;
-
-            for (int i = 0; i < rows.Length; i++) rows[i] = BuildRow(i);
+            BuildBoard();
         }
 
-        private TextMeshProUGUI BuildLabel(string name, TextAlignmentOptions alignment)
+        private static RectTransform Holder(RectTransform parent, string name)
         {
-            var labelObject = new GameObject(name, typeof(RectTransform));
-            labelObject.transform.SetParent(root, false);
-            TextMeshProUGUI label = labelObject.AddComponent<TextMeshProUGUI>();
-            label.font = font;
-            label.fontSharedMaterial = fontMaterial;
-            label.alignment = alignment;
-            label.enableWordWrapping = false;
-            label.raycastTarget = false;
-            return label;
+            var go = new GameObject(name, typeof(RectTransform));
+            var rect = (RectTransform)go.transform;
+            rect.SetParent(parent, false);
+            rect.anchorMin = Vector2.zero;
+            rect.anchorMax = Vector2.one;
+            rect.offsetMin = rect.offsetMax = Vector2.zero;
+            return rect;
         }
 
-        private Row BuildRow(int index)
+        /// <summary>A top-left anchored child whose size and place are set every paint, optionally masking what it holds.</summary>
+        private static RectTransform Pinned(RectTransform parent, string name, bool mask)
         {
-            var rowObject = new GameObject("Row" + index, typeof(RectTransform));
-            RectTransform rowRect = (RectTransform)rowObject.transform;
-            rowRect.SetParent(root, false);
-            rowRect.anchorMin = new Vector2(0f, 1f);
-            rowRect.anchorMax = new Vector2(1f, 1f);
-            rowRect.pivot = new Vector2(0f, 1f);
-            rowRect.anchoredPosition = new Vector2(0f, -index * RowHeight);
-            rowRect.sizeDelta = new Vector2(0f, RowHeight);
+            var go = new GameObject(name, typeof(RectTransform));
+            var rect = (RectTransform)go.transform;
+            rect.SetParent(parent, false);
+            rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0f, 1f);
+            if (mask) go.AddComponent<RectMask2D>();
+            return rect;
+        }
 
-            var glyphObject = new GameObject("Glyph", typeof(RectTransform), typeof(Image));
-            RectTransform glyphRect = (RectTransform)glyphObject.transform;
-            glyphRect.SetParent(rowRect, false);
-            glyphRect.anchorMin = new Vector2(0f, 0.5f);
-            glyphRect.anchorMax = new Vector2(0f, 0.5f);
-            glyphRect.pivot = new Vector2(0f, 0.5f);
-            glyphRect.anchoredPosition = new Vector2(RowPad, 0f);
-            glyphRect.sizeDelta = new Vector2(GlyphSize, GlyphSize);
-            Image glyph = glyphObject.GetComponent<Image>();
-            glyph.raycastTarget = false;
+        /// <summary>Place a surface: its top-left offset from its parent's top-left on the device pixel grid, its size already in whole pixels.</summary>
+        private void PlaceOnGrid(RectTransform rect, float x, float y, float w, float h)
+        {
+            Vector2 position = new Vector2(Mathf.Round(x / pixel) * pixel, -Mathf.Round(y / pixel) * pixel), size = new Vector2(w, h);
+            if (rect.anchoredPosition != position) rect.anchoredPosition = position;
+            if (rect.sizeDelta != size) rect.sizeDelta = size;
+        }
 
-            var textObject = new GameObject("Text", typeof(RectTransform));
-            RectTransform textRect = (RectTransform)textObject.transform;
-            textRect.SetParent(rowRect, false);
-            textRect.anchorMin = new Vector2(0f, 0f);
-            textRect.anchorMax = new Vector2(1f, 1f);
-            textRect.offsetMin = new Vector2(RowPad * 2f + GlyphSize, 1f);
-            textRect.offsetMax = new Vector2(-RowPad, -1f);
-            TextMeshProUGUI text = textObject.AddComponent<TextMeshProUGUI>();
-            text.font = font;
-            text.fontSharedMaterial = fontMaterial;
-            text.fontSize = RowFontSize;
-            text.alignment = TextAlignmentOptions.MidlineLeft;
-            text.enableWordWrapping = false;
-            text.overflowMode = TextOverflowModes.Ellipsis;
-            text.raycastTarget = false;
-
-            var detailObject = new GameObject("Detail", typeof(RectTransform));
-            detailObject.transform.SetParent(rowRect, false);
-            TextMeshProUGUI detail = detailObject.AddComponent<TextMeshProUGUI>();
-            detail.font = font;
-            detail.fontSharedMaterial = fontMaterial;
-            detail.fontSize = DetailFontSize;
-            detail.alignment = TextAlignmentOptions.MidlineLeft;
-            detail.enableWordWrapping = false;
-            detail.overflowMode = TextOverflowModes.Ellipsis;
-            detail.raycastTarget = false;
-            detail.gameObject.SetActive(false);
-
-            var barObject = new GameObject("Bar", typeof(RectTransform), typeof(Image));
-            RectTransform barRect = (RectTransform)barObject.transform;
-            barRect.SetParent(rowRect, false);
-            barRect.anchorMin = new Vector2(0f, 0f);
-            barRect.anchorMax = new Vector2(1f, 0f);
-            barRect.pivot = new Vector2(0f, 0f);
-            barRect.offsetMin = new Vector2(RowPad * 2f + GlyphSize, 0f);
-            barRect.offsetMax = new Vector2(-RowPad, 2f);
-            Image bar = barObject.GetComponent<Image>();
-            bar.raycastTarget = false;
-            bar.sprite = AvSprites.White;
-            bar.type = Image.Type.Filled;
-            bar.fillMethod = Image.FillMethod.Horizontal;
-            bar.fillOrigin = 0;
-            bar.fillAmount = 0f;
-
-            rowObject.SetActive(false);
-            return new Row
-            {
-                Root = rowRect, Glyph = glyph, Text = text, Detail = detail, Bar = bar,
-                Active = false, Initialized = false, LastBar = -1f, LastFontSize = -1f
-            };
+        private static void Show(Component c, bool on)
+        {
+            if (c.gameObject.activeSelf != on) c.gameObject.SetActive(on);
         }
 
         /// <summary>
-        /// Refresh the panel from this tick's data. Called at most 10 Hz by the board; text,
-        /// colour and fill writes only touch a component when its cached value actually
-        /// changed. The target-camera feed is presented separately by
-        /// <see cref="ThirdPersonHudCluster"/> since the 2026-09-28 restyle.
+        /// The screen as the dock sees it: the board unit (one design unit is the screen's height over 1080 of a device pixel, never under <see cref="ScopeLayout.MinScale"/>) and the
+        /// dock-local place of the screen's top-right corner, <see cref="ScopeLayout.Margin"/> in. Needs <see cref="pixel"/> measured first. The board owns the corner only while it stands
+        /// in for what the native panel shows: with a native weapon box or capacitor bar up that the header does not draw (a header that threw, a station the feed could not read), it hangs
+        /// under the native panel as it did before the takeover, so the box the pilot is given back is not under the board's plate.
         /// </summary>
-        public void Present(HudMessage[] snapshot, int count, bool showDetails, int contrast, int opacityStep,
-            float scale, int offsetX, int offsetY)
+        private void MeasureScreen()
         {
-            if (root == null) return;
-
-            float alpha = HudLayout.Opacity(opacityStep);
-            if (count <= 0)
+            float scale = 1f;
+            cornerX = dock.rect.xMax;
+            cornerY = dock.rect.yMax;
+            if (canvasRect != null)
             {
-                if (root.gameObject.activeSelf) root.gameObject.SetActive(false);
-                return;
+                canvasRect.GetWorldCorners(corners);
+                Vector3 topRight = dock.InverseTransformPoint(corners[2]), bottomRight = dock.InverseTransformPoint(corners[3]);
+                cornerX = topRight.x;
+                cornerY = topRight.y;
+                scale = Mathf.Abs(topRight.y - bottomRight.y) / pixel / 1080f;
             }
-            if (!root.gameObject.activeSelf) root.gameObject.SetActive(true);
-            if (lastGroupAlpha != alpha) { group.alpha = alpha; lastGroupAlpha = alpha; }
-
-            float contrastAlpha = contrast == 0 ? 0.12f : contrast == 2 ? 0.85f : 0.4f;
-            Color backingColor = new Color(nativeBackingColor.r, nativeBackingColor.g, nativeBackingColor.b, nativeBackingColor.a * contrastAlpha);
-            if (backing.color != backingColor) backing.color = backingColor;
-
-            Color themeAllClear = ThemeManager.Active.ColorTheme.AllClear;
-            Color borderColor = new Color(themeAllClear.r, themeAllClear.g, themeAllClear.b, 0.4f);
-            if (border.color != borderColor) border.color = borderColor;
-            if (header.color != themeAllClear) header.color = themeAllClear;
-
-            float fontSize = RowFontSize * scale;
-            float mainHeight = RowHeight * scale;
-            const float headerHeight = HeaderHeight;
-            float nextY = headerHeight;
-            for (int i = 0; i < rows.Length; i++)
-            {
-                bool active = i < count;
-                if (rows[i].Active != active)
-                {
-                    rows[i].Root.gameObject.SetActive(active);
-                    rows[i].Active = active;
-                }
-                if (!active) continue;
-
-                HudMessage message = snapshot[i];
-                bool hasDetail = showDetails && !string.IsNullOrEmpty(message.Detail);
-                float rowHeight = mainHeight + (hasDetail ? DetailHeight * scale : 0f);
-                RectTransform rowRect = rows[i].Root;
-                Vector2 wantPosition = new Vector2(0f, -nextY);
-                nextY += rowHeight;
-                if (rowRect.anchoredPosition != wantPosition) rowRect.anchoredPosition = wantPosition;
-                Vector2 wantSize = new Vector2(0f, rowHeight);
-                if (rowRect.sizeDelta != wantSize) rowRect.sizeDelta = wantSize;
-
-                PlaceLine(rows[i].Text.rectTransform, 0f, mainHeight, scale);
-                PlaceLine(rows[i].Detail.rectTransform, mainHeight, DetailHeight * scale, scale);
-                rows[i].Glyph.rectTransform.anchorMin = rows[i].Glyph.rectTransform.anchorMax = new Vector2(0f, 1f);
-                rows[i].Glyph.rectTransform.anchoredPosition = new Vector2(RowPad, -mainHeight * .5f);
-                if (rows[i].Detail.gameObject.activeSelf != hasDetail) rows[i].Detail.gameObject.SetActive(hasDetail);
-                Color toneColor = ToneColor(message.Tone);
-                bool changed = !rows[i].Initialized || rows[i].LastTone != message.Tone ||
-                    rows[i].LastText != message.Text || rows[i].LastDetail != message.Detail ||
-                    rows[i].LastDetailsOn != showDetails;
-                if (changed)
-                {
-                    rows[i].Glyph.color = toneColor;
-                    rows[i].Text.color = toneColor;
-                    rows[i].Detail.color = new Color(toneColor.r, toneColor.g, toneColor.b, .7f);
-                    rows[i].Text.text = message.Text;
-                    rows[i].Detail.text = hasDetail ? message.Detail : "";
-                    rows[i].LastTone = message.Tone;
-                    rows[i].LastText = message.Text;
-                    rows[i].LastDetail = message.Detail;
-                    rows[i].LastDetailsOn = showDetails;
-                    rows[i].Initialized = true;
-                }
-                if (rows[i].LastFontSize != fontSize)
-                {
-                    rows[i].Text.fontSize = fontSize;
-                    rows[i].Detail.fontSize = DetailFontSize * scale;
-                    rows[i].LastFontSize = fontSize;
-                }
-                float barValue = showDetails ? message.Bar : 0f;
-                if (rows[i].LastBar != barValue)
-                {
-                    rows[i].Bar.fillAmount = barValue;
-                    rows[i].Bar.color = new Color(toneColor.r, toneColor.g, toneColor.b, 0.6f);
-                    rows[i].LastBar = barValue;
-                }
-            }
-
-            float totalHeight = nextY;
-            Vector2 rootSize = new Vector2(0f, totalHeight);
-            if (root.sizeDelta != rootSize) root.sizeDelta = rootSize;
-            Vector2 rootPosition = new Vector2(offsetX, -DockGap + offsetY);
-            if (root.anchoredPosition != rootPosition) root.anchoredPosition = rootPosition;
+            unit = Mathf.Max(scale, ScopeLayout.MinScale) * pixel;
+            cornerX -= ScopeLayout.Margin * unit;
+            cornerY -= ScopeLayout.Margin * unit;
+            if (headerFault || (corner != null && corner.Uncovered(header.HasWeapon, header.HasCap))) cornerY = Mathf.Min(cornerY, dock.rect.yMin);
         }
 
-        private static void PlaceLine(RectTransform rect, float top, float height, float scale)
-        {
-            rect.anchorMin = new Vector2(0f, 1f);
-            rect.anchorMax = new Vector2(1f, 1f);
-            rect.pivot = new Vector2(0f, 1f);
-            rect.anchoredPosition = new Vector2(RowPad * 2f + GlyphSize, -top - scale);
-            rect.sizeDelta = new Vector2(-RowPad * 3f - GlyphSize, height - 2f * scale);
-        }
-
-        private static Color ToneColor(HudTone tone)
-        {
-            ColorTheme theme = ThemeManager.Active.ColorTheme;
-            switch (tone)
-            {
-                case HudTone.Caution: return theme.Warning;
-                case HudTone.Warning: return theme.Alert;
-                default: return theme.AllClear;
-            }
-        }
-
-        /// <summary>Take our panel out of view without destroying it. Idempotent.</summary>
+        /// <summary>Take our board out of view without destroying it, and give the native boxes back. Idempotent.</summary>
         public void Hide()
         {
+            corner?.Release();
+            header.Clear();
             if (root != null && root.gameObject.activeSelf) root.gameObject.SetActive(false);
         }
 
         /// <summary>
-        /// Drop every object this panel created. Called on scene reset/teardown; also safe to
-        /// call when the native dock has already destroyed the tree for us (root/dock read as
-        /// Unity's fake-null and the GameObject destroy is skipped).
+        /// Drop every object this board created and give the native boxes back. Called on scene reset/teardown; also safe when the native dock
+        /// already destroyed the tree for us (Unity fake-null).
         /// </summary>
         public void Destroy()
         {
-            if (root != null) Object.Destroy(root.gameObject);
+            corner?.Dispose();
+            corner = null;
+            header.Clear();
+            if (root != null) UnityEngine.Object.Destroy(root.gameObject);
             root = null;
+            rootGroup = null;
             dock = null;
-            group = null;
-            backing = null;
-            border = null;
-            header = null;
-            for (int i = 0; i < rows.Length; i++) rows[i] = default;
+            rootCanvas = null;
+            canvasRect = null;
+            plate = null;
+            scopeRect = pageRect = overlayRect = frameRect = storesRect = null;
+            shellVector = pageVector = overlayVector = frameVector = storesVector = null;
+            shellText = pageText = overlayText = storesText = null;
+            shellCanvas = pageCanvas = overlayCanvas = frameCanvas = storesCanvas = null;
+            nativeSafety = null;
+            board = null;
+            DestroyBoard();
         }
     }
 }

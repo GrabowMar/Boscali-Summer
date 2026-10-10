@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using BoscaliSummer.Modules.Support.Domain.Cyber;
+using BoscaliSummer.Modules.Support.Domain.Fronts;
 using BoscaliSummer.Modules.Support.Domain.Ops;
 using BoscaliSummer.Modules.Support.Domain.Space;
 
@@ -54,7 +55,7 @@ namespace BoscaliSummer.Modules.Support.Domain.Sof
     /// odds are at least 55 %, and steers it with PUSH, HOLD and EXFIL by its exposure. It sees only <see cref="SofDesk.Visible"/> (what the faction has really sighted) and it never orders the helicopter
     /// lift: the lift is for human pilots. It has no wallet: raises and missions are free. Bounded by the pacer.
     /// </summary>
-    internal sealed class SofWatchBrain
+    internal sealed class SofWatchBrain : WatchBrainBase
     {
         public const float ThinkSeconds = 2f, MinSabotageOdds = 55f, HighValueScore = 10f, NearFrontMeters = 20000f, MaxEtaSeconds = 900f, SabotageCooldownSeconds = 600f,
             TargetBackoffSeconds = 600f, FailBackoffSeconds = 60f, ReconSpacingMeters = 1500f, ReconStandOffMeters = 900f, ReconRepeatSeconds = 300f, LostRestSeconds = 120f,
@@ -63,36 +64,26 @@ namespace BoscaliSummer.Modules.Support.Domain.Sof
         public const int MaxBackoffs = 32, MaxRecon = 4, MaxRevealedNear = 3;
         private const ulong Me = SpaceContacts.WatchOfficerId;
 
-        private readonly WatchIdle idle = new WatchIdle();
         private readonly Dictionary<int, float> backoff = new Dictionary<int, float>(MaxBackoffs);
         private readonly List<int> scratch = new List<int>(MaxBackoffs);
         private readonly float[] reconX = new float[MaxRecon], reconZ = new float[MaxRecon], reconAt = new float[MaxRecon];
         private int reconHead, reconCount;
-        private float nextThinkAt, restUntil, sabotageAt = float.NegativeInfinity, clock;
+        private float restUntil, sabotageAt = float.NegativeInfinity, clock;
         private float lastExposure = -1f, lastExposureAt;
         private int lastSlot = -1;
+
+        /// <summary>The SOF front's directive and focus pin (the host sets it every tick; neutral = RECON, the rule as it always was).</summary>
+        public DirectorBias Bias = DirectorBias.Neutral(Front.Sof);
 
         public int Raises, Missions, Orders, Failures, Thinks;
         public SofWatchPlan Last { get; private set; }
 
-        /// <summary>A human of this faction did a SOF verb (RAISE, an order, a mission or a divert): OVERLORD yields (60 s alone, 300 s with company).</summary>
-        public void RecordHuman(float now) => idle.RecordHuman(now);
-
-        public bool Idle(int humans, float now) => idle.Idle(humans, now);
-
-        public bool Due(float now) => SpaceRules.MissionTime(now) && now >= nextThinkAt;
-
-        public void Defer(float now, float seconds)
+        public override void Reset()
         {
-            if (SpaceRules.MissionTime(now) && SpaceRules.Finite(seconds) && seconds > 0f) nextThinkAt = Math.Max(nextThinkAt, now + seconds);
-        }
-
-        public void Reset()
-        {
-            idle.Reset(); backoff.Clear();
+            base.Reset(); backoff.Clear();
             Array.Clear(reconAt, 0, reconAt.Length);
             reconHead = reconCount = 0;
-            nextThinkAt = restUntil = clock = lastExposureAt = 0f; sabotageAt = float.NegativeInfinity; lastExposure = -1f; lastSlot = -1;
+            restUntil = clock = lastExposureAt = 0f; sabotageAt = float.NegativeInfinity; lastExposure = -1f; lastSlot = -1;
             Raises = Missions = Orders = Failures = Thinks = 0;
             Last = default;
         }
@@ -120,7 +111,7 @@ namespace BoscaliSummer.Modules.Support.Domain.Sof
             if (team != null && team.State == TeamState.Lost) restUntil = Math.Max(restUntil, now + LostRestSeconds);
             pacer.SetUrgent(WatchDomain.Sof, false); // refreshed below only while a team is in danger: a stale reservation would hold CYBER off the shared limiter
             // A human working SOF suspends everything except the one thing that cannot wait: a team in the field still gets its exfil when the exposure says so.
-            bool suspended = !idle.Idle(humans, now);
+            bool suspended = !Idle(humans, now);
             if (suspended && (team == null || (team.State != TeamState.Moving && team.State != TeamState.OnSite))) return SofWatchPlan.Idle(SofWatchWhy.Suspended);
             if (team == null || team.State == TeamState.Lost) return RaisePlan(desk, world, humans, now);
             if (team.Slot != lastSlot) { lastSlot = team.Slot; lastExposure = -1f; }
@@ -195,17 +186,18 @@ namespace BoscaliSummer.Modules.Support.Domain.Sof
         {
             IReadOnlyList<SofTarget> visible = desk.Visible;
             // SABOTAGE: the highest odds, then the more valuable anchor, then the nearer one.
-            if (now - sabotageAt >= SabotageCooldownSeconds)
+            if (now - sabotageAt >= SabotageCooldownSeconds * Bias.SabotageCooldownScale)
             {
-                int bestIndex = -1, bestOdds = 0;
+                int bestIndex = -1, bestOdds = 0, bestRank = 0;
                 for (int i = 0; i < visible.Count; i++)
                 {
                     SofTarget t = visible[i];
                     if (t.Kind != TargetKind.Anchor || Backed(t.Id) || !Reachable(team, t) || RevealedNear(visible, world, t, RiskRadiusMeters, false) > MaxRevealedNear) continue;
                     int odds = SofRules.Odds(team.Exposure, RevealedNear(visible, world, t, ArmourRadiusMeters, true), false, SofRules.Exploit(t.Kind, t.Sub), world.CyberNear(t.X, t.Z));
-                    if (odds < MinSabotageOdds) continue;
-                    if (bestIndex < 0 || odds > bestOdds || (odds == bestOdds && AnchorRank(t.Sub) > AnchorRank(visible[bestIndex].Sub)) ||
-                        (odds == bestOdds && AnchorRank(t.Sub) == AnchorRank(visible[bestIndex].Sub) && t.Id < visible[bestIndex].Id)) { bestIndex = i; bestOdds = odds; }
+                    if (odds < Bias.MinSabotageOdds) continue;
+                    int rank = odds + Bias.OddsBonus(t.X, t.Z); // the focus pin ranks a target higher, it never lowers the bar
+                    if (bestIndex < 0 || rank > bestRank || (rank == bestRank && AnchorRank(t.Sub) > AnchorRank(visible[bestIndex].Sub)) ||
+                        (rank == bestRank && AnchorRank(t.Sub) == AnchorRank(visible[bestIndex].Sub) && t.Id < visible[bestIndex].Id)) { bestIndex = i; bestOdds = odds; bestRank = rank; }
                 }
                 if (bestIndex >= 0)
                 {
@@ -218,9 +210,9 @@ namespace BoscaliSummer.Modules.Support.Domain.Sof
             for (int i = 0; i < visible.Count; i++)
             {
                 SofTarget t = visible[i];
-                if (t.Kind != TargetKind.Ground || Backed(t.Id) || t.Front > NearFrontMeters || !Reachable(team, t)) continue;
+                if (t.Kind != TargetKind.Ground || Backed(t.Id) || t.Front > NearFrontMeters * Bias.NearFrontScale || !Reachable(team, t)) continue;
                 if (!world.TryGround(t, out float value, out WatchKind kind) || RevealedNear(visible, world, t, RiskRadiusMeters, false) > MaxRevealedNear) continue;
-                float score = WatchOfficerPolicy.Score(new WatchTarget(t.Id, t.X, t.Z, value, kind, false, false, float.MaxValue, t.Front));
+                float score = WatchOfficerPolicy.Score(new WatchTarget(t.Id, t.X, t.Z, value, kind, false, false, float.MaxValue, t.Front)) * Bias.Focus(t.X, t.Z);
                 if (score > pickScore || (score == pickScore && t.Id < visible[pickIndex].Id)) { pickIndex = i; pickScore = score; }
             }
             if (pickIndex < 0) return SofWatchPlan.Idle(SofWatchWhy.NoWork);
@@ -228,7 +220,7 @@ namespace BoscaliSummer.Modules.Support.Domain.Sof
             int km = (int)Math.Min(255f, Math.Round(Math.Max(0f, g.Front) / 1000f));
             if (pickScore >= HighValueScore)
                 return new SofWatchPlan(SofWatchAction.Mission, SofWatchWhy.None, team.Slot, MissionKind.Lase, g.Id, TeamVerb.Cancel, g.X, g.Z, WatchCode.SofLase, team.Slot, km);
-            if (world.AllowRecon)
+            if (world.AllowRecon && Bias.AllowRecon)
             {
                 // RECON takes a point, not a unit: the team stops 900 m short of the contact (inside the 1 km exposure circle but well inside the 2 km reveal radius), instead of walking onto it.
                 float px = g.X, pz = g.Z, d = SofRules.Distance(team.X, team.Z, g.X, g.Z);

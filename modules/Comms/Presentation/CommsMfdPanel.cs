@@ -1,31 +1,18 @@
 using NOAvionics;
 using System;
-using System.Collections.Generic;
 using BepInEx.Logging;
 using BoscaliSummer.Modules.Comms.Configuration;
 using BoscaliSummer.Modules.Comms.Domain;
 using BoscaliSummer.Modules.Comms.Runtime;
 using BoscaliSummer.Core.Lifecycle;
-using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Core.Game;
-using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
 namespace BoscaliSummer.Modules.Comms.Presentation
 {
-    /// <summary>
-    /// "COM" — the multiplayer comms screen. Five pages, one job each: MAP arms the pen, the
-    /// shapes, pings, stickers and labels; CALL sends brevity calls; POLL asks and answers
-    /// questions; CREW holds the dice, rock-paper-scissors and the map hunt with its
-    /// leaderboard; LOG is the record of all of it plus the mute list.
-    ///
-    /// <para>The chip rail always says the connection state, which audience a post will reach
-    /// (TEAM or ALL) and what the left mouse button will do on the map right now; the footer
-    /// gives the armed tool's instructions or the host's latest refusal. Nothing here decides
-    /// anything: every verb goes through <see cref="CommsManager"/>, and the host has the last
-    /// word.</para>
-    /// </summary>
+    /// <summary>COM: two pages for shared map annotations and team communications.
+    /// All actions pass through CommsManager and remain host-authoritative.</summary>
     internal sealed partial class CommsMfdPanel : MonoBehaviour, ISceneService
     {
         private const float Width = AvTokens.PanelWidth;
@@ -33,57 +20,46 @@ namespace BoscaliSummer.Modules.Comms.Presentation
         private const float NoticeSeconds = 6f;
 
         private const int TabMap = 0;
-        private const int TabCall = 1;
-        private const int TabPoll = 2;
-        private const int TabGame = 3;
-        private const int TabLog = 4;
+        private const int TabComms = 1;
 
         private static readonly (AvIcon Icon, string Label)[] TabSpecs =
         {
             (AvIcon.Map2, "MAP"),
-            (AvIcon.Message2, "CALL"),
-            (AvIcon.QuestionMark, "POLL"),
-            (AvIcon.UsersGroup, "CREW"),
-            (AvIcon.ListDetails, "LOG"),
+            (AvIcon.Message2, "COMMS"),
         };
 
         private CommsSettings settings;
         private CommsManager comms;
-        private ManualLogSource logger;
 
-        private MFDScreen screen;
-        private GameObject screenRoot;
+        // The six vanilla slots belong to WMC and the claimed screens; EVN hosts an extra slot on the
+        // right, so COM hosts one on the left to keep the columns even.
+        private readonly MfdPanelInstaller installer =
+            new MfdPanelInstaller(MfdSlots.Comms, "COM", "BoscaliComms.Screen", preferLeft: true)
+            { Host = true, Wrap = true, Clamp = false };
+        private MFDScreen screen => installer.Screen;
         private AvConsole console;
         private AvChip[] chips;
 
-        private float nextAttempt;
         private float nextRefresh;
-        private bool failed;
         private bool viewOpen;
 
         public void Configure(CommsSettings config, CommsManager manager, ManualLogSource log)
         {
             settings = config;
             comms = manager;
-            logger = log;
+            installer.Log = log;
+            installer.Builder = BuildScreen;
         }
 
         public void ResetForScene()
         {
-            MfdScreenHost.Release(MfdSlots.Comms);
-            if (screenRoot != null) Destroy(screenRoot);
-            screenRoot = null;
-            screen = null;
+            installer.Reset();
             console = null;
             chips = null;
             if (viewOpen) AvInput.Deselect();
             viewOpen = false;
-            nextAttempt = 0f;
             nextRefresh = 0f;
-            failed = false;
             ResetMap();
-            ResetTalk();
-            ResetGames();
             ResetLog();
         }
 
@@ -91,25 +67,13 @@ namespace BoscaliSummer.Modules.Comms.Presentation
 
         private void Update()
         {
-            if (failed || settings == null || comms == null) return;
+            if (installer.Failed || settings == null || comms == null) return;
             if (!settings.Enabled.Value)
             {
                 if (screen != null) ResetForScene();
                 return;
             }
-            if (Application.isBatchMode || !GameAccess.MfdAvailable)
-            {
-                failed = true;
-                return;
-            }
-
-            if (screen == null)
-            {
-                if (Time.unscaledTime < nextAttempt) return;
-                nextAttempt = Time.unscaledTime + 1f;
-                TryInstall();
-                return;
-            }
+            if (!installer.Tick()) return;
 
             bool visible = screen.isActive &&
                 SceneSingleton<DynamicMap>.i?.maximizedMapCanvas?.isActiveAndEnabled == true;
@@ -130,80 +94,8 @@ namespace BoscaliSummer.Modules.Comms.Presentation
 
         // ---- Installation ----------------------------------------------------------------
 
-        private void TryInstall()
+        private RectTransform BuildScreen(RectTransform content, float height)
         {
-            try
-            {
-                VirtualMFD mfd = SceneSingleton<DynamicMap>.i?.maximizedMapCanvas?.GetComponentInChildren<VirtualMFD>(true)
-                    ?? FindObjectOfType<VirtualMFD>();
-                if (mfd == null) return;
-
-                // The six vanilla slots belong to WMC and the claimed screens; EVN hosts an
-                // extra slot on the right, so COM hosts one on the left to keep the columns even.
-                if (!MfdScreenHost.TryHost(MfdSlots.Comms, preferLeft: true, mfd,
-                    out List<Button> buttons, out List<MFDScreen> screens, out int slot, out bool left))
-                {
-                    failed = true;
-                    logger?.LogWarning("COM MFD unavailable: could not add a host button.");
-                    return;
-                }
-
-                MFDScreen template = MfdBezel.FindTemplate(screens) ?? MfdBezel.FindTemplate(mfd);
-                if (template == null)
-                {
-                    MfdScreenHost.Release(MfdSlots.Comms);
-                    return;
-                }
-
-                screen = Build(template, buttons[slot]);
-                if (screen == null)
-                {
-                    MfdScreenHost.Release(MfdSlots.Comms);
-                    failed = true;
-                    return;
-                }
-
-                if (!MfdBezel.Bind(mfd, buttons, screens, slot, left, screen))
-                {
-                    ResetForScene();
-                    failed = true;
-                    logger?.LogWarning("COM MFD unavailable: bezel changed during installation.");
-                    return;
-                }
-                logger?.LogInfo("COM MFD installed on " + (left ? "left" : "right") + " bezel slot " + (slot + 1) + ".");
-            }
-            catch (Exception e)
-            {
-                ResetForScene();
-                failed = true;
-                logger?.LogError("COM MFD install failed: " + e);
-            }
-        }
-
-        private MFDScreen Build(MFDScreen template, Button bezel)
-        {
-            var root = new GameObject("BoscaliComms.Screen", typeof(RectTransform));
-            screenRoot = root;
-            var rootRect = root.GetComponent<RectTransform>();
-            rootRect.SetParent(template.transform.parent, false);
-
-            var templateRect = (RectTransform)template.transform;
-            rootRect.anchorMin = templateRect.anchorMin;
-            rootRect.anchorMax = templateRect.anchorMax;
-            rootRect.pivot = templateRect.pivot;
-            rootRect.localScale = templateRect.localScale;
-
-            float height = AvLay.ResolveHeight(templateRect.parent as RectTransform, AvTokens.PanelHeight, AvTokens.PanelHeightMax);
-            rootRect.sizeDelta = new Vector2(Width, height);
-
-            var contentObject = new GameObject("Content", typeof(RectTransform));
-            var content = contentObject.GetComponent<RectTransform>();
-            content.SetParent(rootRect, false);
-            content.anchorMin = Vector2.zero;
-            content.anchorMax = Vector2.one;
-            content.offsetMin = Vector2.zero;
-            content.offsetMax = Vector2.zero;
-
             console = AvConsole.Build(content, "COM", "MULTIPLAYER COMMS", TabSpecs.Length, Width, height);
             chips = console.Chips(3);
             BindAudienceChip();
@@ -211,36 +103,10 @@ namespace BoscaliSummer.Modules.Comms.Presentation
             console.PageChanged += _ => nextRefresh = 0f;
 
             BuildMapPage(console.Page(TabMap));
-            BuildCallPage(console.Page(TabCall));
-            BuildPollPage(console.Page(TabPoll));
-            BuildGamePage(console.Page(TabGame));
-            BuildLogPage(console.Page(TabLog));
+            BuildCommsPage(console.Page(TabComms));
             console.Finish();
-
-            MFDScreen result = root.AddComponent<MFDScreen>();
-            result.shortName = MfdSlots.Comms;
-            result.displayPanel = contentObject;
-            result.aircraftOnly = false;
-            result.label = bezel != null ? bezel.GetComponentInChildren<TextMeshProUGUI>(true) : null;
-            result.highlight = FindHighlight(bezel);
-            if (result.label == null || result.highlight == null)
-            {
-                Destroy(root);
-                return null;
-            }
-
-            screenRoot = root;
             console.SetPage(TabMap);
-            return result;
-        }
-
-        private static Image FindHighlight(Button button)
-        {
-            if (button == null) return null;
-            Image[] images = button.GetComponentsInChildren<Image>(true);
-            for (int i = 0; i < images.Length; i++)
-                if (images[i].gameObject != button.gameObject) return images[i];
-            return button.GetComponent<Image>();
+            return null;
         }
 
         // ---- Refresh -----------------------------------------------------------------------
@@ -263,10 +129,7 @@ namespace BoscaliSummer.Modules.Comms.Presentation
             switch (console.CurrentPage)
             {
                 case TabMap: RefreshMap(); break;
-                case TabCall: RefreshCalls(now); break;
-                case TabPoll: RefreshPolls(now); break;
-                case TabGame: RefreshGames(now); break;
-                case TabLog: RefreshLog(now); break;
+                case TabComms: RefreshLog(now); break;
             }
 
             string alert = comms.HostSilent
@@ -292,10 +155,9 @@ namespace BoscaliSummer.Modules.Comms.Presentation
 
         private string Ambient(CommsClientState state)
         {
-            int open = 0;
-            for (int i = 0; i < state.Polls.Count; i++) if (!state.Polls[i].Closed) open++;
             string line = AvNum.Fixed(state.Board.CountOf(CommsItemKind.Ping), 0) + " PINGS · " +
-                          AvNum.Fixed(open, 0) + " POLLS OPEN · " + AvNum.Fixed(state.Duels.Count, 0) + " CHALLENGES";
+                          AvNum.Fixed(state.Board.CountOf(CommsItemKind.Stroke), 0) + " DRAWINGS · " +
+                          AvNum.Fixed(state.Board.CountOf(CommsItemKind.Label), 0) + " LABELS";
             KeyCode hold = settings.DrawHoldKey.Value;
             return hold != KeyCode.None ? line + " · HOLD " + KeyName(hold) + " + DRAG TO DRAW" : line;
         }
@@ -305,8 +167,6 @@ namespace BoscaliSummer.Modules.Comms.Presentation
             switch (tool)
             {
                 case CommsTool.None: return "MAP FREE";
-                case CommsTool.HuntHide: return "HIDING";
-                case CommsTool.HuntGuess: return "GUESSING";
                 case CommsTool.Label: return "TEXT";
                 default: return tool.ToString().ToUpperInvariant();
             }
@@ -364,37 +224,6 @@ namespace BoscaliSummer.Modules.Comms.Presentation
                 }
             }
             return built;
-        }
-
-        /// <summary>A wrapped, resizing line of secondary prose (replaces the v1 "hint"/"row-sub" labels).</summary>
-        private sealed class AvNote : AvPart
-        {
-            private readonly TMP_Text text;
-
-            public AvNote(RectTransform parent, string initial = "")
-            {
-                Rect = AvLay.Child(parent, "Note");
-                text = AvText.Make(Rect, "Text", AvTextRole.ProseSmall, initial ?? "", TextAlignmentOptions.TopLeft, true);
-                Restyle();
-            }
-
-            public string Text
-            {
-                get => text.text;
-                set { if (text.text != (value ?? "")) text.text = value ?? ""; }
-            }
-
-            public override float Measure(float width) => Mathf.Max(AvGridTokens.RowDense, AvText.Height(text, width));
-            public override void Place(AvSlot s) { base.Place(s); AvLay.Fill(text.rectTransform); }
-            public override void Restyle() => text.color = AvStyleHost.Resolve(AvStyleHost.FuiStyle("row-sub").Color, AvTheme.Dim);
-        }
-
-        /// <summary>Hover help on a stepper (its buttons and, by bubbling, its whole line).</summary>
-        private static void Tip(AvStepper stepper, string help)
-        {
-            AvHelpTip.Attach(stepper.Rect.gameObject, help);
-            stepper.Minus.Help = help;
-            stepper.Plus.Help = help;
         }
 
         /// <summary>Hover help on a text field (the field frame raycasts; the tip bubbles up from it).</summary>

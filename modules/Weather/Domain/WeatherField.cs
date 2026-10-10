@@ -1,4 +1,5 @@
 using System;
+using BoscaliSummer.Core.Math;
 
 namespace BoscaliSummer.Modules.Weather.Domain
 {
@@ -17,6 +18,10 @@ namespace BoscaliSummer.Modules.Weather.Domain
     {
         public float RainRate;
         public float Cover;
+        /// <summary>Top of the low deck from the local row (base + max(puff depth, deck depth) + half the wobble): the envelope's conservative ceiling.</summary>
+        public float DeckTop;
+        /// <summary>The local thin layers: cover and altitude range from the tape row at this point (spec 8.2).</summary>
+        public float MidCover, MidBase, MidTop, HighCover, HighBase, HighTop;
         public float BackgroundCover;
         public float ClusterCover;
         public float CellCover;
@@ -88,6 +93,8 @@ namespace BoscaliSummer.Modules.Weather.Domain
         private readonly DryCloudCluster[] cloudClusters = new DryCloudCluster[DryCloudCluster.MaxCount];
         private readonly Superstructure[] superstructures = new Superstructure[Superstructures.MaxCount];
 
+        private readonly BakedTape constantTape = new BakedTape(1);
+
         public WeatherKey Key { get; private set; }
         public float Time { get; private set; }
         public float HalfX { get; private set; }
@@ -96,7 +103,11 @@ namespace BoscaliSummer.Modules.Weather.Domain
         public TimelineState Timeline { get; private set; }
         /// <summary>The frontal boundary across the map in BROKEN and worse skies.</summary>
         public SkySplit Split { get; private set; }
-        public StateParams Params { get; private set; }
+        /// <summary>INTERIM(slice 4): the sky the legacy timeline (or a pin) shows. Per-sample genus and layer rows come from <see cref="Tape"/>.</summary>
+        public SkyParams Params { get; private set; }
+        /// <summary>Where every per-sample genus and thin-layer row is read from: one keyframe (<see cref="Params"/>) in slices 2-3, a fixture's baked tape in the density check and the bench.</summary>
+        public TapeSampler Tape { get; private set; }
+        public TapeFrame Frame { get; private set; }
         public int CellCount { get; private set; }
         public int FrontCount { get; private set; }
         public int CloudClusterCount { get; private set; }
@@ -122,18 +133,27 @@ namespace BoscaliSummer.Modules.Weather.Domain
             HalfX = Math.Max(halfX, 1000f);
             HalfZ = Math.Max(halfZ, 1000f);
             HourOfDay = hourOfDay;
-            HazeScale = WeatherMath.Clamp(hazeScale, 0.05f, 1f);
+            HazeScale = Scalar.Clamp(hazeScale, 0.05f, 1f);
 
-            TimelineState timeline = WeatherTimeline.Evaluate(key, time);
+            // INTERIM(slice 4): a pinned sky holds one library instance; otherwise the legacy timeline walks the class skies.
+            bool pinned = key.SkyPin < SkyLibrary.Count;
+            TimelineState timeline = pinned
+                ? WeatherTimeline.Held(key, SkyLibrary.ClassOf(key.SkyPin))
+                : WeatherTimeline.Evaluate(key, time);
             Timeline = timeline;
-            StateParams sky = StateTable.At(timeline.Level);
+            SkyParams sky = pinned
+                ? SkyLibrary.Instance(key.SkyPin, SkyLibrary.PinSeed(key), key.OpeningBase)
+                : StateTable.At(timeline.Level);
             Params = sky;
-            PrevailingHeading = WeatherMath.Hash01(key.Seed, 41) * 360f;
+            constantTape.SetConstant(sky);
+            Tape = new TapeSampler(constantTape);
+            Frame = new TapeFrame(key.HeadingDeg, 0f);
+            PrevailingHeading = key.DownwindHeading; // the mission wind's heading, set once at capture
             WeatherMath.HeadingToVector(PrevailingHeading, out float driftX, out float driftZ);
 
-            Split = SkySplit.From(timeline.Layout, sky.Split, HalfX, HalfZ, PrevailingHeading, key.FrontTurn);
+            Split = SkySplit.From(timeline.Layout, sky.Split, HalfX, HalfZ, PrevailingHeading, 0); // INTERIM(slice 4): no front turn
             FrontCount = WeatherFronts.Fill(fronts, timeline.Layout, sky, HalfX, HalfZ, PrevailingHeading, Split);
-            StateParams convection = StateTable.At(timeline.GrowthLevel);
+            SkyParams convection = pinned ? sky : StateTable.At(timeline.GrowthLevel);
             CellCount = StormCells.Fill(cells, timeline.Layout, convection, HalfX, HalfZ, driftX, driftZ, Split);
             CloudClusterCount = 0;
             for (int i = 0; i < cloudClusters.Length; i++)
@@ -143,9 +163,18 @@ namespace BoscaliSummer.Modules.Weather.Domain
                 HalfX, HalfZ, PrevailingHeading, key.Sets, key.HasAnchor, key.AnchorX, key.AnchorZ);
         }
 
+        /// <summary>Fixtures only (the density check, the bench, tests): read the genus and thin-layer rows from a hand-built tape. The next <see cref="Build"/> restores the one-keyframe tape.</summary>
+        public void UseFixtureTape(TapeSampler tape, TapeFrame frame)
+        {
+            Tape = tape;
+            Frame = frame;
+        }
+
         public WeatherPoint Sample(float x, float z)
         {
-            StateParams p = Params;
+            SkyParams p = Params;
+            // The per-sample row: the low genus and the thin layers are read from the tape at this point's position.
+            SkyParams local = Tape.IsConstant ? p : Tape.At(Frame.S(x, z));
             var point = new WeatherPoint();
 
             // Area (stratiform) rain and the sheet, broken up by the static patch field so a
@@ -153,9 +182,9 @@ namespace BoscaliSummer.Modules.Weather.Domain
             float patch = Patch(x, z);
             // Behind the frontal boundary the full deck; ahead of it the sky opens.
             float split = Split.Cover(x, z);
-            float areaRain = p.AreaRain * 2.2f * WeatherMath.Smoothstep(0.45f, 0.8f, patch) * split;
-            float sheet = p.Overcast * split;
-            float coverBase = WeatherMath.Clamp01(sheet + (patch - 0.5f) * (0.10f + 0.55f * sheet));
+            float areaRain = p.StratRain * 2.2f * WeatherMath.Smoothstep(0.45f, 0.8f, patch) * split;
+            float sheet = p.SheetCover * split;
+            float coverBase = Scalar.Clamp01(sheet + (patch - 0.5f) * (0.10f + 0.55f * sheet));
             point.BackgroundCover = coverBase;
 
             float windSpeed = BaseWindSpeed * p.WindFactor;
@@ -172,7 +201,7 @@ namespace BoscaliSummer.Modules.Weather.Domain
                 frontRain += effect.Rain * front.Strength;
                 float cover = effect.Cover * front.Strength;
                 clearFront *= 1f - cover;
-                float underside = WeatherMath.Clamp(p.CloudBase + effect.BaseOffset, 250f, 8500f);
+                float underside = Scalar.Clamp(p.CloudBase + effect.BaseOffset, 250f, 8500f);
                 frontWeight += cover;
                 frontBaseSum += underside * cover;
                 frontTopSum += (underside + effect.Depth) * cover;
@@ -230,7 +259,7 @@ namespace BoscaliSummer.Modules.Weather.Domain
                     shelf *= WeatherMath.Smoothstep(0.25f, 0.45f, p.Anvil);
                     // The spreading crown is lower away from the updraft. A literal flat
                     // shelf=1 across this radius made every ordinary storm a giant saucer.
-                    shelf *= 0.82f + 0.18f * WeatherMath.Clamp01(shape);
+                    shelf *= 0.82f + 0.18f * Scalar.Clamp01(shape);
                     if (shelf > column) column = shelf;
                 }
                 float cellCrown = cell.Base + (cell.Top - cell.Base) * column;
@@ -250,10 +279,10 @@ namespace BoscaliSummer.Modules.Weather.Domain
             float rain = Math.Min(areaRain + frontRain + cellRain, MaxRainRate);
             point.RainRate = rain;
             point.ConvectiveShare = rain > 0.01f ? cellRain / (areaRain + frontRain + cellRain) : 0f;
-            point.Cover = WeatherMath.Clamp01(1f - (1f - coverBase) * clearFront * clearCells * clearClusters);
-            point.FrontCover = WeatherMath.Clamp01(1f - clearFront);
-            point.ClusterCover = WeatherMath.Clamp01(1f - clearClusters);
-            point.CellCover = WeatherMath.Clamp01(1f - clearCells);
+            point.Cover = Scalar.Clamp01(1f - (1f - coverBase) * clearFront * clearCells * clearClusters);
+            point.FrontCover = Scalar.Clamp01(1f - clearFront);
+            point.ClusterCover = Scalar.Clamp01(1f - clearClusters);
+            point.CellCover = Scalar.Clamp01(1f - clearCells);
 
             if (frontWeight > 0f)
             {
@@ -265,30 +294,34 @@ namespace BoscaliSummer.Modules.Weather.Domain
             // A front may lower the rain-bearing ceiling, but a high leading shield must not
             // lift low cloud; the shield renders through FrontBase/FrontTop.
             cloudBase = WeatherMath.Lerp(cloudBase, Math.Min(cloudBase, point.FrontBase), point.FrontCover);
-            point.CloudBase = WeatherMath.Clamp(cloudBase, 250f, 3600f);
-            float stratiformCover = WeatherMath.Clamp01(1f - (1f - coverBase) * clearClusters);
-            CloudGenus genus = CloudShape.Resolve(p);
-            float deck = WeatherMath.Lerp(genus.PuffDepth, Math.Max(genus.PuffDepth, p.LayerDepth), genus.SheetBlend);
+            point.CloudBase = Scalar.Clamp(cloudBase, 250f, 3600f);
+            float stratiformCover = Scalar.Clamp01(1f - (1f - coverBase) * clearClusters);
+            CloudGenus genus = CloudShape.Resolve(local);
+            float deck = WeatherMath.Lerp(genus.PuffDepth, Math.Max(genus.PuffDepth, local.DeckDepth), genus.SheetBlend);
             deck = Math.Max(280f, deck);
             float crown = top;
             // Fair and stratocumulus stay at the genus depth. A cumulonimbus keeps the cell's full column.
-            crown = WeatherMath.Lerp(Math.Min(crown, CloudShape.TowerCap(point.CloudBase, genus, p.LayerDepth)), crown, genus.TowerBlend);
+            crown = WeatherMath.Lerp(Math.Min(crown, CloudShape.TowerCap(point.CloudBase, genus, local.DeckDepth)), crown, genus.TowerBlend);
             point.LowTop = Math.Max(point.CloudBase + deck * (0.5f + 0.5f * stratiformCover), crown);
             point.CloudTop = Math.Max(point.LowTop,
                 WeatherMath.Lerp(point.CloudBase, point.FrontTop, point.FrontCover));
 
-            float haze = Math.Max(p.HazeKm * HazeScale, 0.5f);
+            point.DeckTop = point.CloudBase + Math.Max(genus.PuffDepth, local.DeckDepth) + genus.BaseWobble * 0.5f;
+            point.MidCover = local.Mid.Cover; point.MidBase = local.Mid.Base; point.MidTop = local.Mid.Top;
+            point.HighCover = local.High.Cover; point.HighBase = local.High.Base; point.HighTop = local.High.Top;
+
+            float haze = Math.Max(p.Haze * HazeScale, 0.5f);
             float extinction = 3.912f / haze + 0.25f * (float)Math.Pow(rain, 0.66);
-            point.VisibilityKm = WeatherMath.Clamp(3.912f / extinction, 0.3f, 50f);
+            point.VisibilityKm = Scalar.Clamp(3.912f / extinction, 0.3f, 50f);
 
             point.WindX = windX + outX;
             point.WindZ = windZ + outZ;
             point.WindUp = vertical;
             float outflow = (float)Math.Sqrt(outX * outX + outZ * outZ);
-            point.Turbulence = WeatherMath.Clamp01(turbulence);
+            point.Turbulence = Scalar.Clamp01(turbulence);
             point.Gust = 0.35f * windSpeed * point.Turbulence + outflow;
             point.LightningRate = lightning;
-            point.CoreDepth = WeatherMath.Clamp01(core);
+            point.CoreDepth = Scalar.Clamp01(core);
             point.Hail = hail;
 
             float frontDip = 0f;
@@ -301,7 +334,7 @@ namespace BoscaliSummer.Modules.Weather.Domain
 
             float diurnal = 5f * (float)Math.Sin((HourOfDay - 9f) / 24f * 2f * Math.PI);
             point.Temperature = p.Temperature + diurnal - 4f * WeatherMath.Smoothstep(0f, 15f, rain);
-            float humid = WeatherMath.Clamp01(point.Cover * 0.6f + WeatherMath.Smoothstep(0f, 5f, rain) * 0.6f);
+            float humid = Scalar.Clamp01(point.Cover * 0.6f + WeatherMath.Smoothstep(0f, 5f, rain) * 0.6f);
             point.Dewpoint = point.Temperature - WeatherMath.Lerp(9f, 0.5f, humid);
             return point;
         }
@@ -378,14 +411,14 @@ namespace BoscaliSummer.Modules.Weather.Domain
             return q > 0f ? q * q : 0f;
         }
 
-        public static bool TryResolve(uint layout, int slot, StateParams sky, float halfX, float halfZ,
+        public static bool TryResolve(uint layout, int slot, SkyParams sky, float halfX, float halfZ,
             out DryCloudCluster cloud, float windX = 0f, float windZ = 0f)
         {
             cloud = default;
             uint seed = unchecked(layout ^ (uint)(slot * 73856093) ^ 0x7c15u);
             float rank = (slot + WeatherMath.Hash01(seed, 70)) / MaxCount;
             float strength = WeatherMath.Smoothstep(rank * 0.7f, rank * 0.7f + 0.35f, sky.Cumulus) *
-                WeatherMath.Clamp01(0.4f + 0.6f * sky.Cumulus);
+                Scalar.Clamp01(0.4f + 0.6f * sky.Cumulus);
             // Keep the tail until zero: CoverAt magnifies strength.
             if (strength <= 0f) return false;
             cloud.Slot = slot;

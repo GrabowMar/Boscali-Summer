@@ -28,9 +28,9 @@ namespace BoscaliSummer.Modules.Progression.Presentation
         private AvControl planeNextStores;
         private int planeStorePage;
         private PlaneDamagePart planeDamage;
-        private AvTextBlock planeTuneName;
+        private AvNote planeTuneName;
         private AvSegmented planeTuneSegmented;
-        private AvTextBlock planeTuneState;
+        private AvNote planeTuneState;
         private AvControl planeApplyTune;
         private Aircraft planeTuneAircraft;
         private int planeTuneMode = -1;
@@ -87,7 +87,7 @@ namespace BoscaliSummer.Modules.Progression.Presentation
             planeDamage = Live(new PlaneDamagePart(p.Content));
             float half = AvFlowMath.ColumnWidth(p.Inner, 2, AvGridTokens.Gap);
             AvCard engineCard = Live(new AvCard(p.Content, console.Ticker, half, "ENGINE MAP"));
-            planeTuneName = engineCard.Flow.Add(new AvTextBlock(engineCard.Flow.Content, AvTextRole.DataStrong));
+            planeTuneName = engineCard.Flow.Add(new AvNote(engineCard.Flow.Content, AvTextRole.DataStrong) { MinHeight = 14f, StretchText = true });
             planeTuneName.Set("STOCK");
             planeTuneSegmented = engineCard.Flow.Add(new AvSegmented(engineCard.Flow.Content, "MAP",
                 new[] { "STOCK", "RANGE" }, () => planeTuneMode == PlaneEngineMap.Range ? 1 : 0,
@@ -98,7 +98,7 @@ namespace BoscaliSummer.Modules.Progression.Presentation
                 new AvControl.Spec("APPLY MAP", ApplyPlaneTune, AvButtonStyle.Primary, AvIcon.CircleCheck));
             planeApplyTune = applyRow.Controls[0];
             planeApplyTune.Help = "Send the selected engine map to the host. It can only be applied while landed.";
-            planeTuneState = engineCard.Flow.Add(new AvTextBlock(engineCard.Flow.Content, AvTextRole.ProseSmall));
+            planeTuneState = engineCard.Flow.Add(new AvNote(engineCard.Flow.Content, AvTextRole.ProseSmall) { MinHeight = 14f, StretchText = true });
             planeTuneState.Set("Enter an aircraft to select an engine map.");
             p.Row(planeDamage, engineCard);
 
@@ -173,7 +173,7 @@ namespace BoscaliSummer.Modules.Progression.Presentation
 
             string model = aircraft.definition != null ? aircraft.definition.unitName : aircraft.unitName;
             bool disabled = aircraft.disabled;
-            float fuel = Mathf.Clamp01(aircraft.fuelLevel);
+            float fuel = BoscaliSummer.Core.Game.AircraftReadout.Fuel(aircraft);
             ControlInputs inputs = aircraft.GetInputs();
             planeIdentity.Set(string.IsNullOrEmpty(model) ? "AIRCRAFT" : model.ToUpperInvariant(),
                 disabled ? "DISABLED" : aircraft.HasEjected() ? "PILOT EJECTED"
@@ -191,11 +191,11 @@ namespace BoscaliSummer.Modules.Progression.Presentation
             planeFlight[2].Set(UnitConverter.AltitudeReading((float)aircraft.transform.GlobalPosition().y));
             planeFlight[3].Set(aircraft.rb != null ? UnitConverter.ClimbRateReading(velocity.y) : null);
             planeFlight[4].Set(AvNum.Thousands(Mathf.RoundToInt(Mathf.Repeat(aircraft.transform.eulerAngles.y, 360f))) + "°");
-            planeFlight[5].Set(AvNum.Fixed(aircraft.gForce, 1) + " G");
+            planeFlight[5].Set(AvNum.Fixed(BoscaliSummer.Core.Game.AircraftReadout.LoadFactor(aircraft), 1) + " G");
 
             planeSystems.Set(SystemGear, aircraft.gearDeployed ? "DOWN" : "UP");
             planeSystems.Set(SystemAssist, aircraft.flightAssist ? "ON" : "OFF");
-            Countermeasure countermeasure = aircraft.countermeasureManager?.GetActiveCountermeasure();
+            Countermeasure countermeasure = BoscaliSummer.Core.Game.AircraftReadout.ActiveCountermeasure(aircraft);
             planeSystems.Set(SystemCountermeasure, countermeasure != null ? AvNum.Thousands(countermeasure.ammo) + " READY" : "NONE");
             MissileWarning warning = aircraft.GetMissileWarningSystem();
             int inbound = warning?.knownMissiles != null ? warning.knownMissiles.Count : 0;
@@ -344,7 +344,6 @@ namespace BoscaliSummer.Modules.Progression.Presentation
             private readonly SqdBar fuelBar, throttleBar;
             private readonly AvChip stateChip;
             private float fuel, throttle;
-            private AvState state = AvState.Ready;
 
             public PlaneHero(RectTransform parent)
             {
@@ -370,7 +369,6 @@ namespace BoscaliSummer.Modules.Progression.Presentation
             {
                 name.text = airframe ?? "";
                 stateChip.Set(stateWord, st);
-                state = st;
                 fuel = fuelFraction;
                 throttle = throttleFraction ?? 0f;
                 fuelValue.text = AvNum.Percent(fuelFraction);
@@ -399,10 +397,10 @@ namespace BoscaliSummer.Modules.Progression.Presentation
             {
                 AvStyle c = AvStyleHost.FuiStyle("card raised");
                 frame.Paint(AvStyleHost.Resolve(c.Background, AvTheme.SurfaceRaised), AvStyleHost.Resolve(c.Border, AvTheme.Frame));
-                frame.BracketColor = AvStyleHost.Resolve(AvStyleHost.FuiStyle("card-bracket").Background, AvTheme.Frame);
-                name.color = AvStyleHost.Resolve(AvStyleHost.FuiStyle("title").Color, AvTheme.TextPrimary);
-                fuelKey.color = throttleKey.color = SqdTone.Caption;
-                fuelValue.color = throttleValue.color = SqdTone.Ink;
+                frame.BracketColor = AvStyleHost.FuiFill("card-bracket", AvTheme.Frame);
+                name.color = AvStyleHost.FuiInk("title", AvTheme.TextPrimary);
+                fuelKey.color = throttleKey.color = AvInk.Muted;
+                fuelValue.color = throttleValue.color = AvInk.Ink;
                 stateChip.Restyle();
                 fuelBar.Restyle();
                 throttleBar.Restyle();
@@ -459,7 +457,7 @@ namespace BoscaliSummer.Modules.Progression.Presentation
             {
                 AvStyle c = AvStyleHost.FuiStyle("card inert");
                 frame.Paint(AvStyleHost.Resolve(c.Background, AvTheme.SurfaceInert), AvStyleHost.Resolve(c.Border, AvTheme.Hairline));
-                state.color = AvStyleHost.Resolve(AvStyleHost.FuiStyle("section-caption").Color, AvTheme.Dim);
+                state.color = AvStyleHost.FuiInk("section-caption", AvTheme.Dim);
             }
         }
     }

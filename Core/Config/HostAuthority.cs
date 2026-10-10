@@ -19,7 +19,7 @@ namespace BoscaliSummer.Core.Config
         public static ConfigEntryBase[] Entries(ModConfiguration s) => new ConfigEntryBase[]
         {
             s.Comms.PingSeconds, s.Comms.StickerSeconds, s.Comms.DrawingSeconds,
-            s.Comms.AllowAllChannel, s.Comms.AllowDrawing, s.Comms.AllowGames,
+            s.Comms.AllowAllChannel, s.Comms.AllowDrawing,
 
             s.DynamicOperations.RewardMultiplier,
 
@@ -42,18 +42,14 @@ namespace BoscaliSummer.Core.Config
             s.Squad.PilotLives, s.Squad.EnemyAceHunts, s.Squad.DamageThreshold, s.Squad.HuntCooldown,
 
             s.Support.ReconEnabled, s.Support.FortifyEnabled, s.Support.ArtilleryEnabled,
-            s.Support.EmpEnabled, s.Support.ElintEnabled, s.Support.MtiEnabled,
+            s.Support.EmpEnabled, s.Support.ElintEnabled,
             s.Support.FlareBarrageEnabled, s.Support.SarSceneRadius,
             s.Support.SatCameraEnabled, s.Support.OpticalSceneRadius,
             s.Support.ElintRadius, s.Support.EmpRadius, s.Support.FlareBarrageRadius, s.Support.FlareBarrageCount,
-            s.Support.FlareBarrageDuration, s.Support.MaximumRange, s.Support.RequestCooldown,
-            s.Support.PriceKnob, s.Support.EarnKnob,
+            s.Support.FlareBarrageDuration, s.Support.MaximumRange,
+            s.Support.PerkPriceScale,
 
-            s.TheaterOps.DirectorFactions, s.TheaterOps.FrontlineTacticsEnabled, s.TheaterOps.OperationOverheadCost,
-            s.TheaterOps.OperationWaveBudget, s.TheaterOps.OperationMusterSeconds,
-            s.TheaterOps.OperationPlanSeconds, s.TheaterOps.OperationLaunchDelaySeconds,
-            s.TheaterOps.OperationWaveSeconds, s.TheaterOps.OperationWaveRetrySeconds,
-            s.TheaterOps.OperationHoldSeconds, s.TheaterOps.OperationAssaultSeconds,
+            s.TheaterOps.FrontlineTacticsEnabled,
 
             s.Trenches.GrowthIntervalSeconds, s.Trenches.MaxTrenchPositions,
             s.Trenches.BarrageEnabled,
@@ -62,8 +58,7 @@ namespace BoscaliSummer.Core.Config
             s.UrbanCombat.TroopsPerDeploy, s.UrbanCombat.SiegeEnabled,
             s.UrbanCombat.SiegeDefenseScale, s.UrbanCombat.SiegeArmorBonus,
 
-            s.Weather.DynamicWeatherEnabled, s.Weather.StateIntervalMinutes,
-            s.Weather.StateFadeSeconds, s.Weather.MinConditions, s.Weather.MaxConditions,
+            s.Weather.TapeMoves, s.Weather.Pace, s.Weather.MinConditions, s.Weather.MaxConditions,
             s.Weather.WindVariability, s.Weather.TurbulenceMultiplier,
 
             // The host's bypasses decide what it accepts, so a client must predict with them.

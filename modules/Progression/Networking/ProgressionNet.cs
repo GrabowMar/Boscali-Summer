@@ -1,9 +1,8 @@
-using System;
-using System.Reflection;
 using BoscaliSummer.Modules.Progression.Domain;
 using BoscaliSummer.Modules.Progression.Runtime;
 using BoscaliSummer.Core.Contracts;
 using BoscaliSummer.Core.Game;
+using BoscaliSummer.Core.Net;
 using Mirage;
 using Mirage.Serialization;
 using NuclearOption.Networking;
@@ -62,12 +61,31 @@ namespace BoscaliSummer.Modules.Progression.Networking
         public byte Accepted;
     }
 
+    /// <summary>Client intent: the sender's own squadron crest as eight layer bytes (<see cref="EmblemLayer"/> order) and how it is painted.</summary>
+    [NetworkMessage]
+    internal struct CrestSubmit
+    {
+        public byte Protocol;
+        public byte Shape, Division, Charge, Accent, Field, Second, Ink, Number;
+        public byte Paint;
+    }
+
+    /// <summary>The host's relay of one player's crest. Paint Off withdraws it.</summary>
+    [NetworkMessage]
+    internal struct CrestState
+    {
+        public byte Protocol;
+        public ulong Owner;
+        public byte Shape, Division, Charge, Accent, Field, Second, Ink, Number;
+        public byte Paint;
+    }
+
     internal sealed class ProgressionNet : MonoBehaviour
     {
         /// <summary>
-        /// Version 5 adds host-approved per-aircraft engine maps.
+        /// Version 5 adds host-approved per-aircraft engine maps. Version 6 adds host-relayed squadron crests.
         /// </summary>
-        internal const byte ProtocolVersion = 5;
+        internal const byte ProtocolVersion = 6;
 
         /// <summary>Perk id meaning "send me a snapshot, change nothing".</summary>
         internal const byte QueryOnly = byte.MaxValue;
@@ -79,9 +97,18 @@ namespace BoscaliSummer.Modules.Progression.Networking
         private const float IntentInterval = 0.25f;
         private const int MaximumSenders = 64;
 
+        // A sender's crest changes are accepted once per CrestHostInterval; the publisher spaces its own sends a
+        // little wider so network jitter can never land two real changes inside the host's window.
+        private const float CrestHostInterval = 2f;
+        private const float CrestPublishInterval = 2.5f;
+        private const int MaximumGreeted = 64;
+
         private ProgressionManager manager;
-        private MessageHandler serverHandler;
-        private MessageHandler clientHandler;
+        private HandlerSlot serverSlot, clientSlot;
+        private HandlerSlot ServerHandlers => serverSlot ??=
+            HandlerSlot.Of<ProgressionSubmit, PlaneTuneRequest, CrestSubmit>(ReceiveSubmit, ReceivePlaneTune, ReceiveCrestSubmit);
+        private HandlerSlot ClientHandlers => clientSlot ??=
+            HandlerSlot.Of<ProgressionSnapshot, PlaneTuneState, CrestState>(ReceiveSnapshot, ReceivePlaneTuneState, ReceiveCrestState);
         private float nextRegistration;
         private uint scene, token;
         private ulong requestedPlayer;
@@ -90,17 +117,27 @@ namespace BoscaliSummer.Modules.Progression.Networking
             new System.Collections.Generic.Dictionary<ulong, float>();
         private readonly System.Collections.Generic.Dictionary<uint, byte> tunes =
             new System.Collections.Generic.Dictionary<uint, byte>();
-        private readonly System.Collections.Generic.Dictionary<ulong, float> nextQuery =
-            new System.Collections.Generic.Dictionary<ulong, float>();
-        private readonly System.Collections.Generic.Dictionary<ulong, float> nextIntent =
-            new System.Collections.Generic.Dictionary<ulong, float>();
-        private readonly System.Collections.Generic.List<ulong> expired = new System.Collections.Generic.List<ulong>(64);
-        private float nextPrune;
+        private readonly SenderThrottle nextQuery = new SenderThrottle(MaximumSenders);
+        private readonly SenderThrottle nextIntent = new SenderThrottle(MaximumSenders);
+
+        /// <summary>The crests other players publish (and this machine's own); cleared with the scene.</summary>
+        internal readonly CrestBoard Crests = new CrestBoard();
+        private readonly SenderThrottle nextCrest = new SenderThrottle(MaximumSenders);
+        // Host: connections already shown the board this scene. Reference-keyed, so a reconnect is a new entry.
+        private readonly System.Collections.Generic.HashSet<INetworkPlayer> greeted =
+            new System.Collections.Generic.HashSet<INetworkPlayer>();
+        private readonly System.Collections.Generic.List<System.Collections.Generic.KeyValuePair<ulong, CrestBoard.Entry>> replay =
+            new System.Collections.Generic.List<System.Collections.Generic.KeyValuePair<ulong, CrestBoard.Entry>>(CrestBoard.Capacity);
+        private bool crestPublished;
+        private EmblemDesign publishedDesign;
+        private EmblemPaint publishedPaint;
+        private float nextCrestPublish;
 
         internal void ResetScene()
         {
             scene++; requestedPlayer = PlayerIdentity.None; requestedHq = null;
             lastTuneChange.Clear(); tunes.Clear(); nextQuery.Clear(); nextIntent.Clear();
+            Crests.Clear(); nextCrest.Clear(); greeted.Clear(); crestPublished = false;
         }
 
         internal byte TuneFor(Aircraft aircraft) => aircraft != null &&
@@ -123,33 +160,18 @@ namespace BoscaliSummer.Modules.Progression.Networking
         {
             if (Time.unscaledTime < nextRegistration) return;
             nextRegistration = Time.unscaledTime + 0.5f;
-            NetworkManagerNuclearOption network = NetworkManagerNuclearOption.i;
+            NetworkManagerNuclearOption network = GameAccess.NetworkManagerOrNull;
             if (network == null) return;
-            if (network.Server != null && network.Server.Active &&
-                network.Server.MessageHandler != null && network.Server.MessageHandler != serverHandler)
-            {
-                serverHandler?.UnregisterHandler<ProgressionSubmit>();
-                serverHandler?.UnregisterHandler<PlaneTuneRequest>();
-                serverHandler = network.Server.MessageHandler;
-                serverHandler.RegisterHandler<ProgressionSubmit>(ReceiveSubmit, false);
-                serverHandler.RegisterHandler<PlaneTuneRequest>(ReceivePlaneTune, false);
-            }
-            if (network.Client?.MessageHandler != null && network.Client.MessageHandler != clientHandler)
-            {
-                clientHandler?.UnregisterHandler<ProgressionSnapshot>();
-                clientHandler?.UnregisterHandler<PlaneTuneState>();
-                clientHandler = network.Client.MessageHandler;
-                clientHandler.RegisterHandler<ProgressionSnapshot>(ReceiveSnapshot, false);
-                clientHandler.RegisterHandler<PlaneTuneState>(ReceivePlaneTuneState, false);
-            }
+            // Unlike the other modules, a missing handler keeps the current registrations.
+            if (network.Server != null && network.Server.Active && network.Server.MessageHandler != null)
+                ServerHandlers.Swap(network.Server.MessageHandler);
+            if (network.Client?.MessageHandler != null) ClientHandlers.Swap(network.Client.MessageHandler);
         }
 
         private void OnDestroy()
         {
-            serverHandler?.UnregisterHandler<ProgressionSubmit>();
-            serverHandler?.UnregisterHandler<PlaneTuneRequest>();
-            clientHandler?.UnregisterHandler<ProgressionSnapshot>();
-            clientHandler?.UnregisterHandler<PlaneTuneState>();
+            ServerHandlers.Release();
+            ClientHandlers.Release();
         }
 
         internal void RequestPlaneTune(Aircraft aircraft, int mode)
@@ -163,7 +185,7 @@ namespace BoscaliSummer.Modules.Progression.Networking
                     aircraft.persistentID.Id);
                 return;
             }
-            NetworkClient client = NetworkManagerNuclearOption.i?.Client;
+            NetworkClient client = GameAccess.NetworkManagerOrNull?.Client;
             if (client != null && client.Active)
                 client.Send(new PlaneTuneRequest { Protocol = ProtocolVersion,
                     AircraftId = aircraft.persistentID.Id, Mode = (byte)mode });
@@ -190,7 +212,7 @@ namespace BoscaliSummer.Modules.Progression.Networking
             lastTuneChange[owner] = Time.unscaledTime;
             if (tunes.Count >= 128 && !tunes.ContainsKey(aircraftId)) tunes.Clear();
             tunes[aircraftId] = mode;
-            NetworkServer server = NetworkManagerNuclearOption.i?.Server;
+            NetworkServer server = GameAccess.NetworkManagerOrNull?.Server;
             if (server != null && server.Active)
                 server.SendToAll(new PlaneTuneState { Protocol = ProtocolVersion,
                     AircraftId = aircraftId, Mode = mode, Accepted = 1 },
@@ -211,6 +233,90 @@ namespace BoscaliSummer.Modules.Progression.Networking
                 manager.ReportTune(true, applied.AircraftId);
         }
 
+        // ---- Squadron crests ----------------------------------------------------------------------
+        // Cosmetic only: a crest never touches identity, score, skills or any host-owned number. Only the
+        // generated design crosses the wire; a local PNG stays on the machine that chose it.
+
+        /// <summary>
+        /// Tells the host (or, on the host, everyone) what this player's crest is now. Cheap to call every poll:
+        /// an unchanged pair sends nothing, a changed one at most every <see cref="CrestPublishInterval"/> seconds,
+        /// and nothing is recorded as published until it was actually handed on, so it is retried after a join.
+        /// </summary>
+        internal void PublishCrest(EmblemDesign design, EmblemPaint paint)
+        {
+            if (paint == EmblemPaint.Off) design = EmblemDesign.Default;   // an off crest has no design worth resending
+            if (crestPublished && Time.unscaledTime < nextCrestPublish) return;
+            if (!GameManager.GetLocalPlayer<Player>(out Player local) || local == null) return;
+            ulong owner = PlayerIdentity.Of(local);
+            if (owner == PlayerIdentity.None) return;
+            // The host relays an accepted crest back to its sender, so the board itself is the receipt: an
+            // unchanged crest is sent again, slowly, only until that echo arrives (a submit can be lost while
+            // the host is still loading).
+            bool same = crestPublished && design == publishedDesign && paint == publishedPaint;
+            if (same && (GameAccess.IsServer() || (paint == EmblemPaint.Off ? !Crests.TryGet(owner, out _)
+                    : Crests.TryGet(owner, out CrestBoard.Entry echo) && echo.Design == design && echo.Paint == paint))) return;
+            if (GameAccess.IsServer())
+                AcceptCrest(owner, design, paint);
+            else
+            {
+                NetworkClient client = GameAccess.NetworkManagerOrNull?.Client;
+                if (client == null || !client.Active || !client.IsConnected || client.Player == null || !client.Player.IsAuthenticated)
+                    return;
+                client.Send(new CrestSubmit
+                {
+                    Protocol = ProtocolVersion, Paint = (byte)paint,
+                    Shape = design.Shape, Division = design.Division, Charge = design.Charge, Accent = design.Accent,
+                    Field = design.Field, Second = design.Second, Ink = design.Ink, Number = design.Number
+                });
+            }
+            crestPublished = true; publishedDesign = design; publishedPaint = paint;
+            nextCrestPublish = Time.unscaledTime + (same ? CrestPublishInterval * 4f : CrestPublishInterval);
+        }
+
+        /// <summary>Host: keeps the crest and tells every other peer. A full board refuses a new owner and says nothing.</summary>
+        private void AcceptCrest(ulong owner, EmblemDesign design, EmblemPaint paint)
+        {
+            if (!Crests.Set(owner, design, paint)) return;
+            NetworkServer server = GameAccess.NetworkManagerOrNull?.Server;
+            if (server != null && server.Active)
+                server.SendToAll(CrestStateOf(owner, design, paint), authenticatedOnly: true, excludeLocalPlayer: true);
+        }
+
+        private static CrestState CrestStateOf(ulong owner, EmblemDesign design, EmblemPaint paint) =>
+            new CrestState
+            {
+                Protocol = ProtocolVersion, Owner = owner, Paint = (byte)paint,
+                Shape = design.Shape, Division = design.Division, Charge = design.Charge, Accent = design.Accent,
+                Field = design.Field, Second = design.Second, Ink = design.Ink, Number = design.Number
+            };
+
+        private void ReceiveCrestSubmit(INetworkPlayer sender, CrestSubmit submit)
+        {
+            if (!GameAccess.IsServer() || submit.Protocol != ProtocolVersion || sender == null || !sender.IsAuthenticated ||
+                !sender.TryGetPlayer<Player>(out Player player) || player == null) return;
+            // The owner is the connection's own player, never an id the message names.
+            ulong owner = PlayerIdentity.Of(player);
+            if (owner == PlayerIdentity.None || !CrestBoard.TryDecode(submit.Shape, submit.Division, submit.Charge,
+                    submit.Accent, submit.Field, submit.Second, submit.Ink, submit.Number, submit.Paint,
+                    out EmblemDesign design, out EmblemPaint paint) ||
+                !Allow(nextCrest, owner, CrestHostInterval)) return;
+            AcceptCrest(owner, design, paint);
+            // A connection's first crest means its scene is up, so that is when it is shown everyone else's.
+            if (greeted.Count >= MaximumGreeted) greeted.Clear();
+            if (!greeted.Add(sender)) return;
+            Crests.CopyTo(replay);
+            for (int i = 0; i < replay.Count; i++)
+                sender.Send(CrestStateOf(replay[i].Key, replay[i].Value.Design, replay[i].Value.Paint));
+        }
+
+        private void ReceiveCrestState(INetworkPlayer _, CrestState state)
+        {
+            if (GameAccess.IsServer() || state.Protocol != ProtocolVersion || state.Owner == PlayerIdentity.None ||
+                !CrestBoard.TryDecode(state.Shape, state.Division, state.Charge, state.Accent, state.Field,
+                    state.Second, state.Ink, state.Number, state.Paint, out EmblemDesign design, out EmblemPaint paint)) return;
+            Crests.Set(state.Owner, design, paint);
+        }
+
         /// <summary>
         /// Sends one intent. When this process is the server the request is resolved in-process,
         /// so single-player and listen-host never depend on the custom-message pipe.
@@ -224,7 +330,7 @@ namespace BoscaliSummer.Modules.Progression.Networking
                 manager.Apply(manager.Handle(local, perkId), PlayerIdentity.Of(local));
                 return;
             }
-            NetworkClient client = NetworkManagerNuclearOption.i?.Client;
+            NetworkClient client = GameAccess.NetworkManagerOrNull?.Client;
             if (client == null || !client.Active)
             {
                 manager.ReportOffline();
@@ -252,25 +358,11 @@ namespace BoscaliSummer.Modules.Progression.Networking
         }
 
         /// <summary>Bounded per-player throttle; stale entries are pruned so the cap never locks out a newcomer.</summary>
-        private bool Allow(System.Collections.Generic.Dictionary<ulong, float> limits, ulong id, float interval)
+        private bool Allow(SenderThrottle limits, ulong id, float interval)
         {
             float now = Time.unscaledTime;
-            if (now >= nextPrune)
-            {
-                nextPrune = now + 10f;
-                Prune(nextQuery, now); Prune(nextIntent, now);
-            }
-            if (limits.TryGetValue(id, out float next) ? now < next : limits.Count >= MaximumSenders) return false;
-            limits[id] = now + interval;
-            return true;
-        }
-
-        private void Prune(System.Collections.Generic.Dictionary<ulong, float> limits, float now)
-        {
-            expired.Clear();
-            foreach (var pair in limits)
-                if (now - pair.Value > 30f) expired.Add(pair.Key);
-            for (int i = 0; i < expired.Count; i++) limits.Remove(expired[i]);
+            nextQuery.Prune(now); nextIntent.Prune(now); nextCrest.Prune(now);
+            return limits.Allow(id, now, interval);
         }
 
         private void ReceiveSnapshot(INetworkPlayer _, ProgressionSnapshot snapshot)
@@ -284,20 +376,22 @@ namespace BoscaliSummer.Modules.Progression.Networking
         }
 
         private static bool serializersInstalled;
+        private static readonly MirageSerializers Seams = new MirageSerializers(
+            "[Progression]", " is missing; perk state cannot replicate on this game build.");
 
         private static void InstallSerializers()
         {
             if (serializersInstalled) return;
             serializersInstalled = true;
-            SetWriter<ProgressionSubmit>((writer, value) =>
+            Seams.Install<ProgressionSubmit>((writer, value) =>
             {
                 writer.WriteByte(value.Protocol);
                 writer.WriteByte(value.Perk);
                 writer.WritePackedUInt32(value.Scene); writer.WritePackedUInt32(value.Token); writer.WritePackedInt32(value.Generation);
-            });
+            },
             // A foreign protocol keeps only its header: its layout may differ, and reading past the
             // end would throw inside a Mirage handler.
-            SetReader<ProgressionSubmit>(reader =>
+            reader =>
             {
                 byte protocol = reader.ReadByte();
                 if (protocol != ProtocolVersion) return new ProgressionSubmit { Protocol = protocol };
@@ -307,7 +401,7 @@ namespace BoscaliSummer.Modules.Progression.Networking
                     Perk = reader.ReadByte(), Scene = reader.ReadPackedUInt32(), Token = reader.ReadPackedUInt32(), Generation = reader.ReadPackedInt32()
                 };
             });
-            SetWriter<ProgressionSnapshot>((writer, value) =>
+            Seams.Install<ProgressionSnapshot>((writer, value) =>
             {
                 writer.WriteByte(value.Protocol);
                 writer.WritePackedUInt32(value.PerkMask);
@@ -319,8 +413,8 @@ namespace BoscaliSummer.Modules.Progression.Networking
                 writer.WritePackedUInt32(value.Scene); writer.WritePackedUInt32(value.Token);
                 writer.WritePackedInt32(value.ScorePerPoint); writer.WriteByte(value.MaximumPoints);
                 writer.WritePackedUInt32(value.PlaneId); writer.WriteByte(value.EngineMap);
-            });
-            SetReader<ProgressionSnapshot>(reader =>
+            },
+            reader =>
             {
                 byte protocol = reader.ReadByte();
                 if (protocol != ProtocolVersion) return new ProgressionSnapshot { Protocol = protocol };
@@ -337,22 +431,22 @@ namespace BoscaliSummer.Modules.Progression.Networking
                     PlaneId = reader.ReadPackedUInt32(), EngineMap = reader.ReadByte()
                 };
             });
-            SetWriter<PlaneTuneRequest>((writer, value) =>
+            Seams.Install<PlaneTuneRequest>((writer, value) =>
             {
                 writer.WriteByte(value.Protocol); writer.WritePackedUInt32(value.AircraftId); writer.WriteByte(value.Mode);
-            });
-            SetReader<PlaneTuneRequest>(reader =>
+            },
+            reader =>
             {
                 byte protocol = reader.ReadByte();
                 if (protocol != ProtocolVersion) return new PlaneTuneRequest { Protocol = protocol };
                 return new PlaneTuneRequest { Protocol = protocol, AircraftId = reader.ReadPackedUInt32(), Mode = reader.ReadByte() };
             });
-            SetWriter<PlaneTuneState>((writer, value) =>
+            Seams.Install<PlaneTuneState>((writer, value) =>
             {
                 writer.WriteByte(value.Protocol); writer.WritePackedUInt32(value.AircraftId); writer.WriteByte(value.Mode);
                 writer.WriteByte(value.Accepted);
-            });
-            SetReader<PlaneTuneState>(reader =>
+            },
+            reader =>
             {
                 byte protocol = reader.ReadByte();
                 if (protocol != ProtocolVersion) return new PlaneTuneState { Protocol = protocol };
@@ -362,32 +456,44 @@ namespace BoscaliSummer.Modules.Progression.Networking
                     Accepted = reader.ReadByte()
                 };
             });
-            MessagePacker.RegisterMessage<ProgressionSubmit>();
-            MessagePacker.RegisterMessage<ProgressionSnapshot>();
-            MessagePacker.RegisterMessage<PlaneTuneRequest>();
-            MessagePacker.RegisterMessage<PlaneTuneState>();
-        }
-
-        // A failed install used to be swallowed by a null-conditional, leaving every message
-        // silently unable to round-trip. Report it instead.
-        private static void SetWriter<T>(Action<NetworkWriter, T> writer) =>
-            Bind(typeof(Writer<T>), "Write", writer);
-
-        private static void SetReader<T>(Func<NetworkReader, T> reader) =>
-            Bind(typeof(Reader<T>), "Read", reader);
-
-        private static void Bind(Type holder, string property, object value)
-        {
-            PropertyInfo target = holder.GetProperty(
-                property, BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
-            if (target == null)
+            Seams.Install<CrestSubmit>((writer, value) =>
             {
-                Plugin.Logger.LogError(
-                    "[Progression] Mirage serializer seam " + holder.Name + "." + property +
-                    " is missing; perk state cannot replicate on this game build.");
-                return;
-            }
-            target.SetValue(null, value, null);
+                writer.WriteByte(value.Protocol);
+                writer.WriteByte(value.Shape); writer.WriteByte(value.Division); writer.WriteByte(value.Charge);
+                writer.WriteByte(value.Accent); writer.WriteByte(value.Field); writer.WriteByte(value.Second);
+                writer.WriteByte(value.Ink); writer.WriteByte(value.Number); writer.WriteByte(value.Paint);
+            },
+            reader =>
+            {
+                byte protocol = reader.ReadByte();
+                if (protocol != ProtocolVersion) return new CrestSubmit { Protocol = protocol };
+                return new CrestSubmit
+                {
+                    Protocol = protocol,
+                    Shape = reader.ReadByte(), Division = reader.ReadByte(), Charge = reader.ReadByte(),
+                    Accent = reader.ReadByte(), Field = reader.ReadByte(), Second = reader.ReadByte(),
+                    Ink = reader.ReadByte(), Number = reader.ReadByte(), Paint = reader.ReadByte()
+                };
+            });
+            Seams.Install<CrestState>((writer, value) =>
+            {
+                writer.WriteByte(value.Protocol); writer.WritePackedUInt64(value.Owner);
+                writer.WriteByte(value.Shape); writer.WriteByte(value.Division); writer.WriteByte(value.Charge);
+                writer.WriteByte(value.Accent); writer.WriteByte(value.Field); writer.WriteByte(value.Second);
+                writer.WriteByte(value.Ink); writer.WriteByte(value.Number); writer.WriteByte(value.Paint);
+            },
+            reader =>
+            {
+                byte protocol = reader.ReadByte();
+                if (protocol != ProtocolVersion) return new CrestState { Protocol = protocol };
+                return new CrestState
+                {
+                    Protocol = protocol, Owner = reader.ReadPackedUInt64(),
+                    Shape = reader.ReadByte(), Division = reader.ReadByte(), Charge = reader.ReadByte(),
+                    Accent = reader.ReadByte(), Field = reader.ReadByte(), Second = reader.ReadByte(),
+                    Ink = reader.ReadByte(), Number = reader.ReadByte(), Paint = reader.ReadByte()
+                };
+            });
         }
     }
 }

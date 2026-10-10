@@ -3,8 +3,6 @@ using BoscaliSummer.Modules.Hud.Patches;
 using BoscaliSummer.Modules.Hud.Presentation;
 using BoscaliSummer.Core.Contracts;
 using BoscaliSummer.Core.Modules;
-using BoscaliSummer.Core.Services;
-using BoscaliSummer.Core.Ui;
 
 namespace BoscaliSummer.Modules.Hud
 {
@@ -22,7 +20,7 @@ namespace BoscaliSummer.Modules.Hud
     {
         private static readonly ModuleMetadata Module =
             new ModuleMetadata("hud", "HUD and interface presentation");
-        private static readonly Type[] Patches = { typeof(WingviewCameraPatch) };
+        private static readonly Type[] Patches = { typeof(WingviewCameraPatch), typeof(ShotDetonatePatch) };
 
         public ModuleMetadata Metadata => Module;
 
@@ -31,8 +29,8 @@ namespace BoscaliSummer.Modules.Hud
         public void Install(ModuleContext context)
         {
             HudBoard board = context.AddSceneService<HudBoard>(80);
-            board.Configure(context.Settings.Hud, context.Logger);
             context.AddService<IHudBoard>(board);
+            context.AddService<IMissileView>(board);
             context.Logger.LogInfo("Hud: TargetCamera=" + BoscaliSummer.Core.Game.NativeCamera.Available);
         }
     }

@@ -1,19 +1,17 @@
 using System;
 using System.Collections.Generic;
-using BepInEx.Logging;
 using BoscaliSummer.Modules.Squad.Configuration;
 using BoscaliSummer.Modules.Squad.Domain;
 using BoscaliSummer.Modules.Squad.Networking;
 using BoscaliSummer.Core.Contracts;
 using BoscaliSummer.Core.Lifecycle;
-using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Core.Game;
 using NuclearOption.Networking;
 using UnityEngine;
 
 namespace BoscaliSummer.Modules.Squad.Runtime
 {
-    internal sealed class SquadManager : MonoBehaviour, ISceneService, ISquadView, IAircraftTaskExclusion
+    internal sealed class SquadManager : MonoBehaviour, ISceneService, ISquadView, IAircraftTaskExclusion, IAceWingRoster
     {
         private sealed class Career
         {
@@ -63,7 +61,6 @@ namespace BoscaliSummer.Modules.Squad.Runtime
         private readonly HashSet<Player> connected = new HashSet<Player>();
         private SquadSettings settings;
         private SquadNet network;
-        private ManualLogSource logger;
         private object missionIdentity;
         private float nextTick, lastTime;
         private int sequence;
@@ -105,6 +102,44 @@ namespace BoscaliSummer.Modules.Squad.Runtime
             }
             return false;
         }
+        /// <summary>Hunts hold aircraft on the host only, so a remote client appends nothing.</summary>
+        public void CopyAceAircraft(List<KeyValuePair<string, Aircraft>> destination)
+        {
+            if (destination == null) return;
+            for (int i = 0; i < hunts.Count; i++)
+            {
+                Aircraft[] wing = hunts[i].Aircraft;
+                if (wing == null) continue;
+                string identity = (hunts[i].Symbol ?? string.Empty) + "|" + (hunts[i].Wing ?? string.Empty);
+                for (int j = 0; j < wing.Length; j++)
+                    if (wing[j] != null && !wing[j].disabled) destination.Add(new KeyValuePair<string, Aircraft>(identity, wing[j]));
+            }
+        }
+        /// <summary>
+        /// The ace leading the hunt on the local pilot, for the TAC BOARD's ACE HUNT needle: the first aircraft of the wing still flying and its callsign. The hunts live on the host, so
+        /// this answers on the host and in solo only; a client has no position to point at.
+        /// </summary>
+        internal bool TryAce(out Aircraft ace, out string callsign)
+        {
+            ace = null;
+            callsign = null;
+            if (!GameAccess.IsServer() || !GameManager.GetLocalPlayer<Player>(out Player local) || local == null) return false;
+            for (int i = 0; i < hunts.Count; i++)
+            {
+                Hunt hunt = hunts[i];
+                if (hunt.Outcome != HuntOutcome.Hunting || hunt.Aircraft == null || hunt.Owner == null || hunt.Owner.Player != local) continue;
+                for (int j = 0; j < hunt.Aircraft.Length; j++)
+                {
+                    Aircraft a = hunt.Aircraft[j];
+                    if (a == null || a.disabled) continue;
+                    ace = a;
+                    callsign = hunt.Callsign;
+                    return true;
+                }
+            }
+            return false;
+        }
+
         public int GetBonusPoints(ulong id) => GameAccess.IsServer()
             ? careers.TryGetValue(id, out Career c) ? c.Rules.BonusPoints : 0 : id == localIdentity ? localBonus : 0;
         public int GetPilotGeneration(ulong id) => GameAccess.IsServer()
@@ -113,11 +148,11 @@ namespace BoscaliSummer.Modules.Squad.Runtime
             ? careers.TryGetValue(id, out Career c) ? c.Rules.ScoreOrigin : 0 : id == localIdentity ? localOrigin : 0;
 
         private BoscaliSummer.Core.Services.ServiceRegistry services;
-        internal void Configure(SquadSettings config, SquadNet transport, ManualLogSource log,
+        internal void Configure(SquadSettings config, SquadNet transport,
             BoscaliSummer.Core.Services.ServiceRegistry registry)
         {
             services = registry;
-            settings = config; network = transport; logger = log; SquadRuntime.Active = this;
+            settings = config; network = transport; SquadRuntime.Active = this;
             settings.SpawnDebugWing = DebugSpawnWing; settings.ClearDebugWings = DebugClearWings;
         }
 
@@ -190,7 +225,7 @@ namespace BoscaliSummer.Modules.Squad.Runtime
             if (count > 0)
             {
                 Apply(Snapshot(player), PlayerIdentity.Of(player));
-                logger.LogInfo("[Squad] Cleared " + count + " debug adversary wings for local player.");
+                Plugin.Logger?.LogInfo("[Squad] Cleared " + count + " debug adversary wings for local player.");
             }
             return count > 0 ? "Cleared " + count + " debug wings." : "No active debug wings owned by this player.";
         }
@@ -227,7 +262,7 @@ namespace BoscaliSummer.Modules.Squad.Runtime
                 ClearLocal("Waiting for a running mission."); return;
             }
             float now = mission.MissionTime;
-            if (!AceCareer.Finite(now)) return;
+            if (!float.IsFinite(now)) return;
             if (now < lastTime) { ResetForScene(); missionIdentity = current; }
             lastTime = now;
             if (GameAccess.IsServer())
@@ -323,7 +358,7 @@ namespace BoscaliSummer.Modules.Squad.Runtime
         internal void RecordDamage(Unit victim, PersistentID dealer, float amount)
         {
             if (!GameAccess.IsServer() || !MissionManager.IsRunning || victim == null || victim.disabled ||
-                victim is Missile || victim is Scenery || !AceCareer.Finite(amount) || amount <= 0f) return;
+                victim is Missile || victim is Scenery || !float.IsFinite(amount) || amount <= 0f) return;
 
             Hunt aceHunt = null;
             for (int i = 0; i < hunts.Count; i++)
@@ -494,8 +529,8 @@ namespace BoscaliSummer.Modules.Squad.Runtime
                 DebugSpawn = debugTier != 0 };
             hunts.Add(hunt); career.Rules.Begin();
             Notice(career, hunt.Symbol + " " + hunt.Wing + " / " + callsign + " — HUNT ACTIVE. Tier " + tier + ", " + aircraft.Length + " aircraft.",
-                callsign, returns > 0 ? "Remember me? This time you are not getting away." : "We have your signature. Wing, concentrate on the marked aircraft.");
-            logger.LogInfo("[Squad] Ace hunt spawned: " + hunt.Wing + ", tier " + tier + ", members " + aircraft.Length + ".");
+                callsign, returns > 0 ? "Same aircraft signature. We finish the intercept this time. Stay together." : "Priority aircraft assigned. Flight, maintain pursuit. Do not split the formation.");
+            Plugin.Logger?.LogInfo("[Squad] Ace hunt spawned: " + hunt.Wing + ", tier " + tier + ", members " + aircraft.Length + ".");
             return true;
         }
 
@@ -520,7 +555,7 @@ namespace BoscaliSummer.Modules.Squad.Runtime
                 hunt.ReturnCandidate = !hunt.DebugSpawn && hunt.Returns < 3;
                 Notice(hunt.Owner, hunt.Symbol + " " + hunt.Wing + " ace defeated." +
                     (hunt.Owner.Rules.BonusPoints > previousBonus ? " +1 bonus perk point." : credit ? " Bonus budget complete." : " No player damage credit."),
-                    hunt.Callsign, "Wing, break off. You have command.");
+                    hunt.Wing, hunt.Alive > 0 ? "Lead is down. Remaining aircraft, break off and regroup." : "");
             }
             if (hunt.Outcome == HuntOutcome.Hunting)
             {
@@ -530,12 +565,12 @@ namespace BoscaliSummer.Modules.Squad.Runtime
                 {
                     End(hunt, HuntOutcome.TargetLost, now, false);
                     Notice(hunt.Owner, hunt.Wing + " hunt ended. Survivors resume normal operations.", hunt.Callsign,
-                        "Marked aircraft is gone. Resume the mission.");
+                        "Priority aircraft no longer available. End pursuit. Resume assigned tasking.");
                 }
                 else if (!Flyable(leader) || now - hunt.Began >= AceCareer.LifetimeSeconds)
                 {
                     End(hunt, HuntOutcome.Expired, now, false);
-                    Notice(hunt.Owner, hunt.Wing + " disengaged. No ace kill confirmed.", hunt.Callsign, "Disengage. Return to normal tasking.");
+                    Notice(hunt.Owner, hunt.Wing + " disengaged. No ace kill confirmed.", hunt.Wing, "Intercept terminated. Break off. Resume assigned tasking.");
                 }
                 else
                 {
@@ -544,8 +579,8 @@ namespace BoscaliSummer.Modules.Squad.Runtime
                     {
                         hunt.NextChatter = now + 60f; hunt.ChatterCount++;
                         Notice(hunt.Owner, hunt.Symbol + " " + hunt.Wing + " — HUNT ACTIVE. " + hunt.Alive + " aircraft remaining.",
-                            hunt.Callsign, hunt.ChatterCount == 1 ? "Keep pressure on the marked aircraft. Make them turn." :
-                            hunt.Alive < hunt.SpawnedCount ? "We lost a wingman. Stay focused on the target." : "You cannot run forever. Wing, close the distance.");
+                            hunt.Callsign, hunt.ChatterCount == 1 ? "Maintain pursuit on the priority aircraft. Keep mutual support." :
+                            hunt.Alive < hunt.SpawnedCount ? "We have lost an aircraft. Close the formation. Maintain pursuit." : "Priority remains unchanged. Continue the intercept. Stay together.");
                     }
                 }
             }

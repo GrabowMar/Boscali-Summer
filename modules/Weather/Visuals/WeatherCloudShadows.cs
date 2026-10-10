@@ -1,9 +1,9 @@
 using System;
 using System.Threading;
 using BoscaliSummer.Modules.Weather.Domain;
-using BoscaliSummer.Core.Game;
 using UnityEngine;
 using UnityEngine.Rendering.Universal;
+using BoscaliSummer.Core.Math;
 
 namespace BoscaliSummer.Modules.Weather.Visuals
 {
@@ -133,7 +133,10 @@ namespace BoscaliSummer.Modules.Weather.Visuals
                 float blend = Mathf.Clamp01((now - blendStart) / BlendSeconds);
                 // The cookie is static between weather steps: rebuild its 64k pixels only
                 // while a new map fades in or the strength has moved.
-                bool changed = blend != uploadedBlend || Mathf.Abs(strength - uploadedStrength) > 0.004f;
+                // 2 % strength steps are invisible on ground shadows; finer steps rebuilt all
+                // 64k pixels at every 4 Hz tick while climbing through a deck.
+                bool changed = blend != uploadedBlend || Mathf.Abs(strength - uploadedStrength) > 0.02f ||
+                    (strength != uploadedStrength && (strength <= 0f || strength >= 1f));
                 uploadedBlend = blend;
                 if (changed) uploadedStrength = strength;
                 if (changed)
@@ -218,7 +221,7 @@ namespace BoscaliSummer.Modules.Weather.Visuals
                 {
                     var snapshot = new WeatherField();
                     snapshot.Build(requestKey, time, halfX, halfZ, hour, haze);
-                    var body = new CloudBodies(noise, WeatherVolumeDressing.NoiseSize, snapshot.Params, snapshot.PrevailingHeading, snapshot.Split, 0f, snapshot);
+                    var body = new CloudBodies(noise, WeatherVolumeDressing.NoiseSize, snapshot.Tape, snapshot.Frame, snapshot.PrevailingHeading, snapshot.Split, 0f, snapshot);
                     var pixels = new byte[Size * Size];
                     const int samples = 14;
                     float baseY = snapshot.Params.CloudBase + shift;
@@ -248,7 +251,7 @@ namespace BoscaliSummer.Modules.Weather.Visuals
                             }
                             // A soft border fades the shadows out toward the cookie's edge.
                             float edge = Math.Min(Math.Min(x, Size - 1 - x), Math.Min(y, Size - 1 - y)) / 24f;
-                            float shade = 0.62f * (1f - (float)Math.Exp(-depth)) * WeatherMath.Clamp01(edge);
+                            float shade = 0.62f * (1f - (float)Math.Exp(-depth)) * Scalar.Clamp01(edge);
                             pixels[y * Size + x] = (byte)Math.Round((1f - shade) * 255f);
                         }
                     }

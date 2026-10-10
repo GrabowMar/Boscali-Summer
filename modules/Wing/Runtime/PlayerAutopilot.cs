@@ -2,14 +2,7 @@ using System;
 using UnityEngine;
 
 using BoscaliSummer.Modules.Wing.Domain;
-using BoscaliSummer.Modules.Wing.Runtime;
 using BoscaliSummer.Modules.Wing.Presentation;
-using BoscaliSummer.Modules.Wing.Patches;
-using BoscaliSummer.Modules.Wing.Networking;
-using BoscaliSummer.Modules.Wing.Configuration;
-using BoscaliSummer.Core.Math;
-using BoscaliSummer.Core.Util;
-using BoscaliSummer.Core.Storage;
 namespace BoscaliSummer.Modules.Wing.Runtime
 {
     /// <summary>ALT/HDG/SPD/VS/LVL holds on the player's own fixed-wing aircraft (spec §7), flown by the same
@@ -44,7 +37,11 @@ namespace BoscaliSummer.Modules.Wing.Runtime
 
         private float navFloor = float.NaN, navFloorAt = float.NegativeInfinity;
 
-        public PlayerAutopilot() => Instance = this;
+        public PlayerAutopilot()
+        {
+            Instance = this;
+            PlayerAutopilotGauge.Register();      // the TAC BOARD's AUTOPILOT gauge while a hold is engaged
+        }
 
         public void Activate() => Unbind();
 

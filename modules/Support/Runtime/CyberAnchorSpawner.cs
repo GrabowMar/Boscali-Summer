@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using BoscaliSummer.Core.Game;
-using NuclearOption.Networking;
 using UnityEngine;
 
 namespace BoscaliSummer.Modules.Support.Runtime
@@ -38,8 +37,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
         private readonly List<Unit> pendingCleanup = new List<Unit>(MaximumOwned);
         private readonly Dictionary<Unit, List<Unit>> groups = new Dictionary<Unit, List<Unit>>();
         private int serial;
-
-        internal int OwnedCount => owned.Count;
         internal bool Owns(Unit unit) => unit != null && owned.Contains(unit);
 
         /// <summary>The definition keys this mission actually resolved, for the log line and the native fixture.</summary>
@@ -47,7 +44,7 @@ namespace BoscaliSummer.Modules.Support.Runtime
         {
             VehicleDefinition truck = FindFirst(TruckKeys, null), center = FindFirst(CenterKeys, truck);
             return "truck=" + (truck != null ? truck.jsonKey : "none") + " center=" + (center != null ? center.jsonKey : "none") +
-                " guard=" + (Find("SPAAG1") != null ? "SPAAG1" : "none");
+                " guard=" + (UplinkSpawner.Find("SPAAG1") != null ? "SPAAG1" : "none");
         }
 
         /// <summary>What the SOF camp resolved to this mission, for the log line and the native fixture.</summary>
@@ -77,7 +74,7 @@ namespace BoscaliSummer.Modules.Support.Runtime
             string[] keys = fuel ? FobFuelKeys : FobSupplyKeys;
             for (int i = 0; i < keys.Length; i++)
             {
-                VehicleDefinition d = Find(keys[i]);
+                VehicleDefinition d = UplinkSpawner.Find(keys[i]);
                 if (d == null) continue;
                 bool carries = fuel ? d.unitPrefab.GetComponentInChildren<Refueler>(true) != null : d.unitPrefab.GetComponentInChildren<Rearmer>(true) != null;
                 if (carries) return d;
@@ -128,13 +125,40 @@ namespace BoscaliSummer.Modules.Support.Runtime
             VehicleDefinition camp = FindFirst(CampKeys, null), guard = FindFirst(CampGuardKeys, null);
             if (camp == null || guard == null) return false;
             Vector3 origin = anchor.ToLocalPosition();
-            var definitions = new[] { camp, guard, guard };
-            var offsets = new[] { Vector3.zero, new Vector3(28f, 0f, 22f), new Vector3(-28f, 0f, -22f) };
+            // A camp sits 6.5 km out on open country, where the exact ring point is rarely level for a 1 m footprint (in-game probe 2026-10-06:
+            // 74 dry ring points, 5 fit the truck, 0 fit the group): the camp searches 120 m round the point, each escort 15 m round its slot.
             var planned = new GlobalPosition[3];
-            for (int i = 0; i < planned.Length; i++)
-                if (!PlanOne(definitions[i], origin + offsets[i], parent, rotation, out planned[i])) return false;
+            if (!PlanNear(camp, origin, parent, rotation, CampReach, out planned[0])) return false;
+            Vector3 center = planned[0].ToLocalPosition();
+            if (!PlanNear(guard, center + new Vector3(28f, 0f, 22f), parent, rotation, EscortReach, out planned[1]) ||
+                !PlanNear(guard, center + new Vector3(-28f, 0f, -22f), parent, rotation, EscortReach, out planned[2])) return false;
             positions = planned;
             return true;
+        }
+
+        private const float CampReach = 120f, EscortReach = 15f;
+
+        /// <summary>The desired spot first, then 8 bearings at half and full <paramref name="reach"/>, nearest first.</summary>
+        private static readonly Vector2[] Nudges = BuildNudges();
+
+        private static Vector2[] BuildNudges()
+        {
+            var n = new Vector2[17];
+            for (int i = 0; i < 16; i++)
+            {
+                float a = (i % 8) * Mathf.PI / 4f, r = i < 8 ? 0.5f : 1f;
+                n[i + 1] = new Vector2(Mathf.Sin(a) * r, Mathf.Cos(a) * r);
+            }
+            return n;
+        }
+
+        // ponytail: up to 17 footprint tests per spot, only while a faction's camps are planned (once, then every 30 s retry while none fits).
+        private static bool PlanNear(VehicleDefinition definition, Vector3 desired, Airbase parent, Quaternion rotation, float reach, out GlobalPosition planned)
+        {
+            for (int i = 0; i < Nudges.Length; i++)
+                if (PlanOne(definition, desired + new Vector3(Nudges[i].x * reach, 0f, Nudges[i].y * reach), parent, rotation, out planned)) return true;
+            planned = default;
+            return false;
         }
 
         internal bool TryCreateCamp(FactionHQ owner, int ordinal, GlobalPosition anchor, Airbase parent, out Unit camp)
@@ -158,7 +182,7 @@ namespace BoscaliSummer.Modules.Support.Runtime
         {
             positions = null;
             rotation = Quaternion.identity;
-            VehicleDefinition truck = FindFirst(TruckKeys, null), center = FindFirst(CenterKeys, truck), guard = Find("SPAAG1");
+            VehicleDefinition truck = FindFirst(TruckKeys, null), center = FindFirst(CenterKeys, truck), guard = UplinkSpawner.Find("SPAAG1");
             if (center == null || guard == null) return false;
             Vector3 origin = anchor.ToLocalPosition();
             var definitions = new[] { center, guard, guard };
@@ -190,7 +214,7 @@ namespace BoscaliSummer.Modules.Support.Runtime
         {
             center = null;
             if (!TryPlanCenter(anchor, parent, out GlobalPosition[] positions, out Quaternion rotation)) return false;
-            VehicleDefinition truck = FindFirst(TruckKeys, null), site = FindFirst(CenterKeys, truck), guard = Find("SPAAG1");
+            VehicleDefinition truck = FindFirst(TruckKeys, null), site = FindFirst(CenterKeys, truck), guard = UplinkSpawner.Find("SPAAG1");
             return TryCreateGroup(owner, "Center", ordinal, new[] { site, guard, guard }, positions, rotation, parent, out center);
         }
 
@@ -287,24 +311,12 @@ namespace BoscaliSummer.Modules.Support.Runtime
             VehicleDefinition fallback = null;
             for (int i = 0; i < keys.Length; i++)
             {
-                VehicleDefinition d = Find(keys[i]);
+                VehicleDefinition d = UplinkSpawner.Find(keys[i]);
                 if (d == null) continue;
                 if (different == null || d != different) return d;
                 fallback = fallback ?? d;
             }
             return fallback;
-        }
-
-        private static VehicleDefinition Find(string key)
-        {
-            List<VehicleDefinition> definitions = Encyclopedia.i?.vehicles;
-            if (definitions == null || definitions.Count > 256) return null;
-            for (int i = 0; i < definitions.Count; i++)
-            {
-                VehicleDefinition d = definitions[i];
-                if (d != null && d.jsonKey == key && GroundPlacement.Usable(d) && d.unitPrefab.GetComponent<GroundVehicle>() != null) return d;
-            }
-            return null;
         }
     }
 }

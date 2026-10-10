@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using BoscaliSummer.Modules.Support.Domain.Fronts;
 
 namespace BoscaliSummer.Modules.Support.Domain.Space
 {
@@ -96,8 +97,8 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
         private readonly WatchTarget[] picks = new WatchTarget[MaxTargets];
         private float nextThinkAt, lastHumanAt = float.NegativeInfinity, noTargetSince = float.NaN;
 
-        public int RememberedTargets => remembered.Count;
-        public int RememberedSites => scanned.Count;
+        /// <summary>The SPACE front's directive and focus pin (the host sets it every tick; neutral = RECON, the rule as it always was).</summary>
+        public DirectorBias Bias = DirectorBias.Neutral(Front.Space);
 
         // ---- Idle rule ---------------------------------------------------------------------------
 
@@ -115,10 +116,13 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
         }
 
         /// <summary>
-        /// Solo (one human): OVERLORD works SPACE unless that human did a domain verb in the last 60 s. Two or more humans: it stays
-        /// out for 300 s after any human verb. A faction with no humans always has OVERLORD (it feeds the AI pilots' board).
+        /// OPS FRONTS S2: the director is always on. A human at the SPACE desk no longer sends it away (it posts beside the human, inside the board reserve and its own post cap);
+        /// the human's own MARKs and posts simply take their slots first. Kept as a method so the idle numbers stay documented and tested.
         /// </summary>
-        public bool Idle(int humans, float now)
+        public bool Idle(int humans, float now) => true;
+
+        /// <summary>The old idle rule (solo 60 s, company 300 s after a human domain verb), kept for the record and for the tests that pin its numbers.</summary>
+        public bool QuietOfHumans(int humans, float now)
         {
             if (humans <= 0) return true;
             return now - lastHumanAt >= (humans == 1 ? SoloIdleSeconds : GroupIdleSeconds);
@@ -139,8 +143,8 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
                 case "MBT": case "IFV": case "ARTY": case "MLRS": case "TBM":
                     return WatchKind.Armour;
             }
-            if (SpaceRules.Finite(antiAir) && antiAir >= 0.5f) return WatchKind.AirDefence;
-            if (SpaceRules.Finite(antiSurface) && antiSurface >= 0.5f) return WatchKind.Armour;
+            if (float.IsFinite(antiAir) && antiAir >= 0.5f) return WatchKind.AirDefence;
+            if (float.IsFinite(antiSurface) && antiSurface >= 0.5f) return WatchKind.Armour;
             return WatchKind.Other;
         }
 
@@ -150,11 +154,11 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
         /// </summary>
         public static float Score(in WatchTarget t)
         {
-            float value = SpaceRules.Finite(t.Value) && t.Value > 0.1f ? t.Value : 0.1f;
+            float value = float.IsFinite(t.Value) && t.Value > 0.1f ? t.Value : 0.1f;
             float weight = t.Kind == WatchKind.AirDefence ? 2f : t.Kind == WatchKind.Armour ? 1.5f : 1f;
             if (t.Strategic) weight *= 1.5f;
             float near = 1f;
-            if (SpaceRules.Finite(t.FrontMeters) && t.FrontMeters >= 0f)
+            if (float.IsFinite(t.FrontMeters) && t.FrontMeters >= 0f)
                 near = 1f + 0.5f * Math.Max(0f, Math.Min(1f, 1f - t.FrontMeters / NearnessMeters));
             return value * weight * near * (t.Moving ? 0.5f : 1f);
         }
@@ -180,7 +184,7 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
             {
                 WatchTarget t = targets[i];
                 if (!Usable(t, now)) continue;
-                float score = Score(t);
+                float score = Weighted(t);
                 if (score > bestScore || (score == bestScore && t.Id < targets[best].Id)) { best = i; bestScore = score; }
             }
             if (best < 0) return NoTarget(inputs, sites, now, gate);
@@ -188,9 +192,12 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
             return gate != WatchWhy.None ? WatchPlan.Idle(gate) : Strike(inputs, targets, best, now);
         }
 
+        /// <summary>The score the director ranks by: the neutral score, x1.5 near the focus pin, x1.25 on air defence and armour under STRIKE.</summary>
+        private float Weighted(in WatchTarget t) => Score(t) * Bias.Focus(t.X, t.Z) * Bias.HighValue(t.Kind);
+
         private bool Usable(in WatchTarget t, float now) =>
             // A point the wire cannot carry is never posted: the pilots could not see that card.
-            t.Id > 0 && SpaceWire.Codable(t.X) && SpaceWire.Codable(t.Z) && SpaceRules.Finite(t.ExpiresAt) &&
+            t.Id > 0 && SpaceWire.Codable(t.X) && SpaceWire.Codable(t.Z) && float.IsFinite(t.ExpiresAt) &&
             t.ExpiresAt - now >= MinRevealLeft && !remembered.ContainsKey(t.Id);
 
         /// <summary>
@@ -200,9 +207,9 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
         private WatchWhy Gate(in WatchInputs inputs, float now)
         {
             if (remembered.Count >= MaxRemembered) return WatchWhy.Waiting; // full memory refuses: never forget a live post
-            if (inputs.OverlordPosts >= MaxOverlordPosts) return WatchWhy.OverlordCap;
+            if (inputs.OverlordPosts >= Bias.MaxPosts) return WatchWhy.OverlordCap;
             if (inputs.BoardCount + 1 > inputs.BoardCapacity - ReserveBoardSlots) return WatchWhy.BoardFull;
-            if (!(inputs.RodReadyIn <= RodWindowSeconds)) return WatchWhy.RodNotReady;
+            if (!(inputs.RodReadyIn <= RodWindowSeconds * Bias.RodWindowScale)) return WatchWhy.RodNotReady;
             if (SpaceContacts.MaxMarks - ReserveHumanMarks - inputs.LiveMarks < 1) return WatchWhy.MarkRoom;
             if (MarksPerMinute - MarksInWindow(now) < 1) return WatchWhy.MarkRate;
             return WatchWhy.None;
@@ -211,7 +218,7 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
         private WatchPlan NoTarget(in WatchInputs inputs, IReadOnlyList<WatchSite> sites, float now, WatchWhy gate)
         {
             if (float.IsNaN(noTargetSince)) noTargetSince = now;
-            if (now - noTargetSince < NoContactSeconds) return WatchPlan.Idle(WatchWhy.Waiting);
+            if (now - noTargetSince < NoContactSeconds * Bias.NoContactScale) return WatchPlan.Idle(WatchWhy.Waiting);
             if (gate != WatchWhy.None) return WatchPlan.Idle(gate);
             int site = -1;
             float oldest = float.PositiveInfinity;
@@ -251,7 +258,7 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
                     if (!Usable(t, now) || Taken(t.Id, count)) continue;
                     float dx = t.X - lead.X, dz = t.Z - lead.Z;
                     if (dx * dx + dz * dz > ClusterMeters * ClusterMeters) continue;
-                    float score = Score(t);
+                    float score = Weighted(t);
                     if (score > nextScore || (score == nextScore && t.Id < targets[next].Id)) { next = i; nextScore = score; }
                 }
                 if (next < 0) break;
@@ -342,7 +349,7 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
         /// <summary>Do not think again for <paramref name="seconds"/> (the adapter's cheap poll while a human works the domain).</summary>
         public void Defer(float now, float seconds)
         {
-            if (SpaceRules.MissionTime(now) && SpaceRules.Finite(seconds) && seconds > 0f) nextThinkAt = Math.Max(nextThinkAt, now + seconds);
+            if (SpaceRules.MissionTime(now) && float.IsFinite(seconds) && seconds > 0f) nextThinkAt = Math.Max(nextThinkAt, now + seconds);
         }
 
         /// <summary>A refused scan backs off thirty seconds and stamps its site, so the next scan rotates to another one.</summary>

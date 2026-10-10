@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using BoscaliSummer.Modules.Support.Domain.Fronts;
 using BoscaliSummer.Modules.Support.Domain.Ops;
 using BoscaliSummer.Modules.Support.Domain.Space;
 
@@ -50,40 +51,29 @@ namespace BoscaliSummer.Modules.Support.Domain.Cyber
     /// has not revealed. It has no wallet: its starts and upkeep are free, its packages go to the board labelled WATCH OFFICER and their fee goes to HQ FUND. Bounded by the pacer (one action every 10 s
     /// in this domain, every 30 s for a faction with no humans).
     /// </summary>
-    internal sealed class CyberWatchBrain
+    internal sealed class CyberWatchBrain : WatchBrainBase
     {
         public const float ThinkSeconds = 2f, BurnTrace = 70f, SafeTrace = 96f, HopBudgetTrace = 92f, PilotBurnMeters = 40000f, PilotBurnMinHoldSeconds = 45f,
             RestSeconds = 45f, AiRestSeconds = 150f, BurnSpacingSeconds = 480f, NodeBackoffSeconds = 60f, BurnBackoffSeconds = 30f;
         public const int MaxHeldByOverlord = 2, MaxBackoffs = 32;
         private const ulong Me = SpaceContacts.WatchOfficerId;
 
-        private readonly WatchIdle idle = new WatchIdle();
         private readonly Dictionary<int, float> backoff = new Dictionary<int, float>(MaxBackoffs);
         private readonly List<EwSource> trucks = new List<EwSource>(AnchorRules.MaxTrucks);
         private readonly List<CyberNode> held = new List<CyberNode>(CyberRules.MaxHeldPerFaction);
         private readonly List<int> scratch = new List<int>(MaxBackoffs);
-        private float nextThinkAt, restUntil, burnBackoffUntil, clock, lastBurnAt = float.NegativeInfinity;
+        private float restUntil, burnBackoffUntil, clock, lastBurnAt = float.NegativeInfinity;
+
+        /// <summary>The CYBER front's directive and focus pin (the host sets it every tick; neutral = BALANCED, the rule as it always was).</summary>
+        public DirectorBias Bias = DirectorBias.Neutral(Front.Cyber);
 
         public int Hops, Deepers, Burns, Drops, Failures, Thinks;
         public CyberWatchPlan Last { get; private set; }
 
-        /// <summary>A human of this faction did a CYBER verb (HOP, BURN or DROP): OVERLORD yields (60 s alone, 300 s with company).</summary>
-        public void RecordHuman(float now) => idle.RecordHuman(now);
-
-        public bool Idle(int humans, float now) => idle.Idle(humans, now);
-
-        public bool Due(float now) => SpaceRules.MissionTime(now) && now >= nextThinkAt;
-
-        /// <summary>Do not think again for <paramref name="seconds"/> (the adapter's cheap poll while nothing can happen).</summary>
-        public void Defer(float now, float seconds)
+        public override void Reset()
         {
-            if (SpaceRules.MissionTime(now) && SpaceRules.Finite(seconds) && seconds > 0f) nextThinkAt = Math.Max(nextThinkAt, now + seconds);
-        }
-
-        public void Reset()
-        {
-            idle.Reset(); backoff.Clear(); trucks.Clear(); held.Clear();
-            nextThinkAt = restUntil = burnBackoffUntil = clock = 0f; lastBurnAt = float.NegativeInfinity;
+            base.Reset(); backoff.Clear(); trucks.Clear(); held.Clear();
+            restUntil = burnBackoffUntil = clock = 0f; lastBurnAt = float.NegativeInfinity;
             Hops = Deepers = Burns = Drops = Failures = Thinks = 0;
             Last = default;
         }
@@ -141,7 +131,7 @@ namespace BoscaliSummer.Modules.Support.Domain.Cyber
             if (desk.Anchors.Count(AnchorKind.EwTruck) == 0) return CyberWatchPlan.Idle(CyberWatchWhy.NoAnchors);
             Prune(now);
             int humans = world.Humans;
-            bool quiet = idle.Idle(humans, now);
+            bool quiet = Idle(humans, now);
             float factor = desk.TraceFactor(now);
             // How long a trace can run before OVERLORD may act again: the think cadence, plus the pacer's wait now; a hop planned now arrives later, so it assumes the worst wait the pacer can impose (the shared 30 s of an AI faction).
             float margin = ThinkSeconds + 1f;
@@ -197,13 +187,13 @@ namespace BoscaliSummer.Modules.Support.Domain.Cyber
 
         private CyberWatchPlan DeeperPlan(CyberDesk desk, CyberIntrusion mine, float factor, float window, float now)
         {
-            if (mine.HeldCount >= MaxHeldByOverlord || mine.HeldCount == 0) return CyberWatchPlan.Idle(CyberWatchWhy.Holding);
+            if (mine.HeldCount >= Math.Min(MaxHeldByOverlord, Bias.MaxHeld) || mine.HeldCount == 0) return CyberWatchPlan.Idle(CyberWatchWhy.Holding);
             int bar = 0;
-            foreach (HeldNode h in mine.Held) bar = Math.Max(bar, Priority(h.Kind));
+            foreach (HeldNode h in mine.Held) bar = Math.Max(bar, Bias.NodePriority(h.Kind));
             CyberNode pick = default; bool found = false;
             foreach (CyberNode n in desk.Visible)
             {
-                if (desk.Network.IsEngaged(n.Id) || Backed(n.Id) || Priority(n.Kind) <= bar) continue;
+                if (desk.Network.IsEngaged(n.Id) || Backed(n.Id) || Bias.NodePriority(n.Kind) <= bar) continue;
                 if (!CyberGraph.Reachable(n, null, held, out _, out int via) || via == 0) continue;
                 if (AfterHop(mine.Trace, mine.HeldCount, n.Kind, CyberRules.Exploit(n.Kind), factor, window) > HopBudgetTrace) continue;
                 if (!found || Better(n, pick)) { pick = n; found = true; }
@@ -255,7 +245,7 @@ namespace BoscaliSummer.Modules.Support.Domain.Cyber
                 default: Drops++; break;
             }
             // A burned or dropped intrusion rests before the next one: effects come in bursts, not as a permanent state.
-            if (plan.Action != CyberWatchAction.Hop && desk.Network.Of(Me) == null) restUntil = now + (aiFaction ? AiRestSeconds : RestSeconds);
+            if (plan.Action != CyberWatchAction.Hop && desk.Network.Of(Me) == null) restUntil = now + (aiFaction ? AiRestSeconds : RestSeconds) * Bias.RestScale;
             return new CyberWatchPlan(plan.Action, CyberWatchWhy.None, plan.NodeId, plan.Kind, plan.Code, plan.A, plan.B, r.Outcome);
         }
 
@@ -264,10 +254,12 @@ namespace BoscaliSummer.Modules.Support.Domain.Cyber
         private static int Pct(float trace) => (int)Math.Max(0, Math.Min(100, Math.Round(trace)));
 
         /// <summary>Higher priority first; closer to the front next; the lower id last (a stable choice).</summary>
-        private static bool Better(in CyberNode a, in CyberNode b)
+        private bool Better(in CyberNode a, in CyberNode b)
         {
-            int pa = Priority(a.Kind), pb = Priority(b.Kind);
+            int pa = Bias.NodePriority(a.Kind), pb = Bias.NodePriority(b.Kind);
             if (pa != pb) return pa > pb;
+            bool na = Bias.Near(a.X, a.Z), nb = Bias.Near(b.X, b.Z);
+            if (na != nb) return na; // the focus pin breaks a tie between nodes of one kind
             if (a.FrontDistance != b.FrontDistance) return a.FrontDistance < b.FrontDistance;
             return a.Id < b.Id;
         }

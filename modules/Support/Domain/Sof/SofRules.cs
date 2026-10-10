@@ -30,7 +30,7 @@ namespace BoscaliSummer.Modules.Support.Domain.Sof
         public const float WoundedSeconds = 60f, LaseMaxSeconds = 300f, MaxAdvanceSeconds = 5f, ArrivalMetres = 40f;
         public const float ReconRadius = 2000f, ReconRevealSeconds = 300f, TapSeconds = 600f, ExploitDurationFactor = 1.5f, ExploitCostFactor = 0.75f;
         public const float HeldSeconds = 600f, HeldObserveRadius = 3000f, HeldRetakeMetres = 300f, HeldRetakeSeconds = 60f, HeldRevealPulseSeconds = 20f;
-        public const float TapTraceFactor = 0.7f, RingBoostMetres = 12000f;
+        public const float RingBoostMetres = 12000f;
         public const float LiftPickupMetres = 150f, LiftDropMetres = 300f, LiftDwellSeconds = 10f, LiftMinPayMetres = 2000f;
         public const int LiftPay = 40, ExtractionPay = 40, CoverPay = 25;
         public const int BaseOdds = 70, MinOdds = 10, MaxOdds = 95;
@@ -43,11 +43,12 @@ namespace BoscaliSummer.Modules.Support.Domain.Sof
         {
             switch (kind)
             {
-                case MissionKind.Recon: return 25;
-                case MissionKind.Lase: return 25;
-                case MissionKind.Tap: return 40;
-                case MissionKind.Seize: return 50;
-                case MissionKind.Sabotage: return 60;
+                // OPS FRONTS S2: an operator's mission costs 4 allocation, whatever the kind (the front programmes pay for the war; the pilot pays a perk's price for the call).
+                case MissionKind.Recon:
+                case MissionKind.Lase:
+                case MissionKind.Tap:
+                case MissionKind.Seize:
+                case MissionKind.Sabotage: return 4;
                 default: return 0;
             }
         }
@@ -99,12 +100,12 @@ namespace BoscaliSummer.Modules.Support.Domain.Sof
         }
 
         /// <summary>Change of exposure over <paramref name="dt"/> seconds (positive rises). Enemies within 1 km add 0.5 %/s each (the mission target's own unit is never counted) (x1.25 under a bird, x1.5 pushed); against the 0.5 %/s a team always recovers (x2 held), so nothing near falls 0.5 %/s.</summary>
-        public static float ExposureDelta(int enemies, bool stare, bool pushed, bool held, float dt)
+        public static float ExposureDelta(int enemies, bool stare, bool pushed, bool held, float dt, float pressure = 1f)
         {
             if (dt <= 0f || float.IsNaN(dt)) return 0f;
             if (enemies > 0)
             {
-                float rate = Math.Min(60, enemies) * ExposurePerEnemyPerSecond * (stare ? BirdStareFactor : 1f) * (pushed ? PushExposureFactor : 1f);
+                float rate = Math.Min(60, enemies) * ExposurePerEnemyPerSecond * (stare ? BirdStareFactor : 1f) * (pushed ? PushExposureFactor : 1f) * (float.IsFinite(pressure) && pressure > 0f ? pressure : 1f); // pressure: the enemy SPACE front's counter (x1.5)
                 return (rate - ExposureDecayPerSecond * (held ? HoldDecayFactor : 1f)) * dt; // a team always recovers: one unpushed defender is a stand-off, two are a slow climb
             }
             return -ExposureDecayPerSecond * (held ? HoldDecayFactor : 1f) * dt;
@@ -194,13 +195,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Sof
             string name = kind == TargetKind.Ground ? "GROUND CONTACT" : kind == TargetKind.Building ? "BUILDING" : kind == TargetKind.Relay ? "RELAY" :
                 sub == AnchorSub.Uplink ? "UPLINK" : sub == AnchorSub.EwTruck ? "EW TRUCK" : sub == AnchorSub.DataCenter ? "DATA CENTER" : "CAMP";
             return name + " #" + id.ToString(CultureInfo.InvariantCulture);
-        }
-
-        public static string Clock(float seconds)
-        {
-            if (float.IsNaN(seconds) || float.IsInfinity(seconds) || seconds < 0f) seconds = 0f;
-            int s = (int)Math.Ceiling(seconds);
-            return (s / 60).ToString(CultureInfo.InvariantCulture) + ":" + (s % 60).ToString("00", CultureInfo.InvariantCulture);
         }
     }
 }
