@@ -1,0 +1,87 @@
+Graphical improvement candidates — 2026-11-15 (feature inventory updated 2026-11-17)
+============================================
+Target: Nuclear Option 0.34.3, Unity 2022.3, URP 14.0.12; a BepInEx mod
+of an already-built game. Package Manager installation alone cannot add
+renderer features or recover shader variants stripped from that game.
+
+Current implemented effects
+--------------------------
+Optional multi-preset cinematic grade (`ATMOSPHERIC` default, `REALISTIC`,
+`TACTICAL`), default off: sun- and weather-reactive cool shadows and golden-hour
+highlights (`SplitToning`, `ShadowsMidtonesHighlights`, `LiftGammaGain`,
+`ColorCurves` lum-vs-sat / sat-vs-sat rolloff), wide exposure-relative bloom
+(with night-bloom damping), and independent
+`LENS VIGNETTE` / `FILM GRAIN` dials in SET > VISUALS > COLOUR GRADE. Weather
+also adds a client-local `ATMOS HAZE` dial under SET > VISUALS > SKY for
+low-altitude aerial mist, warm golden-hour horizon scatter and dawn/dusk sun
+shaft lift. No motion blur or depth of field.
+The native URP volume runs below night vision, and it never owns exposure or
+the saturation parameter used by G-LOC. Built-in RCAS sharpening was already
+present and is reused. The light-streak pass and .cube LUT loader were removed.
+
+Further controls
+----------------
+1. Built-in URP dithering: SKY DITHER, default on. `CameraPostQuality` sets the
+   base camera's dithering property; the final overlay inherits it. Setting
+   the final overlay component alone would do nothing. The service validates
+   native uber/final shaders and every blue-noise texture before applying,
+   restoring the native field when the override is off or resources vanish.
+   Runs after final sharpening and cannot repair banding already quantized
+   into an earlier intermediate texture.
+   https://docs.unity3d.com/Packages/com.unity.render-pipelines.universal@14.0/api/UnityEngine.Rendering.Universal.UniversalAdditionalCameraData.html
+
+2. Built-in SMAA: EDGE SMOOTHING > SMAA, opt-in; GAME restores native AA.
+   Sets base camera AA and High quality, inherited by the final overlay.
+   Validates its supported three-pass shader and both area/search textures.
+   Adds three full-resolution passes before bloom and tonemapping; compatible
+   with the existing later FSR/RCAS pass. Native values restore on disable,
+   scene/camera swap and release. TAA is a poorer drop-in fit:
+   URP 14 TAA does not support camera stacking, MSAA or dynamic resolution.
+   https://docs.unity3d.com/Packages/com.unity.render-pipelines.universal@14.0/manual/anti-aliasing.html
+
+   Validation on 2026-11-15: Release build passed with zero warnings/errors;
+   25 focused Unity assertions passed for resources, native camera-stack
+   inheritance, sensor isolation and restoration. A rendered 1080p flight
+   passed 12 live checks across native, dither, SMAA, sharpen and SMAA+sharpen
+   states, with no reported graphics errors. Saved captures and frame windows:
+   C:/Users/marci/.nomodkit/runs/20261115-220311-77ca-sim-post-quality
+   This sequential smoke check is not a controlled performance benchmark.
+
+Other candidates and native features
+------------------------------------------
+3. Built-in SSAO is already active in the inspected native renderer
+   (2026-11-16 trial: AfterOpaque=false, intensity 0.5, radius 2.5).
+   Do not add duplicate AO. Performance's optional MAP AO SKIP targets only
+   the unused before-opaque AO on Boscali's unlit relief fallback camera;
+   normal direct map drawing already avoids the camera pipeline. World and
+   sensor AO remain native. Native radius, sample and blur tuning would need
+   a separate visual/cost comparison before adopting new values.
+   https://docs.unity3d.com/Packages/com.unity.render-pipelines.universal@14.0/manual/post-processing-ssao.html
+
+4. CristianQiu/Unity-URP-Volumetric-Light. MIT, Unity 2022.3+, DX11, forward and
+   deferred. Most promising external renderer feature for visible light beams.
+   Medium/high effort: bundle its shaders and connect it to existing Weather
+   fog/clouds rather than introduce a second atmosphere. Transparent-object
+   blending is limited; multiple local lights add GPU cost.
+   https://github.com/CristianQiu/Unity-URP-Volumetric-Light
+   https://github.com/CristianQiu/Unity-URP-Volumetric-Light/blob/main/LICENSE.md
+
+5. jiaozi158/UnitySSReflectionURP. MIT, Unity 2022.2+/URP 14+. Conditional
+   prototype, not drop-in: its setup requires Deferred variants retained at
+   original build time, even for Forward. Those may be stripped from the game.
+   Ignores transparent objects; not a guaranteed improvement to the ocean.
+   https://github.com/jiaozi158/UnitySSReflectionURP
+   https://github.com/jiaozi158/UnitySSReflectionURP/blob/main/Documentation/Documentation.md
+   https://github.com/jiaozi158/UnitySSReflectionURP/blob/main/LICENSE
+
+6. jiaozi158/UnitySSGIURP. MIT, Unity 2022.3.35f1+/URP14. High effort,
+   experimental: screen-space bounce light needs temporal/motion-vector
+   checks, with possible ghosting. Less benefit over sky and distant terrain.
+   https://github.com/jiaozi158/UnitySSGIURP
+   https://github.com/jiaozi158/UnitySSGIURP/blob/main/LICENSE.md
+
+Existing Weather already supplies volumetric clouds, cloud shadows, fog,
+ocean waves, sky phenomena and high-altitude atmosphere. Replacing those
+is a substantial feature change. Third-party candidates above were researched
+from their own documentation; no runtime compatibility or performance claim
+is made for packages not integrated here.
