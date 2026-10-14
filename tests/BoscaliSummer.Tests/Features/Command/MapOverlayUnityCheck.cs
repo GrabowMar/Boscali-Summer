@@ -13,6 +13,9 @@ using UnityEngine;
 using UnityEngine.UI;
 using Object = UnityEngine.Object;
 using static UnityCheckHarness;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Services;
+using BoscaliSummer.Modules.DynamicOperations.Domain;
 
 // Only native scene lifecycle is suppressed. All map widgets, meshes, glyphs, raster
 // bakes and caption builders come from the production BoscaliSummer assembly.
@@ -37,7 +40,7 @@ public sealed class PreviewTrailIcon : UnitMapIcon
     private void OnDestroy() { }
 }
 
-public static class MapOverlayUnityCheck
+public static partial class MapOverlayUnityCheck
 {
     private const BindingFlags All = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
     private const string Prefix = "BoscaliSummer.Modules.";
@@ -47,7 +50,7 @@ public static class MapOverlayUnityCheck
     private static readonly List<string> captures = new List<string> { "file\twidth\theight\tsurfaces" };
     private static int checks;
     private static string capture;
-    private static bool nonWingOnly;
+    private static bool nonWingOnly, tasksOnly;
     private static Type T(string name) => Mod.GetType(name.StartsWith("BoscaliSummer.") ? name : Prefix + name, true);
     private static FieldInfo Member(object owner, string name)
     {
@@ -70,6 +73,8 @@ public static class MapOverlayUnityCheck
     private static object New(string name, params object[] args) => Activator.CreateInstance(T(name), BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic, null, args, null);
     private static void Check(bool condition, string detail) { checks++; if (!condition) failures.Add(capture + ": " + detail); }
 
+    public static void RunMapTasks() { nonWingOnly=true; tasksOnly=true; Run(); }
+
     public static void RunNonWing()
     {
         nonWingOnly = true;
@@ -85,9 +90,18 @@ public static class MapOverlayUnityCheck
             AvStyleHost.Configure(Directory.GetCurrentDirectory(), Debug.Log, Debug.LogWarning);
             if (!nonWingOnly) Call(T("Wing.Runtime.WingLog"), "Init", new ManualLogSource("MapPreview"));
             Directory.CreateDirectory("renders");
+            PointerGuard();
+            if (!tasksOnly) StrCases();
+            if (!strOnly) {
             foreach (Vector2 size in new[] { new Vector2(1280,720), new Vector2(1920,1080) })
                 foreach (float zoom in new[] { .7f, 1f, 1.8f }) {
-                    foreach (string state in new[] { "empty", "calm", "contested" }) Case(size, zoom, "control", state);
+                    if (tasksOnly) {
+                        foreach(string state in new[]{"empty","radar","optical","overlap","budget","relief"}) Case(size,zoom,"threat",state);
+                        foreach(string state in new[]{"offered","active","mixed","lost","cluster","relief"}) Case(size,zoom,"tasks",state);
+                        Case(size,zoom,"combined","mixed");
+                        continue;
+                    }
+                    foreach (string state in new[] { "empty", "calm", "contested", "salient" }) Case(size, zoom, "control", state);
                     Case(size, zoom, "trenches", "stages");
                     if (!nonWingOnly) {
                         Case(size, zoom, "wing", "roles");
@@ -97,13 +111,62 @@ public static class MapOverlayUnityCheck
                     foreach (string state in new[] { "empty", "sparse", "long", "cluster", "cluster-edge", "filtered", "hunt" }) Case(size, zoom, "comms", state);
                     foreach (string state in new[] { "empty", "populated", "faded", "cleared" }) Case(size,zoom,"aircraft-trails",state);
                 }
-            foreach (Vector2 size in new[] { new Vector2(1280,720), new Vector2(1920,1080) }) Case(size,8f,"trenches","stages");
+            if (!tasksOnly) foreach (Vector2 size in new[] { new Vector2(1280,720), new Vector2(1920,1080) }) Case(size,8f,"trenches","stages");
+            }
         } catch (Exception error) { failures.Add("exception: " + error); Debug.LogException(error); }
         File.WriteAllLines("measurements.tsv", measurements); File.WriteAllLines("captures.tsv", captures);
         File.WriteAllText("failures.txt", string.Join("\n", failures));
         File.WriteAllText("result.txt", (failures.Count == 0 ? "PASS: " : "FAIL: ") + (captures.Count - 1) + " production map-overlay captures; " + checks +
             " real-widget mesh, state, text and pointer-transparency checks; " + failures.Count + " failures. " + (nonWingOnly ? "Scope: generic non-Wing overlays only; Wing/SQD/pilot/Ace excluded. " : "Scope: historical mixed overlay fixture. ") + "Synthetic native lifecycle/map adapter and display data; world observation, native input, oblique relief, replication and scene reload require in-game acceptance.");
         EditorApplication.Exit(failures.Count == 0 ? 0 : 1);
+    }
+
+    // The floating-chrome pointer guard and the consumed click (annex 05 P5), on the real MapUiPointer and MfdMapInteractions of the built DLL.
+    private static void PointerGuard()
+    {
+        capture = "pointer-guard";
+        Type pointer = T("Command.Presentation.MapUi.MapUiPointer"), interactions = T("Command.Presentation.MapUi.MfdMapInteractions");
+        var camera = new GameObject("Guard camera", typeof(Camera)).GetComponent<Camera>(); camera.enabled = false;
+        camera.orthographic = true; camera.orthographicSize = 360f; camera.transform.position = new Vector3(0f, 0f, -1000f); camera.farClipPlane = 2000f;
+        var target = new RenderTexture(1280, 720, 24); camera.targetTexture = target;
+        var canvas = new GameObject("Guard canvas", typeof(RectTransform), typeof(Canvas)).GetComponent<Canvas>();
+        canvas.renderMode = RenderMode.WorldSpace; canvas.worldCamera = camera; ((RectTransform)canvas.transform).sizeDelta = new Vector2(1280, 720);
+        RectTransform Card(string name, float x) {
+            var rect = new GameObject(name, typeof(RectTransform)).GetComponent<RectTransform>(); rect.SetParent(canvas.transform, false);
+            rect.sizeDelta = new Vector2(100f, 100f); rect.anchoredPosition = new Vector2(x, 0f); return rect;
+        }
+        Vector2 Screen(RectTransform rect) => RectTransformUtility.WorldToScreenPoint(camera, rect.position);
+        bool Over(RectTransform rect) => (bool)Call(pointer, "OverControls", Screen(rect));
+        Call(pointer, "ResetFloating");
+        RectTransform first = Card("Floating one", -300f), second = Card("Floating two", 300f);
+        Check(!Over(first), "an unregistered rect is not map chrome");
+        Call(pointer, "Register", first); Call(pointer, "Register", first);
+        Check(Over(first), "a registered rect claims the pointer");
+        Check(!Over(second), "a second rect nobody registered does not");
+        first.gameObject.SetActive(false);
+        Check(!Over(first), "a hidden registered rect does not claim the pointer");
+        first.gameObject.SetActive(true);
+        Check(Over(first), "the rect claims the pointer again once shown");
+        Call(pointer, "Unregister", first);
+        Check(!Over(first), "Unregister releases the rect");
+        Call(pointer, "Register", first); Call(pointer, "Register", second);
+        Check(Over(second), "a second registered rect claims the pointer");
+        Vector2 gone = Screen(first);
+        Object.DestroyImmediate(first.gameObject);
+        Check(!(bool)Call(pointer, "OverControls", gone) && Over(second), "a destroyed rect is dropped and the other stays");
+        Call(pointer, "ResetFloating");
+        Check(!Over(second), "ResetFloating forgets every rect");
+        for (int i = 0; i < 9; i++) Call(pointer, "Register", Card("Spare " + i, -540f + i * 120f));
+        Check(Over(canvas.transform.Find("Spare 7") as RectTransform) && !Over(canvas.transform.Find("Spare 8") as RectTransform), "at most eight rects register");
+        Call(pointer, "ResetFloating");
+        Call(interactions, "Restore");
+        PropertyInfo clicked = interactions.GetProperty("ClickedThisFrame", All);
+        Check(!(bool)clicked.GetValue(null), "no click is consumed at rest");
+        Call(interactions, "ConsumeClick");
+        Check((bool)clicked.GetValue(null), "ConsumeClick stamps the frame");
+        Call(interactions, "Restore");
+        Check(!(bool)clicked.GetValue(null), "Restore clears the stamp");
+        camera.targetTexture = null; target.Release(); Object.DestroyImmediate(target); Object.DestroyImmediate(canvas.gameObject); Object.DestroyImmediate(camera.gameObject);
     }
 
     private static void Case(Vector2 size, float zoom, string surface, string state)
@@ -126,6 +189,11 @@ public static class MapOverlayUnityCheck
         DynamicMap map = services.AddComponent<PreviewDynamicMap>(); map.enabled = false; map.mapImage = image; map.iconLayer = image; map.mapDisplayFactor = 900f / 81920f;
         map.HQ = services.AddComponent<PreviewFactionHQ>(); map.HQ.enabled = false; SceneSingleton<DynamicMap>.i = map; Set(typeof(DynamicMap),"<mapMaximized>k__BackingField",true);
         Call(T("BoscaliSummer.Core.Game.TheaterFrame"), "Invalidate");
+        var previousServices=ModuleServices.Active;
+        var projection=new FixtureProjection(map.mapDisplayFactor);
+        if(state=="relief") { ModuleServices.Active=new ServiceRegistry(); ModuleServices.Active.Add<IMapProjection>(projection); }
+        if(surface=="tasks" || surface=="combined") Tasks(services,map,state);
+        if(surface=="combined") Threat(services,map,"overlap");
         if (surface == "control") Control(services,map,state);
         if (surface == "trenches") Trenches(services,map);
         if (surface == "wing") Wing(image.transform,camera);
@@ -139,14 +207,20 @@ public static class MapOverlayUnityCheck
         var png = new Texture2D((int)size.x,(int)size.y,TextureFormat.RGB24,false); png.ReadPixels(new Rect(0,0,size.x,size.y),0,0); png.Apply();
         File.WriteAllBytes("renders/" + capture + ".png",png.EncodeToPNG()); captures.Add(capture + ".png\t" + (int)size.x + "\t" + (int)size.y + "\t" + surface);
         RenderTexture.active = null; camera.targetTexture = null; target.Release(); Object.DestroyImmediate(target); Object.DestroyImmediate(png);
-        SceneSingleton<DynamicMap>.i = null; Set(typeof(DynamicMap),"<mapMaximized>k__BackingField",false); Object.DestroyImmediate(services); Object.DestroyImmediate(canvas.gameObject); Object.DestroyImmediate(camera.gameObject);
+        ModuleServices.Active=previousServices; SceneSingleton<DynamicMap>.i = null; Set(typeof(DynamicMap),"<mapMaximized>k__BackingField",false); Object.DestroyImmediate(services); Object.DestroyImmediate(canvas.gameObject); Object.DestroyImmediate(camera.gameObject);
     }
 
     private static void Control(GameObject services, DynamicMap map, string state)
     {
         object grid = New("Command.Runtime.TacticalSectorGrid",1000f,163840f,81920f,0f,0f);
         if (state != "empty") {
-            Call(grid,"AddAirbasePresence",-30000f,0f,false,80000f); Call(grid,"AddAirbasePresence",30000f,0f,true,80000f);
+            float reach = state == "salient" ? 42000f : 80000f;
+            Call(grid,"AddAirbasePresence",-30000f,0f,false,reach); Call(grid,"AddAirbasePresence",30000f,0f,true,reach);
+            // A bulge each way and open ground in the corners: diagonal borders, the rim and the hatch all show.
+            if (state == "salient") for (int i = -3; i <= 3; i++) {
+                Call(grid,"AddTroopPresence",9000f,-14000f+i*2500f,40f,false,9000f); Call(grid,"AddTroopPresence",-8000f,15000f+i*2500f,40f,true,9000f);
+                Call(grid,"AddTroopPresence",1500f,i*1500f,12f,i%2==0,3000f);
+            }
             if (state == "contested") for (int i = -8; i <= 8; i++) {
                 Call(grid,"AddTroopPresence",-1200f,i*4500f,30f,false,6000f); Call(grid,"AddTroopPresence",1200f,i*4500f,30f,true,6000f);
             }
@@ -154,8 +228,8 @@ public static class MapOverlayUnityCheck
         }
         var overlay = (Behaviour)services.AddComponent(T("Command.Presentation.ComMapOverlay")); overlay.enabled = false; Set(overlay,"sectorGrid",grid); Call(overlay,"TryInitialize");
         Check((bool)Get(overlay,"initialized"),"Real command layer initializes.");
-        Call(overlay,"EnsureTexture",512,256); Texture2D texture = (Texture2D)Get(overlay,"overlayTexture");
-        texture.SetPixels32((Color32[])Call(grid,"BakeTexture",512,256,true,.65f)); texture.Apply(false);
+        Call(overlay,"EnsureTexture",2048,1024); Texture2D texture = (Texture2D)Get(overlay,"overlayTexture");
+        texture.SetPixels32((Color32[])Call(grid,"BakeTexture",2048,1024,true,.65f)); texture.Apply(false);
         var raster = (RawImage)Get(overlay,"overlayImage"); raster.texture = texture; raster.enabled = true;
         var front = (Graphic)Get(overlay,"frontlineGraphic"); front.gameObject.SetActive(true); Call(front,"SetSource",grid);
         MeshGate(front,state == "empty" ? 0 : 1,16000);
@@ -233,12 +307,63 @@ public static class MapOverlayUnityCheck
     private static void Threat(GameObject services,DynamicMap map,string state)
     {
         var view=(Behaviour)services.AddComponent(T("Command.Presentation.ThreatMapOverlay")); view.enabled=false; Call(view,"TryInitialize");
-        Array samples=(Array)Get(view,"samples"); Type sampleType=samples.GetType().GetElementType(); int count=state=="empty" ?0:state=="overlap" ?3:1;
-        for(int i=0;i<count;i++) { object sample=Activator.CreateInstance(sampleType); Set(sample,"Position",new Vector3(i*13000f-13000f,0f,i*12000f-12000f)); Set(sample,"RadarRadius",state=="optical" ?0f:42000f); Set(sample,"OpticalRadius",state=="optical" || i==2 ?26000f:0f); samples.SetValue(sample,i); }
-        Set(view,"<TrackedEmitters>k__BackingField",count); Call(view,"Bake");
-        Texture2D texture=(Texture2D)Get(view,"fieldTexture"); Color32[] pixels=texture.GetPixels32(); int visible=0; foreach(Color32 pixel in pixels) if(pixel.a>0) visible++;
-        Check(state=="empty" ? visible==0:visible>0,"Threat production raster clears/paints from synthetic envelopes.");
-        Call(view,"SetShown",false); Check(!((GameObject)Get(view,"root")).activeSelf,"Threat map close hides real raster."); Call(view,"SetShown",true);
+        Array samples=(Array)Get(view,"samples"); Type sampleType=samples.GetType().GetElementType(); int count=state=="empty" ?0:1;
+        for(int i=0;i<count;i++) { object sample=Activator.CreateInstance(sampleType); Set(sample,"Position",new Vector3((i%8)*6500f-25000f,0f,(i/8)*12000f-20000f)); Set(sample,"RadarRadius",state=="optical" ?0f:42000f); Set(sample,"OpticalRadius",state=="optical" || state=="budget" || i==2 ?26000f:0f); samples.SetValue(sample,i); }
+        Graphic graphic=(Graphic)Get(view,"graphic"); Call(graphic,"SetSource",samples,count,map,.65f);
+        using(var vh=new VertexHelper()) {
+            Call(graphic,"OnPopulateMesh",vh);
+            Check(state=="empty" ? vh.currentVertCount==0:vh.currentVertCount>100,"Threat vector mesh clears/paints known envelopes.");
+            Check(vh.currentVertCount<43000,"Hover range vectors stay within budget.");
+            bool feather=false;
+            for(int i=0;i<vh.currentVertCount;i++){var v=UIVertex.simpleVert;vh.PopulateUIVertex(ref v,i);feather|=v.color.a==0;}
+            Check(state=="empty"||feather,"Sensor envelopes have transparent feathered edges.");
+        }
+        Check(!graphic.raycastTarget,"Sensor envelopes preserve native pointer input.");
+        Call(view,"SetShown",false); Check(!((GameObject)Get(view,"root")).activeSelf,"Map close hides real vectors."); Call(view,"SetShown",true);
+    }
+    private sealed class FixtureProjection : IMapProjection
+    {
+        private readonly float factor;
+        internal FixtureProjection(float factor) { this.factor=factor; }
+        public bool IsActive=>true;
+        public int Revision=>1;
+        public bool TryProject(float x,float z,out float px,out float py) {
+            px=(x+z*.25f)*factor; py=z*factor*.55f+Mathf.Sin(x/10000f)*20f;
+            return float.IsFinite(px)&&float.IsFinite(py);
+        }
+        public bool TryScale(float x,float z,float metres,out float units) { units=metres*factor;return true; }
+    }
+    private static void Tasks(GameObject services,DynamicMap map,string state)
+    {
+        var view=(Behaviour)services.AddComponent(T("DynamicOperations.Runtime.ContractMapHud"));view.enabled=false;
+        Call(view,"Build");
+        RectTransform layer=(RectTransform)Get(view,"rootRect"); layer.SetParent(map.mapImage.transform,false);
+        layer.anchorMin=layer.anchorMax=layer.pivot=new Vector2(.5f,.5f);layer.anchoredPosition=Vector2.zero;
+        Array cards=(Array)Get(view,"cards");
+        int count=state=="mixed"||state=="cluster"||state=="relief"?3:1;
+        for(int i=0;i<count;i++) {
+            bool offered=state=="offered"||i==0&&count>1;
+            var entry=new SecondaryObjectiveView(71+i,i==0?"RECONNAISSANCE PASS":i==1?"COVER THE SUPPLY RUN":"CAPTURE FORWARD BASE",
+                "","","ACTIVE","",.3f,320f,1400,125,false,offered,!offered,state!="lost",
+                state=="cluster"?0f:-24000f+i*26000f,state=="cluster"?0f:-8000f+i*13000f,6000f);
+            Check(ContractCard.TryRead(entry,out ContractCard card,true),"map accepts both offers and active tasks");cards.SetValue(card,i);
+        }
+        Set(view,"cardCount",count); Call(view,"Render",map);
+        Array tags=(Array)Get(view,"tags"); int shown=0;
+        for(int i=0;i<tags.Length;i++) {
+            object tag=tags.GetValue(i);var root=(RectTransform)Get(tag,"root");
+            if(!root.gameObject.activeSelf)continue;shown++;
+            var text=(TMP_Text)Get(tag,"label");
+            Check(text.text.Contains(i==0&&state!="active"&&state!="lost"?"OFFER":"ACCEPTED"),"map task state is explicit");
+            Check(!text.raycastTarget,"task caption preserves native map clicks");
+            Check(text.preferredHeight<=text.rectTransform.rect.height,"short task captions retain all status lines");
+            Check(Mathf.Abs(text.transform.lossyScale.x-1f)<.001f,"task captions remain screen-sized through map zoom");
+            MeshGate((Graphic)Get(tag,"symbol"),1,512);MeshGate((Graphic)Get(tag,"area"),1,2000);
+            if(i>0&&state=="cluster")Check(((TMP_Text)Get(tags.GetValue(i-1),"label")).rectTransform.anchoredPosition.y<text.rectTransform.anchoredPosition.y,"coincident task captions are separated");
+        }
+        Check(shown==(state=="lost"?0:count),"only host-permitted positions become map tasks");
+        Call(view,"Hide");foreach(object tag in tags) Check(!((RectTransform)Get(tag,"root")).gameObject.activeSelf,"map close hides task slots");
+        Call(view,"Render",map);
     }
     private static void Routes(DynamicMap map,string state)
     {

@@ -12,16 +12,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
     /// ours (<see cref="CombatSupervisor"/>).</summary>
     internal sealed partial class WingService
     {
-        public int EngagedCount
-        {
-            get
-            {
-                int n = 0;
-                foreach (WingMember m in Members)
-                    if (m.Engaged) n++;
-                return n;
-            }
-        }
 
         private readonly OutnumberedJudge judge = new OutnumberedJudge();
         private float outnumberedClock;
@@ -68,7 +58,7 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             }
             if (members == 0) return true;
             hostiles = CountHostiles(any, sum / members);
-            return order ? judge.AllowEngage(hostiles, members, FallBackRatio, missionTime) : !judge.Holds(hostiles, members, FallBackRatio, missionTime);
+            return order ? judge.AllowEngage(hostiles, members, FallBackRatio, missionTime) : !judge.Holds(hostiles, members, FallBackRatio);
         }
 
         private float hostilesAt = float.NegativeInfinity;
@@ -163,9 +153,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
         /// test as the outnumbered judge. False when there is none.</summary>
         public bool NearestAirThreat(Aircraft listener, out Vec3 pos, out Vec3 vel, out string type) =>
             NearestAirThreat(listener, out pos, out vel, out type, out _);
-
-        /// <summary>The nearest known air threat itself (automation's Splash).</summary>
-        public bool NearestAirThreatUnit(Aircraft listener, out Unit unit) => NearestAirThreat(listener, out _, out _, out _, out unit);
 
         private bool NearestAirThreat(Aircraft listener, out Vec3 pos, out Vec3 vel, out string type, out Unit unit)
         {
@@ -467,14 +454,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             }
             WingLog.Logger.LogInfo($"[Wing] ECM {(started ? "on" : "off")} for {capable} aircraft");
             return capable;
-        }
-
-        /// <summary>Members jamming now (the grid's ECM stays lit while any in scope does).</summary>
-        public bool Jamming(Func<WingMember, bool> who)
-        {
-            foreach (WingMember m in Members)
-                if (!float.IsNaN(m.JamUntil) && (who == null || who(m))) return true;
-            return false;
         }
 
         /// <summary>Every tick: jammers pulse until their minute is up (or the aircraft is gone).</summary>
@@ -813,6 +792,14 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             return false;
         }
 
+        /// <summary>Some sendable member has a loaded station that fits this target, by the game's own analysis.</summary>
+        public bool CanAttackAny(Unit target)
+        {
+            foreach (WingMember m in Members)
+                if (m.Sendable && CanAttack(m, target)) return true;
+            return false;
+        }
+
         public static float TargetAccuracyMetres = 1000f, EnergyChargeMin = 0.6f;
 
         /// <summary>A loaded, non-cargo, non-nuclear station (an energy weapon only when charged), as the game's own choice
@@ -875,7 +862,7 @@ namespace BoscaliSummer.Modules.Wing.Runtime
                     AnchorDistance = area != null ? new Vec3(at.X - area.Center.X, 0f, at.Z - area.Center.Z).Length
                         : anchor.Present ? (anchor.Pos - at).Length : 0f,
                     LeashMetres = leash,
-                    Ammo = AmmoFraction(m.Aircraft), Bingo = bingo,
+                    Ammo = m.Ammo, Bingo = bingo,
                     NoTargetSeconds = m.NoTargetClock = NativeTarget(m) != null ? 0f : m.NoTargetClock + dt,
                 };
                 if (!CombatSupervisor.TakeBack(s, out TransitionReason reason)) continue;

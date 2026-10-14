@@ -13,7 +13,7 @@ namespace BoscaliSummer.Modules.Command
     internal sealed class CommandModule : IModule
     {
         private static readonly ModuleMetadata Module =
-            new ModuleMetadata("command", "Tactical command and theater SA", "progression");
+            new ModuleMetadata("command", "Avionics and tactical map");
 
         public ModuleMetadata Metadata => Module;
 
@@ -32,6 +32,8 @@ namespace BoscaliSummer.Modules.Command
             typeof(MfdSinglePanelPatch),
             typeof(DynamicMapMaximizePatch),
             typeof(DynamicMapMinimizePatch),
+            typeof(HoloMapKeyScopePatch),
+            typeof(HoloMapKeyPatch),
             typeof(MapControlsPanelGuardPatch),
             typeof(MapBoxIconClickGuardPatch),
             typeof(MapCursorPanelGuardPatch),
@@ -45,10 +47,13 @@ namespace BoscaliSummer.Modules.Command
             TargetPresetRuntime.Configure(context.Settings.Command);
             context.AddSceneService<TargetPresetHotkeys>(49).Configure(context.Settings.Command);
             context.AddService<IRadialMenuPage>(new TargetPresetRadialPage());
+            context.AddService<IVisorTerrainSettings>(context.Settings.Command);
+            context.AddService<ITacticalLog>(new MfdRadioLog());
 
             MissionMapCompatibilityEngine compat = context.AddSceneService<MissionMapCompatibilityEngine>(51);
             CommandManager manager = context.AddSceneService<CommandManager>(52);
             context.AddService<IFactionMoraleView>(manager);
+            context.AddService<ITheaterCensusSource>(manager);
             FactionMoraleNet moraleNet = context.AddComponent<FactionMoraleNet>();
             moraleNet.Configure(manager);
             ComMapOverlay overlay = context.AddSceneService<ComMapOverlay>(53);
@@ -57,20 +62,25 @@ namespace BoscaliSummer.Modules.Command
             context.AddService<IMapProjection>(new MfdMapProjection());
             ThreatMapOverlay threats = context.AddSceneService<ThreatMapOverlay>(54);
             context.AddService<ThreatMapOverlay>(threats);
-            StrMfdPanel strategic = context.AddSceneService<StrMfdPanel>(56);
+            RoadMapOverlay roads = context.AddSceneService<RoadMapOverlay>(54);
+            roads.Configure(context.Settings.Command);
+            context.AddService<RoadMapOverlay>(roads);
+            LogisticsMapOverlay logistics = context.AddSceneService<LogisticsMapOverlay>(55);
+            context.AddService<LogisticsMapOverlay>(logistics);
+            logistics.Configure(context.Settings.Command);
             context.AddSceneService<MapUiManager>(57);
             context.AddSceneService<SettingsMfdPanel>(58)
                 .Configure(context.Settings.Command, context.Logger, overlay,
                     context.HostSettings, context.ClientSettings);
-            context.AddSceneService<FactionResourceRecorder>(59);
+            context.AddSceneService<TerrainGhostOverlay>(61).Configure(context.Settings.Command);
+            context.AddSceneService<HoloMap>(62).Configure(context.Settings.Command);
 
             TerritoryControlView territory = context.AddSceneService<TerritoryControlView>(52);
             territory.Configure(compat, context.Settings.Command.GridCellSizeMetres.Value);
             context.AddService<ITerritoryIngress>(territory);
-            manager.Configure(moraleNet);
-            overlay.Configure(context.Settings.Command, manager, compat, territory);
+            manager.Configure(moraleNet, territory);
+            overlay.Configure(context.Settings.Command, compat, territory);
             threats.Configure(context.Settings.Command);
-            strategic.Configure(context.Settings.Command, manager, overlay, context.Logger);
         }
     }
 }

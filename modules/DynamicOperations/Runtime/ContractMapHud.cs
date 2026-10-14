@@ -8,33 +8,23 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.DynamicOperations.Runtime
 {
-    /// <summary>
-    /// The map half of the contract HUD: accepted contracts drawn as vanilla-style objective
-    /// markers on the maximized tactical map, parented to the map image so they pan and zoom
-    /// with it. Every visual fact is read from the game's own marker prefab, so the tags look
-    /// like the objectives beside them. Vanilla's marker and overlay objects are not involved
-    /// and are not modified.
-    /// </summary>
+    /// <summary>Offered and accepted tasks on the native map, using host-permitted fixes
+    /// and the shared relief projection. Passive annotations; native clicks remain authoritative.</summary>
+    [DefaultExecutionOrder(101)] // After the map commits the displayed relief pose.
     internal sealed class ContractMapHud : MonoBehaviour, ISceneService
     {
         private const int MaxTags = OperationBoard.MaximumCards;
         private const float ContentSeconds = 0.5f;
-        private const float ServerRefreshSeconds = 2f;
-        private const float MinimumRingPixels = 24f;
-        private const float RingAlpha = 0.35f;
 
         private OperationsManager manager;
         private GameObject root;
         private RectTransform rootRect;
         private ContractMapTag[] tags;
-        private VanillaHudStyle.MapStyle style;
-        private Sprite ringSprite;
-        private bool warned;
         private readonly ContractCard[] cards = new ContractCard[MaxTags];
         private readonly Vector2[] positions = new Vector2[MaxTags];
         private readonly bool[] shown = new bool[MaxTags];
         private int cardCount;
-        private float nextContent, nextServer;
+        private float nextContent;
 
         internal void Configure(OperationsManager owner)
         {
@@ -45,9 +35,9 @@ namespace BoscaliSummer.Modules.DynamicOperations.Runtime
         public void ResetForScene()
         {
             if (root != null) Destroy(root);
-            root = null; rootRect = null; tags = null; ringSprite = null; style = default;
-            cardCount = 0; warned = false;
-            nextContent = 0f; nextServer = 0f;
+            root = null; rootRect = null; tags = null;
+            cardCount = 0;
+            nextContent = 0f;
             for (int i = 0; i < cards.Length; i++)
             {
                 cards[i] = default;
@@ -78,12 +68,6 @@ namespace BoscaliSummer.Modules.DynamicOperations.Runtime
                 nextContent = Time.unscaledTime + ContentSeconds;
                 Pull();
             }
-            if (Time.unscaledTime >= nextServer)
-            {
-                nextServer = Time.unscaledTime + ServerRefreshSeconds;
-                manager.Refresh();
-            }
-
             if (!manager.IsFresh)
             {
                 cardCount = 0;
@@ -119,7 +103,7 @@ namespace BoscaliSummer.Modules.DynamicOperations.Runtime
             cardCount = 0;
             if (manager.IsFresh && views != null)
                 for (int i = 0; i < views.Count && cardCount < MaxTags; i++)
-                    if (ContractCard.TryRead(views[i], out ContractCard card)) cards[cardCount++] = card;
+                    if (ContractCard.TryRead(views[i], out ContractCard card, includeOffers: true)) cards[cardCount++] = card;
         }
 
         private void Render(DynamicMap map)
@@ -133,7 +117,7 @@ namespace BoscaliSummer.Modules.DynamicOperations.Runtime
                 return;
             }
 
-            bool projected = ModuleServices.TryGet(out IMapProjection projection);
+            bool projected = ModuleServices.TryGet(out IMapProjection projection) && projection.IsActive;
             for (int i = 0; i < tags.Length; i++)
             {
                 shown[i] = false;
@@ -142,31 +126,35 @@ namespace BoscaliSummer.Modules.DynamicOperations.Runtime
                     tags[i].SetVisible(false);
                     continue;
                 }
-                shown[i] = true;
-                if (projected &&
-                    projection.TryProject(cards[i].X, cards[i].Z, out float x, out float y))
+                if (projected)
+                {
+                    shown[i] = projection.TryProject(cards[i].X, cards[i].Z, out float x, out float y);
                     positions[i] = new Vector2(x, y);
+                    if (!shown[i]) tags[i].SetVisible(false);
+                }
                 else
+                {
+                    shown[i] = true;
                     positions[i] = new Vector2(cards[i].X * factor, cards[i].Z * factor);
+                }
             }
 
-            float inverse = 1f / zoom;
-            VanillaHudStyle.Palette colours = VanillaHudStyle.Colours;
+            float screenScale = Mathf.Abs(rootRect.lossyScale.x);
+            if (!float.IsFinite(screenScale) || screenScale < .001f) { Hide(); return; }
+            float inverse = 1f / screenScale;
             for (int i = 0; i < tags.Length; i++)
             {
                 if (!shown[i]) continue;
-                ContractCard card = cards[i];
-
-                bool caution = card.Tone == MarkerTone.Caution;
                 ContractMapTag tag = tags[i];
                 tag.SetVisible(true);
-                tag.Place(positions[i].x, positions[i].y, inverse, zoom);
-                tag.Apply(card, style, caution ? colours.Warning : style.LabelColour);
-
-                Color colour = caution ? colours.Warning : colours.AllClear;
-                float diameter = 2f * card.Radius * factor;
-                tag.SetRing(card.Radius > 0f && ringSprite != null && diameter * zoom >= MinimumRingPixels,
-                    diameter, new Color(colour.r, colour.g, colour.b, RingAlpha));
+                tag.Place(positions[i].x, positions[i].y, inverse, screenScale);
+                float lift = 0f;
+                for (int j = 0; j < i; j++)
+                    if (shown[j] && Mathf.Abs(positions[i].x-positions[j].x)*screenScale < 230f &&
+                        Mathf.Abs(positions[i].y-positions[j].y)*screenScale < 60f)
+                        lift += 58f;
+                tag.Apply(cards[i], lift);
+                tag.SetRing(cards[i], map, projected ? projection : null, positions[i], screenScale);
             }
         }
 
@@ -176,27 +164,8 @@ namespace BoscaliSummer.Modules.DynamicOperations.Runtime
             for (int i = 0; i < tags.Length; i++) tags[i].SetVisible(false);
         }
 
-        /// <summary>
-        /// Build the tag pool from the game's own marker style. Fails closed: when vanilla's
-        /// map style cannot be read, nothing is built and the layer stays hidden.
-        /// </summary>
         private bool Build()
         {
-            if (!VanillaHudStyle.TryMap(out VanillaHudStyle.MapStyle mapStyle))
-            {
-                if (!warned)
-                {
-                    warned = true;
-                    Plugin.Logger?.LogWarning("[Operations] Vanilla map marker style unavailable; contract map markers stay hidden this scene.");
-                }
-                return false;
-            }
-
-            Sprite sprite = mapStyle.Ring;
-            if (sprite == null && VanillaHudStyle.TryCockpit(out VanillaHudStyle.CockpitStyle cockpit)) sprite = cockpit.Ring;
-            style = mapStyle;
-            ringSprite = sprite;
-
             root = new GameObject("Boscali Contract Map Layer", typeof(RectTransform));
             rootRect = (RectTransform)root.transform;
             rootRect.SetParent(transform, false);
@@ -206,7 +175,7 @@ namespace BoscaliSummer.Modules.DynamicOperations.Runtime
 
             tags = new ContractMapTag[MaxTags];
             for (int i = 0; i < tags.Length; i++)
-                tags[i] = new ContractMapTag(rootRect, "Contract " + i, style, ringSprite);
+                tags[i] = new ContractMapTag(rootRect, "Contract " + i);
             return true;
         }
     }

@@ -10,10 +10,11 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 {
     /// <summary>
     /// Grab-the-ground navigation for the relief map. Left drag holds the pressed terrain
-    /// under the cursor, the zoom axis eases toward the ground under the cursor, right or
-    /// middle drag orbits about the ground where the drag began, and the native map move
+    /// under the cursor, the zoom axis eases toward the ground under the cursor, middle
+    /// drag orbits about the ground where the drag began (Ctrl + wheel turns and
+    /// Shift + wheel tilts in steps, for a wheel button that will not hold), and the native map move
     /// axes pan relative to the current heading. Drags start only past the drag threshold,
-    /// so clicks, the context menu, armed pickers and quick pings still see a click.
+    /// so clicks, the context menu, armed pickers and pings still see a click.
     /// Client-local presentation: nothing here reaches game state or the network.
     /// </summary>
     internal static class ReliefNavigator
@@ -28,10 +29,13 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
         private const float KeyPanViewsPerSecond = .6f;
         private const float OrbitYawPerPixel = .25f;
         private const float OrbitPitchPerPixel = .2f;
+        private const float WheelTurnDegrees = 15f;
+        private const float WheelTiltDegrees = 5f;
 
         private enum Drag { None, PendingGrab, Grab, PendingOrbit, Orbit }
 
         private static Drag drag;
+        private static bool middleClaimed;
         private static int dragButton;
         private static Vector2 pressScreen;
         private static Vector2 lastMouse;
@@ -56,10 +60,14 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 
         internal static bool Following => follow;
         internal static bool Flying => fly;
+        /// <summary>An orbit drag (held wheel, or Alt + left) is under way.</summary>
+        internal static bool Turning => drag == Drag.Orbit;
 
         /// <summary>A grab drag, or its release frame, must not also click the icon beneath it.</summary>
-        internal static bool BlockIconClick() => drag == Drag.Grab || releaseFrame == Time.frameCount;
-        internal static bool BlockContextClick() => drag == Drag.Grab || releaseFrame == Time.frameCount ||
+        internal static bool BlockIconClick() => drag == Drag.Grab || drag == Drag.Orbit ||
+            releaseFrame == Time.frameCount;
+        internal static bool BlockContextClick() => drag == Drag.Grab || drag == Drag.Orbit ||
+            releaseFrame == Time.frameCount ||
             doubleClickFrame == Time.frameCount;
 
         internal static void Tick(ReliefRig rig)
@@ -69,12 +77,31 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             bool inside = MfdTerrainRelief.ViewportPoint(mouse, out float vx, out float vy);
             bool free = inside && !MapUiPointer.OverControls() && !Typing();
 
+            // The wheel button is read as a held state, not as its one-frame press: on a live session
+            // Windows, Unity and Rewired all showed the button held over the map while the press frame
+            // never reached this code, so the orbit never began. One hold starts one drag.
+            bool middle = MiddleHeld();
+            if (!middle) middleClaimed = false;
+
             if (drag == Drag.None && free)
             {
-                if (Input.GetMouseButtonDown(0) && !ControlHeld() && !LeftDragClaimed())
-                    Press(rig, 0, mouse, vx, vy);
-                else if (Input.GetMouseButtonDown(1) || Input.GetMouseButtonDown(2))
-                    Press(rig, Input.GetMouseButtonDown(1) ? 1 : 2, mouse, vx, vy);
+                // Alt + left drag orbits like the held wheel does: a mouse or driver that never
+                // reports a held wheel button still gets the drag.
+                if (Input.GetMouseButtonDown(0) && AltHeld() && !LeftDragClaimed())
+                    Press(rig, 0, true, mouse, vx, vy);
+                else if (Input.GetMouseButtonDown(0) && !BoxHeld() && !LeftDragClaimed())
+                    Press(rig, 0, false, mouse, vx, vy);
+                else if (middle && !middleClaimed)
+                {
+                    middleClaimed = true;
+                    Press(rig, 2, true, mouse, vx, vy);
+                }
+                // The right button orbits again, as it did before: it is the one held-button drag every
+                // mouse reports. A right click without travel still opens the map menu, and an armed
+                // call-in keeps the button to itself.
+                else if (Input.GetMouseButtonDown(1) && !NOAvionics.MapPicker.IsBusy &&
+                    Plugin.Settings?.Command?.MapRightDragTurns?.Value != false)
+                    Press(rig, 1, true, mouse, vx, vy);
             }
             if (drag != Drag.None) Hold(rig, mouse, vx, vy, dt);
             else if (coast.sqrMagnitude > 1e-4f)
@@ -91,15 +118,16 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             lastMouse = mouse;
         }
 
-        private static void Press(ReliefRig rig, int button, Vector2 mouse, float vx, float vy)
+        private static void Press(ReliefRig rig, int button, bool orbit, Vector2 mouse, float vx, float vy)
         {
-            drag = button == 0 ? Drag.PendingGrab : Drag.PendingOrbit;
+            drag = orbit ? Drag.PendingOrbit : Drag.PendingGrab;
             dragButton = button;
             pressScreen = lastMouse = mouse;
             anchor = Ground(rig, vx, vy);
             velocity = coast = Vector2.zero;
-            if (button != 0) return;
-            if (Time.unscaledTime - lastClickTime < DoubleClickSeconds &&
+            if (orbit) return;
+            if (Plugin.Settings?.Command?.MapDoubleClickZoom?.Value != false &&
+                Time.unscaledTime - lastClickTime < DoubleClickSeconds &&
                 (mouse - lastClickScreen).sqrMagnitude < Slop * Slop)
             {
                 lastClickTime = -1f;
@@ -116,8 +144,11 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 
         private static void Hold(ReliefRig rig, Vector2 mouse, float vx, float vy, float dt)
         {
-            if (!Input.GetMouseButton(dragButton) || (drag == Drag.PendingGrab && ControlHeld()))
+            bool held = dragButton == 2 ? MiddleHeld() : Input.GetMouseButton(dragButton);
+            if (!held || (drag == Drag.PendingGrab && BoxHeld()))
             {
+                // An orbit that ends on a left or right release must not also click or open the menu under it.
+                if (drag == Drag.Orbit && dragButton != 2) releaseFrame = Time.frameCount;
                 if (dragButton == 0 && doubleClickPending)
                 {
                     doubleClickFrame = Time.frameCount;
@@ -151,8 +182,11 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             }
             Vector2 delta = mouse - lastMouse;
             if (delta.sqrMagnitude > 0f)
-                rig.OrbitAbout(delta.x * OrbitYawPerPixel, -delta.y * OrbitPitchPerPixel,
+            {
+                float speed = Mathf.Clamp(Plugin.Settings?.Command?.MapTurnSensitivity?.Value ?? 1f, .25f, 4f);
+                rig.OrbitAbout(delta.x * OrbitYawPerPixel * speed, -delta.y * OrbitPitchPerPixel * speed,
                     anchor.x, anchor.y, anchor.z);
+            }
         }
 
         private static void ReadAxes(ReliefRig rig, bool free, float vx, float vy, float dt)
@@ -161,12 +195,22 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             if (player == null && ReInput.isReady) player = ReInput.players.GetPlayer(0);
 
             float zoom = player != null ? player.GetAxis("Zoom View") : 0f;
+            // Ctrl + wheel turns and Shift + wheel tilts, a notch at a time: the orbit without holding
+            // the wheel button down, which some mice and drivers never report as a held button.
+            float wheel = Input.mouseScrollDelta.y;
+            if (wheel != 0f && free && (ControlHeld() || ShiftHeld()))
+            {
+                if (ControlHeld()) Turn(Mathf.Sign(wheel) * WheelTurnDegrees);
+                else Tilt(Mathf.Sign(wheel) * WheelTiltDegrees);
+                zoom = 0f;
+            }
             // Wheel over a panel scrolls the panel; a stick or key zoom off the map uses the centre.
             if (zoom != 0f && !MapUiPointer.OverControls())
             {
                 Vector3 at = free ? Ground(rig, vx, vy) : Vector3.zero;
                 float from = zoomEasing ? targetZoom : rig.Zoom;
-                ZoomTo(rig, from * Mathf.Exp(zoom * ZoomPerUnit),
+                ZoomTo(rig, from * Mathf.Exp(zoom * ZoomPerUnit *
+                        Mathf.Clamp(Plugin.Settings?.Command?.MapZoomStep?.Value ?? 1f, .25f, 3f)),
                     free ? vx : .5f, free ? vy : .5f, at.y);
             }
 
@@ -310,6 +354,15 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
         private static float Slop => Mathf.Max(MinimumSlop, EventSystem.current != null
             ? EventSystem.current.pixelDragThreshold : 0f);
 
+        // The wheel button is read on two channels: Unity's input and the game's Rewired mouse.
+        private static bool MiddleHeld() => Input.GetMouseButton(2) ||
+            (ReInput.isReady && ReInput.controllers.Mouse != null && ReInput.controllers.Mouse.GetButton(2));
+        private static bool AltHeld() => Input.GetKey(KeyCode.LeftAlt) || Input.GetKey(KeyCode.RightAlt);
+
+        /// <summary>Shift or Ctrl hands a left drag to the selection box.</summary>
+        private static bool BoxHeld() => MfdMapInteractions.BoxDrag();
+        private static bool ShiftHeld() =>
+            Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
         private static bool ControlHeld() =>
             Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl);
 
@@ -327,6 +380,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
         {
             fly = false;
             drag = Drag.None;
+            middleClaimed = false;
             releaseFrame = -1;
             doubleClickFrame = -1;
             doubleClickPending = false;

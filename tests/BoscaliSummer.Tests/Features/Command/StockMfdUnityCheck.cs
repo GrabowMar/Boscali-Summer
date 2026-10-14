@@ -85,7 +85,11 @@ public static class StockMfdUnityCheck
         {
             console.SetPage(page);
             Check(console.CurrentPage == page, name + ": SetPage(" + page + ") must land on that page.");
-            console.SetTitle(Title(name, page));
+            // Every stock presenter writes its own page title: FAC and MIS on ShowTitle, TGT / MAP / HUD on page change.
+            if (name == "Faction" || name.StartsWith("Mission")) Call(presenter, "ShowTitle");
+            else if (name != "Target" && name != "Map" && name != "Hud") console.SetTitle(Title(name, page));
+            if (name.StartsWith("Mission")) Call(presenter, "Render");   // as the live refresh does after a page change
+            if (name == "Mission") SeedTrend(presenter);
             console.Footer.Set("OFFLINE LAYOUT PREVIEW \u00b7 SYNTHETIC DATA", AvState.Inert);
             for (int i = 0; i < 2; i++) console.Ticker.TickNow();
             Canvas.ForceUpdateCanvases();
@@ -119,7 +123,7 @@ public static class StockMfdUnityCheck
         switch (name)
         {
             case "Map": return new[] { "LAYERS", "READABILITY" };
-            case "Target": return new[] { "FILTERS / ACQUISITION", "ACQUIRE / CONTACTS", "PRESETS / LIBRARY", "TARGETS / TRACKED", "CAMERA / SENSOR MARK" };
+            case "Target": return new[] { "TARGET LIST", "LIST FILTER", "CAMERA MARK" };
             case "Faction": return new[] { "ECONOMY", "FORCES", "LEDGER", "POLITICS" };
             case "Hud": return new[] { "MODE", "VEHICLES", "BUILDINGS" };
             default: return new[] { "MISSION", "OBJECTIVES", "CONTRACTS" };
@@ -144,12 +148,12 @@ public static class StockMfdUnityCheck
         {
             Grid(presenter, "layers", new[] { "OBJECTIVES", "TARGET DETAILS", "JAMMING", "GRID LABELS", "PILOTS", "AIRBASES" },
                 new[] { "Mission markers", "Target markers", "Jam indicators", "Grid coordinates", "Pilot icons", "Base icons" });
-            Grid(presenter, "overlays", new[] { "CONTROL FIELD", "FRONT LINE", "SENSOR CONTOURS", "SATELLITE MAP" },
-                new[] { "Sector control", "Control boundary", "Sensor coverage", "Terrain imagery" });
+            Grid(presenter, "overlays", new[] { "CONTROL FIELD", "FRONT LINE", "INDUSTRY", "SUPPLY ROUTES" },
+                new[] { "Sector control", "Control boundary", "Factories, depots, ammo dumps", "Depot lines and trucks" });
             Grid(presenter, "hover", new[] { "OFF", "UNIT INFO", "AMMUNITION", "ORDERS" },
                 new[] { "No hover tooltip", "Unit information", "Weapon and ammunition", "Current unit orders" }, true);
             Grid(presenter, "sizes", new[] { "SMALL 60%", "MEDIUM 80%", "LARGE 100%" }, new[] { "COMPACT", "BALANCED", "FULL SIZE" }, true);
-            ((AvSlab)Field(presenter, "overlaySlab")).Set("CONTROL FIELD / LIVE GROUND PRESENCE", AvState.Ready);
+            for (int i = 0; i < 4; i++) Call(presenter, "SetOverlayRow", i, true, i != 2, true);
             Note(presenter, "detailSummary", "UNIT INFO is selected. Hover a map unit to inspect it.");
             Note(presenter, "previewCaption", "MEDIUM 80% \u2022 Frame shape marks the side; jets keep the game's own silhouette.");
             foreach (object tile in (Array)Field(presenter, "previewTiles")) Call(tile, "SetState", true, .8f);
@@ -161,43 +165,47 @@ public static class StockMfdUnityCheck
         }
         if (name == "Target")
         {
-            Grid(presenter, "factionGrid", new[] { "FRIENDLY", "ENEMY" }, new[] { "Friendly contacts", "Hostile contacts" });
-            Grid(presenter, "unitGrid", new[] { "AIRCRAFT", "MISSILES", "GROUND", "BUILDINGS", "SHIPS" },
-                new[] { "Airborne tracks", "Missiles in flight", "Vehicles & troops", "Bases & structures", "Naval contacts" });
-            Grid(presenter, "vehicleGrid", new[] { "TRUCK", "UGV", "LCV", "AFV", "MBT", "ART", "AAA", "IR SAM", "R SAM", "RADAR" },
-                new[] { "Supply trucks", "Unmanned ground", "Light combat", "Armored vehicles", "Main battle tanks", "Field artillery",
-                    "Anti-air guns", "Heat-seeking SAM", "Radar-guided SAM", "Search radars" }, false, true);
-            Grid(presenter, "selectedGrid", new[] { "DARKREACH 21", "REVETMENT EAST AIRBASE", "TANK COMPANY NORTH" }, null);
+            Grid(presenter, "selectedGrid", new[] { "DARKREACH 21", "REVETMENT EAST AIRBASE", "TANK COMPANY NORTH" },
+                new[] { "AIRCRAFT \u00b7 HOSTILE \u00b7 3.2 KM", "STRUCTURE \u00b7 HOSTILE \u00b7 18.0 KM", "VEHICLE \u00b7 HOSTILE \u00b7 12.4 KM" }, false, true);
             Grid(presenter, "candidateGrid", new[] { "RAVEN 3", "AAA BATTERY SOUTH", "SAM SITE ECHO", "CHICANE 11", "PATROL BOAT" },
-                new[] { "3.2 KM \u00b7 KNOWN POSITION", "8.9 KM \u00b7 KNOWN POSITION", "12.4 KM \u00b7 KNOWN POSITION", "18.0 KM \u00b7 KNOWN POSITION", "31.5 KM \u00b7 KNOWN POSITION" });
-            Grid(presenter, "groupGrid", new[] { "GROUP 1", "GROUP 2", "GROUP 3" }, new[] { "3 STORED", "0 STORED", "1 STORED" });
-            Grid(presenter, "quickGrid", new[] { "AIR DEFENCE", "HOSTILE GROUND", "EMPTY" }, new[] { "SLOT 1 \u00b7 F5", "SLOT 2 \u00b7 F6", "SLOT 3 \u00b7 F7" });
-            Grid(presenter, "presetGrid", new[] { "ALL", "AIR DEFENCE", "HOSTILE GROUND", "NAVAL", "AIRCRAFT", "CUSTOM" },
-                new[] { "Built-in profile", "Built-in profile", "Built-in profile", "Built-in profile", "Built-in profile", "Saved preset" });
-            var filterTiles = (AvGauge[])Field(presenter, "filterMetrics");
-            filterTiles[0].Set(1f, "2/2", AvState.Ready);
-            filterTiles[1].Set(.8f, "4/5", AvState.Info);
-            filterTiles[2].Set(0f, "0/10", AvState.Caution);
-            Section(presenter, "contactsSection", "5 MATCH");
-            Section(presenter, "presetSection", "1 / 8 SAVED");
-            Section(presenter, "selectedSection", "3 TRACKED");
-            ((AvReadout)Field(presenter, "presetReadout")).Set("ALL", "ACTIVE PROFILE", "Built-in. Every known contact, friend and foe.");
-            ((AvSlab)Field(presenter, "cameraSlab")).Set("RECON MARK", AvState.Ready);
-            var cameraTiles = (AvGauge[])Field(presenter, "cameraRings");
-            cameraTiles[0].Set(.315f, "6.3", AvState.Info);
-            cameraTiles[1].Set(412f / 3000f, "412", AvState.Info);
-            ((AvHazardBar)Field(presenter, "cameraAge")).Set(.85f, "18 S", AvState.Info);
+                new[] { "3.2 KM \u00b7 BRG 047 \u00b7 HOSTILE \u00b7 AIRCRAFT", "8.9 KM \u00b7 BRG 112 \u00b7 HOSTILE \u00b7 VEHICLE", "12.4 KM \u00b7 BRG 150 \u00b7 HOSTILE \u00b7 VEHICLE",
+                    "18.0 KM \u00b7 BRG 291 \u00b7 FRIENDLY \u00b7 AIRCRAFT", "31.5 KM \u00b7 BRG 203 \u00b7 UNKNOWN \u00b7 SHIP" }, false, true);
+            Section(presenter, "selectedSection", "3 HELD \u00b7 CLICK TO DROP");
+            Section(presenter, "contactsSection", "5 \u00b7 NEAREST FIRST \u00b7 CLICK TO ADD");
+            var recall = (AvControl[])Field(presenter, "recallGroup");
+            recall[0].Label = "GROUP 1 \u00b7 3"; recall[1].Label = "GROUP 2 \u00b7 EMPTY"; recall[2].Label = "GROUP 3 \u00b7 1";
+            ((AvControl[])Field(presenter, "rangeChoice"))[2].Latched = true;
+            const string words = "LISTING: ENEMY \u00b7 AIRCRAFT, GROUND \u00b7 VEHICLES: AAA, IR SAM, R SAM, RADAR.";
+            Note(presenter, "listNote", words + "  Change it on the FILTER page.");
+            Note(presenter, "filterNote", words);
+            Grid(presenter, "presetGrid", new[] { "FOLLOW HUD", "ALL", "AIR DEFENCE  [F8]", "HOSTILE GROUND  [F9]", "NAVAL", "AIRCRAFT", "MY STRIKE" },
+                new[] { "THE HUD MODE SETS THE FILTER", "BUILT-IN", "BUILT-IN", "BUILT-IN", "BUILT-IN", "BUILT-IN", "SAVED \u00b7 CHANGED SINCE" });
+            Section(presenter, "presetSection", "1 / 12 SAVED \u00b7 CLICK TO APPLY");
+            var keys = (AvControl[])Field(presenter, "slotKeys");
+            keys[0].Label = "F8 \u00b7 AIR DEFENCE"; keys[1].Label = "F9 \u00b7 HOSTILE GROUND"; keys[2].Label = "F10 \u00b7 EMPTY"; keys[0].Latched = true;
+            Grid(presenter, "factionGrid", new[] { "FRIENDLY", "ENEMY" }, null);
+            Grid(presenter, "unitGrid", new[] { "AIRCRAFT", "MISSILES", "GROUND", "BUILDINGS", "SHIPS" }, null);
+            Grid(presenter, "vehicleGrid", new[] { "TRUCK", "UGV", "LCV", "AFV", "MBT", "ART", "AAA", "IR SAM", "R SAM", "RADAR" }, null, false, true);
             var camera = (AvRow[])Field(presenter, "cameraRows");
-            camera[0].Set("GRID (X / Z)", "X 12040 \u00b7 Z -8810", "", AvState.Info);
-            camera[1].Set("ARMED CALL-IN", "NONE (ARM IN OPS)", "", AvState.Inert);
+            camera[0].Set("1 \u00b7 CAMERA VIEW", "The targeting camera is live. MARK records the point under its cross-hair.", "LIVE", AvState.Ready);
+            camera[1].Set("2 \u00b7 POINT MARKED", "RECON \u00b7 6.3 KM \u00b7 BRG 112 \u00b7 ELEV 412 M \u00b7 X 12040 Z -8810", "102 S LEFT", AvState.Ready);
+            camera[2].Set("3 \u00b7 OPERATION ARMED", "None armed. Arm one on OPS / SUPPORT.", "NONE", AvState.Inert);
         }
         if (name == "Faction")
         {
-            Roster(presenter, "definitionGrid");
-            Roster(presenter, "attritionRoster");
+            Roster(presenter, "definitionGrid", "FORM 7 / BUILDINGS ON STRENGTH", "8 ACTIVE TYPES / 40 LIVE");
+            Roster(presenter, "attritionRoster", "FORM 12-B / LOSSES BY TYPE", "17 LOST / TOP 8 TYPES");
+            SetField(presenter, "factionTitle", "BOSCALI GENERAL AVIATION");
             Grid(presenter, "infoGrid", new[] { "AIRBASE NORTH RIDGE", "AIRBASE SECTOR TWO", "HIGHWAY STRIP" },
                 new[] { "OPERATIONAL \u00b7 6 AIRCRAFT", "OPERATIONAL \u00b7 2 AIRCRAFT", "CONTESTED \u00b7 0 AIRCRAFT" });
-            Call(Field(presenter, "factionHeader"), "Set", "Boscali Defence Force", "FACTION ORDER OF BATTLE");
+            Call(Field(presenter, "factionHeader"), "Set", "Boscali Defence Force", "FACTION STAFF RETURN  \u00b7  SCORE 41.5");
+            Call(Field(presenter, "factionHeader"), "SetLogo", IconSprite());   // the faction roundel is mission data; stand a sprite in
+            Call(Field(presenter, "mandateStrip"), "SetSeal", IconSprite());
+            ((AvSection)Field(presenter, "historySection")).SetCaption("FORM 31-T / 03:00 ON FILE");
+            ((AvHazardBar)Field(Field(presenter, "eventStrip"), "Bar")).Set(.62f, "03:42 LEFT", AvState.Caution);
+            ((AvHazardBar)Field(presenter, "moraleBar")).Set(.42f, "42.0 / 100", AvState.Caution);
+            SetField(presenter, "bandMorale", 42f);
+            Call(Field(presenter, "bandList"), "SetCount", 4);
             var resource = (AvMetric[])Field(presenter, "resourceMetrics");
             string[] figures = { "$24,600", "4", "138", "42.0" };
             string[] captions = { "AVAILABLE", "STOCKPILE", "IN ASSETS", "CONTRACTS 0.97x" };
@@ -256,6 +264,11 @@ public static class StockMfdUnityCheck
             ((AvGauge)Field(presenter, "strikeRing")).Set(1f, "4/4", AvState.Ready);
             ((AvGauge)Field(presenter, "militaryRing")).Set(4f / 6f, "4/6", AvState.Ready);
             ((AvGauge)Field(presenter, "civilianRing")).Set(0f, "OFF", AvState.Inert);
+            Call(presenter, "SetModeBrief", 0, "AIM-9X SIDEWINDER", "SAFE", AvState.Inert, 3, 6);
+            Call(presenter, "FillBrief", Field(presenter, "vehicleBrief"), "AAA · IR SAM · R SAM · RADAR",
+                "TRUCK · UGV · LCV · AFV · MBT · ART", 4, 10, "vehicle", "NAV");
+            Call(presenter, "FillBrief", Field(presenter, "buildingBrief"), "EW RADAR · DEPOT · HANGAR · MUNITIONS",
+                "CIVILIAN · INDUSTRY · FORTIFY", 4, 7, "structure", "NAV");
         }
         if (name == "Mission") SeedMission(presenter);
         if (name == "MissionEmpty") Call(presenter, "Render");
@@ -338,11 +351,22 @@ public static class StockMfdUnityCheck
         Call(log, "Add", "OBJECTIVE COMPLETE  \u00b7  Destroy SAM Battery Ridge", "00:38:05", AvState.Ready);
         Call(log, "Add", "CONTRACT CLOSED  \u00b7  #24 HOLD THE LINE", "00:31:40", AvState.Caution);
         Call(presenter, "Render");
+        SeedTrend(presenter);
+    }
+
+    /// <summary>The funds recorder needs a faction HQ; stand a trace in for it, as the live trend would draw it.</summary>
+    private static void SeedTrend(object presenter)
+    {
+        var trend = new float[36];
+        for (int i = 0; i < trend.Length; i++) trend[i] = 18000f + 4200f * Mathf.Sin(i * .35f) + i * 180f;
+        ((AvLineChart)Field(presenter, "trendChart")).SetSeries(trend, trend.Length, "$13,800", "$28,900", "$24,600");
+        ((AvLineChart)Field(presenter, "trendChart")).SetShown(true);
+        ((AvSection)Field(presenter, "trendSection")).SetCaption("LAST 03:00 ON FILE");
     }
 
     // ---------------------------------------------------------------- reflection helpers
 
-    private static void Roster(object presenter, string field)
+    private static void Roster(object presenter, string field, string heading, string detail)
     {
         string[] names = { "REVETMENT", "DARKREACH", "CHICANE", "CRICKET", "SENTINEL", "BULWARK", "OSPREY", "KESTREL" };
         int[] live = { 12, 9, 4, 2, 0, 1, 7, 5 }, lost = { 0, 3, 1, 6, 0, 0, 2, 5 };
@@ -350,7 +374,7 @@ public static class StockMfdUnityCheck
             (Func<int, string>)(i => names[i]), (Func<int, string>)(i => "Synthetic mission accounting for " + names[i]),
             (Func<int, Sprite>)(_ => IconSprite()), (Func<int, int>)(i => live[i]),
             (Func<int, int>)(i => lost[i]), (Func<int, int>)(i => i + 2),
-            "UNIT MANIFEST", "LIVE / LOST / MOBILE RESERVES");
+            heading, detail);
     }
 
     private static object Field(object owner, string field)

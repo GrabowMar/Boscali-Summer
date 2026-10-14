@@ -39,6 +39,15 @@ public static partial class HudLogUnityCheck
         Type t = owner as Type ?? owner.GetType();
         foreach (MethodInfo m in t.GetMethods(All))
             if (m.Name == name && m.GetParameters().Length == args.Length) return m.Invoke(owner is Type ? null : owner, args);
+        // No exact arity: a method whose extra trailing parameters are optional (reflection does not fill defaults by itself).
+        foreach (MethodInfo m in t.GetMethods(All)) {
+            ParameterInfo[] p = m.GetParameters();
+            if (m.Name != name || p.Length <= args.Length || !p[args.Length].IsOptional) continue;
+            object[] full = new object[p.Length];
+            args.CopyTo(full, 0);
+            for (int i = args.Length; i < p.Length; i++) full[i] = p[i].DefaultValue;
+            return m.Invoke(owner is Type ? null : owner, full);
+        }
         throw new MissingMethodException(t.FullName, name);
     }
     public static void Run()
@@ -50,9 +59,9 @@ public static partial class HudLogUnityCheck
             AvStyleHost.Configure(Directory.GetCurrentDirectory(), Debug.Log, Debug.LogWarning);
             new GameObject("Events", typeof(EventSystem));
             var colors = ScriptableObject.CreateInstance<ColorTheme>();
-            // The prototype's ink, amber and red (spec style.css), so a render lines up with shots/ colour for colour.
-            Set(colors, "allClear", (Color)new Color32(56, 222, 82, 255)); Set(colors, "warning", (Color)new Color32(243, 217, 74, 255));
-            Set(colors, "alert", (Color)new Color32(255, 80, 70, 255));
+            // The visor mock's ink, amber and red (LAYOUT.md 1: #7fdf9a, #ffd84a, #ffa094), so a render lines up with the shots colour for colour. The board takes them from the theme; they are not in the code.
+            Set(colors, "allClear", (Color)new Color32(127, 223, 154, 255)); Set(colors, "warning", (Color)new Color32(255, 216, 74, 255));
+            Set(colors, "alert", (Color)new Color32(255, 160, 148, 255));
             var theme = ScriptableObject.CreateInstance<ThemeGroup>(); theme.SetColorTheme(colors);
             typeof(ThemeManager).GetProperty("Active", All).SetValue(null, theme);
             string[] pages = ScopePagesArg();
@@ -156,7 +165,7 @@ public static partial class HudLogUnityCheck
                 ("G", c.G), ("GLimit", 9f), ("Fuel", c.Fuel), ("Throttle", .8f), ("BankDeg", c.Bank), ("SlipDeg", c.Slip), ("AoaDeg", c.Aoa) })
                 Set(flight, kv.Item1, kv.Item2);
             Set(flight, "FuelBingo", c.Bingo); Set(flight, "FuelJoker", c.Joker);
-            Call(cluster, "Present", true, AvUnits.Imperial, flight, Texture2D.whiteTexture, "SAM SITE", 9400f, 120f, c.Scale);
+            Call(cluster, "Present", true, AvUnits.Imperial, flight, TargetFeed(), "SAM SITE", 9400f, 120f, c.Scale);
             Canvas.ForceUpdateCanvases();
             string tag = c.Name + "-" + size.x + "x" + size.y;
             Capture(canvas, "HUD-cluster-" + tag + ".png");
@@ -186,6 +195,16 @@ public static partial class HudLogUnityCheck
                 Check(!g.raycastTarget, "Flight cluster must not intercept pointer input.");
             Call(cluster, "Destroy"); Object.DestroyImmediate(canvas.gameObject);
         }
+    }
+    private static Texture2D targetFeed;
+    /// <summary>A stand-in for the target camera's picture (pale sky over dark ground, not the flat white of a missing one): what the third-person target card is judged against.</summary>
+    private static Texture2D TargetFeed()
+    {
+        if (targetFeed != null) return targetFeed;
+        targetFeed = new Texture2D(1, 32, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+        for (int y = 0; y < 32; y++) targetFeed.SetPixel(0, y, y < 14 ? Color.Lerp(new Color(.18f, .24f, .17f), new Color(.30f, .38f, .26f), y / 13f) : Color.Lerp(new Color(.55f, .68f, .82f), new Color(.78f, .86f, .93f), (y - 14) / 17f));
+        targetFeed.Apply();
+        return targetFeed;
     }
     private static void Log(float height, bool merged)
     {
@@ -244,10 +263,7 @@ public static partial class HudLogUnityCheck
             Type styleOwner = Type("BoscaliSummer.Core.Game.VanillaHudStyle");
             object style = Activator.CreateInstance(styleOwner.GetNestedType("CockpitStyle", All));
             var font = AvBundle.Font("NOA Rajdhani Medium SDF");
-            Set(style,"Font",font); Set(style,"FontMaterial",font.material); Set(style,"Colour",Color.cyan);
-            Set(style,"Pointer",AvSprites.White); Set(style,"Dot",AvSprites.White); Set(style,"Ring",AvSprites.White);
-            Set(style,"PointerSize",new Vector2(12,12)); Set(style,"DotSize",new Vector2(4,4));
-            Set(style,"RingSize",new Vector2(32,32)); Set(style,"LabelScale",.5f);
+            Set(style,"Font",font); Set(style,"FontMaterial",font.material); Set(style,"LabelScale",.5f);
             Type cardType=Type("BoscaliSummer.Modules.DynamicOperations.Domain.ContractCard");
             Type viewType=Type("BoscaliSummer.Core.Contracts.SecondaryObjectiveView");
             Type markerType=Type("BoscaliSummer.Modules.DynamicOperations.Runtime.ContractMarker");
@@ -259,8 +275,14 @@ public static partial class HudLogUnityCheck
                 object marker=Activator.CreateInstance(markerType,All,null,new object[]{canvas.transform,"Contract "+i,style},null);
                 float x=i==1?440f:-440f, y=170f-i*170f;
                 Call(marker,"SetVisible",true); Call(marker,"Place",x,y);
-                Call(marker,"SetIcons",Vector3.forward,new Vector3(500,0,5000),90f);
-                Call(marker,"SetLabel",card,9400f,i!=2,x,470f,i==1,i==1?Color.yellow:Color.cyan);
+                Call(marker,"SetPointer",i==1?0f:90f,i==1);
+                if(i==0) {
+                    var lens=new GameObject("Contract lens").AddComponent<Camera>(); lens.fieldOfView=60f; lens.enabled=false;
+                    Call(marker,"SetRing",500f,3000f,720f,lens,false,Color.cyan);
+                    Object.DestroyImmediate(lens.gameObject);
+                    Check(((RectTransform)Field(marker,"ring")).gameObject.activeSelf,"Contract area ring draws inside its fade range.");
+                }
+                Call(marker,"SetLabel",card,i==0?300f:9400f,i!=2,x,470f,i==1,Color.cyan,i==1?Color.yellow:Color.cyan);
                 Call(marker,"GlideLabel");
                 if(i==1) Check(((RectTransform)Field(marker,"label")).pivot.x==1f,"Contract right-edge label flips inward.");
             }

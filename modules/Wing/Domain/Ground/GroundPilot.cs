@@ -54,6 +54,7 @@ namespace BoscaliSummer.Modules.Wing.Domain
     {
         public static float ParkedSeconds = 2f, ClaimAhead = 80f, NodeClearRadius = 15f, FollowGap = 40f, QueueReach = 400f;
         public static float ObstacleCorridor = 15f, ObstacleGap = 30f, ObstacleLookahead = 150f, PassMargin = 2f, ForeignHalfSpan = 8f;
+        public static float VehicleHalfWidth = 3f, VehicleGap = 8f;
         /// <summary>Behind a member: at least its own length plus this, centre to centre (day-1 sim: a 40 m gap put an SFB-81's nose
         /// into the tail ahead).</summary>
         public static float FollowMargin = 10f;
@@ -204,7 +205,7 @@ namespace BoscaliSummer.Modules.Wing.Domain
 
         /// <summary>From its stand, out again: parked, then the departure as from a spawn (the engine expects it at the
         /// field's departures).</summary>
-        public void Depart(float time)
+        public void Depart()
         {
             if (Phase != GroundPhase.Stand) return;
             traffic.LeaveStand(Owner);
@@ -449,7 +450,14 @@ namespace BoscaliSummer.Modules.Wing.Domain
         {
             if (relocationWanted)
             {
-                if ((s.Pos - relocateFrom).Horizontal.Length > RelocateCancelMetres) relocationWanted = false;
+                // Live 2026-10-12 (highway strip): #2's one relocation was asked for while #3 held the goal, never happened, and
+                // was cancelled when #2 drove on — then it wedged at 85 % throttle for six minutes with the watchdog spent.
+                // A relocation that never happened does not count as the one.
+                if ((s.Pos - relocateFrom).Horizontal.Length > RelocateCancelMetres)
+                {
+                    relocationWanted = false;
+                    Watchdog.Rearm(s.Pos);
+                }
                 else if (Relocate(s, p.SpanM, time, events, slot)) return new ControlOutput { Brake = 1f };
             }
             float along = Along(s.Pos);
@@ -713,7 +721,7 @@ namespace BoscaliSummer.Modules.Wing.Domain
             {
                 if (float.IsNaN(lineUpStuckSince)) { lineUpStuckSince = time; lineUpStuckToSlot = toSlot; }
                 else if (lineUpStuckToSlot - toSlot > LineupProgressMetres) { lineUpStuckSince = time; lineUpStuckToSlot = toSlot; }
-                else if (time - lineUpStuckSince > LineUpStuckSeconds && PutOnSlot(s, p, dir, time, events, slot))
+                else if (time - lineUpStuckSince > LineUpStuckSeconds && PutOnSlot(p, dir, time, events, slot))
                     return new ControlOutput { Brake = 1f };
             }
             else lineUpStuckSince = float.NaN;
@@ -735,14 +743,14 @@ namespace BoscaliSummer.Modules.Wing.Domain
             // Stopped on the slot but off the runway heading past the settle: put it on exactly (the roll cannot steer
             // out tens of degrees — wing-taxi sim 2026-10-06: a 40° roll entry ground-looped 86 m off the runway).
             if (stoppedOnSlot && time - settleStart >= AlignSettleSeconds && !lineUpMoved &&
-                PutOnSlot(s, p, dir, time, events, slot)) return new ControlOutput { Brake = 1f };
+                PutOnSlot(p, dir, time, events, slot)) return new ControlOutput { Brake = 1f };
             GroundCommand c = GroundGuidance.Pursue(path, ref progress, s, toSlot);
             return controller.Step(c, s, p, dt);
         }
 
         /// <summary>Once per line-up: the engine moves the aircraft onto its slot facing down the runway (the group's runway is
         /// locked for it), unless someone is within its span of the slot.</summary>
-        private bool PutOnSlot(in AircraftState s, AirframeProfile p, Vec3 dir, float time, WingEventRing events, int slot)
+        private bool PutOnSlot(AirframeProfile p, Vec3 dir, float time, WingEventRing events, int slot)
         {
             Vec3 lane = path[lineupSlotIndex];
             if (traffic.Occupied(lane, Math.Max(RelocateClearRadius, p.SpanM + RelocateSpanMargin), Owner)) return false;
@@ -863,7 +871,7 @@ namespace BoscaliSummer.Modules.Wing.Domain
                 traffic.Departures.Airborne(Owner);
                 Log(events, time, slot, WingEventKind.Airborne);
             }
-            if (s.RadarAlt >= ClimbOutHeight || time - liftoffTime > ClimbOutSeconds) Finish(time, events, slot);
+            if (s.RadarAlt >= ClimbOutHeight || time - liftoffTime > ClimbOutSeconds) Finish(time);
             return o;
         }
 
@@ -918,7 +926,7 @@ namespace BoscaliSummer.Modules.Wing.Domain
             if (handOver || (outside && s.RadarAlt >= LiftOffHeight - 3f))
             {
                 Log(events, time, slot, WingEventKind.Airborne);
-                Finish(time, events, slot);
+                Finish(time);
             }
             return o;
         }
@@ -933,7 +941,7 @@ namespace BoscaliSummer.Modules.Wing.Domain
             return new ControlOutput { Brake = 1f };
         }
 
-        private void Finish(float time, WingEventRing events, int slot)
+        private void Finish(float time)
         {
             if (!airborneReported && !Vertical) traffic.Departures.Airborne(Owner);
             airborneReported = true;
@@ -1158,6 +1166,13 @@ namespace BoscaliSummer.Modules.Wing.Domain
             {
                 float at = OnPathAt(o, along, s, foreign, out _);
                 if (at - gap < stop) stop = at - gap;
+            }
+            // A truck is narrow and parks beside taxiways: only one the wing would sweep counts, and the stop is close.
+            float truck = 0.5f * p.SpanM + VehicleHalfWidth, truckGap = 0.5f * p.LengthM + VehicleGap;
+            foreach (Vec3 o in traffic.Vehicles)
+            {
+                float at = OnPathAt(o, along, s, truck, out _);
+                if (at - truckGap < stop) stop = at - truckGap;
             }
             foreach (KeyValuePair<int, Vec3> m in traffic.Positions)
             {

@@ -1,5 +1,4 @@
 using NOAvionics;
-using System;
 using System.Collections.Generic;
 using BepInEx.Logging;
 using BoscaliSummer.Modules.Comms.Configuration;
@@ -89,8 +88,6 @@ namespace BoscaliSummer.Modules.Comms.Runtime
         // ---- gesture ------------------------------------------------------------------------
         private bool pressTracked;
         private Vector2 pressScreen;
-        private bool quickTracked;
-        private Vector2 quickScreen;
         private bool gesture;
         private CommsTool gestureTool;
         private Vector2 lastPenScreen;
@@ -151,7 +148,6 @@ namespace BoscaliSummer.Modules.Comms.Runtime
             net?.ResetScene();
             EndGesture();
             pressTracked = false;
-            quickTracked = false;
             Tool = CommsTool.None;
             MapPicker.Disarm(PickerOwner);
             CommsInput.DrawToolArmed = false;
@@ -199,7 +195,7 @@ namespace BoscaliSummer.Modules.Comms.Runtime
             {
                 authority.Rules = ReadRules();
                 outbox.Clear();
-                authority.Tick(now, outbox);
+                authority.Tick(now);
                 Dispatch();
             }
 
@@ -448,31 +444,10 @@ namespace BoscaliSummer.Modules.Comms.Runtime
                 return;
             }
 
-            // The quick ping commits on release and only without travel, so a middle-drag
-            // that pans or rotates something never drops a ping where it started.
-            KeyCode quick = settings.QuickPingKey.Value;
-            if (quick != KeyCode.None)
-            {
-                if (Input.GetKeyDown(quick))
-                {
-                    quickTracked = !PickerHeldByOther();
-                    quickScreen = Input.mousePosition;
-                }
-                else if (quickTracked && Input.GetKeyUp(quick))
-                {
-                    quickTracked = false;
-                    Vector2 release = Input.mousePosition;
-                    // A quick ping is a tactical call: always to the team, whatever COM is set to.
-                    if ((release - quickScreen).sqrMagnitude <= ClickSlopPixels * ClickSlopPixels &&
-                        TryCursor(map, out float qx, out float qz))
-                        PlacePoint(CommsItemKind.Ping, PingKind, qx, qz, null, CommsChannel.Team);
-                }
-            }
-
             if (gesture)
             {
                 if (Input.GetMouseButton(0)) ContinueGesture(map);
-                else FinishGesture(map, now);
+                else FinishGesture(map);
                 return;
             }
 
@@ -530,10 +505,10 @@ namespace BoscaliSummer.Modules.Comms.Runtime
             lastPenScreen = screen;
             penPoints.Add(x);
             penPoints.Add(z);
-            if (penPoints.Count >= MaxRawPenPoints * 2) FinishGesture(map, Time.unscaledTime);
+            if (penPoints.Count >= MaxRawPenPoints * 2) FinishGesture(map);
         }
 
-        private void FinishGesture(DynamicMap map, float now)
+        private void FinishGesture(DynamicMap map)
         {
             CommsTool tool = gestureTool;
             bool moved = ((Vector2)Input.mousePosition - pressScreen).sqrMagnitude >= ShapeMinimumPixels * ShapeMinimumPixels;

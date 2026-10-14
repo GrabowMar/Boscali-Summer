@@ -75,13 +75,27 @@ namespace BoscaliSummer.Modules.Weather.Runtime
             float cloud = Mathf.Clamp(Number(args, "cloudHeight", 4500f), 500f, 12000f);
             float? rain = args != null && args.ContainsKey("rain")
                 ? Mathf.Clamp01(Number(args, "rain", 1f)) : (float?)null;
-            if (!manager.SetManualOverride(conditions, cloud, null, rain, snapImmediate: true))
+            if (!manager.SetManualOverride(conditions, cloud, rain, snapImmediate: true))
                 return Fail("ForceWeather", "no valid mission clock yet; the weather has not started");
             if (args != null && (args.ContainsKey("seed") || args.ContainsKey("modelAge") || fixtureRegime.HasValue))
                 manager.SetFixtureField((uint)Mathf.Clamp(Number(args, "seed", 1337f), 1f, 16000000f),
                     Mathf.Clamp(Number(args, "modelAge", 0f), 0f, 14400f), fixtureRegime);
             string followed = Follow(args);
             manager.LogAutomation($"ForceWeather: conditions {conditions:F2}, cloud {cloud:F0} m, rain {(rain.HasValue ? rain.Value.ToString("F2") : "AUTO")}, follow {followed ?? "-"}");
+            return Readout(manager);
+        }
+
+        /// <summary>Sims: a held tape at a pinned place. Args: seed (1), story (255), pin (255), offsetKm (0), dynamic (false).</summary>
+        public static Dictionary<string, object> SetFixtureTape(Dictionary<string, object> args)
+        {
+            WeatherManager manager = Find();
+            if (manager == null) return Fail("SetFixtureTape", "no weather manager in this scene");
+            if (!BoscaliSummer.Core.Game.GameAccess.IsServer()) return Fail("SetFixtureTape", "fixture tapes are host-only");
+            bool dynamic = args != null && args.ContainsKey("dynamic") && Arg(args, "dynamic") is bool d && d;
+            if (!manager.SetFixtureTape((uint)Mathf.Clamp(Number(args, "seed", 1f), 1f, 16000000f), (byte)Mathf.Clamp(Number(args, "story", 255f), 0f, 255f),
+                    (byte)Mathf.Clamp(Number(args, "pin", 255f), 0f, 255f), Number(args, "offsetKm", 0f), dynamic))
+                return Fail("SetFixtureTape", "needs a manual override (ForceWeather first), a captured mission and a valid clock");
+            manager.LogAutomation("SetFixtureTape");
             return Readout(manager);
         }
 
@@ -114,6 +128,28 @@ namespace BoscaliSummer.Modules.Weather.Runtime
                 return Fail("ApplyScenario", "the weather has not started or has no valid mission clock yet");
             manager.LogAutomation("ApplyScenario: " + scenario);
             return Readout(manager);
+        }
+
+        /// <summary>Drive the Met Office (the weather console) without a mouse: <c>action</c> is <c>open</c>, <c>close</c>, <c>press</c> (with <c>control</c>, a MetControl name such as Hold, PaceUp, PinSelected, SetSupercell, AnchorAhead, RainLight, ScenReset), <c>read</c> (the input state too, with no window yet) or <c>settle</c> (tape running at the default pace, so a run starts from a known state).
+        /// Host only. A press goes through the same rules and the same one-request path as a click or a key, so a disabled control is refused and reads <c>pressed</c> 0.</summary>
+        public static Dictionary<string, object> Console(Dictionary<string, object> args)
+        {
+            WeatherManager manager = Find();
+            if (manager == null) return Fail("Console", "no weather manager in this scene");
+            if (!BoscaliSummer.Core.Game.GameAccess.IsServer()) return Fail("Console", "the weather console is steered by the host");
+            string action = (Text(args, "action") ?? "read").ToLowerInvariant();
+            MetControl? control = null;
+            if (action == "press")
+            {
+                if (!Enum.TryParse(Text(args, "control"), true, out MetControl parsed) || !Enum.IsDefined(typeof(MetControl), parsed))
+                    return Fail("Console", "press needs control: a MetControl name (Hold, PaceUp, PinSelected, SetSupercell, ...)");
+                control = parsed;
+            }
+            else if (action != "open" && action != "close" && action != "read" && action != "settle") return Fail("Console", "action is open, close, press, read or settle");
+            Dictionary<string, object> result = manager.ConsoleAct(action, control);
+            result["ok"] = true;
+            manager.LogAutomation("Console: " + action + (control.HasValue ? " " + control.Value : "") + " -> " + Describe(result));
+            return result;
         }
 
         /// <summary>Switch the camera: <c>view</c> is <c>orbit</c> (default), <c>cockpit</c> or <c>free</c>;

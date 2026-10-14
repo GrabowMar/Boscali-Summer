@@ -27,6 +27,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
         private sealed class Entry
         {
             public string Text;
+            public string Stamp;
             public float CapturedAt;
             public float ExpiresAt;
             public bool KillFeed;
@@ -304,7 +305,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             var viewportGo = new GameObject("Viewport", typeof(RectTransform), typeof(Image), typeof(RectMask2D));
             var viewport = viewportGo.GetComponent<RectTransform>();
             viewport.SetParent(scrollRect, worldPositionStays: false);
-            Stretch(viewport);
+            AvLay.Fill(viewport);
             Image viewportImage = viewportGo.GetComponent<Image>();
             viewportImage.color = Color.clear;
             viewportImage.raycastTarget = true;
@@ -537,7 +538,11 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             return result;
         }
 
-        private static void AddEntry(string text, bool killFeed)
+        /// <summary>A line that went on air on the radio (the Chatter module): logged with the game's own messages, but not offered to the news ticker,
+        /// which reads headlines out of the game's wording.</summary>
+        internal static void Radio(string text) => AddEntry(text, false, announce: false);
+
+        private static void AddEntry(string text, bool killFeed, bool announce = true)
         {
             if (string.IsNullOrWhiteSpace(text)) return;
 
@@ -551,16 +556,19 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 }
             }
 
+            MissionManager mission = NetworkSceneSingleton<MissionManager>.i;
             history.Insert(0, new Entry
             {
                 Text = text,
+                // The mission clock when the report came in; a dash when no mission clock exists to read.
+                Stamp = mission != null ? AvNum.Clock(mission.MissionTime) : "--:--",
                 CapturedAt = now,
                 ExpiresAt = now + RetentionSeconds,
                 KillFeed = killFeed,
             });
             if (paused) reportsWhilePaused++;
             while (history.Count > MaximumEntries) history.RemoveAt(history.Count - 1);
-            OnLineAdded?.Invoke(text);
+            if (announce) OnLineAdded?.Invoke(text);
         }
 
         private static bool PruneHistory()
@@ -590,7 +598,8 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 if (count++ > 0) text.Append('\n');
                 string line = MfdLogTone.Plain(entry.Text);
                 MfdLogTone.Kind kind = MfdLogTone.Classify(line);
-                text.Append("<color=#").Append(MfdLogTone.Hex(kind)).Append(">")
+                text.Append("<color=#").Append(MfdLogTone.StampHex).Append(">").Append(entry.Stamp).Append("</color>  ")
+                    .Append("<color=#").Append(MfdLogTone.Hex(kind)).Append(">")
                     .Append(MfdLogTone.Label(kind)).Append("  //</color>  ")
                     .Append(MfdLogTone.Paint(line));
             }
@@ -610,16 +619,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             // scrolled-back reader to the top on every message loses their place.
             if (stickToTop && scroll != null && scroll.verticalNormalizedPosition >= 0.999f)
                 scroll.verticalNormalizedPosition = 1f;
-        }
-
-        private static void Stretch(RectTransform rt)
-        {
-            rt.anchorMin = Vector2.zero;
-            rt.anchorMax = Vector2.one;
-            rt.pivot = new Vector2(0.5f, 0.5f);
-            rt.offsetMin = Vector2.zero;
-            rt.offsetMax = Vector2.zero;
-            rt.localScale = Vector3.one;
         }
 
         private static bool Approximately(Vector2 a, Vector2 b) =>

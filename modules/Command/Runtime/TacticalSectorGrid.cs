@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using BoscaliSummer.Core.Contracts;
 using BoscaliSummer.Core.Math;
+using BoscaliSummer.Modules.Command.Domain;
 #if !NET8_0_OR_GREATER
 using UnityEngine;
 #endif
@@ -49,7 +51,7 @@ namespace BoscaliSummer.Modules.Command.Runtime
         private const int MaximumInfluenceCells = 8;
         private const int MaximumContourSegments = 4096;
         private const float MinimumCellSize = 100f;
-        private const float PresenceThreshold = 0.05f;
+        private const float PresenceThreshold = ControlFieldCore.PresenceThreshold;
         /// <summary>Ground-control weight of one vehicle or ordinary building.</summary>
         public const float VehicleWeight = 2.5f;
         /// <summary>
@@ -58,8 +60,6 @@ namespace BoscaliSummer.Modules.Command.Runtime
         /// one six-vehicle group in its cell and yields to three.
         /// </summary>
         public const float DefensiveBuildingWeight = 5f;
-        private const float CaptureSeconds = 15f;
-        private const float RecoverySeconds = 90f;
         private bool hasEvaluated;
 
         /// <summary>Control-field inks. Shared so the map legend cannot drift from the bake.</summary>
@@ -135,7 +135,6 @@ namespace BoscaliSummer.Modules.Command.Runtime
         // Cached strategic influence: node influence only changes when the node set does,
         // so the per-cell sqrt sweep is skipped on the 2 Hz observation refresh.
         private readonly float[] strategicField;
-        private bool hasStrategicInfluence;
         private ulong nodeSignature;
         private ulong strategicSignature;
         private bool strategicDirty = true;
@@ -172,6 +171,9 @@ namespace BoscaliSummer.Modules.Command.Runtime
         private Color32[] pixelBuffer;
         private int cachedTexWidth;
         private int cachedTexHeight;
+        // True while every pixel of pixelBuffer is still transparent: a repeated clear bake costs nothing.
+        private bool pixelBufferBlank = true;
+        private BakeScratch bakeScratch;
 
         // Telemetry
         public int FriendlySectorCount { get; private set; }
@@ -330,6 +332,86 @@ namespace BoscaliSummer.Modules.Command.Runtime
             displayDirty = true;
             FrontlineHash = 0UL;
             GridVersion++;
+        }
+
+        /// <summary>Finishes the lazy display clusters and front traces, so the first reader pays nothing.</summary>
+        internal void Prewarm()
+        {
+            EnsureDisplay();
+            if (!tracesReady) StitchTraces();
+        }
+
+        /// <summary>
+        /// Takes over everything another grid of the same layout evaluated: the territory
+        /// view evaluates a spare grid off the main thread and publishes it here in one
+        /// step, so readers of this grid never see a half-advanced field. Scratch buffers
+        /// and the baked pixel buffer stay this grid's own.
+        /// </summary>
+        internal void CopyResultFrom(TacticalSectorGrid other)
+        {
+            if (other.ResolutionX != ResolutionX || other.ResolutionY != ResolutionY || other.CellSize != CellSize ||
+                other.OriginX != OriginX || other.OriginZ != OriginZ)
+                throw new InvalidOperationException("Territory grids differ in layout.");
+            int cells = TotalSectors;
+            Array.Copy(other.holdStrength, holdStrength, cells);
+            Array.Copy(other.friendlyForce, friendlyForce, cells);
+            Array.Copy(other.hostileForce, hostileForce, cells);
+            Array.Copy(other.sectorStates, sectorStates, cells);
+            Array.Copy(other.frontBand, frontBand, cells);
+            Array.Copy(other.nodeAnchors, nodeAnchors, cells);
+            Array.Copy(other.frontSegments, frontSegments, other.FrontlineSegmentCount);
+            Array.Copy(other.displayClusters, displayClusters, other.displayQuadCount);
+            Array.Copy(other.tracePoints, tracePoints, other.tracePointCount);
+            Array.Copy(other.traceLengths, traceLengths, other.traceCount);
+            Array.Copy(other.tracePressure, tracePressure, other.traceCount);
+            nodes.Clear();
+            nodes.AddRange(other.nodes);
+            hasEvaluated = other.hasEvaluated;
+            GridVersion = other.GridVersion;
+            displayHash = other.displayHash;
+            displayQuadCount = other.displayQuadCount;
+            displayDirty = other.displayDirty;
+            FrontlineHash = other.FrontlineHash;
+            FrontlineSegmentCount = other.FrontlineSegmentCount;
+            FrontlineLengthMetres = other.FrontlineLengthMetres;
+            traceCount = other.traceCount;
+            tracePointCount = other.tracePointCount;
+            tracesReady = other.tracesReady;
+            FriendlySectorCount = other.FriendlySectorCount;
+            HostileSectorCount = other.HostileSectorCount;
+            ContestedSectorCount = other.ContestedSectorCount;
+            NeutralSectorCount = other.NeutralSectorCount;
+        }
+
+        /// <summary>
+        /// A grid with the same layout and nothing in it: the map overlay copies what it
+        /// shows into one with <see cref="CopyBakeStateFrom"/> and bakes the copy on a worker,
+        /// so the published grid is never read while the main thread changes it.
+        /// </summary>
+        internal TacticalSectorGrid NewBakeTwin()
+            => new TacticalSectorGrid(CellSize, WorldSizeX, WorldSizeY, AlignmentX, AlignmentY);
+
+        internal bool SharesBakeLayout(TacticalSectorGrid other)
+            => other.ResolutionX == ResolutionX && other.ResolutionY == ResolutionY && other.CellSize == CellSize &&
+               other.OriginX == OriginX && other.OriginZ == OriginZ &&
+               other.WorldSizeX == WorldSizeX && other.WorldSizeY == WorldSizeY;
+
+        /// <summary>
+        /// Copies exactly what <see cref="BakeTexture"/> reads from another grid of the same layout:
+        /// the cell states, the hold field and the front band. The copy bakes the same pixels as
+        /// the source and can be baked on another thread while the source goes on changing.
+        /// </summary>
+        internal void CopyBakeStateFrom(TacticalSectorGrid other)
+        {
+            if (!SharesBakeLayout(other)) throw new InvalidOperationException("Territory grids differ in layout.");
+            other.EnsureDisplay();
+            int cells = TotalSectors;
+            Array.Copy(other.sectorStates, sectorStates, cells);
+            Array.Copy(other.holdStrength, holdStrength, cells);
+            Array.Copy(other.frontBand, frontBand, cells);
+            // The front band is the display state the bake needs; the cluster tree stays untouched.
+            displayHash = other.displayHash;
+            displayDirty = false;
         }
 
         public bool WorldToCell(float worldX, float worldZ, out int col, out int row)
@@ -576,7 +658,7 @@ namespace BoscaliSummer.Modules.Command.Runtime
                     if (claim != 0 && nodeAnchors[index] == 0 &&
                         (claim == 1 ? hostile <= PresenceThreshold : friendly <= PresenceThreshold))
                         target = claim == 1 ? 1f : -1f;
-                    float response = 1f - (float)Math.Exp(-elapsed / (total > PresenceThreshold ? CaptureSeconds : RecoverySeconds));
+                    float response = ControlFieldCore.Response(elapsed, total);
                     float previousHold = holdStrength[index];
                     holdStrength[index] = hasEvaluated ? previousHold + (target - previousHold) * response : target;
 
@@ -585,14 +667,14 @@ namespace BoscaliSummer.Modules.Command.Runtime
                     if (nodeAnchors[index] != 0)
                         holdStrength[index] = nodeAnchors[index] == 1 ? 1f : nodeAnchors[index] == 2 ? -1f : 0f;
                     float hold = holdStrength[index];
-                    bool balancedClash = friendly > PresenceThreshold && hostile > PresenceThreshold &&
-                        friendly / total > 0.34f && friendly / total < 0.66f;
-                    bool advancing = Math.Abs(pressure) > PresenceThreshold && pressure * hold < 0f;
                     SectorControl previousState = sectorStates[index];
-                    sectorStates[index] = nodeAnchors[index] == 3 || balancedClash || advancing
-                        ? SectorControl.Contested
-                        : hold > 0.01f ? SectorControl.Friendly : hold < -0.01f ? SectorControl.Hostile
-                        : hasStrategicInfluence || total > PresenceThreshold ? SectorControl.Contested : SectorControl.Neutral;
+                    SectorControl state = (SectorControl)ControlFieldCore.Classify(hold, friendly, hostile, nodeAnchors[index] == 3);
+                    // Ground under anyone's influence is never a hole: a hold inside the epsilon
+                    // goes to the side it leans (or is heading), so the zero contour has owned
+                    // squares on both sides. Neutral stays for ground no one reaches.
+                    if (state == SectorControl.Neutral && target != 0f)
+                        state = (hold != 0f ? hold : target) > 0f ? SectorControl.Friendly : SectorControl.Hostile;
+                    sectorStates[index] = state;
 
                     // Only a real change bumps the grid version: a repainted but identical
                     // front must not trigger a texture upload. The hold epsilon catches
@@ -660,14 +742,6 @@ namespace BoscaliSummer.Modules.Command.Runtime
             if (!strategicDirty && strategicSignature == nodeSignature) return;
             strategicSignature = nodeSignature;
             strategicDirty = false;
-
-            hasStrategicInfluence = false;
-            for (int i = 0; i < nodes.Count; i++)
-            {
-                if (nodes[i].Faction == SectorControl.Neutral) continue;
-                hasStrategicInfluence = true;
-                break;
-            }
 
             // ponytail: at most 16384 cells x 128 strategic nodes, avoiding pathfinding
             // and terrain claims. Add terrain-aware supply only after profiling/playtests.
@@ -817,6 +891,30 @@ namespace BoscaliSummer.Modules.Command.Runtime
                 else if (r > 0 && frontBand[idx - ResolutionX] == 2) frontBand[idx] = 1;
                 else if (c > 0 && frontBand[idx - 1] == 2) frontBand[idx] = 1;
             }
+
+            // An unheld square with held ground on three or four sides is a gap in the picture, not
+            // open country: left bare, each side's border line bent round it and drew a ring on the
+            // front. It carries its strongest neighbour's band, stored one up (1..3) because 0 on
+            // unheld ground means bare. Last pass, so the ring pass above never reads these values.
+            for (int r = 0; r < ResolutionY; r++)
+            for (int c = 0; c < ResolutionX; c++)
+            {
+                int idx = r * ResolutionX + c;
+                if (sectorStates[idx] != SectorControl.Neutral) continue;
+                int held = 0, band = 0;
+                if (r + 1 < ResolutionY) GapNeighbour(idx + ResolutionX, ref held, ref band);
+                if (c + 1 < ResolutionX) GapNeighbour(idx + 1, ref held, ref band);
+                if (r > 0) GapNeighbour(idx - ResolutionX, ref held, ref band);
+                if (c > 0) GapNeighbour(idx - 1, ref held, ref band);
+                if (held >= 3) frontBand[idx] = (byte)(band + 1);
+            }
+        }
+
+        private void GapNeighbour(int index, ref int held, ref int band)
+        {
+            if (sectorStates[index] == SectorControl.Neutral) return;
+            held++;
+            if (frontBand[index] > band) band = frontBand[index];
         }
 
         private static bool Opposing(bool friendly, float neighborHold)
@@ -866,6 +964,11 @@ namespace BoscaliSummer.Modules.Command.Runtime
                     hash = HashStep(hash, (uint)(share * 256f));
                 }
             }
+            // The two colours meet on the hold contour, so a front that slides inside
+            // unchanged cells still has to re-bake - one coarse step at a time.
+            int cells = ResolutionX * ResolutionY;
+            for (int i = 0; i < cells; i++)
+                if (frontBand[i] != 0) hash = HashStep(hash, (uint)(i * 64 + TintStep(i) + 32));
             return hash;
         }
 
@@ -1039,10 +1142,16 @@ namespace BoscaliSummer.Modules.Command.Runtime
             return low;
         }
 
+        /// <summary>Longest side of the baked tint the map overlay may ask for.</summary>
+        public const int MaximumTextureSize = 2048;
+
         /// <summary>
-        /// Fast procedural CPU rasterizer that bakes the sector tint one cluster at a time.
-        /// Reuses a bounded pixel buffer after the initial allocation. The front line itself
-        /// is vector geometry (`Presentation/MapUi/FrontlineGraphic`), never baked here.
+        /// CPU rasterizer for the sector tint. Territory is a smooth field sampled between cell
+        /// centres, so borders run diagonal and round instead of stepping on the grid: a soft
+        /// fill that deepens toward the fighting, a fine rim where held ground meets open
+        /// ground, and the two colours meeting on the hold field's zero contour - the same one
+        /// the vector front line (`Presentation/MapUi/FrontlineGraphic`) traces. Quads whose
+        /// four cells agree are plain fills, so only border ground pays per-pixel work.
         /// </summary>
         public Color32[] BakeTexture(
             int texWidth,
@@ -1050,8 +1159,8 @@ namespace BoscaliSummer.Modules.Command.Runtime
             bool showSectors,
             float globalOpacity)
         {
-            if (texWidth < 1 || texHeight < 1 || texWidth > 1024 || texHeight > 1024)
-                throw new ArgumentOutOfRangeException(nameof(texWidth), "Tactical overlay dimensions must be 1..1024.");
+            if (texWidth < 1 || texHeight < 1 || texWidth > MaximumTextureSize || texHeight > MaximumTextureSize)
+                throw new ArgumentOutOfRangeException(nameof(texWidth), "Tactical overlay dimensions must be 1.." + MaximumTextureSize + ".");
             globalOpacity = float.IsFinite(globalOpacity) ? Math.Clamp(globalOpacity, 0f, 1f) : 0f;
             int totalPixels = texWidth * texHeight;
             if (pixelBuffer == null || pixelBuffer.Length != totalPixels || cachedTexWidth != texWidth || cachedTexHeight != texHeight)
@@ -1059,81 +1168,368 @@ namespace BoscaliSummer.Modules.Command.Runtime
                 pixelBuffer = new Color32[totalPixels];
                 cachedTexWidth = texWidth;
                 cachedTexHeight = texHeight;
+                pixelBufferBlank = true;
             }
 
-            Color32 clearColor = new Color32(0, 0, 0, 0);
-            Array.Fill(pixelBuffer, clearColor);
-
-            if (!showSectors || globalOpacity <= 0f) return pixelBuffer;
+            Color32 clear = new Color32(0, 0, 0, 0);
+            if (!showSectors || globalOpacity <= 0f)
+            {
+                if (!pixelBufferBlank) Array.Fill(pixelBuffer, clear);
+                pixelBufferBlank = true;
+                return pixelBuffer;
+            }
             EnsureDisplay();
+            // Below, every pixel is written exactly once (fills, runs of fills, or per-pixel
+            // paint), so the buffer needs no clear first.
+            pixelBufferBlank = false;
 
-            byte fillAlpha = (byte)Math.Clamp((int)(globalOpacity * 255f * 0.45f), 18, 56);
-            Color32 friendlyBase = new Color32(FriendlyTint.r, FriendlyTint.g, FriendlyTint.b, fillAlpha);
-            Color32 hostileBase = new Color32(HostileTint.r, HostileTint.g, HostileTint.b, fillAlpha);
-
+            // A wash, not a paint job: the terrain underneath has to stay readable.
+            float fillAlpha = Math.Clamp(globalOpacity * 255f * 0.32f, 12f, 40f);
             float pxPerCellX = CellSize / WorldSizeX * texWidth;
             float pxPerCellY = CellSize / WorldSizeY * texHeight;
             float originPxX = (OriginX + WorldSizeX * 0.5f) / WorldSizeX * texWidth;
             float originPxY = (OriginZ + WorldSizeY * 0.5f) / WorldSizeY * texHeight;
+            // Smoothstep weights steepen the field to 1.5 per cell at a border: this turns a
+            // field value into "pixels inside the border".
+            float edgeScale = Math.Min(pxPerCellX, pxPerCellY) / 1.5f;
+            int period = Math.Clamp((int)(Math.Min(pxPerCellX, pxPerCellY) / 2f), 4, 12);
+            int hairline = Math.Max(1, period / 5);
 
-            for (int q = 0; q < displayQuadCount; q++)
+            // The pixel centre's place in the field depends on its column alone, or its row
+            // alone, so those terms are worked out once per column and per row, not once per
+            // quad row and pixel. Every expression below is the original one, hoisted.
+            BakeScratch scratch = bakeScratch ?? (bakeScratch = new BakeScratch());
+            scratch.Reserve(texWidth, texHeight, ResolutionX, ResolutionY);
+            BakeColumn[] columns = scratch.Columns;
+            BakeRow[] rows = scratch.Rows;
+            int[] quadX0 = scratch.QuadX0, quadX1 = scratch.QuadX1;
+            int[] quadY0 = scratch.QuadY0, quadY1 = scratch.QuadY1;
+            for (int qc = -1; qc < ResolutionX; qc++)
             {
-                SectorClusterTree.Cluster quad = displayClusters[q];
-                SectorControl state = (SectorControl)((quad.Key >> 2) & 3);
-                if (state == SectorControl.Neutral) continue;
-
-                int band = quad.Key & 3;
-                int pxMin = Math.Max(0, (int)Math.Floor(originPxX + quad.X * pxPerCellX));
-                int pyMin = Math.Max(0, (int)Math.Floor(originPxY + quad.Y * pxPerCellY));
-                int pxMax = Math.Min(texWidth - 1, (int)Math.Floor(originPxX + (quad.X + quad.Width) * pxPerCellX) - 1);
-                int pyMax = Math.Min(texHeight - 1, (int)Math.Floor(originPxY + (quad.Y + quad.Height) * pxPerCellY) - 1);
-                if (pxMax < pxMin || pyMax < pyMin) continue;
-
-                float weight = band == 2 ? 1f : band == 1 ? 0.55f : 0.22f;
-                Color32 friendly = WeightedAlpha(friendlyBase, weight);
-                Color32 hostile = WeightedAlpha(hostileBase, weight);
-                bool striped = state == SectorControl.Contested;
-                // A contested square is hatched red/blue, never a third colour: the stripe
-                // runs follow the cell's control value, so the wider run is the side that
-                // holds more of the square. Every square keeps at least one pixel of each
-                // side, so "contested" never reads as solid.
-                int period = striped ? Math.Clamp((pxMax - pxMin + 1) / 3, 4, 12) : 0;
-                int friendlyRun = striped ? StripeRun(quad.Y * ResolutionX + quad.X, period) : 0;
-
-                for (int y = pyMin; y <= pyMax; y++)
+                int xMin = Math.Max(0, QuadStart(originPxX, pxPerCellX, qc, ResolutionX));
+                int xMax = Math.Min(texWidth, QuadStart(originPxX, pxPerCellX, qc + 1, ResolutionX)) - 1;
+                quadX0[qc + 1] = xMin;
+                quadX1[qc + 1] = xMax;
+                for (int x = xMin; x <= xMax; x++)
                 {
-                    int rowOffset = y * texWidth;
-                    for (int x = pxMin; x <= pxMax; x++)
-                    {
-                        if (striped)
-                        {
-                            int stripe = (x - pxMin + y - pyMin) % period;
-                            pixelBuffer[rowOffset + x] = stripe < friendlyRun ? friendly : hostile;
-                            continue;
-                        }
-                        pixelBuffer[rowOffset + x] = state == SectorControl.Friendly ? friendly : hostile;
-                    }
+                    float cellX = (x + 0.5f - originPxX) / pxPerCellX;
+                    float tx = Math.Clamp(cellX - 0.5f - qc, 0f, 1f);
+                    columns[x].Tx = tx;
+                    columns[x].Sx = tx * tx * (3f - 2f * tx);
+                    columns[x].Cell = Math.Clamp((int)cellX, 0, ResolutionX - 1);
+                }
+            }
+            for (int qr = -1; qr < ResolutionY; qr++)
+            {
+                int yMin = Math.Max(0, QuadStart(originPxY, pxPerCellY, qr, ResolutionY));
+                int yMax = Math.Min(texHeight, QuadStart(originPxY, pxPerCellY, qr + 1, ResolutionY)) - 1;
+                quadY0[qr + 1] = yMin;
+                quadY1[qr + 1] = yMax;
+                for (int y = yMin; y <= yMax; y++)
+                {
+                    float cellY = (y + 0.5f - originPxY) / pxPerCellY;
+                    float ty = Math.Clamp(cellY - 0.5f - qr, 0f, 1f);
+                    rows[y].Ty = ty;
+                    rows[y].Sy = ty * ty * (3f - 2f * ty);
+                    rows[y].Cell = Math.Clamp((int)cellY, 0, ResolutionY - 1);
                 }
             }
 
-            // 2. The front line itself is no longer rasterised here: the map draws it as one
-            // plain vector line (`Presentation/MapUi/FrontlineGraphic`) so it stays sharp at
-            // every zoom instead of magnifying the overlay texture's resolution.
+            float hostileR = HostileTint.r, hostileG = HostileTint.g, hostileB = HostileTint.b;
+            float spanR = FriendlyTint.r - HostileTint.r, spanG = FriendlyTint.g - HostileTint.g, spanB = FriendlyTint.b - HostileTint.b;
+            // A quad whose four corners are all held is owned in full: owned is exactly 1 there.
+            float insideHeld = (1f - 0.5f) * edgeScale;
+            float coverHeld = Math.Min(1f, insideHeld + 0.5f);
+            float rimHeld = Math.Max(0f, 1f - Math.Abs(insideHeld - RimInset) / RimInset);
+            // (insideHeld <= -0.5f never holds: edgeScale is positive.)
+
+            // Quads tile the texture, so each pixel belongs to one quad: plain quads and the
+            // unheld ground between them are written as runs of one colour, only the border
+            // pays per pixel.
+            int nextRow = 0;
+            for (int qr = -1; qr < ResolutionY; qr++)
+            {
+                int yMin = quadY0[qr + 1], yMax = quadY1[qr + 1];
+                if (yMax < yMin) continue;
+                if (yMin > nextRow) FillSpan(pixelBuffer, nextRow * texWidth, (yMin - nextRow) * texWidth, clear);
+                nextRow = yMax + 1;
+
+                int r0 = Math.Max(qr, 0), r1 = Math.Min(qr + 1, ResolutionY - 1);
+                int runFrom = 0, runTo = 0, nextCol = 0;
+                Color32 runColor = clear;
+                for (int qc = -1; qc < ResolutionX; qc++)
+                {
+                    int xMin = quadX0[qc + 1], xMax = quadX1[qc + 1];
+                    if (xMax < xMin) continue;
+                    if (xMin > nextCol) AddRun(pixelBuffer, texWidth, ref runFrom, ref runTo, ref runColor, yMin, yMax, nextCol, xMin, clear);
+                    nextCol = xMax + 1;
+
+                    int c0 = Math.Max(qc, 0), c1 = Math.Min(qc + 1, ResolutionX - 1);
+                    int i00 = r0 * ResolutionX + c0, i10 = r0 * ResolutionX + c1;
+                    int i01 = r1 * ResolutionX + c0, i11 = r1 * ResolutionX + c1;
+                    SectorControl s00 = sectorStates[i00], s10 = sectorStates[i10];
+                    SectorControl s01 = sectorStates[i01], s11 = sectorStates[i11];
+                    if (s00 == SectorControl.Neutral && s10 == SectorControl.Neutral &&
+                        s01 == SectorControl.Neutral && s11 == SectorControl.Neutral)
+                    {
+                        AddRun(pixelBuffer, texWidth, ref runFrom, ref runTo, ref runColor, yMin, yMax, xMin, xMax + 1, clear);
+                        continue;
+                    }
+
+                    float w00 = BandWeight(i00), w10 = BandWeight(i10), w01 = BandWeight(i01), w11 = BandWeight(i11);
+                    if (s00 != SectorControl.Contested && s00 == s10 && s00 == s01 && s00 == s11 &&
+                        w00 == w10 && w00 == w01 && w00 == w11)
+                    {
+                        Color32 flat = s00 == SectorControl.Friendly ? FriendlyTint : HostileTint;
+                        flat.a = (byte)Math.Max(1f, fillAlpha * w00);
+                        AddRun(pixelBuffer, texWidth, ref runFrom, ref runTo, ref runColor, yMin, yMax, xMin, xMax + 1, flat);
+                        continue;
+                    }
+
+                    FlushRun(pixelBuffer, texWidth, runFrom, runTo, runColor, yMin, yMax);
+                    runFrom = runTo = 0;
+
+                    float o00 = w00 > 0f ? 1f : 0f, o10 = w10 > 0f ? 1f : 0f, o01 = w01 > 0f ? 1f : 0f, o11 = w11 > 0f ? 1f : 0f;
+                    float k00 = s00 == SectorControl.Contested ? 1f : 0f, k10 = s10 == SectorControl.Contested ? 1f : 0f;
+                    float k01 = s01 == SectorControl.Contested ? 1f : 0f, k11 = s11 == SectorControl.Contested ? 1f : 0f;
+                    bool hatched = k00 + k10 + k01 + k11 > 0f;
+                    bool held = w00 > 0f && w10 > 0f && w01 > 0f && w11 > 0f;
+                    float h00 = TintHold(i00), h10 = TintHold(i10), h01 = TintHold(i01), h11 = TintHold(i11);
+
+                    // Bilinear terms of this quad, split into the part that depends on the
+                    // column and the part the row adds: value = low + delta * rowT.
+                    float hx0 = h10 - h00, hx1 = (h11 - h01) - hx0;
+                    float hy0 = h01 - h00, hy1 = (h11 - h10) - hy0;
+                    for (int x = xMin; x <= xMax; x++)
+                    {
+                        ref BakeColumn column = ref columns[x];
+                        float sx = column.Sx, tx = column.Tx;
+                        float low = w00 + (w10 - w00) * sx;
+                        column.WLow = low;
+                        column.WDelta = w01 + (w11 - w01) * sx - low;
+                        low = h00 + (h10 - h00) * tx;
+                        column.HLow = low;
+                        column.HDelta = h01 + (h11 - h01) * tx - low;
+                        float gy = (hy0 + hy1 * tx) / pxPerCellY;
+                        column.Gy2 = gy * gy;
+                        if (!held)
+                        {
+                            low = o00 + (o10 - o00) * sx;
+                            column.OLow = low;
+                            column.ODelta = o01 + (o11 - o01) * sx - low;
+                        }
+                        if (hatched)
+                        {
+                            low = k00 + (k10 - k00) * sx;
+                            column.KLow = low;
+                            column.KDelta = k01 + (k11 - k01) * sx - low;
+                        }
+                    }
+
+                    for (int y = yMin; y <= yMax; y++)
+                    {
+                        float ty = rows[y].Ty, sy = rows[y].Sy;
+                        float gx = (hx0 + hx1 * ty) / pxPerCellX;
+                        float gx2 = gx * gx;
+                        int cellRow = rows[y].Cell;
+                        int rowOffset = y * texWidth;
+                        int phase = (xMin + y) % period;
+                        for (int x = xMin; x <= xMax; x++, phase = phase + 1 == period ? 0 : phase + 1)
+                        {
+                            ref BakeColumn column = ref columns[x];
+                            float cover, rim, weight;
+                            if (held)
+                            {
+                                cover = coverHeld;
+                                rim = rimHeld;
+                                weight = column.WLow + column.WDelta * sy;
+                            }
+                            else
+                            {
+                                float owned = column.OLow + column.ODelta * sy;
+                                float inside = (owned - 0.5f) * edgeScale;
+                                if (inside <= -0.5f)
+                                {
+                                    pixelBuffer[rowOffset + x] = clear;
+                                    continue;
+                                }
+                                cover = Math.Min(1f, inside + 0.5f);
+                                float shape = column.WLow + column.WDelta * sy;
+                                weight = shape / owned;
+                                rim = Math.Max(0f, 1f - Math.Abs(inside - RimInset) / RimInset);
+                            }
+                            float alpha = fillAlpha * (weight + rim * RimStrength);
+
+                            // Which side: the hold field itself, one pixel of blend across its zero.
+                            float hold = column.HLow + column.HDelta * ty;
+                            float slope = (float)Math.Sqrt(gx2 + column.Gy2);
+                            float friendly = slope > 1e-6f ? ClampF(hold / slope + 0.5f, 0f, 1f) : hold >= 0f ? 1f : 0f;
+
+                            if (hatched)
+                            {
+                                // No man's land, never a third colour: the wash fades and thin
+                                // diagonal hairlines in the challenger's colour cross it. The base
+                                // keeps the side that leads (the hold contour), so a glance still
+                                // says who is ahead without a field of full-width stripes.
+                                float contested = column.KLow + column.KDelta * sy;
+                                float hatch = ClampF((contested - 0.5f) * edgeScale + 0.5f, 0f, 1f);
+                                if (hatch > 0f)
+                                {
+                                    if (phase < hairline)
+                                    {
+                                        friendly += ((friendly >= 0.5f ? 0f : 1f) - friendly) * hatch;
+                                        alpha += fillAlpha * HatchStrength * hatch;
+                                    }
+                                    else alpha *= 1f - NoMansLandFade * hatch;
+                                }
+                            }
+
+                            ref Color32 pixel = ref pixelBuffer[rowOffset + x];
+                            pixel.r = (byte)(hostileR + spanR * friendly);
+                            pixel.g = (byte)(hostileG + spanG * friendly);
+                            pixel.b = (byte)(hostileB + spanB * friendly);
+                            pixel.a = (byte)ClampF(alpha * cover, 1f, 255f);
+                        }
+                    }
+                }
+                if (nextCol < texWidth) AddRun(pixelBuffer, texWidth, ref runFrom, ref runTo, ref runColor, yMin, yMax, nextCol, texWidth, clear);
+                FlushRun(pixelBuffer, texWidth, runFrom, runTo, runColor, yMin, yMax);
+            }
+            if (nextRow < texHeight) FillSpan(pixelBuffer, nextRow * texWidth, (texHeight - nextRow) * texWidth, clear);
+
             return pixelBuffer;
         }
 
-        private static Color32 WeightedAlpha(Color32 color, float weight)
-            => new Color32(color.r, color.g, color.b, (byte)Math.Max(1f, color.a * weight));
+        /// <summary><c>Math.Clamp</c> for floats, small enough for the JIT to inline into the pixel loop.</summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static float ClampF(float value, float low, float high)
+            => value < low ? low : value > high ? high : value;
+
+        private static void FillSpan(Color32[] buffer, int start, int count, Color32 color)
+        {
+            if (count > 0) Array.Fill(buffer, color, start, count);
+        }
 
         /// <summary>
-        /// Pixels of one stripe period that belong to the friendly side: the cell's control
-        /// value, so the wider run is the side that holds more of the square.
+        /// Queues columns [<paramref name="from"/>, <paramref name="to"/>) of rows y0..y1 in one colour,
+        /// extending the pending run when it is the same colour right next door.
         /// </summary>
-        private int StripeRun(int index, int period)
+        private static void AddRun(Color32[] buffer, int texWidth, ref int runFrom, ref int runTo, ref Color32 runColor,
+            int y0, int y1, int from, int to, Color32 color)
+        {
+            if (runTo > runFrom && runTo == from &&
+                runColor.r == color.r && runColor.g == color.g && runColor.b == color.b && runColor.a == color.a)
+            {
+                runTo = to;
+                return;
+            }
+            FlushRun(buffer, texWidth, runFrom, runTo, runColor, y0, y1);
+            runFrom = from;
+            runTo = to;
+            runColor = color;
+        }
+
+        private static void FlushRun(Color32[] buffer, int texWidth, int runFrom, int runTo, Color32 color, int y0, int y1)
+        {
+            int count = runTo - runFrom;
+            if (count <= 0) return;
+            if (count == texWidth)
+            {
+                // Full-width rows are one block of memory.
+                FillSpan(buffer, y0 * texWidth, (y1 - y0 + 1) * texWidth, color);
+                return;
+            }
+            for (int y = y0; y <= y1; y++) Array.Fill(buffer, color, y * texWidth + runFrom, count);
+        }
+
+        /// <summary>Per pixel column: the quad-independent field position, then the current quad's bilinear terms.</summary>
+        private struct BakeColumn
+        {
+            public float Tx, Sx;
+            public int Cell;
+            public float OLow, ODelta, WLow, WDelta, HLow, HDelta, KLow, KDelta, Gy2;
+        }
+
+        private struct BakeRow
+        {
+            public float Ty, Sy;
+            public int Cell;
+        }
+
+        /// <summary>Per-bake working tables, kept between bakes so a re-bake allocates nothing.</summary>
+        private sealed class BakeScratch
+        {
+            public BakeColumn[] Columns = new BakeColumn[0];
+            public BakeRow[] Rows = new BakeRow[0];
+            public int[] QuadX0 = new int[0], QuadX1 = new int[0], QuadY0 = new int[0], QuadY1 = new int[0];
+
+            public void Reserve(int texWidth, int texHeight, int resolutionX, int resolutionY)
+            {
+                if (Columns.Length < texWidth) Columns = new BakeColumn[texWidth];
+                if (Rows.Length < texHeight) Rows = new BakeRow[texHeight];
+                if (QuadX0.Length < resolutionX + 1) { QuadX0 = new int[resolutionX + 1]; QuadX1 = new int[resolutionX + 1]; }
+                if (QuadY0.Length < resolutionY + 1) { QuadY0 = new int[resolutionY + 1]; QuadY1 = new int[resolutionY + 1]; }
+            }
+        }
+
+        /// <summary>Pixels inside the border where the rim line peaks; it is twice this wide.</summary>
+        private const float RimInset = 1.25f;
+        private const float RimStrength = 1.6f;
+        private const float HatchStrength = 0.9f;
+        /// <summary>How far contested ground's wash fades between the hairlines.</summary>
+        private const float NoMansLandFade = 0.55f;
+        /// <summary>Steps of hold the tint can tell apart; the display hash re-bakes on one step.</summary>
+        private const float TintHoldSteps = 8f;
+
+        /// <summary>First pixel whose centre lies in the quad starting at cell centre <paramref name="quad"/>;
+        /// the outermost quads run to the grid edge.</summary>
+        private static int QuadStart(float originPx, float pxPerCell, int quad, int resolution)
+        {
+            float cell = quad < 0 ? 0f : quad >= resolution ? resolution : quad + 0.5f;
+            return (int)Math.Ceiling(originPx + cell * pxPerCell - 0.5f);
+        }
+
+        /// <summary>Full at the front, quiet in the rear, nothing on unheld ground.</summary>
+        private float BandWeight(int index)
+        {
+            byte band = frontBand[index];
+            // Unheld ground is bare unless ComputeFrontBand marked it a closed-in gap (band + 1).
+            if (sectorStates[index] == SectorControl.Neutral)
+                return band == 3 ? 1f : band == 2 ? 0.55f : band == 1 ? 0.22f : 0f;
+            return band == 2 ? 1f : band == 1 ? 0.55f : 0.22f;
+        }
+
+        /// <summary>The cell's hold in coarse signed steps, never zero for held ground.</summary>
+        private float TintHold(int index) => TintStep(index) / TintHoldSteps;
+
+        private int TintStep(int index)
         {
             float hold = holdStrength[index];
-            float share = Math.Clamp((float.IsFinite(hold) ? hold : 0f) * 0.5f + 0.5f, 0f, 1f);
-            return Math.Clamp((int)Math.Round(share * period), 1, period - 1);
+            if (sectorStates[index] == SectorControl.Neutral) return frontBand[index] != 0 ? GapStep(index) : 0;
+            if (!float.IsFinite(hold) || hold == 0f) return 0;
+            int step = (int)Math.Round(hold * TintHoldSteps);
+            return step != 0 ? step : hold > 0f ? 1 : -1;
+        }
+
+        /// <summary>
+        /// The side a closed-in gap leans to: one step toward whoever holds more of its four
+        /// neighbours, zero when they balance, so on the line the two colours meet inside it.
+        /// </summary>
+        private int GapStep(int index)
+        {
+            int r = index / ResolutionX, c = index - r * ResolutionX;
+            float sum = 0f;
+            if (r + 1 < ResolutionY) sum += GapHold(index + ResolutionX);
+            if (c + 1 < ResolutionX) sum += GapHold(index + 1);
+            if (r > 0) sum += GapHold(index - ResolutionX);
+            if (c > 0) sum += GapHold(index - 1);
+            return sum > 0.01f ? 1 : sum < -0.01f ? -1 : 0;
+        }
+
+        private float GapHold(int index)
+        {
+            float hold = holdStrength[index];
+            return sectorStates[index] == SectorControl.Neutral || !float.IsFinite(hold) ? 0f : Math.Sign(hold);
         }
     }
 }

@@ -8,7 +8,7 @@ namespace BoscaliSummer.Modules.Vanguard
 {
     /// <summary>
     /// VANGUARD near-future aircraft weapons. Content ships as an embedded Blueprinter bundle
-    /// (Assets/Vanguard.nobp); without Blueprinter the weapons do not exist, so the module stays out.
+    /// (assets/BoscaliSummer.nobp); without Blueprinter the weapons do not exist, so the module stays out.
     /// </summary>
     internal sealed class VanguardModule : IModule
     {
@@ -77,7 +77,9 @@ namespace BoscaliSummer.Modules.Vanguard
             context.AddSceneService<Presentation.SkywellScopeFeed>(60);
             Networking.VanguardNet drones = context.AddSceneService<Networking.VanguardNet>(60);
             context.AddService<IDroneCommand>(drones);
-            new VanguardScopeGauges(drones).Register();      // the TAC BOARD's LANCE, AEGIS and REMORA gauges
+            var scopeGauges = new VanguardScopeGauges(drones);
+            scopeGauges.Register();      // the TAC BOARD's LANCE, AEGIS and REMORA gauges
+            context.OnTeardown(scopeGauges.Unregister);
             context.AddSceneService<HamilcarService>(60);
         }
     }

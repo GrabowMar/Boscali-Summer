@@ -6,11 +6,17 @@
     <LangVersion>12</LangVersion>
     <Nullable>disable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
+    <!-- WingBoardScope is linked without the runtime that fills it (as in BoscaliSummer.Tests). -->
+    <NoWarn>$(NoWarn);CS0649</NoWarn>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="..\..\modules\Wing\Domain\Economy\StationLayout.cs" Link="Economy\StationLayout.cs" />
+    <Compile Include="..\..\modules\Wing\Domain\Economy\LoadoutSummary.cs" Link="Economy\LoadoutSummary.cs" />
+    <Compile Include="..\..\modules\Wing\Domain\Economy\LoadoutTemplateCodec.cs" Link="Economy\LoadoutTemplateCodec.cs" />
     <Compile Include="..\..\modules\Wing\Domain\Pure\*.cs" LinkBase="Pure" />
     <Compile Include="..\..\Core\Util\MiniJson.cs" Link="MiniJson.cs" />
     <Compile Include="..\..\Core\Contracts\Scope\WingBoardScope.cs" Link="WingBoardScope.cs" />
+    <Compile Include="..\..\Core\Contracts\IWingSortieOrders.cs" Link="IWingSortieOrders.cs" />
     <Compile Include="..\BoscaliSummer.Tests\TestAssert.cs" Link="TestAssert.cs" />
   </ItemGroup>
 </Project>

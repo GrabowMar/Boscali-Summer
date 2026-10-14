@@ -1,9 +1,13 @@
+#if !PUBLIC_RELEASE
 using System;
 using System.Collections.Generic;
+using System.Globalization;
+using System.Reflection;
+using BepInEx.Configuration;
 using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Diagnostics;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Services;
+using BoscaliSummer.Modules.Hud.Configuration;
 using BoscaliSummer.Modules.Hud.Domain;
 using BoscaliSummer.Modules.Hud.Presentation;
 using NOAvionics;
@@ -27,6 +31,161 @@ namespace BoscaliSummer.Modules.Hud.Runtime
                 GameManager.gameState != GameState.SinglePlayer || !GameAccess.IsServer())
                 failure = Failure("HudAutomation", "guard", "requires a hosted single-player nomodkit scenario");
             return failure == null;
+        }
+
+        private static object[] pilotOptions;
+
+        /// <summary>
+        /// Set any of the TAC BOARD's options through the settings contract (<see cref="ITacBoardSettings"/>, the same door the SET console and the C menu use) so ONE sim run can try several looks, and return every option as it
+        /// now stands. The names are the contract's, in any case (enabled, layout, scale, offsetX, offsetY, opacity, shade, declutter, scopeMode, sway, corners, showLamps, showSystemsStrip, showGauges, showTicker, pageThreat,
+        /// pageShot, pageMissileCam, pageApproach, pageWing, pageStrike, pageDock, pageObjective, pageSystems, threatHoldSeconds, pageMinSeconds); an enum is given by name (wide, stack, full, lean, minimal, auto, off). A name that is
+        /// none of them fails the call, so a typo cannot waste a run. IN MEMORY ONLY: the contract's setters save the config file on every set, so the file's save-on-set is held off around them and put back; the file on
+        /// disk is never written by this hook and the pilot's saved options come back with the next start. <c>restore</c> true first puts every option back to what it was at the first call of the run (the pilot's own values).
+        /// The board takes a change on its next 10 Hz tick: wait before a capture.
+        /// </summary>
+        public static Dictionary<string, object> Configure(Dictionary<string, object> args)
+        {
+            if (!Guard(out Dictionary<string, object> failure)) return failure;
+            if (!ModuleServices.TryGet(out ITacBoardSettings options) || options == null)
+                return Failure("HudAutomation", "Configure", "no TAC BOARD settings service");
+            PropertyInfo[] properties = typeof(ITacBoardSettings).GetProperties();
+            if (args != null)
+                foreach (string key in args.Keys)
+                    if (key != "restore" && Array.FindIndex(properties, p => string.Equals(p.Name, key, StringComparison.OrdinalIgnoreCase)) < 0)
+                        return Failure("HudAutomation", "Configure", "no TAC BOARD option called '" + key + "'");
+            if (pilotOptions == null)
+            {
+                pilotOptions = new object[properties.Length];
+                for (int i = 0; i < properties.Length; i++) pilotOptions[i] = properties[i].GetValue(options);
+            }
+            ConfigFile file = (options as HudSettings)?.Enabled.ConfigFile;
+            bool save = file != null && file.SaveOnConfigSet;
+            if (file != null) file.SaveOnConfigSet = false;
+            var result = new Dictionary<string, object> { { "ok", true }, { "saved", false } };
+            try
+            {
+                for (int i = 0; i < properties.Length; i++)
+                {
+                    PropertyInfo option = properties[i];
+                    if (Bool(args, "restore")) option.SetValue(options, pilotOptions[i]);
+                    object given = args != null ? FindIgnoringCase(args, option.Name) : null;
+                    if (given != null) option.SetValue(options, OptionValue(option.PropertyType, given));
+                }
+            }
+            catch (Exception e) { return Failure("HudAutomation", "Configure", "could not set an option: " + e.Message); }
+            finally { if (file != null) file.SaveOnConfigSet = save; }
+            foreach (PropertyInfo option in properties)
+            {
+                object value = option.GetValue(options);
+                result[char.ToLowerInvariant(option.Name[0]) + option.Name.Substring(1)] = value is Enum ? value.ToString() : value;
+            }
+            Debug.Log("[HudAutomation] Configure: " + Describe(result));
+            return result;
+        }
+
+        private static object FindIgnoringCase(Dictionary<string, object> args, string name)
+        {
+            foreach (KeyValuePair<string, object> pair in args)
+                if (string.Equals(pair.Key, name, StringComparison.OrdinalIgnoreCase)) return pair.Value;
+            return null;
+        }
+
+        /// <summary>A scenario's JSON value as the option's own type: a bool, a number, or an enum by name (any case).</summary>
+        private static object OptionValue(Type type, object given)
+        {
+            if (type.IsEnum) return given is string name ? Enum.Parse(type, name, true) : Enum.ToObject(type, Convert.ToInt32(given, CultureInfo.InvariantCulture));
+            if (type == typeof(bool)) return Convert.ToBoolean(given, CultureInfo.InvariantCulture);
+            return Convert.ToSingle(given, CultureInfo.InvariantCulture);
+        }
+
+        /// <summary>
+        /// Pushes DL EVT LOG's test lines through the game's own feed (<c>MessageUI.KillFeed</c> and <c>GameMessage</c>, both ending in <c>MessageFeed.Enqueue</c>, the one place the log's patch listens): a kill line with colour tags, one in
+        /// which the pilot's own aircraft is the killer, a plain game message and a "Name: text" chat line. Returns how many it pushed and the pilot's names as the log reads them. Wait two seconds, then capture.
+        /// </summary>
+        public static Dictionary<string, object> Feed(Dictionary<string, object> args)
+        {
+            if (!Guard(out Dictionary<string, object> failure)) return failure;
+            MessageUI ui = SceneSingleton<MessageUI>.i;
+            if (ui == null) return Failure("HudAutomation", "Feed", "no MessageUI");
+            string own = BoscaliSummer.Modules.Hud.Patches.EventFeed.OwnAircraft();
+            ui.KillFeed("<color=#58A8FFFF>Left Hook</color> shot down <color=#FF4D4DFF>Bravo Two</color>");
+            ui.KillFeed("<color=#58A8FFFF>" + (own ?? "Anumeric") + "</color> shot down <color=#FF4D4DFF>T9K41 Boltstrike</color>");
+            ui.GameMessage("Enemy airbase captured");
+            ui.GameMessage("<color=#AABBCCFF>Pilot One:</color> Rolling in on the airfield now");
+            var result = new Dictionary<string, object>
+            {
+                { "ok", true }, { "pushed", 4 },
+                { "ownPlayer", BoscaliSummer.Modules.Hud.Patches.EventFeed.OwnPlayer() ?? "" }, { "ownAircraft", own ?? "" },
+            };
+            Debug.Log("[HudAutomation] Feed: " + Describe(result));
+            return result;
+        }
+
+        /// <summary>
+        /// Pushes the CUE stack's test messages through the game's own calls: <c>AircraftActionsReport.ReportText</c> for an action report ("Weapon safety lock Disabled", armed: AMBER) and for a damage failure the way
+        /// <c>StatusDisplay</c> writes one (alert-coloured: RED), <c>AllocationDisplay.Show</c> for a funds line and <c>KillDisplay.DisplayBonus</c> for a score line. The texts can be given (<c>action</c>, <c>failure</c>) and so
+        /// can the amounts (<c>funds</c>, <c>score</c>); <c>push</c> false pushes nothing and only reports, <c>only</c> (a list of action, failure, funds, score) pushes just those (a later step reads the stack again). Returns the cue ring newest first (text, class, severity, source, size, life, age),
+        /// how many cues the stack has drawn and which game boxes are in its charge; <c>gear</c> true / false lowers or raises the seated player's gear, which the game answers with a real weapon safety report. The action report is captured whether the game's own box takes it or the radio module sends it to the ticker; the funds line shows only while
+        /// the game's allocation display is visible, the score line while the game's kill display is up. Cues last the game's time (five seconds for the reports and the score line): capture 0.15 s, 1 s and 4.8 s later.
+        /// </summary>
+        public static Dictionary<string, object> Cue(Dictionary<string, object> args)
+        {
+            if (!Guard(out Dictionary<string, object> failure)) return failure;
+            AircraftActionsReport report = SceneSingleton<AircraftActionsReport>.i;
+            if (report == null) return Failure("HudAutomation", "Cue", "no AircraftActionsReport");
+            var pushed = new List<object>();
+            if (!Has(args, "push") || Bool(args, "push"))
+            {
+                string armed = Text(args, "action") ?? "Weapon safety lock <b>Disabled</b>", broke = Text(args, "failure") ?? "Hydraulic failure", only = Text(args, "only");
+                bool Wants(string name) => string.IsNullOrEmpty(only) || only.IndexOf(name, StringComparison.OrdinalIgnoreCase) >= 0;
+                if (Wants("action"))
+                {
+                    report.ReportText(armed, 5f);
+                    pushed.Add("action");
+                }
+                if (Wants("failure"))
+                {
+                    report.ReportText(StringHelper.AddColor(broke, NuclearOption.UIStyleSystem.ThemeManager.Active.ColorTheme.Alert), 5f);
+                    pushed.Add("failure");
+                }
+                AllocationDisplay allocation = SceneSingleton<AllocationDisplay>.i;
+                if (Wants("funds") && allocation != null && GameManager.GetLocalPlayer(out NuclearOption.Networking.Player player) && player != null)
+                {
+                    allocation.Show(player, Number(args, "funds", 803700f));
+                    pushed.Add("funds");
+                }
+                KillDisplay score = SceneSingleton<KillDisplay>.i;
+                if (Wants("score") && score != null)
+                {
+                    score.DisplayBonus(Number(args, "score", 3.5f));
+                    pushed.Add("score");
+                }
+            }
+            // gear: true / false puts the seated player's landing gear down or up through the game's own call: the game then raises its own weapon safety report (Enabled while the gear is out, Disabled once it is up again).
+            if (Has(args, "gear") && GameManager.GetLocalAircraft(out Aircraft own) && own != null)
+            {
+                own.SetGear(Bool(args, "gear"));
+                pushed.Add("gear");
+            }
+            float now = Time.timeSinceLevelLoad;
+            var cues = new List<object>();
+            for (int i = BoscaliSummer.Modules.Hud.Patches.CueFeed.Log.Count - 1; i >= 0; i--)
+            {
+                Cue c = BoscaliSummer.Modules.Hud.Patches.CueFeed.Log[i];
+                cues.Add(new Dictionary<string, object>
+                {
+                    { "text", c.Text }, { "class", CueWords.Of(c.Class) }, { "severity", c.Severity.ToString() }, { "source", c.Source.ToString() },
+                    { "size", c.Size }, { "life", c.Life }, { "age", now - c.Start }, { "delay", c.Start - c.Arrival },
+                });
+            }
+            HudBoard board = HudBoard.Instance;
+            var result = new Dictionary<string, object>
+            {
+                { "ok", true }, { "pushed", pushed }, { "count", cues.Count }, { "cues", cues },
+                { "drawn", board != null ? board.CueDrawn : -1 }, { "charge", board != null ? board.CueInCharge : -1 },
+            };
+            Debug.Log("[HudAutomation] Cue: " + Describe(result));
+            return result;
         }
 
         /// <summary>Fire one own missile station at the nearest enemy aircraft (blind if none).</summary>
@@ -60,6 +219,54 @@ namespace BoscaliSummer.Modules.Hud.Runtime
                 { "missiles_after", OwnMissiles(a) },
             };
             Debug.Log("[HudAutomation] Fire: " + Describe(result));
+            return result;
+        }
+
+        /// <summary>
+        /// Select the first loaded fixed gun, designate the nearest enemy aircraft and report the native
+        /// lead pipper (tests/ingame/gun-pipper.json). Call it three times about a second apart: the first
+        /// sights the target, the second designates it, the third reads the pipper.
+        /// </summary>
+        public static Dictionary<string, object> Gun(Dictionary<string, object> args)
+        {
+            if (!Guard(out Dictionary<string, object> failure)) return failure;
+            if (!GameManager.GetLocalAircraft(out Aircraft a) || a == null || a.disabled)
+                return Failure("HudAutomation", "Gun", "no live local aircraft");
+            WeaponStation gun = null;
+            if (a.weaponStations != null)
+                foreach (WeaponStation s in a.weaponStations)
+                {
+                    if (s == null || s.WeaponInfo == null || s.WeaponInfo.muzzleVelocity <= 0f || s.HasTurret() || s.Ammo <= 0)
+                        continue;
+                    gun = s;
+                    break;
+                }
+            if (gun == null)
+                return Failure("HudAutomation", "Gun", "no loaded fixed gun");
+            Unit target = NearestEnemy(a, Number(args, "range", 3000f));
+            if (target == null)
+                return Failure("HudAutomation", "Gun", "no enemy aircraft in range");
+            CombatHUD hud = SceneSingleton<CombatHUD>.i;
+            if (hud == null || hud.aircraft != a)
+                return Failure("HudAutomation", "Gun", "the combat HUD is not attached to the local aircraft");
+            // A sighting keeps the track "accurate" for 4 s and spawns the map icon and HUD marker SelectUnit needs.
+            a.NetworkHQ.RpcUpdateTrackingInfo(target.persistentID);
+            if (a.weaponManager.currentWeaponStation != gun) a.SetActiveStation(gun.Number);
+            if (!hud.GetTargetList().Contains(target)) hud.SelectUnit(target);
+            HUDBoresightState sight = UnityEngine.Object.FindObjectOfType<HUDBoresightState>();
+            var pipper = sight == null ? null
+                : HarmonyLib.AccessTools.Field(typeof(HUDBoresightState), "projectedPosition")?.GetValue(sight) as UnityEngine.UI.Image;
+            var result = new Dictionary<string, object>
+            {
+                { "ok", true },
+                { "gun", gun.WeaponInfo.shortName ?? gun.WeaponInfo.weaponName ?? "GUN" },
+                { "range_m", Vector3.Distance(target.transform.position, a.transform.position) },
+                { "designated", hud.GetTargetList().Contains(target) ? 1 : 0 },
+                { "state", sight == null ? "none"
+                    : HarmonyLib.AccessTools.Field(typeof(HUDBoresightState), "displayState")?.GetValue(sight)?.ToString() ?? "?" },
+                { "pipper", pipper != null && pipper.enabled ? 1 : 0 },
+            };
+            Debug.Log("[HudAutomation] Gun: " + Describe(result));
             return result;
         }
 
@@ -238,3 +445,4 @@ namespace BoscaliSummer.Modules.Hud.Runtime
         }
     }
 }
+#endif

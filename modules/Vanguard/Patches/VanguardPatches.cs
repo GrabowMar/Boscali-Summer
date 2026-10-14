@@ -14,6 +14,7 @@ namespace BoscaliSummer.Modules.Vanguard.Patches
             if (__instance == null || __instance.definition == null) return;
             if (SentinelDrone.Attach(__instance) == null) GlaiveDrone.Attach(__instance); // GLAIVE-2A gets its own rig
             WeaponArticulation.Attach(__instance);
+            MaldxChaff.Attach(__instance);
             OrcaVisuals.Attach(__instance);
             RemoraVisuals.Attach(__instance);
             MaldjEmitter.Attach(__instance);
@@ -90,7 +91,7 @@ namespace BoscaliSummer.Modules.Vanguard.Patches
     {
         public static bool Intercept(WeaponStation station, Unit owner)
         {
-            if (station?.WeaponInfo == null || !station.WeaponInfo.name.Contains(VanguardKeys.SkywellInfo)) return false;
+            if (!SkywellBoard.IsKit(station?.WeaponInfo)) return false;
             // AI tankers are deployed by SkywellService; their trigger is swallowed.
             if (owner is Aircraft aircraft && aircraft.LocalSim && aircraft.Player != null) Networking.SkywellNet.RequestToggle(aircraft);
             return true;

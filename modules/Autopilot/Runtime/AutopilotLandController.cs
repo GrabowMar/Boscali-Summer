@@ -103,7 +103,6 @@ namespace BoscaliSummer.Modules.Autopilot.Runtime
         }
 
         private void Awake() => Instance = this;
-        private void Update() => BoscaliRadialMenu.Tick();
         private void OnDestroy() { if (Instance == this) Instance = null; }
 
         public void Configure(AutopilotSettings config) => settings = config;
@@ -371,8 +370,9 @@ namespace BoscaliSummer.Modules.Autopilot.Runtime
             if (!baseline && Time.timeSinceLevelLoad < nextSeveritySample) return;
             nextSeveritySample = Time.timeSinceLevelLoad + 1f;
             if (aircraft == null) { severity = 0f; return; }
-            UnitPart[] parts = aircraft.GetComponentsInChildren<UnitPart>(true);
-            int count = parts == null ? 0 : parts.Length;
+            IList<UnitPart> parts = aircraft.partLookup; // the game's own part list: no component scan
+            if (parts == null || parts.Count == 0) parts = aircraft.GetComponentsInChildren<UnitPart>(true);
+            int count = parts == null ? 0 : parts.Count;
             float hp = 0f;
             for (int i = 0; i < count; i++)
             {
@@ -678,11 +678,7 @@ namespace BoscaliSummer.Modules.Autopilot.Runtime
             return false;
         }
 
-        public void ResetForScene()
-        {
-            ResetState();
-            BoscaliRadialMenu.Reset();
-        }
+        public void ResetForScene() => ResetState();
 
         private void ResetState()
         {

@@ -59,10 +59,8 @@ namespace BoscaliSummer.Garrisons
         bool IBuildingOccupancy.IsOccupied(GameObject shell) =>
             GarrisonOccupancy.IsOccupied(shell);
 
-        bool IZoneFortificationService.Available => Urban.GarrisonsEnabled.Value;
-
         internal static bool SiegeActive =>
-            Urban.GarrisonsEnabled.Value && Urban.SiegeEnabled.Value;
+            BoscaliMission.FortificationsAllowed && Urban.GarrisonsEnabled.Value && Urban.SiegeEnabled.Value;
 
         internal static bool ArmorActive => SiegeActive && Urban.SiegeArmorBonus.Value;
 
@@ -109,6 +107,20 @@ namespace BoscaliSummer.Garrisons
             if (state.Defense == null) return;
             OccupiedBuildingMarking marking = state.Defense.GetComponent<OccupiedBuildingMarking>();
             if (marking != null) marking.SetShellDamage(frac);
+        }
+
+        /// <summary>Test seam for StrongpointAutomation: any shell that currently holds a live nest, and that nest.</summary>
+        internal static MapBuilding AnyStrongpointShell(out Building nest)
+        {
+            nest = null;
+            if (Instance == null) return null;
+            foreach (ShellState state in Instance.shellStates.Values)
+                if (state.Map != null && state.Defense != null && !state.Defense.disabled)
+                {
+                    nest = state.Defense;
+                    return state.Map;
+                }
+            return null;
         }
 
         /// <summary>
@@ -339,7 +351,7 @@ namespace BoscaliSummer.Garrisons
         bool IZoneFortificationService.TryFortify(
             Airbase airbase, FactionHQ owner, NuclearOption.Networking.Player requester, int shells)
         {
-            if (!GameAccess.IsServer() || airbase == null || owner == null || requester == null ||
+            if (!BoscaliMission.FortificationsAllowed || !GameAccess.IsServer() || airbase == null || owner == null || requester == null ||
                 airbase.AttachedAirbase || airbase.CurrentHQ != owner || requester.HQ != owner)
                 return false;
 
@@ -362,65 +374,13 @@ namespace BoscaliSummer.Garrisons
             return placed > 0;
         }
 
-        /// <summary>SPEC OPS seizures hold at most this many buildings theatre-wide, inside the 96 ceiling.</summary>
-        private const int MaxSeized = 24;
-
-        /// <summary>
-        /// A SPEC OPS seizure: the unowned civilian shells nearest the point, each in its own record
-        /// (keyed by the shell), so a hostile zone's garrison never blocks it and a capture never
-        /// clears it. The ordinary lifecycle check releases a seized building like any other.
-        /// </summary>
-        int IZoneFortificationService.TrySeize(float x, float z, float radius, FactionHQ owner, int shells)
-        {
-            if (!GameAccess.IsServer() || owner == null || float.IsNaN(x) || float.IsNaN(z) ||
-                !Urban.GarrisonsEnabled.Value || NetworkSceneSingleton<Spawner>.i == null) return 0;
-            if (shellCatalogue.Count == 0) RefreshCatalogue();
-            float limit = Mathf.Clamp(radius, 100f, 3000f);
-            seizeCandidates.Clear();
-            for (int i = 0; i < Math.Min(shellCatalogue.Count, 4096); i++)
-            {
-                GameObject shell = shellCatalogue[i];
-                if (shell == null || !shell.activeInHierarchy || GarrisonOccupancy.IsOccupied(shell) ||
-                    IsCriticalName(shell.name)) continue;
-                Building building = shell.GetComponentInParent<Building>();
-                if (building != null && (building.disabled || building.NetworkHQ != null)) continue;
-                Bounds bounds = GetShellBounds(shell);
-                if (bounds.size.x < RooftopPlacement.MinRoofSpan || bounds.size.z < RooftopPlacement.MinRoofSpan ||
-                    bounds.size.y < 3f) continue;
-                Vector3 global = bounds.center.ToGlobalPosition().AsVector3();
-                float distance = (global.x - x) * (global.x - x) + (global.z - z) * (global.z - z);
-                if (distance <= limit * limit) seizeCandidates.Add(new KeyValuePair<float, GameObject>(distance, shell));
-            }
-            seizeCandidates.Sort((a, b) => a.Key.CompareTo(b.Key));
-            int wanted = Mathf.Clamp(shells, 1, 4);
-            int placed = 0;
-            for (int i = 0; i < Math.Min(seizeCandidates.Count, 64) && placed < wanted && CountSeized() < MaxSeized; i++)
-            {
-                GameObject shell = seizeCandidates[i].Value;
-                int key = shell.GetInstanceID();
-                if (Occupy(shell, owner, null, key, "Seize:")) { seizedKeys.Add(key); placed++; }
-            }
-            seizeCandidates.Clear();
-            if (placed > 0)
-                Plugin.Logger.LogInfo($"[Urban Combat] SPEC OPS seized {placed} building(s) near {x:0} / {z:0} for {owner}.");
-            return placed;
-        }
-
-        private int CountSeized()
-        {
-            int count = 0;
-            foreach (int key in seizedKeys)
-                if (records.TryGetValue(key, out GarrisonRecord record)) count += record.Defenses.Count;
-            return count;
-        }
-
         /// <summary>
         /// An air-assault occupation: its own record keyed by the shell, like a seizure, and no
         /// airbase membership, so vanilla never re-owns the nest and no zone floor counts it.
         /// </summary>
         public bool TryOccupyBuilding(GameObject shell, FactionHQ owner)
         {
-            if (shell == null || !Urban.GarrisonsEnabled.Value || IsCriticalName(shell.name)) return false;
+            if (!BoscaliMission.FortificationsAllowed || shell == null || !Urban.GarrisonsEnabled.Value || IsCriticalName(shell.name)) return false;
             Building building = shell.GetComponentInParent<Building>();
             if (building != null && (building.disabled || (building.NetworkHQ != null && building.NetworkHQ != owner)))
                 return false;
@@ -452,7 +412,7 @@ namespace BoscaliSummer.Garrisons
 
         private bool Occupy(GameObject shell, FactionHQ owner, Airbase airbase, int key, string tag)
         {
-            if (!GameAccess.IsServer() || shell == null || owner == null ||
+            if (!BoscaliMission.FortificationsAllowed || !GameAccess.IsServer() || shell == null || owner == null ||
                 NetworkSceneSingleton<Spawner>.i == null || GarrisonOccupancy.IsOccupied(shell))
                 return false;
 
@@ -509,7 +469,6 @@ namespace BoscaliSummer.Garrisons
         private const int MaxCaptureJobs = 16;
         private const int RoofTriesPerFrame = 6;
         private const int JobStepsPerFrame = 32;
-        private readonly List<KeyValuePair<float, GameObject>> seizeCandidates = new List<KeyValuePair<float, GameObject>>(64);
         private readonly HashSet<int> seizedKeys = new HashSet<int>();
         private readonly HashSet<int> barrenZones = new HashSet<int>();
         private readonly Dictionary<int, GarrisonRecord> records = new Dictionary<int, GarrisonRecord>();
@@ -598,7 +557,7 @@ namespace BoscaliSummer.Garrisons
 
         public void ScheduleCapture(Airbase airbase, FactionHQ owner)
         {
-            if (!GameAccess.IsServer() || airbase == null) return;
+            if (!BoscaliMission.FortificationsAllowed || !GameAccess.IsServer() || airbase == null) return;
             int key = airbase.GetInstanceID();
             if (records.TryGetValue(key, out GarrisonRecord current) && current.Owner == owner) return;
 
@@ -616,7 +575,7 @@ namespace BoscaliSummer.Garrisons
 
         private void Update()
         {
-            if (!GameAccess.IsServer()) return;
+            if (!GameAccess.IsServer() || !BoscaliMission.FortificationsAllowed) return;
             if (!initialScanComplete && Time.unscaledTime >= initialScanAt)
             {
                 RebuildShellCatalogue();
@@ -931,6 +890,7 @@ namespace BoscaliSummer.Garrisons
 
         internal bool IsMissionRooftopAvailable(int id)
         {
+            if (!BoscaliMission.FortificationsAllowed) return false;
             for (int i = 0; i < shellCatalogue.Count; i++)
             {
                 GameObject shell = shellCatalogue[i];
@@ -945,6 +905,7 @@ namespace BoscaliSummer.Garrisons
         internal bool TryMissionRooftop(float x, float z, out int id, out float roofX, out float roofZ)
         {
             id = 0; roofX = roofZ = 0f;
+            if (!BoscaliMission.FortificationsAllowed) return false;
             if (!GameAccess.IsServer()) return false;
             float best = 2500f * 2500f;
             for (int i = 0; i < shellCatalogue.Count; i++)
@@ -971,7 +932,14 @@ namespace BoscaliSummer.Garrisons
             GameObject shell, Airbase airbase, Vector3 center, float radius,
             HashSet<int> seen, List<GameObject> result)
         {
-            if (shell == null || !shell.activeInHierarchy || GarrisonOccupancy.IsOccupied(shell) ||
+            if (shell == null) return;
+            // Cheap far-away rejection first: the exact test below uses the shell's bounds centre, which sits
+            // within a few tens of metres of its origin, so 500 m of margin never drops a shell that passes it.
+            Vector3 origin = shell.transform.position - center;
+            origin.y = 0f;
+            float reach = radius + 500f;
+            if (origin.sqrMagnitude > reach * reach) return;
+            if (!shell.activeInHierarchy || GarrisonOccupancy.IsOccupied(shell) ||
                 !shell.scene.IsValid() || shell.scene != airbase.gameObject.scene) return;
             Building networkBuilding = shell.GetComponentInParent<Building>();
             if (networkBuilding != null && (networkBuilding.disabled || networkBuilding.NetworkHQ != null)) return;

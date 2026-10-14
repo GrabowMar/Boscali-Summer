@@ -80,50 +80,50 @@ namespace BoscaliSummer.Modules.Support.Runtime
         private readonly List<ActiveStrikeInfo> activeStrikes = new List<ActiveStrikeInfo>(8);
 
         private Action<GlobalPosition> localPick;
-
-        public bool TryGetNear(float x, float z, float vicinity,
-            out string label, out float secondsToImpact)
-        {
-            label = null;
-            secondsToImpact = 0f;
-            if (float.IsNaN(x) || float.IsNaN(z) || float.IsNaN(vicinity) ||
-                float.IsInfinity(x) || float.IsInfinity(z) || float.IsInfinity(vicinity) ||
-                vicinity < 0f)
-                return false;
-            float now = MissionNow();
-            float soonest = float.MaxValue;
-            for (int i = 0; i < activeStrikes.Count; i++)
-            {
-                ActiveStrikeInfo strike = activeStrikes[i];
-                if (!strike.IsActive(now) ||
-                    (strike.ActionId != SupportActionId.Artillery &&
-                     strike.ActionId != SupportActionId.FlareMissile &&
-                     strike.ActionId != SupportActionId.Emp &&
-                     strike.ActionId != SupportActionId.Prsm &&
-                     strike.ActionId != SupportActionId.Cruise)) continue;
-                GlobalPosition point = strike.Target;
-                if (float.IsNaN(point.x) || float.IsNaN(point.z) ||
-                    float.IsInfinity(point.x) || float.IsInfinity(point.z) ||
-                    float.IsNaN(strike.Radius) || float.IsInfinity(strike.Radius)) continue;
-                float dx = point.x - x, dz = point.z - z;
-                float reach = Mathf.Max(vicinity, strike.Radius);
-                if (dx * dx + dz * dz > reach * reach) continue;
-                float eta = strike.SecondsRemaining(now);
-                if (eta >= soonest) continue;
-                soonest = eta;
-                secondsToImpact = eta;
-                label = strike.ActionId == SupportActionId.FlareMissile ? "DECOY BARRAGE"
-                    : strike.ActionId == SupportActionId.Artillery ? "KINETIC ROD"
-                    : strike.ActionId == SupportActionId.Prsm ? "PRSM"
-                    : strike.ActionId == SupportActionId.Cruise ? "CRUISE" : "EMP STRIKE";
-            }
-            return label != null;
-        }
         /// <summary>The local pilot's own strikes in the air or just landed (what the map overlay reads), for the TAC BOARD's STRIKE page.</summary>
         internal IReadOnlyList<ActiveStrikeInfo> ActiveStrikes => activeStrikes;
 
         /// <summary>How many waypoint legs the pilot's own cruise strike <paramref name="requestId"/> has confirmed (0 when none are known).</summary>
         internal int CruiseLegCount(int requestId) => cruiseLegs.TryGetValue(requestId, out CruiseLegMirror mirror) ? mirror.Legs.Count : 0;
+
+        /// <summary>The confirmed waypoint legs of the pilot's own cruise strike <paramref name="requestId"/> (null when none are known).</summary>
+        internal IReadOnlyList<GlobalPosition> CruiseLegs(int requestId) => cruiseLegs.TryGetValue(requestId, out CruiseLegMirror mirror) ? mirror.Legs : null;
+
+        /// <summary>The local pilot's cruise strike still in flight (the first called), and how many legs its confirmed route holds.</summary>
+        internal bool TryFlyingCruise(out int requestId, out int legs)
+        {
+            requestId = 0; legs = 0;
+            float now = MissionNow();
+            for (int i = 0; i < activeStrikes.Count; i++)
+            {
+                ActiveStrikeInfo strike = activeStrikes[i];
+                if (strike.ActionId != SupportActionId.Cruise || strike.ImpactTime <= now) continue;
+                requestId = strike.RequestId;
+                legs = CruiseLegCount(requestId);
+                return true;
+            }
+            return false;
+        }
+
+        /// <summary>Client: sends one steering leg for the flying cruise. The host validates the strike and its owner; the answer lands in <see cref="ReceiveCruiseLegs"/>.</summary>
+        internal bool RequestWaypoint(GlobalPosition leg)
+        {
+            if (!TryFlyingCruise(out int requestId, out _) || network == null) return false;
+            pendingWaypoint = requestId; // held before the send: a server peer answers inside it
+            if (network.RequestWaypoint(requestId, leg, false)) return true;
+            pendingWaypoint = -1;
+            return false;
+        }
+
+        /// <summary>Client: drops every queued leg of the flying cruise; the missiles fly direct again.</summary>
+        internal bool ClearCruiseLegs()
+        {
+            if (!TryFlyingCruise(out int requestId, out _) || network == null) return false;
+            pendingWaypoint = requestId;
+            if (network.RequestWaypoint(requestId, default, true)) return true;
+            pendingWaypoint = -1;
+            return false;
+        }
 
         public SupportSettings Settings => settings;
 
@@ -239,7 +239,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
         ManualLogSource ISupportHost.Logger => logger;
         VanillaSupportCatalog ISupportHost.Vanilla => vanilla;
         int ISupportHost.SceneGeneration => sceneGeneration;
-        bool ISupportHost.TryGetSpaceState(FactionHQ owner, out SpaceState state) => TryGetSpaceState(owner, out state);
 
         internal void AttachSpace(SpaceService service)
         {
@@ -280,8 +279,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
             state = null;
             return space != null && space.TryGetStateCoarse(owner, out state);
         }
-
-        public IReadOnlyList<SupportActionDefinition> Actions => catalog.Actions;
         public bool BypassRequirements => !OpsAutomation.Strict && bypassRequirements != null && bypassRequirements.Value;
         public bool DisableCooldowns => disableCooldowns != null && disableCooldowns.Value;
         public bool RequestPending => pending;
@@ -572,29 +569,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
                 ? events.SupportCooldownMultiplierFor(PlayerIdentity.Of(player))
                 : 1f;
 
-        public void Arm(SupportActionId action)
-        {
-            if (pending)
-            {
-                Status = "REQUEST PENDING — wait for host acknowledgement.";
-                return;
-            }
-
-            if (ArmedAction.HasValue && ArmedAction.Value == action)
-            {
-                CancelArmed();
-                return;
-            }
-
-            SupportActionDefinition def = catalog != null ? catalog.Find(action) : null;
-            string name = def != null ? def.Name : "SUPPORT";
-            if (!TryArmMap(name + " ARMED · RIGHT-CLICK MAP")) return;
-
-            ArmedAction = action;
-            ArmedFrame = Time.frameCount;
-            Status = "ARMED: " + name + " — Right-click on map to execute (ESC to cancel).";
-        }
-
         private bool TryArmMap(string prompt)
         {
             if (WingLink.WingMapGestureArmed)
@@ -760,10 +734,10 @@ namespace BoscaliSummer.Modules.Support.Runtime
             SupportActionDefinition action = catalog.Find((SupportActionId)message.Action);
             string name = action != null ? action.Name : "Support";
             calls?.Answer(message.RequestId, result == SupportResult.Accepted, result == SupportResult.Accepted ? name : CallWordsFor(message));
-            if (ModuleServices.TryGet<IChatterChannel>(out var chatter))
-                chatter.Report("SUPPORT CONTROL", "SUPPORT:" + message.RequestId,
+            if (ModuleServices.TryGet<IChatter>(out var chatter))
+                chatter.Say(chatter.Station(BoscaliSummer.Core.Chatter.ChatterNet.Command, "SUPPORT CONTROL"), "support:" + message.RequestId,
                     result == SupportResult.Accepted ? name + " authorised. Request accepted." :
-                    name + ": " + CallWordsFor(message), ChatterUrgency.Status);
+                    name + ": " + CallWordsFor(message));
             if (result == SupportResult.Accepted)
             {
                 if ((SupportActionId)message.Action != SupportActionId.JtacUnlase)
@@ -1113,12 +1087,16 @@ namespace BoscaliSummer.Modules.Support.Runtime
             if (GameAccess.IsServer()) ReceiveCruiseLegs(message);
         }
 
+        /// <summary>The host's answer to this pilot's own waypoint request: the verdict and the confirmed leg count after it.</summary>
+        internal event Action<SupportResult, int> CruiseReplied;
+
         internal void ReceiveCruiseLegs(CruiseLegsMessage message)
         {
             GameManager.GetLocalPlayer<Player>(out Player player);
             if (player == null || player.HQ == null || message.FactionName != FactionKey(player.HQ)) return;
             if (message.OwnerId != PlayerIdentity.Of(player)) return;
-            if (message.RequestId == pendingWaypoint)
+            bool mine = message.RequestId == pendingWaypoint;
+            if (mine)
             {
                 pendingWaypoint = -1;
                 SupportResult result = (SupportResult)message.Result;
@@ -1129,7 +1107,7 @@ namespace BoscaliSummer.Modules.Support.Runtime
             for (int i = 0; i < activeStrikes.Count; i++)
                 if (activeStrikes[i].RequestId == message.RequestId && activeStrikes[i].ActionId == SupportActionId.Cruise)
                     known = activeStrikes[i];
-            if (!known.HasValue) return;
+            if (!known.HasValue) { if (mine) CruiseReplied?.Invoke((SupportResult)message.Result, CruiseLegCount(message.RequestId)); return; }
             if (cruiseLegs.Count >= CruiseTasking.MaxStrikes && !cruiseLegs.ContainsKey(message.RequestId))
                 cruiseLegs.Clear();
             var mirror = new CruiseLegMirror { Dive = message.Dive, Tti = message.Tti };
@@ -1141,6 +1119,7 @@ namespace BoscaliSummer.Modules.Support.Runtime
                     mirror.Legs.Add(new GlobalPosition(message.X[i], 0f, message.Z[i]));
                 }
             cruiseLegs[message.RequestId] = mirror;
+            if (mine) CruiseReplied?.Invoke((SupportResult)message.Result, mirror.Legs.Count);
             if (float.IsFinite(message.Tti) && message.Tti > 0f)
             {
                 SupportActionDefinition def = catalog != null ? catalog.Find(SupportActionId.Cruise) : null;

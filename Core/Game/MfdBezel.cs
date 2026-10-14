@@ -63,6 +63,7 @@ namespace BoscaliSummer.Core.Game
             mfd.SetupButtons();
 
             Button bezel = buttons[slot];
+            AvInput.StripNavigation(bezel); // a flight stick must never steer focus across the bezel and fire a screen
             bezel.gameObject.SetActive(DynamicMap.mapMaximized);
             bezel.enabled = true;
             bezel.interactable = true;
@@ -95,7 +96,8 @@ namespace BoscaliSummer.Core.Game
             return null;
         }
 
-        private static bool IsFree(List<Button> buttons, List<MFDScreen> screens, int index)
+        /// <summary>True when the bezel button exists and no screen is bound to that slot (the Wing WMC bezel claims through the same test).</summary>
+        internal static bool IsFree(List<Button> buttons, List<MFDScreen> screens, int index)
         {
             if (buttons == null || index < 0 || index >= buttons.Count || buttons[index] == null)
                 return false;

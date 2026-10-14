@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using BoscaliSummer.Core.Contracts;
 using BoscaliSummer.Core.Services;
+using BoscaliSummer.Modules.Command.Domain;
 using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -20,19 +21,29 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
         private const float ContactRadius = 18f;
         private const int MaximumScannedIcons = 2048;
         private const int MaximumSelected = 128;
-        private const float MenuWidth = 248f;
+        private const float MenuWidth = 284f;
+        private const float HeadHeight = 26f;
+        private const float RowHeight = 17f;
+        private const float KeyWidth = 76f;
+        private const float ActionHeight = 28f;
+        private const float ActionGap = 3f;
 
         private static readonly List<Unit> candidates = new List<Unit>(MaximumSelected);
-        private static readonly List<MenuAction> actions = new List<MenuAction>(8);
-        private struct MenuAction { internal string Label; internal Action Invoke; }
+        private static readonly List<MapMenuAction> actions = new List<MapMenuAction>(8);
+        private static readonly List<MapMenuRow> rows = new List<MapMenuRow>(10), wingRows = new List<MapMenuRow>(4);
 
         private static RectTransform box;
         private static RectTransform menu;
+        /// <summary>The dropped range mark: a map close keeps it, a scene reset forgets it.</summary>
+        private static GlobalPosition? mark;
+        private static RectTransform markGlyph;
         private static bool boxPress;
         private static bool boxDragged;
         private static Vector2 boxStart;
         private static int boxReleaseFrame = -1;
         private static int iconClickFrame = -1;
+        /// <summary>Frame of a bare-map release still waiting to learn whether an icon took it; -1 for none.</summary>
+        private static int clearFrame = -1;
         private static bool rightPress;
         private static Vector2 rightStart;
         private static bool leftPress;
@@ -44,13 +55,23 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 
         internal static bool ContainsMenu(Vector2 screen) => MapUiPointer.Contains(menu, screen);
 
+        /// <summary>Another map control (an STR tag or card) took this click: stamp the frame and drop the press so the release does not clear the selection.</summary>
+        internal static void ConsumeClick()
+        {
+            iconClickFrame = Time.frameCount;
+            leftPress = false;
+            HideMenu();
+        }
+
+        internal static bool ClickedThisFrame => iconClickFrame == Time.frameCount;
+
         /// <summary>Suppress the native immediate RMB waypoint and the native Ctrl-drag pan.</summary>
         internal static bool BlockNativeControls(DynamicMap map)
         {
             if (map == null || !DynamicMap.mapMaximized || map.mapBackground == null) return false;
             if (Input.GetMouseButtonDown(1)) return true;
             if (boxPress && (Input.GetMouseButton(0) || Input.GetMouseButtonUp(0))) return true;
-            return (Input.GetMouseButton(0) || Input.GetMouseButtonDown(0)) && ControlHeld() &&
+            return (Input.GetMouseButton(0) || Input.GetMouseButtonDown(0)) && BoxDrag() &&
                 !BoxBlocked() && !MapUiPointer.OverControls() &&
                 map.TryGetCursorCoordinates(out _);
         }
@@ -73,17 +94,22 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                     Input.mousePosition)) return true;
             if (GameManager.GetLocalAircraft(out Aircraft localAircraft) && icon.unit == localAircraft)
                 return true;
-            iconClickFrame = Time.frameCount;
-            leftPress = false;
-            HideMenu();
-            bool add = ShiftHeld() || ControlHeld();
-            if (add && map.selectedIcons.Contains(icon)) map.DeselectIcon(icon.unit);
+            ConsumeClick();
+            // CLICK ADDS builds the selection: a click adds the contact, or drops it if already in.
+            // CLICK ONE replaces it; Shift or Ctrl still adds. Empty ground clears.
+            bool selected = map.selectedIcons.Contains(icon);
+            if (Plugin.Settings?.Command?.MapClickAdds?.Value != false || ShiftHeld() || ControlHeld())
+            {
+                if (selected) Deselect(map, icon.unit);
+                else Select(map, icon.unit);
+            }
             else
             {
-                if (!add) map.UnselectAll();
-                map.SelectIcon(icon.unit);
+                bool only = selected && map.selectedIcons.Count == 1;
+                ClearSelection(map);
+                if (!only) Select(map, icon.unit);
             }
-            Echo((map.selectedIcons?.Count ?? 0) + " TRACKS SELECTED");
+            Echo((map.selectedIcons?.Count ?? 0) + " TRACKS SELECTED  /  CLICK EMPTY MAP TO CLEAR");
             return true;
         }
 
@@ -94,9 +120,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 return;
             DynamicMap map = SceneSingleton<DynamicMap>.i;
             if (map == null) return;
-            iconClickFrame = Time.frameCount;
-            leftPress = false;
-            HideMenu();
+            ConsumeClick();
             if (ShiftHeld() || ControlHeld())
             {
                 if (!map.selectedIcons.Contains(icon)) map.SelectIcon(icon.airbase);
@@ -112,6 +136,18 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             {
                 Restore();
                 return;
+            }
+            DrawMark(map);
+            // The input module may hand the icon its click on the release frame or the one after, so a
+            // bare-map release waits out both before it is allowed to clear.
+            if (clearFrame >= 0 && Time.frameCount > clearFrame + 1)
+            {
+                if (iconClickFrame < clearFrame)
+                {
+                    ClearSelection(map);
+                    Echo("SELECTION CLEARED  /  RIGHT CLICK FOR MAP ACTIONS");
+                }
+                clearFrame = -1;
             }
             if (BoxBlocked())
             {
@@ -142,7 +178,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             if (Input.GetMouseButtonUp(1))
             {
                 GlobalPosition point = default;
-                bool open = rightPress && !MapPicker.IsBusy &&
+                bool open = rightPress && !MapPicker.IsBusy && !ReliefNavigator.BlockContextClick() &&
                     ((Vector2)Input.mousePosition - rightStart).sqrMagnitude < DragSlop * DragSlop &&
                     !MapUiPointer.OverControls() && map.TryGetCursorCoordinates(out point);
                 rightPress = false;
@@ -153,12 +189,12 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             {
                 bool onMenu = ContainsMenu(Input.mousePosition);
                 if (menu != null && !onMenu) HideMenu();
-                boxPress = ControlHeld() && !BoxBlocked() && !MapUiPointer.OverControls() &&
+                boxPress = BoxDrag() && !BoxBlocked() && !MapUiPointer.OverControls() &&
                     !Typing() && map.TryGetCursorCoordinates(out _);
                 boxDragged = false;
                 if (boxPress) boxStart = Input.mousePosition;
                 leftStart = Input.mousePosition;
-                leftPress = !boxPress && !onMenu && !ControlHeld() && !BoxBlocked() &&
+                leftPress = !boxPress && !onMenu && !BoxDrag() && !BoxBlocked() &&
                     !Typing() && !MapUiPointer.OverControls() &&
                     MapUiPointer.Contains(map.mapBackground.rectTransform, leftStart);
             }
@@ -169,14 +205,12 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                     ((Vector2)Input.mousePosition - leftStart).sqrMagnitude < DragSlop * DragSlop &&
                     !MapUiPointer.OverControls() && map.TryGetCursorCoordinates(out point);
                 leftPress = false;
-                if (open && iconClickFrame != Time.frameCount && !ShiftHeld())
-                {
-                    map.UnselectAll();
-                    Echo("SELECTION CLEARED  /  RIGHT CLICK FOR MAP ACTIONS");
-                }
+                // Decide later: the UI may deliver this release's icon click after this tick, and
+                // clearing now would empty the selection just before that click adds to it.
+                clearFrame = open && !ShiftHeld() ? Time.frameCount : -1;
             }
             if (!boxPress) return;
-            if (!ControlHeld() || BoxBlocked() || MapUiPointer.OverControls() ||
+            if (!BoxDrag() || BoxBlocked() || MapUiPointer.OverControls() ||
                 !map.TryGetCursorCoordinates(out _))
             {
                 CancelBox();
@@ -190,7 +224,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 {
                     SelectBox(map, new Rect(Mathf.Min(boxStart.x, current.x),
                         Mathf.Min(boxStart.y, current.y), Mathf.Abs(current.x - boxStart.x),
-                        Mathf.Abs(current.y - boxStart.y)), AddHeld());
+                        Mathf.Abs(current.y - boxStart.y)), true);
                     boxReleaseFrame = Time.frameCount;
                 }
                 CancelBox();
@@ -212,13 +246,14 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                     !icon.iconImage.gameObject.activeInHierarchy ||
                     (!icon.iconImage.enabled && !MfdTerrainRelief.ClusterHidden(icon.iconImage)) ||
                     Excluded(icon.unit)) continue;
+                if (!MapClickRules.BoxTakes(Plugin.Settings?.Command?.MapBoxSide?.Value ?? MapBoxSide.All, icon.unit.NetworkHQ != null, icon.unit.NetworkHQ == map.HQ)) continue;
                 Vector2 screen = IconScreen(icon);
                 if (!region.Contains(screen) ||
                     !MapUiPointer.Contains(map.mapBackground.rectTransform, screen)) continue;
                 if (candidates.Count < MaximumSelected) candidates.Add(icon.unit);
             }
-            if (!add) map.UnselectAll();
-            for (int i = 0; i < candidates.Count; i++) map.SelectIcon(candidates[i]);
+            if (!add) ClearSelection(map);
+            for (int i = 0; i < candidates.Count; i++) Select(map, candidates[i]);
             Echo(candidates.Count > 0 ? $"{candidates.Count} TRACKS SELECTED" : "SELECTION CLEARED");
         }
 
@@ -232,51 +267,87 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             AirbaseMapIcon airbase = contact == null ? AirbaseAt(map, Input.mousePosition) : null;
             Vector2 click = Input.mousePosition;
             int nearby = CountNearby(map, click);
+            int selected = map.selectedIcons?.Count ?? 0;
             actions.Clear();
             if (contact != null)
             {
                 Unit unit = contact.unit;
-                actions.Add(new MenuAction { Label = "FRAME THIS CONTACT", Invoke = () => Focus(ground, true) });
-                actions.Add(new MenuAction { Label = "SELECT THIS TRACK", Invoke = () => SelectTrack(map, unit, false) });
-                actions.Add(new MenuAction { Label = "ADD / REMOVE TRACK", Invoke = () => SelectTrack(map, unit, true) });
+                Add("FRAME", AvIcon.Focus2, () => Focus(ground, true), true);
+                Add("SELECT ONLY", AvIcon.Target, () => SelectTrack(map, unit, false), true);
+                // The line says what the click will do, not both things it might.
+                bool held = selected > 0 && TrySelectedUnit(map, unit);
+                Add(held ? "DROP FROM SELECTION" : "ADD TO SELECTION", held ? AvIcon.Minus : AvIcon.Plus,
+                    () => SelectTrack(map, unit, true));
                 if (nearby > 1)
-                    actions.Add(new MenuAction { Label = "SELECT STACK  /  " + nearby,
-                        Invoke = () => SelectNearby(map, click) });
-                actions.Add(new MenuAction { Label = "SELECT MATCHING TYPE", Invoke = () => SelectVisibleType(map, unit) });
+                    Add("SELECT STACK  /  " + nearby, AvIcon.Stack2, () => SelectNearby(map, click));
+                Add("SELECT ALL OF THIS TYPE", AvIcon.Filter, () => SelectVisibleType(map, unit));
             }
             else if (airbase != null)
             {
                 AirbaseMapIcon target = airbase;
-                actions.Add(new MenuAction { Label = "FRAME AIRBASE", Invoke = () => Focus(ground, true) });
-                actions.Add(new MenuAction { Label = "SELECT AIRBASE", Invoke = () =>
+                Add("FRAME", AvIcon.Focus2, () => Focus(ground, true), true);
+                Add("SELECT BASE", AvIcon.Runway, () =>
                 {
-                    map.UnselectAll();
+                    ClearSelection(map);
                     if (target != null && target.airbase != null) map.SelectIcon(target.airbase);
                     HideMenu();
-                }});
+                }, true);
             }
             else
             {
-                actions.Add(new MenuAction { Label = "CENTER VIEW HERE", Invoke = () => Focus(ground, false) });
-                actions.Add(new MenuAction { Label = "ZOOM TO THIS AREA", Invoke = () => Focus(ground, true) });
+                Add("CENTER", AvIcon.CurrentLocation, () => Focus(ground, false), true);
+                Add("ZOOM IN", AvIcon.Maximize, () => Focus(ground, true), true);
                 if (nearby > 1)
-                    actions.Add(new MenuAction { Label = "SELECT NEARBY  /  " + nearby,
-                        Invoke = () => SelectNearby(map, click) });
+                    Add("SELECT NEARBY  /  " + nearby, AvIcon.Stack2, () => SelectNearby(map, click));
             }
-            actions.Add(new MenuAction { Label = "COPY GROUND FIX", Invoke = () =>
+            // The wing's orders for this click: Wing owns and runs them, the card only presses.
+            wingRows.Clear();
+            if (airbase == null && ModuleServices.TryGet(out IMapWingMenu wing))
+            {
+                int first = actions.Count;
+                wing.Fill(contact != null ? contact.unit : null, ground, wingRows, actions);
+                for (int i = first; i < actions.Count; i++)
+                {
+                    MapMenuAction a = actions[i];
+                    Action run = a.Invoke;
+                    a.Invoke = () =>
+                    {
+                        HideMenu();
+                        run?.Invoke();
+                    };
+                    actions[i] = a;
+                }
+            }
+            // The world camera is the player's only while they fly nothing (the vanilla icon-click rule).
+            if (!GameManager.GetLocalAircraft(out Aircraft flown) || flown == null || flown.disabled)
+            {
+                Unit goTo = contact != null ? contact.unit : null;
+                Add(goTo != null ? "GO TO UNIT" : "GO TO PLACE", AvIcon.Camera, () => GoTo(goTo, ground));
+            }
+            bool marked = mark.HasValue;
+            Add(marked ? "MOVE MARK" : "DROP RANGE MARK HERE", AvIcon.Ruler2, () => SetMark(ground), marked);
+            if (marked) Add("CLEAR MARK", AvIcon.Eraser, () => SetMark(null), true);
+            Add("COPY FIX", AvIcon.Copy, () =>
             {
                 GUIUtility.systemCopyBuffer = "X " + AvNum.Fixed(ground.x, 0) + "  Z " + AvNum.Fixed(ground.z, 0);
                 HideMenu();
                 Echo("GROUND FIX COPIED");
-            }});
-            if (map.selectedIcons != null && map.selectedIcons.Count > 0)
-                actions.Add(new MenuAction { Label = "CLEAR SELECTION", Invoke = () =>
+            }, selected > 0);
+            if (selected > 0)
+                Add("CLEAR SEL  /  " + selected, AvIcon.Trash, () =>
                 {
-                    map.UnselectAll();
+                    ClearSelection(map);
                     HideMenu();
                     Echo("SELECTION CLEARED");
-                }});
-            float height = 45f + actions.Count * 31f;
+                }, true);
+            int lines = 0;
+            for (int i = 0; i < actions.Count; i++, lines++)
+                if (Paired(i)) i++;
+            Color tone = MapContextRead.Fill(map, ground, mark, rows);
+            // A wingman's own rows lead the card: that is what the click was about.
+            rows.InsertRange(0, wingRows);
+            float body = HeadHeight + rows.Count * RowHeight + 8f;
+            float height = body + lines * (ActionHeight + ActionGap) + 5f;
             var go = new GameObject("NOAvionics.MapContext", typeof(RectTransform));
             menu = go.GetComponent<RectTransform>();
             menu.SetParent(parent, false);
@@ -290,26 +361,99 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             MfdChromeLay.Panel(menu, "Back", new Rect(0f, 0f, MenuWidth, height),
                 AvStyleHost.FuiColor("ground", AvTheme.Ground).WithAlpha(0.97f),
                 AvStyleHost.FuiColor("frame", AvTheme.Frame), AvChamfer.Diagonal(6f));
+            // The rail down the fix card carries the holder's colour; the GROUND row says it in words.
+            MfdChromeLay.Rule(menu, "Tone", new Rect(1f, -8f, 3f, body - 14f), tone);
             string title = contact != null ? FirstLine(contact.GetInfoText()) :
-                airbase != null ? FirstLine(airbase.GetInfoText()) : "MAP / TERRAIN";
+                airbase != null ? FirstLine(airbase.GetInfoText()) : "GROUND FIX";
             // Rects are top-anchored with y already assigned directly: rows go down with negative y.
             TMP_Text titleText = AvText.Make(menu, "Title", AvTextRole.Head, title, TextAlignmentOptions.MidlineLeft);
-            MfdChromeLay.Place(titleText.rectTransform, new Rect(9f, -4f, MenuWidth - 18f, 18f));
+            MfdChromeLay.Place(titleText.rectTransform, new Rect(12f, -5f, MenuWidth - 20f, 18f));
             titleText.color = AvStyleHost.FuiColor("ink", AvTheme.TextPrimary);
             AvText.Fit(titleText, false);
-            TMP_Text fixText = AvText.Make(menu, "Fix",  AvTextRole.Micro,
-                "X " + AvNum.Fixed(ground.x / 1000f, 1) + "  Z " + AvNum.Fixed(ground.z / 1000f, 1) + " KM  /  " +
-                AvNum.Fixed(map.selectedIcons?.Count ?? 0, 0) + " SELECTED", TextAlignmentOptions.MidlineLeft);
-            MfdChromeLay.Place(fixText.rectTransform, new Rect(9f, -22f, MenuWidth - 18f, 18f));
-            fixText.color = AvStyleHost.FuiColor("key", AvTheme.RailInfo);
-            AvText.Fit(fixText, false);
-            for (int i = 0; i < actions.Count; i++)
+            Color key = AvStyleHost.FuiColor("key", AvTheme.RailInfo);
+            for (int i = 0; i < rows.Count; i++)
             {
-                MenuAction action = actions[i];
-                AvControl button = AvControl.Make(menu, new AvControl.Spec(action.Label, action.Invoke));
-                MfdChromeLay.Place(button.Rect, new Rect(8f, -(42f + i * 31f), MenuWidth - 16f, 28f));
+                float top = -(HeadHeight + i * RowHeight);
+                TMP_Text keyText = AvText.Make(menu, "Key " + rows[i].Key, AvTextRole.Micro, rows[i].Key,
+                    TextAlignmentOptions.MidlineLeft);
+                MfdChromeLay.Place(keyText.rectTransform, new Rect(12f, top, KeyWidth, RowHeight));
+                keyText.color = key;
+                AvText.Fit(keyText, false);
+                TMP_Text valueText = AvText.Make(menu, "Value " + rows[i].Key, AvTextRole.DataSmall, rows[i].Value,
+                    TextAlignmentOptions.MidlineLeft);
+                MfdChromeLay.Place(valueText.rectTransform,
+                    new Rect(12f + KeyWidth, top, MenuWidth - 20f - KeyWidth, RowHeight));
+                valueText.color = rows[i].Tone;
+                AvText.Fit(valueText, false);
+            }
+            MfdChromeLay.Rule(menu, "Split", new Rect(8f, -(body - 4f), MenuWidth - 16f, 1f),
+                AvStyleHost.FuiColor("hairline", AvTheme.Hairline));
+            float y = body;
+            for (int i = 0; i < actions.Count; i++, y += ActionHeight + ActionGap)
+            {
+                bool pair = Paired(i);
+                float width = pair ? (MenuWidth - 16f - ActionGap) * .5f : MenuWidth - 16f;
+                PlaceAction(actions[i], 8f, y, width);
+                if (pair) PlaceAction(actions[++i], 8f + width + ActionGap, y, width);
             }
             menu.SetAsLastSibling();
+        }
+
+        private static void Add(string label, AvIcon icon, Action invoke, bool half = false) =>
+            actions.Add(new MapMenuAction { Label = label, Icon = icon, Invoke = invoke, Half = half });
+
+        private static bool Paired(int index) =>
+            actions[index].Half && index + 1 < actions.Count && actions[index + 1].Half;
+
+        private static void PlaceAction(MapMenuAction action, float x, float y, float width)
+        {
+            AvControl button = AvControl.Make(menu,
+                new AvControl.Spec(action.Label, action.Invoke, AvButtonStyle.Default, action.Icon));
+            MfdChromeLay.Place(button.Rect, new Rect(x, -y, width, ActionHeight));
+            button.SingleLine();
+        }
+
+        /// <summary>"274° / 38.2 KM": compass bearing and flat range from one map point to another.</summary>
+        internal static string LegText(GlobalPosition from, GlobalPosition to) =>
+            AvNum.Fixed(MapFix.Bearing(from.x, from.z, to.x, to.z), 0).PadLeft(3, '0') + "° / " +
+            AvNum.Fixed(MapFix.Range(from.x, from.z, to.x, to.z) / 1000f, 1) + " KM";
+
+        /// <summary>Bearing and range from the dropped range mark, or null while none is set.</summary>
+        internal static string FromMark(GlobalPosition to) => mark.HasValue ? LegText(mark.Value, to) : null;
+
+        private static void SetMark(GlobalPosition? point)
+        {
+            mark = point;
+            HideMenu();
+            Echo(point.HasValue ? "RANGE MARK SET  /  CURSOR LINE READS FROM IT" : "RANGE MARK CLEARED");
+        }
+
+        private static void DrawMark(DynamicMap map)
+        {
+            RectTransform viewport = map.mapBackground.rectTransform;
+            RectTransform sheet = mark.HasValue ? MfdTerrainRelief.MapImageRect(map.mapImage) : null;
+            Vector3 local = default;
+            // ponytail: the mark is drawn on the relief only; the flat sheet still gets every FROM MARK
+            // readout. Project through the native sheet too if flat-map users ask for the glyph.
+            bool shown = sheet != null &&
+                MfdTerrainRelief.TryProject(mark.Value.x, mark.Value.z, sheet.rect, out Vector2 point) &&
+                viewport.rect.Contains(local = viewport.InverseTransformPoint(sheet.TransformPoint(point)));
+            if (!shown)
+            {
+                if (markGlyph != null) markGlyph.gameObject.SetActive(false);
+                return;
+            }
+            if (markGlyph == null || markGlyph.parent != viewport)
+            {
+                if (markGlyph != null) Object.Destroy(markGlyph.gameObject);
+                TMP_Text glyph = AvIcons.Make(viewport, AvIcon.Crosshair, 22f,
+                    AvStyleHost.FuiColor("select", AvTheme.Accent));
+                glyph.name = "NOAvionics.MapMark";
+                markGlyph = glyph.rectTransform;
+                markGlyph.sizeDelta = new Vector2(26f, 26f);
+            }
+            markGlyph.gameObject.SetActive(true);
+            markGlyph.localPosition = new Vector3(local.x, local.y, 0f);
         }
 
         private static void Focus(GlobalPosition ground, bool zoom)
@@ -319,16 +463,39 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             Echo(zoom ? "AREA FRAMED" : "VIEW CENTERED");
         }
 
+        /// <summary>Sends the world camera to follow the unit, or to look down on the clicked ground. An enemy
+        /// whose fix is not accurate gets the ground point: the camera must not reveal where it really is.</summary>
+        private static void GoTo(Unit unit, GlobalPosition ground)
+        {
+            HideMenu();
+            CameraStateManager cameras = SceneSingleton<CameraStateManager>.i;
+            if (cameras == null) return;
+            if (unit != null && !unit.disabled && (!GameManager.GetLocalHQ(out FactionHQ hq) ||
+                unit.NetworkHQ == null || hq == unit.NetworkHQ || hq.IsTargetPositionAccurate(unit, 100f)))
+            {
+                cameras.SetFollowingUnit(unit);
+                Echo("CAMERA ON UNIT");
+                return;
+            }
+            Vector3 point = ground.ToLocalPosition();
+            if (Physics.Raycast(new Vector3(point.x, 12000f, point.z), Vector3.down, out RaycastHit hit, 24000f))
+                point.y = hit.point.y;
+            // Keep the heading, look 30 degrees down from 400 m back.
+            Quaternion look = Quaternion.Euler(30f, cameras.transform.eulerAngles.y, 0f);
+            cameras.FocusPosition(point, look, 400f);
+            Echo("CAMERA MOVED");
+        }
+
         private static void SelectTrack(DynamicMap map, Unit unit, bool add)
         {
             HideMenu();
             if (map == null || unit == null || unit.disabled || Excluded(unit)) return;
             if (GameManager.GetLocalAircraft(out Aircraft localAircraft) && unit == localAircraft) return;
-            if (add && TrySelectedUnit(map, unit)) map.DeselectIcon(unit);
+            if (add && TrySelectedUnit(map, unit)) Deselect(map, unit);
             else
             {
-                if (!add) map.UnselectAll();
-                map.SelectIcon(unit);
+                if (!add) ClearSelection(map);
+                Select(map, unit);
             }
             Echo($"{map.selectedIcons?.Count ?? 0} TRACKS SELECTED");
         }
@@ -359,8 +526,8 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 if (!MapUiPointer.Contains(map.mapBackground.rectTransform, IconScreen(icon))) continue;
                 if (candidates.Count < MaximumSelected) candidates.Add(icon.unit);
             }
-            map.UnselectAll();
-            for (int i = 0; i < candidates.Count; i++) map.SelectIcon(candidates[i]);
+            ClearSelection(map);
+            for (int i = 0; i < candidates.Count; i++) Select(map, candidates[i]);
             Echo($"{candidates.Count} TRACKS SELECTED");
         }
 
@@ -401,8 +568,8 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                         candidates.Add(icon.unit);
                 }
             }
-            map.UnselectAll();
-            for (int i = 0; i < candidates.Count; i++) map.SelectIcon(candidates[i]);
+            ClearSelection(map);
+            for (int i = 0; i < candidates.Count; i++) Select(map, candidates[i]);
             HideMenu();
             Echo(candidates.Count + " NEARBY TRACKS SELECTED");
         }
@@ -510,10 +677,65 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             return text.Substring(0, Mathf.Min(end, 31));
         }
 
+        /// <summary>
+        /// A left drag draws a selection box instead of panning. Shift or Ctrl asks for it; with the
+        /// DRAG tool set to BOX it is the other way round, and the modifier pans.
+        /// </summary>
+        internal static bool BoxDrag() => (ControlHeld() || ShiftHeld()) !=
+            (Plugin.Settings?.Command?.MapLeftDragBox?.Value == true);
+
+        // ---- selection: the one door every map gesture goes through ----
+
+        private static bool Flying(out CombatHUD hud)
+        {
+            hud = SceneSingleton<CombatHUD>.i;
+            return hud != null && hud.aircraft != null && !hud.aircraft.disabled;
+        }
+
+        private static bool IsSelected(DynamicMap map, Unit unit)
+        {
+            for (int i = 0; i < map.selectedIcons.Count; i++)
+                if (map.selectedIcons[i] is UnitMapIcon icon && icon.unit == unit) return true;
+            return false;
+        }
+
+        /// <summary>
+        /// Selects a contact the way the game does. While the player flies, a selected contact IS a
+        /// weapon target: it has to go through the HUD, which adds it to the aircraft's target list and
+        /// lights the icon. Writing the icon alone made contacts look selected that were never targets.
+        /// </summary>
+        private static void Select(DynamicMap map, Unit unit)
+        {
+            if (unit == null || Excluded(unit) || IsSelected(map, unit)) return;
+            if (Flying(out CombatHUD hud)) hud.SelectUnit(unit);
+            else map.SelectIcon(unit);
+        }
+
+        private static void Deselect(DynamicMap map, Unit unit)
+        {
+            if (unit == null) return;
+            if (Flying(out CombatHUD hud) && hud.GetTargetList().Contains(unit)) hud.DeSelectUnit(unit);
+            else map.DeselectIcon(unit);
+        }
+
+        /// <summary>Empties the selection, and with it the target list while flying.</summary>
+        internal static void ClearSelection(DynamicMap map)
+        {
+            if (map == null) return;
+            if (Flying(out CombatHUD hud)) hud.DeselectAll(false);
+            map.UnselectAll();
+        }
+
+        /// <summary>The CLEAR tool on the map corner.</summary>
+        internal static void ClearSelectionTool()
+        {
+            DynamicMap map = SceneSingleton<DynamicMap>.i;
+            if (map == null) return;
+            ClearSelection(map);
+            Echo("SELECTION CLEARED");
+        }
         private static bool ControlHeld() => Input.GetKey(KeyCode.LeftControl) ||
             Input.GetKey(KeyCode.RightControl);
-        private static bool AddHeld() => ShiftHeld() || Input.GetKey(KeyCode.LeftAlt) ||
-            Input.GetKey(KeyCode.RightAlt);
         private static bool ShiftHeld() => Input.GetKey(KeyCode.LeftShift) ||
             Input.GetKey(KeyCode.RightShift);
         private static bool BoxBlocked() => MapPicker.IsBusy ||
@@ -543,14 +765,25 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             menu = null;
         }
 
+        /// <summary>Scene reset: everything <see cref="Restore"/> drops, and the range mark with it.</summary>
+        internal static void Reset()
+        {
+            Restore();
+            mark = null;
+        }
+
         internal static void Restore()
         {
             CancelBox();
             HideMenu();
+            if (markGlyph != null) Object.Destroy(markGlyph.gameObject);
+            markGlyph = null;
+            rows.Clear();
+            wingRows.Clear();
             rightPress = false;
             leftPress = false;
             boxReleaseFrame = -1;
-            iconClickFrame = -1;
+            iconClickFrame = clearFrame = -1;
             candidates.Clear();
             actions.Clear();
             feedback = null;

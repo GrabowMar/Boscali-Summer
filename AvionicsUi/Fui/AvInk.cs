@@ -21,6 +21,8 @@ namespace NOAvionics
         public static Color Surface => AvStyleHost.FuiColor("surface", AvTheme.Surface);
         public static Color Ground => AvStyleHost.FuiColor("ground", AvTheme.Ground);
         public static Color Key => AvStyleHost.FuiColor("key", AvTheme.RailInfo);
+        /// <summary>The main effort: the operation's amber on the STR panel and map. A sheet without the role falls back to the caution hue.</summary>
+        public static Color Effort => AvStyleHost.FuiColor("effort", AvTheme.RailCaution);
 
         /// <summary>The hue of a state (rails, bars, glyphs); Inert is the opaque inert grey.</summary>
         public static Color State(AvState s)
@@ -34,9 +36,5 @@ namespace NOAvionics
                 default: return AvStyleHost.FuiColor("inert", AvTheme.RailInert).WithAlpha(1f);
             }
         }
-
-        /// <summary>Text tone for a state word: caution/danger/ready keep their colour, the rest read dim.</summary>
-        public static Color StateText(AvState s) =>
-            s == AvState.Inert ? Muted : s == AvState.Info ? Ink : State(s);
     }
 }

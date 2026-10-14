@@ -18,6 +18,9 @@ TestResults/
 # Local session trace exports
 /trajectory-*.json
 
+# Generated visual mockups and scratch exports
+/output/
+
 # Stray local tooling droppings
 .appdata/
 .codex-remote-attachments/
@@ -65,13 +68,14 @@ Thumbs.db
 __pycache__/
 
 # Source art (Blender, textures, previews, versioned bundle exports) stays local; only the
-# bundles the csproj embeds are published.
+# bundle the csproj embeds is published.
 /assets/**
-!/assets/FutureOps/
-!/assets/FutureOps/CargoShip.nobp
+!/assets/BoscaliSummer.nobp
 *.blend
 *.blend1
 modules/Vanguard/Assets/Models/
 modules/Events/Assets/Source/
-/docs/
+/docs/*
+!/docs/COMMUNITY_FIXES_2026-10-14.md
+!/docs/MISSION_COMPATIBILITY.md
 !/CHANGELOG.md

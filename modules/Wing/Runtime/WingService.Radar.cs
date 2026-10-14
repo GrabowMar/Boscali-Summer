@@ -10,6 +10,7 @@ namespace BoscaliSummer.Modules.Wing.Runtime
     internal sealed partial class WingService
     {
         private static readonly Dictionary<WeaponInfo, bool> sarh = new Dictionary<WeaponInfo, bool>();
+        private static readonly Dictionary<WeaponInfo, StoreClass> storeClass = new Dictionary<WeaponInfo, StoreClass>();
 
         /// <summary>Every tick after the fight's supervision: each member's radar on or off as its doctrine wants (SILENT: on
         /// while engaged). The actual state is compared every tick, so a rearm or a pod that comes up on is switched off.</summary>
@@ -38,18 +39,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             r.activated = true;
         }
 
-        /// <summary>Radars switched on across the wing (automation).</summary>
-        public int RadarsOn
-        {
-            get
-            {
-                int n = 0;
-                foreach (WingMember m in Members)
-                    if (!m.Released && m.Alive && m.Aircraft.radar is Radar r && r != null && r.activated) n++;
-                return n;
-            }
-        }
-
         /// <summary>A station member <paramref name="m"/> may use under <paramref name="d"/> (loaded, and allowed).</summary>
         internal static bool UsableBy(WingMember m, in WingDoctrine d, WeaponStation w) => Usable(m.Aircraft, w) && Allowed(d, m.Engaged, w);
 
@@ -57,7 +46,8 @@ namespace BoscaliSummer.Modules.Wing.Runtime
         {
             if (w == null || w.WeaponInfo == null) return false;
             WeaponInfo i = w.WeaponInfo;
-            StoreClass c = StoreClasses.Of(i.gun, i.jammer, i.missile, i.bomb || i.glideBomb, i.effectiveness.antiAir, i.effectiveness.antiSurface);
+            if (!storeClass.TryGetValue(i, out StoreClass c))
+                storeClass[i] = c = StoreClasses.Of(i.gun, i.jammer, i.missile, i.bomb || i.glideBomb, i.effectiveness.antiAir, i.effectiveness.antiSurface);
             return WeaponsFilter.AllowsStation(d.Weapons, c, Sarh(i), RadarDiscipline.Wanted(d.Radar, engaged));
         }
 

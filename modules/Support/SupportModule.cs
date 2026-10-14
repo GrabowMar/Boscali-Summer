@@ -72,10 +72,12 @@ namespace BoscaliSummer.Modules.Support
             FrontController fronts = context.AddSceneService<FrontController>(62);
             fronts.Configure(manager, calls, feed);
             CallsPanel panel = context.AddSceneService<CallsPanel>(55);
-            panel.Configure(manager, calls, fronts);
+            panel.Configure(manager, calls, fronts, feed);
             var perkFan = new OpsPerkFan(manager, calls);
             context.AddService<IOpsPerks>(perkFan);
-            new StrikeScopeFeed(manager, perkFan).Register();      // the TAC BOARD's STRIKE page and its PERK and MARK gauges
+            var scopeFeed = new StrikeScopeFeed(manager, perkFan);
+            scopeFeed.Register();      // the TAC BOARD's STRIKE page and its PERK and MARK gauges
+            context.OnTeardown(scopeFeed.Unregister);
             satellite.Configure(manager);
 
             context.AddHostSettings(SupportHostSettings.Build(context.Settings.Support));
