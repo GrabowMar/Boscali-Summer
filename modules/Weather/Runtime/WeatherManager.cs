@@ -108,6 +108,7 @@ namespace BoscaliSummer.Modules.Weather.Runtime
         private WeatherVolumeDressing flightClouds;
         private readonly HeatDistortionSorting heatHaze = new HeatDistortionSorting();
         private readonly LightningDirector lightning = new LightningDirector();
+        private readonly SkyPhenomena phenomena = new SkyPhenomena();
         private bool prewarmAttempted;
         private bool canopyShaderActive;
         private int canopyDrawnFrames;
@@ -234,6 +235,9 @@ namespace BoscaliSummer.Modules.Weather.Runtime
             flightClouds?.Restore();
             heatHaze.Restore();
 
+            sunDisc.Release();
+            sunShafts.Dispose();
+
             baselineCaptured = false;
             isManualOverride = false;
             consoleAuto = false;
@@ -285,6 +289,7 @@ namespace BoscaliSummer.Modules.Weather.Runtime
             flightClouds?.Restore();
             heatHaze.Restore();
             sunShafts.Dispose();
+            sunDisc.Release();
             flightClouds = null;
         }
 
@@ -324,6 +329,7 @@ namespace BoscaliSummer.Modules.Weather.Runtime
             viewDensity = viewPrecipitation = viewCondensation = 0f;
             viewTransmission = 1f;
             lightning.Reset();
+            phenomena.Reset();
             if (rainRoot != null)
             {
                 rainSound?.Release();
@@ -550,10 +556,10 @@ namespace BoscaliSummer.Modules.Weather.Runtime
             }
             // Clouds, rain and terrain must read the same atmosphere for this frame.
             if (liveWeather) { UpdateRainSystems(weatherTime); sunDisc.Tick(LevelInfo.i, view, viewTransmission, Time.deltaTime); }
-            else { environmentSnapshot = default; TeardownRainSystems(); atmosphere.Restore(); }
+            else { environmentSnapshot = default; TeardownRainSystems(); atmosphere.Restore(); sunDisc.Release(); }
             if (!Application.isBatchMode && settings != null && settings.Enabled.Value) heatHaze.Update(Time.unscaledTime);
             else heatHaze.Restore();
-            sunShafts.Tick(LevelInfo.i, view, liveWeather && settings.SunShaftsEnabled.Value);
+            sunShafts.Tick(LevelInfo.i, view, liveWeather && settings.SunShaftsEnabled.Value, viewTransmission);
             bool wantClouds = liveWeather && settings.CinematicCloudsEnabled.Value;
             if (wantClouds)
             {
@@ -735,7 +741,7 @@ namespace BoscaliSummer.Modules.Weather.Runtime
             visualIntensity *= rainExposure;
             viewPrecipitation = rainIntensity;
             viewCondensation = cloudMoisture * rainExposure;
-            float glassMoisture = Mathf.Max(rainIntensity, isCockpit ? cloudMoisture * rainExposure : 0f);
+            float glassMoisture = Mathf.Max(rainIntensity, viewCondensation);
 
             // Haze first: everything below reads the fog colour it produces.
             if (hazeEnabled)
@@ -743,6 +749,19 @@ namespace BoscaliSummer.Modules.Weather.Runtime
                     ? rainIntensity : 0f, underwaterView, cloudShade, LevelInfo.i != null ? LevelInfo.i.sun : null);
             else atmosphere.Restore();
             UpdateLighting();
+
+            // Night sky (2026-10-18): aurora on clear nights (seeded per mission: about seven missions in ten get one), and sprites and
+            // jets that the lightning below fires over distant night storms.
+            bool skyPhenomena = settings.SkyPhenomenaEnabled.Value;
+            lightning.Phenomena = skyPhenomena ? phenomena : null;
+            if (skyPhenomena)
+            {
+                uint skySeed = unchecked((uint)missionSeed);
+                float auroraNight = WeatherMath.Hash01(skySeed, 77, 1) < 0.7f ? 0.55f + 0.45f * WeatherMath.Hash01(skySeed, 78, 1) : 0f;
+                float sunUp = LevelInfo.i != null && LevelInfo.i.sun != null ? -LevelInfo.i.sun.transform.forward.y : 1f;
+                phenomena.Tick(currentCam, sunUp, Mathf.Clamp01(1f - localWeather.SkyCover), auroraNight, skySeed, missionTime);
+            }
+            else phenomena.Reset();
 
             // Storms remain visible/audible from dry air; they do not depend on a rain emitter.
             if (settings.LightningEnabled.Value || settings.RainAudioEnabled.Value)
@@ -790,13 +809,14 @@ namespace BoscaliSummer.Modules.Weather.Runtime
                 settings.RainAudioEnabled.Value && !underwaterView, cameras.followingUnit is Aircraft ? ias : 0f,
                 heightAboveGround, rainExposure);
             // The sim remains current outside cockpit view, but submits at most 30 blits/s per pane.
-            float speedNorm = Mathf.Clamp01(ias / 250f);
+            Vector3 glassAirflow = currentWind - airVel;
+            float speedNorm = Mathf.Clamp01(glassAirflow.magnitude / 250f);
             if (!shaderRequested || canopyWetness <= 0.001f) canopyShader.ClearWater();
             else
-                // Cloud droplets wet the glass as film, not a field of fixed beads (in cloud
-                // that read as grain); only rain seeds beads at full rate.
-                canopyShader.UpdateSim(canopySurfaces, Mathf.Max(rainIntensity, glassMoisture * 0.35f), speedNorm,
-                    currentWind - airVel, Time.deltaTime);
+                // Cloud droplets feed their own thin-film channel; only falling rain seeds beads.
+                canopyShader.UpdateSim(canopySurfaces, rainIntensity, speedNorm,
+                    glassAirflow, Time.deltaTime, viewCondensation,
+                    CanopyShaderParams.Evaporation(viewTemperature, viewDewpoint));
             bool shaderDrawn = false;
             if (shaderRequested)
                 canopyShader.SetColdMoisture(viewTemperature, glassMoisture, Time.deltaTime);
@@ -955,10 +975,14 @@ namespace BoscaliSummer.Modules.Weather.Runtime
                 { "cloudTargetHeight", flightClouds?.TargetHeight ?? 0 },
                 { "cloudTargetBytes", flightClouds?.TargetBytes ?? 0L },
                 { "probeFaces", Visuals.CloudProbePass.FacesDrawn },
+                { "feedCloudFrames", Visuals.CloudProbePass.FeedFramesDrawn },
                 { "lightningStrikes", lightning.Strikes },
                 { "lightningFlash", lightning.FlashNow },
                 { "thunderQueued", lightning.QueuedThunder },
                 { "thunderVoices", lightning.ThunderVoices },
+                { "auroraLevel", phenomena.AuroraLevel },
+                { "auroraParticles", phenomena.AuroraParticles },
+                { "spritesFired", phenomena.SpritesFired },
                 { "rainAudioReady", rainSound != null && rainSound.ClipsReady ? 1 : 0 },
                 { "rainAudioRouted", rainSound != null && rainSound.IsRouted ? 1 : 0 },
                 { "rainAudioPlaying", rainSound != null && rainSound.IsPlaying ? 1 : 0 },

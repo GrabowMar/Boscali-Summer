@@ -70,7 +70,9 @@ namespace BoscaliSummer.Modules.Scenario.Runtime
             ["cuts_played"] = cutsPlayed, ["shots_played"] = shotsPlayed, ["lines_said"] = linesSaid, ["last_line"] = lastLine,
             ["objective_events"] = heard, ["flags"] = runner == null ? "" : string.Join(",", runner.Flags),
             ["finished"] = runner != null && runner.Finished ? 1 : 0, ["idle"] = runner != null && runner.Idle ? 1 : 0,
-            ["music_playing"] = music != null && music.isPlaying ? 1 : 0, ["game_music_muted"] = gameMusicMuted ? 1 : 0
+            ["music_playing"] = music != null && music.isPlaying ? 1 : 0, ["game_music_muted"] = gameMusicMuted ? 1 : 0,
+            ["flight_controls_enabled"] = GameManager.flightControlsEnabled ? 1 : 0,
+            ["join_menu_open"] = NuclearOption.UI.LeaderboardMenu.IsOpen() ? 1 : 0
         };
 #endif
 
@@ -209,6 +211,7 @@ namespace BoscaliSummer.Modules.Scenario.Runtime
             cutPlaying = false;
             ShowGameUi();
             ShowFeed(true);
+            if (script != null && ModuleServices.TryGet(out IChatter chatter)) chatter.EndScripted();
             runner = null;
             script = null;
             bound = null;
@@ -487,6 +490,9 @@ namespace BoscaliSummer.Modules.Scenario.Runtime
             NuclearOption.UI.LeaderboardMenu menu = FindObjectOfType<NuclearOption.UI.LeaderboardMenu>();
             if (menu != null) menu.Close();
             else if (SceneSingleton<GameplayUI>.i != null) SceneSingleton<GameplayUI>.i.CloseJoinMenu();
+            // Escape can disable controls while the join canvas is hidden for a cutscene.
+            // Native CloseJoinMenu does not restore them (only ResumeGame does).
+            GameManager.flightControlsEnabled = true;
         }
 
         /// <summary>An enlist that could not happen: the game's own join screen comes back instead of staying hidden for good.</summary>
@@ -500,20 +506,25 @@ namespace BoscaliSummer.Modules.Scenario.Runtime
         public void Say(ScenarioCast cast, string text, float seconds)
         {
             ChatterNet net = Net(cast.Net);
-            view.Say(cast.Callsign, cast.Role, Tint(net), text, seconds);
+            var line = new ChatterAired
+            {
+                Net = net, Priority = ChatterPriority.Tactical, Speaker = cast.Callsign, SpeakerId = "scenario:" + cast.Id,
+                Role = cast.Role, Event = "scenario", Text = text, Seconds = seconds, Scripted = true
+            };
+            ModuleServices.TryGet(out IChatter chatter);
+            // A cutscene may hide the flight HUD; keep its fallback plate there.
+            bool inComms = !CutPlaying && chatter != null && chatter.Scripted(line);
+            if (inComms) view.HideDialogue();
+            else view.Say(cast.Callsign, cast.Role, Tint(net), text, seconds);
 #if !PUBLIC_RELEASE
             linesSaid++;
             lastLine = cast.Callsign + ": " + text;
 #endif
+            if (inComms) return;
             if (GameAssets.i != null && GameAssets.i.radioStatic != null) SoundManager.PlayInterfaceOneShot(GameAssets.i.radioStatic);
-            if (!ModuleServices.TryGet(out IChatter chatter) || chatter.Director == null) return;
-            // The radio keeps quiet under a scripted line, and the line goes in its log like any other.
-            chatter.Director.Hold(chatter.Now, seconds);
-            chatter.Director.Log.Push(new ChatterAired
-            {
-                Time = chatter.Now, Net = net, Priority = ChatterPriority.Tactical, Speaker = cast.Callsign, SpeakerId = "scenario:" + cast.Id,
-                Event = "scenario", Text = text, Seconds = seconds
-            });
+            if (chatter?.Director == null) return;
+            // Keep the fallback in the same radio history and hold, without a second HUD readout.
+            chatter.Director.Scripted(chatter.Now, line, present: false);
         }
 
         public void Card(string title, string text, float seconds) => view.Card(title, text, seconds);

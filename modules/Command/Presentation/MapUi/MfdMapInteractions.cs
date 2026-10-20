@@ -324,6 +324,14 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 Unit goTo = contact != null ? contact.unit : null;
                 Add(goTo != null ? "GO TO UNIT" : "GO TO PLACE", AvIcon.Camera, () => GoTo(goTo, ground));
             }
+            // The landing zone stands until moved or cleared: every HALO stick and glider this
+            // pilot releases aims at it (Urban Combat owns the zone and its host sync).
+            bool zoned = TryZone(out _);
+            if (ModuleServices.TryGet(out ILandingZone _) && GameManager.GetLocalAircraft(out Aircraft _))
+            {
+                Add(zoned ? "MOVE LANDING ZONE" : "SET LANDING ZONE", AvIcon.Parachute, () => SetLandingZone(ground), zoned);
+                if (zoned) Add("CLEAR LANDING ZONE", AvIcon.Eraser, () => SetLandingZone(null), true);
+            }
             bool marked = mark.HasValue;
             Add(marked ? "MOVE MARK" : "DROP RANGE MARK HERE", AvIcon.Ruler2, () => SetMark(ground), marked);
             if (marked) Add("CLEAR MARK", AvIcon.Eraser, () => SetMark(null), true);
@@ -420,6 +428,23 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 
         /// <summary>Bearing and range from the dropped range mark, or null while none is set.</summary>
         internal static string FromMark(GlobalPosition to) => mark.HasValue ? LegText(mark.Value, to) : null;
+
+        private static bool TryZone(out GlobalPosition point)
+        {
+            point = default;
+            return ModuleServices.TryGet(out ILandingZone zone) && zone.TryGetLocal(out point);
+        }
+
+        private static void SetLandingZone(GlobalPosition? point)
+        {
+            if (ModuleServices.TryGet(out ILandingZone zone))
+            {
+                if (point.HasValue) zone.SetLocal(point.Value);
+                else zone.ClearLocal();
+            }
+            HideMenu();
+            Echo(point.HasValue ? "LANDING ZONE SET  /  PARATROOPERS AND GLIDERS AIM THERE" : "LANDING ZONE CLEARED");
+        }
 
         private static void SetMark(GlobalPosition? point)
         {
