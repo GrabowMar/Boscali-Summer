@@ -1,0 +1,268 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace BoscaliSummer.Features.Ares.Runtime
+{
+    internal sealed partial class AresHost
+    {
+        private sealed class Frozen
+        {
+            public Rigidbody[] Bodies;
+            public bool[] Kinematic;
+            public bool ByTimeStop;
+        }
+
+        private readonly Dictionary<Unit, Frozen> frozen = new Dictionary<Unit, Frozen>();
+
+        public string TakeControl()
+        {
+            if (!Host(out string refusal)) return Say(refusal);
+            List<Unit> units = Selection();
+            if (units.Count != 1 || !(units[0] is Aircraft source) || source.disabled) return Say("Select exactly one flying aircraft.");
+            if (!(source.definition is AircraftDefinition definition)) return Say("That aircraft has no definition.");
+            if (!GameManager.GetLocalPlayer(out NuclearOption.Networking.Player player)) return Say("No local player.");
+            Spawner spawner = NetworkSceneSingleton<Spawner>.i;
+            if (spawner == null) return Say("No spawner in this scene.");
+            Rigidbody body = source.CockpitRB();
+            Vector3 position = source.transform.position, velocity = body != null ? body.velocity : source.transform.forward * 150f;
+            Quaternion rotation = source.transform.rotation;
+            FactionHQ hq = source.NetworkHQ;
+            NuclearOption.SavedMission.Loadout loadout = source.Networkloadout;
+            float fuel = source.NetworkfuelLevel;
+            Remove(source);
+            StartCoroutine(Seat(spawner, definition, position, rotation, velocity, hq, player, loadout, fuel));
+            return Say("TAKING CONTROL of the " + (definition.unitName ?? "aircraft").ToUpperInvariant() + "...");
+        }
+
+        private System.Collections.IEnumerator Seat(Spawner spawner, AircraftDefinition definition, Vector3 position, Quaternion rotation,
+            Vector3 velocity, FactionHQ hq, NuclearOption.Networking.Player player, NuclearOption.SavedMission.Loadout loadout, float fuel)
+        {
+            yield return new WaitForFixedUpdate();
+            yield return new WaitForFixedUpdate();
+            position += 2f * Time.fixedDeltaTime * velocity;
+            Aircraft mine = spawner == null ? null : SpawnAircraft(spawner, definition, position, rotation, hq,
+                "ARES:pilot:" + Guid.NewGuid().ToString("N").Substring(0, 8), player, velocity, loadout, fuel);
+            Say(mine != null ? "YOU HAVE CONTROL of the " + (definition.unitName ?? "aircraft").ToUpperInvariant() + "." : "The game refused the seat.");
+        }
+
+        internal static bool RepairUnit(Unit unit)
+        {
+            if (unit is Building building)
+            {
+                if (building.disabled) building.Networkdisabled = false;
+                building.Repair(null, 1e9f);
+            }
+            if (unit.partLookup != null)
+            {
+                foreach (UnitPart part in unit.partLookup)
+                {
+                    if (part == null || part.IsDetached()) continue;
+                    part.Repair();
+                    if (part.damageMaterial != null && part.damageMaterial.renderers != null)
+                    {
+                        foreach (Renderer renderer in part.damageMaterial.renderers)
+                            if (renderer != null && renderer.material != null) renderer.material.SetFloat("_HitPoints", 100f);
+                    }
+                    if (part.hostedParticles != null)
+                    {
+                        foreach (DamageParticles fx in part.hostedParticles)
+                            if (fx != null) Destroy(fx.gameObject);
+                        part.hostedParticles.Clear();
+                    }
+                }
+            }
+            if (unit.spawnedEffects != null)
+            {
+                foreach (DamageParticles fx in unit.spawnedEffects)
+                    if (fx != null) Destroy(fx.gameObject);
+                unit.spawnedEffects.Clear();
+            }
+            if (unit is Aircraft aircraft) RepairAircraftSystems(aircraft);
+            return true;
+        }
+
+        private static void RepairAircraftSystems(Aircraft aircraft)
+        {
+            foreach (FuelTank tank in aircraft.GetComponentsInChildren<FuelTank>(true))
+            {
+                if (tank == null) continue;
+                tank.leakRate = 0f;
+                tank.isLeaking = false;
+                tank.onFire = false;
+                tank.ruptured = false;
+                if (tank.leakSystem != null)
+                {
+                    tank.leakSystem.Stop();
+                    Destroy(tank.leakSystem.gameObject);
+                    tank.leakSystem = null;
+                }
+                if (tank.fireEffectSpawn != null)
+                {
+                    Destroy(tank.fireEffectSpawn);
+                    tank.fireEffectSpawn = null;
+                }
+                tank.fireParticles = null;
+            }
+            if (aircraft.engineStates == null) return;
+            foreach (IEngine engine in aircraft.engineStates)
+            {
+                if (engine is Turbojet jet && jet != null)
+                {
+                    jet.condition = 1f;
+                    jet.operable = true;
+                    jet.engineFire = false;
+                    jet.parasiticThrustLoss = 0f;
+                }
+                else if (engine is Turbofan fan && fan != null)
+                {
+                    fan.condition = 1f;
+                    fan.operable = true;
+                    fan.hitPoints = 100f;
+                    fan.parasiticThrustLoss = 0f;
+                }
+                else if (engine is TurbineEngine turbine && turbine != null)
+                {
+                    turbine.condition = 1f;
+                    turbine.operable = true;
+                }
+            }
+        }
+
+        internal static bool RearmUnit(Unit unit) => RearmUnit(unit, true);
+
+        internal static bool RearmUnit(Unit unit, bool refuel)
+        {
+            bool any = false;
+            if (unit.weaponStations != null && unit.weaponStations.Count > 0 && unit.NetworkHQ != null)
+            {
+                var stations = new int[unit.weaponStations.Count];
+                for (int i = 0; i < stations.Length; i++)
+                {
+                    WeaponStation w = unit.weaponStations[i];
+                    stations[i] = w == null || w.Cargo ? 0 : Math.Max(0, w.FullAmmo - w.GetAmmoTotal());
+                    any |= stations[i] > 0;
+                }
+                if (any) unit.RpcRearm(new RearmEventArgs { Rearmer = unit, Stations = stations });
+            }
+            if (unit is Aircraft aircraft)
+            {
+                if (!any && aircraft.countermeasureManager != null)
+                    aircraft.countermeasureManager.Rearm(new RearmEventArgs { Rearmer = aircraft });
+                if (refuel)
+                {
+                    aircraft.NetworkfuelLevel = 1f;
+                    aircraft.Refuel(aircraft);
+                }
+            }
+            return true;
+        }
+
+        private bool Freeze(Unit unit, bool byTimeStop)
+        {
+            if (unit == null || unit.disabled || frozen.ContainsKey(unit) || unit is Building) return false;
+            var state = new Frozen { ByTimeStop = byTimeStop };
+            if (unit is Aircraft aircraft)
+            {
+                if (aircraft.pilots != null)
+                    foreach (Pilot pilot in aircraft.pilots)
+                        if (pilot != null) pilot.SwitchState(null);
+                state.Bodies = Bodies(aircraft);
+                state.Kinematic = new bool[state.Bodies.Length];
+                for (int i = 0; i < state.Bodies.Length; i++)
+                {
+                    state.Kinematic[i] = state.Bodies[i].isKinematic;
+                    state.Bodies[i].isKinematic = true;
+                }
+            }
+            else if (unit is GroundVehicle vehicle)
+            {
+                vehicle.StopImmediately();
+                vehicle.SetHoldPosition(true);
+            }
+            else if (unit is Ship ship) ship.SetHoldPosition(true);
+            else return false;
+            frozen[unit] = state;
+            return true;
+        }
+
+        private bool Thaw(Unit unit)
+        {
+            if (unit == null || !frozen.TryGetValue(unit, out Frozen state)) return false;
+            frozen.Remove(unit);
+            if (unit is Aircraft aircraft)
+            {
+                if (state.Bodies != null)
+                    for (int i = 0; i < state.Bodies.Length; i++)
+                        if (state.Bodies[i] != null) state.Bodies[i].isKinematic = state.Kinematic[i];
+                if (!aircraft.disabled && aircraft.Player == null) Wake(aircraft);
+            }
+            else if (unit is GroundVehicle vehicle) vehicle.SetHoldPosition(false);
+            else if (unit is Ship ship) ship.SetHoldPosition(false);
+            return true;
+        }
+
+        internal static bool Teleport(Unit unit, Vector3 to)
+        {
+            if (unit == null || unit.disabled || unit is Building) return false;
+            Transform root = unit.transform;
+            Vector3 from = root.position;
+            Vector3 ground = Ground(to.ToGlobalPosition(), out bool water);
+            if (unit is Aircraft aircraft)
+            {
+                float agl = Mathf.Max(150f, from.y - GroundY(from));
+                Vector3 target = new Vector3(to.x, Mathf.Max(ground.y + agl, Datum.LocalSeaY + 150f), to.z);
+                foreach (Rigidbody rb in Bodies(aircraft))
+                {
+                    Vector3 p = target + (rb.position - from);
+                    rb.position = p;
+                    if (!rb.transform.IsChildOf(root)) rb.transform.position = p;
+                }
+                root.position = target;
+                aircraft.velocityPrev = Vector3.zero;
+                if (aircraft.pilots != null)
+                    foreach (Pilot pilot in aircraft.pilots)
+                        if (pilot != null) pilot.velocityPrev = Vector3.zero;
+                ResetPrev(aircraft.gameObject);
+                if (aircraft.partLookup != null)
+                    foreach (UnitPart part in aircraft.partLookup)
+                        if (part != null && !part.transform.IsChildOf(root)) ResetPrev(part.gameObject);
+                if (GameManager.IsLocalAircraft(aircraft) && SceneSingleton<CameraStateManager>.i != null) SceneSingleton<CameraStateManager>.i.CheckOriginShift();
+                return true;
+            }
+            if (unit is Ship)
+            {
+                if (!water) return false;
+                root.position = new Vector3(to.x, Datum.LocalSeaY, to.z);
+            }
+            else
+            {
+                if (water) return false;
+                float lift = unit.definition != null ? unit.definition.spawnOffset.y : 0f;
+                root.position = ground + Vector3.up * lift;
+                if (unit is GroundVehicle vehicle) vehicle.StopImmediately();
+            }
+            if (unit.rb != null)
+            {
+                unit.rb.position = root.position;
+                unit.rb.velocity = Vector3.zero;
+            }
+            return true;
+        }
+
+        private static Rigidbody[] Bodies(Aircraft aircraft)
+        {
+            var bodies = new List<Rigidbody>(aircraft.GetComponentsInChildren<Rigidbody>());
+            if (aircraft.partLookup != null)
+                foreach (UnitPart part in aircraft.partLookup)
+                    if (part != null && !part.IsDetached() && part.rb != null && !bodies.Contains(part.rb)) bodies.Add(part.rb);
+            return bodies.ToArray();
+        }
+
+        private static void ResetPrev(GameObject o)
+        {
+            foreach (ImpactDetector d in o.GetComponentsInChildren<ImpactDetector>(true)) d.velocityPrev = Vector3.zero;
+            foreach (FuelTank t in o.GetComponentsInChildren<FuelTank>(true)) t.velocityPrev = Vector3.zero;
+        }
+    }
+}
