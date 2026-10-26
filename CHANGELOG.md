@@ -1,5 +1,57 @@
 # Changelog
 
+## 0.2.8 — update
+
+- **Target-selection smearing after mission restart** ([#22](https://github.com/GrabowMar/Boscali-Summer/issues/22)):
+  integrated [qweaeqew's Feed Stack Fix](https://github.com/qweaeqew/Boscali-Summer-Feed-Stack-Fix).
+  Missile and drone cameras now leave valid post-processing stacks for URP to reuse, with a recovery
+  guard for disposed cached stacks, so the next target camera no longer breaks. Thanks to qweaeqew for
+  the fix. The separate fix plugin is no longer needed; remove it when updating.
+- **VANGUARD economy**: shooting down a VANGUARD decoy or drone now pays like a vanilla missile kill. MALD-J used to
+  pay about three fighter kills. Reusable drones that kill several targets a sortie now cost about what that many
+  vanilla missiles would: REMORA 2.4 M, SPECTRE 2.8 M, SENTINEL 2.0 M, HAMILCAR 2.0 M, KESTREL 1.2 M, ORCA 1.8 M,
+  MALD-J 0.8 M, MALD-X 0.4 M, AEGIS dart 0.2 M, ALE-X 0.1 M. LANCE slugs cost 0.08 M and SPECTRE shells are at the
+  vanilla 30 mm price.
+- **MISC screen**: a new last key on the map's button rail, with its own DEV ACCESS page. It carries a plain warning:
+  the tools behind it are cheating if you use them outside testing. ACCEPT unlocks them until the game closes
+  (nothing is saved, so it asks again next launch); DENY keeps them locked. Once unlocked it shows **ARES**, a host-only
+  game-master console (spawn aircraft, ground units, ships, buildings or whole kits for any side with map clicks; act on
+  selected units; strikes, weather, the clock and free OPS casts; fire and levelling; god mode, infinite fuel and ammo and
+  more), and **DEBUG** (logging and developer tools). The rail keeps its SITUATION / TASKING / COMMS / SYSTEM / AUX labels
+  with the extra key, runs to the bottom of the screen with MISC pinned there, and UAV reads DRONE LINK under TASKING.
+- **SET maintenance**: THIS PILOT → PERF now offers confirmed CLEAR CACHE and FACTORY RESET actions.
+  Cache clearing removes generated Boscali files and unused renderer stacks. Factory reset backs up the
+  config and restores defaults while keeping progress and saved presets; restart the game afterwards.
+  Factory reset is locked while connected to another host.
+- **Trench generation** ([#26](https://github.com/GrabowMar/Boscali-Summer/issues/26)): ditches and wire now lie on
+  the ground on slopes. They used to rise into tall fins and hang wire in the air wherever the hill was steeper than
+  digging allows. Lines no longer jog sideways in square steps either: a position moves at most one depth band
+  between neighbouring stations and breaks the line instead of jumping.
+- **TAC BOARD SYSTEMS** ([#23](https://github.com/GrabowMar/Boscali-Summer/issues/23)): SET → COCKPIT → TAC BOARD
+  PARTS has a SYSTEMS BLOCK switch. Its warnings still reach the lamps and notices when it is hidden.
+- **Map industry markers** ([#24](https://github.com/GrabowMar/Boscali-Summer/issues/24)): SET → MAP has an
+  INDUSTRY MARKS switch for the squares, diamonds and triangles on factories, depots and ammo dumps. It is the
+  same switch as the MAP screen's INDUSTRY layer.
+- **COM / UAV / EVN buttons** ([#25](https://github.com/GrabowMar/Boscali-Summer/issues/25)): on the classic map
+  layout their labels use the stock buttons' size on one line, instead of large letters broken over two lines.
+
+## 0.2.7 — update
+
+- **Campaign, chapter 1 — Twelve Miles Out**: the old scripted missions are gone and a new campaign
+  mission takes their place. A PMC convoy escort in the middle of the PALA coup, told through animated news screens,
+  voiced radio traffic and mission hint cues. A new Pirates side joins the
+  PMC, and the script can set factions at peace with each other.
+- **VANGUARD drone steering**: TAKE CONTROL now holds the linked drone's course and height instead of
+  chasing your nose. MATCH MY NOSE hands it your heading and height, TURN LEFT / RIGHT 45° steer it
+  while hand-flown, and the UAV terminal lets you click a point to steer to and queue orders. The
+  terminal window is solid again, and the missile and target cards in the UAV screen share its style.
+  Needs everyone on the same version.
+- **OPS rooms**: the map rooms use the game's own 10 km plate grid. Arming and picking is steadier: an
+  arm lasts 30 seconds, a bounce no longer drops it, and one click makes one pick.
+- **HUD**: the NAV DATA block (way home, target, fuel endurance, mission clock) is removed from the
+  cockpit view and from the TAC BOARD and C menu switches, along with its setting.
+- **Cleanup**: the build runs with zero warnings and 34 unused declarations are gone.
+
 ## 0.2.6.2 — hotfix
 
 - **Screen smearing after a mission restart fixed** ([#22](https://github.com/GrabowMar/Boscali-Summer/issues/22)):
