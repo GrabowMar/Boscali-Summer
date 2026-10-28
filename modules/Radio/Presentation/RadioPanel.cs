@@ -729,7 +729,7 @@ namespace BoscaliSummer.Modules.Radio.Presentation
             }
             if (!hasFolders)
                 emptyAlert.Show(AvIcon.AlertTriangle, "NO MUSIC ON FILE",
-                    "Put OGG or WAV files in BepInEx/plugins/BoscaliSummer/Music, then press the rescan key. " +
+                    "Put OGG or WAV files in BepInEx/config/BoscaliSummer/Music, then press the rescan key. " +
                     "The folder key opens it.", AvState.Caution);
             else if (trackCount == 0)
                 emptyAlert.Show(AvIcon.Music, "FOLDER EMPTY",
@@ -800,16 +800,8 @@ namespace BoscaliSummer.Modules.Radio.Presentation
 
         // -------------------------------------------------------------------------- shared text
 
-        private static string ModeText()
-        {
-            if (manager == null) return "AUTO";
-            switch (manager.Mode)
-            {
-                case ReceiverMode.Fm: return "FM";
-                case ReceiverMode.Am: return "AM";
-                default: return "AUTO";
-            }
-        }
+        private static string ModeText() =>
+            manager == null ? "AUTO" : manager.Mode == ReceiverMode.Fm ? "FM" : manager.Mode == ReceiverMode.Am ? "AM" : "AUTO";
 
         private static string StepText(RadioBand band)
         {
