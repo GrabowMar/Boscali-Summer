@@ -93,7 +93,7 @@ namespace BoscaliSummer.Modules.Support.Runtime
         public readonly SpaceActionTransaction SpaceTask;
         /// <summary>Set only for a claimed TASKED call: the action must report its physical launch to this job.</summary>
         public readonly TaskedLaunchJob Tasked;
-        /// <summary>The perk's front POWER (<see cref="IFrontReadiness.Power"/>, 0.6 .. 1.5): scales radius, duration, strikes, damage and odds.</summary>
+        /// <summary>The perk's front POWER (<see cref="IFrontPower.Power"/>, 0.6 .. 1.5): scales radius, duration, strikes, damage and odds.</summary>
         public readonly float Power;
         /// <summary>The aim was snapped to a fresh own-faction MARK: the strike uses the tight optical/SAR disk, not the standard CEP.</summary>
         public readonly bool MarkSnapped, MarkSar;
@@ -143,7 +143,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
         public readonly SupportActionId Id;
         public readonly string Name;
         public readonly string Description;
-        public readonly string Capability;
         public readonly ISupportAction Action;
         public readonly SpaceBirdRequirement RequiredBird;
         public readonly BirdTask? SpaceTask;
@@ -153,7 +152,7 @@ namespace BoscaliSummer.Modules.Support.Runtime
         private readonly ConfigEntry<bool> enabled;
 
         public SupportActionDefinition(
-            SupportActionId id, string name, string description, string capability,
+            SupportActionId id, string name, string description,
             ConfigEntry<bool> enabled, ISupportAction action,
             SpaceBirdRequirement requiredBird = SpaceBirdRequirement.None, BirdTask? spaceTask = null,
             float taskSeconds = 0f, bool requiresPhysicalLaunch = false)
@@ -161,7 +160,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
             Id = id;
             Name = name;
             Description = description;
-            Capability = capability;
             this.enabled = enabled;
             Action = action;
             RequiredBird = requiredBird;

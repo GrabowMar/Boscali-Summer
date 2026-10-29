@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System;
 using System.Globalization;
 using BoscaliSummer.Modules.Support.Domain.Cyber;
@@ -40,7 +41,9 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
         private FrontMapPlate plate;
 
         private FrontBox situation, roster, targets, composer;
-        private FrontVector side, listG, formG;
+        private FrontVector side, listG, formG, fileMarks;
+        private RawImage filePaper, filePhoto;
+        private readonly RawImage[] rowThumb = new RawImage[MaxTargets];
         private FrontMap.AirbaseLayer airbases;
         private readonly TMP_Text[] teamLabels = new TMP_Text[MaxTeams], targetLabels = new TMP_Text[MaxTargets], campLabels = new TMP_Text[MaxCamps],
             heldLabels = new TMP_Text[MaxHeld], enemyMarks = new TMP_Text[MaxEnemies];
@@ -100,6 +103,7 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
         private void PickTeam(int slot)
         {
             if (lastView != null) lastView.Reason = "";
+            wantTab = 0; // a picked team opens the TEAMS tab
             actions.SelectTeam(slot);
         }
 
@@ -107,6 +111,7 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
         private void PickTarget(int id)
         {
             if (lastView != null) { lastView.HasDraft = false; lastView.Reason = ""; }
+            wantTab = 2; // a picked target opens ORDERS, where its missions are
             actions.SelectTarget(id);
         }
 
@@ -129,15 +134,27 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             actions.SelectTeam(selectedSlot);
         }
 
-        public void Build(RectTransform hero, float w, float h)
+        /// <summary>The room's column panels in tab order; the window adds the FRONT tab after them.</summary>
+        public IReadOnlyList<ColumnTab> Column => columnTabs;
+        /// <summary>The column tab a map pick asked for since the last call, or -1.</summary>
+        public int TakeTab() { int t = wantTab; wantTab = -1; return t; }
+        private ColumnTab[] columnTabs = new ColumnTab[0];
+        private int wantTab = -1;
+        private float mapH = TopH;
+
+        public void Build(RectTransform hero, float w, float h, RectTransform column, float cw, float ch)
         {
-            heroW = w;
+            heroW = w; mapH = h;
             colX = w - 12f - ColW;
             BuildSituation(hero);
-            float y = TopH + Gap, bh = h - y, cx = RosterW + Gap + ListW + Gap;
-            BuildRoster(hero, 0f, y, RosterW, bh);
-            BuildTargets(hero, RosterW + Gap, y, ListW, bh);
-            BuildComposer(hero, cx, y, w - cx, bh);
+            BuildRoster(column, 0f, 0f, cw, ch);
+            BuildTargets(column, 0f, 0f, cw, ch);
+            BuildComposer(column, 0f, 0f, cw, ch);
+            columnTabs = new[]
+            {
+                new ColumnTab("TEAMS", AvIcon.UsersGroup, roster.Rect), new ColumnTab("TARGETS", AvIcon.Crosshair, targets.Rect),
+                new ColumnTab("ORDERS", AvIcon.Clipboard, composer.Rect)
+            };
         }
 
         // ---- Paper, ink and pencil -----------------------------------------------------------------------------------------
@@ -383,11 +400,18 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                 g.Frame(x, y, w, h, 1f, Paper.Pen);
             }
 
-            /// <summary>A reconnaissance photograph: night-vision ground with seeded building blocks and tracks, a crosshair and the target marked in china marker.</summary>
-            public static void Recon(FrontVector g, Rect r, int seed, TargetKind kind, bool live)
+            /// <summary>
+            /// A reconnaissance photograph: night-vision ground with seeded building blocks and tracks, a crosshair and the target marked in china marker.
+            /// <paramref name="printed"/>: a real print lies under these marks, so only its paper border and the marks are drawn.
+            /// </summary>
+            public static void Recon(FrontVector g, Rect r, int seed, TargetKind kind, bool live, bool printed = false)
             {
-                g.Rect(r.x - 2f, r.y - 2f, r.width + 4f, r.height + 4f, Paper.PhotoPaper);
-                g.Rect(r.x, r.y, r.width, r.height, Paper.PhotoDark);
+                if (printed) g.Frame(r.x - 2f, r.y - 2f, r.width + 4f, r.height + 4f, 2f, Paper.PhotoPaper);
+                else
+                {
+                    g.Rect(r.x - 2f, r.y - 2f, r.width + 4f, r.height + 4f, Paper.PhotoPaper);
+                    g.Rect(r.x, r.y, r.width, r.height, Paper.PhotoDark);
+                }
                 Vector2 c = r.center;
                 if (!live)
                 {
@@ -400,15 +424,15 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                     }
                     return;
                 }
-                for (int i = 0; i < 9; i++)
+                for (int i = 0; i < 9 && !printed; i++)
                 {
                     float u = Hash(seed, i * 3), v = Hash(seed, i * 3 + 1), s = 0.08f + 0.12f * Hash(seed, i * 3 + 2);
                     float bw = Mathf.Min(r.width * s * 1.4f, r.width), bh = Mathf.Min(r.height * s * 1.2f, r.height);
                     float bx = r.x + (r.width - bw) * u, by = r.y + (r.height - bh) * v;
                     g.Rect(bx, by, bw, bh, RoomInk.Rgba(0.36f, 0.45f, 0.30f, 0.55f));
                 }
-                g.Line(new Vector2(r.x, r.y + r.height * (0.25f + 0.5f * Hash(seed, 40))), new Vector2(r.xMax, r.y + r.height * (0.25f + 0.5f * Hash(seed, 41))), 1.6f, RoomInk.Rgba(0.62f, 0.7f, 0.5f, 0.4f));
-                g.Line(new Vector2(r.x + r.width * (0.2f + 0.6f * Hash(seed, 42)), r.y), new Vector2(r.x + r.width * (0.2f + 0.6f * Hash(seed, 43)), r.yMax), 1.4f, RoomInk.Rgba(0.62f, 0.7f, 0.5f, 0.35f));
+                if (!printed) g.Line(new Vector2(r.x, r.y + r.height * (0.25f + 0.5f * Hash(seed, 40))), new Vector2(r.xMax, r.y + r.height * (0.25f + 0.5f * Hash(seed, 41))), 1.6f, RoomInk.Rgba(0.62f, 0.7f, 0.5f, 0.4f));
+                if (!printed) g.Line(new Vector2(r.x + r.width * (0.2f + 0.6f * Hash(seed, 42)), r.y), new Vector2(r.x + r.width * (0.2f + 0.6f * Hash(seed, 43)), r.yMax), 1.4f, RoomInk.Rgba(0.62f, 0.7f, 0.5f, 0.35f));
                 Color cross = RoomInk.Rgba(0.94f, 0.95f, 0.82f, 0.7f);
                 g.Line(new Vector2(r.x + 3f, c.y), new Vector2(c.x - 11f, c.y), 1f, cross);
                 g.Line(new Vector2(c.x + 11f, c.y), new Vector2(r.xMax - 3f, c.y), 1f, cross);
@@ -434,11 +458,12 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
 
         private void BuildSituation(RectTransform hero)
         {
-            situation = new FrontBox(hero, skin, "Shadow", 0f, 0f, heroW, TopH, "SOF SITUATION · PRESENCE AND INFILTRATION", AvIcon.Eye, FrontLook.Folder).Tagged("FILE 07-S");
+            situation = new FrontBox(hero, skin, "Shadow", 0f, 0f, heroW, mapH, "SOF SITUATION · PRESENCE AND INFILTRATION", AvIcon.Eye, FrontLook.Folder).Tagged("FILE 07-S");
             RectTransform b = situation.Rect;
-            plate = new FrontMapPlate(b, skin, heroW, TopH, Cols, Rows);
+            plate = new FrontMapPlate(b, skin, heroW, mapH, Cols, Rows);
+            plate.Tint = RoomInk.Rgba(1f, 0.92f, 0.7f, 1f);
             side = FrontVector.Add(b, "Side");   // overlay notes on the map
-            AvLay.Place(side.rectTransform, 0f, 0f, heroW, TopH);
+            AvLay.Place(side.rectTransform, 0f, 0f, heroW, mapH);
             plate.Labels.Fixed(QrfCard); // the one note left on the map: held buildings and teams are labelled where they stand
             airbases = new FrontMap.AirbaseLayer(b);
             for (int i = 0; i < MaxTeams; i++) teamLabels[i] = Pool(b, "TeamLabel" + i, 170f, 28f);
@@ -543,6 +568,12 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             RectTransform b = targets.Rect;
             listG = FrontVector.Add(b, "ListGfx");
             AvLay.Place(listG.rectTransform, 0f, 0f, w, h);
+            for (int i = 0; i < MaxTargets; i++) rowThumb[i] = FrontArt.Fill(b, "ops_recon_ground", 0f, 0f, 1f, 1f, PrintTint); // each card's recon print
+            // The file's dossier sheet and recon print lie over the folder drawn in ListGfx; their marks (print border, crosshair, china marker, note rules) go on top.
+            filePaper = FrontArt.Fill(b, "ops_bg_dossier", 0f, 0f, 1f, 1f, Color.white);
+            filePhoto = FrontArt.Fill(b, "ops_recon_ground", 0f, 0f, 1f, 1f, PrintTint);
+            fileMarks = FrontVector.Add(b, "FileMarks");
+            AvLay.Place(fileMarks.rectTransform, 0f, 0f, w, h);
             float cw = (w - 24f) / 2f;
             for (int i = 0; i < MaxTargets; i++)
             {
@@ -590,6 +621,7 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             targets.SetMeta(s.Targets.Count + " REVEALED", s.Targets.Count > 0 ? FrontKit.Tone(AvState.Danger) : AvInk.Dim);
             FrontVector g = listG;
             g.Clear();
+            fileMarks.Clear(); // the marks over every print: the cards' and the file's
             int n = s.Targets.Count;
             // A tray of at least four rows: the cards grow while the list is short, shrink as it fills, and the picked target's package takes what is left.
             int rows = Math.Max(4, (n + 1) / 2);
@@ -613,7 +645,7 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             {
                 bool on = i < n;
                 if (rowHit[i].gameObject.activeSelf != on) { rowHit[i].gameObject.SetActive(on); rowName[i].gameObject.SetActive(on); rowDetail[i].gameObject.SetActive(on); rowTag[i].gameObject.SetActive(on); }
-                if (!on) continue;
+                if (!on) { if (rowThumb[i] != null) rowThumb[i].gameObject.SetActive(false); continue; }
                 SofTargetView t = s.Targets[i];
                 rowId[i] = t.Id;
                 float rx = 8f + (i % 2) * (cw + 8f), ry = ListTop + (i / 2) * pitch;
@@ -627,30 +659,45 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                     g.Rect(rx + 3f, ty + 14.4f, cw - 6f, 1f, RoomInk.Rgba(0.35f, 0.5f, 0.68f, 0.17f)); // ruling under both lines: alpha under 0.2, a tint and not a ground
                     g.Rect(rx + 3f, ty + 27.2f, cw - 6f, 1f, RoomInk.Rgba(0.35f, 0.5f, 0.68f, 0.17f));
                 }
-                g.Rect(rx + 34f, ry + 1f, 1f, ch - 2f, RoomInk.Rgba(0.78f, 0.25f, 0.2f, 0.3f));
+                g.Rect(rx + 48f, ry + 1f, 1f, ch - 2f, RoomInk.Rgba(0.78f, 0.25f, 0.2f, 0.3f));
                 g.Frame(rx, ry, cw, ch, sel ? 2f : 1f, sel ? Paper.Pen : Paper.CardEdge);
                 Hand.Hole(g, rx + 6.5f, ry + 6.5f, 2.3f);
                 AvLay.Place(rowHit[i].rectTransform, rx, ry, cw, ch);
-                float nw = cw - 42f, ly = ty + (roomy ? 14f : 13.5f);
-                AvLay.Place(rowName[i].rectTransform, rx + 38f, ty, nw, 14.5f);
-                AvLay.Place(rowDetail[i].rectTransform, rx + 38f, ly, 50f, 13f);
-                AvLay.Place(rowTag[i].rectTransform, rx + 88f, ly, cw - 92f, 13f);
-                // The kind glyph in typewriter ink, circled twice in china marker (a resisted one is struck through and circled in faded ink).
-                Vector2 gp = new Vector2(rx + 21f, ry + ch * 0.5f);
+                float nw = cw - 56f, ly = ty + (roomy ? 14f : 13.5f);
+                AvLay.Place(rowName[i].rectTransform, rx + 52f, ty, nw, 14.5f);
+                AvLay.Place(rowDetail[i].rectTransform, rx + 52f, ly, 50f, 13f);
+                AvLay.Place(rowTag[i].rectTransform, rx + 102f, ly, cw - 106f, 13f);
+                // The target's recon print clipped to the card; without one, its kind glyph circled twice in china marker.
+                // A resisted target is struck through and its print faded; an exploitable one carries an amber dot.
+                RawImage thumb = rowThumb[i];
+                Texture2D print = thumb != null ? FrontArt.Get(PrintOf(t)) : null;
+                if (thumb != null && thumb.gameObject.activeSelf != (print != null)) thumb.gameObject.SetActive(print != null);
+                FrontVector mk = print != null ? fileMarks : g;
+                Vector2 gp = new Vector2(rx + 25f, ry + ch * 0.5f);
                 float ro = Mathf.Min(13f, ch * 0.5f - 1.5f);
-                Color mark = t.Resisted ? Paper.PenDim : grease;
-                Hand.Circle(g, gp, ro, 1.8f, mark, t.Id * 5 + 1);
-                Hand.Circle(g, gp, ro - 3.2f, 1.4f, mark, t.Id * 5 + 3);
-                TargetGlyph(g, t.Kind, gp, 5f, Paper.Pen);
-                if (t.Resisted) g.Line(gp + new Vector2(-8f, 7f), gp + new Vector2(8f, -7f), 1.6f, Paper.Pen);
-                if (t.Exploit) g.Disc(gp + new Vector2(ro * 0.72f, -ro * 0.72f), 2.8f, Paper.Amber, 8);
+                if (print != null)
+                {
+                    thumb.texture = print;
+                    thumb.color = t.Resisted ? PrintTint.WithAlpha(0.45f) : PrintTint;
+                    FrontArt.Place(thumb, rx + 4f, ry + 3f, 42f, ch - 6f);
+                    mk.Frame(rx + 3f, ry + 2f, 44f, ch - 4f, 1f, Paper.PhotoPaper);
+                }
+                else
+                {
+                    Color mark = t.Resisted ? Paper.PenDim : grease;
+                    Hand.Circle(g, gp, ro, 1.8f, mark, t.Id * 5 + 1);
+                    Hand.Circle(g, gp, ro - 3.2f, 1.4f, mark, t.Id * 5 + 3);
+                    TargetGlyph(g, t.Kind, gp, 5f, Paper.Pen);
+                }
+                if (t.Resisted) mk.Line(gp + new Vector2(-12f, 9f), gp + new Vector2(12f, -9f), 1.8f, Paper.Grease);
+                if (t.Exploit) mk.Disc(new Vector2(rx + 41f, ry + 8f), 3f, Paper.Amber, 10);
                 if (sel) clipAt = i;
                 FrontKit.Set(rowName[i], C2Kit.FitTo(rowName[i], t.Name, nw), Paper.Pen);
                 // Detail is "D2 · LASE": the grid ref on the left, the best mission (or EXPLOIT / RESISTED) typed as a tag on the right.
                 int cut = t.Detail.IndexOf(" · ", StringComparison.Ordinal);
                 string grid = cut > 0 ? t.Detail.Substring(0, cut) : t.Detail, tag = cut > 0 ? t.Detail.Substring(cut + 3) : "";
                 FrontKit.Set(rowDetail[i], "GRID " + grid, Paper.PenDim);
-                FrontKit.Set(rowTag[i], C2Kit.FitTo(rowTag[i], tag, cw - 92f), t.Exploit ? Paper.Amber : t.Resisted ? Paper.PenDim : Paper.Blue);
+                FrontKit.Set(rowTag[i], C2Kit.FitTo(rowTag[i], tag, cw - 106f), t.Exploit ? Paper.Amber : t.Resisted ? Paper.PenDim : Paper.Blue);
             }
             if (clipAt >= 0)
             {
@@ -673,7 +720,7 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                 bool teamUp = false;
                 for (int i = 0; i < s.Teams.Count; i++) teamUp |= s.Teams[i].Present;
                 string hint = s.Active ? (teamUp ? ReconHint : "TRAIN A TEAM, THEN RECON GROUND")
-                    : s.Meta == "NO CAMP STANDING" ? "NO CAMP YET · QUEUE A CAMP IN PROGRAMMES (RIGHT)" : "WAITING FOR THE HOST";
+                    : s.Meta == "NO CAMP STANDING" ? "NO CAMP YET · QUEUE A CAMP IN THE FRONT TAB'S PROGRAMMES" : "WAITING FOR THE HOST";
                 FrontKit.Set(listHint, C2Kit.FitTo(listHint, hint, targets.Width - 28f), s.Active || hint.StartsWith("NO CAMP", StringComparison.Ordinal) ? FrontKit.Tone(AvState.Info) : AvInk.Dim);
             }
 
@@ -699,8 +746,14 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             bool wide = bodyH >= 125f, big = bodyH >= 160f;
             float pw = wide ? 112f : 58f, ph = wide ? 88f : Mathf.Min(bodyH - 14f, 46f);
             var photo = new Rect(fx + 10f, bodyY + 8f, pw, ph);
-            Hand.Recon(g, photo, havePick ? pick.Id : 3, havePick ? pick.Kind : TargetKind.Ground, havePick);
-            if (!havePick && filed) Hand.Circle(g, photo.center, Mathf.Min(13f, ph * 0.28f), 1.8f, Paper.Grease, 5); // a bare ground point: just the mark on a blank print
+            FrontVector m = fileMarks; // cleared at the start of PaintTargets
+            if (filePaper != null) { FrontArt.Place(filePaper, fx, bodyY, fw, bodyH); m.Frame(fx, bodyY, fw, bodyH, 1f, Paper.FolderEdge); }
+            Texture2D print = havePick ? FrontArt.Get(PrintOf(pick)) : null;
+            bool printed = print != null && filePhoto != null;
+            if (filePhoto != null && filePhoto.gameObject.activeSelf != printed) filePhoto.gameObject.SetActive(printed);
+            if (printed) { filePhoto.texture = print; FrontArt.Place(filePhoto, photo.x, photo.y, photo.width, photo.height); }
+            Hand.Recon(m, photo, havePick ? pick.Id : 3, havePick ? pick.Kind : TargetKind.Ground, havePick, printed);
+            if (!havePick && filed) Hand.Circle(m, photo.center, Mathf.Min(13f, ph * 0.28f), 1.8f, Paper.Grease, 5); // a bare ground point: just the mark on a blank print
             float tx = photo.xMax + 12f, tw = fx + fw - tx - 6f;
             float cy = wide ? photo.yMax + 8f : bodyY + 37f, cx = wide ? fx + 12f : tx, cw = wide ? fw - 24f : tw;
             AvLay.Place(fileTab.rectTransform, fx + 8f, fileY, 96f, FileTabH);
@@ -718,7 +771,7 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             if (note)
             {
                 float ny = cy + 38f;
-                for (int i = 0; i < 3; i++) g.Rect(fx + 10f, ny + 12.5f + i * 13.5f, fw - 20f, 1f, RoomInk.Rgba(0.35f, 0.5f, 0.68f, 0.17f)); // ruled notes: alpha under 0.2, a tint and not a ground
+                for (int i = 0; i < 3; i++) m.Rect(fx + 10f, ny + 12.5f + i * 13.5f, fw - 20f, 1f, RoomInk.Rgba(0.35f, 0.5f, 0.68f, 0.17f)); // ruled notes: alpha under 0.2, a tint and not a ground
                 AvLay.Place(fileNote.rectTransform, fx + 12f, ny, fw - 24f, 28f);
                 FrontKit.Set(fileNote, AnalystNote(pick.Kind, pick.Exploit, pick.Resisted), Paper.PenDim);
             }
@@ -729,6 +782,17 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                 fileStamp.Set(pick.Resisted ? "RESISTED" : "EXPLOIT", pick.Resisted ? Paper.Red : Paper.Amber);
             }
             else fileStamp.Set("", Paper.Pen);
+            m.Flush();
+        }
+
+        private static readonly Color PrintTint = RoomInk.Rgb(0xFFF7E6); // a warm photographic print, not a screen
+
+        /// <summary>The recon print for a target: by kind, an anchor by the word in its name (the view carries no anchor sub-kind; cosmetic only).</summary>
+        private static string PrintOf(SofTargetView t)
+        {
+            string n = t.Name ?? "";
+            return "ops_recon_" + (t.Kind == TargetKind.Ground ? "ground" : t.Kind == TargetKind.Building ? "building" : t.Kind == TargetKind.Relay ? "relay"
+                : n.Contains("TRUCK") ? "ewtruck" : n.Contains("DATA") ? "datacenter" : n.Contains("CAMP") ? "camp" : "uplink");
         }
 
         // ---- Composer ---------------------------------------------------------------------------------------------------
@@ -807,6 +871,7 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
         private AvControl Button(RectTransform p, string label, float x, float y, float w, float h, AvButtonStyle style, Action click, string help)
         {
             AvControl c = AvControl.Make(p, new AvControl.Spec(label, click, style));
+            c.Accent = RoomInk.Gold;
             AvLay.Place(c.Rect, x, y, w, h);
             c.SingleLine();
             if (!string.IsNullOrEmpty(help)) c.Help = help;

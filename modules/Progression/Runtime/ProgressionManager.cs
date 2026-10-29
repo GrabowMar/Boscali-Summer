@@ -45,7 +45,7 @@ namespace BoscaliSummer.Modules.Progression.Runtime
         private bool unlockPending;
         private float unlockPendingSince;
 
-        public string LastResult { get; private set; } = "Fly to earn a qualification grade.";
+        public string LastResult { get; private set; } = "Fly to earn an OPS skill pick.";
 
         int IProgressionView.Rank => localRank;
         int IProgressionView.Score => localScore;
@@ -110,7 +110,7 @@ namespace BoscaliSummer.Modules.Progression.Runtime
             nextPoll = 0f;
             unlockPending = false;
             unlockPendingSince = 0f;
-            LastResult = "Fly to earn a qualification grade.";
+            LastResult = "Fly to earn an OPS skill pick.";
             TuneFeedback = null;
             TuneFeedbackAircraft = 0;
             TuneFeedbackUntil = 0f;
@@ -146,7 +146,7 @@ namespace BoscaliSummer.Modules.Progression.Runtime
                 PerkDefinition definition = PerkCatalog.All[i];
                 bool unlocked = localState.Has(definition.Id);
                 // The same rule the host applies, so the panel cannot offer a grade the
-                // server would refuse: grade order, the career's two-tool cap, or the price.
+                // server would refuse: grade order or the price.
                 byte block = unlocked || bypass
                     ? PerkView.BlockNone
                     : localState.BlockOf(definition.Id, localEarnedPoints);
@@ -232,9 +232,9 @@ namespace BoscaliSummer.Modules.Progression.Runtime
             if (localPlayerId != PlayerIdentity.None)
             { states[localPlayerId] = localState; generations[localPlayerId] = snapshot.Generation; }
 
-            if (snapshot.Result == ProgressionSnapshot.Unlocked) LastResult = "Qualification grade earned.";
+            if (snapshot.Result == ProgressionSnapshot.Unlocked) LastResult = "OPS skill grade earned.";
             else if (snapshot.Result == ProgressionSnapshot.Denied)
-                LastResult = "Pick refused. Check grade order and the two-tool career cap.";
+                LastResult = "Pick refused. Check grade order and your picks in hand.";
             else LastResult = NextPointHint();
         }
 
@@ -246,42 +246,24 @@ namespace BoscaliSummer.Modules.Progression.Runtime
             int remaining = PerkPoints.RemainingToNext(Math.Max(0, localScore - origin), localScorePerPoint);
             return remaining < 0
                 ? LadderComplete
-                : remaining + " more score for the next qualification grade.";
+                : remaining + " more score for the next skill pick.";
         }
 
-        // ---- Effects ---------------------------------------------------------------------
+        // ---- Skills ----------------------------------------------------------------------
 
-        public float Multiplier(ulong playerId, PerkEffect effect)
+        // A player with no state yet holds only the free grade 1s; never mutated.
+        private static readonly PerkState NoPicks = new PerkState();
+
+        // The real grade, never bypassed: Support opens perks under its own bypass, which the sim's strict verb can switch off.
+        public int Grade(ulong playerId, string lane)
         {
             RefreshGeneration(playerId);
-            if (!states.TryGetValue(playerId, out PerkState state)) return 1f;
-            // PerkStrength scales the distance each bonus travels from 1.0, so 0 makes passives
-            // cosmetic and 2.0 doubles them without editing the catalogue. Authorisation perks
-            // carry no multiplier and are unaffected.
-            float strength = settings.PerkStrength.Value;
-            float multiplier = 1f;
-            PerkDefinition[] passives = PerkCatalog.Passives(effect);
-            for (int i = 0; i < passives.Length; i++)
-            {
-                PerkDefinition definition = passives[i];
-                if (state.Has(definition.Id))
-                    multiplier *= 1f + (definition.Multiplier - 1f) * strength;
-            }
-            return multiplier;
+            return (states.TryGetValue(playerId, out PerkState state) ? state : NoPicks).GradeOf(lane);
         }
 
-        public bool Grants(ulong playerId, string capability)
-        {
-            RefreshGeneration(playerId);
-            if (BypassRequirements) return true;
-            if (capability == null || !states.TryGetValue(playerId, out PerkState state)) return false;
-            for (int i = 0; i < PerkCatalog.All.Length; i++)
-            {
-                PerkDefinition definition = PerkCatalog.All[i];
-                if (definition.Capability == capability) return state.Has(definition.Id);
-            }
-            return false;
-        }
+        // Through the host's generation-checked path: a one-life pilot's new generation drops the grades here too, without waiting for the SQD poll.
+        int IProgressionView.Grade(string lane) =>
+            GameManager.GetLocalPlayer<Player>(out Player player) && player != null ? Grade(PlayerIdentity.Of(player), lane) : localState.GradeOf(lane);
 
         private PerkState GetOrCreate(ulong id)
         {

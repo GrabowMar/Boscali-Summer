@@ -72,7 +72,7 @@ namespace BoscaliSummer.Modules.Support.Runtime
                     break;
                 case "scan": spendMark = m.LocalAllocation; request = Scan(m, Arg(args, "unitUnit") as Unit, Text(args, "aim") == "footprint") ? -1 : 0; break;
                 case "strict": Strict = true; request = -1; break;
-                case "readiness": ReadinessFloor = (int)Number(args, "floor", 5f); request = -1; break; // TEST ONLY: opens the front gate for the sim
+                case "grade": GradeFloor = (int)Number(args, "floor", 6f); request = -1; break; // TEST ONLY: lifts every pilot's OPS skill grade for the sim
                 case "rod": request = Fire(m, Text(args, "action") == "prsm" ? SupportActionId.Prsm : SupportActionId.Artillery); break;
                 case "perk": request = Perk(m, Text(args, "action") ?? ""); break; // the protocol 41 perks: overwatch, starfall, siphon, direct (see tests/ingame/ops-abilities.json)
                 case "mark":
@@ -110,8 +110,8 @@ namespace BoscaliSummer.Modules.Support.Runtime
             return r;
         }
 
-        /// <summary>TEST ONLY (set by the sim's <c>readiness</c> verb): perks of rung <= this pass the readiness gate and every qualification gate (the allocation is still spent). 0 = off.</summary>
-        internal static int ReadinessFloor;
+        /// <summary>TEST ONLY (set by the sim's <c>grade</c> verb): every pilot holds at least this OPS skill grade, so perks up to it pass the grade gate (the allocation is still spent). 0 = off.</summary>
+        internal static int GradeFloor;
         private static float spendMark;
         private static bool replyHooked;
         /// <summary>TEST ONLY (the sim's <c>strict</c> verb): ignores the dev BypassRequirements config for this run, so a solo pilot meets every real gate and price.</summary>
@@ -335,7 +335,7 @@ namespace BoscaliSummer.Modules.Support.Runtime
                 r["taskedRows"] = pv.Tasked.Count;
                 var cards = new List<object>(3);
                 foreach (FrontCardView c in pv.Cards)
-                    cards.Add(new Dictionary<string, object> { { "front", (int)c.Front }, { "readiness", c.Readiness }, { "superiority", c.Superiority }, { "directive", c.Directive }, { "building", c.Building }, { "alert", c.Alert } });
+                    cards.Add(new Dictionary<string, object> { { "front", (int)c.Front }, { "grade", c.Grade }, { "superiority", c.Superiority }, { "directive", c.Directive }, { "building", c.Building }, { "alert", c.Alert } });
                 r["cards"] = cards;
             }
             FrontController fronts = Find<FrontController>();
@@ -392,7 +392,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
                 for (int f = 0; f < FrontRules.FrontCount; f++)
                 {
                     FrontRow row = m.FrontMirror.State.Fronts[f];
-                    r["front" + f + "Readiness"] = (int)row.Readiness;
                     r["front" + f + "Directive"] = (int)row.Directive;
                     r["front" + f + "Queue"] = row.Queue.Count;
                     r["front" + f + "Budget"] = (int)row.Budget;
@@ -583,9 +582,13 @@ namespace BoscaliSummer.Modules.Support.Runtime
             }
             r["lastOutcome"] = lastOutcome; r["lastCharged"] = lastCharged;
             r["enemyBirdsDown"] = (int)m.OpsMirror.State.EnemyBirdsDown;
+            int gradeLocks = 0; // perks the local pilot's skill grade keeps shut (NEEDS <SYSTEM> SKILL n)
+            foreach (Domain.Calls.CallRow row in Domain.Calls.CallSheet.Rows)
+                if (m.LockReason(row.Id).StartsWith("NEEDS ", System.StringComparison.Ordinal)) gradeLocks++;
+            r["gradeLocks"] = gradeLocks;
             if (FrontService.Active != null && GameManager.GetLocalPlayer(out Player p) && p != null &&
-                FrontService.Active.EnemyReadout(p.HQ, out int rd, out int q, out int es, out float hb))
-            { r["enemyReadiness"] = rd; r["enemyQueued"] = q; r["enemySup"] = es; r["hostBudget"] = (int)hb; }
+                FrontService.Active.EnemyReadout(p.HQ, out int q, out int es, out float hb))
+            { r["enemyQueued"] = q; r["enemySup"] = es; r["hostBudget"] = (int)hb; }
             return r;
         }
 
