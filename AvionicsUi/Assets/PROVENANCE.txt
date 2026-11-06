@@ -15,3 +15,11 @@ contour-engraving.png: abstract decorative brass contour engraving on charcoal, 
 modules/Progression/Assets/pilot-helmet.png: generic anonymous flight helmet and oxygen mask in ivory/brass on charcoal. Not a portrait of the player.
 Generated for this project. Runtime imports are capped at 512 and 256 pixels respectively, compressed, no mipmaps, non-readable.
 Source prompts: docs/mockups/grok47-mfd-restyle/codex-implementation/ASSETS.md.
+
+Original generated artwork, OpenAI image generation through the Codex CLI (ChatGPT), 2026-11-06:
+console-ground.png: matte anti-glare coated terminal glass, 1024x1536, no lines or pattern. Generated from the prompt
+"Photorealistic extreme close-up, straight on, of the matte anti-glare coated surface of a modern military-grade touchscreen terminal
+that is switched on and showing pure black: an extremely fine, perfectly uniform frosted micro-texture like etched glass, a very soft
+cool light falloff from the top ... Greyscale only". Split into the micro-texture (minus a 1.5 px blur) and the broad light (80 px
+blur), the blotchy mid scale dropped, recombined, stored white with it in alpha at full size, tinted ~8% per scheme
+(embedded PNG, decoded once).
