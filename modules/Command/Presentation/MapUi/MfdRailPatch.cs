@@ -255,7 +255,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             MfdMapDeck.Ensure(canvas, columns);
             EnsureFooter(canvas, columns);
             EnsureNewsTicker(canvas, columns);
-            EnsureLogPanel(canvas, columns);
             MfdScreenFinish.Ensure(canvas);
 
             applied = true;
@@ -347,6 +346,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             dynamicMap.mapScaleCurrent = Mathf.Min(size.x, size.y);
 
             EnsureMapFrame(dynamicMap.maximizedMapCanvas, columns);
+            MfdColumnFold.Ensure(dynamicMap.maximizedMapCanvas, columns);
             Patches.GridLabelsPatch.RepositionCornerReadouts(dynamicMap.gridLabels);
         }
 
@@ -534,6 +534,14 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             ReLayout(panelWidth);
         }
 
+        /// <summary>The panel column folded or opened: lay everything out again for the shown screen, even at an unchanged width.</summary>
+        public static void ReLayoutNow()
+        {
+            MFDScreen screen = MfdSinglePanelPatch.ActiveScreen;
+            currentPanelWidth = screen != null && screen.isActive ? MfdPanelDock.VisibleWidth(screen) : AvTokens.PanelWidth;
+            ReLayout(currentPanelWidth);
+        }
+
         /// <summary>
         /// Re-resolve grid and update map, rail and panel dock when the panel column widens.
         /// </summary>
@@ -558,7 +566,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             MfdMapDeck.Ensure(canvas, columns);
             EnsureFooter(canvas, columns);
             EnsureNewsTicker(canvas, columns);
-            EnsureLogPanel(canvas, columns);
             MfdScreenFinish.Ensure(canvas);
 
             appliedCanvasSize = columns.Canvas;
@@ -568,12 +575,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
         {
             VirtualMFD mfd = MapMfdLookup.Resolve(canvas);
             if (mfd != null) MfdMapFooter.Ensure(canvas, columns, mfd);
-        }
-
-        private static void EnsureLogPanel(Canvas canvas, MfdLayout.Columns columns)
-        {
-            VirtualMFD mfd = MapMfdLookup.Resolve(canvas);
-            if (mfd != null) MfdLogPanel.Ensure(canvas, columns, mfd);
         }
 
         private static void EnsureNewsTicker(Canvas canvas, MfdLayout.Columns columns)
@@ -606,8 +607,8 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             }
 
             if (mapFrame != null) { Object.Destroy(mapFrame); mapFrame = null; }
+            MfdColumnFold.Hide();
             MfdNewsTicker.Restore();
-            MfdLogPanel.Park();
             MfdMapFooter.Restore();
             MfdMapDeck.Restore();
             MfdScreenFinish.Restore();
@@ -639,8 +640,9 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             buttons.Clear();
             containers.Clear();
             if (mapFrame != null) { Object.Destroy(mapFrame); mapFrame = null; }
+            MfdColumnFold.Reset();
             MfdNewsTicker.Reset();
-            MfdLogPanel.Reset();
+            TacticalLog.Reset();
             MfdMapFooter.Reset();
             MfdMapDeck.Reset();
             map = null;

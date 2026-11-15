@@ -47,6 +47,16 @@ namespace BoscaliSummer.Modules.Command.Runtime
                 case "disarm":
                     MapPicker.Disarm(TestOwner);
                     break;
+                // MAP TOOLS (panels fold phase 2): the console on its TOOLS page, and its RANGE mark tool armed / put down.
+                case "tools":
+                    AvConsole.Open("MAP", "TOOLS");
+                    break;
+                case "mark":
+                    MfdMapInteractions.ArmMark(MfdMapInteractions.MarkTool.Range);
+                    break;
+                case "unmark":
+                    MapPicker.Disarm(MfdMapInteractions.MarkOwner);
+                    break;
                 case "card":
                     if (!OpenCard(map, Bool(args, "onTrack"))) return Failure("MapInputAutomation", "card", "no ground or track to open on");
                     break;
@@ -70,6 +80,13 @@ namespace BoscaliSummer.Modules.Command.Runtime
                 case "fit":
                     ReliefNavigator.Fit();
                     break;
+                // 2026-11-15 map pass: fold or open the panel column; open the STR card on the first numbered pin.
+                case "fold":
+                    MfdColumnFold.Toggle();
+                    break;
+                case "strcard":
+                    if (!OpenStrCard()) return Failure("MapInputAutomation", "strcard", "no STR pin on the map");
+                    break;
                 case "camerapath":
                     MfdTerrainRelief.DirectDrawOff = Bool(args, "on");
                     break;
@@ -92,6 +109,21 @@ namespace BoscaliSummer.Modules.Command.Runtime
                     return new Dictionary<string, object> { ["zones"] = zones.ToString(), ["player"] = $"{at.x:0}/{at.z:0}" };
             }
             return State(map);
+        }
+
+        private static bool OpenStrCard()
+        {
+            StrMapOverlay overlay = StrMapOverlay.Active;
+            if (overlay == null || overlay.Hub == null) return false;
+            overlay.RefreshNow();
+            for (int i = 0; i < overlay.Plan.TagCount; i++)
+            {
+                if (!overlay.TryGetTagScreenPoint(overlay.Plan.Tags[i].Id, out _)) continue;
+                overlay.Hub.Select(overlay.Plan.Tags[i].Id, false);
+                overlay.RefreshNow();
+                return overlay.CardView != null && overlay.CardView.Visible;
+            }
+            return false;
         }
 
         private static void Select(DynamicMap map, int count)
@@ -132,7 +164,24 @@ namespace BoscaliSummer.Modules.Command.Runtime
             return MapContextCard.Visible;
         }
 
-        private static Dictionary<string, object> State(DynamicMap map) => new Dictionary<string, object>
+        private static Dictionary<string, object> State(DynamicMap map)
+        {
+            // The MAP console's open page as text (empty while it is not up): TOOLS shows MARK's LANDING ZONE and COM's MARKERS.
+            AvConsole mapConsole = AvConsole.Find("MAP");
+            var text = new System.Text.StringBuilder();
+            if (mapConsole != null && mapConsole.Root.gameObject.activeInHierarchy && mapConsole.CurrentPage >= 0)
+                foreach (TMPro.TMP_Text t in mapConsole.Page(mapConsole.CurrentPage).Content.GetComponentsInChildren<TMPro.TMP_Text>(false))
+                    text.Append(t.text).Append('|');
+            string page = text.ToString();
+            Dictionary<string, object> state = Read(map);
+            state["mapPage"] = mapConsole?.CurrentPageName ?? "";
+            state["plotShown"] = page.Contains("MARKERS") ? 1f : 0f;
+            state["markShown"] = page.Contains("LANDING ZONE") ? 1f : 0f;
+            state["markArmed"] = MfdMapInteractions.ArmedMark != MfdMapInteractions.MarkTool.None ? 1f : 0f;
+            return state;
+        }
+
+        private static Dictionary<string, object> Read(DynamicMap map) => new Dictionary<string, object>
         {
             ["open"] = DynamicMap.mapMaximized ? 1f : 0f,
             ["deck"] = MapSelectionDeck.Shown ? 1f : 0f,
@@ -151,6 +200,9 @@ namespace BoscaliSummer.Modules.Command.Runtime
             ["pose"] = MfdTerrainRelief.IsDrawing ? AvNum.Fixed(MfdTerrainRelief.Yaw, 2) + "/" + AvNum.Fixed(MfdTerrainRelief.Pitch, 2) + "/" +
                 AvNum.Fixed(MfdTerrainRelief.Zoom, 3) + "/" + AvNum.Fixed(MfdTerrainRelief.Rig.FocusX, 2) + "/" + AvNum.Fixed(MfdTerrainRelief.Rig.FocusZ, 2) : "",
             ["directOff"] = MfdTerrainRelief.DirectDrawOff ? 1f : 0f,
+            ["columnFolded"] = MfdColumnFold.Folded ? 1f : 0f,
+            ["strTags"] = (float)(StrMapOverlay.Active != null ? StrMapOverlay.Active.Plan.TagCount : 0),
+            ["strCard"] = StrMapOverlay.Active?.CardView != null && StrMapOverlay.Active.CardView.Visible ? 1f : 0f,
         };
     }
 }

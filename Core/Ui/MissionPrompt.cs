@@ -77,7 +77,7 @@ namespace BoscaliSummer.Core.Ui
             ("WORLD EFFECTS", "Contrails at altitude, dust wakes on low passes, a crack on near misses, canopy-muffled sound."),
             ("NIGHT", "Darker moonlit nights, cockpit night lighting, goggles that flip down and warm up."),
             ("VANGUARD", "TORCH, SUNSPEAR, STORMCELL, WATCHTOWER and MANTA stores; send drones where you look."),
-            ("STR MAP", "Striped fronts with teeth, offensive arrows, and offensives you draw yourself."),
+            ("STR MAP", "Two-tone front lines, offensive arrows, and offensives you draw yourself."),
             ("COCKPIT SOUND", "Softer RWR tones and missile alarm, gentler switch clicks."),
             ("PERFORMANCE", "Lighter building damage and smoother distant clouds.")
         };
@@ -223,9 +223,33 @@ namespace BoscaliSummer.Core.Ui
             infoHead.Set(icon, title, core ? "CORE / ALWAYS ON" : on ? "ON IN THIS MISSION" : "OFF IN THIS MISSION", on);
             bool battlefield = MissionProfile.IsBattlefield(id);
             infoBody.Set(info + (core ? " Other systems lean on it, so it cannot be switched off."
-                : battlefield ? " Switched on mid-mission, it joins the fight under way." : ""));
+                : battlefield ? " Switched on mid-mission, it joins the fight under way." : "") + Links(id));
             infoEffect.Set(core ? "ALWAYS ON" : battlefield ? "CHANGES THE MISSION" : "LEAVES THE MISSION ALONE",
                 core ? AvState.Info : battlefield ? AvState.Caution : AvState.Ready);
+        }
+
+        /// <summary>
+        /// " Needs X. Switching it off also turns off Y, Z." for the card, so a cascade from <see cref="Set"/>
+        /// is never a surprise (a tester read Trenches + THEATER/OPS going dark together as a bug).
+        /// </summary>
+        private string Links(string id)
+        {
+            ModuleMetadata self = Array.Find(Offered, module => module.Id == id);
+            var needs = new List<string>();
+            if (self != null)
+                foreach (string dependency in self.Dependencies)
+                    if (!MissionProfile.IsCore(dependency)) needs.Add(NameOf(dependency));
+            var neededBy = new List<string>();
+            foreach (ModuleMetadata module in Offered)
+                if (Array.IndexOf(module.Dependencies, id) >= 0) neededBy.Add(module.DisplayName);
+            return (needs.Count > 0 ? " Needs " + string.Join(", ", needs) + "." : "") +
+                (neededBy.Count > 0 ? " Switching it off also turns off " + string.Join(", ", neededBy) + "." : "");
+        }
+
+        private string NameOf(string id)
+        {
+            ModuleMetadata module = Array.Find(Offered, m => m.Id == id);
+            return module != null ? module.DisplayName : id;
         }
 
         /// <summary>Switching a module on brings what it needs; switching one off takes what needs it.</summary>
