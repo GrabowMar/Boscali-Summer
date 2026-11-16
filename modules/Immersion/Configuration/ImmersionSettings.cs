@@ -2,6 +2,14 @@ using BepInEx.Configuration;
 
 namespace BoscaliSummer.Modules.Immersion.Configuration
 {
+    internal enum PilotModelStyle
+    {
+        Standard,
+        Recon,
+        Rescue,
+        NightOps
+    }
+
     /// <summary>
     /// Client-side cockpit feel and immersion configuration.
     /// Values can be adjusted mid-flight via configuration manager or MFD settings.
@@ -27,6 +35,7 @@ namespace BoscaliSummer.Modules.Immersion.Configuration
         public ConfigEntry<float> HelmetCurvature { get; }
         public ConfigEntry<float> HelmetReflection { get; }
         public ConfigEntry<bool> PilotBodyEnabled { get; }
+        public ConfigEntry<PilotModelStyle> PilotModel { get; }
         public ConfigEntry<bool> PilotControlMotionEnabled { get; }
         public ConfigEntry<bool> PilotReflectionEnabled { get; }
         public ConfigEntry<int> KneeboardCard { get; }
@@ -37,6 +46,8 @@ namespace BoscaliSummer.Modules.Immersion.Configuration
         public ConfigEntry<bool> ParkedAircraftEnabled { get; }
         public ConfigEntry<bool> AirfieldLightsEnabled { get; }
         public ConfigEntry<bool> CityLightsEnabled { get; }
+        public ConfigEntry<bool> ForestVariationEnabled { get; }
+        public ConfigEntry<bool> UnderbrushEnabled { get; }
         public ConfigEntry<bool> VapourEnabled { get; }
         public ConfigEntry<bool> MissileBoomEnabled { get; }
         public ConfigEntry<bool> CanopyFrostEnabled { get; }
@@ -101,7 +112,9 @@ namespace BoscaliSummer.Modules.Immersion.Configuration
                 new ConfigDescription("Cockpit view: visor and canopy reflections - Fresnel rim on the visor, pilot reflection and sun glint on the windscreen. 0 turns reflections off.",
                     new AcceptableValueRange<float>(0f, 1f)));
             PilotBodyEnabled = config.Bind(section, "PilotBodyEnabled", true,
-                "Show the native pilot's flight suit, arms and legs in first person. Local presentation only.");
+                "Show your cockpit pilot's flight suit, arms, legs and strapped kneeboard in first person. Local presentation only.");
+            PilotModel = config.Bind(section, "PilotModel", PilotModelStyle.Standard,
+                "Your cockpit pilot's suit appearance: Standard, Recon, Rescue or NightOps. Changes apply immediately in first person and stay on this machine.");
             PilotControlMotionEnabled = config.Bind(section, "PilotControlMotionEnabled", true,
                 "Enable rudder foot movement, restrained breathing and G-load bracing. Hand attachment stays active; Comfort Motion reduces body motion.");
             PilotReflectionEnabled = config.Bind(section, "PilotReflectionEnabled", true,
@@ -122,6 +135,10 @@ namespace BoscaliSummer.Modules.Immersion.Configuration
                 "Night airfield lighting: runway and taxiway edges, threshold bars, approach lights with a sequenced flasher, PAPI and the tower beacon.");
             CityLightsEnabled = config.Bind(section, "CityLightsEnabled", true,
                 "Night city lights: lit windows and sodium street lamps on map buildings, fading in at dusk; a destroyed building goes dark.");
+            ForestVariationEnabled = config.Bind(section, "ForestVariationEnabled", false,
+                "Mixed tree crowns, heights and colours using the native forest renderer. Client-local; applies now.");
+            UnderbrushEnabled = config.Bind(section, "UnderbrushEnabled", false,
+                "Handcrafted bushes, rocks and fallen wood nearby. Uses bounded instanced draws and reduces distant ground cover. Client-local; applies now.");
             VapourEnabled = config.Bind(section, "VapourEnabled", true,
                 "In humid air: a transonic vapour cone near Mach 1 and white wingtip vapour above about 3 G.");
             MissileBoomEnabled = config.Bind(section, "MissileBoomEnabled", true,

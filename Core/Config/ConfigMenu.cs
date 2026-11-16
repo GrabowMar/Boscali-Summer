@@ -64,6 +64,7 @@ namespace BoscaliSummer.Core.Config
             new[] { "1 Battlefield", "Garrisons", "Enabled", "Zone garrisons" },
             new[] { "1 Battlefield", "Fires", "Enabled", "Fire ignition and spread" },
             new[] { "1 Battlefield", "CombatAdjust", "Enabled", "Combat adjustments (fog, missile failures, smoke)" },
+            new[] { "1 Battlefield", "SeaStructures", "Enabled", "Sea structures (oil platforms, sea forts)" },
             new[] { "1 Battlefield", "Weather", "Enabled", "Dynamic weather" },
             new[] { "1 Battlefield", "Kaiju", "Enabled", "Kaiju" },
             new[] { "1 Battlefield", "Kaiju", "Summon", "KAIJU: summon / dismiss" },
@@ -118,6 +119,11 @@ namespace BoscaliSummer.Core.Config
                 ConfigEntryBase entry = bound.Value;
                 if (entry == null) continue;
                 string section = bound.Key.Section;
+                if (section == "Command" && bound.Key.Key == "ExpandedMapUi")
+                {
+                    Tag(description, entry, new ConfigurationManagerAttributes { Browsable = false });
+                    continue;
+                }
 
 #if PUBLIC_RELEASE
                 // Public builds (-p:PublicRelease=true): cheats and dev tools in [Debug] are

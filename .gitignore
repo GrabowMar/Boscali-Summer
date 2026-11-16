@@ -18,6 +18,12 @@ TestResults/
 /reports/
 /output/
 /trajectory-*.json
+# Keep reproducible module checks despite local catch-all tests/ exclusions.
+!/tools/tests/
+/tools/tests/*
+!/tools/tests/Gamemodes.Tests/
+!/tools/tests/Gamemodes.MissionTests/
+!/tools/tests/Spooktober.Tests/
 
 # ---------------------------------------------------------------------------------------------
 # Documentation: Markdown is local-only (specs, plans, agent notes); only these are published
@@ -29,6 +35,7 @@ TestResults/
 /docs/*
 !/docs/COMMUNITY_FIXES_2026-10-14.md
 !/docs/MISSION_COMPATIBILITY.md
+!/docs/GAMEMODES.md
 
 # ---------------------------------------------------------------------------------------------
 # Source art stays local: Blender files, textures, previews and versioned bundle exports.
@@ -36,6 +43,9 @@ TestResults/
 # ---------------------------------------------------------------------------------------------
 /assets/**
 !/assets/BoscaliSummer.nobp
+!/assets/SkylarkVTOL/
+!/assets/SkylarkVTOL/Unity/
+!/assets/SkylarkVTOL/Unity/skylark.bundle
 *.blend
 *.blend1
 modules/Vanguard/Assets/Models/
@@ -58,8 +68,18 @@ modules/Events/Assets/Source/
 decompiled_src/
 /custom gui.png
 
-# Agent and tooling state
-.agents/
+# Agent and tooling state; publish only the two maintained nomod skills and MCP configuration.
+.agents/*
+!.agents/skills/
+.agents/skills/*
+!.agents/skills/nomodkit/
+!.agents/skills/boscali-nomod/
+.agents/skills/nomodkit/*
+.agents/skills/boscali-nomod/*
+!.agents/skills/nomodkit/SKILL.md
+!.agents/skills/boscali-nomod/SKILL.md
+.codex/*
+!.codex/config.toml
 .superpowers/
 .claude/
 .opencode/

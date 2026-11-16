@@ -114,12 +114,15 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             DynamicMap map = SceneSingleton<DynamicMap>.i;
             IStrHub hub = Hub;
             if (hub == null || map == null || map.mapImage == null || map.mapBackground == null || !DynamicMap.mapMaximized) { Hide(); return; }
+            // A replaced maximized canvas can retire the drawer before the world overlay receives its scene reset.
+            if (root != null && chrome != null && chrome.Plate == null) Teardown();
             if (root == null && !Build(map)) return;
 
             StrViewModel vm = hub.Current;
             StrUiState ui = hub.Ui;
             StrLayers layers = (ui.ShowFronts ? StrLayers.Fronts : 0) | (ui.ShowOperation ? StrLayers.Operation : 0) | (ui.ShowSorties ? StrLayers.Sorties : 0);
             if (!Visible) { Visible = true; chrome.SetShown(true); planRevision = -1; gate.Reset(); reliefGate.Reset(); }
+            chrome.RefreshLayout();
             bool worldOn = layers != StrLayers.None;
             if (root.gameObject.activeSelf != worldOn) root.gameObject.SetActive(worldOn);
 
@@ -204,7 +207,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             pulse = AvVector.Create(root, "Pulse", PulseCapacity);
             Pivot(pulse.rectTransform, image.pivot);
             tagLayer = Stretched("Tags", root, image.pivot);
-            chrome = new StrMapChrome(viewport, this, Controls);
+            chrome = new StrMapChrome(MapSelectionDeck.ChromeLayer(viewport), this, Controls);
             card = new StrMapCard(viewport, this, Controls, CardPlan);
             MapUiPointer.Register(chrome.Plate);
             MapUiPointer.Register(chrome.Legend);

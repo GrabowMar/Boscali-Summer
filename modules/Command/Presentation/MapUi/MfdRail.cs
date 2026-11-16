@@ -31,6 +31,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
         private static Chrome chrome;
         private static Vector2 laidSize;
         private static readonly List<MfdRailKey> keys = new List<MfdRailKey>();
+        private static readonly List<Slot> slots = new List<Slot>(16);
 
         /// <summary>The keys in display order.</summary>
         public static IReadOnlyList<MfdRailKey> Keys => keys;
@@ -118,7 +119,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
         {
             if (rail == null) return 0;
 
-            var slots = new List<Slot>();
+            slots.Clear();
             Collect(slots, left, leftScreens);
             Collect(slots, right, rightScreens);
 
@@ -148,7 +149,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             for (int i = 0; i < keys.Count; i++) Kill(keys[i].Rect.gameObject);
             keys.Clear();
             for (int i = 0; i < slots.Count; i++)
-                keys.Add(new MfdRailKey(rail, slots[i].Entry, i + 1, slots[i].Button, slots[i].Screen));
+                keys.Add(new MfdRailKey(rail, slots[i].Entry, slots[i].Button, slots[i].Screen));
 
             Lay();
             Refresh();
@@ -188,7 +189,10 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
         public static void Refresh()
         {
             for (int i = 0; i < keys.Count; i++)
+            {
+                keys[i].RefreshAvailability();
                 keys[i].SetLatched(keys[i].Screen != null && keys[i].Screen.isActive);
+            }
         }
 
         private static void Lay()
@@ -203,24 +207,17 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 
             MfdRailPlan plan = MfdRailPlan.Resolve(height, keys.Count, groups);
             float y = MfdRailPlan.Pad;
-            chrome.LayHeader(plan.Header, width, keys.Count);
-            if (plan.Header) y += MfdRailPlan.HeaderHeight + MfdRailPlan.Gap;
 
-            // MISC stands on the rail's bottom edge, its group label over it; the spare height (and the scheme line) opens above it.
+            // MISC stands on the rail's bottom edge, its group label over it; the spare height opens above it.
             int count = keys.Count;
             bool pinned = count > 1 && keys[count - 1].Entry.Code == "MISC";
             float pinTop = height - MfdRailPlan.Pad - plan.KeyHeight;
             if (pinned && plan.Groups && keys[count - 1].Entry.Group != keys[count - 2].Entry.Group) pinTop -= MfdRailPlan.GroupHeight;
-            float used = 0f;
 
             int labels = 0;
             for (int i = 0; i < count; i++)
             {
-                if (pinned && i == count - 1)
-                {
-                    used = y;
-                    y = Mathf.Max(y, pinTop);
-                }
+                if (pinned && i == count - 1) y = Mathf.Max(y, pinTop);
                 if (plan.Groups && (i == 0 || keys[i].Entry.Group != keys[i - 1].Entry.Group))
                 {
                     chrome.LayGroup(labels++, MfdRailCatalog.GroupName(keys[i].Entry.Group), y, width);
@@ -230,8 +227,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 y += plan.KeyHeight + MfdRailPlan.Gap;
             }
             chrome.HideGroupsFrom(labels);
-            if (pinned) chrome.LayFooter(used, width, pinTop + MfdRailPlan.Pad);
-            else chrome.LayFooter(y, width, height);
             laidSize = rail.sizeDelta;
         }
 
@@ -265,6 +260,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             chrome = null;
             laidSize = Vector2.zero;
             keys.Clear();
+            slots.Clear();
         }
 
         // Hidden first: Destroy lands at the end of the frame, and a rebuild in the same frame must not draw both.
@@ -277,16 +273,10 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 
         internal static Color Role(string role, Color fallback) => AvStyleHost.FuiColor(role, fallback);
 
-        /// <summary>The plate, the index header, the group labels and the scheme line; repaints the keys with itself.</summary>
+        /// <summary>The plate and the group labels; repaints the keys with itself.</summary>
         private sealed class Chrome : AvPart
         {
             private readonly AvFrame plate;
-            private readonly AvFrame header;
-            private readonly AvFrame slab;
-            private readonly TMP_Text slabText;
-            private readonly TMP_Text title;
-            private readonly TMP_Text count;
-            private readonly TMP_Text footer;
             private readonly List<TMP_Text> groupTexts = new List<TMP_Text>();
             private readonly List<Image> groupRules = new List<Image>();
 
@@ -298,29 +288,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 plate.Stroke = 1f;
                 plate.Bracket = 8f;
 
-                header = AvFrame.Add(root, "Header", AvChamfer.Diagonal(4f));
-                header.Stroke = 1f;
-                slab = AvFrame.Add(header.rectTransform, "Slab", default(AvChamfer));
-                slab.Stroke = 0f;
-                slabText = AvText.Make(header.rectTransform, "Id", AvTextRole.Head, "MFD", TextAlignmentOptions.Center);
-                title = AvText.Make(header.rectTransform, "Title", AvTextRole.Head, "INDEX");
-                count = AvText.Make(header.rectTransform, "Count", AvTextRole.DataSmall, "", TextAlignmentOptions.MidlineRight);
-                footer = AvText.Make(root, "Scheme", AvTextRole.Micro, "", TextAlignmentOptions.Center);
                 Restyle();
-            }
-
-            public void LayHeader(bool show, float width, int keyCount)
-            {
-                header.gameObject.SetActive(show);
-                if (!show) return;
-
-                float w = width - MfdRailPlan.Pad * 2f, h = MfdRailPlan.HeaderHeight;
-                MfdChromeLay.Place(header.rectTransform, new Rect(MfdRailPlan.Pad, -MfdRailPlan.Pad, w, h));
-                MfdChromeLay.Place(slab.rectTransform, new Rect(4f, -5f, 36f, h - 10f));
-                MfdChromeLay.Place(slabText.rectTransform, new Rect(4f, -5f, 36f, h - 10f));
-                MfdChromeLay.Place(title.rectTransform, new Rect(48f, 0f, w - 80f, h));
-                MfdChromeLay.Place(count.rectTransform, new Rect(w - 34f, 0f, 26f, h));
-                AvText.Set(count, MfdChromeLay.TwoDigits(keyCount));
             }
 
             public void LayGroup(int slot, string name, float y, float width)
@@ -352,29 +320,14 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 }
             }
 
-            /// <summary>Spare height under the last key names the scheme in force, rather than sitting empty.</summary>
-            public void LayFooter(float used, float width, float height)
-            {
-                bool show = height - used - MfdRailPlan.Pad >= 18f;
-                footer.gameObject.SetActive(show);
-                if (show) MfdChromeLay.Place(footer.rectTransform, new Rect(0f, -(height - MfdRailPlan.Pad - 18f), width, 18f));
-            }
-
             public override void Restyle()
             {
                 plate.Paint(AvStyleHost.FuiFill("console", AvTheme.Ground), AvStyleHost.FuiBorder("console", AvTheme.Frame));
                 plate.BracketColor = Role("select", AvTheme.Accent).WithAlpha(0.8f);
                 plate.SetVerticesDirty();
-                header.Paint(AvStyleHost.FuiFill("header", AvTheme.Surface), AvStyleHost.FuiBorder("header", AvTheme.Hairline));
-                slab.Paint(AvStyleHost.FuiFill("slab", AvTheme.Accent), Color.clear);
-                slabText.color = AvStyleHost.FuiInk("slab", Color.black);
-                title.color = AvStyleHost.FuiInk("title", AvTheme.TextPrimary);
-                count.color = AvStyleHost.FuiInk("page-index", AvTheme.Dim);
-                footer.color = Role("ink-muted", AvTheme.Disabled);
-                AvText.Set(footer, "SCHEME  " + AvStyleHost.Theme.ToString().ToUpperInvariant());
                 for (int i = 0; i < groupTexts.Count; i++)
                 {
-                    groupTexts[i].color = AvStyleHost.FuiInk("section-title", AvTheme.RailInfo);
+                    groupTexts[i].color = Role("ink-muted", AvTheme.Dim);
                     groupRules[i].color = Role("hairline", AvTheme.Hairline);
                 }
                 for (int i = 0; i < keys.Count; i++) keys[i].Restyle();
@@ -383,16 +336,15 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
     }
 
     /// <summary>
-    /// One key of the MFD index: glyph, the game's short code, the word the code stands for,
-    /// and its place in the index. The open screen's key carries the accent on its edge
-    /// rail, corner brackets, glyph and lamp, and reads ON where its number was.
+    /// One key of the MFD index: glyph, the game's short code and the word the code stands for.
+    /// The open screen owns the bright edge and filled row. Idle rows share the rail's glass plane.
     /// </summary>
     internal sealed class MfdRailKey
     {
         private const string Class = "rail-key";
-        private const float IconSize = 24f;
-        private const float IconBay = 40f;
-        private const float TextLeft = 48f;
+        private const float IconSize = 20f;
+        private const float IconBay = 34f;
+        private const float TextLeft = 40f;
 
         public readonly MfdRailEntry Entry;
         public readonly Button Source;
@@ -400,41 +352,39 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 
         private readonly AvFrame frame;
         private readonly AvFx fx;
+        private readonly AvHit hit;
         private readonly Image selection;
         private readonly Image divider;
-        private readonly Image lamp;
         private readonly TMP_Text icon;
         private readonly TMP_Text code;
         private readonly TMP_Text name;
-        private readonly TMP_Text index;
-        private readonly string ordinal;
         private bool hover;
         private bool pressed;
+        private bool available = true;
 
         public RectTransform Rect { get; }
         public bool Latched { get; private set; }
 
-        public MfdRailKey(RectTransform parent, MfdRailEntry entry, int position, Button source, MFDScreen screen)
+        public MfdRailKey(RectTransform parent, MfdRailEntry entry, Button source, MFDScreen screen)
         {
             Entry = entry;
             Source = source;
             Screen = screen;
-            ordinal = MfdChromeLay.TwoDigits(position);
 
             Rect = AvLay.Child(parent, "Key " + entry.Code);
             frame = AvFrame.Add(Rect, "Frame", AvChamfer.Diagonal(5f));
             AvLay.Fill(frame.rectTransform);
             frame.Stroke = 1f;
-            frame.Bracket = 5f;
+            frame.Bracket = 0f;
             selection = AvLay.Solid(Rect, "Selection", Color.clear);
             divider = AvLay.Solid(Rect, "Divider", Color.clear);
-            lamp = AvLay.Solid(Rect, "Lamp", Color.clear);
             icon = AvIcons.Make(Rect, entry.Glyph, IconSize, Color.white);
             code = AvText.Make(Rect, "Code", AvTextRole.Title, entry.Code);
             name = AvText.Make(Rect, "Name", AvTextRole.Micro, entry.Name);
-            index = AvText.Make(Rect, "Index", AvTextRole.DataSmall, ordinal, TextAlignmentOptions.MidlineRight);
-
-            AvHit hit = AvHit.On(frame);
+            name.gameObject.SetActive(entry.HasName && entry.Name != entry.Code);
+            hit = AvHit.On(frame);
+            hit.Cue = AvUiCue.Open;
+            hit.Refuses = true;
             hit.Hover = on => { hover = on; Restyle(); };
             hit.Press = on => { pressed = on; Restyle(); };
             hit.Click = e => { if (e.button == PointerEventData.InputButton.Left) Press(); };
@@ -445,8 +395,21 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
         /// <summary>Forward the press to the stowed bezel button, whose own binding opens or closes the screen.</summary>
         public void Press()
         {
-            if (Source != null) Source.onClick.Invoke();
+            RefreshAvailability();
+            if (!available) return;
+            Source.onClick.Invoke();
             MfdRail.Refresh();
+        }
+
+        public void RefreshAvailability()
+        {
+            // The native button is intentionally stowed under an inactive parent; its interactable
+            // flag, not hierarchy activity, tells us whether the command can be used.
+            bool next = Source != null && Source.enabled && Source.interactable;
+            if (available == next) return;
+            available = next;
+            hit.Interactable = next;
+            Restyle();
         }
 
         public void SetLatched(bool on)
@@ -461,19 +424,16 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
         {
             float w = slot.width, h = slot.height;
             MfdChromeLay.Place(Rect, slot);
-            // Inset strip, clear of the frame stroke and the 5 px bottom-left cut, so it never reads taller than the key.
-            MfdChromeLay.Place(selection.rectTransform, new Rect(4f, -7f, 2f, Mathf.Max(0f, h - 14f)));
+            MfdChromeLay.Place(selection.rectTransform, new Rect(0f, 0f, 3f, h));
             MfdChromeLay.Place(icon.rectTransform, new Rect((IconBay - IconSize) * 0.5f + 2f, -(h - IconSize) * 0.5f, IconSize, IconSize));
-            MfdChromeLay.Place(divider.rectTransform, new Rect(IconBay, -8f, 1f, h - 16f));
-            MfdChromeLay.Place(index.rectTransform, new Rect(w - 36f, -4f, 30f, 14f));
-            MfdChromeLay.Place(lamp.rectTransform, new Rect(w - 12f, -(h - 12f), 6f, 6f));
+            MfdChromeLay.Place(divider.rectTransform, new Rect(TextLeft, -(h - 1f), w - TextLeft - 4f, 1f));
 
-            AvText.Size(code, Mathf.Clamp(h * 0.31f, 14f, 19f));
+            AvText.Size(code, Mathf.Clamp(h * 0.29f, 14f, 18f));
             float textWidth = w - TextLeft - 6f;
-            if (Entry.HasName)
+            if (Entry.HasName && Entry.Name != Entry.Code)
             {
-                MfdChromeLay.Place(code.rectTransform, new Rect(TextLeft, -h * 0.13f, textWidth, h * 0.44f));
-                MfdChromeLay.Place(name.rectTransform, new Rect(TextLeft, -h * 0.56f, textWidth, h * 0.30f));
+                MfdChromeLay.Place(code.rectTransform, new Rect(TextLeft, -h * 0.10f, textWidth, h * 0.44f));
+                MfdChromeLay.Place(name.rectTransform, new Rect(TextLeft, -h * 0.56f, textWidth, Mathf.Max(16f, h * 0.30f)));
             }
             else
             {
@@ -483,25 +443,25 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 
         public void Restyle()
         {
-            string state = pressed ? "pressed" : hover ? "hover" : Latched ? "latched" : null;
+            string state = !available ? "disabled" : pressed ? "pressed" : Latched ? "latched" : hover ? "hover" : null;
             AvStyle style = AvStyleHost.FuiStyle(Class, state);
             Color hairline = MfdRail.Role("hairline", AvTheme.Hairline);
             Color edge = AvStyleHost.Resolve(style.Border, hairline);
             Color ink = MfdRail.Role("ink", AvTheme.TextPrimary);
             Color quiet = AvStyleHost.Resolve(style.Color, MfdRail.Role("ink-dim", AvTheme.Dim));
-            Color accent = AvStyleHost.Resolve(AvStyleHost.FuiStyle(Class, "latched").Rail, MfdRail.Role("caution", AvTheme.Warning));
+            Color accent = AvStyleHost.Resolve(AvStyleHost.FuiStyle(Class, "latched").Rail, MfdRail.Role("select", AvTheme.Accent));
 
-            frame.Paint(AvStyleHost.Resolve(style.Background, MfdRail.Role("surface-inert", AvTheme.Surface)), edge);
-            frame.BracketColor = Latched ? accent : edge;
-            frame.SetVerticesDirty();
-            selection.color = Latched ? accent : hover ? accent.WithAlpha(accent.a * 0.45f) : Color.clear;
-            divider.color = hairline;
-            lamp.color = Latched ? accent : MfdRail.Role("inert", AvTheme.Disabled);
-            icon.color = Latched ? accent : quiet;
-            code.color = ink;
-            name.color = Latched ? ink : quiet;
-            index.color = Latched ? accent : MfdRail.Role("ink-muted", AvTheme.Disabled);
-            AvText.Set(index, Latched ? "ON" : ordinal);
+            bool active = available && (Latched || hover || pressed);
+            Color fill = active ? AvStyleHost.Resolve(style.Background, MfdRail.Role("surface-raised", AvTheme.Surface)) : Color.clear;
+            // Selected + hovered remains selected; the brighter edge supplies immediate feedback.
+            if (Latched && hover && available) edge = Color.Lerp(edge, ink, .25f);
+            frame.Paint(fill, active ? edge : Color.clear);
+            selection.color = Latched ? accent.WithAlpha(available ? accent.a : accent.a * .4f)
+                : hover && available ? accent.WithAlpha(accent.a * .45f) : Color.clear;
+            divider.color = active ? Color.clear : hairline;
+            icon.color = available && Latched ? accent : quiet;
+            code.color = available ? Latched ? accent : ink : quiet;
+            name.color = quiet;
         }
     }
 }

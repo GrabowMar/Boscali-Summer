@@ -29,7 +29,8 @@ namespace BoscaliSummer.Modules.Immersion
             typeof(ExplosionMufflePatch),
             typeof(ParkedEnterPatch),
             typeof(ParkedLeavePatch),
-            typeof(ParkedNavLightPatch)
+            typeof(ParkedNavLightPatch),
+            typeof(WorldDetailBlastPatch)
         };
 
         public ModuleMetadata Metadata => Module;
@@ -96,8 +97,12 @@ namespace BoscaliSummer.Modules.Immersion
             context.AddClientSetting(Look, "DAMAGE SURFACES",
                 "Cockpit view: subtle damage shading on supported opaque cockpit materials. Weather owns glass moisture.",
                 s.SurfaceImmersionEnabled, ClientPreset.Light, master);
-            context.AddClientSetting(Look, "PILOT BODY",
-                "First-person flight suit, arms and legs using the native pilot model.", s.PilotBodyEnabled, ClientPreset.Light, master);
+            ClientSettingToggle body = context.AddClientSetting(Look, "PILOT BODY",
+                "Your first-person flight suit, arms, legs and strapped kneeboard. Only your own cockpit pilot changes.",
+                s.PilotBodyEnabled, ClientPreset.Light, master);
+            context.AddClientChoice(Look, "PILOT MODEL",
+                "Choose your cockpit pilot's suit appearance. Applies immediately; saved on this machine.",
+                s.PilotModel, new[] { "STANDARD", "RECON", "RESCUE", "NIGHT OPS" }, requires: body);
             context.AddClientSetting(Look, "PILOT REFLECTION",
                 "Faint pilot and helmet reflection on the windscreen; small pilot-only capture at most ten times per second.",
                 s.PilotReflectionEnabled, ClientPreset.Heavy, master);
@@ -142,6 +147,12 @@ namespace BoscaliSummer.Modules.Immersion
             context.AddClientSetting(World, "CITY LIGHTS",
                 "At night: lit windows and sodium street lamps on every town, fading in at dusk. A building that is destroyed goes dark.",
                 s.CityLightsEnabled, ClientPreset.Light, master);
+            context.AddClientSetting("GROUND", "FOREST VARIETY",
+                "Mixed tree crowns, heights and colours using the native forest renderer. Client-local; applies now.",
+                s.ForestVariationEnabled, ClientPreset.Light, master);
+            context.AddClientSetting("GROUND", "GROUND VEGETATION",
+                "Handcrafted bushes, rocks and fallen wood nearby. Uses bounded instanced draws and reduces distant ground cover. Client-local; applies now.",
+                s.UnderbrushEnabled, ClientPreset.Light, master);
             context.AddClientSetting(World, "VAPOUR",
                 "In humid air: a vapour cone around aircraft near Mach 1 and white vapour ribbons off the wingtips in hard turns (above about 3 G).",
                 s.VapourEnabled, ClientPreset.Light, master);

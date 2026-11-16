@@ -6,8 +6,8 @@ using HarmonyLib;
 namespace BoscaliSummer.Modules.Immersion.Patches
 {
     /// <summary>
-    /// Composes the mod's owned rotational offset on the cockpit pivot and removes that
-    /// write on leaving. Native free look, head tracking and translation remain untouched.
+    /// Composes the owned motion and the local pilot body's small eye-position correction,
+    /// removing only those writes on leaving. Native free look and head tracking remain authoritative.
     /// </summary>
     [HarmonyPatch(typeof(CameraCockpitState), "UpdateState")]
     internal static class CockpitHeadRotationPatch
@@ -73,7 +73,11 @@ namespace BoscaliSummer.Modules.Immersion.Patches
         private static void Postfix(Aircraft __instance, DamageInfo __1)
         {
             if (ImmersionManager.IsCockpitActive && ReferenceEquals(__instance, ImmersionManager.FollowingUnit))
-                ImmersionManager.Live?.OnPlayerHit(__1.pierceDamage.Decompress(), __1.blastDamage.Decompress());
+            {
+                float pierce = __1.pierceDamage.Decompress(), blast = __1.blastDamage.Decompress();
+                BoscaliSummer.Core.Game.VisorEvents.Hit(pierce, blast);      // the HUD's visor glitches on the same truthful event (Hud/Domain/VisorFx)
+                ImmersionManager.Live?.OnPlayerHit(pierce, blast);
+            }
         }
     }
 }

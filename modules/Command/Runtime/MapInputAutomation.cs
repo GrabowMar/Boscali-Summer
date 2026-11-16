@@ -15,7 +15,7 @@ namespace BoscaliSummer.Modules.Command.Runtime
     /// shows (<c>deck</c>, <c>deckCount</c>, <c>keys</c>, <c>banner</c>, <c>pauseHeld</c>, <c>pauseKey</c>, <c>card</c>,
     /// <c>cardActions</c>, <c>cardFacts</c>, <c>cardHeight</c>, <c>rightRule</c>, <c>selected</c>). Hosted single-player sims only.
     /// </summary>
-    public static class MapInputAutomation
+    public static partial class MapInputAutomation
     {
         private const string TestOwner = "boscali.test.tool";
 
@@ -47,7 +47,7 @@ namespace BoscaliSummer.Modules.Command.Runtime
                 case "disarm":
                     MapPicker.Disarm(TestOwner);
                     break;
-                // MAP TOOLS (panels fold phase 2): the console on its TOOLS page, and its RANGE mark tool armed / put down.
+                // Tools remain on the left-column MAP console.
                 case "tools":
                     AvConsole.Open("MAP", "TOOLS");
                     break;
@@ -84,6 +84,12 @@ namespace BoscaliSummer.Modules.Command.Runtime
                 case "fold":
                     MfdColumnFold.Toggle();
                     break;
+                case "controls-fold":
+                    return ControlsAction(map, args);
+                case "controls-press":
+                    return PressDrawerControl(map, args);
+                case "panel-key":
+                    return PressPanelKey(map, args);
                 case "strcard":
                     if (!OpenStrCard()) return Failure("MapInputAutomation", "strcard", "no STR pin on the map");
                     break;
@@ -100,6 +106,34 @@ namespace BoscaliSummer.Modules.Command.Runtime
                     map.HQ.AddExclusionZone(source, (source.transform.position + source.transform.forward * 8000f).ToGlobalPosition(),
                         Number(args, "radius", 3000f));
                     break;
+                // 2026-11-15 order path: two native right-click waypoints ahead of the player (as DynamicMap.MapControls makes them,
+                // marker at the mouse), then "waypointerr" reads how far each leg's head sits from its projected fix, in pixels.
+                case "waypoint":
+                    if (!GameManager.GetLocalAircraft(out Aircraft lead) || lead == null) return Failure("MapInputAutomation", "waypoint", "no aircraft");
+                    map.ClearWaypoints();
+                    GlobalPosition start = lead.GlobalPosition();
+                    foreach (Vector2 offset in new[] { new Vector2(0f, 6000f), new Vector2(5000f, 10000f) })
+                    {
+                        GlobalPosition fix = start;
+                        fix.x += offset.x;
+                        fix.z += offset.y;
+                        map.constructWaypoints.Add(fix);
+                        map.waypoints.Add(new MapWaypoint(Input.mousePosition, Vector3.zero,
+                            UnityEngine.Object.Instantiate(map.mapWaypoint, map.iconLayer.transform),
+                            UnityEngine.Object.Instantiate(map.mapWaypointVector, map.iconLayer.transform)));
+                    }
+                    break;
+                case "waypointerr":
+                    RectTransform image = MfdTerrainRelief.MapImageRect(map.mapImage);
+                    float worst = -1f;
+                    for (int i = 0; i < map.waypoints.Count && image != null; i++)
+                    {
+                        if (map.waypoints[i].vector == null ||
+                            !MfdTerrainRelief.TryProject(map.constructWaypoints[i].x, map.constructWaypoints[i].z, image.rect, out Vector2 p)) continue;
+                        Vector3 want = image.TransformPoint(new Vector3(p.x, p.y)), have = map.waypoints[i].vector.transform.position;
+                        worst = Mathf.Max(worst, new Vector2(want.x - have.x, want.y - have.y).magnitude / Mathf.Max(.0001f, image.lossyScale.x));
+                    }
+                    return new Dictionary<string, object> { ["waypoints"] = map.waypoints.Count, ["worstPx"] = worst, ["relief"] = MfdTerrainRelief.IsDrawing };
                 case "zones":
                     var zones = new System.Text.StringBuilder();
                     foreach (NuclearOption.ExclusionZone zone in map.HQ != null ? map.HQ.GetExclusionZones() : new List<NuclearOption.ExclusionZone>())
@@ -166,7 +200,7 @@ namespace BoscaliSummer.Modules.Command.Runtime
 
         private static Dictionary<string, object> State(DynamicMap map)
         {
-            // The MAP console's open page as text (empty while it is not up): TOOLS shows MARK's LANDING ZONE and COM's MARKERS.
+            // Read the MAP console's shown page; the bottom drawer has no Tools/Layers pages.
             AvConsole mapConsole = AvConsole.Find("MAP");
             var text = new System.Text.StringBuilder();
             if (mapConsole != null && mapConsole.Root.gameObject.activeInHierarchy && mapConsole.CurrentPage >= 0)
@@ -174,15 +208,18 @@ namespace BoscaliSummer.Modules.Command.Runtime
                     text.Append(t.text).Append('|');
             string page = text.ToString();
             Dictionary<string, object> state = Read(map);
-            state["mapPage"] = mapConsole?.CurrentPageName ?? "";
+            state["mapPage"] = mapConsole != null && mapConsole.Root.gameObject.activeInHierarchy ? mapConsole.CurrentPageName : "";
             state["plotShown"] = page.Contains("MARKERS") ? 1f : 0f;
             state["markShown"] = page.Contains("LANDING ZONE") ? 1f : 0f;
             state["markArmed"] = MfdMapInteractions.ArmedMark != MfdMapInteractions.MarkTool.None ? 1f : 0f;
+            ReadControls(map, state);
             return state;
         }
 
         private static Dictionary<string, object> Read(DynamicMap map) => new Dictionary<string, object>
         {
+            ["screenWidth"] = Screen.width,
+            ["screenHeight"] = Screen.height,
             ["open"] = DynamicMap.mapMaximized ? 1f : 0f,
             ["deck"] = MapSelectionDeck.Shown ? 1f : 0f,
             ["deckCount"] = MapSelectionDeck.CountText ?? "",

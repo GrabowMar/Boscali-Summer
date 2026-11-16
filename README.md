@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/GrabowMar/Boscali-Summer/releases/tag/v0.2.13-alpha"><img src="https://img.shields.io/badge/release-0.2.13_alpha-f0b56e?style=flat-square&labelColor=0b1b23" alt="Release 0.2.13 alpha"></a>
+  <a href="https://github.com/GrabowMar/Boscali-Summer/releases/tag/v0.2.14-alpha"><img src="https://img.shields.io/badge/release-0.2.14_alpha-f0b56e?style=flat-square&labelColor=0b1b23" alt="Release 0.2.14 alpha"></a>
   <a href="#maintenance-mode"><img src="https://img.shields.io/badge/status-maintenance_mode-8fb4b8?style=flat-square&labelColor=0b1b23" alt="Status: maintenance mode"></a>
   <img src="https://img.shields.io/badge/Nuclear_Option-0.34.3-7fd6cf?style=flat-square&labelColor=0b1b23" alt="Nuclear Option 0.34.3">
   <a href="https://github.com/BepInEx/BepInEx/releases"><img src="https://img.shields.io/badge/BepInEx-5.4.23%2B-7fd6cf?style=flat-square&labelColor=0b1b23" alt="BepInEx 5.4.23 or newer"></a>
@@ -37,7 +37,13 @@ Nuclear Option hands you a jet and a war. **Boscali Summer builds everything aro
 
 Start with **Twelve Miles Out** in the mission picker's **Boscali Summer** group. It's coup morning in the Ignus archipelago, and you fly for a private security firm keeping a freighter convoy afloat while the republic falls apart behind you.
 
-Every other mission runs the mod too. When a mission starts, a prompt on the map screen asks which systems run in it: **FULL EXPERIENCE**, **IMMERSION ONLY** (cockpit, HUD, wing, radio and comms; the mission stays as its author made it), or your own mix. It can remember the answer for that mission or stop asking.
+The **Boscali Summer Gamemodes** mission group adds three modes:
+
+- **WarBox:** a long combined-arms sandbox with four times the escalation thresholds and strategic delays, larger reserves, native logistics and the MIS dynamic contract board. Brief, fly, recover and report; native strategic objectives decide victory.
+- **Fuzzball:** airborne team combat, equal plane access and no ground forces or ships. First to 75 enemy aircraft kills, or the higher score after 20 minutes, wins.
+- **Heavyweight:** cargo transport against interception. Load container cargo at Maris Airport, fly the displayed route and unload at the destination. Each delivered crate scores one point. After 20 minutes and a 60-second changeover, teams swap roles on the same routes. Highest total wins; equal totals draw.
+
+These modes enforce their gameplay module rules. Ordinary missions run the mod too: a prompt on the map screen asks which systems run in them, with **FULL EXPERIENCE**, **IMMERSION ONLY** (cockpit, HUD, wing, radio and comms; the mission stays as its author made it), or your own mix. It can remember the answer for that mission or stop asking.
 
 > [!CAUTION]
 > **Alpha.** Expect bugs, balance problems, performance dips and settings that reset between versions. Multiplayer is not reliable.
@@ -114,6 +120,8 @@ Items marked 🧩 need [Blueprinter](https://github.com/nikkorap/NOBlueprinter-R
 - **Layered skies** with volumetric cloud, in-cloud whiteout, rain on the canopy and thunder.
 - **Fronts, cells and storms** that drive the day's weather.
 - **MET OFFICE:** the host's weather console. Pin a sky, hold the weather, run a set-piece. Clients read along.
+- **Cinematic colour grading:** **SET > WORLD > COLOUR GRADE** offers an optional **CINEMATIC** look inspired by BF4: cool shadows, light bloom, horizontal lens streaks and subtle grain. It starts off, applies live and preserves automatic exposure and G-LOC. The optional developer AgX LUTs are excluded from player builds pending redistribution permission.
+- **Image quality:** **SKY DITHER** reduces sky/fog colour banding. **EDGE SMOOTHING > SMAA** adds optional edge smoothing and works with RCAS sharpening; **GAME** restores native anti-aliasing. Missing shader or texture resources leave the game settings in place.
 
 </td>
 <td width="50%" valign="top">
@@ -225,7 +233,7 @@ Items marked 🧩 need [Blueprinter](https://github.com/nikkorap/NOBlueprinter-R
 **Then:**
 
 1. Install BepInEx into the game folder, start the game once so it creates its folders, and close it.
-2. Download **`BoscaliSummer-0.2.13.zip`** from the [release page](https://github.com/GrabowMar/Boscali-Summer/releases/tag/v0.2.13-alpha) and extract it into the game folder. You should end up with:
+2. Download **`BoscaliSummer-0.2.14.zip`** from the [release page](https://github.com/GrabowMar/Boscali-Summer/releases/tag/v0.2.14-alpha) and extract it into the game folder. You should end up with:
 
    ```text
    Nuclear Option/BepInEx/plugins/BoscaliSummer/BoscaliSummer.dll
@@ -244,7 +252,7 @@ Start any mission and pick **FULL EXPERIENCE** at the mission prompt to have eve
 
 | | |
 | --- | --- |
-| <kbd>C</kbd> | The interaction menu: weapons, HUD, flight, wing, comms, cockpit, support, view, defence and targets. C is the default; change it under **CONTROLS** at the mission prompt or **SET → THIS PILOT → COCKPIT → KEYS**. |
+| <kbd>C</kbd> | The interaction menu: weapons, HUD, flight, wing, comms, cockpit, support, view, defence and targets. C is the default; change it under **CONTROLS** at the mission prompt or **SET → THIS PILOT → VISUALS → KEYS**. |
 | <kbd>Map</kbd> | Tap for the MFD map, hold for the big holo map |
 | <kbd>F1</kbd> | Settings window, if ConfigurationManager is installed: on/off switches for the mod's systems, and the keys. Tuning values are in the config file only. |
 | <kbd>Ctrl</kbd> + <kbd>O</kbd> | MET OFFICE weather console. The host controls it, clients read along. |
@@ -255,7 +263,7 @@ Start any mission and pick **FULL EXPERIENCE** at the mission prompt to have eve
 
 Settings live in `BepInEx/config/com.marci.boscalisummer.cfg`. Modules depend on each other in places, so turning one off can hide features in another.
 
-The TAC BOARD's options are yours alone and apply at once, even in flight: **SET → THIS PILOT → COCKPIT**, the **HUD** branch of the C ring, or `[TacBoard]` in the config file.
+The TAC BOARD's options are yours alone and apply at once, even in flight: **SET → THIS PILOT → HUD**, the **HUD** branch of the C ring, or `[TacBoard]` in the config file.
 
 > [!WARNING]
 > **Multiplayer is experimental.** Every player, host included, must run the **same mod version**. The host decides shared rules such as fires, destruction, progression, support prices and events.
@@ -329,7 +337,7 @@ They need **Blueprinter**. Cargo-launched systems also need an aircraft with a c
 <summary><b>The interaction menu opens when I press C for something else</b></summary>
 <br>
 
-C is only the default. Change the **MENU KEY** under **CONTROLS** on the mission prompt, or in **SET → THIS PILOT → COCKPIT → KEYS**: click it, then press the key you want. Esc keeps the old key, and Backspace leaves the menu with no key. The note under the button warns when the key you chose is also one of the game's own controls, because a press then does both.
+C is only the default. Change the **MENU KEY** under **CONTROLS** on the mission prompt, or in **SET → THIS PILOT → VISUALS → KEYS**: click it, then press the key you want. Esc keeps the old key, and Backspace leaves the menu with no key. The note under the button warns when the key you chose is also one of the game's own controls, because a press then does both.
 
 </details>
 
@@ -337,7 +345,7 @@ C is only the default. Change the **MENU KEY** under **CONTROLS** on the mission
 <summary><b>An alarm or voice warning is too loud, too quiet or unwanted</b></summary>
 <br>
 
-**SET → THIS PILOT → PERF**, under **IMMERSION**, has **COCKPIT ALARMS** (the reworked lock, launch, stall and radar-warning tones) and **VOICE WARNINGS** (PULL UP, TERRAIN, OVER G, BINGO FUEL). Switching **COCKPIT ALARMS** off brings back the game's own tones. Switching **VOICE WARNINGS** off silences the spoken calls.
+**SET → THIS PILOT → VISUALS**, under **COCKPIT AUDIO**, has **COCKPIT ALARMS** (the reworked lock, launch, stall and radar-warning tones) and **VOICE WARNINGS** (PULL UP, TERRAIN, OVER G, BINGO FUEL). Switching **COCKPIT ALARMS** off brings back the game's own tones. Switching **VOICE WARNINGS** off silences the spoken calls.
 
 </details>
 
@@ -505,6 +513,7 @@ Boscali Summer's own code is released under the [MIT licence](LICENSE). Versions
 - **Tabler Icons** (MIT) and the **Barlow Condensed**, **JetBrains Mono** and **Rajdhani** fonts (SIL OFL), in `AvionicsUi/Assets/LICENSES`;
 - **[RainyGlassShader](https://github.com/toadstorm/RainyGlassShader)** by toadstorm (LGPL-2.1), the source of the canopy rain, in `modules/Weather/Assets/Source`;
 - the cloud noise by Anthony Ibrahim (MIT), in `modules/Weather/Visuals`;
+- **Developer-only AgX:** [AgX Tonemapping Unity](https://github.com/meenphie/AgX-Tonemapping-Unity) LUTs by meenphie are excluded from player builds and release source archives pending explicit redistribution permission. [Provenance](modules/Effects/Assets/PROVENANCE.txt) records their source and terms;
 - sound effects and voice clips, listed in the `LICENSES.txt` files under `Core/Fx/Sfx`, `modules/Immersion/Assets/Voice` and `modules/Spooktober/Assets/Sfx`;
 - the creature model, from the [Free Creature Rig Project](https://www.cgtrader.com/free-3d-models/character/fantasy-character/free-creature-rig-project) on CGTrader.
 

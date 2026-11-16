@@ -11,24 +11,27 @@ namespace NOAvionics
     /// </summary>
     public static class AvConsoleLook
     {
-        public static bool Grid = true, Orders = true, Clock = true, HoverHelp = true;
+        public static bool Grid = true, Orders = true, Clock = true, HoverHelp = true, Art = true;
+        public static float Opacity = 1f;
         public static int Revision { get; private set; }
         public static void Changed() => Revision++;
     }
 
     /// <summary>
-    /// The chrome every kit v2 console wears (spec §6.2): chamfered frame, header (id / title / page index),
-    /// chips, metrics, icon tabs, paged scrolling body with a reserved gutter, footer. Owns its canvas split:
+    /// The chrome every kit v2 console wears (spec §6.2): square frame, header (id / title / page index),
+    /// chips, metrics, icon tabs, paged scrolling body with an edge scrollbar, footer. Owns its canvas split:
     /// the console root is a nested canvas, chips + metrics sit on a live child canvas, each page is its own
     /// canvas that is disabled (not deactivated) while hidden.
     /// </summary>
     public sealed class AvConsole
     {
-        private readonly float width, height;
+        private readonly float width;
+        private float height;
         private readonly AvFrame frame;
-        private readonly Image headerBack, idPlate;
-        private readonly TMP_Text idText, titleText, pageIndex;
+        private readonly Image headerBack, idPlate, idRail;
+        private readonly TMP_Text idText, titleText;
         private readonly RectTransform live, bodyRect, viewport;
+        private readonly CanvasGroup opacity;
         private readonly AvScrollView scrollView;
         private readonly RectTransform[] pageRects;
         private readonly Canvas[] pageCanvases;
@@ -44,12 +47,10 @@ namespace NOAvionics
         private AvTabBar tabs;
         private readonly RawImage groundArt;
         private readonly AvGroundGraphic graticule;
+        private readonly RawImage consoleArt;
+        private float bodyHeight, artShown = -1f;
         private readonly string[][] orders;
-        private readonly TMP_Text bootText;
         private readonly string id;
-        private int bootLine = -1;
-        private float nextBootLine;
-        private bool booted;
         // Hidden consoles keep only their current page active, so coming back on screen regenerates one page of
         // text and graphics instead of all of them; the rest wake one per fast tick behind their disabled canvases.
         private static readonly System.Collections.Generic.List<AvConsole> all = new System.Collections.Generic.List<AvConsole>(16);
@@ -75,9 +76,11 @@ namespace NOAvionics
             Root = AvLay.Child(host, "AvConsole " + id);
             AvLay.Place(Root, 0f, 0f, w, h);
             AvLay.Nest(Root, true);
+            opacity = Root.gameObject.AddComponent<CanvasGroup>();
             Ticker = Root.gameObject.AddComponent<AvTicker>();
+            Ticker.Console = this;
 
-            frame = AvFrame.Add(Root, "Frame", AvChamfer.Diagonal(10f));
+            frame = AvFrame.Add(Root, "Frame", AvChamfer.Diagonal(6f));
             AvLay.Fill(frame.rectTransform);
             // Ground: matte terminal glass (one shared texture, tinted per scheme) inside the frame, under everything else.
             Texture2D contours = AvBundle.Ground;
@@ -95,16 +98,14 @@ namespace NOAvionics
             }
             headerBack = AvLay.Solid(Root, "Header", Color.clear);
             idPlate = AvLay.Solid(Root, "IdPlate", Color.clear);
-            AvSurfaceGradient.Apply(headerBack, Color.white, new Color(.65f, .71f, .74f, 1f));
-            AvSurfaceGradient.Apply(idPlate, Color.white, new Color(.65f, .71f, .74f, 1f));
+            AvSurfaceGradient.ApplyHeader(headerBack);
+            AvSurfaceGradient.ApplyHeader(idPlate);
+            idRail = AvLay.Solid(Root, "IdRail", Color.clear);   // the key colour under the plate: every console is signed the same way
             idText = AvText.Make(Root, "Id", AvTextRole.Head, id, TextAlignmentOptions.Center);
             titleText = AvText.Make(Root, "Title", AvTextRole.Head, title);
-            titleText.fontSize = 15f;
-            titleText.characterSpacing = 5f;
+            titleText.fontSize = 16f;
+            titleText.characterSpacing = 1.5f;
             AvText.Fit(titleText, false);
-            // Right end: the console's name (the rail key's words) and the page count, "MISSIONS  01/03".
-            pageIndex = AvText.Make(Root, "PageIndex", AvTextRole.DataSmall, "", TextAlignmentOptions.MidlineRight);
-            AvText.Fit(pageIndex, false);
 
             live = AvLay.Child(Root, "Live");
             AvLay.Nest(live, false);
@@ -115,6 +116,17 @@ namespace NOAvionics
             AvLay.Fill((RectTransform)gridGo.transform);
             graticule = gridGo.AddComponent<AvGroundGraphic>();
             graticule.raycastTarget = false;
+            // The console's abstract background, over the graticule and under the pages (see SeatArt).
+            Texture2D picture = AvBundle.ConsoleArt(this.id);
+            if (picture != null)
+            {
+                var artGo = new GameObject("Art", typeof(RectTransform), typeof(CanvasRenderer));
+                artGo.transform.SetParent(bodyRect, false);
+                consoleArt = artGo.AddComponent<RawImage>();
+                consoleArt.texture = picture;
+                consoleArt.raycastTarget = false;
+                consoleArt.enabled = false;
+            }
             scrollView = new AvScrollView(bodyRect, false);
             viewport = scrollView.Viewport;
 
@@ -128,10 +140,8 @@ namespace NOAvionics
                 flows[i] = new AvFlow(pageRects[i], Ticker, w);
             }
 
-            scanCover = AvLay.Solid(bodyRect, "ScanCover", Color.clear);
+            scanCover = AvLay.Solid(Root, "HeaderSweep", Color.clear);
             scanCover.enabled = false;
-            bootText = AvText.Make(bodyRect, "Boot", AvTextRole.DataSmall, "", TextAlignmentOptions.TopLeft);
-            bootText.enabled = false;
 
             var decorGo = new GameObject("Decor", typeof(RectTransform), typeof(CanvasRenderer));
             decorGo.transform.SetParent(Root, false);
@@ -158,23 +168,20 @@ namespace NOAvionics
             float width = AvTokens.PanelWidth, float height = AvTokens.PanelHeight) =>
             new AvConsole(host, id, title, pages, width, height);
 
-        /// <summary>Overrides the page title (the left of the header); null or empty goes back to the open tab's label.</summary>
+        /// <summary>Overrides the header title; null or empty goes back to the console's name.</summary>
         public void SetTitle(string t) { pageTitle = t; ShowTitle(); }
 
-        // Left: the page (the open tab's label unless overridden). Right: the console's name, which is the rail key's own words
-        // when the host mod supplies them, and the page count.
+        // The header says which console this is, once: the id plate and the rail key's own words (the host mod supplies them). The lit
+        // tab names the page, so the header neither repeats it nor counts pages. A console whose name is its id shows the plate alone.
         private void ShowTitle()
         {
-            string t = !string.IsNullOrEmpty(pageTitle) ? pageTitle
-                : pageNames != null && CurrentPage >= 0 ? pageNames[CurrentPage] : name;
+            string t = !string.IsNullOrEmpty(pageTitle) ? pageTitle : KeyName?.Invoke(id) ?? name;
+            if (string.Equals(t, id, StringComparison.OrdinalIgnoreCase)) t = "";
             if (titleText.text != t) titleText.text = t;
-            string n = (KeyName?.Invoke(id) ?? name) + "  " +
-                       (Math.Max(0, CurrentPage) + 1).ToString("00", System.Globalization.CultureInfo.InvariantCulture) + "/" +
-                       PageCount.ToString("00", System.Globalization.CultureInfo.InvariantCulture);
-            if (pageIndex.text != n) pageIndex.text = n;
+            if (decor.PlateRule != t.Length > 0) { decor.PlateRule = t.Length > 0; decor.SetVerticesDirty(); }
         }
 
-        // ---- rail wiring: every console can be opened on a page from any other (link chips) ------------------------------------
+        // ---- rail wiring: a console can be opened on a page by key (menus, automation) ------------------------------------
 
         /// <summary>The words on a rail key for a console id ("MIS" -> "MISSIONS"); null keeps the console's own name.</summary>
         public static Func<string, string> KeyName;
@@ -184,8 +191,6 @@ namespace NOAvionics
 
         private static readonly System.Collections.Generic.Dictionary<string, AvConsole> byId =
             new System.Collections.Generic.Dictionary<string, AvConsole>(16);
-        /// <summary>Every "KEY|PAGE" a link chip targets (filled by <see cref="AvFlow.Links"/>), for the dev link audit.</summary>
-        public static readonly System.Collections.Generic.HashSet<string> LinkTargets = new System.Collections.Generic.HashSet<string>();
 
         private static readonly System.Collections.Generic.Dictionary<string, string> pendingPage =
             new System.Collections.Generic.Dictionary<string, string>(4);
@@ -251,6 +256,26 @@ namespace NOAvionics
 
         public AvFlow Page(int index) => flows[Mathf.Clamp(index, 0, PageCount - 1)];
 
+        /// <summary>Fits the console to its host's available height without changing its width, selected page or data.</summary>
+        public void SetHeight(float value)
+        {
+            if (float.IsNaN(value) || float.IsInfinity(value)) return;
+            value = Mathf.Max(0f, value);
+            if (Mathf.Abs(value - height) < .5f) return;
+            Vector2 offset = CurrentPage >= 0 ? pageRects[CurrentPage].anchoredPosition : Vector2.zero;
+            height = value;
+            Root.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, height);
+            Layout();
+            if (CurrentPage >= 0 && Root.gameObject.activeInHierarchy) flows[CurrentPage].Relayout();
+            scrollView.Scroll.StopMovement();
+            if (CurrentPage >= 0)
+            {
+                offset.y = Mathf.Clamp(offset.y, 0f, Mathf.Max(0f, flows[CurrentPage].ContentHeight - bodyHeight));
+                pageRects[CurrentPage].anchoredPosition = offset;
+            }
+            SeatGround();
+        }
+
         /// <summary>
         /// Standing orders for a page: two to four short usage notes in the unit's own voice, most important first. The footer
         /// shows them one at a time under the status line while that page is up (see <see cref="AvFooter.SetOrders"/>).
@@ -279,7 +304,7 @@ namespace NOAvionics
             bool changed = CurrentPage != index;
             CurrentPage = index;
             ShowTitle();
-            if (changed) { StartScan(); Footer.SetOrders(orders[index]); PageChanged?.Invoke(index); }
+            if (changed) { Footer.SetOrders(orders[index]); PageChanged?.Invoke(index); }
             // Flush deferred layout after page callbacks, including a same-page reopen.
             flows[CurrentPage].Relayout();
             scrollView.Scroll.StopMovement();
@@ -291,7 +316,30 @@ namespace NOAvionics
         private void SeatGround()
         {
             if (lookRevision != AvConsoleLook.Revision) { lookRevision = AvConsoleLook.Revision; Restyle(); Footer.Relook(); }
-            if (CurrentPage >= 0) graticule.Top = flows[CurrentPage].ContentHeight;
+            if (CurrentPage < 0) return;
+            graticule.Top = flows[CurrentPage].ContentHeight;
+            SeatArt();
+        }
+
+        // The console's decorative geometry lives in the room a short page leaves under its last part: it fades in as that room grows and
+        // is gone under a full page. One float compare per slow tick; the colour is written only when the amount moves.
+        private void SeatArt()
+        {
+            if (consoleArt == null) return;
+            float room = bodyHeight - flows[CurrentPage].ContentHeight;
+            // The drawing's top fifth is faded out in the picture itself, so it may start that far under the last part and no further.
+            float ah = consoleArt.rectTransform.sizeDelta.y;
+            float show = AvConsoleLook.Art ? Mathf.Clamp01((room - ah * 0.8f) / (ah * 0.25f)) : 0f;
+            if (Mathf.Abs(show - artShown) < 0.01f) return;
+            artShown = show;
+            consoleArt.enabled = show > 0f;
+            if (show > 0f) PaintArt();
+        }
+
+        private void PaintArt()
+        {
+            Color ink = AvStyleHost.FuiInk("section-title", AvTheme.RailInfo);
+            consoleArt.color = ink.WithAlpha(AvBundle.OverlayAlpha(0.28f * Mathf.Max(0f, artShown)));
         }
 
         public void Finish()
@@ -308,10 +356,9 @@ namespace NOAvionics
             AvLay.Place(headerBack.rectTransform, 0f, 0f, width, AvGridTokens.Header);
             AvLay.Place(idPlate.rectTransform, 0f, 0f, 56f, AvGridTokens.Header);
             AvLay.Place(idText.rectTransform, 0f, 0f, 56f, AvGridTokens.Header);
-            float right = width >= 360f ? 150f : 60f;
-            AvLay.Place(titleText.rectTransform, 66f, 0f, Mathf.Max(0f, width - 66f - right - 6f), AvGridTokens.Header);
+            AvLay.Place(idRail.rectTransform, 0f, AvGridTokens.Header - 2f, 56f, 2f);
+            AvLay.Place(titleText.rectTransform, 66f, 0f, Mathf.Max(0f, width - 66f - AvGridTokens.Pad), AvGridTokens.Header);
             decor.RulerTop = AvGridTokens.Header; decor.SetVerticesDirty();
-            AvLay.Place(pageIndex.rectTransform, width - right - 4f, 0f, right, AvGridTokens.Header);
             y += AvGridTokens.Header + 4f;
 
             AvLay.Place(live, 0f, 0f, width, height);
@@ -333,10 +380,16 @@ namespace NOAvionics
             Footer.Place(new AvSlot(0f, height - footerH, width, footerH));
             float bodyH = Mathf.Max(0f, height - footerH - y);
             AvLay.Place(bodyRect, 0f, y, width, bodyH);
+            bodyHeight = bodyH;
+            if (consoleArt != null)
+            {
+                float aw = width - 2f * pad, ah = aw * consoleArt.texture.height / Mathf.Max(1f, consoleArt.texture.width);
+                AvLay.Place(consoleArt.rectTransform, pad, bodyH - ah - 2f, aw, ah);
+                artShown = -1f;
+            }
             scrollView.Place(width, bodyH);
             foreach (AvFlow f in flows) f.ViewportHeight = bodyH;
-            AvLay.Place(scanCover.rectTransform, 0f, 0f, width, bodyH);
-            AvLay.Place(bootText.rectTransform, AvGridTokens.Pad + 4f, AvGridTokens.Pad, width - 2f * AvGridTokens.Pad - 8f, 96f);
+            AvLay.Place(scanCover.rectTransform, 0f, 0f, width, AvGridTokens.Header);
             for (int i = 0; i < PageCount; i++) { pageRects[i].anchoredPosition = Vector2.zero; }
         }
 
@@ -369,73 +422,33 @@ namespace NOAvionics
         private void StartScan()
         {
             if (AvFxPacking.Resolve(AvFxKind.Scan, AvFxDriver.Tier, AvFxDriver.ReducedMotion) == AvFxKind.None) return;
-            if (scanFx == null) scanFx = AvFx.On(scanCover);
             if (AvFxDriver.FxMaterial == null) return;
-            scanCover.color = AvStyleHost.FuiColor("ground", AvTheme.Ground);
+            if (scanFx == null) scanFx = AvFx.On(scanCover);
+            scanCover.color = AvStyleHost.FuiBorder("id-plate", AvInk.Select).WithAlpha(.22f);
             scanCover.enabled = true;
-            scanFx.Play(AvFxKind.Scan, 0.9f, 1f); // param 1 = cover mode (P0 shader)
-            scanUntil = Time.unscaledTime + 0.3f / AvFxPacking.AnimationSpeed;
+            scanFx.Play(AvFxKind.Scan, .3f); // non-cover mode: the body and header text remain readable
+            scanUntil = Time.unscaledTime + AvFxPacking.DurationOf(AvFxKind.Scan);
         }
 
         private float scanUntil;
 
-        private void EndScan()
-        {
-            if (scanCover.enabled && Time.unscaledTime >= scanUntil) scanCover.enabled = false;
-        }
-
         private void Animate()
         {
-            if (bootLine < 0 && !scanCover.enabled) return;
-            if (AvFxPacking.Resolve(AvFxKind.Scan, AvFxDriver.Tier, AvFxDriver.ReducedMotion) == AvFxKind.None)
+            if (!scanCover.enabled) return;
+            if (Time.unscaledTime >= scanUntil ||
+                AvFxPacking.Resolve(AvFxKind.Scan, AvFxDriver.Tier, AvFxDriver.ReducedMotion) == AvFxKind.None)
             {
-                bootLine = -1;
-                bootText.enabled = scanCover.enabled = false;
-                return;
+                scanCover.enabled = false;
+                scanFx?.Clear();
             }
-            BootTick();
-            EndScan();
         }
 
-        private static readonly string[] BootSteps = { "BIT", "BUS A/B", "SYMBOLOGY" };
-
-        // Back on screen: the first time a console powers up it prints its self-test, after that a scan wipe.
-        private void Wake()
-        {
-            if (AvFxPacking.Resolve(AvFxKind.Scan, AvFxDriver.Tier, AvFxDriver.ReducedMotion) == AvFxKind.None ||
-                AvFxDriver.FxMaterial == null) return;
-            if (booted) { StartScan(); return; }
-            booted = true;
-            if (scanFx == null) scanFx = AvFx.On(scanCover);
-            scanFx.Clear();
-            scanCover.color = AvStyleHost.FuiColor("ground", AvTheme.Ground);
-            scanCover.enabled = true;
-            scanUntil = float.MaxValue;
-            bootText.text = "";
-            bootText.enabled = true;
-            bootLine = 0;
-            nextBootLine = Time.unscaledTime;
-        }
-
-        private void BootTick()
-        {
-            if (bootLine < 0 || Time.unscaledTime < nextBootLine) return;
-            nextBootLine = Time.unscaledTime + .025f;
-            if (bootLine == 0) bootText.text = id + " DISPLAY PROCESSOR · " + AvPortalMath.Serial(id);
-            else if (bootLine <= BootSteps.Length) bootText.text += "\n" + BootSteps[bootLine - 1].PadRight(12, '.') + " OK";
-            else
-            {
-                bootLine = -1;
-                bootText.enabled = false;
-                scanUntil = 0f;   // if the wipe cannot play (FX switched off meanwhile) the cover still clears next tick
-                StartScan();
-                return;
-            }
-            bootLine++;
-        }
+        // Opening feedback is confined to the header; no faux boot sequence delays the actual page.
+        private void Wake() => StartScan();
 
         private void Restyle()
         {
+            opacity.alpha = Mathf.Clamp(AvConsoleLook.Opacity, .1f, 1f);
             AvStyle c = AvStyleHost.FuiStyle("console");
             frame.Paint(AvStyleHost.Resolve(c.Background, AvTheme.Ground), AvStyleHost.Resolve(c.Border, AvTheme.Frame));
             AvStyle h = AvStyleHost.FuiStyle("header");
@@ -444,9 +457,8 @@ namespace NOAvionics
             idPlate.color = AvStyleHost.Resolve(p.Background, AvTheme.SurfaceRaised);
             idText.color = AvStyleHost.Resolve(p.Color, AvTheme.TextPrimary);
             titleText.color = AvStyleHost.FuiInk("title", AvTheme.TextPrimary);
-            pageIndex.color = AvStyleHost.FuiInk("page-index", AvTheme.Dim);
+            idRail.color = AvStyleHost.FuiBorder("id-plate", AvInk.Select);
             decor.color = AvStyleHost.FuiFill("decor", AvTheme.Hairline);
-            bootText.color = AvStyleHost.FuiInk("section-title", AvTheme.RailInfo);
             if (groundArt != null)
             {
                 Color g = AvStyleHost.FuiInk("console-ground", AvTheme.TextPrimary.WithAlpha(0.08f));
@@ -455,6 +467,7 @@ namespace NOAvionics
             graticule.enabled = AvConsoleLook.Grid;
             Color grid = AvStyleHost.FuiFill("console-ground", AvTheme.Hairline.WithAlpha(0.3f));
             graticule.color = grid.WithAlpha(AvBundle.OverlayAlpha(grid.a));
+            if (consoleArt != null && artShown > 0f) PaintArt();
             scrollView.Restyle();
         }
     }

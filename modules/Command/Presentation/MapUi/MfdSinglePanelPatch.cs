@@ -14,8 +14,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
     /// and a right screen open together would sit on top of each other — which the player
     /// sees as WMC and RAD fighting over one rectangle.</para>
     ///
-    /// <para>Postfixing the press handlers rather than prefixing them means vanilla has
-    /// already decided what to open; this only closes what should no longer show. Registered
+    /// <para>Screen presses reconcile after vanilla decides what to open, including the MAP console. Registered
     /// in <c>CommandModule.PatchTypes</c> — an unlisted patch class is skipped in
     /// total silence.</para>
     /// </summary>
@@ -44,6 +43,14 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
         {
             if (mfd == null || !MfdPresentation.Expanded) return;
             MfdPanelDock.DockModScreens(mfd);
+            // Native maximise restores its remembered bezel screens before the dock is built.
+            // A folded column keeps them closed until an explicit panel selection unfolds it.
+            if (MfdColumnFold.Folded)
+            {
+                MfdPanelDock.CloseOthers(mfd, null);
+                Reset();
+                return;
+            }
             if (lastOpened != null && !MfdPanelDock.IsDocked(lastOpened)) Reset();
             if (!hasSelection)
             {
@@ -88,6 +95,11 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             // A press that closed its own screen leaves nothing to protect, and a button with
             // no screen behind it is a spare slot.
             if (pressed == null || !MfdPanelDock.IsDocked(pressed)) return;
+            if (!pressed.isActive)
+            {
+                MfdColumnFold.Fold(pressed);
+                return;
+            }
             lastOpened = pressed.isActive ? pressed : null;
             hasSelection = true;
             MfdPanelDock.CloseOthers(mfd, lastOpened);
