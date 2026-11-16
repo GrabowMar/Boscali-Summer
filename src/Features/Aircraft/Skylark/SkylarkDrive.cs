@@ -1,0 +1,288 @@
+using System.Collections.Generic;
+using HarmonyLib;
+using UnityEngine;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Core.Game;
+
+namespace BoscaliSummer.Features.Skylark
+{
+    internal enum DriveMode : byte { Auto, Ev, Hybrid }
+
+    internal sealed class SkylarkDrive : MonoBehaviour
+    {
+        private const float EnterBelow = .55f, LeaveAbove = .62f, EnterCharge = .25f;
+
+        internal const float Floor = .05f;
+
+        internal const float ShotCharge = .001f;
+        private const float Heat = .2f, FanNoise = .45f, TurbineNoise = .15f, EvThrust = .92f;
+        private const float BoostGain = .15f, BoostIn = .35f, BoostOut = .1f, BoostDrain = .02f, BoostMaxSpeed = 100f;
+        private const float LimitSink = -1f, LimitSeconds = 2f, HeavyRatio = 1.05f;
+
+        private const float IntakeClosed = 37.5f, ShutterClosed = 72f, DoorSeconds = 1f;
+        private static readonly HashSet<Unit> Silent = new HashSet<Unit>();
+        private static readonly string[] Percent = new string[101], Words = { "AUTO EV", "AUTO HYB", "EV", "HYBRID", "CHARGING", "BOOST", "DRY EV", "HEAVY" };
+        private static readonly string[] Texts = new string[Words.Length * 2];
+        private static readonly float[] Ticks = { EnterCharge, Floor };
+        private static Aircraft gaugeAircraft;
+        private static SkylarkDrive gaugeDrive;
+
+        [SerializeField] private Transform[] intakeDoors, exhaustShutters;
+        [SerializeField] private Renderer[] exhaustGlows;
+        private MaterialPropertyBlock exhaustBlock;
+        private float shownGlow = -1f;
+        private SkylarkHinge[] hinges;
+        private Aircraft aircraft;
+        private ControlInputs inputs;
+        private Turbofan engine;
+        private JetNozzle[] nozzles;
+        private AudioSource turbine;
+        private SkylarkMast mast;
+        private float[] irMin, irMax, fanVolume;
+        private float fuelMin, fuelMax, turbineVolume, thrust, loss, sinking, nextSlow, born;
+        private int warned, gunAmmo = -1;
+        private float nextGun;
+        private bool heavyTold, dryTold;
+
+        internal float Charge { get; private set; } = 1f;
+        internal bool Electric { get; private set; }
+        internal bool Boost { get; private set; }
+        internal float FanThrustScale => Electric ? EvThrust : Boost ? 1f + BoostGain : 1f;
+
+        internal bool Dry { get; private set; }
+
+        internal bool Heavy { get; private set; }
+        internal float ThrustToWeight { get; private set; } = 2f;
+        internal DriveMode Mode { get; private set; }
+
+        internal int GunShots { get; private set; }
+        internal float GunDrain { get; private set; }
+
+        internal static bool IsSilent(Unit unit) => Silent.Contains(unit);
+
+        internal static readonly List<SkylarkDrive> All = new List<SkylarkDrive>();
+
+        internal void Configure(Dictionary<string, Transform> nodes)
+        {
+            Transform[] Pair(string name) => new[] { nodes.TryGetValue(name + "_L", out Transform l) ? l : null, nodes.TryGetValue(name + "_R", out Transform r) ? r : null };
+            intakeDoors = Pair("Intake_Door");
+            exhaustShutters = Pair("Exhaust_Shutter");
+            exhaustGlows = new[]
+            {
+                nodes.TryGetValue("ExhaustGlow_L", out Transform gl) ? gl.GetComponent<Renderer>() : null,
+                nodes.TryGetValue("ExhaustGlow_R", out Transform gr) ? gr.GetComponent<Renderer>() : null
+            };
+        }
+
+        private void Awake()
+        {
+            aircraft = GetComponent<Aircraft>();
+            born = Time.time;
+            inputs = aircraft.GetInputs();
+            mast = GetComponent<SkylarkMast>();
+            All.Add(this);
+            engine = GetComponentInChildren<Turbofan>();
+            nozzles = GetComponent<DuctedThrustSystem>().nozzles;
+            turbine = engine.turbineAudio;
+            turbineVolume = turbine != null ? turbine.volume : 0f;
+            fuelMin = engine.fuelConsumptionMin;
+            fuelMax = engine.fuelConsumptionMax;
+            loss = engine.parasiticThrustLoss;
+            thrust = engine.staticThrust;
+            irMin = new float[nozzles.Length]; irMax = new float[nozzles.Length]; fanVolume = new float[nozzles.Length];
+            for (int i = 0; i < nozzles.Length; i++)
+            {
+                irMin[i] = nozzles[i].IRMin;
+                irMax[i] = nozzles[i].IRMax;
+                fanVolume[i] = nozzles[i].thrustMaxVolume;
+            }
+            var list = new List<SkylarkHinge>();
+            for (int i = 0; i < 2; i++)
+            {
+                float side = i == 0 ? 1f : -1f;
+                if (intakeDoors[i] != null) list.Add(new SkylarkHinge(transform, intakeDoors[i], Vector3.up, side * IntakeClosed));
+                if (exhaustShutters[i] != null) list.Add(new SkylarkHinge(transform, exhaustShutters[i], Vector3.up, side * ShutterClosed));
+            }
+            hinges = list.ToArray();
+        }
+
+        internal void SetMode(DriveMode mode)
+        {
+            if (mode == Mode) return;
+            Mode = mode;
+            if (GameManager.IsLocalAircraft(aircraft)) SkylarkControl.Say("DRIVE: " + (mode == DriveMode.Auto ? "AUTO" : mode == DriveMode.Ev ? "EV, SILENT" : "HYBRID"));
+        }
+
+        private void Update()
+        {
+            bool local = GameManager.IsLocalAircraft(aircraft);
+            if (Time.time >= nextSlow) Sample(local);
+            float demand = Mathf.Clamp01(engine.GetThrustRatio());
+            bool running = aircraft.Ignition && !aircraft.disabled;
+            if (Mode == DriveMode.Ev && running && !Dry && GameAccess.IsServer())
+            {
+                bool limit = Electric && inputs.throttle > .95f && aircraft.speed < 30f && aircraft.rb.velocity.y < LimitSink;
+                sinking = limit ? sinking + Time.deltaTime : 0f;
+
+                if (Charge <= Floor || sinking > LimitSeconds)
+                {
+                    Mode = DriveMode.Hybrid;
+                    if (local) SkylarkControl.Say(Charge <= Floor ? "BATTERY LOW, HYBRID" : "EV LIMIT: TOO HEAVY, HYBRID");
+                    sinking = 0f;
+                    SkylarkNet.Broadcast(aircraft);
+                }
+            }
+            bool electric = running && (Dry ? Charge > 0f
+                : Mode == DriveMode.Ev || Mode == DriveMode.Auto && (Electric ? demand < LeaveAbove && Charge > Floor : demand < EnterBelow && Charge > EnterCharge));
+            bool boost = running && !electric && !Dry && aircraft.speed < BoostMaxSpeed
+                && (Boost ? inputs.throttle > .85f && Charge > BoostOut : inputs.throttle > .95f && Charge > BoostIn);
+            if (electric != Electric || boost != Boost) Apply(electric, boost);
+            float rate = Electric ? -(.0015f + .005f * demand) : Boost ? -BoostDrain : running && !Dry ? .012f : 0f;
+            Charge = Mathf.Clamp01(Charge + rate * Time.deltaTime);
+            if (GameAccess.IsServer() && Time.time >= nextGun) CountShots();
+            if (local) Warn();
+        }
+
+        private void CountShots()
+        {
+            nextGun = Time.time + .1f;
+            if (aircraft.weaponStations.Count == 0 || aircraft.weaponStations[0].WeaponInfo != SkylarkWeapons.Halberd) return;
+            int ammo = aircraft.weaponStations[0].Ammo;
+            if (gunAmmo >= 0 && ammo < gunAmmo)
+            {
+                int shots = gunAmmo - ammo;
+                float before = Charge;
+                Charge = Mathf.Clamp01(Charge - shots * ShotCharge);
+                GunShots += shots;
+                GunDrain += before - Charge;
+            }
+            gunAmmo = ammo;
+        }
+
+        private void Sample(bool local)
+        {
+            nextSlow = Time.time + 1f;
+            bool dry = aircraft.GetFuelQuantity() <= .5f;
+            if (dry != Dry)
+            {
+                Dry = dry;
+                if (dry && local && !dryTold) { dryTold = true; SkylarkControl.Say("FUEL OUT: BATTERY ONLY, " + Mathf.RoundToInt(Charge * 100f) + "%"); }
+            }
+
+            if (!local || Time.time < born + 3f) return;
+            ThrustToWeight = SkylarkTemplate.MaxThrust / (aircraft.GetMass() * 9.81f);
+            Heavy = ThrustToWeight < HeavyRatio;
+            if (Heavy && !heavyTold && aircraft.radarAlt < 2f)
+            {
+                heavyTold = true;
+                SkylarkControl.Say("HEAVY: T/W " + ThrustToWeight.ToString("0.00") + ", SLOW CLIMB, BOOST AT FULL POWER");
+            }
+        }
+
+        private void Warn()
+        {
+            if (Charge > .3f) { warned = 0; return; }
+            int level = Charge < .1f ? 2 : Charge < EnterCharge ? 1 : 0;
+            if (level <= warned) return;
+            warned = level;
+            if (Electric || Boost) SkylarkControl.Say(level == 2 ? "BATTERY 10%" : "BATTERY 25%");
+        }
+
+        internal void SyncCharge(float charge) => Charge = Mathf.Clamp01(charge);
+
+        private void LateUpdate()
+        {
+            foreach (SkylarkHinge hinge in hinges) hinge.Step(Electric ? 1f : 0f, DoorSeconds, Time.deltaTime);
+            if (exhaustGlows != null && exhaustGlows.Length > 0)
+            {
+                if (exhaustBlock == null) exhaustBlock = new MaterialPropertyBlock();
+                bool hot = aircraft.Ignition && !aircraft.disabled && !Electric && !Dry;
+                float level = hot ? (Boost ? 1f : Mathf.Lerp(.25f, .72f, Mathf.Clamp01(engine.GetThrustRatio()))) : 0f;
+                if (Mathf.Abs(level - shownGlow) > .04f)
+                {
+                    shownGlow = level;
+                    Color baseCol = Color.Lerp(new Color(.05f, .05f, .05f), new Color(.95f, .38f, .08f), level);
+                    Color emitCol = new Color(1.4f, .46f, .08f) * level;
+                    foreach (Renderer glow in exhaustGlows)
+                        if (glow != null) SkylarkMeshKit.SetLamp(glow, exhaustBlock, baseCol, emitCol);
+                }
+            }
+        }
+
+        private void Apply(bool electric, bool boost)
+        {
+            Electric = electric;
+            Boost = boost;
+            if (electric) Silent.Add(aircraft); else Silent.Remove(aircraft);
+            for (int i = 0; i < nozzles.Length; i++)
+            {
+                if (nozzles[i] == null) continue;
+                nozzles[i].IRMin = irMin[i] * (electric ? Heat : 1f);
+                nozzles[i].IRMax = irMax[i] * (electric ? Heat : 1f);
+                nozzles[i].thrustMaxVolume = fanVolume[i] * (electric ? FanNoise : 1f);
+            }
+            engine.fuelConsumptionMin = electric ? 0f : fuelMin;
+            engine.fuelConsumptionMax = electric ? 0f : fuelMax;
+
+            engine.staticThrust = electric ? thrust * EvThrust : thrust;
+            engine.parasiticThrustLoss = electric ? loss + thrust * EvThrust * (1f - EvThrust) : boost ? loss - thrust * BoostGain : loss;
+            if (turbine != null) turbine.volume = turbineVolume * (electric ? TurbineNoise : 1f);
+        }
+
+        private void OnDestroy()
+        {
+            Silent.Remove(aircraft);
+            All.Remove(this);
+        }
+
+        private static SkylarkDrive LocalDrive()
+        {
+            if (!GameManager.GetLocalAircraft(out Aircraft mine) || mine == null || mine.disabled) return null;
+            if (mine != gaugeAircraft) { gaugeAircraft = mine; gaugeDrive = mine.GetComponent<SkylarkDrive>(); }
+            return gaugeDrive;
+        }
+
+        internal static bool ReadGauge(out GaugeSpec gauge)
+        {
+            gauge = default;
+            SkylarkDrive drive = LocalDrive();
+            if (drive == null) return false;
+            int percent = Mathf.Clamp(Mathf.RoundToInt(drive.Charge * 100f), 0, 100);
+            int word = drive.Dry ? 6 : drive.Boost ? 5 : drive.Heavy && !drive.Electric ? 7 : drive.Mode == DriveMode.Auto ? (drive.Electric ? 0 : 1)
+                : drive.Electric ? 2 : drive.Charge < EnterCharge ? 4 : 3;
+            bool c2 = drive.mast != null && drive.mast.Deployed;
+            int key = word * 2 + (c2 ? 1 : 0);
+            bool low = drive.Charge < .15f && (drive.Electric || drive.Boost);
+            gauge = new GaugeSpec
+            {
+                Id = "drive", Label = "SKYLARK", Kind = GaugeKind.Bar, Value = drive.Charge,
+                Text = Texts[key] ?? (Texts[key] = Words[word] + (c2 ? " C2" : "")),
+                Sub = Percent[percent] ?? (Percent[percent] = "BAT " + percent),
+                Tone = low || word >= 6 ? ScopeTone.Amber : ScopeTone.Ink, Flash = low,
+                Ticks = Ticks, TickCount = Ticks.Length, TickTone = ScopeTone.Amber, Rank = 30
+            };
+            return true;
+        }
+    }
+
+    [HarmonyPatch(typeof(Unit), nameof(Unit.HasIRSignature))]
+    internal static class SkylarkSilentRunningPatch
+    {
+        private static void Postfix(Unit __instance, ref bool __result)
+        {
+            if (__result && SkylarkDrive.IsSilent(__instance)) __result = false;
+        }
+    }
+
+    [HarmonyPatch(typeof(Aircraft), nameof(Aircraft.UseFuel))]
+    internal static class SkylarkBatteryFuelPatch
+    {
+        [HarmonyAfter("com.marci.boscalisummer.module.ares")]
+        private static bool Prefix(Aircraft __instance, float fuelDrawn, ref bool __result)
+        {
+            if (fuelDrawn > 0f || !SkylarkDrive.IsSilent(__instance)) return true;
+            __result = true;
+            return false;
+        }
+    }
+}
