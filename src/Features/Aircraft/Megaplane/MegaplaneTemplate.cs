@@ -1,0 +1,456 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Mirage;
+using UnityEngine;
+using Object = UnityEngine.Object;
+using BoscaliSummer.Core.Game;
+
+namespace BoscaliSummer.Features.Megaplane
+{
+    internal static class MegaplaneTemplate
+    {
+        internal const string Key = "BS_Megaplane";
+
+        private const int NativeLayout = 5;
+        internal const int PrefabHashFighters = 0x42534D50 + 4 * NativeLayout;
+        internal const int PrefabHashRailgun = 0x42534D52 + 4 * NativeLayout;
+        internal static int PrefabHash => MegaplaneSettings.Railgun ? PrefabHashRailgun : PrefabHashFighters;
+        internal const float Mass = 6500000f;
+        internal static AircraftDefinition Definition { get; private set; }
+        internal static string LastError { get; private set; }
+        private static GameObject holder;
+        private static bool building, failed;
+        private static int failures;
+
+        internal static void Register(Encyclopedia encyclopedia)
+        {
+            if (building || failed || encyclopedia == null || Encyclopedia.Lookup == null || encyclopedia.IndexLookup == null) return;
+            if (Encyclopedia.Lookup.ContainsKey(Key)) return;
+            building = true;
+            try
+            {
+                if (Definition == null) Definition = Build(encyclopedia);
+                if (!encyclopedia.aircraft.Contains(Definition)) encyclopedia.aircraft.Add(Definition);
+                ((INetworkDefinition)Definition).LookupIndex = encyclopedia.IndexLookup.Count;
+                encyclopedia.IndexLookup.Add(Definition);
+                Encyclopedia.Lookup.Add(Key, Definition);
+                MegaplaneStores.RegisterSpecialMounts(encyclopedia);
+                encyclopedia.aircraftAndVehiclesCache = null;
+                var manager = GameAccess.NetworkManagerOrNull;
+                if (manager != null && manager.ClientObjectManager != null)
+                    manager.ClientObjectManager.RegisterPrefab(Definition.unitPrefab.GetComponent<NetworkIdentity>());
+                Debug.Log("[Megaplane] Registered " + Key + ", mass " + Definition.mass + " kg, " + Definition.width + " x " + Definition.length + " m");
+            }
+            catch (Exception e)
+            {
+                if (++failures >= 3) failed = true;
+                LastError = e.ToString();
+                Debug.LogError("[Megaplane] Registration failed: " + e);
+            }
+            finally { building = false; }
+        }
+
+        private static AircraftDefinition Build(Encyclopedia encyclopedia)
+        {
+            AircraftDefinition donor = encyclopedia.aircraft.First(d => d != null && (d.jsonKey == "Darkreach" || d.unitName == "SFB-81 Darkreach"));
+            holder = new GameObject("MegaplaneTemplates");
+            holder.SetActive(false);
+            Object.DontDestroyOnLoad(holder);
+            GameObject go = Object.Instantiate(donor.unitPrefab, holder.transform);
+            go.name = Key;
+            go.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
+            go.transform.localScale = Vector3.one;
+            go.GetComponent<NetworkIdentity>().PrefabHash = PrefabHash;
+            Aircraft aircraft = go.GetComponent<Aircraft>();
+            AircraftDefinition definition = Object.Instantiate(donor);
+            definition.name = Key;
+            definition.jsonKey = Key;
+            definition.code = "KY-44";
+            definition.unitName = "KY-44 Groza";
+            definition.value = 400f;
+            definition.radarSize = 3f;
+            definition.manpower = 12;
+            definition.spawnOffset = new Vector3(0, 18f, 0);
+            definition.restRotation = Vector3.zero;
+
+            Debug.Log("[Megaplane] donor role antiAir " + donor.roleIdentity.antiAir + " antiMissile " + donor.roleIdentity.antiMissile);
+            definition.roleIdentity.antiMissile = 1f;
+            definition.roleIdentity.antiAir = Mathf.Max(definition.roleIdentity.antiAir, .5f);
+            definition.unitPrefab = go;
+            definition.aircraftInfo = new AircraftInfo { emptyWeight = Mass * .8f, maxWeight = Mass, maxSpeed = MegaplaneFlight.MaxSpeed * 3.6f, stallSpeed = MegaplaneFlight.MinSpeed * 3.6f, maneuverability = 1f };
+            definition.aircraftParameters = Object.Instantiate(donor.aircraftParameters);
+            AircraftParameters p = definition.aircraftParameters;
+            p.StatusDisplay = MegaplaneStatusDisplay.Build(p.StatusDisplay, holder.transform);
+            p.airfoils = donor.aircraftParameters.airfoils;
+            p.name = Key + "_Parameters";
+            p.aircraftName = definition.unitName;
+            p.aircraftGLimit = 1.5f;
+            p.maxSpeed = MegaplaneFlight.MaxSpeed;
+            p.cornerSpeed = 120f;
+            p.turningRadius = 5000f;
+            p.minimumRadarAlt = 300f;
+            ((Unit)aircraft).definition = definition;
+
+            ArmorProperties bodyArmor = AddIsland(go.transform, "body_F", null).GetArmorProperties();
+            if (bodyArmor != null) bodyArmor.pierceTolerance = 30f; // fuselage-grade; the tail donor carries 5
+            AddIsland(go.transform, "hump", null);
+            AddIsland(go.transform, "pod1_L", "engine_L");
+            AddIsland(go.transform, "pod1_R", "engine_R");
+            Transform model = MegaplaneArt.Build(go.transform);
+            model.name = "MegaplaneVisuals";
+
+            var envelope = new Bounds(Vector3.zero, Vector3.zero);
+            foreach (MeshFilter mesh in model.GetComponentsInChildren<MeshFilter>(true))
+            {
+                Bounds bounds = mesh.sharedMesh.bounds;
+                Vector3 origin = model.InverseTransformPoint(mesh.transform.position);
+                envelope.Encapsulate(origin + bounds.min);
+                envelope.Encapsulate(origin + bounds.max);
+            }
+            definition.width = envelope.size.x;
+            definition.height = envelope.size.y;
+            definition.length = envelope.size.z;
+            Dictionary<string, Transform> nodes = model.GetComponentsInChildren<Transform>(true).GroupBy(t => t.name).ToDictionary(g => g.Key, g => g.First());
+
+            foreach (string side in new[] { "L", "R" })
+                if (nodes.ContainsKey("NoseAssist_" + side)) AddIsland(go.transform, "noseAssist_" + side, null);
+
+            foreach (string island in new[] { "pod4_L", "pod4_R", "reactor", "coolant_L", "coolant_R" })
+                AddIsland(go.transform, island, null);
+
+            AeroPart center = go.GetComponent<AeroPart>();
+            float plateMass = center.mass * .008f;
+            foreach (string side in new[] { "L", "R" })
+            {
+                AeroPart inner = go.GetComponentsInChildren<AeroPart>(true).First(part => part.name == "gearbay_" + side);
+                AeroPart flap = AddIsland(go.transform, "innerFlap_" + side, null);
+                flap.mass = inner.mass * .09f;
+                inner.mass -= flap.mass;
+                AeroPart plate = AddIsland(go.transform, "hullPlate_" + side, null);
+                plate.mass = plateMass;
+                center.mass -= plateMass;
+            }
+
+            AeroPart bridge = go.GetComponentsInChildren<AeroPart>(true).First(part => part.name == "fuselage_F");
+            float bridgeMass = bridge.mass;
+            foreach (var section in MegaplaneForebodyPanel.Sections)
+            {
+                AeroPart skin = AddIsland(go.transform, section.name, null);
+                skin.mass = bridgeMass * section.share;
+                bridge.mass -= skin.mass;
+                skin.gameObject.AddComponent<MegaplaneForebodyPanel>().SetFace(section.face);
+            }
+            RefitAirframe(aircraft, model, nodes);
+            MegaplaneCountermeasures.Install(aircraft, nodes);
+            foreach (string side in new[] { "L", "R" })
+                if (nodes.TryGetValue("NoseAssist_" + side, out Transform housing))
+                    housing.gameObject.AddComponent<MegaplaneNoseFan>().Bind(nodes, side);
+            foreach (var marker in nodes.Where(n => n.Key.StartsWith("Detail_Bay_WorkLight_")))
+            {
+                marker.Value.localRotation = Quaternion.Euler(90f, 0f, 0f);
+                Light lamp = marker.Value.gameObject.AddComponent<Light>();
+                lamp.type = LightType.Spot;
+                lamp.color = new Color(1f, .87f, .73f);
+                lamp.intensity = 2f;
+                lamp.range = 13f;
+                lamp.spotAngle = 120f;
+                lamp.shadows = LightShadows.None;
+            }
+            MegaplaneCabinLights.Install(aircraft, bridge, nodes);
+            FitCockpit(aircraft, nodes);
+            MegaplaneLod.Install(nodes);
+            bool railgun = MegaplaneSettings.Railgun && nodes.ContainsKey("Railgun_Pitch");
+            definition.description = $"A fission-powered flying carrier with a {definition.width:0} m span, eight engine pods and an internal cargo hold. " +
+                (railgun ? "Its ventral bay carries a retractable RG-240 Trident. " :
+                    "Its ventral bay can launch and recover two fighters. Hold course and speed during recovery. ") +
+                "Inboard racks carry strike stores and outboard racks carry escort weapons. The airframe carries 480 flares. " +
+                "The Groza starts airborne. At low speed, lower the gear, add throttle and pull back for nose lift. Center the stick to hold altitude.";
+            MegaplaneGuns.Graft(encyclopedia, aircraft, nodes, railgun);
+
+            foreach (KeyValuePair<string, Transform> n in nodes)
+                if (railgun ? n.Key.StartsWith("Trapeze") || n.Key.StartsWith("FighterSlot_") : n.Key.StartsWith("Railgun")) n.Value.gameObject.SetActive(false);
+            if (!railgun)
+            {
+                MegaplaneBayTemplate.Build(encyclopedia, aircraft, nodes);
+                if (go.GetComponent<MegaplaneBay>() != null) go.AddComponent<MegaplaneBayOperations>();
+            }
+            MegaplaneStores.Build(encyclopedia, aircraft, p, nodes);
+            go.AddComponent<MegaplaneDefence>();
+            definition.mass = Mass;
+            go.GetComponent<Rigidbody>().mass = Mass;
+            go.AddComponent<MegaplaneDamage>();
+            go.AddComponent<MegaplaneAirframeSeams>();
+            go.AddComponent<MegaplaneFx>();
+            go.AddComponent<MegaplaneReactor>();
+            go.AddComponent<MegaplaneFlight>();
+            go.AddComponent<MegaplaneGear>();
+            go.AddComponent<MegaplaneFans>();
+            go.AddComponent<MegaplaneSurfaces>();
+            go.AddComponent<MegaplaneLights>();
+            return definition;
+        }
+
+        private static readonly Dictionary<string, string> Mapping = new Dictionary<string, string>
+        {
+            { "fuselage_F", "Fuselage_Cockpit" }, { "nose", "Fuselage_Cockpit" }, { "fuselage_R", "Fuselage_Aft" }, { "tail", "Fuselage_TailCone" },
+            { "hstab", "Tailplane" }, { "intake_L", "Strongback_L" }, { "intake_R", "Strongback_R" },
+            { "engine_L", "Wing_Root_L" }, { "engine_R", "Wing_Root_R" }, { "nacelle_L", "Pod_L2" }, { "nacelle_R", "Pod_R2" },
+            { "gearbay_L", "Wing_Inner_L" }, { "gearbay_R", "Wing_Inner_R" }, { "wing1b_L", "Wing_Mid_L" }, { "wing1b_R", "Wing_Mid_R" },
+            { "flap_L", "Pod_L3" }, { "flap_R", "Pod_R3" }, { "wing1a_L", "Flap_Outer_L" }, { "wing1a_R", "Flap_Outer_R" },
+            { "wing2_L", "Wing_Outer_L" }, { "wing2_R", "Wing_Outer_R" }, { "wingtip_L", "Wing_Tip_L" }, { "wingtip_R", "Wing_Tip_R" },
+            { "aileron_L", "Aileron_L" }, { "aileron_R", "Aileron_R" }, { "nozzle_L", "Boom_L" }, { "nozzle_R", "Boom_R" },
+            { "vstab1_L", "Fin_L" }, { "vstab1_R", "Fin_R" }, { "vstab2_L", "Rudder_L" }, { "vstab2_R", "Rudder_R" },
+            { "rudder_L", "Rudder_L" }, { "rudder_R", "Rudder_R" },
+            { "body_F", "Fuselage_Forward" }, { "hump", "Fuselage_Hump" }, { "pod1_L", "Pod_L1" }, { "pod1_R", "Pod_R1" },
+            { "noseAssist_L", "NoseAssist_L" }, { "noseAssist_R", "NoseAssist_R" },
+            { "pod4_L", "Pod_L4" }, { "pod4_R", "Pod_R4" }, { "reactor", "ReactorCore" },
+            { "coolant_L", "CoolantPack_L" }, { "coolant_R", "CoolantPack_R" },
+            { "innerFlap_L", "Flap_Inner_L" }, { "innerFlap_R", "Flap_Inner_R" },
+            { "hullPlate_L", "HullPlate_L" }, { "hullPlate_R", "HullPlate_R" },
+            { "foreCheek_L", "ForeCheek_L" }, { "foreCheek_R", "ForeCheek_R" },
+            { "bridgeCrown", "BridgeCrown" }, { "noseChin", "NoseChin" },
+        };
+        private static readonly Dictionary<string, string> ExtraArt = new Dictionary<string, string>();
+
+        private static readonly HashSet<string> NoArt = new HashSet<string> { "nose", "vstab2_L", "vstab2_R" };
+
+        private const float ScreenTilt = 20f;
+
+        private static void FitCockpit(Aircraft aircraft, Dictionary<string, Transform> nodes)
+        {
+            Transform pilot = nodes["pilot"];
+
+            // The donor hangs the eye on the pilot's head bone, which settles after spawn and tilted the view until the
+            // next camera switch re-levelled it (CameraCockpitState.EnterState). Fix it to the cockpit instead.
+            aircraft.cockpitViewPoint.SetParent(aircraft.cockpit.transform, false);
+            aircraft.cockpitViewPoint.SetPositionAndRotation(pilot.TransformPoint(new Vector3(0f, .26f, .30f)), aircraft.cockpit.transform.rotation);
+            aircraft.cockpitViewPoint.localScale = Vector3.one;
+
+            aircraft.exteriorRenderers = Array.Empty<Renderer>();
+            // The main panel leans back to face the eye (Artwork/flightdeck.py TILT); sockets carry no rotation.
+            foreach (string socket in new[] { "TacticalScreen", "SystemsScreen" })
+                if (nodes.TryGetValue(socket, out Transform face)) face.localRotation = Quaternion.Euler(ScreenTilt, 0f, 0f);
+            var displays = new List<Renderer>(2);
+            Renderer donor = aircraft.cockpit.GetComponentsInChildren<Renderer>(true).FirstOrDefault(r => r.name == "tacScreen");
+            if (nodes.TryGetValue("SystemsScreen", out Transform systems))
+                displays.Add(MegaplaneSystemsDisplay.Install(aircraft, systems, nodes, donor != null ? donor.gameObject.layer : systems.gameObject.layer));
+            if (donor != null && donor.sharedMaterial != null) displays.Add(BuildTacticalDisplay(donor, pilot, nodes));
+            aircraft.cockpitRenderers = displays.ToArray();
+            MegaplaneCrewDisplays.Install(aircraft, nodes);
+            FitHandControls(aircraft, nodes);
+        }
+
+        // Where the donor's seated pilot palm sits relative to each hidden lever pivot (measured in game on the
+        // Darkreach: joystick_L and the centre throttle). The levers are scaled down so stick and throttle input
+        // move the hands a few centimetres around the modelled grip instead of swinging them from below the floor.
+        private static readonly Vector3 StickPalm = new Vector3(-.036f, .702f, -.137f), ThrottlePalm = new Vector3(.018f, .298f, -.051f);
+        private const float StickScale = .35f, ThrottleScale = .5f;
+
+        // The seated pilot's hands follow the donor cockpit's stick and throttle levers (Cockpit.joysticks/throttles), which
+        // RefitAirframe leaves where the Darkreach had them. Carry each lever so the palm lands on the Groza's modelled
+        // grips: the yoke horn and the pedestal throttles (Artwork/flightdeck.py STICK_GRIP, THROTTLE_GRIP).
+        private static void FitHandControls(Aircraft aircraft, Dictionary<string, Transform> nodes)
+        {
+            Cockpit controls = aircraft.cockpit.GetComponentInChildren<Cockpit>(true);
+            if (controls == null || !nodes.TryGetValue("FlightDeck_StickGrip", out Transform stick) ||
+                !nodes.TryGetValue("FlightDeck_ThrottleGrip", out Transform throttle)) return;
+            Transform root = aircraft.transform;
+            void Carry(Transform lever, Vector3 palm, float scale, Vector3 target)
+            {
+                if (lever == null || lever.parent == null) return;
+                // Cockpit.Update rewrites the lever's local pose every frame, so move a new parent instead: scaled about
+                // the old parent's origin, then shifted until the palm lands on the target.
+                var mount = new GameObject("GrozaGrip_" + lever.name).transform;
+                mount.SetParent(lever.parent, false);
+                lever.SetParent(mount, false);
+                Vector3 origin = mount.position, palmWorld = lever.position + root.TransformVector(palm);
+                mount.localScale = Vector3.one * scale;
+                mount.position = root.TransformPoint(target) - scale * (palmWorld - origin);
+            }
+            Vector3 grip = root.InverseTransformPoint(stick.position);
+            if (controls.joysticks != null)
+                foreach (var joystick in controls.joysticks)
+                    if (joystick != null && joystick.transform != null)
+                    {
+                        // The copilot's stick goes to the mirrored horn of the right-hand yoke.
+                        bool right = root.InverseTransformPoint(joystick.transform.position).x > 0f;
+                        Vector3 palm = right ? Vector3.Scale(StickPalm, new Vector3(-1f, 1f, 1f)) : StickPalm;
+                        Carry(joystick.transform, palm, StickScale, right ? new Vector3(-grip.x, grip.y, grip.z) : grip);
+                    }
+            Vector3 lever = root.InverseTransformPoint(throttle.position);
+            if (controls.throttles != null)
+                foreach (var t in controls.throttles)
+                    if (t != null) Carry(t.transform, ThrottlePalm, ThrottleScale, lever);
+        }
+
+        private static Renderer BuildTacticalDisplay(Renderer donor, Transform pilot, Dictionary<string, Transform> nodes)
+        {
+            var face = new GameObject("GrozaTacticalDisplay");
+            face.layer = donor.gameObject.layer;
+            bool hasLocator = nodes.TryGetValue("TacticalScreen", out Transform locator);
+            face.transform.SetParent(hasLocator ? locator : pilot, false);
+            face.transform.localPosition = hasLocator ? new Vector3(0f, 0f, -.003f) : new Vector3(0f, -.52f, 1.126f);
+
+            var mesh = new Mesh
+            {
+                name = "GrozaTacticalDisplay",
+                vertices = new[] { new Vector3(-.186f, -.18f), new Vector3(-.186f, .18f), new Vector3(.186f, .18f), new Vector3(.186f, -.18f) },
+                uv = new[] { new Vector2(0f, .28f), new Vector2(0f, 1f), new Vector2(.574f, 1f), new Vector2(.574f, .28f) },
+                triangles = new[] { 0, 1, 2, 0, 2, 3 },
+            };
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            face.AddComponent<MeshFilter>().sharedMesh = mesh;
+            Renderer display = face.AddComponent<MeshRenderer>();
+            display.sharedMaterial = donor.sharedMaterial;
+            display.enabled = false;
+            display.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            display.receiveShadows = false;
+            return display;
+        }
+
+        private static AeroPart AddIsland(Transform root, string name, string parent)
+        {
+            AeroPart[] parts = root.GetComponentsInChildren<AeroPart>(true);
+            AeroPart donor = parts.First(p => p.name == "tail");
+            Transform under = parent == null ? root : parts.First(p => p.name == parent).transform;
+            GameObject go = Object.Instantiate(donor.gameObject, under);
+            go.name = name;
+            foreach (Transform child in go.transform.Cast<Transform>().ToList()) Object.DestroyImmediate(child.gameObject);
+            foreach (Component c in go.GetComponents<Component>())
+                if (c is Collider || c is Renderer || c is MeshFilter || c is FuelTank || c is AudioSource || c is LODGroup) Object.DestroyImmediate(c);
+            AeroPart part = go.GetComponent<AeroPart>();
+            part.Joints = Array.Empty<PartJoint>();
+            part.disintegrateObjects = Array.Empty<GameObject>();
+
+            part.damageMaterial = new DamageMaterial();
+            return part;
+        }
+
+        private static void RefitAirframe(Aircraft aircraft, Transform model, Dictionary<string, Transform> nodes)
+        {
+            Transform root = aircraft.transform;
+
+            MeshFilter[] art = model.GetComponentsInChildren<MeshFilter>(true);
+            AeroPart[] parts = root.GetComponentsInChildren<AeroPart>(true);
+            foreach (Renderer r in root.GetComponentsInChildren<Renderer>(true).Where(r => !r.transform.IsChildOf(model))) r.enabled = false;
+            foreach (LODGroup lod in root.GetComponentsInChildren<LODGroup>(true)) Object.DestroyImmediate(lod);
+            foreach (Collider c in root.GetComponentsInChildren<Collider>(true)) c.enabled = false;
+            int Depth(Transform t) { int d = 0; for (; t != root; t = t.parent) d++; return d; }
+            AeroPart[] ordered = parts.Where(p => p.gameObject != aircraft.gameObject).OrderBy(p => Depth(p.transform)).ToArray();
+
+            Transform captain = aircraft.pilots[0].transform;
+            if (!nodes.TryGetValue("FlightDeck_SeatMount_Pilot", out Transform captainSeat)) captainSeat = nodes["pilot"];
+            Transform cockpit = parts.First(p => p.name == "cockpit").transform;
+            for (int pass = 0; pass < 2; pass++)
+                foreach (AeroPart part in ordered)
+                {
+                    part.transform.rotation = root.rotation;
+                    if (Mapping.TryGetValue(part.name, out string node)) part.transform.position = nodes[node].position;
+                    else if (part.transform == cockpit) cockpit.position += captainSeat.position - captain.position;
+                }
+
+            if (aircraft.pilots.Length > 1 && aircraft.pilots[1] != null &&
+                nodes.TryGetValue("FlightDeck_SeatMount_Copilot", out Transform copilotSeat))
+                aircraft.pilots[1].transform.position = copilotSeat.position;
+            foreach (AeroPart part in parts)
+            {
+                if (Mapping.TryGetValue(part.name, out string node) && !NoArt.Contains(part.name)) nodes[node].SetParent(part.transform, true);
+                if (ExtraArt.TryGetValue(part.name, out string extra)) nodes[extra].SetParent(part.transform, true);
+                part.criticalPart = MegaplaneDamage.Critical.Contains(part.name);
+                part.centerOfLift = Vector3.zero;
+                part.centerOfMass = null;
+                part.SetWingArea(0f);
+                if (part.Joints != null)
+                    foreach (PartJoint joint in part.Joints)
+                        if (joint.anchor != null) joint.anchor.position = part.transform.position;
+            }
+            float scale = Mass / parts.Sum(part => part.mass);
+            foreach (AeroPart part in parts)
+            {
+                part.mass *= scale;
+                part.baseMass = part.mass;
+            }
+            foreach (MeshFilter mesh in art)
+            {
+                AeroPart owner = mesh.GetComponentInParent<AeroPart>(true);
+
+                if (mesh.name == "Fuselage_Center" || mesh.name == "Fuselage_Cockpit") continue;
+                if (mesh.name.StartsWith("ReactorHull_", StringComparison.Ordinal) ||
+                    mesh.name.StartsWith("ForeHullProxy_", StringComparison.Ordinal))
+                    Object.DestroyImmediate(mesh.GetComponent<MeshRenderer>());
+
+                if (owner == null || mesh.name == "Antennas" || mesh.name == "Dorsal_ServiceTrunks" ||
+                    mesh.name.Contains("Canopy") || mesh.name.StartsWith("Int_") || mesh.name.StartsWith("FlightDeck_") ||
+                    mesh.name.StartsWith("Detail_") || mesh.name.StartsWith("Det_lights_")) continue;
+                var collider = mesh.gameObject.AddComponent<MeshCollider>();
+                collider.sharedMesh = mesh.sharedMesh;
+                collider.convex = true;
+                mesh.gameObject.layer = owner.gameObject.layer;
+                mesh.gameObject.AddComponent<MegaplaneHitbox>().Owner = owner;
+            }
+            foreach (IGrouping<AeroPart, MegaplaneHitbox> group in aircraft.GetComponentsInChildren<MegaplaneHitbox>(true).GroupBy(h => h.Owner))
+            {
+                MegaplaneDamageGroup shared = group.Key.gameObject.AddComponent<MegaplaneDamageGroup>();
+                foreach (MegaplaneHitbox hitbox in group) { hitbox.Group = shared; hitbox.BlastShare = 1f / group.Count(); }
+            }
+        }
+    }
+
+    internal sealed class MegaplaneHitbox : MonoBehaviour, IDamageable
+    {
+        [SerializeField] internal AeroPart Owner;
+        [SerializeField] internal MegaplaneDamageGroup Group;
+        [SerializeField] internal float BlastShare = 1f;
+
+        public void TakeDamage(float pierce, float blast, float affected, float fire, float impact, PersistentID dealer)
+        {
+            pierce /= HitPointScale;
+            blast /= HitPointScale;
+
+            if (fire > 0f && pierce == 0f && blast == 0f && !Group.AcceptFire()) return;
+            fire /= HitPointScale;
+            if (pierce == 0f && blast > 0f) affected *= BlastShare;
+            Owner.TakeDamage(pierce, blast, affected, fire, impact, dealer);
+
+            if (damage == null) damage = Owner.parentUnit != null ? Owner.parentUnit.GetComponent<MegaplaneDamage>() : null;
+            if (damage != null) damage.AfterHit(Owner);
+        }
+        private MegaplaneDamage damage;
+        public void ApplyDamage(float pierce, float blast, float fire, float impact) =>
+
+            Owner.ApplyDamage(pierce / HitPointScale, blast / HitPointScale, fire, impact);
+        public void TakeShockwave(Vector3 origin, float overpressure, float blastPower)
+        {
+            if (Group.AcceptShockwave(origin)) Owner.TakeShockwave(origin, overpressure, blastPower);
+        }
+        public void Detach(Vector3 velocity, Vector3 relativePos) => Owner.Detach(velocity, relativePos);
+        public ArmorProperties GetArmorProperties() => Owner.GetArmorProperties();
+        public Unit GetUnit() => Owner.GetUnit();
+        public float GetMass() => Owner.GetMass();
+        public Transform GetTransform() => Owner.GetTransform();
+        private const float HitPointScale = 11f;
+    }
+
+    internal sealed class MegaplaneDamageGroup : MonoBehaviour
+    {
+        private int lastFrame = -1;
+        private Vector3 lastOrigin;
+        internal bool AcceptShockwave(Vector3 origin)
+        {
+            if (lastFrame == Time.frameCount && lastOrigin == origin) return false;
+            lastFrame = Time.frameCount;
+            lastOrigin = origin;
+            return true;
+        }
+        private int lastFireFrame = -1;
+
+        internal bool AcceptFire()
+        {
+            if (lastFireFrame == Time.frameCount) return false;
+            lastFireFrame = Time.frameCount;
+            return true;
+        }
+    }
+}
