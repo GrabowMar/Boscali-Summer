@@ -1,0 +1,174 @@
+using System;
+using System.Collections.Generic;
+using System.Security.Cryptography;
+using Newtonsoft.Json;
+using BoscaliSummer.Core.Contracts;
+
+namespace BoscaliSummer.Features.Maps.Domain
+{
+#pragma warning disable 0649
+    [Serializable]
+    internal sealed class MapManifest
+    {
+        public const float SupportedSize = 81920f, LargeSize = 163840f;
+        private static readonly string[] Biomes = { "tropical", "desert", "alpine", "arctic" };
+
+        public string id, displayName, prefabName, workshopTag, hash, generator, biome, description;
+
+        public string bundleHash = "";
+        public long bundleBytes, seed;
+        public float sizeX, sizeY, latitude, cell, heightFloor, heightSpan, detailScale = 1f;
+        public int gridX, gridY, offsetX, offsetY, res, tile;
+        public Pose camera = new Pose();
+        public float[] tagColor;
+        public Breakup breakup = new Breakup();
+
+        public ClimateProfile climate;
+
+        public MissionWeather mission;
+
+        public Dictionary<string, string> skins = new Dictionary<string, string>();
+        public Grass grass = new Grass();
+        public Forest[] forests = Array.Empty<Forest>();
+
+        public string[] kinds = Array.Empty<string>();
+        public Strip[] strips = Array.Empty<Strip>();
+
+        public Structure[] structures = Array.Empty<Structure>();
+        public Zone[] detail = Array.Empty<Zone>();
+        public Lake[] lakes = Array.Empty<Lake>();
+        public Lane[] lanes = Array.Empty<Lane>();
+        public Way[] roads = Array.Empty<Way>();
+        public View[] views = Array.Empty<View>();
+        public Stats stats = new Stats();
+
+        [Serializable] internal sealed class Pose { public float x, y, z, pitch, yaw, roll; }
+
+        [Serializable] internal sealed class Breakup { public float terrain = -1f, normal = -1f, splat = -1f; }
+        [Serializable] internal sealed class MissionWeather { public float conditions, cloudBaseM = 1800f, windScale = 1f; }
+        [Serializable] internal sealed class Grass { public float density = 1f; public float[][] tints; }
+        [Serializable]
+        internal sealed class Forest
+        {
+            public string name = "", mesh = "", texture = "";
+            public float[] tint, lushColor, altitudeColor;
+            public float scaleMin = 1f, scaleMax = 1f, altitudeMin, altitudeMax = 1000f;
+            public int count;
+        }
+        [Serializable]
+        internal sealed class Strip
+        {
+            public string name = "", role = "", surface = "", side = "", donor = "";
+            public float x, y, z, length, width = 40f, padLength, padWidth;
+            public int heading;
+
+            public float[] taxi = Array.Empty<float>();
+
+            public float[] exits = Array.Empty<float>();
+
+            public float[] service = Array.Empty<float>();
+
+            public float[] pad = Array.Empty<float>();
+
+            public float[] pave = Array.Empty<float>();
+        }
+
+        [Serializable] internal sealed class Structure { public string type = "", side = ""; public float x, y, z, yaw; public int airbase = -1; public bool scenery; }
+        [Serializable] internal sealed class Zone { public float x, z, radius; }
+        [Serializable] internal sealed class Lake { public float x, z, level, area; public float[] color; }
+
+        [Serializable] internal sealed class Lane { public float[] points = Array.Empty<float>(); }
+
+        [Serializable] internal sealed class Way { public string kind = ""; public float[] points = Array.Empty<float>(); }
+        [Serializable] internal sealed class View { public string name = ""; public float x, y, z, heading, pitch; }
+        [Serializable]
+        internal sealed class Stats
+        {
+            public long worldgenSeed;
+            public float landPercent, shallowPercent, fastIcePercent, peak, gulfKm;
+            public int islands, islets, forestTrees, scenery, sceneryTriangles, solid, lakes;
+        }
+
+        public static MapManifest Parse(string json)
+        {
+            var settings = new JsonSerializerSettings { NullValueHandling = NullValueHandling.Ignore, DateParseHandling = DateParseHandling.None };
+            settings.Converters.Add(new WholeNumbers());
+            return JsonConvert.DeserializeObject<MapManifest>((json ?? "").TrimStart('﻿'), settings);
+        }
+
+        private sealed class WholeNumbers : JsonConverter
+        {
+            public override bool CanWrite => false;
+            public override bool CanConvert(Type type) => type == typeof(int) || type == typeof(long) || type == typeof(byte);
+
+            public override object ReadJson(JsonReader reader, Type type, object existing, JsonSerializer serializer)
+            {
+                if (reader.TokenType == JsonToken.Null) return existing;
+                if (reader.TokenType != JsonToken.Integer && reader.TokenType != JsonToken.Float)
+                    throw new JsonSerializationException("a number was expected at " + reader.Path + ", not " + reader.TokenType);
+                try
+                {
+                    object value = reader.TokenType == JsonToken.Integer ? reader.Value
+                        : Math.Round(Convert.ToDouble(reader.Value, System.Globalization.CultureInfo.InvariantCulture));
+                    return Convert.ChangeType(value, type, System.Globalization.CultureInfo.InvariantCulture);
+                }
+                catch (Exception error) when (error is OverflowException || error is InvalidCastException || error is FormatException)
+                {
+                    throw new JsonSerializationException("the number at " + reader.Path + " does not fit: " + error.Message);
+                }
+            }
+
+            public override void WriteJson(JsonWriter writer, object value, JsonSerializer serializer) => throw new NotSupportedException();
+        }
+
+        public string Problem()
+        {
+            if (string.IsNullOrEmpty(id)) return "id is missing";
+            if (string.IsNullOrEmpty(prefabName)) return "prefabName is missing";
+            if (string.IsNullOrEmpty(displayName)) return "displayName is missing";
+            if (Math.Abs(sizeX - sizeY) > 1f || (Math.Abs(sizeX - SupportedSize) > 1f && Math.Abs(sizeX - LargeSize) > 1f))
+                return "size is " + sizeX + " x " + sizeY + "; only a square of " + SupportedSize + " or " + LargeSize + " is supported";
+            if (gridX <= 0 || gridY <= 0 || !GridFits(offsetX, sizeX, gridX) || !GridFits(offsetY, sizeY, gridY))
+                return "the grid (" + gridX + " x " + gridY + ", offset " + offsetX + ", " + offsetY + ") does not cover the map";
+            if (Array.IndexOf(Biomes, biome) < 0) return "biome '" + biome + "' is not tropical, desert, alpine or arctic";
+            foreach (string kind in kinds ?? Array.Empty<string>())
+                if (string.IsNullOrEmpty(kind)) return "kinds has an empty entry";
+            if (strips == null || strips.Length < 2) return "it has fewer than 2 strips";
+            for (int n = 0; n < strips.Length; n++)
+                if (strips[n] == null || string.IsNullOrEmpty(strips[n].surface)) return "strip " + n + " has no surface";
+            foreach (Lane lane in lanes ?? Array.Empty<Lane>())
+                if (lane == null || lane.points == null || lane.points.Length < 4 || lane.points.Length % 2 != 0)
+                    return "a sea lane has fewer than two points";
+            return null;
+        }
+
+        public static string HashOf(byte[] bytes)
+        {
+            using (SHA256 sha = SHA256.Create())
+                return BitConverter.ToString(sha.ComputeHash(bytes ?? Array.Empty<byte>()), 0, 4).Replace("-", "").ToLowerInvariant();
+        }
+
+        public string BundleProblem(byte[] bytes)
+        {
+            if (string.IsNullOrEmpty(bundleHash)) return "the sidecar has no bundleHash (it was not written by the bake)";
+            if (bytes == null || bytes.Length == 0) return "the bundle is missing or empty";
+            if (bundleBytes > 0 && bytes.Length != bundleBytes) return "the bundle is " + bytes.Length + " bytes, the sidecar says " + bundleBytes;
+            string actual = HashOf(bytes);
+            return string.Equals(actual, bundleHash, StringComparison.Ordinal) ? null : "the bundle is build " + actual + ", the sidecar says " + bundleHash;
+        }
+
+        public string BundleProblem(System.IO.Stream stream)
+        {
+            if (string.IsNullOrEmpty(bundleHash)) return "the sidecar has no bundleHash (it was not written by the bake)";
+            if (stream == null || !stream.CanSeek || stream.Length == 0) return "the bundle is missing or empty";
+            if (bundleBytes > 0 && stream.Length != bundleBytes) return "the bundle is " + stream.Length + " bytes, the sidecar says " + bundleBytes;
+            string actual;
+            using (SHA256 sha = SHA256.Create())
+                actual = BitConverter.ToString(sha.ComputeHash(stream), 0, 4).Replace("-", "").ToLowerInvariant();
+            stream.Position = 0;
+            return string.Equals(actual, bundleHash, StringComparison.Ordinal) ? null : "the bundle is build " + actual + ", the sidecar says " + bundleHash;
+        }
+
+        private static bool GridFits(int offset, float size, int cells) => offset >= size / 2f && offset + size / 2f <= cells * 10000f;
+    }
+}

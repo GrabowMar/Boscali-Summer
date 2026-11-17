@@ -1,0 +1,1250 @@
+id = "ashkara"
+name = "Ashkara"
+biome = "desert"
+seed = 7
+size = 81920
+cell = 20
+bathymetry = true
+natural_terrain = true
+runtime_airfields = true
+modes = ["hill", "war"]
+strips = 5                 # or the desert preset's three-strip count cuts the [[preset.strips]] list short
+
+[preset]
+superweapon = false        # the Helios Array is the recipe's own [[site]], on the caldera bench
+
+[preset.height]
+floor = -1200
+span = 3200
+
+[preset.checks]
+land = [22, 27]
+shoal = false              # the charted reef under the ore carrier stands well off the coast
+
+[preset.lanes]
+style = "explicit"
+
+[sides]
+red = "PALA"
+blue = "Boscali"
+
+[climate]
+wind = 315
+humid = 0.22               # golden-brown lowlands in summer; the pine stands only where the mountain wrings the rain out
+orographic = 0.5
+temp = 20
+
+[[climate.paint]]          # the central plain lies in the mountain's rain shadow
+field = "humid"
+poly = [[9000, -9000], [12000, -11000], [20000, -7500], [24000, -2500], [24000, 6000], [21000, 11000], [13000, 12500], [9000, 10500]]
+value = 0.2
+feather = 12000            # a wide fade, so no seam shows from the air
+
+[[climate.paint]]          # the west lowlands under the lava coast: dry scrub, not green
+field = "humid"
+poly = [[-33000, -9000], [-20000, -9000], [-18000, 8000], [-30000, 12000]]
+value = 0.2
+feather = 4000
+
+[backdrop]
+continue = true
+
+[[backdrop.land]]          # the far shore: the old Ashkari mainland, 70 km north
+kind = "mainland"
+poly = [[-300000, 112000], [300000, 106000], [300000, 400000], [-300000, 400000]]
+height = 400
+
+[[backdrop.land]]
+kind = "range"
+path = [[-250000, 150000], [-60000, 140000], [80000, 146000], [250000, 135000]]
+width = 30000
+height = 1900
+
+# ---- the land: setters first, then what stands on them -------------------------------------------------------------
+[[land]]
+kind = "sea"
+depth = 600
+
+[[land]]
+kind = "island"
+name = "Ashkara"
+x = 0
+z = 0
+rx = 30000
+rz = 16000
+angle = 80
+height = 160
+plain = 0.3
+lobes = 0.35
+warp = 1600              # a ragged drowned-valley coast, not an ellipse
+
+[[land]]                   # Sahl Ashkar: the central plain between the mountain and the north ridge
+kind = "plain"
+name = "Sahl Ashkar"
+poly = [[9000, -9000], [12000, -11000], [20000, -7500], [24000, -2500], [24000, 6000], [21000, 11000], [13000, 12500], [9000, 10500]]
+height = [100, 220]
+feather = 4000
+hard = 0.35
+
+[[land]]                   # the narrow coastal strip under the north ridge
+kind = "plain"
+name = "Shamal coast"
+poly = [[-7000, 17500], [0, 19300], [7000, 20300], [13000, 20600], [19000, 19500], [24500, 17800], [27500, 16000], [26000, 12500], [13000, 14500], [0, 13500], [-7000, 14500]]
+height = [4, 50]
+rough = 0.06
+
+[[land]]
+kind = "plain"
+name = "North cape"
+x = -8192
+z = 18000                  # joined to the mountain's foot: the flank builders stand over it where they are higher
+rx = 7500
+rz = 5000
+height = [10, 60]
+rough = 0.06
+feather = 2500
+warp = 1200                # a ragged cape with coves, not an ellipse
+
+[[land]]                   # the south spit and the sand flats the salt lake lies in
+kind = "plain"
+name = "Sabkha flats"
+x = 1800
+z = -17600
+rx = 4300
+rz = 3000
+angle = 100
+height = [2, 10]
+rough = 0.06
+
+[[land]]
+kind = "plain"
+name = "South spit"
+x = 2458
+z = -21100
+rx = 2900
+rz = 1500
+angle = 100
+height = [3, 25]
+rough = 0.06
+warp = 600
+
+[[land]]                   # Troodos is a massif, not a needle: the broad pedestal the cone stands on
+kind = "massif"
+name = "Troodos pedestal"
+x = -9830
+z = -819
+rx = 19000
+rz = 14500
+angle = 80
+height = 1300
+valleys = 8
+hard = 0.3                 # hard ophiolite: the erosion cuts valleys into it, it does not wear it flat
+
+[[land]]
+kind = "volcano"
+name = "Jebel Ashkar"
+x = -9830
+z = -819
+radius = 18000
+height = 2020
+hard = 0.4                 # the lavas and the dykes stand: the flanks keep their height, the valleys still cut
+base = 150                 # Troodos-sized: the mountain's skirt stands 150 m up, so a third of the island is over 300 m
+crater = 2200
+caldera = true
+floor = 1650
+breach = 90                # the rim road comes in from the east
+horn = 225                 # the higher south-west horn
+valleys = 8
+flows = [250, 14000]       # to the black lava delta in the west: it starts 0.4 R out, so it must run 14 km to reach the sea
+cones = [[0, 2], [135, 2]]
+scar = 315                 # the north-west collapse
+
+[[land]]                   # the coastal plain under the mountain's south flank: Al Ashkar's shore
+kind = "plain"
+name = "Sahil Ashkar"
+poly = [[-16500, -14800], [-12000, -14800], [-7000, -15000], [-3500, -15200], [-4000, -16200], [-16500, -16200]]   # stops at the shore: it shapes the land, it adds none
+height = [5, 70]
+feather = 800
+rough = 0.06
+
+[[land]]                   # Jebel Shamal: the limestone ridge along the north coast
+kind = "range"
+name = "Jebel Shamal"
+path = [[-4000, 14600], [0, 15300], [13107, 16600], [24576, 13900]]
+width = 4500
+height = 860
+ridges = 1
+rough = 0.8
+hard = 0.5
+
+[[land]]                   # the cape finger, Karpas-like
+kind = "ridge"
+name = "Cape finger"
+path = [[24576, 13900], [29000, 18500], [33997, 23000]]
+width = 5000
+height = 350
+
+[[land]]                   # Ras Ashkar, the west cape
+kind = "ridge"
+name = "Ras Ashkar"
+path = [[-21500, 2000], [-26500, 5800], [-31500, 9000]]
+width = 5000
+height = 480
+
+[[land]]                   # the south-west tableland
+kind = "plateau"
+name = "South-west tableland"
+x = -18842
+z = -11469
+rx = 5000
+rz = 4000
+height = 380
+edge = 400
+tilt = [200, 2.5]
+
+[[land]]                   # Akrotiri-like: a rounded lake behind the spit's beach bar
+kind = "basin"
+name = "Wadi Sabkha"
+x = 2900
+z = -18800
+rx = 2700
+rz = 1600
+angle = 100
+floor = 0.3                # just above the sea, so it reads as a dry white pan, not water
+chott = true
+sink = true
+
+[[land]]                   # the abandoned open pit on the tableland: a declared sink, so it may hold its rain
+kind = "basin"
+name = "Al Mahjar pit"
+x = -20070
+z = -12000
+radius = 550
+floor = 315
+sink = true
+
+[[land]]                   # three dry wadis: covered routes from the coast to the mountain's foot, 60-120 m deep with bends
+kind = "valley"
+name = "Wadi Sabkha bed"
+path = [[-4915, -6554], [-3600, -8200], [-2300, -8900], [-1800, -10600], [-300, -11800], [600, -13300], [1900, -14400], [2400, -15900]]
+width = 800
+depth = 90                 # under the ground it crosses, never rising downstream; ends in the salt lake, its declared sink
+wadi = true
+
+[[land]]                   # off the north-east flank, across the plain to the East bay marsh
+kind = "valley"
+name = "Wadi Nakhl"
+path = [[-4096, 4096], [-1500, 5600], [1200, 5900], [3500, 7600], [6500, 8000], [9000, 6600], [11500, 7400], [14000, 6100], [16500, 5200], [19000, 3600], [21500, 3000], [23000, 2000]]
+width = 700
+depth = 70
+wadi = true
+
+[[land]]
+kind = "valley"
+name = "Wadi Shamal"
+path = [[-13107, 8192], [-12300, 9800], [-12900, 11300], [-12100, 13200], [-11800, 15800]]
+width = 500
+depth = 70
+wadi = true
+
+[[land]]
+kind = "bay"
+name = "Al Ashkar bay"                # deep enough into the coast that the harbour opens on the sea, not a lagoon
+x = -11469
+z = -17700
+rx = 1000
+rz = 1400
+depth = 14
+
+[[land]]                   # Famagusta-like: a long pale beach with marsh behind it
+kind = "bay"
+name = "East bay"
+x = 23800
+z = 1500
+rx = 3000
+rz = 4500
+depth = 15
+beach = true
+
+[[land]]                   # the marsh where the plain's wadis die behind the East bay beach
+kind = "plain"
+name = "Sharq marsh"
+x = 19300
+z = 1200
+rx = 1500
+rz = 3400
+height = [0.5, 3]
+rough = 0.04
+feather = 1200
+
+[[land]]
+kind = "bay"
+name = "North bay"
+x = 0
+z = 17700
+rx = 1500
+rz = 1300
+depth = 15
+beach = true
+
+[[land]]                   # Akamas-like cliffs and coves round Ras Ashkar
+kind = "cliffs"
+name = "Ras Ashkar cliffs"
+path = [[-23500, 11900], [-28100, 11000], [-31000, 8800], [-31600, 5500]]
+width = 900
+height = [40, 120]
+coves = 9
+
+[[land]]                   # under the mountain's west side
+kind = "cliffs"
+name = "Gharb cliffs"
+path = [[-31700, 2500], [-32200, -1500], [-32600, -4500]]
+width = 800
+height = [40, 90]
+coves = 4
+
+[[land]]                   # coves cut into the tableland's sea cliff
+kind = "cliffs"
+name = "Tableland cliffs"
+path = [[-25500, -11500], [-23500, -14200], [-20000, -15300], [-16500, -15700]]
+width = 800
+height = [60, 120]
+coves = 5
+
+[[land]]                   # the quarry road's ramp up the tableland's north-east edge
+kind = "valley"
+name = "Mahjar ramp"
+path = [[-16500, -10000], [-15400, -8900], [-14300, -7900]]
+width = 600
+shape = "flat"
+floor = [374, 135]
+
+[[land]]                   # the roadstead off Al Ashkar: 10-15 m of sand over the harbour approach
+kind = "shelf"
+name = "Al Ashkar roads"
+x = -11469
+z = -18600
+rx = 1600
+rz = 1100
+depth = [10, 15]
+feather = 1400            # shoals off into the deep, no underwater step
+
+[[land]]                   # the north carrier group's anchorage off the North bay
+kind = "shelf"
+name = "North roads"
+x = 0
+z = 21500
+rx = 4500
+rz = 2500
+depth = [15, 40]
+feather = 2000
+
+[[land]]                   # the south carrier group's anchorage off the spit: the spit stands on sand, not on a wall
+kind = "shelf"
+name = "Spit roads"
+x = 3000
+z = -23500
+rx = 4500
+rz = 2500
+depth = [15, 40]
+feather = 2000
+
+[[land]]
+kind = "shelf"
+name = "East bay shelf"
+x = 27000
+z = 1500
+rx = 2500
+rz = 6000
+depth = [5, 40]
+feather = 1500
+
+[[land]]                   # the tableland's three canyons to the south coast, each its own
+kind = "valley"
+name = "Wadi Qasr"
+path = [[-21300, -10800], [-21000, -12000], [-21500, -12600], [-21800, -13300], [-21300, -13900], [-21700, -14400], [-22400, -15500]]
+width = 350
+floor = [336, -4]
+
+[[land]]
+kind = "valley"
+name = "Wadi Mahjar"
+path = [[-18400, -11700], [-18900, -12900], [-18300, -14100], [-18700, -15100], [-18900, -15900]]
+width = 900
+shape = "U"
+floor = [334, -4]
+
+[[land]]
+kind = "valley"
+name = "Wadi Hajar"
+path = [[-16200, -12200], [-15800, -13300], [-16300, -14400], [-15700, -16200]]
+width = 550
+floor = [332, -4]
+
+[[land]]                   # Wadi Hajar's side gorge
+kind = "valley"
+name = "Wadi Hajar branch"
+path = [[-17200, -12800], [-16300, -14400]]
+width = 300
+floor = [330, 60]
+
+[[land]]                   # the Ras Ashkar gorge, 3 km down to a cove
+kind = "valley"
+name = "Ras Ashkar gorge"
+path = [[-26800, 7000], [-28200, 8800], [-29300, 10900]]
+width = 450
+floor = [360, -4]
+
+[[land]]                   # the ring of fort islets, 3-8 km off the coast
+kind = "cays"
+name = "Fort islets"
+x = 0
+z = 0
+rx = 40000
+rz = 30000
+count = 8
+size = [400, 1300]
+height = [30, 130]
+mix = { stack = 0.5, islet = 0.5 }
+points = [[-36000, -2000], [-27000, -17500], [-14000, -24000], [12000, -21500], [36500, -6000], [21000, 24500], [-500, 24500], [-19000, 19000]]
+
+[[land]]                   # the Jebel Station islets off the east cape
+kind = "ridge"
+name = "Jebel Station islets"
+path = [[35226, 4915], [36500, 6600], [37683, 8192]]
+width = 1400
+height = 200
+
+[[land]]                   # the charted reef the ore carrier took
+kind = "shelf"
+name = "Ore reef"
+x = 8192
+z = -24576
+rx = 900
+rz = 500
+depth = [2, 8]
+reef = true
+
+# ---- airfields --------------------------------------------------------------------------------------------------
+[[preset.strips]]
+name = "Ashkara Main"
+role = "main"
+length = 2400
+surface = "asphalt"
+donor = "none"
+x = 6963
+z = 0
+heading = 4
+
+[[preset.strips]]
+name = "North Field"
+role = "main"
+length = 2400
+surface = "asphalt"
+donor = "none"
+x = -8192
+z = 18432
+heading = 85
+
+[[preset.strips]]
+name = "South Field"
+role = "forward"
+length = 1000
+surface = "gravel"
+x = 2458
+z = -20900
+heading = 100
+
+[[preset.strips]]
+name = "Cape"
+role = "forward"
+length = 1000
+surface = "gravel"
+x = 31000
+z = 20500
+heading = 45
+
+[[preset.strips]]
+name = "West Road"
+role = "forward"
+length = 1000
+surface = "gravel"
+x = -24576
+z = -2458
+heading = 0
+
+[airfield_sides]           # the split follows the mountain: blue north and west, red east and south (owner to confirm)
+"Ashkara Main" = "red"
+"North Field" = "blue"
+"South Field" = "red"
+"Cape" = "red"
+"West Road" = "blue"
+
+# ---- towns ------------------------------------------------------------------------------------------------------
+[[town]]
+name = "Al Ashkar"
+x = -11469
+z = -14336
+tier = "city"
+style = "med"
+plan = "grid"
+port = true
+
+[[town]]
+name = "Al Nakhl"
+x = 13107
+z = 1638
+tier = "town"
+style = "med"
+
+[[town]]
+name = "Wadi Sabkha"
+x = 4300
+z = -15300
+tier = "town"
+style = "arab"
+
+[[town]]
+name = "Kafr Jebel"
+x = -8192
+z = 11469
+tier = "village"
+style = "med"
+
+[[town]]
+name = "Ain Karm"
+x = -6500
+z = -10500
+tier = "village"
+style = "med"
+
+[[town]]
+name = "Ras Shamal"
+x = -5734
+z = 20070
+tier = "village"
+style = "med"
+
+[[town]]
+name = "Dar Shamal"
+x = 9830
+z = 18800
+tier = "village"
+style = "med"
+
+[[town]]
+name = "Al Mahjar"
+x = -21000
+z = -13500
+tier = "village"
+style = "arab"
+
+[[town]]
+name = "Marsa Sharq"
+x = 20500
+z = -4000
+tier = "village"
+style = "med"
+
+[[town]]
+name = "Bab al Ras"
+x = 27500
+z = 16500
+tier = "village"
+style = "med"
+
+[[town]]
+name = "Qaryat Gharb"
+x = -27800
+z = 1500
+tier = "village"
+style = "arab"
+
+[[town]]                   # on the spit's west end, clear of South Field's approach
+name = "Ras al Milh"
+x = 600
+z = -21500
+tier = "village"
+style = "arab"
+
+# ---- sites ------------------------------------------------------------------------------------------------------
+[[site]]
+kind = "superweapon"
+name = "Helios Array"
+x = -9830
+z = -819
+ring = 600
+emitters = 8
+state = "restoring"
+radius = 750
+craters = 0                # its scars are the [[edit]] crater field below, kept under 1 m so no rain pond is left
+
+[[site]]
+kind = "monastery"
+name = "Deir Ashkar"
+x = -4400
+z = -5500
+
+[[site]]
+kind = "oasis"
+name = "Al Nakhl oasis"
+x = 13800
+z = 900
+
+[[site]]                   # the quays only: its guns stand on the headland fort and the town's own battery, 3 km apart
+kind = "harbour"
+name = "Al Ashkar harbour"
+x = -11469
+z = -16450
+heading = 180
+fortified = false
+breakwaters = 2
+side = "red"
+town = "Al Ashkar"
+
+[[site]]                   # the harbour's east headland fort; Battery C holds the west side
+kind = "fort"
+name = "Burj al Mina"
+x = -8500
+z = -16300
+style = "bunker"
+side = "red"
+
+[[site]]                   # Qasr Ashkar on the tableland's north-west edge
+kind = "castle"
+name = "Qasr Ashkar"
+x = -20480
+z = -9000
+walled = true
+
+[[site]]                   # the walled crag castle over the north ridge's pass
+kind = "castle"
+name = "Qal'at Shamal"
+x = 8192
+z = 16200
+walled = true
+variant = 0
+road = false               # a crag castle: a footpath, not a road (no track holds 15 % up there)
+
+[[site]]
+kind = "radar"
+name = "Jebel Station"
+x = 36800
+z = 7000
+side = "red"
+radius = 60               # a small bench: a wide one notches the islet's crest into a pond
+
+[[site]]
+kind = "radar"
+name = "Shamal Radar"
+x = 16400
+z = 15800
+side = "blue"
+road = false               # served by helicopter, like the ridge's other crest posts
+
+[[site]]                   # the summit relay on the south-west horn
+kind = "radar"
+name = "Summit Relay"
+x = -10714
+z = -1703
+road = false
+
+[[site]]
+kind = "resort"
+name = "Shati al Dhahab"
+x = 21300
+z = 5300
+hotels = 3
+
+[[site]]
+kind = "resort"
+name = "Funduq Sharq"
+x = 21200
+z = -2300
+hotels = 2
+
+[[site]]                   # desalination plant on the east lobe, with its solar field behind
+kind = "terminal"
+name = "Ras Sharq desalination"
+x = 21800
+z = -7000
+heading = 135
+tanks = 4
+jetty = 350
+
+[[site]]                   # the old coast fort on the cliff top above the cove by the West Road strip
+kind = "fort"
+name = "Burj Gharb"
+x = -26000
+z = 4500
+style = "bunker"
+side = "red"
+
+# ---- sea lanes --------------------------------------------------------------------------------------------------
+[[lane]]
+name = "North Lane"
+path = [[-40960, 35226], [40960, 35226]]
+traffic = 4
+
+[[lane]]
+name = "South Lane"
+path = [[-40960, -34406], [40960, -34406]]
+traffic = 4
+
+[[lane]]
+name = "Al Ashkar spur"
+path = [[-9000, -34406], [-10500, -24000], [-11469, -17700]]
+traffic = 1
+
+# ---- hand work: kept as rows so a regenerate keeps it ------------------------------------------------------------
+[[edit]]                   # mesa steps on the central plain (Mesaoria benches), clear of Ashkara Main
+op = "terrace"
+x = 17000
+z = -4000
+radius = 6000
+amount = 15
+steps = [15, 40, 25]
+dip = [200, 0.3]
+
+[[edit]]                   # Mesaoria-like mesas on the plain: cover between the two mains
+op = "raise"
+x = 14500
+z = 8500
+radius = 1400
+amount = 40
+
+[[edit]]
+op = "terrace"
+x = 14500
+z = 8500
+radius = 1600
+amount = 15
+steps = [15, 40, 25]
+
+[[edit]]
+op = "raise"
+x = 16500
+z = -3500
+radius = 1200
+amount = 40
+
+[[edit]]
+op = "terrace"
+x = 16500
+z = -3500
+radius = 1400
+amount = 15
+steps = [15, 40, 25]
+
+[[edit]]
+op = "raise"
+x = 10500
+z = -6500
+radius = 1300
+amount = 40
+
+[[edit]]
+op = "terrace"
+x = 10500
+z = -6500
+radius = 1500
+amount = 15
+steps = [15, 40, 25]
+
+[[edit]]                   # lumpy, breached parasitic cones, not ring stamps
+op = "roughen"
+x = -8980
+z = 11380
+radius = 900
+amount = 25
+size = 300
+
+[[edit]]
+op = "roughen"
+x = -10850
+z = 9330
+radius = 900
+amount = 25
+size = 300
+
+[[edit]]
+op = "roughen"
+x = -5720
+z = -5070
+radius = 900
+amount = 25
+size = 300
+
+[[edit]]                   # terraced vineyards on the south slopes above Ain Karm
+op = "terrace"
+at = "Ain Karm"
+x = -500
+z = 1800
+radius = 2200
+amount = 6
+
+[[prop]]
+kind = "vineyard_rows"
+at = "Ain Karm"
+x = -500
+z = 1800
+radius = 1800
+count = 26
+
+[[prop]]                   # cypress along the lanes of the south slopes
+kind = "cypress"
+at = "Ain Karm"
+radius = 2600
+count = 60
+
+[[prop]]
+kind = "olive"
+at = "Kafr Jebel"
+radius = 1400
+count = 90
+
+[[prop]]
+kind = "olive"
+at = "Al Nakhl"
+radius = 1800
+count = 60
+
+[[edit]]                   # the strike field round the array: shallow scars, never a pond
+op = "crater"
+at = "Helios Array"
+radius = 50
+amount = 0.4
+count = 40
+spread = 700
+before = "erosion"         # so the drainage closes them: no rain pond on the bench
+
+[[paint]]
+layer = "scorch"
+at = "Helios Array"
+radius = 900
+amount = 0.6
+
+[[prop]]
+kind = "debris"
+at = "Helios Array"
+radius = 900
+count = 18
+scale = 1.3
+
+[[edit]]                   # the shelled beaches
+op = "crater"
+at = "Beach Red"
+radius = 40
+amount = 0.7
+count = 25
+spread = 700
+
+[[edit]]
+op = "crater"
+at = "Beach Gold"
+radius = 40
+amount = 0.7
+count = 25
+spread = 700
+
+[[edit]]
+op = "crater"
+at = "Beach Green"
+radius = 40
+amount = 0.7
+count = 25
+spread = 700
+
+[[prop]]
+kind = "debris"
+at = "Beach Red"
+radius = 500
+count = 10
+
+[[prop]]
+kind = "debris"
+at = "Beach Gold"
+radius = 500
+count = 10
+
+[[prop]]
+kind = "debris"
+at = "Beach Green"
+radius = 500
+count = 10
+
+[[prop]]                   # the solar field behind the desalination plant
+kind = "mirror_field"
+x = 19800
+z = -6200
+radius = 700
+count = 14
+
+[[paint]]
+layer = "concrete"
+x = 19800
+z = -6200
+radius = 800
+amount = 0.5
+
+[[prop]]                   # mine works and tailings on the tableland
+kind = "mine_crusher"
+x = -19300
+z = -11500
+yaw = 30
+
+[[prop]]
+kind = "mine_conveyor"
+x = -19500
+z = -11700
+yaw = 30
+
+[[prop]]
+kind = "haul_truck"
+x = -19900
+z = -11300
+radius = 300
+count = 3
+
+[[paint]]
+layer = "rust"
+x = -19600
+z = -11400
+radius = 900
+amount = 0.5
+
+[[prop]]                   # lighthouses on the capes
+kind = "lighthouse"
+x = -10000
+z = 22300
+
+[[prop]]
+kind = "lighthouse"
+x = -30400
+z = 8200
+
+[[prop]]
+kind = "lighthouse"
+x = 33300
+z = 21900
+
+[[prop]]
+kind = "lighthouse"
+x = 3000
+z = -21900
+
+[[prop]]                   # the ore carrier that took the charted reef at night
+kind = "wreck"
+x = 8400
+z = -25000
+yaw = 280
+scale = 1.6
+sea = true
+
+[[paint]]                  # the lava delta's black sand
+layer = "ash"
+x = -24000
+z = -6500
+radius = 3500
+amount = 0.5
+
+[[paint]]                  # its lobes fade out on the coast, no hard decal edge
+layer = "ash"
+x = -26500
+z = -7000
+radius = 2500
+amount = 0.35
+
+[[paint]]                  # the salt lake's crust: white in summer, not open water
+layer = "salt"
+x = 2900
+z = -18800
+radius = 2200
+amount = 0.8
+
+[[paint]]                  # reeds and wet grass in the Sharq marsh
+layer = "grass"
+x = 19300
+z = 1200
+radius = 2200
+amount = 0.5
+
+[[edit]]                   # Jebel Shamal: a limestone ridge stands in bare crags, not soft hills
+op = "cliff"
+x = -3000
+z = 14800
+to = [0, 15300, 13107, 16600, 24000, 14000]
+radius = 2400
+amount = 0.35
+
+[[paint]]
+layer = "rock"
+x = -3000
+z = 14800
+to = [0, 15300, 13107, 16600, 24000, 14000]
+radius = 1300
+amount = 0.8
+
+[[paint]]                  # the caldera walls and the horn
+layer = "rock"
+x = -9830
+z = -819
+radius = 2600
+amount = 0.6
+
+[[paint]]                  # Ras Ashkar's cliffs and gorges
+layer = "rock"
+x = -23500
+z = 11900
+to = [-28100, 11000, -31000, 8800, -31600, 5500]
+radius = 900
+amount = 0.7
+
+[[edit]]                   # the tableland steps down to the south coast in limestone benches (dip 200)
+op = "terrace"
+x = -18842
+z = -11469
+radius = 5600
+amount = 15
+steps = [15, 40, 25]
+dip = [200, 0.5]
+before = "erosion"      # so the canyons and the drainage are cut through the benches, not under them
+
+[[edit]]                   # a closed hollow left by the finish: graded out so rain drains
+op = "smooth"
+x = 37140
+z = 7073
+radius = 400
+amount = 120
+
+[[edit]]                   # a closed hollow left by the finish: graded out so rain drains
+op = "smooth"
+x = 5159
+z = -8624
+radius = 400
+amount = 120
+
+[[edit]]                   # a closed hollow left by the finish: graded out so rain drains
+op = "smooth"
+x = 29215
+z = 18560
+radius = 350
+amount = 120
+
+[[edit]]                   # a closed hollow left by the finish: graded out so rain drains
+op = "smooth"
+x = -1360
+z = 15320
+radius = 350
+amount = 120
+
+[[edit]]                   # a closed hollow left by the finish: graded out so rain drains
+op = "smooth"
+x = -24219
+z = -8043
+radius = 350
+amount = 120
+
+[[edit]]                   # a closed hollow left by the finish: graded out so rain drains
+op = "smooth"
+x = -19534
+z = -11756
+radius = 300
+amount = 120
+
+[[edit]]                   # a closed hollow left by the finish: graded out so rain drains
+op = "smooth"
+x = -17452
+z = -8519
+radius = 400
+amount = 120
+
+[[edit]]                   # pits left at the caldera floor's west edge, round the array's pad
+op = "smooth"
+x = -10552
+z = -1472
+radius = 350
+amount = 120
+
+[[edit]]
+op = "smooth"
+x = -10336
+z = -80
+radius = 350
+amount = 120
+
+[[edit]]                   # a pit on Fort Golf's islet
+op = "smooth"
+x = -27040
+z = -17600
+radius = 300
+amount = 120
+
+[[edit]]                   # pits on the caldera bench by the relay and the breach
+op = "smooth"
+x = -10720
+z = -1240
+radius = 300
+amount = 120
+
+[[edit]]
+op = "smooth"
+x = -9160
+z = -80
+radius = 300
+amount = 120
+
+[[edit]]                   # a pit at the caldera floor's west edge
+op = "smooth"
+x = -10800
+z = -320
+radius = 300
+amount = 120
+
+[[edit]]
+op = "smooth"
+x = -10920
+z = -960
+radius = 300
+amount = 120
+
+# ---- what must come out (R3.0, R3.4, R4.4) ---------------------------------------------------------------------
+[[assert]]
+what = "stat"
+key = "land_pct"
+min = 22
+max = 27
+
+[[assert]]
+what = "stat"
+key = "sinks"
+max = 0
+
+[[assert]]
+what = "stat"
+key = "sealed_pockets"
+max = 0
+
+[[assert]]
+what = "stat"
+key = "concavity"
+min = 0.35
+max = 0.60
+
+[[assert]]
+what = "stat"
+key = "orient_peak"
+max = 1.6
+
+[[assert]]
+what = "stat"
+key = "steep_tail"
+min = 5
+
+[[assert]]
+what = "stat"
+key = "lowland_relief"
+min = 1.5
+max = 5
+
+[[assert]]
+what = "stat"
+key = "shore_hard_p99"
+min = 0.8
+
+[[assert]]
+what = "stat"
+key = "shore_soft_p99"
+max = 0.25
+
+[[assert]]
+what = "stat"
+key = "soft_depth_200"
+min = 8
+max = 40
+
+[[assert]]
+what = "stat"
+key = "beach_inland"
+max = 0
+
+[[assert]]
+what = "stat"
+key = "rock_gap"
+min = -2
+max = 2
+
+[[assert]]
+what = "stat"
+key = "road_grade_max"
+max = 15
+
+[[assert]]
+what = "stat"
+key = "runway_grade_max"
+max = 1
+
+[[assert]]
+what = "stat"
+key = "pad_step_max"
+max = 3
+
+[[assert]]
+what = "stat"
+key = "rock_splat_pct"
+min = 5
+
+[[assert]]
+what = "stat"
+key = "coast_sinuosity"
+min = 1.5
+
+[[assert]]                 # no inland blue water anywhere: the salt lake is a dry chott
+what = "stat"
+key = "lakes"
+max = 0
+
+[[assert]]
+at = "Jebel Ashkar"
+what = "crest"
+min = 1850
+max = 1950
+
+[[assert]]
+at = "Helios Array"
+what = "slope"
+radius = 750
+max = 2
+
+[[assert]]
+at = "Jebel Shamal"
+what = "crest"
+min = 800
+max = 1000
+
+[[assert]]
+at = "Sahl Ashkar"
+what = "stat"
+key = "mean_height"
+min = 60
+max = 140
+
+[[assert]]
+at = "Sahl Ashkar"
+what = "stat"
+key = "top"
+max = 250
+
+[[assert]]                 # Al Ashkar bay, mid-water off the quays
+x = -11469
+z = -17900
+radius = 400
+what = "depth"
+min = 10
+max = 16
+
+[[assert]]
+at = "Wadi Sabkha"
+what = "floor"
+min = -2.7
+max = 0.5

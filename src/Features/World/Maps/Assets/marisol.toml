@@ -1,0 +1,1886 @@
+# Marisol Islands (docs/map-overhaul/REBUILD-82.md R3.1, R4.1): a Riau-like strait between two mainland coasts. Isla
+# Marisol to the north, a volcano island; Isla Brava to the south, a ridge island; between them the shallow Gap with
+# its garrison islets, the sea fortress on Paso Delta and the Banco Coral rig field. Metres, x east, z north, 0 0 the
+# map centre; (u, v) map fractions in the comments are the spec's.
+id = "marisol"
+name = "Marisol Islands"
+biome = "tropical"
+seed = 7
+size = 81920
+cell = 20
+latitude = 8
+bathymetry = true
+natural_terrain = true
+runtime_airfields = true
+vertex_budget = 3300000
+macro_res = 4096
+normal_res = 4096
+modes = ["naval", "war"]
+
+[preset.height]
+floor = -150
+span = 1600
+
+[preset.checks]
+shoal = false
+shallow_max = 25
+land = [20, 28]
+
+[preset.lanes]
+style = "explicit"
+
+[sides]
+red = "PALA"
+blue = "Boscali"
+
+[airfield_sides]
+"Marisol Main" = "blue"
+"Punta Ceniza" = "blue"
+"Isla Brava" = "red"
+"Cayo Largo" = "red"
+
+[climate]
+wind = 45
+humid = 0.6
+orographic = 0.85           # the volcano makes its own rain: enough catchment for a radial stream in every valley
+temp = 28
+
+[[climate.paint]]            # the swamp coast is the wettest ground; the granite east still rainforest and plantation (8 N, 2,500 mm)
+field = "humid"
+from = [-40960, 0]
+to = [40960, 0]
+values = [0.85, 0.75]
+
+[[climate.paint]]            # cloud on Monte Marisol
+field = "humid"
+x = 2458
+z = 20070
+radius = 9000
+feather = 2000
+value = 0.9
+
+[erosion]
+depth = 300                  # valleys of a 6.5 km cone and a 650 m spine; the default 400 is for a 20 km mountain
+
+[stages.shelf]
+patches = 0.08               # patch reefs only here and there on the Gap floor, not a speckle over all of it
+
+[stages.crags]
+amp = 2.0                    # lowland relief stays inside 1.5-5 m at 120 m
+
+[backdrop]
+continue = true              # the two mainland coasts run on into the horizon
+
+# ---- the land: setters first, then what stands on them -----------------------------------------------------------
+[[land]]
+kind = "sea"
+depth = 36                   # the southern Malacca strait is about 27-30 m with deeper fairways; the channels show against it
+
+[[land]]                     # (0.08, 0) -> (0.10, 0.35) -> (0.06, 0.70) -> (0.09, 1): low swamp coast, mangrove, river mouths
+kind = "mainland"
+name = "Costa Baja"
+path = [[-34406, -40960], [-33200, -26000], [-32768, -12288], [-34600, 2000], [-36045, 16384], [-34800, 29000], [-33587, 40960]]
+side = "left"
+plain = 9000
+height = 45
+rough = 0.05
+warp = 1800
+
+
+[[land]]                     # (0.93, 0) -> (0.91, 0.40) -> (0.95, 0.75) -> (0.92, 1): granite hills to the edge, pocket beaches
+kind = "mainland"
+name = "Costa Alta"
+path = [[35226, -40960], [34200, -24000], [33587, -8192], [35300, 6000], [36864, 20480], [35000, 31000], [34406, 40960]]
+side = "right"
+plain = 2500
+height = 380
+rough = 0.45
+warp = 2200
+
+[[land]]                     # (0.57, 0.73), 27 x 16 km, long axis 100
+kind = "island"
+name = "Marisol"
+x = 5734
+z = 18842
+rx = 12400
+rz = 7800
+angle = 100
+height = 220                 # rolling 20-100 m hills like Batam and Bintan, not a pancake; the named plains keep the strips flat
+plain = 0.15
+lobes = 0.6
+
+[[land]]                     # low hills behind San Telmo, north-east of the main field
+kind = "massif"
+name = "Lomas de San Telmo"
+x = 16300
+z = 22600
+radius = 2200
+height = 170
+valleys = 5
+
+[[land]]                     # the north-west lobe's hills
+kind = "massif"
+name = "Lomas del Norte"
+x = -3800
+z = 26000
+radius = 2000
+height = 150
+valleys = 4
+
+[[land]]                     # (0.53, 0.745): the volcano that names the island
+kind = "volcano"
+name = "Monte Marisol"
+x = 2458
+z = 20070
+radius = 6500
+height = 1420
+crater = 900
+crater_depth = 140
+breach = 135                 # no crater lake: with one, `volcanic` walls the eroded rim up to the lake level (a plug; reported)
+flows = [270, 7200]
+cones = [270, 3]
+valleys = 14
+hard = 0.8                   # young andesite: the cone keeps its rim; erosion still cuts the radial valleys
+lock = 0.45
+
+[[land]]                     # (0.65, 0.725): the farmed east plain under the main airfield
+kind = "plain"
+name = "Llanos de San Isidro"
+x = 12288
+z = 18022
+rx = 4500
+rz = 3000
+angle = 100
+height = [5, 60]
+
+[[land]]                     # the ash cape the forward strip stands on: the west flow's delta
+kind = "plain"
+name = "Punta Ceniza cape"
+x = -5400
+z = 19300
+rx = 1500
+rz = 750
+angle = 20
+height = [3, 6]
+
+[[land]]                     # (0.45, 0.27), 24 x 13 km, long axis 75
+kind = "island"
+name = "Isla Brava"
+x = -4096
+z = -18842
+rx = 12100
+rz = 6600
+angle = 75
+height = 200
+plain = 0.12
+lobes = 0.6
+tag = 1
+
+[[land]]                     # (0.34, 0.235) -> (0.45, 0.27) -> (0.56, 0.295): kept south of the north shore's plain; one
+kind = "range"               # dissected Bintan-style crest, steeper to the north
+name = "Sierra Brava"
+path = [[-13107, -22000], [-4096, -19400], [4915, -17400]]
+width = 4200
+height = 720
+ridges = 1
+asym = 0.35
+rough = 0.35                  # 0.5 stood bare-rock spires along a crest that should be forest
+gaps = [[-6500, -20100, 1400, 260]]   # Paso de la Cruz: a saddle low fliers use
+
+[[land]]                     # (0.475, 0.315): the spur the castle stands on, run down off the Sierra's crest
+kind = "ridge"
+name = "Castillo spur"
+path = [[-4096, -19000], [-3300, -17300], [-2100, -15300]]
+width = 1800
+height = 480
+rough = 0.3
+
+[[land]]                     # the hills of the south shore behind Villa Tortuga
+kind = "massif"
+name = "Cerros de Tortuga"
+x = -3900
+z = -23300
+radius = 2400
+height = 220
+valleys = 5
+
+[[land]]                     # the east end's hills over San Coral
+kind = "massif"
+name = "Altos de San Coral"
+x = 6500
+z = -19500
+radius = 2000
+height = 160
+valleys = 4
+
+[[land]]                     # the north shore plain the red main field stands on
+kind = "plain"
+name = "Llano de Santa Rosa"
+x = -11200
+z = -17700
+rx = 3600
+rz = 1800
+angle = 80
+height = [4, 28]
+
+[[land]]                     # (0.565, 0.185): the barrier cay, a lagoon behind it
+kind = "island"
+name = "Cayo Largo"
+x = 5325
+z = -25805
+rx = 2400
+rz = 420                    # wide enough for the strip's pad and a land skirt round it
+angle = 120
+height = 2
+plain = 0.9
+lobes = 0.1
+coast = "soft"
+
+[[land]]                     # (0.52, 0.52): the radar island in the middle of the Gap
+kind = "island"
+name = "Mirador"
+x = 1638
+z = 1638
+rx = 1700
+rz = 1250
+angle = 60
+height = 160
+plain = 0.15
+lobes = 0.3
+
+[[land]]
+kind = "massif"
+name = "Cerro Mirador"
+x = 1500
+z = 1800
+radius = 1000
+height = 385                 # erosion takes some off: the crest lands near the spec's 327 m radar peak (400 gave 369 m)
+lock = 0.5
+valleys = 4
+
+# three high islets in the Gap: cover for a low pilot between Mirador and the big islands
+[[land]]
+kind = "island"
+name = "Isla Centinela"
+x = -6200
+z = -7600
+rx = 1100
+rz = 700
+angle = 80
+height = 140
+lobes = 0.4
+coast = "cliff"
+
+[[land]]
+kind = "island"
+name = "Isla Garita"
+x = 9500
+z = -6800
+rx = 900
+rz = 650
+angle = 40
+height = 120
+lobes = 0.4
+coast = "cliff"
+
+[[land]]
+kind = "island"
+name = "Isla Vigia"
+x = -4200
+z = 5800
+rx = 1000
+rz = 600
+angle = 120
+height = 110
+lobes = 0.4
+coast = "cliff"
+
+# the two heads that close Puerto Brava's pouch bay to a 250 m mouth under the Castillo's guns
+[[land]]
+kind = "island"
+name = "Punta del Morro"
+x = -3350
+z = -12150
+rx = 900
+rz = 500
+angle = 80
+height = 55
+lobes = 0.15
+coast = "cliff"
+
+[[land]]
+kind = "island"
+name = "Punta de la Batería"
+x = -1150
+z = -12150
+rx = 850
+rz = 500
+angle = 100
+height = 45
+lobes = 0.15
+coast = "cliff"
+
+# medium islands: the pieces of 1-10 km2 between the big two
+[[land]]
+kind = "island"
+name = "Isla Pelicano"
+x = -16400
+z = -4900
+rx = 1300
+rz = 850
+angle = 20
+height = 45
+lobes = 0.4
+coast = "cliff"
+
+[[land]]
+kind = "island"
+name = "Cayo Hueso"
+x = -2400
+z = 31200
+rx = 1450
+rz = 720
+angle = 70
+height = 60
+lobes = 0.4
+coast = "cliff"
+
+[[land]]
+kind = "island"
+name = "Isla Gaviota"
+x = 13100
+z = -9800
+rx = 1150
+rz = 760
+angle = 110
+height = 38
+lobes = 0.4
+coast = "cliff"
+
+[[land]]
+kind = "island"
+name = "Isla del Muerto"
+x = -10300
+z = -29300
+rx = 1250
+rz = 760
+angle = 50
+height = 70
+lobes = 0.4
+coast = "cliff"
+
+[[land]]
+kind = "island"
+name = "Cayo Norte"
+x = 16400
+z = 32000
+rx = 1100
+rz = 720
+angle = 140
+height = 30
+lobes = 0.4
+
+[[land]]
+kind = "island"
+name = "Isla Garza"
+x = -18800
+z = 14200
+rx = 1000
+rz = 720
+angle = 30
+height = 25
+lobes = 0.4
+coast = "cliff"
+
+[[land]]
+kind = "island"
+name = "Isla Tiburon"
+x = -14500
+z = 24500
+rx = 1200
+rz = 750
+angle = 160
+height = 55
+lobes = 0.4
+coast = "cliff"
+
+[[land]]
+kind = "island"
+name = "Cayo Sombrero"
+x = 16800
+z = -15500
+rx = 1100
+rz = 800
+angle = 70
+height = 34
+lobes = 0.4
+coast = "cliff"
+
+# the two main fields' streams, led round the runway pads to the sea instead of across them
+[[land]]
+kind = "valley"
+name = "Rio San Isidro"
+path = [[10800, 18400], [11400, 17700], [11900, 16700], [12800, 16300], [14000, 16200], [15300, 16600], [16200, 16900]]
+width = 400
+shape = "U"
+floor = [8, 0]
+
+[[land]]
+kind = "valley"
+name = "Rio Santa Rosa"
+path = [[-9700, -19000], [-9300, -17900], [-9500, -16600], [-9900, -15200], [-10000, -13700]]
+width = 400
+shape = "U"
+floor = [10, 0]
+
+[[land]]                     # the lagoon north of Marisol Main opened to the reef lagoon by a tidal creek
+kind = "valley"
+name = "Estero de San Telmo"
+path = [[13500, 21650], [14600, 21350], [15700, 21150]]
+width = 260
+shape = "U"
+floor = [-1.5, -2.5]
+
+# rivers of the swamp coast: two broad mouths
+[[land]]
+kind = "valley"
+name = "Rio Grande"
+path = [[-41500, 13500], [-38500, 11600], [-35600, 10400]]
+width = 1400
+shape = "flat"
+depth = 6
+
+[[land]]
+kind = "valley"
+name = "Rio Manglar"
+path = [[-41500, -21000], [-38200, -19800], [-34000, -19200]]
+width = 1100
+shape = "flat"
+depth = 5
+
+[[land]]
+kind = "bay"
+name = "Boca Grande"
+x = -35400
+z = 10300
+rx = 1500
+rz = 900
+depth = 5
+
+[[land]]
+kind = "bay"
+name = "Boca del Manglar"
+x = -33600
+z = -19100
+rx = 1200
+rz = 700
+depth = 5
+
+# back-swamps behind the beach ridge of the swamp coast: low and wet, they drain to nowhere (declared sinks)
+[[land]]
+kind = "plain"
+name = "Cienaga Grande"
+x = -37100
+z = 16300
+rx = 1500
+rz = 1100
+angle = 20
+height = [1.0, 2.0]
+sink = true
+
+[[land]]
+kind = "plain"
+name = "Cienaga del Sur"
+x = -32300
+z = -34300
+rx = 1000
+rz = 600
+angle = 70
+height = [1.0, 2.0]
+sink = true
+
+# mangrove inlets along the swamp coast
+[[land]]
+kind = "bay"
+name = "Estero Norte"
+x = -33700
+z = 30000
+rx = 1800
+rz = 650
+angle = 95
+depth = 4
+
+[[land]]
+kind = "bay"
+name = "Estero de la Garza"
+x = -36100
+z = 22000
+rx = 1700
+rz = 600
+angle = 85
+depth = 4
+
+[[land]]
+kind = "bay"
+name = "Estero Largo"
+x = -34700
+z = 6000
+rx = 1900
+rz = 650
+angle = 100
+depth = 4
+
+[[land]]
+kind = "bay"
+name = "Estero del Sur"
+x = -33500
+z = -9000
+rx = 1700
+rz = 600
+angle = 80
+depth = 4
+
+[[land]]
+kind = "bay"
+name = "Estero Caiman"
+x = -33000
+z = -30500
+rx = 1800
+rz = 650
+angle = 95
+depth = 4
+
+# bays of Isla Brava's coast
+[[land]]
+kind = "bay"
+name = "Bahia Santa Rosa"
+x = -10000
+z = -13500
+rx = 1300
+rz = 750
+angle = 120
+depth = 8
+beach = true
+
+[[land]]
+kind = "bay"
+name = "Ensenada del Faro"
+x = 3000
+z = -11300
+rx = 1000
+rz = 600
+angle = 60
+depth = 9
+
+[[land]]
+kind = "bay"
+name = "Caleta Sur"
+x = -2200
+z = -25000
+rx = 800
+rz = 500
+angle = 90
+depth = 7
+beach = true
+
+# harbour bays
+[[land]]                     # Punta Marisol's hooked bay on the south coast, facing the Gap
+kind = "bay"
+name = "Bahia de Punta Marisol"
+x = 8500
+z = 11700
+rx = 2100
+rz = 950
+angle = 75
+warp = 450
+depth = 16
+
+[[land]]                     # (0.47, 0.335): the enclosed pouch bay under the Castillo (Santiago de Cuba, Cartagena)
+kind = "bay"
+name = "Puerto Brava gut"
+x = -2458
+z = -12900
+rx = 1300
+rz = 950
+angle = 80
+depth = 18
+warp = 300
+
+[[land]]                     # the gut's mouth: 250 m between the two heads
+kind = "channel"
+name = "Boca del Castillo"
+path = [[-2458, -11900], [-2350, -11200]]
+width = 250
+depth = 18
+carve = true
+
+[[land]]                     # (0.925, 0.56): the east mainland port
+kind = "bay"
+name = "Bahia Alta"
+x = 34300
+z = 4900
+rx = 1400
+rz = 1000
+depth = 18
+
+[[land]]
+kind = "bay"
+name = "Caleta del Sol"
+x = -6300
+z = 14700
+rx = 700
+rz = 450
+depth = 8
+beach = true
+
+# hard shores: granite headlands with pocket coves on the exposed coasts
+[[land]]                     # Marisol's north-east cape, open to the trade wind
+kind = "cliffs"
+name = "Acantilados del Norte"
+path = [[14600, 28300], [15800, 26800], [15700, 24600]]
+width = 1500
+height = [30, 85]
+coves = 3
+
+[[land]]                     # Isla Brava's south shore
+kind = "cliffs"
+name = "Costa Brava"
+path = [[-6500, -27300], [-4000, -26800], [-1500, -25400]]
+width = 1500
+height = [40, 110]
+coves = 4
+
+[[land]]
+kind = "cliffs"
+name = "Farallones del Sur"
+path = [[34000, -31000], [33700, -16000]]
+width = 1800
+height = [40, 120]
+coves = 3
+
+[[land]]
+kind = "cliffs"
+name = "Farallones del Norte"
+path = [[35900, 11500], [36800, 24500]]
+width = 1800
+height = [40, 120]
+coves = 3
+
+# ---- the sea floor ---------------------------------------------------------------------------------------------------
+# two deeper hollows either side of the Gap, where the tide scours between the banks: the oil platforms stand in them
+# (a rig needs 45 m or more) and they give the 36 m floor some shape
+[[land]]
+kind = "shelf"
+name = "Hoya Occidental"
+box = [-16000, -27000, -10800, 17000]
+warp = 2500
+feather = 2500
+depth = [46, 56]
+
+[[land]]
+kind = "shelf"
+name = "Hoya Coral"
+box = [14500, -1200, 23000, 9000]
+warp = 1500
+feather = 2000
+depth = [47, 56]
+
+[[land]]                     # (u 0.38-0.70, v 0.36-0.64): the shallow middle of the strait
+kind = "shelf"
+name = "Marisol Gap"
+box = [-9830, -11469, 16384, 11469]
+warp = 3000
+feather = 600
+depth = [2, 16]
+reef = true
+
+[[land]]                     # fringing reefs round both islands
+kind = "shelf"
+name = "Arrecife de Marisol"
+x = 5734
+z = 18842
+rx = 15000
+rz = 9800
+angle = 100
+depth = [2, 12]
+reef = true
+
+[[land]]
+kind = "shelf"
+name = "Arrecife de Brava"
+x = -4096
+z = -18842
+rx = 13600
+rz = 8200
+angle = 75
+depth = [2, 12]
+reef = true
+
+[[land]]                     # behind Cayo Largo
+kind = "shelf"
+name = "Laguna Tortuga"
+x = 4300
+z = -24200
+rx = 3200
+rz = 1400
+angle = 120
+depth = [3, 9]
+
+[[land]]                     # east of Mirador to (0.62, 0.55): the boat passage over a sill
+kind = "shelf"
+name = "Bajo Mirador"
+path = [[3300, 1900], [6800, 3200], [9830, 4096]]
+width = 1500
+depth = [3, 6]
+reef = true
+
+[[land]]                     # (u 0.12-0.28): the West banks, west of the West Channel, with tidal sand ridges
+kind = "shelf"
+name = "West banks"
+box = [-30500, -38000, -26800, 38000]
+warp = 1500
+depth = [22, 35]
+ridges = [8, 0]
+
+[[land]]                     # the banks east of the channel, without ridges
+kind = "shelf"
+name = "Bancos del Este"
+box = [-18600, -30000, -16000, 30000]
+warp = 1200
+depth = [24, 34]
+
+[[land]]                     # mud flats off the swamp coast: the banks shoal to the mangroves instead of dropping at the shore
+kind = "shelf"
+name = "Bajos de Costa Baja"
+path = [[-32500, -41500], [-31300, -30000], [-32000, -20000], [-32800, -10000], [-34200, 2000], [-35300, 16000], [-34200, 30000], [-33000, 41500]]
+width = 3600
+warp = 900
+depth = [2, 12]
+
+[[land]]                     # the lagoon of the barrier reef off Marisol's east coast
+kind = "shelf"
+name = "Laguna Coral"
+path = [[19800, 10600], [18900, 15000], [18300, 19000], [17600, 25200]]
+width = 2600
+warp = 500
+depth = [8, 16]
+
+[[land]]                     # (0.74, 0.66) -> (0.76, 0.80), set 1.5-2 km off the shore: the reef crest, two passes
+kind = "shelf"
+name = "Arrecife Coral"
+path = [[20800, 10300], [20300, 14100]]
+width = 420
+warp = 150
+depth = [0.5, 2]
+reef = true
+
+[[land]]
+kind = "shelf"
+name = "Arrecife Coral medio"
+path = [[20000, 15300], [19500, 20300]]
+width = 420
+warp = 150
+depth = [0.5, 2]
+reef = true
+
+[[land]]
+kind = "shelf"
+name = "Arrecife Coral norte"
+path = [[19300, 21500], [18600, 25600]]
+width = 420
+warp = 150
+depth = [0.5, 2]
+reef = true
+
+[[land]]                     # the strait's two deep channels, 34 m under the 36 m floor so they read from the air
+kind = "channel"
+name = "West Channel"
+path = [[-23757, -40960], [-21299, 0], [-24576, 40960]]
+width = 5000
+depth = 70
+warp = 2500
+
+[[land]]
+kind = "channel"
+name = "East Channel"
+path = [[26214, -40960], [24576, 0], [27853, 40960]]
+width = 5000
+depth = 70
+warp = 2500
+
+# (0.33, 0.50) -> ... -> (0.72, 0.47), run on to both channels: a tidal pass, wide where it opens and pinched to 1.1 km
+# between Fort Delta and Fort Echo, the naval chokepoint
+[[land]]
+kind = "channel"
+name = "Paso Delta oeste"
+path = [[-21300, 400], [-17500, 500], [-13926, 0], [-10500, -800], [-7600, -950]]
+width = 1900
+depth = 50
+warp = 700
+feather = 400
+
+[[land]]
+kind = "channel"
+name = "Paso Delta"
+path = [[-8200, -850], [-5200, -1700], [-2458, -2048], [300, -2900], [2400, -3250]]
+width = 1100
+depth = 50
+warp = 700
+feather = 400
+
+[[land]]
+kind = "channel"
+name = "Paso Delta este"
+path = [[1800, -3150], [4915, -3686], [8000, -3300], [11500, -2400], [15000, -2900], [18022, -2458], [21500, -1700], [24576, -1500]]
+width = 1900
+depth = 50
+warp = 700
+feather = 400
+
+[[land]]                     # the reef head behind Fort Delta (a sea_fortress needs 20 m under it, so the fort stands on its
+kind = "shelf"              # south lip over the pass and the shoal shows behind it)
+name = "Bajo Delta"
+x = -2458
+z = -900
+radius = 450
+depth = [1, 3]
+reef = true
+
+# natural reef channels to the two harbours (no dredged canals)
+[[land]]
+kind = "channel"
+name = "Canal de San Telmo"
+path = [[6000, -3200], [6500, -1200], [6300, 600], [7100, 2300], [7600, 3600], [8600, 5200]]
+width = 650
+depth = 35
+warp = 500
+
+[[land]]
+kind = "channel"
+name = "Canal de San Telmo interior"
+path = [[8600, 5200], [8900, 6800], [8300, 8600], [8700, 10500]]
+width = 420
+depth = 35
+
+[[land]]
+kind = "channel"
+name = "Canal del Morro"
+path = [[-2600, -2200], [-3100, -3600], [-3700, -5200], [-3300, -6800]]
+width = 560
+depth = 35
+warp = 400
+
+[[land]]
+kind = "channel"
+name = "Canal del Morro interior"
+path = [[-3300, -6800], [-3600, -8300], [-2900, -9800], [-2300, -11300]]
+width = 380
+depth = 35
+
+# ---- islets -----------------------------------------------------------------------------------------------------------
+[[land]]                     # the Gap chain
+kind = "cays"
+name = "Gap chain"
+box = [-9830, -11469, 16384, 11469]
+warp = 3000
+count = 70
+size = [100, 1200]
+height = [2, 120]
+mix = { sand = 0.25, stack = 0.3, islet = 0.45 }
+
+[[land]]                     # the empty south-east: a cluster to navigate by and fight over
+kind = "cays"
+name = "Islas Hermanas"
+x = 19000
+z = -31000
+radius = 3000
+count = 8
+size = [250, 1100]
+height = [10, 90]
+mix = { stack = 0.4, islet = 0.6 }
+
+[[land]]                     # and the north-west, east of the West Channel
+kind = "cays"
+name = "Cayos del Norte"
+x = -17500
+z = 33000
+radius = 2500
+count = 6
+size = [150, 900]
+height = [10, 90]
+mix = { stack = 0.4, islet = 0.6 }
+
+[[land]]
+kind = "cays"
+name = "Cayos de Marisol"
+x = 5734
+z = 18842
+rx = 16500
+rz = 11000
+angle = 100
+count = 22
+size = [80, 600]
+height = [2, 40]
+mix = { sand = 0.3, stack = 0.4, islet = 0.3 }
+
+[[land]]
+kind = "cays"
+name = "Cayos de Brava"
+x = -4096
+z = -18842
+rx = 15000
+rz = 10000
+angle = 75
+count = 22
+size = [80, 600]
+height = [2, 40]
+mix = { sand = 0.4, stack = 0.3, islet = 0.3 }
+
+[[land]]                     # sand cays on the barrier reef
+kind = "cays"
+name = "Cayos del Arrecife"
+path = [[20800, 10300], [19800, 17500], [18600, 25600]]
+width = 900
+count = 7
+size = [100, 350]
+height = [2, 4]
+mix = { sand = 1.0 }
+
+[[land]]                     # Fort Bravo (0.50, 0.60): a group of stacks
+kind = "cays"
+name = "Fort Bravo islets"
+x = 0
+z = 8192
+radius = 900
+points = [[0, 8192], [420, 8500], [-380, 7900]]
+size = [380, 520]
+height = [28, 45]
+mix = { stack = 1.0 }
+
+[[land]]                     # Fort Echo (0.49, 0.44): a sand cay with its lagoon
+kind = "cays"
+name = "Fort Echo cay"
+x = -819
+z = -4915
+radius = 900
+points = [[-819, -4915], [-300, -5300]]
+size = [700, 900]
+height = [3, 5]
+mix = { sand = 1.0 }
+
+[[land]]                     # Fort Foxtrot (0.41, 0.53): a tombolo twin
+kind = "cays"
+name = "Fort Foxtrot twins"
+x = -7373
+z = 2458
+radius = 900
+points = [[-7600, 2458], [-7000, 2500], [-7300, 2480]]
+size = [420, 600]
+height = [18, 26]
+mix = { islet = 1.0 }
+
+[[land]]                     # Fort Golf (0.66, 0.48): the lighthouse plug
+kind = "cays"
+name = "Fort Golf plug"
+x = 13107
+z = -1638
+radius = 600
+points = [[13107, -1200]]
+size = [380, 420]
+height = [40, 46]
+mix = { stack = 1.0 }
+
+[[land]]                     # Fort Hotel: an islet off Marisol's north-west shore
+kind = "cays"
+name = "Fort Hotel islet"
+x = -5800
+z = 25800
+radius = 700
+points = [[-5800, 25800]]
+size = [500, 560]
+height = [20, 24]
+mix = { islet = 1.0 }
+
+# ---- airfields ---------------------------------------------------------------------------------------------------------
+[[preset.strips]]            # (0.655, 0.725)
+name = "Marisol Main"
+role = "main"
+length = 2400
+surface = "asphalt"
+donor = "none"
+x = 12698
+z = 18432
+heading = 4
+
+[[preset.strips]]            # (0.36, 0.275)
+name = "Isla Brava"
+role = "main"
+length = 2400
+surface = "asphalt"
+donor = "none"
+x = -11469
+z = -17900
+heading = 80
+
+[[preset.strips]]            # (0.425, 0.735): on the ash cape
+name = "Punta Ceniza"
+role = "forward"
+length = 1000
+surface = "gravel"
+x = -5550
+z = 18950
+heading = 20
+
+[[preset.strips]]            # (0.565, 0.185): along the barrier cay
+name = "Cayo Largo"
+role = "forward"
+length = 900
+surface = "gravel"
+x = 5325
+z = -25805
+heading = 120
+
+# ---- towns -------------------------------------------------------------------------------------------------------------
+[[town]]
+name = "Punta Marisol"
+x = 8192
+z = 13200
+tier = "city"
+port = true
+
+[[town]]
+name = "Santa Esperanza"
+x = 9830
+z = 25395
+tier = "town"
+port = true
+
+[[town]]
+name = "San Isidro"
+x = 11500
+z = 21800
+tier = "village"
+
+[[town]]
+name = "La Ceniza"
+x = -4200
+z = 17600
+tier = "village"
+
+[[town]]
+name = "Caleta del Sol"
+x = -6000
+z = 15300
+tier = "village"
+port = true
+
+[[town]]
+name = "Rio Verde"
+x = 3800
+z = 26800
+tier = "village"
+port = true
+
+[[town]]
+name = "San Telmo"
+x = 16000
+z = 14000
+tier = "village"
+
+[[town]]
+name = "Puerto Brava"
+x = -1200
+z = -13700
+tier = "city"
+port = true
+
+[[town]]
+name = "San Coral"
+x = 2500
+z = -22300
+tier = "town"
+
+[[town]]
+name = "Villa Tortuga"
+x = -7000
+z = -24600
+tier = "village"
+
+[[town]]
+name = "Punta Tortuga"
+x = 7600
+z = -15300
+tier = "village"
+port = true
+
+[[town]]
+name = "Los Palafitos"
+x = -10300
+z = -26000
+tier = "village"
+port = true
+
+[[town]]
+name = "Santa Rosa"
+x = -8200
+z = -15200
+tier = "village"
+
+[[town]]
+name = "Bahia Alta"
+x = 35400
+z = 4915
+tier = "town"
+port = true
+
+[[town]]
+name = "Alto Granito"
+x = 37500
+z = -14000
+tier = "village"
+
+[[town]]
+name = "Puerto Manglar"
+x = -34400
+z = -18100
+tier = "town"
+port = true
+
+[[town]]
+name = "Boca del Rio"
+x = -37000
+z = 12500
+tier = "village"
+port = true
+
+# ---- sites -------------------------------------------------------------------------------------------------------------
+[[site]]
+kind = "harbour"
+name = "Punta Marisol Harbour"
+x = 8600
+z = 12750
+heading = 190
+side = "blue"
+fortified = true
+breakwaters = 2
+guns = 4
+berths = 3
+town = "Punta Marisol"
+
+[[site]]
+kind = "harbour"
+name = "Puerto Brava Harbour"
+x = -2458
+z = -13300
+heading = 0
+side = "red"
+fortified = true
+breakwaters = 0
+guns = 2
+berths = 2
+radius = 380
+town = "Puerto Brava"
+
+[[site]]
+kind = "harbour"
+name = "Santa Esperanza Harbour"
+x = 9830
+z = 26200
+heading = 10
+side = "blue"
+berths = 1
+town = "Santa Esperanza"
+
+[[site]]
+kind = "harbour"
+name = "Bahia Alta Harbour"
+x = 35100
+z = 4915
+heading = 270
+berths = 2
+town = "Bahia Alta"
+
+[[site]]
+kind = "castle"
+name = "Castillo Brava"
+x = -2100
+z = -15300
+heading = 350
+side = "red"
+walled = true
+
+[[site]]                     # (0.47, 0.485): on Paso Delta's north edge
+kind = "sea_fortress"
+name = "Fort Delta"
+x = -2458
+z = -1500
+heading = 100
+
+[[site]]
+kind = "fort"
+name = "Fort Bravo"
+x = 0
+z = 8192
+heading = 180
+style = "bunker"
+
+[[site]]
+kind = "fort"
+name = "Fort Echo"
+x = -819
+z = -4915
+heading = 0
+style = "bunker"
+
+[[site]]
+kind = "fort"
+name = "Fort Foxtrot"
+x = -7600
+z = 2458
+heading = 270
+style = "bunker"
+
+[[site]]
+kind = "fort"
+name = "Fort Golf"
+x = 13107
+z = -1200
+heading = 90
+style = "bunker"
+
+[[site]]
+kind = "fort"
+name = "Fort Hotel"
+x = -5800
+z = 25800
+heading = 315
+style = "bunker"
+
+[[site]]                     # Brava's west cape
+kind = "fort"
+name = "Fort Alfa"
+x = -14300
+z = -20800
+heading = 250
+style = "bunker"
+
+[[site]]                     # Marisol's east cape, over the reef
+kind = "fort"
+name = "Fort Charlie"
+x = 16900
+z = 15600
+heading = 90
+style = "bunker"
+
+[[site]]                     # on the 327 m peak
+kind = "radar"
+name = "Mirador Radar"
+x = 1500
+z = 1800
+side = "blue"
+
+[[site]]
+kind = "radar"
+name = "Cerro Brava Radar"
+x = -4500
+z = -19400
+side = "red"
+
+[[site]]
+kind = "radar"
+name = "Costa Alta Radar"
+x = 38500
+z = 9000
+
+[[site]]                     # (0.72, 0.55)
+kind = "rig_field"
+name = "Banco Coral"
+x = 18500
+z = 4096
+count = 6
+rx = 3000
+rz = 2200
+
+[[site]]
+kind = "rig_field"
+name = "Platform Alfa"
+x = -14000
+z = -11000
+count = 1
+
+[[site]]
+kind = "rig_field"
+name = "Platform Bravo"
+x = -13500
+z = 9000
+count = 1
+
+[[site]]                     # (0.085, 0.45): the oil terminal on the west mainland
+kind = "terminal"
+name = "Terminal Costa Baja"
+x = -33500
+z = -4096
+heading = 90
+tanks = 9
+jetty = 500
+
+[[site]]
+kind = "oil_field"
+name = "Campo Manglar"
+x = -38500
+z = -6500
+rx = 2000
+rz = 2600
+wells = 9
+refinery = [-37200, -3600]
+
+[[site]]
+kind = "pipeline"
+name = "Linea Manglar"
+path = [[-37200, -3600], [-35600, -3900], [-34000, -4096]]
+
+[[site]]
+kind = "monastery"
+name = "Convento San Telmo"
+x = 9000
+z = 21500
+heading = 180
+
+[[site]]
+kind = "resort"
+name = "Playa Dorada"
+x = 12200
+z = 26700
+hotels = 3
+
+# ---- sea lanes ---------------------------------------------------------------------------------------------------------
+[[lane]]
+name = "West Lane"
+path = [[-23757, -40960], [-21299, 0], [-24576, 40960]]
+traffic = 8
+
+[[lane]]
+name = "East Lane"
+path = [[26214, -40960], [24576, 0], [27853, 40960]]
+traffic = 4
+
+[[lane]]
+name = "Paso Delta"
+path = [[-21300, 400], [-17500, 500], [-13926, 0], [-10500, -800], [-5200, -1700], [-2458, -2048], [300, -2900], [4915, -3686], [8000, -3300], [11500, -2400], [15000, -2900], [18022, -2458], [21500, -1700], [24576, -1500]]
+traffic = 2
+
+[[lane]]                     # up the Canal de San Telmo
+name = "Punta Marisol spur"
+path = [[6000, -3200], [6500, -1200], [6300, 600], [7100, 2300], [7600, 3600], [8600, 5200], [8900, 6800], [8300, 8600], [8700, 10500]]
+
+[[lane]]                     # up the Canal del Morro and through the Boca
+name = "Puerto Brava spur"
+path = [[-2600, -2200], [-3100, -3600], [-3700, -5200], [-3300, -6800], [-3600, -8300], [-2900, -9800], [-2400, -11300], [-2400, -11900]]
+
+[[lane]]
+name = "Santa Esperanza spur"
+path = [[12000, 40960], [10500, 32000], [9900, 27600]]
+
+[[lane]]
+name = "Bahia Alta spur"
+path = [[24800, 4000], [30000, 4600], [33200, 4900]]
+dredge = true
+
+[[lane]]
+name = "Terminal spur"
+path = [[-21500, -3000], [-27000, -3800], [-32300, -4096]]
+dredge = true
+
+# ---- props -------------------------------------------------------------------------------------------------------------
+[[prop]]
+kind = "ruins"
+name = "Las Piedras Viejas"
+x = 2100
+z = 1300
+yaw = 22
+
+[[prop]]
+kind = "ruins"
+x = 2250
+z = 1150
+yaw = 70
+variant = 2
+
+[[prop]]
+kind = "lighthouse"
+at = "Fort Golf"
+x = 60
+z = 40
+
+[[prop]]                     # the freighter that did not make the strait: aground off Isla Brava's north shore
+kind = "wreck"
+x = -9000
+z = -12600
+y = 0
+scale = 2.2
+yaw = 60
+
+[[prop]]                     # wrecks on the banks, one tanker hard on a sand ridge
+kind = "wreck"
+x = -30000
+z = -15000
+y = 0
+scale = 3
+yaw = 5
+
+[[prop]]
+kind = "wreck"
+x = -29000
+z = 22000
+y = -6
+scale = 1.6
+yaw = 120
+
+[[prop]]
+kind = "wreck"
+x = -17200
+z = 18000
+y = -8
+scale = 1.4
+yaw = 300
+
+[[prop]]                     # anchorages on the 20-40 m shelf
+kind = "cargo_ship"
+x = -28500
+z = 6000
+radius = 2500
+count = 5
+sea = true
+
+[[prop]]
+kind = "cargo_ship"
+x = 30500
+z = -8000
+radius = 2000
+count = 3
+sea = true
+
+[[prop]]                     # the southern roads, off the Islas Hermanas
+kind = "cargo_ship"
+x = 10000
+z = -35000
+radius = 2500
+count = 4
+sea = true
+
+[[prop]]                     # working boats in the strait
+kind = "fishing_boat"
+x = 2000
+z = 0
+radius = 14000
+count = 24
+sea = true
+
+# ---- hand work ---------------------------------------------------------------------------------------------------
+[[edit]]                     # the lava toe off the north end of Punta Ceniza's pad: rounded down so the pad edge has no step
+at = "Punta Ceniza"
+op = "smooth"
+x = 300
+z = 800
+radius = 320
+amount = 80
+
+[[edit]]                     # closed hollows on three islets (drain nowhere): filled
+op = "raise"
+x = 1280
+z = -1280
+radius = 160
+amount = 3
+
+[[edit]]                     # the hummocky top of a Gap islet
+op = "smooth"
+x = 5650
+z = 5150
+radius = 520
+amount = 120
+
+[[edit]]
+op = "raise"
+x = 16160
+z = 21040
+radius = 160
+amount = 3
+
+[[edit]]                     # the knoll 2 km past Marisol Main's south threshold, on the approach centreline
+op = "lower"
+x = 12500
+z = 15200
+radius = 900
+amount = 60
+
+[[edit]]                     # the wormy crag ridge south of the main field: rounded into hills
+op = "smooth"
+x = 10500
+z = 15000
+radius = 2200
+amount = 100
+
+[[edit]]                     # the Castillo's knob, run into the spur instead of standing as a lone cone
+op = "raise"
+x = -3000
+z = -16450
+radius = 450
+amount = 60
+
+[[edit]]
+op = "smooth"
+x = -3000
+z = -16450
+radius = 1000
+amount = 130
+
+[[edit]]                     # the second knoll on Marisol Main's south approach
+op = "lower"
+x = 12450
+z = 14500
+radius = 1000
+amount = 45
+
+[[edit]]                     # a hill under Isla Brava's east approach
+op = "lower"
+x = -6900
+z = -17100
+radius = 800
+amount = 25
+
+[[edit]]                     # the bare-rock scarps on Brava's south flank: a forested wet-tropics slope
+op = "smooth"
+x = -9200
+z = -20400
+radius = 1800
+amount = 100
+
+[[edit]]
+op = "smooth"
+x = -9500
+z = -20800
+radius = 2200
+amount = 150
+
+[[edit]]
+op = "smooth"
+x = -5800
+z = -19900
+radius = 1800
+amount = 120
+
+[[edit]]                     # the crag knot on Marisol Main's south approach centreline (2.6 km past the threshold)
+op = "lower"
+x = 12700
+z = 14800
+radius = 1200
+amount = 45
+
+[[edit]]
+op = "smooth"
+x = 12700
+z = 14800
+radius = 1600
+amount = 150
+
+[[edit]]                     # closed hollows the audit finds on Gap and Hermanas islets and at the Rio Santa Rosa mouth: filled
+op = "raise"
+x = 17700
+z = -30200
+radius = 240
+amount = 8
+
+[[edit]]
+op = "raise"
+x = -9860
+z = -14480
+radius = 320
+amount = 5
+
+[[edit]]
+op = "raise"
+x = 11040
+z = -11000
+radius = 360
+amount = 5.5
+
+[[edit]]
+op = "raise"
+x = -11780
+z = -8200
+radius = 400
+amount = 4
+
+[[edit]]
+op = "raise"
+x = 1160
+z = -7640
+radius = 140
+amount = 1.5
+
+[[edit]]                     # and smoothed where a raise lifts the rim with the pit
+op = "smooth"
+x = 17720
+z = -30200
+radius = 400
+amount = 140
+
+[[edit]]
+op = "smooth"
+x = -11800
+z = -7960
+radius = 450
+amount = 140
+
+[[edit]]                     # bare-rock spires the erosion left on Sierra Brava's crest and the spur's flank: rounded to forested ridges
+op = "smooth"
+x = -1400
+z = -18300
+radius = 2200
+amount = 120
+
+[[edit]]
+op = "smooth"
+x = -3000
+z = -17000
+radius = 900
+amount = 100
+
+[[edit]]
+op = "smooth"
+x = -9800
+z = -20800
+radius = 1200
+amount = 120
+
+[[edit]]
+op = "smooth"
+x = -7200
+z = -18500
+radius = 900
+amount = 100
+
+[[paint]]                    # the west lava field and the black-sand ash cape
+layer = "ash"
+x = -200
+z = 20000
+to = [-2600, 19700, -4800, 19300, -6600, 19000]
+radius = 1300
+amount = 0.6
+
+[[paint]]
+layer = "ash"
+x = 2458
+z = 20070
+radius = 1500
+amount = 0.45
+
+[[edit]]                     # Cantera Brava: the quarry scar above Puerto Brava, benches cut into the spur's flank
+op = "terrace"
+x = 300
+z = -15700
+radius = 420
+amount = 9
+steps = [9, 12, 8, 11]
+dip = [20, 2]
+
+[[paint]]
+layer = "gravel"
+x = 300
+z = -15700
+radius = 460
+amount = 0.85
+
+[[prop]]
+kind = "mine_crusher"
+x = 450
+z = -15200
+yaw = 20
+
+[[prop]]
+kind = "mine_conveyor"
+x = 380
+z = -15350
+yaw = 20
+
+[[prop]]
+kind = "haul_truck"
+x = 250
+z = -15500
+radius = 200
+count = 4
+
+# ---- what must come out ------------------------------------------------------------------------------------------
+# R3.0
+[[assert]]
+what = "stat"
+key = "sinks"
+max = 0
+
+[[assert]]
+what = "stat"
+key = "sealed_pockets"
+max = 0
+
+[[assert]]
+what = "stat"
+key = "concavity"
+min = 0.35
+max = 0.60
+
+[[assert]]
+what = "stat"
+key = "orient_peak"
+max = 1.6
+
+[[assert]]
+what = "stat"
+key = "steep_tail"
+min = 5
+
+[[assert]]
+what = "stat"
+key = "lowland_relief"
+min = 1.5
+max = 5
+
+[[assert]]
+what = "stat"
+key = "shore_hard_p99"
+min = 0.8
+
+[[assert]]
+what = "stat"
+key = "shore_soft_p99"
+max = 0.25
+
+[[assert]]
+what = "stat"
+key = "soft_depth_200"
+min = 8
+max = 40
+
+[[assert]]
+what = "stat"
+key = "beach_inland"
+max = 0
+
+[[assert]]
+what = "stat"
+key = "rock_gap"
+min = -2
+max = 2
+
+[[assert]]
+what = "stat"
+key = "road_grade_max"
+max = 15
+
+[[assert]]
+what = "stat"
+key = "runway_grade_max"
+max = 1
+
+[[assert]]
+what = "stat"
+key = "pad_step_max"
+max = 3
+
+# R3.1
+[[assert]]
+what = "stat"
+key = "land_pct"
+min = 20
+max = 28
+
+[[assert]]                   # Marisol's land: everything within 16 km of its centre (the island and a few of its own islets)
+x = 5734
+z = 18842
+radius = 16000
+what = "stat"
+key = "area_km2"
+min = 300
+max = 345
+
+[[assert]]                   # Isla Brava's land within 15 km (with Cayo Largo and Isla del Muerto, about 4 km2)
+x = -4096
+z = -18842
+radius = 15000
+what = "stat"
+key = "area_km2"
+min = 230
+max = 265
+
+[[assert]]
+what = "stat"
+key = "islets"
+min = 60
+
+[[assert]]
+what = "stat"
+key = "islands_1_10"
+min = 6
+
+[[assert]]
+what = "stat"
+key = "below60_pct"
+min = 55
+
+[[assert]]
+at = "Sierra Brava"
+what = "crest"
+min = 500
+max = 750
+
+[[assert]]
+what = "stat"
+key = "sea_depth_median"
+min = 25
+max = 60
+
+[[assert]]
+what = "stat"
+key = "shallow_pct"
+min = 10
+max = 25
+
+[[assert]]
+what = "stat"
+key = "coast_sinuosity"
+min = 1.5
+
+# R4.1
+[[assert]]
+at = "Cayo Largo"
+what = "crest"
+min = 2
+max = 6
+
+[[assert]]
+at = "Marisol Gap"
+what = "depth"
+min = 0
+max = 18
+
+[[assert]]                   # the pass's own bed (its shoulders grade up to the Gap)
+at = "Paso Delta"
+what = "stat"
+key = "median_depth"
+min = 45
+
+[[assert]]
+at = "Monte Marisol"
+what = "crest"
+min = 1250
+max = 1400
+
+[[assert]]                   # the radar peak in the middle of the Gap
+at = "Cerro Mirador"
+what = "crest"
+min = 300
+max = 360
+
+[[assert]]                   # the gut is joined to the sea: its mouth is water
+at = "Boca del Castillo"
+what = "land_share"
+max = 0.2

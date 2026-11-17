@@ -1,0 +1,109 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Mirage;
+using UnityEngine;
+using Object = UnityEngine.Object;
+using BoscaliSummer.Core;
+
+namespace BoscaliSummer.Features.Maps.Runtime
+{
+    internal static class MapTowns
+    {
+        private sealed class Shape { public GameObject Template; public bool Deep; }
+
+        private static readonly List<Shape> low = new List<Shape>(), mid = new List<Shape>();
+        private static Transform set;
+
+        public static NetworkIdentity Begin(Transform root, MapSettingsManager manager)
+        {
+            set = null;
+            low.Clear();
+            mid.Clear();
+            MapBuildingSet[] donors = manager.Maps.Where(m => m != null && m.Prefab != null && !MapGround.IsOurs(m.Prefab))
+                .SelectMany(m => m.Prefab.GetComponentsInChildren<MapBuildingSet>(true)).ToArray();
+            var seen = new HashSet<string>();
+            int all = 0;
+            foreach (MapBuilding building in donors.SelectMany(d => d.GetComponentsInChildren<MapBuilding>(true)).OrderBy(b => b.name, StringComparer.Ordinal))
+            {
+                string name = building.name.Split('(')[0].Trim();
+                Renderer[] parts = building.GetComponentsInChildren<Renderer>(true);
+                if (!seen.Add(name) || parts.Length == 0) continue;
+                all++;
+                Bounds bounds = parts[0].bounds;
+                foreach (Renderer part in parts) bounds.Encapsulate(part.bounds);
+                Vector3 size = building.transform.InverseTransformVector(bounds.size);
+                float across = Mathf.Abs(size.x), deep = Mathf.Abs(size.z), footprint = Mathf.Max(across, deep);
+
+                if (footprint < 45f || footprint > 100f || bounds.size.y > 70f || name.Contains("unique", StringComparison.OrdinalIgnoreCase)) continue;
+                (bounds.size.y <= 25f ? low : mid).Add(new Shape { Template = building.gameObject, Deep = deep > across });
+            }
+            MapBuildingSet donor = donors.Where(d => d.GetComponent<NetworkIdentity>() != null).OrderBy(d => d.transform.childCount).FirstOrDefault();
+            Plugin.Logger?.LogInfo("[Maps] City blocks from the game: " + low.Count + " low, " + mid.Count + " taller, of " + all + " map buildings.");
+            if (donor == null || low.Count + mid.Count == 0) return null;
+
+            GameObject copy = Object.Instantiate(donor.gameObject, root);
+            copy.name = "Towns";
+            copy.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
+            for (int i = copy.transform.childCount - 1; i >= 0; i--) Object.DestroyImmediate(copy.transform.GetChild(i).gameObject);
+            copy.GetComponent<MapBuildingSet>().powerlines = false;
+            set = copy.transform;
+            return copy.GetComponent<NetworkIdentity>();
+        }
+
+        public static bool Handles(string kind) => kind == "block" || kind == "suburb";
+
+        public static int DressRoads(Transform roads, MapSettingsManager manager) =>
+            Dress(roads, manager, new Dictionary<string, string> { { "paved", "road_2lane" }, { "street", "asphalt" }, { "dirt", "road_dirt" } }, false);
+
+        public static int DressPlots(Transform plots, MapSettingsManager manager) =>
+            Dress(plots, manager, new Dictionary<string, string> { { "plotsuburb", "blocks_suburbs" }, { "plotblock", "blocks_city1" } }, true);
+
+        private static int Dress(Transform roads, MapSettingsManager manager, Dictionary<string, string> looks, bool hideOthers)
+        {
+            if (roads == null) return 0;
+            var found = new Dictionary<string, Material>();
+            foreach (Renderer part in manager.Maps.Where(m => m != null && m.Prefab != null && !MapGround.IsOurs(m.Prefab)).SelectMany(m => m.Prefab.GetComponentsInChildren<MeshRenderer>(true)))
+                if (part.sharedMaterial != null && looks.ContainsValue(part.sharedMaterial.name) && !found.ContainsKey(part.sharedMaterial.name))
+                    found[part.sharedMaterial.name] = part.sharedMaterial;
+            int dressed = 0;
+            foreach (MeshRenderer road in roads.GetComponentsInChildren<MeshRenderer>(true))
+                if (looks.TryGetValue(road.name.Split('_')[0], out string wanted) && found.TryGetValue(wanted, out Material material))
+                {
+                    road.sharedMaterial = material;
+                    dressed++;
+                }
+                else if (hideOthers) road.enabled = false;
+            return dressed;
+        }
+
+        public static bool Place(string kind, Vector3 position, float yaw, int pick)
+        {
+            if (!Handles(kind)) return false;
+            List<Shape> shapes = kind == "suburb" ? low : mid.Count > 0 ? mid : low;
+            if (set == null || shapes.Count == 0) return true;
+            int index = Math.Abs(pick * 7919 + Mathf.RoundToInt(position.x)) % shapes.Count;
+            if (shapes.Count > 1 && index == lastPick && (position - lastAt).sqrMagnitude < 160f * 160f)
+                index = (index + 1 + Math.Abs(pick) % (shapes.Count - 1)) % shapes.Count;
+            lastPick = index;
+            lastAt = position;
+            Shape shape = shapes[index];
+            GameObject building = Object.Instantiate(shape.Template, set);
+            building.transform.SetLocalPositionAndRotation(position, Quaternion.Euler(0f, yaw + (shape.Deep ? 90f : 0f), 0f));
+            building.SetActive(true);
+            return true;
+        }
+
+        private static int lastPick = -1;
+        private static Vector3 lastAt;
+
+        public static int End()
+        {
+            int count = set != null ? set.childCount : 0;
+            set = null;
+            low.Clear();
+            mid.Clear();
+            return count;
+        }
+    }
+}
