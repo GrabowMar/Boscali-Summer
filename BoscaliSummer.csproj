@@ -90,6 +90,7 @@
     <Reference Include="UnityEngine.CoreModule"><HintPath>$(ManagedDir)\UnityEngine.CoreModule.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="UnityEngine.PhysicsModule"><HintPath>$(ManagedDir)\UnityEngine.PhysicsModule.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="UnityEngine.TerrainModule"><HintPath>$(ManagedDir)\UnityEngine.TerrainModule.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.TerrainPhysicsModule"><HintPath>$(ManagedDir)\UnityEngine.TerrainPhysicsModule.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="UnityEngine.ParticleSystemModule"><HintPath>$(ManagedDir)\UnityEngine.ParticleSystemModule.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="UnityEngine.ImageConversionModule"><HintPath>$(ManagedDir)\UnityEngine.ImageConversionModule.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="UnityEngine.AudioModule"><HintPath>$(ManagedDir)\UnityEngine.AudioModule.dll</HintPath><Private>false</Private></Reference>
@@ -130,9 +131,30 @@
       <LogicalName>BoscaliSummer.Assets.nobp</LogicalName>
     </EmbeddedResource>
   </ItemGroup>
+  <ItemGroup Label="Custom maps">
+    <!-- One bundle per map, written by `nomod map gen` + `nomod map bake` (tools/Build-MapBundle.ps1). The Maps module
+         lists every BoscaliSummer.Maps.*.bsmap resource. -->
+    <EmbeddedResource Include="modules\Maps\Assets\*.bsmap" LogicalName="BoscaliSummer.Maps.%(Filename).bsmap" />
+  </ItemGroup>
+  <Target Name="WarnWhenNoMapBundle" BeforeTargets="CoreCompile">
+    <ItemGroup><MapBundle Include="modules\Maps\Assets\*.bsmap" /></ItemGroup>
+    <Warning Condition="'@(MapBundle)' == ''" Text="No map bundle in modules\Maps\Assets: this build ships without Marisol Shoals. Run nomod map gen and nomod map bake." />
+  </Target>
   <ItemGroup Label="Skylark aircraft artwork">
     <EmbeddedResource Include="assets\SkylarkVTOL\Unity\skylark.bundle" Condition="Exists('assets\SkylarkVTOL\Unity\skylark.bundle')">
       <LogicalName>BoscaliSummer.SkylarkAssets.bundle</LogicalName>
+    </EmbeddedResource>
+  </ItemGroup>
+
+  <ItemGroup Label="SA-74N bomb artwork">
+    <EmbeddedResource Include="modules\Vanguard\Assets\sa74-mushroom.bundle" Condition="Exists('modules\Vanguard\Assets\sa74-mushroom.bundle')">
+      <LogicalName>BoscaliSummer.Vanguard.sa74-mushroom.bundle</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="modules\Vanguard\Assets\sa74n.mesh.gz">
+      <LogicalName>BoscaliSummer.Vanguard.sa74n.mesh.gz</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="modules\Vanguard\Assets\Textures\SA74N_*.png">
+      <LogicalName>BoscaliSummer.Vanguard.Textures.%(Filename)%(Extension)</LogicalName>
     </EmbeddedResource>
   </ItemGroup>
   <ItemGroup Label="Avionics UI bundle">
@@ -182,6 +204,9 @@
     <EmbeddedResource Include="modules\Command\Assets\terrain_naval_intel.png">
       <LogicalName>BoscaliSummer.Command.terrain_naval_intel.png</LogicalName>
     </EmbeddedResource>
+    <!-- Relief data of the mod's own maps, copied here by tools/Build-MapBundle.ps1. -->
+    <EmbeddedResource Include="modules\Command\Assets\bs_*_map.bmap" LogicalName="BoscaliSummer.Command.%(Filename).bmap" />
+    <EmbeddedResource Include="modules\Command\Assets\bs_*_intel.png" LogicalName="BoscaliSummer.Command.%(Filename).png" />
     <!-- Plan-view ground vehicle map icons, baked by tools/Build-VehicleMapIcons.py. -->
     <EmbeddedResource Include="modules\Command\Assets\vehicle-map-icons.png">
       <LogicalName>BoscaliSummer.Command.vehicle-map-icons.png</LogicalName>
@@ -189,11 +214,9 @@
   </ItemGroup>
 
 
-  <ItemGroup Label="AgX tonemapping">
-    <!-- Third-party LUT redistribution terms are unresolved. Player builds use only our streak shader. -->
-    <EmbeddedResource Include="modules\Effects\Assets\agx.bundle" LogicalName="BoscaliSummer.Effects.agx.bundle" Condition="'$(PublicRelease)' != 'true' And Exists('modules\Effects\Assets\agx.bundle')" />
+  <ItemGroup Label="Cinematic effects">
     <EmbeddedResource Include="modules\Effects\Assets\cinematic.bundle" LogicalName="BoscaliSummer.Effects.cinematic.bundle" />
-    <EmbeddedResource Include="modules\Effects\Assets\PROVENANCE.txt" LogicalName="BoscaliSummer.Effects.AgxProvenance.txt" />
+    <EmbeddedResource Include="modules\Effects\Assets\PROVENANCE.txt" LogicalName="BoscaliSummer.Effects.Provenance.txt" />
   </ItemGroup>
 
   <ItemGroup Label="Weather shader bundle">
@@ -242,12 +265,8 @@
     </EmbeddedResource>
     <EmbeddedResource Include="modules\Spooktober\Assets\hell-meshes.bin" Condition="Exists('modules\Spooktober\Assets\hell-meshes.bin')" LogicalName="BoscaliSummer.Spooktober.hell-meshes.bin" />
       <EmbeddedResource Include="modules\Spooktober\Assets\hell-particles.bundle" Condition="Exists('modules\Spooktober\Assets\hell-particles.bundle')" LogicalName="BoscaliSummer.Spooktober.hell-particles.bundle" />
-    <!-- Spooktober's own sounds (ElevenLabs, see modules/Spooktober/Assets/Sfx/LICENSES.txt), served by Core/Fx/SfxClips. -->
     <!-- Complete raster case files, including all static print (see Dossiers/PROVENANCE.txt). -->
     <EmbeddedResource Include="modules\Spooktober\Assets\Dossiers\*.png" LogicalName="BoscaliSummer.Spooktober.Dossiers.%(Filename)%(Extension)" />
-    <EmbeddedResource Include="modules\Spooktober\Assets\Sfx\*.wav">
-      <LogicalName>BoscaliSummer.Sfx.%(Filename)%(Extension)</LogicalName>
-    </EmbeddedResource>
     <EmbeddedResource Include="modules\Weather\Assets\weatherrain.bundle" Condition="Exists('modules\Weather\Assets\weatherrain.bundle')">
       <LogicalName>BoscaliSummer.Weather.weatherrain.bundle</LogicalName>
     </EmbeddedResource>
@@ -292,9 +311,11 @@
     <EmbeddedResource Include="modules\Immersion\Assets\Kneeboard\*.png">
       <LogicalName>BoscaliSummer.Immersion.Kneeboard.%(Filename)%(Extension)</LogicalName>
     </EmbeddedResource>
-    <EmbeddedResource Include="modules\Immersion\Assets\Voice\*.wav">
-      <LogicalName>BoscaliSummer.Immersion.Voice.%(Filename)%(Extension)</LogicalName>
+    <!-- Ordered recorded effects; categories preserve flat stable IDs through SfxClips. -->
+    <EmbeddedResource Include="Core\Fx\Audio\**\*.wav">
+      <LogicalName>BoscaliSummer.Sfx.%(Filename)%(Extension)</LogicalName>
     </EmbeddedResource>
+    <!-- Radio transport clicks and post-nuclear static have their own production workflow. -->
     <EmbeddedResource Include="Core\Fx\Sfx\*.wav">
       <LogicalName>BoscaliSummer.Sfx.%(Filename)%(Extension)</LogicalName>
     </EmbeddedResource>

@@ -131,12 +131,12 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
         /// without it. <paramref name="byGame"/>: the game's pass just ran and covers it if the definition was in the Encyclopedia.</summary>
         internal static void EnsureRegistered(bool byGame)
         {
-            NetworkManagerNuclearOption manager = NetworkManagerNuclearOption.i;
+            NetworkManagerNuclearOption manager = GameAccess.NetworkManagerOrNull;
             ClientObjectManager objects = manager != null ? manager.ClientObjectManager : null;
             if (objects == null || prefab == null) return;
             if (byGame)
             {
-                if (definition != null && Encyclopedia.i != null && Encyclopedia.i.missiles.Contains(definition)) registeredWith = objects;
+                if (definition != null && GameAccess.EncyclopediaOrNull?.missiles.Contains(definition) == true) registeredWith = objects;
                 return;
             }
             if (objects == registeredWith || manager.Client == null || !manager.Client.Active) return;
@@ -238,6 +238,9 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             return false;
         }
 
+        /// <summary>Stores were placed on an airframe registered late: pair its MANTA stations on the next Resolve.</summary>
+        public static void Invalidate() => resolved = false;
+
         public static void Resolve()
         {
             if (resolved) return;
@@ -253,6 +256,7 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             }
             foreach (KeyValuePair<string, List<int>> entry in leads)
             {
+                if (Pairs.ContainsKey(entry.Key)) continue; // paired on an earlier pass
                 HardpointSet[] sets = PrefabSets(entry.Key);
                 if (sets == null) continue;
                 Vector3[][] points = Points(entry.Key, sets);

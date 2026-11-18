@@ -249,6 +249,24 @@ Shader "Boscali/FlightCloudComposite"
             float4 _CloudChecker;
             float _CloudHistoryValid;
             float _CloudFlashChange;
+            float _CloudBlastChange;
+            float _CloudBlastCount;
+            float3 _CloudCameraGlobal;
+            float4 _CloudBlastA[4], _CloudBlastB[4];
+
+            float BlastRayChange(float3 ray, float sceneDistance)
+            {
+                if (_CloudBlastChange < 0.5) return 0.0;
+                [loop] for (int index = 0; index < min(4, (int)_CloudBlastCount); index++)
+                {
+                    float3 delta = _CloudBlastA[index].xyz - _CloudCameraGlobal;
+                    float along = clamp(dot(delta, ray), 0.0, sceneDistance);
+                    float3 closest = delta - ray * along;
+                    float reach = _CloudBlastA[index].w + _CloudBlastB[index].y;
+                    if (dot(closest, closest) < reach * reach) return 1.0;
+                }
+                return 0.0;
+            }
 
             struct rv2f { float4 pos : SV_POSITION; };
             struct ResolveOut
@@ -274,11 +292,12 @@ Shader "Boscali/FlightCloudComposite"
             // Depth-tested bilinear history at a target position. Bilinear history must
             // reject foreground neighbours; testing only one depth texel would still let
             // their empty colour bleed through interpolation.
-            float4 HistoryAt(float2 position, float pointDepth, out float weight)
+            float4 HistoryAt(float2 position, float pointDepth, out float weight, out float cloudEye)
             {
                 float2 historyPixel = position * _CloudLowResSize.xy - 0.5;
                 float2 historyBase = floor(historyPixel), fraction = frac(historyPixel);
                 float4 history = 0.0;
+                float cloudSum = 0.0, cloudWeight = 0.0;
                 weight = 0.0;
                 [unroll]
                 for (int y = 0; y <= 1; y++)
@@ -287,15 +306,21 @@ Shader "Boscali/FlightCloudComposite"
                     for (int x = 0; x <= 1; x++)
                     {
                         float2 huv = (historyBase + float2(x, y) + 0.5) * _CloudLowResSize.zw;
-                        float depth = min(tex2Dlod(_CloudHistoryDepth, float4(huv, 0, 0)).r, pointDepth);
+                        float2 depths = tex2Dlod(_CloudHistoryDepth, float4(huv, 0, 0)).rg;
+                        float depth = min(depths.r, pointDepth);
                         float difference = abs(depth - pointDepth) / max(1.0, min(depth, pointDepth));
                         if (difference >= 0.1) continue;
                         float w = (x == 0 ? 1.0 - fraction.x : fraction.x) *
                             (y == 0 ? 1.0 - fraction.y : fraction.y);
-                        history += tex2Dlod(_CloudHistoryTex, float4(huv, 0, 0)) * w;
+                        float4 colour = tex2Dlod(_CloudHistoryTex, float4(huv, 0, 0));
+                        history += colour * w;
+                        float visible = colour.a > 0.002 ? colour.a * w : 0.0;
+                        cloudSum += depths.g * visible;
+                        cloudWeight += visible;
                         weight += w;
                     }
                 }
+                cloudEye = cloudWeight > 1e-5 ? cloudSum / cloudWeight : pointDepth;
                 return weight > 1e-5 ? history / weight : 0.0;
             }
 
@@ -303,9 +328,9 @@ Shader "Boscali/FlightCloudComposite"
             {
                 ResolveOut o;
                 o.colour = colour;
-                // Same RFloat budget: the nearest relevant depth, raw scene depth for
-                // empty or thin rays and cloud depth for rays the cloud closes.
-                o.depth = float4(colour.a > 0.97 ? min(sceneDepth, cloudEye) : sceneDepth, 0, 0, 0);
+                // R keeps the established upsample/reprojection rejection. G is independent:
+                // the actual cloud eye distance even for translucent layers.
+                o.depth = float4(colour.a > 0.97 ? min(sceneDepth, cloudEye) : sceneDepth, cloudEye, 0, 0);
                 return o;
             }
 
@@ -318,6 +343,7 @@ Shader "Boscali/FlightCloudComposite"
                 float sceneDepth = LinearEyeDepth(tex2Dlod(_CameraDepthTexture, float4(uv, 0, 0)).r);
                 float3 view = ViewRay(uv);
                 float viewLength = length(view);
+                float blastMotion = BlastRayChange(view / viewLength, sceneDepth * viewLength);
 
                 bool fresh = all(texel - block * 2.0 == _CloudChecker.xy);
                 float4 freshVal = tex2Dlod(_CloudQuarterColour, float4(quv, 0, 0));
@@ -367,7 +393,7 @@ Shader "Boscali/FlightCloudComposite"
                     0.7 * smoothstep(15000.0, 45000.0, freshData.g));
                 bool historyUsable = _CloudHistoryValid > 0.5 && _CloudChecker.w > 0.5;
                 // Frozen sky: the march is deterministic per texel, so with the camera at rest every texel is final once marched.
-                if (historyUsable && _CloudCamDelta.w < 0.001 && dot(_CloudCamDelta.xyz, _CloudCamDelta.xyz) < 1e-4)
+                if (historyUsable && blastMotion < 0.5 && _CloudCamDelta.w < 0.001 && dot(_CloudCamDelta.xyz, _CloudCamDelta.xyz) < 1e-4)
                 {
                     if (fresh) return Resolved(stableFresh, sceneDepth, freshData.g / viewLength);
                     ResolveOut parked;
@@ -379,9 +405,13 @@ Shader "Boscali/FlightCloudComposite"
                 // history instead of drawing it empty, which blinked the horizon line every checker cycle.
                 if (total <= 1e-5)
                 {
-                    float keptWeight;
-                    float4 kept = historyUsable ? HistoryAt(uv, sceneDepth, keptWeight) : 0.0;
-                    return Resolved(historyUsable && keptWeight > 1e-5 ? kept : 0.0, sceneDepth, sceneDepth);
+                    float keptWeight = 0.0, keptEye = sceneDepth;
+                    float4 kept = 0.0;
+                    if (historyUsable) kept = HistoryAt(uv, sceneDepth, keptWeight, keptEye);
+                    ResolveOut retained = Resolved(keptWeight > 1e-5 ? kept : 0.0, sceneDepth, sceneDepth);
+                    // Preserve the established R edge fallback; G must follow the retained visible colour.
+                    retained.depth.g = keptEye;
+                    return retained;
                 }
                 float distance = distanceWeight > 1e-5 ? distanceSum / distanceWeight : freshData.g;
                 // One marched texel is one dithered sample: on its own it is grain. The nine-sample blend around it is the same sky with the dither averaged out.
@@ -402,8 +432,8 @@ Shader "Boscali/FlightCloudComposite"
                 // clip.w is this cloud point's previous eye depth. A changed terrain distance
                 // behind it cannot invalidate the visible cloud.
                 float pointDepth = upsampled.a > 0.002 ? clip.w : sceneDepth;
-                float historyWeight;
-                float4 history = HistoryAt(previous, pointDepth, historyWeight);
+                float historyWeight, historyEye;
+                float4 history = HistoryAt(previous, pointDepth, historyWeight, historyEye);
                 // Sky streaming out from the point the camera flies toward was hidden behind
                 // the followed aircraft last frame: every frame those texels lost history and
                 // drew single-frame fallback, a fan of radial streaks from the aircraft. Use
@@ -412,7 +442,7 @@ Shader "Boscali/FlightCloudComposite"
                 bool occludedHistory = false;
                 if (historyWeight <= 1e-5)
                 {
-                    history = HistoryAt(uv, pointDepth, historyWeight);
+                    history = HistoryAt(uv, pointDepth, historyWeight, historyEye);
                     occludedHistory = true;
                 }
                 if (historyWeight <= 1e-5) return Resolved(fallback, sceneDepth, cloudDepth);
@@ -427,6 +457,7 @@ Shader "Boscali/FlightCloudComposite"
                 motion = max(motion, 0.2 * saturate(length((previous - uv) * _CloudLowResSize.xy)));
                 // Fresh neighbours expose a local flash promptly without clearing sky history.
                 motion = max(motion, saturate(_CloudFlashChange * 12.0));
+                motion = max(motion, blastMotion);
                 if (occludedHistory) motion = max(motion, 0.5);
                 // The clamp box comes from the nine quarter-size texels marched this frame, one of every four half-size texels. A cloud thinner than that (a far layer seen edge-on) is
                 // inside the box only on the frames whose marched row happens to cross it: clamped hard, it blinked on and off along the horizon. A sky that barely moves on screen
