@@ -3,7 +3,7 @@
     <TargetFramework>netstandard2.1</TargetFramework>
     <AssemblyName>BoscaliSummer</AssemblyName>
     <RootNamespace>BoscaliSummer</RootNamespace>
-    <Version>0.2.14</Version>
+    <Version>0.2.15</Version>
     <DebugType>portable</DebugType>
     <NoWarn>$(NoWarn);CS0436;MSB3277</NoWarn>
     <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
@@ -45,6 +45,10 @@
   <ItemGroup Condition="'$(PublicRelease)' != 'true'">
     <Compile Include="Dev\Automation\*.cs" />
   </ItemGroup>
+  <!-- The shot camera is a production tool driven by nomodkit; players do not get it. -->
+  <ItemGroup Condition="'$(PublicRelease)' == 'true'">
+    <Compile Remove="modules\Cinematography\**\*.cs" />
+  </ItemGroup>
 
   <PropertyGroup>
     <GameDir Condition="'$(GameDir)' == ''">C:\Program Files (x86)\Steam\steamapps\common\Nuclear Option</GameDir>
@@ -83,6 +87,8 @@
     <Reference Include="Mirage"><HintPath>$(ManagedDir)\Mirage.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="Mirage.SocketLayer"><HintPath>$(ManagedDir)\Mirage.SocketLayer.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="UniTask"><HintPath>$(ManagedDir)\UniTask.dll</HintPath><Private>false</Private></Reference>
+    <!-- MissionKey's full constructor (a key with its own display name) takes a Steam workshop id. -->
+    <Reference Include="com.rlabrecque.steamworks.net"><HintPath>$(ManagedDir)\com.rlabrecque.steamworks.net.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="Rewired_Core"><HintPath>$(ManagedDir)\Rewired_Core.dll</HintPath><Private>false</Private></Reference>
   </ItemGroup>
 
@@ -126,27 +132,24 @@
   </ItemGroup>
 
   <ItemGroup Label="Blueprinter bundle">
-    <!-- All Blueprinter content (Vanguard weapons, HALO mount, container feeder) in one pack, built by
+    <!-- All Blueprinter content (Vanguard weapons, HALO mount, container feeder and Skylark art) in one pack, built by
          tools/Compile-BlueprinterAssets.ps1; Blueprinter loads any *.nobp resource. -->
     <EmbeddedResource Include="assets\BoscaliSummer.nobp" Condition="Exists('assets\BoscaliSummer.nobp')">
       <LogicalName>BoscaliSummer.Assets.nobp</LogicalName>
     </EmbeddedResource>
   </ItemGroup>
   <ItemGroup Label="Custom maps">
-    <!-- One bundle per map, written by `nomod map gen` + `nomod map bake` (tools/Build-MapBundle.ps1). The Maps module
-         lists every BoscaliSummer.Maps.*.bsmap resource. -->
-    <EmbeddedResource Include="modules\Maps\Assets\*.bsmap" LogicalName="BoscaliSummer.Maps.%(Filename).bsmap" />
+    <!-- Per map, written by `nomod map gen` + `nomod map bake` (tools/Build-MapBundle.ps1): the bundle <id>.bsmap, its
+         sidecar <id>.map.json (the manifest plus the bundle's hash) and the preview <id>.card.png. The Maps module lists
+         every BoscaliSummer.Maps.*.map.json resource and opens a bundle only when its map is played; a loose
+         <plugin folder>\Maps\<id>.bsmap wins over the embedded one. mapkit.bskit is the shared scenery kit (`nomod map kit`). -->
+    <EmbeddedResource Include="modules\Maps\Assets\*.bsmap;modules\Maps\Assets\*.map.json;modules\Maps\Assets\*.modes.json;modules\Maps\Assets\*.card.png;modules\Maps\Assets\*.bskit" LogicalName="BoscaliSummer.Maps.%(Filename)%(Extension)" />
   </ItemGroup>
   <Target Name="WarnWhenNoMapBundle" BeforeTargets="CoreCompile">
-    <ItemGroup><MapBundle Include="modules\Maps\Assets\*.bsmap" /></ItemGroup>
-    <Warning Condition="'@(MapBundle)' == ''" Text="No map bundle in modules\Maps\Assets: this build ships without Marisol Shoals. Run nomod map gen and nomod map bake." />
+    <ItemGroup><MapSidecar Include="modules\Maps\Assets\*.map.json" /></ItemGroup>
+    <Warning Condition="'@(MapSidecar)' == ''" Text="No baked map in modules\Maps\Assets: this build ships without the mod's own maps. Run nomod map gen and nomod map bake." />
+    <Warning Condition="!Exists('modules\Maps\Assets\mapkit.bskit')" Text="No modules\Maps\Assets\mapkit.bskit: this build ships without the scenery kit. Run nomod map kit." />
   </Target>
-  <ItemGroup Label="Skylark aircraft artwork">
-    <EmbeddedResource Include="assets\SkylarkVTOL\Unity\skylark.bundle" Condition="Exists('assets\SkylarkVTOL\Unity\skylark.bundle')">
-      <LogicalName>BoscaliSummer.SkylarkAssets.bundle</LogicalName>
-    </EmbeddedResource>
-  </ItemGroup>
-
   <ItemGroup Label="SA-74N bomb artwork">
     <EmbeddedResource Include="modules\Vanguard\Assets\sa74-mushroom.bundle" Condition="Exists('modules\Vanguard\Assets\sa74-mushroom.bundle')">
       <LogicalName>BoscaliSummer.Vanguard.sa74-mushroom.bundle</LogicalName>
@@ -329,7 +332,7 @@
       <LogicalName>BoscaliSummer.ChatterVoices.%(RecursiveDir)%(Filename)%(Extension)</LogicalName>
     </EmbeddedResource>
     <!-- The built-in mission scripts (docs/SCENARIOS.md); ScenarioLibrary loads every BoscaliSummer.Scenario.*.scenario. -->
-    <EmbeddedResource Include="modules\Scenario\Assets\*.scenario;modules\Scenario\Assets\*.mp3;modules\Scenario\Assets\*.ogg;modules\Scenario\Assets\*.webm">
+    <EmbeddedResource Include="modules\Scenario\Assets\*.scenario;modules\Scenario\Assets\*.mp3;modules\Scenario\Assets\*.ogg;modules\Scenario\Assets\*.mp4">
       <LogicalName>BoscaliSummer.Scenario.%(Filename)%(Extension)</LogicalName>
     </EmbeddedResource>
   </ItemGroup>

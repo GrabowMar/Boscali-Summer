@@ -1,9 +1,31 @@
 # Changelog
 
-## Unreleased
+## 0.2.15 — Territorial Expansion 1/2
 
-- Removed legacy AgX tonemapping and its development assets. Cinematic colour grading, light streaks,
-  sky dithering and optional SMAA remain available.
+**Early version, still rough.** This is the first half of the Territorial Expansion update, out early so you can
+fly the new maps now. Expect missing polish, visual glitches and bugs; part 2 finishes the job. Multiplayer remains
+experimental; all players should use the same mod version.
+
+- **Four new maps.** The mod now brings its own theatres next to Heartland and Ignus Archipelago:
+  the **Marisol Islands** (scattered island groups), **Ashkara** (a desert island around the ruin of the Helios Array),
+  **Hvitsund** (fjords, glacier ice and Polaris Station) and **Tassara** (open desert).
+- **Lived-in ground:** towns, roads, rivers, bridges, airstrips and landmarks such as a castle, an oil platform and
+  an abandoned concrete plant, all dressed in the game's own terrain, grass and forest.
+- **Game modes everywhere:** WarBox, Naval War, King of the Hill and Slippery Slope run on the new maps, from one
+  picker tab. Fuzzball and Heavyweight move to Tassara.
+- **Climate per map:** each map has its own temperature, haze and snow, and the weather leans toward it.
+- **SA-74N remade:** a 74-megaton burst with a double-pulse flash, a mushroom that stands for 25 minutes, fallout,
+  ash and a dark, contaminated map for the rest of the mission.
+- **Visor:** the TAC BOARD is now one bar (WPN, CM, SYS, INFO) with a refit HUD and a new colour scheme.
+- **World and fixes:** forest fires leave glowing embers and cost less, Twelve Miles Out opens with a prerendered
+  intro film, and a round of stability fixes.
+- **Multiplayer:** a client whose build of the hosted map differs is turned away with a reason.
+
+**Install:** extract `BoscaliSummer-0.2.15.zip` into the Nuclear Option game folder, or install `BoscaliSummer.dll`
+with your mod manager. Requires BepInEx 5.4.23+; Blueprinter enables the bundled custom content.
+Back up saves and configuration before updating.
+
+[Source for this release](https://github.com/GrabowMar/Boscali-Summer/tree/v0.2.15-alpha), including adapted weather shader source and build helpers. Third-party licence notices are in the ZIP and embedded in the DLL.
 
 ## 0.2.14 — Helltaker Update
 
