@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/GrabowMar/Boscali-Summer/releases/tag/v0.2.15-alpha"><img src="https://img.shields.io/badge/release-0.2.15_alpha-f0b56e?style=flat-square&labelColor=0b1b23" alt="Release 0.2.15 alpha"></a>
+  <a href="https://github.com/GrabowMar/Boscali-Summer/releases/tag/v0.2.15-alpha.2"><img src="https://img.shields.io/badge/release-0.2.15_alpha_2%2F3-f0b56e?style=flat-square&labelColor=0b1b23" alt="Release 0.2.15 alpha, Territorial Expansion 2/3"></a>
   <img src="https://img.shields.io/badge/status-alpha-8fb4b8?style=flat-square&labelColor=0b1b23" alt="Status: alpha">
   <img src="https://img.shields.io/badge/Nuclear_Option-0.34.6-7fd6cf?style=flat-square&labelColor=0b1b23" alt="Nuclear Option 0.34.6">
   <a href="https://github.com/BepInEx/BepInEx/releases"><img src="https://img.shields.io/badge/BepInEx-5.4.23%2B-7fd6cf?style=flat-square&labelColor=0b1b23" alt="BepInEx 5.4.23 or newer"></a>
@@ -27,20 +27,22 @@
 </p>
 
 <p align="center">
-  <a href="#screenshots"><img src="media/readme/hero.png" alt="Three FS-20 Vortex fighters low over the sea off Boscali at sunset, the sun's path burning on the water" width="100%"></a>
+  <a href="#screenshots"><img src="media/readme/hero.png" alt="Three FS-20 Vortex fighters fly in loose formation over a hazy sea under a green-gold sunset sky, with cumulus clouds and a distant mountain range" width="100%"></a>
 </p>
 
 > *"All flights, Control. Weather is closing from the west, the front moved four klicks overnight and somebody is jamming the tower. Good morning, Boscali."*
 
 Nuclear Option hands you a jet and a war. **Boscali Summer builds everything around the canopy glass**: a wing that flies on your orders, a front line that grinds through towns and leaves them burning, satellites, hackers and special forces on call, storm fronts rolling in off the coast, and a radio full of people having a worse day than you.
 
-Start with **Twelve Miles Out** in the mission picker's **Boscali Summer** group: coup morning in the Ignus archipelago, and you fly for a private security firm keeping a freighter convoy afloat while the republic falls apart behind you. The **Boscali Summer Gamemodes** group adds three more ways to fight:
+Start with **The Tassara Job** in the mission picker's **Boscali Summer** group: a small freight-and-aviation firm that is really a mercenary outfit is hired to stop an unmarked cargo flight over the Tassara desert, and the cargo turns out to be guns for a coup. The **Boscali Summer Gamemodes** group adds three more ways to fight:
 
 - **WarBox** — a long combined-arms sandbox with bigger escalation thresholds, reserves and logistics, and a dynamic contract board. Victory is decided by the war's own strategic objectives, not a scoreboard.
 - **Fuzzball** — airborne team combat with equal plane access and no ground war. First to 75 kills, or the higher score at 20 minutes.
 - **Heavyweight** — cargo delivery against interception. Deliver crates for points, then teams swap roles on the same routes. Highest total wins.
 
-New in **0.2.15** (*Territorial Expansion 1/2*, an early and still rough build): the mod's **own maps**. Marisol Islands, Ashkara, Hvitsund and Tassara come with towns, roads, airstrips and game modes of their own.
+New in **0.2.15** (*Territorial Expansion 2/3*): a new campaign start, **The Tassara Job**, flown for Meridian Freight with Paragon or Renegade radio replies; oil rigs and sea fortresses that break apart point by point; and lived-in scenery on the mod's maps.
+
+Since *Territorial Expansion 1/2* (an early and still rough build): the mod's **own maps**. Marisol Islands, Ashkara, Hvitsund and Tassara come with towns, roads, airstrips and game modes of their own.
 
 Since **0.2.14** (the *Helltaker Update*): **Hell's Army**. Summon the invasion from **MISC > SPOOKTOBER** (single-player only), fight its ground and air waves, then dive through the ground rift into Hell and destroy three guarded rift anchors to close it. Hell can capture airbases and spread volcanic corruption; closing the rift restores what it took.
 
@@ -141,34 +143,34 @@ Run other visual mods? **SET > COMPAT** shares the sky with **NoAtmoFX** and spl
 
 <table>
 <tr>
-<td width="33%"><a href="media/readme/storm.png"><img src="media/readme/storm.png" alt="A three-ship of FS-20 Vortex fighters under the cloud base at dusk, a cumulonimbus tower and its anvil rising beside the low sun"></a></td>
-<td width="33%"><a href="media/readme/cockpit.png"><img src="media/readme/cockpit.png" alt="FS-20 Vortex cockpit with the HUD and two wingmen ahead over broken cloud"></a></td>
-<td width="33%"><a href="media/readme/cloud-sea.png"><img src="media/readme/cloud-sea.png" alt="Three FS-20 Vortex fighters above a sea of cloud at sunset, contrails behind them"></a></td>
+<td width="33%"><a href="media/readme/storm.png"><img src="media/readme/storm.png" alt="Three FS-20s fly abreast under a dark, heavy overcast with a dusky sun glowing on the water beneath them"></a></td>
+<td width="33%"><a href="media/readme/cockpit.png"><img src="media/readme/cockpit.png" alt="Cockpit view of an FS-20 Vortex over a hazy, partly cloudy sky with low cumulus banks above a coastline, with the green HUD showing speed, altitude, heading, fuel and throttle"></a></td>
+<td width="33%"><a href="media/readme/cloud-sea.png"><img src="media/readme/cloud-sea.png" alt="A low sun glows over a sea of pale cloud, with three FS-20s flying above the deck and a faint exhaust trail behind the centre jet"></a></td>
 </tr>
 <tr>
-<td align="center"><sub><b>Storm season</b> · the wing under a cumulonimbus</sub></td>
-<td align="center"><sub><b>Cockpit</b> · HUD, TAC BOARD and the wing</sub></td>
-<td align="center"><sub><b>Above the deck</b> · a sea of cloud</sub></td>
+<td align="center"><sub><b>Storm season</b> · the wing under heavy overcast</sub></td>
+<td align="center"><sub><b>Cockpit</b> · the HUD over the coast</sub></td>
+<td align="center"><sub><b>Above the deck</b> · a sea of cloud at sunset</sub></td>
 </tr>
 <tr>
-<td width="33%"><a href="media/readme/command.png"><img src="media/readme/command.png" alt="The STR board beside the relief map with frontline, operations and sortie offers"></a></td>
-<td width="33%"><a href="media/readme/support-space.png"><img src="media/readme/support-space.png" alt="The SPACE front window with satellite coverage circles and the programme queue"></a></td>
-<td width="33%"><a href="media/readme/weather-console.png"><img src="media/readme/weather-console.png" alt="The weather console with synoptic chart, sky picker and set-pieces"></a></td>
+<td width="50%"><a href="media/readme/command.png"><img src="media/readme/command.png" alt="The theater command screen shows a shaded relief map of the island with coloured front lines, green and yellow operation arrows, and a left-hand panel of war plan, sorties and platforms"></a></td>
+<td width="50%"><a href="media/readme/support-space.png"><img src="media/readme/support-space.png" alt="The OPS SPACE FRONT window open over a dark relief map, with a cyan-outlined satellite coverage footprint around the on-station DARKSTAR optical satellite, and the panel listing its status, pad and fleet counts and the launch queue"></a></td>
 </tr>
 <tr>
 <td align="center"><sub><b>Theater command</b> · the STR board over a live war</sub></td>
-<td align="center"><sub><b>Space front</b> · satellites and programmes</sub></td>
+<td align="center"><sub><b>Space front</b> · satellites, coverage and programmes</sub></td>
+</tr>
+<tr>
+<td width="50%"><a href="media/readme/weather-console.png"><img src="media/readme/weather-console.png" alt="The MET OFFICE weather console in a cockpit view, with the Fair-Weather Cumulus preset selected and the Sky Overhead readout showing FEW at 6% cover"></a></td>
+<td width="50%"><a href="media/readme/vanguard.png"><img src="media/readme/vanguard.png" alt="A VANGUARD formation of drones, missiles, pods and gliders flies over a coastal bay and green hills"></a></td>
+</tr>
+<tr>
 <td align="center"><sub><b>MET OFFICE</b> · the host's weather console</sub></td>
-</tr>
-<tr>
-<td colspan="3"><a href="media/readme/vanguard.png"><img src="media/readme/vanguard.png" alt="The VANGUARD gliders, missiles and pods lined up in the air above the coast" width="100%"></a></td>
-</tr>
-<tr>
-<td colspan="3" align="center"><sub><b>VANGUARD</b> · the experimental shelf over the coast</sub></td>
+<td align="center"><sub><b>VANGUARD</b> · the experimental shelf over the coast</sub></td>
 </tr>
 </table>
 
-<p align="center"><sub>Unedited in-game captures. Some show earlier versions of the panels.</sub></p>
+<p align="center"><sub>Unedited in-game captures.</sub></p>
 
 ## Install
 
@@ -187,7 +189,7 @@ Run other visual mods? **SET > COMPAT** shares the sky with **NoAtmoFX** and spl
 **Then:**
 
 1. Install BepInEx into the game folder, start the game once so it creates its folders, and close it.
-2. Download **`BoscaliSummer-0.2.15.zip`** from the [release page](https://github.com/GrabowMar/Boscali-Summer/releases/tag/v0.2.15-alpha) and extract it into the game folder. You should end up with:
+2. Download **`BoscaliSummer-0.2.15.zip`** from the [release page](https://github.com/GrabowMar/Boscali-Summer/releases/tag/v0.2.15-alpha.2) and extract it into the game folder. You should end up with:
 
    ```text
    Nuclear Option/BepInEx/plugins/BoscaliSummer/BoscaliSummer.dll
@@ -269,9 +271,18 @@ Start with `BepInEx/LogOutput.log` — copy it **before** you restart, because t
 <summary><b>The log is full of warnings</b></summary>
 <br>
 
-Most of them are not the mod's. Expected and harmless: Blueprinter `PatchRunner ... Could not set` lines for Boscali Summer materials; Discord `RPC` and Steam `SDR network config` retries; a Wing Command warning if the old stand-alone plugin is still installed (delete `WingCommand.dll` to clear it).
+Most of them are not the mod's. Expected and harmless: Blueprinter `PatchRunner ... Could not set` lines for Boscali Summer materials; four Blueprinter `[Ops] Aircraft Aryx_CargoPlane1 not found` lines at boot when the third-party Aryx MC-260 Chimera pack isn't installed — the optional second carrier for the paratroopers and the Skywell, Hamilcar and Kestrel pods simply isn't added, and everything still mounts on the Tarantula; Blueprinter `Game asset LOD ... has 2 matches` — the game itself ships two materials named `LOD`, and either renders the same; Discord `RPC` and Steam `SDR network config` retries; a Wing Command warning if the old stand-alone plugin is still installed (delete `WingCommand.dll` to clear it).
 
 Anything with `Boscali Summer` in it and the word `Error` or `Exception` is worth a [bug report](#reporting-a-bug).
+
+</details>
+
+<details>
+<summary><b>A Skylark lost its gear while parked on a ship</b></summary>
+<br>
+
+- `[Skylark] gear ... broke: contact ...` means the gear really did come off, and names the collider the game blamed. The line reads `fold 1,00`, `LockedRetracted` when the gear was stowed: the break follows the airframe part that was torn off, not the wheel's own contact.
+- A carrier deck is a moving surface — the ship rides the swell, and its elevator is machinery. Parked with the **gear up**, the airframe rests on it rigidly and a moving deck can shear parts off; park with the **gear down** (AUTO and DRONE modes do this themselves below 10 m) and the suspension rides the motion instead.
 
 </details>
 

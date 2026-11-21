@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.2.15 — Territorial Expansion 2/3
+
+The second part of the Territorial Expansion update. Still an alpha: expect rough edges. Multiplayer remains
+experimental; all players should use the same mod version.
+
+- **New campaign start, The Tassara Job:** flown for Meridian Freight & Aviation Services under the boss LEDGER,
+  with prerendered intro and outro films. Your radio replies are now yours to choose, Paragon or Renegade, and the
+  firm remembers. It has objectives, scripted ambushes and a prerendered helicopter cut-in.
+- **Removed:** chapter 1, Twelve Miles Out, with its recordings and films.
+- **Oil rigs and sea fortresses rebuilt for damage:** each platform is now dozens of independent hit points
+  (gun tubs, deck bays, legs, derrick sections, radar, pontoons) instead of sixteen large chunks. Breaks propagate
+  down the platform's real support chain; sections shed debris, darken and sag, and the hulk lists and sinks over
+  four minutes instead of vanishing.
+- **Realistic platform explosions:** fireballs scale to the section that broke, and a total kill ends in a short
+  rolling series of blasts instead of one sky-blackening storm.
+- **Lived-in maps:** about eighty new scenery shapes (houses, shops, barns, warehouses, industry, stations,
+  checkpoints, camps, fuel points, markets, piers, fences, wrecks, billboards and clutter) with detail and decal
+  surfaces, plus rock outcrops, icebergs and ice floes. Airfields use the game's own assets, the ground takes truer,
+  vanilla-toned colours, and the terrain draws in a seventh of the draw calls. Tassara gains the Grand Erg and
+  airfields the AI can land on; the four maps are rebaked.
+- **SA-74N aftermath:** storm lightning goes silent once the bomb lands, the whole map is scorched within a minute,
+  and a map-scale firestorm sends up dense smoke, a high soot deck and embers. The blast sound is remade.
+- **Boot-log noise, explained:** the README's troubleshooting section names the warnings a healthy install still shows.
+
+**Install:** extract `BoscaliSummer-0.2.15.zip` into the Nuclear Option game folder, or install `BoscaliSummer.dll`
+with your mod manager. Requires BepInEx 5.4.23+; Blueprinter enables the bundled custom content.
+Back up saves and configuration before updating.
+
 ## 0.2.15 — Territorial Expansion 1/2
 
 **Early version, still rough.** This is the first half of the Territorial Expansion update, out early so you can

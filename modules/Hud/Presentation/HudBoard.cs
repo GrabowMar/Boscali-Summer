@@ -289,7 +289,7 @@ namespace BoscaliSummer.Modules.Hud.Presentation
                 WarnUp = alerts != null && alerts.WarningUp,
                 OnlineBeat = boot.TakeOnlineBeat(),
                 Degrade = VisorDamage.Level(frame.Damage),
-                Jam = aircraft != null && combat != null ? Mathf.Clamp01(NativeRefs.Get(JamRef, combat)) : 0f,      // the game's own "an enemy jammer is working on my jet" level (CombatHUD.jamAccumulation, 0..1)
+                Jam = aircraft != null && combat != null ? Mathf.Clamp01(NativeRefs.Get(JamRef, combat)) : 0f,
                 ShaderOn = VisorGlitch.Ready,
                 ReducedFlashes = ReducedFlashes != null && ReducedFlashes(),
             });
@@ -430,7 +430,7 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             };
             if (ScopeFeeds.TryRead(out StoresScope stores)) { inputs.Stations = stores.StationCount; inputs.HasSafety = stores.Selected >= 0; inputs.Safe = stores.Safe; }
             RefreshIdentity(aircraft, true);
-            boot.Begin(mode, Time.unscaledTime, inputs, identityCallsign);
+            boot.Begin(mode, Time.unscaledTime, inputs, null);      // no name on the visor (2026-11-19, user)
             bootedFor = aircraft;
             everBooted = true;
         }
@@ -625,7 +625,7 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             string cameraCode = null;
             float range = float.NaN, closure = float.NaN, aspect = float.NaN;
             Aircraft camOwner = viewingOwnExternally ? ownAircraft : hudAircraft;
-            if (camOwner != null && camOwner.targetCam != null &&
+            if ((settings?.TargetCam.Value ?? true) && camOwner != null && camOwner.targetCam != null &&
                 BoscaliSummer.Core.Game.NativeCamera.ReadMode(camOwner.targetCam) != TargetCam.CamMode.landingMode &&
                 BoscaliSummer.Core.Game.NativeCamera.TryGet(camOwner, out Camera camera, out string mode) &&
                 camera.targetTexture != null && camera.targetTexture.IsCreated())
@@ -699,6 +699,8 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             if (filter != null && filter.HasFlightAssist()) s.FlightAssist = a.flightAssist;
             if (filter != null && filter.HasAutoHover()) s.AutoHover = a.IsAutoHoverEnabled();
             if (a.radar != null) s.RadarEmitting = a.radar.activated;
+            LaserDesignator laser = a.GetLaserDesignator();
+            if (laser != null) s.Laser = laser.LasedTargetCount() > 0;
             if (BoscaliSummer.Core.Game.GameAccess.TryGetNightVisionState(out bool nvg, out _)) { s.NightVision = nvg; s.NvgLegend = BoscaliSummer.Core.Game.NightVisionLink.Legend; }
             return s;
         }

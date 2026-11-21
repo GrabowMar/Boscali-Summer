@@ -62,9 +62,19 @@ namespace BoscaliSummer.Modules.Maps.Domain
         [Serializable]
         internal sealed class Strip
         {
-            public string name = "", role = "", surface = "";
+            public string name = "", role = "", surface = "", side = "";
             public float x, y, z, length, width = 40f, padLength, padWidth;
             public int heading;
+            /// <summary>The AI's taxi routes of the airfield, made by the generator: flat x, y, z, x, y, z — each pair
+            /// one straight road, joining the others at shared end points. The bake paves them and MapBuilder gives
+            /// them to the game's <see cref="NuclearOption.Airbase"/> as its taxi network.</summary>
+            public float[] taxi = new float[0];
+            /// <summary>Runway exits, for what lands: flat x, y, z, heading, four of them.</summary>
+            public float[] exits = new float[0];
+            /// <summary>Where aircraft are serviced: flat x, y, z.</summary>
+            public float[] service = new float[0];
+            /// <summary>The vertical-landing pad: x, y, z and the heading it faces.</summary>
+            public float[] pad = new float[0];
         }
         /// <summary>One of the game's buildings (or, <c>scenery</c>, scenery objects) by its mission key, at map metres,
         /// facing compass <c>yaw</c>; <c>side</c> red | blue | ""; <c>airbase</c> the strip it belongs to, or -1.</summary>
@@ -156,6 +166,20 @@ namespace BoscaliSummer.Modules.Maps.Domain
             if (bytes == null || bytes.Length == 0) return "the bundle is missing or empty";
             if (bundleBytes > 0 && bytes.Length != bundleBytes) return "the bundle is " + bytes.Length + " bytes, the sidecar says " + bundleBytes;
             string actual = HashOf(bytes);
+            return string.Equals(actual, bundleHash, StringComparison.Ordinal) ? null : "the bundle is build " + actual + ", the sidecar says " + bundleHash;
+        }
+
+        /// <summary>The same check on a seekable stream (an embedded resource or loose file), with no managed copy of the
+        /// bundle; the stream is left at its start for AssetBundle.LoadFromStream.</summary>
+        public string BundleProblem(System.IO.Stream stream)
+        {
+            if (string.IsNullOrEmpty(bundleHash)) return "the sidecar has no bundleHash (it was not written by the bake)";
+            if (stream == null || !stream.CanSeek || stream.Length == 0) return "the bundle is missing or empty";
+            if (bundleBytes > 0 && stream.Length != bundleBytes) return "the bundle is " + stream.Length + " bytes, the sidecar says " + bundleBytes;
+            string actual;
+            using (SHA256 sha = SHA256.Create())
+                actual = BitConverter.ToString(sha.ComputeHash(stream), 0, 4).Replace("-", "").ToLowerInvariant();
+            stream.Position = 0;
             return string.Equals(actual, bundleHash, StringComparison.Ordinal) ? null : "the bundle is build " + actual + ", the sidecar says " + bundleHash;
         }
 
