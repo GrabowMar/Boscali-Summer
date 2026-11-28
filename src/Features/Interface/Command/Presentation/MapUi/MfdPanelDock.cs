@@ -276,9 +276,6 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
             return Mathf.Clamp(width, 360f, MaxColumnWidth);
         }
 
-        public static float AvailableHeight(float fallback) =>
-            dock == null || dock.rect.height <= 1f ? fallback : dock.rect.height;
-
         private static void FitConsoles(MFDScreen screen)
         {
             if (screen == null || dock == null) return;

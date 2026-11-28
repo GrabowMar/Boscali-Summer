@@ -259,11 +259,6 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
             Echo(mode == MapBoxMode.Drop ? changed + " TRACKS DROPPED" : changed + " TRACKS ADDED");
         }
 
-        internal static void OpenCardForTest(DynamicMap map, Vector2 screen, GlobalPosition ground) => ShowMenu(map, ground, screen);
-
-        internal static bool BannerShown => banner != null && banner.gameObject.activeInHierarchy;
-        internal static bool PauseHeld => pauseHeld;
-
         internal static MapBoxMode BoxDragging => boxPress && boxDragged ? boxMode : MapBoxMode.None;
 
         internal static Rect CurrentBoxScreenRect

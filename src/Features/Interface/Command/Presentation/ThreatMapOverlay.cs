@@ -46,7 +46,7 @@ namespace BoscaliSummer.Features.Command.Presentation
 
         protected override string RootName => "BoscaliHoverRanges";
 
-        protected override bool Wanted => ModuleServices.TryGet(out IMapProjection projection) && projection.IsActive;
+        protected override bool Wanted => MfdTerrainRelief.IsDrawing;
 
         public override void ResetForScene()
         {
@@ -182,7 +182,8 @@ namespace BoscaliSummer.Features.Command.Presentation
 
             private void LateUpdate()
             {
-                bool active = ModuleServices.TryGet(out IMapProjection projection) && projection.IsActive;
+                IMapProjection projection = MfdMapProjection.Instance;
+                bool active = projection.IsActive;
                 int view = active ? projection.Revision : 0;
                 float scale = transform.lossyScale.x;
                 float factor = map != null ? map.mapDisplayFactor : 0f;
@@ -199,7 +200,8 @@ namespace BoscaliSummer.Features.Command.Presentation
                 vh.Clear();
                 if (map == null || !isActiveAndEnabled || !(map.mapDisplayFactor > 0f)) return;
                 float scale = Mathf.Max(.001f, Mathf.Abs(transform.lossyScale.x));
-                bool active = ModuleServices.TryGet(out IMapProjection projection) && projection.IsActive;
+                IMapProjection projection = MfdMapProjection.Instance;
+                bool active = projection.IsActive;
                 Color radar = AvTheme.RailDanger.WithAlpha(Mathf.Clamp01(opacity * 1.8f));
                 Color optical = AvTheme.RailCaution.WithAlpha(Mathf.Clamp01(opacity * 1.6f));
                 for (int i = 0; i < count; i++)

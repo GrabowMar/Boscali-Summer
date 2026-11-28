@@ -54,9 +54,6 @@ namespace BoscaliSummer.Features.Command.Presentation
 
         internal StrControls Controls { get; } = new StrControls();
 
-        internal bool ScreenActiveForAutomation => screen != null && screen.isActive;
-        internal int PageForAutomation => console != null ? console.CurrentPage : -1;
-
         internal void Configure(CommandSettings config, IStrHub strHub, ManualLogSource logger)
         {
             Active = this;
@@ -198,8 +195,6 @@ namespace BoscaliSummer.Features.Command.Presentation
             p.Section(AvIcon.UsersGroup, "CHAIN OF COMMAND", "READ ONLY");
             Add(PageStatus, p, new StrChainPart(p.Content, Controls, hub));
         }
-
-        internal void BindNow() => Bind(true);
 
         private void Bind(bool all)
         {

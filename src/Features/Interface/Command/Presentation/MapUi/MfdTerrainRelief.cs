@@ -2038,6 +2038,8 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
 
     internal sealed class MfdMapProjection : IMapProjection
     {
+        internal static readonly MfdMapProjection Instance = new MfdMapProjection();
+
         public bool IsActive => MfdTerrainRelief.IsDrawing;
         public int Revision => MfdTerrainRelief.ViewRevision;
 
@@ -2052,6 +2054,12 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
         }
 
         public bool Focus(float worldX, float worldZ) => MapFocus.To(worldX, worldZ, true);
+
+        public bool TryGetIsLand(out Func<float, float, bool> isLand)
+        {
+            isLand = MfdTerrainRelief.TryGetHeightField(out TerrainHeightField terrain) ? terrain.IsLand : null;
+            return isLand != null;
+        }
     }
 
     [HarmonyPatch(typeof(GridLabels), "LateUpdate")]

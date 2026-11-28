@@ -18,22 +18,6 @@ namespace BoscaliSummer.Features.Command.Presentation
         }
     }
 
-    internal static class StrTips
-    {
-        public static void Metric(AvMetric metric, string tip)
-        {
-            if (metric == null || metric.Rect == null) return;
-            Transform frame = metric.Rect.Find("Frame");
-            var graphic = frame != null ? frame.GetComponent<AvFrame>() : null;
-            if (graphic == null) return;
-            graphic.raycastTarget = true;
-
-            Canvas host = metric.Rect.GetComponentInParent<Canvas>();
-            if (host != null && host.GetComponent<GraphicRaycaster>() == null) host.gameObject.AddComponent<GraphicRaycaster>();
-            AvHelpTip.Attach(graphic.gameObject, tip);
-        }
-    }
-
     internal static class StrPaint
     {
         public static TMP_Text Fit(RectTransform parent, string name, AvTextRole role,

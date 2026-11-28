@@ -28,7 +28,6 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
         internal static float Height => folded ? HeadH : HeadH + BodyH;
 
         internal static bool Shown => root != null && root.gameObject.activeInHierarchy;
-        internal static string BodyText => body != null ? body.text : null;
 
         internal static void Ensure(Canvas canvas, MfdLayout.Columns columns)
         {

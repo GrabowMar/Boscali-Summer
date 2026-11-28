@@ -64,7 +64,6 @@ namespace BoscaliSummer.Features.Command
             context.AddClientKey("MAP HOLD KEY", "Hold to enlarge the tactical quick map in flight (scroll/+/- zoom, N north-up).", context.Settings.Command.MapHoldKey, false);
             context.AddService<IRadialMenuPage>(new TargetPresetRadialPage());
             context.AddService<IVisorTerrainSettings>(context.Settings.Command);
-            context.AddService<ITerrainLandMask>(new TerrainLandMask());
             context.AddService<ITacticalLog>(new TacticalLog());
 
             PoliticsWire.Posted += headline => TacticalLog.Add(TacticalLogEntry.News, headline);
@@ -72,7 +71,7 @@ namespace BoscaliSummer.Features.Command
             ComMapOverlay overlay = context.AddSceneService<ComMapOverlay>(53);
 
             context.AddService<ComMapOverlay>(overlay);
-            context.AddService<IMapProjection>(new MfdMapProjection());
+            context.AddService<IMapProjection>(MfdMapProjection.Instance);
             ThreatMapOverlay threats = context.AddSceneService<ThreatMapOverlay>(54);
             context.AddService<ThreatMapOverlay>(threats);
             RoadMapOverlay roads = context.AddSceneService<RoadMapOverlay>(54);

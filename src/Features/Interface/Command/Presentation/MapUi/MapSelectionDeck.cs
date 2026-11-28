@@ -34,7 +34,6 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
         internal static bool Folded => embedded ? MfdMapControls.Folded : folded;
 
         internal static bool Shown => root != null && root.gameObject.activeInHierarchy;
-        internal static string CountText => count != null ? count.text : null;
         internal static string StatusLine => Line();
 
         private const string ChromeName = "NOAvionics.MapChrome";

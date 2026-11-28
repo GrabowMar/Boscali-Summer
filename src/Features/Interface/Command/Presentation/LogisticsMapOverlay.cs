@@ -198,7 +198,8 @@ namespace BoscaliSummer.Features.Command.Presentation
 
             private void LateUpdate()
             {
-                bool active = ModuleServices.TryGet(out IMapProjection projection) && projection.IsActive;
+                IMapProjection projection = MfdMapProjection.Instance;
+                bool active = projection.IsActive;
                 int view = active ? projection.Revision : 0;
                 float scale = transform.lossyScale.x, factor = map != null ? map.mapDisplayFactor : 0f;
                 float size = MapSymbology.SizeFactor();
@@ -212,7 +213,8 @@ namespace BoscaliSummer.Features.Command.Presentation
                 vh.Clear();
                 if (owner == null || map == null || !isActiveAndEnabled || !(map.mapDisplayFactor > 0f)) return;
                 float px = 1f / Mathf.Max(.001f, Mathf.Abs(transform.lossyScale.x));
-                bool active = ModuleServices.TryGet(out IMapProjection projection) && projection.IsActive;
+                IMapProjection projection = MfdMapProjection.Instance;
+                bool active = projection.IsActive;
                 float ink = Mathf.Clamp01(opacity * 2.4f);
                 Color friendly = AvTheme.RailInfo.WithAlpha(ink), hostile = AvTheme.RailDanger.WithAlpha(ink);
 

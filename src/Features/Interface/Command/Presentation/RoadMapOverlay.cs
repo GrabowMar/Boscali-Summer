@@ -21,7 +21,7 @@ namespace BoscaliSummer.Features.Command.Presentation
         protected override string RootName => "BoscaliRoads";
 
         protected override bool Wanted =>
-            settings.MapRoads.Value && ModuleServices.TryGet(out IMapProjection projection) && projection.IsActive;
+            settings.MapRoads.Value && MfdTerrainRelief.IsDrawing;
 
         [RequireComponent(typeof(CanvasRenderer))]
         [DefaultExecutionOrder(101)]
@@ -43,7 +43,8 @@ namespace BoscaliSummer.Features.Command.Presentation
 
             private void LateUpdate()
             {
-                if (!ModuleServices.TryGet(out IMapProjection projection) || !projection.IsActive) return;
+                IMapProjection projection = MfdMapProjection.Instance;
+                if (!projection.IsActive) return;
                 float scale = transform.lossyScale.x;
                 if (projection.Revision == revision && scale == lastScale) return;
                 revision = projection.Revision; lastScale = scale;
@@ -54,8 +55,8 @@ namespace BoscaliSummer.Features.Command.Presentation
             {
                 vh.Clear();
                 RoadNetwork network = NetworkSceneSingleton<LevelInfo>.i?.roadNetwork;
-                if (network?.roads == null || !ModuleServices.TryGet(out IMapProjection projection) ||
-                    !projection.IsActive) return;
+                IMapProjection projection = MfdMapProjection.Instance;
+                if (network?.roads == null || !projection.IsActive) return;
                 float scale = Mathf.Max(.001f, Mathf.Abs(transform.lossyScale.x));
                 const float minimumStepSq = MinimumStepPixels * MinimumStepPixels;
                 foreach (Road road in network.roads)

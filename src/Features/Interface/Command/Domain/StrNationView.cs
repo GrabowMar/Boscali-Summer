@@ -33,8 +33,6 @@ namespace BoscaliSummer.Features.Command.Domain
             return n;
         }
 
-        public static bool IsLow(StockView s) => s.Target > 0 && s.Count * 2 < s.Target;
-
         public static int Lines(NationView v, StrLineRow[] rows)
         {
             int n = 0;
