@@ -1,7 +1,7 @@
 using UnityEngine;
-
 using BoscaliSummer.Core.Math;
-namespace BoscaliSummer.Core.Flight
+
+namespace BoscaliSummer.Core.Flight.Game
 {
     internal static class EngineMath
     {

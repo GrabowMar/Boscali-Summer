@@ -1,15 +1,18 @@
 #if !PUBLIC_RELEASE
 using System;
 using System.Collections.Generic;
-using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Game;
-using BoscaliSummer.Core.Services;
-using BoscaliSummer.Modules.Command.Presentation.MapUi;
-using NOAvionics;
 using UnityEngine;
 using static BoscaliSummer.Core.Diagnostics.AutomationArgs;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Core.Services;
+using BoscaliSummer.Features.Command.Presentation.MapUi;
+using BoscaliSummer.Ui;
+using BoscaliSummer.Ui.Fui;
+using BoscaliSummer.Ui.Pure;
 
-namespace BoscaliSummer.Modules.Command.Runtime
+namespace BoscaliSummer.Features.Command.Runtime
 {
     public static partial class MapInputAutomation
     {

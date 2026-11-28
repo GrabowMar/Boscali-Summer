@@ -3,13 +3,12 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Reflection;
-using BoscaliSummer.Core.Game;
-using BoscaliSummer.Modules.SeaStructures.Domain;
-using BoscaliSummer.Modules.SeaStructures.Runtime;
 using UnityEngine;
 using static BoscaliSummer.Core.Diagnostics.AutomationArgs;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Features.SeaStructures.Domain;
 
-namespace BoscaliSummer.SeaStructures
+namespace BoscaliSummer.Features.SeaStructures.Runtime
 {
     public static partial class SeaStructureAutomation
     {

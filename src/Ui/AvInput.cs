@@ -2,7 +2,7 @@ using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
-namespace NOAvionics
+namespace BoscaliSummer.Ui
 {
     public static class AvInput
     {

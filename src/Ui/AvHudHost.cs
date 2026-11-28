@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace NOAvionics
+namespace BoscaliSummer.Ui
 {
     public sealed class AvHudHost
     {

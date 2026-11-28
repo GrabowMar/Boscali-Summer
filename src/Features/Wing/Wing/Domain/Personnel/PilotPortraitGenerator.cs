@@ -1,6 +1,8 @@
 using System;
 using BoscaliSummer.Core.Contracts;
-namespace BoscaliSummer.Modules.Wing.Domain
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Features.Wing.Domain.Economy;
+namespace BoscaliSummer.Features.Wing.Domain.Personnel
 {
     internal enum PortraitBody
     {

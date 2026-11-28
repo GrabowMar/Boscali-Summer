@@ -2,15 +2,15 @@ using System;
 using System.Collections.Generic;
 using System.Reflection;
 using BepInEx.Logging;
-using BoscaliSummer.Core.Game;
-using BoscaliSummer.Core.Scenario;
-using BoscaliSummer.Modules.Pmc.Configuration;
 using HarmonyLib;
 using Mirage;
 using NuclearOption.SavedMission;
 using UnityEngine;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Core.Scenario;
+using BoscaliSummer.Features.Pmc.Configuration;
 
-namespace BoscaliSummer.Modules.Pmc.Runtime
+namespace BoscaliSummer.Features.Pmc.Runtime
 {
     internal sealed class ExtraSide
     {

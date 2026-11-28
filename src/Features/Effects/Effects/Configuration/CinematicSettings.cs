@@ -1,6 +1,6 @@
 using BepInEx.Configuration;
 
-namespace BoscaliSummer.Modules.Effects.Configuration
+namespace BoscaliSummer.Features.Effects.Configuration
 {
     internal sealed class CinematicSettings
     {

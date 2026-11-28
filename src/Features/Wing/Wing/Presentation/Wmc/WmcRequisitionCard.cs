@@ -1,10 +1,12 @@
 using System;
-using NOAvionics;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
+using BoscaliSummer.Ui;
+using BoscaliSummer.Ui.Fui;
+using BoscaliSummer.Ui.Pure;
 
-namespace BoscaliSummer.Modules.Wing.Presentation
+namespace BoscaliSummer.Features.Wing.Presentation.Wmc
 {
     internal sealed class WmcRequisitionCard : AvPart
     {

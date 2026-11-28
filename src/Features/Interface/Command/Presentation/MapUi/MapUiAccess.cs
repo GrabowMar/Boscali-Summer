@@ -1,13 +1,15 @@
 using System.Collections.Generic;
 using System.Reflection;
 using HarmonyLib;
-using NOAvionics;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 using BoscaliSummer.Core.Game;
+using BoscaliSummer.Ui;
+using BoscaliSummer.Ui.Fui;
+using BoscaliSummer.Ui.Pure;
 
-namespace BoscaliSummer.Modules.Command.Presentation.MapUi
+namespace BoscaliSummer.Features.Command.Presentation.MapUi
 {
     internal static class MapUiAccess
     {

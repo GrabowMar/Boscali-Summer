@@ -1,11 +1,13 @@
 using System.Collections.Generic;
-using BoscaliSummer.Modules.Hud.Domain;
 using System.Reflection;
 using HarmonyLib;
 using UnityEngine;
 using UnityEngine.UI;
+using BoscaliSummer.Core;
+using BoscaliSummer.Features.Hud.Domain;
+using BoscaliSummer.Features.Hud.Domain.Scope;
 
-namespace BoscaliSummer.Modules.Hud.Runtime
+namespace BoscaliSummer.Features.Hud.Runtime
 {
     internal sealed class NativeFlightNumberHider
     {

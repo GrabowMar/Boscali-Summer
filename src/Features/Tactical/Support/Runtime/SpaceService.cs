@@ -1,17 +1,19 @@
 using System;
 using System.Collections.Generic;
-using BoscaliSummer.Core.Game;
-using BoscaliSummer.Core.Lifecycle;
-using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Services;
-using BoscaliSummer.Modules.Support.Domain.Fronts;
-using BoscaliSummer.Modules.Support.Domain.Ops;
-using BoscaliSummer.Modules.Support.Domain.Space;
-using BoscaliSummer.Modules.Support.Runtime.Actions;
 using NuclearOption.Networking;
 using UnityEngine;
+using BoscaliSummer.Core;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Core.Lifecycle;
+using BoscaliSummer.Core.Services;
+using BoscaliSummer.Features.Support.Domain.Fronts;
+using BoscaliSummer.Features.Support.Domain.Ops;
+using BoscaliSummer.Features.Support.Domain.Space;
+using BoscaliSummer.Features.Support.Runtime.Actions;
 
-namespace BoscaliSummer.Modules.Support.Runtime
+namespace BoscaliSummer.Features.Support.Runtime
 {
     internal sealed class SpaceService : MonoBehaviour, ISceneService
     {

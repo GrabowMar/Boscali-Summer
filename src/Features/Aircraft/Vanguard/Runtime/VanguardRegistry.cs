@@ -1,7 +1,9 @@
 using System.Collections.Generic;
-using BoscaliSummer.Modules.Vanguard.Domain;
+using BoscaliSummer.Features.Vanguard.Domain;
+using BoscaliSummer.Features.Vanguard.Presentation;
+using BoscaliSummer.Features.Vanguard.Runtime;
 
-namespace BoscaliSummer.Modules.Vanguard.Runtime
+namespace BoscaliSummer.Features.Vanguard.Runtime
 {
     internal static class VanguardRegistry
     {

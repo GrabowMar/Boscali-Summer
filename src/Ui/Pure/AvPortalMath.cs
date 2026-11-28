@@ -1,6 +1,6 @@
 using System.Collections.Generic;
 
-namespace NOAvionics
+namespace BoscaliSummer.Ui.Pure
 {
     public static class AvPortalMath
     {

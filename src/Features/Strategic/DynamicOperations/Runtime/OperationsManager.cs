@@ -1,16 +1,18 @@
 using System;
 using System.Collections.Generic;
-using BoscaliSummer.Modules.DynamicOperations.Configuration;
-using BoscaliSummer.Modules.DynamicOperations.Domain;
-using BoscaliSummer.Modules.DynamicOperations.Networking;
-using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Services;
-using BoscaliSummer.Core.Lifecycle;
-using BoscaliSummer.Core.Game;
 using NuclearOption.Networking;
 using UnityEngine;
+using BoscaliSummer.Core;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Core.Lifecycle;
+using BoscaliSummer.Core.Services;
+using BoscaliSummer.Features.DynamicOperations.Configuration;
+using BoscaliSummer.Features.DynamicOperations.Domain;
+using BoscaliSummer.Features.DynamicOperations.Networking;
 
-namespace BoscaliSummer.Modules.DynamicOperations.Runtime
+namespace BoscaliSummer.Features.DynamicOperations.Runtime
 {
     internal sealed partial class OperationsManager : MonoBehaviour, ISceneService, ISecondaryObjectivesView, IOperationOutcomeSource, ISortieOutcomeSource, ISortieWingOrderSource
     {

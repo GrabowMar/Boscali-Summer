@@ -1,10 +1,12 @@
 using System;
 using System.Globalization;
 using System.Text;
-using NOAvionics;
 using BoscaliSummer.Core.Math;
+using BoscaliSummer.Ui;
+using BoscaliSummer.Ui.Fui;
+using BoscaliSummer.Ui.Pure;
 
-namespace BoscaliSummer.Modules.Progression.Runtime
+namespace BoscaliSummer.Features.Progression.Runtime
 {
     internal enum EmblemLayer : byte { Shape, Division, Charge, Accent, Field, Second, Ink, Number }
 

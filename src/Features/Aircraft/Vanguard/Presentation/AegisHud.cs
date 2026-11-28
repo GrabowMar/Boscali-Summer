@@ -1,9 +1,10 @@
 using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
 using BoscaliSummer.Core.Services;
-using BoscaliSummer.Modules.Vanguard.Domain;
-using BoscaliSummer.Modules.Vanguard.Networking;
+using BoscaliSummer.Features.Vanguard.Domain;
+using BoscaliSummer.Features.Vanguard.Networking;
 
-namespace BoscaliSummer.Modules.Vanguard.Presentation
+namespace BoscaliSummer.Features.Vanguard.Presentation
 {
     internal static class AegisHud
     {

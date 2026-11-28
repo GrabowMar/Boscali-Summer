@@ -1,7 +1,9 @@
-using NOAvionics;
 using UnityEngine;
+using BoscaliSummer.Ui;
+using BoscaliSummer.Ui.Fui;
+using BoscaliSummer.Ui.Pure;
 
-namespace BoscaliSummer.Modules.CockpitControls.Presentation
+namespace BoscaliSummer.Features.CockpitControls.Presentation
 {
     internal sealed class MenuPalette
     {

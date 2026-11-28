@@ -1,11 +1,12 @@
-using BoscaliSummer.Modules.Performance.Domain;
-using BoscaliSummer.Modules.Performance.Configuration;
+using UnityEngine;
+using BoscaliSummer.Core;
 using BoscaliSummer.Core.Diagnostics;
 using BoscaliSummer.Core.Fx;
 using BoscaliSummer.Core.Lifecycle;
-using UnityEngine;
+using BoscaliSummer.Features.Performance.Configuration;
+using BoscaliSummer.Features.Performance.Domain;
 
-namespace BoscaliSummer.Modules.Performance.Runtime
+namespace BoscaliSummer.Features.Performance.Runtime
 {
     internal sealed class PerformanceMonitor : MonoBehaviour, ISceneService
     {

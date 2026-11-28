@@ -1,11 +1,11 @@
-using BoscaliSummer.Core.Fx;
-using BoscaliSummer.Core.Game;
 using NuclearOption.Effects;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering.Universal;
+using BoscaliSummer.Core.Fx;
+using BoscaliSummer.Core.Game;
 
-namespace BoscaliSummer.Modules.Support.Visuals
+namespace BoscaliSummer.Features.Support.Visuals
 {
     internal static class KineticRodStrikeVisuals
     {

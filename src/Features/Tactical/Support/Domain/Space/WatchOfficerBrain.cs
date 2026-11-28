@@ -1,6 +1,6 @@
 using System.Collections.Generic;
 
-namespace BoscaliSummer.Modules.Support.Domain.Space
+namespace BoscaliSummer.Features.Support.Domain.Space
 {
     internal interface IWatchHost
     {

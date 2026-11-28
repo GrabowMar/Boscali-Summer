@@ -1,10 +1,10 @@
 using System;
 using System.Collections.Generic;
-using BoscaliSummer.Modules.Support.Domain.Space;
 using NuclearOption.Networking;
 using UnityEngine;
+using BoscaliSummer.Features.Support.Domain.Space;
 
-namespace BoscaliSummer.Modules.Support.Runtime
+namespace BoscaliSummer.Features.Support.Runtime
 {
     internal static class SpaceCockpitThreatProbe
     {

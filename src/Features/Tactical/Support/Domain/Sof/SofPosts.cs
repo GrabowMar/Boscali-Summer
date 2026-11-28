@@ -1,6 +1,6 @@
-using BoscaliSummer.Modules.Support.Runtime;
+using BoscaliSummer.Features.Support.Runtime;
 
-namespace BoscaliSummer.Modules.Support.Domain.Sof
+namespace BoscaliSummer.Features.Support.Domain.Sof
 {
     internal static class SofPosts
     {

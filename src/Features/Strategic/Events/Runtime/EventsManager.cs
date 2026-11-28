@@ -1,17 +1,19 @@
 using System;
 using System.Collections.Generic;
-using BoscaliSummer.Core.Math;
-using BoscaliSummer.Modules.Events.Configuration;
-using BoscaliSummer.Modules.Events.Domain;
-using BoscaliSummer.Modules.Events.Networking;
-using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Services;
-using BoscaliSummer.Core.Lifecycle;
-using BoscaliSummer.Core.Game;
 using NuclearOption.Networking;
 using UnityEngine;
+using BoscaliSummer.Core;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Core.Lifecycle;
+using BoscaliSummer.Core.Math;
+using BoscaliSummer.Core.Services;
+using BoscaliSummer.Features.Events.Configuration;
+using BoscaliSummer.Features.Events.Domain;
+using BoscaliSummer.Features.Events.Networking;
 
-namespace BoscaliSummer.Modules.Events.Runtime
+namespace BoscaliSummer.Features.Events.Runtime
 {
     internal sealed class EventsManager : MonoBehaviour, ISceneService, IActiveEventsView
     {

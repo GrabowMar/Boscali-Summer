@@ -1,6 +1,6 @@
 using System;
 
-namespace BoscaliSummer.Modules.TheaterOps.Domain
+namespace BoscaliSummer.Features.TheaterOps.Domain
 {
     internal sealed class FaultLedger
     {

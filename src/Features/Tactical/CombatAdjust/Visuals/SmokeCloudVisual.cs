@@ -1,9 +1,9 @@
-using BoscaliSummer.Core.Fx;
-using BoscaliSummer.Modules.CombatAdjust.Domain;
 using UnityEngine;
 using UnityEngine.Rendering;
+using BoscaliSummer.Core.Fx;
+using BoscaliSummer.Features.CombatAdjust.Domain;
 
-namespace BoscaliSummer.Modules.CombatAdjust.Visuals
+namespace BoscaliSummer.Features.CombatAdjust.Visuals
 {
     internal static class SmokeCloudVisual
     {

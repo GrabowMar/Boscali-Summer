@@ -1,8 +1,8 @@
 using System;
 using System.Globalization;
-using BoscaliSummer.Modules.Support.Domain.Calls;
+using BoscaliSummer.Features.Support.Domain.Calls;
 
-namespace BoscaliSummer.Modules.Support.Domain.C2
+namespace BoscaliSummer.Features.Support.Domain.C2
 {
     internal static class C2Cap
     {

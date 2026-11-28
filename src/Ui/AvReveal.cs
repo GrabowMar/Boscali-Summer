@@ -1,6 +1,7 @@
 using UnityEngine;
+using BoscaliSummer.Ui.Pure;
 
-namespace NOAvionics
+namespace BoscaliSummer.Ui
 {
     public sealed class AvReveal : MonoBehaviour
     {

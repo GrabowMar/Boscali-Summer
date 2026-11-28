@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace BoscaliSummer.Modules.Megaplane
+namespace BoscaliSummer.Features.Megaplane
 {
     internal sealed class MegaplaneAirframeSeams : MonoBehaviour
     {

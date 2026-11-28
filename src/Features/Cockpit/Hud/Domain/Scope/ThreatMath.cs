@@ -1,6 +1,6 @@
 using System;
 
-namespace BoscaliSummer.Modules.Hud.Domain
+namespace BoscaliSummer.Features.Hud.Domain.Scope
 {
     internal enum ThreatCue : byte
     {
@@ -99,7 +99,7 @@ namespace BoscaliSummer.Modules.Hud.Domain
         public static ThreatSeeker ClassOf(string seeker) =>
             seeker == "IR" ? ThreatSeeker.Ir : seeker == "SARH" || seeker == "ARH" ? ThreatSeeker.Radar : ThreatSeeker.Other;
 
-        public static string RangeDetail(float metres, NOAvionics.AvUnits units) => ScopeStr.Distance("RANGE", metres, units, 16).ToString();
+        public static string RangeDetail(float metres, BoscaliSummer.Ui.Pure.AvUnits units) => ScopeStr.Distance("RANGE", metres, units, 16).ToString();
 
         public const int FullTags = 2;
 

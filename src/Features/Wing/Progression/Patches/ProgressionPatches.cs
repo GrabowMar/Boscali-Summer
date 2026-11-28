@@ -1,13 +1,14 @@
 using System;
-using BoscaliSummer.Modules.Progression.Runtime;
-using BoscaliSummer.Modules.Progression.Domain;
-using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Diagnostics;
-using BoscaliSummer.Core.Game;
 using HarmonyLib;
 using NuclearOption.Networking;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Core.Diagnostics;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Features.Progression.Domain;
+using BoscaliSummer.Features.Progression.Runtime;
 
-namespace BoscaliSummer.Modules.Progression.Patches
+namespace BoscaliSummer.Features.Progression.Patches
 {
     [HarmonyPatch(typeof(Aircraft), nameof(Aircraft.FilterInputs))]
     internal static class AircraftEngineMapPatch

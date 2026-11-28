@@ -1,12 +1,16 @@
-using NOAvionics;
 using System;
 using System.Collections.Generic;
-using BoscaliSummer.Modules.Command.Domain;
-using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Services;
 using UnityEngine;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Core.Services;
+using BoscaliSummer.Features.Command.Domain;
+using BoscaliSummer.Features.Command.Presentation.Str;
+using BoscaliSummer.Ui;
+using BoscaliSummer.Ui.Fui;
+using BoscaliSummer.Ui.Pure;
 
-namespace BoscaliSummer.Modules.Command.Presentation.MapUi
+namespace BoscaliSummer.Features.Command.Presentation.MapUi
 {
     internal sealed partial class SettingsMfdPanel
     {

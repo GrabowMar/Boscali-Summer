@@ -1,7 +1,7 @@
 using System;
 using System.Globalization;
 
-namespace BoscaliSummer.Garrisons
+namespace BoscaliSummer.Features.UrbanCombat.Runtime
 {
     internal static class LandingZoneMarkerMath
     {

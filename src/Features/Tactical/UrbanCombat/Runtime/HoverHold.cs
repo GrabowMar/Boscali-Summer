@@ -1,6 +1,7 @@
 using UnityEngine;
+using BoscaliSummer.Core;
 
-namespace BoscaliSummer.Garrisons
+namespace BoscaliSummer.Features.UrbanCombat.Runtime
 {
     internal sealed class HoverHold : MonoBehaviour
     {

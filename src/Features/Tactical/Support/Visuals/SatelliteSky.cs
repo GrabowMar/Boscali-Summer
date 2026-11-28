@@ -1,12 +1,13 @@
-using BoscaliSummer.Modules.Support.Runtime;
-using BoscaliSummer.Core.Game;
-using BoscaliSummer.Core.Lifecycle;
 using NuclearOption.Networking;
 using UnityEngine;
 using UnityEngine.Rendering;
-using BoscaliSummer.Modules.Support.Domain.Space;
+using BoscaliSummer.Core;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Core.Lifecycle;
+using BoscaliSummer.Features.Support.Domain.Space;
+using BoscaliSummer.Features.Support.Runtime;
 
-namespace BoscaliSummer.Modules.Support.Visuals
+namespace BoscaliSummer.Features.Support.Visuals
 {
     internal sealed class SatelliteSky : MonoBehaviour, ISceneService
     {

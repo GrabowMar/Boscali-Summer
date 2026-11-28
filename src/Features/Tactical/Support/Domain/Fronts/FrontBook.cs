@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace BoscaliSummer.Modules.Support.Domain.Fronts
+namespace BoscaliSummer.Features.Support.Domain.Fronts
 {
     internal struct FrontWorld
     {

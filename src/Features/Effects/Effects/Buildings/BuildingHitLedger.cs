@@ -1,12 +1,12 @@
 using System.Collections.Generic;
-using BoscaliSummer.Core.Math;
-using BoscaliSummer.Core.Lifecycle;
-using BoscaliSummer.Modules.Effects.Configuration;
-using BoscaliSummer.Modules.Effects.Fire;
 using UnityEngine;
 using UnityEngine.Rendering.Universal;
+using BoscaliSummer.Core.Lifecycle;
+using BoscaliSummer.Core.Math;
+using BoscaliSummer.Features.Effects.Configuration;
+using BoscaliSummer.Features.Effects.Fire;
 
-namespace BoscaliSummer.Modules.Effects.Buildings
+namespace BoscaliSummer.Features.Effects.Buildings
 {
     internal sealed class BuildingHitLedger : MonoBehaviour, ISceneService
     {

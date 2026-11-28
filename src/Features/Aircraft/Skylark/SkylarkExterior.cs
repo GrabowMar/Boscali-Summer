@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace BoscaliSummer.Modules.Skylark
+namespace BoscaliSummer.Features.Skylark
 {
     internal static class SkylarkExterior
     {

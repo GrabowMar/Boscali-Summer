@@ -1,19 +1,21 @@
 using System;
 using System.Collections.Generic;
-using BoscaliSummer.Modules.Support.Domain.C2;
-using BoscaliSummer.Modules.Support.Domain.Calls;
-using BoscaliSummer.Modules.Support.Domain.Cyber;
-using BoscaliSummer.Modules.Support.Domain.Fronts;
-using BoscaliSummer.Modules.Support.Domain.Ops;
-using BoscaliSummer.Modules.Support.Domain.Sof;
-using BoscaliSummer.Modules.Support.Domain.Space;
-using BoscaliSummer.Modules.Support.Presentation.C2;
-using BoscaliSummer.Modules.Support.Presentation.Ops;
-using BoscaliSummer.Modules.Support.Runtime;
-using NOAvionics;
 using UnityEngine;
+using BoscaliSummer.Features.Support.Domain.C2;
+using BoscaliSummer.Features.Support.Domain.Calls;
+using BoscaliSummer.Features.Support.Domain.Cyber;
+using BoscaliSummer.Features.Support.Domain.Fronts;
+using BoscaliSummer.Features.Support.Domain.Ops;
+using BoscaliSummer.Features.Support.Domain.Sof;
+using BoscaliSummer.Features.Support.Domain.Space;
+using BoscaliSummer.Features.Support.Presentation.C2;
+using BoscaliSummer.Features.Support.Presentation.Ops;
+using BoscaliSummer.Features.Support.Runtime;
+using BoscaliSummer.Ui;
+using BoscaliSummer.Ui.Fui;
+using BoscaliSummer.Ui.Pure;
 
-namespace BoscaliSummer.Modules.Support.Presentation.Fronts
+namespace BoscaliSummer.Features.Support.Presentation.Fronts
 {
     internal static partial class FrontViews
     {
@@ -192,15 +194,15 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
         private static void Sites(FrontRoomView v, in FrontInputs c)
         {
             SupportManager m = SupportManager.Active;
-            IReadOnlyList<BoscaliSummer.Modules.Support.Domain.Ops.OpsSiteRow> own = m?.OpsMirror.Sites;
+            IReadOnlyList<BoscaliSummer.Features.Support.Domain.Ops.OpsSiteRow> own = m?.OpsMirror.Sites;
             IReadOnlyList<CyberNodeRow> foe = m != null && m.CyberMirror.Known ? m.CyberMirror.State.Nodes : null;
             int up = 0, n = own != null ? own.Count : 0;
-            for (int i = 0; i < n; i++) if (own[i].State == BoscaliSummer.Modules.Support.Domain.Ops.SiteState.Up) up++;
+            for (int i = 0; i < n; i++) if (own[i].State == BoscaliSummer.Features.Support.Domain.Ops.SiteState.Up) up++;
             string space = c.Family == SpaceFamilyState.Dark ? "DARK" : "DEGRADED";
             for (int i = 0; i < n; i++)
             {
-                BoscaliSummer.Modules.Support.Domain.Ops.OpsSiteRow s = own[i];
-                bool live = s.State == BoscaliSummer.Modules.Support.Domain.Ops.SiteState.Up, rebuilding = s.State == BoscaliSummer.Modules.Support.Domain.Ops.SiteState.Rebuilding;
+                BoscaliSummer.Features.Support.Domain.Ops.OpsSiteRow s = own[i];
+                bool live = s.State == BoscaliSummer.Features.Support.Domain.Ops.SiteState.Up, rebuilding = s.State == BoscaliSummer.Features.Support.Domain.Ops.SiteState.Rebuilding;
                 v.Sites.Add(new OrbitSiteView
                 {
                     X = c.Frame.U(s.X), Y = c.Frame.V(s.Z), Own = true, Live = live, Rebuilding = rebuilding, Name = SiteName(s.Slot),

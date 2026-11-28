@@ -1,11 +1,13 @@
 using System.Collections.Generic;
-using NOAvionics;
 using UnityEngine;
 using UnityEngine.UI;
 
 using CoreGameAccess = BoscaliSummer.Core.Game.GameAccess;
 using CoreMfdBezel = BoscaliSummer.Core.Game.MfdBezel;
-namespace BoscaliSummer.Modules.Wing.Presentation
+using BoscaliSummer.Ui;
+using BoscaliSummer.Ui.Fui;
+using BoscaliSummer.Ui.Pure;
+namespace BoscaliSummer.Features.Wing.Presentation
 {
     internal static class MfdBezel
     {

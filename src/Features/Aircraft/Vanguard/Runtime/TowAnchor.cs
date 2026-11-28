@@ -1,7 +1,7 @@
-using BoscaliSummer.Modules.Vanguard.Presentation;
 using UnityEngine;
+using BoscaliSummer.Features.Vanguard.Presentation;
 
-namespace BoscaliSummer.Modules.Vanguard.Runtime
+namespace BoscaliSummer.Features.Vanguard.Runtime
 {
     internal sealed class TowAnchor : MonoBehaviour
     {

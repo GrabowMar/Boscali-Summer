@@ -1,6 +1,7 @@
 using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
 
-namespace BoscaliSummer.Modules.Wing.Domain.Pure
+namespace BoscaliSummer.Features.Wing.Domain.Pure
 {
     internal static class BoardRules
     {

@@ -1,4 +1,4 @@
-namespace BoscaliSummer.Modules.Wing.Runtime
+namespace BoscaliSummer.Features.Wing.Runtime
 {
     internal enum WingDiagnosticEvent
     {

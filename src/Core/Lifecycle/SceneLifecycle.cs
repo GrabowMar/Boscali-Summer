@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Generic;
-using BoscaliSummer.Core.Fx;
 using UnityEngine;
 using UnityEngine.SceneManagement;
+using BoscaliSummer.Core.Fx;
 
 namespace BoscaliSummer.Core.Lifecycle
 {

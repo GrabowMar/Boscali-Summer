@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Generic;
-using BoscaliSummer.Modules.Cinematography.Runtime;
+using BoscaliSummer.Features.Cinematography.Runtime;
 
-namespace BoscaliSummer.Cinematics
+namespace BoscaliSummer.Features.Cinematography
 {
     public static class CinematicAutomation
     {

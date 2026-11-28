@@ -1,10 +1,11 @@
 using System;
-using BoscaliSummer.Modules.Support.Domain.Fronts;
-using BoscaliSummer.Modules.Support.Domain.Ops;
-using BoscaliSummer.Modules.Support.Domain.Sof;
 using UnityEngine;
+using BoscaliSummer.Core;
+using BoscaliSummer.Features.Support.Domain.Fronts;
+using BoscaliSummer.Features.Support.Domain.Ops;
+using BoscaliSummer.Features.Support.Domain.Sof;
 
-namespace BoscaliSummer.Modules.Support.Runtime
+namespace BoscaliSummer.Features.Support.Runtime
 {
     internal sealed partial class SofService
     {

@@ -4,10 +4,12 @@ using Mirage;
 using Mirage.Serialization;
 using NuclearOption.Networking;
 using UnityEngine;
-
-using BoscaliSummer.Modules.Wing.Runtime;
 using BoscaliSummer.Core.Util;
-namespace BoscaliSummer.Modules.Wing.Networking
+using BoscaliSummer.Features.Wing.Runtime;
+using BoscaliSummer.Features.Wing.Runtime.Chatter;
+using BoscaliSummer.Features.Wing.Runtime.Personnel;
+
+namespace BoscaliSummer.Features.Wing.Networking
 {
     public struct WcToClient
     {
@@ -22,7 +24,7 @@ namespace BoscaliSummer.Modules.Wing.Networking
     }
 }
 
-namespace BoscaliSummer.Modules.Wing.Networking
+namespace BoscaliSummer.Features.Wing.Networking
 {
     internal static class WingNet
     {

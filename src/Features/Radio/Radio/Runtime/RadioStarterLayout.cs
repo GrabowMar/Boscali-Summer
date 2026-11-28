@@ -1,7 +1,7 @@
 using System.IO;
 using BepInEx.Logging;
 
-namespace BoscaliSummer.Modules.Radio.Runtime
+namespace BoscaliSummer.Features.Radio.Runtime
 {
     internal static class RadioStarterLayout
     {

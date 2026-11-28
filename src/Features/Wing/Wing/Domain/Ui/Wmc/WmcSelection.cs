@@ -1,8 +1,10 @@
 using System.Collections.Generic;
 using System.Text;
+using BoscaliSummer.Features.Wing.Domain.Economy;
+using BoscaliSummer.Features.Wing.Domain.Orders;
+using BoscaliSummer.Features.Wing.Networking;
 
-using BoscaliSummer.Modules.Wing.Networking;
-namespace BoscaliSummer.Modules.Wing.Domain
+namespace BoscaliSummer.Features.Wing.Domain.Ui.Wmc
 {
     internal sealed class WmcSelection
     {

@@ -5,7 +5,7 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
 
-namespace BoscaliSummer.Modules.Comms.Runtime
+namespace BoscaliSummer.Features.Comms.Runtime
 {
     internal static class CommsInput
     {

@@ -1,12 +1,14 @@
-using NOAvionics;
 using System;
 using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
+using BoscaliSummer.Features.Wing.Domain.Pure;
+using BoscaliSummer.Ui;
+using BoscaliSummer.Ui.Fui;
+using BoscaliSummer.Ui.Pure;
 
-using BoscaliSummer.Modules.Wing.Domain.Pure;
-namespace BoscaliSummer.Modules.Wing.Presentation
+namespace BoscaliSummer.Features.Wing.Presentation.Wmc
 {
     internal static class WmcSheet
     {

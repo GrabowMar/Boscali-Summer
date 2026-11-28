@@ -1,15 +1,16 @@
 using System;
 using System.Collections.Generic;
 using BepInEx.Logging;
-using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Lifecycle;
-using BoscaliSummer.Modules.Weather.Configuration;
-using BoscaliSummer.Modules.Weather.Domain;
-using BoscaliSummer.Modules.Weather.Runtime;
 using HarmonyLib;
 using UnityEngine;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Core.Lifecycle;
+using BoscaliSummer.Features.Weather.Configuration;
+using BoscaliSummer.Features.Weather.Domain;
+using BoscaliSummer.Features.Weather.Runtime;
 
-namespace BoscaliSummer.Modules.Weather.Visuals
+namespace BoscaliSummer.Features.Weather.Visuals
 {
     [DefaultExecutionOrder(101)]
     internal sealed class OceanDressing : MonoBehaviour, ISceneService, IClientEffect

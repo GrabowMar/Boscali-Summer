@@ -5,7 +5,7 @@ using Newtonsoft.Json;
 using NuclearOption.Networking;
 using UnityEngine;
 
-namespace BoscaliSummer.Modules.Skylark
+namespace BoscaliSummer.Features.Skylark
 {
     public static class SkylarkPeerProof
     {

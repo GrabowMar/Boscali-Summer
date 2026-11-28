@@ -3,9 +3,9 @@ using System.IO;
 using System.Runtime.Serialization.Json;
 using System.Text;
 using System.Xml;
-using BoscaliSummer.Modules.Cinematography.Domain;
+using BoscaliSummer.Features.Cinematography.Domain;
 
-namespace BoscaliSummer.Modules.Cinematography
+namespace BoscaliSummer.Features.Cinematography
 {
     internal static class ShotStore
     {

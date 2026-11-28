@@ -1,6 +1,10 @@
 using System.Collections.Generic;
+using BoscaliSummer.Features.Wing.Domain.Flight;
+using BoscaliSummer.Features.Wing.Domain.Ground;
+using BoscaliSummer.Features.Wing.Domain.Orders;
+using BoscaliSummer.Features.Wing.Domain.Tasks;
 
-namespace BoscaliSummer.Modules.Wing.Domain
+namespace BoscaliSummer.Features.Wing.Domain.Plans
 {
     internal enum PlanKind : byte { Move, Route, Orbit, Cap, Sweep, Attack, Land, Cargo, Rtb, Refit, FormUp }
 

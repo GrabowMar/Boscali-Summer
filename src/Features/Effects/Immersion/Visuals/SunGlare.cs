@@ -1,8 +1,8 @@
-using BoscaliSummer.Core.Math;
 using UnityEngine;
 using UnityEngine.Rendering;
+using BoscaliSummer.Core.Math;
 
-namespace BoscaliSummer.Modules.Immersion.Visuals
+namespace BoscaliSummer.Features.Immersion.Visuals
 {
     internal sealed class SunGlare
     {

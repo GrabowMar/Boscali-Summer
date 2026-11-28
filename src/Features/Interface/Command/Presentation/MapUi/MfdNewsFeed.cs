@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 
-namespace BoscaliSummer.Modules.Command.Presentation.MapUi
+namespace BoscaliSummer.Features.Command.Presentation.MapUi
 {
     internal sealed class MfdNewsFeed
     {

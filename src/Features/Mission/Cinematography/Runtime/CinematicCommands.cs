@@ -1,11 +1,11 @@
 using System;
 using System.Collections.Generic;
-using BoscaliSummer.Modules.Cinematography.Domain;
 using UnityEngine;
 using static BoscaliSummer.Core.Diagnostics.AutomationArgs;
 using Vec3 = System.Numerics.Vector3;
+using BoscaliSummer.Features.Cinematography.Domain;
 
-namespace BoscaliSummer.Modules.Cinematography.Runtime
+namespace BoscaliSummer.Features.Cinematography.Runtime
 {
     internal sealed partial class CinematicDirector
     {

@@ -1,10 +1,11 @@
 using System.Threading;
-using BoscaliSummer.Modules.Immersion.Domain;
 using HarmonyLib;
 using UnityEngine;
 using UnityEngine.UI;
+using BoscaliSummer.Core;
+using BoscaliSummer.Features.Immersion.Domain;
 
-namespace BoscaliSummer.Modules.Immersion.Visuals
+namespace BoscaliSummer.Features.Immersion.Visuals
 {
     internal sealed class VisorOverlay
     {

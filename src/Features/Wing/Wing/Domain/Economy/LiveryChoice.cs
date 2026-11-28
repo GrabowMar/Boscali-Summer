@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
 
-namespace BoscaliSummer.Modules.Wing.Domain
+namespace BoscaliSummer.Features.Wing.Domain.Economy
 {
     internal enum LiveryKind : byte { Builtin, AppData, Workshop }
 

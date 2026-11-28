@@ -1,8 +1,9 @@
 using System;
 using System.IO;
 using UnityEngine;
+using BoscaliSummer.Ui.Pure;
 
-namespace NOAvionics
+namespace BoscaliSummer.Ui
 {
     public static partial class AvStyleHost
     {

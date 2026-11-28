@@ -1,5 +1,7 @@
 using BoscaliSummer.Core.Math;
-namespace BoscaliSummer.Modules.Wing.Domain
+using BoscaliSummer.Features.Wing.Domain.Ground;
+using BoscaliSummer.Features.Wing.Domain.Tasks;
+namespace BoscaliSummer.Features.Wing.Domain.Ui.Wmc
 {
     internal static class TaskCard
     {

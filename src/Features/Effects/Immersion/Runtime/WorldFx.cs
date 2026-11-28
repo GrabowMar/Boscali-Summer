@@ -1,14 +1,15 @@
 using System.Collections.Generic;
-using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Game;
-using BoscaliSummer.Core.Services;
-using BoscaliSummer.Core.Lifecycle;
-using BoscaliSummer.Modules.Immersion.Audio;
-using BoscaliSummer.Modules.Immersion.Configuration;
-using BoscaliSummer.Modules.Immersion.Visuals;
 using UnityEngine;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Core.Lifecycle;
+using BoscaliSummer.Core.Services;
+using BoscaliSummer.Features.Immersion.Audio;
+using BoscaliSummer.Features.Immersion.Configuration;
+using BoscaliSummer.Features.Immersion.Visuals;
 
-namespace BoscaliSummer.Modules.Immersion.Runtime
+namespace BoscaliSummer.Features.Immersion.Runtime
 {
     [DefaultExecutionOrder(9)]
     internal sealed class WorldFx : MonoBehaviour, ISceneService, IClientEffect

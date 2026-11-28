@@ -1,7 +1,7 @@
-using BoscaliSummer.Core.Lifecycle;
 using UnityEngine;
+using BoscaliSummer.Core.Lifecycle;
 
-namespace BoscaliSummer.Modules.Command.Presentation.MapUi
+namespace BoscaliSummer.Features.Command.Presentation.MapUi
 {
     [DefaultExecutionOrder(100)]
     internal sealed class MapUiManager : MonoBehaviour, ISceneService

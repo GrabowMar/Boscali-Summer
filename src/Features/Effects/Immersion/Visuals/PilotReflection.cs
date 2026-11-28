@@ -1,11 +1,12 @@
 using System.Collections.Generic;
-using BoscaliSummer.Core.Fx;
-using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Modules.Immersion.Domain;
 using UnityEngine;
 using UnityEngine.Rendering;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Core.Fx;
+using BoscaliSummer.Features.Immersion.Domain;
 
-namespace BoscaliSummer.Modules.Immersion.Visuals
+namespace BoscaliSummer.Features.Immersion.Visuals
 {
     internal sealed class PilotReflection
     {

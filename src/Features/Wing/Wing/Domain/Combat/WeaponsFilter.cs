@@ -1,4 +1,6 @@
-namespace BoscaliSummer.Modules.Wing.Domain
+using BoscaliSummer.Features.Wing.Domain.Ai;
+using BoscaliSummer.Features.Wing.Domain.Ui.Wmc;
+namespace BoscaliSummer.Features.Wing.Domain.Combat
 {
     internal static class WeaponsFilter
     {

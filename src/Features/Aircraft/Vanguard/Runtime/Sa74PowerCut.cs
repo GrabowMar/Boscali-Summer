@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using HarmonyLib;
 using UnityEngine;
 
-namespace BoscaliSummer.Modules.Vanguard.Runtime
+namespace BoscaliSummer.Features.Vanguard.Runtime
 {
     internal static class Sa74PowerCut
     {

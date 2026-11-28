@@ -1,10 +1,11 @@
 using System;
 using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
 using BoscaliSummer.Core.Modules;
-using BoscaliSummer.Modules.Ares.Presentation;
-using BoscaliSummer.Modules.Ares.Runtime;
+using BoscaliSummer.Features.Ares.Presentation;
+using BoscaliSummer.Features.Ares.Runtime;
 
-namespace BoscaliSummer.Modules.Ares
+namespace BoscaliSummer.Features.Ares
 {
     internal sealed class AresModule : IModule
     {

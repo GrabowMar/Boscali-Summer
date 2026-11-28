@@ -4,7 +4,7 @@ using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
 
-namespace BoscaliSummer.Modules.Skylark
+namespace BoscaliSummer.Features.Skylark
 {
     public static class SkylarkAcceptance
     {

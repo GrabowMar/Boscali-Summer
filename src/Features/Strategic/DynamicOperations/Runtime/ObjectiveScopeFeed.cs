@@ -1,11 +1,12 @@
 using System;
 using System.Collections.Generic;
-using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Services;
-using BoscaliSummer.Modules.DynamicOperations.Domain;
 using UnityEngine;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Core.Services;
+using BoscaliSummer.Features.DynamicOperations.Domain;
 
-namespace BoscaliSummer.Modules.DynamicOperations.Runtime
+namespace BoscaliSummer.Features.DynamicOperations.Runtime
 {
     internal sealed class ObjectiveScopeFeed
     {

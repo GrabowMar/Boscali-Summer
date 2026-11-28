@@ -1,6 +1,7 @@
 using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
 
-namespace BoscaliSummer.Modules.Support.Runtime
+namespace BoscaliSummer.Features.Support.Runtime
 {
     internal sealed partial class SupportManager : ISupportCast
     {

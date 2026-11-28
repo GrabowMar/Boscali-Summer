@@ -1,7 +1,8 @@
 using System;
 using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
 
-namespace BoscaliSummer.Modules.Progression.Runtime
+namespace BoscaliSummer.Features.Progression.Runtime
 {
     internal readonly struct PerkDefinition
     {

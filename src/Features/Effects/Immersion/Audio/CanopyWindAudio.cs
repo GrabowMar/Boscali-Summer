@@ -1,9 +1,9 @@
-using BoscaliSummer.Core.Fx;
-using BoscaliSummer.Core.Math;
 using UnityEngine;
 using UnityEngine.Audio;
+using BoscaliSummer.Core.Fx;
+using BoscaliSummer.Core.Math;
 
-namespace BoscaliSummer.Modules.Immersion.Audio
+namespace BoscaliSummer.Features.Immersion.Audio
 {
     internal sealed class CanopyWindAudio : MonoBehaviour
     {

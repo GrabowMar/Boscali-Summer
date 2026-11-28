@@ -1,13 +1,14 @@
 using System;
-using BoscaliSummer.Modules.HighCommand.Configuration;
-using BoscaliSummer.Modules.HighCommand.Networking;
-using BoscaliSummer.Modules.HighCommand.Patches;
-using BoscaliSummer.Modules.HighCommand.Runtime;
 using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
 using BoscaliSummer.Core.Modules;
 using BoscaliSummer.Core.Ui;
+using BoscaliSummer.Features.HighCommand.Configuration;
+using BoscaliSummer.Features.HighCommand.Networking;
+using BoscaliSummer.Features.HighCommand.Patches;
+using BoscaliSummer.Features.HighCommand.Runtime;
 
-namespace BoscaliSummer.Modules.HighCommand
+namespace BoscaliSummer.Features.HighCommand
 {
     internal sealed class HighCommandModule : IModule
     {

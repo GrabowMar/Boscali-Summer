@@ -2,14 +2,15 @@ using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using BepInEx.Logging;
+using UnityEngine;
 using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Core.Services;
-using BoscaliSummer.Core.Game;
-using UnityEngine;
 using BoscaliSummer.Core.Territory;
 
-namespace BoscaliSummer.Modules.Strategic.Runtime
+namespace BoscaliSummer.Features.Strategic.Runtime
 {
     internal sealed class TerritoryControlView : MonoBehaviour, ISceneService, ITerritoryIngress
     {

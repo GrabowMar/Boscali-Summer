@@ -1,11 +1,12 @@
 using System;
-using BoscaliSummer.Modules.DynamicOperations.Networking;
-using BoscaliSummer.Modules.DynamicOperations.Runtime;
 using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
 using BoscaliSummer.Core.Modules;
 using BoscaliSummer.Core.Ui;
+using BoscaliSummer.Features.DynamicOperations.Networking;
+using BoscaliSummer.Features.DynamicOperations.Runtime;
 
-namespace BoscaliSummer.Modules.DynamicOperations
+namespace BoscaliSummer.Features.DynamicOperations
 {
     internal sealed class DynamicOperationsModule : IModule
     {

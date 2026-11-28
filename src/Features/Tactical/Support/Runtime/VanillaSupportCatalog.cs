@@ -1,7 +1,7 @@
 using System;
 using BoscaliSummer.Core.Game;
 
-namespace BoscaliSummer.Modules.Support.Runtime
+namespace BoscaliSummer.Features.Support.Runtime
 {
     internal sealed class VanillaSupportCatalog
     {

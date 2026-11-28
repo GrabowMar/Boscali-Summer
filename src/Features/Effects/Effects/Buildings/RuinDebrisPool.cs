@@ -1,11 +1,11 @@
 using System;
 using System.Collections.Generic;
-using BoscaliSummer.Core.Math;
 using UnityEngine;
 using UnityEngine.Rendering;
+using BoscaliSummer.Core.Math;
 
 
-namespace BoscaliSummer.Modules.Effects.Buildings
+namespace BoscaliSummer.Features.Effects.Buildings
 {
     internal sealed class RuinDebrisPool
     {

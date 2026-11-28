@@ -1,12 +1,12 @@
 using System.Collections.Generic;
-using BoscaliSummer.Core.Game;
-using BoscaliSummer.Core.Lifecycle;
-using BoscaliSummer.Modules.Effects.Configuration;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Core.Lifecycle;
+using BoscaliSummer.Features.Effects.Configuration;
 
-namespace BoscaliSummer.Modules.Effects.NightVision
+namespace BoscaliSummer.Features.Effects.NightVision
 {
     internal sealed class NightVisionLook : MonoBehaviour, ISceneService
     {

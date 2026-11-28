@@ -1,15 +1,17 @@
 using System;
 using System.Collections.Generic;
-using BoscaliSummer.Modules.Squad.Configuration;
-using BoscaliSummer.Modules.Squad.Domain;
-using BoscaliSummer.Modules.Squad.Networking;
-using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Lifecycle;
-using BoscaliSummer.Core.Game;
 using NuclearOption.Networking;
 using UnityEngine;
+using BoscaliSummer.Core;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Core.Lifecycle;
+using BoscaliSummer.Features.Squad.Configuration;
+using BoscaliSummer.Features.Squad.Domain;
+using BoscaliSummer.Features.Squad.Networking;
 
-namespace BoscaliSummer.Modules.Squad.Runtime
+namespace BoscaliSummer.Features.Squad.Runtime
 {
     internal sealed class SquadManager : MonoBehaviour, ISceneService, ISquadView, IAircraftTaskExclusion, IAceWingRoster
     {

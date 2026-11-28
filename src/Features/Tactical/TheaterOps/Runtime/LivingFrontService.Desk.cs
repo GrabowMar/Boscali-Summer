@@ -1,9 +1,10 @@
-using BoscaliSummer.Modules.TheaterOps.Domain;
-using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Services;
 using UnityEngine;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Core.Services;
+using BoscaliSummer.Features.TheaterOps.Domain;
 
-namespace BoscaliSummer.Modules.TheaterOps.Runtime
+namespace BoscaliSummer.Features.TheaterOps.Runtime
 {
     internal sealed partial class LivingFrontService
     {

@@ -1,13 +1,13 @@
 using System;
 using System.Reflection;
-using BoscaliSummer.Core.Game;
-using BoscaliSummer.Core.Util;
 using HarmonyLib;
 using Mirage;
 using NuclearOption.Networking;
 using UnityEngine;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Core.Util;
 
-namespace BoscaliSummer.Modules.Spooktober.Kaiju.Runtime
+namespace BoscaliSummer.Features.Spooktober.Kaiju.Runtime
 {
     internal static class KaijuAssets
     {

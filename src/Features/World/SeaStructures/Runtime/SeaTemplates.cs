@@ -2,15 +2,15 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
-using BoscaliSummer.Core.Game;
-using BoscaliSummer.Core.Util;
-using BoscaliSummer.Modules.SeaStructures.Domain;
 using HarmonyLib;
 using Mirage;
 using NuclearOption.Networking;
 using UnityEngine;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Core.Util;
+using BoscaliSummer.Features.SeaStructures.Domain;
 
-namespace BoscaliSummer.Modules.SeaStructures.Runtime
+namespace BoscaliSummer.Features.SeaStructures.Runtime
 {
     internal static class SeaArt
     {

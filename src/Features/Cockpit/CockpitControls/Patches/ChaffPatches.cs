@@ -1,10 +1,10 @@
 using System;
+using HarmonyLib;
 using BoscaliSummer.Core.Diagnostics;
 using BoscaliSummer.Core.Fx;
-using BoscaliSummer.Modules.CockpitControls.Runtime;
-using HarmonyLib;
+using BoscaliSummer.Features.CockpitControls.Runtime;
 
-namespace BoscaliSummer.Modules.CockpitControls.Patches
+namespace BoscaliSummer.Features.CockpitControls.Patches
 {
     [HarmonyPatch(typeof(CountermeasureManager), nameof(CountermeasureManager.NextCountermeasure))]
     internal static class ChaffNextPatch

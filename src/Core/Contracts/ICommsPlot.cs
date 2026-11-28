@@ -4,7 +4,7 @@ namespace BoscaliSummer.Core.Contracts
     {
         bool On { get; }
 
-        NOAvionics.AvPart[] Build(NOAvionics.AvFlow page);
+        BoscaliSummer.Ui.Fui.AvPart[] Build(BoscaliSummer.Ui.Fui.AvFlow page);
 
         void Refresh();
 

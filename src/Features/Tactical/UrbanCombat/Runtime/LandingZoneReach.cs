@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace BoscaliSummer.Garrisons
+namespace BoscaliSummer.Features.UrbanCombat.Runtime
 {
     internal static class LandingZoneReach
     {

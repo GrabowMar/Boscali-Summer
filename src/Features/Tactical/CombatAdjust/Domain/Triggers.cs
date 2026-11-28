@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace BoscaliSummer.Modules.CombatAdjust.Domain
+namespace BoscaliSummer.Features.CombatAdjust.Domain
 {
     internal enum SeekerKind { None, Radar, Ir, Optical, Laser, AntiRadiation, Shell }
 

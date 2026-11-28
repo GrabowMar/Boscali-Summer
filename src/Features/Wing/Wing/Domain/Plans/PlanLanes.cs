@@ -1,6 +1,7 @@
 using System.Collections.Generic;
+using BoscaliSummer.Features.Wing.Domain.Economy;
 
-namespace BoscaliSummer.Modules.Wing.Domain
+namespace BoscaliSummer.Features.Wing.Domain.Plans
 {
     internal static class PlanLanes
     {

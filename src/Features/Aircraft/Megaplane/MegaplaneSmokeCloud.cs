@@ -1,9 +1,9 @@
-using BoscaliSummer.Core.Fx;
-using BoscaliSummer.Core.Util;
 using UnityEngine;
 using UnityEngine.Rendering;
+using BoscaliSummer.Core.Fx;
+using BoscaliSummer.Core.Util;
 
-namespace BoscaliSummer.Modules.Megaplane
+namespace BoscaliSummer.Features.Megaplane
 {
     internal static class MegaplaneSmokeCloud
     {

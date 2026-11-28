@@ -1,6 +1,6 @@
 using System;
 
-namespace BoscaliSummer.Core.Flight
+namespace BoscaliSummer.Core.Flight.Limits
 {
     internal sealed class TerrainFloor
     {

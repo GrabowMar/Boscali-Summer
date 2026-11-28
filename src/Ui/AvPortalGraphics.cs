@@ -1,7 +1,8 @@
 using UnityEngine;
 using UnityEngine.UI;
+using BoscaliSummer.Ui.Pure;
 
-namespace NOAvionics
+namespace BoscaliSummer.Ui
 {
     internal static class AvMesh
     {
@@ -51,7 +52,7 @@ namespace NOAvionics
     }
 }
 
-namespace NOAvionics
+namespace BoscaliSummer.Ui
 {
     public sealed class AvDecorGraphic : MaskableGraphic
     {
@@ -67,7 +68,7 @@ namespace NOAvionics
             float y = r.yMax - RulerTop;
             AvMesh.Quad(vh, r.xMin + 8f, y, r.xMax - 8f, y + 0.65f, c);
             if (PlateRule) AvMesh.Quad(vh, r.xMin + 59f, r.yMax - RulerTop + 7f, r.xMin + 59.65f, r.yMax - 7f, c);
-            float footer = r.yMin + NOAvionics.AvGridTokens.Footer;
+            float footer = r.yMin + BoscaliSummer.Ui.Pure.AvGridTokens.Footer;
             AvMesh.Quad(vh, r.xMin + 8f, footer, r.xMax - 8f, footer + 0.65f, c);
         }
     }

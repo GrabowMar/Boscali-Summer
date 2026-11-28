@@ -1,4 +1,6 @@
-namespace BoscaliSummer.Modules.Wing.Domain
+using BoscaliSummer.Features.Wing.Domain.Economy;
+using BoscaliSummer.Features.Wing.Domain.Ground;
+namespace BoscaliSummer.Features.Wing.Domain.Orders
 {
     internal struct EjectFacts
     {

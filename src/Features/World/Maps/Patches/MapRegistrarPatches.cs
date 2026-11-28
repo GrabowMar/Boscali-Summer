@@ -1,15 +1,15 @@
 using System;
 using System.Linq;
-using BoscaliSummer.Core.Diagnostics;
-using BoscaliSummer.Modules.Maps.Runtime;
 using HarmonyLib;
 using NuclearOption.BuildScripts;
 using NuclearOption.MissionEditorScripts;
 using NuclearOption.SavedMission;
 using NuclearOption.SceneLoading;
 using UnityEngine;
+using BoscaliSummer.Core.Diagnostics;
+using BoscaliSummer.Features.Maps.Runtime;
 
-namespace BoscaliSummer.Modules.Maps.Patches
+namespace BoscaliSummer.Features.Maps.Patches
 {
     [HarmonyPatch(typeof(MapLoader))]
     internal static class MapLoaderListPatch

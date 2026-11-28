@@ -1,7 +1,7 @@
-using BoscaliSummer.Modules.Spooktober.Configuration;
-using BoscaliSummer.Modules.Spooktober.Domain;
+using BoscaliSummer.Features.Spooktober.Configuration;
+using BoscaliSummer.Features.Spooktober.Domain;
 
-namespace BoscaliSummer.Modules.Spooktober.Runtime
+namespace BoscaliSummer.Features.Spooktober.Runtime
 {
     internal static class SpookStore
     {

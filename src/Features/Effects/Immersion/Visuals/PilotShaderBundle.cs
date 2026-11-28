@@ -1,9 +1,9 @@
 using System;
-using BoscaliSummer.Core.Util;
-using BoscaliSummer.Modules.Immersion.Configuration;
 using UnityEngine;
+using BoscaliSummer.Core.Util;
+using BoscaliSummer.Features.Immersion.Configuration;
 
-namespace BoscaliSummer.Modules.Immersion.Visuals
+namespace BoscaliSummer.Features.Immersion.Visuals
 {
     internal static class PilotShaderBundle
     {

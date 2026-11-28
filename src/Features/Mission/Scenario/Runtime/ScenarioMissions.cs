@@ -2,13 +2,13 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using BepInEx.Logging;
-using BoscaliSummer.Core.Scenario;
 using Cysharp.Threading.Tasks;
 using Newtonsoft.Json;
 using NuclearOption.SavedMission;
 using UnityEngine;
+using BoscaliSummer.Core.Scenario;
 
-namespace BoscaliSummer.Modules.Scenario.Runtime
+namespace BoscaliSummer.Features.Scenario.Runtime
 {
     internal sealed class ScenarioMissions
     {

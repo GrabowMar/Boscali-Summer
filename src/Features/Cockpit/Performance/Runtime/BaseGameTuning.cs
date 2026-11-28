@@ -1,14 +1,15 @@
 using System;
 using HarmonyLib;
-using BoscaliSummer.Modules.Performance.Configuration;
-using BoscaliSummer.Modules.Performance.Domain;
-using BoscaliSummer.Core.Diagnostics;
-using BoscaliSummer.Core.Lifecycle;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
+using BoscaliSummer.Core;
+using BoscaliSummer.Core.Diagnostics;
+using BoscaliSummer.Core.Lifecycle;
+using BoscaliSummer.Features.Performance.Configuration;
+using BoscaliSummer.Features.Performance.Domain;
 
-namespace BoscaliSummer.Modules.Performance.Runtime
+namespace BoscaliSummer.Features.Performance.Runtime
 {
     internal sealed class BaseGameTuning : MonoBehaviour, ISceneService
     {

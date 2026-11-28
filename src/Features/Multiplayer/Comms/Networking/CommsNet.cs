@@ -1,16 +1,17 @@
 using System;
 using System.Collections.Generic;
-using BoscaliSummer.Modules.Comms.Domain;
-using BoscaliSummer.Modules.Comms.Runtime;
-using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Game;
-using BoscaliSummer.Core.Net;
 using Mirage;
 using Mirage.Serialization;
 using NuclearOption.Networking;
 using UnityEngine;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Core.Net;
+using BoscaliSummer.Features.Comms.Domain;
+using BoscaliSummer.Features.Comms.Runtime;
 
-namespace BoscaliSummer.Modules.Comms.Networking
+namespace BoscaliSummer.Features.Comms.Networking
 {
     [NetworkMessage]
     internal struct CommsUpMessage

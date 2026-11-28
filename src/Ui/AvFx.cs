@@ -1,8 +1,9 @@
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
+using BoscaliSummer.Ui.Pure;
 
-namespace NOAvionics
+namespace BoscaliSummer.Ui
 {
     [RequireComponent(typeof(Graphic))]
     public sealed class AvFx : BaseMeshEffect

@@ -1,6 +1,6 @@
 using System;
 
-namespace BoscaliSummer.Modules.Support.Domain.Calls
+namespace BoscaliSummer.Features.Support.Domain.Calls
 {
     internal enum CallRefusal : byte
     {

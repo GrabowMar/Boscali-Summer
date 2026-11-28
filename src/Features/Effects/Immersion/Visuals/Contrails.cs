@@ -1,10 +1,11 @@
 using System.Collections.Generic;
-using BoscaliSummer.Core.Fx;
 using HarmonyLib;
 using UnityEngine;
 using UnityEngine.Rendering;
+using BoscaliSummer.Core;
+using BoscaliSummer.Core.Fx;
 
-namespace BoscaliSummer.Modules.Immersion.Visuals
+namespace BoscaliSummer.Features.Immersion.Visuals
 {
     internal sealed class Contrails
     {

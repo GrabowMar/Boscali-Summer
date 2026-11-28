@@ -2,12 +2,12 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using BoscaliSummer.Core.Game;
 using Newtonsoft.Json;
 using UnityEngine;
 using Object = UnityEngine.Object;
+using BoscaliSummer.Core.Game;
 
-namespace BoscaliSummer.Modules.Megaplane
+namespace BoscaliSummer.Features.Megaplane
 {
     public static class MegaplaneCrashProbe
     {

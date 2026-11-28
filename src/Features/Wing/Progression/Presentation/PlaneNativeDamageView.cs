@@ -3,7 +3,7 @@ using HarmonyLib;
 using UnityEngine;
 using UnityEngine.UI;
 
-namespace BoscaliSummer.Modules.Progression.Presentation
+namespace BoscaliSummer.Features.Progression.Presentation
 {
     internal sealed class PlaneNativeDamageView
     {

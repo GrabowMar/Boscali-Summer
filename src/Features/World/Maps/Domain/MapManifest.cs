@@ -1,10 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.Security.Cryptography;
-using BoscaliSummer.Core.Contracts;
 using Newtonsoft.Json;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
 
-namespace BoscaliSummer.Modules.Maps.Domain
+namespace BoscaliSummer.Features.Maps.Domain
 {
 #pragma warning disable 0649
     [Serializable]

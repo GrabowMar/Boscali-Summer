@@ -1,8 +1,9 @@
 using System;
 using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
 using BoscaliSummer.Core.Math;
 
-namespace BoscaliSummer.Modules.Hud.Domain
+namespace BoscaliSummer.Features.Hud.Domain
 {
     internal static class CueTimeline
     {

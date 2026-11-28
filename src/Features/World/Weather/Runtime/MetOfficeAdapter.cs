@@ -1,7 +1,7 @@
-using BoscaliSummer.Modules.Weather.Domain;
 using UnityEngine;
+using BoscaliSummer.Features.Weather.Domain;
 
-namespace BoscaliSummer.Modules.Weather.Runtime
+namespace BoscaliSummer.Features.Weather.Runtime
 {
     internal sealed class MetOfficeAdapter : IWeatherChartSource, IMetOfficeCommands
     {

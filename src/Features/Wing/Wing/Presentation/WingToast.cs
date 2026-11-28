@@ -1,7 +1,9 @@
 using UnityEngine;
+using BoscaliSummer.Features.Wing.Runtime;
+using BoscaliSummer.Features.Wing.Runtime.Chatter;
+using BoscaliSummer.Features.Wing.Runtime.Personnel;
 
-using BoscaliSummer.Modules.Wing.Runtime;
-namespace BoscaliSummer.Modules.Wing.Presentation
+namespace BoscaliSummer.Features.Wing.Presentation
 {
     internal static class WingToast
     {

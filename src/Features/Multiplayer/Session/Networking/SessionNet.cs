@@ -1,18 +1,20 @@
 using System;
 using System.Collections.Generic;
 using BepInEx.Configuration;
-using BoscaliSummer.Core.Config;
-using BoscaliSummer.Modules.Session.Domain;
-using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Services;
-using BoscaliSummer.Core.Game;
-using BoscaliSummer.Core.Net;
 using Mirage;
 using Mirage.Serialization;
 using NuclearOption.Networking;
 using UnityEngine;
+using BoscaliSummer.Core;
+using BoscaliSummer.Core.Config;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Core.Net;
+using BoscaliSummer.Core.Services;
+using BoscaliSummer.Features.Session.Domain;
 
-namespace BoscaliSummer.Modules.Session.Networking
+namespace BoscaliSummer.Features.Session.Networking
 {
     [NetworkMessage]
     internal struct SessionHello

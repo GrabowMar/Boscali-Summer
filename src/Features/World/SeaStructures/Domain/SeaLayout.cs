@@ -3,7 +3,7 @@ using System.IO;
 using System.Text;
 using UnityEngine;
 
-namespace BoscaliSummer.Modules.SeaStructures.Domain
+namespace BoscaliSummer.Features.SeaStructures.Domain
 {
     internal enum SeaKind { OilRig = 0, SeaFort = 1 }
     internal enum MountKind { Gun = 0, Missile = 1, Store = 2 }

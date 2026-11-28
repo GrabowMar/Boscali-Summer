@@ -1,9 +1,10 @@
-using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Services;
-using BoscaliSummer.Modules.Hud.Patches;
 using UnityEngine;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Core.Services;
+using BoscaliSummer.Features.Hud.Patches;
 
-namespace BoscaliSummer.Modules.Hud.Runtime
+namespace BoscaliSummer.Features.Hud.Runtime
 {
     internal static class VisorIdentity
     {

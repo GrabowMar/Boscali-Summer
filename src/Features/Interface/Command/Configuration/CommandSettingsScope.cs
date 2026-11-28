@@ -1,6 +1,6 @@
 using BoscaliSummer.Core.Modules;
 
-namespace BoscaliSummer.Modules.Command.Configuration
+namespace BoscaliSummer.Features.Command.Configuration
 {
     internal static class CommandSettingsScope
     {

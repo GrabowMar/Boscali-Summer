@@ -1,11 +1,12 @@
 using System;
-using BoscaliSummer.Modules.Performance.Runtime;
+using UnityEngine;
 using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
 using BoscaliSummer.Core.Modules;
 using BoscaliSummer.Core.Ui;
-using UnityEngine;
+using BoscaliSummer.Features.Performance.Runtime;
 
-namespace BoscaliSummer.Modules.Performance
+namespace BoscaliSummer.Features.Performance
 {
     internal sealed class PerformanceModule : IModule
     {

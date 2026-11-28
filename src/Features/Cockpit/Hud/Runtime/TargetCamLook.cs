@@ -1,10 +1,10 @@
-using BoscaliSummer.Core.Fx;
 using HarmonyLib;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
+using BoscaliSummer.Core.Fx;
 
-namespace BoscaliSummer.Modules.Hud.Runtime
+namespace BoscaliSummer.Features.Hud.Runtime
 {
     internal static class TargetCamLook
     {

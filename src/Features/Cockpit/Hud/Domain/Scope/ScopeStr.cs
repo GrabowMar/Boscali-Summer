@@ -1,6 +1,6 @@
 using System;
 
-namespace BoscaliSummer.Modules.Hud.Domain
+namespace BoscaliSummer.Features.Hud.Domain.Scope
 {
     internal static class ScopeStr
     {
@@ -12,9 +12,9 @@ namespace BoscaliSummer.Modules.Hud.Domain
 
         private static readonly string[] SpeedUnits = { "KM/H", "KT" }, SpeedUnitsSp = { " KM/H", " KT" };
 
-        public static string SpeedUnit(NOAvionics.AvUnits units) => SpeedUnits[units == NOAvionics.AvUnits.Imperial ? 1 : 0];
+        public static string SpeedUnit(BoscaliSummer.Ui.Pure.AvUnits units) => SpeedUnits[units == BoscaliSummer.Ui.Pure.AvUnits.Imperial ? 1 : 0];
 
-        public static string SpeedUnitSp(NOAvionics.AvUnits units) => SpeedUnitsSp[units == NOAvionics.AvUnits.Imperial ? 1 : 0];
+        public static string SpeedUnitSp(BoscaliSummer.Ui.Pure.AvUnits units) => SpeedUnitsSp[units == BoscaliSummer.Ui.Pure.AvUnits.Imperial ? 1 : 0];
 
         public static string Int(int n)
         {
@@ -60,7 +60,7 @@ namespace BoscaliSummer.Modules.Hud.Domain
         public static ReadOnlySpan<char> Cat(string a, double value, int decimals, string b, bool plus = false)
         {
             int n = Put(0, a);
-            n = NOAvionics.AvNumFormat.Write(Scratch, n, value, decimals, plus);
+            n = BoscaliSummer.Ui.Pure.AvNumFormat.Write(Scratch, n, value, decimals, plus);
             n = Put(n, b);
             return new ReadOnlySpan<char>(Scratch, 0, n);
         }
@@ -75,9 +75,9 @@ namespace BoscaliSummer.Modules.Hud.Domain
             return new ReadOnlySpan<char>(Scratch, 0, n);
         }
 
-        public static ReadOnlySpan<char> Distance(string name, float metres, NOAvionics.AvUnits units, int maxChars, bool wholeWords = false)
+        public static ReadOnlySpan<char> Distance(string name, float metres, BoscaliSummer.Ui.Pure.AvUnits units, int maxChars, bool wholeWords = false)
         {
-            int dist = NOAvionics.AvUnitTable.DistanceReading(Scratch, 100, metres, units) - 100;
+            int dist = BoscaliSummer.Ui.Pure.AvUnitTable.DistanceReading(Scratch, 100, metres, units) - 100;
             int room = maxChars - dist - 1, n = 0;
             if (!string.IsNullOrEmpty(name) && room >= 3 && wholeWords)
             {
@@ -130,9 +130,9 @@ namespace BoscaliSummer.Modules.Hud.Domain
 
         public const int MarginGap = 1;
 
-        public static int FitMargin(string name, float metres, NOAvionics.AvUnits units, int totalChars, int fullChars, int shortChars, out int room)
+        public static int FitMargin(string name, float metres, BoscaliSummer.Ui.Pure.AvUnits units, int totalChars, int fullChars, int shortChars, out int room)
         {
-            int dist = NOAvionics.AvUnitTable.DistanceReading(Scratch, 100, metres, units) - 100;
+            int dist = BoscaliSummer.Ui.Pure.AvUnitTable.DistanceReading(Scratch, 100, metres, units) - 100;
             int whole = (string.IsNullOrEmpty(name) ? 0 : name.Trim().Length + 1) + dist;
             int form = whole + MarginGap + fullChars <= totalChars ? 0 : shortChars > 0 && whole + MarginGap + shortChars <= totalChars ? 1 : 2;
             room = form == 2 ? totalChars : totalChars - MarginGap - (form == 0 ? fullChars : shortChars);

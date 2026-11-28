@@ -1,15 +1,15 @@
 using System;
 using System.Collections.Generic;
-using BoscaliSummer.Core.Math;
-using BoscaliSummer.Core.Net;
-using BoscaliSummer.Modules.Strategic.Domain;
-using BoscaliSummer.Modules.Strategic.Runtime;
-using BoscaliSummer.Core.Game;
 using Mirage;
 using Mirage.Serialization;
 using UnityEngine;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Core.Math;
+using BoscaliSummer.Core.Net;
+using BoscaliSummer.Features.Strategic.Domain;
+using BoscaliSummer.Features.Strategic.Runtime;
 
-namespace BoscaliSummer.Modules.Strategic.Networking
+namespace BoscaliSummer.Features.Strategic.Networking
 {
     [NetworkMessage]
     internal struct FactionMoraleChanged

@@ -1,12 +1,11 @@
 #if !PUBLIC_RELEASE
 using System;
 using System.Collections.Generic;
-using BoscaliSummer.Core.Game;
-using BoscaliSummer.Modules.CombatAdjust.Runtime;
 using UnityEngine;
 using static BoscaliSummer.Core.Diagnostics.AutomationArgs;
+using BoscaliSummer.Core.Game;
 
-namespace BoscaliSummer.CombatAdjust
+namespace BoscaliSummer.Features.CombatAdjust.Runtime
 {
     public static class CombatAdjustAutomation
     {

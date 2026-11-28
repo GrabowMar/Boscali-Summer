@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using BoscaliSummer.Core.Math;
 
-namespace BoscaliSummer.Modules.Events.Domain
+namespace BoscaliSummer.Features.Events.Domain
 {
     internal static class EventSelector
     {

@@ -1,6 +1,6 @@
 using System;
 
-namespace BoscaliSummer.Modules.Vanguard.Domain
+namespace BoscaliSummer.Features.Vanguard.Domain
 {
     internal static class Sa74MushroomShape
     {

@@ -1,12 +1,13 @@
 using System.Collections.Generic;
-using BoscaliSummer.Modules.DynamicOperations.Domain;
-using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Services;
-using BoscaliSummer.Core.Lifecycle;
-using BoscaliSummer.Core.Game;
 using UnityEngine;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Core.Lifecycle;
+using BoscaliSummer.Core.Services;
+using BoscaliSummer.Features.DynamicOperations.Domain;
 
-namespace BoscaliSummer.Modules.DynamicOperations.Runtime
+namespace BoscaliSummer.Features.DynamicOperations.Runtime
 {
     [DefaultExecutionOrder(101)]
     internal sealed class ContractMapHud : MonoBehaviour, ISceneService

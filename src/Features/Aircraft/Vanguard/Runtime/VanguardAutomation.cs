@@ -1,13 +1,15 @@
 #if !PUBLIC_RELEASE
 using System;
 using System.Collections.Generic;
-using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Game;
-using BoscaliSummer.Modules.Vanguard.Domain;
 using UnityEngine;
 using static BoscaliSummer.Core.Diagnostics.AutomationArgs;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Features.Vanguard.Domain;
+using BoscaliSummer.Features.Vanguard.Runtime;
 
-namespace BoscaliSummer.Vanguard
+namespace BoscaliSummer.Features.Vanguard.Runtime
 {
     public static partial class VanguardAutomation
     {
@@ -55,25 +57,25 @@ namespace BoscaliSummer.Vanguard
                     if (lead != null && LandingZones.TryGet(lead, out GlobalPosition lzAtLaunch)) { probeLaunch = lzAtLaunch; probeLaunchSet = true; }
                     return launched;
                 case "lure":
-                    Modules.Vanguard.Domain.SeductionRule.TowedRearChance = Number(args, "chance", 0.35f);
-                    Modules.Vanguard.Domain.SeductionRule.TowedFrontChance = Number(args, "chance", 0.12f);
+                    BoscaliSummer.Features.Vanguard.Domain.SeductionRule.TowedRearChance = Number(args, "chance", 0.35f);
+                    BoscaliSummer.Features.Vanguard.Domain.SeductionRule.TowedFrontChance = Number(args, "chance", 0.12f);
                     return Status(lead);
                 case "pk": return Failure("VanguardAutomation","pk","AEGIS now requires physical contact; kill rolls are retired");
                 case "cut": return AlexCut(lead);
                 case "alexfit": return AlexFit(lead);
                 case "alexpress": return AlexPress(lead, (int)Number(args, "calls", 1f));
                 case "snapg":
-                    Modules.Vanguard.Domain.TowedTrail.SnapG = Number(args, "g", 7f);
+                    BoscaliSummer.Features.Vanguard.Domain.TowedTrail.SnapG = Number(args, "g", 7f);
                     return Status(lead);
                 case "ground": return Ground(lead, Number(args, "range", 12000f), Text(args, "type") ?? "UGV1_grenade");
                 case "ship": return SpawnTestShip(lead, Number(args, "range", 14000f), Text(args, "type") ?? "Frigate1", (int)Number(args, "from", 0f));
                 case "threat": return Threat(bandit, lead, Number(args, "range", 5000f), Text(args, "seeker") ?? "ARH", Number(args, "climb", 200f));
                 case "strike":
                     if (lead != null && lead.radar != null) lead.radar.activated = true;
-                    Modules.Vanguard.Runtime.DroneOrders.Order(lead, Text(args, "at") == "ground" ? groundTarget : Text(args, "at") == "ship" ? testShip : (Unit)bandit);
+                    BoscaliSummer.Features.Vanguard.Runtime.DroneOrders.Order(lead, Text(args, "at") == "ground" ? groundTarget : Text(args, "at") == "ship" ? testShip : (Unit)bandit);
                     return Status(lead);
                 case "rammode":
-                    Modules.Vanguard.Runtime.DroneOrders.SetRamMode(lead, Number(args, "on", 1f) > 0f);
+                    BoscaliSummer.Features.Vanguard.Runtime.DroneOrders.SetRamMode(lead, Number(args, "on", 1f) > 0f);
                     return Status(lead);
                 case "equip": return Equip(Text(args, "tanker") ?? "Tarantula", Has(args, "norx"), Text(args, "rxType") ?? "FS-20");
                 case "skybind": return SkywellBind(args);
@@ -192,7 +194,7 @@ namespace BoscaliSummer.Vanguard
             NuclearOption.SavedMission.Loadout armed = receiver != null ? ArmedLoadout(receiver) : null;
             if (armed != null) receiver.Networkloadout = armed;
             return new Dictionary<string, object> { ["ok"] = true, ["tankerType"] = tanker.definition.unitName, ["bay"] = sets[bay].name,
-                ["kit"] = Modules.Vanguard.Runtime.SkywellBoard.KitStation(tanker) != null ? 1 : 0,
+                ["kit"] = BoscaliSummer.Features.Vanguard.Runtime.SkywellBoard.KitStation(tanker) != null ? 1 : 0,
                 ["armed"] = armed != null ? 1 : 0 };
         }
 
@@ -214,8 +216,8 @@ namespace BoscaliSummer.Vanguard
                 if (UnityEngine.Object.FindObjectOfType<SkyChase>() == null) new GameObject("SkywellChase").AddComponent<SkyChase>();
             }
             return new Dictionary<string, object> { ["ok"] = true,
-                ["mountFromTanker"] = tanker.transform.InverseTransformPoint(Modules.Vanguard.Runtime.SkywellBoard.Mount(tanker).position).ToString("F1"),
-                ["rig"] = Modules.Vanguard.Presentation.SkywellVisuals.Probe };
+                ["mountFromTanker"] = tanker.transform.InverseTransformPoint(BoscaliSummer.Features.Vanguard.Runtime.SkywellBoard.Mount(tanker).position).ToString("F1"),
+                ["rig"] = BoscaliSummer.Features.Vanguard.Presentation.SkywellVisuals.Probe };
         }
 
         [DefaultExecutionOrder(2000)]
@@ -239,8 +241,8 @@ namespace BoscaliSummer.Vanguard
                 if (camera == null || Target == null || Offset == null) return;
                 if (camera.currentState != camera.freeState) Free(camera);
                 Transform t = Target.transform;
-                if (!Modules.Vanguard.Presentation.SkywellVisuals.TenderWorld(Target.persistentID.Id, out Vector3 tender))
-                    tender = Modules.Vanguard.Runtime.SkywellBoard.Mount(Target).position + t.rotation * SkywellZone.Tow;
+                if (!BoscaliSummer.Features.Vanguard.Presentation.SkywellVisuals.TenderWorld(Target.persistentID.Id, out Vector3 tender))
+                    tender = BoscaliSummer.Features.Vanguard.Runtime.SkywellBoard.Mount(Target).position + t.rotation * SkywellZone.Tow;
                 Vector3 eye = tender + t.rotation * Offset.Value;
                 camera.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(tender + t.up * LookUp - eye, t.up));
                 camera.cameraVelocity = Vector3.zero;
@@ -266,7 +268,7 @@ namespace BoscaliSummer.Vanguard
             }
             Drained[lead] = mask;
             return new Dictionary<string, object> { ["ok"] = true, ["fired"] = fired, ["shots"] = shots, ["fuel"] = lead.GetFuelLevel(),
-                ["missing"] = Modules.Vanguard.Runtime.SkywellService.MissingRounds(lead) };
+                ["missing"] = BoscaliSummer.Features.Vanguard.Runtime.SkywellService.MissingRounds(lead) };
         }
 
         private static Aircraft FindAircraft(string faction)
@@ -343,21 +345,21 @@ namespace BoscaliSummer.Vanguard
             if (has) { state["x"] = zone.x; state["z"] = zone.z; }
             bool probe = Has(args, "px") || probeLaunchSet || lastZoneSet;
             var probePoint = Has(args, "px") ? new GlobalPosition(Number(args, "px", 0f), 0f, Number(args, "pz", 0f)) : probeLaunchSet ? probeLaunch : lastZone;
-            var hamFlight = Modules.Vanguard.Runtime.VanguardFlight.HamilcarLast;
+            var hamFlight = BoscaliSummer.Features.Vanguard.Runtime.VanguardFlight.HamilcarLast;
             if (hamFlight != null)
             {
-                var aimField = HarmonyLib.AccessTools.Field(typeof(Modules.Vanguard.Runtime.VanguardFlight), "hamilcarAim");
-                var spotField = HarmonyLib.AccessTools.Field(typeof(Modules.Vanguard.Runtime.VanguardFlight), "hamilcarSpot");
+                var aimField = HarmonyLib.AccessTools.Field(typeof(BoscaliSummer.Features.Vanguard.Runtime.VanguardFlight), "hamilcarAim");
+                var spotField = HarmonyLib.AccessTools.Field(typeof(BoscaliSummer.Features.Vanguard.Runtime.VanguardFlight), "hamilcarSpot");
                 if (aimField?.GetValue(hamFlight) is GlobalPosition aimNow)
                 {
                     state["aimX"] = aimNow.x; state["aimZ"] = aimNow.z;
                     if (has) state["aimToZone"] = FlatDist(aimNow, zone);
                 }
                 if (spotField?.GetValue(hamFlight) is GlobalPosition spotNow) { state["spotX"] = spotNow.x; state["spotZ"] = spotNow.z; }
-                var lzField = HarmonyLib.AccessTools.Field(typeof(Modules.Vanguard.Runtime.VanguardFlight), "landingZone");
+                var lzField = HarmonyLib.AccessTools.Field(typeof(BoscaliSummer.Features.Vanguard.Runtime.VanguardFlight), "landingZone");
                 state["lzCaptured"] = lzField?.GetValue(hamFlight) is GlobalPosition ? 1 : 0;
             }
-            Missile ham = Modules.Vanguard.Runtime.VanguardFlight.HamilcarLast?.Missile;
+            Missile ham = BoscaliSummer.Features.Vanguard.Runtime.VanguardFlight.HamilcarLast?.Missile;
             if (ham != null && !ham.disabled)
             {
                 if (has) state["hamToZone"] = FlatDist(ham.GlobalPosition(), zone);
@@ -365,7 +367,7 @@ namespace BoscaliSummer.Vanguard
                 if (probe) state["hamToProbe"] = FlatDist(ham.GlobalPosition(), probePoint);
                 if (has && groundTarget != null) state["hamCloser"] = FlatDist(ham.GlobalPosition(), zone) < FlatDist(ham.GlobalPosition(), groundTarget.GlobalPosition()) ? 1 : 0;
             }
-            foreach (Modules.Vanguard.Runtime.KestrelDrone drone in UnityEngine.Object.FindObjectsOfType<Modules.Vanguard.Runtime.KestrelDrone>())
+            foreach (BoscaliSummer.Features.Vanguard.Runtime.KestrelDrone drone in UnityEngine.Object.FindObjectsOfType<BoscaliSummer.Features.Vanguard.Runtime.KestrelDrone>())
                 if (!drone.GetComponent<Missile>().disabled)
                 {
                     if (has) state["kestrelCentreToZone"] = FlatDist(drone.Centre, zone);
@@ -543,20 +545,20 @@ namespace BoscaliSummer.Vanguard
 
         private static Dictionary<string, object> MantaFit(Aircraft lead)
         {
-            WeaponMount manta = Modules.Vanguard.Runtime.RuntimeStores.Mount(VanguardKeys.MantaMount);
+            WeaponMount manta = BoscaliSummer.Features.Vanguard.Runtime.RuntimeStores.Mount(VanguardKeys.MantaMount);
             if (lead == null || manta == null || lead.weaponManager == null) return Failure("VanguardAutomation", "mantafit", "no lead or no MANTA mount yet");
-            Modules.Vanguard.Runtime.MantaPartners.Resolve();
+            BoscaliSummer.Features.Vanguard.Runtime.MantaPartners.Resolve();
             string key = lead.definition.jsonKey;
             HardpointSet[] prefab = lead.definition.unitPrefab.GetComponentInChildren<WeaponManager>(true).hardpointSets;
             HardpointSet[] live = lead.weaponManager.hardpointSets;
             var state = new Dictionary<string, object> { ["ok"] = true, ["aircraft"] = key, ["sets"] = prefab.Length };
             int options = 0, leadSet = -1;
             for (int i = 0; i < prefab.Length; i++)
-                if (prefab[i].weaponOptions.Contains(manta)) { options++; if (leadSet < 0 && Modules.Vanguard.Runtime.MantaPartners.PartnerOf(key, i) >= 0) leadSet = i; }
+                if (prefab[i].weaponOptions.Contains(manta)) { options++; if (leadSet < 0 && BoscaliSummer.Features.Vanguard.Runtime.MantaPartners.PartnerOf(key, i) >= 0) leadSet = i; }
             state["mantaSets"] = options;
             state["mantaLead"] = leadSet;
             if (leadSet < 0) return state;
-            int partner = Modules.Vanguard.Runtime.MantaPartners.PartnerOf(key, leadSet);
+            int partner = BoscaliSummer.Features.Vanguard.Runtime.MantaPartners.PartnerOf(key, leadSet);
             state["mantaPartner"] = partner;
             var loadout = new NuclearOption.SavedMission.Loadout { weapons = new List<WeaponMount>(new WeaponMount[prefab.Length]) };
             loadout.weapons[leadSet] = manta;
@@ -577,24 +579,24 @@ namespace BoscaliSummer.Vanguard
         private static Dictionary<string, object> Status(Aircraft lead)
         {
             var state = new Dictionary<string, object> { ["ok"] = true, ["threatsGone"] = threatsGone, ["time"] = Time.timeSinceLevelLoad };
-            state["waterEntries"] = Modules.Vanguard.Runtime.VanguardStats.WaterEntries;
-            state["shipHits"] = Modules.Vanguard.Runtime.VanguardStats.ShipHits;
-            state["seductions"] = Modules.Vanguard.Runtime.VanguardStats.Seductions;
-            state["ugvsSpawned"] = Modules.Vanguard.Runtime.VanguardStats.UgvsSpawned;
-            state["turretsDeployed"] = Modules.Vanguard.Runtime.VanguardStats.TurretsDeployed;
-            state["turretShots"] = Modules.Vanguard.Runtime.VanguardStats.TurretShots;
+            state["waterEntries"] = BoscaliSummer.Features.Vanguard.Runtime.VanguardStats.WaterEntries;
+            state["shipHits"] = BoscaliSummer.Features.Vanguard.Runtime.VanguardStats.ShipHits;
+            state["seductions"] = BoscaliSummer.Features.Vanguard.Runtime.VanguardStats.Seductions;
+            state["ugvsSpawned"] = BoscaliSummer.Features.Vanguard.Runtime.VanguardStats.UgvsSpawned;
+            state["turretsDeployed"] = BoscaliSummer.Features.Vanguard.Runtime.VanguardStats.TurretsDeployed;
+            state["turretShots"] = BoscaliSummer.Features.Vanguard.Runtime.VanguardStats.TurretShots;
             state["ugvsAlive"] = 0;
-            state["refuels"] = Modules.Vanguard.Runtime.VanguardStats.Refuels;
-            state["rearms"] = Modules.Vanguard.Runtime.VanguardStats.Rearms;
-            foreach (var counter in Modules.Vanguard.Runtime.VanguardStats.Counters) state[counter.Key] = counter.Value;
+            state["refuels"] = BoscaliSummer.Features.Vanguard.Runtime.VanguardStats.Refuels;
+            state["rearms"] = BoscaliSummer.Features.Vanguard.Runtime.VanguardStats.Rearms;
+            foreach (var counter in BoscaliSummer.Features.Vanguard.Runtime.VanguardStats.Counters) state[counter.Key] = counter.Value;
 
-            foreach (var counter in Modules.Vanguard.Runtime.VanguardStats.Counters) state[counter.Key.Replace('.', '_')] = counter.Value;
-            Modules.Vanguard.Runtime.SentinelDrone.Report(state, Launched);
+            foreach (var counter in BoscaliSummer.Features.Vanguard.Runtime.VanguardStats.Counters) state[counter.Key.Replace('.', '_')] = counter.Value;
+            BoscaliSummer.Features.Vanguard.Runtime.SentinelDrone.Report(state, Launched);
             AlexStatus(state, lead);
             if (tanker != null)
             {
-                state["skywellFuelKg"] = Modules.Vanguard.Runtime.SkywellService.FuelKg(tanker);
-                state["skywellRounds"] = Modules.Vanguard.Runtime.SkywellService.Rounds(tanker);
+                state["skywellFuelKg"] = BoscaliSummer.Features.Vanguard.Runtime.SkywellService.FuelKg(tanker);
+                state["skywellRounds"] = BoscaliSummer.Features.Vanguard.Runtime.SkywellService.Rounds(tanker);
                 state["tankerAlive"] = tanker.disabled ? 0 : 1;
                 int tLeaks = 0, tDetached = 0;
                 foreach (FuelTank tank in tanker.GetFuelTanks())
@@ -611,14 +613,14 @@ namespace BoscaliSummer.Vanguard
                 state["tankerDetached"] = tDetached;
                 state["tankerUp"] = Vector3.Dot(tanker.transform.up, Vector3.up);
                 state["tankerAlt"] = (float)tanker.GlobalPosition().y;
-                if (Modules.Vanguard.Runtime.SkywellBoard.Views.TryGetValue(tanker.persistentID.Id, out var view))
+                if (BoscaliSummer.Features.Vanguard.Runtime.SkywellBoard.Views.TryGetValue(tanker.persistentID.Id, out var view))
                 {
                     state["skywellActive"] = view.Active ? 1 : 0;
                     state["skywellState"] = view.State.ToString();
                 }
                 if (receiver != null)
                 {
-                    Modules.Vanguard.Runtime.SkywellBoard.Rel(tanker, receiver, out Vector3 rel, out float relSpeed, out _, out float roll);
+                    BoscaliSummer.Features.Vanguard.Runtime.SkywellBoard.Rel(tanker, receiver, out Vector3 rel, out float relSpeed, out _, out float roll);
                     state["receiverZoneRel"] = rel.ToString("F1");
                     state["receiverZoneInside"] = SkywellZone.Contains(rel, relSpeed, roll) ? 1 : 0;
                     state["receiverZoneDist"] = (rel - SkywellZone.Tow).magnitude;
@@ -637,10 +639,10 @@ namespace BoscaliSummer.Vanguard
                 foreach (UnitPart part in receiver.partLookup)
                     if (part != null && part.IsDetached()) rDetached++;
                 state["receiverDetached"] = rDetached;
-                Bounds rb = Modules.Vanguard.Runtime.SkywellBoard.LocalBounds(receiver);
+                Bounds rb = BoscaliSummer.Features.Vanguard.Runtime.SkywellBoard.LocalBounds(receiver);
                 state["receiverBounds"] = rb.center.ToString("F1") + "/" + rb.size.ToString("F1");
-                state["tender"] = Modules.Vanguard.Presentation.SkywellVisuals.TenderProbe;
-                state["receiverMissing"] = Modules.Vanguard.Runtime.SkywellService.MissingRounds(receiver);
+                state["tender"] = BoscaliSummer.Features.Vanguard.Presentation.SkywellVisuals.TenderProbe;
+                state["receiverMissing"] = BoscaliSummer.Features.Vanguard.Runtime.SkywellService.MissingRounds(receiver);
             }
             foreach (KeyValuePair<string, float> death in Deaths) state[death.Key] = death.Value;
             SkywellStatus(state);
@@ -657,8 +659,8 @@ namespace BoscaliSummer.Vanguard
                 state[k + "_speed"] = m.speed;
                 state[k + "_topSpeed"] = TopSpeed[k];
                 state[k + "_altitude"] = m.GlobalPosition().y;
-                state[k + "_guided"] = Modules.Vanguard.Runtime.VanguardRegistry.TryGet(m, out _) ? 1 : 0;
-                var gunDrone=m.GetComponent<Modules.Vanguard.Runtime.GlaiveDrone>();
+                state[k + "_guided"] = BoscaliSummer.Features.Vanguard.Runtime.VanguardRegistry.TryGet(m, out _) ? 1 : 0;
+                var gunDrone=m.GetComponent<BoscaliSummer.Features.Vanguard.Runtime.GlaiveDrone>();
                 if (gunDrone != null) state[k + "_phase"]=gunDrone.Phase.ToString();
                 if (lead != null) state[k + "_fromLead"] = FastMath.Distance(m.GlobalPosition(), lead.GlobalPosition());
             }

@@ -1,7 +1,8 @@
 using System.Globalization;
 using System.Text;
+using BoscaliSummer.Features.Wing.Domain.Economy;
 
-namespace BoscaliSummer.Modules.Wing.Domain
+namespace BoscaliSummer.Features.Wing.Domain.Personnel
 {
     internal static class PilotText
     {

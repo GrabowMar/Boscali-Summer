@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using HarmonyLib;
 
-namespace BoscaliSummer.Modules.Wing.Runtime
+namespace BoscaliSummer.Features.Wing.Runtime
 {
     [HarmonyPatch(typeof(Aircraft), nameof(Aircraft.StartEjectionSequence))]
     internal static class EjectGuard

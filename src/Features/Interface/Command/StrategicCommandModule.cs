@@ -1,10 +1,11 @@
 using System;
 using BoscaliSummer.Core.Modules;
-using BoscaliSummer.Modules.Command.Presentation;
-using BoscaliSummer.Modules.Command.Presentation.MapUi;
-using BoscaliSummer.Modules.Command.Runtime;
+using BoscaliSummer.Features.Command.Presentation;
+using BoscaliSummer.Features.Command.Presentation.MapUi;
+using BoscaliSummer.Features.Command.Presentation.Str;
+using BoscaliSummer.Features.Command.Runtime;
 
-namespace BoscaliSummer.Modules.Command
+namespace BoscaliSummer.Features.Command
 {
     internal sealed class StrategicCommandModule : IModule
     {

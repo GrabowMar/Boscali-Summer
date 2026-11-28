@@ -1,10 +1,12 @@
-using NOAvionics;
 using System;
 using System.Collections.Generic;
-using BoscaliSummer.Modules.Events.Domain;
 using UnityEngine;
+using BoscaliSummer.Features.Events.Domain;
+using BoscaliSummer.Ui;
+using BoscaliSummer.Ui.Fui;
+using BoscaliSummer.Ui.Pure;
 
-namespace BoscaliSummer.Modules.Events.Presentation
+namespace BoscaliSummer.Features.Events.Presentation
 {
     internal static class ArchiveShelf
     {

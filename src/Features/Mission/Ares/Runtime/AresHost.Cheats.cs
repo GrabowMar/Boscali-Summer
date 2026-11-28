@@ -1,9 +1,9 @@
 using System.Collections.Generic;
-using BoscaliSummer.Core.Game;
 using HarmonyLib;
 using UnityEngine;
+using BoscaliSummer.Core.Game;
 
-namespace BoscaliSummer.Modules.Ares.Runtime
+namespace BoscaliSummer.Features.Ares.Runtime
 {
     internal static class AresCheats
     {

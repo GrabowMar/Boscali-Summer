@@ -1,7 +1,8 @@
 using System;
-
 using BoscaliSummer.Core.Contracts;
-namespace BoscaliSummer.Modules.Wing.Domain
+using BoscaliSummer.Core.Contracts.Scope;
+
+namespace BoscaliSummer.Features.Wing.Domain.Personnel
 {
     internal enum LookLayer : byte { Body, Face, Hair, Suit, Scene, Accessory }
 

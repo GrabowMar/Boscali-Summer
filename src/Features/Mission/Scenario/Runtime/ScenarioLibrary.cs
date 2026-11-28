@@ -3,11 +3,11 @@ using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
 using BepInEx.Logging;
+using UnityEngine;
 using BoscaliSummer.Core.Scenario;
 using BoscaliSummer.Core.Storage;
-using UnityEngine;
 
-namespace BoscaliSummer.Modules.Scenario.Runtime
+namespace BoscaliSummer.Features.Scenario.Runtime
 {
     internal sealed class ScenarioLibrary
     {

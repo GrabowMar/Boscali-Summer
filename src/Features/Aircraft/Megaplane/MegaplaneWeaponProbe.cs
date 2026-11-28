@@ -4,7 +4,7 @@ using System.Linq;
 using NuclearOption.SavedMission;
 using UnityEngine;
 
-namespace BoscaliSummer.Modules.Megaplane
+namespace BoscaliSummer.Features.Megaplane
 {
     public static class MegaplaneWeaponProbe
     {

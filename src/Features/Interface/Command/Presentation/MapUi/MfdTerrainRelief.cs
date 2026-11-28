@@ -1,13 +1,8 @@
-using NOAvionics;
 using System;
 using System.Collections.Generic;
 using System.IO;
 using BepInEx;
 using HarmonyLib;
-using BoscaliSummer.Modules.Command.Domain;
-using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Services;
-using BoscaliSummer.Core.Util;
 using TMPro;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -15,8 +10,17 @@ using UnityEngine.Rendering.Universal;
 using UnityEngine.Sprites;
 using UnityEngine.UI;
 using Object = UnityEngine.Object;
+using BoscaliSummer.Core;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Core.Services;
+using BoscaliSummer.Core.Util;
+using BoscaliSummer.Features.Command.Domain;
+using BoscaliSummer.Ui;
+using BoscaliSummer.Ui.Fui;
+using BoscaliSummer.Ui.Pure;
 
-namespace BoscaliSummer.Modules.Command.Presentation.MapUi
+namespace BoscaliSummer.Features.Command.Presentation.MapUi
 {
     internal static class MfdTerrainRelief
     {

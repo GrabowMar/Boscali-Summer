@@ -1,4 +1,4 @@
-namespace BoscaliSummer.Core.Contracts
+namespace BoscaliSummer.Core.Contracts.Scope
 {
     internal enum DockPhase : byte { Cue, Capture, Engage, Transfer, Served }
 

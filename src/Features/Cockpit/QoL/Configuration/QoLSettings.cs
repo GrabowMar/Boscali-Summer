@@ -1,7 +1,7 @@
 using BepInEx.Configuration;
 using UnityEngine;
 
-namespace BoscaliSummer.Modules.QoL.Configuration
+namespace BoscaliSummer.Features.QoL.Configuration
 {
     internal sealed class QoLSettings
     {

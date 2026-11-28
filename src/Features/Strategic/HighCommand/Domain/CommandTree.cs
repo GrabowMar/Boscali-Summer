@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace BoscaliSummer.Modules.HighCommand.Domain
+namespace BoscaliSummer.Features.HighCommand.Domain
 {
     internal sealed class CommandTree
     {

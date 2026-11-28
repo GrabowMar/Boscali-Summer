@@ -1,9 +1,9 @@
 using System.Collections.Generic;
-using BoscaliSummer.Modules.Support.Configuration;
-using BoscaliSummer.Modules.Support.Runtime.Actions;
-using BoscaliSummer.Modules.Support.Domain.Space;
+using BoscaliSummer.Features.Support.Configuration;
+using BoscaliSummer.Features.Support.Domain.Space;
+using BoscaliSummer.Features.Support.Runtime.Actions;
 
-namespace BoscaliSummer.Modules.Support.Runtime
+namespace BoscaliSummer.Features.Support.Runtime
 {
     internal sealed class SupportCatalog
     {

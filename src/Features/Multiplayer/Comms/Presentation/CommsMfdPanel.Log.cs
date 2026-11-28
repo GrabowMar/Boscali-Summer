@@ -1,10 +1,12 @@
-using NOAvionics;
 using System;
 using System.Collections.Generic;
-using BoscaliSummer.Modules.Comms.Domain;
 using UnityEngine;
+using BoscaliSummer.Features.Comms.Domain;
+using BoscaliSummer.Ui;
+using BoscaliSummer.Ui.Fui;
+using BoscaliSummer.Ui.Pure;
 
-namespace BoscaliSummer.Modules.Comms.Presentation
+namespace BoscaliSummer.Features.Comms.Presentation
 {
     internal sealed partial class CommsMfdPanel
     {

@@ -1,6 +1,6 @@
 using BepInEx.Configuration;
 
-namespace BoscaliSummer.Modules.FireAndDestruction.Configuration
+namespace BoscaliSummer.Features.FireAndDestruction.Configuration
 {
     internal sealed class FireAndDestructionSettings
     {

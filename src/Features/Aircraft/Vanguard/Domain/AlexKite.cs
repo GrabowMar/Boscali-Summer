@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace BoscaliSummer.Modules.Vanguard.Domain
+namespace BoscaliSummer.Features.Vanguard.Domain
 {
     internal enum KiteState : byte { Deploy = 0, Towed = 1, Free = 2, Gone = 3 }
 

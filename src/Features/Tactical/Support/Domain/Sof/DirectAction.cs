@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Generic;
-using BoscaliSummer.Modules.Support.Domain.Fronts;
+using BoscaliSummer.Features.Support.Domain.Fronts;
 
-namespace BoscaliSummer.Modules.Support.Domain.Sof
+namespace BoscaliSummer.Features.Support.Domain.Sof
 {
     internal static class DirectAction
     {

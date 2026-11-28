@@ -1,6 +1,7 @@
 using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
 
-namespace BoscaliSummer.Modules.Hud.Domain
+namespace BoscaliSummer.Features.Hud.Domain.Scope
 {
     internal static partial class StoresLayout
     {

@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 
-namespace BoscaliSummer.Modules.TheaterOps.Domain
+namespace BoscaliSummer.Features.TheaterOps.Domain
 {
     internal readonly struct Place
     {

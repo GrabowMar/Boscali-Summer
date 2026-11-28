@@ -8,8 +8,9 @@ using NuclearOption.SavedMission;
 using UnityEngine;
 using UnityEngine.Rendering;
 using Object = UnityEngine.Object;
+using BoscaliSummer.Core;
 
-namespace BoscaliSummer.Modules.Maps.Runtime
+namespace BoscaliSummer.Features.Maps.Runtime
 {
     public static class MapAutomation
     {

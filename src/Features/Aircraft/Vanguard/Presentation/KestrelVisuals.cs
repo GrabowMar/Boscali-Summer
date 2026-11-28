@@ -1,7 +1,8 @@
-using BoscaliSummer.Modules.Vanguard.Runtime;
 using UnityEngine;
+using BoscaliSummer.Core;
+using BoscaliSummer.Features.Vanguard.Runtime;
 
-namespace BoscaliSummer.Modules.Vanguard.Presentation
+namespace BoscaliSummer.Features.Vanguard.Presentation
 {
     internal sealed class KestrelVisuals : MonoBehaviour
     {

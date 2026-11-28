@@ -2,16 +2,17 @@ using System;
 using System.Collections.Generic;
 using BepInEx.Configuration;
 using BepInEx.Logging;
-using BoscaliSummer.Modules.Progression.Configuration;
-using BoscaliSummer.Modules.Progression.Domain;
-using BoscaliSummer.Modules.Progression.Networking;
-using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Lifecycle;
-using BoscaliSummer.Core.Game;
 using NuclearOption.Networking;
 using UnityEngine;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Core.Lifecycle;
+using BoscaliSummer.Features.Progression.Configuration;
+using BoscaliSummer.Features.Progression.Domain;
+using BoscaliSummer.Features.Progression.Networking;
 
-namespace BoscaliSummer.Modules.Progression.Runtime
+namespace BoscaliSummer.Features.Progression.Runtime
 {
     internal sealed class ProgressionManager : MonoBehaviour, ISceneService, IPlayerPerks,
         IProgressionView

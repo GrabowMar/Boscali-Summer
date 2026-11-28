@@ -1,15 +1,17 @@
 using System.Collections.Generic;
-using BoscaliSummer.Modules.Immersion.Audio;
-using BoscaliSummer.Modules.Immersion.Configuration;
-using BoscaliSummer.Modules.Immersion.Domain;
-using BoscaliSummer.Modules.Immersion.Visuals;
-using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Services;
-using BoscaliSummer.Core.Lifecycle;
-using BoscaliSummer.Core.Fx;
 using UnityEngine;
+using BoscaliSummer.Core;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Core.Fx;
+using BoscaliSummer.Core.Lifecycle;
+using BoscaliSummer.Core.Services;
+using BoscaliSummer.Features.Immersion.Audio;
+using BoscaliSummer.Features.Immersion.Configuration;
+using BoscaliSummer.Features.Immersion.Domain;
+using BoscaliSummer.Features.Immersion.Visuals;
 
-namespace BoscaliSummer.Modules.Immersion.Runtime
+namespace BoscaliSummer.Features.Immersion.Runtime
 {
     internal sealed class ImmersionManager : MonoBehaviour, ISceneService, IClientEffect
     {
@@ -86,7 +88,7 @@ namespace BoscaliSummer.Modules.Immersion.Runtime
         {
             vitals.AddHit(blastDamage);
 
-            NOAvionics.AvFxDriver.Kick(blastDamage > pierceDamage ? 0.9f : 0.6f);
+            BoscaliSummer.Ui.AvFxDriver.Kick(blastDamage > pierceDamage ? 0.9f : 0.6f);
             cockpitLights.Kick(blastDamage > pierceDamage ? 0.6f : 0.3f);
             if (settings.AirframeAudioEnabled.Value) foley?.Hit(pierceDamage, blastDamage);
             if (GameManager.GetLocalAircraft(out Aircraft hit) && hit != null)

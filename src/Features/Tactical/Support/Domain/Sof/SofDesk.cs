@@ -1,11 +1,11 @@
 using System;
 using System.Collections.Generic;
-using BoscaliSummer.Modules.Support.Domain.Calls;
-using BoscaliSummer.Modules.Support.Domain.Cyber;
-using BoscaliSummer.Modules.Support.Domain.Fronts;
-using BoscaliSummer.Modules.Support.Domain.Space;
+using BoscaliSummer.Features.Support.Domain.Calls;
+using BoscaliSummer.Features.Support.Domain.Cyber;
+using BoscaliSummer.Features.Support.Domain.Fronts;
+using BoscaliSummer.Features.Support.Domain.Space;
 
-namespace BoscaliSummer.Modules.Support.Domain.Sof
+namespace BoscaliSummer.Features.Support.Domain.Sof
 {
     internal enum SofOutcome : byte
     {

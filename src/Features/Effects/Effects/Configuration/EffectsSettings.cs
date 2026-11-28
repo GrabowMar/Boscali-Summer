@@ -1,8 +1,8 @@
 using BepInEx.Configuration;
-using BoscaliSummer.Modules.Effects.Domain;
-using BoscaliSummer.Modules.Effects.NightVision;
+using BoscaliSummer.Features.Effects.Domain;
+using BoscaliSummer.Features.Effects.NightVision;
 
-namespace BoscaliSummer.Modules.Effects.Configuration
+namespace BoscaliSummer.Features.Effects.Configuration
 {
     internal sealed class EffectsSettings
     {

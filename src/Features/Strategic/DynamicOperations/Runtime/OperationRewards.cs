@@ -1,12 +1,13 @@
 using System;
 using System.Collections.Generic;
-using BoscaliSummer.Modules.DynamicOperations.Domain;
-using BoscaliSummer.Core.Game;
 using NuclearOption.Networking;
 using RoadPathfinding;
 using UnityEngine;
+using BoscaliSummer.Core;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Features.DynamicOperations.Domain;
 
-namespace BoscaliSummer.Modules.DynamicOperations.Runtime
+namespace BoscaliSummer.Features.DynamicOperations.Runtime
 {
     internal sealed class OperationRewards
     {

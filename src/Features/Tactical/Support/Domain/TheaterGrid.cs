@@ -1,7 +1,7 @@
 using System;
 using System.Globalization;
 
-namespace BoscaliSummer.Modules.Support.Domain
+namespace BoscaliSummer.Features.Support.Domain
 {
     internal static class TheaterGrid
     {

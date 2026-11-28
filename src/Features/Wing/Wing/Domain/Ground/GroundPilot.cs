@@ -1,9 +1,15 @@
 using System;
 using System.Collections.Generic;
-
+using BoscaliSummer.Core.Flight.Control;
+using BoscaliSummer.Core.Flight.Game;
+using BoscaliSummer.Core.Flight.Guidance;
+using BoscaliSummer.Core.Flight.Limits;
 using BoscaliSummer.Core.Math;
-using BoscaliSummer.Core.Flight;
-namespace BoscaliSummer.Modules.Wing.Domain
+using BoscaliSummer.Features.Wing.Domain.Ai;
+using BoscaliSummer.Features.Wing.Domain.Economy;
+using BoscaliSummer.Features.Wing.Domain.Orders;
+
+namespace BoscaliSummer.Features.Wing.Domain.Ground
 {
     internal enum GroundPhase : byte { Parked, TaxiOut, HoldShort, LineUp, Roll, ClimbOut, LiftOff, Done, Aborted, TaxiIn, Stand }
 

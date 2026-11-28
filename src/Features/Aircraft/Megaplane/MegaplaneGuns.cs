@@ -6,7 +6,7 @@ using HarmonyLib;
 using UnityEngine;
 using Object = UnityEngine.Object;
 
-namespace BoscaliSummer.Modules.Megaplane
+namespace BoscaliSummer.Features.Megaplane
 {
     internal static class MegaplaneGuns
     {

@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Text;
 
-namespace BoscaliSummer.Modules.CockpitControls.Domain
+namespace BoscaliSummer.Features.CockpitControls.Domain.Menu
 {
     internal static class MenuText
     {

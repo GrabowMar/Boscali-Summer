@@ -1,14 +1,15 @@
 #if !PUBLIC_RELEASE
 using System;
 using System.Collections.Generic;
-using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Game;
-using BoscaliSummer.Core.Services;
-using BoscaliSummer.Modules.Trenches.Visuals;
 using UnityEngine;
 using static BoscaliSummer.Core.Diagnostics.AutomationArgs;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Core.Services;
+using BoscaliSummer.Features.Trenches.Visuals;
 
-namespace BoscaliSummer.Modules.Trenches.Runtime
+namespace BoscaliSummer.Features.Trenches.Runtime
 {
     public static class TrenchAutomation
     {

@@ -1,9 +1,9 @@
 using System;
 using System.Collections.Generic;
-using BoscaliSummer.Modules.Support.Domain.Space;
 using UnityEngine;
+using BoscaliSummer.Features.Support.Domain.Space;
 
-namespace BoscaliSummer.Modules.Support.Runtime.Actions
+namespace BoscaliSummer.Features.Support.Runtime.Actions
 {
     internal enum RevealFilter : byte
     {

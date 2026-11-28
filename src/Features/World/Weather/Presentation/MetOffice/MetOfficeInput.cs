@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace BoscaliSummer.Modules.Weather.Presentation
+namespace BoscaliSummer.Features.Weather.Presentation.MetOffice
 {
     internal sealed class MetOfficeInput
     {

@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace BoscaliSummer.Modules.Vanguard.Domain
+namespace BoscaliSummer.Features.Vanguard.Domain
 {
     internal enum RemoraPhase : byte { Escort, Engage, Ram }
 

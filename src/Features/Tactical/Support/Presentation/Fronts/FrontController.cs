@@ -1,17 +1,20 @@
 using System;
 using System.Collections.Generic;
-using BoscaliSummer.Core.Game;
-using BoscaliSummer.Core.Lifecycle;
-using BoscaliSummer.Modules.Support.Domain.Fronts;
-using BoscaliSummer.Modules.Support.Domain.Ops;
-using BoscaliSummer.Modules.Support.Domain.Sof;
-using BoscaliSummer.Modules.Support.Domain.Space;
-using BoscaliSummer.Modules.Support.Runtime;
-using NOAvionics;
 using NuclearOption.Networking;
 using UnityEngine;
+using BoscaliSummer.Core;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Core.Lifecycle;
+using BoscaliSummer.Features.Support.Domain.Fronts;
+using BoscaliSummer.Features.Support.Domain.Ops;
+using BoscaliSummer.Features.Support.Domain.Sof;
+using BoscaliSummer.Features.Support.Domain.Space;
+using BoscaliSummer.Features.Support.Runtime;
+using BoscaliSummer.Ui;
+using BoscaliSummer.Ui.Fui;
+using BoscaliSummer.Ui.Pure;
 
-namespace BoscaliSummer.Modules.Support.Presentation.Fronts
+namespace BoscaliSummer.Features.Support.Presentation.Fronts
 {
     internal sealed class FrontController : MonoBehaviour, ISceneService, IFrontActions
     {

@@ -1,9 +1,9 @@
-using BoscaliSummer.Core.Fx;
-using BoscaliSummer.Modules.Immersion.Runtime;
 using UnityEngine;
 using UnityEngine.Audio;
+using BoscaliSummer.Core.Fx;
+using BoscaliSummer.Features.Immersion.Runtime;
 
-namespace BoscaliSummer.Modules.Immersion.Audio
+namespace BoscaliSummer.Features.Immersion.Audio
 {
     internal sealed class NearMissCrack
     {

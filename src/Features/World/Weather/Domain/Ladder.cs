@@ -1,7 +1,7 @@
 using System;
 using BoscaliSummer.Core.Math;
 
-namespace BoscaliSummer.Modules.Weather.Domain
+namespace BoscaliSummer.Features.Weather.Domain
 {
     internal static class Ladder
     {

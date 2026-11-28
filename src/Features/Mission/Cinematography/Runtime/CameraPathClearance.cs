@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace BoscaliSummer.Modules.Cinematography.Runtime
+namespace BoscaliSummer.Features.Cinematography.Runtime
 {
     internal sealed class CameraPathClearance
     {

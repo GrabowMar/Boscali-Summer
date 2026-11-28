@@ -1,7 +1,7 @@
 using System.Reflection;
 using HarmonyLib;
 
-namespace BoscaliSummer.Modules.Trenches.Visuals
+namespace BoscaliSummer.Features.Trenches.Visuals
 {
     [HarmonyPatch]
     internal static class TrenchNestClientPatch

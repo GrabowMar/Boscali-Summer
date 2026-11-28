@@ -1,14 +1,16 @@
-using NOAvionics;
 using System;
 using BepInEx.Logging;
-using BoscaliSummer.Modules.Weather.Configuration;
-using BoscaliSummer.Modules.Weather.Domain;
-using BoscaliSummer.Modules.Weather.Runtime;
-using BoscaliSummer.Core.Lifecycle;
-using BoscaliSummer.Core.Game;
 using UnityEngine;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Core.Lifecycle;
+using BoscaliSummer.Features.Weather.Configuration;
+using BoscaliSummer.Features.Weather.Domain;
+using BoscaliSummer.Features.Weather.Runtime;
+using BoscaliSummer.Ui;
+using BoscaliSummer.Ui.Fui;
+using BoscaliSummer.Ui.Pure;
 
-namespace BoscaliSummer.Modules.Weather.Presentation
+namespace BoscaliSummer.Features.Weather.Presentation
 {
     internal sealed class WeatherMfdPanel : MonoBehaviour, ISceneService
     {

@@ -1,6 +1,6 @@
 using BepInEx.Configuration;
 
-namespace BoscaliSummer.Modules.DynamicOperations.Configuration
+namespace BoscaliSummer.Features.DynamicOperations.Configuration
 {
     internal sealed class DynamicOperationsSettings
     {

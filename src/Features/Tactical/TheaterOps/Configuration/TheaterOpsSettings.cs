@@ -1,6 +1,6 @@
 using BepInEx.Configuration;
 
-namespace BoscaliSummer.Modules.TheaterOps.Configuration
+namespace BoscaliSummer.Features.TheaterOps.Configuration
 {
     internal sealed class TheaterOpsSettings
     {

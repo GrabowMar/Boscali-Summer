@@ -1,6 +1,7 @@
 using System.Globalization;
+using BoscaliSummer.Features.Wing.Domain.Ui.Wmc;
 
-namespace BoscaliSummer.Modules.Wing.Domain
+namespace BoscaliSummer.Features.Wing.Domain.Plans
 {
     internal static class PlanWords
     {

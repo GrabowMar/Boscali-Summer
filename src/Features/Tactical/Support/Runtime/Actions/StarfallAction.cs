@@ -1,10 +1,10 @@
 using System;
 using System.Collections;
 using BepInEx.Logging;
-using BoscaliSummer.Modules.Support.Domain.Space;
 using UnityEngine;
+using BoscaliSummer.Features.Support.Domain.Space;
 
-namespace BoscaliSummer.Modules.Support.Runtime.Actions
+namespace BoscaliSummer.Features.Support.Runtime.Actions
 {
     internal sealed class StarfallAction : ISupportAction
     {

@@ -1,6 +1,6 @@
 using System.Collections.Generic;
 
-namespace BoscaliSummer.Modules.Support.Domain.Cyber
+namespace BoscaliSummer.Features.Support.Domain.Cyber
 {
     internal readonly struct EwSource
     {

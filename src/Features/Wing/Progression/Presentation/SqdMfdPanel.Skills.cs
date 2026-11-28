@@ -1,13 +1,16 @@
-using NOAvionics;
 using System;
 using System.Collections.Generic;
-using BoscaliSummer.Modules.Progression.Runtime;
-using BoscaliSummer.Core.Contracts;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Features.Progression.Runtime;
+using BoscaliSummer.Ui;
+using BoscaliSummer.Ui.Fui;
+using BoscaliSummer.Ui.Pure;
 
-namespace BoscaliSummer.Modules.Progression.Presentation
+namespace BoscaliSummer.Features.Progression.Presentation
 {
     internal sealed partial class SqdMfdPanel
     {

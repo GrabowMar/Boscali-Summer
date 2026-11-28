@@ -1,14 +1,14 @@
 using System;
 using System.IO;
 using BepInEx;
+using UnityEngine;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Modules;
 using BoscaliSummer.Core.Scenario;
-using BoscaliSummer.Modules.Scenario.Patches;
-using BoscaliSummer.Modules.Scenario.Runtime;
-using UnityEngine;
+using BoscaliSummer.Features.Scenario.Patches;
+using BoscaliSummer.Features.Scenario.Runtime;
 
-namespace BoscaliSummer.Modules.Scenario
+namespace BoscaliSummer.Features.Scenario
 {
     internal sealed class ScenarioModule : IModule
     {

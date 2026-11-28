@@ -1,11 +1,11 @@
 using System;
 using System.Reflection;
-using BoscaliSummer.Core.Diagnostics;
 using HarmonyLib;
 using NuclearOption.Networking;
 using UnityEngine;
+using BoscaliSummer.Core.Diagnostics;
 
-namespace BoscaliSummer.Modules.Megaplane
+namespace BoscaliSummer.Features.Megaplane
 {
     internal sealed class MegaplaneBatteryMount : MonoBehaviour
     {

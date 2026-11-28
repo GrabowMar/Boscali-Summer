@@ -1,7 +1,9 @@
 using System;
-
+using BoscaliSummer.Core.Flight.Guidance;
+using BoscaliSummer.Core.Flight.Limits;
 using BoscaliSummer.Core.Math;
-namespace BoscaliSummer.Core.Flight
+
+namespace BoscaliSummer.Core.Flight.Control
 {
     internal sealed class RotaryPipeline : IFlightPipeline
     {

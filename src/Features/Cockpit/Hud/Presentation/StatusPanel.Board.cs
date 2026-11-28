@@ -1,13 +1,18 @@
 using System;
+using UnityEngine;
 using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Services;
 using BoscaliSummer.Core.Ui;
-using BoscaliSummer.Modules.Hud.Domain;
-using NOAvionics;
-using UnityEngine;
+using BoscaliSummer.Features.Hud.Domain;
+using BoscaliSummer.Features.Hud.Domain.Scope;
+using BoscaliSummer.Features.Hud.Presentation.Scope;
+using BoscaliSummer.Ui;
+using BoscaliSummer.Ui.Fui;
+using BoscaliSummer.Ui.Pure;
 
-namespace BoscaliSummer.Modules.Hud.Presentation
+namespace BoscaliSummer.Features.Hud.Presentation
 {
     internal sealed partial class StatusPanel
     {

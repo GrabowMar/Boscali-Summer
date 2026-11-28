@@ -1,17 +1,20 @@
-using NOAvionics;
 using System;
 using System.Collections.Generic;
 using BepInEx.Logging;
-using BoscaliSummer.Modules.Progression.Configuration;
-using BoscaliSummer.Modules.Progression.Runtime;
-using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Lifecycle;
-using BoscaliSummer.Core.Game;
 using NuclearOption.Networking;
 using TMPro;
 using UnityEngine;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Core.Lifecycle;
+using BoscaliSummer.Features.Progression.Configuration;
+using BoscaliSummer.Features.Progression.Runtime;
+using BoscaliSummer.Ui;
+using BoscaliSummer.Ui.Fui;
+using BoscaliSummer.Ui.Pure;
 
-namespace BoscaliSummer.Modules.Progression.Presentation
+namespace BoscaliSummer.Features.Progression.Presentation
 {
     internal sealed partial class SqdMfdPanel : MonoBehaviour, ISceneService
     {

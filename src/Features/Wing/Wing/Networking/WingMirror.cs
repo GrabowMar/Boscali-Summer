@@ -1,6 +1,6 @@
 using System;
 
-namespace BoscaliSummer.Modules.Wing.Networking
+namespace BoscaliSummer.Features.Wing.Networking
 {
     internal enum MemberDuty : byte { Formation, Engaged, Recovering, Defending, Grounded, Settled }
 

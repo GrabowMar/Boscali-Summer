@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace BoscaliSummer.Modules.Megaplane
+namespace BoscaliSummer.Features.Megaplane
 {
     [DefaultExecutionOrder(1000)]
     internal sealed class MegaplaneCabinLights : MonoBehaviour

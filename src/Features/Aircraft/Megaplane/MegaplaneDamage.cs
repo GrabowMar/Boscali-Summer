@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
 
-namespace BoscaliSummer.Modules.Megaplane
+namespace BoscaliSummer.Features.Megaplane
 {
     internal sealed partial class MegaplaneDamage : MonoBehaviour
     {
@@ -225,7 +225,7 @@ namespace BoscaliSummer.Modules.Megaplane
     }
 }
 
-namespace BoscaliSummer.Modules.Megaplane
+namespace BoscaliSummer.Features.Megaplane
 {
     [HarmonyLib.HarmonyPatch(typeof(Unit), nameof(Unit.RegisterHit))]
     internal static class MegaplaneSelfHitPatch

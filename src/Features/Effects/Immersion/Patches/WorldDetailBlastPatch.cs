@@ -1,8 +1,8 @@
-using BoscaliSummer.Modules.Immersion.Runtime;
 using HarmonyLib;
 using NuclearOption.Effects;
+using BoscaliSummer.Features.Immersion.Runtime;
 
-namespace BoscaliSummer.Modules.Immersion.Patches
+namespace BoscaliSummer.Features.Immersion.Patches
 {
     [HarmonyPatch(typeof(BlastManager), nameof(BlastManager.AddBlast))]
     internal static class WorldDetailBlastPatch

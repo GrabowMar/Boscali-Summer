@@ -1,12 +1,16 @@
 using System;
-using BoscaliSummer.Modules.Autopilot.Configuration;
-using BoscaliSummer.Modules.Autopilot.Patches;
-using BoscaliSummer.Modules.Autopilot.Runtime;
 using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Flight;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Core.Flight.Control;
+using BoscaliSummer.Core.Flight.Game;
+using BoscaliSummer.Core.Flight.Guidance;
+using BoscaliSummer.Core.Flight.Limits;
 using BoscaliSummer.Core.Modules;
+using BoscaliSummer.Features.Autopilot.Configuration;
+using BoscaliSummer.Features.Autopilot.Patches;
+using BoscaliSummer.Features.Autopilot.Runtime;
 
-namespace BoscaliSummer.Modules.Autopilot
+namespace BoscaliSummer.Features.Autopilot
 {
     internal sealed class AutopilotModule : IModule
     {

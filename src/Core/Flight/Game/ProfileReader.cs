@@ -1,5 +1,6 @@
+using BoscaliSummer.Core.Flight.Control;
 using BoscaliSummer.Core.Game;
-namespace BoscaliSummer.Core.Flight
+namespace BoscaliSummer.Core.Flight.Game
 {
     internal static class ProfileReader
     {

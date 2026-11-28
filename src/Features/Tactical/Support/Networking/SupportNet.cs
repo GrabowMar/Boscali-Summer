@@ -1,19 +1,20 @@
 using System;
 using System.Reflection;
 using System.Collections.Generic;
-using BoscaliSummer.Modules.Support.Domain.Cyber;
-using BoscaliSummer.Modules.Support.Domain.Fronts;
-using BoscaliSummer.Modules.Support.Domain.Ops;
-using BoscaliSummer.Modules.Support.Domain.Sof;
-using BoscaliSummer.Modules.Support.Domain.Space;
-using BoscaliSummer.Modules.Support.Runtime;
-using BoscaliSummer.Core.Game;
 using Mirage;
 using Mirage.Serialization;
 using NuclearOption.Networking;
 using UnityEngine;
+using BoscaliSummer.Core;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Features.Support.Domain.Cyber;
+using BoscaliSummer.Features.Support.Domain.Fronts;
+using BoscaliSummer.Features.Support.Domain.Ops;
+using BoscaliSummer.Features.Support.Domain.Sof;
+using BoscaliSummer.Features.Support.Domain.Space;
+using BoscaliSummer.Features.Support.Runtime;
 
-namespace BoscaliSummer.Modules.Support.Networking
+namespace BoscaliSummer.Features.Support.Networking
 {
     [NetworkMessage]
     internal struct SupportRequestMessage

@@ -1,7 +1,8 @@
 using HarmonyLib;
-using BoscaliSummer.Modules.Vanguard.Runtime;
+using BoscaliSummer.Features.Vanguard.Presentation;
+using BoscaliSummer.Features.Vanguard.Runtime;
 
-namespace BoscaliSummer.Modules.Vanguard.Patches
+namespace BoscaliSummer.Features.Vanguard.Patches
 {
     [HarmonyPatch(typeof(TargetDetector), nameof(TargetDetector.DetectTarget))]
     internal static class HawcxGlowPatch

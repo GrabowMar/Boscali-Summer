@@ -1,4 +1,4 @@
-namespace BoscaliSummer.Modules.Support.Domain.Space
+namespace BoscaliSummer.Features.Support.Domain.Space
 {
     internal enum TaskedReceiptState : byte { Pending, Launching, Launched, Refused }
 

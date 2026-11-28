@@ -1,11 +1,12 @@
 using System.Collections.Generic;
-using BoscaliSummer.Core.Game;
-using BoscaliSummer.Modules.Weather.Configuration;
-using BoscaliSummer.Modules.Weather.Domain;
-using BoscaliSummer.Modules.Weather.Presentation;
 using UnityEngine;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Features.Weather.Configuration;
+using BoscaliSummer.Features.Weather.Domain;
+using BoscaliSummer.Features.Weather.Presentation;
+using BoscaliSummer.Features.Weather.Presentation.MetOffice;
 
-namespace BoscaliSummer.Modules.Weather.Runtime
+namespace BoscaliSummer.Features.Weather.Runtime
 {
     internal sealed partial class WeatherManager
     {

@@ -1,9 +1,10 @@
 using System;
 using System.Collections.Generic;
-using BoscaliSummer.Modules.Support.Domain.Cyber;
 using UnityEngine;
+using BoscaliSummer.Core;
+using BoscaliSummer.Features.Support.Domain.Cyber;
 
-namespace BoscaliSummer.Modules.Support.Runtime
+namespace BoscaliSummer.Features.Support.Runtime
 {
     internal sealed partial class CyberService
     {

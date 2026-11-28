@@ -1,12 +1,16 @@
 using System;
-using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Math;
-using BoscaliSummer.Modules.Hud.Domain;
-using NOAvionics;
 using UnityEngine;
-using static BoscaliSummer.Core.Contracts.ScopeTone;
+using static BoscaliSummer.Core.Contracts.Scope.ScopeTone;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Core.Math;
+using BoscaliSummer.Features.Hud.Domain;
+using BoscaliSummer.Features.Hud.Domain.Scope;
+using BoscaliSummer.Ui;
+using BoscaliSummer.Ui.Fui;
+using BoscaliSummer.Ui.Pure;
 
-namespace BoscaliSummer.Modules.Hud.Presentation
+namespace BoscaliSummer.Features.Hud.Presentation.Scope.Pages
 {
     internal sealed class MissileCamPage : ScopePageBase
     {

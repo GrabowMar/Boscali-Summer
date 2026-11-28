@@ -1,6 +1,6 @@
 using HarmonyLib;
 
-namespace BoscaliSummer.Modules.Wing.Runtime
+namespace BoscaliSummer.Features.Wing.Runtime
 {
     [HarmonyPatch(typeof(Airbase.Runway), nameof(Airbase.Runway.IsAvailableForTakeoff))]
     internal static class RunwayLockPatch

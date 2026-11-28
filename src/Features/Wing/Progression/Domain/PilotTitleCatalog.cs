@@ -1,4 +1,4 @@
-namespace BoscaliSummer.Modules.Progression.Domain
+namespace BoscaliSummer.Features.Progression.Domain
 {
     internal static class PilotTitleCatalog
     {

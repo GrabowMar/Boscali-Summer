@@ -1,7 +1,7 @@
 using UnityEngine;
 using UnityEngine.Rendering;
 
-namespace BoscaliSummer.Modules.Weather.Visuals
+namespace BoscaliSummer.Features.Weather.Visuals
 {
     internal static class RainStreakMaterial
     {

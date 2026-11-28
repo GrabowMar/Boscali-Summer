@@ -3,7 +3,7 @@ using UnityEngine;
 using UnityEngine.Rendering;
 using BoscaliSummer.Core.Fx;
 
-namespace BoscaliSummer.Modules.Weather.Visuals
+namespace BoscaliSummer.Features.Weather.Visuals
 {
     internal sealed class CloudLowRes : IDisposable
     {

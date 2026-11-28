@@ -1,9 +1,9 @@
 using System;
-using BoscaliSummer.Modules.Trenches.Domain;
 using UnityEngine;
 using BoscaliSummer.Core.Math;
+using BoscaliSummer.Features.Trenches.Domain;
 
-namespace BoscaliSummer.Modules.Trenches.Runtime
+namespace BoscaliSummer.Features.Trenches.Runtime
 {
     internal sealed class TrenchLine
     {

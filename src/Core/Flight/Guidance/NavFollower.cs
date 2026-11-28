@@ -1,5 +1,5 @@
 using BoscaliSummer.Core.Math;
-namespace BoscaliSummer.Core.Flight
+namespace BoscaliSummer.Core.Flight.Guidance
 {
     internal sealed class NavFollower
     {

@@ -1,5 +1,5 @@
 using BoscaliSummer.Core.Math;
-namespace BoscaliSummer.Modules.Wing.Domain
+namespace BoscaliSummer.Features.Wing.Domain.Combat
 {
     internal sealed class DamageWatch
     {

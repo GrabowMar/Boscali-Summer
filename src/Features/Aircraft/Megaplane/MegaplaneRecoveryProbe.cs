@@ -2,13 +2,14 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using BoscaliSummer.Core.Contracts;
 using Newtonsoft.Json;
 using NuclearOption.Networking;
 using UnityEngine;
 using Object = UnityEngine.Object;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
 
-namespace BoscaliSummer.Modules.Megaplane
+namespace BoscaliSummer.Features.Megaplane
 {
     public static class MegaplaneRecoveryProbe
     {

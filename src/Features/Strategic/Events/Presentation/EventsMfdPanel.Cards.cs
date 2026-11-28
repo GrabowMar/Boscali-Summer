@@ -1,10 +1,13 @@
-using BoscaliSummer.Core.Contracts;
-using NOAvionics;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Ui;
+using BoscaliSummer.Ui.Fui;
+using BoscaliSummer.Ui.Pure;
 
-namespace BoscaliSummer.Modules.Events.Presentation
+namespace BoscaliSummer.Features.Events.Presentation
 {
     internal sealed partial class EventsMfdPanel
     {

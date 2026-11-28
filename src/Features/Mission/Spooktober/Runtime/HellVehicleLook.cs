@@ -3,8 +3,9 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
 using Object = UnityEngine.Object;
+using BoscaliSummer.Core;
 
-namespace BoscaliSummer.Modules.Spooktober.Runtime
+namespace BoscaliSummer.Features.Spooktober.Runtime
 {
     internal static class HellVehicleLook
     {

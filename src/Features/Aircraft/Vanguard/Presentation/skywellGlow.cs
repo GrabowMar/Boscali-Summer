@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace BoscaliSummer.Modules.Vanguard.Presentation
+namespace BoscaliSummer.Features.Vanguard.Presentation
 {
     internal sealed class SkywellGlow
     {

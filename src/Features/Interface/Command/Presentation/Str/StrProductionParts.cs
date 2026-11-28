@@ -1,13 +1,16 @@
 using System;
 using System.Globalization;
-using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Services;
-using BoscaliSummer.Modules.Command.Domain;
-using NOAvionics;
 using TMPro;
 using UnityEngine;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Core.Services;
+using BoscaliSummer.Features.Command.Domain;
+using BoscaliSummer.Ui;
+using BoscaliSummer.Ui.Fui;
+using BoscaliSummer.Ui.Pure;
 
-namespace BoscaliSummer.Modules.Command.Presentation
+namespace BoscaliSummer.Features.Command.Presentation.Str
 {
     internal static class StrNation
     {

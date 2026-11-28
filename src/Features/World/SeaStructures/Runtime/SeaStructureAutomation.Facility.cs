@@ -2,7 +2,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using BoscaliSummer.Modules.SeaStructures.Runtime;
 using HarmonyLib;
 using NuclearOption.Networking;
 using TMPro;
@@ -10,7 +9,7 @@ using UnityEngine;
 using UnityEngine.UI;
 using static BoscaliSummer.Core.Diagnostics.AutomationArgs;
 
-namespace BoscaliSummer.SeaStructures
+namespace BoscaliSummer.Features.SeaStructures.Runtime
 {
     public static partial class SeaStructureAutomation
     {

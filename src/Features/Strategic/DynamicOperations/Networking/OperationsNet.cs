@@ -1,16 +1,17 @@
 using System;
 using System.Collections.Generic;
-using BoscaliSummer.Modules.DynamicOperations.Domain;
-using BoscaliSummer.Modules.DynamicOperations.Runtime;
-using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Game;
-using BoscaliSummer.Core.Net;
 using Mirage;
 using Mirage.Serialization;
 using NuclearOption.Networking;
 using UnityEngine;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Core.Net;
+using BoscaliSummer.Features.DynamicOperations.Domain;
+using BoscaliSummer.Features.DynamicOperations.Runtime;
 
-namespace BoscaliSummer.Modules.DynamicOperations.Networking
+namespace BoscaliSummer.Features.DynamicOperations.Networking
 {
     [NetworkMessage]
     internal struct OperationsQuery

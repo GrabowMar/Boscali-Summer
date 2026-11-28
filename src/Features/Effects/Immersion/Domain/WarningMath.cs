@@ -1,6 +1,6 @@
 using System;
 
-namespace BoscaliSummer.Modules.Immersion.Domain
+namespace BoscaliSummer.Features.Immersion.Domain
 {
     internal enum Warning { None, Bingo, OverG, Terrain, PullUp }
 

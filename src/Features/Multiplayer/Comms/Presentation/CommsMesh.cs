@@ -1,8 +1,8 @@
-using BoscaliSummer.Modules.Comms.Domain;
 using UnityEngine;
 using UnityEngine.UI;
+using BoscaliSummer.Features.Comms.Domain;
 
-namespace BoscaliSummer.Modules.Comms.Presentation
+namespace BoscaliSummer.Features.Comms.Presentation
 {
     internal static class CommsMesh
     {

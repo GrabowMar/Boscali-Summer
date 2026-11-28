@@ -1,14 +1,18 @@
-using NOAvionics;
 using System;
-using BoscaliSummer.Modules.Events.Configuration;
-using BoscaliSummer.Modules.Events.Runtime;
-using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Lifecycle;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
+using BoscaliSummer.Core;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Core.Lifecycle;
+using BoscaliSummer.Features.Events.Configuration;
+using BoscaliSummer.Features.Events.Runtime;
+using BoscaliSummer.Ui;
+using BoscaliSummer.Ui.Fui;
+using BoscaliSummer.Ui.Pure;
 
-namespace BoscaliSummer.Modules.Events.Presentation
+namespace BoscaliSummer.Features.Events.Presentation
 {
     internal sealed class SuperEventAlert : MonoBehaviour, ISceneService
     {

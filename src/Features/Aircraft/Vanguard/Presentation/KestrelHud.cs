@@ -1,8 +1,9 @@
 using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
 using BoscaliSummer.Core.Services;
-using BoscaliSummer.Modules.Vanguard.Domain;
+using BoscaliSummer.Features.Vanguard.Domain;
 
-namespace BoscaliSummer.Modules.Vanguard.Presentation
+namespace BoscaliSummer.Features.Vanguard.Presentation
 {
     internal static class KestrelHud
     {

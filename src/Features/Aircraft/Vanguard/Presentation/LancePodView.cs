@@ -1,11 +1,12 @@
-using BoscaliSummer.Core.Fx;
 using System.Collections.Generic;
-using BoscaliSummer.Modules.Vanguard.Domain;
-using BoscaliSummer.Modules.Vanguard.Runtime;
 using UnityEngine;
 using UnityEngine.Audio;
+using BoscaliSummer.Core;
+using BoscaliSummer.Core.Fx;
+using BoscaliSummer.Features.Vanguard.Domain;
+using BoscaliSummer.Features.Vanguard.Runtime;
 
-namespace BoscaliSummer.Modules.Vanguard.Presentation
+namespace BoscaliSummer.Features.Vanguard.Presentation
 {
     internal sealed class LancePodView : MonoBehaviour
     {

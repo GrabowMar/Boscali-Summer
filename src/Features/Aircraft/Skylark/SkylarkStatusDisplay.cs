@@ -2,15 +2,15 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
-using BoscaliSummer.Core.Diagnostics;
-using BoscaliSummer.Core.Util;
 using HarmonyLib;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 using Object = UnityEngine.Object;
+using BoscaliSummer.Core.Diagnostics;
+using BoscaliSummer.Core.Util;
 
-namespace BoscaliSummer.Modules.Skylark
+namespace BoscaliSummer.Features.Skylark
 {
     internal static class SkylarkStatusDisplay
     {

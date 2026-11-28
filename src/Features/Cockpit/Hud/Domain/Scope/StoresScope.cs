@@ -1,4 +1,4 @@
-namespace BoscaliSummer.Modules.Hud.Domain
+namespace BoscaliSummer.Features.Hud.Domain.Scope
 {
     internal enum StoreClass : byte { Gun, Aam, Agm, Bomb, Pod, Rail, Kit }
 

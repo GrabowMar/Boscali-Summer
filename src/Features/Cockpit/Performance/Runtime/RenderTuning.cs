@@ -1,13 +1,15 @@
 using System;
 using System.Reflection;
-using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Lifecycle;
-using BoscaliSummer.Modules.Performance.Configuration;
 using HarmonyLib;
 using UnityEngine;
 using UnityEngine.Rendering.Universal;
+using BoscaliSummer.Core;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Core.Lifecycle;
+using BoscaliSummer.Features.Performance.Configuration;
 
-namespace BoscaliSummer.Modules.Performance.Runtime
+namespace BoscaliSummer.Features.Performance.Runtime
 {
     internal sealed class RenderTuning : MonoBehaviour, ISceneService, IRenderTuning
     {

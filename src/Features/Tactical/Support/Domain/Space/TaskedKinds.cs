@@ -1,9 +1,9 @@
-using BoscaliSummer.Modules.Support.Domain.Calls;
-using BoscaliSummer.Modules.Support.Domain.Cyber;
-using BoscaliSummer.Modules.Support.Domain.Sof;
-using BoscaliSummer.Modules.Support.Runtime;
+using BoscaliSummer.Features.Support.Domain.Calls;
+using BoscaliSummer.Features.Support.Domain.Cyber;
+using BoscaliSummer.Features.Support.Domain.Sof;
+using BoscaliSummer.Features.Support.Runtime;
 
-namespace BoscaliSummer.Modules.Support.Domain.Space
+namespace BoscaliSummer.Features.Support.Domain.Space
 {
     internal enum TaskedDomain : byte { Space = 0, Cyber = 1, Sof = 2 }
 

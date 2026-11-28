@@ -1,4 +1,4 @@
-namespace BoscaliSummer.Modules.Radio.Runtime
+namespace BoscaliSummer.Features.Radio.Runtime
 {
     internal sealed class VanillaMusicHold
     {

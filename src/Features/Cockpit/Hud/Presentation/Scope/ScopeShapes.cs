@@ -1,4 +1,4 @@
-namespace BoscaliSummer.Modules.Hud.Presentation
+namespace BoscaliSummer.Features.Hud.Presentation.Scope
 {
     internal static class ScopeShapes
     {

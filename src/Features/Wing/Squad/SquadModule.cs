@@ -1,13 +1,14 @@
 using System;
-using BoscaliSummer.Modules.Squad.Networking;
-using BoscaliSummer.Modules.Squad.Patches;
-using BoscaliSummer.Modules.Squad.Runtime;
 using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Modules;
 using BoscaliSummer.Core.Ui;
-using BoscaliSummer.Core.Game;
+using BoscaliSummer.Features.Squad.Networking;
+using BoscaliSummer.Features.Squad.Patches;
+using BoscaliSummer.Features.Squad.Runtime;
 
-namespace BoscaliSummer.Modules.Squad
+namespace BoscaliSummer.Features.Squad
 {
     internal sealed class SquadModule : IModule
     {

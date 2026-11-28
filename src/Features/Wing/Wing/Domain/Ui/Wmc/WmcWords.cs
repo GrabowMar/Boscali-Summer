@@ -1,6 +1,8 @@
 using System.Globalization;
+using BoscaliSummer.Features.Wing.Domain.Economy;
+using BoscaliSummer.Features.Wing.Domain.Ground;
 
-namespace BoscaliSummer.Modules.Wing.Domain
+namespace BoscaliSummer.Features.Wing.Domain.Ui.Wmc
 {
     internal static class WmcWords
     {

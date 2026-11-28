@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using BoscaliSummer.Core.Math;
 
-namespace BoscaliSummer.Modules.Weather.Domain
+namespace BoscaliSummer.Features.Weather.Domain
 {
     internal readonly struct TapeInputs
     {

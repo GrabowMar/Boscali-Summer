@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace BoscaliSummer.Modules.Support.Domain.Cyber
+namespace BoscaliSummer.Features.Support.Domain.Cyber
 {
     internal enum AnchorKind : byte { EwTruck = 0, DataCenter = 1 }
     internal enum AnchorHealth : byte { Live = 0, Damaged = 1, Down = 2 }

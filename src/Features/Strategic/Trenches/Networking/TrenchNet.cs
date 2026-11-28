@@ -1,16 +1,17 @@
 using System;
 using System.Collections;
-using BoscaliSummer.Modules.Trenches.Domain;
-using BoscaliSummer.Modules.Trenches.Runtime;
-using BoscaliSummer.Core.Lifecycle;
-using BoscaliSummer.Core.Game;
-using BoscaliSummer.Core.Net;
 using Mirage;
 using Mirage.Serialization;
 using NuclearOption.Networking;
 using UnityEngine;
+using BoscaliSummer.Core;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Core.Lifecycle;
+using BoscaliSummer.Core.Net;
+using BoscaliSummer.Features.Trenches.Domain;
+using BoscaliSummer.Features.Trenches.Runtime;
 
-namespace BoscaliSummer.Modules.Trenches.Networking
+namespace BoscaliSummer.Features.Trenches.Networking
 {
     [NetworkMessage]
     internal struct TrenchGeometryMessage

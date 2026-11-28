@@ -1,10 +1,10 @@
 using System.Collections.Generic;
-using BoscaliSummer.Core.Game;
 using HarmonyLib;
 using TMPro;
 using UnityEngine.UI;
+using BoscaliSummer.Core.Game;
 
-namespace BoscaliSummer.Modules.Command.Presentation.MapUi
+namespace BoscaliSummer.Features.Command.Presentation.MapUi
 {
     [HarmonyPatch]
     internal static class FactionMfdMergePatch

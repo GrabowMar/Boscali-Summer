@@ -1,15 +1,16 @@
 using System;
 using System.Collections.Generic;
+using UnityEngine;
 using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Modules;
-using BoscaliSummer.Modules.Gamemodes.Domain;
-using BoscaliSummer.Modules.Gamemodes.Networking;
-using BoscaliSummer.Modules.Gamemodes.Runtime;
-using BoscaliSummer.Modules.Gamemodes.Patches;
-using UnityEngine;
+using BoscaliSummer.Features.Gamemodes.Domain;
+using BoscaliSummer.Features.Gamemodes.Networking;
+using BoscaliSummer.Features.Gamemodes.Patches;
+using BoscaliSummer.Features.Gamemodes.Runtime;
 
-namespace BoscaliSummer.Modules.Gamemodes
+namespace BoscaliSummer.Features.Gamemodes
 {
     internal sealed class GamemodesModule : IModule
     {

@@ -1,18 +1,20 @@
 using System;
 using System.Threading.Tasks;
-using BoscaliSummer.Modules.Command.Configuration;
-using BoscaliSummer.Modules.Command.Patches;
-using BoscaliSummer.Modules.Command.Presentation.MapUi;
-using BoscaliSummer.Modules.Command.Runtime;
-using BoscaliSummer.Core.Lifecycle;
-using BoscaliSummer.Core.Game;
 using UnityEngine;
 using UnityEngine.UI;
-using BoscaliSummer.Core.Territory;
+using BoscaliSummer.Core;
 using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Core.Services;
+using BoscaliSummer.Core.Territory;
+using BoscaliSummer.Features.Command.Configuration;
+using BoscaliSummer.Features.Command.Patches;
+using BoscaliSummer.Features.Command.Presentation.MapUi;
+using BoscaliSummer.Features.Command.Runtime;
 
-namespace BoscaliSummer.Modules.Command.Presentation
+namespace BoscaliSummer.Features.Command.Presentation
 {
     internal sealed class ComMapOverlay : MonoBehaviour, ISceneService
     {

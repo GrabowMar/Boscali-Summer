@@ -1,6 +1,7 @@
 using System;
+using BoscaliSummer.Features.Wing.Domain.Orders;
 
-namespace BoscaliSummer.Modules.Wing.Domain
+namespace BoscaliSummer.Features.Wing.Domain.Ai
 {
     public enum MissileGuard
     {

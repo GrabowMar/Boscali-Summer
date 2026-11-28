@@ -1,15 +1,18 @@
 using System;
 using System.Globalization;
-using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Game;
-using BoscaliSummer.Core.Ui;
-using BoscaliSummer.Modules.Command.Domain;
-using NOAvionics;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Core.Ui;
+using BoscaliSummer.Features.Command.Domain;
+using BoscaliSummer.Ui;
+using BoscaliSummer.Ui.Fui;
+using BoscaliSummer.Ui.Pure;
 
-namespace BoscaliSummer.Modules.Command.Presentation
+namespace BoscaliSummer.Features.Command.Presentation
 {
     internal sealed class QuickMapOverlay
     {

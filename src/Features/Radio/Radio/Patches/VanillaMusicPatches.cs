@@ -1,8 +1,8 @@
-using BoscaliSummer.Modules.Radio.Runtime;
 using HarmonyLib;
 using UnityEngine;
+using BoscaliSummer.Features.Radio.Runtime;
 
-namespace BoscaliSummer.Modules.Radio.Patches
+namespace BoscaliSummer.Features.Radio.Patches
 {
     [HarmonyPatch(typeof(MusicManager), nameof(MusicManager.PlayMusic))]
     internal static class VanillaPlayMusicPatch

@@ -1,6 +1,6 @@
 using System;
 
-namespace BoscaliSummer.Modules.HighCommand.Domain
+namespace BoscaliSummer.Features.HighCommand.Domain
 {
     internal struct PostCandidate
     {

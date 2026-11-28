@@ -1,7 +1,7 @@
 using System.Globalization;
 using UnityEngine;
 
-namespace BoscaliSummer.Modules.Vanguard.Domain
+namespace BoscaliSummer.Features.Vanguard.Domain
 {
     internal enum OrcaCall : byte { Running, Set, Awake, Hit, Expired }
 

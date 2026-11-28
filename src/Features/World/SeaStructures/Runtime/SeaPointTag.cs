@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace BoscaliSummer.Modules.SeaStructures.Runtime
+namespace BoscaliSummer.Features.SeaStructures.Runtime
 {
     internal sealed class SeaPointTag : MonoBehaviour
     {

@@ -1,10 +1,10 @@
-using BoscaliSummer.Core.Fx;
 using System.Collections;
 using NuclearOption.Networking;
 using UnityEngine;
 using UnityEngine.UI;
+using BoscaliSummer.Core.Fx;
 
-namespace BoscaliSummer.Modules.Support.Visuals
+namespace BoscaliSummer.Features.Support.Visuals
 {
     internal sealed class CockpitEmpDisruption : MonoBehaviour
     {

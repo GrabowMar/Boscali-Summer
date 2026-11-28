@@ -1,6 +1,7 @@
 using UnityEngine;
+using BoscaliSummer.Core.Flight.Control;
 
-namespace BoscaliSummer.Core.Flight
+namespace BoscaliSummer.Core.Flight.Game
 {
     internal sealed class AircraftSensor
     {

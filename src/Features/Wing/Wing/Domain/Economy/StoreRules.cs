@@ -1,4 +1,4 @@
-namespace BoscaliSummer.Modules.Wing.Domain
+namespace BoscaliSummer.Features.Wing.Domain.Economy
 {
     internal enum StoreVerdict : byte
     {

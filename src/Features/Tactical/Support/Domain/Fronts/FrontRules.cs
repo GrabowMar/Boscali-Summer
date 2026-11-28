@@ -1,6 +1,6 @@
 using System;
 
-namespace BoscaliSummer.Modules.Support.Domain.Fronts
+namespace BoscaliSummer.Features.Support.Domain.Fronts
 {
     internal enum Front : byte { Space = 0, Cyber = 1, Sof = 2 }
 

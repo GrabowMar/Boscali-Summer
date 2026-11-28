@@ -1,19 +1,22 @@
-using NOAvionics;
 using System.Collections.Generic;
 using BepInEx.Logging;
-using BoscaliSummer.Modules.Comms.Configuration;
-using BoscaliSummer.Modules.Comms.Domain;
-using BoscaliSummer.Modules.Comms.Runtime;
-using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Services;
-using BoscaliSummer.Core.Lifecycle;
-using BoscaliSummer.Core.Game;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Core.Math;
+using BoscaliSummer.Core.Services;
+using BoscaliSummer.Features.Comms.Configuration;
+using BoscaliSummer.Features.Comms.Domain;
+using BoscaliSummer.Features.Comms.Runtime;
+using BoscaliSummer.Ui;
+using BoscaliSummer.Ui.Fui;
+using BoscaliSummer.Ui.Pure;
 
-namespace BoscaliSummer.Modules.Comms.Presentation
+namespace BoscaliSummer.Features.Comms.Presentation
 {
     [DefaultExecutionOrder(101)]
     internal sealed class CommsMapLayer : MonoBehaviour, ISceneService

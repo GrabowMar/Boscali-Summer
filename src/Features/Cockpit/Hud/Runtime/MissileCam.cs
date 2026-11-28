@@ -1,4 +1,4 @@
-namespace BoscaliSummer.Modules.Hud.Runtime
+namespace BoscaliSummer.Features.Hud.Runtime
 {
     internal static class MissileCam
     {

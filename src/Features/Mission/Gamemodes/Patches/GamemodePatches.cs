@@ -1,14 +1,14 @@
 using System;
-using BoscaliSummer.Core.Diagnostics;
-using BoscaliSummer.Core.Game;
-using BoscaliSummer.Modules.Gamemodes.Domain;
-using BoscaliSummer.Modules.Gamemodes.Runtime;
 using HarmonyLib;
 using NuclearOption.BuildScripts;
 using NuclearOption.Networking;
 using NuclearOption.SavedMission;
+using BoscaliSummer.Core.Diagnostics;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Features.Gamemodes.Domain;
+using BoscaliSummer.Features.Gamemodes.Runtime;
 
-namespace BoscaliSummer.Modules.Gamemodes.Patches
+namespace BoscaliSummer.Features.Gamemodes.Patches
 {
     internal static class GamemodePatches
     {

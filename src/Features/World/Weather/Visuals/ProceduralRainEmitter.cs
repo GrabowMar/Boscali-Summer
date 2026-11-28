@@ -1,10 +1,11 @@
-using BoscaliSummer.Modules.Weather.Domain;
-using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Fx;
 using UnityEngine;
 using UnityEngine.Rendering;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Core.Fx;
+using BoscaliSummer.Features.Weather.Domain;
 
-namespace BoscaliSummer.Modules.Weather.Visuals
+namespace BoscaliSummer.Features.Weather.Visuals
 {
     internal sealed class ProceduralRainEmitter : MonoBehaviour, IClientEffect
     {

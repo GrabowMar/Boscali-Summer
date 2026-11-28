@@ -2,8 +2,9 @@ using System.Collections.Generic;
 using System.IO;
 using BepInEx;
 using BepInEx.Logging;
+using BoscaliSummer.Core.Flight.Control;
 
-namespace BoscaliSummer.Core.Flight
+namespace BoscaliSummer.Core.Flight.Game
 {
     internal static class AirframeProfiles
     {

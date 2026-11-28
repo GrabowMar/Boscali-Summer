@@ -1,11 +1,11 @@
 using System;
 using BoscaliSummer.Core.Modules;
-using BoscaliSummer.Modules.CockpitControls.Configuration;
-using BoscaliSummer.Modules.CockpitControls.Patches;
-using BoscaliSummer.Modules.CockpitControls.Presentation;
-using BoscaliSummer.Modules.CockpitControls.Runtime;
+using BoscaliSummer.Features.CockpitControls.Configuration;
+using BoscaliSummer.Features.CockpitControls.Patches;
+using BoscaliSummer.Features.CockpitControls.Presentation;
+using BoscaliSummer.Features.CockpitControls.Runtime;
 
-namespace BoscaliSummer.Modules.CockpitControls
+namespace BoscaliSummer.Features.CockpitControls
 {
     internal sealed class CockpitControlsModule : IModule
     {

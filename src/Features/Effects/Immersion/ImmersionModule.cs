@@ -1,11 +1,12 @@
 using System;
-using BoscaliSummer.Modules.Immersion.Patches;
-using BoscaliSummer.Modules.Immersion.Runtime;
 using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
 using BoscaliSummer.Core.Modules;
 using BoscaliSummer.Core.Ui;
+using BoscaliSummer.Features.Immersion.Patches;
+using BoscaliSummer.Features.Immersion.Runtime;
 
-namespace BoscaliSummer.Modules.Immersion
+namespace BoscaliSummer.Features.Immersion
 {
     internal sealed class ImmersionModule : IModule
     {

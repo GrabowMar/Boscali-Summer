@@ -1,13 +1,14 @@
 using System;
 using System.Collections.Generic;
-using BoscaliSummer.Core.Fx;
-using BoscaliSummer.Modules.Spooktober.Domain;
 using RoadPathfinding;
 using UnityEngine;
 using UnityEngine.Rendering;
 using Object = UnityEngine.Object;
+using BoscaliSummer.Core;
+using BoscaliSummer.Core.Fx;
+using BoscaliSummer.Features.Spooktober.Domain;
 
-namespace BoscaliSummer.Modules.Spooktober.Runtime
+namespace BoscaliSummer.Features.Spooktober.Runtime
 {
     internal static class HellGrowth
     {

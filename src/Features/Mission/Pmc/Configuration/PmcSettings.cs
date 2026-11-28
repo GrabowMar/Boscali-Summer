@@ -1,6 +1,6 @@
 using BepInEx.Configuration;
 
-namespace BoscaliSummer.Modules.Pmc.Configuration
+namespace BoscaliSummer.Features.Pmc.Configuration
 {
     internal sealed class PmcSettings
     {

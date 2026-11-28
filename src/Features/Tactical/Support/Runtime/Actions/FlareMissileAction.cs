@@ -1,9 +1,9 @@
 using System.Collections;
-using BoscaliSummer.Modules.Support.Visuals;
 using NuclearOption.Networking;
 using UnityEngine;
+using BoscaliSummer.Features.Support.Visuals;
 
-namespace BoscaliSummer.Modules.Support.Runtime.Actions
+namespace BoscaliSummer.Features.Support.Runtime.Actions
 {
     internal sealed class FlareMissileAction : ISupportAction
     {

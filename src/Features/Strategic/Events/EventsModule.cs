@@ -1,12 +1,13 @@
 using System;
-using BoscaliSummer.Modules.Events.Networking;
-using BoscaliSummer.Modules.Events.Presentation;
-using BoscaliSummer.Modules.Events.Runtime;
 using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
 using BoscaliSummer.Core.Modules;
 using BoscaliSummer.Core.Ui;
+using BoscaliSummer.Features.Events.Networking;
+using BoscaliSummer.Features.Events.Presentation;
+using BoscaliSummer.Features.Events.Runtime;
 
-namespace BoscaliSummer.Modules.Events
+namespace BoscaliSummer.Features.Events
 {
     internal sealed class EventsModule : IModule
     {

@@ -5,11 +5,11 @@ using System.Threading;
 using System.Threading.Tasks;
 using BepInEx;
 using BepInEx.Logging;
-using BoscaliSummer.Core.Chatter;
 using UnityEngine;
 using UnityEngine.Networking;
+using BoscaliSummer.Core.Chatter;
 
-namespace BoscaliSummer.Modules.Chatter.Runtime
+namespace BoscaliSummer.Features.Chatter.Runtime
 {
     internal sealed class ChatterVoices
     {

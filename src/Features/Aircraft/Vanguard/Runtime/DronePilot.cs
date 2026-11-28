@@ -1,16 +1,17 @@
 using System;
 using System.Collections.Generic;
-using BoscaliSummer.Core.Diagnostics;
-using BoscaliSummer.Core.Lifecycle;
-using BoscaliSummer.Modules.Vanguard.Configuration;
-using BoscaliSummer.Modules.Vanguard.Domain;
-using BoscaliSummer.Modules.Vanguard.Networking;
-using BoscaliSummer.Modules.Vanguard.Presentation;
 using HarmonyLib;
 using UnityEngine;
 using Player = NuclearOption.Networking.Player;
+using BoscaliSummer.Core.Diagnostics;
+using BoscaliSummer.Core.Lifecycle;
+using BoscaliSummer.Features.Vanguard.Configuration;
+using BoscaliSummer.Features.Vanguard.Domain;
+using BoscaliSummer.Features.Vanguard.Networking;
+using BoscaliSummer.Features.Vanguard.Presentation;
+using BoscaliSummer.Features.Vanguard.Runtime;
 
-namespace BoscaliSummer.Modules.Vanguard.Runtime
+namespace BoscaliSummer.Features.Vanguard.Runtime
 {
     internal sealed class DronePilot : MonoBehaviour, ISceneService
     {

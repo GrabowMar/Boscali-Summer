@@ -1,11 +1,12 @@
 using System;
 using System.Collections.Generic;
-using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Services;
-using BoscaliSummer.Modules.Command.Presentation.MapUi;
 using static BoscaliSummer.Core.Diagnostics.AutomationArgs;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Core.Services;
+using BoscaliSummer.Features.Command.Presentation.MapUi;
 
-namespace BoscaliSummer.Modules.Command.Runtime
+namespace BoscaliSummer.Features.Command.Runtime
 {
 #if !PUBLIC_RELEASE
 
@@ -46,7 +47,7 @@ namespace BoscaliSummer.Modules.Command.Runtime
             reply["placed"] = placed;
             reply["newest"] = log.Entries.Count > 0 ? log.Entries[0].Category + " " + log.Entries[0].Text : "";
             reply["offset"] = float.IsNaN(locatedX) ? -1f : MapFocus.CentreOffset(locatedX, locatedZ);
-            reply["evnHeight"] = NOAvionics.AvConsole.Find("EVN")?.Root.rect.height ?? -1f;
+            reply["evnHeight"] = BoscaliSummer.Ui.Fui.AvConsole.Find("EVN")?.Root.rect.height ?? -1f;
             reply["fieldLog"] = MfdFieldLog.Shown;
             reply["fieldLogText"] = MfdFieldLog.BodyText ?? "";
             if (action != "locate") return reply;

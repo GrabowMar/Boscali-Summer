@@ -1,4 +1,5 @@
-namespace BoscaliSummer.Modules.Wing.Domain
+using BoscaliSummer.Features.Wing.Domain.Ai;
+namespace BoscaliSummer.Features.Wing.Domain.Combat
 {
     internal enum StandingMode : byte { None, Cover, Opportunity }
 

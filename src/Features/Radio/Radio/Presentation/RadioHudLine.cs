@@ -1,9 +1,10 @@
-using BoscaliSummer.Modules.Radio.Domain;
-using BoscaliSummer.Modules.Radio.Runtime;
 using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
 using BoscaliSummer.Core.Ui;
+using BoscaliSummer.Features.Radio.Domain;
+using BoscaliSummer.Features.Radio.Runtime;
 
-namespace BoscaliSummer.Modules.Radio.Presentation
+namespace BoscaliSummer.Features.Radio.Presentation
 {
     internal sealed class RadioHudLine : HudLineWidget
     {

@@ -8,7 +8,7 @@ using NuclearOption.Networking;
 using UnityEngine;
 using Object = UnityEngine.Object;
 
-namespace BoscaliSummer.Modules.Megaplane
+namespace BoscaliSummer.Features.Megaplane
 {
     public static class MegaplaneRailProbe
     {

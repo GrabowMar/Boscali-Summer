@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace BoscaliSummer.Modules.Support.Domain.Space
+namespace BoscaliSummer.Features.Support.Domain.Space
 {
     internal enum ContactClass : byte { EnemyGround, Neutral, Friendly, Decoy, PlayerAircraft }
 

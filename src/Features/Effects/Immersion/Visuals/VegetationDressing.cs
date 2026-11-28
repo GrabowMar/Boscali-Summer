@@ -1,12 +1,12 @@
 using System;
 using System.Collections.Generic;
-using BoscaliSummer.Modules.Immersion.Domain;
 using HarmonyLib;
 using NuclearOption.Effects;
 using UnityEngine;
 using UnityEngine.Rendering;
+using BoscaliSummer.Features.Immersion.Domain;
 
-namespace BoscaliSummer.Modules.Immersion.Visuals
+namespace BoscaliSummer.Features.Immersion.Visuals
 {
     internal sealed class VegetationDressing
     {

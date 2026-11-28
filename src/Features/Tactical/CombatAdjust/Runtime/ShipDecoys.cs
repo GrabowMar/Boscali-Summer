@@ -1,9 +1,9 @@
 using System.Collections.Generic;
-using BoscaliSummer.Modules.CombatAdjust.Domain;
-using BoscaliSummer.Modules.CombatAdjust.Visuals;
 using UnityEngine;
+using BoscaliSummer.Features.CombatAdjust.Domain;
+using BoscaliSummer.Features.CombatAdjust.Visuals;
 
-namespace BoscaliSummer.Modules.CombatAdjust.Runtime
+namespace BoscaliSummer.Features.CombatAdjust.Runtime
 {
     internal sealed class ShipDecoys
     {

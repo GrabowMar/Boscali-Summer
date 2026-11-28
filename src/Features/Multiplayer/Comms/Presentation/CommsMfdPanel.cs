@@ -1,16 +1,19 @@
-using NOAvionics;
 using System;
 using BepInEx.Logging;
-using BoscaliSummer.Modules.Comms.Configuration;
-using BoscaliSummer.Modules.Comms.Domain;
-using BoscaliSummer.Modules.Comms.Runtime;
-using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Lifecycle;
-using BoscaliSummer.Core.Game;
 using UnityEngine;
 using UnityEngine.UI;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Core.Lifecycle;
+using BoscaliSummer.Features.Comms.Configuration;
+using BoscaliSummer.Features.Comms.Domain;
+using BoscaliSummer.Features.Comms.Runtime;
+using BoscaliSummer.Ui;
+using BoscaliSummer.Ui.Fui;
+using BoscaliSummer.Ui.Pure;
 
-namespace BoscaliSummer.Modules.Comms.Presentation
+namespace BoscaliSummer.Features.Comms.Presentation
 {
     internal sealed partial class CommsMfdPanel : MonoBehaviour, ISceneService, ICommsPlot
     {

@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using UnityEngine;
 
-namespace BoscaliSummer.Modules.Vanguard.Domain
+namespace BoscaliSummer.Features.Vanguard.Domain
 {
     internal enum KestrelPhase : byte { Transit, Station, Depart }
 

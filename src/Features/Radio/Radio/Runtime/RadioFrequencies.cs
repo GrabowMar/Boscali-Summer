@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 
-namespace BoscaliSummer.Modules.Radio.Runtime
+namespace BoscaliSummer.Features.Radio.Runtime
 {
     internal enum RadioBand
     {

@@ -1,10 +1,10 @@
 using System;
 using System.Collections.Generic;
-using BoscaliSummer.Core.Math;
 using RoadPathfinding;
 using UnityEngine;
+using BoscaliSummer.Core.Math;
 
-namespace BoscaliSummer.Modules.Trenches.Runtime
+namespace BoscaliSummer.Features.Trenches.Runtime
 {
     internal static class TrenchRoadIndex
     {

@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace BoscaliSummer.Modules.Support.Domain.Cyber
+namespace BoscaliSummer.Features.Support.Domain.Cyber
 {
     internal enum IntrusionPhase : byte { Idle = 0, Hopping = 1, Holding = 2, Ended = 3 }
     internal enum IntrusionEnd : byte { None = 0, Dropped = 1, Burned = 2, Traced = 3, Unpaid = 4, SourceDown = 5, NodeLost = 6, Scene = 7, Purged = 8 }

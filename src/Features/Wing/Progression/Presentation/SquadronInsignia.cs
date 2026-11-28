@@ -1,9 +1,10 @@
-using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Modules.Progression.Configuration;
-using BoscaliSummer.Modules.Progression.Runtime;
 using UnityEngine;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Features.Progression.Configuration;
+using BoscaliSummer.Features.Progression.Runtime;
 
-namespace BoscaliSummer.Modules.Progression.Presentation
+namespace BoscaliSummer.Features.Progression.Presentation
 {
     internal sealed class SquadronInsignia : ISquadronInsignia
     {

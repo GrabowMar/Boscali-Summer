@@ -1,8 +1,10 @@
 using System.Collections.Generic;
 using NuclearOption.Networking;
+using BoscaliSummer.Features.Wing.Runtime;
+using BoscaliSummer.Features.Wing.Runtime.Chatter;
+using BoscaliSummer.Features.Wing.Runtime.Personnel;
 
-using BoscaliSummer.Modules.Wing.Runtime;
-namespace BoscaliSummer.Modules.Wing.Domain
+namespace BoscaliSummer.Features.Wing.Domain.Economy
 {
     internal static class WingLedger
     {

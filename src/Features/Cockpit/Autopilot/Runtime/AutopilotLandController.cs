@@ -1,13 +1,15 @@
 using System;
 using System.Collections.Generic;
-using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Modules.Autopilot.Configuration;
-using BoscaliSummer.Modules.Autopilot.Domain;
-using BoscaliSummer.Core.Lifecycle;
 using UnityEngine;
+using BoscaliSummer.Core;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Core.Math;
+using BoscaliSummer.Features.Autopilot.Configuration;
+using BoscaliSummer.Features.Autopilot.Domain;
 
-namespace BoscaliSummer.Modules.Autopilot.Runtime
+namespace BoscaliSummer.Features.Autopilot.Runtime
 {
     internal struct AutolandView
     {

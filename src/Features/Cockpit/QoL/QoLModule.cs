@@ -1,10 +1,11 @@
-using BoscaliSummer.Core.Game;
 using System;
-using BoscaliSummer.Modules.QoL.Runtime;
 using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Modules;
+using BoscaliSummer.Features.QoL.Runtime;
 
-namespace BoscaliSummer.Modules.QoL
+namespace BoscaliSummer.Features.QoL
 {
     internal sealed class QoLModule : IModule
     {

@@ -1,11 +1,12 @@
 using System.Collections.Generic;
 using System.Reflection;
-using BoscaliSummer.Core.Lifecycle;
-using BoscaliSummer.Modules.Vanguard.Domain;
-using BoscaliSummer.Modules.Vanguard.Runtime;
 using UnityEngine;
+using BoscaliSummer.Core;
+using BoscaliSummer.Core.Lifecycle;
+using BoscaliSummer.Features.Vanguard.Domain;
+using BoscaliSummer.Features.Vanguard.Runtime;
 
-namespace BoscaliSummer.Modules.Vanguard.Presentation
+namespace BoscaliSummer.Features.Vanguard.Presentation
 {
     [DefaultExecutionOrder(1000)]
     internal sealed partial class SkywellVisuals : MonoBehaviour, ISceneService
@@ -211,7 +212,7 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
             Joint tender = J("Tender");
             if (!tender.Ok)
             {
-                BoscaliSummer.Plugin.Logger?.LogWarning("[SKYWELL] the kit model has no Tender joint: nothing to fly");
+                BoscaliSummer.Core.Plugin.Logger?.LogWarning("[SKYWELL] the kit model has no Tender joint: nothing to fly");
                 return null;
             }
             var rig = new Rig

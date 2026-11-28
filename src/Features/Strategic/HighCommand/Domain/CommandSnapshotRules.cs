@@ -1,6 +1,7 @@
-namespace BoscaliSummer.Modules.HighCommand.Domain
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
+namespace BoscaliSummer.Features.HighCommand.Domain
 {
-    using BoscaliSummer.Core.Contracts;
 
     internal static class CommandSnapshotRules
     {

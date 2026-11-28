@@ -1,12 +1,16 @@
 using System;
-using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Modules.Command.Presentation.MapUi;
-using NOAvionics;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Features.Command.Presentation.MapUi;
+using BoscaliSummer.Features.Command.Presentation.Str;
+using BoscaliSummer.Ui;
+using BoscaliSummer.Ui.Fui;
+using BoscaliSummer.Ui.Pure;
 
-namespace BoscaliSummer.Modules.Command.Presentation
+namespace BoscaliSummer.Features.Command.Presentation
 {
     internal sealed class JobCard : AvPart
     {

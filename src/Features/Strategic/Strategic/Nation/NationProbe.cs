@@ -1,7 +1,7 @@
 using System.Collections.Generic;
-using BoscaliSummer.Modules.Strategic.Nation.Runtime;
+using BoscaliSummer.Features.Strategic.Nation.Runtime;
 
-namespace BoscaliSummer.Modules.Strategic.Nation
+namespace BoscaliSummer.Features.Strategic.Nation
 {
     internal static class NationProbe
     {

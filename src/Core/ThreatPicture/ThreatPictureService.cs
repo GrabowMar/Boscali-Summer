@@ -1,10 +1,11 @@
 using System;
 using System.Collections.Generic;
-using BoscaliSummer.Core.ThreatPicture.Domain;
-using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Lifecycle;
-using BoscaliSummer.Core.Game;
 using UnityEngine;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Core.Lifecycle;
+using BoscaliSummer.Core.ThreatPicture.Domain;
 
 namespace BoscaliSummer.Core.ThreatPicture
 {

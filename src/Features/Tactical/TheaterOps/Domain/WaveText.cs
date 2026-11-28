@@ -1,8 +1,9 @@
 using System;
 using System.Globalization;
 using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
 
-namespace BoscaliSummer.Modules.TheaterOps.Domain
+namespace BoscaliSummer.Features.TheaterOps.Domain
 {
     internal static class WaveText
     {

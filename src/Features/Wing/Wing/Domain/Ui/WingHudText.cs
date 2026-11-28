@@ -1,8 +1,14 @@
 using System;
 using System.Globalization;
-using BoscaliSummer.Core.Flight;
+using BoscaliSummer.Core.Flight.Control;
+using BoscaliSummer.Core.Flight.Game;
+using BoscaliSummer.Core.Flight.Guidance;
+using BoscaliSummer.Core.Flight.Limits;
+using BoscaliSummer.Features.Wing.Domain.Ai;
+using BoscaliSummer.Features.Wing.Domain.Economy;
+using BoscaliSummer.Features.Wing.Domain.Ground;
 
-namespace BoscaliSummer.Modules.Wing.Domain
+namespace BoscaliSummer.Features.Wing.Domain.Ui
 {
     internal static class WingHudText
     {

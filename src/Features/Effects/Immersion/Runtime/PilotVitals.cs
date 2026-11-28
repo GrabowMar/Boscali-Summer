@@ -1,9 +1,10 @@
 using System.Collections.Generic;
-using BoscaliSummer.Modules.Immersion.Domain;
 using HarmonyLib;
 using UnityEngine;
+using BoscaliSummer.Core;
+using BoscaliSummer.Features.Immersion.Domain;
 
-namespace BoscaliSummer.Modules.Immersion.Runtime
+namespace BoscaliSummer.Features.Immersion.Runtime
 {
     internal sealed class PilotVitals
     {

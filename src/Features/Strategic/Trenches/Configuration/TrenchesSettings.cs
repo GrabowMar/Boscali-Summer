@@ -1,6 +1,6 @@
 using BepInEx.Configuration;
 
-namespace BoscaliSummer.Modules.Trenches.Configuration
+namespace BoscaliSummer.Features.Trenches.Configuration
 {
     internal sealed class TrenchesSettings
     {

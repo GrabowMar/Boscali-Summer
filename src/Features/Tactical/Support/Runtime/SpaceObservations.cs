@@ -1,10 +1,11 @@
 using System;
 using System.Collections.Generic;
-using BoscaliSummer.Core.Game;
-using BoscaliSummer.Modules.Support.Domain.Space;
 using UnityEngine;
+using BoscaliSummer.Core;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Features.Support.Domain.Space;
 
-namespace BoscaliSummer.Modules.Support.Runtime
+namespace BoscaliSummer.Features.Support.Runtime
 {
     internal sealed class SpaceObservations : IDisposable
     {

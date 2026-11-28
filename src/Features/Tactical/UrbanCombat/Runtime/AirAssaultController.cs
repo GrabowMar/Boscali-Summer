@@ -2,14 +2,17 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Reflection;
-using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Lifecycle;
-using BoscaliSummer.Core.Game;
-using BoscaliSummer.Core.Services;
-using BoscaliSummer.Modules.UrbanCombat.Configuration;
 using UnityEngine;
+using BoscaliSummer.Core;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Core.Lifecycle;
+using BoscaliSummer.Core.Services;
+using BoscaliSummer.Features.UrbanCombat.Configuration;
+using BoscaliSummer.Features.UrbanCombat.Visuals;
 
-namespace BoscaliSummer.Garrisons
+namespace BoscaliSummer.Features.UrbanCombat.Runtime
 {
     internal sealed class AirAssaultController : MonoBehaviour, ISceneService, IAirAssaultObservation
     {

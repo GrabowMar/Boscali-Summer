@@ -1,8 +1,12 @@
 using System;
 using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Flight;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Core.Flight.Control;
+using BoscaliSummer.Core.Flight.Game;
+using BoscaliSummer.Core.Flight.Guidance;
+using BoscaliSummer.Core.Flight.Limits;
 
-namespace BoscaliSummer.Modules.Autopilot.Runtime
+namespace BoscaliSummer.Features.Autopilot.Runtime
 {
     internal static class PlayerAutopilotGauge
     {

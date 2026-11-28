@@ -1,4 +1,4 @@
-namespace BoscaliSummer.Modules.Immersion.Domain
+namespace BoscaliSummer.Features.Immersion.Domain
 {
     internal enum BreathSound
     {

@@ -1,9 +1,9 @@
 using System;
 using BoscaliSummer.Core.Config;
-using BoscaliSummer.Modules.Session.Networking;
 using BoscaliSummer.Core.Modules;
+using BoscaliSummer.Features.Session.Networking;
 
-namespace BoscaliSummer.Modules.Session
+namespace BoscaliSummer.Features.Session
 {
     internal sealed class SessionModule : IModule
     {

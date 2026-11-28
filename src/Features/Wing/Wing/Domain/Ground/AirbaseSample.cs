@@ -1,9 +1,10 @@
 using System.Collections.Generic;
 using System.Text;
-
 using BoscaliSummer.Core.Math;
 using BoscaliSummer.Core.Util;
-namespace BoscaliSummer.Modules.Wing.Domain
+using BoscaliSummer.Features.Wing.Domain.Economy;
+
+namespace BoscaliSummer.Features.Wing.Domain.Ground
 {
     internal struct WingPose
     {

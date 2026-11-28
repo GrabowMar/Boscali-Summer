@@ -2,10 +2,11 @@ using System;
 using System.Reflection;
 using HarmonyLib;
 using UnityEngine;
+using BoscaliSummer.Core;
 using BoscaliSummer.Core.Diagnostics;
 using BoscaliSummer.Core.Game;
 
-namespace BoscaliSummer.Modules.Skylark
+namespace BoscaliSummer.Features.Skylark
 {
     internal enum VectorMode : byte { Drone, Plane }
 
@@ -63,7 +64,7 @@ namespace BoscaliSummer.Modules.Skylark
         {
             Collider contact = SkylarkTemplate.Get<Collider>(gear, "contactCollider");
             UnitPart owner = contact != null && contact.attachedRigidbody != null ? contact.attachedRigidbody.GetComponentInParent<UnitPart>() : null;
-            BoscaliSummer.Plugin.Logger?.LogWarning("[Skylark] gear " + gear.name + " broke: contact " + (contact != null ? contact.name + " layer " + contact.gameObject.layer : "none")
+            BoscaliSummer.Core.Plugin.Logger?.LogWarning("[Skylark] gear " + gear.name + " broke: contact " + (contact != null ? contact.name + " layer " + contact.gameObject.layer : "none")
                 + (owner != null && owner.parentUnit == aircraft ? " (own airframe)" : "") + ", fold " + SkylarkTemplate.Get<float>(gear, "foldAmount").ToString("0.00")
                 + ", hinge " + SkylarkTemplate.Get<Transform>(gear, "gearHinge").localEulerAngles.x.ToString("0") + ", alt " + aircraft.radarAlt.ToString("0.0") + ", state " + aircraft.gearState);
         }
@@ -335,7 +336,7 @@ namespace BoscaliSummer.Modules.Skylark
     }
 }
 
-namespace BoscaliSummer.Modules.Skylark
+namespace BoscaliSummer.Features.Skylark
 {
     [HarmonyLib.HarmonyPatch(typeof(LandingGear), "BreakWheel")]
     internal static class SkylarkGearSelfContactPatch
@@ -348,7 +349,7 @@ namespace BoscaliSummer.Modules.Skylark
             Rigidbody body = contact != null ? contact.attachedRigidbody : null;
             UnitPart part = body != null ? body.GetComponentInParent<UnitPart>() : null;
             if (part == null || part.parentUnit != aircraft || part.IsDetached()) return true;
-            BoscaliSummer.Plugin.Logger?.LogInfo("[Skylark] wheel " + __instance.name + " kept: its ground line touched its own " + contact.name);
+            BoscaliSummer.Core.Plugin.Logger?.LogInfo("[Skylark] wheel " + __instance.name + " kept: its ground line touched its own " + contact.name);
             return false;
         }
     }

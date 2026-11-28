@@ -1,6 +1,6 @@
 using System;
 
-namespace BoscaliSummer.Modules.Hud.Domain
+namespace BoscaliSummer.Features.Hud.Domain.Scope
 {
     internal enum CamMode : byte { DataLink, Locked, Search, Blind, Lost }
 

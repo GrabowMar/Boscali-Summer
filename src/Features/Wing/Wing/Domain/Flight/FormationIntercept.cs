@@ -1,9 +1,9 @@
 using System;
 using System.Numerics;
-
 using BoscaliSummer.Core.Math;
 
-namespace BoscaliSummer.Modules.Wing.Domain
+
+namespace BoscaliSummer.Features.Wing.Domain.Flight
 {
     internal static class FormationIntercept
     {

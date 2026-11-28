@@ -1,10 +1,11 @@
 using System;
-using BoscaliSummer.Modules.Radio.Patches;
-using BoscaliSummer.Modules.Radio.Runtime;
 using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
 using BoscaliSummer.Core.Modules;
+using BoscaliSummer.Features.Radio.Patches;
+using BoscaliSummer.Features.Radio.Runtime;
 
-namespace BoscaliSummer.Modules.Radio
+namespace BoscaliSummer.Features.Radio
 {
     internal sealed class RadioModule : IModule
     {

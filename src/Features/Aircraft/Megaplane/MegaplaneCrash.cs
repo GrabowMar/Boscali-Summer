@@ -5,7 +5,7 @@ using Cysharp.Threading.Tasks;
 using HarmonyLib;
 using UnityEngine;
 
-namespace BoscaliSummer.Modules.Megaplane
+namespace BoscaliSummer.Features.Megaplane
 {
     internal sealed class MegaplaneCrash : MonoBehaviour
     {

@@ -4,10 +4,10 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Reflection;
 using System.Threading;
-using BoscaliSummer.Core.Game;
 using HarmonyLib;
 using UnityEngine;
 using UnityEngine.SceneManagement;
+using BoscaliSummer.Core.Game;
 
 namespace BoscaliSummer.Core.Diagnostics
 {

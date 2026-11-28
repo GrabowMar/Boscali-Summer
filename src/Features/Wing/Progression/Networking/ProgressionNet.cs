@@ -1,14 +1,15 @@
-using BoscaliSummer.Modules.Progression.Domain;
-using BoscaliSummer.Modules.Progression.Runtime;
-using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Game;
-using BoscaliSummer.Core.Net;
 using Mirage;
 using Mirage.Serialization;
 using NuclearOption.Networking;
 using UnityEngine;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Core.Net;
+using BoscaliSummer.Features.Progression.Domain;
+using BoscaliSummer.Features.Progression.Runtime;
 
-namespace BoscaliSummer.Modules.Progression.Networking
+namespace BoscaliSummer.Features.Progression.Networking
 {
     [NetworkMessage]
     internal struct ProgressionSubmit

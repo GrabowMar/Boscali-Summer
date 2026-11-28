@@ -1,9 +1,9 @@
 using System.Collections.Generic;
 using System.Text.RegularExpressions;
-using BoscaliSummer.Core.Util;
 using UnityEngine;
+using BoscaliSummer.Core.Util;
 
-namespace BoscaliSummer.Modules.Vanguard.Runtime
+namespace BoscaliSummer.Features.Vanguard.Runtime
 {
     internal static class VanguardLabels
     {

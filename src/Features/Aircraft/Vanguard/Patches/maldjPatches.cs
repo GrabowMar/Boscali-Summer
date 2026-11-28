@@ -1,7 +1,8 @@
-using BoscaliSummer.Modules.Vanguard.Runtime;
 using HarmonyLib;
+using BoscaliSummer.Features.Vanguard.Presentation;
+using BoscaliSummer.Features.Vanguard.Runtime;
 
-namespace BoscaliSummer.Modules.Vanguard.Patches
+namespace BoscaliSummer.Features.Vanguard.Patches
 {
     [HarmonyPatch(typeof(Radar), nameof(Radar.CanSeeRadarReturn))]
     internal static class MaldjShadowPatch

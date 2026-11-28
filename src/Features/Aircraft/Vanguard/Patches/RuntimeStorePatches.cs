@@ -1,10 +1,11 @@
 using System;
 using System.Collections.Generic;
-using BoscaliSummer.Core.Diagnostics;
-using BoscaliSummer.Modules.Vanguard.Runtime;
 using HarmonyLib;
+using BoscaliSummer.Core.Diagnostics;
+using BoscaliSummer.Features.Vanguard.Presentation;
+using BoscaliSummer.Features.Vanguard.Runtime;
 
-namespace BoscaliSummer.Modules.Vanguard.Patches
+namespace BoscaliSummer.Features.Vanguard.Patches
 {
     [HarmonyPatch(typeof(WeaponManager), nameof(WeaponManager.RegisterWeapon))]
     internal static class HiddenPodRegisterPatch

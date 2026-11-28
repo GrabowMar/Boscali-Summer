@@ -1,7 +1,7 @@
 using System;
 using BoscaliSummer.Core.Math;
 
-namespace BoscaliSummer.Modules.Hud.Domain
+namespace BoscaliSummer.Features.Hud.Domain.Scope
 {
     internal static class DockMath
     {

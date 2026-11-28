@@ -1,6 +1,6 @@
 using System;
 
-namespace BoscaliSummer.Modules.Progression.Runtime
+namespace BoscaliSummer.Features.Progression.Runtime
 {
     internal static class LiveryCodec
     {

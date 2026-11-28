@@ -1,11 +1,11 @@
 using System;
 using System.Threading;
-using BoscaliSummer.Modules.Weather.Domain;
 using UnityEngine;
 using UnityEngine.Rendering.Universal;
 using BoscaliSummer.Core.Math;
+using BoscaliSummer.Features.Weather.Domain;
 
-namespace BoscaliSummer.Modules.Weather.Visuals
+namespace BoscaliSummer.Features.Weather.Visuals
 {
     internal sealed class WeatherCloudShadows
     {

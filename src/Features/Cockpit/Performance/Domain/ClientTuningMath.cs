@@ -1,6 +1,6 @@
 using System;
 
-namespace BoscaliSummer.Modules.Performance.Domain
+namespace BoscaliSummer.Features.Performance.Domain
 {
     internal static class ClientTuningMath
     {

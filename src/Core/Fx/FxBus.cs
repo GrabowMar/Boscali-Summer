@@ -1,7 +1,8 @@
 using System;
 using System.Collections.Generic;
-using BoscaliSummer.Core.Contracts;
 using UnityEngine;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
 
 namespace BoscaliSummer.Core.Fx
 {
@@ -110,7 +111,7 @@ namespace BoscaliSummer.Core.Fx
             FxRtPool.ReleaseAll();
             FxVoiceBus.Clear();
             VisorSound.Shutdown();
-            NOAvionics.AvUiSound.Reset();
+            BoscaliSummer.Ui.AvUiSound.Reset();
             SfxClips.Clear();
             return failures;
         }

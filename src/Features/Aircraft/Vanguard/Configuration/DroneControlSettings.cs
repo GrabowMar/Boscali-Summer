@@ -1,8 +1,8 @@
 using BepInEx.Configuration;
-using BoscaliSummer.Core.Modules;
 using UnityEngine;
+using BoscaliSummer.Core.Modules;
 
-namespace BoscaliSummer.Modules.Vanguard.Configuration
+namespace BoscaliSummer.Features.Vanguard.Configuration
 {
     internal sealed class DroneControlSettings
     {

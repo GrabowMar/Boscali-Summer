@@ -1,12 +1,14 @@
 using System;
-using BoscaliSummer.Modules.Support.Domain.Space;
-using BoscaliSummer.Modules.Support.Presentation.C2;
-using NOAvionics;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
+using BoscaliSummer.Features.Support.Domain.Space;
+using BoscaliSummer.Features.Support.Presentation.C2;
+using BoscaliSummer.Ui;
+using BoscaliSummer.Ui.Fui;
+using BoscaliSummer.Ui.Pure;
 
-namespace BoscaliSummer.Modules.Support.Presentation.Fronts
+namespace BoscaliSummer.Features.Support.Presentation.Fronts
 {
     internal static class FeedInk
     {

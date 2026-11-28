@@ -1,14 +1,15 @@
 using System;
-using BoscaliSummer.Modules.Support.Configuration;
-using BoscaliSummer.Modules.Support.Networking;
-using BoscaliSummer.Modules.Support.Presentation;
-using BoscaliSummer.Modules.Support.Presentation.Fronts;
-using BoscaliSummer.Modules.Support.Runtime;
 using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Modules;
+using BoscaliSummer.Features.Support.Configuration;
+using BoscaliSummer.Features.Support.Networking;
+using BoscaliSummer.Features.Support.Presentation;
+using BoscaliSummer.Features.Support.Presentation.Fronts;
+using BoscaliSummer.Features.Support.Runtime;
 
-namespace BoscaliSummer.Modules.Support
+namespace BoscaliSummer.Features.Support
 {
     internal sealed class SupportModule : IModule
     {

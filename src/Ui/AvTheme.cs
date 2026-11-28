@@ -1,7 +1,8 @@
 using NuclearOption.UIStyleSystem;
 using UnityEngine;
+using BoscaliSummer.Ui.Pure;
 
-namespace NOAvionics
+namespace BoscaliSummer.Ui
 {
     public static class AvTheme
     {

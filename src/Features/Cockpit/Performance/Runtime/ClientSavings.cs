@@ -1,13 +1,14 @@
 using System.Collections.Generic;
 using BepInEx.Bootstrap;
-using BoscaliSummer.Core.Game;
-using BoscaliSummer.Core.Lifecycle;
-using BoscaliSummer.Modules.Performance.Configuration;
-using BoscaliSummer.Modules.Performance.Domain;
 using HarmonyLib;
 using UnityEngine;
+using BoscaliSummer.Core;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Core.Lifecycle;
+using BoscaliSummer.Features.Performance.Configuration;
+using BoscaliSummer.Features.Performance.Domain;
 
-namespace BoscaliSummer.Modules.Performance.Runtime
+namespace BoscaliSummer.Features.Performance.Runtime
 {
     internal sealed class ClientSavings : MonoBehaviour, ISceneService
     {

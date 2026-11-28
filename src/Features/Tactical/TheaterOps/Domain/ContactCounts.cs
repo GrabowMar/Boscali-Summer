@@ -1,6 +1,6 @@
 using System.Collections.Generic;
 
-namespace BoscaliSummer.Modules.TheaterOps.Domain
+namespace BoscaliSummer.Features.TheaterOps.Domain
 {
     internal enum ContactKind : byte { FriendlyGround = 0, FriendlyCarrier = 1, FriendlyOther = 2, HostileSurface = 3, HostileAir = 4 }
 

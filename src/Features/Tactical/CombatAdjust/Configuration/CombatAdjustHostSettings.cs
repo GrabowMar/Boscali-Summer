@@ -2,7 +2,7 @@ using System;
 using System.Globalization;
 using BoscaliSummer.Core.Ui;
 
-namespace BoscaliSummer.Modules.CombatAdjust.Configuration
+namespace BoscaliSummer.Features.CombatAdjust.Configuration
 {
     internal static class CombatAdjustHostSettings
     {

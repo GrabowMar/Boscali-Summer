@@ -1,6 +1,7 @@
 using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
 
-namespace BoscaliSummer.Modules.QoL.Runtime
+namespace BoscaliSummer.Features.QoL.Runtime
 {
     internal sealed class ObservationStore
     {

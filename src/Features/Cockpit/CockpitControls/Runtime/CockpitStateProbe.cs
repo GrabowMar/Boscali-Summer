@@ -1,8 +1,9 @@
 using System;
-using BoscaliSummer.Core.Game;
 using HarmonyLib;
+using BoscaliSummer.Core;
+using BoscaliSummer.Core.Game;
 
-namespace BoscaliSummer.Modules.CockpitControls.Runtime
+namespace BoscaliSummer.Features.CockpitControls.Runtime
 {
     internal static class CockpitStateProbe
     {

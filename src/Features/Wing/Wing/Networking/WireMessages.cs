@@ -1,7 +1,7 @@
 using System;
-
 using BoscaliSummer.Core.Util;
-namespace BoscaliSummer.Modules.Wing.Networking
+
+namespace BoscaliSummer.Features.Wing.Networking
 {
     internal enum MessageKind : byte { None, Hello, HelloReply, Command, Ack, Snapshot, Event }
 

@@ -1,4 +1,3 @@
-using NOAvionics;
 using System;
 using System.Collections.Generic;
 using HarmonyLib;
@@ -7,10 +6,14 @@ using NuclearOption.SavedMission;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
+using BoscaliSummer.Features.Wing.Configuration;
+using BoscaliSummer.Features.Wing.Presentation;
+using BoscaliSummer.Features.Wing.Presentation.Wmc;
+using BoscaliSummer.Ui;
+using BoscaliSummer.Ui.Fui;
+using BoscaliSummer.Ui.Pure;
 
-using BoscaliSummer.Modules.Wing.Presentation;
-using BoscaliSummer.Modules.Wing.Configuration;
-namespace BoscaliSummer.Modules.Wing.Runtime
+namespace BoscaliSummer.Features.Wing.Runtime.Personnel
 {
     internal static class WingTakeover
     {

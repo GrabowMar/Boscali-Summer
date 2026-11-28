@@ -1,8 +1,9 @@
-using BoscaliSummer.Core.Fx;
 using UnityEngine;
 using UnityEngine.Audio;
+using BoscaliSummer.Core;
+using BoscaliSummer.Core.Fx;
 
-namespace BoscaliSummer.Modules.Spooktober.Runtime
+namespace BoscaliSummer.Features.Spooktober.Runtime
 {
     internal static class SpookAudio
     {

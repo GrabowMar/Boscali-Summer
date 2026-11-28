@@ -1,10 +1,12 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-
 using BoscaliSummer.Core.Storage;
-using BoscaliSummer.Modules.Wing.Runtime;
-namespace BoscaliSummer.Modules.Wing.Presentation
+using BoscaliSummer.Features.Wing.Runtime;
+using BoscaliSummer.Features.Wing.Runtime.Chatter;
+using BoscaliSummer.Features.Wing.Runtime.Personnel;
+
+namespace BoscaliSummer.Features.Wing.Presentation.Wmc
 {
     internal static class WmcUserFile
     {

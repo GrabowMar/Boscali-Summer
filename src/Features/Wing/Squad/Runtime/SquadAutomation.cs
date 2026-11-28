@@ -5,7 +5,7 @@ using NuclearOption.Networking;
 using UnityEngine;
 using static BoscaliSummer.Core.Diagnostics.AutomationArgs;
 
-namespace BoscaliSummer.Modules.Squad.Runtime
+namespace BoscaliSummer.Features.Squad.Runtime
 {
     public static class SquadAutomation
     {

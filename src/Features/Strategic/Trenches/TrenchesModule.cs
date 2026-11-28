@@ -1,13 +1,14 @@
 using System;
-using BoscaliSummer.Modules.Trenches.Networking;
-using BoscaliSummer.Modules.Trenches.Presentation;
-using BoscaliSummer.Modules.Trenches.Runtime;
-using BoscaliSummer.Modules.Trenches.Visuals;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
 using BoscaliSummer.Core.Modules;
 using BoscaliSummer.Core.Ui;
-using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Features.Trenches.Networking;
+using BoscaliSummer.Features.Trenches.Presentation;
+using BoscaliSummer.Features.Trenches.Runtime;
+using BoscaliSummer.Features.Trenches.Visuals;
 
-namespace BoscaliSummer.Modules.Trenches
+namespace BoscaliSummer.Features.Trenches
 {
     internal sealed class TrenchesModule : IModule
     {

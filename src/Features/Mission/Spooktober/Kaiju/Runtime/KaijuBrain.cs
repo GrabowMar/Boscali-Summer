@@ -1,11 +1,11 @@
 using System;
 using System.Collections.Generic;
-using BoscaliSummer.Modules.Spooktober.Kaiju.Configuration;
-using BoscaliSummer.Modules.Spooktober.Kaiju.Domain;
-using BoscaliSummer.Modules.Spooktober.Kaiju.Networking;
 using UnityEngine;
+using BoscaliSummer.Features.Spooktober.Kaiju.Configuration;
+using BoscaliSummer.Features.Spooktober.Kaiju.Domain;
+using BoscaliSummer.Features.Spooktober.Kaiju.Networking;
 
-namespace BoscaliSummer.Modules.Spooktober.Kaiju.Runtime
+namespace BoscaliSummer.Features.Spooktober.Kaiju.Runtime
 {
     internal sealed class KaijuBrain
     {

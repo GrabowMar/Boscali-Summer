@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 
-namespace BoscaliSummer.Modules.Support.Presentation.Fronts
+namespace BoscaliSummer.Features.Support.Presentation.Fronts
 {
     internal sealed class FrontVector : MaskableGraphic
     {

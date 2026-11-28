@@ -1,4 +1,4 @@
-namespace BoscaliSummer.Modules.Performance.Domain
+namespace BoscaliSummer.Features.Performance.Domain
 {
     internal sealed class FrameBudgetPolicy
     {

@@ -1,16 +1,18 @@
 using System;
 using System.Collections.Generic;
-using BoscaliSummer.Modules.Trenches.Configuration;
-using BoscaliSummer.Modules.Trenches.Domain;
-using BoscaliSummer.Modules.Trenches.Networking;
-using BoscaliSummer.Modules.Trenches.Visuals;
-using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Services;
-using BoscaliSummer.Core.Lifecycle;
-using BoscaliSummer.Core.Game;
 using UnityEngine;
+using BoscaliSummer.Core;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Core.Lifecycle;
+using BoscaliSummer.Core.Services;
+using BoscaliSummer.Features.Trenches.Configuration;
+using BoscaliSummer.Features.Trenches.Domain;
+using BoscaliSummer.Features.Trenches.Networking;
+using BoscaliSummer.Features.Trenches.Visuals;
 
-namespace BoscaliSummer.Modules.Trenches.Runtime
+namespace BoscaliSummer.Features.Trenches.Runtime
 {
     internal sealed class TrenchManager : MonoBehaviour, ISceneService
     {

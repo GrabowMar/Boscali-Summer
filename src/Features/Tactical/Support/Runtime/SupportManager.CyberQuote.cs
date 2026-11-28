@@ -1,7 +1,7 @@
-using BoscaliSummer.Core.Game;
 using NuclearOption.Networking;
+using BoscaliSummer.Core.Game;
 
-namespace BoscaliSummer.Modules.Support.Runtime
+namespace BoscaliSummer.Features.Support.Runtime
 {
     internal sealed partial class SupportManager
     {

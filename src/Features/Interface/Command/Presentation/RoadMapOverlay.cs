@@ -1,14 +1,15 @@
 using System;
-using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Lifecycle;
-using BoscaliSummer.Core.Services;
-using BoscaliSummer.Modules.Command.Configuration;
-using BoscaliSummer.Modules.Command.Presentation.MapUi;
 using RoadPathfinding;
 using UnityEngine;
 using UnityEngine.UI;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Core.Lifecycle;
+using BoscaliSummer.Core.Services;
+using BoscaliSummer.Features.Command.Configuration;
+using BoscaliSummer.Features.Command.Presentation.MapUi;
 
-namespace BoscaliSummer.Modules.Command.Presentation
+namespace BoscaliSummer.Features.Command.Presentation
 {
     internal sealed class RoadMapOverlay : MonoBehaviour, ISceneService
     {

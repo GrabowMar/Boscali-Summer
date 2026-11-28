@@ -1,6 +1,6 @@
 using HarmonyLib;
 
-namespace BoscaliSummer.Modules.DynamicOperations.Runtime
+namespace BoscaliSummer.Features.DynamicOperations.Runtime
 {
     [HarmonyPatch(typeof(Unit), nameof(Unit.Jam))]
     internal static class OperationJamPatch

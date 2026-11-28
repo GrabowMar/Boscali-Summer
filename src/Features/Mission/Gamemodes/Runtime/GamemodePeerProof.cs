@@ -1,13 +1,13 @@
 #if !PUBLIC_RELEASE
 using System;
 using System.Linq;
-using BoscaliSummer.Modules.Gamemodes.Domain;
-using BoscaliSummer.Modules.Gamemodes.Networking;
 using Newtonsoft.Json;
 using NuclearOption.Networking;
 using UnityEngine;
+using BoscaliSummer.Features.Gamemodes.Domain;
+using BoscaliSummer.Features.Gamemodes.Networking;
 
-namespace BoscaliSummer.Modules.Gamemodes.Runtime
+namespace BoscaliSummer.Features.Gamemodes.Runtime
 {
     public static class GamemodePeerProof
     {

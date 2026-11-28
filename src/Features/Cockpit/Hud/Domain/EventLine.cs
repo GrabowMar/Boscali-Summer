@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 
-namespace BoscaliSummer.Modules.Hud.Domain
+namespace BoscaliSummer.Features.Hud.Domain
 {
     internal enum EventClass : byte { Info, Intcp, Kill, Demo, Crash, Capt, Net, Comm }
 

@@ -1,15 +1,16 @@
 using System;
 using System.Linq;
-using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Game;
-using BoscaliSummer.Core.Modules;
 using Cysharp.Threading.Tasks;
 using HarmonyLib;
 using NuclearOption.Networking;
 using NuclearOption.SceneLoading;
 using UnityEngine;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Core.Modules;
 
-namespace BoscaliSummer.Modules.Megaplane
+namespace BoscaliSummer.Features.Megaplane
 {
     internal sealed class MegaplaneModule : IModule
     {

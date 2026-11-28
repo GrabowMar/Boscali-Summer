@@ -1,7 +1,7 @@
-using BoscaliSummer.Modules.Comms.Runtime;
 using HarmonyLib;
+using BoscaliSummer.Features.Comms.Runtime;
 
-namespace BoscaliSummer.Modules.Comms.Patches
+namespace BoscaliSummer.Features.Comms.Patches
 {
     [HarmonyPatch(typeof(DynamicMap), "MapControls")]
     internal static class CommsMapControlsPatch

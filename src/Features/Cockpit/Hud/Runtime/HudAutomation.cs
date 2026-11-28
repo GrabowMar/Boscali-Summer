@@ -4,17 +4,23 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Reflection;
 using BepInEx.Configuration;
-using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Game;
-using BoscaliSummer.Core.Services;
-using BoscaliSummer.Modules.Hud.Configuration;
-using BoscaliSummer.Modules.Hud.Domain;
-using BoscaliSummer.Modules.Hud.Presentation;
-using NOAvionics;
 using UnityEngine;
 using static BoscaliSummer.Core.Diagnostics.AutomationArgs;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Core.Services;
+using BoscaliSummer.Features.Hud.Configuration;
+using BoscaliSummer.Features.Hud.Domain;
+using BoscaliSummer.Features.Hud.Domain.Scope;
+using BoscaliSummer.Features.Hud.Presentation;
+using BoscaliSummer.Features.Hud.Presentation.Scope;
+using BoscaliSummer.Features.Hud.Presentation.Scope.Pages;
+using BoscaliSummer.Ui;
+using BoscaliSummer.Ui.Fui;
+using BoscaliSummer.Ui.Pure;
 
-namespace BoscaliSummer.Modules.Hud.Runtime
+namespace BoscaliSummer.Features.Hud.Runtime
 {
     public static class HudAutomation
     {
@@ -94,7 +100,7 @@ namespace BoscaliSummer.Modules.Hud.Runtime
             if (!Guard(out Dictionary<string, object> failure)) return failure;
             MessageUI ui = SceneSingleton<MessageUI>.i;
             if (ui == null) return Failure("HudAutomation", "Feed", "no MessageUI");
-            string own = BoscaliSummer.Modules.Hud.Patches.EventFeed.OwnAircraft();
+            string own = BoscaliSummer.Features.Hud.Patches.EventFeed.OwnAircraft();
             ui.KillFeed("<color=#58A8FFFF>Left Hook</color> shot down <color=#FF4D4DFF>Bravo Two</color>");
             ui.KillFeed("<color=#58A8FFFF>" + (own ?? "Anumeric") + "</color> shot down <color=#FF4D4DFF>T9K41 Boltstrike</color>");
             ui.GameMessage("Enemy airbase captured");
@@ -102,7 +108,7 @@ namespace BoscaliSummer.Modules.Hud.Runtime
             var result = new Dictionary<string, object>
             {
                 { "ok", true }, { "pushed", 4 },
-                { "ownPlayer", BoscaliSummer.Modules.Hud.Patches.EventFeed.OwnPlayer() ?? "" }, { "ownAircraft", own ?? "" },
+                { "ownPlayer", BoscaliSummer.Features.Hud.Patches.EventFeed.OwnPlayer() ?? "" }, { "ownAircraft", own ?? "" },
             };
             Debug.Log("[HudAutomation] Feed: " + Describe(result));
             return result;
@@ -149,9 +155,9 @@ namespace BoscaliSummer.Modules.Hud.Runtime
             }
             float now = Time.timeSinceLevelLoad;
             var cues = new List<object>();
-            for (int i = BoscaliSummer.Modules.Hud.Patches.CueFeed.Log.Count - 1; i >= 0; i--)
+            for (int i = BoscaliSummer.Features.Hud.Patches.CueFeed.Log.Count - 1; i >= 0; i--)
             {
-                Cue c = BoscaliSummer.Modules.Hud.Patches.CueFeed.Log[i];
+                Cue c = BoscaliSummer.Features.Hud.Patches.CueFeed.Log[i];
                 cues.Add(new Dictionary<string, object>
                 {
                     { "text", c.Text }, { "class", CueWords.Of(c.Class) }, { "severity", c.Severity.ToString() }, { "source", c.Source.ToString() },
@@ -214,14 +220,14 @@ namespace BoscaliSummer.Modules.Hud.Runtime
             if (Has(args, "jam")) { float j = Number(args, "jam", -1f); fx.JamForce = j < 0f ? float.NaN : j; }
             if (Bool(args, "empOn")) fx.EmpForce = 1;
             string shader = Text(args, "shader");
-            if (!string.IsNullOrEmpty(shader)) BoscaliSummer.Modules.Hud.Presentation.VisorGlitch.SetDisabled(string.Equals(shader, "off", StringComparison.OrdinalIgnoreCase));
+            if (!string.IsNullOrEmpty(shader)) BoscaliSummer.Features.Hud.Presentation.VisorGlitch.SetDisabled(string.Equals(shader, "off", StringComparison.OrdinalIgnoreCase));
             var result = new Dictionary<string, object>
             {
                 { "ok", true }, { "alpha", fx.Alpha }, { "shift_x", fx.ShiftX }, { "shift_y", fx.ShiftY }, { "tear_board", fx.TearBoard }, { "tear_left", fx.TearLeft },
                 { "flash", fx.Flash }, { "flash_tone", fx.FlashTone.ToString() }, { "g_load", fx.GLoad }, { "glitch", fx.GlitchRunning }, { "emp", fx.EmpRunning }, { "reacting", fx.Reacting },
                 { "breath_mark", fx.BreathMark }, { "scan_at", fx.ScanAt }, { "hit_serial", VisorEvents.HitSerial }, { "booting", board.BootHud.Active },
                 { "scan_shown", board.Tape != null && board.Tape.Shown }, { "live", fx.Live }, { "warn_up", fx.WarnLevel },
-                { "shader_ready", BoscaliSummer.Modules.Hud.Presentation.VisorGlitch.Ready }, { "glitching", fx.Glitching }, { "degrade", fx.DegradeLevel }, { "burst", fx.BurstRunning }, { "jam", fx.JamLevel },
+                { "shader_ready", BoscaliSummer.Features.Hud.Presentation.VisorGlitch.Ready }, { "glitching", fx.Glitching }, { "degrade", fx.DegradeLevel }, { "burst", fx.BurstRunning }, { "jam", fx.JamLevel },
                 { "split", fx.Split }, { "drop", fx.DropDensity }, { "flick", fx.Flick }, { "bars", fx.BarStrength }, { "scramble", fx.Scramble }, { "tear0", fx.Tear[2] }, { "tear1", fx.Tear[6] }, { "tear2", fx.Tear[10] },
                 { "caption", "" },
             };
@@ -283,7 +289,7 @@ namespace BoscaliSummer.Modules.Hud.Runtime
             if (!string.IsNullOrEmpty(call))
             {
                 if (!Enum.TryParse(call, true, out CalloutKind kind) || kind == CalloutKind.None) return Failure("HudAutomation", "Alerts", "no callout called '" + call + "'");
-                BoscaliSummer.Modules.Hud.Patches.CueFeed.Callouts.Push(kind, Text(args, "sub"), Time.unscaledTime);
+                BoscaliSummer.Features.Hud.Patches.CueFeed.Callouts.Push(kind, Text(args, "sub"), Time.unscaledTime);
             }
             CombatAlerts alerts = HudBoard.Instance != null ? HudBoard.Instance.Alerts : null;
             GameManager.GetLocalAircraft(out Aircraft own);
@@ -668,13 +674,13 @@ namespace BoscaliSummer.Modules.Hud.Runtime
         {
             if (!Guard(out Dictionary<string, object> failure)) return failure;
             if (Bool(args, "off") || (Has(args, "deg_per_s") && Number(args, "deg_per_s", 0f) == 0f && !Has(args, "roll") && !Has(args, "zoom")))
-                BoscaliSummer.Modules.Hud.Patches.SimSpinPatch.Stop();
+                BoscaliSummer.Features.Hud.Patches.SimSpinPatch.Stop();
             else
-                BoscaliSummer.Modules.Hud.Patches.SimSpinPatch.Start(Number(args, "deg_per_s", 90f), Number(args, "roll", 4f), Number(args, "zoom", 0.15f));
+                BoscaliSummer.Features.Hud.Patches.SimSpinPatch.Start(Number(args, "deg_per_s", 90f), Number(args, "roll", 4f), Number(args, "zoom", 0.15f));
             var result = new Dictionary<string, object>
             {
-                { "ok", true }, { "active", BoscaliSummer.Modules.Hud.Patches.SimSpinPatch.Active }, { "yaw_deg_s", BoscaliSummer.Modules.Hud.Patches.SimSpinPatch.YawDegS },
-                { "roll", BoscaliSummer.Modules.Hud.Patches.SimSpinPatch.RollDeg }, { "zoom", BoscaliSummer.Modules.Hud.Patches.SimSpinPatch.Zoom },
+                { "ok", true }, { "active", BoscaliSummer.Features.Hud.Patches.SimSpinPatch.Active }, { "yaw_deg_s", BoscaliSummer.Features.Hud.Patches.SimSpinPatch.YawDegS },
+                { "roll", BoscaliSummer.Features.Hud.Patches.SimSpinPatch.RollDeg }, { "zoom", BoscaliSummer.Features.Hud.Patches.SimSpinPatch.Zoom },
             };
             Debug.Log("[HudAutomation] Spin: " + Describe(result));
             return result;
@@ -758,12 +764,12 @@ namespace BoscaliSummer.Modules.Hud.Runtime
                 if (shifted) shiftFrames++;
                 CombatHUD hud = SceneSingleton<CombatHUD>.i;
                 if (hud == null || !GameManager.GetLocalAircraft(out Aircraft own) || own == null) return;
-                List<HUDUnitMarker> markers = BoscaliSummer.Modules.Hud.Runtime.NativeRefs.Get(Refs.Markers, hud);
+                List<HUDUnitMarker> markers = BoscaliSummer.Features.Hud.Runtime.NativeRefs.Get(Refs.Markers, hud);
                 if (markers != null && hud.jamAccumulation <= 0f && own.NetworkHQ != null)
                     for (int i = 0; i < markers.Count; i++)
                     {
                         HUDUnitMarker m = markers[i];
-                        if (m == null || m.image == null || m.unit == null || m.selected || !m.image.enabled || BoscaliSummer.Modules.Hud.Runtime.NativeRefs.Get(Refs.Hidden, m)) continue;
+                        if (m == null || m.image == null || m.unit == null || m.selected || !m.image.enabled || BoscaliSummer.Features.Hud.Runtime.NativeRefs.Get(Refs.Hidden, m)) continue;
                         GlobalPosition known = m.unit.GlobalPosition();
                         if (m.outdated && !own.NetworkHQ.TryGetKnownPosition(m.unit, out known)) continue;
                         Vector3 expect = camera.WorldToScreenPoint(known.ToLocalPosition());
@@ -838,12 +844,12 @@ namespace BoscaliSummer.Modules.Hud.Runtime
 
         private sealed class MarkerRefs
         {
-            public readonly HarmonyLib.AccessTools.FieldRef<CombatHUD, List<HUDUnitMarker>> Markers = BoscaliSummer.Modules.Hud.Runtime.NativeRefs.Field<CombatHUD, List<HUDUnitMarker>>("markers");
-            public readonly HarmonyLib.AccessTools.FieldRef<HUDUnitMarker, bool> Hidden = BoscaliSummer.Modules.Hud.Runtime.NativeRefs.Field<HUDUnitMarker, bool>("hidden");
-            public readonly HarmonyLib.AccessTools.FieldRef<HUDUnitMarker, bool> Flashing = BoscaliSummer.Modules.Hud.Runtime.NativeRefs.Field<HUDUnitMarker, bool>("flashing");
-            public readonly HarmonyLib.AccessTools.FieldRef<HUDUnitMarker, bool> Maximized = BoscaliSummer.Modules.Hud.Runtime.NativeRefs.Field<HUDUnitMarker, bool>("maximized");
-            public readonly HarmonyLib.AccessTools.FieldRef<HUDUnitMarker, Color> Color = BoscaliSummer.Modules.Hud.Runtime.NativeRefs.Field<HUDUnitMarker, Color>("color");
-            public readonly HarmonyLib.AccessTools.FieldRef<HUDUnitMarker, float> Opacity = BoscaliSummer.Modules.Hud.Runtime.NativeRefs.Field<HUDUnitMarker, float>("opacity");
+            public readonly HarmonyLib.AccessTools.FieldRef<CombatHUD, List<HUDUnitMarker>> Markers = BoscaliSummer.Features.Hud.Runtime.NativeRefs.Field<CombatHUD, List<HUDUnitMarker>>("markers");
+            public readonly HarmonyLib.AccessTools.FieldRef<HUDUnitMarker, bool> Hidden = BoscaliSummer.Features.Hud.Runtime.NativeRefs.Field<HUDUnitMarker, bool>("hidden");
+            public readonly HarmonyLib.AccessTools.FieldRef<HUDUnitMarker, bool> Flashing = BoscaliSummer.Features.Hud.Runtime.NativeRefs.Field<HUDUnitMarker, bool>("flashing");
+            public readonly HarmonyLib.AccessTools.FieldRef<HUDUnitMarker, bool> Maximized = BoscaliSummer.Features.Hud.Runtime.NativeRefs.Field<HUDUnitMarker, bool>("maximized");
+            public readonly HarmonyLib.AccessTools.FieldRef<HUDUnitMarker, Color> Color = BoscaliSummer.Features.Hud.Runtime.NativeRefs.Field<HUDUnitMarker, Color>("color");
+            public readonly HarmonyLib.AccessTools.FieldRef<HUDUnitMarker, float> Opacity = BoscaliSummer.Features.Hud.Runtime.NativeRefs.Field<HUDUnitMarker, float>("opacity");
         }
 
         private static float Luma(Color c) => 0.2126f * c.r + 0.7152f * c.g + 0.0722f * c.b;
@@ -860,7 +866,7 @@ namespace BoscaliSummer.Modules.Hud.Runtime
             CombatHUD hud = SceneSingleton<CombatHUD>.i;
             if (hud == null || !GameManager.GetLocalAircraft(out Aircraft own) || own == null) return Failure("HudAutomation", "Ink", "no HUD or aircraft");
             var refs = new MarkerRefs();
-            List<HUDUnitMarker> markers = BoscaliSummer.Modules.Hud.Runtime.NativeRefs.Get(refs.Markers, hud);
+            List<HUDUnitMarker> markers = BoscaliSummer.Features.Hud.Runtime.NativeRefs.Get(refs.Markers, hud);
             var rows = new List<KeyValuePair<float, string>>();
             Vector3 eye = SceneSingleton<CameraStateManager>.i.transform.position;
             if (markers != null)
@@ -870,10 +876,10 @@ namespace BoscaliSummer.Modules.Hud.Runtime
                     GlobalPosition known = m.unit.GlobalPosition();
                     if (m.outdated && own.NetworkHQ != null && !own.NetworkHQ.TryGetKnownPosition(m.unit, out known)) continue;
                     float d = Vector3.Distance(eye, known.ToLocalPosition());
-                    Color native = BoscaliSummer.Modules.Hud.Runtime.NativeRefs.Get(refs.Color, m), drawn = m.image.color;
-                    float opacity = BoscaliSummer.Modules.Hud.Runtime.NativeRefs.Get(refs.Opacity, m) * (m.outdated && BoscaliSummer.Modules.Hud.Runtime.NativeRefs.Get(refs.Maximized, m) ? 0.5f : 1f);
+                    Color native = BoscaliSummer.Features.Hud.Runtime.NativeRefs.Get(refs.Color, m), drawn = m.image.color;
+                    float opacity = BoscaliSummer.Features.Hud.Runtime.NativeRefs.Get(refs.Opacity, m) * (m.outdated && BoscaliSummer.Features.Hud.Runtime.NativeRefs.Get(refs.Maximized, m) ? 0.5f : 1f);
                     float cn = Chroma(native);
-                    string flags = (m.selected ? "selected " : "") + (m.fresh ? "fresh " : "") + (BoscaliSummer.Modules.Hud.Runtime.NativeRefs.Get(refs.Flashing, m) ? "flashing " : "") +
+                    string flags = (m.selected ? "selected " : "") + (m.fresh ? "fresh " : "") + (BoscaliSummer.Features.Hud.Runtime.NativeRefs.Get(refs.Flashing, m) ? "flashing " : "") +
                                    (hud.jamAccumulation > 0f ? "jammed " : "") + (m.outdated ? "outdated " : "");
                     string line = string.Format(CultureInfo.InvariantCulture, "{0} d={1:F0} k={2} s={3:F3} a={4:F3} rgb={5:F3},{6:F3},{7:F3} native={8:F3},{9:F3},{10:F3} {11}",
                         m.image.gameObject.name, d, BoscaliSummer.Core.Contracts.HudInk.RangeStep(d), cn > 1e-4f ? Chroma(drawn) / cn : 1f, opacity > 1e-4f ? drawn.a / opacity : 1f,
@@ -901,7 +907,7 @@ namespace BoscaliSummer.Modules.Hud.Runtime
         public static Dictionary<string, object> Layout(Dictionary<string, object> args)
         {
             if (!Guard(out Dictionary<string, object> failure)) return failure;
-            if (!BoscaliSummer.Modules.Hud.Runtime.NativeRefs.HudCanvas(out CombatHUD hud, out Canvas canvas))
+            if (!BoscaliSummer.Features.Hud.Runtime.NativeRefs.HudCanvas(out CombatHUD hud, out Canvas canvas))
                 return Failure("HudAutomation", "Layout", "no HUD canvas");
             var result = new Dictionary<string, object> { { "ok", true }, { "layer", BoscaliSummer.Core.Ui.HudLayer.Enabled }, { "screen", $"{Screen.width}x{Screen.height}" } };
             var names = new List<object>();

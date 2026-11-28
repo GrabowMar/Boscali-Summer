@@ -1,13 +1,14 @@
 using System;
 using System.Collections.Generic;
-using BoscaliSummer.Core.Game;
-using BoscaliSummer.Core.Lifecycle;
-using BoscaliSummer.Modules.Spooktober.Domain;
 using HarmonyLib;
 using UnityEngine;
 using Random = UnityEngine.Random;
+using BoscaliSummer.Core;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Core.Lifecycle;
+using BoscaliSummer.Features.Spooktober.Domain;
 
-namespace BoscaliSummer.Modules.Spooktober.Runtime
+namespace BoscaliSummer.Features.Spooktober.Runtime
 {
     internal sealed class FallenAceDirector : MonoBehaviour, ISceneService
     {

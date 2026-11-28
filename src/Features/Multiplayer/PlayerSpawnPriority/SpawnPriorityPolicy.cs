@@ -1,4 +1,4 @@
-namespace BoscaliSummer.Modules.PlayerSpawnPriority
+namespace BoscaliSummer.Features.PlayerSpawnPriority
 {
     internal static class SpawnPriorityPolicy
     {

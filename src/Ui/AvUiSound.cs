@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace NOAvionics
+namespace BoscaliSummer.Ui
 {
     public enum AvUiCue { Hover, Navigate, Press, Engage, Release, Confirm, Caution, Open }
 

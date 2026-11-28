@@ -1,8 +1,10 @@
 using System;
 using BoscaliSummer.Core.Math;
-using NOAvionics;
+using BoscaliSummer.Ui;
+using BoscaliSummer.Ui.Fui;
+using BoscaliSummer.Ui.Pure;
 
-namespace BoscaliSummer.Modules.Progression.Runtime
+namespace BoscaliSummer.Features.Progression.Runtime
 {
     internal static class EmblemRaster
     {

@@ -2,13 +2,13 @@
 using System;
 using System.Collections.Generic;
 using System.Reflection;
-using BoscaliSummer.Core.Game;
-using BoscaliSummer.Modules.Gamemodes.Domain;
 using NuclearOption.Networking;
 using NuclearOption.SavedMission;
 using UnityEngine;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Features.Gamemodes.Domain;
 
-namespace BoscaliSummer.Modules.Gamemodes.Runtime
+namespace BoscaliSummer.Features.Gamemodes.Runtime
 {
     public static class GamemodePlayProbe
     {

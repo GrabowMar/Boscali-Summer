@@ -3,7 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Reflection;
 
-namespace BoscaliSummer.Modules.Wing.Runtime
+namespace BoscaliSummer.Features.Wing.Runtime
 {
     internal static class CountermeasureAccess
     {

@@ -1,7 +1,8 @@
 using System;
 using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
 
-namespace BoscaliSummer.Modules.Events.Presentation
+namespace BoscaliSummer.Features.Events.Presentation
 {
     internal sealed class CabinetDispatch : IPoliticalDispatch
     {

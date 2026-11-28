@@ -1,11 +1,11 @@
 using System;
-using BoscaliSummer.Core.Diagnostics;
-using BoscaliSummer.Core.Game;
 using HarmonyLib;
 using NuclearOption.Networking;
 using UnityEngine;
+using BoscaliSummer.Core.Diagnostics;
+using BoscaliSummer.Core.Game;
 
-namespace BoscaliSummer.Modules.PlayerSpawnPriority
+namespace BoscaliSummer.Features.PlayerSpawnPriority
 {
     [HarmonyPatch(typeof(Hangar), nameof(Hangar.TrySpawnAircraft))]
     internal static class PlayerSpawnPriorityPatch

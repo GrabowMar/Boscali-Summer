@@ -1,7 +1,9 @@
 using System.Reflection;
 using HarmonyLib;
+using BoscaliSummer.Features.UrbanCombat.Runtime;
+using BoscaliSummer.Features.UrbanCombat.Visuals;
 
-namespace BoscaliSummer.Garrisons
+namespace BoscaliSummer.Features.UrbanCombat.Patches
 {
     [HarmonyPatch]
     internal static class AirbaseCapturePatch

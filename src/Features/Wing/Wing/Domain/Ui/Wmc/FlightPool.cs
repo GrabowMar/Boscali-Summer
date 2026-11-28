@@ -1,4 +1,4 @@
-namespace BoscaliSummer.Modules.Wing.Domain
+namespace BoscaliSummer.Features.Wing.Domain.Ui.Wmc
 {
     internal enum StoreClass : byte { Other, AirMissile, StrikeMissile, Bomb, Gun, Ecm }
 

@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Generic;
-using BoscaliSummer.Modules.Command.Domain;
+using BoscaliSummer.Features.Command.Domain;
 
-namespace BoscaliSummer.Modules.Command.Presentation
+namespace BoscaliSummer.Features.Command.Presentation.Str
 {
     internal sealed class StrControls
     {

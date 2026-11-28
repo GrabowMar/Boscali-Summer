@@ -1,7 +1,7 @@
 using UnityEngine;
 using UnityEngine.UI;
 
-namespace BoscaliSummer.Modules.Effects.NightVision
+namespace BoscaliSummer.Features.Effects.NightVision
 {
     internal sealed class NvgOverlay
     {

@@ -1,7 +1,8 @@
 using System;
 using System.Collections.Generic;
+using BoscaliSummer.Features.Wing.Domain.Ai;
 
-namespace BoscaliSummer.Modules.Wing.Domain
+namespace BoscaliSummer.Features.Wing.Domain.Personnel
 {
     internal enum WingRank { Rookie, Wingman, Veteran, Ace, Legend }
     internal enum PilotRecoveryStatus { None, Downed, Missing, Captured }

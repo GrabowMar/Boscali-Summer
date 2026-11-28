@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 
-namespace BoscaliSummer.Modules.Effects.Runtime
+namespace BoscaliSummer.Features.Effects.Runtime
 {
     internal sealed class Sharpening
     {

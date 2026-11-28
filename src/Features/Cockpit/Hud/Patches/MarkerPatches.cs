@@ -1,10 +1,10 @@
-using BoscaliSummer.Core.Ui;
-using BoscaliSummer.Modules.Hud.Runtime;
 using HarmonyLib;
+using BoscaliSummer.Core.Ui;
+using BoscaliSummer.Features.Hud.Runtime;
 
 #pragma warning disable IDE0051
 
-namespace BoscaliSummer.Modules.Hud.Patches
+namespace BoscaliSummer.Features.Hud.Patches
 {
     [HarmonyPatch(typeof(CombatHUD), "UpdateMarkers")]
     internal static class MarkerUpdatePatch

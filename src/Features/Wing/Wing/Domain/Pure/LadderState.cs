@@ -1,6 +1,6 @@
 using System;
 
-namespace BoscaliSummer.Modules.Wing.Domain.Pure
+namespace BoscaliSummer.Features.Wing.Domain.Pure
 {
     internal enum LadderStep : byte { Who, Do, Where }
 

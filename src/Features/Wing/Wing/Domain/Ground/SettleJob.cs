@@ -1,6 +1,6 @@
 using System;
 
-namespace BoscaliSummer.Modules.Wing.Domain
+namespace BoscaliSummer.Features.Wing.Domain.Ground
 {
     internal enum SettleTask : byte { Hold, Cargo, Rescue }
 

@@ -1,10 +1,11 @@
-using BoscaliSummer.Modules.Command.Runtime;
-using BoscaliSummer.Core.Contracts;
 using UnityEngine;
 using UnityEngine.UI;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
 using BoscaliSummer.Core.Territory;
+using BoscaliSummer.Features.Command.Runtime;
 
-namespace BoscaliSummer.Modules.Command.Presentation.MapUi
+namespace BoscaliSummer.Features.Command.Presentation.MapUi
 {
     [RequireComponent(typeof(CanvasRenderer))]
     [DefaultExecutionOrder(101)]

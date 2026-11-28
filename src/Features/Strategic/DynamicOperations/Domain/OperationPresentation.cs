@@ -1,6 +1,7 @@
 using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
 
-namespace BoscaliSummer.Modules.DynamicOperations.Domain
+namespace BoscaliSummer.Features.DynamicOperations.Domain
 {
     internal static class OperationPresentation
     {

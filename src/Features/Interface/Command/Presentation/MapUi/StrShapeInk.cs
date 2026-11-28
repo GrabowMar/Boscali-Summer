@@ -1,7 +1,9 @@
-using BoscaliSummer.Modules.Command.Domain;
-using NOAvionics;
+using BoscaliSummer.Features.Command.Domain;
+using BoscaliSummer.Ui;
+using BoscaliSummer.Ui.Fui;
+using BoscaliSummer.Ui.Pure;
 
-namespace BoscaliSummer.Modules.Command.Presentation.MapUi
+namespace BoscaliSummer.Features.Command.Presentation.MapUi
 {
     internal static class StrShapeInk
     {

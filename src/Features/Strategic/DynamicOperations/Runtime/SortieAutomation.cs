@@ -3,7 +3,7 @@ using System;
 using System.Collections.Generic;
 using static BoscaliSummer.Core.Diagnostics.AutomationArgs;
 
-namespace BoscaliSummer.Modules.DynamicOperations.Runtime
+namespace BoscaliSummer.Features.DynamicOperations.Runtime
 {
     public static class SortieAutomation
     {

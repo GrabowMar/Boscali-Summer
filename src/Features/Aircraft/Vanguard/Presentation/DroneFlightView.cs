@@ -1,10 +1,10 @@
-using BoscaliSummer.Core.Diagnostics;
-using BoscaliSummer.Core.Lifecycle;
-using BoscaliSummer.Modules.Vanguard.Runtime;
 using UnityEngine;
 using UnityEngine.Rendering.Universal;
+using BoscaliSummer.Core.Diagnostics;
+using BoscaliSummer.Core.Lifecycle;
+using BoscaliSummer.Features.Vanguard.Runtime;
 
-namespace BoscaliSummer.Modules.Vanguard.Presentation
+namespace BoscaliSummer.Features.Vanguard.Presentation
 {
     [DefaultExecutionOrder(50)]
     internal sealed class DroneFlightView : MonoBehaviour, ISceneService

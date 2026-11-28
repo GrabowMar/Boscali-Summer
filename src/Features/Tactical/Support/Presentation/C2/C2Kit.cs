@@ -1,9 +1,11 @@
-using BoscaliSummer.Modules.Support.Domain.C2;
-using NOAvionics;
 using TMPro;
 using UnityEngine;
+using BoscaliSummer.Features.Support.Domain.C2;
+using BoscaliSummer.Ui;
+using BoscaliSummer.Ui.Fui;
+using BoscaliSummer.Ui.Pure;
 
-namespace BoscaliSummer.Modules.Support.Presentation.C2
+namespace BoscaliSummer.Features.Support.Presentation.C2
 {
     internal static class C2Kit
     {

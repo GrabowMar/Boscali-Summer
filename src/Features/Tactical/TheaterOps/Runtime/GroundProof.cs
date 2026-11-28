@@ -1,17 +1,19 @@
 using System;
 using System.Collections.Generic;
 using System.Reflection;
-using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Game;
-using BoscaliSummer.Core.Math;
-using BoscaliSummer.Core.Services;
-using BoscaliSummer.Modules.TheaterOps.Domain;
 using HarmonyLib;
 using NuclearOption.Networking;
 using UnityEngine;
 using static BoscaliSummer.Core.Diagnostics.AutomationArgs;
+using BoscaliSummer.Core;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Core.Math;
+using BoscaliSummer.Core.Services;
+using BoscaliSummer.Features.TheaterOps.Domain;
 
-namespace BoscaliSummer.Modules.TheaterOps.Runtime
+namespace BoscaliSummer.Features.TheaterOps.Runtime
 {
     internal static class GroundProbe
     {

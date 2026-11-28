@@ -1,9 +1,10 @@
+using UnityEngine;
 using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
 using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Core.Services;
-using UnityEngine;
 
-namespace BoscaliSummer.Modules.TheaterOps.Presentation
+namespace BoscaliSummer.Features.TheaterOps.Presentation
 {
     internal sealed class TheaterOpsHudLine : MonoBehaviour, ISceneService
     {

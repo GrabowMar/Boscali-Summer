@@ -1,8 +1,9 @@
 using System;
 using System.Globalization;
 using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
 
-namespace BoscaliSummer.Modules.Wing.Domain.Pure
+namespace BoscaliSummer.Features.Wing.Domain.Pure
 {
     internal enum SortieAction : byte { None, Attack, Cap, Scout }
 

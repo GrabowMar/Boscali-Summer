@@ -6,7 +6,7 @@ using HarmonyLib;
 using NuclearOption.SavedMission;
 using UnityEngine;
 
-namespace BoscaliSummer.Modules.Megaplane
+namespace BoscaliSummer.Features.Megaplane
 {
     internal static class MegaplaneHangars
     {

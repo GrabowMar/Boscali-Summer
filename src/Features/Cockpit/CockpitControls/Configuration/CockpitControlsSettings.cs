@@ -1,6 +1,6 @@
 using BepInEx.Configuration;
 
-namespace BoscaliSummer.Modules.CockpitControls.Configuration
+namespace BoscaliSummer.Features.CockpitControls.Configuration
 {
     internal sealed class CockpitControlsSettings
     {

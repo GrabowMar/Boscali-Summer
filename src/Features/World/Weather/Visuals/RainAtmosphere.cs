@@ -1,9 +1,10 @@
 using System.Collections.Generic;
-using BoscaliSummer.Modules.Weather.Domain;
-using BoscaliSummer.Core.Contracts;
 using UnityEngine;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Features.Weather.Domain;
 
-namespace BoscaliSummer.Modules.Weather.Visuals
+namespace BoscaliSummer.Features.Weather.Visuals
 {
     internal sealed class RainAtmosphere : IClientEffect
     {

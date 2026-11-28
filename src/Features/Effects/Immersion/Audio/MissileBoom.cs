@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace BoscaliSummer.Modules.Immersion.Audio
+namespace BoscaliSummer.Features.Immersion.Audio
 {
     internal sealed class MissileBoom
     {

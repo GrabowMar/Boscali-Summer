@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using BoscaliSummer.Modules.Maps.Domain;
 using HarmonyLib;
 using Mirage;
 using NuclearOption.SavedMission;
@@ -10,8 +9,10 @@ using RoadPathfinding;
 using UnityEngine;
 using UnityEngine.Rendering;
 using Object = UnityEngine.Object;
+using BoscaliSummer.Core;
+using BoscaliSummer.Features.Maps.Domain;
 
-namespace BoscaliSummer.Modules.Maps.Runtime
+namespace BoscaliSummer.Features.Maps.Runtime
 {
     internal static class MapBuilder
     {

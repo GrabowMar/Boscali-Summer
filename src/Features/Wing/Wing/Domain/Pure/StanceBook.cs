@@ -2,9 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
-
 using BoscaliSummer.Core.Util;
-namespace BoscaliSummer.Modules.Wing.Domain.Pure
+using BoscaliSummer.Features.Wing.Domain.Economy;
+using BoscaliSummer.Features.Wing.Domain.Orders;
+
+namespace BoscaliSummer.Features.Wing.Domain.Pure
 {
     internal sealed class Stance
     {

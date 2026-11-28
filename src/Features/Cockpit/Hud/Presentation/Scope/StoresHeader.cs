@@ -1,9 +1,11 @@
 using System;
+using static BoscaliSummer.Core.Contracts.Scope.ScopeTone;
 using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Modules.Hud.Domain;
-using static BoscaliSummer.Core.Contracts.ScopeTone;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Features.Hud.Domain;
+using BoscaliSummer.Features.Hud.Domain.Scope;
 
-namespace BoscaliSummer.Modules.Hud.Presentation
+namespace BoscaliSummer.Features.Hud.Presentation.Scope
 {
     internal sealed partial class StoresHeader
     {

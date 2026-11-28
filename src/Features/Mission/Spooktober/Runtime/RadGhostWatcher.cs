@@ -1,9 +1,9 @@
 using System;
 using System.Collections.Generic;
-using BoscaliSummer.Core.Lifecycle;
 using UnityEngine;
+using BoscaliSummer.Core.Lifecycle;
 
-namespace BoscaliSummer.Modules.Spooktober.Runtime
+namespace BoscaliSummer.Features.Spooktober.Runtime
 {
     internal sealed class RadGhostWatcher : MonoBehaviour, ISceneService
     {

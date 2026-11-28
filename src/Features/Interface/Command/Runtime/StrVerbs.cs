@@ -1,11 +1,12 @@
 using System;
+using NuclearOption.Networking;
 using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Services;
-using BoscaliSummer.Modules.Command.Domain;
-using NuclearOption.Networking;
+using BoscaliSummer.Features.Command.Domain;
 
-namespace BoscaliSummer.Modules.Command.Runtime
+namespace BoscaliSummer.Features.Command.Runtime
 {
     internal sealed class StrVerbs : IStrVerbs
     {

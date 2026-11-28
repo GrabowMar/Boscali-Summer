@@ -1,11 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using BoscaliSummer.Core.Scenario;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
+using BoscaliSummer.Core.Scenario;
 
-namespace BoscaliSummer.Modules.Scenario.Runtime
+namespace BoscaliSummer.Features.Scenario.Runtime
 {
     internal static class MissionPatcher
     {

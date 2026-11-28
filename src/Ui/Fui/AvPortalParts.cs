@@ -1,8 +1,9 @@
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
+using BoscaliSummer.Ui.Pure;
 
-namespace NOAvionics
+namespace BoscaliSummer.Ui.Fui
 {
     public abstract class AvGraphicPart<T> : AvPart where T : MaskableGraphic
     {

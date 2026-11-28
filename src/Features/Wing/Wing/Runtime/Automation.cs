@@ -2,10 +2,24 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
-
 using BoscaliSummer.Core.Diagnostics;
-using BoscaliSummer.Modules.Wing.Domain;
-namespace BoscaliSummer.Modules.Wing.Runtime
+using BoscaliSummer.Features.Wing.Domain;
+using BoscaliSummer.Features.Wing.Domain.Ai;
+using BoscaliSummer.Features.Wing.Domain.Chatter;
+using BoscaliSummer.Features.Wing.Domain.Combat;
+using BoscaliSummer.Features.Wing.Domain.Diagnostics;
+using BoscaliSummer.Features.Wing.Domain.Economy;
+using BoscaliSummer.Features.Wing.Domain.Flight;
+using BoscaliSummer.Features.Wing.Domain.Formation;
+using BoscaliSummer.Features.Wing.Domain.Ground;
+using BoscaliSummer.Features.Wing.Domain.Orders;
+using BoscaliSummer.Features.Wing.Domain.Personnel;
+using BoscaliSummer.Features.Wing.Domain.Plans;
+using BoscaliSummer.Features.Wing.Domain.Tasks;
+using BoscaliSummer.Features.Wing.Domain.Ui;
+using BoscaliSummer.Features.Wing.Domain.Ui.Wmc;
+
+namespace BoscaliSummer.Features.Wing.Runtime
 {
     public static class Automation
     {
@@ -122,7 +136,7 @@ namespace BoscaliSummer.Modules.Wing.Runtime
 
         public static Dictionary<string, object> Wmc(Dictionary<string, object> args)
         {
-            Presentation.WmcPanel panel = Presentation.WmcPanel.Instance;
+            Presentation.Wmc.WmcPanel panel = Presentation.Wmc.WmcPanel.Instance;
             if (panel == null) return Fail("Wmc", "the WMC is not installed");
             if (Arg(args, "close") is bool close && close)
             {

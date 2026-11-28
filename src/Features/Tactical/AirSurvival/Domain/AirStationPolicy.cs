@@ -1,4 +1,4 @@
-namespace BoscaliSummer.Modules.AirSurvival.Domain
+namespace BoscaliSummer.Features.AirSurvival.Domain
 {
     internal static class AirStationPolicy
     {

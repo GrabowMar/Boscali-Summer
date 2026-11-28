@@ -2,9 +2,12 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Reflection;
+using BoscaliSummer.Features.Wing.Domain.Economy;
+using BoscaliSummer.Features.Wing.Runtime;
+using BoscaliSummer.Features.Wing.Runtime.Chatter;
+using BoscaliSummer.Features.Wing.Runtime.Personnel;
 
-using BoscaliSummer.Modules.Wing.Runtime;
-namespace BoscaliSummer.Modules.Wing.Domain
+namespace BoscaliSummer.Features.Wing.Domain.Diagnostics
 {
     internal sealed class WingLogBuffer
     {

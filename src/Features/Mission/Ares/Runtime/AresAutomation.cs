@@ -1,11 +1,11 @@
 #if !PUBLIC_RELEASE
 using System;
 using System.Collections.Generic;
-using BoscaliSummer.Modules.Ares.Domain;
 using UnityEngine;
 using static BoscaliSummer.Core.Diagnostics.AutomationArgs;
+using BoscaliSummer.Features.Ares.Domain;
 
-namespace BoscaliSummer.Modules.Ares.Runtime
+namespace BoscaliSummer.Features.Ares.Runtime
 {
     public static class AresAutomation
     {

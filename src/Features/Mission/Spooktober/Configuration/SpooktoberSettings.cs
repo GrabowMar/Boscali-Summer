@@ -1,8 +1,8 @@
 using BepInEx.Configuration;
 using BoscaliSummer.Core.Config;
-using BoscaliSummer.Modules.Spooktober.Domain;
+using BoscaliSummer.Features.Spooktober.Domain;
 
-namespace BoscaliSummer.Modules.Spooktober.Configuration
+namespace BoscaliSummer.Features.Spooktober.Configuration
 {
     internal sealed class SpooktoberSettings
     {

@@ -1,7 +1,7 @@
 using System;
 using System.Globalization;
 
-namespace BoscaliSummer.Modules.Wing.Domain.Pure
+namespace BoscaliSummer.Features.Wing.Domain.Pure
 {
     internal static class LegMath
     {

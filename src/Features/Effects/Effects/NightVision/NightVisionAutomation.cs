@@ -1,10 +1,10 @@
 #if !PUBLIC_RELEASE
 using System;
 using System.Collections.Generic;
-using BoscaliSummer.Core.Game;
 using static BoscaliSummer.Core.Diagnostics.AutomationArgs;
+using BoscaliSummer.Core.Game;
 
-namespace BoscaliSummer.Modules.Effects.NightVision
+namespace BoscaliSummer.Features.Effects.NightVision
 {
     public static class NightVisionAutomation
     {

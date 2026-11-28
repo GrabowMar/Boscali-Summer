@@ -1,8 +1,8 @@
 using System;
-using BoscaliSummer.Core.Util;
 using UnityEngine;
+using BoscaliSummer.Core.Util;
 
-namespace BoscaliSummer.Modules.Spooktober.Runtime
+namespace BoscaliSummer.Features.Spooktober.Runtime
 {
     internal static class SpookAssets
     {

@@ -1,10 +1,11 @@
-using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Fx;
-using BoscaliSummer.Core.Math;
 using UnityEngine;
 using UnityEngine.Rendering;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Core.Fx;
+using BoscaliSummer.Core.Math;
 
-namespace BoscaliSummer.Modules.Immersion.Visuals
+namespace BoscaliSummer.Features.Immersion.Visuals
 {
     internal sealed class SkyOptics
     {

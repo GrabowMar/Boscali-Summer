@@ -2,11 +2,11 @@
 using System;
 using System.Collections.Generic;
 using System.Reflection;
-using BoscaliSummer.Modules.Weather.Domain;
 using UnityEngine;
 using static BoscaliSummer.Core.Diagnostics.AutomationArgs;
+using BoscaliSummer.Features.Weather.Domain;
 
-namespace BoscaliSummer.Modules.Weather.Runtime
+namespace BoscaliSummer.Features.Weather.Runtime
 {
     [DefaultExecutionOrder(110)]
     public sealed class LightningVisualProof : MonoBehaviour

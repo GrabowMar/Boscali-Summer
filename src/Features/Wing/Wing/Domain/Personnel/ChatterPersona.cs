@@ -1,6 +1,6 @@
 using System;
 
-namespace BoscaliSummer.Modules.Wing.Domain
+namespace BoscaliSummer.Features.Wing.Domain.Personnel
 {
     internal enum ChatterPersona { Veteran, Rookie, Hothead, Ice, Joker, Book }
 

@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace BoscaliSummer.Modules.SeaStructures.Domain
+namespace BoscaliSummer.Features.SeaStructures.Domain
 {
     internal sealed class SeaPointPlan
     {

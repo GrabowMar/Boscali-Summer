@@ -1,12 +1,12 @@
 using System;
-using BoscaliSummer.Modules.Events.Runtime;
-using BoscaliSummer.Core.Game;
-using BoscaliSummer.Core.Net;
 using Mirage;
 using Mirage.Serialization;
 using UnityEngine;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Core.Net;
+using BoscaliSummer.Features.Events.Runtime;
 
-namespace BoscaliSummer.Modules.Events.Networking
+namespace BoscaliSummer.Features.Events.Networking
 {
     [NetworkMessage]
     internal struct ActiveEventChanged

@@ -3,7 +3,7 @@ using System.Globalization;
 using System.Text;
 using BoscaliSummer.Core.Math;
 
-namespace BoscaliSummer.Modules.Comms.Domain
+namespace BoscaliSummer.Features.Comms.Domain
 {
     internal static class CommsText
     {

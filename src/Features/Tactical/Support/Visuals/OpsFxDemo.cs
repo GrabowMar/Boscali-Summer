@@ -4,7 +4,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using static BoscaliSummer.Core.Diagnostics.AutomationArgs;
 
-namespace BoscaliSummer.Modules.Support.Visuals
+namespace BoscaliSummer.Features.Support.Visuals
 {
     public static class OpsFxDemo
     {

@@ -1,12 +1,13 @@
 using System;
+using UnityEngine;
 using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Lifecycle;
-using BoscaliSummer.Modules.Autopilot.Configuration;
-using BoscaliSummer.Modules.Autopilot.Domain;
-using UnityEngine;
+using BoscaliSummer.Features.Autopilot.Configuration;
+using BoscaliSummer.Features.Autopilot.Domain;
 
-namespace BoscaliSummer.Modules.Autopilot.Runtime
+namespace BoscaliSummer.Features.Autopilot.Runtime
 {
     internal sealed class ApproachScopeFeed : MonoBehaviour, ISceneService
     {

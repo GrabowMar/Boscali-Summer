@@ -1,12 +1,13 @@
 using System;
 using System.Linq;
 using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Modules;
-using BoscaliSummer.Modules.Maps.Patches;
-using BoscaliSummer.Modules.Maps.Runtime;
+using BoscaliSummer.Features.Maps.Patches;
+using BoscaliSummer.Features.Maps.Runtime;
 
-namespace BoscaliSummer.Modules.Maps
+namespace BoscaliSummer.Features.Maps
 {
     internal sealed class MapsModule : IModule
     {

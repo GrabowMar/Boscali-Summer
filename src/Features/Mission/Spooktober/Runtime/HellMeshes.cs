@@ -2,11 +2,12 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
-using BoscaliSummer.Core.Util;
 using UnityEngine;
 using UnityEngine.Rendering;
+using BoscaliSummer.Core;
+using BoscaliSummer.Core.Util;
 
-namespace BoscaliSummer.Modules.Spooktober.Runtime
+namespace BoscaliSummer.Features.Spooktober.Runtime
 {
     internal static class HellMeshes
     {

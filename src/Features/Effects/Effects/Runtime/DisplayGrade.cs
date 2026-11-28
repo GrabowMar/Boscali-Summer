@@ -3,17 +3,18 @@ using System.Collections.Generic;
 using System.IO;
 using BepInEx;
 using BepInEx.Logging;
-using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Game;
-using BoscaliSummer.Core.Lifecycle;
-using BoscaliSummer.Core.Services;
-using BoscaliSummer.Modules.Effects.Configuration;
-using BoscaliSummer.Modules.Effects.Domain;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Core.Lifecycle;
+using BoscaliSummer.Core.Services;
+using BoscaliSummer.Features.Effects.Configuration;
+using BoscaliSummer.Features.Effects.Domain;
 
-namespace BoscaliSummer.Modules.Effects.Runtime
+namespace BoscaliSummer.Features.Effects.Runtime
 {
     internal sealed class DisplayGrade : MonoBehaviour, ISceneService, IClientEffect
     {

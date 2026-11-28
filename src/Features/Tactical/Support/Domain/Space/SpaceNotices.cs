@@ -1,7 +1,7 @@
 using System;
-using BoscaliSummer.Modules.Support.Runtime;
+using BoscaliSummer.Features.Support.Runtime;
 
-namespace BoscaliSummer.Modules.Support.Domain.Space
+namespace BoscaliSummer.Features.Support.Domain.Space
 {
     internal enum SpaceNoticeKind : byte { None, Tasked, Intent }
 

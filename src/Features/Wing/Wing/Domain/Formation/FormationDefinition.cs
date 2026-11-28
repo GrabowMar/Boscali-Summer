@@ -1,7 +1,7 @@
 using System;
-
 using BoscaliSummer.Core.Math;
-namespace BoscaliSummer.Modules.Wing.Domain
+
+namespace BoscaliSummer.Features.Wing.Domain.Formation
 {
     [Flags]
     internal enum FormationModifiers : byte { None = 0, TurnCompress = 1, Crossover = 2, TerrainFlatten = 4 }

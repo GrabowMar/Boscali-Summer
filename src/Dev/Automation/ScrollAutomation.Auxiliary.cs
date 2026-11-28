@@ -3,18 +3,37 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Reflection;
-using BoscaliSummer.Modules.Command.Presentation.MapUi;
-using BoscaliSummer.Modules.Events.Presentation;
-using BoscaliSummer.Modules.Wing.Domain;
-using BoscaliSummer.Modules.Wing.Presentation;
-using BoscaliSummer.Modules.Wing.Runtime;
-using NOAvionics;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using static BoscaliSummer.Core.Diagnostics.AutomationArgs;
 using Object = UnityEngine.Object;
+using BoscaliSummer.Features.Command.Presentation.MapUi;
+using BoscaliSummer.Features.Events.Presentation;
+using BoscaliSummer.Features.Wing.Domain;
+using BoscaliSummer.Features.Wing.Domain.Ai;
+using BoscaliSummer.Features.Wing.Domain.Chatter;
+using BoscaliSummer.Features.Wing.Domain.Combat;
+using BoscaliSummer.Features.Wing.Domain.Diagnostics;
+using BoscaliSummer.Features.Wing.Domain.Economy;
+using BoscaliSummer.Features.Wing.Domain.Flight;
+using BoscaliSummer.Features.Wing.Domain.Formation;
+using BoscaliSummer.Features.Wing.Domain.Ground;
+using BoscaliSummer.Features.Wing.Domain.Orders;
+using BoscaliSummer.Features.Wing.Domain.Personnel;
+using BoscaliSummer.Features.Wing.Domain.Plans;
+using BoscaliSummer.Features.Wing.Domain.Tasks;
+using BoscaliSummer.Features.Wing.Domain.Ui;
+using BoscaliSummer.Features.Wing.Domain.Ui.Wmc;
+using BoscaliSummer.Features.Wing.Presentation;
+using BoscaliSummer.Features.Wing.Presentation.Wmc;
+using BoscaliSummer.Features.Wing.Runtime;
+using BoscaliSummer.Features.Wing.Runtime.Chatter;
+using BoscaliSummer.Features.Wing.Runtime.Personnel;
+using BoscaliSummer.Ui;
+using BoscaliSummer.Ui.Fui;
+using BoscaliSummer.Ui.Pure;
 
-namespace BoscaliSummer.Modules.Command.Runtime
+namespace BoscaliSummer.Dev.Automation
 {
     public static partial class ScrollAutomation
     {
@@ -69,14 +88,14 @@ namespace BoscaliSummer.Modules.Command.Runtime
                     break;
                 case "weather":
                     if (action == "open" || action == "close")
-                        Modules.Weather.Runtime.WeatherAutomation.Console(new Dictionary<string, object> { ["action"] = action });
-                    owner = Object.FindObjectOfType<Modules.Weather.Presentation.MetOfficeWindow>();
+                        BoscaliSummer.Features.Weather.Runtime.WeatherAutomation.Console(new Dictionary<string, object> { ["action"] = action });
+                    owner = Object.FindObjectOfType<BoscaliSummer.Features.Weather.Presentation.MetOffice.MetOfficeWindow>();
                     if (owner == null) return AuxAbsent(id, action);
                     var classes = (AvControl[])Field(owner, "classButtons");
                     if (action == "page") AuxPress(classes[Mathf.Clamp(requested, 0, classes.Length - 1)].GetComponentInChildren<AvHit>());
                     object picker = Field(owner, "picker");
                     page = Convert.ToInt32(picker.GetType().GetProperty("Class").GetValue(picker));
-                    pages = Modules.Weather.Domain.MetCatalog.ClassWords;
+                    pages = BoscaliSummer.Features.Weather.Domain.MetCatalog.ClassWords;
                     break;
                 default: return Failure("ScrollAutomation", "Auxiliary", "unknown auxiliary window");
             }

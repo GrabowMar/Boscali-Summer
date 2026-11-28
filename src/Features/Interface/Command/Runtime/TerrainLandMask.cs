@@ -1,9 +1,10 @@
 using System;
 using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Modules.Command.Domain;
-using BoscaliSummer.Modules.Command.Presentation.MapUi;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Features.Command.Domain;
+using BoscaliSummer.Features.Command.Presentation.MapUi;
 
-namespace BoscaliSummer.Modules.Command.Runtime
+namespace BoscaliSummer.Features.Command.Runtime
 {
     internal sealed class TerrainLandMask : ITerrainLandMask
     {

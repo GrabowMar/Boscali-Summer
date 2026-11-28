@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace BoscaliSummer.Modules.Immersion.Runtime
+namespace BoscaliSummer.Features.Immersion.Runtime
 {
     internal sealed class CockpitCameraOffset
     {

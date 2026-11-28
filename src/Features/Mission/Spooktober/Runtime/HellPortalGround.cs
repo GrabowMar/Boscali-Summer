@@ -1,7 +1,8 @@
 using System.Collections.Generic;
 using UnityEngine;
+using BoscaliSummer.Core;
 
-namespace BoscaliSummer.Modules.Spooktober.Runtime
+namespace BoscaliSummer.Features.Spooktober.Runtime
 {
     internal sealed class HellPortalGround
     {

@@ -1,7 +1,7 @@
 using System;
-using BoscaliSummer.Modules.Support.Domain.Fronts;
+using BoscaliSummer.Features.Support.Domain.Fronts;
 
-namespace BoscaliSummer.Modules.Support.Domain.Calls
+namespace BoscaliSummer.Features.Support.Domain.Calls
 {
     internal readonly struct PriceInputs
     {

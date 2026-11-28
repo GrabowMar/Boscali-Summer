@@ -1,15 +1,16 @@
 using System;
 using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
 using BoscaliSummer.Core.Modules;
 using BoscaliSummer.Core.Ui;
-using BoscaliSummer.Modules.Strategic.Nation.Configuration;
-using BoscaliSummer.Modules.Strategic.Nation.Networking;
-using BoscaliSummer.Modules.Strategic.Nation.Patches;
-using BoscaliSummer.Modules.Strategic.Nation.Runtime;
-using BoscaliSummer.Modules.Strategic.Networking;
-using BoscaliSummer.Modules.Strategic.Runtime;
+using BoscaliSummer.Features.Strategic.Nation.Configuration;
+using BoscaliSummer.Features.Strategic.Nation.Networking;
+using BoscaliSummer.Features.Strategic.Nation.Patches;
+using BoscaliSummer.Features.Strategic.Nation.Runtime;
+using BoscaliSummer.Features.Strategic.Networking;
+using BoscaliSummer.Features.Strategic.Runtime;
 
-namespace BoscaliSummer.Modules.Strategic
+namespace BoscaliSummer.Features.Strategic
 {
     internal sealed class StrategicModule : IModule
     {

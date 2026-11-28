@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace BoscaliSummer.Modules.Spooktober.Domain
+namespace BoscaliSummer.Features.Spooktober.Domain
 {
     internal sealed class HellInfection
     {

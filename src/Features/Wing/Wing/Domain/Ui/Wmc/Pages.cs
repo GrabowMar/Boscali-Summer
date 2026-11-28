@@ -1,6 +1,6 @@
 using System.Globalization;
 
-namespace BoscaliSummer.Modules.Wing.Domain
+namespace BoscaliSummer.Features.Wing.Domain.Ui.Wmc
 {
     internal static class Pages
     {

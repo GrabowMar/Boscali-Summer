@@ -1,9 +1,10 @@
 using System.Reflection;
-using BoscaliSummer.Core.Contracts;
 using HarmonyLib;
 using UnityEngine;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
 
-namespace BoscaliSummer.Modules.Vanguard.Runtime
+namespace BoscaliSummer.Features.Vanguard.Runtime
 {
     [HarmonyPatch(typeof(Lightning), "Update")]
     internal static class Sa74LightningPatch

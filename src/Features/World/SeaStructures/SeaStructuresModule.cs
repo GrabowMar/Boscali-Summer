@@ -1,11 +1,11 @@
 using System;
-using BoscaliSummer.Core.Diagnostics;
-using BoscaliSummer.Core.Modules;
-using BoscaliSummer.Modules.SeaStructures.Runtime;
 using HarmonyLib;
 using NuclearOption.Networking;
+using BoscaliSummer.Core.Diagnostics;
+using BoscaliSummer.Core.Modules;
+using BoscaliSummer.Features.SeaStructures.Runtime;
 
-namespace BoscaliSummer.Modules.SeaStructures
+namespace BoscaliSummer.Features.SeaStructures
 {
     internal sealed class SeaStructuresModule : IModule
     {

@@ -1,6 +1,6 @@
 using BoscaliSummer.Core.Math;
 
-namespace BoscaliSummer.Modules.Wing.Domain
+namespace BoscaliSummer.Features.Wing.Domain.Economy
 {
     internal struct CallQuote
     {

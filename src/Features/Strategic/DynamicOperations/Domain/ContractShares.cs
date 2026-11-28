@@ -1,6 +1,6 @@
 using System;
 
-namespace BoscaliSummer.Modules.DynamicOperations.Domain
+namespace BoscaliSummer.Features.DynamicOperations.Domain
 {
     internal static class ContractShares
     {

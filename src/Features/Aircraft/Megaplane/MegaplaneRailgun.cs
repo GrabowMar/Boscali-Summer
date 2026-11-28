@@ -4,7 +4,7 @@ using HarmonyLib;
 using NuclearOption.Networking;
 using UnityEngine;
 
-namespace BoscaliSummer.Modules.Megaplane
+namespace BoscaliSummer.Features.Megaplane
 {
     internal enum RailgunPhase { Stowed, Opening, Lowering, Deployed, Homing, Raising, Closing }
 

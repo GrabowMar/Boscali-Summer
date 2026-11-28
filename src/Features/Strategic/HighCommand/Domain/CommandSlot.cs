@@ -1,4 +1,4 @@
-namespace BoscaliSummer.Modules.HighCommand.Domain
+namespace BoscaliSummer.Features.HighCommand.Domain
 {
     internal enum CommanderStatus : byte
     {

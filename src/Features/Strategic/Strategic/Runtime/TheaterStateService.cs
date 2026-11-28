@@ -1,15 +1,16 @@
 using System;
 using System.Collections.Generic;
-using BoscaliSummer.Modules.Strategic.Domain;
-using BoscaliSummer.Modules.Strategic.Networking;
-using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Services;
-using BoscaliSummer.Core.Lifecycle;
-using BoscaliSummer.Core.Game;
 using UnityEngine;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Core.Lifecycle;
+using BoscaliSummer.Core.Services;
 using BoscaliSummer.Core.Territory;
+using BoscaliSummer.Features.Strategic.Domain;
+using BoscaliSummer.Features.Strategic.Networking;
 
-namespace BoscaliSummer.Modules.Strategic.Runtime
+namespace BoscaliSummer.Features.Strategic.Runtime
 {
     internal sealed class TheaterStateService : MonoBehaviour, ISceneService, IFactionMoraleView, ITheaterCensusSource
     {

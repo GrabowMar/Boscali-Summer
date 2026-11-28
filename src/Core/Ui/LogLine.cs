@@ -1,6 +1,9 @@
 using System;
 using BoscaliSummer.Core.Contracts;
-using NOAvionics;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Ui;
+using BoscaliSummer.Ui.Fui;
+using BoscaliSummer.Ui.Pure;
 
 namespace BoscaliSummer.Core.Ui
 {

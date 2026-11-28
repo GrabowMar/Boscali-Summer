@@ -1,14 +1,15 @@
 using System.Collections;
 using System.Collections.Generic;
-using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Game;
-using BoscaliSummer.Core.Lifecycle;
-using BoscaliSummer.Modules.Effects.Buildings;
 using NuclearOption.Effects;
 using UnityEngine;
 using UnityEngine.Rendering;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Core.Lifecycle;
+using BoscaliSummer.Features.Effects.Buildings;
 
-namespace BoscaliSummer.Modules.Effects.Fire
+namespace BoscaliSummer.Features.Effects.Fire
 {
     internal sealed class FireVisualsManager : MonoBehaviour, ISceneService, IFireVisuals, IClientEffect
     {

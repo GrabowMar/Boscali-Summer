@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace BoscaliSummer.Modules.Trenches.Visuals
+namespace BoscaliSummer.Features.Trenches.Visuals
 {
     internal static class TrenchMaterialResolver
     {

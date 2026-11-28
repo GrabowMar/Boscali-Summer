@@ -1,10 +1,10 @@
 using System;
 using System.Collections.Generic;
-using BoscaliSummer.Core.Diagnostics;
-using BoscaliSummer.Modules.Spooktober.Runtime;
 using HarmonyLib;
+using BoscaliSummer.Core.Diagnostics;
+using BoscaliSummer.Features.Spooktober.Runtime;
 
-namespace BoscaliSummer.Modules.Spooktober.Patches
+namespace BoscaliSummer.Features.Spooktober.Patches
 {
     [HarmonyPatch(typeof(UnitPart), nameof(UnitPart.TakeDamage))]
     internal static class FallenAcePartDamagePatch

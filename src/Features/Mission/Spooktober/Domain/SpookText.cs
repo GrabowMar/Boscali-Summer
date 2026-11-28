@@ -1,6 +1,6 @@
 using System.Text;
 
-namespace BoscaliSummer.Modules.Spooktober.Domain
+namespace BoscaliSummer.Features.Spooktober.Domain
 {
     internal static class SpookText
     {

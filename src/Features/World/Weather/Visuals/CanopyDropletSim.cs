@@ -1,8 +1,8 @@
 using System.Collections.Generic;
-using BoscaliSummer.Core.Fx;
 using UnityEngine;
+using BoscaliSummer.Core.Fx;
 
-namespace BoscaliSummer.Modules.Weather.Visuals
+namespace BoscaliSummer.Features.Weather.Visuals
 {
     internal sealed class CanopyDropletSim
     {

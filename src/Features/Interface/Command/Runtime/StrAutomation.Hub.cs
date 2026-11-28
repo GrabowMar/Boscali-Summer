@@ -3,13 +3,14 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 using System.Text.RegularExpressions;
-using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Services;
-using BoscaliSummer.Modules.Command.Domain;
-using BoscaliSummer.Modules.Command.Presentation.MapUi;
 using static BoscaliSummer.Core.Diagnostics.AutomationArgs;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Core.Services;
+using BoscaliSummer.Features.Command.Domain;
+using BoscaliSummer.Features.Command.Presentation.MapUi;
 
-namespace BoscaliSummer.Modules.Command.Runtime
+namespace BoscaliSummer.Features.Command.Runtime
 {
     public static partial class StrAutomation
     {

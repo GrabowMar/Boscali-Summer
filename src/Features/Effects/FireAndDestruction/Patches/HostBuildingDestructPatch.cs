@@ -1,11 +1,12 @@
 using System;
 using System.Reflection;
-using BoscaliSummer.Core.Diagnostics;
-using BoscaliSummer.Core.Game;
 using HarmonyLib;
 using UnityEngine;
+using BoscaliSummer.Core.Diagnostics;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Features.FireAndDestruction.Runtime;
 
-namespace BoscaliSummer.Fire
+namespace BoscaliSummer.Features.FireAndDestruction.Patches
 {
     [HarmonyPatch]
     internal static class HostBuildingDestructPatch

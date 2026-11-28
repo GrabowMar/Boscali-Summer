@@ -1,4 +1,4 @@
-﻿namespace NOAvionics
+﻿namespace BoscaliSummer.Ui.Pure
 {
     public enum AvIcon
     {

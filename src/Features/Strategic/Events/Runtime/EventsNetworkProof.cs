@@ -3,17 +3,17 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Reflection;
-using BoscaliSummer.Core.Game;
-using BoscaliSummer.Core.Net;
-using BoscaliSummer.Modules.Events.Configuration;
-using BoscaliSummer.Modules.Events.Domain;
-using BoscaliSummer.Modules.Events.Networking;
 using Mirage;
 using Mirage.Serialization;
 using Newtonsoft.Json;
 using UnityEngine;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Core.Net;
+using BoscaliSummer.Features.Events.Configuration;
+using BoscaliSummer.Features.Events.Domain;
+using BoscaliSummer.Features.Events.Networking;
 
-namespace BoscaliSummer.Modules.Events.Runtime
+namespace BoscaliSummer.Features.Events.Runtime
 {
     public static class EventsNetworkProof
     {

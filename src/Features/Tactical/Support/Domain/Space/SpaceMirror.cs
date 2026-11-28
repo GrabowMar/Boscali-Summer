@@ -1,9 +1,9 @@
 using System;
 using System.Collections.Generic;
 using BoscaliSummer.Core.Math;
-using BoscaliSummer.Modules.Support.Runtime;
+using BoscaliSummer.Features.Support.Runtime;
 
-namespace BoscaliSummer.Modules.Support.Domain.Space
+namespace BoscaliSummer.Features.Support.Domain.Space
 {
     internal static class SpaceProbable
     {

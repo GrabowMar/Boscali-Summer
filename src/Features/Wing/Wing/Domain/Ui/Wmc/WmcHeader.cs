@@ -1,6 +1,8 @@
-using BoscaliSummer.Modules.Wing.Networking;
-using static BoscaliSummer.Modules.Wing.Domain.WmcText;
-namespace BoscaliSummer.Modules.Wing.Domain
+using static BoscaliSummer.Features.Wing.Domain.Ui.Wmc.WmcText;
+using BoscaliSummer.Features.Wing.Domain.Economy;
+using BoscaliSummer.Features.Wing.Domain.Orders;
+using BoscaliSummer.Features.Wing.Networking;
+namespace BoscaliSummer.Features.Wing.Domain.Ui.Wmc
 {
     internal struct WingVitals
     {

@@ -3,8 +3,10 @@ using System.Collections.Generic;
 using System.Reflection;
 using HarmonyLib;
 using UnityEngine;
+using BoscaliSummer.Core;
+using BoscaliSummer.Features.UrbanCombat.Runtime;
 
-namespace BoscaliSummer.Garrisons
+namespace BoscaliSummer.Features.UrbanCombat.Patches
 {
     [HarmonyPatch]
     internal static class UrbanDefensePatch

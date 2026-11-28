@@ -1,13 +1,14 @@
 using System;
 using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
 using BoscaliSummer.Core.Modules;
 using BoscaliSummer.Core.Ui;
-using BoscaliSummer.Modules.Effects.Buildings;
-using BoscaliSummer.Modules.Effects.Fire;
-using BoscaliSummer.Modules.Effects.NightVision;
-using BoscaliSummer.Modules.Effects.Runtime;
+using BoscaliSummer.Features.Effects.Buildings;
+using BoscaliSummer.Features.Effects.Fire;
+using BoscaliSummer.Features.Effects.NightVision;
+using BoscaliSummer.Features.Effects.Runtime;
 
-namespace BoscaliSummer.Modules.Effects
+namespace BoscaliSummer.Features.Effects
 {
     internal sealed class EffectsModule : IModule
     {

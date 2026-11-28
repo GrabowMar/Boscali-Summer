@@ -1,12 +1,13 @@
 #if !PUBLIC_RELEASE
 using System;
 using System.Collections.Generic;
-using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Game;
 using UnityEngine;
 using static BoscaliSummer.Core.Diagnostics.AutomationArgs;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Core.Game;
 
-namespace BoscaliSummer.Modules.TheaterOps.Runtime
+namespace BoscaliSummer.Features.TheaterOps.Runtime
 {
     public static class WaveProof
     {

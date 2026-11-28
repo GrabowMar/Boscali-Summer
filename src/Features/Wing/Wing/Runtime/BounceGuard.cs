@@ -2,7 +2,7 @@ using HarmonyLib;
 
 #pragma warning disable IDE0051
 
-namespace BoscaliSummer.Modules.Wing.Runtime
+namespace BoscaliSummer.Features.Wing.Runtime
 {
     [HarmonyPatch(typeof(AIPilotLandingState), "TouchedDown")]
     internal static class BounceGuard

@@ -1,3 +1,4 @@
+using BoscaliSummer.Core.Contracts.Scope;
 namespace BoscaliSummer.Core.Contracts
 {
     internal interface IOpsPerks

@@ -1,8 +1,8 @@
-using BoscaliSummer.Core.Fx;
 using UnityEngine;
 using UnityEngine.Rendering;
+using BoscaliSummer.Core.Fx;
 
-namespace BoscaliSummer.Modules.Support.Visuals
+namespace BoscaliSummer.Features.Support.Visuals
 {
     internal static class CineFx
     {

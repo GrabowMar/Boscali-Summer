@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace NOAvionics
+namespace BoscaliSummer.Ui
 {
     public static class AvSprites
     {

@@ -1,8 +1,8 @@
-using BoscaliSummer.Core.Math;
 using UnityEngine;
 using UnityEngine.Rendering;
+using BoscaliSummer.Core.Math;
 
-namespace BoscaliSummer.Modules.Weather.Visuals
+namespace BoscaliSummer.Features.Weather.Visuals
 {
     internal sealed class SunDisc
     {

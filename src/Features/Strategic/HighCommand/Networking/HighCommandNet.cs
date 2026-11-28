@@ -1,15 +1,16 @@
 using System;
-using BoscaliSummer.Modules.HighCommand.Domain;
-using BoscaliSummer.Modules.HighCommand.Runtime;
-using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Game;
-using BoscaliSummer.Core.Net;
 using Mirage;
 using Mirage.Serialization;
 using NuclearOption.Networking;
 using UnityEngine;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Core.Net;
+using BoscaliSummer.Features.HighCommand.Domain;
+using BoscaliSummer.Features.HighCommand.Runtime;
 
-namespace BoscaliSummer.Modules.HighCommand.Networking
+namespace BoscaliSummer.Features.HighCommand.Networking
 {
     [NetworkMessage]
     internal struct HighCommandQuery

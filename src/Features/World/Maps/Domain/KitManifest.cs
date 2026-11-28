@@ -1,7 +1,7 @@
 using System;
 using Newtonsoft.Json;
 
-namespace BoscaliSummer.Modules.Maps.Domain
+namespace BoscaliSummer.Features.Maps.Domain
 {
 #pragma warning disable 0649
     [Serializable]

@@ -2,15 +2,17 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Reflection;
-using BoscaliSummer.Core.Fx;
-using BoscaliSummer.Core.Lifecycle;
-using BoscaliSummer.Modules.CockpitControls.Configuration;
-using BoscaliSummer.Modules.CockpitControls.Domain;
 using HarmonyLib;
 using NuclearOption.MissionEditorScripts;
 using UnityEngine;
+using BoscaliSummer.Core;
+using BoscaliSummer.Core.Fx;
+using BoscaliSummer.Core.Lifecycle;
+using BoscaliSummer.Features.CockpitControls.Configuration;
+using BoscaliSummer.Features.CockpitControls.Domain;
+using BoscaliSummer.Features.CockpitControls.Domain.Menu;
 
-namespace BoscaliSummer.Modules.CockpitControls.Runtime
+namespace BoscaliSummer.Features.CockpitControls.Runtime
 {
     internal sealed class ChaffDispenser : MonoBehaviour, ISceneService
     {

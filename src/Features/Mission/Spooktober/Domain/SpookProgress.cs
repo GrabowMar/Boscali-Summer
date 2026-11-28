@@ -1,6 +1,6 @@
 using System.Globalization;
 
-namespace BoscaliSummer.Modules.Spooktober.Domain
+namespace BoscaliSummer.Features.Spooktober.Domain
 {
     internal enum SpookBoss : byte { Kaiju, FallenAce, HellsArmy }
 

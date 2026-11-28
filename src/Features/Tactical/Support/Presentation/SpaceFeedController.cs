@@ -1,19 +1,23 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
-using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Lifecycle;
-using BoscaliSummer.Modules.Support.Configuration;
-using BoscaliSummer.Modules.Support.Domain.C2;
-using BoscaliSummer.Modules.Support.Domain.Space;
-using BoscaliSummer.Modules.Support.Presentation.C2;
-using BoscaliSummer.Modules.Support.Runtime;
-using BoscaliSummer.Modules.Support.Visuals;
-using NOAvionics;
 using NuclearOption.Networking;
 using UnityEngine;
+using BoscaliSummer.Core;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Core.Lifecycle;
+using BoscaliSummer.Features.Support.Configuration;
+using BoscaliSummer.Features.Support.Domain.C2;
+using BoscaliSummer.Features.Support.Domain.Space;
+using BoscaliSummer.Features.Support.Presentation.C2;
+using BoscaliSummer.Features.Support.Runtime;
+using BoscaliSummer.Features.Support.Visuals;
+using BoscaliSummer.Ui;
+using BoscaliSummer.Ui.Fui;
+using BoscaliSummer.Ui.Pure;
 
-namespace BoscaliSummer.Modules.Support.Presentation
+namespace BoscaliSummer.Features.Support.Presentation
 {
     internal sealed partial class SpaceFeedController : MonoBehaviour, ISceneService, ISpaceFeedActions
     {

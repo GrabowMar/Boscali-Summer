@@ -1,11 +1,12 @@
 using System;
 using System.Reflection;
-using BoscaliSummer.Core.Diagnostics;
-using BoscaliSummer.Modules.Vanguard.Runtime;
 using HarmonyLib;
 using UnityEngine;
+using BoscaliSummer.Core.Diagnostics;
+using BoscaliSummer.Features.Vanguard.Presentation;
+using BoscaliSummer.Features.Vanguard.Runtime;
 
-namespace BoscaliSummer.Modules.Vanguard.Patches
+namespace BoscaliSummer.Features.Vanguard.Patches
 {
     [HarmonyPatch]
 

@@ -1,12 +1,14 @@
 #if !PUBLIC_RELEASE
 using System.Collections.Generic;
-using BoscaliSummer.Core.Game;
 using HarmonyLib;
-using NOAvionics;
 using NuclearOption.Networking;
 using NuclearOption.UI;
 using UnityEngine;
 using UnityEngine.EventSystems;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Ui;
+using BoscaliSummer.Ui.Fui;
+using BoscaliSummer.Ui.Pure;
 
 namespace BoscaliSummer.Core.Ui
 {

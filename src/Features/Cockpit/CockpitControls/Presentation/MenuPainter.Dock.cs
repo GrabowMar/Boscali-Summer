@@ -1,10 +1,13 @@
 using System;
 using System.Collections.Generic;
-using BoscaliSummer.Modules.CockpitControls.Domain;
-using NOAvionics;
 using UnityEngine;
+using BoscaliSummer.Features.CockpitControls.Domain;
+using BoscaliSummer.Features.CockpitControls.Domain.Menu;
+using BoscaliSummer.Ui;
+using BoscaliSummer.Ui.Fui;
+using BoscaliSummer.Ui.Pure;
 
-namespace BoscaliSummer.Modules.CockpitControls.Presentation
+namespace BoscaliSummer.Features.CockpitControls.Presentation
 {
     internal sealed partial class MenuPainter
     {

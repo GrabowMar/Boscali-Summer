@@ -1,6 +1,6 @@
 using System;
 
-namespace NOAvionics
+namespace BoscaliSummer.Ui.Pure
 {
     public readonly struct Rgba
     {

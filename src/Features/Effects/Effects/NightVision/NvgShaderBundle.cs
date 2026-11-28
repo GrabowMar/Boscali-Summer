@@ -1,8 +1,8 @@
 using System;
-using BoscaliSummer.Core.Util;
 using UnityEngine;
+using BoscaliSummer.Core.Util;
 
-namespace BoscaliSummer.Modules.Effects.NightVision
+namespace BoscaliSummer.Features.Effects.NightVision
 {
     internal static class NvgShaderBundle
     {

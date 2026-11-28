@@ -1,14 +1,14 @@
 using System.Collections.Generic;
-using BoscaliSummer.Core.Game;
-using BoscaliSummer.Core.Lifecycle;
-using BoscaliSummer.Modules.Command.Configuration;
-using BoscaliSummer.Modules.Command.Domain;
-using BoscaliSummer.Modules.Command.Presentation.MapUi;
 using NuclearOption.UIStyleSystem;
 using UnityEngine;
 using UnityEngine.Rendering;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Core.Lifecycle;
+using BoscaliSummer.Features.Command.Configuration;
+using BoscaliSummer.Features.Command.Domain;
+using BoscaliSummer.Features.Command.Presentation.MapUi;
 
-namespace BoscaliSummer.Modules.Command.Runtime
+namespace BoscaliSummer.Features.Command.Runtime
 {
     [DefaultExecutionOrder(100)]
     internal sealed class TerrainGhostOverlay : MonoBehaviour, ISceneService

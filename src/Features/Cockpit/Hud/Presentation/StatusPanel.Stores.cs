@@ -1,13 +1,17 @@
 using System;
-using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Game;
-using BoscaliSummer.Modules.Hud.Domain;
-using BoscaliSummer.Modules.Hud.Runtime;
 using HarmonyLib;
 using UnityEngine;
 using UnityEngine.UI;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Features.Hud.Domain;
+using BoscaliSummer.Features.Hud.Domain.Scope;
+using BoscaliSummer.Features.Hud.Presentation.Scope;
+using BoscaliSummer.Features.Hud.Presentation.Scope.Pages;
+using BoscaliSummer.Features.Hud.Runtime;
 
-namespace BoscaliSummer.Modules.Hud.Presentation
+namespace BoscaliSummer.Features.Hud.Presentation
 {
     internal sealed partial class StatusPanel
     {

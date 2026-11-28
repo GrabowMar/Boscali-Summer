@@ -1,6 +1,6 @@
 using System;
 
-namespace NOAvionics
+namespace BoscaliSummer.Ui.Pure
 {
     public sealed class AvQuadBuffer
     {

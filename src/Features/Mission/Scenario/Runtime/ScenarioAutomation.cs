@@ -1,8 +1,9 @@
 #if !PUBLIC_RELEASE
 using System;
 using System.Collections.Generic;
+using BoscaliSummer.Core;
 
-namespace BoscaliSummer.Modules.Scenario.Runtime
+namespace BoscaliSummer.Features.Scenario.Runtime
 {
     public static class ScenarioAutomation
     {

@@ -2,14 +2,14 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
-using BoscaliSummer.Core.Game;
 using HarmonyLib;
 using Mirage;
 using NuclearOption.SavedMission;
 using UnityEngine;
 using Object = UnityEngine.Object;
+using BoscaliSummer.Core.Game;
 
-namespace BoscaliSummer.Modules.Skylark
+namespace BoscaliSummer.Features.Skylark
 {
     internal static class SkylarkTemplate
     {

@@ -1,4 +1,4 @@
-namespace BoscaliSummer.Modules.Hud.Domain
+namespace BoscaliSummer.Features.Hud.Domain
 {
     internal static class NativeTakeover
     {

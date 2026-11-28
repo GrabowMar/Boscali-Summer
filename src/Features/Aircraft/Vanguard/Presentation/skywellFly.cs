@@ -1,9 +1,10 @@
 using System.Collections.Generic;
-using BoscaliSummer.Modules.Vanguard.Domain;
-using BoscaliSummer.Modules.Vanguard.Runtime;
 using UnityEngine;
+using BoscaliSummer.Core;
+using BoscaliSummer.Features.Vanguard.Domain;
+using BoscaliSummer.Features.Vanguard.Runtime;
 
-namespace BoscaliSummer.Modules.Vanguard.Presentation
+namespace BoscaliSummer.Features.Vanguard.Presentation
 {
     internal sealed partial class SkywellVisuals
     {
@@ -108,7 +109,7 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
                 Vector3 e = tanker.transform.InverseTransformDirection(slot - rx.transform.position);
                 HoldProbe = $"t={Time.time:F0} {rx.unitName} err={e.ToString("F0")} floor={floor:F0} v={vel.magnitude:F0}/{tankerVelocity.magnitude:F0}>{cmd.SpeedTarget:F0} vy={vel.y:F1}/{tankerVelocity.y:F1}>{cmd.VsTarget:F1} " +
                             $"bank={state.BankDeg:F0}>{cmd.BankTarget:F0} nz={state.Nz:F2} thr={cmd.Throttle:F2} stick p={rawPitch:F2}>{inputs.pitch:F2} r={rawRoll:F2}>{inputs.roll:F2} assist={rx.flightAssist} pitch={Mathf.Asin(fwd.y) * Mathf.Rad2Deg:F1} alt={rx.radarAlt:F0}";
-                BoscaliSummer.Plugin.Logger?.LogInfo("[SKYWELL hold] " + HoldProbe);
+                BoscaliSummer.Core.Plugin.Logger?.LogInfo("[SKYWELL hold] " + HoldProbe);
             }
         }
     }

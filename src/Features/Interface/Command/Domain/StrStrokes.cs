@@ -1,7 +1,9 @@
 using System;
-using NOAvionics;
+using BoscaliSummer.Ui;
+using BoscaliSummer.Ui.Fui;
+using BoscaliSummer.Ui.Pure;
 
-namespace BoscaliSummer.Modules.Command.Domain
+namespace BoscaliSummer.Features.Command.Domain
 {
     internal struct StrLane
     {

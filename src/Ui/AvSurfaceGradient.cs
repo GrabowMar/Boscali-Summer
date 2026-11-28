@@ -1,7 +1,7 @@
 using UnityEngine;
 using UnityEngine.UI;
 
-namespace NOAvionics
+namespace BoscaliSummer.Ui
 {
     [DisallowMultipleComponent]
     public sealed class AvSurfaceGradient : BaseMeshEffect

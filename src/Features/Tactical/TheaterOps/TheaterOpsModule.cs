@@ -1,12 +1,13 @@
 using System;
-using BoscaliSummer.Modules.TheaterOps.Configuration;
-using BoscaliSummer.Modules.TheaterOps.Networking;
-using BoscaliSummer.Modules.TheaterOps.Patches;
-using BoscaliSummer.Modules.TheaterOps.Runtime;
 using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
 using BoscaliSummer.Core.Modules;
+using BoscaliSummer.Features.TheaterOps.Configuration;
+using BoscaliSummer.Features.TheaterOps.Networking;
+using BoscaliSummer.Features.TheaterOps.Patches;
+using BoscaliSummer.Features.TheaterOps.Runtime;
 
-namespace BoscaliSummer.Modules.TheaterOps
+namespace BoscaliSummer.Features.TheaterOps
 {
     internal sealed class TheaterOpsModule : IModule
     {

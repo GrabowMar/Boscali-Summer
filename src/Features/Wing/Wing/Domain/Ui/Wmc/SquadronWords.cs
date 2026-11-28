@@ -1,7 +1,8 @@
 using System.Text;
-using static BoscaliSummer.Modules.Wing.Domain.WmcText;
+using static BoscaliSummer.Features.Wing.Domain.Ui.Wmc.WmcText;
+using BoscaliSummer.Features.Wing.Domain.Personnel;
 
-namespace BoscaliSummer.Modules.Wing.Domain
+namespace BoscaliSummer.Features.Wing.Domain.Ui.Wmc
 {
     internal static class SquadronWords
     {

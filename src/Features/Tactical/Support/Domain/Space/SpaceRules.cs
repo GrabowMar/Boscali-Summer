@@ -1,4 +1,4 @@
-namespace BoscaliSummer.Modules.Support.Domain.Space
+namespace BoscaliSummer.Features.Support.Domain.Space
 {
     internal enum BirdKind : byte { Optical, Radar, Kinetic }
     internal enum BirdTask : byte { Scan, Mti, Camera, Rod }

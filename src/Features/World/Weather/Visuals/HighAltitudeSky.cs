@@ -1,8 +1,8 @@
-using BoscaliSummer.Core.Util;
-using BoscaliSummer.Modules.Weather.Domain;
 using UnityEngine;
+using BoscaliSummer.Core.Util;
+using BoscaliSummer.Features.Weather.Domain;
 
-namespace BoscaliSummer.Modules.Weather.Visuals
+namespace BoscaliSummer.Features.Weather.Visuals
 {
     internal static class HighAltitudeSky
     {

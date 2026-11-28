@@ -1,11 +1,11 @@
-using BoscaliSummer.Modules.Gamemodes.Runtime;
 using HarmonyLib;
 using NuclearOption.Networking;
 using NuclearOption.SavedMission;
 using System.Collections.Generic;
 using System.Reflection;
+using BoscaliSummer.Features.Gamemodes.Runtime;
 
-namespace BoscaliSummer.Modules.Gamemodes.Patches
+namespace BoscaliSummer.Features.Gamemodes.Patches
 {
     [HarmonyPatch(typeof(Airbase), nameof(Airbase.GetAvailableAircraft))]
     internal static class FuzzballAircraftListPatch

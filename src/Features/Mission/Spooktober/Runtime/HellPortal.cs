@@ -1,10 +1,11 @@
 using System.Collections.Generic;
-using BoscaliSummer.Core.Fx;
-using BoscaliSummer.Modules.Spooktober.Domain;
 using UnityEngine;
 using UnityEngine.Rendering;
+using BoscaliSummer.Core;
+using BoscaliSummer.Core.Fx;
+using BoscaliSummer.Features.Spooktober.Domain;
 
-namespace BoscaliSummer.Modules.Spooktober.Runtime
+namespace BoscaliSummer.Features.Spooktober.Runtime
 {
     internal sealed class HellPortal
     {

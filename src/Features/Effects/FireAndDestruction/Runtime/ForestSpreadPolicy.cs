@@ -1,6 +1,6 @@
 using BoscaliSummer.Core.Game;
 
-namespace BoscaliSummer.Fire
+namespace BoscaliSummer.Features.FireAndDestruction.Runtime
 {
     internal static class ForestSpreadPolicy
     {

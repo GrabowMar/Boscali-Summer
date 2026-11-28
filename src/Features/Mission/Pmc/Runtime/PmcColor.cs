@@ -1,6 +1,6 @@
 using System.Globalization;
 
-namespace BoscaliSummer.Modules.Pmc.Runtime
+namespace BoscaliSummer.Features.Pmc.Runtime
 {
     internal static class PmcColor
     {

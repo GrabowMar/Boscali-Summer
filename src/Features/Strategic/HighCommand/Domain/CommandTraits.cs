@@ -1,7 +1,7 @@
 using System;
 using System.Text;
 
-namespace BoscaliSummer.Modules.HighCommand.Domain
+namespace BoscaliSummer.Features.HighCommand.Domain
 {
     [Flags]
     internal enum CommandTrait

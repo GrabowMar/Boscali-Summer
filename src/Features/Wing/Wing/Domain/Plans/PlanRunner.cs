@@ -1,6 +1,8 @@
 using System.Collections.Generic;
+using BoscaliSummer.Features.Wing.Domain.Economy;
+using BoscaliSummer.Features.Wing.Domain.Orders;
 
-namespace BoscaliSummer.Modules.Wing.Domain
+namespace BoscaliSummer.Features.Wing.Domain.Plans
 {
     internal enum StepState : byte { Pending, Running, Done, Held, Blocked, Skipped }
 

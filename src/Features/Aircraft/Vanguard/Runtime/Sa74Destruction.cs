@@ -1,14 +1,15 @@
 using System;
 using System.Collections.Generic;
 using System.Reflection;
-using BoscaliSummer.Core.Game;
-using BoscaliSummer.Core.Lifecycle;
 using HarmonyLib;
 using NuclearOption.Effects;
 using UnityEngine;
 using UnityEngine.Rendering;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Core.Lifecycle;
+using BoscaliSummer.Features.Vanguard.Presentation;
 
-namespace BoscaliSummer.Modules.Vanguard.Runtime
+namespace BoscaliSummer.Features.Vanguard.Runtime
 {
     internal sealed class Sa74Destruction : MonoBehaviour, ISceneService
     {

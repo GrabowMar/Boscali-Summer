@@ -1,15 +1,18 @@
-using NOAvionics;
 using System;
 using System.Collections.Generic;
 using BepInEx.Logging;
+using UnityEngine;
 using BoscaliSummer.Core.Config;
 using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Core.Services;
-using UnityEngine;
+using BoscaliSummer.Ui;
+using BoscaliSummer.Ui.Fui;
+using BoscaliSummer.Ui.Pure;
 
-namespace BoscaliSummer.Modules.Command.Presentation.MapUi
+namespace BoscaliSummer.Features.Command.Presentation.MapUi
 {
     internal sealed class MiscMfdPanel : MonoBehaviour, ISceneService
     {

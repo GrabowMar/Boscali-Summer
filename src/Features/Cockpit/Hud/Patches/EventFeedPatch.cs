@@ -1,12 +1,13 @@
 using System;
-using BoscaliSummer.Core.Diagnostics;
-using BoscaliSummer.Core.Game;
-using BoscaliSummer.Modules.Hud.Domain;
 using HarmonyLib;
 using NuclearOption.Networking;
 using UnityEngine;
+using BoscaliSummer.Core.Diagnostics;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Features.Hud.Domain;
+using BoscaliSummer.Features.Hud.Domain.Scope;
 
-namespace BoscaliSummer.Modules.Hud.Patches
+namespace BoscaliSummer.Features.Hud.Patches
 {
     internal static class EventFeed
     {

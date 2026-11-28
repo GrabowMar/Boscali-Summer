@@ -4,15 +4,16 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Text;
-using BoscaliSummer.Core.Util;
-using BoscaliSummer.Modules.Maps.Domain;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using NuclearOption.SceneLoading;
 using UnityEngine;
 using Object = UnityEngine.Object;
+using BoscaliSummer.Core;
+using BoscaliSummer.Core.Util;
+using BoscaliSummer.Features.Maps.Domain;
 
-namespace BoscaliSummer.Modules.Maps.Runtime
+namespace BoscaliSummer.Features.Maps.Runtime
 {
     internal sealed class MapMode
     {

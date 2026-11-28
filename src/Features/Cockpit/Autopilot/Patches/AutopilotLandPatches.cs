@@ -1,7 +1,7 @@
-using BoscaliSummer.Modules.Autopilot.Runtime;
 using HarmonyLib;
+using BoscaliSummer.Features.Autopilot.Runtime;
 
-namespace BoscaliSummer.Modules.Autopilot.Patches
+namespace BoscaliSummer.Features.Autopilot.Patches
 {
     [HarmonyPatch(typeof(PilotPlayerState), "FixedUpdateState")]
     internal static class AutopilotLandInputPatch

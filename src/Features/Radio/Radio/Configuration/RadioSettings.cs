@@ -1,6 +1,6 @@
 using BepInEx.Configuration;
 
-namespace BoscaliSummer.Modules.Radio.Configuration
+namespace BoscaliSummer.Features.Radio.Configuration
 {
     internal sealed class RadioSettings
     {

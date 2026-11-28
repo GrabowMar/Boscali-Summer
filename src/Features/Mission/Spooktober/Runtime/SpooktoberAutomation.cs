@@ -1,16 +1,17 @@
 #if !PUBLIC_RELEASE
 using System;
 using System.Collections.Generic;
-using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Game;
-using BoscaliSummer.Core.Services;
-using BoscaliSummer.Modules.Spooktober.Domain;
-using BoscaliSummer.Modules.Spooktober.Runtime;
 using HarmonyLib;
 using UnityEngine;
 using static BoscaliSummer.Core.Diagnostics.AutomationArgs;
+using BoscaliSummer.Core;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Core.Services;
+using BoscaliSummer.Features.Spooktober.Domain;
 
-namespace BoscaliSummer.Spooktober
+namespace BoscaliSummer.Features.Spooktober.Runtime
 {
     public static class SpooktoberAutomation
     {

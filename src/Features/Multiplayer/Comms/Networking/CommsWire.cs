@@ -1,8 +1,8 @@
 using System;
-using BoscaliSummer.Modules.Comms.Domain;
 using Mirage.Serialization;
+using BoscaliSummer.Features.Comms.Domain;
 
-namespace BoscaliSummer.Modules.Comms.Networking
+namespace BoscaliSummer.Features.Comms.Networking
 {
     internal static class CommsWire
     {

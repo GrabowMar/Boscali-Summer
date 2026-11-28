@@ -1,7 +1,7 @@
 using System;
 using System.Globalization;
 
-namespace BoscaliSummer.Modules.Effects.Domain
+namespace BoscaliSummer.Features.Effects.Domain
 {
     internal static class CubeLut
     {

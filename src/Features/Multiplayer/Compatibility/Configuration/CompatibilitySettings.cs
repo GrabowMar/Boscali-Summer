@@ -1,6 +1,6 @@
 using BepInEx.Configuration;
 
-namespace BoscaliSummer.Modules.Compatibility.Configuration
+namespace BoscaliSummer.Features.Compatibility.Configuration
 {
     internal enum RainOwner { Boscali, NoAtmoFx }
 

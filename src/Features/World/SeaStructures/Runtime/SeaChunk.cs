@@ -1,7 +1,7 @@
-using BoscaliSummer.Core.Game;
 using UnityEngine;
+using BoscaliSummer.Core.Game;
 
-namespace BoscaliSummer.Modules.SeaStructures.Runtime
+namespace BoscaliSummer.Features.SeaStructures.Runtime
 {
     internal sealed class SeaChunk : MonoBehaviour
     {

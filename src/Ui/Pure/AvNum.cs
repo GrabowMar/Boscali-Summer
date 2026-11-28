@@ -1,7 +1,7 @@
 using System;
 using System.Globalization;
 
-namespace NOAvionics
+namespace BoscaliSummer.Ui.Pure
 {
     public static class AvNum
     {

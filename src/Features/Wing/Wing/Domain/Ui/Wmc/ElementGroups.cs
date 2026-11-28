@@ -1,5 +1,7 @@
-using BoscaliSummer.Modules.Wing.Networking;
-namespace BoscaliSummer.Modules.Wing.Domain
+using BoscaliSummer.Features.Wing.Domain.Economy;
+using BoscaliSummer.Features.Wing.Domain.Orders;
+using BoscaliSummer.Features.Wing.Networking;
+namespace BoscaliSummer.Features.Wing.Domain.Ui.Wmc
 {
     internal static class ElementGroups
     {

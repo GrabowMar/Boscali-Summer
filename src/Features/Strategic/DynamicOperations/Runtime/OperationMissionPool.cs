@@ -1,10 +1,10 @@
 using System;
 using System.Collections.Generic;
-using BoscaliSummer.Modules.DynamicOperations.Domain;
-using BoscaliSummer.Core.Game;
 using UnityEngine;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Features.DynamicOperations.Domain;
 
-namespace BoscaliSummer.Modules.DynamicOperations.Runtime
+namespace BoscaliSummer.Features.DynamicOperations.Runtime
 {
     internal sealed partial class OperationsManager
     {

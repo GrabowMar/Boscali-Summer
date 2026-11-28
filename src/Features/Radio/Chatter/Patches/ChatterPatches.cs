@@ -1,11 +1,11 @@
 using System;
 using System.Reflection;
+using HarmonyLib;
 using BoscaliSummer.Core.Diagnostics;
 using BoscaliSummer.Core.Game;
-using BoscaliSummer.Modules.Chatter.Runtime;
-using HarmonyLib;
+using BoscaliSummer.Features.Chatter.Runtime;
 
-namespace BoscaliSummer.Modules.Chatter.Patches
+namespace BoscaliSummer.Features.Chatter.Patches
 {
 #pragma warning disable IDE0051
 

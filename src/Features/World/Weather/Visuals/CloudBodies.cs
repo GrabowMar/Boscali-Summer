@@ -1,8 +1,8 @@
 using System;
-using BoscaliSummer.Modules.Weather.Domain;
 using BoscaliSummer.Core.Math;
+using BoscaliSummer.Features.Weather.Domain;
 
-namespace BoscaliSummer.Modules.Weather.Visuals
+namespace BoscaliSummer.Features.Weather.Visuals
 {
     internal readonly struct CloudBodies
     {

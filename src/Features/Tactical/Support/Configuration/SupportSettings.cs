@@ -1,7 +1,7 @@
-using BoscaliSummer.Modules.Support.Domain.Fronts;
 using BepInEx.Configuration;
+using BoscaliSummer.Features.Support.Domain.Fronts;
 
-namespace BoscaliSummer.Modules.Support.Configuration
+namespace BoscaliSummer.Features.Support.Configuration
 {
     internal sealed class SupportSettings
     {

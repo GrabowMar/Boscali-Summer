@@ -1,9 +1,9 @@
 using System;
-using BoscaliSummer.Modules.Command.Presentation.MapUi;
 using HarmonyLib;
 using UnityEngine;
+using BoscaliSummer.Features.Command.Presentation.MapUi;
 
-namespace BoscaliSummer.Modules.Command.Patches
+namespace BoscaliSummer.Features.Command.Patches
 {
     [HarmonyPatch(typeof(DynamicMap), "Maximize")]
     internal static class DynamicMapMaximizePatch

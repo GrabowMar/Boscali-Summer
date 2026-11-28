@@ -1,6 +1,6 @@
 using BepInEx.Configuration;
 
-namespace BoscaliSummer.Modules.HighCommand.Configuration
+namespace BoscaliSummer.Features.HighCommand.Configuration
 {
     internal sealed class HighCommandSettings
     {

@@ -1,12 +1,12 @@
 using System.Collections.Generic;
 using System.Reflection;
 using System.Reflection.Emit;
-using BoscaliSummer.Modules.Command.Presentation.MapUi;
 using HarmonyLib;
 using UnityEngine;
 using UnityEngine.UI;
+using BoscaliSummer.Features.Command.Presentation.MapUi;
 
-namespace BoscaliSummer.Modules.Command.Patches
+namespace BoscaliSummer.Features.Command.Patches
 {
     [HarmonyPatch]
     internal static class GridLabelsPatch

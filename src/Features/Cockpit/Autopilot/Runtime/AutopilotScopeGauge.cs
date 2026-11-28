@@ -1,6 +1,7 @@
 using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
 
-namespace BoscaliSummer.Modules.Autopilot.Runtime
+namespace BoscaliSummer.Features.Autopilot.Runtime
 {
     internal sealed class AutopilotScopeGauge
     {

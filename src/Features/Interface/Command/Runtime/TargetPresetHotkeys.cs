@@ -1,11 +1,11 @@
-using BoscaliSummer.Modules.Command.Configuration;
-using BoscaliSummer.Modules.Command.Presentation.MapUi;
-using BoscaliSummer.Core.Lifecycle;
 using NuclearOption.MissionEditorScripts;
 using NuclearOption.UI;
 using UnityEngine;
+using BoscaliSummer.Core.Lifecycle;
+using BoscaliSummer.Features.Command.Configuration;
+using BoscaliSummer.Features.Command.Presentation.MapUi;
 
-namespace BoscaliSummer.Modules.Command.Runtime
+namespace BoscaliSummer.Features.Command.Runtime
 {
     internal sealed class TargetPresetHotkeys : MonoBehaviour, ISceneService
     {

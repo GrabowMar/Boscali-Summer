@@ -1,9 +1,9 @@
 using System.Reflection;
 using HarmonyLib;
-
 using BoscaliSummer.Core.Game;
-using BoscaliSummer.Modules.Wing.Configuration;
-namespace BoscaliSummer.Modules.Wing.Runtime
+using BoscaliSummer.Features.Wing.Configuration;
+
+namespace BoscaliSummer.Features.Wing.Runtime.Personnel
 {
     internal static class WingKillCredit
     {

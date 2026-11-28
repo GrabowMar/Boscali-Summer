@@ -3,8 +3,9 @@ using System.Reflection;
 using System.Reflection.Emit;
 using HarmonyLib;
 using UnityEngine;
+using BoscaliSummer.Core;
 
-namespace BoscaliSummer.Modules.CombatAdjust.Patches
+namespace BoscaliSummer.Features.CombatAdjust.Patches
 {
     [HarmonyPatch(typeof(Missile), "DetectCollisions")]
     internal static class MissileWaterImpactPatch

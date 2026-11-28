@@ -1,11 +1,12 @@
 using System;
 using System.Reflection;
-using BoscaliSummer.Core.Diagnostics;
-using BoscaliSummer.Modules.Hud.Domain;
 using HarmonyLib;
 using UnityEngine;
+using BoscaliSummer.Core.Diagnostics;
+using BoscaliSummer.Features.Hud.Domain;
+using BoscaliSummer.Features.Hud.Domain.Scope;
 
-namespace BoscaliSummer.Modules.Hud.Patches
+namespace BoscaliSummer.Features.Hud.Patches
 {
     internal static class ShotFeed
     {

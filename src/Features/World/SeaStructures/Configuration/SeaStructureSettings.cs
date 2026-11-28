@@ -1,6 +1,6 @@
 using BepInEx.Configuration;
 
-namespace BoscaliSummer.Modules.SeaStructures.Configuration
+namespace BoscaliSummer.Features.SeaStructures.Configuration
 {
     internal sealed class SeaStructureSettings
     {

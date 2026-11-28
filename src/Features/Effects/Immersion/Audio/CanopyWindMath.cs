@@ -1,7 +1,7 @@
 using System;
-using BoscaliSummer.Modules.Immersion.Domain;
+using BoscaliSummer.Features.Immersion.Domain;
 
-namespace BoscaliSummer.Modules.Immersion.Audio
+namespace BoscaliSummer.Features.Immersion.Audio
 {
     internal static class CanopyWindMath
     {

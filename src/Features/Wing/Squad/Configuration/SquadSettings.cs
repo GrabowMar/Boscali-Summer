@@ -1,9 +1,9 @@
 using System;
 using BepInEx.Configuration;
-using BoscaliSummer.Core.Config;
 using UnityEngine;
+using BoscaliSummer.Core.Config;
 
-namespace BoscaliSummer.Modules.Squad.Configuration
+namespace BoscaliSummer.Features.Squad.Configuration
 {
     internal enum PilotLifeMode { Respawning, OneLife }
 

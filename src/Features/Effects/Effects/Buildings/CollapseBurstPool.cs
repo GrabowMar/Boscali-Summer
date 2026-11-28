@@ -1,12 +1,13 @@
 using System.Collections.Generic;
-using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Fx;
-using BoscaliSummer.Core.Math;
-using BoscaliSummer.Modules.Effects.Configuration;
 using UnityEngine;
 using UnityEngine.Rendering;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Core.Fx;
+using BoscaliSummer.Core.Math;
+using BoscaliSummer.Features.Effects.Configuration;
 
-namespace BoscaliSummer.Modules.Effects.Buildings
+namespace BoscaliSummer.Features.Effects.Buildings
 {
     internal sealed class CollapseBurstPool
     {

@@ -1,10 +1,13 @@
-using BoscaliSummer.Modules.DynamicOperations.Domain;
-using BoscaliSummer.Core.Contracts;
-using NOAvionics;
 using TMPro;
 using UnityEngine;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Features.DynamicOperations.Domain;
+using BoscaliSummer.Ui;
+using BoscaliSummer.Ui.Fui;
+using BoscaliSummer.Ui.Pure;
 
-namespace BoscaliSummer.Modules.DynamicOperations.Runtime
+namespace BoscaliSummer.Features.DynamicOperations.Runtime
 {
     internal sealed class ContractMapTag
     {

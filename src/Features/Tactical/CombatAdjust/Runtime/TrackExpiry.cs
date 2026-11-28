@@ -1,12 +1,12 @@
 using System;
 using System.Collections.Generic;
 using System.Reflection;
-using BoscaliSummer.Core.Diagnostics;
-using BoscaliSummer.Modules.CombatAdjust.Domain;
 using HarmonyLib;
 using UnityEngine;
+using BoscaliSummer.Core.Diagnostics;
+using BoscaliSummer.Features.CombatAdjust.Domain;
 
-namespace BoscaliSummer.Modules.CombatAdjust.Runtime
+namespace BoscaliSummer.Features.CombatAdjust.Runtime
 {
     internal sealed class TrackExpiry
     {

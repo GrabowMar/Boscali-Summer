@@ -1,9 +1,14 @@
 using System;
 using System.Numerics;
-
+using BoscaliSummer.Core.Flight.Control;
+using BoscaliSummer.Core.Flight.Game;
+using BoscaliSummer.Core.Flight.Guidance;
+using BoscaliSummer.Core.Flight.Limits;
 using BoscaliSummer.Core.Math;
-using BoscaliSummer.Core.Flight;
-namespace BoscaliSummer.Modules.Wing.Domain
+using BoscaliSummer.Features.Wing.Domain.Economy;
+using BoscaliSummer.Features.Wing.Domain.Flight;
+
+namespace BoscaliSummer.Features.Wing.Domain.Formation
 {
     internal struct RejoinOutput
     {

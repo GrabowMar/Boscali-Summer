@@ -1,6 +1,6 @@
 using BepInEx.Configuration;
 
-namespace BoscaliSummer.Modules.Immersion.Configuration
+namespace BoscaliSummer.Features.Immersion.Configuration
 {
     internal enum PilotModelStyle
     {

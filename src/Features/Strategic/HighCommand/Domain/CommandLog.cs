@@ -1,6 +1,7 @@
 using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
 
-namespace BoscaliSummer.Modules.HighCommand.Domain
+namespace BoscaliSummer.Features.HighCommand.Domain
 {
     internal sealed class CommandLog
     {

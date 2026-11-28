@@ -1,4 +1,4 @@
-namespace BoscaliSummer.Modules.Squad.Domain
+namespace BoscaliSummer.Features.Squad.Domain
 {
     internal struct SnapshotRevision
     {

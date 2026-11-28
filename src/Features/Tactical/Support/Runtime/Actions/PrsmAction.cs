@@ -1,7 +1,7 @@
 using System.Collections;
 using UnityEngine;
 
-namespace BoscaliSummer.Modules.Support.Runtime.Actions
+namespace BoscaliSummer.Features.Support.Runtime.Actions
 {
     internal sealed class PrsmAction : ISupportAction
     {

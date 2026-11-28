@@ -1,10 +1,10 @@
 using System;
-using BoscaliSummer.Core.Diagnostics;
-using BoscaliSummer.Modules.Spooktober.Kaiju.Runtime;
 using HarmonyLib;
 using NuclearOption.Networking;
+using BoscaliSummer.Core.Diagnostics;
+using BoscaliSummer.Features.Spooktober.Kaiju.Runtime;
 
-namespace BoscaliSummer.Modules.Spooktober.Kaiju
+namespace BoscaliSummer.Features.Spooktober.Kaiju
 {
     [HarmonyPatch(typeof(NetworkManagerNuclearOption), "RegisterPrefabs")]
     internal static class KaijuPrefabPatch

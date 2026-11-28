@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Generic;
-using BoscaliSummer.Modules.Support.Domain.Fronts;
+using BoscaliSummer.Features.Support.Domain.Fronts;
 
-namespace BoscaliSummer.Modules.Support.Domain.Space
+namespace BoscaliSummer.Features.Support.Domain.Space
 {
     internal enum WatchKind : byte { Other, AirDefence, Armour }
 

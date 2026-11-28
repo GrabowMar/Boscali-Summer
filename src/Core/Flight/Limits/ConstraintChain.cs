@@ -1,7 +1,9 @@
 using System;
-
+using BoscaliSummer.Core.Flight.Control;
+using BoscaliSummer.Core.Flight.Guidance;
 using BoscaliSummer.Core.Math;
-namespace BoscaliSummer.Core.Flight
+
+namespace BoscaliSummer.Core.Flight.Limits
 {
     internal sealed class ConstraintChain
     {

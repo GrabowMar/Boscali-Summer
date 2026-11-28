@@ -1,9 +1,9 @@
-using BoscaliSummer.Modules.Immersion.Domain;
-using BoscaliSummer.Core.Fx;
 using UnityEngine;
 using UnityEngine.Audio;
+using BoscaliSummer.Core.Fx;
+using BoscaliSummer.Features.Immersion.Domain;
 
-namespace BoscaliSummer.Modules.Immersion.Audio
+namespace BoscaliSummer.Features.Immersion.Audio
 {
     internal sealed class AirframeAudio : MonoBehaviour
     {

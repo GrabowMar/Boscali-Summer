@@ -2,7 +2,7 @@ using System;
 using HarmonyLib;
 using NuclearOption.Jobs;
 
-namespace BoscaliSummer.Modules.Trenches.Runtime
+namespace BoscaliSummer.Features.Trenches.Runtime
 {
     [HarmonyPatch(typeof(DetectorManager), nameof(DetectorManager.RequestLoSCheck))]
     internal static class TrenchWorksDetectionPatch

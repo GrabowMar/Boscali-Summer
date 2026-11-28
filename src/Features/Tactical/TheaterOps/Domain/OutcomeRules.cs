@@ -1,6 +1,7 @@
 using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
 
-namespace BoscaliSummer.Modules.TheaterOps.Domain
+namespace BoscaliSummer.Features.TheaterOps.Domain
 {
     internal enum FrontSource : byte { Sector = 0, Objective = 1, Base = 2 }
 

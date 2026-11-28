@@ -1,4 +1,6 @@
-namespace BoscaliSummer.Modules.Wing.Domain
+using BoscaliSummer.Features.Wing.Domain.Combat;
+using BoscaliSummer.Features.Wing.Domain.Economy;
+namespace BoscaliSummer.Features.Wing.Domain.Ui.Wmc
 {
     internal enum GridOrder : byte
     {

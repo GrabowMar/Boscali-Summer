@@ -1,7 +1,10 @@
 using BoscaliSummer.Core.Contracts;
-using NOAvionics;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Ui;
+using BoscaliSummer.Ui.Fui;
+using BoscaliSummer.Ui.Pure;
 
-namespace BoscaliSummer.Modules.Hud.Domain
+namespace BoscaliSummer.Features.Hud.Domain.Scope
 {
     internal readonly struct ScopePalette
     {

@@ -1,12 +1,12 @@
 using System;
 using System.Collections.Generic;
-using BoscaliSummer.Core.Fx;
-using BoscaliSummer.Core.Lifecycle;
-using BoscaliSummer.Modules.Vanguard.Runtime;
 using UnityEngine;
 using UnityEngine.Rendering;
+using BoscaliSummer.Core.Fx;
+using BoscaliSummer.Core.Lifecycle;
+using BoscaliSummer.Features.Vanguard.Runtime;
 
-namespace BoscaliSummer.Modules.Vanguard.Presentation
+namespace BoscaliSummer.Features.Vanguard.Presentation
 {
     [DefaultExecutionOrder(1900)]
     internal sealed class Sa74Particles : MonoBehaviour, ISceneService

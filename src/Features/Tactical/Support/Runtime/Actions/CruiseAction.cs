@@ -1,9 +1,10 @@
 using System.Collections;
 using System.Collections.Generic;
-using BoscaliSummer.Core.Contracts;
 using UnityEngine;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
 
-namespace BoscaliSummer.Modules.Support.Runtime.Actions
+namespace BoscaliSummer.Features.Support.Runtime.Actions
 {
     internal sealed class CruiseAction : ISupportAction
     {

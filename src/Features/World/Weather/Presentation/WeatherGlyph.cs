@@ -1,9 +1,11 @@
-using BoscaliSummer.Modules.Weather.Domain;
-using NOAvionics;
 using UnityEngine;
 using UnityEngine.UI;
+using BoscaliSummer.Features.Weather.Domain;
+using BoscaliSummer.Ui;
+using BoscaliSummer.Ui.Fui;
+using BoscaliSummer.Ui.Pure;
 
-namespace BoscaliSummer.Modules.Weather.Presentation
+namespace BoscaliSummer.Features.Weather.Presentation
 {
     internal sealed class WeatherGlyph : MaskableGraphic
     {

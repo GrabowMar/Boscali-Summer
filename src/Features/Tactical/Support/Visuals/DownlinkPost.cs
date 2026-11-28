@@ -1,12 +1,12 @@
 using System;
 using System.Diagnostics;
-using BoscaliSummer.Core.Fx;
-using BoscaliSummer.Modules.Support.Domain.Space;
 using Unity.Collections;
 using UnityEngine;
 using UnityEngine.Rendering;
+using BoscaliSummer.Core.Fx;
+using BoscaliSummer.Features.Support.Domain.Space;
 
-namespace BoscaliSummer.Modules.Support.Visuals
+namespace BoscaliSummer.Features.Support.Visuals
 {
     internal sealed class DownlinkPost
     {

@@ -2,9 +2,12 @@ using System;
 using System.Collections.Generic;
 using System.Reflection;
 using HarmonyLib;
+using BoscaliSummer.Core;
+using BoscaliSummer.Features.Wing.Runtime;
+using BoscaliSummer.Features.Wing.Runtime.Chatter;
+using BoscaliSummer.Features.Wing.Runtime.Personnel;
 
-using BoscaliSummer.Modules.Wing.Runtime;
-namespace BoscaliSummer.Modules.Wing.Patches
+namespace BoscaliSummer.Features.Wing.Patches
 {
     internal static class PatchManifest
     {

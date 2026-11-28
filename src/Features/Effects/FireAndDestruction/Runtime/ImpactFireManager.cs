@@ -1,17 +1,19 @@
 using System.Collections;
 using System.Collections.Generic;
-using BoscaliSummer.Core.Math;
-using BoscaliSummer.Modules.FireAndDestruction.Configuration;
-using BoscaliSummer.Modules.FireAndDestruction.Domain;
-using BoscaliSummer.Modules.FireAndDestruction.Networking;
+using UnityEngine;
+using BoscaliSummer.Core;
 using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Services;
-using BoscaliSummer.Core.Lifecycle;
+using BoscaliSummer.Core.Contracts.Scope;
 using BoscaliSummer.Core.Diagnostics;
 using BoscaliSummer.Core.Game;
-using UnityEngine;
+using BoscaliSummer.Core.Lifecycle;
+using BoscaliSummer.Core.Math;
+using BoscaliSummer.Core.Services;
+using BoscaliSummer.Features.FireAndDestruction.Configuration;
+using BoscaliSummer.Features.FireAndDestruction.Domain;
+using BoscaliSummer.Features.FireAndDestruction.Networking;
 
-namespace BoscaliSummer.Fire
+namespace BoscaliSummer.Features.FireAndDestruction.Runtime
 {
     internal sealed class ImpactFireManager : MonoBehaviour, ISceneService, IFoliageCover, IFireStarter
     {

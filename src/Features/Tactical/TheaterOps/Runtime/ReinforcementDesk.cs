@@ -1,11 +1,12 @@
 using System;
 using System.Collections.Generic;
 using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
 using BoscaliSummer.Core.Net;
-using BoscaliSummer.Modules.TheaterOps.Configuration;
-using BoscaliSummer.Modules.TheaterOps.Domain;
+using BoscaliSummer.Features.TheaterOps.Configuration;
+using BoscaliSummer.Features.TheaterOps.Domain;
 
-namespace BoscaliSummer.Modules.TheaterOps.Runtime
+namespace BoscaliSummer.Features.TheaterOps.Runtime
 {
     internal sealed class ReinforcementDesk
     {

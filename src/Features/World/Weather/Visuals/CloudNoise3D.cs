@@ -1,7 +1,7 @@
 using System;
 using BoscaliSummer.Core.Math;
 
-namespace BoscaliSummer.Modules.Weather.Visuals
+namespace BoscaliSummer.Features.Weather.Visuals
 {
     internal static class CloudNoise3D
     {

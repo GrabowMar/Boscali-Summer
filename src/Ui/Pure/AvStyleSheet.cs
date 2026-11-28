@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 
-namespace NOAvionics
+namespace BoscaliSummer.Ui.Pure
 {
     public enum AvColorRef
     {

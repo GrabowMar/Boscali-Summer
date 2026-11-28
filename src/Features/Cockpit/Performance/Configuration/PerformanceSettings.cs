@@ -1,6 +1,6 @@
 using BepInEx.Configuration;
 
-namespace BoscaliSummer.Modules.Performance.Configuration
+namespace BoscaliSummer.Features.Performance.Configuration
 {
     internal sealed class PerformanceSettings
     {

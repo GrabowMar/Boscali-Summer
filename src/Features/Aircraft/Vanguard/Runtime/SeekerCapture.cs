@@ -1,6 +1,6 @@
 using HarmonyLib;
 
-namespace BoscaliSummer.Modules.Vanguard.Runtime
+namespace BoscaliSummer.Features.Vanguard.Runtime
 {
     internal static class SeekerCapture
     {

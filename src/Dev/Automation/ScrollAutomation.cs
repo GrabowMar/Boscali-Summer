@@ -2,16 +2,20 @@
 using System.Collections;
 using System.Collections.Generic;
 using System.Reflection;
-using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Services;
-using BoscaliSummer.Modules.Command.Presentation.MapUi;
-using BoscaliSummer.Modules.Wing.Presentation;
-using NOAvionics;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using static BoscaliSummer.Core.Diagnostics.AutomationArgs;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Core.Services;
+using BoscaliSummer.Features.Command.Presentation.MapUi;
+using BoscaliSummer.Features.Wing.Presentation;
+using BoscaliSummer.Features.Wing.Presentation.Wmc;
+using BoscaliSummer.Ui;
+using BoscaliSummer.Ui.Fui;
+using BoscaliSummer.Ui.Pure;
 
-namespace BoscaliSummer.Modules.Command.Runtime
+namespace BoscaliSummer.Dev.Automation
 {
     public static partial class ScrollAutomation
     {

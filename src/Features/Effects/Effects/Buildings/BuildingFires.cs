@@ -1,8 +1,8 @@
 using System.Collections.Generic;
-using BoscaliSummer.Modules.Effects.Fire;
 using UnityEngine;
+using BoscaliSummer.Features.Effects.Fire;
 
-namespace BoscaliSummer.Modules.Effects.Buildings
+namespace BoscaliSummer.Features.Effects.Buildings
 {
     internal sealed class BuildingFires
     {

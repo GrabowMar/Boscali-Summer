@@ -1,8 +1,11 @@
-using NOAvionics;
 using UnityEngine;
 using UnityEngine.UI;
+using BoscaliSummer.Features.Command.Presentation.Str;
+using BoscaliSummer.Ui;
+using BoscaliSummer.Ui.Fui;
+using BoscaliSummer.Ui.Pure;
 
-namespace BoscaliSummer.Modules.Command.Presentation.MapUi
+namespace BoscaliSummer.Features.Command.Presentation.MapUi
 {
     internal static class MfdChromeIcon
     {

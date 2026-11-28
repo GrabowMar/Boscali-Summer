@@ -1,7 +1,7 @@
 using System;
 using System.Globalization;
 
-namespace BoscaliSummer.Modules.Support.Domain.C2
+namespace BoscaliSummer.Features.Support.Domain.C2
 {
     internal enum C2Tone : byte { Info, Warn, Danger }
 

@@ -1,7 +1,7 @@
 using BepInEx.Configuration;
-using BoscaliSummer.Modules.Autopilot.Domain;
+using BoscaliSummer.Features.Autopilot.Domain;
 
-namespace BoscaliSummer.Modules.Autopilot.Configuration
+namespace BoscaliSummer.Features.Autopilot.Configuration
 {
     internal sealed class AutopilotSettings
     {

@@ -1,15 +1,16 @@
 using System;
 using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
 using BoscaliSummer.Core.Modules;
 using BoscaliSummer.Core.Services;
-using BoscaliSummer.Modules.Spooktober.Kaiju;
-using BoscaliSummer.Modules.Spooktober.Kaiju.Networking;
-using BoscaliSummer.Modules.Spooktober.Kaiju.Runtime;
-using BoscaliSummer.Modules.Spooktober.Patches;
-using BoscaliSummer.Modules.Spooktober.Presentation;
-using BoscaliSummer.Modules.Spooktober.Runtime;
+using BoscaliSummer.Features.Spooktober.Kaiju;
+using BoscaliSummer.Features.Spooktober.Kaiju.Networking;
+using BoscaliSummer.Features.Spooktober.Kaiju.Runtime;
+using BoscaliSummer.Features.Spooktober.Patches;
+using BoscaliSummer.Features.Spooktober.Presentation;
+using BoscaliSummer.Features.Spooktober.Runtime;
 
-namespace BoscaliSummer.Modules.Spooktober
+namespace BoscaliSummer.Features.Spooktober
 {
     internal sealed class SpooktoberModule : IModule
     {
@@ -38,8 +39,8 @@ namespace BoscaliSummer.Modules.Spooktober
             context.AddService<IWeatherCameraExclusion>(new HellWeatherExclusion());
             context.AddService<ISetExtras>(new SpookSetExtras(() => ModuleServices.TryGet(out IKaijuBoss _)));
 #if !PUBLIC_RELEASE
-            BoscaliSummer.Spooktober.SpooktoberAutomation.MapRelief3D = context.Settings.Command.MapRelief3D;
-            context.OnTeardown(() => BoscaliSummer.Spooktober.SpooktoberAutomation.MapRelief3D = null);
+            BoscaliSummer.Features.Spooktober.Runtime.SpooktoberAutomation.MapRelief3D = context.Settings.Command.MapRelief3D;
+            context.OnTeardown(() => BoscaliSummer.Features.Spooktober.Runtime.SpooktoberAutomation.MapRelief3D = null);
 #endif
             context.Logger.LogInfo("[Spooktober] Ready.");
         }

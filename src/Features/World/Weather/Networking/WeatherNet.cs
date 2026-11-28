@@ -1,13 +1,13 @@
 using System;
-using BoscaliSummer.Modules.Weather.Runtime;
-using BoscaliSummer.Core.Game;
-using BoscaliSummer.Core.Net;
 using Mirage;
 using Mirage.Serialization;
 using NuclearOption.Networking;
 using UnityEngine;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Core.Net;
+using BoscaliSummer.Features.Weather.Runtime;
 
-namespace BoscaliSummer.Modules.Weather.Networking
+namespace BoscaliSummer.Features.Weather.Networking
 {
     internal sealed class WeatherNet : MonoBehaviour
     {

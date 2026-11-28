@@ -1,14 +1,16 @@
 using System;
-using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Diagnostics;
-using BoscaliSummer.Modules.Hud.Domain;
-using BoscaliSummer.Modules.Hud.Runtime;
 using HarmonyLib;
 using NuclearOption;
 using TMPro;
 using UnityEngine;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Core.Diagnostics;
+using BoscaliSummer.Features.Hud.Domain;
+using BoscaliSummer.Features.Hud.Domain.Scope;
+using BoscaliSummer.Features.Hud.Runtime;
 
-namespace BoscaliSummer.Modules.Hud.Patches
+namespace BoscaliSummer.Features.Hud.Patches
 {
     internal static class CueFeed
     {

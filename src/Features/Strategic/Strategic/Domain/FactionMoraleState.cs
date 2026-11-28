@@ -1,6 +1,6 @@
 using System.Collections.Generic;
 
-namespace BoscaliSummer.Modules.Strategic.Domain
+namespace BoscaliSummer.Features.Strategic.Domain
 {
     internal sealed class FactionMoraleState
     {

@@ -1,5 +1,7 @@
 using BoscaliSummer.Core.Math;
-namespace BoscaliSummer.Modules.Wing.Domain
+using BoscaliSummer.Features.Wing.Domain.Economy;
+using BoscaliSummer.Features.Wing.Domain.Orders;
+namespace BoscaliSummer.Features.Wing.Domain.Ai
 {
     internal struct MindInput
     {

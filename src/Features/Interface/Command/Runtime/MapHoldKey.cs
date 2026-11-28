@@ -1,17 +1,18 @@
 using System.Collections.Generic;
-using BoscaliSummer.Core.Game;
-using BoscaliSummer.Core.Lifecycle;
-using BoscaliSummer.Core.Ui;
-using BoscaliSummer.Modules.Command.Configuration;
-using BoscaliSummer.Modules.Command.Domain;
-using BoscaliSummer.Modules.Command.Presentation;
 using HarmonyLib;
 using NuclearOption.MissionEditorScripts;
 using NuclearOption.UI;
 using UnityEngine;
 using UnityEngine.UI;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Core.Lifecycle;
+using BoscaliSummer.Core.Ui;
+using BoscaliSummer.Features.Command.Configuration;
+using BoscaliSummer.Features.Command.Domain;
+using BoscaliSummer.Features.Command.Presentation;
+using BoscaliSummer.Features.Command.Presentation.Str;
 
-namespace BoscaliSummer.Modules.Command.Runtime
+namespace BoscaliSummer.Features.Command.Runtime
 {
     [DefaultExecutionOrder(120)]
     internal sealed class MapHoldKey : MonoBehaviour, ISceneService

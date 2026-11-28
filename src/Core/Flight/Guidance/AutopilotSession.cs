@@ -1,6 +1,7 @@
 using System;
+using BoscaliSummer.Core.Flight.Control;
 
-namespace BoscaliSummer.Core.Flight
+namespace BoscaliSummer.Core.Flight.Guidance
 {
     internal enum ApDisengage : byte { None, Gloc, GearLow, Slow, Throttle }
 

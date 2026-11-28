@@ -4,15 +4,16 @@ using System.Reflection;
 using BepInEx;
 using BepInEx.Configuration;
 using BepInEx.Logging;
+using UnityEngine;
 using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Core.Services;
 using BoscaliSummer.Core.Ui;
-using BoscaliSummer.Modules.Compatibility.Configuration;
-using UnityEngine;
+using BoscaliSummer.Features.Compatibility.Configuration;
 
-namespace BoscaliSummer.Modules.Compatibility.Runtime
+namespace BoscaliSummer.Features.Compatibility.Runtime
 {
     internal sealed class CompatBridge : MonoBehaviour, ISceneService
     {

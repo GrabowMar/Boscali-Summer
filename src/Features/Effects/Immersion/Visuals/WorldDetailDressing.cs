@@ -4,7 +4,7 @@ using NuclearOption.Effects;
 using UnityEngine;
 using UnityEngine.Rendering;
 
-namespace BoscaliSummer.Modules.Immersion.Visuals
+namespace BoscaliSummer.Features.Immersion.Visuals
 {
     internal sealed class WorldDetailDressing
     {

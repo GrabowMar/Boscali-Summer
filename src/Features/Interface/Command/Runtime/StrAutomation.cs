@@ -1,14 +1,15 @@
 #if !PUBLIC_RELEASE
-using BoscaliSummer.Modules.Command.Configuration;
 using System;
 using System.Collections.Generic;
-using BoscaliSummer.Modules.Command.Domain;
-using BoscaliSummer.Modules.Command.Presentation;
-using BoscaliSummer.Modules.Command.Presentation.MapUi;
 using UnityEngine;
 using static BoscaliSummer.Core.Diagnostics.AutomationArgs;
+using BoscaliSummer.Features.Command.Configuration;
+using BoscaliSummer.Features.Command.Domain;
+using BoscaliSummer.Features.Command.Presentation;
+using BoscaliSummer.Features.Command.Presentation.MapUi;
+using BoscaliSummer.Features.Command.Presentation.Str;
 
-namespace BoscaliSummer.Modules.Command.Runtime
+namespace BoscaliSummer.Features.Command.Runtime
 {
     public static partial class StrAutomation
     {

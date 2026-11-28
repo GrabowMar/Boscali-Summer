@@ -1,7 +1,7 @@
 using System;
-using BoscaliSummer.Modules.Support.Domain.Fronts;
+using BoscaliSummer.Features.Support.Domain.Fronts;
 
-namespace BoscaliSummer.Modules.Support.Runtime.Actions
+namespace BoscaliSummer.Features.Support.Runtime.Actions
 {
     internal sealed class OverwatchAction : ISupportAction
     {

@@ -1,13 +1,14 @@
 using System;
 using System.Threading;
 using BepInEx.Logging;
-using BoscaliSummer.Modules.Weather.Domain;
 using UnityEngine;
 using UnityEngine.Rendering;
-using BoscaliSummer.Core.Contracts;
 using System.Collections.Generic;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Features.Weather.Domain;
 
-namespace BoscaliSummer.Modules.Weather.Visuals
+namespace BoscaliSummer.Features.Weather.Visuals
 {
     internal sealed class CloudVolumeView : ICloudVolumeView
     {

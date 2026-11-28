@@ -1,8 +1,8 @@
 using System;
-using BoscaliSummer.Core.Fx;
 using UnityEngine;
+using BoscaliSummer.Core.Fx;
 
-namespace BoscaliSummer.Modules.Chatter.Runtime
+namespace BoscaliSummer.Features.Chatter.Runtime
 {
     internal static class ChatterAudio
     {

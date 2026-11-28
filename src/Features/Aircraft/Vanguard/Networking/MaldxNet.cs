@@ -1,14 +1,14 @@
 using System;
-using BoscaliSummer.Core.Game;
-using BoscaliSummer.Core.Lifecycle;
-using BoscaliSummer.Core.Net;
-using BoscaliSummer.Modules.Vanguard.Presentation;
 using Mirage;
 using Mirage.Serialization;
 using NuclearOption.Networking;
 using UnityEngine;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Core.Lifecycle;
+using BoscaliSummer.Core.Net;
+using BoscaliSummer.Features.Vanguard.Presentation;
 
-namespace BoscaliSummer.Modules.Vanguard.Networking
+namespace BoscaliSummer.Features.Vanguard.Networking
 {
     [NetworkMessage]
     internal struct MaldxEvent

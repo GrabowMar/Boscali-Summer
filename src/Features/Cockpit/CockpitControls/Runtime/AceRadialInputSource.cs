@@ -1,9 +1,10 @@
 using System.Collections.Generic;
-using BoscaliSummer.Modules.CockpitControls.Domain;
 using Rewired;
 using UnityEngine;
+using BoscaliSummer.Features.CockpitControls.Domain;
+using BoscaliSummer.Features.CockpitControls.Domain.Menu;
 
-namespace BoscaliSummer.Modules.CockpitControls.Runtime
+namespace BoscaliSummer.Features.CockpitControls.Runtime
 {
     internal sealed class AceRadialInputSource
     {

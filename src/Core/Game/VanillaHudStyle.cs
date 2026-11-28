@@ -1,11 +1,12 @@
 using System;
 using System.Reflection;
 using HarmonyLib;
-using BoscaliSummer.Core.Contracts;
 using NuclearOption.UIStyleSystem;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
 
 namespace BoscaliSummer.Core.Game
 {
@@ -59,7 +60,7 @@ namespace BoscaliSummer.Core.Game
 
         internal static void UseStockText(bool stock)
         {
-            Shader shader = stock ? Shader.Find("TextMeshPro/Distance Field") : NOAvionics.AvBundle.Shader(GlitchTextShader);
+            Shader shader = stock ? Shader.Find("TextMeshPro/Distance Field") : BoscaliSummer.Ui.AvBundle.Shader(GlitchTextShader);
             if (shader == null) return;
             foreach (Material m in glows.Values) if (m != null) m.shader = shader;
         }
@@ -104,7 +105,7 @@ namespace BoscaliSummer.Core.Game
             if (glows.Count >= 64 && tint != Ink) return Glow(native);
             m = new Material(native) { name = native.name + " (Boscali AR glow)", hideFlags = HideFlags.HideAndDontSave };
 
-            Shader sdf = NOAvionics.AvBundle.Shader(GlitchTextShader);
+            Shader sdf = BoscaliSummer.Ui.AvBundle.Shader(GlitchTextShader);
             if (sdf == null) sdf = Shader.Find("TextMeshPro/Distance Field");
             if (sdf != null) m.shader = sdf;
             m.EnableKeyword(ShaderUtilities.Keyword_Underlay);
@@ -170,8 +171,8 @@ namespace BoscaliSummer.Core.Game
 
         private static Color Washed(Color theme) => ToColor(HudInk.Ink(ToRgba(theme)));
 
-        private static NOAvionics.Rgba ToRgba(Color c) => new NOAvionics.Rgba(c.r, c.g, c.b, 1f);
-        private static Color ToColor(NOAvionics.Rgba c) => new Color(c.R, c.G, c.B, c.A);
+        private static BoscaliSummer.Ui.Pure.Rgba ToRgba(Color c) => new BoscaliSummer.Ui.Pure.Rgba(c.r, c.g, c.b, 1f);
+        private static Color ToColor(BoscaliSummer.Ui.Pure.Rgba c) => new Color(c.R, c.G, c.B, c.A);
 
         public static void Initialise()
         {

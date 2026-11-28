@@ -1,8 +1,9 @@
 using System.Collections.Generic;
-using BoscaliSummer.Core.Math;
 using UnityEngine;
+using BoscaliSummer.Core.Math;
+using BoscaliSummer.Features.UrbanCombat.Runtime;
 
-namespace BoscaliSummer.Garrisons
+namespace BoscaliSummer.Features.UrbanCombat.Visuals
 {
     internal sealed class OccupiedBuildingMarking : MonoBehaviour
     {

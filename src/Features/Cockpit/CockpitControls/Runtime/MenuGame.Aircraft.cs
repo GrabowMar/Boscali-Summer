@@ -2,14 +2,16 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Reflection;
-using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Game;
-using BoscaliSummer.Modules.CockpitControls.Domain;
 using HarmonyLib;
 using UnityEngine;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Services;
+using BoscaliSummer.Features.CockpitControls.Domain;
+using BoscaliSummer.Features.CockpitControls.Domain.Menu;
 
-namespace BoscaliSummer.Modules.CockpitControls.Runtime
+namespace BoscaliSummer.Features.CockpitControls.Runtime
 {
     internal static partial class MenuGame
     {
@@ -263,7 +265,7 @@ namespace BoscaliSummer.Modules.CockpitControls.Runtime
                 case "weapons/fighters/waveoff": return () => Service<ICarrierBayControl>()?.Request(CarrierBayAction.WaveOff);
                 case "weapons/cargo/setzone": return SetCargoZone;
                 case "weapons/cargo/clearzone": return () => Service<ILandingZone>()?.ClearLocal();
-                case "weapons/cargo/map": return () => { OpenMap(); NOAvionics.AvConsole.Open("MAP", "TOOLS"); };
+                case "weapons/cargo/map": return () => { OpenMap(); BoscaliSummer.Ui.Fui.AvConsole.Open("MAP", "TOOLS"); };
                 case "targets/threat": return With(LockNearestThreat);
                 case "targets/inbound": return With(TargetInbound);
                 case "targets/keep": return With(KeepNearest);

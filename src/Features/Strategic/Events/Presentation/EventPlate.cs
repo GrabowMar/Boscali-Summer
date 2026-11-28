@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace BoscaliSummer.Modules.Events.Presentation
+namespace BoscaliSummer.Features.Events.Presentation
 {
     internal static class EventPlate
     {

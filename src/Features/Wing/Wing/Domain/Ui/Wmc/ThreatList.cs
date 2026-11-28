@@ -1,8 +1,9 @@
 using System;
 using System.Globalization;
 using BoscaliSummer.Core.Math;
+using BoscaliSummer.Features.Wing.Domain.Economy;
 
-namespace BoscaliSummer.Modules.Wing.Domain
+namespace BoscaliSummer.Features.Wing.Domain.Ui.Wmc
 {
     internal enum ThreatKind : byte { Air, AirDefence }
 

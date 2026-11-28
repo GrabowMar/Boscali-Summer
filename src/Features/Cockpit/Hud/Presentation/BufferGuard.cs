@@ -1,7 +1,10 @@
 using System.Collections.Generic;
-using NOAvionics;
+using BoscaliSummer.Core;
+using BoscaliSummer.Ui;
+using BoscaliSummer.Ui.Fui;
+using BoscaliSummer.Ui.Pure;
 
-namespace BoscaliSummer.Modules.Hud.Presentation
+namespace BoscaliSummer.Features.Hud.Presentation
 {
     internal static class BufferGuard
     {

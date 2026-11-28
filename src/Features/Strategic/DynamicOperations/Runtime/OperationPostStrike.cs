@@ -1,10 +1,11 @@
-using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Services;
-using BoscaliSummer.Modules.DynamicOperations.Domain;
-using BoscaliSummer.Modules.DynamicOperations.Networking;
 using UnityEngine;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Core.Services;
+using BoscaliSummer.Features.DynamicOperations.Domain;
+using BoscaliSummer.Features.DynamicOperations.Networking;
 
-namespace BoscaliSummer.Modules.DynamicOperations.Runtime
+namespace BoscaliSummer.Features.DynamicOperations.Runtime
 {
     internal sealed partial class OperationsManager
     {

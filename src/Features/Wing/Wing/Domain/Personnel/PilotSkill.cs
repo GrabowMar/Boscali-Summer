@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using BoscaliSummer.Core.Math;
 
-namespace BoscaliSummer.Modules.Wing.Domain
+namespace BoscaliSummer.Features.Wing.Domain.Personnel
 {
     internal static class PilotSkill
     {

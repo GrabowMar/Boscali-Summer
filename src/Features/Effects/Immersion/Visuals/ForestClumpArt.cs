@@ -4,7 +4,7 @@ using System.IO.Compression;
 using UnityEngine;
 using UnityEngine.Rendering;
 
-namespace BoscaliSummer.Modules.Immersion.Visuals
+namespace BoscaliSummer.Features.Immersion.Visuals
 {
     internal static class ForestClumpArt
     {

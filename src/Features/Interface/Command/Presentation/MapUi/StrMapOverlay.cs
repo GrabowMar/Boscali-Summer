@@ -1,15 +1,20 @@
 using System.Diagnostics;
+using UnityEngine;
+using BoscaliSummer.Core;
 using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Core.Services;
-using BoscaliSummer.Modules.Command.Domain;
-using BoscaliSummer.Modules.Command.Runtime;
-using NOAvionics;
-using UnityEngine;
 using BoscaliSummer.Core.Territory;
+using BoscaliSummer.Features.Command.Domain;
+using BoscaliSummer.Features.Command.Presentation.Str;
+using BoscaliSummer.Features.Command.Runtime;
+using BoscaliSummer.Ui;
+using BoscaliSummer.Ui.Fui;
+using BoscaliSummer.Ui.Pure;
 
-namespace BoscaliSummer.Modules.Command.Presentation.MapUi
+namespace BoscaliSummer.Features.Command.Presentation.MapUi
 {
     [DefaultExecutionOrder(101)]
     internal sealed class StrMapOverlay : MonoBehaviour, ISceneService

@@ -1,9 +1,9 @@
 using System;
 using System.Collections.Generic;
-using BoscaliSummer.Modules.Support.Domain.Fronts;
-using BoscaliSummer.Modules.Support.Runtime;
+using BoscaliSummer.Features.Support.Domain.Fronts;
+using BoscaliSummer.Features.Support.Runtime;
 
-namespace BoscaliSummer.Modules.Support.Domain.Cyber
+namespace BoscaliSummer.Features.Support.Domain.Cyber
 {
     internal enum EffectKind : byte { RadarJam = 0, SamBlock = 1, HoldFire = 2, RelaySilence = 3, BirdJam = 4, TraceBoost = 5, TraceCut = 6 }
 

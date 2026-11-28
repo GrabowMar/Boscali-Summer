@@ -1,6 +1,8 @@
-using BoscaliSummer.Modules.Wing.Domain.Pure;
+using BoscaliSummer.Features.Wing.Domain.Combat;
+using BoscaliSummer.Features.Wing.Domain.Orders;
+using BoscaliSummer.Features.Wing.Domain.Pure;
 
-namespace BoscaliSummer.Modules.Wing.Domain
+namespace BoscaliSummer.Features.Wing.Domain.Ai
 {
     internal static class StanceDoctrine
     {

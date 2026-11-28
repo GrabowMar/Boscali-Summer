@@ -1,9 +1,9 @@
 using System;
 using System.Collections.Generic;
-using BoscaliSummer.Modules.Command.Configuration;
 using UnityEngine;
+using BoscaliSummer.Features.Command.Configuration;
 
-namespace BoscaliSummer.Modules.Command.Presentation.MapUi
+namespace BoscaliSummer.Features.Command.Presentation.MapUi
 {
     internal static class TargetPresetRuntime
     {

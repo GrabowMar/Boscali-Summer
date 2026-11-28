@@ -1,18 +1,19 @@
 using System;
 using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
 using BoscaliSummer.Core.Modules;
-using BoscaliSummer.Modules.Chatter.Runtime;
+using BoscaliSummer.Features.Chatter.Runtime;
 
-namespace BoscaliSummer.Modules.Chatter
+namespace BoscaliSummer.Features.Chatter
 {
     internal sealed class ChatterModule : IModule
     {
         private static readonly ModuleMetadata Module = new ModuleMetadata("chatter", "Chatter");
         private static readonly Type[] Patches =
         {
-            typeof(BoscaliSummer.Modules.Chatter.Patches.ChatterKillPatch),
-            typeof(BoscaliSummer.Modules.Chatter.Patches.ChatterShipPatch),
-            typeof(BoscaliSummer.Modules.Chatter.Patches.ChatterNoticePatch),
+            typeof(BoscaliSummer.Features.Chatter.Patches.ChatterKillPatch),
+            typeof(BoscaliSummer.Features.Chatter.Patches.ChatterShipPatch),
+            typeof(BoscaliSummer.Features.Chatter.Patches.ChatterNoticePatch),
         };
 
         public ModuleMetadata Metadata => Module;

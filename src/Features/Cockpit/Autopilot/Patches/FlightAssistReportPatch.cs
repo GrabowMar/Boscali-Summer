@@ -1,9 +1,9 @@
 using System;
-using BoscaliSummer.Modules.Autopilot.Runtime;
-using BoscaliSummer.Core.Diagnostics;
 using HarmonyLib;
+using BoscaliSummer.Core.Diagnostics;
+using BoscaliSummer.Features.Autopilot.Runtime;
 
-namespace BoscaliSummer.Modules.Autopilot.Patches
+namespace BoscaliSummer.Features.Autopilot.Patches
 {
     [HarmonyPatch(typeof(ControlsFilter), nameof(ControlsFilter.SetFlightAssist))]
     internal static class FlightAssistReportPatch

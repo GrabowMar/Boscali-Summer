@@ -2,13 +2,12 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
-using BoscaliSummer.Core.Game;
-using BoscaliSummer.Modules.Spooktober.Kaiju.Domain;
-using BoscaliSummer.Modules.Spooktober.Kaiju.Runtime;
 using UnityEngine;
 using static BoscaliSummer.Core.Diagnostics.AutomationArgs;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Features.Spooktober.Kaiju.Domain;
 
-namespace BoscaliSummer.Kaiju
+namespace BoscaliSummer.Features.Spooktober.Kaiju.Runtime
 {
     public static class KaijuAutomation
     {

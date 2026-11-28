@@ -1,7 +1,9 @@
 using System;
 using UnityEngine;
+using BoscaliSummer.Ui.Fui;
+using BoscaliSummer.Ui.Pure;
 
-namespace NOAvionics
+namespace BoscaliSummer.Ui
 {
     public static class AvFxDriver
     {

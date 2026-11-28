@@ -1,7 +1,7 @@
-using BoscaliSummer.Core.Fx;
 using UnityEngine;
+using BoscaliSummer.Core.Fx;
 
-namespace BoscaliSummer.Modules.Events.Presentation
+namespace BoscaliSummer.Features.Events.Presentation
 {
     internal sealed class EventAlertTone
     {

@@ -1,8 +1,9 @@
 using System.Collections.Generic;
-using BoscaliSummer.Core.Game;
 using UnityEngine;
+using BoscaliSummer.Core;
+using BoscaliSummer.Core.Game;
 
-namespace BoscaliSummer.Modules.Vanguard.Runtime
+namespace BoscaliSummer.Features.Vanguard.Runtime
 {
     internal static class Sa74Exposure
     {

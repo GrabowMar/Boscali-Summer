@@ -1,4 +1,6 @@
-namespace BoscaliSummer.Modules.Wing.Domain
+using BoscaliSummer.Features.Wing.Domain.Ai;
+using BoscaliSummer.Features.Wing.Domain.Economy;
+namespace BoscaliSummer.Features.Wing.Domain.Combat
 {
     internal enum NativeExit : byte { None, Landing, Transport }
 

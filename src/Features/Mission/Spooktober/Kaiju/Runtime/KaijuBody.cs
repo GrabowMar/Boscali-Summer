@@ -1,11 +1,11 @@
 using System;
 using System.Collections.Generic;
+using UnityEngine;
 using BoscaliSummer.Core.Fx;
 using BoscaliSummer.Core.Game;
-using BoscaliSummer.Modules.Spooktober.Kaiju.Domain;
-using UnityEngine;
+using BoscaliSummer.Features.Spooktober.Kaiju.Domain;
 
-namespace BoscaliSummer.Modules.Spooktober.Kaiju.Runtime
+namespace BoscaliSummer.Features.Spooktober.Kaiju.Runtime
 {
     [DefaultExecutionOrder(200)]
     internal sealed class KaijuBody : MonoBehaviour

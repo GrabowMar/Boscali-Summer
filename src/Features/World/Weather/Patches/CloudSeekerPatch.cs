@@ -1,9 +1,9 @@
 using System.Reflection;
-using BoscaliSummer.Modules.Weather.Runtime;
 using HarmonyLib;
 using UnityEngine;
+using BoscaliSummer.Features.Weather.Runtime;
 
-namespace BoscaliSummer.Modules.Weather.Patches
+namespace BoscaliSummer.Features.Weather.Patches
 {
     [HarmonyPatch(typeof(IRSeeker), "IRLockCheck")]
     internal static class CloudSeekerPatch

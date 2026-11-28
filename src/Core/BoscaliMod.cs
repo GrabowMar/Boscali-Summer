@@ -2,8 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.Reflection;
 using BepInEx.Logging;
+using HarmonyLib;
+using UnityEngine;
 using BoscaliSummer.Core.Config;
 using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
 using BoscaliSummer.Core.Diagnostics;
 using BoscaliSummer.Core.Fx;
 using BoscaliSummer.Core.Game;
@@ -12,32 +15,30 @@ using BoscaliSummer.Core.Modules;
 using BoscaliSummer.Core.Services;
 using BoscaliSummer.Core.ThreatPicture;
 using BoscaliSummer.Core.Ui;
-using BoscaliSummer.Modules.AirSurvival;
-using BoscaliSummer.Modules.Autopilot;
-using BoscaliSummer.Modules.Command;
-using BoscaliSummer.Modules.Comms;
-using BoscaliSummer.Modules.DynamicOperations;
-using BoscaliSummer.Modules.Events;
-using BoscaliSummer.Modules.FireAndDestruction;
-using BoscaliSummer.Modules.HighCommand;
-using BoscaliSummer.Modules.Hud;
-using BoscaliSummer.Modules.Immersion;
-using BoscaliSummer.Modules.Performance;
-using BoscaliSummer.Modules.PlayerSpawnPriority;
-using BoscaliSummer.Modules.Progression;
-using BoscaliSummer.Modules.QoL;
-using BoscaliSummer.Modules.Radio;
-using BoscaliSummer.Modules.Session;
-using BoscaliSummer.Modules.Wing;
-using BoscaliSummer.Modules.Squad;
-using BoscaliSummer.Modules.Strategic;
-using BoscaliSummer.Modules.Support;
-using BoscaliSummer.Modules.TheaterOps;
-using BoscaliSummer.Modules.Trenches;
-using BoscaliSummer.Modules.UrbanCombat;
-using BoscaliSummer.Modules.Weather;
-using HarmonyLib;
-using UnityEngine;
+using BoscaliSummer.Features.AirSurvival;
+using BoscaliSummer.Features.Autopilot;
+using BoscaliSummer.Features.Command;
+using BoscaliSummer.Features.Comms;
+using BoscaliSummer.Features.DynamicOperations;
+using BoscaliSummer.Features.Events;
+using BoscaliSummer.Features.FireAndDestruction;
+using BoscaliSummer.Features.HighCommand;
+using BoscaliSummer.Features.Hud;
+using BoscaliSummer.Features.Immersion;
+using BoscaliSummer.Features.Performance;
+using BoscaliSummer.Features.PlayerSpawnPriority;
+using BoscaliSummer.Features.Progression;
+using BoscaliSummer.Features.QoL;
+using BoscaliSummer.Features.Radio;
+using BoscaliSummer.Features.Session;
+using BoscaliSummer.Features.Squad;
+using BoscaliSummer.Features.Strategic;
+using BoscaliSummer.Features.Support;
+using BoscaliSummer.Features.TheaterOps;
+using BoscaliSummer.Features.Trenches;
+using BoscaliSummer.Features.UrbanCombat;
+using BoscaliSummer.Features.Weather;
+using BoscaliSummer.Features.Wing;
 
 namespace BoscaliSummer.Core
 {
@@ -72,8 +73,8 @@ namespace BoscaliSummer.Core
 
             if (!Application.isBatchMode)
             {
-                services.Add<ICanopyGlassView>(new BoscaliSummer.Modules.Weather.Visuals.CanopyGlassView());
-                services.Add<ICloudVolumeView>(new BoscaliSummer.Modules.Weather.Visuals.CloudVolumeView());
+                services.Add<ICanopyGlassView>(new BoscaliSummer.Features.Weather.Visuals.CanopyGlassView());
+                services.Add<ICloudVolumeView>(new BoscaliSummer.Features.Weather.Visuals.CloudVolumeView());
             }
             if (settings.Intel.Enabled.Value)
             {
@@ -129,9 +130,9 @@ namespace BoscaliSummer.Core
             {
                 new MissionProfileModule(),
 
-                new BoscaliSummer.Modules.Pmc.PmcModule(),
-                new BoscaliSummer.Modules.Scenario.ScenarioModule(),
-                new BoscaliSummer.Modules.Gamemodes.GamemodesModule(),
+                new BoscaliSummer.Features.Pmc.PmcModule(),
+                new BoscaliSummer.Features.Scenario.ScenarioModule(),
+                new BoscaliSummer.Features.Gamemodes.GamemodesModule(),
                 new SessionModule(),
                 new FireAndDestructionModule(),
                 new UrbanCombatModule(),
@@ -146,18 +147,18 @@ namespace BoscaliSummer.Core
 
                 modules.Add(new ImmersionModule());
 
-                modules.Add(new BoscaliSummer.Modules.Effects.EffectsModule());
+                modules.Add(new BoscaliSummer.Features.Effects.EffectsModule());
 
-                modules.Add(new BoscaliSummer.Modules.Compatibility.CompatibilityModule());
+                modules.Add(new BoscaliSummer.Features.Compatibility.CompatibilityModule());
             }
             if (settings.QoL.Enabled.Value && !Application.isBatchMode)
                 modules.Add(new QoLModule());
             if (!Application.isBatchMode)
-                modules.Add(new BoscaliSummer.Modules.CockpitControls.CockpitControlsModule());
+                modules.Add(new BoscaliSummer.Features.CockpitControls.CockpitControlsModule());
             if (settings.Autopilot.Enabled.Value && !Application.isBatchMode)
                 modules.Add(new AutopilotModule());
 
-            modules.Add(new BoscaliSummer.Modules.Chatter.ChatterModule());
+            modules.Add(new BoscaliSummer.Features.Chatter.ChatterModule());
 
             modules.Add(new WingModule());
             if (settings.Progression.Enabled.Value)
@@ -180,25 +181,25 @@ namespace BoscaliSummer.Core
                 modules.Add(new AirSurvivalModule());
             }
             if (settings.Trenches.Enabled.Value) modules.Add(new TrenchesModule());
-            if (settings.Spooktober.Enabled.Value) modules.Add(new BoscaliSummer.Modules.Spooktober.SpooktoberModule());
-            if (settings.Ares.Enabled.Value) modules.Add(new BoscaliSummer.Modules.Ares.AresModule());
+            if (settings.Spooktober.Enabled.Value) modules.Add(new BoscaliSummer.Features.Spooktober.SpooktoberModule());
+            if (settings.Ares.Enabled.Value) modules.Add(new BoscaliSummer.Features.Ares.AresModule());
             if (settings.Events.Enabled.Value) modules.Add(new EventsModule());
             if (settings.Comms.Enabled.Value) modules.Add(new CommsModule());
-            if (settings.CombatAdjust.Enabled.Value) modules.Add(new BoscaliSummer.Modules.CombatAdjust.CombatAdjustModule());
+            if (settings.CombatAdjust.Enabled.Value) modules.Add(new BoscaliSummer.Features.CombatAdjust.CombatAdjustModule());
 
-            modules.Add(new BoscaliSummer.Modules.SeaStructures.SeaStructureContentModule());
+            modules.Add(new BoscaliSummer.Features.SeaStructures.SeaStructureContentModule());
 
-            modules.Add(new BoscaliSummer.Modules.Maps.MapsModule());
-            if (settings.SeaStructures.Enabled.Value) modules.Add(new BoscaliSummer.Modules.SeaStructures.SeaStructuresModule());
+            modules.Add(new BoscaliSummer.Features.Maps.MapsModule());
+            if (settings.SeaStructures.Enabled.Value) modules.Add(new BoscaliSummer.Features.SeaStructures.SeaStructuresModule());
             if (settings.Weather.Enabled.Value) modules.Add(new WeatherModule());
 #if !PUBLIC_RELEASE
 
-            if (!Application.isBatchMode) modules.Add(new BoscaliSummer.Modules.Cinematography.CinematographyModule());
+            if (!Application.isBatchMode) modules.Add(new BoscaliSummer.Features.Cinematography.CinematographyModule());
 #endif
-            if (BoscaliSummer.Modules.Vanguard.VanguardModule.Available) modules.Add(new BoscaliSummer.Modules.Vanguard.VanguardModule());
-            modules.Add(new BoscaliSummer.Modules.Skylark.SkylarkModule());
+            if (BoscaliSummer.Features.Vanguard.VanguardModule.Available) modules.Add(new BoscaliSummer.Features.Vanguard.VanguardModule());
+            modules.Add(new BoscaliSummer.Features.Skylark.SkylarkModule());
 
-            modules.Add(new BoscaliSummer.Modules.Megaplane.MegaplaneModule());
+            modules.Add(new BoscaliSummer.Features.Megaplane.MegaplaneModule());
             return modules.ToArray();
         }
 

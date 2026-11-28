@@ -1,10 +1,10 @@
 using System;
 using System.Collections.Generic;
-using BoscaliSummer.Modules.Support.Domain.Space;
-using BoscaliSummer.Core.Fx;
 using UnityEngine;
+using BoscaliSummer.Core.Fx;
+using BoscaliSummer.Features.Support.Domain.Space;
 
-namespace BoscaliSummer.Modules.Support.Visuals
+namespace BoscaliSummer.Features.Support.Visuals
 {
     internal enum SarPhase : byte
     {

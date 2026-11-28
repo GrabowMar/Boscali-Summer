@@ -1,4 +1,4 @@
-namespace BoscaliSummer.Modules.Wing.Configuration
+namespace BoscaliSummer.Features.Wing.Configuration
 {
     internal static class WingSettings
     {

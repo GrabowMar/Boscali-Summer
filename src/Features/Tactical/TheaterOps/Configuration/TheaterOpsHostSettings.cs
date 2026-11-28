@@ -1,7 +1,7 @@
 using System;
 using BoscaliSummer.Core.Ui;
 
-namespace BoscaliSummer.Modules.TheaterOps.Configuration
+namespace BoscaliSummer.Features.TheaterOps.Configuration
 {
     internal static class TheaterOpsHostSettings
     {

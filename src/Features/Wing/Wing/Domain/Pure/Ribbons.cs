@@ -1,4 +1,4 @@
-namespace BoscaliSummer.Modules.Wing.Domain.Pure
+namespace BoscaliSummer.Features.Wing.Domain.Pure
 {
     internal enum RibbonId : byte { Kills5, Kills10, Sorties5, Sorties20, Wingman, Veteran, Ace, Legend }
 

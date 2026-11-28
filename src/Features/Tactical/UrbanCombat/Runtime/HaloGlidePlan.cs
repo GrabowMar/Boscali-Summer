@@ -1,8 +1,9 @@
 using System;
-using BoscaliSummer.Core.Math;
 using UnityEngine;
+using BoscaliSummer.Core.Math;
+using BoscaliSummer.Features.UrbanCombat.Visuals;
 
-namespace BoscaliSummer.Garrisons
+namespace BoscaliSummer.Features.UrbanCombat.Runtime
 {
     internal enum HaloPhase { Aboard, Exit, Glide, Deploy, Canopy, Landed, Gone }
 

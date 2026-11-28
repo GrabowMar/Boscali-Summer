@@ -5,8 +5,9 @@ using HarmonyLib;
 using Mirage;
 using UnityEngine;
 using Object = UnityEngine.Object;
+using BoscaliSummer.Core;
 
-namespace BoscaliSummer.Modules.Maps.Runtime
+namespace BoscaliSummer.Features.Maps.Runtime
 {
     internal static class MapTowns
     {

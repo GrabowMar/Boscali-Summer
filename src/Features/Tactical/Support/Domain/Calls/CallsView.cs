@@ -1,7 +1,7 @@
 using System;
-using BoscaliSummer.Modules.Support.Runtime;
+using BoscaliSummer.Features.Support.Runtime;
 
-namespace BoscaliSummer.Modules.Support.Domain.Calls
+namespace BoscaliSummer.Features.Support.Domain.Calls
 {
     internal enum CallState : byte { Ready, Armed, Pending, Cooldown, Locked, LowCredit, Offline }
 

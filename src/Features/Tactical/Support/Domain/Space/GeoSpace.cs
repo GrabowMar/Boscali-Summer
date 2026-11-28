@@ -1,7 +1,7 @@
 using System;
 using BoscaliSummer.Core.Math;
 
-namespace BoscaliSummer.Modules.Support.Domain.Space
+namespace BoscaliSummer.Features.Support.Domain.Space
 {
     internal static class GeoSpace
     {

@@ -1,14 +1,16 @@
 using System.Collections.Generic;
-using BoscaliSummer.Core.Math;
-using BoscaliSummer.Core.Lifecycle;
-using BoscaliSummer.Core.Diagnostics;
 using UnityEngine;
-using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Fx;
-using BoscaliSummer.Modules.Effects.Configuration;
 using UnityEngine.Rendering.Universal;
+using BoscaliSummer.Core;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Core.Diagnostics;
+using BoscaliSummer.Core.Fx;
+using BoscaliSummer.Core.Lifecycle;
+using BoscaliSummer.Core.Math;
+using BoscaliSummer.Features.Effects.Configuration;
 
-namespace BoscaliSummer.Modules.Effects.Buildings
+namespace BoscaliSummer.Features.Effects.Buildings
 {
     internal sealed class ImpactScorchManager : MonoBehaviour, ISceneService
     {

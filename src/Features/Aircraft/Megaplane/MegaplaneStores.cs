@@ -2,14 +2,14 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
-using BoscaliSummer.Core.Diagnostics;
-using BoscaliSummer.Core.Game;
 using HarmonyLib;
 using NuclearOption.SavedMission;
 using UnityEngine;
 using Object = UnityEngine.Object;
+using BoscaliSummer.Core.Diagnostics;
+using BoscaliSummer.Core.Game;
 
-namespace BoscaliSummer.Modules.Megaplane
+namespace BoscaliSummer.Features.Megaplane
 {
     internal static class MegaplaneStores
     {
@@ -280,7 +280,7 @@ namespace BoscaliSummer.Modules.Megaplane
     }
 }
 
-namespace BoscaliSummer.Modules.Megaplane
+namespace BoscaliSummer.Features.Megaplane
 {
     [HarmonyPatch(typeof(WeaponManager), nameof(WeaponManager.InitializeWeaponManager))]
     internal static class MegaplaneLoadoutPatch

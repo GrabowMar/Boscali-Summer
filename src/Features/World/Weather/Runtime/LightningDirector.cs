@@ -1,12 +1,13 @@
 using System.Collections.Generic;
-using BoscaliSummer.Modules.Weather.Domain;
-using BoscaliSummer.Modules.Weather.Audio;
-using BoscaliSummer.Modules.Weather.Visuals;
-using BoscaliSummer.Core.Contracts;
 using UnityEngine;
 using UnityEngine.Rendering;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Features.Weather.Audio;
+using BoscaliSummer.Features.Weather.Domain;
+using BoscaliSummer.Features.Weather.Visuals;
 
-namespace BoscaliSummer.Modules.Weather.Runtime
+namespace BoscaliSummer.Features.Weather.Runtime
 {
     internal sealed class LightningDirector : IClientEffect
     {

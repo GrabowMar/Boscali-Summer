@@ -1,8 +1,9 @@
 using System;
 using Mirage;
 using UnityEngine;
+using BoscaliSummer.Features.UrbanCombat.Runtime;
 
-namespace BoscaliSummer.Garrisons
+namespace BoscaliSummer.Features.UrbanCombat.Visuals
 {
     internal static class VanillaSoldierFactory
     {

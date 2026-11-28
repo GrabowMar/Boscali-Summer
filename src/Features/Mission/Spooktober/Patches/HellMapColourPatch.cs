@@ -1,10 +1,10 @@
 using System;
-using BoscaliSummer.Core.Diagnostics;
-using BoscaliSummer.Modules.Spooktober.Runtime;
 using HarmonyLib;
 using UnityEngine;
+using BoscaliSummer.Core.Diagnostics;
+using BoscaliSummer.Features.Spooktober.Runtime;
 
-namespace BoscaliSummer.Modules.Spooktober.Patches
+namespace BoscaliSummer.Features.Spooktober.Patches
 {
     [HarmonyPatch(typeof(UnitMapIcon), "GetColor")]
     internal static class HellMapColourPatch

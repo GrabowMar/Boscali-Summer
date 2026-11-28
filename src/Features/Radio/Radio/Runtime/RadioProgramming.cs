@@ -1,6 +1,6 @@
 using System;
 
-namespace BoscaliSummer.Modules.Radio.Runtime
+namespace BoscaliSummer.Features.Radio.Runtime
 {
     internal enum RadioDaypart { Morning, Day, Evening, Night }
 

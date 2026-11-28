@@ -1,8 +1,8 @@
-using BoscaliSummer.Modules.Weather.Domain;
-using BoscaliSummer.Core.Fx;
 using UnityEngine;
+using BoscaliSummer.Core.Fx;
+using BoscaliSummer.Features.Weather.Domain;
 
-namespace BoscaliSummer.Modules.Weather.Audio
+namespace BoscaliSummer.Features.Weather.Audio
 {
     internal sealed class ThunderSoundscape
     {

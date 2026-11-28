@@ -1,13 +1,15 @@
-using BoscaliSummer.Modules.Support.Domain.Fronts;
-using BoscaliSummer.Modules.Support.Domain.Space;
-using BoscaliSummer.Modules.Support.Presentation.C2;
-using BoscaliSummer.Modules.Support.Presentation.Ops;
-using NOAvionics;
 using TMPro;
 using UnityEngine;
-using static BoscaliSummer.Modules.Support.Presentation.Fronts.FrontPanels;
+using static BoscaliSummer.Features.Support.Presentation.Fronts.FrontPanels;
+using BoscaliSummer.Features.Support.Domain.Fronts;
+using BoscaliSummer.Features.Support.Domain.Space;
+using BoscaliSummer.Features.Support.Presentation.C2;
+using BoscaliSummer.Features.Support.Presentation.Ops;
+using BoscaliSummer.Ui;
+using BoscaliSummer.Ui.Fui;
+using BoscaliSummer.Ui.Pure;
 
-namespace BoscaliSummer.Modules.Support.Presentation.Fronts
+namespace BoscaliSummer.Features.Support.Presentation.Fronts
 {
     internal sealed partial class OrbitRoom
     {

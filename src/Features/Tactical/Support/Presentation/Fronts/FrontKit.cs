@@ -1,12 +1,14 @@
 using System;
 using System.Collections.Generic;
-using BoscaliSummer.Modules.Support.Presentation.C2;
-using NOAvionics;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
+using BoscaliSummer.Features.Support.Presentation.C2;
+using BoscaliSummer.Ui;
+using BoscaliSummer.Ui.Fui;
+using BoscaliSummer.Ui.Pure;
 
-namespace BoscaliSummer.Modules.Support.Presentation.Fronts
+namespace BoscaliSummer.Features.Support.Presentation.Fronts
 {
     internal sealed class FrontSkin
     {
@@ -70,7 +72,7 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             return f;
         }
 
-        public static string Clock(float seconds) => BoscaliSummer.Modules.Support.Domain.Fronts.FrontRules.Clock(seconds);
+        public static string Clock(float seconds) => BoscaliSummer.Features.Support.Domain.Fronts.FrontRules.Clock(seconds);
 
         public static string Signed(int v) => v > 0 ? "+" + v : v.ToString();
 

@@ -1,4 +1,4 @@
-namespace BoscaliSummer.Modules.CockpitControls.Domain
+namespace BoscaliSummer.Features.CockpitControls.Domain.Menu
 {
     internal enum MenuMode : byte { Hold, Latched }
 

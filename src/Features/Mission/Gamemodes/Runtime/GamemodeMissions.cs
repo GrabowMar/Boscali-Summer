@@ -3,13 +3,13 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using BepInEx.Logging;
-using BoscaliSummer.Modules.Gamemodes.Domain;
 using Cysharp.Threading.Tasks;
 using Newtonsoft.Json;
 using NuclearOption.SavedMission;
 using UnityEngine;
+using BoscaliSummer.Features.Gamemodes.Domain;
 
-namespace BoscaliSummer.Modules.Gamemodes.Runtime
+namespace BoscaliSummer.Features.Gamemodes.Runtime
 {
     internal sealed class GamemodeMissions
     {

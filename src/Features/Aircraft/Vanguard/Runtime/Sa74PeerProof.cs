@@ -1,13 +1,15 @@
 #if !PUBLIC_RELEASE
 using System;
 using System.Linq;
-using BoscaliSummer.Core.Game;
-using BoscaliSummer.Core.Contracts;
 using Newtonsoft.Json;
 using NuclearOption.Networking;
 using UnityEngine;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Features.Vanguard.Runtime;
 
-namespace BoscaliSummer.Modules.Vanguard.Runtime
+namespace BoscaliSummer.Features.Vanguard.Runtime
 {
     public static class Sa74PeerProof
     {

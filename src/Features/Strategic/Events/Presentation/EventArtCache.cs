@@ -2,12 +2,13 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using BepInEx;
-using BoscaliSummer.Modules.Events.Configuration;
+using UnityEngine;
+using BoscaliSummer.Core;
 using BoscaliSummer.Core.Storage;
 using BoscaliSummer.Core.Util;
-using UnityEngine;
+using BoscaliSummer.Features.Events.Configuration;
 
-namespace BoscaliSummer.Modules.Events.Presentation
+namespace BoscaliSummer.Features.Events.Presentation
 {
     internal static class EventArtCache
     {

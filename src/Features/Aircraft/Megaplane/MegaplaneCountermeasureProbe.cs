@@ -4,7 +4,7 @@ using System.Collections.Generic;
 using System.Linq;
 using HarmonyLib;
 
-namespace BoscaliSummer.Modules.Megaplane
+namespace BoscaliSummer.Features.Megaplane
 {
     public static class MegaplaneCountermeasureProbe
     {

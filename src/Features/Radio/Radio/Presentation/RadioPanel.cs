@@ -1,10 +1,13 @@
-using NOAvionics;
 using System;
-using BoscaliSummer.Modules.Radio.Runtime;
-using BoscaliSummer.Core.Game;
 using UnityEngine;
+using BoscaliSummer.Core;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Features.Radio.Runtime;
+using BoscaliSummer.Ui;
+using BoscaliSummer.Ui.Fui;
+using BoscaliSummer.Ui.Pure;
 
-namespace BoscaliSummer.Modules.Radio.Presentation
+namespace BoscaliSummer.Features.Radio.Presentation
 {
     internal static class RadioPanel
     {

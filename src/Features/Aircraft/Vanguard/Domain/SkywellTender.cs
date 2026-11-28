@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace BoscaliSummer.Modules.Vanguard.Domain
+namespace BoscaliSummer.Features.Vanguard.Domain
 {
     internal enum TenderState : byte { Stowed = 0, Deploying = 1, Tow = 2, Approach = 3, Station = 4, Service = 5, Return = 6, Stowing = 7 }
 

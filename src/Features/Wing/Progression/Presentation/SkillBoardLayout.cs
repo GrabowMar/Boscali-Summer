@@ -1,6 +1,6 @@
 using System;
 
-namespace BoscaliSummer.Modules.Progression.Presentation
+namespace BoscaliSummer.Features.Progression.Presentation
 {
     internal static class SkillBoardLayout
     {

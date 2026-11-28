@@ -1,7 +1,8 @@
 using System.Collections.Generic;
 using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
 
-namespace BoscaliSummer.Modules.CockpitControls.Domain
+namespace BoscaliSummer.Features.CockpitControls.Domain.Menu
 {
     internal enum GearPhase : byte { None, Up, Down, Extending, Retracting }
 

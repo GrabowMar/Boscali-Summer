@@ -1,9 +1,10 @@
 using System.Reflection;
 using HarmonyLib;
-using BoscaliSummer.Core.Diagnostics;
 using UnityEngine;
+using BoscaliSummer.Core;
+using BoscaliSummer.Core.Diagnostics;
 
-namespace BoscaliSummer.Modules.Effects.Buildings
+namespace BoscaliSummer.Features.Effects.Buildings
 {
     internal static class ScorchDecalMaterialResolver
     {

@@ -3,7 +3,7 @@ using UnityEngine;
 using UnityEngine.Profiling;
 using UnityEngine.Rendering;
 
-namespace NOAvionics
+namespace BoscaliSummer.Ui
 {
     public static class AvBlurSource
     {

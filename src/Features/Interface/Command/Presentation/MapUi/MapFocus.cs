@@ -1,9 +1,10 @@
 using System;
-using BoscaliSummer.Modules.Command.Domain;
 using HarmonyLib;
 using UnityEngine;
+using BoscaliSummer.Core;
+using BoscaliSummer.Features.Command.Domain;
 
-namespace BoscaliSummer.Modules.Command.Presentation.MapUi
+namespace BoscaliSummer.Features.Command.Presentation.MapUi
 {
     internal static class MapFocus
     {

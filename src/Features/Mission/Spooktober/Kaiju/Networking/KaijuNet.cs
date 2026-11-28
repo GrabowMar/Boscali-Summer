@@ -1,14 +1,14 @@
 using System;
-using BoscaliSummer.Core.Game;
-using BoscaliSummer.Core.Lifecycle;
-using BoscaliSummer.Core.Net;
-using BoscaliSummer.Modules.Spooktober.Kaiju.Runtime;
 using Mirage;
 using Mirage.Serialization;
 using NuclearOption.Networking;
 using UnityEngine;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Core.Lifecycle;
+using BoscaliSummer.Core.Net;
+using BoscaliSummer.Features.Spooktober.Kaiju.Runtime;
 
-namespace BoscaliSummer.Modules.Spooktober.Kaiju.Networking
+namespace BoscaliSummer.Features.Spooktober.Kaiju.Networking
 {
     [NetworkMessage]
     internal struct KaijuState

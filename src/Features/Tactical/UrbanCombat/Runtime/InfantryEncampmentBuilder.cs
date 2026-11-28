@@ -1,10 +1,11 @@
 using System;
 using System.Collections.Generic;
-using BoscaliSummer.Core.Game;
 using NuclearOption.Networking;
 using UnityEngine;
+using BoscaliSummer.Core;
+using BoscaliSummer.Core.Game;
 
-namespace BoscaliSummer.Garrisons
+namespace BoscaliSummer.Features.UrbanCombat.Runtime
 {
     internal static class InfantryEncampmentBuilder
     {

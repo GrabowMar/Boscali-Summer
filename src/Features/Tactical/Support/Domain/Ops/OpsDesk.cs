@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace BoscaliSummer.Modules.Support.Domain.Ops
+namespace BoscaliSummer.Features.Support.Domain.Ops
 {
     internal enum OpOutcome : byte
     {

@@ -1,14 +1,16 @@
 using System;
-using BoscaliSummer.Modules.Weather.Networking;
-using BoscaliSummer.Modules.Weather.Presentation;
-using BoscaliSummer.Modules.Weather.Runtime;
-using BoscaliSummer.Modules.Weather.Visuals;
 using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Modules.Weather.Configuration;
+using BoscaliSummer.Core.Contracts.Scope;
 using BoscaliSummer.Core.Modules;
 using BoscaliSummer.Core.Ui;
+using BoscaliSummer.Features.Weather.Configuration;
+using BoscaliSummer.Features.Weather.Networking;
+using BoscaliSummer.Features.Weather.Presentation;
+using BoscaliSummer.Features.Weather.Presentation.MetOffice;
+using BoscaliSummer.Features.Weather.Runtime;
+using BoscaliSummer.Features.Weather.Visuals;
 
-namespace BoscaliSummer.Modules.Weather
+namespace BoscaliSummer.Features.Weather
 {
     internal sealed class WeatherModule : IModule
     {

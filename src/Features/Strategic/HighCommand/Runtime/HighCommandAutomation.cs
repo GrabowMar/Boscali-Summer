@@ -3,7 +3,7 @@ using System;
 using System.Collections.Generic;
 using static BoscaliSummer.Core.Diagnostics.AutomationArgs;
 
-namespace BoscaliSummer.Modules.HighCommand.Runtime
+namespace BoscaliSummer.Features.HighCommand.Runtime
 {
     public static class HighCommandAutomation
     {

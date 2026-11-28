@@ -1,4 +1,4 @@
-namespace BoscaliSummer.Modules.CombatAdjust.Runtime
+namespace BoscaliSummer.Features.CombatAdjust.Runtime
 {
     internal static class CombatStats
     {

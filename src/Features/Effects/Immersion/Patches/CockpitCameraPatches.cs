@@ -1,9 +1,10 @@
 using System;
 using System.Reflection;
-using BoscaliSummer.Modules.Immersion.Runtime;
 using HarmonyLib;
+using BoscaliSummer.Core;
+using BoscaliSummer.Features.Immersion.Runtime;
 
-namespace BoscaliSummer.Modules.Immersion.Patches
+namespace BoscaliSummer.Features.Immersion.Patches
 {
     [HarmonyPatch(typeof(CameraCockpitState), "UpdateState")]
     internal static class CockpitHeadRotationPatch

@@ -1,4 +1,4 @@
-namespace BoscaliSummer.Core.Contracts
+namespace BoscaliSummer.Core.Contracts.Scope
 {
     internal enum ApproachStage : byte { Intercept, Glide, Flare, Rollout }
 

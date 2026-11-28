@@ -1,14 +1,18 @@
 using System;
-using BoscaliSummer.Core.Lifecycle;
-using BoscaliSummer.Modules.CockpitControls.Configuration;
-using BoscaliSummer.Modules.CockpitControls.Domain;
-using BoscaliSummer.Modules.CockpitControls.Runtime;
-using NOAvionics;
 using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
+using BoscaliSummer.Core;
+using BoscaliSummer.Core.Lifecycle;
+using BoscaliSummer.Features.CockpitControls.Configuration;
+using BoscaliSummer.Features.CockpitControls.Domain;
+using BoscaliSummer.Features.CockpitControls.Domain.Menu;
+using BoscaliSummer.Features.CockpitControls.Runtime;
+using BoscaliSummer.Ui;
+using BoscaliSummer.Ui.Fui;
+using BoscaliSummer.Ui.Pure;
 
-namespace BoscaliSummer.Modules.CockpitControls.Presentation
+namespace BoscaliSummer.Features.CockpitControls.Presentation
 {
     internal sealed class AceRadialMenuUi : MonoBehaviour, ISceneService
     {

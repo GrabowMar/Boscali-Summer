@@ -1,9 +1,9 @@
 using System;
 using BoscaliSummer.Core.Modules;
-using BoscaliSummer.Modules.Pmc.Patches;
-using BoscaliSummer.Modules.Pmc.Runtime;
+using BoscaliSummer.Features.Pmc.Patches;
+using BoscaliSummer.Features.Pmc.Runtime;
 
-namespace BoscaliSummer.Modules.Pmc
+namespace BoscaliSummer.Features.Pmc
 {
     internal sealed class PmcModule : IModule
     {

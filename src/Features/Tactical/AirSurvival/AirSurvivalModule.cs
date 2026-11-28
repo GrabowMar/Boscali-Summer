@@ -1,8 +1,8 @@
 using System;
-using BoscaliSummer.Modules.AirSurvival.Patches;
 using BoscaliSummer.Core.Modules;
+using BoscaliSummer.Features.AirSurvival.Patches;
 
-namespace BoscaliSummer.Modules.AirSurvival
+namespace BoscaliSummer.Features.AirSurvival
 {
     internal sealed class AirSurvivalModule : IModule
     {

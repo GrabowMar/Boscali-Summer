@@ -1,4 +1,4 @@
-namespace BoscaliSummer.Modules.CombatAdjust.Domain
+namespace BoscaliSummer.Features.CombatAdjust.Domain
 {
     internal static class Seeded
     {

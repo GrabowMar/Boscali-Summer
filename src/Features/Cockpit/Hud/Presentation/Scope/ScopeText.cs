@@ -1,10 +1,11 @@
 using System;
 using System.Collections.Generic;
-using BoscaliSummer.Modules.Hud.Domain;
 using TMPro;
 using UnityEngine;
+using BoscaliSummer.Features.Hud.Domain;
+using BoscaliSummer.Features.Hud.Domain.Scope;
 
-namespace BoscaliSummer.Modules.Hud.Presentation
+namespace BoscaliSummer.Features.Hud.Presentation.Scope
 {
     internal enum ScopeAlign : byte { Left, Center, Right }
 

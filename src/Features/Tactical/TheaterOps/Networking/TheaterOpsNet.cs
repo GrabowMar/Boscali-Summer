@@ -1,16 +1,17 @@
 using System;
 using System.Collections.Generic;
-using BoscaliSummer.Modules.TheaterOps.Domain;
-using BoscaliSummer.Modules.TheaterOps.Runtime;
-using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Game;
-using BoscaliSummer.Core.Net;
 using Mirage;
 using Mirage.Serialization;
 using NuclearOption.Networking;
 using UnityEngine;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Core.Net;
+using BoscaliSummer.Features.TheaterOps.Domain;
+using BoscaliSummer.Features.TheaterOps.Runtime;
 
-namespace BoscaliSummer.Modules.TheaterOps.Networking
+namespace BoscaliSummer.Features.TheaterOps.Networking
 {
     [NetworkMessage]
     internal struct TheaterPriorityQuery

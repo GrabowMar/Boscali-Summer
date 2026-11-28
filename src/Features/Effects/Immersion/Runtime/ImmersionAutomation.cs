@@ -1,12 +1,13 @@
 #if !PUBLIC_RELEASE
 using System.Collections.Generic;
-using BoscaliSummer.Core.Fx;
-using BoscaliSummer.Core.Game;
-using BoscaliSummer.Modules.Immersion.Configuration;
 using UnityEngine;
 using static BoscaliSummer.Core.Diagnostics.AutomationArgs;
+using BoscaliSummer.Core;
+using BoscaliSummer.Core.Fx;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Features.Immersion.Configuration;
 
-namespace BoscaliSummer.Modules.Immersion.Runtime
+namespace BoscaliSummer.Features.Immersion.Runtime
 {
     public static class ImmersionAutomation
     {

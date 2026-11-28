@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
-
 using BoscaliSummer.Core.Math;
-namespace BoscaliSummer.Modules.Wing.Domain
+using BoscaliSummer.Features.Wing.Domain.Economy;
+using BoscaliSummer.Features.Wing.Domain.Orders;
+
+namespace BoscaliSummer.Features.Wing.Domain.Ground
 {
     internal static class LineupPlanner
     {

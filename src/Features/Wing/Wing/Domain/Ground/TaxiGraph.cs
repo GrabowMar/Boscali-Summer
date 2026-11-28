@@ -1,8 +1,9 @@
 using System;
 using System.Collections.Generic;
-
 using BoscaliSummer.Core.Math;
-namespace BoscaliSummer.Modules.Wing.Domain
+using BoscaliSummer.Features.Wing.Domain.Economy;
+
+namespace BoscaliSummer.Features.Wing.Domain.Ground
 {
     internal enum NodeKind : byte { Road, HangarExit, HoldShort, Threshold, RunwayExit, Service }
 

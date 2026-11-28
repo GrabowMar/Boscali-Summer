@@ -1,7 +1,8 @@
 using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Modules.Spooktober.Domain;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Features.Spooktober.Domain;
 
-namespace BoscaliSummer.Modules.Spooktober.Runtime
+namespace BoscaliSummer.Features.Spooktober.Runtime
 {
     internal sealed class SpookAce : IFallenAce
     {

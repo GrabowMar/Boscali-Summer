@@ -1,11 +1,15 @@
 using System;
+using BoscaliSummer.Core;
 using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
 using BoscaliSummer.Core.Modules;
 using BoscaliSummer.Core.Ui;
-using BoscaliSummer.Garrisons;
-using BoscaliSummer.Modules.UrbanCombat.Runtime;
+using BoscaliSummer.Features.UrbanCombat.Networking;
+using BoscaliSummer.Features.UrbanCombat.Patches;
+using BoscaliSummer.Features.UrbanCombat.Runtime;
+using BoscaliSummer.Features.UrbanCombat.Visuals;
 
-namespace BoscaliSummer.Modules.UrbanCombat
+namespace BoscaliSummer.Features.UrbanCombat
 {
     internal sealed class UrbanCombatModule : IModule
     {

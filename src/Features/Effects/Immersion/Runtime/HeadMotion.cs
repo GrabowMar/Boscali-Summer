@@ -1,7 +1,7 @@
-using BoscaliSummer.Modules.Immersion.Domain;
 using UnityEngine;
+using BoscaliSummer.Features.Immersion.Domain;
 
-namespace BoscaliSummer.Modules.Immersion.Runtime
+namespace BoscaliSummer.Features.Immersion.Runtime
 {
     internal sealed class HeadMotion
     {

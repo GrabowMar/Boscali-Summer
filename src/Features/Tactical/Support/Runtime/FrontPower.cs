@@ -1,6 +1,6 @@
-using BoscaliSummer.Modules.Support.Domain.Fronts;
+using BoscaliSummer.Features.Support.Domain.Fronts;
 
-namespace BoscaliSummer.Modules.Support.Runtime
+namespace BoscaliSummer.Features.Support.Runtime
 {
     internal interface IFrontPower
     {

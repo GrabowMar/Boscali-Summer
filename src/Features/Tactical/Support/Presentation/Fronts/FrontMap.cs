@@ -1,12 +1,14 @@
 using System.Collections.Generic;
-using BoscaliSummer.Core.Ui;
-using BoscaliSummer.Modules.Support.Presentation.Ops;
-using NOAvionics;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
+using BoscaliSummer.Core.Ui;
+using BoscaliSummer.Features.Support.Presentation.Ops;
+using BoscaliSummer.Ui;
+using BoscaliSummer.Ui.Fui;
+using BoscaliSummer.Ui.Pure;
 
-namespace BoscaliSummer.Modules.Support.Presentation.Fronts
+namespace BoscaliSummer.Features.Support.Presentation.Fronts
 {
     internal sealed class FrontMapView
     {

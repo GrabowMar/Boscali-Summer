@@ -1,4 +1,4 @@
-namespace BoscaliSummer.Modules.Wing.Domain
+namespace BoscaliSummer.Features.Wing.Domain.Personnel
 {
     internal enum PilotStatus : byte { Free, Inbound, Flying, Downed, Rescue, Missing, LocalSar, Captured, Kia }
 

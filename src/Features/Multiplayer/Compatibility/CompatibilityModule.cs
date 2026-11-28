@@ -2,9 +2,9 @@ using System;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Modules;
 using BoscaliSummer.Core.Ui;
-using BoscaliSummer.Modules.Compatibility.Runtime;
+using BoscaliSummer.Features.Compatibility.Runtime;
 
-namespace BoscaliSummer.Modules.Compatibility
+namespace BoscaliSummer.Features.Compatibility
 {
     internal sealed class CompatibilityModule : IModule
     {

@@ -4,22 +4,23 @@ using System.Diagnostics;
 using System.Reflection;
 using System.Threading.Tasks;
 using BepInEx.Logging;
-using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Game;
-using BoscaliSummer.Core.Lifecycle;
-using BoscaliSummer.Core.Services;
-using BoscaliSummer.Core.Util;
-using BoscaliSummer.Modules.Progression.Configuration;
-using BoscaliSummer.Modules.Progression.Networking;
-using BoscaliSummer.Modules.Progression.Presentation;
-using BoscaliSummer.Modules.Progression.Runtime;
 using HarmonyLib;
 using NuclearOption.Networking;
 using UnityEngine;
 using UnityEngine.Experimental.Rendering;
 using UnityEngine.Rendering;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Core.Lifecycle;
+using BoscaliSummer.Core.Services;
+using BoscaliSummer.Core.Util;
+using BoscaliSummer.Features.Progression.Configuration;
+using BoscaliSummer.Features.Progression.Networking;
+using BoscaliSummer.Features.Progression.Presentation;
+using BoscaliSummer.Features.Progression.Runtime;
 
-namespace BoscaliSummer.Modules.Progression.Visuals
+namespace BoscaliSummer.Features.Progression.Visuals
 {
     internal sealed class TailPaint : MonoBehaviour, ISceneService
     {

@@ -1,4 +1,4 @@
-namespace BoscaliSummer.Modules.Support.Domain.Calls
+namespace BoscaliSummer.Features.Support.Domain.Calls
 {
     internal sealed class TaskedIntent
     {

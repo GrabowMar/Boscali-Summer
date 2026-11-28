@@ -1,6 +1,6 @@
 using System;
 
-namespace BoscaliSummer.Modules.Gamemodes.Domain
+namespace BoscaliSummer.Features.Gamemodes.Domain
 {
     internal enum GameModeKind { None, WarBox, Fuzzball, Heavyweight }
 

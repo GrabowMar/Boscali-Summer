@@ -1,13 +1,15 @@
 using System.Collections.Generic;
-using BoscaliSummer.Modules.TheaterOps.Configuration;
-using BoscaliSummer.Modules.TheaterOps.Domain;
-using BoscaliSummer.Modules.TheaterOps.Networking;
-using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Lifecycle;
-using BoscaliSummer.Core.Game;
 using UnityEngine;
+using BoscaliSummer.Core;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Core.Lifecycle;
+using BoscaliSummer.Features.TheaterOps.Configuration;
+using BoscaliSummer.Features.TheaterOps.Domain;
+using BoscaliSummer.Features.TheaterOps.Networking;
 
-namespace BoscaliSummer.Modules.TheaterOps.Runtime
+namespace BoscaliSummer.Features.TheaterOps.Runtime
 {
     internal sealed class TheaterPriorityService : MonoBehaviour, ISceneService, IEnemyIntentSource
     {

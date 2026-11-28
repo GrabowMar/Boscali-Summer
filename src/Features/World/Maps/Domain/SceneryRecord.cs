@@ -1,6 +1,6 @@
 using System;
 
-namespace BoscaliSummer.Modules.Maps.Domain
+namespace BoscaliSummer.Features.Maps.Domain
 {
     internal struct SceneryRecord
     {

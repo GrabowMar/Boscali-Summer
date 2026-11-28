@@ -1,7 +1,7 @@
 using System;
 using BoscaliSummer.Core.Math;
 
-namespace BoscaliSummer.Modules.Autopilot.Domain
+namespace BoscaliSummer.Features.Autopilot.Domain
 {
     internal static class LandingEnergy
     {

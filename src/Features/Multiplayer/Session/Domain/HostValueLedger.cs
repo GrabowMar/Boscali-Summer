@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace BoscaliSummer.Modules.Session.Domain
+namespace BoscaliSummer.Features.Session.Domain
 {
     internal sealed class HostValueLedger
     {

@@ -1,10 +1,11 @@
 using BepInEx;
 using BepInEx.Logging;
-using BoscaliSummer.Core;
 using BoscaliSummer.Core.Config;
-using NOAvionics;
+using BoscaliSummer.Ui;
+using BoscaliSummer.Ui.Fui;
+using BoscaliSummer.Ui.Pure;
 
-namespace BoscaliSummer
+namespace BoscaliSummer.Core
 {
     [BepInPlugin(PluginGuid, PluginName, PluginVersion)]
 

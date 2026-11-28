@@ -1,10 +1,10 @@
 using System;
 using System.IO;
-using BoscaliSummer.Modules.Gamemodes.Domain;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
+using BoscaliSummer.Features.Gamemodes.Domain;
 
-namespace BoscaliSummer.Modules.Gamemodes.Runtime
+namespace BoscaliSummer.Features.Gamemodes.Runtime
 {
     internal static class GamemodeMissionBuilder
     {

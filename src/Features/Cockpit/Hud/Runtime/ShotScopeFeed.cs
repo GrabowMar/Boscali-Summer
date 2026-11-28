@@ -1,8 +1,9 @@
 using System;
-using BoscaliSummer.Modules.Hud.Domain;
 using UnityEngine;
+using BoscaliSummer.Features.Hud.Domain;
+using BoscaliSummer.Features.Hud.Domain.Scope;
 
-namespace BoscaliSummer.Modules.Hud.Runtime
+namespace BoscaliSummer.Features.Hud.Runtime
 {
     internal sealed class ShotScopeFeed
     {

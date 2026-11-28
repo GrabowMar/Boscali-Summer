@@ -1,13 +1,14 @@
 using System;
-using BoscaliSummer.Modules.Comms.Networking;
-using BoscaliSummer.Modules.Comms.Patches;
-using BoscaliSummer.Modules.Comms.Presentation;
-using BoscaliSummer.Modules.Comms.Runtime;
 using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
 using BoscaliSummer.Core.Modules;
 using BoscaliSummer.Core.Ui;
+using BoscaliSummer.Features.Comms.Networking;
+using BoscaliSummer.Features.Comms.Patches;
+using BoscaliSummer.Features.Comms.Presentation;
+using BoscaliSummer.Features.Comms.Runtime;
 
-namespace BoscaliSummer.Modules.Comms
+namespace BoscaliSummer.Features.Comms
 {
     internal sealed class CommsModule : IModule
     {

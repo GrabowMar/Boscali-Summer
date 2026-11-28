@@ -1,14 +1,14 @@
 using System;
 using System.Collections.Generic;
-using BoscaliSummer.Core.Game;
-using BoscaliSummer.Core.Lifecycle;
-using BoscaliSummer.Modules.SeaStructures.Configuration;
-using BoscaliSummer.Modules.SeaStructures.Domain;
 using Mirage;
 using NuclearOption.Networking;
 using UnityEngine;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Core.Lifecycle;
+using BoscaliSummer.Features.SeaStructures.Configuration;
+using BoscaliSummer.Features.SeaStructures.Domain;
 
-namespace BoscaliSummer.Modules.SeaStructures.Runtime
+namespace BoscaliSummer.Features.SeaStructures.Runtime
 {
     internal sealed class SeaStructureService : MonoBehaviour, ISceneService
     {

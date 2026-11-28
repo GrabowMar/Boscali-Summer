@@ -1,7 +1,7 @@
-using BoscaliSummer.Core.Lifecycle;
 using UnityEngine;
+using BoscaliSummer.Core.Lifecycle;
 
-namespace BoscaliSummer.Modules.CockpitControls.Runtime
+namespace BoscaliSummer.Features.CockpitControls.Runtime
 {
     internal enum LandingLightMode : byte { Off, On, Auto }
 

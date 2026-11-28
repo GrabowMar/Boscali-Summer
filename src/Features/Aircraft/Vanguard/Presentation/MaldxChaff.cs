@@ -1,8 +1,8 @@
-using BoscaliSummer.Core.Fx;
-using BoscaliSummer.Modules.Vanguard.Domain;
 using UnityEngine;
+using BoscaliSummer.Core.Fx;
+using BoscaliSummer.Features.Vanguard.Domain;
 
-namespace BoscaliSummer.Modules.Vanguard.Presentation
+namespace BoscaliSummer.Features.Vanguard.Presentation
 {
     internal static class MaldxChaff
     {

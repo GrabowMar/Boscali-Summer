@@ -1,6 +1,6 @@
-using BoscaliSummer.Modules.Support.Domain.Cyber;
+using BoscaliSummer.Features.Support.Domain.Cyber;
 
-namespace BoscaliSummer.Modules.Support.Runtime
+namespace BoscaliSummer.Features.Support.Runtime
 {
     internal sealed partial class CyberService
     {

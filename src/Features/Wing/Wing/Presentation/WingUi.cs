@@ -1,11 +1,14 @@
-using NOAvionics;
 using System;
 using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
+using BoscaliSummer.Features.Wing.Presentation.Wmc;
+using BoscaliSummer.Ui;
+using BoscaliSummer.Ui.Fui;
+using BoscaliSummer.Ui.Pure;
 
-namespace BoscaliSummer.Modules.Wing.Presentation
+namespace BoscaliSummer.Features.Wing.Presentation
 {
     internal static class WingUi
     {

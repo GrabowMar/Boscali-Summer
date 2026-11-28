@@ -1,6 +1,6 @@
 using System;
 
-namespace BoscaliSummer.Modules.Hud.Domain
+namespace BoscaliSummer.Features.Hud.Domain
 {
     [Flags]
     internal enum DamageFlags : byte { None = 0, EngineDamaged = 1, FuelLeak = 2, Fire = 4 }

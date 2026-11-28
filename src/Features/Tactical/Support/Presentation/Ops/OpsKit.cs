@@ -1,8 +1,10 @@
 using System;
-using BoscaliSummer.Modules.Support.Domain;
-using NOAvionics;
+using BoscaliSummer.Features.Support.Domain;
+using BoscaliSummer.Ui;
+using BoscaliSummer.Ui.Fui;
+using BoscaliSummer.Ui.Pure;
 
-namespace BoscaliSummer.Modules.Support.Presentation.Ops
+namespace BoscaliSummer.Features.Support.Presentation.Ops
 {
     internal static class OpsKit
     {

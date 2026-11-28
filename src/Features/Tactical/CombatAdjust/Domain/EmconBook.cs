@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace BoscaliSummer.Modules.CombatAdjust.Domain
+namespace BoscaliSummer.Features.CombatAdjust.Domain
 {
     internal sealed class EmconBook
     {

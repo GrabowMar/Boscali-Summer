@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Generic;
 using BepInEx.Configuration;
-using BoscaliSummer.Core.Game;
 using Newtonsoft.Json;
+using BoscaliSummer.Core.Game;
 
 namespace BoscaliSummer.Core.Config
 {

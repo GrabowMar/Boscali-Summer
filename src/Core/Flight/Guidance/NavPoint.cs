@@ -1,4 +1,4 @@
-namespace BoscaliSummer.Core.Flight
+namespace BoscaliSummer.Core.Flight.Guidance
 {
     internal struct NavPoint
     {

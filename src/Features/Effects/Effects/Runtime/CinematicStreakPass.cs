@@ -1,10 +1,10 @@
 using System;
-using BoscaliSummer.Core.Game;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
+using BoscaliSummer.Core.Game;
 
-namespace BoscaliSummer.Modules.Effects.Runtime
+namespace BoscaliSummer.Features.Effects.Runtime
 {
     internal sealed class CinematicStreakPass : ScriptableRenderPass, IDisposable
     {

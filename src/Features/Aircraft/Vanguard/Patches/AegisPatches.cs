@@ -1,17 +1,17 @@
 using System;
 using System.Collections;
 using System.Reflection;
-using BoscaliSummer.Core.Diagnostics;
-using BoscaliSummer.Core.Game;
-using BoscaliSummer.Modules.Vanguard.Domain;
-using BoscaliSummer.Modules.Vanguard.Presentation;
-using BoscaliSummer.Modules.Vanguard.Runtime;
 using HarmonyLib;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
+using BoscaliSummer.Core.Diagnostics;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Features.Vanguard.Domain;
+using BoscaliSummer.Features.Vanguard.Presentation;
+using BoscaliSummer.Features.Vanguard.Runtime;
 
-namespace BoscaliSummer.Modules.Vanguard.Patches
+namespace BoscaliSummer.Features.Vanguard.Patches
 {
     [HarmonyPatch]
     internal static class AegisRegisterPatch

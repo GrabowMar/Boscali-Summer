@@ -1,4 +1,4 @@
-namespace BoscaliSummer.Modules.Support.Domain.Ops
+namespace BoscaliSummer.Features.Support.Domain.Ops
 {
     internal static class OpsWords
     {

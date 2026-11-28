@@ -1,11 +1,13 @@
 using System;
 using System.Collections.Generic;
-using BoscaliSummer.Core.Game;
-using BoscaliSummer.Modules.Spooktober.Domain;
-using NOAvionics;
 using UnityEngine;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Features.Spooktober.Domain;
+using BoscaliSummer.Ui;
+using BoscaliSummer.Ui.Fui;
+using BoscaliSummer.Ui.Pure;
 
-namespace BoscaliSummer.Modules.Spooktober.Presentation
+namespace BoscaliSummer.Features.Spooktober.Presentation
 {
     internal sealed class SpookConsole
     {

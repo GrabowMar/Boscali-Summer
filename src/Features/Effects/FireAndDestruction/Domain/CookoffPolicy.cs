@@ -1,6 +1,6 @@
 using BoscaliSummer.Core.Math;
 
-namespace BoscaliSummer.Modules.FireAndDestruction.Domain
+namespace BoscaliSummer.Features.FireAndDestruction.Domain
 {
     internal static class CookoffPolicy
     {

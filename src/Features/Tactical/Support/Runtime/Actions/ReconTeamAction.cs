@@ -1,6 +1,6 @@
 using System;
 
-namespace BoscaliSummer.Modules.Support.Runtime.Actions
+namespace BoscaliSummer.Features.Support.Runtime.Actions
 {
     internal sealed class ReconTeamAction : ISupportAction
     {

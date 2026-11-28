@@ -1,17 +1,18 @@
-using BoscaliSummer.Modules.Vanguard.Presentation;
 using System;
-using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Game;
-using BoscaliSummer.Core.Lifecycle;
-using BoscaliSummer.Core.Net;
-using BoscaliSummer.Core.Services;
-using BoscaliSummer.Modules.Vanguard.Domain;
 using Mirage;
 using Mirage.Serialization;
 using NuclearOption.Networking;
 using UnityEngine;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Core.Lifecycle;
+using BoscaliSummer.Core.Net;
+using BoscaliSummer.Core.Services;
+using BoscaliSummer.Features.Vanguard.Domain;
+using BoscaliSummer.Features.Vanguard.Presentation;
 
-namespace BoscaliSummer.Modules.Vanguard.Networking
+namespace BoscaliSummer.Features.Vanguard.Networking
 {
     [NetworkMessage]
     internal struct OrcaNotice

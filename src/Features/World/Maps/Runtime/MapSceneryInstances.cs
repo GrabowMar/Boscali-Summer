@@ -6,7 +6,7 @@ using UnityEngine;
 using UnityEngine.Rendering;
 using Object = UnityEngine.Object;
 
-namespace BoscaliSummer.Modules.Maps.Runtime
+namespace BoscaliSummer.Features.Maps.Runtime
 {
     [DefaultExecutionOrder(9)]
     internal sealed class MapSceneryInstances : MonoBehaviour

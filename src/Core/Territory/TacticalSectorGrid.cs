@@ -1,10 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
-using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Math;
 #if !NET8_0_OR_GREATER
 using UnityEngine;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Core.Math;
 #endif
 
 namespace BoscaliSummer.Core.Territory

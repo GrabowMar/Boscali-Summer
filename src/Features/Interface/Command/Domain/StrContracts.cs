@@ -1,9 +1,10 @@
 using System;
 using System.Collections.Generic;
-using BoscaliSummer.Core.Contracts;
 using UnityEngine;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
 
-namespace BoscaliSummer.Modules.Command.Domain
+namespace BoscaliSummer.Features.Command.Domain
 {
     internal enum StrItemKind : byte { None = 0, Effort = 1, Proposal = 2, Front = 3, Sortie = 4, Post = 5 }
 

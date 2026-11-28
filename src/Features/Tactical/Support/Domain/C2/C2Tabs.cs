@@ -1,4 +1,4 @@
-namespace BoscaliSummer.Modules.Support.Domain.C2
+namespace BoscaliSummer.Features.Support.Domain.C2
 {
     internal static class C2Tabs
     {

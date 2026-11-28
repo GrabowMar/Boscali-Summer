@@ -1,7 +1,7 @@
 using System.Collections.Generic;
-using BoscaliSummer.Modules.CombatAdjust.Domain;
+using BoscaliSummer.Features.CombatAdjust.Domain;
 
-namespace BoscaliSummer.Modules.CombatAdjust.Runtime
+namespace BoscaliSummer.Features.CombatAdjust.Runtime
 {
     internal sealed class Emcon
     {

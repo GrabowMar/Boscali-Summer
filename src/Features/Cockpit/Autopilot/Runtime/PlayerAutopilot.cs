@@ -4,12 +4,16 @@ using BepInEx.Logging;
 using NuclearOption.MissionEditorScripts;
 using UnityEngine;
 using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Flight;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Core.Flight.Control;
+using BoscaliSummer.Core.Flight.Game;
+using BoscaliSummer.Core.Flight.Guidance;
+using BoscaliSummer.Core.Flight.Limits;
 using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Core.Ui;
-using BoscaliSummer.Modules.Autopilot.Domain;
+using BoscaliSummer.Features.Autopilot.Domain;
 
-namespace BoscaliSummer.Modules.Autopilot.Runtime
+namespace BoscaliSummer.Features.Autopilot.Runtime
 {
     internal sealed class PlayerAutopilot : MonoBehaviour, ISceneService, IPlayerAutopilot
     {

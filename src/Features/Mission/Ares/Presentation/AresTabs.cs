@@ -1,13 +1,16 @@
 using System;
 using BepInEx.Configuration;
+using UnityEngine;
 using BoscaliSummer.Core.Config;
 using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Modules.Ares.Domain;
-using BoscaliSummer.Modules.Ares.Runtime;
-using NOAvionics;
-using UnityEngine;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Features.Ares.Domain;
+using BoscaliSummer.Features.Ares.Runtime;
+using BoscaliSummer.Ui;
+using BoscaliSummer.Ui.Fui;
+using BoscaliSummer.Ui.Pure;
 
-namespace BoscaliSummer.Modules.Ares.Presentation
+namespace BoscaliSummer.Features.Ares.Presentation
 {
     internal sealed class AresTabs : IMiscTabs
     {

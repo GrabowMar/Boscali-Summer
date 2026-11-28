@@ -1,6 +1,6 @@
 using System;
 
-namespace BoscaliSummer.Modules.Weather.Domain
+namespace BoscaliSummer.Features.Weather.Domain
 {
     internal enum WeatherScenario { HurricaneEye, SquallAssault, MountainWave, SeaFog, FrontalPassage, ResetAll }
 

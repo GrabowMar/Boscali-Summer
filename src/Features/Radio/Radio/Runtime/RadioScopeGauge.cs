@@ -1,6 +1,7 @@
 using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
 
-namespace BoscaliSummer.Modules.Radio.Runtime
+namespace BoscaliSummer.Features.Radio.Runtime
 {
     internal sealed class RadioScopeGauge
     {

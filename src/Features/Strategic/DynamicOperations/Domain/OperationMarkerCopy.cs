@@ -1,8 +1,10 @@
 using System;
 using System.Globalization;
-using NOAvionics;
+using BoscaliSummer.Ui;
+using BoscaliSummer.Ui.Fui;
+using BoscaliSummer.Ui.Pure;
 
-namespace BoscaliSummer.Modules.DynamicOperations.Domain
+namespace BoscaliSummer.Features.DynamicOperations.Domain
 {
     internal enum MarkerTone
     {

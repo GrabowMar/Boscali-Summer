@@ -1,10 +1,12 @@
-using NOAvionics;
-using BoscaliSummer.Modules.Command.Configuration;
 using UnityEngine;
 using UnityEngine.UI;
 using Object = UnityEngine.Object;
+using BoscaliSummer.Features.Command.Configuration;
+using BoscaliSummer.Ui;
+using BoscaliSummer.Ui.Fui;
+using BoscaliSummer.Ui.Pure;
 
-namespace BoscaliSummer.Modules.Command.Presentation.MapUi
+namespace BoscaliSummer.Features.Command.Presentation.MapUi
 {
     internal static class MfdMapDeck
     {

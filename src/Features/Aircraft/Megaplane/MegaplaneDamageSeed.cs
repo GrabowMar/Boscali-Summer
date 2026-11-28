@@ -6,7 +6,7 @@ using Mirage;
 using Mirage.Serialization;
 using UnityEngine;
 
-namespace BoscaliSummer.Modules.Megaplane
+namespace BoscaliSummer.Features.Megaplane
 {
     [NetworkMessage]
     internal struct MegaplaneDamageSeed

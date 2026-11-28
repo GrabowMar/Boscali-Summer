@@ -1,8 +1,9 @@
-using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Services;
 using UnityEngine;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Core.Services;
 
-namespace BoscaliSummer.Modules.Support.Runtime.Actions
+namespace BoscaliSummer.Features.Support.Runtime.Actions
 {
     internal sealed class FortifyAction : ISupportAction
     {

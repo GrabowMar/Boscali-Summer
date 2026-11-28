@@ -1,7 +1,7 @@
 using System.Text;
-
 using BoscaliSummer.Core.Math;
-namespace BoscaliSummer.Core.Flight
+
+namespace BoscaliSummer.Core.Flight.Limits
 {
     internal enum ConstraintId : byte { None, Collision, Terrain, Envelope, Gcas, Authority }
 

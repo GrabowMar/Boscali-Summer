@@ -4,7 +4,7 @@ using System.Linq;
 using HarmonyLib;
 using UnityEngine;
 
-namespace BoscaliSummer.Modules.Scenario.Runtime
+namespace BoscaliSummer.Features.Scenario.Runtime
 {
     internal sealed class ScenarioOrders
     {

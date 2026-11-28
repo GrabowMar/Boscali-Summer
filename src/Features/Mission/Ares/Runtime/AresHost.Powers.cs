@@ -1,13 +1,14 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using UnityEngine;
 using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Services;
-using BoscaliSummer.Modules.Ares.Domain;
-using UnityEngine;
+using BoscaliSummer.Features.Ares.Domain;
 
-namespace BoscaliSummer.Modules.Ares.Runtime
+namespace BoscaliSummer.Features.Ares.Runtime
 {
     internal sealed partial class AresHost
     {

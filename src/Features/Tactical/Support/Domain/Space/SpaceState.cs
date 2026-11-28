@@ -1,6 +1,6 @@
 using System;
 
-namespace BoscaliSummer.Modules.Support.Domain.Space
+namespace BoscaliSummer.Features.Support.Domain.Space
 {
     internal readonly struct SpaceTaskReservation
     {

@@ -1,9 +1,9 @@
 using UnityEngine;
 using UnityEngine.Rendering;
-using BoscaliSummer.Modules.Immersion.Domain;
-using BoscaliSummer.Modules.Immersion.Configuration;
+using BoscaliSummer.Features.Immersion.Configuration;
+using BoscaliSummer.Features.Immersion.Domain;
 
-namespace BoscaliSummer.Modules.Immersion.Visuals
+namespace BoscaliSummer.Features.Immersion.Visuals
 {
     internal sealed class CockpitPilotRig
     {

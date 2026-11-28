@@ -1,11 +1,11 @@
 using System;
 using System.Collections.Generic;
-using BoscaliSummer.Core.Game;
-using BoscaliSummer.Modules.Ares.Domain;
 using NuclearOption.SavedMission;
 using UnityEngine;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Features.Ares.Domain;
 
-namespace BoscaliSummer.Modules.Ares.Runtime
+namespace BoscaliSummer.Features.Ares.Runtime
 {
     internal sealed partial class AresHost
     {

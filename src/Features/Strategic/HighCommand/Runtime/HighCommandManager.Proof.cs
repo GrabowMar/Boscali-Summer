@@ -1,13 +1,14 @@
 #if !PUBLIC_RELEASE
 using System;
 using System.Collections.Generic;
-using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Modules.HighCommand.Domain;
 using HarmonyLib;
 using NuclearOption.Networking;
 using UnityEngine;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Features.HighCommand.Domain;
 
-namespace BoscaliSummer.Modules.HighCommand.Runtime
+namespace BoscaliSummer.Features.HighCommand.Runtime
 {
     internal sealed partial class HighCommandManager
     {

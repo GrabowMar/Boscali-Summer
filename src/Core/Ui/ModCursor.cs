@@ -1,6 +1,8 @@
 using System.Collections.Generic;
-using NOAvionics;
 using UnityEngine;
+using BoscaliSummer.Ui;
+using BoscaliSummer.Ui.Fui;
+using BoscaliSummer.Ui.Pure;
 
 namespace BoscaliSummer.Core.Ui
 {

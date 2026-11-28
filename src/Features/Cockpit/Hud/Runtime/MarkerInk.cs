@@ -1,12 +1,16 @@
 using System.Runtime.CompilerServices;
-using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Modules.Hud.Domain;
 using HarmonyLib;
-using NOAvionics;
 using UnityEngine;
 using UnityEngine.UI;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Features.Hud.Domain;
+using BoscaliSummer.Features.Hud.Domain.Scope;
+using BoscaliSummer.Ui;
+using BoscaliSummer.Ui.Fui;
+using BoscaliSummer.Ui.Pure;
 
-namespace BoscaliSummer.Modules.Hud.Runtime
+namespace BoscaliSummer.Features.Hud.Runtime
 {
     internal static class MarkerInk
     {

@@ -1,7 +1,7 @@
-using BoscaliSummer.Core.Ui;
 using UnityEngine;
+using BoscaliSummer.Core.Ui;
 
-namespace BoscaliSummer.Modules.Command.Presentation.MapUi
+namespace BoscaliSummer.Features.Command.Presentation.MapUi
 {
     internal static class MapUiPointer
     {

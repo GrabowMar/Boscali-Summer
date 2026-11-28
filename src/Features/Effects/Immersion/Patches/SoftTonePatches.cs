@@ -2,11 +2,11 @@ using System.Collections.Generic;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using BepInEx.Configuration;
-using BoscaliSummer.Core.Fx;
 using HarmonyLib;
 using UnityEngine;
+using BoscaliSummer.Core.Fx;
 
-namespace BoscaliSummer.Modules.Immersion.Patches
+namespace BoscaliSummer.Features.Immersion.Patches
 {
     internal static class SoftTones
     {

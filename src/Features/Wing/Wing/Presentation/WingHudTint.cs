@@ -2,13 +2,15 @@ using System;
 using System.Reflection;
 using HarmonyLib;
 using UnityEngine;
+using BoscaliSummer.Features.Wing.Configuration;
+using BoscaliSummer.Features.Wing.Runtime;
+using BoscaliSummer.Features.Wing.Runtime.Chatter;
+using BoscaliSummer.Features.Wing.Runtime.Personnel;
 
-using BoscaliSummer.Modules.Wing.Runtime;
-using BoscaliSummer.Modules.Wing.Configuration;
 
 #pragma warning disable IDE0051
 
-namespace BoscaliSummer.Modules.Wing.Presentation
+namespace BoscaliSummer.Features.Wing.Presentation
 {
     internal static class WingHudTint
     {

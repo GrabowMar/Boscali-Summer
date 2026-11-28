@@ -1,6 +1,6 @@
 using System;
 
-namespace BoscaliSummer.Modules.Weather.Domain
+namespace BoscaliSummer.Features.Weather.Domain
 {
     internal enum StoryKind : byte { FrontalSystem = 0, ColdFront = 1, ConvectiveDay = 2, Occluded = 3, HighPressure = 4 }
 

@@ -1,8 +1,11 @@
 using System;
 using System.Globalization;
-using static BoscaliSummer.Modules.Wing.Domain.WmcText;
+using static BoscaliSummer.Features.Wing.Domain.Ui.Wmc.WmcText;
+using BoscaliSummer.Features.Wing.Domain.Economy;
+using BoscaliSummer.Features.Wing.Domain.Ground;
+using BoscaliSummer.Features.Wing.Domain.Orders;
 
-namespace BoscaliSummer.Modules.Wing.Domain
+namespace BoscaliSummer.Features.Wing.Domain.Ui.Wmc
 {
     internal static class SupplyWords
     {

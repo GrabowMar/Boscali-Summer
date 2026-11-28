@@ -1,12 +1,12 @@
 using System;
 using System.Reflection;
-using BoscaliSummer.Core.Diagnostics;
-using BoscaliSummer.Core.Game;
-using BoscaliSummer.Modules.Vanguard.Domain;
 using HarmonyLib;
 using Mirage;
+using BoscaliSummer.Core.Diagnostics;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Features.Vanguard.Domain;
 
-namespace BoscaliSummer.Modules.Vanguard.Patches
+namespace BoscaliSummer.Features.Vanguard.Patches
 {
     [HarmonyPatch]
     internal static class DronePrefabRegistrationPatch

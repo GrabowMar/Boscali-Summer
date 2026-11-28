@@ -1,7 +1,7 @@
 using BepInEx.Configuration;
 using UnityEngine;
 
-namespace BoscaliSummer.Modules.Comms.Configuration
+namespace BoscaliSummer.Features.Comms.Configuration
 {
     internal sealed class CommsSettings
     {

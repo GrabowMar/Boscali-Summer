@@ -1,6 +1,7 @@
 using HarmonyLib;
+using BoscaliSummer.Features.UrbanCombat.Runtime;
 
-namespace BoscaliSummer.Garrisons
+namespace BoscaliSummer.Features.UrbanCombat.Patches
 {
     [HarmonyPatch(typeof(MountedTroops), nameof(MountedTroops.Fire))]
     internal static class MountedTroopsFirePatch

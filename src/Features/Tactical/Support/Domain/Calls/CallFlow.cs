@@ -1,6 +1,6 @@
-using BoscaliSummer.Modules.Support.Runtime;
+using BoscaliSummer.Features.Support.Runtime;
 
-namespace BoscaliSummer.Modules.Support.Domain.Calls
+namespace BoscaliSummer.Features.Support.Domain.Calls
 {
     internal enum ArmStep : byte { Armed, Fire, Bounce }
 

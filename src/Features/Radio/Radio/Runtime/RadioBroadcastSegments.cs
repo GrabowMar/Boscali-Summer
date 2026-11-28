@@ -4,7 +4,7 @@ using System.IO;
 using System.Text;
 using BoscaliSummer.Core.Util;
 
-namespace BoscaliSummer.Modules.Radio.Runtime
+namespace BoscaliSummer.Features.Radio.Runtime
 {
     internal static class RadioBroadcastSegments
     {

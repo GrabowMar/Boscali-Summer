@@ -1,6 +1,6 @@
 using Rewired;
 
-namespace BoscaliSummer.Modules.CockpitControls.Runtime
+namespace BoscaliSummer.Features.CockpitControls.Runtime
 {
     internal static class AceRadialInputGuard
     {

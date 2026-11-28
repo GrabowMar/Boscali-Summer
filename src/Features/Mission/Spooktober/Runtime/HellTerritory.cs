@@ -2,13 +2,14 @@ using System;
 using System.Collections.Generic;
 using System.Reflection;
 using System.Runtime.ExceptionServices;
-using BoscaliSummer.Core.Game;
-using BoscaliSummer.Modules.Spooktober.Domain;
 using HarmonyLib;
 using UnityEngine;
 using UnityEngine.Rendering;
+using BoscaliSummer.Core;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Features.Spooktober.Domain;
 
-namespace BoscaliSummer.Modules.Spooktober.Runtime
+namespace BoscaliSummer.Features.Spooktober.Runtime
 {
     internal static class HellTerritory
     {

@@ -1,4 +1,4 @@
-namespace BoscaliSummer.Modules.Autopilot.Domain
+namespace BoscaliSummer.Features.Autopilot.Domain
 {
     internal static class AirframeSeverity
     {

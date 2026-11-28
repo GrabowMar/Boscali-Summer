@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace BoscaliSummer.Modules.Gamemodes.Domain
+namespace BoscaliSummer.Features.Gamemodes.Domain
 {
     internal enum GamemodePhase { Running, Intermission, Finished }
 

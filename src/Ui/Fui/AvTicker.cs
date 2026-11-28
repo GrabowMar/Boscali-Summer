@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using Unity.Profiling;
 using UnityEngine;
 
-namespace NOAvionics
+namespace BoscaliSummer.Ui.Fui
 {
     public enum AvTickRate { Fast, Slow }
 

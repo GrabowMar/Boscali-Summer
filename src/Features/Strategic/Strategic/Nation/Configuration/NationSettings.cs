@@ -1,6 +1,6 @@
 using BepInEx.Configuration;
 
-namespace BoscaliSummer.Modules.Strategic.Nation.Configuration
+namespace BoscaliSummer.Features.Strategic.Nation.Configuration
 {
     internal sealed class NationSettings
     {

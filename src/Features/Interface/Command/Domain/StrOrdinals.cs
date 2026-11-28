@@ -1,6 +1,6 @@
 using System.Collections.Generic;
 
-namespace BoscaliSummer.Modules.Command.Domain
+namespace BoscaliSummer.Features.Command.Domain
 {
     internal sealed class StrOrdinals
     {

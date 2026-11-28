@@ -1,14 +1,15 @@
 using System;
-using BoscaliSummer.Modules.Squad.Runtime;
-using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Game;
-using BoscaliSummer.Core.Net;
 using Mirage;
 using Mirage.Serialization;
 using NuclearOption.Networking;
 using UnityEngine;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Core.Net;
+using BoscaliSummer.Features.Squad.Runtime;
 
-namespace BoscaliSummer.Modules.Squad.Networking
+namespace BoscaliSummer.Features.Squad.Networking
 {
     [NetworkMessage]
     internal struct SquadQuery { public byte Protocol; public uint Scene, Token, Revision; }

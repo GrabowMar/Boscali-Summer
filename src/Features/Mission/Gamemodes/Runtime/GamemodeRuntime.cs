@@ -1,16 +1,17 @@
 using System;
 using System.Collections.Generic;
-using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Game;
-using BoscaliSummer.Core.Lifecycle;
-using BoscaliSummer.Modules.Gamemodes.Domain;
-using BoscaliSummer.Modules.Gamemodes.Networking;
 using NuclearOption.Networking;
 using NuclearOption.SavedMission;
 using NuclearOption.SavedMission.Outcomes;
 using UnityEngine;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Core.Lifecycle;
+using BoscaliSummer.Features.Gamemodes.Domain;
+using BoscaliSummer.Features.Gamemodes.Networking;
 
-namespace BoscaliSummer.Modules.Gamemodes.Runtime
+namespace BoscaliSummer.Features.Gamemodes.Runtime
 {
     internal sealed class GamemodeRuntime : MonoBehaviour, ISceneService, IMissionDashboardView
     {

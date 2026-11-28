@@ -1,8 +1,10 @@
 using System;
 using BoscaliSummer.Core.Config;
-using NOAvionics;
+using BoscaliSummer.Ui;
+using BoscaliSummer.Ui.Fui;
+using BoscaliSummer.Ui.Pure;
 
-namespace BoscaliSummer.Modules.Command.Presentation.MapUi
+namespace BoscaliSummer.Features.Command.Presentation.MapUi
 {
     internal sealed partial class SettingsMfdPanel
     {

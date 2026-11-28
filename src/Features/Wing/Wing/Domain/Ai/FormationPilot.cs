@@ -1,8 +1,16 @@
 using System;
-
+using BoscaliSummer.Core.Flight.Control;
+using BoscaliSummer.Core.Flight.Game;
+using BoscaliSummer.Core.Flight.Guidance;
+using BoscaliSummer.Core.Flight.Limits;
 using BoscaliSummer.Core.Math;
-using BoscaliSummer.Core.Flight;
-namespace BoscaliSummer.Modules.Wing.Domain
+using BoscaliSummer.Features.Wing.Domain.Combat;
+using BoscaliSummer.Features.Wing.Domain.Economy;
+using BoscaliSummer.Features.Wing.Domain.Flight;
+using BoscaliSummer.Features.Wing.Domain.Formation;
+using BoscaliSummer.Features.Wing.Domain.Orders;
+
+namespace BoscaliSummer.Features.Wing.Domain.Ai
 {
     internal sealed class FormationPilot
     {

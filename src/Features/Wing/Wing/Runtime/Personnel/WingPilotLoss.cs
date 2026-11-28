@@ -1,8 +1,8 @@
 using System.Reflection;
-using BoscaliSummer.Core.Game;
 using HarmonyLib;
+using BoscaliSummer.Core.Game;
 
-namespace BoscaliSummer.Modules.Wing.Runtime
+namespace BoscaliSummer.Features.Wing.Runtime.Personnel
 {
 #pragma warning disable IDE0051
     [HarmonyPatch(typeof(Pilot), nameof(Pilot.ApplyDamage))]

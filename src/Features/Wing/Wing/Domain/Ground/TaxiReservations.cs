@@ -1,7 +1,8 @@
 using System.Collections.Generic;
 using BoscaliSummer.Core.Math;
+using BoscaliSummer.Features.Wing.Domain.Economy;
 
-namespace BoscaliSummer.Modules.Wing.Domain
+namespace BoscaliSummer.Features.Wing.Domain.Ground
 {
     internal enum TaxiPriority : byte { TaxiIn = 0, Departing = 1, Landing = 2 }
 

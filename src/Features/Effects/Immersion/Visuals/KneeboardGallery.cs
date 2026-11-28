@@ -1,12 +1,13 @@
 using System;
-using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Util;
-using BoscaliSummer.Modules.Immersion.Configuration;
-using BoscaliSummer.Modules.Immersion.Domain;
 using UnityEngine;
 using Object = UnityEngine.Object;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Core.Util;
+using BoscaliSummer.Features.Immersion.Configuration;
+using BoscaliSummer.Features.Immersion.Domain;
 
-namespace BoscaliSummer.Modules.Immersion.Visuals
+namespace BoscaliSummer.Features.Immersion.Visuals
 {
     internal sealed class KneeboardGallery : IKneeboardGallery
     {

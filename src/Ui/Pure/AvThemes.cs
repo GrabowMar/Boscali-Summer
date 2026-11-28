@@ -1,4 +1,4 @@
-namespace NOAvionics
+namespace BoscaliSummer.Ui.Pure
 {
     public enum AvThemeId { Portal, Steel, Ace, Phosphor, FieldOps, Amber, Glass, NightOps, Custom }
 

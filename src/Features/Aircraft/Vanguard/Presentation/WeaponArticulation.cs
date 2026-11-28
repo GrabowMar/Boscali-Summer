@@ -1,7 +1,7 @@
-using BoscaliSummer.Modules.Vanguard.Domain;
 using UnityEngine;
+using BoscaliSummer.Features.Vanguard.Domain;
 
-namespace BoscaliSummer.Modules.Vanguard.Presentation
+namespace BoscaliSummer.Features.Vanguard.Presentation
 {
     internal sealed class WeaponArticulation : MonoBehaviour
     {

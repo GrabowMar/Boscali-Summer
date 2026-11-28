@@ -1,12 +1,12 @@
 using System;
-using BoscaliSummer.Core.Diagnostics;
-using BoscaliSummer.Core.Game;
-using BoscaliSummer.Modules.CombatAdjust.Runtime;
 using HarmonyLib;
 using NuclearOption.Jobs;
 using UnityEngine;
+using BoscaliSummer.Core.Diagnostics;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Features.CombatAdjust.Runtime;
 
-namespace BoscaliSummer.Modules.CombatAdjust.Patches
+namespace BoscaliSummer.Features.CombatAdjust.Patches
 {
     internal static class CombatScope
     {

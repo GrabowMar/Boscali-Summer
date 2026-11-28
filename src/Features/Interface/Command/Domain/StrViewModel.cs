@@ -1,7 +1,8 @@
-using BoscaliSummer.Core.Contracts;
 using UnityEngine;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
 
-namespace BoscaliSummer.Modules.Command.Domain
+namespace BoscaliSummer.Features.Command.Domain
 {
     internal enum StrBoardMode : byte
     {
@@ -190,7 +191,7 @@ namespace BoscaliSummer.Modules.Command.Domain
         public string Key, Value, Caption, Help;
 
         public float Bar;
-        public NOAvionics.AvState State;
+        public BoscaliSummer.Ui.Pure.AvState State;
     }
 
     internal struct StrBalance

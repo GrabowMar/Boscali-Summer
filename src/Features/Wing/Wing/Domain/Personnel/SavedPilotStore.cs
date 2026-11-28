@@ -1,8 +1,9 @@
 using System;
 using System.Collections.Generic;
-
 using BoscaliSummer.Core.Util;
-namespace BoscaliSummer.Modules.Wing.Domain
+using BoscaliSummer.Features.Wing.Domain.Economy;
+
+namespace BoscaliSummer.Features.Wing.Domain.Personnel
 {
     internal struct MissionLine
     {

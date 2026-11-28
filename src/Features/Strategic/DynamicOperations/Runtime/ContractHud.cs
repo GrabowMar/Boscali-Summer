@@ -1,14 +1,18 @@
 using System.Collections.Generic;
-using BoscaliSummer.Modules.DynamicOperations.Domain;
-using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Lifecycle;
-using BoscaliSummer.Core.Game;
-using BoscaliSummer.Core.Ui;
-using NOAvionics;
 using UnityEngine;
 using UnityEngine.UI;
+using BoscaliSummer.Core;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Core.Lifecycle;
+using BoscaliSummer.Core.Ui;
+using BoscaliSummer.Features.DynamicOperations.Domain;
+using BoscaliSummer.Ui;
+using BoscaliSummer.Ui.Fui;
+using BoscaliSummer.Ui.Pure;
 
-namespace BoscaliSummer.Modules.DynamicOperations.Runtime
+namespace BoscaliSummer.Features.DynamicOperations.Runtime
 {
     internal sealed class ContractHud : MonoBehaviour, ISceneService
     {

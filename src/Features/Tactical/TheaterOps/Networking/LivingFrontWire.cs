@@ -1,10 +1,11 @@
 using System;
-using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Net;
-using BoscaliSummer.Modules.TheaterOps.Domain;
 using Mirage.Serialization;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Core.Net;
+using BoscaliSummer.Features.TheaterOps.Domain;
 
-namespace BoscaliSummer.Modules.TheaterOps.Networking
+namespace BoscaliSummer.Features.TheaterOps.Networking
 {
     internal static class LivingFrontWire
     {

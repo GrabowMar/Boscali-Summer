@@ -1,4 +1,6 @@
-namespace BoscaliSummer.Modules.Wing.Domain
+using BoscaliSummer.Features.Wing.Domain.Ground;
+using BoscaliSummer.Features.Wing.Domain.Tasks;
+namespace BoscaliSummer.Features.Wing.Domain.Ui.Wmc
 {
     internal enum MapMode : byte { Off, Move, Route, Orbit, Hold, Attack, Cargo, Land, Cap, Sweep }
 

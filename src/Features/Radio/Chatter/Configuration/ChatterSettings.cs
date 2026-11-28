@@ -1,7 +1,7 @@
 using BepInEx.Configuration;
 using BoscaliSummer.Core.Chatter;
 
-namespace BoscaliSummer.Modules.Chatter.Configuration
+namespace BoscaliSummer.Features.Chatter.Configuration
 {
     internal sealed class ChatterSettings
     {

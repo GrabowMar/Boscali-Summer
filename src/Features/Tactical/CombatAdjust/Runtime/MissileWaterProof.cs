@@ -2,12 +2,12 @@
 using System;
 using System.Collections.Generic;
 using System.Reflection;
-using BoscaliSummer.Core.Diagnostics;
-using BoscaliSummer.Core.Game;
 using HarmonyLib;
 using UnityEngine;
+using BoscaliSummer.Core.Diagnostics;
+using BoscaliSummer.Core.Game;
 
-namespace BoscaliSummer.Modules.CombatAdjust.Runtime
+namespace BoscaliSummer.Features.CombatAdjust.Runtime
 {
     public static class MissileWaterProof
     {

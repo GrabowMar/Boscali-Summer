@@ -1,6 +1,6 @@
 using BoscaliSummer.Core.Math;
 
-namespace BoscaliSummer.Modules.Trenches.Domain
+namespace BoscaliSummer.Features.Trenches.Domain
 {
     internal static class TrenchWire
     {

@@ -1,4 +1,7 @@
-namespace BoscaliSummer.Modules.Wing.Domain
+using BoscaliSummer.Features.Wing.Domain.Economy;
+using BoscaliSummer.Features.Wing.Domain.Flight;
+using BoscaliSummer.Features.Wing.Domain.Tasks;
+namespace BoscaliSummer.Features.Wing.Domain.Ai
 {
     internal enum BehaviourId : byte { Rejoin, StationKeep, HoldOverhead, Trail, Defend,
 

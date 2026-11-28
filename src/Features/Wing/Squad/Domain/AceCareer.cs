@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace BoscaliSummer.Modules.Squad.Domain
+namespace BoscaliSummer.Features.Squad.Domain
 {
     internal enum HuntOutcome { Hunting, Defeated, TargetLost, Expired }
 

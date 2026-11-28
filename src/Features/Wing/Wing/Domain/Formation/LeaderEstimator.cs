@@ -1,8 +1,12 @@
 using System;
-
+using BoscaliSummer.Core.Flight.Control;
+using BoscaliSummer.Core.Flight.Game;
+using BoscaliSummer.Core.Flight.Guidance;
+using BoscaliSummer.Core.Flight.Limits;
 using BoscaliSummer.Core.Math;
-using BoscaliSummer.Core.Flight;
-namespace BoscaliSummer.Modules.Wing.Domain
+using BoscaliSummer.Features.Wing.Domain.Economy;
+
+namespace BoscaliSummer.Features.Wing.Domain.Formation
 {
     internal enum AnchorKind : byte { Player, Aircraft, Ground }
 

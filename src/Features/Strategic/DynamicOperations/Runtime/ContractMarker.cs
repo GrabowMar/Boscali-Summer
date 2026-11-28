@@ -1,12 +1,14 @@
-using BoscaliSummer.Modules.DynamicOperations.Domain;
-using BoscaliSummer.Core.Game;
-using BoscaliSummer.Core.Ui;
-using NOAvionics;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Core.Ui;
+using BoscaliSummer.Features.DynamicOperations.Domain;
+using BoscaliSummer.Ui;
+using BoscaliSummer.Ui.Fui;
+using BoscaliSummer.Ui.Pure;
 
-namespace BoscaliSummer.Modules.DynamicOperations.Runtime
+namespace BoscaliSummer.Features.DynamicOperations.Runtime
 {
     internal sealed class ContractMarker
     {

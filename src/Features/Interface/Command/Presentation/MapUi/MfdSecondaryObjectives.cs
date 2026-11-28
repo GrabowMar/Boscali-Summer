@@ -2,9 +2,12 @@ using System;
 using System.Globalization;
 using System.Text;
 using BoscaliSummer.Core.Contracts;
-using NOAvionics;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Ui;
+using BoscaliSummer.Ui.Fui;
+using BoscaliSummer.Ui.Pure;
 
-namespace BoscaliSummer.Modules.Command.Presentation.MapUi
+namespace BoscaliSummer.Features.Command.Presentation.MapUi
 {
     internal enum BoardEmptyReason
     {

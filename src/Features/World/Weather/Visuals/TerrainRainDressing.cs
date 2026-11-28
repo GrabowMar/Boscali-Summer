@@ -1,11 +1,12 @@
 using System.Collections.Generic;
 using UnityEngine;
-using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Fx;
 using UnityEngine.Rendering;
-using BoscaliSummer.Modules.Weather.Domain;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Core.Fx;
+using BoscaliSummer.Features.Weather.Domain;
 
-namespace BoscaliSummer.Modules.Weather.Visuals
+namespace BoscaliSummer.Features.Weather.Visuals
 {
     internal sealed class TerrainRainDressing : IClientEffect
     {

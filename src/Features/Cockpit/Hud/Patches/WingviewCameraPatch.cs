@@ -1,9 +1,11 @@
 using System;
-using BoscaliSummer.Modules.Hud.Presentation;
-using BoscaliSummer.Core.Diagnostics;
 using HarmonyLib;
+using BoscaliSummer.Core.Diagnostics;
+using BoscaliSummer.Features.Hud.Presentation;
+using BoscaliSummer.Features.Hud.Presentation.Scope;
+using BoscaliSummer.Features.Hud.Presentation.Scope.Pages;
 
-namespace BoscaliSummer.Modules.Hud.Patches
+namespace BoscaliSummer.Features.Hud.Patches
 {
     [HarmonyPatch(typeof(CameraOrbitState), nameof(CameraOrbitState.UpdateState))]
     internal static class WingviewCameraPatch

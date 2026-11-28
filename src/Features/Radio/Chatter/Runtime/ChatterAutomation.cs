@@ -1,11 +1,12 @@
 #if !PUBLIC_RELEASE
 using System;
 using System.Collections.Generic;
+using UnityEngine;
 using BoscaliSummer.Core.Chatter;
 using BoscaliSummer.Core.Contracts;
-using UnityEngine;
+using BoscaliSummer.Core.Contracts.Scope;
 
-namespace BoscaliSummer.Modules.Chatter.Runtime
+namespace BoscaliSummer.Features.Chatter.Runtime
 {
     public static class ChatterAutomation
     {

@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace BoscaliSummer.Core.Contracts
+namespace BoscaliSummer.Core.Contracts.Scope
 {
     internal delegate bool ScopeProvider<T>(out T data) where T : struct;
 

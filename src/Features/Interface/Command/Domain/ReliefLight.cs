@@ -1,7 +1,7 @@
 using System;
 using BoscaliSummer.Core.Math;
 
-namespace BoscaliSummer.Modules.Command.Domain
+namespace BoscaliSummer.Features.Command.Domain
 {
     internal static class ReliefLight
     {

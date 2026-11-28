@@ -2,16 +2,18 @@ using System;
 using System.Collections.Generic;
 using System.Reflection;
 using BepInEx.Bootstrap;
-using BoscaliSummer.Modules.TheaterOps.Configuration;
-using BoscaliSummer.Modules.TheaterOps.Domain;
-using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Services;
-using BoscaliSummer.Core.Lifecycle;
-using BoscaliSummer.Core.Game;
 using HarmonyLib;
 using UnityEngine;
+using BoscaliSummer.Core;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Core.Lifecycle;
+using BoscaliSummer.Core.Services;
+using BoscaliSummer.Features.TheaterOps.Configuration;
+using BoscaliSummer.Features.TheaterOps.Domain;
 
-namespace BoscaliSummer.Modules.TheaterOps.Runtime
+namespace BoscaliSummer.Features.TheaterOps.Runtime
 {
     internal sealed partial class GroundFrontService : MonoBehaviour, ISceneService
     {

@@ -1,11 +1,12 @@
 using System;
 using System.Collections.Generic;
-using BoscaliSummer.Core.Util;
 using UnityEngine;
 using UnityEngine.Rendering.Universal;
+using BoscaliSummer.Core;
+using BoscaliSummer.Core.Util;
 
 
-namespace BoscaliSummer.Modules.Effects.Buildings
+namespace BoscaliSummer.Features.Effects.Buildings
 {
     internal static class DestructionAssets
     {

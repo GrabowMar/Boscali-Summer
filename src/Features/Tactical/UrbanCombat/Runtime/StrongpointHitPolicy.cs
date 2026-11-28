@@ -1,6 +1,6 @@
 using System;
 
-namespace BoscaliSummer.Garrisons
+namespace BoscaliSummer.Features.UrbanCombat.Runtime
 {
     internal static class StrongpointHitPolicy
     {

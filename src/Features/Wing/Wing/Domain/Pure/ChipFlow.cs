@@ -1,4 +1,4 @@
-namespace BoscaliSummer.Modules.Wing.Domain.Pure
+namespace BoscaliSummer.Features.Wing.Domain.Pure
 {
     internal static class ChipFlow
     {

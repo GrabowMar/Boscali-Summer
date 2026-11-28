@@ -1,9 +1,12 @@
 using System;
 using System.Collections.Generic;
+using BoscaliSummer.Features.Wing.Configuration;
+using BoscaliSummer.Features.Wing.Domain.Ui.Wmc;
+using BoscaliSummer.Features.Wing.Runtime;
+using BoscaliSummer.Features.Wing.Runtime.Chatter;
+using BoscaliSummer.Features.Wing.Runtime.Personnel;
 
-using BoscaliSummer.Modules.Wing.Runtime;
-using BoscaliSummer.Modules.Wing.Configuration;
-namespace BoscaliSummer.Modules.Wing.Domain
+namespace BoscaliSummer.Features.Wing.Domain.Economy
 {
     internal static class WingLoadoutTemplates
     {

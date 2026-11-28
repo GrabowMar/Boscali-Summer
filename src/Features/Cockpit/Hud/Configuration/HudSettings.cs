@@ -1,8 +1,10 @@
 using BepInEx.Configuration;
 using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Modules.Hud.Domain;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Features.Hud.Domain;
+using BoscaliSummer.Features.Hud.Domain.Scope;
 
-namespace BoscaliSummer.Modules.Hud.Configuration
+namespace BoscaliSummer.Features.Hud.Configuration
 {
     internal sealed class HudSettings : ITacBoardSettings
     {

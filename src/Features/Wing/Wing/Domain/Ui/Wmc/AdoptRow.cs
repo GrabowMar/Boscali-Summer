@@ -1,7 +1,8 @@
 using System.Collections.Generic;
-using static BoscaliSummer.Modules.Wing.Domain.WmcText;
+using static BoscaliSummer.Features.Wing.Domain.Ui.Wmc.WmcText;
+using BoscaliSummer.Features.Wing.Domain.Economy;
 
-namespace BoscaliSummer.Modules.Wing.Domain
+namespace BoscaliSummer.Features.Wing.Domain.Ui.Wmc
 {
     internal static class AdoptRow
     {

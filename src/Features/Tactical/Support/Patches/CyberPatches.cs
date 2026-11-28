@@ -1,10 +1,10 @@
 using System;
+using HarmonyLib;
 using BoscaliSummer.Core.Diagnostics;
 using BoscaliSummer.Core.Game;
-using BoscaliSummer.Modules.Support.Runtime;
-using HarmonyLib;
+using BoscaliSummer.Features.Support.Runtime;
 
-namespace BoscaliSummer.Modules.Support.Patches
+namespace BoscaliSummer.Features.Support.Patches
 {
     [HarmonyPatch(typeof(WeaponStation), nameof(WeaponStation.LaunchMount))]
     internal static class CyberLaunchMountPatch

@@ -1,14 +1,15 @@
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
+using UnityEngine;
+using UnityEngine.Rendering;
+using BoscaliSummer.Core;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Core.Math;
-using BoscaliSummer.Modules.Effects.Configuration;
-using UnityEngine;
-using UnityEngine.Rendering;
+using BoscaliSummer.Features.Effects.Configuration;
 
-namespace BoscaliSummer.Modules.Effects.Buildings
+namespace BoscaliSummer.Features.Effects.Buildings
 {
     internal sealed class BuildingCarver : MonoBehaviour, ISceneService
     {

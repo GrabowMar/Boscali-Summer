@@ -1,6 +1,6 @@
 using System;
 using System.Collections.Generic;
-namespace BoscaliSummer.Modules.Support.Runtime
+namespace BoscaliSummer.Features.Support.Runtime
 {
     internal enum SupportActionId : byte
     {

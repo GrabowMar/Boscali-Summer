@@ -1,9 +1,9 @@
 using System;
 using BepInEx.Logging;
-using BoscaliSummer.Core.Util;
 using UnityEngine;
+using BoscaliSummer.Core.Util;
 
-namespace BoscaliSummer.Modules.Effects.Runtime
+namespace BoscaliSummer.Features.Effects.Runtime
 {
     internal sealed class CinematicAssets : IDisposable
     {

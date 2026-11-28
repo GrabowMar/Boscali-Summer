@@ -2,7 +2,7 @@
 using System.Collections.Generic;
 using static BoscaliSummer.Core.Diagnostics.AutomationArgs;
 
-namespace BoscaliSummer.Modules.Radio.Runtime
+namespace BoscaliSummer.Features.Radio.Runtime
 {
     public static class RadioAutomation
     {

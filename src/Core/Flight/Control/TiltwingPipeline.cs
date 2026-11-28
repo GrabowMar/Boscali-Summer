@@ -1,6 +1,8 @@
 using System;
+using BoscaliSummer.Core.Flight.Guidance;
+using BoscaliSummer.Core.Flight.Limits;
 
-namespace BoscaliSummer.Core.Flight
+namespace BoscaliSummer.Core.Flight.Control
 {
     internal enum TiltwingMode : byte { Plane, Rotary }
 

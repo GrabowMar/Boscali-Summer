@@ -1,4 +1,4 @@
-namespace BoscaliSummer.Modules.TheaterOps.Runtime
+namespace BoscaliSummer.Features.TheaterOps.Runtime
 {
     internal readonly struct GroundOperation
     {

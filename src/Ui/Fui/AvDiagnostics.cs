@@ -1,8 +1,9 @@
 using System.Collections.Generic;
 using Unity.Profiling;
 using UnityEngine;
+using BoscaliSummer.Ui.Pure;
 
-namespace NOAvionics
+namespace BoscaliSummer.Ui.Fui
 {
     public static class AvDiagnostics
     {

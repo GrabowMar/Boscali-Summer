@@ -1,32 +1,32 @@
 using BepInEx.Configuration;
 using UnityEngine;
-using BoscaliSummer.Modules.Autopilot.Configuration;
-using BoscaliSummer.Modules.CockpitControls.Configuration;
-using BoscaliSummer.Modules.Chatter.Configuration;
-using BoscaliSummer.Modules.Command.Configuration;
-using BoscaliSummer.Modules.Comms.Configuration;
-using BoscaliSummer.Modules.DynamicOperations.Configuration;
-using BoscaliSummer.Modules.Events.Configuration;
-using BoscaliSummer.Modules.FireAndDestruction.Configuration;
-using BoscaliSummer.Modules.HighCommand.Configuration;
-using BoscaliSummer.Modules.Strategic.Nation.Configuration;
-using BoscaliSummer.Modules.Hud.Configuration;
-using BoscaliSummer.Modules.Immersion.Configuration;
-using BoscaliSummer.Core.ThreatPicture;
-using BoscaliSummer.Modules.Progression.Configuration;
-using BoscaliSummer.Modules.Performance.Configuration;
-using BoscaliSummer.Modules.QoL.Configuration;
-using BoscaliSummer.Modules.Radio.Configuration;
-using BoscaliSummer.Modules.Support.Configuration;
-using BoscaliSummer.Modules.Squad.Configuration;
-using BoscaliSummer.Modules.TheaterOps.Configuration;
-using BoscaliSummer.Modules.Trenches.Configuration;
-using BoscaliSummer.Modules.Spooktober.Kaiju.Configuration;
-using BoscaliSummer.Modules.UrbanCombat.Configuration;
-using BoscaliSummer.Modules.Vanguard.Configuration;
-using BoscaliSummer.Modules.Weather.Configuration;
-using BoscaliSummer.Modules.Wing.Configuration;
 using BoscaliSummer.Core.Diagnostics;
+using BoscaliSummer.Core.ThreatPicture;
+using BoscaliSummer.Features.Autopilot.Configuration;
+using BoscaliSummer.Features.Chatter.Configuration;
+using BoscaliSummer.Features.CockpitControls.Configuration;
+using BoscaliSummer.Features.Command.Configuration;
+using BoscaliSummer.Features.Comms.Configuration;
+using BoscaliSummer.Features.DynamicOperations.Configuration;
+using BoscaliSummer.Features.Events.Configuration;
+using BoscaliSummer.Features.FireAndDestruction.Configuration;
+using BoscaliSummer.Features.HighCommand.Configuration;
+using BoscaliSummer.Features.Hud.Configuration;
+using BoscaliSummer.Features.Immersion.Configuration;
+using BoscaliSummer.Features.Performance.Configuration;
+using BoscaliSummer.Features.Progression.Configuration;
+using BoscaliSummer.Features.QoL.Configuration;
+using BoscaliSummer.Features.Radio.Configuration;
+using BoscaliSummer.Features.Spooktober.Kaiju.Configuration;
+using BoscaliSummer.Features.Squad.Configuration;
+using BoscaliSummer.Features.Strategic.Nation.Configuration;
+using BoscaliSummer.Features.Support.Configuration;
+using BoscaliSummer.Features.TheaterOps.Configuration;
+using BoscaliSummer.Features.Trenches.Configuration;
+using BoscaliSummer.Features.UrbanCombat.Configuration;
+using BoscaliSummer.Features.Vanguard.Configuration;
+using BoscaliSummer.Features.Weather.Configuration;
+using BoscaliSummer.Features.Wing.Configuration;
 
 namespace BoscaliSummer.Core.Config
 {
@@ -50,8 +50,8 @@ namespace BoscaliSummer.Core.Config
         public DynamicOperationsSettings DynamicOperations { get; }
         public TrenchesSettings Trenches { get; }
         public KaijuSettings Kaiju { get; }
-        public BoscaliSummer.Modules.Spooktober.Configuration.SpooktoberSettings Spooktober { get; }
-        public BoscaliSummer.Modules.Ares.Configuration.AresSettings Ares { get; }
+        public BoscaliSummer.Features.Spooktober.Configuration.SpooktoberSettings Spooktober { get; }
+        public BoscaliSummer.Features.Ares.Configuration.AresSettings Ares { get; }
         public EventsSettings Events { get; }
         public CommsSettings Comms { get; }
         public QoLSettings QoL { get; }
@@ -62,13 +62,13 @@ namespace BoscaliSummer.Core.Config
         public DiagnosticSettings Diagnostics { get; }
         public WeatherSettings Weather { get; }
         public PerformanceSettings Performance { get; }
-        public BoscaliSummer.Modules.Scenario.Configuration.ScenarioSettings Scenario { get; }
-        public BoscaliSummer.Modules.Pmc.Configuration.PmcSettings Pmc { get; }
-        public BoscaliSummer.Modules.Effects.Configuration.EffectsSettings Effects { get; }
-        public BoscaliSummer.Modules.CombatAdjust.Configuration.CombatAdjustSettings CombatAdjust { get; }
-        public BoscaliSummer.Modules.Compatibility.Configuration.CompatibilitySettings Compatibility { get; }
-        public BoscaliSummer.Modules.SeaStructures.Configuration.SeaStructureSettings SeaStructures { get; }
-        public BoscaliSummer.Modules.Megaplane.MegaplaneSettings Megaplane { get; }
+        public BoscaliSummer.Features.Scenario.Configuration.ScenarioSettings Scenario { get; }
+        public BoscaliSummer.Features.Pmc.Configuration.PmcSettings Pmc { get; }
+        public BoscaliSummer.Features.Effects.Configuration.EffectsSettings Effects { get; }
+        public BoscaliSummer.Features.CombatAdjust.Configuration.CombatAdjustSettings CombatAdjust { get; }
+        public BoscaliSummer.Features.Compatibility.Configuration.CompatibilitySettings Compatibility { get; }
+        public BoscaliSummer.Features.SeaStructures.Configuration.SeaStructureSettings SeaStructures { get; }
+        public BoscaliSummer.Features.Megaplane.MegaplaneSettings Megaplane { get; }
         public ChatterSettings Chatter { get; }
         public ConfigEntry<KeyCode> MiscMenuKey { get; }
         public DroneControlSettings DroneControls { get; }
@@ -102,8 +102,8 @@ namespace BoscaliSummer.Core.Config
                 DynamicOperations = new DynamicOperationsSettings(config);
                 Trenches = new TrenchesSettings(config);
                 Kaiju = new KaijuSettings(config);
-                Spooktober = new BoscaliSummer.Modules.Spooktober.Configuration.SpooktoberSettings(config);
-                Ares = new BoscaliSummer.Modules.Ares.Configuration.AresSettings(config);
+                Spooktober = new BoscaliSummer.Features.Spooktober.Configuration.SpooktoberSettings(config);
+                Ares = new BoscaliSummer.Features.Ares.Configuration.AresSettings(config);
                 Events = new EventsSettings(config);
                 Comms = new CommsSettings(config);
                 QoL = new QoLSettings(config);
@@ -115,13 +115,13 @@ namespace BoscaliSummer.Core.Config
                 Diagnostics = new DiagnosticSettings(config);
                 Weather = new WeatherSettings(config);
                 Performance = new PerformanceSettings(config);
-                Scenario = new BoscaliSummer.Modules.Scenario.Configuration.ScenarioSettings(config);
-                Pmc = new BoscaliSummer.Modules.Pmc.Configuration.PmcSettings(config);
-                Effects = new BoscaliSummer.Modules.Effects.Configuration.EffectsSettings(config);
-                CombatAdjust = new BoscaliSummer.Modules.CombatAdjust.Configuration.CombatAdjustSettings(config);
-                Compatibility = new BoscaliSummer.Modules.Compatibility.Configuration.CompatibilitySettings(config);
-                SeaStructures = new BoscaliSummer.Modules.SeaStructures.Configuration.SeaStructureSettings(config);
-                Megaplane = new BoscaliSummer.Modules.Megaplane.MegaplaneSettings(config);
+                Scenario = new BoscaliSummer.Features.Scenario.Configuration.ScenarioSettings(config);
+                Pmc = new BoscaliSummer.Features.Pmc.Configuration.PmcSettings(config);
+                Effects = new BoscaliSummer.Features.Effects.Configuration.EffectsSettings(config);
+                CombatAdjust = new BoscaliSummer.Features.CombatAdjust.Configuration.CombatAdjustSettings(config);
+                Compatibility = new BoscaliSummer.Features.Compatibility.Configuration.CompatibilitySettings(config);
+                SeaStructures = new BoscaliSummer.Features.SeaStructures.Configuration.SeaStructureSettings(config);
+                Megaplane = new BoscaliSummer.Features.Megaplane.MegaplaneSettings(config);
                 Chatter = new ChatterSettings(config);
                 MiscMenuKey = config.Bind("Keys", "MiscMenuKey", KeyCode.F7,
                     "Toggle the standalone MISC (ARES / EXTRAS) window directly, including when the tactical map extension (AVIONICS) is turned off. None disables the shortcut.");
@@ -132,7 +132,7 @@ namespace BoscaliSummer.Core.Config
                     Effects.Enabled.Value = false;
                     Effects.Cinematic.Enabled.Value = false;
                     Effects.Dithering.Value = false;
-                    Effects.EdgeSmoothing.Value = BoscaliSummer.Modules.Effects.Domain.EdgeSmoothing.Game;
+                    Effects.EdgeSmoothing.Value = BoscaliSummer.Features.Effects.Domain.EdgeSmoothing.Game;
                 }
                 if (LegacyConfigMigration.RetireModuleId(this, "nation")) Nation.Enabled.Value = false;
 

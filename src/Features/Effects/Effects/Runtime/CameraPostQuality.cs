@@ -2,13 +2,13 @@ using System;
 using System.Collections.Generic;
 using System.Reflection;
 using BepInEx.Logging;
-using BoscaliSummer.Modules.Effects.Domain;
 using HarmonyLib;
 using UnityEngine;
 using UnityEngine.Rendering.Universal;
 using UnityEngine.Rendering.Universal.Internal;
+using BoscaliSummer.Features.Effects.Domain;
 
-namespace BoscaliSummer.Modules.Effects.Runtime
+namespace BoscaliSummer.Features.Effects.Runtime
 {
     internal sealed class CameraPostQuality : IDisposable
     {

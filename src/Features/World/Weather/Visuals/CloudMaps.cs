@@ -1,7 +1,7 @@
 using System;
-using BoscaliSummer.Modules.Weather.Domain;
+using BoscaliSummer.Features.Weather.Domain;
 
-namespace BoscaliSummer.Modules.Weather.Visuals
+namespace BoscaliSummer.Features.Weather.Visuals
 {
     internal sealed class CloudMaps
     {

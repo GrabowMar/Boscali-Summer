@@ -1,15 +1,19 @@
 using System;
-using BoscaliSummer.Modules.Command.Configuration;
-using BoscaliSummer.Modules.Command.Presentation.MapUi;
-using BoscaliSummer.Modules.Command.Patches;
-using BoscaliSummer.Modules.Command.Presentation;
-using BoscaliSummer.Modules.Command.Runtime;
 using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Modules;
-using NOAvionics;
+using BoscaliSummer.Features.Command.Configuration;
+using BoscaliSummer.Features.Command.Patches;
+using BoscaliSummer.Features.Command.Presentation;
+using BoscaliSummer.Features.Command.Presentation.MapUi;
+using BoscaliSummer.Features.Command.Presentation.Str;
+using BoscaliSummer.Features.Command.Runtime;
+using BoscaliSummer.Ui;
+using BoscaliSummer.Ui.Fui;
+using BoscaliSummer.Ui.Pure;
 
-namespace BoscaliSummer.Modules.Command
+namespace BoscaliSummer.Features.Command
 {
     internal sealed class CommandModule : IModule
     {

@@ -1,7 +1,8 @@
 using System;
-
+using BoscaliSummer.Core.Flight.Control;
 using BoscaliSummer.Core.Math;
-namespace BoscaliSummer.Core.Flight
+
+namespace BoscaliSummer.Core.Flight.Guidance
 {
     internal static class RotaryGuidance
     {

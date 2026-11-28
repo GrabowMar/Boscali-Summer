@@ -1,10 +1,12 @@
 using System;
 using System.Collections.Generic;
 using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
 using BoscaliSummer.Core.Game;
-using BoscaliSummer.Modules.CockpitControls.Domain;
+using BoscaliSummer.Features.CockpitControls.Domain;
+using BoscaliSummer.Features.CockpitControls.Domain.Menu;
 
-namespace BoscaliSummer.Modules.CockpitControls.Runtime
+namespace BoscaliSummer.Features.CockpitControls.Runtime
 {
     internal static partial class MenuGame
     {
@@ -221,7 +223,7 @@ namespace BoscaliSummer.Modules.CockpitControls.Runtime
                 case "weapons/drones/look": return () => Service<IDroneCommand>()?.ToggleLook();
                 case "weapons/drones/zoom": return () => Service<IDroneCommand>()?.CycleZoom();
                 case "weapons/drones/next": return () => { IDroneCommand d = Service<IDroneCommand>(); if (d != null && d.Linkable > 0) d.Link((d.LinkedIndex + 1 + d.Linkable) % d.Linkable); };
-                case "weapons/drones/map": return () => { OpenMap(); NOAvionics.AvConsole.Open(MfdSlots.Drones, "DRONES"); };
+                case "weapons/drones/map": return () => { OpenMap(); BoscaliSummer.Ui.Fui.AvConsole.Open(MfdSlots.Drones, "DRONES"); };
             }
             if (row.Id.StartsWith("comms/c", StringComparison.Ordinal)) return () => Service<IQuickCalls>()?.Call(index);
             if (row.Id.StartsWith("support/pit/station/", StringComparison.Ordinal)) return () => Service<ISkywellControl>()?.PrioritiseStation(index);

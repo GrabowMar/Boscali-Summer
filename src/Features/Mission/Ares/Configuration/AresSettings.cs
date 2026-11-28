@@ -1,6 +1,6 @@
 using BepInEx.Configuration;
 
-namespace BoscaliSummer.Modules.Ares.Configuration
+namespace BoscaliSummer.Features.Ares.Configuration
 {
     internal sealed class AresSettings
     {

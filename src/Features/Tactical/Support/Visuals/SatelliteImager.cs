@@ -1,12 +1,13 @@
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
-using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Fx;
-using BoscaliSummer.Modules.Support.Domain.Space;
 using UnityEngine.Rendering.Universal;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Core.Fx;
+using BoscaliSummer.Features.Support.Domain.Space;
 
-namespace BoscaliSummer.Modules.Support.Visuals
+namespace BoscaliSummer.Features.Support.Visuals
 {
     internal readonly struct OpticalBracket
     {

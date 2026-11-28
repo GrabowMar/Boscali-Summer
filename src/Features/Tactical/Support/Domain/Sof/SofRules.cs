@@ -1,7 +1,7 @@
 using System;
 using System.Globalization;
 
-namespace BoscaliSummer.Modules.Support.Domain.Sof
+namespace BoscaliSummer.Features.Support.Domain.Sof
 {
     internal enum TeamState : byte { Raising = 0, Ready = 1, Moving = 2, OnSite = 3, Pinned = 4, Returning = 5, Recovering = 6, Lost = 7 }
 

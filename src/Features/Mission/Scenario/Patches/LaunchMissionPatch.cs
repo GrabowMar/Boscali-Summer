@@ -1,10 +1,10 @@
 using System;
-using BoscaliSummer.Core.Diagnostics;
 using HarmonyLib;
 using NuclearOption.BuildScripts;
 using NuclearOption.SavedMission;
+using BoscaliSummer.Core.Diagnostics;
 
-namespace BoscaliSummer.Modules.Scenario.Patches
+namespace BoscaliSummer.Features.Scenario.Patches
 {
     [HarmonyPatch(typeof(CommandLineArgParser), nameof(CommandLineArgParser.LoadMission))]
     internal static class LaunchMissionPatch

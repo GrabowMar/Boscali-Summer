@@ -1,6 +1,6 @@
 using System;
 
-namespace BoscaliSummer.Modules.Weather.Audio
+namespace BoscaliSummer.Features.Weather.Audio
 {
     internal static class EnvironmentAudioMath
     {

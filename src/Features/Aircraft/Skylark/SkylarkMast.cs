@@ -1,8 +1,8 @@
 using System.Collections.Generic;
-using BoscaliSummer.Core.Game;
 using UnityEngine;
+using BoscaliSummer.Core.Game;
 
-namespace BoscaliSummer.Modules.Skylark
+namespace BoscaliSummer.Features.Skylark
 {
     internal sealed class SkylarkMast : MonoBehaviour
     {

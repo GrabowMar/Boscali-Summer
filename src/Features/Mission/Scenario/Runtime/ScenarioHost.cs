@@ -4,23 +4,26 @@ using System.IO;
 using System.Reflection;
 using System.Threading;
 using BepInEx.Logging;
+using Cysharp.Threading.Tasks;
+using HarmonyLib;
+using NuclearOption.SavedMission;
+using UnityEngine;
+using UnityEngine.Networking;
 using BoscaliSummer.Core.Chatter;
 using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Core.Scenario;
 using BoscaliSummer.Core.Services;
 using BoscaliSummer.Core.Util;
-using BoscaliSummer.Modules.Scenario.Configuration;
-using BoscaliSummer.Modules.Scenario.Presentation;
-using Cysharp.Threading.Tasks;
-using HarmonyLib;
-using NOAvionics;
-using NuclearOption.SavedMission;
-using UnityEngine;
-using UnityEngine.Networking;
+using BoscaliSummer.Features.Scenario.Configuration;
+using BoscaliSummer.Features.Scenario.Presentation;
+using BoscaliSummer.Ui;
+using BoscaliSummer.Ui.Fui;
+using BoscaliSummer.Ui.Pure;
 
-namespace BoscaliSummer.Modules.Scenario.Runtime
+namespace BoscaliSummer.Features.Scenario.Runtime
 {
     internal sealed class ScenarioHost : MonoBehaviour, ISceneService, IScenarioStage, IScenarioWorld
     {

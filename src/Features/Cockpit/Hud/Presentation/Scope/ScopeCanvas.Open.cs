@@ -1,8 +1,10 @@
 using System;
 using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Modules.Hud.Domain;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Features.Hud.Domain;
+using BoscaliSummer.Features.Hud.Domain.Scope;
 
-namespace BoscaliSummer.Modules.Hud.Presentation
+namespace BoscaliSummer.Features.Hud.Presentation.Scope
 {
     internal sealed partial class ScopeCanvas
     {

@@ -1,6 +1,9 @@
 using System;
+using BoscaliSummer.Features.Wing.Domain.Ai;
+using BoscaliSummer.Features.Wing.Domain.Ground;
+using BoscaliSummer.Features.Wing.Domain.Tasks;
 
-namespace BoscaliSummer.Modules.Wing.Domain
+namespace BoscaliSummer.Features.Wing.Domain.Combat
 {
     internal enum WinchesterAction : byte { Rejoin, Rtb, Refit }
 

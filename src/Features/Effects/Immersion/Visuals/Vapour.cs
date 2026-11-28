@@ -1,9 +1,9 @@
 using System.Collections.Generic;
-using BoscaliSummer.Core.Fx;
 using UnityEngine;
 using UnityEngine.Rendering;
+using BoscaliSummer.Core.Fx;
 
-namespace BoscaliSummer.Modules.Immersion.Visuals
+namespace BoscaliSummer.Features.Immersion.Visuals
 {
     internal sealed class Vapour
     {

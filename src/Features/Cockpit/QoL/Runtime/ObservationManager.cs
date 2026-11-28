@@ -1,11 +1,12 @@
-using BoscaliSummer.Core.Game;
-using BoscaliSummer.Modules.QoL.Configuration;
-using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Lifecycle;
 using NuclearOption.MissionEditorScripts;
 using UnityEngine;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Core.Lifecycle;
+using BoscaliSummer.Features.QoL.Configuration;
 
-namespace BoscaliSummer.Modules.QoL.Runtime
+namespace BoscaliSummer.Features.QoL.Runtime
 {
     internal sealed class ObservationManager : MonoBehaviour, ISceneService, IObservationSource
     {

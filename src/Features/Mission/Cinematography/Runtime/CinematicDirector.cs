@@ -1,10 +1,10 @@
 using System;
+using UnityEngine;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Lifecycle;
-using BoscaliSummer.Modules.Cinematography.Domain;
-using UnityEngine;
+using BoscaliSummer.Features.Cinematography.Domain;
 
-namespace BoscaliSummer.Modules.Cinematography.Runtime
+namespace BoscaliSummer.Features.Cinematography.Runtime
 {
     internal sealed partial class CinematicDirector : MonoBehaviour, ISceneService
     {

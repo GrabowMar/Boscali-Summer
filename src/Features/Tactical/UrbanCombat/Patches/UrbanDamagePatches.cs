@@ -1,10 +1,11 @@
 using System;
 using System.Reflection;
+using HarmonyLib;
 using BoscaliSummer.Core.Diagnostics;
 using BoscaliSummer.Core.Game;
-using HarmonyLib;
+using BoscaliSummer.Features.UrbanCombat.Runtime;
 
-namespace BoscaliSummer.Garrisons
+namespace BoscaliSummer.Features.UrbanCombat.Patches
 {
     [HarmonyPatch]
     internal static class ShellDamagePatch

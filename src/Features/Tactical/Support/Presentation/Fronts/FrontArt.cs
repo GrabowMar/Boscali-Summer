@@ -1,11 +1,13 @@
 using System.Collections.Generic;
-using BoscaliSummer.Core.Util;
-using BoscaliSummer.Modules.Support.Domain.Fronts;
-using NOAvionics;
 using UnityEngine;
 using UnityEngine.UI;
+using BoscaliSummer.Core.Util;
+using BoscaliSummer.Features.Support.Domain.Fronts;
+using BoscaliSummer.Ui;
+using BoscaliSummer.Ui.Fui;
+using BoscaliSummer.Ui.Pure;
 
-namespace BoscaliSummer.Modules.Support.Presentation.Fronts
+namespace BoscaliSummer.Features.Support.Presentation.Fronts
 {
     internal static class FrontArt
     {

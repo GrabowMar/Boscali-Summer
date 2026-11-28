@@ -1,6 +1,6 @@
 using BepInEx.Configuration;
 
-namespace BoscaliSummer.Modules.UrbanCombat.Configuration
+namespace BoscaliSummer.Features.UrbanCombat.Configuration
 {
     internal sealed class UrbanCombatSettings
     {

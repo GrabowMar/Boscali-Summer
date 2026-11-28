@@ -1,7 +1,7 @@
 using System;
 using BoscaliSummer.Core.Math;
 
-namespace BoscaliSummer.Modules.Immersion.Domain
+namespace BoscaliSummer.Features.Immersion.Domain
 {
     [Flags]
     internal enum PilotCue

@@ -1,6 +1,6 @@
 using System;
 
-namespace BoscaliSummer.Modules.Spooktober.Kaiju.Domain
+namespace BoscaliSummer.Features.Spooktober.Kaiju.Domain
 {
     internal enum KaijuAction : byte { Rise, Walk, Idle, Roar, LaserCharge, LaserFire, Spike, SwipeL, SwipeR, Flinch, Death }
 

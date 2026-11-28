@@ -1,9 +1,11 @@
-using NOAvionics;
 using TMPro;
 using UnityEngine;
 using UnityEngine.Rendering;
+using BoscaliSummer.Ui;
+using BoscaliSummer.Ui.Fui;
+using BoscaliSummer.Ui.Pure;
 
-namespace BoscaliSummer.Modules.Skylark
+namespace BoscaliSummer.Features.Skylark
 {
     internal sealed class SkylarkFlightStrip : MonoBehaviour
     {

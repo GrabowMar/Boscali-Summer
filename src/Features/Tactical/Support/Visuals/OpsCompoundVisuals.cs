@@ -3,12 +3,13 @@ using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using System.Threading.Tasks;
+using UnityEngine;
+using BoscaliSummer.Core;
 using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Core.Util;
-using BoscaliSummer.Modules.Support.Runtime;
-using UnityEngine;
+using BoscaliSummer.Features.Support.Runtime;
 
-namespace BoscaliSummer.Modules.Support.Visuals
+namespace BoscaliSummer.Features.Support.Visuals
 {
     internal sealed class OpsCompoundVisuals : MonoBehaviour, ISceneService
     {

@@ -1,4 +1,4 @@
-namespace BoscaliSummer.Modules.Comms.Domain
+namespace BoscaliSummer.Features.Comms.Domain
 {
     internal enum CommsTone : byte
     {

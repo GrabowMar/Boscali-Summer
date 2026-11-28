@@ -1,11 +1,11 @@
 using System.Collections.Generic;
-using BoscaliSummer.Core.Lifecycle;
-using BoscaliSummer.Core.Game;
-using BoscaliSummer.Modules.Effects.Configuration;
-using BoscaliSummer.Modules.Effects.Fire;
 using UnityEngine;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Core.Lifecycle;
+using BoscaliSummer.Features.Effects.Configuration;
+using BoscaliSummer.Features.Effects.Fire;
 
-namespace BoscaliSummer.Modules.Effects.Buildings
+namespace BoscaliSummer.Features.Effects.Buildings
 {
     internal sealed class RuinAftermathManager : MonoBehaviour, ISceneService
     {

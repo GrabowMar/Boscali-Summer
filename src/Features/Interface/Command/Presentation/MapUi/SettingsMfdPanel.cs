@@ -1,16 +1,18 @@
-using NOAvionics;
 using System;
 using System.Collections.Generic;
 using BepInEx.Logging;
 using BepInEx.Configuration;
-using BoscaliSummer.Modules.Command.Configuration;
-using BoscaliSummer.Core.Lifecycle;
-using BoscaliSummer.Core.Ui;
-using BoscaliSummer.Core.Game;
 using TMPro;
 using UnityEngine;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Core.Lifecycle;
+using BoscaliSummer.Core.Ui;
+using BoscaliSummer.Features.Command.Configuration;
+using BoscaliSummer.Ui;
+using BoscaliSummer.Ui.Fui;
+using BoscaliSummer.Ui.Pure;
 
-namespace BoscaliSummer.Modules.Command.Presentation.MapUi
+namespace BoscaliSummer.Features.Command.Presentation.MapUi
 {
     internal sealed partial class SettingsMfdPanel : MonoBehaviour, ISceneService
     {

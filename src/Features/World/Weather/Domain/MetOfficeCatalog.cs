@@ -1,4 +1,4 @@
-namespace BoscaliSummer.Modules.Weather.Domain
+namespace BoscaliSummer.Features.Weather.Domain
 {
     internal enum MetControl : byte { Pin, SkyPrev, SkyNext, Auto, Reroll }
 

@@ -1,10 +1,10 @@
 using System;
 using System.Reflection;
-using BoscaliSummer.Core.Diagnostics;
 using HarmonyLib;
 using UnityEngine;
+using BoscaliSummer.Core.Diagnostics;
 
-namespace BoscaliSummer.Modules.Support.Patches
+namespace BoscaliSummer.Features.Support.Patches
 {
     [HarmonyPatch]
     internal static class SupportMissileDetonatePatch

@@ -1,9 +1,9 @@
 using System.Collections.Generic;
-using BoscaliSummer.Core.Diagnostics;
 using HarmonyLib;
 using NuclearOption.SavedMission;
+using BoscaliSummer.Core.Diagnostics;
 
-namespace BoscaliSummer.Modules.Scenario.Patches
+namespace BoscaliSummer.Features.Scenario.Patches
 {
     [HarmonyPatch(typeof(MissionRunner), "RemoveActiveObjective")]
     internal static class StopObjectivePatch

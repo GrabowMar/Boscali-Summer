@@ -1,6 +1,6 @@
 using System.Collections.Generic;
-using BoscaliSummer.Core.Math;
 using UnityEngine;
+using BoscaliSummer.Core.Math;
 
 namespace BoscaliSummer.Core.Game
 {

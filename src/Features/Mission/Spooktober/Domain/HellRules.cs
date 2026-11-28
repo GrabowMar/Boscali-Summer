@@ -1,6 +1,6 @@
 using System;
 
-namespace BoscaliSummer.Modules.Spooktober.Domain
+namespace BoscaliSummer.Features.Spooktober.Domain
 {
     internal enum HellTheme : byte { Scouts, Iron, Skyfire, Horde }
 

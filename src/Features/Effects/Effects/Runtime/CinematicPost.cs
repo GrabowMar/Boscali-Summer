@@ -1,16 +1,16 @@
 using System;
 using System.Collections.Generic;
 using System.Reflection;
-using BoscaliSummer.Core.Fx;
-using BoscaliSummer.Core.Game;
-using BoscaliSummer.Modules.Effects.Configuration;
 using HarmonyLib;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 using Object = UnityEngine.Object;
+using BoscaliSummer.Core.Fx;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Features.Effects.Configuration;
 
-namespace BoscaliSummer.Modules.Effects.Runtime
+namespace BoscaliSummer.Features.Effects.Runtime
 {
     internal readonly struct CinematicAtmosphere
     {

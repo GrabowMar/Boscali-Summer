@@ -1,12 +1,13 @@
 using System.Collections.Generic;
+using UnityEngine;
 using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Core.Services;
-using BoscaliSummer.Modules.FireAndDestruction.Networking;
-using UnityEngine;
+using BoscaliSummer.Features.FireAndDestruction.Networking;
 
-namespace BoscaliSummer.Fire
+namespace BoscaliSummer.Features.FireAndDestruction.Runtime
 {
     internal sealed class RuinLedger : MonoBehaviour, ISceneService
     {

@@ -1,6 +1,6 @@
 using System;
 
-namespace BoscaliSummer.Modules.Immersion.Domain
+namespace BoscaliSummer.Features.Immersion.Domain
 {
     internal enum HitSound { None, Ping, Thud }
 

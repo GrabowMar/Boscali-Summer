@@ -1,7 +1,7 @@
-using BoscaliSummer.Modules.Weather.Domain;
 using Mirage;
+using BoscaliSummer.Features.Weather.Domain;
 
-namespace BoscaliSummer.Modules.Weather.Networking
+namespace BoscaliSummer.Features.Weather.Networking
 {
     [NetworkMessage]
     internal struct WeatherSyncMessage

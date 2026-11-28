@@ -1,7 +1,8 @@
-using BoscaliSummer.Core.Lifecycle;
 using UnityEngine;
+using BoscaliSummer.Core.Lifecycle;
+using BoscaliSummer.Features.Vanguard.Runtime;
 
-namespace BoscaliSummer.Modules.Vanguard.Runtime
+namespace BoscaliSummer.Features.Vanguard.Runtime
 {
     internal sealed class AegisService : MonoBehaviour, ISceneService
     {

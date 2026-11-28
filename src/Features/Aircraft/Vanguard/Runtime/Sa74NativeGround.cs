@@ -1,12 +1,12 @@
 using System;
 using System.Collections.Generic;
 using HarmonyLib;
-using BoscaliSummer.Modules.Vanguard.Domain;
-using BoscaliSummer.Modules.Vanguard.Presentation;
 using UnityEngine;
 using UnityEngine.Rendering.Universal;
+using BoscaliSummer.Features.Vanguard.Domain;
+using BoscaliSummer.Features.Vanguard.Presentation;
 
-namespace BoscaliSummer.Modules.Vanguard.Runtime
+namespace BoscaliSummer.Features.Vanguard.Runtime
 {
     internal static class Sa74NativeGround
     {

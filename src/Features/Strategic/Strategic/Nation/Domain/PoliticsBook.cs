@@ -1,7 +1,8 @@
 using System.Collections.Generic;
 using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
 
-namespace BoscaliSummer.Modules.Strategic.Nation.Domain
+namespace BoscaliSummer.Features.Strategic.Nation.Domain
 {
     internal static class PoliticsRules
     {

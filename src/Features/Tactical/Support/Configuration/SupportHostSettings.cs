@@ -1,7 +1,9 @@
 using BoscaliSummer.Core.Ui;
-using NOAvionics;
+using BoscaliSummer.Ui;
+using BoscaliSummer.Ui.Fui;
+using BoscaliSummer.Ui.Pure;
 
-namespace BoscaliSummer.Modules.Support.Configuration
+namespace BoscaliSummer.Features.Support.Configuration
 {
     internal static class SupportHostSettings
     {

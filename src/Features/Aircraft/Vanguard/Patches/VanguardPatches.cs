@@ -1,9 +1,9 @@
-using BoscaliSummer.Modules.Vanguard.Domain;
-using BoscaliSummer.Modules.Vanguard.Presentation;
-using BoscaliSummer.Modules.Vanguard.Runtime;
 using HarmonyLib;
+using BoscaliSummer.Features.Vanguard.Domain;
+using BoscaliSummer.Features.Vanguard.Presentation;
+using BoscaliSummer.Features.Vanguard.Runtime;
 
-namespace BoscaliSummer.Modules.Vanguard.Patches
+namespace BoscaliSummer.Features.Vanguard.Patches
 {
     [HarmonyPatch(typeof(Missile), "StartMissile")]
     internal static class VanguardArticulationPatch

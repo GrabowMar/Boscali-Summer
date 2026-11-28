@@ -1,7 +1,7 @@
 using System;
 using UnityEngine;
 
-namespace BoscaliSummer.Modules.Wing.Runtime
+namespace BoscaliSummer.Features.Wing.Runtime
 {
     internal sealed class RadarJammerPulser
     {

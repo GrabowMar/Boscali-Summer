@@ -1,14 +1,14 @@
 using System;
 using System.Collections.Generic;
-using BoscaliSummer.Core.Game;
-using BoscaliSummer.Modules.Gamemodes.Domain;
-using BoscaliSummer.Modules.Gamemodes.Patches;
 using NuclearOption.Networking;
 using NuclearOption.SavedMission;
 using NuclearOption.SceneLoading;
 using UnityEngine;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Features.Gamemodes.Domain;
+using BoscaliSummer.Features.Gamemodes.Patches;
 
-namespace BoscaliSummer.Modules.Gamemodes.Runtime
+namespace BoscaliSummer.Features.Gamemodes.Runtime
 {
     internal static class FuzzballFlight
     {

@@ -1,6 +1,7 @@
 using System;
+using BoscaliSummer.Ui.Fui;
 
-namespace NOAvionics
+namespace BoscaliSummer.Ui.Pure
 {
     public readonly struct AvSlot
     {

@@ -3,7 +3,7 @@ using System.Reflection;
 using System.Reflection.Emit;
 using HarmonyLib;
 
-namespace BoscaliSummer.Fire
+namespace BoscaliSummer.Features.FireAndDestruction.Patches
 {
     [HarmonyPatch(typeof(Aircraft), "UnitDisabled")]
     internal static class AircraftWreckPersistencePatch

@@ -1,7 +1,7 @@
 using System;
-
 using BoscaliSummer.Core.Math;
-namespace BoscaliSummer.Modules.Wing.Domain
+
+namespace BoscaliSummer.Features.Wing.Domain.Formation
 {
     internal static class AirStart
     {

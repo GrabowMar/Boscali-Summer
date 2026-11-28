@@ -1,13 +1,13 @@
 using System;
+using HarmonyLib;
+using UnityEngine;
 using BoscaliSummer.Core.Diagnostics;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Lifecycle;
-using BoscaliSummer.Modules.CombatAdjust.Configuration;
-using BoscaliSummer.Modules.CombatAdjust.Domain;
-using HarmonyLib;
-using UnityEngine;
+using BoscaliSummer.Features.CombatAdjust.Configuration;
+using BoscaliSummer.Features.CombatAdjust.Domain;
 
-namespace BoscaliSummer.Modules.CombatAdjust.Runtime
+namespace BoscaliSummer.Features.CombatAdjust.Runtime
 {
     internal sealed class CombatAdjustService : MonoBehaviour, ISceneService
     {

@@ -4,14 +4,15 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using BepInEx.Bootstrap;
-using BoscaliSummer.Modules.Maps.Domain;
 using Cysharp.Threading.Tasks;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using NuclearOption.SavedMission;
 using UnityEngine;
+using BoscaliSummer.Core;
+using BoscaliSummer.Features.Maps.Domain;
 
-namespace BoscaliSummer.Modules.Maps.Runtime
+namespace BoscaliSummer.Features.Maps.Runtime
 {
     internal sealed class MapMissions
     {

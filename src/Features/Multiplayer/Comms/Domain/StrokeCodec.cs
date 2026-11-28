@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace BoscaliSummer.Modules.Comms.Domain
+namespace BoscaliSummer.Features.Comms.Domain
 {
     internal static class StrokeCodec
     {

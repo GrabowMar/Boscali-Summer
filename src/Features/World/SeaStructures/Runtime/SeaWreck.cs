@@ -1,7 +1,7 @@
-using BoscaliSummer.Modules.SeaStructures.Domain;
 using UnityEngine;
+using BoscaliSummer.Features.SeaStructures.Domain;
 
-namespace BoscaliSummer.Modules.SeaStructures.Runtime
+namespace BoscaliSummer.Features.SeaStructures.Runtime
 {
     internal sealed class SeaWreck : MonoBehaviour
     {

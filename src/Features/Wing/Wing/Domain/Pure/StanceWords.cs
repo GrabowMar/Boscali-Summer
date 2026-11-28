@@ -1,7 +1,8 @@
 using System.Collections.Generic;
 using System.Text;
+using BoscaliSummer.Features.Wing.Domain.Economy;
 
-namespace BoscaliSummer.Modules.Wing.Domain.Pure
+namespace BoscaliSummer.Features.Wing.Domain.Pure
 {
     internal static class StanceWords
     {

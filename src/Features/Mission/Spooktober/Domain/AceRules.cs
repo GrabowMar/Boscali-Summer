@@ -1,4 +1,4 @@
-namespace BoscaliSummer.Modules.Spooktober.Domain
+namespace BoscaliSummer.Features.Spooktober.Domain
 {
     internal enum AceMood : byte { Hunt, Strike, Stalk, Feint }
 

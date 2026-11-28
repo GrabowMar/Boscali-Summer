@@ -1,8 +1,8 @@
 using System;
-using BoscaliSummer.Modules.TheaterOps.Runtime;
 using HarmonyLib;
+using BoscaliSummer.Features.TheaterOps.Runtime;
 
-namespace BoscaliSummer.Modules.TheaterOps.Patches
+namespace BoscaliSummer.Features.TheaterOps.Patches
 {
     [HarmonyPatch(typeof(GroundVehicle), nameof(GroundVehicle.MoveFromDepot))]
     internal static class GroundFrontDepotPatch

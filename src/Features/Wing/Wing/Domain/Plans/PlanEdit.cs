@@ -1,4 +1,5 @@
-namespace BoscaliSummer.Modules.Wing.Domain
+using BoscaliSummer.Features.Wing.Domain.Tasks;
+namespace BoscaliSummer.Features.Wing.Domain.Plans
 {
     internal static class PlanEdit
     {

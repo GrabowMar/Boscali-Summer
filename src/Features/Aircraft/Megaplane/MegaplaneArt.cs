@@ -1,11 +1,11 @@
 using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
-using BoscaliSummer.Core.Util;
 using UnityEngine;
 using UnityEngine.Rendering;
+using BoscaliSummer.Core.Util;
 
-namespace BoscaliSummer.Modules.Megaplane
+namespace BoscaliSummer.Features.Megaplane
 {
     internal static class MegaplaneArt
     {

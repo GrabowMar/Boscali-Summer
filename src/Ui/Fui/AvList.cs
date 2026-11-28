@@ -1,7 +1,7 @@
 using System;
 using UnityEngine;
 
-namespace NOAvionics
+namespace BoscaliSummer.Ui.Fui
 {
     public sealed class AvList : AvPagedStack<AvRow>
     {

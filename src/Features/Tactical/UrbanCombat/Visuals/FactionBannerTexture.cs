@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using BoscaliSummer.Core.Math;
 
-namespace BoscaliSummer.Garrisons
+namespace BoscaliSummer.Features.UrbanCombat.Visuals
 {
     internal static class FactionBannerTexture
     {

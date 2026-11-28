@@ -1,10 +1,12 @@
-using NOAvionics;
 using System;
 using BepInEx.Configuration;
-using BoscaliSummer.Core.Ui;
 using UnityEngine;
+using BoscaliSummer.Core.Ui;
+using BoscaliSummer.Ui;
+using BoscaliSummer.Ui.Fui;
+using BoscaliSummer.Ui.Pure;
 
-namespace BoscaliSummer.Modules.Command.Presentation.MapUi
+namespace BoscaliSummer.Features.Command.Presentation.MapUi
 {
     internal sealed partial class SettingsMfdPanel
     {

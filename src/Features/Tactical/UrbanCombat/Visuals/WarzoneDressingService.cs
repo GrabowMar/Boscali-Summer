@@ -1,11 +1,12 @@
 using System;
 using System.Collections.Generic;
-using BoscaliSummer.Core.Math;
-using BoscaliSummer.Core.Lifecycle;
-using BoscaliSummer.Modules.UrbanCombat.Configuration;
 using UnityEngine;
+using BoscaliSummer.Core.Lifecycle;
+using BoscaliSummer.Core.Math;
+using BoscaliSummer.Features.UrbanCombat.Configuration;
+using BoscaliSummer.Features.UrbanCombat.Runtime;
 
-namespace BoscaliSummer.Garrisons
+namespace BoscaliSummer.Features.UrbanCombat.Visuals
 {
     internal sealed class WarzoneDressingService : MonoBehaviour, ISceneService
     {

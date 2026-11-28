@@ -2,14 +2,15 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Game;
 using Newtonsoft.Json;
 using NuclearOption.Networking;
 using TMPro;
 using UnityEngine;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Core.Game;
 
-namespace BoscaliSummer.Modules.Gamemodes.Runtime
+namespace BoscaliSummer.Features.Gamemodes.Runtime
 {
     public static class GamemodeAutomation
     {

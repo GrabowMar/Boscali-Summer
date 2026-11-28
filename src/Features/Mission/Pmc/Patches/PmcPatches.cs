@@ -1,15 +1,15 @@
 using System;
 using System.Collections.Generic;
 using System.Reflection;
-using BoscaliSummer.Core.Diagnostics;
-using BoscaliSummer.Core.Scenario;
-using BoscaliSummer.Modules.Pmc.Runtime;
 using HarmonyLib;
 using Mirage;
 using NuclearOption.Jobs;
 using NuclearOption.SavedMission;
+using BoscaliSummer.Core.Diagnostics;
+using BoscaliSummer.Core.Scenario;
+using BoscaliSummer.Features.Pmc.Runtime;
 
-namespace BoscaliSummer.Modules.Pmc.Patches
+namespace BoscaliSummer.Features.Pmc.Patches
 {
     internal static class PmcPatches
     {

@@ -1,9 +1,9 @@
 using System;
 using BepInEx.Configuration;
-using BoscaliSummer.Core.Diagnostics;
 using HarmonyLib;
+using BoscaliSummer.Core.Diagnostics;
 
-namespace BoscaliSummer.Modules.CockpitControls.Patches
+namespace BoscaliSummer.Features.CockpitControls.Patches
 {
     [HarmonyPatch(typeof(CameraStateManager), nameof(CameraStateManager.SwitchState))]
     internal static class CinematicViewPatch

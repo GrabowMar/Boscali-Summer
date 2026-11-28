@@ -1,8 +1,10 @@
-using NOAvionics;
 using TMPro;
 using UnityEngine;
+using BoscaliSummer.Ui;
+using BoscaliSummer.Ui.Fui;
+using BoscaliSummer.Ui.Pure;
 
-namespace BoscaliSummer.Modules.Support.Presentation
+namespace BoscaliSummer.Features.Support.Presentation
 {
     internal static class OpsInk
     {

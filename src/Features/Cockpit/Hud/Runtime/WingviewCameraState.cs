@@ -1,8 +1,10 @@
-using BoscaliSummer.Core.Math;
-using BoscaliSummer.Modules.Hud.Domain;
 using UnityEngine;
+using BoscaliSummer.Core;
+using BoscaliSummer.Core.Math;
+using BoscaliSummer.Features.Hud.Domain;
+using BoscaliSummer.Features.Hud.Domain.Scope;
 
-namespace BoscaliSummer.Modules.Hud.Runtime
+namespace BoscaliSummer.Features.Hud.Runtime
 {
     internal sealed class WingviewCameraState
     {

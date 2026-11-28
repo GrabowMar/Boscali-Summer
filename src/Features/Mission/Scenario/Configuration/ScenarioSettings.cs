@@ -1,6 +1,6 @@
 using BepInEx.Configuration;
 
-namespace BoscaliSummer.Modules.Scenario.Configuration
+namespace BoscaliSummer.Features.Scenario.Configuration
 {
     internal sealed class ScenarioSettings
     {

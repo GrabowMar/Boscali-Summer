@@ -1,7 +1,7 @@
 using System;
 using System.Runtime.Serialization;
 
-namespace BoscaliSummer.Modules.Cinematography.Domain
+namespace BoscaliSummer.Features.Cinematography.Domain
 {
     [DataContract]
     internal sealed class ShotSequence

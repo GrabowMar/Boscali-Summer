@@ -1,10 +1,11 @@
 using System;
-using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Math;
 using UnityEngine;
-using static BoscaliSummer.Core.Contracts.ScopeTone;
+using static BoscaliSummer.Core.Contracts.Scope.ScopeTone;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Core.Math;
 
-namespace BoscaliSummer.Modules.Hud.Presentation
+namespace BoscaliSummer.Features.Hud.Presentation.Scope
 {
     internal readonly struct ScopeRect
     {

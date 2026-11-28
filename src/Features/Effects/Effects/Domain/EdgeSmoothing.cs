@@ -1,4 +1,4 @@
-namespace BoscaliSummer.Modules.Effects.Domain
+namespace BoscaliSummer.Features.Effects.Domain
 {
     internal enum EdgeSmoothing { Game, Smaa }
 }

@@ -1,7 +1,7 @@
 using System;
 using System.Collections;
 
-namespace NOAvionics
+namespace BoscaliSummer.Ui.Pure
 {
     public static class BezelRegistry
     {

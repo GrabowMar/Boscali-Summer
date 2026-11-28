@@ -1,9 +1,9 @@
 using System;
-using BoscaliSummer.Core.Modules;
-using BoscaliSummer.Modules.Cinematography.Runtime;
 using UnityEngine;
+using BoscaliSummer.Core.Modules;
+using BoscaliSummer.Features.Cinematography.Runtime;
 
-namespace BoscaliSummer.Modules.Cinematography
+namespace BoscaliSummer.Features.Cinematography
 {
     internal sealed class CinematographyModule : IModule
     {

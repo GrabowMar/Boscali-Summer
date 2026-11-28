@@ -1,12 +1,12 @@
 using System;
 using System.Collections.Generic;
-using BoscaliSummer.Core.Ui;
 using HarmonyLib;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
+using BoscaliSummer.Core.Ui;
 
-namespace BoscaliSummer.Modules.Hud.Runtime
+namespace BoscaliSummer.Features.Hud.Runtime
 {
     internal static class ThirdPersonHudCenter
     {

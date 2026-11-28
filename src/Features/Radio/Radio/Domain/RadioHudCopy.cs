@@ -1,6 +1,6 @@
 using BoscaliSummer.Core.Math;
 
-namespace BoscaliSummer.Modules.Radio.Domain
+namespace BoscaliSummer.Features.Radio.Domain
 {
     internal static class RadioHudCopy
     {

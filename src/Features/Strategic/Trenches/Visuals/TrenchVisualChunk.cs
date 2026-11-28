@@ -1,10 +1,10 @@
 using System;
 using System.Collections.Generic;
-using BoscaliSummer.Modules.Trenches.Domain;
-using BoscaliSummer.Modules.Trenches.Runtime;
 using UnityEngine;
+using BoscaliSummer.Features.Trenches.Domain;
+using BoscaliSummer.Features.Trenches.Runtime;
 
-namespace BoscaliSummer.Modules.Trenches.Visuals
+namespace BoscaliSummer.Features.Trenches.Visuals
 {
     internal sealed class TrenchVisualChunk : MonoBehaviour
     {

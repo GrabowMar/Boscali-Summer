@@ -7,7 +7,7 @@ using Newtonsoft.Json.Linq;
 using NuclearOption.Jobs;
 using UnityEngine;
 
-namespace BoscaliSummer.Modules.Skylark
+namespace BoscaliSummer.Features.Skylark
 {
     public static class SkylarkAutomation
     {

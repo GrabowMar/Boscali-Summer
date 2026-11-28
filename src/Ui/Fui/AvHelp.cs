@@ -2,7 +2,7 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
 
-namespace NOAvionics
+namespace BoscaliSummer.Ui.Fui
 {
     public sealed class AvHelpScope : MonoBehaviour
     {

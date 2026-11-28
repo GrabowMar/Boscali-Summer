@@ -1,8 +1,8 @@
 using System;
 using System.Globalization;
-using BoscaliSummer.Modules.Support.Domain.Space;
+using BoscaliSummer.Features.Support.Domain.Space;
 
-namespace BoscaliSummer.Modules.Support.Domain.Cyber
+namespace BoscaliSummer.Features.Support.Domain.Cyber
 {
     internal static class CyberNetWords
     {

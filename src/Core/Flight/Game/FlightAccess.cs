@@ -4,7 +4,7 @@ using HarmonyLib;
 using BepInEx.Logging;
 using UnityEngine;
 
-namespace BoscaliSummer.Core.Flight
+namespace BoscaliSummer.Core.Flight.Game
 {
     internal static class FlightAccess
     {

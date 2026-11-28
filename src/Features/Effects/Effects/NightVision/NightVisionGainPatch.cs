@@ -1,7 +1,7 @@
-using BoscaliSummer.Core.Game;
 using HarmonyLib;
+using BoscaliSummer.Core.Game;
 
-namespace BoscaliSummer.Modules.Effects.NightVision
+namespace BoscaliSummer.Features.Effects.NightVision
 {
     [HarmonyPatch(typeof(global::NightVision), "UpdateGain")]
     internal static class NightVisionGainPatch

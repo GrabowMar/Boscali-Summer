@@ -1,10 +1,11 @@
-using BoscaliSummer.Core.Ui;
-using BoscaliSummer.Modules.Hud.Domain;
 using Unity.Collections;
 using UnityEngine;
 using UnityEngine.UI;
+using BoscaliSummer.Core.Ui;
+using BoscaliSummer.Features.Hud.Domain;
+using BoscaliSummer.Features.Hud.Domain.Scope;
 
-namespace BoscaliSummer.Modules.Hud.Presentation
+namespace BoscaliSummer.Features.Hud.Presentation
 {
     internal sealed partial class StatusPanel
     {

@@ -1,8 +1,9 @@
 using BoscaliSummer.Core.Math;
+using BoscaliSummer.Features.Wing.Domain.Ground;
 
 #pragma warning disable CS0649
 
-namespace BoscaliSummer.Modules.Wing.Domain
+namespace BoscaliSummer.Features.Wing.Domain.Tasks
 {
     internal enum TaskKind : byte { Form, Move, Route, Patrol, Orbit, Hold }
 

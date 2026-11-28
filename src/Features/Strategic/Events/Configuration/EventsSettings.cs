@@ -1,6 +1,6 @@
 using BepInEx.Configuration;
 
-namespace BoscaliSummer.Modules.Events.Configuration
+namespace BoscaliSummer.Features.Events.Configuration
 {
     internal sealed class EventsSettings
     {

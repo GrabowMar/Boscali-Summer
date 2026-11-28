@@ -1,13 +1,14 @@
 using System;
-using BoscaliSummer.Modules.Progression.Networking;
-using BoscaliSummer.Modules.Progression.Patches;
-using BoscaliSummer.Modules.Progression.Runtime;
-using BoscaliSummer.Modules.Progression.Presentation;
 using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
 using BoscaliSummer.Core.Modules;
 using BoscaliSummer.Core.Ui;
+using BoscaliSummer.Features.Progression.Networking;
+using BoscaliSummer.Features.Progression.Patches;
+using BoscaliSummer.Features.Progression.Presentation;
+using BoscaliSummer.Features.Progression.Runtime;
 
-namespace BoscaliSummer.Modules.Progression
+namespace BoscaliSummer.Features.Progression
 {
     internal sealed class ProgressionModule : IModule
     {

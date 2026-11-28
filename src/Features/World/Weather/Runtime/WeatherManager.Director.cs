@@ -1,7 +1,8 @@
 using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Modules.Weather.Domain;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Features.Weather.Domain;
 
-namespace BoscaliSummer.Modules.Weather.Runtime
+namespace BoscaliSummer.Features.Weather.Runtime
 {
     internal sealed partial class WeatherManager : IWeatherDirector
     {

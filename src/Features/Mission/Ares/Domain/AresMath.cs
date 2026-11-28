@@ -1,6 +1,6 @@
 using System;
 
-namespace BoscaliSummer.Modules.Ares.Domain
+namespace BoscaliSummer.Features.Ares.Domain
 {
     internal enum AresKind { Air, Ground, Naval, Structure, Kit }
 

@@ -1,7 +1,7 @@
 using System.Reflection;
 using UnityEngine;
 
-namespace BoscaliSummer.Modules.Weather.Visuals
+namespace BoscaliSummer.Features.Weather.Visuals
 {
     internal sealed class CloudDressing
     {

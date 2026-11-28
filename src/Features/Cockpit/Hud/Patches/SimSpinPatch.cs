@@ -1,10 +1,10 @@
 #if !PUBLIC_RELEASE
 using System;
-using BoscaliSummer.Core.Diagnostics;
 using HarmonyLib;
 using UnityEngine;
+using BoscaliSummer.Core.Diagnostics;
 
-namespace BoscaliSummer.Modules.Hud.Patches
+namespace BoscaliSummer.Features.Hud.Patches
 {
     internal static class SimSpinPatch
     {

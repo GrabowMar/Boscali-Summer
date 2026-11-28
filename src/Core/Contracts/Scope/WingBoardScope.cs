@@ -1,4 +1,4 @@
-namespace BoscaliSummer.Core.Contracts
+namespace BoscaliSummer.Core.Contracts.Scope
 {
     internal enum WingState : byte { Form, Join, Engage, Defend, Winch, Rtb, Refit, Damaged, Ground, Land }
 

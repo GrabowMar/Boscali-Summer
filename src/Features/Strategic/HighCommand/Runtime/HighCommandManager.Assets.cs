@@ -1,13 +1,15 @@
 using System;
 using System.Collections.Generic;
-using BoscaliSummer.Core.Math;
-using BoscaliSummer.Modules.HighCommand.Domain;
-using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Game;
 using NuclearOption.Networking;
 using UnityEngine;
+using BoscaliSummer.Core;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Core.Math;
+using BoscaliSummer.Features.HighCommand.Domain;
 
-namespace BoscaliSummer.Modules.HighCommand.Runtime
+namespace BoscaliSummer.Features.HighCommand.Runtime
 {
     internal sealed partial class HighCommandManager
     {

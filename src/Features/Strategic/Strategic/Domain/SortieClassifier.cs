@@ -1,4 +1,4 @@
-namespace BoscaliSummer.Modules.Strategic.Domain
+namespace BoscaliSummer.Features.Strategic.Domain
 {
     internal enum SortieTarget : byte
     {

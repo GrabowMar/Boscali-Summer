@@ -1,11 +1,11 @@
 using System;
 using System.Reflection;
-using BoscaliSummer.Modules.TheaterOps.Domain;
-using BoscaliSummer.Modules.TheaterOps.Runtime;
 using HarmonyLib;
 using UnityEngine;
+using BoscaliSummer.Features.TheaterOps.Domain;
+using BoscaliSummer.Features.TheaterOps.Runtime;
 
-namespace BoscaliSummer.Modules.TheaterOps.Patches
+namespace BoscaliSummer.Features.TheaterOps.Patches
 {
     internal static class MissionPositionPriorityQuery
     {

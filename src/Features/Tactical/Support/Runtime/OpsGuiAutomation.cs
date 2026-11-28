@@ -2,13 +2,15 @@
 using System.Collections.Generic;
 using System.Reflection;
 using System.Text;
-using BoscaliSummer.Modules.Support.Presentation.Fronts;
-using NOAvionics;
 using TMPro;
 using UnityEngine;
 using static BoscaliSummer.Core.Diagnostics.AutomationArgs;
+using BoscaliSummer.Features.Support.Presentation.Fronts;
+using BoscaliSummer.Ui;
+using BoscaliSummer.Ui.Fui;
+using BoscaliSummer.Ui.Pure;
 
-namespace BoscaliSummer.Modules.Support.Runtime
+namespace BoscaliSummer.Features.Support.Runtime
 {
     public static class OpsGuiAutomation
     {

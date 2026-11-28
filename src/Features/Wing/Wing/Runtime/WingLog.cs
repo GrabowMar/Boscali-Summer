@@ -1,8 +1,8 @@
 using BepInEx.Logging;
-using BoscaliSummer.Modules.Wing.Configuration;
 using UnityEngine;
+using BoscaliSummer.Features.Wing.Configuration;
 
-namespace BoscaliSummer.Modules.Wing.Runtime
+namespace BoscaliSummer.Features.Wing.Runtime
 {
     internal static class WingLog
     {

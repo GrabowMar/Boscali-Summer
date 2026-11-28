@@ -1,6 +1,6 @@
 using System.Collections.Generic;
 
-namespace BoscaliSummer.Modules.Support.Domain.Cyber
+namespace BoscaliSummer.Features.Support.Domain.Cyber
 {
     internal enum NodeKind : byte { Radar = 0, SamC2 = 1, Relay = 2, Uplink = 3, DataCenter = 4 }
 

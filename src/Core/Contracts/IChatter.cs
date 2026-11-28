@@ -1,5 +1,5 @@
-using BoscaliSummer.Core.Chatter;
 using UnityEngine;
+using BoscaliSummer.Core.Chatter;
 
 namespace BoscaliSummer.Core.Contracts
 {

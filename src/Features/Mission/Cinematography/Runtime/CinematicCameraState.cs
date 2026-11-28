@@ -1,8 +1,8 @@
 using System;
-using BoscaliSummer.Modules.Cinematography.Domain;
 using UnityEngine;
+using BoscaliSummer.Features.Cinematography.Domain;
 
-namespace BoscaliSummer.Modules.Cinematography.Runtime
+namespace BoscaliSummer.Features.Cinematography.Runtime
 {
     internal sealed class CinematicCameraState : CameraBaseState
     {

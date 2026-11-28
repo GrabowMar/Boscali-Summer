@@ -1,10 +1,10 @@
 using System;
-using BoscaliSummer.Core.Fx;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
+using BoscaliSummer.Core.Fx;
 
-namespace BoscaliSummer.Modules.Weather.Visuals
+namespace BoscaliSummer.Features.Weather.Visuals
 {
     internal sealed class CanopySceneCopy : ScriptableRenderPass, IDisposable
     {

@@ -4,7 +4,7 @@ using System.IO.Compression;
 using System.Threading.Tasks;
 using UnityEngine;
 
-namespace BoscaliSummer.Modules.Effects.Buildings
+namespace BoscaliSummer.Features.Effects.Buildings
 {
     internal sealed class NativeSurface
     {

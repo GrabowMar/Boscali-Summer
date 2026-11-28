@@ -1,8 +1,9 @@
 using System;
 using System.Reflection;
-using BoscaliSummer.Core.Contracts;
 using HarmonyLib;
 using UnityEngine;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
 
 namespace BoscaliSummer.Core.Game
 {

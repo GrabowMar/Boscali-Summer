@@ -1,13 +1,14 @@
 using BepInEx.Logging;
+using UnityEngine;
 using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Core.Services;
-using BoscaliSummer.Modules.Spooktober.Configuration;
-using BoscaliSummer.Modules.Spooktober.Domain;
-using UnityEngine;
+using BoscaliSummer.Features.Spooktober.Configuration;
+using BoscaliSummer.Features.Spooktober.Domain;
 
-namespace BoscaliSummer.Modules.Spooktober.Runtime
+namespace BoscaliSummer.Features.Spooktober.Runtime
 {
     internal sealed class SpookBosses : MonoBehaviour, ISceneService
     {

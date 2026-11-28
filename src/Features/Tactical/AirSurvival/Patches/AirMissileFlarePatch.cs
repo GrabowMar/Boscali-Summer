@@ -1,13 +1,14 @@
 using System;
 using System.Collections.Generic;
-using BoscaliSummer.Modules.AirSurvival.Domain;
-using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Services;
-using BoscaliSummer.Core.Game;
 using HarmonyLib;
 using UnityEngine;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Core.Services;
+using BoscaliSummer.Features.AirSurvival.Domain;
 
-namespace BoscaliSummer.Modules.AirSurvival.Patches
+namespace BoscaliSummer.Features.AirSurvival.Patches
 {
     [HarmonyPatch(typeof(AIPilotCombatModes), nameof(AIPilotCombatModes.FixedUpdateState))]
     internal static class AirMissileFlarePatch

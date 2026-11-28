@@ -1,12 +1,12 @@
-using BoscaliSummer.Core.Fx;
 using System.Collections;
 using System.Collections.Generic;
 using System.Reflection;
 using HarmonyLib;
 using NuclearOption.Networking;
 using UnityEngine;
+using BoscaliSummer.Core.Fx;
 
-namespace BoscaliSummer.Modules.Support.Visuals
+namespace BoscaliSummer.Features.Support.Visuals
 {
     internal sealed class FlareMissileBurstVisuals : MonoBehaviour
     {

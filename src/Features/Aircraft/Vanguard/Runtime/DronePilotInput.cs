@@ -1,10 +1,10 @@
 using System;
-using BoscaliSummer.Modules.Vanguard.Configuration;
 using NuclearOption.MissionEditorScripts;
 using Rewired;
 using UnityEngine;
+using BoscaliSummer.Features.Vanguard.Configuration;
 
-namespace BoscaliSummer.Modules.Vanguard.Runtime
+namespace BoscaliSummer.Features.Vanguard.Runtime
 {
     internal sealed class DronePilotInput
     {

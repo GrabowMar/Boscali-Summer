@@ -1,7 +1,7 @@
 using System;
 using BoscaliSummer.Core.Modules;
 
-namespace BoscaliSummer.Modules.PlayerSpawnPriority
+namespace BoscaliSummer.Features.PlayerSpawnPriority
 {
     internal sealed class PlayerSpawnPriorityModule : IModule
     {

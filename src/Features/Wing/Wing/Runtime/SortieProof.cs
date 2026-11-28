@@ -1,13 +1,29 @@
 #if !PUBLIC_RELEASE
 using System;
 using System.Collections.Generic;
-using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Modules.Wing.Domain;
-using BoscaliSummer.Modules.Wing.Domain.Pure;
-using BoscaliSummer.Modules.Wing.Presentation;
 using static BoscaliSummer.Core.Diagnostics.AutomationArgs;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Features.Wing.Domain;
+using BoscaliSummer.Features.Wing.Domain.Ai;
+using BoscaliSummer.Features.Wing.Domain.Chatter;
+using BoscaliSummer.Features.Wing.Domain.Combat;
+using BoscaliSummer.Features.Wing.Domain.Diagnostics;
+using BoscaliSummer.Features.Wing.Domain.Economy;
+using BoscaliSummer.Features.Wing.Domain.Flight;
+using BoscaliSummer.Features.Wing.Domain.Formation;
+using BoscaliSummer.Features.Wing.Domain.Ground;
+using BoscaliSummer.Features.Wing.Domain.Orders;
+using BoscaliSummer.Features.Wing.Domain.Personnel;
+using BoscaliSummer.Features.Wing.Domain.Plans;
+using BoscaliSummer.Features.Wing.Domain.Pure;
+using BoscaliSummer.Features.Wing.Domain.Tasks;
+using BoscaliSummer.Features.Wing.Domain.Ui;
+using BoscaliSummer.Features.Wing.Domain.Ui.Wmc;
+using BoscaliSummer.Features.Wing.Presentation;
+using BoscaliSummer.Features.Wing.Presentation.Wmc;
 
-namespace BoscaliSummer.Modules.Wing.Runtime
+namespace BoscaliSummer.Features.Wing.Runtime
 {
     public static class SortieProof
     {

@@ -7,7 +7,7 @@ using HarmonyLib;
 using UnityEngine;
 using static BoscaliSummer.Core.Diagnostics.AutomationArgs;
 
-namespace BoscaliSummer.Modules.Weather.Runtime
+namespace BoscaliSummer.Features.Weather.Runtime
 {
     public sealed class CloudMotionProbe : MonoBehaviour
     {

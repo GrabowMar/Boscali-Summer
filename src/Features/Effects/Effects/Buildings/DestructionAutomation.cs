@@ -1,12 +1,11 @@
 #if !PUBLIC_RELEASE
 using System;
 using System.Collections.Generic;
-using BoscaliSummer.Core.Game;
-using BoscaliSummer.Modules.Effects.Buildings;
 using UnityEngine;
 using static BoscaliSummer.Core.Diagnostics.AutomationArgs;
+using BoscaliSummer.Core.Game;
 
-namespace BoscaliSummer.Fire
+namespace BoscaliSummer.Features.Effects.Buildings
 {
     public static class DestructionAutomation
     {

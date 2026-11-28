@@ -1,4 +1,4 @@
-namespace NOAvionics
+namespace BoscaliSummer.Ui.Pure
 {
     public enum AvFxKind { None = 0, Shine = 1, Glow = 2, Dissolve = 3, Scan = 4, Pulse = 5 }
 

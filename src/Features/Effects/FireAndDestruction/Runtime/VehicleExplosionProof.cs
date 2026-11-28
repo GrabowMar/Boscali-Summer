@@ -2,10 +2,10 @@
 using System;
 using System.Collections.Generic;
 using System.Reflection;
-using BoscaliSummer.Core.Diagnostics;
 using UnityEngine;
+using BoscaliSummer.Core.Diagnostics;
 
-namespace BoscaliSummer.Fire
+namespace BoscaliSummer.Features.FireAndDestruction.Runtime
 {
     public static class VehicleExplosionProof
     {

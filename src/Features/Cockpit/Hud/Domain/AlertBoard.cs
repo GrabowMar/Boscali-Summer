@@ -1,8 +1,11 @@
 using System;
 using BoscaliSummer.Core.Ui;
-using NOAvionics;
+using BoscaliSummer.Features.Hud.Domain.Scope;
+using BoscaliSummer.Ui;
+using BoscaliSummer.Ui.Fui;
+using BoscaliSummer.Ui.Pure;
 
-namespace BoscaliSummer.Modules.Hud.Domain
+namespace BoscaliSummer.Features.Hud.Domain
 {
     internal enum AlertKind : byte { PullUp, Missile, Fire, EngineOut, Locked, Bingo }
 

@@ -1,6 +1,6 @@
 using System;
 
-namespace BoscaliSummer.Modules.Weather.Domain
+namespace BoscaliSummer.Features.Weather.Domain
 {
     internal enum MarkerKind : byte { Warm = 0, Cold = 1, Squall = 2, Occluded = 3 }
 

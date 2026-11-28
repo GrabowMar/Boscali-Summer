@@ -1,7 +1,8 @@
 using UnityEngine;
 using UnityEngine.UI;
+using BoscaliSummer.Ui.Pure;
 
-namespace NOAvionics
+namespace BoscaliSummer.Ui
 {
     public enum AvGaugeShape { Bar, Segments }
 

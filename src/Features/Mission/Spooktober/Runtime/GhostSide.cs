@@ -1,14 +1,15 @@
 using System;
 using System.Collections.Generic;
 using System.Reflection;
-using BoscaliSummer.Core.Game;
 using HarmonyLib;
 using Mirage;
 using NuclearOption.SavedMission;
 using UnityEngine;
 using UnityEngine.SceneManagement;
+using BoscaliSummer.Core;
+using BoscaliSummer.Core.Game;
 
-namespace BoscaliSummer.Modules.Spooktober.Runtime
+namespace BoscaliSummer.Features.Spooktober.Runtime
 {
     internal static class GhostSide
     {

@@ -1,7 +1,7 @@
 using System;
 using BoscaliSummer.Core.Ui;
 
-namespace BoscaliSummer.Modules.Hud.Domain
+namespace BoscaliSummer.Features.Hud.Domain
 {
     internal readonly struct RectF
     {

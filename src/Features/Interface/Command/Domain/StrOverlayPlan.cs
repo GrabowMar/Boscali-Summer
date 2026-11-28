@@ -1,6 +1,6 @@
 using System;
 
-namespace BoscaliSummer.Modules.Command.Domain
+namespace BoscaliSummer.Features.Command.Domain
 {
     internal enum StrShape : byte { Ring, DashedRing, Arrow, DashedArrow, DashedLine, Diamond, DiamondSolid, Hex, Box, Cross, Notch, Offensive }
 

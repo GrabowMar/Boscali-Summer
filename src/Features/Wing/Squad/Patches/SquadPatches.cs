@@ -1,9 +1,9 @@
-using BoscaliSummer.Modules.Squad.Runtime;
-using BoscaliSummer.Core.Game;
 using HarmonyLib;
 using NuclearOption.Networking;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Features.Squad.Runtime;
 
-namespace BoscaliSummer.Modules.Squad.Patches
+namespace BoscaliSummer.Features.Squad.Patches
 {
     [HarmonyPatch(typeof(Unit), nameof(Unit.RecordDamage))]
     internal static class SquadDamagePatch

@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Generic;
+using BoscaliSummer.Core;
 using BoscaliSummer.Core.Services;
-using BoscaliSummer.Modules.CockpitControls.Domain;
+using BoscaliSummer.Features.CockpitControls.Domain;
+using BoscaliSummer.Features.CockpitControls.Domain.Menu;
 
-namespace BoscaliSummer.Modules.CockpitControls.Runtime
+namespace BoscaliSummer.Features.CockpitControls.Runtime
 {
     internal static partial class MenuGame
     {

@@ -1,7 +1,8 @@
 using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
 using BoscaliSummer.Core.Math;
 
-namespace BoscaliSummer.Modules.DynamicOperations.Domain
+namespace BoscaliSummer.Features.DynamicOperations.Domain
 {
     internal readonly struct ContractCard
     {

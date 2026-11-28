@@ -1,7 +1,7 @@
 using System;
-using BoscaliSummer.Modules.Support.Domain.Space;
+using BoscaliSummer.Features.Support.Domain.Space;
 
-namespace BoscaliSummer.Modules.Support.Domain.Fronts
+namespace BoscaliSummer.Features.Support.Domain.Fronts
 {
     internal enum FrontOutcome : byte
     {

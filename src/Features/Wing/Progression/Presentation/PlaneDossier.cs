@@ -1,14 +1,17 @@
-using NOAvionics;
 using System;
 using System.Collections.Generic;
-using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Modules.Progression.Domain;
-using BoscaliSummer.Modules.Progression.Runtime;
 using NuclearOption.Networking;
 using TMPro;
 using UnityEngine;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Features.Progression.Domain;
+using BoscaliSummer.Features.Progression.Runtime;
+using BoscaliSummer.Ui;
+using BoscaliSummer.Ui.Fui;
+using BoscaliSummer.Ui.Pure;
 
-namespace BoscaliSummer.Modules.Progression.Presentation
+namespace BoscaliSummer.Features.Progression.Presentation
 {
     internal sealed class PlaneDossier : IMyAircraft
     {

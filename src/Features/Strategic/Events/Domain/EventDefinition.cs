@@ -1,4 +1,4 @@
-namespace BoscaliSummer.Modules.Events.Domain
+namespace BoscaliSummer.Features.Events.Domain
 {
     internal enum EventCategory : byte
     {

@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Generic;
-
 using BoscaliSummer.Core.Util;
-namespace BoscaliSummer.Core.Flight
+
+namespace BoscaliSummer.Core.Flight.Control
 {
     internal sealed class ProfileLibrary
     {

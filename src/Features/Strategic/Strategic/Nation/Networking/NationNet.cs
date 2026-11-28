@@ -1,17 +1,19 @@
 using System;
 using System.Collections.Generic;
-using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Game;
-using BoscaliSummer.Core.Math;
-using BoscaliSummer.Core.Net;
-using BoscaliSummer.Modules.Strategic.Nation.Domain;
-using BoscaliSummer.Modules.Strategic.Nation.Runtime;
 using Mirage;
 using Mirage.Serialization;
 using NuclearOption.Networking;
 using UnityEngine;
+using BoscaliSummer.Core;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Core.Math;
+using BoscaliSummer.Core.Net;
+using BoscaliSummer.Features.Strategic.Nation.Domain;
+using BoscaliSummer.Features.Strategic.Nation.Runtime;
 
-namespace BoscaliSummer.Modules.Strategic.Nation.Networking
+namespace BoscaliSummer.Features.Strategic.Nation.Networking
 {
     [NetworkMessage]
     internal struct NationIntent

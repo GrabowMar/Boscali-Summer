@@ -1,10 +1,11 @@
 using System;
 using System.Reflection;
-using BoscaliSummer.Core.Diagnostics;
 using HarmonyLib;
 using UnityEngine;
+using BoscaliSummer.Core.Diagnostics;
+using BoscaliSummer.Features.FireAndDestruction.Runtime;
 
-namespace BoscaliSummer.Fire
+namespace BoscaliSummer.Features.FireAndDestruction.Patches
 {
     [HarmonyPatch(typeof(BulletSim.Bullet), "TrajectoryTrace")]
     internal static class BulletImpactPatch

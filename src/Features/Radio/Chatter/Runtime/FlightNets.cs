@@ -2,14 +2,15 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Text.RegularExpressions;
-using BoscaliSummer.Core.Chatter;
-using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Math;
-using BoscaliSummer.Core.Services;
 using NuclearOption.Networking;
 using UnityEngine;
+using BoscaliSummer.Core.Chatter;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Core.Math;
+using BoscaliSummer.Core.Services;
 
-namespace BoscaliSummer.Modules.Chatter.Runtime
+namespace BoscaliSummer.Features.Chatter.Runtime
 {
     internal sealed class FlightNets
     {

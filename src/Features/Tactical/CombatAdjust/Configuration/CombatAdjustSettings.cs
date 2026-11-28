@@ -1,6 +1,6 @@
 using BepInEx.Configuration;
 
-namespace BoscaliSummer.Modules.CombatAdjust.Configuration
+namespace BoscaliSummer.Features.CombatAdjust.Configuration
 {
     internal sealed class CombatAdjustSettings
     {

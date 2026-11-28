@@ -1,8 +1,8 @@
-using BoscaliSummer.Modules.HighCommand.Runtime;
-using BoscaliSummer.Core.Game;
 using HarmonyLib;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Features.HighCommand.Runtime;
 
-namespace BoscaliSummer.Modules.HighCommand.Patches
+namespace BoscaliSummer.Features.HighCommand.Patches
 {
     [HarmonyPatch(typeof(Unit), nameof(Unit.RecordDamage))]
     internal static class HighCommandDamagePatch

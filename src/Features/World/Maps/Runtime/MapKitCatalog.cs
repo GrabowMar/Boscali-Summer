@@ -1,10 +1,11 @@
 using System;
 using System.Linq;
-using BoscaliSummer.Modules.Maps.Domain;
 using UnityEngine;
 using Object = UnityEngine.Object;
+using BoscaliSummer.Core;
+using BoscaliSummer.Features.Maps.Domain;
 
-namespace BoscaliSummer.Modules.Maps.Runtime
+namespace BoscaliSummer.Features.Maps.Runtime
 {
     internal static class MapKitCatalog
     {

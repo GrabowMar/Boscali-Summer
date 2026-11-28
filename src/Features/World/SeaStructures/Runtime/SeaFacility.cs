@@ -1,13 +1,13 @@
 using System;
 using System.Collections.Generic;
 using System.Reflection;
-using BoscaliSummer.Core.Game;
-using BoscaliSummer.Modules.SeaStructures.Domain;
 using HarmonyLib;
 using UnityEngine;
 using Object = UnityEngine.Object;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Features.SeaStructures.Domain;
 
-namespace BoscaliSummer.Modules.SeaStructures.Runtime
+namespace BoscaliSummer.Features.SeaStructures.Runtime
 {
     internal static class SeaFacility
     {

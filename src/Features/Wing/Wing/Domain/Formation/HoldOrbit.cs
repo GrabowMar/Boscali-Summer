@@ -1,8 +1,11 @@
 using System;
-
+using BoscaliSummer.Core.Flight.Control;
+using BoscaliSummer.Core.Flight.Game;
+using BoscaliSummer.Core.Flight.Guidance;
+using BoscaliSummer.Core.Flight.Limits;
 using BoscaliSummer.Core.Math;
-using BoscaliSummer.Core.Flight;
-namespace BoscaliSummer.Modules.Wing.Domain
+
+namespace BoscaliSummer.Features.Wing.Domain.Formation
 {
     internal struct HoldOrbit
     {

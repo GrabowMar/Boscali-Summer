@@ -1,8 +1,8 @@
 using System;
-using BoscaliSummer.Modules.Trenches.Domain;
 using UnityEngine;
+using BoscaliSummer.Features.Trenches.Domain;
 
-namespace BoscaliSummer.Modules.Trenches.Runtime
+namespace BoscaliSummer.Features.Trenches.Runtime
 {
     internal sealed class TrenchGarrison
     {

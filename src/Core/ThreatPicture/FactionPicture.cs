@@ -1,8 +1,9 @@
 using System;
 using System.Collections.Generic;
-using BoscaliSummer.Core.ThreatPicture.Domain;
-using BoscaliSummer.Core.Contracts;
 using UnityEngine;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Core.ThreatPicture.Domain;
 
 namespace BoscaliSummer.Core.ThreatPicture
 {

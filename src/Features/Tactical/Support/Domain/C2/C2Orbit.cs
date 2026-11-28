@@ -1,9 +1,9 @@
 using System;
 using System.Globalization;
-using BoscaliSummer.Modules.Support.Domain.Fronts;
-using BoscaliSummer.Modules.Support.Domain.Space;
+using BoscaliSummer.Features.Support.Domain.Fronts;
+using BoscaliSummer.Features.Support.Domain.Space;
 
-namespace BoscaliSummer.Modules.Support.Domain.C2
+namespace BoscaliSummer.Features.Support.Domain.C2
 {
     internal static class C2Orbit
     {

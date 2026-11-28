@@ -1,7 +1,8 @@
 using System;
-
 using BoscaliSummer.Core.Math;
-namespace BoscaliSummer.Modules.Wing.Domain
+using BoscaliSummer.Features.Wing.Domain.Economy;
+
+namespace BoscaliSummer.Features.Wing.Domain.Formation
 {
     internal sealed class LeaderHistory
     {

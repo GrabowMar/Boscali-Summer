@@ -1,4 +1,5 @@
-namespace BoscaliSummer.Core.Flight
+using BoscaliSummer.Core.Flight.Control;
+namespace BoscaliSummer.Core.Flight.Game
 {
     internal static class ControlWriter
     {

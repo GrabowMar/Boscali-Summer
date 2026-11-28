@@ -1,4 +1,4 @@
-namespace BoscaliSummer.Modules.Hud.Domain
+namespace BoscaliSummer.Features.Hud.Domain.Scope
 {
     internal sealed class LampChange
     {

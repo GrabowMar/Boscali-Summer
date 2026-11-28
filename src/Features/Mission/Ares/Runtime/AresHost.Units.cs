@@ -1,11 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.Reflection;
-using BoscaliSummer.Core.Game;
 using HarmonyLib;
 using UnityEngine;
+using BoscaliSummer.Core.Game;
 
-namespace BoscaliSummer.Modules.Ares.Runtime
+namespace BoscaliSummer.Features.Ares.Runtime
 {
     internal sealed partial class AresHost
     {

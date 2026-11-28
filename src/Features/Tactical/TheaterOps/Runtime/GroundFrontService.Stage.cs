@@ -1,10 +1,12 @@
 using System;
-using BoscaliSummer.Modules.TheaterOps.Domain;
-using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Math;
 using UnityEngine;
+using BoscaliSummer.Core;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Core.Math;
+using BoscaliSummer.Features.TheaterOps.Domain;
 
-namespace BoscaliSummer.Modules.TheaterOps.Runtime
+namespace BoscaliSummer.Features.TheaterOps.Runtime
 {
     internal sealed partial class GroundFrontService
     {

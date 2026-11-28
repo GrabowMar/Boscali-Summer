@@ -1,7 +1,11 @@
 using System;
-
 using BoscaliSummer.Core.Math;
-namespace BoscaliSummer.Modules.Wing.Domain
+using BoscaliSummer.Features.Wing.Domain.Ai;
+using BoscaliSummer.Features.Wing.Domain.Economy;
+using BoscaliSummer.Features.Wing.Domain.Formation;
+using BoscaliSummer.Features.Wing.Domain.Ground;
+
+namespace BoscaliSummer.Features.Wing.Domain.Tasks
 {
     internal sealed class WingPlanner
     {

@@ -1,12 +1,12 @@
 using System;
 using System.Reflection;
 using System.Runtime.CompilerServices;
-using BoscaliSummer.Modules.Immersion.Audio;
-using BoscaliSummer.Modules.Immersion.Runtime;
 using HarmonyLib;
 using UnityEngine;
+using BoscaliSummer.Features.Immersion.Audio;
+using BoscaliSummer.Features.Immersion.Runtime;
 
-namespace BoscaliSummer.Modules.Immersion.Patches
+namespace BoscaliSummer.Features.Immersion.Patches
 {
     [HarmonyPatch(typeof(BulletSim.Bullet), nameof(BulletSim.Bullet.TrajectoryTrace))]
     internal static class NearMissCrackPatch

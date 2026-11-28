@@ -1,6 +1,6 @@
 using System.Collections.Generic;
 
-namespace BoscaliSummer.Modules.CockpitControls.Domain
+namespace BoscaliSummer.Features.CockpitControls.Domain.Menu
 {
     internal static class MenuReadoutFit
     {

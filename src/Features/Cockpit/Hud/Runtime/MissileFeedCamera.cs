@@ -1,8 +1,8 @@
 using System.Collections.Generic;
-using BoscaliSummer.Core.Fx;
 using UnityEngine;
+using BoscaliSummer.Core.Fx;
 
-namespace BoscaliSummer.Modules.Hud.Runtime
+namespace BoscaliSummer.Features.Hud.Runtime
 {
     internal sealed class MissileFeedCamera
     {
@@ -40,7 +40,7 @@ namespace BoscaliSummer.Modules.Hud.Runtime
             if (rangeM <= 1f) return;
             Vector3 own = riding.rb != null ? riding.rb.velocity : Vector3.zero, theirs = target.rb != null ? target.rb.velocity : Vector3.zero;
             closureMps = -Vector3.Dot(theirs - own, los / rangeM);
-            ttiS = BoscaliSummer.Modules.Hud.Domain.ShotMath.TimeToGo(rangeM, closureMps);
+            ttiS = BoscaliSummer.Features.Hud.Domain.Scope.ShotMath.TimeToGo(rangeM, closureMps);
         }
 
         public void Tick(IReadOnlyList<Missile> live, bool allowed, float now)

@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace BoscaliSummer.Modules.Comms.Presentation
+namespace BoscaliSummer.Features.Comms.Presentation
 {
     internal static class CommsGlyphs
     {

@@ -1,8 +1,8 @@
 using BepInEx.Configuration;
-using BoscaliSummer.Modules.Weather.Domain;
 using UnityEngine;
+using BoscaliSummer.Features.Weather.Domain;
 
-namespace BoscaliSummer.Modules.Weather.Configuration
+namespace BoscaliSummer.Features.Weather.Configuration
 {
     internal sealed class WeatherSettings
     {

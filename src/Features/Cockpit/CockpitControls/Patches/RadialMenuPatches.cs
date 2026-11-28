@@ -1,7 +1,7 @@
-using BoscaliSummer.Modules.CockpitControls.Runtime;
 using HarmonyLib;
+using BoscaliSummer.Features.CockpitControls.Runtime;
 
-namespace BoscaliSummer.Modules.CockpitControls.Patches
+namespace BoscaliSummer.Features.CockpitControls.Patches
 {
     [HarmonyPatch(typeof(RadialMenuMain))]
     internal static class RadialMenuLifecyclePatches

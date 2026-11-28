@@ -1,4 +1,5 @@
-namespace BoscaliSummer.Modules.Wing.Domain
+using BoscaliSummer.Features.Wing.Domain.Ground;
+namespace BoscaliSummer.Features.Wing.Domain.Ui.Wmc
 {
     internal static class GuideWords
     {

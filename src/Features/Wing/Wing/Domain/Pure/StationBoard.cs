@@ -1,7 +1,8 @@
 using System;
 using System.Globalization;
+using BoscaliSummer.Features.Wing.Domain.Ui.Wmc;
 
-namespace BoscaliSummer.Modules.Wing.Domain.Pure
+namespace BoscaliSummer.Features.Wing.Domain.Pure
 {
     internal static class StationBoard
     {

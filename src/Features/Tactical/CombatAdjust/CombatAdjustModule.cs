@@ -1,10 +1,10 @@
 using System;
 using BepInEx.Bootstrap;
 using BoscaliSummer.Core.Modules;
-using BoscaliSummer.Modules.CombatAdjust.Configuration;
-using BoscaliSummer.Modules.CombatAdjust.Runtime;
+using BoscaliSummer.Features.CombatAdjust.Configuration;
+using BoscaliSummer.Features.CombatAdjust.Runtime;
 
-namespace BoscaliSummer.Modules.CombatAdjust
+namespace BoscaliSummer.Features.CombatAdjust
 {
     internal sealed class CombatAdjustModule : IModule
     {

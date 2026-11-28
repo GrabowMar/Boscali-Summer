@@ -1,9 +1,11 @@
 using System;
+using static BoscaliSummer.Core.Contracts.Scope.ScopeTone;
 using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Modules.Hud.Domain;
-using static BoscaliSummer.Core.Contracts.ScopeTone;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Features.Hud.Domain;
+using BoscaliSummer.Features.Hud.Domain.Scope;
 
-namespace BoscaliSummer.Modules.Hud.Presentation
+namespace BoscaliSummer.Features.Hud.Presentation.Scope.Pages
 {
     internal sealed class SystemsPage : ScopePageBase
     {
@@ -105,7 +107,7 @@ namespace BoscaliSummer.Modules.Hud.Presentation
 
         public override void Paint(ScopeCanvas g, in PagePaint p) => PaintInfo(g, new BoardRect(0f, 0f, ScopeLayout.InfoW, ScopeLayout.BarH), p.Now, p.Units);
 
-        public void PaintInfo(ScopeCanvas g, in BoardRect r, float t, NOAvionics.AvUnits units)
+        public void PaintInfo(ScopeCanvas g, in BoardRect r, float t, BoscaliSummer.Ui.Pure.AvUnits units)
         {
             if (!ready) return;
             now = t;
@@ -149,11 +151,11 @@ namespace BoscaliSummer.Modules.Hud.Presentation
                 ScopeCanvas.Polar(a + 180f, 6f, out float bx, out float by);
                 g.Arrow(cx + bx, r2 + by, cx + hx, r2 + hy, Ink, 1f, 1f, 4f);
                 int dir = SystemsMath.WindFromDegrees(d.WindFromDeg);
-                float end = tx + g.Text(ScopeStr.Cat(dir < 10 ? "00" : dir < 100 ? "0" : "", dir, "/", (int)Math.Round(NOAvionics.AvUnitTable.Speed(d.WindMps, units)), null), tx, r2, Ink, HudType.Label);
+                float end = tx + g.Text(ScopeStr.Cat(dir < 10 ? "00" : dir < 100 ? "0" : "", dir, "/", (int)Math.Round(BoscaliSummer.Ui.Pure.AvUnitTable.Speed(d.WindMps, units)), null), tx, r2, Ink, HudType.Label);
                 end += 4f + g.Text(ScopeStr.SpeedUnit(units), end + 4f, r2, Dim, HudType.Label);
                 if (d.GustMps >= 5f)
                 {
-                    ReadOnlySpan<char> gust = ScopeStr.Cat("G", (int)Math.Round(NOAvionics.AvUnitTable.Speed(d.WindMps + d.GustMps, units)));
+                    ReadOnlySpan<char> gust = ScopeStr.Cat("G", (int)Math.Round(BoscaliSummer.Ui.Pure.AvUnitTable.Speed(d.WindMps + d.GustMps, units)));
                     if (right - ScopeCanvas.TextW(gust, HudType.Label) >= end + 6f) g.Text(gust, right, r2, Ink, HudType.Label, ScopeAlign.Right);
                 }
             }
@@ -170,8 +172,8 @@ namespace BoscaliSummer.Modules.Hud.Presentation
                 else if (cover <= 0f) skyEnd += g.Text("CLR", tx, r3, Dim, HudType.Label);
                 else
                 {
-                    bool ft = units == NOAvionics.AvUnits.Imperial;
-                    int baseH = (int)Math.Round(NOAvionics.AvUnitTable.Altitude(d.CloudBaseM, units) / 100f) * 100;
+                    bool ft = units == BoscaliSummer.Ui.Pure.AvUnits.Imperial;
+                    int baseH = (int)Math.Round(BoscaliSummer.Ui.Pure.AvUnitTable.Altitude(d.CloudBaseM, units) / 100f) * 100;
                     skyEnd += g.Text(ScopeStr.Cat("", baseH, ft ? "FT" : "M"), tx, r3, Ink, HudType.Label);
                 }
                 if (d.Rain01 >= 0.15f)
@@ -189,7 +191,7 @@ namespace BoscaliSummer.Modules.Hud.Presentation
                 }
                 else
                 {
-                    bool ft = units == NOAvionics.AvUnits.Imperial;
+                    bool ft = units == BoscaliSummer.Ui.Pure.AvUnits.Imperial;
                     int tc = (int)Math.Round(ft ? d.TempC * 1.8f + 32f : d.TempC);
                     ReadOnlySpan<char> temp = ScopeStr.Cat(tc >= 0 ? "+" : "", tc, ft ? "°F" : "°C");
                     float left = right - ScopeCanvas.TextW(temp, HudType.Label);

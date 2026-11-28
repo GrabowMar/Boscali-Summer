@@ -2,7 +2,7 @@ using System;
 using System.Runtime.InteropServices;
 using BoscaliSummer.Core.Math;
 
-namespace BoscaliSummer.Modules.Command.Domain
+namespace BoscaliSummer.Features.Command.Domain
 {
     [StructLayout(LayoutKind.Sequential)]
     internal struct GhostVertex

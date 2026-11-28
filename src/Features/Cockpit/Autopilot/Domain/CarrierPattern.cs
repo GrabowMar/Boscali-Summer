@@ -1,6 +1,6 @@
 using System;
 
-namespace BoscaliSummer.Modules.Autopilot.Domain
+namespace BoscaliSummer.Features.Autopilot.Domain
 {
     internal enum CarrierLeg
     {

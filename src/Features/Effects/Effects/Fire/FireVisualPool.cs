@@ -1,10 +1,11 @@
 using System.Collections.Generic;
+using UnityEngine;
+using BoscaliSummer.Core;
 using BoscaliSummer.Core.Fx;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Math;
-using UnityEngine;
 
-namespace BoscaliSummer.Modules.Effects.Fire
+namespace BoscaliSummer.Features.Effects.Fire
 {
     internal abstract class ParticleVisual
     {

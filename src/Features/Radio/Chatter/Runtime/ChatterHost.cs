@@ -4,14 +4,15 @@ using System.IO;
 using System.Reflection;
 using BepInEx;
 using BepInEx.Logging;
+using UnityEngine;
 using BoscaliSummer.Core.Chatter;
 using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
 using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Core.Services;
-using BoscaliSummer.Modules.Chatter.Presentation;
-using UnityEngine;
+using BoscaliSummer.Features.Chatter.Presentation;
 
-namespace BoscaliSummer.Modules.Chatter.Runtime
+namespace BoscaliSummer.Features.Chatter.Runtime
 {
     internal sealed class ChatterHost : MonoBehaviour, ISceneService, IChatter
     {

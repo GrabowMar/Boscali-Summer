@@ -1,15 +1,17 @@
 using System;
 using System.Collections.Generic;
-using BoscaliSummer.Core.Game;
-using BoscaliSummer.Core.Util;
-using BoscaliSummer.Modules.Spooktober.Domain;
-using BoscaliSummer.Modules.Spooktober.Runtime;
-using NOAvionics;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Core.Util;
+using BoscaliSummer.Features.Spooktober.Domain;
+using BoscaliSummer.Features.Spooktober.Runtime;
+using BoscaliSummer.Ui;
+using BoscaliSummer.Ui.Fui;
+using BoscaliSummer.Ui.Pure;
 
-namespace BoscaliSummer.Modules.Spooktober.Presentation
+namespace BoscaliSummer.Features.Spooktober.Presentation
 {
     internal static class SpookMenuPage
     {

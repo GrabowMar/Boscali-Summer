@@ -1,15 +1,17 @@
 using System;
 using System.Collections.Generic;
-using BoscaliSummer.Core.Diagnostics;
-using BoscaliSummer.Modules.Hud.Configuration;
-using BoscaliSummer.Modules.Hud.Domain;
-using BoscaliSummer.Modules.Hud.Patches;
-using BoscaliSummer.Modules.Hud.Runtime;
+using UnityEngine;
 using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Core.Diagnostics;
 using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Core.Ui;
-using UnityEngine;
-namespace BoscaliSummer.Modules.Hud.Presentation
+using BoscaliSummer.Features.Hud.Configuration;
+using BoscaliSummer.Features.Hud.Domain;
+using BoscaliSummer.Features.Hud.Domain.Scope;
+using BoscaliSummer.Features.Hud.Patches;
+using BoscaliSummer.Features.Hud.Runtime;
+namespace BoscaliSummer.Features.Hud.Presentation
 {
     [DefaultExecutionOrder(1000)]
     internal sealed class HudBoard : MonoBehaviour, ISceneService, IHudBoard, IMissileView
@@ -383,7 +385,7 @@ namespace BoscaliSummer.Modules.Hud.Presentation
                 Online = GameManager.gameState == GameState.Multiplayer,
                 HasRadar = frame.Systems.RadarEmitting.HasValue, RadarOn = frame.Systems.RadarEmitting == true,
                 HasFuel = frame.Fuel.Valid, Fuel = frame.Fuel.Level, Bingo = frame.Fuel.Bingo,
-                Field = frame.Fuel.Field, FieldM = frame.Fuel.FieldM, Metric = frame.Units == NOAvionics.AvUnits.Metric,
+                Field = frame.Fuel.Field, FieldM = frame.Fuel.FieldM, Metric = frame.Units == BoscaliSummer.Ui.Pure.AvUnits.Metric,
                 Cm = frame.Cm, CmCount = frame.CmCount,
             };
             if (ScopeFeeds.TryRead(out StoresScope stores)) { inputs.Stations = stores.StationCount; inputs.HasSafety = stores.Selected >= 0; inputs.Safe = stores.Safe; }
@@ -642,8 +644,8 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             return s;
         }
 
-        private static NOAvionics.AvUnits AvUnitsOf(int unitSystem) =>
-            unitSystem == (int)NOAvionics.AvUnits.Imperial ? NOAvionics.AvUnits.Imperial : NOAvionics.AvUnits.Metric;
+        private static BoscaliSummer.Ui.Pure.AvUnits AvUnitsOf(int unitSystem) =>
+            unitSystem == (int)BoscaliSummer.Ui.Pure.AvUnits.Imperial ? BoscaliSummer.Ui.Pure.AvUnits.Imperial : BoscaliSummer.Ui.Pure.AvUnits.Metric;
 
         private void OnOwnLaunch(Missile missile)
         {

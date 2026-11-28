@@ -1,11 +1,12 @@
 using System.Collections.Generic;
-using BoscaliSummer.Modules.DynamicOperations.Domain;
-using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Services;
-using BoscaliSummer.Core.Lifecycle;
-using BoscaliSummer.Core.Game;
 using UnityEngine;
-namespace BoscaliSummer.Modules.DynamicOperations.Runtime
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Core.Lifecycle;
+using BoscaliSummer.Core.Services;
+using BoscaliSummer.Features.DynamicOperations.Domain;
+namespace BoscaliSummer.Features.DynamicOperations.Runtime
 {
     internal sealed class OperationZoneHud : MonoBehaviour, ISceneService
     {

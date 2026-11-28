@@ -1,6 +1,6 @@
 using System;
 
-namespace NOAvionics
+namespace BoscaliSummer.Ui.Fui
 {
     public static class AvAmbient
     {

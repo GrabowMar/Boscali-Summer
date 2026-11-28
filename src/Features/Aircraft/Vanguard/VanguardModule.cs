@@ -2,10 +2,12 @@ using System;
 using System.Linq;
 using BepInEx.Bootstrap;
 using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
 using BoscaliSummer.Core.Modules;
-using BoscaliSummer.Modules.Vanguard.Runtime;
+using BoscaliSummer.Features.Vanguard.Presentation;
+using BoscaliSummer.Features.Vanguard.Runtime;
 
-namespace BoscaliSummer.Modules.Vanguard
+namespace BoscaliSummer.Features.Vanguard
 {
     internal sealed class VanguardModule : IModule
     {

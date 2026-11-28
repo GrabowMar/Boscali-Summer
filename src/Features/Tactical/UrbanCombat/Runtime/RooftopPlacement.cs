@@ -1,7 +1,7 @@
 using System;
 using UnityEngine;
 
-namespace BoscaliSummer.Garrisons
+namespace BoscaliSummer.Features.UrbanCombat.Runtime
 {
     internal static class RooftopPlacement
     {

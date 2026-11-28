@@ -1,10 +1,12 @@
-using NOAvionics;
 using System;
-using BoscaliSummer.Modules.Events.Domain;
 using UnityEngine;
 using UnityEngine.UI;
+using BoscaliSummer.Features.Events.Domain;
+using BoscaliSummer.Ui;
+using BoscaliSummer.Ui.Fui;
+using BoscaliSummer.Ui.Pure;
 
-namespace BoscaliSummer.Modules.Events.Presentation
+namespace BoscaliSummer.Features.Events.Presentation
 {
     internal sealed class EventDeskArchive : MonoBehaviour
     {

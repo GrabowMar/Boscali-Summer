@@ -51,7 +51,7 @@ namespace BoscaliSummer.Core.Contracts
 
         string[] SavedPilotCallsigns();
 
-        void BuildSquadron(int page, NOAvionics.AvFlow flow, NOAvionics.AvConsole console);
+        void BuildSquadron(int page, BoscaliSummer.Ui.Fui.AvFlow flow, BoscaliSummer.Ui.Fui.AvConsole console);
 
         string SquadronLine { get; }
     }

@@ -1,4 +1,6 @@
-namespace BoscaliSummer.Core.Flight
+using BoscaliSummer.Core.Flight.Guidance;
+using BoscaliSummer.Core.Flight.Limits;
+namespace BoscaliSummer.Core.Flight.Control
 {
     internal interface IFlightPipeline
     {

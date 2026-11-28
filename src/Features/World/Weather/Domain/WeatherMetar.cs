@@ -1,7 +1,7 @@
 using System;
 using System.Text;
 
-namespace BoscaliSummer.Modules.Weather.Domain
+namespace BoscaliSummer.Features.Weather.Domain
 {
     internal static class WeatherMetar
     {

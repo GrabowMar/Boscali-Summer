@@ -1,9 +1,9 @@
 using System;
 using System.Collections.Generic;
-using BoscaliSummer.Modules.Trenches.Domain;
 using UnityEngine;
+using BoscaliSummer.Features.Trenches.Domain;
 
-namespace BoscaliSummer.Modules.Trenches.Visuals
+namespace BoscaliSummer.Features.Trenches.Visuals
 {
     internal static class TrenchMeshBuilder
     {

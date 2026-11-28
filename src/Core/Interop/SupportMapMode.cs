@@ -1,4 +1,4 @@
-namespace BoscaliSummer.Interop
+namespace BoscaliSummer.Core.Interop
 {
     public static class SupportMapMode
     {

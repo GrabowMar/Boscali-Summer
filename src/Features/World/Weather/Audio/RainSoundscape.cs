@@ -1,7 +1,7 @@
-using BoscaliSummer.Core.Fx;
 using UnityEngine;
+using BoscaliSummer.Core.Fx;
 
-namespace BoscaliSummer.Modules.Weather.Audio
+namespace BoscaliSummer.Features.Weather.Audio
 {
     internal sealed class RainSoundscape : MonoBehaviour
     {

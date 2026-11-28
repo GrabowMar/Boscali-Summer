@@ -1,8 +1,8 @@
 using System.Collections.Generic;
-using BoscaliSummer.Core.Lifecycle;
 using UnityEngine;
+using BoscaliSummer.Core.Lifecycle;
 
-namespace BoscaliSummer.Modules.Vanguard.Presentation
+namespace BoscaliSummer.Features.Vanguard.Presentation
 {
     [DefaultExecutionOrder(1000)]
     internal sealed class LanceFxPlayer : MonoBehaviour, ISceneService

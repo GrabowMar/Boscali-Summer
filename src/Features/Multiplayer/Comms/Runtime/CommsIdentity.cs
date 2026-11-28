@@ -1,10 +1,12 @@
 using System;
 using System.Reflection;
-using BoscaliSummer.Core.Math;
-using BoscaliSummer.Core.Contracts;
 using NuclearOption.Networking;
+using BoscaliSummer.Core;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
+using BoscaliSummer.Core.Math;
 
-namespace BoscaliSummer.Modules.Comms.Runtime
+namespace BoscaliSummer.Features.Comms.Runtime
 {
     internal static class CommsIdentity
     {

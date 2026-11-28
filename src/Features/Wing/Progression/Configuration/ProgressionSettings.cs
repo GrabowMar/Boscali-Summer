@@ -1,6 +1,6 @@
 using BepInEx.Configuration;
 
-namespace BoscaliSummer.Modules.Progression.Configuration
+namespace BoscaliSummer.Features.Progression.Configuration
 {
     internal sealed class ProgressionSettings
     {

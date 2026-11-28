@@ -1,6 +1,6 @@
 using HarmonyLib;
 
-namespace BoscaliSummer.Modules.Wing.Runtime
+namespace BoscaliSummer.Features.Wing.Runtime
 {
     [HarmonyPatch(typeof(Pilot), nameof(Pilot.SwitchState))]
     internal static class SwitchStateGuard

@@ -1,7 +1,8 @@
 using System;
 using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
 
-namespace BoscaliSummer.Modules.Autopilot.Domain
+namespace BoscaliSummer.Features.Autopilot.Domain
 {
     internal static class IlsGuidance
     {

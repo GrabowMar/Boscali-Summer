@@ -1,6 +1,6 @@
 using System;
 
-namespace BoscaliSummer.Modules.CockpitControls.Domain
+namespace BoscaliSummer.Features.CockpitControls.Domain
 {
     internal static class ChaffRules
     {

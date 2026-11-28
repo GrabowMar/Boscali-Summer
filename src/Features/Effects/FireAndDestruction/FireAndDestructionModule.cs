@@ -1,12 +1,15 @@
 using System;
-using BoscaliSummer.Fire;
 using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Contracts.Scope;
 using BoscaliSummer.Core.Modules;
 using BoscaliSummer.Core.Ui;
-using BoscaliSummer.Modules.FireAndDestruction.Configuration;
-using BoscaliSummer.Modules.FireAndDestruction.Networking;
+using BoscaliSummer.Features.Effects.Buildings;
+using BoscaliSummer.Features.FireAndDestruction.Configuration;
+using BoscaliSummer.Features.FireAndDestruction.Networking;
+using BoscaliSummer.Features.FireAndDestruction.Patches;
+using BoscaliSummer.Features.FireAndDestruction.Runtime;
 
-namespace BoscaliSummer.Modules.FireAndDestruction
+namespace BoscaliSummer.Features.FireAndDestruction
 {
     internal sealed class FireAndDestructionModule : IModule
     {

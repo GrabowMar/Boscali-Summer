@@ -1,7 +1,9 @@
-using BoscaliSummer.Modules.Weather.Domain;
-using NOAvionics;
+using BoscaliSummer.Features.Weather.Domain;
+using BoscaliSummer.Ui;
+using BoscaliSummer.Ui.Fui;
+using BoscaliSummer.Ui.Pure;
 
-namespace BoscaliSummer.Modules.Weather.Presentation
+namespace BoscaliSummer.Features.Weather.Presentation.MetOffice
 {
     internal sealed partial class MetOfficeWindow
     {

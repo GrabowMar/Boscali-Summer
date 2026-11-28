@@ -1,6 +1,10 @@
-using NOAvionics;
-using BoscaliSummer.Modules.Wing.Runtime;
-namespace BoscaliSummer.Modules.Wing.Presentation
+using BoscaliSummer.Features.Wing.Runtime;
+using BoscaliSummer.Features.Wing.Runtime.Chatter;
+using BoscaliSummer.Features.Wing.Runtime.Personnel;
+using BoscaliSummer.Ui;
+using BoscaliSummer.Ui.Fui;
+using BoscaliSummer.Ui.Pure;
+namespace BoscaliSummer.Features.Wing.Presentation.Wmc
 {
     internal sealed partial class WmcTactical : IWmcPage
     {
