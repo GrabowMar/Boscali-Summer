@@ -41,7 +41,7 @@ namespace BoscaliSummer.Features.TheaterOps.Runtime
         public void ResetForScene()
         {
             table.Clear();
-            network?.ResetScene();
+            if (network != null) network.ResetScene();
             nextAuthority = 0f;
             authoritative = false;
         }
@@ -79,7 +79,7 @@ namespace BoscaliSummer.Features.TheaterOps.Runtime
                 return false;
             var directive = new PriorityDirective(key, label, x, 0f, z);
             if (!table.TrySet(hq.faction.factionName, directive)) return false;
-            network?.BroadcastState(hq.faction.factionName, directive);
+            if (network != null) network.BroadcastState(hq.faction.factionName, directive);
             return true;
         }
 
@@ -88,7 +88,7 @@ namespace BoscaliSummer.Features.TheaterOps.Runtime
             if (!authoritative || hq == null || hq.faction == null) return false;
             if (!table.TryClear(hq.faction.factionName)) return false;
 
-            network?.BroadcastState(hq.faction.factionName, null);
+            if (network != null) network.BroadcastState(hq.faction.factionName, null);
             Plugin.Logger?.LogInfo("Theater priority cleared for " + hq.faction.factionName + ".");
             return true;
         }

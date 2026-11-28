@@ -1,5 +1,4 @@
 using System;
-using HarmonyLib;
 using UnityEngine;
 using BoscaliSummer.Core.Diagnostics;
 using BoscaliSummer.Core.Game;
@@ -12,10 +11,6 @@ namespace BoscaliSummer.Features.CombatAdjust.Runtime
 {
     internal sealed class CombatAdjustService : MonoBehaviour, ISceneService
     {
-        private static readonly AccessTools.FieldRef<IRSeeker, float> FlareRejection = FieldRefs.OrNull<IRSeeker, float>("flareRejection");
-        private static readonly AccessTools.FieldRef<ARHSeeker, float> ArhJamTolerance = FieldRefs.OrNull<ARHSeeker, float>("jamTolerance");
-        private static readonly AccessTools.FieldRef<SARHSeeker, float> SarhJamTolerance = FieldRefs.OrNull<SARHSeeker, float>("jamTolerance");
-
         public static CombatAdjustService Active { get; private set; }
 
         private readonly MissileBook book = new MissileBook();
@@ -154,9 +149,9 @@ namespace BoscaliSummer.Features.CombatAdjust.Runtime
             float scale = Settings.CountermeasureScale.Value;
             if (scale <= 1f) return;
             MissileSeeker seeker = MissileBook.SeekerOf(missile);
-            if (seeker is IRSeeker ir && FlareRejection != null) FlareRejection(ir) /= scale;
-            else if (seeker is ARHSeeker arh && ArhJamTolerance != null) ArhJamTolerance(arh) /= scale;
-            else if (seeker is SARHSeeker sarh && SarhJamTolerance != null) SarhJamTolerance(sarh) /= scale;
+            if (seeker is IRSeeker ir) ir.flareRejection /= scale;
+            else if (seeker is ARHSeeker arh) arh.jamTolerance /= scale;
+            else if (seeker is SARHSeeker sarh) sarh.jamTolerance /= scale;
         }
 
         public bool IsDud(Missile missile) => book.TryGet(missile, out MissileBook.Entry e) && e.Dud;

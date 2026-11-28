@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Reflection;
 using UnityEngine;
 using BoscaliSummer.Core;
 using BoscaliSummer.Core.Fx;
@@ -85,8 +84,10 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals
                 !Encyclopedia.WeaponLookup.TryGetValue(AirAssaultController.HaloMountKey, out WeaponMount mount) ||
                 mount == null || mount.prefab == null)
                 return false;
-            jumper = mount.prefab.transform.Find("AirborneJumper")?.gameObject;
-            canopy = mount.prefab.transform.Find("AirborneCanopy")?.gameObject;
+            Transform jumperRoot = mount.prefab.transform.Find("AirborneJumper");
+            Transform canopyRoot = mount.prefab.transform.Find("AirborneCanopy");
+            jumper = jumperRoot != null ? jumperRoot.gameObject : null;
+            canopy = canopyRoot != null ? canopyRoot.gameObject : null;
             return jumper != null && canopy != null;
         }
 
@@ -118,11 +119,6 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals
 
             private const float ExitTurnSeconds = 1.15f;
             private static readonly string[] BodyShapes = { "Track", "Exit", "Hang", "SteerL", "SteerR", "Flare", "Land" };
-
-            private static readonly FieldInfo RampPartField = typeof(CargoRamp).GetField("rampPart", BindingFlags.Instance | BindingFlags.NonPublic);
-            private static readonly FieldInfo RampLatchField = typeof(CargoRamp).GetField("rampLatch", BindingFlags.Instance | BindingFlags.NonPublic);
-            private static readonly FieldInfo FuselageLatchField = typeof(CargoRamp).GetField("fuselageLatch", BindingFlags.Instance | BindingFlags.NonPublic);
-            private static readonly FieldInfo RampSurfaceNormalField = typeof(CargoRamp).GetField("rampSurfaceNormal", BindingFlags.Instance | BindingFlags.NonPublic);
 
             private sealed class Jumper
             {
@@ -245,10 +241,10 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals
                 cargoRamp = carrier.GetComponentInChildren<CargoRamp>(true);
                 if (cargoRamp != null)
                 {
-                    rampPart = RampPartField != null ? RampPartField.GetValue(cargoRamp) as AeroPart : null;
-                    rampLatch = RampLatchField != null ? RampLatchField.GetValue(cargoRamp) as Transform : null;
-                    fuselageLatch = FuselageLatchField != null ? FuselageLatchField.GetValue(cargoRamp) as Transform : null;
-                    rampSurfaceNormal = RampSurfaceNormalField != null ? RampSurfaceNormalField.GetValue(cargoRamp) as Transform : null;
+                    rampPart = cargoRamp.rampPart;
+                    rampLatch = cargoRamp.rampLatch;
+                    fuselageLatch = cargoRamp.fuselageLatch;
+                    rampSurfaceNormal = cargoRamp.rampSurfaceNormal;
                     return;
                 }
 
@@ -550,7 +546,8 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals
                     }
                     if ((index % HaloGlidePlan.TeamSize) == 0 && sfx != null)
                     {
-                        AudioClip clip = SfxClips.Get("pilot-suit-vent") ?? SfxClips.Get("flare-burst-pop");
+                        AudioClip clip = SfxClips.Get("pilot-suit-vent");
+                        if (clip == null) clip = SfxClips.Get("flare-burst-pop");
                         if (clip != null) { sfx.transform.position = localPos; sfx.PlayOneShot(clip, 0.7f); }
                     }
                 }
@@ -722,7 +719,8 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals
                 !Encyclopedia.WeaponLookup.TryGetValue(AirAssaultController.HaloMountKey, out WeaponMount mount) ||
                 mount == null || mount.prefab == null)
                 return false;
-            trooper = mount.prefab.transform.Find("AirborneTrooper")?.gameObject;
+            Transform trooperRoot = mount.prefab.transform.Find("AirborneTrooper");
+            trooper = trooperRoot != null ? trooperRoot.gameObject : null;
             return trooper != null;
         }
 
@@ -824,7 +822,8 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals
                 {
                     GameObject body = template != null
                         ? Instantiate(template, transform)
-                        : VanillaSoldierFactory.CreateVisualSoldier(transform.position, Quaternion.identity, transform) ?? new GameObject();
+                        : VanillaSoldierFactory.CreateVisualSoldier(transform.position, Quaternion.identity, transform);
+                    if (body == null) body = new GameObject();
                     body.transform.SetParent(transform, true);
                     body.name = "Trooper_" + (i + 1);
                     body.SetActive(false);
@@ -1024,24 +1023,12 @@ namespace BoscaliSummer.Features.UrbanCombat.Visuals
                     SlingloadHook[] hooks = Resources.FindObjectsOfTypeAll<SlingloadHook>();
                     for (int i = 0; i < hooks.Length; i++)
                     {
-                        if (hooks[i] == null) continue;
-                        var t = typeof(SlingloadHook);
-                        if (cachedWinchStart == null)
-                        {
-                            var f = t.GetField("winchStartSound", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public);
-                            if (f != null) cachedWinchStart = f.GetValue(hooks[i]) as AudioClip;
-                        }
-                        if (cachedWinchStop == null)
-                        {
-                            var f = t.GetField("winchStopSound", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public);
-                            if (f != null) cachedWinchStop = f.GetValue(hooks[i]) as AudioClip;
-                        }
-                        if (cachedWinchLoop == null)
-                        {
-                            var f = t.GetField("winchAudioSource", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public);
-                            if (f != null && f.GetValue(hooks[i]) is AudioSource src && src.clip != null)
-                                cachedWinchLoop = src.clip;
-                        }
+                        SlingloadHook hook = hooks[i];
+                        if (hook == null) continue;
+                        if (cachedWinchStart == null) cachedWinchStart = hook.winchStartSound;
+                        if (cachedWinchStop == null) cachedWinchStop = hook.winchStopSound;
+                        if (cachedWinchLoop == null && hook.winchAudioSource != null && hook.winchAudioSource.clip != null)
+                            cachedWinchLoop = hook.winchAudioSource.clip;
                         if (cachedWinchStart != null && cachedWinchStop != null && cachedWinchLoop != null)
                             break;
                     }

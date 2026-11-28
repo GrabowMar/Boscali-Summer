@@ -172,7 +172,7 @@ namespace BoscaliSummer.Features.TheaterOps.Runtime
             scanWar = null; scanned = false;
             rollGate.Reset(); cursor = 0;
             viewHq = null; hostCommand = null;
-            network?.ResetScene();
+            if (network != null) network.ResetScene();
         }
 
         private static bool MissionOver => GameManager.gameResolution != GameResolution.Ongoing;
@@ -236,7 +236,7 @@ namespace BoscaliSummer.Features.TheaterOps.Runtime
 
         private FactionWar LocalState()
         {
-            if (!GameAccess.TryGetLocalFaction(out FactionHQ hq) || hq?.faction == null) return null;
+            if (!GameAccess.TryGetLocalFaction(out FactionHQ hq) || hq == null || hq.faction == null) return null;
             return wars.TryGetValue(hq.faction.factionName, out FactionWar war) ? war : null;
         }
 

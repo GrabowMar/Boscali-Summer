@@ -29,7 +29,7 @@ namespace BoscaliSummer.Features.Support.Runtime
         {
             into.Active = false; into.TeamCap = 0; into.TapIntrusions = 0; into.TapUntil = 0f; into.SweepEndsAt = into.SweepReadyAt = 0f;
             into.Camps.Clear(); into.Teams.Clear(); into.Targets.Clear(); into.Held.Clear(); into.Enemies.Clear(); into.Events.Clear();
-            if (viewer == null || viewer.HQ == null || manager?.Settings == null || !manager.Settings.SofEnabled.Value || !factions.TryGetValue(viewer.HQ, out FactionSof f)) return false;
+            if (viewer == null || viewer.HQ == null || manager == null || manager.Settings == null || !manager.Settings.SofEnabled.Value || !factions.TryGetValue(viewer.HQ, out FactionSof f)) return false;
             float now = SupportManager.MissionNow();
             SofDesk desk = f.Desk;
             into.Active = true;
@@ -109,7 +109,7 @@ namespace BoscaliSummer.Features.Support.Runtime
 
         internal SofResult Verb(Player player, in SpaceCommand command)
         {
-            if (!GameAccess.IsServer() || player == null || player.HQ == null || manager?.Settings == null || !manager.Settings.Enabled.Value ||
+            if (!GameAccess.IsServer() || player == null || player.HQ == null || manager == null || manager.Settings == null || !manager.Settings.Enabled.Value ||
                 !manager.Settings.SofEnabled.Value || !factions.TryGetValue(player.HQ, out FactionSof f)) return new SofResult(SofOutcome.Unavailable);
             ulong op = PlayerIdentity.Of(player);
             if (op == PlayerIdentity.None) return new SofResult(SofOutcome.Unavailable);

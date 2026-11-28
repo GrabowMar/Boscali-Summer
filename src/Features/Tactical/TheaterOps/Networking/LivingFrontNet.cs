@@ -111,7 +111,7 @@ namespace BoscaliSummer.Features.TheaterOps.Networking
             ServerHandlers.Release();
             ClientHandlers.Release();
             ClearClientState();
-            owner?.ClearRemoteState();
+            if (owner != null) owner.ClearRemoteState();
             hostEpoch = NewHostEpoch();
             queriedHq = null;
             nextRegistration = nextFactionCheck = 0f;
@@ -141,15 +141,15 @@ namespace BoscaliSummer.Features.TheaterOps.Networking
             {
                 pendingRequestId = 0;
                 Remember(TheaterCommandCode.Unconfirmed, "", 0f);
-                owner?.ClearRemoteState();
+                if (owner != null) owner.ClearRemoteState();
                 nextClientQuery = 0f;
             }
             if (now < nextRegistration) return;
             nextRegistration = now + 0.5f;
             NetworkManagerNuclearOption network = GameAccess.NetworkManagerOrNull;
-            NetworkClient transport = network?.Client;
-            MessageHandler server = network?.Server?.Active == true ? network.Server.MessageHandler : null;
-            MessageHandler client = transport?.Active == true ? transport.MessageHandler : null;
+            NetworkClient transport = network != null ? network.Client : null;
+            MessageHandler server = network != null && network.Server != null && network.Server.Active ? network.Server.MessageHandler : null;
+            MessageHandler client = transport != null && transport.Active ? transport.MessageHandler : null;
             if (ServerHandlers.Swap(server))
             {
                 nextQuery.Clear(); nextIntent.Clear(); clientSessions.Clear();
@@ -158,7 +158,7 @@ namespace BoscaliSummer.Features.TheaterOps.Networking
             if (ClientHandlers.Swap(client))
             {
                 ClearClientState();
-                owner?.ClearRemoteState();
+                if (owner != null) owner.ClearRemoteState();
             }
             if (ClientHandlers.Current != null && !GameAccess.IsServer() && now >= nextFactionCheck)
             {
@@ -167,13 +167,13 @@ namespace BoscaliSummer.Features.TheaterOps.Networking
                 if (!ReferenceEquals(hq, queriedHq))
                 {
                     queriedHq = hq;
-                    ClearClientState(); owner?.ClearRemoteState();
+                    ClearClientState(); if (owner != null) owner.ClearRemoteState();
                 }
                 if (hq != null && hq.faction != null && now >= nextClientQuery &&
                     transport != null && transport.Active && transport.IsConnected &&
                     transport.Player != null && transport.Player.IsAuthenticated)
                 {
-                    nextClientQuery = now + (owner?.HasSnapshot == true &&
+                    nextClientQuery = now + (owner != null && owner.HasSnapshot &&
                         owner.SnapshotAgeSeconds <= LivingWarRules.SnapshotFreshSeconds ? 10f : 4f);
                     if (UnansweredQueries++ == 0) firstQueryAt = now;
                     transport.Send(new LivingFrontQuery { Protocol = ProtocolVersion, Session = clientSession });
@@ -186,9 +186,10 @@ namespace BoscaliSummer.Features.TheaterOps.Networking
         internal bool SendIntent(byte kind, int id, int revision, byte posture)
         {
             if (GameAccess.IsServer() || CommandPending || !ValidIntent(kind, id, revision, posture) ||
-                seenHostEpoch <= 0 || !GameAccess.TryGetLocalFaction(out FactionHQ hq) || hq?.faction == null)
+                seenHostEpoch <= 0 || !GameAccess.TryGetLocalFaction(out FactionHQ hq) || hq == null || hq.faction == null)
                 return false;
-            NetworkClient client = GameAccess.NetworkManagerOrNull?.Client;
+            NetworkManagerNuclearOption networkManager = GameAccess.NetworkManagerOrNull;
+            NetworkClient client = networkManager != null ? networkManager.Client : null;
             if (client == null || !client.Active || !client.IsConnected || client.Player == null || !client.Player.IsAuthenticated) return false;
             pendingRequestId = nextRequestId = nextRequestId >= int.MaxValue ? 1 : nextRequestId + 1;
             pendingFaction = hq.faction.factionName;
@@ -205,8 +206,9 @@ namespace BoscaliSummer.Features.TheaterOps.Networking
 
         internal void Broadcast(string faction)
         {
-            if (owner?.Authoritative != true || string.IsNullOrEmpty(faction)) return;
-            NetworkServer server = GameAccess.NetworkManagerOrNull?.Server;
+            if (owner == null || !owner.Authoritative || string.IsNullOrEmpty(faction)) return;
+            NetworkManagerNuclearOption networkManager = GameAccess.NetworkManagerOrNull;
+            NetworkServer server = networkManager != null ? networkManager.Server : null;
             if (server == null || !server.Active) return;
             LivingFrontSnapshot snapshot = SnapshotOf(faction);
             IReadOnlyList<INetworkPlayer> players = server.AuthenticatedPlayers;
@@ -214,7 +216,7 @@ namespace BoscaliSummer.Features.TheaterOps.Networking
             {
                 INetworkPlayer connection = players[i];
                 if (connection == null || ReferenceEquals(connection, server.LocalPlayer) ||
-                    !connection.TryGetPlayer<Player>(out Player player) || player?.HQ?.faction == null ||
+                    !connection.TryGetPlayer<Player>(out Player player) || player == null || player.HQ == null || player.HQ.faction == null ||
                     !string.Equals(player.HQ.faction.factionName, faction, StringComparison.Ordinal))
                     continue;
                 if (!clientSessions.TryGetValue(PlayerIdentity.Of(player), out var session) ||
@@ -239,9 +241,9 @@ namespace BoscaliSummer.Features.TheaterOps.Networking
 
         private void ReceiveQuery(INetworkPlayer sender, LivingFrontQuery query)
         {
-            if (query.Protocol != ProtocolVersion || query.Session <= 0 || owner?.Authoritative != true || sender == null ||
+            if (query.Protocol != ProtocolVersion || query.Session <= 0 || owner == null || !owner.Authoritative || sender == null ||
                 !sender.IsAuthenticated || !sender.TryGetPlayer<Player>(out Player player) ||
-                player?.HQ?.faction == null || !nextQuery.Allow(PlayerIdentity.Of(player), Time.unscaledTime, QueryInterval)) return;
+                player == null || player.HQ == null || player.HQ.faction == null || !nextQuery.Allow(PlayerIdentity.Of(player), Time.unscaledTime, QueryInterval)) return;
             clientSessions[PlayerIdentity.Of(player)] = (query.Session, player.HQ);
             LivingFrontSnapshot snapshot = SnapshotOf(player.HQ.faction.factionName);
             snapshot.Session = query.Session;
@@ -250,9 +252,9 @@ namespace BoscaliSummer.Features.TheaterOps.Networking
 
         private void ReceiveIntent(INetworkPlayer sender, LivingFrontIntent intent)
         {
-            if (intent.Protocol != ProtocolVersion || owner?.Authoritative != true || sender == null ||
+            if (intent.Protocol != ProtocolVersion || owner == null || !owner.Authoritative || sender == null ||
                 !sender.IsAuthenticated || !sender.TryGetPlayer<Player>(out Player player) ||
-                player?.HQ?.faction == null || intent.RequestId <= 0) return;
+                player == null || player.HQ == null || player.HQ.faction == null || intent.RequestId <= 0) return;
             bool valid = ValidIntent(intent.Kind, intent.Id, intent.Revision, intent.Posture) &&
                 intent.StartX == 0f && intent.StartZ == 0f && intent.FixX == 0f && intent.FixZ == 0f;
             bool current = intent.HostEpoch == hostEpoch && intent.Session > 0 &&
@@ -281,7 +283,7 @@ namespace BoscaliSummer.Features.TheaterOps.Networking
             if (GameAccess.IsServer() || result.Protocol != ProtocolVersion ||
                 result.Session != clientSession || result.HostEpoch != seenHostEpoch ||
                 !CommandPending || result.RequestId != pendingRequestId ||
-                !GameAccess.TryGetLocalFaction(out FactionHQ hq) || hq?.faction == null ||
+                !GameAccess.TryGetLocalFaction(out FactionHQ hq) || hq == null || hq.faction == null ||
                 result.Faction != pendingFaction || result.Faction != hq.faction.factionName) return;
             pendingRequestId = 0;
             Remember((TheaterCommandCode)result.Code, result.Detail, result.LockSeconds);
@@ -294,7 +296,7 @@ namespace BoscaliSummer.Features.TheaterOps.Networking
                 snapshot.Session != clientSession || snapshot.HostEpoch <= 0 ||
                 snapshot.HostEpoch < seenHostEpoch ||
                 snapshot.HasSnapshot && snapshot.Body == null ||
-                !GameAccess.TryGetLocalFaction(out FactionHQ hq) || hq?.faction == null ||
+                !GameAccess.TryGetLocalFaction(out FactionHQ hq) || hq == null || hq.faction == null ||
                 !string.Equals(snapshot.Faction, hq.faction.factionName, StringComparison.Ordinal)) return;
             seenHostEpoch = snapshot.HostEpoch;
             UnansweredQueries = 0;

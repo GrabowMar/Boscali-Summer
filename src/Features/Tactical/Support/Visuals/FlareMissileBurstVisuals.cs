@@ -1,7 +1,5 @@
 using System.Collections;
 using System.Collections.Generic;
-using System.Reflection;
-using HarmonyLib;
 using NuclearOption.Networking;
 using UnityEngine;
 using BoscaliSummer.Core.Fx;
@@ -25,16 +23,6 @@ namespace BoscaliSummer.Features.Support.Visuals
         private static GameObject cachedFlarePrefab;
         private static bool hasSearchedPrefab;
         private static AudioClip burstAudioClip;
-
-        private static readonly FieldInfo SeekerIrTargetField = AccessTools.Field(typeof(IRSeeker), "IRTarget");
-        private static readonly FieldInfo SeekerDazzleField = AccessTools.Field(typeof(IRSeeker), "dazzleAmount");
-        private static readonly MethodInfo SeekerLoseLockMethod = AccessTools.Method(typeof(IRSeeker), "LoseLock");
-        private static readonly FieldInfo MissileTargetField = AccessTools.Field(typeof(Missile), "target");
-        private static readonly FieldInfo FlareIrField = AccessTools.Field(typeof(IRFlare), "IR");
-        private static readonly FieldInfo FlareVelocityField = AccessTools.Field(typeof(IRFlare), "velocity");
-        private static readonly FieldInfo FlareBurnTimeField = AccessTools.Field(typeof(IRFlare), "burnTime");
-        private static readonly FieldInfo FlareDragField = AccessTools.Field(typeof(IRFlare), "drag");
-        private static readonly FieldInfo FlareGravityField = AccessTools.Field(typeof(IRFlare), "gravityVector");
 
         public static void TriggerBarrage(Vector3 impactPoint, float radius = 4000f, float duration = 15f, int initialFlares = 36,
             FactionHQ owner = null)
@@ -98,7 +86,7 @@ namespace BoscaliSummer.Features.Support.Visuals
 
         private void OnDestroy()
         {
-            fx?.Finish();
+            if (fx != null) fx.Finish();
             UnregisterFlareIr();
             Live.Remove(this);
         }
@@ -222,7 +210,7 @@ namespace BoscaliSummer.Features.Support.Visuals
                 yield return new WaitForSeconds(0.1f);
             }
 
-            fx?.Finish();
+            if (fx != null) fx.Finish();
             Destroy(gameObject, 5f);
         }
 
@@ -278,7 +266,7 @@ namespace BoscaliSummer.Features.Support.Visuals
                     GameObject flareObj = UnityEngine.Object.Instantiate(flarePrefab, spawnPos, rot, originParent);
                     if (flareObj == null) continue;
 
-                    fx?.Track(flareObj.transform, 12.5f);
+                    if (fx != null) fx.Track(flareObj.transform, 12.5f);
                     var irFlare = flareObj.GetComponent<IRFlare>();
                     if (irFlare != null)
                     {
@@ -289,16 +277,16 @@ namespace BoscaliSummer.Features.Support.Visuals
                         else
                         {
                             var irSource = new IRSource(flareObj.transform, 4.5f, true);
-                            FlareIrField?.SetValue(irFlare, irSource);
-                            FlareVelocityField?.SetValue(irFlare, launchVel);
-                            FlareBurnTimeField?.SetValue(irFlare, UnityEngine.Random.Range(8.5f, 12.5f));
-                            FlareDragField?.SetValue(irFlare, 0.0085f);
-                            FlareGravityField?.SetValue(irFlare, Physics.gravity * 0.38f);
+                            irFlare.IR = irSource;
+                            irFlare.velocity = launchVel;
+                            irFlare.burnTime = UnityEngine.Random.Range(8.5f, 12.5f);
+                            irFlare.drag = 0.0085f;
+                            irFlare.gravityVector = Physics.gravity * 0.38f;
                         }
 
-                        FlareBurnTimeField?.SetValue(irFlare, UnityEngine.Random.Range(8.5f, 12.5f));
+                        irFlare.burnTime = UnityEngine.Random.Range(8.5f, 12.5f);
 
-                        if (FlareIrField?.GetValue(irFlare) is IRSource ir && ir != null)
+                        if (irFlare.IR is IRSource ir)
                         {
                             activeSources.Add(ir);
                             RegisterFlareIr(originPoint, radius, ir, candidateAircraft);
@@ -311,7 +299,7 @@ namespace BoscaliSummer.Features.Support.Visuals
                     flareObj.transform.position = spawnPos;
                     if (originParent != null) flareObj.transform.SetParent(originParent, true);
 
-                    fx?.Track(flareObj.transform, 12.5f);
+                    if (fx != null) fx.Track(flareObj.transform, 12.5f);
                     var light = flareObj.AddComponent<Light>();
                     light.type = LightType.Point;
                     light.color = new Color(1f, 0.85f, 0.4f);
@@ -345,7 +333,7 @@ namespace BoscaliSummer.Features.Support.Visuals
                     float missileDistSq = (missile.transform.position - impactPoint).sqrMagnitude;
                     bool targetInRange = false;
 
-                    Unit targetUnit = MissileTargetField?.GetValue(missile) as Unit;
+                    Unit targetUnit = missile.target;
                     if (targetUnit != null)
                     {
                         targetInRange = (targetUnit.transform.position - impactPoint).sqrMagnitude <= radiusSquared;
@@ -396,14 +384,14 @@ namespace BoscaliSummer.Features.Support.Visuals
             var seeker = missile.GetComponentInChildren<IRSeeker>();
             if (seeker != null)
             {
-                SeekerLoseLockMethod?.Invoke(seeker, null);
+                seeker.LoseLock();
 
-                SeekerDazzleField?.SetValue(seeker, 1500f);
+                seeker.dazzleAmount = 1500f;
 
                 if (flareSources != null && flareSources.Count > 0)
                 {
                     IRSource decoy = flareSources[UnityEngine.Random.Range(0, flareSources.Count)];
-                    SeekerIrTargetField?.SetValue(seeker, decoy);
+                    seeker.IRTarget = decoy;
 
                     if (decoy != null && decoy.transform != null)
                     {
@@ -421,7 +409,7 @@ namespace BoscaliSummer.Features.Support.Visuals
 
         private static Aircraft FindCandidateAircraft(Vector3 impactPoint)
         {
-            if (GameManager.GetLocalPlayer<Player>(out Player player) && player?.Aircraft != null)
+            if (GameManager.GetLocalPlayer<Player>(out Player player) && player != null && player.Aircraft != null)
             {
                 return player.Aircraft;
             }
@@ -456,9 +444,7 @@ namespace BoscaliSummer.Features.Support.Visuals
             if (hasSearchedPrefab) return null;
             hasSearchedPrefab = true;
 
-            FieldInfo flarePrefabField = AccessTools.Field(typeof(FlareEjector), "flarePrefab");
-
-            if (Encyclopedia.i?.aircraft != null)
+            if (Encyclopedia.i != null && Encyclopedia.i.aircraft != null)
             {
                 for (int i = 0; i < Encyclopedia.i.aircraft.Count; i++)
                 {
@@ -468,7 +454,7 @@ namespace BoscaliSummer.Features.Support.Visuals
                     var ejector = acDef.unitPrefab.GetComponentInChildren<FlareEjector>(true);
                     if (ejector != null)
                     {
-                        cachedFlarePrefab = flarePrefabField?.GetValue(ejector) as GameObject;
+                        cachedFlarePrefab = ejector.flarePrefab;
                         if (cachedFlarePrefab != null)
                         {
                             return cachedFlarePrefab;
@@ -484,7 +470,7 @@ namespace BoscaliSummer.Features.Support.Visuals
                 {
                     if (allEjectors[i] != null)
                     {
-                        cachedFlarePrefab = flarePrefabField?.GetValue(allEjectors[i]) as GameObject;
+                        cachedFlarePrefab = allEjectors[i].flarePrefab;
                         if (cachedFlarePrefab != null) return cachedFlarePrefab;
                     }
                 }

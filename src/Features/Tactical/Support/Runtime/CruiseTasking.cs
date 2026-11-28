@@ -1,7 +1,6 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
-using System.Reflection;
 using UnityEngine;
 
 namespace BoscaliSummer.Features.Support.Runtime
@@ -27,11 +26,6 @@ namespace BoscaliSummer.Features.Support.Runtime
         private const float LegRateSeconds = 1f;
         private const float GuidanceSettleSeconds = 2f;
         private const float LegTimeoutSeconds = 180f;
-
-        private static readonly FieldInfo TerminalRangeField =
-            typeof(OpticalSeekerCruiseMissile).GetField("terminalRange", BindingFlags.NonPublic | BindingFlags.Instance);
-        private static readonly FieldInfo TopAttackField =
-            typeof(OpticalSeekerCruiseMissile).GetField("topAttack", BindingFlags.NonPublic | BindingFlags.Instance);
 
         private readonly List<Strike> strikes = new List<Strike>(MaxStrikes);
         private readonly Action<IEnumerator> run;
@@ -203,12 +197,11 @@ namespace BoscaliSummer.Features.Support.Runtime
             try
             {
                 OpticalSeekerCruiseMissile seeker = missile.GetComponentInChildren<OpticalSeekerCruiseMissile>(true);
-                if (seeker == null || TerminalRangeField == null) return;
-                object range = TerminalRangeField.GetValue(seeker);
-                if (range is float terminal && terminal > 0f && float.IsFinite(terminal))
+                if (seeker == null) return;
+                float terminal = seeker.terminalRange;
+                if (terminal > 0f && float.IsFinite(terminal))
                     strike.TerminalRange = terminal;
-                if (TopAttackField != null)
-                    strike.Dive = TopAttackField.GetValue(seeker) is TopAttack attack && attack.Amount > 0f;
+                strike.Dive = seeker.topAttack is TopAttack attack && attack.Amount > 0f;
             }
             catch (Exception)
             {

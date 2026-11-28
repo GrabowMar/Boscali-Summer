@@ -1,26 +1,14 @@
 using System;
 using System.Collections.Generic;
-using System.Reflection;
-using HarmonyLib;
-using UnityEngine;
 using BoscaliSummer.Core.Diagnostics;
 using BoscaliSummer.Features.CombatAdjust.Domain;
-using BoscaliSummer.Core.Util;
 
 namespace BoscaliSummer.Features.CombatAdjust.Runtime
 {
     internal sealed class TrackExpiry
     {
-        private static readonly MethodInfo ChangeFaction = AccessTools.Method(typeof(FactionHQ), "HQ_OnUnitChangeFaction", new[] { typeof(Unit) });
-        private static readonly MethodInfo IconGone = AccessTools.Method(typeof(UnitMapIcon), "UnitMapIcon_OnUnitDisabled", new[] { typeof(Unit) });
-        private static readonly MethodInfo MarkerGone = AccessTools.Method(typeof(HUDUnitMarker), "HUDIcon_OnDisableUnit", new[] { typeof(Unit) });
-        private static readonly AccessTools.FieldRef<DynamicMap, Dictionary<Unit, UnitMapIcon>> Icons = FieldRefs.OrNull<DynamicMap, Dictionary<Unit, UnitMapIcon>>("iconLookup");
-        private static readonly AccessTools.FieldRef<CombatHUD, Dictionary<Unit, HUDUnitMarker>> Markers = FieldRefs.OrNull<CombatHUD, Dictionary<Unit, HUDUnitMarker>>("markerLookup");
-
         private readonly List<PersistentID> due = new List<PersistentID>();
         private readonly HashSet<uint> engaged = new HashSet<uint>();
-        private readonly object[] arg = new object[1];
-        private bool warned;
 
         public void Sweep(float now, float expirySeconds, MissileBook book)
         {
@@ -51,7 +39,7 @@ namespace BoscaliSummer.Features.CombatAdjust.Runtime
         {
             if (!UnitRegistry.TryGetUnit(id, out Unit unit) || unit == null) return;
             unit.onDisableUnit -= hq.DeregisterTrackedUnit;
-            if (ChangeFaction != null) unit.onChangeFaction -= (Action<Unit>)Delegate.CreateDelegate(typeof(Action<Unit>), hq, ChangeFaction);
+            unit.onChangeFaction -= hq.HQ_OnUnitChangeFaction;
             hq.DeregisterTrackedUnit(unit);
             CombatStats.Expired++;
             DropUi(hq, unit);
@@ -59,23 +47,16 @@ namespace BoscaliSummer.Features.CombatAdjust.Runtime
 
         private void DropUi(FactionHQ hq, Unit unit)
         {
-            if (IconGone == null || MarkerGone == null || Icons == null || Markers == null || ChangeFaction == null)
-            {
-                if (!warned) Debug.LogWarning("[BoscaliSummer] CombatAdjust: a map/HUD member for track expiry is missing; expired contacts may keep a stale icon.");
-                warned = true;
-            }
             try
             {
                 DynamicMap map = SceneSingleton<DynamicMap>.i;
                 if (map == null || map.HQ != hq) return;
-                arg[0] = unit;
-                if (Icons != null && IconGone != null && Icons(map).TryGetValue(unit, out UnitMapIcon icon) && icon != null) IconGone.Invoke(icon, arg);
+                if (map.iconLookup.TryGetValue(unit, out UnitMapIcon icon) && icon != null) icon.UnitMapIcon_OnUnitDisabled(unit);
                 CombatHUD hud = SceneSingleton<CombatHUD>.i;
-                if (hud != null && Markers != null && MarkerGone != null && Markers(hud).TryGetValue(unit, out HUDUnitMarker marker) && marker != null)
-                    MarkerGone.Invoke(marker, arg);
+                if (hud != null && hud.markerLookup.TryGetValue(unit, out HUDUnitMarker marker) && marker != null)
+                    marker.HUDIcon_OnDisableUnit(unit);
             }
             catch (Exception e) { PatchGuard.Report("CombatAdjust.ExpiryUi", e); }
-            finally { arg[0] = null; }
         }
     }
 

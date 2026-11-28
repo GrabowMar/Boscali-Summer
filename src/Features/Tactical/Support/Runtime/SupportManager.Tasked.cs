@@ -43,7 +43,7 @@ namespace BoscaliSummer.Features.Support.Runtime
         internal int HumanCount(FactionHQ owner)
         {
             int humans = 0;
-            List<Player> players = owner?.GetPlayers(false);
+            List<Player> players = owner != null ? owner.GetPlayers(false) : null;
             if (players == null) return 0;
             for (int i = 0; i < players.Count; i++)
                 if (players[i] != null && PlayerIdentity.Of(players[i]) != PlayerIdentity.None) humans++;
@@ -52,7 +52,7 @@ namespace BoscaliSummer.Features.Support.Runtime
 
         private static Player FindPlayer(FactionHQ owner, ulong id)
         {
-            List<Player> players = owner?.GetPlayers(false);
+            List<Player> players = owner != null ? owner.GetPlayers(false) : null;
             if (players == null || id == PlayerIdentity.None) return null;
             for (int i = 0; i < players.Count; i++)
                 if (players[i] != null && PlayerIdentity.Of(players[i]) == id) return players[i];

@@ -124,7 +124,7 @@ namespace BoscaliSummer.Features.Support.Networking
                 serverHandler.RegisterHandler<CruiseWaypointMessage>(ReceiveWaypoint, false);
                 serverHandler.RegisterHandler<SpaceCommandMessage>(ReceiveSpaceCommand, false);
             }
-            if (network.Client?.MessageHandler != null && network.Client.MessageHandler != clientHandler)
+            if (network.Client != null && network.Client.MessageHandler != null && network.Client.MessageHandler != clientHandler)
             {
                 clientHandler?.UnregisterHandler<SupportResultMessage>();
                 clientHandler?.UnregisterHandler<CruiseLegsMessage>();
@@ -135,7 +135,7 @@ namespace BoscaliSummer.Features.Support.Networking
                 clientHandler?.UnregisterHandler<OpsStateMessage>();
                 clientHandler?.UnregisterHandler<FrontStateMessage>();
                 clientHandler = network.Client.MessageHandler;
-                manager?.OnSpaceLinked();
+                if (manager != null) manager.OnSpaceLinked();
                 clientHandler.RegisterHandler<SupportResultMessage>(ReceiveResult, false);
                 clientHandler.RegisterHandler<CruiseLegsMessage>(ReceiveCruiseLegs, false);
                 clientHandler.RegisterHandler<SpaceReplyMessage>(ReceiveSpaceReply, false);
@@ -187,7 +187,8 @@ namespace BoscaliSummer.Features.Support.Networking
                 return;
             }
 
-            NetworkClient client = GameAccess.NetworkManagerOrNull?.Client;
+            NetworkManagerNuclearOption networkManager = GameAccess.NetworkManagerOrNull;
+            NetworkClient client = networkManager != null ? networkManager.Client : null;
             if (client == null || !client.Active || !client.IsConnected || client.Player == null || !client.Player.IsAuthenticated)
             {
                 manager.ReportOffline();
@@ -252,7 +253,8 @@ namespace BoscaliSummer.Features.Support.Networking
                 manager.SpaceNet?.Receive(local, command);
                 return true;
             }
-            NetworkClient client = GameAccess.NetworkManagerOrNull?.Client;
+            NetworkManagerNuclearOption networkManager = GameAccess.NetworkManagerOrNull;
+            NetworkClient client = networkManager != null ? networkManager.Client : null;
             if (client == null || !client.Active || !client.IsConnected || client.Player == null || !client.Player.IsAuthenticated) return false;
             client.Send(new SpaceCommandMessage { Command = command });
             return true;
@@ -266,7 +268,8 @@ namespace BoscaliSummer.Features.Support.Networking
                 manager.ApplyWaypoint(local, requestId, leg, clear);
                 return true;
             }
-            NetworkClient client = GameAccess.NetworkManagerOrNull?.Client;
+            NetworkManagerNuclearOption networkManager = GameAccess.NetworkManagerOrNull;
+            NetworkClient client = networkManager != null ? networkManager.Client : null;
             if (client == null || !client.Active || !client.IsConnected || client.Player == null || !client.Player.IsAuthenticated) return false;
             client.Send(new CruiseWaypointMessage
             {
@@ -336,7 +339,8 @@ namespace BoscaliSummer.Features.Support.Networking
         public void BroadcastCruiseLegs(CruiseLegsMessage message)
         {
             if (!GameAccess.IsServer()) return;
-            NetworkServer server = GameAccess.NetworkManagerOrNull?.Server;
+            NetworkManagerNuclearOption networkManager = GameAccess.NetworkManagerOrNull;
+            NetworkServer server = networkManager != null ? networkManager.Server : null;
             if (server == null || !server.Active) return;
             server.SendToAll(message, authenticatedOnly: true, excludeLocalPlayer: true);
         }

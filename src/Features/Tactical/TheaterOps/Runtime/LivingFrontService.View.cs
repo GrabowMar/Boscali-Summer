@@ -47,7 +47,7 @@ namespace BoscaliSummer.Features.TheaterOps.Runtime
         {
             war.Published = BuildSnapshot(war, now);
             war.PublishedAt = now;
-            network?.Broadcast(war.HQ.faction.factionName);
+            if (network != null) network.Broadcast(war.HQ.faction.factionName);
         }
 
         private TheaterWarSnapshot BuildSnapshot(FactionWar war, float now)
@@ -180,13 +180,13 @@ namespace BoscaliSummer.Features.TheaterOps.Runtime
         public TheaterViewState State => ViewStateRules.Decide(Available, GameAccess.TryGetLocalFaction(out _), IsHost, HasSnapshot, SnapshotAgeSeconds,
             network != null ? network.SecondsSinceFirstQuery : 0f, network != null ? network.UnansweredQueries : 0);
 
-        public bool CommandPending => network?.CommandPending == true;
+        public bool CommandPending => network != null && network.CommandPending;
 
         public TheaterCommandResult LastCommand
         {
             get
             {
-                if (!Authoritative) return network?.LastCommand;
+                if (!Authoritative) return network != null ? network.LastCommand : null;
                 if (hostCommand == null || !ViewStateRules.CommandFresh(Time.unscaledTime, hostCommandAt)) return hostCommand = null;
                 hostCommand.SecondsAgo = Time.unscaledTime - hostCommandAt;
                 return hostCommand;
@@ -210,7 +210,7 @@ namespace BoscaliSummer.Features.TheaterOps.Runtime
             if (!ReferenceEquals(hq, viewHq))
             {
                 viewHq = hq;
-                if (!GameAccess.IsServer()) { ClearRemoteState(); network?.ClearClientState(); }
+                if (!GameAccess.IsServer()) { ClearRemoteState(); if (network != null) network.ClearClientState(); }
                 hostCommand = null;
             }
         }
@@ -236,7 +236,7 @@ namespace BoscaliSummer.Features.TheaterOps.Runtime
         internal void ApplyRemote(TheaterWarSnapshot body)
         {
             if (GameAccess.IsServer() || body == null || string.IsNullOrEmpty(body.Faction) ||
-                !GameAccess.TryGetLocalFaction(out FactionHQ hq) || hq?.faction?.factionName != body.Faction) return;
+                !GameAccess.TryGetLocalFaction(out FactionHQ hq) || hq == null || hq.faction == null || hq.faction.factionName != body.Faction) return;
             viewHq = hq;
             FactionWar war = StateOf(body.Faction);
             if (war == null) return;
@@ -248,7 +248,7 @@ namespace BoscaliSummer.Features.TheaterOps.Runtime
         internal bool TryGetOperation(FactionHQ hq, out GroundOperation operation)
         {
             operation = default;
-            if (!Authoritative || MissionOver || hq?.faction == null || !wars.TryGetValue(hq.faction.factionName, out FactionWar war) || war.Active == null) return false;
+            if (!Authoritative || MissionOver || hq == null || hq.faction == null || !wars.TryGetValue(hq.faction.factionName, out FactionWar war) || war.Active == null) return false;
             Operation op = war.Active;
             operation = new GroundOperation(op.Id, op.Key, op.Name, op.Kind, op.X, op.Z, op.Started);
             return true;
@@ -257,7 +257,7 @@ namespace BoscaliSummer.Features.TheaterOps.Runtime
         internal int CopyFronts(FactionHQ hq, List<GroundFront> into)
         {
             into.Clear();
-            if (!Authoritative || hq?.faction == null || !wars.TryGetValue(hq.faction.factionName, out FactionWar war)) return 0;
+            if (!Authoritative || hq == null || hq.faction == null || !wars.TryGetValue(hq.faction.factionName, out FactionWar war)) return 0;
             for (int i = 0; i < war.Fronts.Count && into.Count < 8; i++)
                 into.Add(new GroundFront(war.Fronts[i].Key, war.Fronts[i].Name, war.Fronts[i].X, war.Fronts[i].Z));
             return into.Count;

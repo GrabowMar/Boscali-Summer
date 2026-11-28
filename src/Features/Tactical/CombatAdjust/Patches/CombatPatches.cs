@@ -83,7 +83,7 @@ namespace BoscaliSummer.Features.CombatAdjust.Patches
     {
         private static void Postfix(Missile __instance)
         {
-            try { CombatAdjustService.Active?.OnMissileStart(__instance); }
+            try { if (CombatAdjustService.Active != null) CombatAdjustService.Active.OnMissileStart(__instance); }
             catch (Exception e) { PatchGuard.Report("CombatAdjust.MissileStart", e); }
         }
     }
@@ -93,7 +93,7 @@ namespace BoscaliSummer.Features.CombatAdjust.Patches
     {
         private static void Prefix(Missile __instance)
         {
-            try { CombatAdjustService.Active?.OnLocalStart(__instance); }
+            try { if (CombatAdjustService.Active != null) CombatAdjustService.Active.OnLocalStart(__instance); }
             catch (Exception e) { PatchGuard.Report("CombatAdjust.LocalStart", e); }
         }
     }

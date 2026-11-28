@@ -35,7 +35,6 @@ namespace BoscaliSummer.Features.UrbanCombat
 
         public void Install(ModuleContext context)
         {
-            Plugin.Logger.LogInfo($"[Air Assault] Troop accounting capability: {AirAssaultController.TroopAccountingAvailable}");
             Plugin.Logger.LogInfo("[Urban Combat] Rooftop nests: native MG/AT/23mm AA; 49-position roof search with native collider fallback; local sandbags/flags; maximum 6 per zone, 96 total. Loaded definitions are required at spawn.");
             ZoneGarrisonManager garrisons = context.AddSceneService<ZoneGarrisonManager>(30);
             garrisons.Configure(context.Settings.UrbanCombat, context.Settings.Diagnostics);

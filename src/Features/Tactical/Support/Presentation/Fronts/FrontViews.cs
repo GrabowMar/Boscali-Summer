@@ -334,7 +334,7 @@ namespace BoscaliSummer.Features.Support.Presentation.Fronts
                 b.Alive = true; b.Callsign = "T" + b.TrackId + " · " + GeoSpace.Names[k]; b.State = "COARSE TRACK"; b.Tone = AvState.Danger;
                 v.Birds.Add(b);
             }
-            Satellites(v, c, SupportManager.Active?.OpsMirror.Sites);
+            Satellites(v, c, SupportManager.Active != null ? SupportManager.Active.OpsMirror.Sites : null);
         }
     }
 }

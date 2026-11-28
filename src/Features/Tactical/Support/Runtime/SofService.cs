@@ -139,7 +139,7 @@ namespace BoscaliSummer.Features.Support.Runtime
 
         private void Update()
         {
-            if (manager?.Settings == null || !manager.Settings.Enabled.Value || !manager.Settings.SofEnabled.Value)
+            if (manager == null || manager.Settings == null || !manager.Settings.Enabled.Value || !manager.Settings.SofEnabled.Value)
             {
                 if (factions.Count > 0) ResetForScene();
                 if (Time.unscaledTime >= nextCleanup) { nextCleanup = Time.unscaledTime + 1f; spawner.RetryCleanup(); }
@@ -206,7 +206,7 @@ namespace BoscaliSummer.Features.Support.Runtime
                 if (pair.Key == f.Owner) continue;
                 foreach (CampSlot s in pair.Value.Slots) if (s.Unit != null) enemyAnchors.Add(new KeyValuePair<AnchorSub, Unit>(AnchorSub.Camp, s.Unit));
             }
-            cyber?.CollectEnemyAnchors(f.Owner, enemyAnchors);
+            if (cyber != null) cyber.CollectEnemyAnchors(f.Owner, enemyAnchors);
             if (space != null)
             {
                 var hqs = FactionRegistry.GetAllHQs();

@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using HarmonyLib;
 using UnityEngine;
 using BoscaliSummer.Core.Game;
 
@@ -51,7 +50,6 @@ namespace BoscaliSummer.Features.Support.Visuals
         private const float ClimbHeight = 45000f;
         private const float Downrange = 30000f;
         private const float SmokeLinger = 30f;
-        private static readonly System.Reflection.FieldInfo TrailLife = AccessTools.Field(typeof(TrailEmitter), "emitLifetime");
 
         private Rigidbody body;
         private ParticleSystem[] smoke;
@@ -83,7 +81,7 @@ namespace BoscaliSummer.Features.Support.Visuals
             foreach (AudioSource source in sound) source.Play();
             foreach (TrailEmitter trail in trails)
             {
-                TrailLife?.SetValue(trail, duration + 1f);
+                trail.emitLifetime = duration + 1f;
                 trail.rb = body;
                 trail.StartTrail();
             }

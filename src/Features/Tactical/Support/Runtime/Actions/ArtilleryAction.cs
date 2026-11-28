@@ -84,7 +84,7 @@ namespace BoscaliSummer.Features.Support.Runtime.Actions
             try
             {
                 shot.Name = SupportEffectPolicy.RodName(SupportNaming.Unique("Rod", context) + ":0", PerkPower.Damage(context.Power), 1f);
-                shot.Guide = context.Player?.Aircraft != null ? context.Player.Aircraft.UniqueName : string.Empty;
+                shot.Guide = context.Player != null && context.Player.Aircraft != null ? context.Player.Aircraft.UniqueName : string.Empty;
 
                 if (tasked != null && !tasked.SetImpact(impactPoint.x, impactPoint.z)) return SupportResult.InvalidTarget;
                 if (context.SpaceTask == null || !context.SpaceTask.CanLaunch) return SupportResult.UplinkDown;

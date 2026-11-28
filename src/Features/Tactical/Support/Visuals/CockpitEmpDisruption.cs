@@ -17,10 +17,10 @@ namespace BoscaliSummer.Features.Support.Visuals
         {
             if (aircraft == null || GameManager.IsHeadless) return;
 
-            if (!GameManager.GetLocalPlayer<Player>(out Player local) || local?.Aircraft != aircraft) return;
+            if (!GameManager.GetLocalPlayer<Player>(out Player local) || local == null || local.Aircraft != aircraft) return;
 
-            var disruption = aircraft.gameObject.GetComponent<CockpitEmpDisruption>()
-                          ?? aircraft.gameObject.AddComponent<CockpitEmpDisruption>();
+            var disruption = aircraft.gameObject.GetComponent<CockpitEmpDisruption>();
+            if (disruption == null) disruption = aircraft.gameObject.AddComponent<CockpitEmpDisruption>();
             disruption.Disrupt(severity);
         }
 

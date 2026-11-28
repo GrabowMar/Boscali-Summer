@@ -1,7 +1,6 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
-using System.Reflection;
 using UnityEngine;
 using BoscaliSummer.Core;
 using BoscaliSummer.Core.Contracts;
@@ -16,7 +15,7 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
     internal sealed class AirAssaultController : MonoBehaviour, ISceneService, IAirAssaultObservation
     {
         public static AirAssaultController Instance { get; private set; }
-        public bool Available => TroopAccountingAvailable;
+        public bool Available => true;
         public event Action<int, float, float, int> Landed;
         public bool TryRooftop(float x, float z, out int shellId, out float roofX, out float roofZ)
         {
@@ -62,7 +61,7 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
 
         public void DeployFromWeaponStation(Aircraft aircraft, MountedTroops mountedTroops, WeaponStation station, Unit target, GlobalPosition aimpoint)
         {
-            if (aircraft == null || !TroopAccountingAvailable) return;
+            if (aircraft == null) return;
 
             if (nextDropTimes.TryGetValue(aircraft.GetInstanceID(), out float readyAt) && Time.unscaledTime < readyAt)
                 return;
@@ -201,7 +200,7 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
             if (Application.isBatchMode || launcher == null) return;
             if (!GameManager.GetLocalAircraft(out Aircraft me) || me != launcher || me.Player == null) return;
             if (ModuleServices.TryGet(out IHudBoard board)) board.Notice("urban.airborne", tone, title, detail);
-            else SceneSingleton<AircraftActionsReport>.i?.ReportText(title + " — " + detail, 5f);
+            else if (SceneSingleton<AircraftActionsReport>.i != null) SceneSingleton<AircraftActionsReport>.i.ReportText(title + " — " + detail, 5f);
         }
 
         private void DeployFastRope(Aircraft aircraft, MountedTroops troops, WeaponStation station)
@@ -288,7 +287,7 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
 
         public bool CanExfil(Aircraft aircraft)
         {
-            if (aircraft == null || aircraft.disabled || aircraft.rb == null || !TroopAccountingAvailable) return false;
+            if (aircraft == null || aircraft.disabled || aircraft.rb == null) return false;
             AircraftDefinition def = aircraft.definition as AircraftDefinition;
             string name = def != null ? (def.unitName ?? def.jsonKey ?? "") : aircraft.name ?? "";
             return IsIbis(name, def) && aircraft.rb.velocity.magnitude < ExfilMaxSpeed &&
@@ -411,25 +410,17 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
             outcome();
         }
 
-        private static readonly FieldInfo CaptureStrengthField = HarmonyLib.AccessTools.Field(typeof(MountedTroops), "captureStrength");
-        private static readonly FieldInfo CaptureActiveField = HarmonyLib.AccessTools.Field(typeof(MountedTroops), "captureActive");
-        private static readonly FieldInfo TroopMassField = HarmonyLib.AccessTools.Field(typeof(MountedTroops), "mass");
-        private static readonly FieldInfo TroopHardpointField = HarmonyLib.AccessTools.Field(typeof(Weapon), "hardpoint");
-
-        internal static bool TroopAccountingAvailable => CaptureStrengthField != null &&
-            CaptureActiveField != null && TroopMassField != null && TroopHardpointField != null;
-
         private static void ConsumeTroops(Aircraft aircraft, MountedTroops troops, WeaponStation station, int count)
         {
             troops.ammo = Mathf.Max(0, troops.ammo - count);
             float removedMass = count * (troops.info != null ? troops.info.massPerRound : 0f);
-            TroopMassField.SetValue(troops, (float)TroopMassField.GetValue(troops) - removedMass);
-            Hardpoint hardpoint = TroopHardpointField.GetValue(troops) as Hardpoint;
+            troops.mass -= removedMass;
+            Hardpoint hardpoint = troops.hardpoint;
             if (hardpoint != null) hardpoint.ModifyMass(-removedMass);
             if (GameAccess.IsServer())
             {
-                CaptureStrengthField.SetValue(troops, (float)troops.ammo);
-                if ((bool)CaptureActiveField.GetValue(troops)) aircraft.ModifyCaptureStrength(-count);
+                troops.captureStrength = troops.ammo;
+                if (troops.captureActive) aircraft.ModifyCaptureStrength(-count);
             }
 
             if (troops.ammo == 0)
@@ -442,20 +433,18 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
         {
             troops.ammo += count;
             float addedMass = count * (troops.info != null ? troops.info.massPerRound : 0f);
-            TroopMassField.SetValue(troops, (float)TroopMassField.GetValue(troops) + addedMass);
-            Hardpoint hardpoint = TroopHardpointField.GetValue(troops) as Hardpoint;
+            troops.mass += addedMass;
+            Hardpoint hardpoint = troops.hardpoint;
             if (hardpoint != null) hardpoint.ModifyMass(addedMass);
             if (GameAccess.IsServer())
             {
-                CaptureStrengthField.SetValue(troops, (float)troops.ammo);
-                if ((bool)CaptureActiveField.GetValue(troops)) aircraft.ModifyCaptureStrength(count);
+                troops.captureStrength = troops.ammo;
+                if (troops.captureActive) aircraft.ModifyCaptureStrength(count);
             }
             foreach (Renderer renderer in troops.GetComponentsInChildren<Renderer>(true))
                 renderer.enabled = true;
-            (TroopStationField?.GetValue(troops) as WeaponStation)?.AccountAmmo();
+            troops.weaponStation?.AccountAmmo();
         }
-
-        private static readonly FieldInfo TroopStationField = HarmonyLib.AccessTools.Field(typeof(Weapon), "weaponStation");
 
         private static Vector3 ComputeCargoDropExitPosition(Aircraft aircraft, int dropCount)
         {
@@ -550,9 +539,9 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
 
         private static BayDoor[] ResolveCargoDoors(Aircraft aircraft, MountedTroops troops)
         {
-            if (troops != null && TroopHardpointField != null)
+            if (troops != null)
             {
-                Hardpoint hardpoint = TroopHardpointField.GetValue(troops) as Hardpoint;
+                Hardpoint hardpoint = troops.hardpoint;
                 if (hardpoint != null && hardpoint.bayDoors != null && hardpoint.bayDoors.Length > 0)
                     return hardpoint.bayDoors;
             }

@@ -166,7 +166,7 @@ namespace BoscaliSummer.Features.Support.Presentation
             steering = false;
             armHasPick = false;
             mapAim = null;
-            manager?.Disarm();
+            if (manager != null) manager.Disarm();
             Say("DISARMED", AvUiCue.Release);
         }
 
@@ -317,7 +317,7 @@ namespace BoscaliSummer.Features.Support.Presentation
         {
             if (!steering) return;
             steering = false;
-            manager?.Disarm();
+            if (manager != null) manager.Disarm();
             Say("PICK CANCELLED · ROUTE KEPT", AvUiCue.Release);
         }
 

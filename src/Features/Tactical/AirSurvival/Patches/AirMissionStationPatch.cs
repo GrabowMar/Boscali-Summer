@@ -24,7 +24,7 @@ namespace BoscaliSummer.Features.AirSurvival.Patches
         private static void Postfix(Unit unit, ref GlobalPosition destination, ref bool __result)
         {
             if (!(unit is Aircraft aircraft) || !GameAccess.IsServer() || !aircraft.IsServer ||
-                aircraft.disabled || aircraft.Player != null || aircraft.NetworkHQ?.faction == null ||
+                aircraft.disabled || aircraft.Player != null || aircraft.NetworkHQ == null || aircraft.NetworkHQ.faction == null ||
                 aircraft.pilots == null || aircraft.pilots.Length == 0)
                 return;
 

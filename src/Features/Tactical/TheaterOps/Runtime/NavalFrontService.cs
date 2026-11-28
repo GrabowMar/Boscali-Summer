@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Reflection;
 using HarmonyLib;
 using UnityEngine;
 using BoscaliSummer.Core;
@@ -129,9 +128,6 @@ namespace BoscaliSummer.Features.TheaterOps.Runtime
     [HarmonyPatch(typeof(ShipAI), "ChooseTarget")]
     internal static class NavalFrontChooseTargetPatch
     {
-        private static readonly MethodInfo SetDestination =
-            AccessTools.Method(typeof(ShipAI), "SetDestination", new[] { typeof(GlobalPosition) });
-
         internal static bool Failed;
 
         internal static void Reset() => Failed = false;
@@ -141,7 +137,7 @@ namespace BoscaliSummer.Features.TheaterOps.Runtime
             bool ___commandedDestination, Unit ___currentTarget)
         {
             NavalFrontService service = NavalFrontService.Active;
-            if (Failed || SetDestination == null || ___ship == null || service == null ||
+            if (Failed || ___ship == null || service == null ||
                 ___ship.weaponStations == null || ___ship.weaponStations.Count == 0 ||
                 __instance.state == ShipAI.ShipAIState.launching ||
                 __instance.state == ShipAI.ShipAIState.returning ||
@@ -154,7 +150,7 @@ namespace BoscaliSummer.Features.TheaterOps.Runtime
                     out GlobalPosition destination)) return;
             try
             {
-                SetDestination.Invoke(__instance, new object[] { destination });
+                __instance.SetDestination(destination);
 
                 __instance.state = ShipAI.ShipAIState.navigating;
             }

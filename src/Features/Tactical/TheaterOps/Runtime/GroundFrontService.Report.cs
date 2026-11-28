@@ -42,7 +42,7 @@ namespace BoscaliSummer.Features.TheaterOps.Runtime
             if (hq == null) return GroundReason.Pending;
 
             bool known = factions.TryGetValue(hq, out FactionState fs);
-            return GroundReasonRule.Decide(GameAccess.IsServer(), NavigateObjectives != null && CommandedDestination != null,
+            return GroundReasonRule.Decide(GameAccess.IsServer(), true,
                 settings != null && settings.FrontlineTacticsEnabled.Value, HasRtsCommander(), known ? fs.Eligible : -1, known ? fs.Trace.Count : -1);
         }
 

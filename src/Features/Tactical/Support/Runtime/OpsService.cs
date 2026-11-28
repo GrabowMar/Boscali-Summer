@@ -69,7 +69,7 @@ namespace BoscaliSummer.Features.Support.Runtime
             ResetForScene();
         }
 
-        private bool Enabled => manager?.Settings != null && manager.Settings.Enabled.Value && manager.Settings.OpsEnabled.Value;
+        private bool Enabled => manager != null && manager.Settings != null && manager.Settings.Enabled.Value && manager.Settings.OpsEnabled.Value;
 
         private void Update()
         {

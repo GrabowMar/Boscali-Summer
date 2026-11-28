@@ -39,7 +39,7 @@ namespace BoscaliSummer.Features.UrbanCombat.Networking
         private float nextRegistration;
 
         public bool CanRequestExfil =>
-            GameManager.GetLocalAircraft(out Aircraft aircraft) && AirAssaultController.Instance?.CanExfil(aircraft) == true;
+            GameManager.GetLocalAircraft(out Aircraft aircraft) && AirAssaultController.Instance != null && AirAssaultController.Instance.CanExfil(aircraft);
 
         private void Awake()
         {
@@ -80,7 +80,8 @@ namespace BoscaliSummer.Features.UrbanCombat.Networking
                 Exfil(aircraft);
                 return;
             }
-            NetworkClient client = GameAccess.NetworkManagerOrNull?.Client;
+            NetworkManagerNuclearOption networkManager = GameAccess.NetworkManagerOrNull;
+            NetworkClient client = networkManager != null ? networkManager.Client : null;
             if (client == null || !client.Active || !client.IsConnected || client.Player == null || !client.Player.IsAuthenticated) return;
             client.Send(new RopeExfilRequest { Protocol = ProtocolVersion });
         }
@@ -90,7 +91,8 @@ namespace BoscaliSummer.Features.UrbanCombat.Networking
             AirAssaultController controller = AirAssaultController.Instance;
             if (controller == null || !controller.TryExfil(aircraft, out Vector3 site, out int count, out float height)) return;
             controller.PlayExfil(aircraft, site, count, height);
-            NetworkServer server = GameAccess.NetworkManagerOrNull?.Server;
+            NetworkManagerNuclearOption networkManager = GameAccess.NetworkManagerOrNull;
+            NetworkServer server = networkManager != null ? networkManager.Server : null;
             if (server == null || !server.Active) return;
             server.SendToAll(new RopeExfilEvent
             {
@@ -104,8 +106,8 @@ namespace BoscaliSummer.Features.UrbanCombat.Networking
             if (Time.unscaledTime < nextRegistration) return;
             nextRegistration = Time.unscaledTime + 0.5f;
             NetworkManagerNuclearOption network = GameAccess.NetworkManagerOrNull;
-            ServerHandlers.Swap(network?.Server != null && network.Server.Active ? network.Server.MessageHandler : null);
-            ClientHandlers.Swap(network?.Client != null && network.Client.Active ? network.Client.MessageHandler : null);
+            ServerHandlers.Swap(network != null && network.Server != null && network.Server.Active ? network.Server.MessageHandler : null);
+            ClientHandlers.Swap(network != null && network.Client != null && network.Client.Active ? network.Client.MessageHandler : null);
             throttle.Prune(Time.unscaledTime);
         }
 
@@ -123,7 +125,7 @@ namespace BoscaliSummer.Features.UrbanCombat.Networking
         {
             if (GameAccess.IsServer() || message.Protocol != ProtocolVersion) return;
             if (!UnitRegistry.TryGetUnit(new PersistentID { Id = message.AircraftId }, out Unit unit) || !(unit is Aircraft aircraft)) return;
-            AirAssaultController.Instance?.PlayExfil(aircraft, new Vector3(message.X, message.Y, message.Z), message.Count, message.Height);
+            if (AirAssaultController.Instance != null) AirAssaultController.Instance.PlayExfil(aircraft, new Vector3(message.X, message.Y, message.Z), message.Count, message.Height);
         }
 
         private void OnDestroy()

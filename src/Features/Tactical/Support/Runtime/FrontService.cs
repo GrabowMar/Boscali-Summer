@@ -137,7 +137,7 @@ namespace BoscaliSummer.Features.Support.Runtime
             return true;
         }
 
-        private bool Enabled => manager?.Settings != null && manager.Settings.Enabled.Value;
+        private bool Enabled => manager != null && manager.Settings != null && manager.Settings.Enabled.Value;
 
         private void Update()
         {

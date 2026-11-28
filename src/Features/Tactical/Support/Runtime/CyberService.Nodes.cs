@@ -56,7 +56,7 @@ namespace BoscaliSummer.Features.Support.Runtime
 
         internal CyberResult Verb(Player player, CyberVerb verb, int target)
         {
-            if (!GameAccess.IsServer() || player == null || player.HQ == null || manager?.Settings == null || !manager.Settings.Enabled.Value ||
+            if (!GameAccess.IsServer() || player == null || player.HQ == null || manager == null || manager.Settings == null || !manager.Settings.Enabled.Value ||
                 !manager.Settings.CyberEnabled.Value || !factions.TryGetValue(player.HQ, out FactionCyber f)) return new CyberResult(CyberOutcome.Unavailable);
             ulong op = PlayerIdentity.Of(player);
             if (op == PlayerIdentity.None) return new CyberResult(CyberOutcome.Unavailable);

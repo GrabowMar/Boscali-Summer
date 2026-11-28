@@ -52,7 +52,7 @@ namespace BoscaliSummer.Features.Support.Runtime
             }
 
             if (wanted != null) return null;
-            return preferred ?? fallback;
+            return preferred != null ? preferred : fallback;
         }
 
         internal static bool IsCruiseSeeker(MissileDefinition definition)

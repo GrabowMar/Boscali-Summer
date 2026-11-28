@@ -1,7 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Reflection;
-using HarmonyLib;
 using UnityEngine;
 using BoscaliSummer.Core;
 using BoscaliSummer.Core.Game;
@@ -11,7 +9,6 @@ namespace BoscaliSummer.Features.Support.Runtime
     internal sealed class UplinkSpawner
     {
         private const int MaximumOwned = 64;
-        internal static readonly FieldInfo CriticalPart = AccessTools.Field(typeof(UnitPart), "criticalPart");
         private readonly List<Unit> owned = new List<Unit>(MaximumOwned);
         private readonly List<Unit> pendingCleanup = new List<Unit>(MaximumOwned);
 
@@ -45,7 +42,7 @@ namespace BoscaliSummer.Features.Support.Runtime
         {
             positions = null;
             rotation = Quaternion.identity;
-            if (CriticalPart == null || !TryDefinitions(out VehicleDefinition site, out VehicleDefinition sam,
+            if (!TryDefinitions(out VehicleDefinition site, out VehicleDefinition sam,
                 out VehicleDefinition aaa)) return false;
             Vector3 center = anchor.ToLocalPosition();
             var definitions = new[] { site, sam, aaa, aaa };
@@ -166,18 +163,19 @@ namespace BoscaliSummer.Features.Support.Runtime
 
         internal static bool Down(Unit unit, FactionHQ owner)
         {
-            if (unit == null || unit.disabled || unit.NetworkHQ != owner || CriticalPart == null) return true;
+            if (unit == null || unit.disabled || unit.NetworkHQ != owner) return true;
             List<UnitPart> parts = unit.GetAllParts();
             if (parts == null || parts.Count == 0 || parts.Count > 256) return true;
             for (int i = 0; i < parts.Count; i++)
-                if (parts[i] != null && (bool)CriticalPart.GetValue(parts[i]) &&
+                if (parts[i] != null && parts[i].criticalPart &&
                     (parts[i].IsDetached() || parts[i].hitPoints <= 0f)) return true;
             return Health(unit) <= 0f;
         }
 
         private static bool TryDefinitions(out VehicleDefinition site, out VehicleDefinition sam, out VehicleDefinition aaa)
         {
-            site = Find("RadarContainer1") ?? Find("RadarSAM1");
+            site = Find("RadarContainer1");
+            if (site == null) site = Find("RadarSAM1");
             sam = Find("RadarSAM1");
             aaa = Find("SPAAG1");
             return site != null && sam != null && aaa != null;
@@ -185,7 +183,7 @@ namespace BoscaliSummer.Features.Support.Runtime
 
         internal static VehicleDefinition Find(string key)
         {
-            List<VehicleDefinition> definitions = Encyclopedia.i?.vehicles;
+            List<VehicleDefinition> definitions = Encyclopedia.i != null ? Encyclopedia.i.vehicles : null;
             if (definitions == null) return null;
             if (definitions.Count > 256) return null;
             for (int i = 0; i < definitions.Count && i < 256; i++)

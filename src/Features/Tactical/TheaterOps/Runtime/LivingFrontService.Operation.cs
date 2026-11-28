@@ -13,10 +13,10 @@ namespace BoscaliSummer.Features.TheaterOps.Runtime
 {
     internal sealed partial class LivingFrontService
     {
-        private bool SteeringAvailable => GroundFrontService.Active?.SteeringAvailable == true;
+        private bool SteeringAvailable => GroundFrontService.Active != null && GroundFrontService.Active.SteeringAvailable;
         private readonly GroundMark[] markBuffer = new GroundMark[ForcesBuilder.MaxMarks];
 
-        private GroundReason RawGroundReason(FactionHQ hq) => GroundFrontService.Active?.ReasonFor(hq) ?? GroundReason.Unknown;
+        private GroundReason RawGroundReason(FactionHQ hq) => GroundFrontService.Active != null ? GroundFrontService.Active.ReasonFor(hq) : GroundReason.Unknown;
 
         private void Debounce(FactionWar war)
         {
@@ -63,7 +63,7 @@ namespace BoscaliSummer.Features.TheaterOps.Runtime
 
         private IntentReply ApplyOrder(FactionHQ hq, Func<FactionWar, float, IntentReply> apply)
         {
-            if (!Authoritative || MissionOver || hq?.faction == null || !wars.TryGetValue(hq.faction.factionName, out FactionWar war) ||
+            if (!Authoritative || MissionOver || hq == null || hq.faction == null || !wars.TryGetValue(hq.faction.factionName, out FactionWar war) ||
                 war.HQ == null || !war.Faults.Healthy) return new IntentReply(TheaterCommandCode.NotAllowed);
             float now = Time.timeSinceLevelLoad;
             var reply = new IntentReply(TheaterCommandCode.Invalid);
@@ -129,7 +129,7 @@ namespace BoscaliSummer.Features.TheaterOps.Runtime
             };
             war.DeadlineArmed = false;
             if (byStaff) { war.StaffPicks++; war.StaffPickedAt = now; } else war.PilotPicks++;
-            priority?.SetDirectedFix(war.HQ, read.Key, read.Name, read.X, read.Z);
+            if (priority != null) priority.SetDirectedFix(war.HQ, read.Key, read.Name, read.X, read.Z);
             DirectNaval(war);
             string line = (byStaff ? "STAFF SELECTED " : "SELECTED ") + TheaterWords.Kind(kind) + " " + read.Name;
             war.Log.Add(line);
@@ -179,7 +179,7 @@ namespace BoscaliSummer.Features.TheaterOps.Runtime
             };
             war.DeadlineArmed = false;
             war.PilotPicks++;
-            priority?.SetDirectedFix(war.HQ, read.Key, read.Name, ox, oz);
+            if (priority != null) priority.SetDirectedFix(war.HQ, read.Key, read.Name, ox, oz);
             DirectNaval(war);
             string line = "DRAWN " + TheaterWords.Kind(kind) + " " + read.Name;
             war.Log.Add(line);
@@ -237,7 +237,7 @@ namespace BoscaliSummer.Features.TheaterOps.Runtime
             if (live && !op.Drawn && Scalar.Distance2DSquared(op.X, op.Z, read.X, read.Z) >= LivingWarRules.FollowStep * LivingWarRules.FollowStep)
             {
                 op.X = read.X; op.Z = read.Z;
-                priority?.SetDirectedFix(war.HQ, op.Key, op.Name, op.X, op.Z);
+                if (priority != null) priority.SetDirectedFix(war.HQ, op.Key, op.Name, op.X, op.Z);
             }
 
             bool objectiveSecured = false, objectiveClosed = false;
@@ -322,7 +322,7 @@ namespace BoscaliSummer.Features.TheaterOps.Runtime
                 war.LastVetoUntil = Mathf.Max(war.LastVetoUntil, now + vetoFor);
             }
             ClearOperationDirective(war);
-            naval?.ClearObjective(war.HQ, op.Key);
+            if (naval != null) naval.ClearObjective(war.HQ, op.Key);
             war.Active = null;
             war.DeadlineArmed = false;
             war.Revision++;
@@ -331,7 +331,7 @@ namespace BoscaliSummer.Features.TheaterOps.Runtime
         private static void Announce(FactionHQ hq, string text)
         {
             if (string.IsNullOrEmpty(text)) return;
-            try { NetworkSceneSingleton<MessageManager>.i?.RpcHQMessage(hq, text); }
+            try { if (NetworkSceneSingleton<MessageManager>.i != null) NetworkSceneSingleton<MessageManager>.i.RpcHQMessage(hq, text); }
             catch (Exception error) { Plugin.Logger?.LogWarning("[TheaterOps] operation message not delivered: " + error.Message); }
         }
 

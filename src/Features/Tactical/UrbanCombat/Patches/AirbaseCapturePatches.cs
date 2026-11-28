@@ -13,7 +13,7 @@ namespace BoscaliSummer.Features.UrbanCombat.Patches
 
         private static void Postfix(Airbase __instance, FactionHQ newHQ)
         {
-            ZoneGarrisonManager.Instance?.ScheduleCapture(__instance, newHQ);
+            if (ZoneGarrisonManager.Instance != null) ZoneGarrisonManager.Instance.ScheduleCapture(__instance, newHQ);
         }
     }
 
