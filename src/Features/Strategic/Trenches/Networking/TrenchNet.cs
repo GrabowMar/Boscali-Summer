@@ -48,10 +48,6 @@ namespace BoscaliSummer.Features.Trenches.Networking
 
     internal sealed class TrenchNet : MonoBehaviour, ISceneService
     {
-        private static WaitForSecondsRealtime _waitForSecondsRealtime25 = new WaitForSecondsRealtime(25f);
-        private static WaitForSecondsRealtime _waitForSecondsRealtime11 = new WaitForSecondsRealtime(11f);
-        private static WaitForSecondsRealtime _waitForSecondsRealtime6 = new WaitForSecondsRealtime(6f);
-        private static WaitForSecondsRealtime _waitForSecondsRealtime3 = new WaitForSecondsRealtime(3f);
         internal const byte ProtocolVersion = TrenchWire.ProtocolVersion;
 
         private static bool serializersInstalled;
@@ -151,13 +147,13 @@ namespace BoscaliSummer.Features.Trenches.Networking
 
         private IEnumerator SendLateJoinSnapshot(INetworkPlayer player)
         {
-            yield return _waitForSecondsRealtime3;
+            yield return new WaitForSecondsRealtime(3f);
             SendSnapshot(player);
-            yield return _waitForSecondsRealtime6;
+            yield return new WaitForSecondsRealtime(6f);
             SendSnapshot(player);
-            yield return _waitForSecondsRealtime11;
+            yield return new WaitForSecondsRealtime(11f);
             SendSnapshot(player);
-            yield return _waitForSecondsRealtime25;
+            yield return new WaitForSecondsRealtime(25f);
             SendSnapshot(player);
         }
 

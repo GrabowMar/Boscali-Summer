@@ -162,7 +162,6 @@ namespace BoscaliSummer.Features.Megaplane
         }
     }
 
-    [RequireComponent(typeof(Aircraft))]
     internal sealed class MegaplaneBay : MonoBehaviour
     {
         [SerializeField] internal string FighterKey;
@@ -485,7 +484,6 @@ namespace BoscaliSummer.Features.Megaplane
     }
 [DefaultExecutionOrder(200)]
 
-    [RequireComponent(typeof(Aircraft))]
     internal sealed class MegaplaneCapture : MonoBehaviour
     {
         private const int Marshal = 0, Lineup = 1, Rise = 2, Settle = 3, Clear = 4;

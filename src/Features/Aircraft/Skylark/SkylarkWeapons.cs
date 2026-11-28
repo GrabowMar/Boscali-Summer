@@ -173,9 +173,7 @@ namespace BoscaliSummer.Features.Skylark
             return mount;
         }
     }
-[RequireComponent(typeof(Aircraft))]
 
-    [RequireComponent(typeof(SkylarkDrive))]
     internal sealed class SkylarkTurret : MonoBehaviour
     {
         internal const float EvRate = 300f, HybridRate = 550f;

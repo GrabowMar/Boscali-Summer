@@ -113,7 +113,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
         }
     }
 
-    [RequireComponent(typeof(TorchFx))]
     internal sealed class TorchPod : Weapon
     {
         private static readonly Dictionary<Aircraft, List<TorchPod>> Fleet = new Dictionary<Aircraft, List<TorchPod>>();

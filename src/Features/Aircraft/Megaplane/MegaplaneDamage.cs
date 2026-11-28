@@ -4,7 +4,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Features.Megaplane
 {
-    [RequireComponent(typeof(Aircraft))]
     internal sealed partial class MegaplaneDamage : MonoBehaviour
     {
         private static readonly Dictionary<string, float> Lift = new Dictionary<string, float>

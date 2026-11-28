@@ -128,7 +128,6 @@ namespace BoscaliSummer.Features.Skylark
     }
 [DefaultExecutionOrder(100)]
 
-    [RequireComponent(typeof(UnitPart))]
     internal sealed class SkylarkPartMaterials : MonoBehaviour
     {
         [SerializeField] private Renderer[] renderers;

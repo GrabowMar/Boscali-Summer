@@ -4,8 +4,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Features.Megaplane
 {
-[RequireComponent(typeof(Aircraft))]
-    [RequireComponent(typeof(MegaplaneReactor))]
     internal sealed class MegaplaneLights : MonoBehaviour
     {
         private const float StrobePeriod = 1.4f, BeaconPeriod = .9f;

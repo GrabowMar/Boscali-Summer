@@ -38,8 +38,6 @@ namespace BoscaliSummer.Features.FireAndDestruction.Networking
 
     internal sealed class ModNet : MonoBehaviour, ISceneService
     {
-        private static WaitForSecondsRealtime _waitForSecondsRealtime6 = new WaitForSecondsRealtime(6f);
-        private static WaitForSecondsRealtime _waitForSecondsRealtime3 = new WaitForSecondsRealtime(3f);
         private static bool serializersInstalled;
         private MessageHandler registeredClientHandler;
         private NetworkServer subscribedServer;
@@ -151,9 +149,9 @@ namespace BoscaliSummer.Features.FireAndDestruction.Networking
 
         private IEnumerator SendLateJoinSnapshot(INetworkPlayer player)
         {
-            yield return _waitForSecondsRealtime3;
+            yield return new WaitForSecondsRealtime(3f);
             SendSnapshot(player);
-            yield return _waitForSecondsRealtime6;
+            yield return new WaitForSecondsRealtime(6f);
             SendSnapshot(player);
         }
 

@@ -287,7 +287,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
         }
     }
 
-    [RequireComponent(typeof(Missile))]
     internal sealed class Sa74Flight : MonoBehaviour
     {
         private float releasedAt;

@@ -164,7 +164,6 @@ namespace BoscaliSummer.Features.Skylark
         }
     }
 
-    [RequireComponent(typeof(Aircraft))]
     internal sealed class SkylarkStrobe : MonoBehaviour
     {
         private const float Period = 1.2f, Flash = .06f, Gap = .1f;

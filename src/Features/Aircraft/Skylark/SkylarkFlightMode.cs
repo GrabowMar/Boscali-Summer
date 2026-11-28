@@ -10,9 +10,6 @@ namespace BoscaliSummer.Features.Skylark
     internal enum VectorMode : byte { Drone, Plane }
 [DefaultExecutionOrder(-100)]
 
-    [RequireComponent(typeof(Aircraft))]
-    [RequireComponent(typeof(DuctedThrustSystem))]
-    [RequireComponent(typeof(SkylarkDrive))]
     internal sealed class SkylarkFlightMode : MonoBehaviour
     {
         private const float HoverAlt = 1.5f, PlaneSeedSpeed = 60f;

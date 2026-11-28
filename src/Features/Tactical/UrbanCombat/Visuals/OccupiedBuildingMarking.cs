@@ -5,7 +5,6 @@ using BoscaliSummer.Features.UrbanCombat.Runtime;
 
 namespace BoscaliSummer.Features.UrbanCombat.Visuals
 {
-    [RequireComponent(typeof(Building))]
     internal sealed class OccupiedBuildingMarking : MonoBehaviour
     {
         private GameObject root;

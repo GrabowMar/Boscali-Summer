@@ -4,8 +4,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Features.Megaplane
 {
-[RequireComponent(typeof(Aircraft))]
-    [RequireComponent(typeof(MegaplaneDamage))]
     internal sealed class MegaplaneFx : MonoBehaviour
     {
         private const float BurnPerSecond = .7f, BurnSecondFire = 1.4f;

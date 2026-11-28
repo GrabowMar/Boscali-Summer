@@ -198,7 +198,8 @@ namespace BoscaliSummer.Features.Maps.Runtime
                 float originalWidth = runway.GetWidth();
                 var midpoint = new Vector3(strip.x, strip.y + .15f, strip.z);
                 Quaternion turn = Quaternion.FromToRotation(along, forward);
-                copy.transform.SetPositionAndRotation(midpoint - (runway.Start.position + runway.End.position) * .5f, turn * copy.transform.rotation);
+                copy.transform.rotation = turn * copy.transform.rotation;
+                copy.transform.position += midpoint - (runway.Start.position + runway.End.position) * .5f;
                 float length = paved && Mathf.Abs(originalLength - strip.length) < 1f ? originalLength : strip.length;
                 float width = strip.width > 0f ? strip.width : originalWidth;
                 runway.Start.position = midpoint - forward * (length * .5f);

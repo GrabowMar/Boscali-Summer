@@ -2,8 +2,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Features.Megaplane
 {
-[RequireComponent(typeof(AeroPart))]
-    [RequireComponent(typeof(Rigidbody))]
     internal sealed class MegaplaneForebodyPanel : MonoBehaviour
     {
         internal static readonly (string name, float share, Vector3 face)[] Sections = {

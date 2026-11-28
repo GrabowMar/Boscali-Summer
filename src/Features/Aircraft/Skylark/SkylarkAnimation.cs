@@ -5,8 +5,6 @@ using UnityEngine;
 namespace BoscaliSummer.Features.Skylark
 {
 [DefaultExecutionOrder(-100)]
-    [RequireComponent(typeof(Aircraft))]
-    [RequireComponent(typeof(DuctedThrustSystem))]
     internal sealed class SkylarkAnimation : MonoBehaviour
     {
         private static readonly int BaseColor = Shader.PropertyToID("_BaseColor");

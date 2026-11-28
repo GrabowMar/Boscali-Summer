@@ -2,7 +2,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Features.Megaplane
 {
-    [RequireComponent(typeof(Aircraft))]
     internal sealed class MegaplaneDefence : MonoBehaviour
     {
         private const float Range = 9000f, EscortRange = 3000f, ApproachRadius = 1000f;

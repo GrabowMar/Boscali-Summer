@@ -7,7 +7,6 @@ namespace BoscaliSummer.Features.Megaplane
 {
     internal enum RailgunPhase { Stowed, Opening, Lowering, Deployed, Homing, Raising, Closing }
 
-    [RequireComponent(typeof(Aircraft))]
     internal sealed class MegaplaneRailgun : MonoBehaviour
     {
         private const float DoorPercent = 100f, DoorSwing = 154f, DoorRate = 40f, ElevatorRate = 1f / 5f, HomeRate = 30f;

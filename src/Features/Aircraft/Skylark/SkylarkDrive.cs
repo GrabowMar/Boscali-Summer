@@ -7,10 +7,7 @@ using BoscaliSummer.Core.Game;
 namespace BoscaliSummer.Features.Skylark
 {
     internal enum DriveMode : byte { Auto, Ev, Hybrid }
-[RequireComponent(typeof(Aircraft))]
 
-    [RequireComponent(typeof(SkylarkMast))]
-    [RequireComponent(typeof(DuctedThrustSystem))]
     internal sealed class SkylarkDrive : MonoBehaviour
     {
         private const float EnterBelow = .55f, LeaveAbove = .62f, EnterCharge = .25f;

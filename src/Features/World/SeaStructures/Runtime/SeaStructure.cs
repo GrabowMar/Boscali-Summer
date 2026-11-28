@@ -6,7 +6,6 @@ using BoscaliSummer.Features.SeaStructures.Domain;
 
 namespace BoscaliSummer.Features.SeaStructures.Runtime
 {
-    [RequireComponent(typeof(Ship))]
     internal sealed class SeaStructure : MonoBehaviour
     {
         public static readonly List<SeaStructure> All = new List<SeaStructure>();

@@ -54,7 +54,6 @@ namespace BoscaliSummer.Features.Megaplane
         }
     }
 
-    [RequireComponent(typeof(AeroPart))]
     internal sealed partial class MegaplaneDamage
     {
         private SortedDictionary<byte, AeroPart> damageRoster;
