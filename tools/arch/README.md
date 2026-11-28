@@ -36,8 +36,8 @@ found structurally while literals are read from the original text. Detected form
   `const string` arguments; the roster is every `new XModule()` in `BoscaliMod.Compose`, with the enclosing `if`
   conditions and `#if !PUBLIC_RELEASE`; the profile comes from `MissionProfile.IsCore` and `MissionProfile.BattlefieldModules`.
 - **Compile status**: `<Compile Include/Remove>` in `BoscaliSummer.csproj`, with item groups conditioned on
-  `'$(PublicRelease)' == 'true'` (release) or `!= 'true'` (dev). Today `PublicRelease` removes `modules/Megaplane` and
-  `modules/Cinematography`, and only dev builds compile `Dev/Automation`.
+  `'$(PublicRelease)' == 'true'` (release) or `!= 'true'` (dev). Today `PublicRelease` removes `modules/Cinematography`, and
+  only dev builds compile `Dev/Automation`.
 - **Services**: registration is `ModuleContext.AddService<IX>(...)` or `ServiceRegistry.Add<IX>(...)`; resolution is
   `ModuleServices.TryGet<IX>(out ...)`, `TryGet(out IX x)`, `TryGet(out field)` when `field` is declared with an
   interface type in the same file, `GetRequired<IX>()`, and generic helpers of the form `T Name<T>() => ...TryGet(out T ...)`.
@@ -135,7 +135,7 @@ counts in MODULE.md blocks) as stale: run `--write`.
   that look like `BoscaliSummer.X` show up in its "match no declared type" list.
 - PINNED.md misses, today: (1) file paths outside csproj items: nomodkit's `Run-*UnityCheck.ps1` scripts copy mod
   sources into Unity projects (`"$repo/modules/FireAndDestruction/Visuals/FireVisualPool.cs"`, ...) and asset builders
-  in `mods/boscalisummer/tools/*.ps1|*.py` read and write mod paths (about 58 such files); (2) type names built by
+  in `mods/boscalisummer/tools/*.ps1|*.py` read and write mod paths (search nomodkit for the path before moving a file); (2) type names built by
   concatenation, e.g. `Mod.GetType("BoscaliSummer." + name)` called with `"Fire.ImpactFireManager"` (7 nomodkit files);
   (3) types used by simple name after a `using BoscaliSummer.X;` in nomodkit code; (4) private members reached by
   reflection (`GetField("name")`). Search nomodkit directly before moving or renaming anything.

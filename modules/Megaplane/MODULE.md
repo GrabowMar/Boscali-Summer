@@ -1,11 +1,11 @@
-# Megaplane — G-240 Breakwater (`megaplane`)
+# Megaplane — KY-44 Groza (`megaplane`)
 
-> DEV-ONLY: registers the G-240 BREAKWATER flying carrier (a native SFB-81 Darkreach systems clone with code-built art, game-logic flight, grafted ship turrets, belly bay and component damage) as a playable aircraft.
+> Registers the KY-44 Groza flying carrier (a native SFB-81 Darkreach systems clone with code-built art, game-logic flight, grafted ship turrets, belly bay and component damage) as a playable aircraft.
 
 ## Player-facing behaviour
 
-- Not in player builds: the csproj removes `modules\Megaplane\**\*.cs` when `PublicRelease=true`, and `BoscaliMod.Compose` / `ModConfiguration` add it only under `#if !PUBLIC_RELEASE`.
-- Every hangar that offers the SFB-81 Darkreach also offers the G-240; it spawns as an air start 1500 m above the hangar (or sea level, whichever is higher) at the midpoint of its speed range ([MegaplaneHangars](MegaplaneHangars.cs)).
+- Ships in both builds and is core: `BoscaliMod.Compose` always adds it and `MissionProfile.IsCore` keeps it out of the mission prompt, so every peer has the same encyclopedia indices.
+- Every hangar that offers the SFB-81 Darkreach also offers the KY-44; it spawns as an air start 1500 m above the hangar (or sea level, whichever is higher) at the midpoint of its speed range ([MegaplaneHangars](MegaplaneHangars.cs)).
 - Flies like a huge transport: stick sets bank/climb rate, throttle sets speed; lift jets while the gear is down ([MegaplaneFlight](MegaplaneFlight.cs)).
 - Armament from the game's own turrets: BL-155 BASTION side batteries, CIWS, VLS silos, optionally the RG-240 TRIDENT belly railgun ([MegaplaneGuns](MegaplaneGuns.cs), [MegaplaneRailgun](MegaplaneRailgun.cs)); one weapon station per weapon type.
 - Native hardpoint stores: wing racks, three cargo-hold lanes out of the rear ramp, a SKYWELL tender kit ([MegaplaneStores](MegaplaneStores.cs)).
@@ -45,7 +45,7 @@
 
 ## Settings, network, patches
 
-- `[Megaplane]` keys live in `MegaplaneSettings` (in [MegaplaneBay.cs](MegaplaneBay.cs)), constructed by `ModConfiguration` under `#if !PUBLIC_RELEASE`. `BayPayload` must match on every peer and needs a game restart: it changes the prefab hash (`PrefabHashFighters`/`PrefabHashRailgun`).
+- `[Megaplane]` keys live in `MegaplaneSettings` (in [MegaplaneBay.cs](MegaplaneBay.cs)), constructed by `ModConfiguration` in both builds. `BayPayload` must match on every peer and needs a game restart: it changes the prefab hash (`PrefabHashFighters`/`PrefabHashRailgun`).
 - `MegaplaneWire.ProtocolVersion` = 1; hand-written reader returns Protocol 0 on any out-of-bounds read; bump on any layout change.
 - 13 patch targets, several shared: `Encyclopedia.AfterLoad` (Skylark, SeaStructures), `AeroPart_OnInitialize` (Skylark), `Aircraft.FilterInputs` (Progression, Vanguard), `Gun.Fire` (Skylark, Vanguard), `Hangar.*` (Skylark, Gamemodes). Most patches pass through unless `MegaplaneModule.Is(unit)`; `MegaplaneBatteryFirePatch` instead tests the turret root name prefix `BS_Megaplane`, and the hangar patches amend any hangar that offers the Darkreach.
 - `MegaplaneBlueprinterPatch` targets `Blueprinter.Ops.EncyclopediaLoader.Load` by reflection; `Prepare` skips it when Blueprinter is absent.

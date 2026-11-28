@@ -5,11 +5,11 @@
 
 ## Why the namespace is `NOAvionics`
 
-The kit was vendored from the shared avionics protocol used by Wing Command and Boscali Summer when they were separate
-plugins; each plugin compiled its own copy, and the copies coordinate in-process without a shared DLL
-([BezelRegistry](Pure/BezelRegistry.cs) through `AppDomain` data, [MapPicker](Pure/MapPicker.cs)). Wing Command is now
-merged in as `modules/Wing`, so this is the only copy, but the namespace, the `NOAvionics.*` resource names and the
-`BepInEx/config/NOAvionics/` override folder are kept for compatibility. archmap accepts `NOAvionics` and
+The kit is the mod's own and this is its only copy; there is no upstream. It began as the avionics protocol Wing Command
+and Boscali Summer shared when they were separate plugins, each compiling a copy that coordinated in-process without a
+shared DLL ([BezelRegistry](Pure/BezelRegistry.cs) through `AppDomain` data, [MapPicker](Pure/MapPicker.cs)). Wing Command
+is now `modules/Wing`; the namespace, the `NOAvionics.*` resource names and the `BepInEx/config/NOAvionics/` override folder
+are kept for compatibility. archmap accepts `NOAvionics` and
 `BoscaliSummer.AvionicsUi` as this owner's namespaces.
 
 ## Layout

@@ -28,7 +28,7 @@ namespace BoscaliSummer.Modules.Vanguard.Domain
             return slot;
         }
 
-        /// <param name="span">Launcher span: a launcher wider than 60 m (the G-240) pushes every slot clear of its own wings.</param>
+        /// <param name="span">Launcher span: a launcher wider than 60 m (the KY-44) pushes every slot clear of its own wings.</param>
         public static Vector3 World(Vector3 position, Vector3 forward, Vector3 right, Vector3 up, int slot, bool big, float span = 0f)
         {
             Vector3 local = big ? BigLocal(slot) : Local(slot);
