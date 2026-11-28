@@ -35,7 +35,10 @@ namespace BoscaliSummer.Modules.Performance.Domain
         {
             if (!active)
             {
-                Reset();
+                // Pause, map or no aircraft: keep the verdict, drop the partial window and re-warm after.
+                warmup = WarmupSeconds;
+                elapsed = 0f;
+                frames = 0;
                 return;
             }
             if (frameSeconds <= 0f || frameSeconds > MaxSampleSeconds) return;

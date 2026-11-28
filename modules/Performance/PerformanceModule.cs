@@ -111,7 +111,7 @@ namespace BoscaliSummer.Modules.Performance
                 "Visual only; hits are unchanged.",
                 context.Settings.Performance.ThinDistantTracers, ClientPreset.Saver);
             context.AddClientSetting("FAR UNITS", "SLEEP FAR UNITS",
-                "Stop drawing aircraft, vehicles and ships more than 15 km away. What you fly, follow or " +
+                "Stop drawing aircraft, vehicles and ships more than 8 km away. What you fly, follow or " +
                 "have targeted always draws; a zoomed camera on an untargeted far unit shows nothing.",
                 context.Settings.Performance.SleepDistantUnits, ClientPreset.LastResort);
             context.Logger.LogInfo("Performance=client-local Boscali cosmetic budget and opt-in engine tuning; game simulation unchanged");

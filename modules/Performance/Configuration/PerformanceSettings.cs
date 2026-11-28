@@ -87,7 +87,7 @@ namespace BoscaliSummer.Modules.Performance.Configuration
                 "When joined to someone else's game, draw fewer of other units' bullets past 2.5 km " +
                 "and none past 15 km. Visual only; hits are unchanged.");
             SleepDistantUnits = config.Bind("Performance", "SleepDistantUnits", false,
-                "Stop drawing aircraft, vehicles and ships more than 15 km away (models, particles, lights). " +
+                "Stop drawing aircraft, vehicles and ships more than 8 km away (models, particles, lights). " +
                 "The unit you fly, follow or have targeted always draws. A zoomed camera can show the gap.");
             SkipReliefAmbientOcclusion = config.Bind("Performance", "SkipReliefAmbientOcclusion", false,
                 "Skip unused native ambient occlusion on Boscali's unlit relief-map camera fallback. " +
