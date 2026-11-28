@@ -15,15 +15,13 @@ namespace BoscaliSummer.Core.Game
         public delegate RectTransform BuildFn(RectTransform host, float height);
 
         private readonly string id;
-        private readonly string tag;
         private readonly string rootName;
         private readonly bool preferLeft;
         private float nextAttempt;
 
-        public MfdPanelInstaller(string id, string tag, string rootName, bool preferLeft)
+        public MfdPanelInstaller(string id, string rootName, bool preferLeft)
         {
             this.id = id;
-            this.tag = tag;
             this.rootName = rootName;
             this.preferLeft = preferLeft;
         }
@@ -100,7 +98,7 @@ namespace BoscaliSummer.Core.Game
                 if (!claimed)
                 {
                     Failed = true;
-                    Log?.LogWarning(tag + " MFD unavailable: " + (Host ? "could not add a host button." : "no free bezel slot."));
+                    Log?.LogWarning(id + " MFD unavailable: " + (Host ? "could not add a host button." : "no free bezel slot."));
                     return;
                 }
 
@@ -126,18 +124,18 @@ namespace BoscaliSummer.Core.Game
                 {
                     Reset();
                     Failed = true;
-                    Log?.LogWarning(tag + " MFD unavailable: bezel changed during installation.");
+                    Log?.LogWarning(id + " MFD unavailable: bezel changed during installation.");
                     return;
                 }
 
-                Log?.LogInfo(tag + " MFD installed on " + (left ? "left" : "right") + " bezel slot " + (slot + 1) + ".");
+                Log?.LogInfo(id + " MFD installed on " + (left ? "left" : "right") + " bezel slot " + (slot + 1) + ".");
                 Installed?.Invoke();
             }
             catch (Exception e)
             {
                 Reset();
                 Failed = true;
-                Log?.LogError(tag + " MFD install failed: " + e);
+                Log?.LogError(id + " MFD install failed: " + e);
             }
         }
 

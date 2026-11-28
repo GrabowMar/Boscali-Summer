@@ -44,7 +44,7 @@ namespace BoscaliSummer.Core.Ui
             Code = code;
             Title = title;
             Tabs = tabs;
-            installer = new MfdPanelInstaller(code, code, rootName, left)
+            installer = new MfdPanelInstaller(code, rootName, left)
             {
                 Host = (mount & MfdMount.Host) != 0,
                 Wrap = (mount & MfdMount.Wrap) != 0,
