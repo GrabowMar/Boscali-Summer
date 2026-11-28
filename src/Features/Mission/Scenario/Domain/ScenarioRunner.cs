@@ -1,7 +1,8 @@
 using System;
 using System.Collections.Generic;
+using BoscaliSummer.Core.Game;
 
-namespace BoscaliSummer.Core.Scenario
+namespace BoscaliSummer.Features.Scenario.Domain
 {
     internal interface IScenarioStage
     {

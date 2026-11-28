@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Reflection;
 using HarmonyLib;
 using UnityEngine;
-using BoscaliSummer.Core.Damage;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Features.SeaStructures.Domain;
 

@@ -1,10 +1,11 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using BepInEx;
 using UnityEngine;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Modules;
-using BoscaliSummer.Core.Scenario;
+using BoscaliSummer.Features.Scenario.Domain;
 using BoscaliSummer.Features.Scenario.Patches;
 using BoscaliSummer.Features.Scenario.Runtime;
 
@@ -24,7 +25,7 @@ namespace BoscaliSummer.Features.Scenario
             var missions = new ScenarioMissions(library, context.Logger);
             BoscaliMission.ExtraGroups += missions.Groups;
             BoscaliMission.ScriptedModulesOff = mission => missions.ScriptOf(mission)?.Without.ToArray();
-            BoscaliMission.ScriptedPeace = mission => FactionPeace.Of(missions.ScriptOf(mission));
+            BoscaliMission.ScriptedPeace = mission => PeaceOf(missions.ScriptOf(mission));
             LaunchMissionPatch.Resolve = missions.Launch;
             context.OnTeardown(() =>
             {
@@ -36,6 +37,13 @@ namespace BoscaliSummer.Features.Scenario
 
             if (Application.isBatchMode) return;
             context.AddSceneService<ScenarioHost>(95).Configure(library, missions.ScriptOf, context.Settings.Scenario, context.Logger);
+        }
+
+        private static IEnumerable<KeyValuePair<string, string>> PeaceOf(ScenarioDef def)
+        {
+            if (def == null) yield break;
+            foreach (KeyValuePair<ScenarioSide, ScenarioSide> pair in def.Peace)
+                yield return new KeyValuePair<string, string>(SideNames.Of(pair.Key), SideNames.Of(pair.Value));
         }
     }
 }

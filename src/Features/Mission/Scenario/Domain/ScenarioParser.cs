@@ -2,8 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
+using BoscaliSummer.Core.Game;
 
-namespace BoscaliSummer.Core.Scenario
+namespace BoscaliSummer.Features.Scenario.Domain
 {
     internal static class ScenarioParser
     {

@@ -9,7 +9,6 @@ using Newtonsoft.Json;
 using NuclearOption.SavedMission;
 using BoscaliSummer.Core.Config;
 using BoscaliSummer.Core.Diagnostics;
-using BoscaliSummer.Core.Scenario;
 
 namespace BoscaliSummer.Core.Game
 {

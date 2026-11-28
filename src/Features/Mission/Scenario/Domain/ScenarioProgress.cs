@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 
-namespace BoscaliSummer.Core.Scenario
+namespace BoscaliSummer.Features.Scenario.Domain
 {
     internal sealed class ScenarioProgress
     {

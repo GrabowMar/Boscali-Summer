@@ -1,8 +1,9 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using BoscaliSummer.Features.SeaStructures.Domain;
 
-namespace BoscaliSummer.Core.Damage
+namespace BoscaliSummer.Features.SeaStructures.Runtime
 {
     [DisallowMultipleComponent]
     internal sealed class MultiHitPoint : MonoBehaviour

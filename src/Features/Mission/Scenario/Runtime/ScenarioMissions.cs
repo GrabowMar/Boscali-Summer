@@ -6,7 +6,7 @@ using Cysharp.Threading.Tasks;
 using Newtonsoft.Json;
 using NuclearOption.SavedMission;
 using UnityEngine;
-using BoscaliSummer.Core.Scenario;
+using BoscaliSummer.Features.Scenario.Domain;
 
 namespace BoscaliSummer.Features.Scenario.Runtime
 {

@@ -1,7 +1,8 @@
 using System;
 using System.Collections.Generic;
+using BoscaliSummer.Core.Chatter;
 
-namespace BoscaliSummer.Core.Chatter
+namespace BoscaliSummer.Features.Chatter.Runtime
 {
     internal sealed class ChatterQuestions
     {

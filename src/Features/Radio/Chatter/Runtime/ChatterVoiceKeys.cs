@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace BoscaliSummer.Core.Chatter
+namespace BoscaliSummer.Features.Chatter.Runtime
 {
     internal static class ChatterVoiceKeys
     {

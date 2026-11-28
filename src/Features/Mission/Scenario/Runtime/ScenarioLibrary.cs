@@ -4,7 +4,7 @@ using System.IO;
 using System.Reflection;
 using BepInEx.Logging;
 using UnityEngine;
-using BoscaliSummer.Core.Scenario;
+using BoscaliSummer.Features.Scenario.Domain;
 using BoscaliSummer.Core.Storage;
 
 namespace BoscaliSummer.Features.Scenario.Runtime

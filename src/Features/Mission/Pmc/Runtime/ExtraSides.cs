@@ -7,7 +7,6 @@ using Mirage;
 using NuclearOption.SavedMission;
 using UnityEngine;
 using BoscaliSummer.Core.Game;
-using BoscaliSummer.Core.Scenario;
 using BoscaliSummer.Features.Pmc.Configuration;
 
 namespace BoscaliSummer.Features.Pmc.Runtime

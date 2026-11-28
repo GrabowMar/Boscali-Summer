@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace BoscaliSummer.Core.Damage
+namespace BoscaliSummer.Features.SeaStructures.Domain
 {
     internal sealed class HitPoint
     {

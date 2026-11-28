@@ -6,7 +6,6 @@ using UnityEngine.EventSystems;
 using BoscaliSummer.Core.Config;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Lifecycle;
-using BoscaliSummer.Core.Scenario;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Features.Ares.Domain;
 using BoscaliSummer.Ui;

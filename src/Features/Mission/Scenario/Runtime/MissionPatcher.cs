@@ -3,7 +3,8 @@ using System.Collections.Generic;
 using System.IO;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
-using BoscaliSummer.Core.Scenario;
+using BoscaliSummer.Features.Scenario.Domain;
+using BoscaliSummer.Core.Game;
 
 namespace BoscaliSummer.Features.Scenario.Runtime
 {

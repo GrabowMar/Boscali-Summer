@@ -1,18 +1,9 @@
 using System;
 using System.Collections.Generic;
+using BoscaliSummer.Core.Game;
 
-namespace BoscaliSummer.Core.Scenario
+namespace BoscaliSummer.Features.Scenario.Domain
 {
-    internal enum ScenarioSide : byte { Any, Bdf, Pala, Pmc, Pirates }
-
-    internal static class SideNames
-    {
-        public const string Bdf = "Boscali", Pala = "Primeva", Pmc = "PMC", Pirates = "Pirates";
-
-        public static string Of(ScenarioSide side) =>
-            side == ScenarioSide.Bdf ? Bdf : side == ScenarioSide.Pala ? Pala : side == ScenarioSide.Pmc ? Pmc : side == ScenarioSide.Pirates ? Pirates : "";
-    }
-
     internal sealed class ScenarioCast
     {
         public string Id, Net = "command", Callsign, Role;

@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace BoscaliSummer.Core.Scenario
+namespace BoscaliSummer.Core.Game
 {
     internal static class FactionPeace
     {
@@ -28,13 +28,6 @@ namespace BoscaliSummer.Core.Scenario
             for (int i = 0; i < p.Length; i += 2)
                 if (p[i] == a && p[i + 1] == b || p[i] == b && p[i + 1] == a) return true;
             return false;
-        }
-
-        public static IEnumerable<KeyValuePair<string, string>> Of(ScenarioDef def)
-        {
-            if (def == null) yield break;
-            foreach (KeyValuePair<ScenarioSide, ScenarioSide> pair in def.Peace)
-                yield return new KeyValuePair<string, string>(SideNames.Of(pair.Key), SideNames.Of(pair.Value));
         }
     }
 }

@@ -14,7 +14,7 @@ using BoscaliSummer.Core.Contracts;
 using BoscaliSummer.Core.Contracts.Scope;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Lifecycle;
-using BoscaliSummer.Core.Scenario;
+using BoscaliSummer.Features.Scenario.Domain;
 using BoscaliSummer.Core.Services;
 using BoscaliSummer.Core.Util;
 using BoscaliSummer.Features.Scenario.Configuration;

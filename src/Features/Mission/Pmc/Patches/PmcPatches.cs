@@ -6,7 +6,7 @@ using Mirage;
 using NuclearOption.Jobs;
 using NuclearOption.SavedMission;
 using BoscaliSummer.Core.Diagnostics;
-using BoscaliSummer.Core.Scenario;
+using BoscaliSummer.Core.Game;
 using BoscaliSummer.Features.Pmc.Runtime;
 
 namespace BoscaliSummer.Features.Pmc.Patches
