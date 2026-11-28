@@ -32,21 +32,10 @@ namespace BoscaliSummer.Features.Support.Visuals
 
         private static void Start(AreaFxKind kind, Vector3 centre, float radius, float seconds, Color tint, FactionHQ owner, bool emitters)
         {
-            if (GameManager.IsHeadless || radius < 50f) return;
-            AreaFxEffect e;
-            if (active.Count >= MaxActive) return;
-            if (free.Count > 0) e = free.Pop();
-            else
-            {
-                var go = new GameObject("BoscaliSummer.AreaFx");
-                go.transform.SetParent(Datum.origin, false);
-                e = go.AddComponent<AreaFxEffect>();
-            }
-            e.transform.SetParent(Datum.origin, false);
+            if (GameManager.IsHeadless || radius < 50f || active.Count >= MaxActive) return;
+            AreaFxEffect e = SupportParticles.Rent(active, free, "BoscaliSummer.AreaFx");
             e.transform.position = centre;
             int pings = CollectPings(owner, centre, radius, emitters, kind == AreaFxKind.Jam ? 8 : AreaFxEffect.MaxPings);
-            active.Add(e);
-            e.gameObject.SetActive(true);
             e.Begin(kind, radius, Mathf.Clamp(seconds, 2f, 600f), tint, pingScratch, pings);
         }
 

@@ -11,10 +11,7 @@ namespace BoscaliSummer.Features.Support.Visuals
         public static FlareTrailFx Begin(Vector3 point)
         {
             if (GameManager.IsHeadless || active.Count >= 2) return null;
-            FlareTrailFx fx = Free.Count > 0 ? Free.Pop() : new GameObject("BoscaliSummer.FlareFx").AddComponent<FlareTrailFx>();
-            fx.transform.SetParent(Datum.origin, false);
-            fx.gameObject.SetActive(true);
-            active.Add(fx);
+            FlareTrailFx fx = SupportParticles.Rent(active, Free, "BoscaliSummer.FlareFx");
             fx.Launch(point);
             return fx;
         }

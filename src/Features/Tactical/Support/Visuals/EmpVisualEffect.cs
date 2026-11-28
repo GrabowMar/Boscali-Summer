@@ -46,20 +46,12 @@ namespace BoscaliSummer.Features.Support.Visuals
         public static void Trigger(Vector3 point, float radiusMeters)
         {
             if (GameManager.IsHeadless || active.Count >= 2) return;
-            EmpVisualEffect e;
-            if (free.Count > 0) e = free.Pop();
-            else e = new GameObject("BoscaliSummer.EMP").AddComponent<EmpVisualEffect>();
-            e.transform.SetParent(Datum.origin, false);
-            e.gameObject.SetActive(true);
-            active.Add(e);
-            e.Begin(point, Mathf.Clamp(radiusMeters, 1000f, SupportEffectPolicy.MaxEmpRadius));
+            SupportParticles.Rent(active, free, "BoscaliSummer.EMP").Begin(point, Mathf.Clamp(radiusMeters, 1000f, SupportEffectPolicy.MaxEmpRadius));
         }
 
         public static void Reset()
         {
-            for (int i = 0; i < active.Count; i++) if (active[i] != null) Destroy(active[i].gameObject);
-            active.Clear();
-            while (free.Count > 0) { var e = free.Pop(); if (e != null) Destroy(e.gameObject); }
+            SupportParticles.DestroyPool(active, free);
             if (skyMaterial != null) Destroy(skyMaterial);
             if (skyOverMaterial != null && skyOverMaterial != skyMaterial) Destroy(skyOverMaterial);
             skyMaterial = skyOverMaterial = null;
@@ -213,11 +205,9 @@ namespace BoscaliSummer.Features.Support.Visuals
             float age = Time.time - born;
             if (age >= Life)
             {
-                active.Remove(this);
                 flash.enabled = false;
                 if (skyObject != null) skyObject.SetActive(false);
-                gameObject.SetActive(false);
-                free.Push(this);
+                SupportParticles.Recycle(active, free, this);
                 return;
             }
             for (int i = 0; i < victimCount; i++)

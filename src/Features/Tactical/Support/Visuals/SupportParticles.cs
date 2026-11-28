@@ -106,6 +106,15 @@ namespace BoscaliSummer.Features.Support.Visuals
             }
         }
 
+        public static T Rent<T>(List<T> active, Stack<T> free, string name) where T : Component
+        {
+            T e = free.Count > 0 ? free.Pop() : new GameObject(name).AddComponent<T>();
+            e.transform.SetParent(Datum.origin, false);
+            e.gameObject.SetActive(true);
+            active.Add(e);
+            return e;
+        }
+
         public static void Recycle<T>(List<T> active, Stack<T> free, T effect) where T : Component
         {
             active.Remove(effect);
