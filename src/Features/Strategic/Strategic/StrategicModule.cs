@@ -1,6 +1,11 @@
 using System;
 using BoscaliSummer.Core.Contracts;
 using BoscaliSummer.Core.Modules;
+using BoscaliSummer.Core.Ui;
+using BoscaliSummer.Modules.Strategic.Nation.Configuration;
+using BoscaliSummer.Modules.Strategic.Nation.Networking;
+using BoscaliSummer.Modules.Strategic.Nation.Patches;
+using BoscaliSummer.Modules.Strategic.Nation.Runtime;
 using BoscaliSummer.Modules.Strategic.Networking;
 using BoscaliSummer.Modules.Strategic.Runtime;
 
@@ -9,11 +14,11 @@ namespace BoscaliSummer.Modules.Strategic
     internal sealed class StrategicModule : IModule
     {
         private static readonly ModuleMetadata Module =
-            new ModuleMetadata("strategic", "Strategic layer: territory, morale, census");
+            new ModuleMetadata("strategic", "Strategic layer: territory, morale, census, nation");
 
         public ModuleMetadata Metadata => Module;
 
-        public Type[] PatchTypes => Type.EmptyTypes;
+        public Type[] PatchTypes => new[] { typeof(NationFactoryPatch), typeof(NationConvoyDrawPatch), typeof(NationConvoyGatePatch), typeof(NationKillPatch) };
 
         public void Install(ModuleContext context)
         {
@@ -27,6 +32,22 @@ namespace BoscaliSummer.Modules.Strategic
             context.AddService<ITerritoryIngress>(territory);
             theater.Configure(moraleNet, territory);
             context.Logger.LogInfo("[STRATEGIC] Faction Morale ready: host-owned, 0–100; new contract rewards scale from 0.8x to 1.1x.");
+
+            NationSettings settings = context.Settings.Nation;
+            NationNet network = context.AddComponent<NationNet>();
+            NationService service = context.AddSceneService<NationService>(47);
+            service.Configure(settings, network);
+            network.Configure(service);
+            context.AddService<INationView>(service);
+            context.AddService<INationModifiers>(service);
+
+            context.AddHostSettings(new HostSettingsTable("NATION")
+                .Toggle(1, settings.Enabled, "FACTORIES AND POLITICS",
+                    "Run the nation layer in Escalation, Terminal Control and Domination. Factories produce the stock; war support, one doctrine and the cabinet move the war. The staff runs it when nobody does.")
+                .Number(2, settings.StartingStock, "STARTING STOCK",
+                    "Share of the mission's own aircraft and vehicle stock a faction starts with; the rest is produced. Read at mission start.", 0.05f,
+                    value => Math.Round(value * 100f) + " %")
+                .Number(3, settings.FactoryCost, "FACTORY COST", "Faction funds a new factory costs.", 500));
         }
     }
 }

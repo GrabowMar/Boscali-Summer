@@ -304,7 +304,7 @@
   </ItemGroup>
 
   <ItemGroup Label="Nation doctrine emblems (ChatGPT, 256 px; docs/superpowers/specs/2026-11-14-politics-design.md)">
-    <EmbeddedResource Include="src\Features\Strategic\Nation\Assets\Doctrine\*.png">
+    <EmbeddedResource Include="src\Features\Strategic\Strategic\Nation\Assets\Doctrine\*.png">
       <LogicalName>BoscaliSummer.NationArt.%(Filename)%(Extension)</LogicalName>
     </EmbeddedResource>
   </ItemGroup>

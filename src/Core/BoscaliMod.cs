@@ -163,7 +163,6 @@ namespace BoscaliSummer.Core
             if (settings.HighCommand.Enabled.Value) modules.Add(new HighCommandModule());
 
             modules.Add(new StrategicModule());
-            modules.Add(new BoscaliSummer.Modules.Nation.NationModule());
 
             if (settings.Intel.Enabled.Value) modules.Add(new IntelModule());
             if (settings.TheaterOps.Enabled.Value)

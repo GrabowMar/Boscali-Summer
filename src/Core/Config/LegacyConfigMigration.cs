@@ -1,4 +1,7 @@
+using System.Collections.Generic;
 using BepInEx.Configuration;
+using BoscaliSummer.Core.Game;
+using Newtonsoft.Json;
 
 namespace BoscaliSummer.Core.Config
 {
@@ -142,6 +145,39 @@ namespace BoscaliSummer.Core.Config
             BindAndRemove(config, "WeatherFronts", "DebugActions", false);
 
             BindAndRemove(config, "Campaign", "Enabled", true);
+        }
+
+        public static bool RetireModuleId(ModConfiguration settings, string id)
+        {
+            bool found = false;
+            if (TryStrip(settings.MissionDisabledModules.Value, id, out string disabled))
+            {
+                settings.MissionDisabledModules.Value = disabled;
+                found = true;
+            }
+
+            Dictionary<string, string> remembered;
+            try { remembered = JsonConvert.DeserializeObject<Dictionary<string, string>>(settings.MissionRemembered.Value); }
+            catch (JsonException) { remembered = null; }
+            if (remembered == null) return found;
+            bool rememberedChanged = false;
+            foreach (string mission in new List<string>(remembered.Keys))
+            {
+                if (!TryStrip(remembered[mission], id, out string kept)) continue;
+                remembered[mission] = kept;
+                rememberedChanged = true;
+            }
+            if (rememberedChanged) settings.MissionRemembered.Value = JsonConvert.SerializeObject(remembered);
+            return found || rememberedChanged;
+        }
+
+        private static bool TryStrip(string list, string id, out string stripped)
+        {
+            var ids = new List<string>(MissionProfile.Parse(list));
+            stripped = list;
+            if (ids.RemoveAll(each => each == id) == 0) return false;
+            stripped = MissionProfile.Format(ids);
+            return true;
         }
 
         private static void BindAndRemove<T>(ConfigFile config, string section, string key, T defaultValue)

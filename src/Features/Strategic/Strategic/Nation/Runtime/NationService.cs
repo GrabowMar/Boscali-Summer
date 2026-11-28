@@ -5,13 +5,13 @@ using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Core.Math;
 using BoscaliSummer.Core.Services;
-using BoscaliSummer.Modules.Nation.Configuration;
-using BoscaliSummer.Modules.Nation.Domain;
-using BoscaliSummer.Modules.Nation.Networking;
+using BoscaliSummer.Modules.Strategic.Nation.Configuration;
+using BoscaliSummer.Modules.Strategic.Nation.Domain;
+using BoscaliSummer.Modules.Strategic.Nation.Networking;
 using NuclearOption.Networking;
 using UnityEngine;
 
-namespace BoscaliSummer.Modules.Nation.Runtime
+namespace BoscaliSummer.Modules.Strategic.Nation.Runtime
 {
     internal sealed partial class NationService : MonoBehaviour, ISceneService, INationView, INationModifiers
     {

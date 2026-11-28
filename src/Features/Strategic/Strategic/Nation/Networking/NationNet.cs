@@ -4,14 +4,14 @@ using BoscaliSummer.Core.Contracts;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Math;
 using BoscaliSummer.Core.Net;
-using BoscaliSummer.Modules.Nation.Domain;
-using BoscaliSummer.Modules.Nation.Runtime;
+using BoscaliSummer.Modules.Strategic.Nation.Domain;
+using BoscaliSummer.Modules.Strategic.Nation.Runtime;
 using Mirage;
 using Mirage.Serialization;
 using NuclearOption.Networking;
 using UnityEngine;
 
-namespace BoscaliSummer.Modules.Nation.Networking
+namespace BoscaliSummer.Modules.Strategic.Nation.Networking
 {
     [NetworkMessage]
     internal struct NationIntent

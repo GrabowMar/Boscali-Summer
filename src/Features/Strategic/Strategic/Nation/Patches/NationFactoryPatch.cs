@@ -1,7 +1,7 @@
-using BoscaliSummer.Modules.Nation.Runtime;
+using BoscaliSummer.Modules.Strategic.Nation.Runtime;
 using HarmonyLib;
 
-namespace BoscaliSummer.Modules.Nation.Patches
+namespace BoscaliSummer.Modules.Strategic.Nation.Patches
 {
     [HarmonyPatch(typeof(Factory), "ProduceUnit")]
     internal static class NationFactoryPatch
