@@ -14,7 +14,7 @@ using BoscaliSummer.Features.DynamicOperations.Networking;
 
 namespace BoscaliSummer.Features.DynamicOperations.Runtime
 {
-    internal sealed partial class OperationsManager : MonoBehaviour, ISceneService, ISecondaryObjectivesView, IOperationOutcomeSource, ISortieOutcomeSource, ISortieWingOrderSource
+    internal sealed partial class OperationsManager : MonoBehaviour, ISceneService, ISecondaryObjectivesView, IOperationOutcomeSource, ISortieOutcomeSource
     {
         private sealed class Target
         {

@@ -54,25 +54,6 @@ namespace BoscaliSummer.Ui
 
 namespace BoscaliSummer.Ui
 {
-    public sealed class AvDecorGraphic : MaskableGraphic
-    {
-        public float RulerTop = 32f;
-
-        public bool PlateRule = true;
-
-        protected override void OnPopulateMesh(VertexHelper vh)
-        {
-            vh.Clear();
-            Rect r = GetPixelAdjustedRect();
-            Color c = color;
-            float y = r.yMax - RulerTop;
-            AvMesh.Quad(vh, r.xMin + 8f, y, r.xMax - 8f, y + 0.65f, c);
-            if (PlateRule) AvMesh.Quad(vh, r.xMin + 59f, r.yMax - RulerTop + 7f, r.xMin + 59.65f, r.yMax - 7f, c);
-            float footer = r.yMin + BoscaliSummer.Ui.Pure.AvGridTokens.Footer;
-            AvMesh.Quad(vh, r.xMin + 8f, footer, r.xMax - 8f, footer + 0.65f, c);
-        }
-    }
-
     public sealed class AvGroundGraphic : MaskableGraphic
     {
         private const float Pitch = 32f, Arm = 2.5f, Inset = 12f, Clear = 10f;

@@ -23,7 +23,6 @@ namespace BoscaliSummer.Features.DynamicOperations
             context.AddService<ISecondaryObjectivesView>(manager);
             context.AddService<IOperationOutcomeSource>(manager);
             context.AddService<ISortieOutcomeSource>(manager);
-            context.AddService<ISortieWingOrderSource>(manager);
             context.AddService<IOperationJobs>(new OperationJobs(manager));
             context.AddSceneService<ContractHud>(52).Configure(manager);
             context.AddSceneService<ContractMapHud>(53).Configure(manager);

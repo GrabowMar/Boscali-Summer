@@ -63,9 +63,4 @@ namespace BoscaliSummer.Core.Contracts
 
         bool TryGetStatus(int sortieId, out WingSortieStatus status);
     }
-
-    internal interface ISortieWingOrderSource
-    {
-        bool TryGetWingOrder(int sortieId, out WingSortieOrder order);
-    }
 }
