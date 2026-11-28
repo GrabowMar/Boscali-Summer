@@ -1,5 +1,4 @@
 using System.Threading;
-using HarmonyLib;
 using UnityEngine;
 using UnityEngine.UI;
 using BoscaliSummer.Core;
@@ -10,7 +9,6 @@ namespace BoscaliSummer.Features.Immersion.Visuals
     internal sealed class VisorOverlay
     {
         private const int Width = 512, Height = 288;
-        private static readonly AccessTools.FieldRef<FlightHud, Canvas> HudCanvas = HudRef();
         private static readonly int TintId = Shader.PropertyToID("_Tint"), SunId = Shader.PropertyToID("_SunLit"),
             FogId = Shader.PropertyToID("_Fog"), BrowId = Shader.PropertyToID("_Brow"), LightId = Shader.PropertyToID("_Light"),
             CurveId = Shader.PropertyToID("_Curve"), ReflectId = Shader.PropertyToID("_Reflect"),
@@ -148,7 +146,7 @@ namespace BoscaliSummer.Features.Immersion.Visuals
         internal static int UnderHud(out int layerId, out Canvas hudCanvas)
         {
             FlightHud flight = SceneSingleton<FlightHud>.i;
-            hudCanvas = flight != null && HudCanvas != null ? HudCanvas(flight) : null;
+            hudCanvas = flight != null ? flight.canvas : null;
             int hudOrder = hudCanvas != null ? hudCanvas.rootCanvas.sortingOrder : 0;
             layerId = hudCanvas != null ? hudCanvas.rootCanvas.sortingLayerID : 0;
             CameraStateManager cameras = SceneSingleton<CameraStateManager>.i;
@@ -173,12 +171,6 @@ namespace BoscaliSummer.Features.Immersion.Visuals
             if (writtenValid && Mathf.Abs(value - written[slot]) <= .002f) return;
             written[slot] = value;
             material.SetFloat(id, value);
-        }
-
-        private static AccessTools.FieldRef<FlightHud, Canvas> HudRef()
-        {
-            try { return AccessTools.FieldRefAccess<FlightHud, Canvas>("canvas"); }
-            catch (System.Exception) { return null; }
         }
     }
 }

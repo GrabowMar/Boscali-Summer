@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using BepInEx.Logging;
-using HarmonyLib;
 using UnityEngine;
 using BoscaliSummer.Core.Contracts;
 using BoscaliSummer.Core.Lifecycle;
@@ -23,8 +22,6 @@ namespace BoscaliSummer.Features.Weather.Visuals
 
         private const int Waves = SeaState.WaveCount, CalmSlots = 8;
         private const double Anchor = 2048.0, Tau = Math.PI * 2.0;
-        private static readonly AccessTools.FieldRef<LevelInfo, ReflectionProbe> ProbeOf =
-            AccessTools.FieldRefAccess<LevelInfo, ReflectionProbe>("reflectionProbe");
 
         private static readonly Color CalmGrazing = new Color(0.007f, 0.072f, 0.155f, 1f), StormGrazing = new Color(0.026f, 0.062f, 0.078f, 1f);
         private static readonly Color CalmShadow = new Color(0.002f, 0.024f, 0.068f, 1f), StormShadow = new Color(0.012f, 0.028f, 0.038f, 1f);
@@ -411,7 +408,7 @@ namespace BoscaliSummer.Features.Weather.Visuals
         private void ReadLighting(LevelInfo level)
         {
             RenderSettings.ambientProbe.Evaluate(up, skyIrradiance);
-            ReflectionProbe probe = ProbeOf(level);
+            ReflectionProbe probe = level.reflectionProbe;
             Texture sky = probe == null ? null : probe.realtimeTexture != null ? probe.realtimeTexture : probe.texture;
             if (sky == null) return;
             water.SetTexture(SkyId, sky);

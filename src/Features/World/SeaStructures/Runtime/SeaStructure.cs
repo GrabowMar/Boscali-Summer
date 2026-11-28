@@ -1,7 +1,5 @@
 using System.Collections;
 using System.Collections.Generic;
-using System.Reflection;
-using HarmonyLib;
 using UnityEngine;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Features.SeaStructures.Domain;
@@ -20,7 +18,6 @@ namespace BoscaliSummer.Features.SeaStructures.Runtime
         private const float FinalBallFirst = 2.2f, FinalBallStep = 0.25f, FinalBallGap = 0.45f;
         private static readonly int BaseColor = Shader.PropertyToID("_BaseColor");
         private static readonly Color Soot = new Color(0.24f, 0.22f, 0.20f);
-        private static readonly FieldInfo TurretDisabled = AccessTools.Field(typeof(Turret), "disabled");
 
         public int Kind;
 
@@ -402,9 +399,8 @@ namespace BoscaliSummer.Features.SeaStructures.Runtime
 
         private static void Silence(Transform under)
         {
-            if (TurretDisabled != null)
-                foreach (Turret turret in under.GetComponentsInChildren<Turret>(true))
-                    TurretDisabled.SetValue(turret, true);
+            foreach (Turret turret in under.GetComponentsInChildren<Turret>(true))
+                turret.disabled = true;
             foreach (Weapon weapon in under.GetComponentsInChildren<Weapon>(true))
                 weapon.Safety = true;
         }

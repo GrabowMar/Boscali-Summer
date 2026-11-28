@@ -1,25 +1,9 @@
-using System.Reflection;
 using UnityEngine;
 
 namespace BoscaliSummer.Features.Weather.Visuals
 {
     internal sealed class CloudDressing
     {
-        private const BindingFlags PrivateInstance = BindingFlags.Instance | BindingFlags.NonPublic;
-        private static readonly FieldInfo LayerField = typeof(LevelInfo).GetField("cloudLayer", PrivateInstance);
-        private static readonly FieldInfo SystemField = typeof(CloudLayer).GetField("cloudSystem", PrivateInstance);
-        private static readonly FieldInfo DistantSystemField = typeof(CloudLayer).GetField("distantCloudSystem", PrivateInstance);
-        private static readonly FieldInfo FlyThroughField = typeof(CloudLayer).GetField("flyThroughSystem", PrivateInstance);
-        private static readonly FieldInfo RendererField = typeof(CloudLayer).GetField("cloudRenderer", PrivateInstance);
-        private static readonly FieldInfo LightningField = typeof(CloudLayer).GetField("lightning", PrivateInstance);
-        private static readonly FieldInfo LightningSystemField = typeof(Lightning).GetField("lightningSystem", PrivateInstance);
-        private static readonly FieldInfo LightningFlashField = typeof(Lightning).GetField("flashLight", PrivateInstance);
-        private static readonly FieldInfo SizeMinField = typeof(CloudLayer).GetField("cloudSizeMin", PrivateInstance);
-        private static readonly FieldInfo SizeMaxField = typeof(CloudLayer).GetField("cloudSizeMax", PrivateInstance);
-        private static readonly FieldInfo MapScaleField = typeof(CloudLayer).GetField("densityMapScale", PrivateInstance);
-        private static readonly FieldInfo ThicknessField = typeof(CloudLayer).GetField("layerThickness", PrivateInstance);
-        private static readonly FieldInfo ParticleLimitField = typeof(CloudLayer).GetField("maxParticles", PrivateInstance);
-
         private CloudLayer layer;
         private LevelInfo owner;
         private ParticleSystem system;
@@ -47,20 +31,18 @@ namespace BoscaliSummer.Features.Weather.Visuals
                 return;
             }
             Restore();
-            if (level == null || LayerField == null || SystemField == null || SizeMinField == null ||
-                SizeMaxField == null || MapScaleField == null || ThicknessField == null || ParticleLimitField == null)
-                return;
+            if (level == null) return;
 
-            layer = LayerField.GetValue(level) as CloudLayer;
+            layer = level.cloudLayer;
             if (layer == null) return;
-            system = SystemField.GetValue(layer) as ParticleSystem;
+            system = layer.cloudSystem;
             if (system == null) { layer = null; return; }
 
-            sizeMin = (float)SizeMinField.GetValue(layer);
-            sizeMax = (float)SizeMaxField.GetValue(layer);
-            mapScale = (float)MapScaleField.GetValue(layer);
-            thickness = (float)ThicknessField.GetValue(layer);
-            particleLimit = (int)ParticleLimitField.GetValue(layer);
+            sizeMin = layer.cloudSizeMin;
+            sizeMax = layer.cloudSizeMax;
+            mapScale = layer.densityMapScale;
+            thickness = layer.layerThickness;
+            particleLimit = layer.maxParticles;
             if (sizeMin <= 0f || sizeMax < sizeMin || mapScale <= 0f || thickness <= 0f || particleLimit <= 0)
             {
                 layer = null;
@@ -69,12 +51,12 @@ namespace BoscaliSummer.Features.Weather.Visuals
             }
 
             UpdateShape(cellCore);
-            ParticleLimitField.SetValue(layer, Mathf.Max(1, Mathf.RoundToInt(particleLimit * 0.6f)));
+            layer.maxParticles = Mathf.Max(1, Mathf.RoundToInt(particleLimit * 0.6f));
             owner = level;
             applied = true;
 
             var main = system.main;
-            main.maxParticles = ScaledLimit((int)ParticleLimitField.GetValue(layer));
+            main.maxParticles = ScaledLimit(layer.maxParticles);
         }
 
         internal void Restore()
@@ -84,14 +66,14 @@ namespace BoscaliSummer.Features.Weather.Visuals
             applied = false;
             if (layer != null)
             {
-                RestoreFloat(SizeMinField, writtenSizeMin, sizeMin);
-                RestoreFloat(SizeMaxField, writtenSizeMax, sizeMax);
-                RestoreFloat(MapScaleField, writtenMapScale, mapScale);
-                RestoreFloat(ThicknessField, writtenThickness, thickness);
+                RestoreFloat(ref layer.cloudSizeMin, writtenSizeMin, sizeMin);
+                RestoreFloat(ref layer.cloudSizeMax, writtenSizeMax, sizeMax);
+                RestoreFloat(ref layer.densityMapScale, writtenMapScale, mapScale);
+                RestoreFloat(ref layer.layerThickness, writtenThickness, thickness);
                 int reduced = Mathf.Max(1, Mathf.RoundToInt(particleLimit * 0.6f));
-                if ((int)ParticleLimitField.GetValue(layer) == reduced)
+                if (layer.maxParticles == reduced)
                 {
-                    ParticleLimitField.SetValue(layer, particleLimit);
+                    layer.maxParticles = particleLimit;
                     if (system != null)
                     {
                         var main = system.main;
@@ -115,22 +97,21 @@ namespace BoscaliSummer.Features.Weather.Visuals
             if (!hidden || level == null) return;
             if (!nativeHidden)
             {
-                if (LayerField == null || SystemField == null || DistantSystemField == null ||
-                    FlyThroughField == null || RendererField == null) return;
-                hiddenLayer = LayerField.GetValue(level) as CloudLayer;
+                hiddenLayer = level.cloudLayer;
                 if (hiddenLayer == null) return;
                 hiddenOwner = level;
                 layerWasEnabled = hiddenLayer.enabled;
-                RememberRenderer(0, ParticleRenderer(SystemField, hiddenLayer));
-                RememberRenderer(1, ParticleRenderer(DistantSystemField, hiddenLayer));
-                RememberRenderer(2, ParticleRenderer(FlyThroughField, hiddenLayer));
-                RememberRenderer(3, RendererField.GetValue(hiddenLayer) as Renderer);
-                hiddenLightning = LightningField?.GetValue(hiddenLayer) as Behaviour;
-                if (hiddenLightning != null)
+                RememberRenderer(0, ParticleRenderer(hiddenLayer.cloudSystem));
+                RememberRenderer(1, ParticleRenderer(hiddenLayer.distantCloudSystem));
+                RememberRenderer(2, ParticleRenderer(hiddenLayer.flyThroughSystem));
+                RememberRenderer(3, hiddenLayer.cloudRenderer);
+                Lightning lightning = hiddenLayer.lightning;
+                hiddenLightning = lightning;
+                if (lightning != null)
                 {
-                    lightningWasEnabled = hiddenLightning.enabled;
-                    RememberRenderer(4, ParticleRenderer(LightningSystemField, hiddenLightning));
-                    hiddenFlash = LightningFlashField?.GetValue(hiddenLightning) as Light;
+                    lightningWasEnabled = lightning.enabled;
+                    RememberRenderer(4, ParticleRenderer(lightning.lightningSystem));
+                    hiddenFlash = lightning.flashLight;
                 }
                 nativeHidden = true;
             }
@@ -152,11 +133,8 @@ namespace BoscaliSummer.Features.Weather.Visuals
             rendererWasEnabled[index] = renderer != null && renderer.enabled;
         }
 
-        private static Renderer ParticleRenderer(FieldInfo field, object owner)
-        {
-            var particles = field?.GetValue(owner) as ParticleSystem;
-            return particles != null ? particles.GetComponent<ParticleSystemRenderer>() : null;
-        }
+        private static Renderer ParticleRenderer(ParticleSystem particles)
+            => particles != null ? particles.GetComponent<ParticleSystemRenderer>() : null;
 
         private void RestoreNativeVisibility()
         {
@@ -177,12 +155,12 @@ namespace BoscaliSummer.Features.Weather.Visuals
 
         internal bool InCloud(LevelInfo level)
         {
-            if (level == null || LayerField == null || FlyThroughField == null) return false;
+            if (level == null) return false;
             if (observedOwner != level || flyThrough == null)
             {
                 observedOwner = level;
-                CloudLayer observed = LayerField.GetValue(level) as CloudLayer;
-                flyThrough = observed != null ? FlyThroughField.GetValue(observed) as ParticleSystem : null;
+                CloudLayer observed = level.cloudLayer;
+                flyThrough = observed != null ? observed.flyThroughSystem : null;
             }
             return flyThrough != null && flyThrough.isPlaying;
         }
@@ -190,22 +168,22 @@ namespace BoscaliSummer.Features.Weather.Visuals
         private void UpdateShape(float cellCore)
         {
             float core = Mathf.Clamp01(cellCore);
-            WriteFloat(SizeMinField, ref writtenSizeMin, sizeMin * (1.8f + 0.4f * core));
-            WriteFloat(SizeMaxField, ref writtenSizeMax, sizeMax * (1.8f + 0.7f * core));
-            WriteFloat(MapScaleField, ref writtenMapScale, mapScale * 1.65f);
-            WriteFloat(ThicknessField, ref writtenThickness, thickness * (1.35f + 0.55f * core));
+            WriteFloat(ref layer.cloudSizeMin, ref writtenSizeMin, sizeMin * (1.8f + 0.4f * core));
+            WriteFloat(ref layer.cloudSizeMax, ref writtenSizeMax, sizeMax * (1.8f + 0.7f * core));
+            WriteFloat(ref layer.densityMapScale, ref writtenMapScale, mapScale * 1.65f);
+            WriteFloat(ref layer.layerThickness, ref writtenThickness, thickness * (1.35f + 0.55f * core));
         }
 
-        private void WriteFloat(FieldInfo field, ref float written, float value)
+        private static void WriteFloat(ref float field, ref float written, float value)
         {
             if (Mathf.Abs(written - value) < 0.01f) return;
-            field.SetValue(layer, value);
+            field = value;
             written = value;
         }
 
-        private void RestoreFloat(FieldInfo field, float written, float original)
+        private static void RestoreFloat(ref float field, float written, float original)
         {
-            if (Mathf.Approximately((float)field.GetValue(layer), written)) field.SetValue(layer, original);
+            if (Mathf.Approximately(field, written)) field = original;
         }
 
         private static int ScaledLimit(int limit) => Mathf.Max(1,

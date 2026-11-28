@@ -1,18 +1,13 @@
 using System.Collections.Generic;
-using System.Reflection;
 using UnityEngine;
 
 namespace BoscaliSummer.Features.Immersion.Visuals
 {
     internal static class NativeMaterialGuard
     {
-        private static readonly FieldInfo DamageField = typeof(UnitPart).GetField("damageMaterial",
-            BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
-
         internal static bool CanBindRenderer(Aircraft aircraft, Renderer renderer)
         {
-            if (aircraft == null || renderer == null || DamageField == null ||
-                DamageField.FieldType != typeof(DamageMaterial)) return false;
+            if (aircraft == null || renderer == null) return false;
             List<UnitPart> parts = aircraft.partLookup;
             if (parts == null || parts.Count == 0) return false;
             bool hasLivePart = false;
@@ -21,7 +16,7 @@ namespace BoscaliSummer.Features.Immersion.Visuals
                 UnitPart part = parts[i];
                 if (part == null) continue;
                 hasLivePart = true;
-                DamageMaterial damage = DamageField.GetValue(part) as DamageMaterial;
+                DamageMaterial damage = part.damageMaterial;
                 if (damage == null) continue;
                 List<Renderer> controlled = damage.renderers;
                 if (controlled == null) return false;

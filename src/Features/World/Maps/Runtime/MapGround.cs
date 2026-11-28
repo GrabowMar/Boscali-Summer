@@ -5,7 +5,6 @@ using System.Reflection;
 using BepInEx;
 using BepInEx.Bootstrap;
 using BepInEx.Configuration;
-using HarmonyLib;
 using NuclearOption.Effects;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -216,24 +215,24 @@ namespace BoscaliSummer.Features.Maps.Runtime
                 Plugin.Logger?.LogWarning("[Maps] The shipped map's grass and tree objects were not all found; " + manifest.displayName + " stays bare.");
                 return;
             }
-            Set(heights, "mapSettings", instance);
+            heights.mapSettings = instance;
             heights.AutoSearchRoot = instance.transform.Find("Terrain");
             heights.AutoFindTerrain = true;
             heights.AutoFindBlockers = false;
             heights.detailRenderer = detail;
-            Set(blast, "mapSettings", instance);
-            foreach (ShaderGlobalManager globals in holder.GetComponentsInChildren<ShaderGlobalManager>(true)) Set(globals, "mapSettings", instance);
-            foreach (TerrainScatter scatter in holder.GetComponentsInChildren<TerrainScatter>(true)) Set(scatter, "mapSettings", instance);
-            Set(detail, "blastManager", blast);
-            Set(detail, "terrainHeight", heights);
+            blast.mapSettings = instance;
+            foreach (ShaderGlobalManager globals in holder.GetComponentsInChildren<ShaderGlobalManager>(true)) globals.mapSettings = instance;
+            foreach (TerrainScatter scatter in holder.GetComponentsInChildren<TerrainScatter>(true)) scatter.mapSettings = instance;
+            detail.blastManager = blast;
+            detail.terrainHeight = heights;
 
             var mask = entry.Bundle.LoadAsset<Texture2D>("grass_mask");
             MapManifest.Grass cover = manifest.grass ?? new MapManifest.Grass();
             foreach (GrassRenderer grass in holder.GetComponentsInChildren<GrassRenderer>(true))
             {
-                Set(grass, "detailRenderer", detail);
-                Set(grass, "terrainHeightMap", heights);
-                if (mask != null && Get(grass, "lushMaps") is Texture2D[] maps) Set(grass, "lushMaps", maps.Select(_ => mask).ToArray());
+                grass.detailRenderer = detail;
+                grass.terrainHeightMap = heights;
+                if (mask != null && grass.lushMaps != null) grass.lushMaps = grass.lushMaps.Select(_ => mask).ToArray();
                 GrassRenderer.GrassConfig[] blades = grass.config ?? new GrassRenderer.GrassConfig[0];
                 for (int i = 0; i < blades.Length; i++)
                 {
@@ -250,15 +249,15 @@ namespace BoscaliSummer.Features.Maps.Runtime
 
         private static int Forests(MapEntry entry, DetailRenderer detail, out int species)
         {
-            TreeRenderer[] donors = Get(detail, "treeRenderers") as TreeRenderer[] ?? new TreeRenderer[0];
+            TreeRenderer[] donors = detail.treeRenderers ?? new TreeRenderer[0];
             TreeRenderer first = donors.FirstOrDefault(t => t != null);
             var kept = new List<TreeRenderer>();
             int planted = 0;
             if (first != null)
             {
-                var donorMesh = Get(first, "mesh") as Mesh;
-                var donorMaterial = Get(first, "material") as Material;
-                object donorRadius = Get(first, "meshRadius");
+                Mesh donorMesh = first.mesh;
+                Material donorMaterial = first.material;
+                float donorRadius = first.meshRadius;
                 var lush = entry.Bundle.LoadAsset<Texture2D>("splat_lush");
                 bool custom = CustomTreeMeshes;
                 MapManifest.Forest[] forests = entry.Manifest.forests ?? new MapManifest.Forest[0];
@@ -281,17 +280,17 @@ namespace BoscaliSummer.Features.Maps.Runtime
                     Mesh mesh = filter != null ? filter.sharedMesh : null;
                     if (mesh == null && custom && !string.IsNullOrEmpty(forest.mesh) && reported.Add("tree " + forest.mesh))
                         Plugin.Logger?.LogWarning("[Maps] The scenery kit has no tree mesh '" + forest.mesh + "'; that forest uses the game's own tree.");
-                    Set(tree, "mesh", mesh != null ? mesh : donorMesh);
+                    tree.mesh = mesh != null ? mesh : donorMesh;
 
-                    Set(tree, "meshRadius", mesh != null ? (object)(kind.radius * Mathf.Max(1f, forest.scaleMax)) : donorRadius);
-                    Set(tree, "material", TreeMaterial(entry, i, forest, donorMaterial, mesh != null));
+                    tree.meshRadius = mesh != null ? kind.radius * Mathf.Max(1f, forest.scaleMax) : donorRadius;
+                    tree.material = TreeMaterial(entry, i, forest, donorMaterial, mesh != null);
                     kept.Add(tree);
                     planted += bytes / 12;
                 }
             }
             foreach (TreeRenderer spare in donors)
                 if (spare != null && !kept.Contains(spare)) Object.Destroy(spare);
-            Set(detail, "treeRenderers", kept.ToArray());
+            detail.treeRenderers = kept.ToArray();
             species = kept.Count;
             return planted;
         }
@@ -325,15 +324,6 @@ namespace BoscaliSummer.Features.Maps.Runtime
             foreach (FieldInfo field in typeof(TreeRenderer).GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic))
                 field.SetValue(copy, field.GetValue(first));
             return copy;
-        }
-
-        private static object Get(object target, string field) => AccessTools.Field(target.GetType(), field)?.GetValue(target);
-
-        private static void Set(object target, string field, object value)
-        {
-            var info = AccessTools.Field(target.GetType(), field);
-            if (info == null) throw new MissingFieldException(target.GetType().Name, field);
-            info.SetValue(target, value);
         }
     }
 }

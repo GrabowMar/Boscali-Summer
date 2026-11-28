@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using HarmonyLib;
 using UnityEngine;
 using UnityEngine.Rendering;
 using BoscaliSummer.Core;
@@ -12,8 +11,6 @@ namespace BoscaliSummer.Features.Immersion.Visuals
         private const float FloorAlt = 7500f, FullAlt = 9000f, CeilingAlt = 16000f, Reach = 40000f, Spacing = 40f, Life = 90f;
         private const int MaxEmitters = 24, MaxFading = 48, MaxPerTrail = 400;
 
-        private static readonly AccessTools.FieldRef<JetNozzle, float> Rpm = Field<float>("rpmRatio");
-        private static readonly AccessTools.FieldRef<JetNozzle, Transform> Exhaust = Field<Transform>("thrustTransform");
         private static Material material;
 
         private sealed class Trail
@@ -78,7 +75,7 @@ namespace BoscaliSummer.Features.Immersion.Visuals
 
         private void Step(JetNozzle nozzle, float strength, float light)
         {
-            if (nozzle == null || !nozzle.isActiveAndEnabled || (Rpm != null && Rpm(nozzle) < .2f)) return;
+            if (nozzle == null || !nozzle.isActiveAndEnabled || nozzle.rpmRatio < .2f) return;
             int id = nozzle.GetInstanceID();
             if (!byNozzle.TryGetValue(id, out Trail trail))
             {
@@ -89,7 +86,7 @@ namespace BoscaliSummer.Features.Immersion.Visuals
                 live.Add(id);
             }
             trail.Seen = frame;
-            Transform exhaust = Exhaust != null ? Exhaust(nozzle) : null;
+            Transform exhaust = nozzle.thrustTransform;
             Vector3 at = (exhaust != null ? exhaust : nozzle.transform).position;
             GlobalPosition global = at.ToGlobalPosition();
             if (!trail.Fresh && FastMath.Distance(global, trail.Last) < Spacing) return;
@@ -176,12 +173,6 @@ namespace BoscaliSummer.Features.Immersion.Visuals
             if (material.HasProperty("_BaseMap")) material.SetTexture("_BaseMap", band);
             if (material.HasProperty("_MainTex")) material.SetTexture("_MainTex", band);
             return material;
-        }
-
-        private static AccessTools.FieldRef<JetNozzle, T> Field<T>(string name)
-        {
-            try { return AccessTools.FieldRefAccess<JetNozzle, T>(name); }
-            catch (System.Exception e) { Plugin.Logger?.LogWarning("[Immersion] JetNozzle." + name + " not found; contrails fall back: " + e.Message); return null; }
         }
 
         internal void Reset()

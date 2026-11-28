@@ -1,7 +1,5 @@
 using System;
-using System.Collections;
 using System.Collections.Generic;
-using System.Reflection;
 using UnityEngine;
 using BoscaliSummer.Core;
 using BoscaliSummer.Core.Fx;
@@ -177,15 +175,6 @@ namespace BoscaliSummer.Features.Effects.Fire
             public readonly HashSet<string> SmokePaths = new HashSet<string>(StringComparer.Ordinal);
         }
 
-        private static readonly BindingFlags InstanceFields =
-            BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
-        private static readonly FieldInfo DamageEffectsField =
-            typeof(UnitPart).GetField("damageEffects", InstanceFields);
-        private static readonly FieldInfo DisintegrationEffectsField =
-            typeof(UnitPart).GetField("disintegrationEffects", InstanceFields);
-        private static readonly FieldInfo WreckageField =
-            typeof(Building).GetField("wreckage", InstanceFields);
-
         private readonly int maximumVisuals;
         private readonly List<Visual> visuals;
         private readonly CloudDeckSorting deck = new CloudDeckSorting();
@@ -273,25 +262,19 @@ namespace BoscaliSummer.Features.Effects.Fire
             UnitPart[] parts = fuelDepot.unitPrefab.GetComponentsInChildren<UnitPart>(true);
             for (int i = 0; i < parts.Length; i++)
             {
-                IEnumerable damageEffects = DamageEffectsField?.GetValue(parts[i]) as IEnumerable;
+                List<DamageEffect> damageEffects = parts[i].damageEffects;
                 if (damageEffects != null)
-                {
-                    foreach (object item in damageEffects)
-                    {
-                        DamageEffect effect = item as DamageEffect;
+                    foreach (DamageEffect effect in damageEffects)
                         if (effect != null && effect.prefab != null) candidates.Add(effect.prefab);
-                    }
-                }
 
-                GameObject[] disintegration =
-                    DisintegrationEffectsField?.GetValue(parts[i]) as GameObject[];
+                GameObject[] disintegration = parts[i].disintegrationEffects;
                 if (disintegration != null)
                     for (int e = 0; e < disintegration.Length; e++)
                         if (disintegration[e] != null) candidates.Add(disintegration[e]);
             }
 
             Building building = fuelDepot.unitPrefab.GetComponentInChildren<Building>(true);
-            GameObject wreckage = building == null ? null : WreckageField?.GetValue(building) as GameObject;
+            GameObject wreckage = building == null ? null : building.wreckage;
             if (wreckage != null) candidates.Add(wreckage);
 
             int bestScore = int.MinValue;

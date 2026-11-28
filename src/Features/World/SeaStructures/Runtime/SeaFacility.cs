@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Reflection;
 using HarmonyLib;
 using UnityEngine;
 using Object = UnityEngine.Object;
@@ -13,14 +12,6 @@ namespace BoscaliSummer.Features.SeaStructures.Runtime
     {
         internal const ShipType PlatformType = (ShipType)0x4253;
         internal const string CategoryLabel = "SEA PLATFORMS";
-        private static readonly FieldInfo AirbaseSettings = AccessTools.Field(typeof(Airbase), "airbaseSettings");
-        private static readonly FieldInfo AvailableAircraft = AccessTools.Field(typeof(Hangar), "availableAircraft");
-        private static readonly FieldInfo SpawnTransform = AccessTools.Field(typeof(Hangar), "spawnTransform");
-        private static readonly FieldInfo CriticalPart = AccessTools.Field(typeof(Hangar), "criticalPart");
-        private static readonly FieldInfo WaitForOpen = AccessTools.Field(typeof(Hangar), "waitForOpenBeforeSpawn");
-        private static readonly FieldInfo Doors = AccessTools.Field(typeof(Hangar), "doors");
-        private static readonly FieldInfo Lights = AccessTools.Field(typeof(Hangar), "lights");
-        private static readonly FieldInfo SelfDisabled = AccessTools.Field(typeof(Hangar), "selfDisabled");
 
         internal static float LandingRadius(SeaKind kind) => kind == SeaKind.SeaFort ? 10f : 12f;
 
@@ -77,7 +68,7 @@ namespace BoscaliSummer.Features.SeaStructures.Runtime
             {
                 point = point, unitPart = deckPart, approachAngleRange = 80f, size = LandingRadius(layout.Kind)
             } };
-            var settings = (NuclearOption.SavedMission.SavedAirbase)AirbaseSettings.GetValue(airbase);
+            var settings = airbase.airbaseSettings;
             settings.DisplayName = layout.UnitName;
             settings.Disabled = false;
 
@@ -88,12 +79,12 @@ namespace BoscaliSummer.Features.SeaStructures.Runtime
             if (aircraft.Count == 0) throw new InvalidOperationException(layout.Key + " has no compatible vertical aircraft.");
             Hangar hangar = hangars[0];
             hangar.attachedUnit = ship;
-            AvailableAircraft.SetValue(hangar, aircraft.ToArray());
-            SpawnTransform.SetValue(hangar, point);
-            CriticalPart.SetValue(hangar, deckPart);
-            WaitForOpen.SetValue(hangar, false);
-            Doors.SetValue(hangar, Array.Empty<HangarDoor>());
-            Lights.SetValue(hangar, Array.Empty<HangarLighting>());
+            hangar.availableAircraft = aircraft.ToArray();
+            hangar.spawnTransform = point;
+            hangar.criticalPart = deckPart;
+            hangar.waitForOpenBeforeSpawn = false;
+            hangar.doors = Array.Empty<HangarDoor>();
+            hangar.lights = Array.Empty<HangarLighting>();
         }
 
         internal static void RegisterDefinitions(Encyclopedia encyclopedia, GameObject[] templates)
@@ -128,7 +119,7 @@ namespace BoscaliSummer.Features.SeaStructures.Runtime
 
         internal static void Disable(GameObject structure)
         {
-            foreach (Hangar hangar in structure.GetComponentsInChildren<Hangar>(true)) SelfDisabled.SetValue(hangar, true);
+            foreach (Hangar hangar in structure.GetComponentsInChildren<Hangar>(true)) hangar.selfDisabled = true;
             if (GameAccess.IsServer() && structure.TryGetComponent(out Airbase airbase)) airbase.SetDisabled(true);
         }
     }

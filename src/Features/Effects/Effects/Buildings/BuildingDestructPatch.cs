@@ -25,7 +25,6 @@ namespace BoscaliSummer.Features.Effects.Buildings
         }
 
         [System.ThreadStatic] private static DestructGeometry capturing;
-        private static readonly FieldInfo DestroyedPrefab = AccessTools.Field(typeof(MapBuilding), "destroyedPrefab");
 
         private static MethodBase TargetMethod() => AccessTools.Method(typeof(MapBuilding), "Destruct");
         private static bool Prepare() => TargetMethod() != null;
@@ -109,7 +108,7 @@ namespace BoscaliSummer.Features.Effects.Buildings
 
         private static List<RuinDebrisPool.FacadePiece> CaptureDestroyedPrefab(MapBuilding building)
         {
-            GameObject prefab = DestroyedPrefab?.GetValue(building) as GameObject;
+            GameObject prefab = building.destroyedPrefab;
             if (prefab == null) return null;
             List<RuinDebrisPool.FacadePiece> pieces = RuinDebrisPool.CaptureFacade(prefab.transform);
             if (pieces.Count == 0) return null;

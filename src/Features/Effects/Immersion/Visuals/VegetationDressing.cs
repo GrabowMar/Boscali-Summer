@@ -1,21 +1,12 @@
 using System.Collections.Generic;
-using HarmonyLib;
 using NuclearOption.Effects;
 using UnityEngine;
 using BoscaliSummer.Features.Immersion.Domain;
-using BoscaliSummer.Core.Util;
 
 namespace BoscaliSummer.Features.Immersion.Visuals
 {
     internal sealed class VegetationDressing
     {
-        private static readonly AccessTools.FieldRef<TreeRenderer, Material> TreeMaterial = FieldRefs.OrNull<TreeRenderer, Material>("material");
-        private static readonly AccessTools.FieldRef<TreeRenderer, RenderParams> TreeParams = FieldRefs.OrNull<TreeRenderer, RenderParams>("renderParams");
-        private static readonly AccessTools.FieldRef<TreeRenderer, Mesh> TreeMesh = FieldRefs.OrNull<TreeRenderer, Mesh>("mesh");
-        private static readonly AccessTools.FieldRef<GrassRenderer, Material> GrassMaterial = FieldRefs.OrNull<GrassRenderer, Material>("grassMaterial");
-        private static readonly AccessTools.FieldRef<GrassRenderer, Mesh> GrassMesh = FieldRefs.OrNull<GrassRenderer, Mesh>("grassMesh");
-        private static readonly AccessTools.FieldRef<GrassRenderer, Texture2D[]> GrassTextures = FieldRefs.OrNull<GrassRenderer, Texture2D[]>("mainTextures");
-        private static readonly AccessTools.FieldRef<GrassRenderer, GraphicsBuffer> GrassConfigBuffer = FieldRefs.OrNull<GrassRenderer, GraphicsBuffer>("configBuffer");
         private static readonly int LushColor = Shader.PropertyToID("_ColorLush"), AltColor = Shader.PropertyToID("_ColorAltitude"),
             Hue = Shader.PropertyToID("_HueVariation"), Value = Shader.PropertyToID("_ValueVariation");
 
@@ -68,17 +59,16 @@ namespace BoscaliSummer.Features.Immersion.Visuals
 
         private void StyleForests()
         {
-            if (TreeMaterial == null || TreeParams == null || TreeMesh == null) return;
             foreach (TreeRenderer renderer in Resources.FindObjectsOfTypeAll<TreeRenderer>())
             {
                 if (!InMap(renderer)) continue;
-                Material original = TreeMaterial(renderer);
+                Material original = renderer.material;
                 if (original == null || original.shader == null || original.shader.name != "Shader Graphs/TreeShader_Instanced" ||
                     !original.HasProperty(LushColor) || !original.HasProperty(AltColor) ||
                     !original.HasProperty(Hue) || !original.HasProperty(Value)) continue;
-                RenderParams draw = TreeParams(renderer);
+                RenderParams draw = renderer.renderParams;
                 if (draw.material != null && draw.material != original) continue;
-                Mesh originalMesh = TreeMesh(renderer);
+                Mesh originalMesh = renderer.mesh;
                 Mesh ownedMesh = ForestClumpArt.Create(originalMesh);
                 if (ownedMesh == null) continue;
                 var style = new TreeStyle
@@ -98,22 +88,21 @@ namespace BoscaliSummer.Features.Immersion.Visuals
                 style.AppliedLush = renderer.LushIntensity = style.Lush * .9f;
                 style.AppliedLarge = renderer.LargeNoiseScale = style.Large * .65f;
                 style.AppliedSmall = renderer.NoiseSmallScale = style.Small * .25f;
-                TreeMaterial(renderer) = style.Owned;
-                TreeMesh(renderer) = style.OwnedMesh;
-                if (draw.material == original) { draw.material = style.Owned; TreeParams(renderer) = draw; }
+                renderer.material = style.Owned;
+                renderer.mesh = style.OwnedMesh;
+                if (draw.material == original) { draw.material = style.Owned; renderer.renderParams = draw; }
                 trees.Add(style);
             }
         }
 
         private void StyleGrass()
         {
-            if (GrassMaterial == null || GrassMesh == null || GrassTextures == null || GrassConfigBuffer == null) return;
             foreach (GrassRenderer renderer in Resources.FindObjectsOfTypeAll<GrassRenderer>())
             {
                 if (!InMap(renderer)) continue;
-                Material material = GrassMaterial(renderer);
-                Mesh mesh = GrassMesh(renderer);
-                Texture2D[] textures = GrassTextures(renderer);
+                Material material = renderer.grassMaterial;
+                Mesh mesh = renderer.grassMesh;
+                Texture2D[] textures = renderer.mainTextures;
                 GrassRenderer.GrassConfig[] original = renderer.config;
                 if (material == null || material.shader == null || material.shader.name != "Instanced/GrassInstancedShader" ||
                     mesh == null || mesh.name != "grassclump1_onesided" || original == null || original.Length != 3 ||
@@ -153,7 +142,7 @@ namespace BoscaliSummer.Features.Immersion.Visuals
         private static bool Upload(GrassRenderer renderer, GrassRenderer.GrassConfig[] values)
         {
             if (!renderer.IsActive) return true;
-            GraphicsBuffer buffer = GrassConfigBuffer(renderer);
+            GraphicsBuffer buffer = renderer.configBuffer;
             if (buffer == null || !buffer.IsValid() || buffer.count != values.Length || buffer.stride != GrassRenderer.GrassConfig.Size)
                 return false;
             buffer.SetData(values);
@@ -167,10 +156,10 @@ namespace BoscaliSummer.Features.Immersion.Visuals
                 TreeRenderer renderer = style.Renderer;
                 if (renderer != null)
                 {
-                    if (TreeMaterial(renderer) == style.Owned) TreeMaterial(renderer) = style.Original;
-                    if (TreeMesh(renderer) == style.OwnedMesh) TreeMesh(renderer) = style.OriginalMesh;
-                    RenderParams draw = TreeParams(renderer);
-                    if (draw.material == style.Owned) { draw.material = style.Original; TreeParams(renderer) = draw; }
+                    if (renderer.material == style.Owned) renderer.material = style.Original;
+                    if (renderer.mesh == style.OwnedMesh) renderer.mesh = style.OriginalMesh;
+                    RenderParams draw = renderer.renderParams;
+                    if (draw.material == style.Owned) { draw.material = style.Original; renderer.renderParams = draw; }
 
                     if (renderer.AltIntensity == style.AppliedAlt) renderer.AltIntensity = style.Alt;
                     if (renderer.LushIntensity == style.AppliedLush) renderer.LushIntensity = style.Lush;

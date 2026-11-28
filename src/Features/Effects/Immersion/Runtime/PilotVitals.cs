@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using HarmonyLib;
 using UnityEngine;
 using BoscaliSummer.Core;
 using BoscaliSummer.Features.Immersion.Domain;
@@ -8,9 +7,6 @@ namespace BoscaliSummer.Features.Immersion.Runtime
 {
     internal sealed class PilotVitals
     {
-        private static readonly AccessTools.FieldRef<GLOC, float> BloodPressure = Ref<float>("bloodPressure");
-        private static readonly AccessTools.FieldRef<GLOC, float> Stamina = Ref<float>("stamina");
-        private static readonly AccessTools.FieldRef<GLOC, bool> Conscious = Ref<bool>("conscious");
         private readonly List<GLOC> found = new List<GLOC>(2);
         private Pilot pilot;
         private Aircraft aircraft;
@@ -44,12 +40,12 @@ namespace BoscaliSummer.Features.Immersion.Runtime
                 critical = Crippled();
             }
             var s = new PilotVitalsSample { G = pilot != null ? pilot.gForce : 1f, Hits = hits, Blast = blast, Critical = critical };
-            if (gloc != null && BloodPressure != null && Stamina != null && Conscious != null)
+            if (gloc != null)
             {
                 s.HasVanilla = true;
-                s.BloodPressure = BloodPressure(gloc);
-                s.Stamina = Stamina(gloc);
-                s.Conscious = Conscious(gloc);
+                s.BloodPressure = gloc.bloodPressure;
+                s.Stamina = gloc.stamina;
+                s.Conscious = gloc.conscious;
             }
             List<Missile> known = warning != null ? warning.knownMissiles : null;
             if (known != null)
@@ -101,16 +97,6 @@ namespace BoscaliSummer.Features.Immersion.Runtime
             for (int i = found.Count - 1; i >= 0 && gloc == null; i--) if (found[i] != null && found[i].enabled) gloc = found[i];
             found.Clear();
             if (gloc == null) resolveAt = Time.unscaledTime + .25f;
-        }
-
-        private static AccessTools.FieldRef<GLOC, T> Ref<T>(string name)
-        {
-            try { return AccessTools.FieldRefAccess<GLOC, T>(name); }
-            catch (System.Exception)
-            {
-                Plugin.Logger?.LogWarning("[Immersion] GLOC." + name + " not found; pilot cues use the built-in model.");
-                return null;
-            }
         }
     }
 }

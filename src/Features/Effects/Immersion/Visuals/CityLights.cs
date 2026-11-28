@@ -1,7 +1,5 @@
 using System.Collections.Generic;
-using HarmonyLib;
 using UnityEngine;
-using BoscaliSummer.Core.Util;
 
 namespace BoscaliSummer.Features.Immersion.Visuals
 {
@@ -22,7 +20,6 @@ namespace BoscaliSummer.Features.Immersion.Visuals
             public bool Dirty;
         }
 
-        private static readonly AccessTools.FieldRef<MapBuilding, float> Radius = FieldRefs.OrNull<MapBuilding, float>("radius"), HitPoints = FieldRefs.OrNull<MapBuilding, float>("hitPoints");
         private readonly Dictionary<long, Chunk> chunks = new Dictionary<long, Chunk>();
         private bool indexed;
         private int live;
@@ -69,10 +66,10 @@ namespace BoscaliSummer.Features.Immersion.Visuals
             var cols = new List<Color32>();
             foreach (MapBuilding b in c.Buildings)
             {
-                if (b == null || !b.gameObject.activeInHierarchy || (HitPoints != null && HitPoints(b) <= 0f) || pts.Count >= MaxPerChunk) continue;
+                if (b == null || !b.gameObject.activeInHierarchy || b.hitPoints <= 0f || pts.Count >= MaxPerChunk) continue;
                 Vector3 p = b.transform.GlobalPosition().AsVector3() - c.Center;
                 uint h = Hash(p);
-                float r = Mathf.Clamp(Radius != null ? Radius(b) : 10f, 4f, 60f);
+                float r = Mathf.Clamp(b.radius, 4f, 60f);
                 int windows = 1 + (int)(h % 3u) + (r > 20f ? 2 : 0);
                 float top = Mathf.Clamp(r * 1.1f, 5f, 45f);
                 for (int i = 0; i < windows; i++)

@@ -1,4 +1,3 @@
-using HarmonyLib;
 using UnityEngine;
 using BoscaliSummer.Core.Fx;
 
@@ -6,10 +5,6 @@ namespace BoscaliSummer.Features.SeaStructures.Runtime
 {
     internal sealed class SeaFire
     {
-        private static readonly AccessTools.FieldRef<FuelTank, GameObject> FireFx = AccessTools.FieldRefAccess<FuelTank, GameObject>("fireEffect");
-        private static readonly AccessTools.FieldRef<FuelTank, GameObject> LeakFx = AccessTools.FieldRefAccess<FuelTank, GameObject>("leakEffect");
-        private static readonly AccessTools.FieldRef<FuelTank, GameObject> BallFx = AccessTools.FieldRefAccess<FuelTank, GameObject>("fireball");
-        private static readonly AccessTools.FieldRef<DamageParticles, float> FireDamage = AccessTools.FieldRefAccess<DamageParticles, float>("fireDamage");
 
         private readonly GameObject fire, smoke, ball;
 
@@ -25,9 +20,9 @@ namespace BoscaliSummer.Features.SeaStructures.Runtime
             GameObject fire = null, smoke = null, ball = null;
             foreach (FuelTank tank in structure.GetComponentsInChildren<FuelTank>(true))
             {
-                fire = fire != null ? fire : FireFx(tank);
-                smoke = smoke != null ? smoke : LeakFx(tank);
-                ball = ball != null ? ball : BallFx(tank);
+                fire = fire != null ? fire : tank.fireEffect;
+                smoke = smoke != null ? smoke : tank.leakEffect;
+                ball = ball != null ? ball : tank.fireball;
             }
             return new SeaFire(fire, smoke, ball);
         }
@@ -46,11 +41,11 @@ namespace BoscaliSummer.Features.SeaStructures.Runtime
                 ParticleSystem.MainModule main = system.main;
                 main.scalingMode = ParticleSystemScalingMode.Hierarchy;
             }
-            if (fx.TryGetComponent(out DamageParticles damage)) FireDamage(damage) = 0f;
+            if (fx.TryGetComponent(out DamageParticles damage)) damage.fireDamage = 0f;
             damage = fx.GetComponentInChildren<DamageParticles>(true);
             if (damage != null)
             {
-                FireDamage(damage) = 0f;
+                damage.fireDamage = 0f;
                 if (part != null) part.AddHostedParticles(damage);
             }
             return fx;
@@ -65,14 +60,14 @@ namespace BoscaliSummer.Features.SeaStructures.Runtime
                 fx.transform.SetPositionAndRotation(world, Quaternion.identity);
                 fx.transform.localScale = Vector3.one * scale;
                 foreach (DamageParticles damage in fx.GetComponentsInChildren<DamageParticles>(true))
-                    FireDamage(damage) = 0f;
+                    damage.fireDamage = 0f;
                 Object.Destroy(fx, 12f);
                 return fx;
             }
             GameObject spawned = ParticleFx.Spawn("fx-fuel-fireball", world, Quaternion.identity, scale);
             if (spawned != null)
                 foreach (DamageParticles damage in spawned.GetComponentsInChildren<DamageParticles>(true))
-                    FireDamage(damage) = 0f;
+                    damage.fireDamage = 0f;
             return spawned;
         }
     }

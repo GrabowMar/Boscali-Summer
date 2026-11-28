@@ -1,7 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Reflection;
-using HarmonyLib;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
@@ -32,7 +30,6 @@ namespace BoscaliSummer.Features.Effects.Runtime
 
     internal sealed class CinematicPost
     {
-        private static readonly FieldInfo GameExposure = AccessTools.Field(typeof(ExposureController), "colorAdjustments");
         private static readonly Vector4 NeutralWheel = new Vector4(1f, 1f, 1f, 0f);
         private static readonly float[] LumSatTimes = { 0f, 0.25f, 0.60f, 0.85f, 1f };
         private static readonly float[] SatSatTimes = { 0f, 0.45f, 0.78f, 1f };
@@ -275,7 +272,7 @@ namespace BoscaliSummer.Features.Effects.Runtime
         {
             try
             {
-                var native = GameExposure?.GetValue(null) as ColorAdjustments;
+                ColorAdjustments native = ExposureController.colorAdjustments;
                 float ev = native != null ? native.postExposure.value : 0f;
                 return float.IsNaN(ev) || float.IsInfinity(ev) ? 0f : Mathf.Clamp(ev, -12f, 12f);
             }
