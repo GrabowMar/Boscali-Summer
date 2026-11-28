@@ -1,15 +1,15 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using BoscaliSummer.Core.Assets;
 using BoscaliSummer.Core.Contracts;
 using BoscaliSummer.Core.Contracts.Scope;
-using BoscaliSummer.Core.Util;
 
 namespace BoscaliSummer.Features.Weather.Visuals
 {
     internal sealed class AtmosphereSky : IClientEffect
     {
-        private static AssetBundle bundle;
+        private const string Resource = "BoscaliSummer.Weather.sky.bundle";
         private static Shader shader;
         private static bool attempted;
         private Material material;
@@ -73,20 +73,16 @@ namespace BoscaliSummer.Features.Weather.Visuals
             attempted = true;
             try
             {
-                byte[] bytes = EmbeddedResources.ReadAll(typeof(AtmosphereSky).Assembly, "BoscaliSummer.Weather.sky.bundle", 512 * 1024);
-                if (bytes == null) return null;
-                bundle = AssetBundle.LoadFromMemory(bytes);
+                AssetBundle bundle = ModAssets.Bundle(Resource, 512 * 1024);
                 if (bundle != null)
                     foreach (Shader candidate in bundle.LoadAllAssets<Shader>())
                         if (candidate != null && candidate.name == "Boscali/AtmosphereSky" && candidate.isSupported)
                         { shader = candidate; return shader; }
-                if (bundle != null) bundle.Unload(true);
-                bundle = null;
+                ModAssets.Release(Resource, true);
             }
             catch (Exception error)
             {
-                if (bundle != null) bundle.Unload(true);
-                bundle = null;
+                ModAssets.Release(Resource, true);
                 Debug.LogWarning("[BoscaliSummer] Atmospheric sky unavailable: " + error.Message);
             }
             return null;

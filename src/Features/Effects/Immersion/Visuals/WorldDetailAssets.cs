@@ -1,5 +1,6 @@
 using System;
 using UnityEngine;
+using BoscaliSummer.Core.Assets;
 using BoscaliSummer.Core.Util;
 
 namespace BoscaliSummer.Features.Immersion.Visuals
@@ -7,7 +8,7 @@ namespace BoscaliSummer.Features.Immersion.Visuals
     internal static class WorldDetailAssets
     {
         private static bool attempted;
-        private static AssetBundle bundle;
+        private const string Resource = "BoscaliSummer.WorldDetail.bundle";
         private static Shader shader;
         private static Texture2D atlas;
 
@@ -18,13 +19,11 @@ namespace BoscaliSummer.Features.Immersion.Visuals
                 attempted = true;
                 try
                 {
-                    var assembly = typeof(WorldDetailAssets).Assembly;
-                    byte[] bytes = EmbeddedResources.ReadAll(assembly, "BoscaliSummer.WorldDetail.bundle", 512 * 1024);
-                    if (bytes != null) bundle = AssetBundle.LoadFromMemory(bytes);
+                    AssetBundle bundle = ModAssets.Bundle(Resource, 512 * 1024);
                     if (bundle != null)
                         foreach (Shader item in bundle.LoadAllAssets<Shader>())
                             if (item != null && item.name == "Boscali/WorldDetail" && item.isSupported) shader = item;
-                    bytes = EmbeddedResources.ReadAll(assembly, "BoscaliSummer.WorldDetail.png", 256 * 1024);
+                    byte[] bytes = EmbeddedResources.ReadAll(typeof(WorldDetailAssets).Assembly, "BoscaliSummer.WorldDetail.png", 256 * 1024);
                     if (shader != null && bytes != null)
                     {
                         atlas = new Texture2D(2, 2, TextureFormat.RGBA32, true, false)
@@ -46,8 +45,7 @@ namespace BoscaliSummer.Features.Immersion.Visuals
                 if (shader == null || atlas == null)
                 {
                     shader = null;
-                    if (bundle != null) bundle.Unload(true);
-                    bundle = null;
+                    ModAssets.Release(Resource, true);
                 }
             }
             detailShader = shader;
