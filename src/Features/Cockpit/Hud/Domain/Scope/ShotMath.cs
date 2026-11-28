@@ -1,4 +1,5 @@
 using System;
+using BoscaliSummer.Core.Math;
 
 namespace BoscaliSummer.Features.Hud.Domain.Scope
 {
@@ -26,7 +27,7 @@ namespace BoscaliSummer.Features.Hud.Domain.Scope
         public void Polar(float gx, float gz, out float bearingDeg, out float rangeM)
         {
             Project(gx, gz, out float r, out float f);
-            bearingDeg = ThreatMath.Norm360((float)(Math.Atan2(r, f) * 180.0 / Math.PI));
+            bearingDeg = Scalar.Wrap360((float)(Math.Atan2(r, f) * 180.0 / Math.PI));
             rangeM = (float)Math.Sqrt(r * r + f * f);
         }
     }

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
+using BoscaliSummer.Core.Math;
 
 namespace BoscaliSummer.Features.TheaterOps.Domain
 {
@@ -18,8 +19,6 @@ namespace BoscaliSummer.Features.TheaterOps.Domain
         internal const int MaximumName = 28;
         internal const float DescribeRadius = 8000f;
         private const int MaximumId = 95;
-
-        private static readonly string[] Octants = { "N", "NE", "E", "SE", "S", "SW", "W", "NW" };
 
         internal static string SectorKey(string placeId) => Key(SectorPrefix, placeId);
 
@@ -110,9 +109,7 @@ namespace BoscaliSummer.Features.TheaterOps.Domain
         internal static string Compass(float eastMeters, float northMeters)
         {
             if (!IsFinite(eastMeters) || !IsFinite(northMeters)) return "";
-            double degrees = Math.Atan2(eastMeters, northMeters) * 180d / Math.PI;
-            int octant = (int)Math.Floor((degrees + 22.5d) / 45d);
-            return Octants[((octant % 8) + 8) % 8];
+            return Scalar.Point8((float)(Math.Atan2(eastMeters, northMeters) * 180d / Math.PI));
         }
 
         private static bool IsFinite(float value) => !float.IsNaN(value) && !float.IsInfinity(value);

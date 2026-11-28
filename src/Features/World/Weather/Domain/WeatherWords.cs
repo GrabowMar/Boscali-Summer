@@ -1,4 +1,5 @@
 using System;
+using BoscaliSummer.Core.Math;
 
 namespace BoscaliSummer.Features.Weather.Domain
 {
@@ -20,7 +21,7 @@ namespace BoscaliSummer.Features.Weather.Domain
 
         public static string Cardinal(float bearing)
         {
-            int index = (int)Math.Round(WeatherMath.WrapHeading(bearing) / 22.5f) % 16;
+            int index = (int)Math.Round(Scalar.Wrap360(bearing) / 22.5f) % 16;
             return Cardinals[index];
         }
 

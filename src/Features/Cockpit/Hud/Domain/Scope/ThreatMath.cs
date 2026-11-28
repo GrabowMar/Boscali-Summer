@@ -1,4 +1,5 @@
 using System;
+using BoscaliSummer.Core.Math;
 
 namespace BoscaliSummer.Features.Hud.Domain.Scope
 {
@@ -31,11 +32,9 @@ namespace BoscaliSummer.Features.Hud.Domain.Scope
 
         public const float GhostS = 2.6f, GhostFadeS = 1.5f;
 
-        public static float Norm360(float deg) => (deg % 360f + 360f) % 360f;
-
         public static float Norm180(float deg)
         {
-            float d = Norm360(deg);
+            float d = Scalar.Wrap360(deg);
             return d > 180f ? d - 360f : d;
         }
 
@@ -49,7 +48,7 @@ namespace BoscaliSummer.Features.Hud.Domain.Scope
 
         public static int BeamSide(float bearingDeg, int previous)
         {
-            float b = Norm360(bearingDeg);
+            float b = Scalar.Wrap360(bearingDeg);
             int nearer = b < 180f ? 1 : -1;
             if (previous == 0 || nearer == previous) return previous == 0 ? nearer : previous;
             return Math.Abs(BeamOff(b, previous)) - Math.Abs(BeamOff(b, nearer)) >= SideSwitch ? nearer : previous;

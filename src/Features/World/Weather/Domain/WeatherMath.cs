@@ -32,13 +32,7 @@ namespace BoscaliSummer.Features.Weather.Domain
         public static float VectorToHeading(float x, float z)
         {
             float h = (float)Math.Atan2(x, z) * Scalar.Rad2Deg;
-            return WrapHeading(h);
-        }
-
-        public static float WrapHeading(float deg)
-        {
-            deg %= 360f;
-            return deg < 0f ? deg + 360f : deg;
+            return Scalar.Wrap360(h);
         }
 
         public static float ValueNoise(uint seed, float x, float y)

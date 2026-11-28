@@ -2,6 +2,7 @@ using System;
 using UnityEngine;
 using BoscaliSummer.Features.Hud.Domain;
 using BoscaliSummer.Features.Hud.Domain.Scope;
+using BoscaliSummer.Core.Math;
 
 namespace BoscaliSummer.Features.Hud.Runtime
 {
@@ -146,7 +147,7 @@ namespace BoscaliSummer.Features.Hud.Runtime
             {
                 Id = rec.Id, Short = rec.Short, Full = rec.Full, Kind = rec.Bomb ? ShotKind.Bomb : ShotKind.Missile, Phase = phase, Arh = rec.Arh, Pitbull = rec.EverPitbull,
                 PitbullS = rec.EverPitbull ? now - rec.PitbullAt : 999f, Ghost = rec.Lost, GhostS = rec.Lost ? now - rec.LostAt : 0f, Pos = new GPos(g.x, g.y, g.z),
-                HeadingDeg = ThreatMath.Norm360(Mathf.Atan2(velocity.x, velocity.z) * Mathf.Rad2Deg - frame.HeadingDeg),
+                HeadingDeg = Scalar.Wrap360(Mathf.Atan2(velocity.x, velocity.z) * Mathf.Rad2Deg - frame.HeadingDeg),
 
                 Target = target != null && !rec.Lost ? TargetIndex(target, true) : -1, HasAim = hasAim, Aim = aim, RangeM = range, ClosureMps = closure, TtiS = tti,
                 Progress = hasAim ? ShotMath.Progress(Vector3.Distance(new Vector3(g.x, g.y, g.z), new Vector3(rec.Launch.X, rec.Launch.Y, rec.Launch.Z)), range) : 0f,

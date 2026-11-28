@@ -13,6 +13,7 @@ using BoscaliSummer.Features.Support.Visuals;
 using BoscaliSummer.Ui;
 using BoscaliSummer.Ui.Fui;
 using BoscaliSummer.Ui.Pure;
+using BoscaliSummer.Core.Math;
 
 namespace BoscaliSummer.Features.Support.Presentation.Fronts
 {
@@ -21,7 +22,6 @@ namespace BoscaliSummer.Features.Support.Presentation.Fronts
         private static readonly AvIcon[] KindIcon = { AvIcon.Camera, AvIcon.RadarDish, AvIcon.Target };
         private static readonly DownlinkMode[] OpticalModes = { DownlinkMode.Eo, DownlinkMode.Ir, DownlinkMode.LowLight },
             RadarModes = { DownlinkMode.Sar }, KineticModes = { DownlinkMode.Strike };
-        private static readonly string[] Points = { "N", "NE", "E", "SE", "S", "SW", "W", "NW" };
 
         private float acqAt = -100f;
         private DownlinkMode seenMode;
@@ -139,8 +139,7 @@ namespace BoscaliSummer.Features.Support.Presentation.Fronts
             int at = string.IsNullOrEmpty(sun) ? -1 : sun.IndexOf("SHADOW ", StringComparison.Ordinal);
             if (at < 0) return -1;
             string p = sun.Substring(at + 7).Trim();
-            for (int i = 0; i < Points.Length; i++) if (p == Points[i]) return i;
-            return -1;
+            return Array.IndexOf(Scalar.Compass8, p);
         }
 
         private static bool Nearest(FrontRoomView v, float x, float z, out string name, out float km)
