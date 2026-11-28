@@ -478,7 +478,7 @@ namespace BoscaliSummer.Features.Support.Presentation.Fronts
             return false;
         }
 
-        public void Touch() { if (current == Front.Space) if (feed != null) feed.Touch(); }
+        public void Touch() { if (current == Front.Space && feed != null) feed.Touch(); }
 
         public void RelocateBird(int birdKind, float u, float v)
         {
