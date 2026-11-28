@@ -1,8 +1,6 @@
 using System;
 using System.Collections.Generic;
-using System.Reflection;
 using BepInEx.Bootstrap;
-using HarmonyLib;
 using UnityEngine;
 using BoscaliSummer.Core;
 using BoscaliSummer.Core.Contracts;
@@ -31,10 +29,6 @@ namespace BoscaliSummer.Features.TheaterOps.Runtime
         private const float SettleSeconds = 20f;
         private const float PincerFlankMeters = 750f;
         private const float StagingReachMeters = 30000f;
-        private static readonly FieldInfo NavigateObjectives =
-            AccessTools.Field(typeof(GroundVehicle), "navigateToObjectives");
-        private static readonly FieldInfo CommandedDestination =
-            AccessTools.Field(typeof(GroundVehicle), "commandedDestination");
 
         internal sealed class Member
         {
@@ -191,9 +185,7 @@ namespace BoscaliSummer.Features.TheaterOps.Runtime
 
         internal static bool AutoNavigating(GroundVehicle vehicle) =>
             vehicle != null && vehicle.IsServer && !vehicle.disabled && !vehicle.GetHoldPosition() &&
-            vehicle.UnitCommand != null && NavigateObjectives != null &&
-            CommandedDestination != null && (bool)NavigateObjectives.GetValue(vehicle) &&
-            !(bool)CommandedDestination.GetValue(vehicle);
+            vehicle.UnitCommand != null && vehicle.navigateToObjectives && !vehicle.commandedDestination;
 
         private bool IsSupport(GroundVehicle vehicle)
         {

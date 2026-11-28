@@ -151,12 +151,12 @@ namespace BoscaliSummer.Features.Support.Runtime
             try
             {
                 List<UnitPart> parts = unit.GetAllParts();
-                if (parts == null || parts.Count == 0 || parts.Count > 256 || UplinkSpawner.CriticalPart == null) return false;
+                if (parts == null || parts.Count == 0 || parts.Count > 256) return false;
                 int hit = 0;
                 for (int i = 0; i < parts.Count && !unit.disabled; i++)
                 {
                     UnitPart part = parts[i];
-                    if (part == null || part.IsDetached() || !(bool)UplinkSpawner.CriticalPart.GetValue(part)) continue;
+                    if (part == null || part.IsDetached() || !part.criticalPart) continue;
                     part.TakeDamage(0f, 0f, 0f, 0f, 100000f, default(PersistentID));
                     hit++;
                 }
