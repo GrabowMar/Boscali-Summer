@@ -76,7 +76,7 @@ namespace BoscaliSummer.Features.Events.Presentation
             deskCaseAction = null;
             deskCaseCatalog = -1;
             countsBound = false;
-            archive?.Close();
+            if (archive != null) archive.Close();
             archive = null;
             boundId = null;
             boundStart = 0f;
@@ -387,7 +387,7 @@ namespace BoscaliSummer.Features.Events.Presentation
         }
 
         private static float MissionTime() =>
-            NetworkSceneSingleton<MissionManager>.i?.MissionTime ?? 0f;
+            NetworkSceneSingleton<MissionManager>.i != null ? NetworkSceneSingleton<MissionManager>.i.MissionTime : 0f;
 
         private static string MultiplierLabel(float multiplier) => "x" + AvNum.Fixed(multiplier, 2);
 

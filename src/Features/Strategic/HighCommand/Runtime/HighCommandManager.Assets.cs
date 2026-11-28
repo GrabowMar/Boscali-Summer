@@ -24,7 +24,7 @@ namespace BoscaliSummer.Features.HighCommand.Runtime
         private readonly byte[] intelOwners = new byte[MaximumFactions * CommandTier.MaximumSlots];
         private readonly int[] intelKeys = new int[MaximumFactions * CommandTier.MaximumSlots];
 
-        private static float MissionTime => NetworkSceneSingleton<MissionManager>.i?.MissionTime ?? 0f;
+        private static float MissionTime => NetworkSceneSingleton<MissionManager>.i != null ? NetworkSceneSingleton<MissionManager>.i.MissionTime : 0f;
 
         private FactionCommand FindFaction(FactionHQ hq)
         {
@@ -70,7 +70,7 @@ namespace BoscaliSummer.Features.HighCommand.Runtime
 
         private static bool HasParticipant(FactionHQ hq)
         {
-            List<Player> players = hq?.GetPlayers(false);
+            List<Player> players = hq != null ? hq.GetPlayers(false) : null;
             return players != null && players.Count > 0;
         }
 
@@ -138,7 +138,7 @@ namespace BoscaliSummer.Features.HighCommand.Runtime
                 }
                 return airbase;
             }
-            return fallback ?? contested;
+            return fallback != null ? fallback : contested;
         }
 
         private int spawnFaction = -1, spawnSlot;
@@ -677,7 +677,7 @@ namespace BoscaliSummer.Features.HighCommand.Runtime
             {
                 VehicleDefinition candidate = encyclopedia.vehicles[i];
                 if (candidate == null || !GroundPlacement.Usable(candidate) ||
-                    candidate.unitPrefab.GetComponent<GroundVehicle>()?.UnitCommand == null) continue;
+                    !candidate.unitPrefab.TryGetComponent(out GroundVehicle ground) || ground.UnitCommand == null) continue;
                 if (convoyDefinition == null || candidate.value < convoyDefinition.value) convoyDefinition = candidate;
             }
             return convoyDefinition;

@@ -190,7 +190,7 @@ namespace BoscaliSummer.Features.Spooktober.Runtime
             {
                 if (now < nextHaze) return;
                 nextHaze = now + .5f;
-                Camera camera = SceneSingleton<CameraStateManager>.i?.mainCamera;
+                Camera camera = SceneSingleton<CameraStateManager>.i != null ? SceneSingleton<CameraStateManager>.i.mainCamera : null;
                 if (camera == null) camera = Camera.main;
                 float range = sizeScale > 1.1f ? 6000f : 3000f;
                 for (int i = 0; i < vents.Count; i++)
@@ -315,7 +315,7 @@ namespace BoscaliSummer.Features.Spooktober.Runtime
                         foreach (Airbase.Runway runway in airbase.runways)
                             if (runway?.Start != null && runway.End != null)
                                 Protect(runway.Start.position, runway.End.position, runway.GetWidth() * .5f + 80f);
-                RoadNetwork network = NetworkSceneSingleton<LevelInfo>.i?.roadNetwork;
+                RoadNetwork network = NetworkSceneSingleton<LevelInfo>.i != null ? NetworkSceneSingleton<LevelInfo>.i.roadNetwork : null;
                 if (network?.roads == null) return;
                 foreach (Road road in network.roads)
                 {

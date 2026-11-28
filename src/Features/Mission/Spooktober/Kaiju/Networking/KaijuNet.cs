@@ -81,14 +81,16 @@ namespace BoscaliSummer.Features.Spooktober.Kaiju.Networking
         {
             if (Time.unscaledTime < nextRegistration) return;
             nextRegistration = Time.unscaledTime + 0.5f;
-            var handler = GameAccess.NetworkManagerOrNull?.Client?.MessageHandler;
+            var networkManager = GameAccess.NetworkManagerOrNull;
+            var handler = networkManager != null && networkManager.Client != null ? networkManager.Client.MessageHandler : null;
             StateHandlers.Swap(handler);
             SpikeHandlers.Swap(handler);
         }
 
         internal static void Send(KaijuState state)
         {
-            NetworkServer server = GameAccess.NetworkManagerOrNull?.Server;
+            var networkManager = GameAccess.NetworkManagerOrNull;
+            NetworkServer server = networkManager != null ? networkManager.Server : null;
             if (server == null || !server.Active) return;
             state.Protocol = ProtocolVersion;
             server.SendToAll(state, authenticatedOnly: true, excludeLocalPlayer: true);
@@ -96,14 +98,15 @@ namespace BoscaliSummer.Features.Spooktober.Kaiju.Networking
 
         internal static void SendSpikes(uint[] ids)
         {
-            NetworkServer server = GameAccess.NetworkManagerOrNull?.Server;
+            var networkManager = GameAccess.NetworkManagerOrNull;
+            NetworkServer server = networkManager != null ? networkManager.Server : null;
             if (server == null || !server.Active || ids.Length == 0) return;
             server.SendToAll(new KaijuSpikes { Protocol = ProtocolVersion, Ids = ids }, authenticatedOnly: true, excludeLocalPlayer: true);
         }
 
         private void OnState(INetworkPlayer sender, KaijuState state)
         {
-            if (state.Protocol == ProtocolVersion && !GameAccess.IsServer()) KaijuDirector.Instance?.Receive(state);
+            if (state.Protocol == ProtocolVersion && !GameAccess.IsServer() && KaijuDirector.Instance != null) KaijuDirector.Instance.Receive(state);
         }
 
         private void OnSpikes(INetworkPlayer sender, KaijuSpikes spikes)

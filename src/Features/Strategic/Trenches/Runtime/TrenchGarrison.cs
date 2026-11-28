@@ -42,7 +42,7 @@ namespace BoscaliSummer.Features.Trenches.Runtime
         internal TrenchGarrison(TrenchLine position)
         {
             line = position;
-            var catalog = Encyclopedia.i?.buildings;
+            var catalog = Encyclopedia.i != null ? Encyclopedia.i.buildings : null;
             for (int i = 0; catalog != null && i < Math.Min(catalog.Count, 512); i++)
             {
                 var def = catalog[i];
@@ -63,7 +63,7 @@ namespace BoscaliSummer.Features.Trenches.Runtime
         private static void Measure(BuildingDefinition definition, out float halfExtent)
         {
             halfExtent = FootprintFallback;
-            BoxCollider box = definition?.unitPrefab != null ? definition.unitPrefab.GetComponent<BoxCollider>() : null;
+            BoxCollider box = definition != null && definition.unitPrefab != null ? definition.unitPrefab.GetComponent<BoxCollider>() : null;
             if (box == null) return;
             float footprint = Mathf.Max(Mathf.Abs(box.size.x), Mathf.Abs(box.size.z));
             if (!(footprint > 0.01f)) return;
@@ -201,7 +201,7 @@ namespace BoscaliSummer.Features.Trenches.Runtime
             {
                 Collider collider = obstacles[i];
                 if (collider == null) continue;
-                if (GameAssets.i?.terrainMaterial != null &&
+                if (GameAssets.i != null && GameAssets.i.terrainMaterial != null &&
                     collider.sharedMaterial == GameAssets.i.terrainMaterial) continue;
                 return true;
             }

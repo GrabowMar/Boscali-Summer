@@ -27,7 +27,8 @@ namespace BoscaliSummer.Features.Spooktober.Runtime
 
         internal static bool RemoteClients()
         {
-            NetworkServer server = GameAccess.NetworkManagerOrNull?.Server;
+            var networkManager = GameAccess.NetworkManagerOrNull;
+            NetworkServer server = networkManager != null ? networkManager.Server : null;
             return server != null && server.Active && server.AllPlayers.Count > (server.LocalPlayer != null ? 1 : 0);
         }
     }
@@ -66,7 +67,8 @@ namespace BoscaliSummer.Features.Spooktober.Runtime
         internal FactionHQ Ensure()
         {
             if (hq != null) return hq;
-            ServerObjectManager som = GameAccess.IsServer() ? GameAccess.NetworkManagerOrNull?.ServerObjectManager : null;
+            var networkManager = GameAccess.IsServer() ? GameAccess.NetworkManagerOrNull : null;
+            ServerObjectManager som = networkManager != null ? networkManager.ServerObjectManager : null;
             if (som == null || SceneIdField == null) return null;
             if (GhostSide.RemoteClients())
             {
@@ -179,8 +181,7 @@ namespace BoscaliSummer.Features.Spooktober.Runtime
             made.factionColorLogo = Sprite.Create(texture, new Rect(0, 0, 4, 4), new Vector2(0.5f, 0.5f), 100f);
             made.factionHeaderSprite = made.factionColorLogo;
             made.factionGrayscaleLogo = made.factionColorLogo;
-            FieldInfo convoys = AccessTools.Field(typeof(Faction), "convoyGroups");
-            convoys?.SetValue(made, Activator.CreateInstance(convoys.FieldType));
+            made.convoyGroups = new List<Faction.ConvoyGroup>();
             return made;
         }
     }

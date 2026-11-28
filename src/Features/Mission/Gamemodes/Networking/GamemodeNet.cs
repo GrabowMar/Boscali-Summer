@@ -76,7 +76,7 @@ namespace BoscaliSummer.Features.Gamemodes.Networking
             observedMode = GamemodeRuntime.Kind;
             lastQuery = lastApplied = -10f;
             replies.Clear();
-            runtime?.Apply(default);
+            if (runtime != null) runtime.Apply(default);
         }
 
         private void Update()
@@ -87,8 +87,8 @@ namespace BoscaliSummer.Features.Gamemodes.Networking
             if (now >= nextRegistration)
             {
                 nextRegistration = now + 0.5f;
-                ServerHandlers.Swap(network?.Server?.Active == true ? network.Server.MessageHandler : null);
-                ClientHandlers.Swap(network?.Client?.Active == true ? network.Client.MessageHandler : null);
+                ServerHandlers.Swap(network != null && network.Server != null && network.Server.Active ? network.Server.MessageHandler : null);
+                ClientHandlers.Swap(network != null && network.Client != null && network.Client.Active ? network.Client.MessageHandler : null);
                 replies.Prune(now);
             }
             GameModeKind mode = GamemodeRuntime.Kind;
@@ -98,10 +98,10 @@ namespace BoscaliSummer.Features.Gamemodes.Networking
                 if (fresh) Clear();
                 return;
             }
-            NetworkClient client = network?.Client;
+            NetworkClient client = network != null ? network.Client : null;
             GameManager.GetLocalPlayer<Player>(out Player player);
             bool changed = requestedClient != null && (!ReferenceEquals(client, requestedClient) || !requestedClient.Active ||
-                !requestedClient.IsConnected || !ReferenceEquals(requestedClient.Player, requestedPeer) || player?.HQ != requestedHq);
+                !requestedClient.IsConnected || !ReferenceEquals(requestedClient.Player, requestedPeer) || (player != null ? player.HQ : null) != requestedHq);
             if (changed) ResetScene();
             if (fresh && now - lastApplied >= StaleSeconds) Clear();
             if (pending && now - lastQuery >= 2f) pending = false;
@@ -118,11 +118,12 @@ namespace BoscaliSummer.Features.Gamemodes.Networking
                 lastApplied = lastQuery;
                 return;
             }
-            NetworkClient client = GameAccess.NetworkManagerOrNull?.Client;
+            NetworkManagerNuclearOption networkManager = GameAccess.NetworkManagerOrNull;
+            NetworkClient client = networkManager != null ? networkManager.Client : null;
             if (client == null || !client.Active || !client.IsConnected || client.Player == null || !client.Player.IsAuthenticated) return;
             requestedClient = client;
             requestedPeer = client.Player;
-            requestedHq = player?.HQ;
+            requestedHq = player != null ? player.HQ : null;
             requestedMission = knownMission;
             pending = true;
             client.Send(new GamemodeQuery
@@ -147,13 +148,14 @@ namespace BoscaliSummer.Features.Gamemodes.Networking
 
         private void ReceiveReply(INetworkPlayer sender, GamemodeReply reply)
         {
-            NetworkClient client = GameAccess.NetworkManagerOrNull?.Client;
+            NetworkManagerNuclearOption networkManager = GameAccess.NetworkManagerOrNull;
+            NetworkClient client = networkManager != null ? networkManager.Client : null;
             GameManager.GetLocalPlayer<Player>(out Player player);
             if (runtime == null || GameAccess.IsServer() || !pending || !ReferenceEquals(observedMission, MissionManager.CurrentMission) || reply.Protocol != ProtocolVersion ||
                 reply.Scene != scene || reply.Token != token || reply.Mission == 0 ||
                 reply.Status.Mode != GamemodeRuntime.Kind || client == null || !client.Active || !client.IsConnected ||
                 !ReferenceEquals(client, requestedClient) || sender == null || !sender.IsAuthenticated || !sender.IsConnected ||
-                !ReferenceEquals(sender, requestedPeer) || !ReferenceEquals(sender, client.Player) || player?.HQ != requestedHq) return;
+                !ReferenceEquals(sender, requestedPeer) || !ReferenceEquals(sender, client.Player) || (player != null ? player.HQ : null) != requestedHq) return;
             pending = false;
             if (reply.Mission != requestedMission)
             {
@@ -170,7 +172,7 @@ namespace BoscaliSummer.Features.Gamemodes.Networking
         private void Clear()
         {
             fresh = false;
-            runtime?.Apply(default);
+            if (runtime != null) runtime.Apply(default);
         }
 
         private void OnDestroy()

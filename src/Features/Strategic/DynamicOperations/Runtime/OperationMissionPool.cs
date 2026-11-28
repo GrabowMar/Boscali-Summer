@@ -167,7 +167,8 @@ namespace BoscaliSummer.Features.DynamicOperations.Runtime
             for (int i = 0; i < Math.Min(64, hq.factionPlayers.Count); i++)
             {
                 if (lineOfSight && sightlineQueries - initialQueries >= 2) break;
-                Aircraft aircraft = hq.factionPlayers[i].Player?.Aircraft;
+                var player = hq.factionPlayers[i].Player;
+                Aircraft aircraft = player != null ? player.Aircraft : null;
                 if (aircraft == target.Observer) continue;
                 if (OnStation(hq, aircraft, target, lineOfSight)) return aircraft;
             }

@@ -134,7 +134,7 @@ namespace BoscaliSummer.Features.DynamicOperations.Runtime
             viewHq = null; tie = default;
             hasSnapshot = false; SelectedForHud = 0;
             EndAction(string.Empty);
-            network?.ResetScene();
+            if (network != null) network.ResetScene();
             SetLocalStatus("Waiting for a running mission.");
         }
 
@@ -351,7 +351,7 @@ namespace BoscaliSummer.Features.DynamicOperations.Runtime
                             Vector3 local = anchor.center.position + new Vector3(250f, 0f, 250f);
                             if (!Physics.Raycast(local + Vector3.up * 300f, Vector3.down, out RaycastHit hit, 1000f,
                                 PhysicsLayers.StaticsMask, QueryTriggerInteraction.Ignore) || hit.point.y <= Datum.LocalSeaY + 1f ||
-                                hit.normal.y < 0.95f || GameAssets.i?.terrainMaterial == null || hit.collider.sharedMaterial != GameAssets.i.terrainMaterial) continue;
+                                hit.normal.y < 0.95f || GameAssets.i == null || GameAssets.i.terrainMaterial == null || hit.collider.sharedMaterial != GameAssets.i.terrainMaterial) continue;
                             position = hit.point.ToGlobalPosition().AsVector3();
                         }
                         Target added = Add(board, now, kind, anchor, null, hq, OperationReward.None,
@@ -648,7 +648,7 @@ namespace BoscaliSummer.Features.DynamicOperations.Runtime
         internal string Act(Player player, int id, bool cancel)
         {
             if (!GameAccess.IsServer() || !settings.Enabled.Value || !MissionManager.IsRunning ||
-                !ReferenceEquals(missionIdentity, MissionManager.CurrentMission) || player?.HQ == null ||
+                !ReferenceEquals(missionIdentity, MissionManager.CurrentMission) || player == null || player.HQ == null ||
                 !boards.TryGetValue(player.HQ, out FactionBoard board)) return "Contract unavailable.";
             float now = NetworkSceneSingleton<MissionManager>.i.MissionTime;
             foreach (Target target in board.Targets)
@@ -683,7 +683,7 @@ namespace BoscaliSummer.Features.DynamicOperations.Runtime
 
         private static string AcceptingPilot(Player player)
         {
-            return OperationsNet.PilotText(player?.ToString());
+            return OperationsNet.PilotText(player != null ? player.ToString() : null);
         }
 
         private static bool AcceptorPresent(FactionHQ hq, ulong acceptor)

@@ -1,6 +1,4 @@
 using System;
-using System.Reflection;
-using HarmonyLib;
 using Mirage;
 using UnityEngine;
 using BoscaliSummer.Core.Assets;
@@ -13,9 +11,6 @@ namespace BoscaliSummer.Features.Spooktober.Kaiju.Runtime
         public const string NodeKey = "BS_KaijuNode";
         private const string Resource = "BoscaliSummer.Kaiju.kaiju.bundle";
         private const int NodePrefabHash = 0x4B4A4E31;
-        private static readonly FieldInfo Wreckage = AccessTools.Field(typeof(Building), "wreckage");
-        private static readonly FieldInfo RepairTime = AccessTools.Field(typeof(Building), "repairTime");
-        private static readonly FieldInfo Disintegrate = AccessTools.Field(typeof(UnitPart), "disintegrateObjects");
 
         private static GameObject body, spike, blister, node;
         private static bool loaded, nodeTried;
@@ -36,7 +31,8 @@ namespace BoscaliSummer.Features.Spooktober.Kaiju.Runtime
 
         public static void EnsureRegistered(bool force = false)
         {
-            ClientObjectManager objects = GameAccess.NetworkManagerOrNull?.ClientObjectManager;
+            var networkManager = GameAccess.NetworkManagerOrNull;
+            ClientObjectManager objects = networkManager != null ? networkManager.ClientObjectManager : null;
             if (objects == null || (objects == registeredWith && !force) || Node == null) return;
             objects.RegisterPrefab(Node.GetComponent<NetworkIdentity>());
             registeredWith = objects;
@@ -96,13 +92,13 @@ namespace BoscaliSummer.Features.Spooktober.Kaiju.Runtime
 
             Building building = go.GetComponent<Building>();
             building.capturable = false;
-            Wreckage?.SetValue(building, null);
-            RepairTime?.SetValue(building, 1e9f);
+            building.wreckage = null;
+            building.repairTime = 1e9f;
             foreach (LODGroup lod in go.GetComponentsInChildren<LODGroup>(true)) UnityEngine.Object.DestroyImmediate(lod);
             foreach (Renderer r in go.GetComponentsInChildren<Renderer>(true)) r.forceRenderingOff = true;
             foreach (Collider c in go.GetComponentsInChildren<Collider>(true)) UnityEngine.Object.DestroyImmediate(c);
             UnitPart part = go.GetComponentInChildren<UnitPart>(true);
-            Disintegrate?.SetValue(part, new GameObject[0]);
+            part.disintegrateObjects = new GameObject[0];
             part.transform.localPosition = Vector3.zero;
             part.gameObject.AddComponent<SphereCollider>().radius = 30f;
             go.GetComponent<NetworkIdentity>().PrefabHash = NodePrefabHash;

@@ -221,7 +221,7 @@ namespace BoscaliSummer.Features.Trenches.Runtime
             for (int i = 0; i < source.Count && examined < 4096; i++, examined++)
             {
                 UnitDefinition definition = source[i];
-                if (definition?.unitPrefab == null || definition.unitPrefab.GetComponent<Scenery>() == null) continue;
+                if (definition == null || definition.unitPrefab == null || definition.unitPrefab.GetComponent<Scenery>() == null) continue;
                 if (Footprint(definition) > MaximumFootprint) continue;
                 if (!IsInfantryPiece(definition))
                 {

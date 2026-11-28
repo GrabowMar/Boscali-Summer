@@ -45,7 +45,7 @@ namespace BoscaliSummer.Features.Gamemodes.Patches
     {
         private static void Prefix(MessageManager __instance, PersistentID killerID, PersistentID killedID)
         {
-            if (__instance.IsServer) GamemodeRuntime.Active?.Kill(killerID, killedID);
+            if (__instance.IsServer && GamemodeRuntime.Active != null) GamemodeRuntime.Active.Kill(killerID, killedID);
         }
     }
 
@@ -55,7 +55,7 @@ namespace BoscaliSummer.Features.Gamemodes.Patches
     {
         private static void Postfix(Spawner __instance, Unit __result, Unit owner, Player player)
         {
-            if (__instance.IsServer && __result != null) GamemodeRuntime.Active?.CargoReleased(__result, owner, player);
+            if (__instance.IsServer && __result != null && GamemodeRuntime.Active != null) GamemodeRuntime.Active.CargoReleased(__result, owner, player);
         }
     }
 
@@ -66,7 +66,7 @@ namespace BoscaliSummer.Features.Gamemodes.Patches
         private static bool Prefix(Airbase __instance, Player player, ref Airbase.TrySpawnResult __result)
         {
             if (!GamemodeRuntime.Competitive || !GameAccess.IsServer()) return true;
-            if (GamemodeRuntime.CanFly && (GamemodeRuntime.Active?.AllowsHeavyweightSpawn(__instance, player) ?? false)) return true;
+            if (GamemodeRuntime.CanFly && GamemodeRuntime.Active != null && GamemodeRuntime.Active.AllowsHeavyweightSpawn(__instance, player)) return true;
             __result = new Airbase.TrySpawnResult(false, null, false);
             return false;
         }
@@ -84,8 +84,8 @@ namespace BoscaliSummer.Features.Gamemodes.Patches
         private static bool Prefix(Hangar __instance, Player player)
         {
             if (GamemodeRuntime.Kind != GameModeKind.Heavyweight) return true;
-            if (GamemodeRuntime.CanFly && player != null && player.HQ == __instance.attachedUnit?.NetworkHQ &&
-                GamemodeRuntime.Active?.AllowsHeavyweightSpawn(__instance.parentAirbase, player) == true) return true;
+            if (GamemodeRuntime.CanFly && player != null && player.HQ == (__instance.attachedUnit != null ? __instance.attachedUnit.NetworkHQ : null) &&
+                GamemodeRuntime.Active != null && GamemodeRuntime.Active.AllowsHeavyweightSpawn(__instance.parentAirbase, player)) return true;
             if (player != null && __instance.IsServer) player.RpcClearSpawnPending();
             return false;
         }

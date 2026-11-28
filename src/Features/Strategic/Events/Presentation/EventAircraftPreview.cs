@@ -106,7 +106,7 @@ namespace BoscaliSummer.Features.Events.Presentation
                 if (renderer == null || !renderer.enabled || excluded.Contains(renderer) || copied >= MeshLimit) continue;
                 if (activeOnly && !ActiveUnder(renderer.transform, root)) continue;
                 Mesh mesh = renderer is SkinnedMeshRenderer skin ? skin.sharedMesh :
-                    renderer.GetComponent<MeshFilter>()?.sharedMesh;
+                    renderer.TryGetComponent(out MeshFilter filter) ? filter.sharedMesh : null;
                 if (mesh == null || mesh.vertexCount == 0) continue;
 
                 Material[] materials = renderer.sharedMaterials;

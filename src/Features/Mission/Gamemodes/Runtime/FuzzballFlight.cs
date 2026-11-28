@@ -148,7 +148,7 @@ namespace BoscaliSummer.Features.Gamemodes.Runtime
             foreach (KeyValuePair<AircraftDefinition, FactionHQ.RuntimeSupply> entry in hq.AircraftSupply)
             {
                 AircraftDefinition definition = entry.Key;
-                if (!Allowed(hq, definition) || definition.aircraftParameters?.StandardLoadouts == null) continue;
+                if (!Allowed(hq, definition) || definition.aircraftParameters == null || definition.aircraftParameters.StandardLoadouts == null) continue;
                 Aircraft prefab = definition.unitPrefab.GetComponent<Aircraft>();
                 if (prefab == null || prefab.weaponManager == null) continue;
                 foreach (StandardLoadout standard in definition.aircraftParameters.StandardLoadouts)
@@ -202,7 +202,7 @@ namespace BoscaliSummer.Features.Gamemodes.Runtime
             Airbase north = null, south = null;
             foreach (string[] pair in new[] { new[] { "K92 Highway Strip", "Dustbowl Highway Strip" }, new[] { "Tassara Strip 1", "Tassara Strip 2" } })
                 if (FactionRegistry.airbaseLookup.TryGetValue(pair[0], out north) && FactionRegistry.airbaseLookup.TryGetValue(pair[1], out south)) break;
-            if (hq?.faction == null || north == null || south == null || north.center == null || south.center == null) return false;
+            if (hq == null || hq.faction == null || north == null || south == null || north.center == null || south.center == null) return false;
             bool boscali = hq.faction.factionName == "Boscali";
             if (!boscali && hq.faction.factionName != "Primeva") return false;
             Vector3 center = (north.center.position + south.center.position) * 0.5f;

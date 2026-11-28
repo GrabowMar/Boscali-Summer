@@ -100,21 +100,22 @@ namespace BoscaliSummer.Features.Strategic.Nation.Networking
             {
                 nextRegistration = now + 0.5f;
                 NetworkManagerNuclearOption network = GameAccess.NetworkManagerOrNull;
-                if (ServerHandlers.Swap(network?.Server?.Active == true ? network.Server.MessageHandler : null)) intents.Clear();
-                ClientHandlers.Swap(network?.Client?.Active == true ? network.Client.MessageHandler : null);
+                if (ServerHandlers.Swap(network != null && network.Server != null && network.Server.Active ? network.Server.MessageHandler : null)) intents.Clear();
+                ClientHandlers.Swap(network != null && network.Client != null && network.Client.Active ? network.Client.MessageHandler : null);
             }
             if (owner == null || !GameAccess.IsServer() || !MissionManager.IsRunning || now < nextSend) return;
             nextSend = now + SendInterval;
             bool heartbeat = now >= nextHeartbeat;
             if (heartbeat) nextHeartbeat = now + HeartbeatInterval;
-            NetworkServer server = GameAccess.NetworkManagerOrNull?.Server;
+            NetworkManagerNuclearOption networkManager = GameAccess.NetworkManagerOrNull;
+            NetworkServer server = networkManager != null ? networkManager.Server : null;
             var hqs = FactionRegistry.GetAllHQs();
             if (server == null || !server.Active || hqs == null) return;
             int inspected = 0;
             foreach (FactionHQ hq in hqs)
             {
                 if (++inspected > NationRules.MaxFactions) break;
-                string name = hq?.faction?.factionName;
+                string name = hq != null && hq.faction != null ? hq.faction.factionName : null;
                 if (string.IsNullOrEmpty(name) || !owner.TryPack(hq, heartbeat, out byte[] bytes)) continue;
                 var snapshot = new NationSnapshot { Protocol = ProtocolVersion, FactionHash = Hash(name), Payload = bytes, Count = bytes.Length };
                 IReadOnlyList<INetworkPlayer> players = server.AuthenticatedPlayers;
@@ -131,7 +132,8 @@ namespace BoscaliSummer.Features.Strategic.Nation.Networking
 
         internal bool SendIntent(NationVerb verb, int a, int b)
         {
-            NetworkClient client = GameAccess.NetworkManagerOrNull?.Client;
+            NetworkManagerNuclearOption networkManager = GameAccess.NetworkManagerOrNull;
+            NetworkClient client = networkManager != null ? networkManager.Client : null;
             if (client == null || !client.Active || !client.IsConnected || client.Player == null || !client.Player.IsAuthenticated) return false;
             client.Send(new NationIntent { Protocol = ProtocolVersion, Verb = (byte)verb, A = a, B = b });
             return true;
@@ -161,10 +163,11 @@ namespace BoscaliSummer.Features.Strategic.Nation.Networking
 
         internal void Reply(Player player, NationOutcome outcome)
         {
-            NetworkServer server = GameAccess.NetworkManagerOrNull?.Server;
+            NetworkManagerNuclearOption networkManager = GameAccess.NetworkManagerOrNull;
+            NetworkServer server = networkManager != null ? networkManager.Server : null;
             INetworkPlayer connection = player != null ? player.Owner : null;
             if (server == null || connection == null) return;
-            if (connection == server.LocalPlayer) owner?.Answer(outcome);
+            if (connection == server.LocalPlayer) { if (owner != null) owner.Answer(outcome); }
             else connection.Send(new NationReply { Protocol = ProtocolVersion, Outcome = (byte)outcome });
         }
 

@@ -9,7 +9,8 @@ namespace BoscaliSummer.Features.Spooktober.Runtime
 
         private static Material[] Create()
         {
-            Shader shader = SpookAssets.HellMatter ?? SpookAssets.Hellfire;
+            Shader shader = SpookAssets.HellMatter;
+            if (shader == null) shader = SpookAssets.Hellfire;
             if (shader == null) return new Material[3];
             var result = new Material[3];
             for (int i = 0; i < result.Length; i++)

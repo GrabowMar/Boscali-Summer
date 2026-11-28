@@ -1,8 +1,6 @@
 using System;
 using System.Collections.Generic;
-using System.Reflection;
 using System.Runtime.ExceptionServices;
-using HarmonyLib;
 using UnityEngine;
 using UnityEngine.Rendering;
 using BoscaliSummer.Core;
@@ -38,7 +36,6 @@ namespace BoscaliSummer.Features.Spooktober.Runtime
         }
 
         private const int MaxZones = 32, MaxDressed = 64;
-        private static readonly FieldInfo DepotList = AccessTools.Field(typeof(FactionHQ), "depotSorted");
         private static readonly List<Zone> Active = new List<Zone>();
         private static readonly Dictionary<Airbase, Zone> Bases = new Dictionary<Airbase, Zone>();
         private static readonly Dictionary<Airbase, FactionHQ> Owners = new Dictionary<Airbase, FactionHQ>();
@@ -224,15 +221,8 @@ namespace BoscaliSummer.Features.Spooktober.Runtime
                 previousOwner.NotifyRepaired(building);
 
                 foreach (Rearmer rearmer in building.GetComponentsInChildren<Rearmer>(true))
-                    previousOwner.RearmMissionController?.DeregisterRearmer(rearmer);
+                    if (previousOwner.RearmMissionController != null) previousOwner.RearmMissionController.DeregisterRearmer(rearmer);
             }
-        }
-
-        private static List<(VehicleDepot depot, float distance)> Depots(FactionHQ hq)
-        {
-            if (DepotList == null) throw new MissingFieldException(typeof(FactionHQ).FullName, "depotSorted");
-            return DepotList.GetValue(hq) as List<(VehicleDepot depot, float distance)> ??
-                throw new InvalidOperationException("FactionHQ.depotSorted has an unsupported type");
         }
 
         private static HashSet<FactionHQ> DepotOwners()
@@ -244,7 +234,7 @@ namespace BoscaliSummer.Features.Spooktober.Runtime
             foreach (Zone zone in Active)
             {
                 if (zone.Original != null) owners.Add(zone.Original);
-                if (zone.Base?.buildings == null) continue;
+                if (zone.Base == null || zone.Base.buildings == null) continue;
                 foreach (Building building in zone.Base.buildings)
                     if (building != null && building is VehicleDepot && building.NetworkHQ != null) owners.Add(building.NetworkHQ);
             }
@@ -253,13 +243,13 @@ namespace BoscaliSummer.Features.Spooktober.Runtime
 
         private static void ReconcileDepots(Zone zone)
         {
-            if (zone.Base?.buildings == null) return;
+            if (zone.Base == null || zone.Base.buildings == null) return;
             bool hasDepot = false;
             foreach (Building building in zone.Base.buildings) if (building is VehicleDepot) { hasDepot = true; break; }
             if (!hasDepot) return;
 
             var lists = new List<List<(VehicleDepot depot, float distance)>>();
-            foreach (FactionHQ hq in DepotOwners()) lists.Add(Depots(hq));
+            foreach (FactionHQ hq in DepotOwners()) lists.Add(hq.depotSorted);
             foreach (Building building in zone.Base.buildings)
                 if (building is VehicleDepot depot && depot != null)
                 {

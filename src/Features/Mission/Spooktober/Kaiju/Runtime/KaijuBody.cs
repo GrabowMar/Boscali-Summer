@@ -547,7 +547,8 @@ namespace BoscaliSummer.Features.Spooktober.Kaiju.Runtime
             line.numCapVertices = 6;
             line.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             line.receiveShadows = false;
-            Shader shader = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Sprites/Default");
+            Shader shader = Shader.Find("Universal Render Pipeline/Unlit");
+            if (shader == null) shader = Shader.Find("Sprites/Default");
             material = new Material(shader);
             MakeAdditive(material);
             material.SetColor(BaseColorId, color);

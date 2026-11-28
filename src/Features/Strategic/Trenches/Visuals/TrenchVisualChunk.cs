@@ -98,7 +98,7 @@ namespace BoscaliSummer.Features.Trenches.Visuals
             if (line == null || line.Curve == null || line.Curve.Length < 2) return;
 
             Material earthMat = TrenchMaterialResolver.GetEarthBermMaterial();
-            EarthMaterial = earthMat != null ? earthMat.name + " / " + earthMat.shader?.name : "MISSING";
+            EarthMaterial = earthMat != null ? earthMat.name + " / " + (earthMat.shader != null ? earthMat.shader.name : null) : "MISSING";
             if (earthMat == null) return;
 
             if (lod0Root == null)
@@ -197,10 +197,11 @@ namespace BoscaliSummer.Features.Trenches.Visuals
 
                     if (stagedFirePath == null) break;
                     Material wireMat = TrenchMaterialResolver.GetWireMaterial();
+                    if (wireMat == null) wireMat = earthMat;
                     if (step == TrenchBuildStep.Wire)
-                        AddWireBelt(lod0Root.transform, wireMat ?? earthMat, WireForward, WireHeight, "WireBelt");
+                        AddWireBelt(lod0Root.transform, wireMat, WireForward, WireHeight, "WireBelt");
                     else
-                        AddWireBelt(lod0Root.transform, wireMat ?? earthMat, OuterWireForward, OuterWireHeight, "WireBelt_Outer");
+                        AddWireBelt(lod0Root.transform, wireMat, OuterWireForward, OuterWireHeight, "WireBelt_Outer");
                     break;
                 case TrenchBuildStep.Cover:
 
@@ -520,7 +521,7 @@ namespace BoscaliSummer.Features.Trenches.Visuals
 
         private void UpdateLod(bool force)
         {
-            bool collidersActive = NetworkSceneSingleton<Spawner>.i?.IsServer == true &&
+            bool collidersActive = NetworkSceneSingleton<Spawner>.i != null && NetworkSceneSingleton<Spawner>.i.IsServer &&
                 line != null && !line.Overrun;
             for (int i = 0; i < colliders.Count; i++)
                 if (colliders[i] != null && colliders[i].enabled != collidersActive)

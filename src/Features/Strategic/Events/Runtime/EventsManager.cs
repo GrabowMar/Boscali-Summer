@@ -97,7 +97,7 @@ namespace BoscaliSummer.Features.Events.Runtime
         {
             EventDefinition definition = EventCatalog.At(currentIndex);
             if (definition == null) return "NO EFFECT";
-            if (GameManager.GetLocalPlayer<Player>(out Player local) && local?.HQ?.faction != null &&
+            if (GameManager.GetLocalPlayer<Player>(out Player local) && local != null && local.HQ != null && local.HQ.faction != null &&
                 string.Equals(local.HQ.faction.factionName, factionName, StringComparison.Ordinal))
                 return EventSelector.EffectSummary(SupportCostMultiplier);
             return EventSelector.EffectSummary(AffectsFaction(factionName) ? Effective(definition) : 1f);
@@ -166,7 +166,7 @@ namespace BoscaliSummer.Features.Events.Runtime
             balance = TheaterBalance.Unknown;
             Available = false;
             SuperSerial = 0;
-            network?.ResetScene();
+            if (network != null) network.ResetScene();
         }
 
         private void Awake() => processSalt = UnityEngine.Random.Range(int.MinValue, int.MaxValue);
@@ -348,7 +348,7 @@ namespace BoscaliSummer.Features.Events.Runtime
             if (Mathf.Abs(settings.EffectStrength.Value - viewedStrength) > 0.0001f)
             {
                 current = View(EventCatalog.At(currentIndex), currentStart, currentEnd);
-                network?.Broadcast((sbyte)currentIndex, targetHash, currentStart, currentEnd,
+                if (network != null) network.Broadcast((sbyte)currentIndex, targetHash, currentStart, currentEnd,
                     settings.EffectStrength.Value);
                 nextHeartbeat = now + HeartbeatSeconds;
             }
@@ -357,13 +357,13 @@ namespace BoscaliSummer.Features.Events.Runtime
             {
                 Retire();
                 nextRotation = now + RollGap();
-                network?.Broadcast(-1, 0, 0f, 0f, settings.EffectStrength.Value);
+                if (network != null) network.Broadcast(-1, 0, 0f, 0f, settings.EffectStrength.Value);
                 return;
             }
             if (now >= nextHeartbeat)
             {
                 nextHeartbeat = now + HeartbeatSeconds;
-                network?.Broadcast((sbyte)currentIndex, targetHash, currentStart, currentEnd,
+                if (network != null) network.Broadcast((sbyte)currentIndex, targetHash, currentStart, currentEnd,
                     settings.EffectStrength.Value);
             }
         }
@@ -388,7 +388,7 @@ namespace BoscaliSummer.Features.Events.Runtime
             firedSteps = 0;
             targetHash = definition.Target == EventTarget.All ? 0 : balance.HashFor(definition.Target);
             targetFaction = ResolveTarget();
-            targetName = targetFaction?.faction != null ? targetFaction.faction.factionName : targetName;
+            targetName = targetFaction != null && targetFaction.faction != null ? targetFaction.faction.factionName : targetName;
             if (definition.Target != EventTarget.All && targetFaction == null)
             {
                 targetHash = 0;
@@ -411,7 +411,7 @@ namespace BoscaliSummer.Features.Events.Runtime
             Plugin.Logger?.LogInfo("[Events] " + definition.Title + " (" + EventCatalog.TierLabel(definition.Tier) +
                             ", " + EventCatalog.TargetLabel(definition.Target) + ") active for " + duration +
                             "s (" + current.EffectSummary + ").");
-            network?.Broadcast((sbyte)index, targetHash, currentStart, currentEnd,
+            if (network != null) network.Broadcast((sbyte)index, targetHash, currentStart, currentEnd,
                 settings.EffectStrength.Value);
         }
 

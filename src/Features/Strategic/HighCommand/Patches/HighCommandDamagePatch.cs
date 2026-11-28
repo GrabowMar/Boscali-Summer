@@ -9,7 +9,7 @@ namespace BoscaliSummer.Features.HighCommand.Patches
     {
         private static void Postfix(Unit __instance, PersistentID lastDamagedBy)
         {
-            if (GameAccess.IsServer()) HighCommandManager.Active?.RecordDamage(__instance, lastDamagedBy);
+            if (GameAccess.IsServer() && HighCommandManager.Active != null) HighCommandManager.Active.RecordDamage(__instance, lastDamagedBy);
         }
     }
 }

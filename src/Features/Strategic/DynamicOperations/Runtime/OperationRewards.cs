@@ -142,8 +142,8 @@ namespace BoscaliSummer.Features.DynamicOperations.Runtime
             Array.Clear(definitions, 0, definitions.Length);
         }
 
-        private static float MissionTime => NetworkSceneSingleton<MissionManager>.i?.MissionTime ?? 0f;
-        private static RoadNetwork Roads => NetworkSceneSingleton<LevelInfo>.i?.roadNetwork;
+        private static float MissionTime => NetworkSceneSingleton<MissionManager>.i != null ? NetworkSceneSingleton<MissionManager>.i.MissionTime : 0f;
+        private static RoadNetwork Roads => NetworkSceneSingleton<LevelInfo>.i != null ? NetworkSceneSingleton<LevelInfo>.i.roadNetwork : null;
 
         private void RefreshCatalog()
         {
@@ -161,7 +161,7 @@ namespace BoscaliSummer.Features.DynamicOperations.Runtime
                 for (int i = 0; i < vehicleCount; i++)
                 {
                     VehicleDefinition candidate = catalog.vehicles[i];
-                    if (!GroundPlacement.Usable(candidate) || candidate.unitPrefab.GetComponent<GroundVehicle>()?.UnitCommand == null) continue;
+                    if (!GroundPlacement.Usable(candidate) || !candidate.unitPrefab.TryGetComponent(out GroundVehicle ground) || ground.UnitCommand == null) continue;
                     if ((candidate.vehicleType == VehicleType.AFV || candidate.vehicleType == VehicleType.MBT) &&
                         (escort == null || candidate.value < escort.value)) escort = candidate;
                     if (candidate.vehicleType == VehicleType.TRUCK && candidate.unitPrefab.GetComponentInChildren<Rearmer>() != null &&

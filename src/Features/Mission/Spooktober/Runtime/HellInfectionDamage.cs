@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
-using HarmonyLib;
 using UnityEngine;
 using BoscaliSummer.Core;
 using BoscaliSummer.Core.Game;
@@ -40,7 +39,6 @@ namespace BoscaliSummer.Features.Spooktober.Runtime
             internal int Anchor;
         }
 
-        private static readonly AccessTools.FieldRef<Building, float> RepairTime = AccessTools.FieldRefAccess<Building, float>("repairTime");
         private static readonly List<Field> Fields = new List<Field>();
         private static readonly Queue<Field> Discovery = new Queue<Field>();
         private static readonly Queue<Job> Preparation = new Queue<Job>();
@@ -139,7 +137,7 @@ namespace BoscaliSummer.Features.Spooktober.Runtime
         private static void AddUnits(Field field)
         {
             foreach (Unit unit in UnitRegistry.allUnits) if (unit is Building building) Add(building);
-            if (field.Zone.Base?.buildings != null) foreach (Building building in field.Zone.Base.buildings) Add(building);
+            if (field.Zone.Base != null && field.Zone.Base.buildings != null) foreach (Building building in field.Zone.Base.buildings) Add(building);
             void Add(Building building)
             {
                 if (building == null) return;
@@ -266,7 +264,7 @@ namespace BoscaliSummer.Features.Spooktober.Runtime
                 }
                 else if (target.Subject is Building building)
                 {
-                    RepairTime(building) = 1000000f;
+                    building.repairTime = 1000000f;
                     if (building.disabled) return;
                     foreach (UnitPart part in target.Parts)
                         if (part != null) part.TakeDamage(0f, 0f, 1f, 0f, 1000000f, PersistentID.None);

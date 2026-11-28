@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using HarmonyLib;
 using UnityEngine;
 
 namespace BoscaliSummer.Features.Scenario.Runtime
@@ -11,12 +10,6 @@ namespace BoscaliSummer.Features.Scenario.Runtime
         private sealed class Order { public string Mode; public string Target; public float X, Z, Radius, Height = -1f; }
 
         private const float Period = 0.4f, LeadRadians = 0.7f;
-        private static readonly AccessTools.FieldRef<AIPilotCombatModes, float> Idle = AccessTools.FieldRefAccess<AIPilotCombatModes, float>("timeWithoutTarget");
-        private static readonly AccessTools.FieldRef<AIPilotCombatModes, Unit> Target = AccessTools.FieldRefAccess<AIPilotCombatModes, Unit>("currentTarget");
-        private static readonly AccessTools.FieldRef<AIHeloCombatState, float> HeloIdle = AccessTools.FieldRefAccess<AIHeloCombatState, float>("timeWithoutTarget");
-        private static readonly AccessTools.FieldRef<AIHeloCombatState, float> HeloHeight = AccessTools.FieldRefAccess<AIHeloCombatState, float>("desiredHeight");
-        private static readonly AccessTools.FieldRef<AIHeloCombatState, Unit> HeloTarget = AccessTools.FieldRefAccess<AIHeloCombatState, Unit>("currentTarget");
-        private static readonly AccessTools.FieldRef<PilotBaseState, GlobalPosition> Destination = AccessTools.FieldRefAccess<PilotBaseState, GlobalPosition>("destination");
 
         private readonly Dictionary<string, Order> orders = new Dictionary<string, Order>(StringComparer.Ordinal), defaults = new Dictionary<string, Order>(StringComparer.Ordinal);
         private readonly Func<string, Unit> find;
@@ -79,16 +72,16 @@ namespace BoscaliSummer.Features.Scenario.Runtime
 
             if (plane != null)
             {
-                Idle(plane) = 0f;
-                if (Target(plane) == null || Target(plane).disabled) Destination(plane) = slot;
+                plane.timeWithoutTarget = 0f;
+                if (plane.currentTarget == null || plane.currentTarget.disabled) plane.destination = slot;
             }
             else
             {
-                HeloIdle(heli) = 0f;
-                if (HeloTarget(heli) == null || HeloTarget(heli).disabled)
+                heli.timeWithoutTarget = 0f;
+                if (heli.currentTarget == null || heli.currentTarget.disabled)
                 {
-                    Destination(heli) = slot;
-                    HeloHeight(heli) = Mathf.Max(HeloHeight(heli), order.Height);
+                    heli.destination = slot;
+                    heli.desiredHeight = Mathf.Max(heli.desiredHeight, order.Height);
                 }
             }
         }

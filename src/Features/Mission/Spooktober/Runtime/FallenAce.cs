@@ -1,8 +1,6 @@
 using System;
 using System.Collections.Generic;
-using System.Reflection;
 using System.Runtime.CompilerServices;
-using HarmonyLib;
 using NuclearOption.Networking;
 using NuclearOption.SavedMission;
 using UnityEngine;
@@ -43,9 +41,6 @@ namespace BoscaliSummer.Features.Spooktober.Runtime
         private static readonly List<(Vector3 Position, Quaternion Rotation, Vector3 Velocity, Vector3 Spin)> bodyPoses =
             new List<(Vector3, Quaternion, Vector3, Vector3)>();
         private static readonly List<Unit> leftovers = new List<Unit>();
-        private static readonly FieldInfo ImpactPrev = AccessTools.Field(typeof(ImpactDetector), "velocityPrev");
-        private static readonly FieldInfo FuelPrev = AccessTools.Field(typeof(FuelTank), "velocityPrev");
-        private static readonly MethodInfo AssessMethod = AccessTools.Method(typeof(AIPilotCombatModes), "AssessHQTargets");
         private static bool rebirthDue;
         private static float gunScale = 1f;
         private static int serial;
@@ -106,13 +101,14 @@ namespace BoscaliSummer.Features.Spooktober.Runtime
             leftovers.Clear();
             foreach (Unit unit in UnitRegistry.allUnits)
                 if (unit != null && GhostSide.IsGhost(unit.NetworkHQ) && unit.Identity != null && unit.Identity.NetId != 0) leftovers.Add(unit);
-            Mirage.ServerObjectManager objects = GameAccess.NetworkManagerOrNull?.ServerObjectManager;
+            NetworkManagerNuclearOption networkManager = GameAccess.NetworkManagerOrNull;
+            Mirage.ServerObjectManager objects = networkManager != null ? networkManager.ServerObjectManager : null;
             foreach (Unit unit in leftovers)
             {
                 if (unit is Aircraft aircraft && aircraft.pilots != null)
                     foreach (Pilot pilot in aircraft.pilots)
                         if (pilot != null) pilot.SwitchState(null);
-                try { objects?.Destroy(unit.Identity, !unit.Identity.IsSceneObject); }
+                try { if (objects != null) objects.Destroy(unit.Identity, !unit.Identity.IsSceneObject); }
                 catch (Exception e) { Plugin.Logger.LogWarning("[Spooktober] GHOST leftover " + unit.name + ": " + e.Message); }
             }
             leftovers.Clear();
@@ -250,12 +246,13 @@ namespace BoscaliSummer.Features.Spooktober.Runtime
 
         private static AircraftDefinition Airframe()
         {
-            List<AircraftDefinition> all = GameAccess.EncyclopediaOrNull?.aircraft;
+            Encyclopedia book = GameAccess.EncyclopediaOrNull;
+            List<AircraftDefinition> all = book != null ? book.aircraft : null;
             if (all == null) return null;
             AircraftDefinition fallback = null;
             foreach (AircraftDefinition each in all)
             {
-                if (each?.unitPrefab == null || each.unitPrefab.GetComponentInChildren<AutopilotPlane>(true) == null || GunOnly(each) == null) continue;
+                if (each == null || each.unitPrefab == null || each.unitPrefab.GetComponentInChildren<AutopilotPlane>(true) == null || GunOnly(each) == null) continue;
                 if (each.unitName != null && each.unitName.Contains("Vortex")) return each;
                 if (fallback == null) fallback = each;
             }
@@ -264,12 +261,12 @@ namespace BoscaliSummer.Features.Spooktober.Runtime
 
         private static Loadout GunOnly(AircraftDefinition definition)
         {
-            List<Loadout> presets = definition.aircraftParameters?.loadouts;
+            List<Loadout> presets = definition.aircraftParameters != null ? definition.aircraftParameters.loadouts : null;
             if (presets == null || presets.Count == 0 || presets[presets.Count > 1 ? 1 : 0]?.weapons == null) return null;
             var weapons = new List<WeaponMount>(presets[presets.Count > 1 ? 1 : 0].weapons);
             bool gun = false;
             for (int i = 0; i < weapons.Count; i++)
-                if (weapons[i]?.info == null || !weapons[i].info.gun) weapons[i] = null;
+                if (weapons[i] == null || weapons[i].info == null || !weapons[i].info.gun) weapons[i] = null;
                 else gun = true;
             return gun ? new Loadout { weapons = weapons } : null;
         }
@@ -281,7 +278,8 @@ namespace BoscaliSummer.Features.Spooktober.Runtime
                 if (ace.pilots != null)
                     foreach (Pilot pilot in ace.pilots)
                         if (pilot != null) pilot.SwitchState(null);
-                GameAccess.NetworkManagerOrNull?.ServerObjectManager.Destroy(ace.Identity, !ace.Identity.IsSceneObject);
+                NetworkManagerNuclearOption networkManager = GameAccess.NetworkManagerOrNull;
+                if (networkManager != null) networkManager.ServerObjectManager.Destroy(ace.Identity, !ace.Identity.IsSceneObject);
             }
             catch (Exception e) { Plugin.Logger.LogWarning("[Spooktober] FALLEN ACE despawn: " + e.Message); }
         }
@@ -296,9 +294,9 @@ namespace BoscaliSummer.Features.Spooktober.Runtime
         internal static void Reassess(Aircraft ace)
         {
             Pilot pilot = AircraftReadout.PrimaryPilot(ace);
-            if (AssessMethod == null || pilot?.AICombatState == null || pilot.currentState != pilot.AICombatState) return;
-            try { AssessMethod.Invoke(pilot.AICombatState, null); }
-            catch (Exception e) { Plugin.Logger.LogWarning("[Spooktober] FALLEN ACE reassess: " + (e.InnerException ?? e).Message); }
+            if (pilot == null || pilot.AICombatState == null || pilot.currentState != pilot.AICombatState) return;
+            try { pilot.AICombatState.AssessHQTargets(); }
+            catch (Exception e) { Plugin.Logger.LogWarning("[Spooktober] FALLEN ACE reassess: " + e.Message); }
         }
 
         internal static void BlinkBehind(Aircraft ace, Unit anchor, float distance)
@@ -359,15 +357,13 @@ namespace BoscaliSummer.Features.Spooktober.Runtime
                     if (part != null && !part.transform.IsChildOf(root)) ResetPrev(part.gameObject);
             bodies.Clear();
             bodyPoses.Clear();
-            if (GameManager.IsLocalAircraft(ace)) FloatingOrigin.Instance?.OriginShift(ace.transform.position);
+            if (GameManager.IsLocalAircraft(ace) && FloatingOrigin.Instance != null) FloatingOrigin.Instance.OriginShift(ace.transform.position);
         }
 
         private static void ResetPrev(GameObject o)
         {
-            if (ImpactPrev != null)
-                foreach (ImpactDetector d in o.GetComponentsInChildren<ImpactDetector>(true)) ImpactPrev.SetValue(d, Vector3.zero);
-            if (FuelPrev != null)
-                foreach (FuelTank f in o.GetComponentsInChildren<FuelTank>(true)) FuelPrev.SetValue(f, Vector3.zero);
+            foreach (ImpactDetector d in o.GetComponentsInChildren<ImpactDetector>(true)) d.velocityPrev = Vector3.zero;
+            foreach (FuelTank f in o.GetComponentsInChildren<FuelTank>(true)) f.velocityPrev = Vector3.zero;
         }
 
         internal static bool TakePartHit(UnitPart part, bool critical, ref float pierce, ref float blast, float amount, ref float fire, ref float impact)
@@ -524,7 +520,10 @@ namespace BoscaliSummer.Features.Spooktober.Runtime
             catch (Exception e) { Plugin.Logger.LogWarning("[Spooktober] FALLEN ACE ember burst: " + e.Message); }
         }
 
-        internal static void Announce(string text) => NetworkSceneSingleton<MessageManager>.i?.RpcAllHQMessage(text);
+        internal static void Announce(string text)
+        {
+            if (NetworkSceneSingleton<MessageManager>.i != null) NetworkSceneSingleton<MessageManager>.i.RpcAllHQMessage(text);
+        }
 
         internal static void Taunt(string key, string text)
         {

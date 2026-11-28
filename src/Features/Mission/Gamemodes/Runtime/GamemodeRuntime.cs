@@ -51,7 +51,7 @@ namespace BoscaliSummer.Features.Gamemodes.Runtime
         public static GamemodeRuntime Active { get; private set; }
         public static GameModeKind Kind => GamemodeRules.DetectMode(MissionManager.CurrentMission?.missionSettings?.description);
         public static bool Competitive => Kind == GameModeKind.Fuzzball || Kind == GameModeKind.Heavyweight;
-        public static bool CanFly => !Competitive || Active?.match?.Phase == GamemodePhase.Running;
+        public static bool CanFly => !Competitive || Active != null && Active.match?.Phase == GamemodePhase.Running;
         public GamemodeStatus Current { get; private set; }
         public void Configure(GamemodeNet net) { network = net; Active = this; }
         public void Apply(GamemodeStatus status) => Current = status;
@@ -92,7 +92,7 @@ namespace BoscaliSummer.Features.Gamemodes.Runtime
             teams[0] = teams[1] = null; destinations[0] = destinations[1] = null;
             loads.Clear(); deliveries.Clear(); originalOwners.Clear();
             appliedLeg = -1; resultSent = false; nextTick = 0; Current = default;
-            network?.ResetScene();
+            if (network != null) network.ResetScene();
             FuzzballFlight.Reset();
         }
 
@@ -164,8 +164,8 @@ namespace BoscaliSummer.Features.Gamemodes.Runtime
         };
 
         private int Team(FactionHQ hq) => hq == null ? -1 : hq == teams[0] ? 0 : hq == teams[1] ? 1 : -1;
-        private static string Field(Airbase airbase) => airbase?.SavedAirbase?.UniqueName ?? "";
-        private static bool Near(Unit unit, Airbase airbase, float radius) => unit != null && airbase?.center != null &&
+        private static string Field(Airbase airbase) => airbase != null ? airbase.SavedAirbase?.UniqueName ?? "" : "";
+        private static bool Near(Unit unit, Airbase airbase, float radius) => unit != null && airbase != null && airbase.center != null &&
             Vector2.Distance(new Vector2(unit.transform.position.x, unit.transform.position.z),
                 new Vector2(airbase.center.position.x, airbase.center.position.z)) <= radius;
 
@@ -196,7 +196,7 @@ namespace BoscaliSummer.Features.Gamemodes.Runtime
             if (match.Phase != GamemodePhase.Finished || resultSent) return;
             resultSent = true;
 
-            if (match.Winner >= 0) teams[match.Winner]?.DeclareEndGame(EndType.Victory);
+            if (match.Winner >= 0 && teams[match.Winner] != null) teams[match.Winner].DeclareEndGame(EndType.Victory);
         }
 
         private void ClearSorties()
@@ -211,7 +211,7 @@ namespace BoscaliSummer.Features.Gamemodes.Runtime
             foreach (Unit unit in units)
                 if (unit != null && (unit is Aircraft || unit is Missile || unit is Container || unit is PilotDismounted))
                 {
-                    if (unit is Aircraft aircraft && aircraft.Player?.Aircraft == aircraft) aircraft.Player.RemoveAircraft(aircraft);
+                    if (unit is Aircraft aircraft && aircraft.Player != null && aircraft.Player.Aircraft == aircraft) aircraft.Player.RemoveAircraft(aircraft);
                     spawner.ServerObjectManager.Destroy(unit.gameObject);
                 }
         }
@@ -233,7 +233,7 @@ namespace BoscaliSummer.Features.Gamemodes.Runtime
                     Destination = destinations[(int)((GamemodeRules.HeavyweightLegSeconds - match.RemainingSeconds) / 300) % destinations.Length] };
                 foreach (WeaponStation station in aircraft.weaponStations)
                     foreach (Weapon weapon in station.Weapons)
-                        if (weapon is MountedCargo cargo && cargo.GetAmmoTotal() > 0 && cargo.cargo?.unitPrefab?.GetComponent<Container>() != null)
+                        if (weapon is MountedCargo cargo && cargo.GetAmmoTotal() > 0 && cargo.cargo != null && cargo.cargo.unitPrefab != null && cargo.cargo.unitPrefab.GetComponent<Container>() != null)
                         {
                             load.Payloads.TryGetValue(cargo.cargo, out int count);
                             load.Payloads[cargo.cargo] = count + 1;
@@ -315,7 +315,7 @@ namespace BoscaliSummer.Features.Gamemodes.Runtime
             if (Kind == GameModeKind.Heavyweight)
             {
                 Airbase destination = destinations[(int)((GamemodeRules.HeavyweightLegSeconds - Math.Min(GamemodeRules.HeavyweightLegSeconds, match.RemainingSeconds)) / 300) % 2];
-                if (player?.Aircraft != null && loads.TryGetValue(player.Aircraft, out Load load))
+                if (player != null && player.Aircraft != null && loads.TryGetValue(player.Aircraft, out Load load))
                 {
                     destination = load.Destination;
                     foreach (int count in load.Payloads.Values) status.Cargo += count;

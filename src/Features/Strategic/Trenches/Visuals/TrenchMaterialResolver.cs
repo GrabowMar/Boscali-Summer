@@ -63,9 +63,9 @@ namespace BoscaliSummer.Features.Trenches.Visuals
 
         private static Shader FindLitShader()
         {
-            return Shader.Find("Universal Render Pipeline/Lit")
-                ?? Shader.Find("Standard")
-                ?? Shader.Find("Unlit/Color");
+            Shader shader = Shader.Find("Universal Render Pipeline/Lit");
+            if (shader == null) shader = Shader.Find("Standard");
+            return shader != null ? shader : Shader.Find("Unlit/Color");
         }
 
         private static Texture2D BuildEarthworkTexture()

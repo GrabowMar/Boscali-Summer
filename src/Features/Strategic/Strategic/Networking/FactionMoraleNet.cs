@@ -81,15 +81,16 @@ namespace BoscaliSummer.Features.Strategic.Networking
 
         private void Update()
         {
+            var networkManager = GameAccess.NetworkManagerOrNull;
             if (Time.unscaledTime >= nextRegistration)
             {
                 nextRegistration = Time.unscaledTime + 0.5f;
-                if (ClientHandlers.Swap(GameAccess.NetworkManagerOrNull?.Client?.MessageHandler)) remote.Clear();
+                if (ClientHandlers.Swap(networkManager != null && networkManager.Client != null ? networkManager.Client.MessageHandler : null)) remote.Clear();
             }
             if (!GameAccess.IsServer() || !MissionManager.IsRunning ||
                 Time.unscaledTime < nextBroadcast || owner == null) return;
             nextBroadcast = Time.unscaledTime + BroadcastInterval;
-            NetworkServer server = GameAccess.NetworkManagerOrNull?.Server;
+            NetworkServer server = networkManager != null ? networkManager.Server : null;
             if (server == null || !server.Active) return;
             var factions = FactionRegistry.GetAllHQs();
             if (factions == null) return;
@@ -99,7 +100,7 @@ namespace BoscaliSummer.Features.Strategic.Networking
             foreach (FactionHQ hq in factions)
             {
                 if (++inspected > MaximumFactions) break;
-                string name = hq?.faction?.factionName;
+                string name = hq != null && hq.faction != null ? hq.faction.factionName : null;
                 if (string.IsNullOrEmpty(name) ||
                     !owner.Morale.TryGet(hq.GetInstanceID(), out float morale)) continue;
                 int hash = Hash(name);
