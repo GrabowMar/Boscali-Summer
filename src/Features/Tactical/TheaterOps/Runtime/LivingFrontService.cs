@@ -34,7 +34,6 @@ namespace BoscaliSummer.Features.TheaterOps.Runtime
         internal static LivingFrontService Active { get; private set; }
         internal bool Authoritative => settings != null && settings.Enabled.Value && GameAccess.IsServer();
 
-
         private const int MaximumFactions = 8;
         private const int MaximumUnitScan = 4096;
         private const int MaximumObjectiveScan = 128;

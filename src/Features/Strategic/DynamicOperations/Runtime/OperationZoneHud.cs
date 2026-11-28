@@ -181,7 +181,6 @@ namespace BoscaliSummer.Features.DynamicOperations.Runtime
             shownId = 0;
             inside = false;
             phaseTitle = string.Empty;
-
         }
     }
 }

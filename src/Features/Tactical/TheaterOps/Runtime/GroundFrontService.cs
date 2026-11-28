@@ -109,7 +109,6 @@ namespace BoscaliSummer.Features.TheaterOps.Runtime
             internal int Eligible = -1;
             internal int SweepEligible;
 
-            internal int OpId;
             internal string OpKey;
         }
 
@@ -476,7 +475,6 @@ namespace BoscaliSummer.Features.TheaterOps.Runtime
             GroundOperation op = default;
             bool hasOp = war != null && war.TryGetOperation(hq, out op);
             int opId = hasOp ? op.Id : 0;
-            fs.OpId = opId;
             fs.OpKey = hasOp ? op.Key : null;
 
             int fronts = war != null ? Math.Min(war.CopyFronts(hq, fs.Fronts), MaximumFronts) : 0;
