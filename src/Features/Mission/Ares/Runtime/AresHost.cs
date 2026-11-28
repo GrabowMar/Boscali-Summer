@@ -53,9 +53,7 @@ namespace BoscaliSummer.Features.Ares.Runtime
             StopAllCoroutines();
             Disarm();
             batches.Clear();
-            protectedUnits.Clear();
             frozen.Clear();
-            followers.Clear();
             catalogs.Clear();
             munitions = null;
             ResetCheats();

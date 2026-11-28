@@ -11,10 +11,7 @@ namespace BoscaliSummer.Features.Ares.Runtime
 
         public static bool Protects(Unit unit)
         {
-            if (unit == null) return false;
-            if (God && GameManager.IsLocalAircraft(unit)) return true;
-            AresHost host = AresHost.Active;
-            return host != null && host.protectedUnits.Count > 0 && host.protectedUnits.Contains(unit);
+            return unit != null && God && GameManager.IsLocalAircraft(unit);
         }
 
         public static bool LocalDealer(PersistentID dealer) =>
@@ -26,7 +23,7 @@ namespace BoscaliSummer.Features.Ares.Runtime
         private const float LowGravityScale = 0.3f, BulletTimeScale = 0.35f;
         private static readonly Vector3 NormalGravity = new Vector3(0f, -9.81f, 0f);
 
-        private float nextCheatTick, nextRevealTick, nextFollowTick;
+        private float nextCheatTick, nextRevealTick;
 
         public string SetGodMode(bool on)
         {
@@ -134,11 +131,6 @@ namespace BoscaliSummer.Features.Ares.Runtime
                 nextRevealTick = now + 2f;
                 if (AresCheats.Reveal) RevealAll();
                 else TrackSpawned();
-            }
-            if (now >= nextFollowTick)
-            {
-                nextFollowTick = now + 3f;
-                TickFollowers();
             }
         }
 

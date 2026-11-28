@@ -25,7 +25,7 @@ namespace BoscaliSummer.Features.Radio.Runtime
         private VanillaSoundtrackCatalog soundtrackCatalog;
         private string libraryPath;
         private RadioProgram receiver, deck;
-        private string status = "Choose a station", programText = string.Empty, ticker;
+        private string status = "Choose a station", programText = string.Empty;
         private int selectedChannel, selectedTrack, stationRevision;
         private RadioDial tunedDial = RadioDial.Fm(88500);
         private readonly VanillaMusicHold hold = new VanillaMusicHold();
@@ -60,7 +60,6 @@ namespace BoscaliSummer.Features.Radio.Runtime
         public int SelectedChannel => selectedChannel;
         public int StationRevision => stationRevision;
         public string Status => RadioAftermath.Active ? "SA-74N · SIGNAL LOST" : status;
-        public string TickerText => RadioAftermath.Active ? "No station signal. Only static and scattered survivor transmissions." : ticker ?? "Music, adverts and news. Military traffic uses the military channel.";
         public string CurrentProgram => RadioAftermath.Active ? "COMMUNICATIONS BLACKOUT" : programText;
         public bool IsEngaged => receiver != null && receiver.Engaged;
         public bool IsPaused => receiver != null && receiver.IsPaused;
@@ -88,7 +87,6 @@ namespace BoscaliSummer.Features.Radio.Runtime
                 duckUntil = Mathf.Max(duckUntil, Time.unscaledTime + Mathf.Min(seconds, 60f));
         }
         public string GetChannelName(int index) => index >= 0 && index < ChannelCount ? stations[index].Name : string.Empty;
-        public int GetChannelTrackCount(int index) => index >= 0 && index < ChannelCount ? stations[index].Tracks.Length : 0;
         public string GetChannelIconPath(int index) => index >= 0 && index < ChannelCount ? stations[index].IconPath : string.Empty;
         public RadioDial GetChannelDial(int index) => index >= 0 && index < ChannelCount ? stations[index].Dial : RadioDial.Fm(88500);
         public string GetChannelSubtitle(int index)
@@ -169,7 +167,7 @@ namespace BoscaliSummer.Features.Radio.Runtime
             receiver?.SetMuted(false); deck?.SetMuted(false);
             ClearBreak(); cursors.Clear(); songIndex = breakIndex = 0;
             duckUntil = 0f; duckGain = 1f; restoreTime = -1f;
-            programText = string.Empty; ticker = null; nextProgramRefresh = 0f;
+            programText = string.Empty; nextProgramRefresh = 0f;
 
             interruptedVanillaClip = deferredVanillaClip = null; vanillaHeld = false;
             soundtrackCatalog = null; soundtrackMisses = 0; nextSoundtrackProbe = nextVanillaSweep = 0f;
@@ -603,7 +601,6 @@ namespace BoscaliSummer.Features.Radio.Runtime
             if (!started) { status = receiver.LastError ?? "Station audio unavailable"; return; }
             hold.EngageReceiver(); BeginVanillaHold();
             status = (segmentTrack == null ? "Music · " : "On air · ") + track.Title;
-            ticker = track.Title;
             SyncVanillaHold();
         }
         private float Volume => settings?.Volume.Value ?? 1f;
@@ -723,7 +720,6 @@ namespace BoscaliSummer.Features.Radio.Runtime
             programText = RadioProgramming.ProgramName(CurrentStationId, DateTime.Now);
         }
         public string NextBreakText => !RadioAftermath.Active && settings.BroadcastTalk.Value ? (segmentTrack != null ? "MUSIC" : "ADVERT / NEWS") : string.Empty;
-        public float SecondsToBreak => !RadioAftermath.Active && segmentTrack == null && receiver.IsPlaying ? Mathf.Max(0f, Duration - Elapsed) : -1f;
         private string CurrentStationId => CurrentChannel()?.Id ?? string.Empty;
         private void AdvanceDeck()
         {

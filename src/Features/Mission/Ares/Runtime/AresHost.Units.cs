@@ -16,9 +16,7 @@ namespace BoscaliSummer.Features.Ares.Runtime
             public bool ByTimeStop;
         }
 
-        internal readonly HashSet<Unit> protectedUnits = new HashSet<Unit>();
         private readonly Dictionary<Unit, Frozen> frozen = new Dictionary<Unit, Frozen>();
-        private readonly HashSet<Unit> followers = new HashSet<Unit>();
 
         private static readonly FieldInfo ImpactPrev = AccessTools.Field(typeof(ImpactDetector), "velocityPrev");
         private static readonly FieldInfo FuelPrev = AccessTools.Field(typeof(FuelTank), "velocityPrev");
@@ -41,93 +39,6 @@ namespace BoscaliSummer.Features.Ares.Runtime
         private static readonly FieldInfo FanParasiticLoss = AccessTools.Field(typeof(Turbofan), "parasiticThrustLoss");
         private static readonly FieldInfo TurbineCondition = AccessTools.Field(typeof(TurbineEngine), "condition");
         private static readonly FieldInfo TurbineOperable = AccessTools.Field(typeof(TurbineEngine), "operable");
-
-        public int FrozenCount => frozen.Count;
-        public int ProtectedCount => protectedUnits.Count;
-        public int FollowerCount => followers.Count;
-
-        private string ForSelection(string verb, Func<Unit, bool> act)
-        {
-            if (!Host(out string refusal)) return Say(refusal);
-            List<Unit> units = Selection();
-            if (units.Count == 0) return Say("Select units on the map first (click a contact or drag a box).");
-            int done = 0;
-            foreach (Unit unit in units.ToArray())
-            {
-                try { if (unit != null && act(unit)) done++; }
-                catch (Exception error) { log?.LogWarning("[Ares] " + verb + " failed on " + unit.name + ": " + error.Message); }
-            }
-            return Say(verb + ": " + done + " of " + units.Count + " unit(s).");
-        }
-
-        public string RepairSelection() => ForSelection("REPAIRED", RepairUnit);
-        public string RearmSelection() => ForSelection("REARMED", RearmUnit);
-        public string KillSelection() => ForSelection("DESTROYED", unit => { if (unit.disabled) return false; unit.DisableUnit(); return true; });
-        public string DeleteSelection() => ForSelection("DELETED", unit => { Remove(unit); return true; });
-
-        public string CycleSideSelection()
-        {
-            FactionHQ[] sides = FactionRegistry.GetSortedHQs();
-            if (sides == null || sides.Length < 2) return Say("This mission has one side only.");
-            return ForSelection("SWITCHED SIDE", unit =>
-            {
-                int at = Array.IndexOf(sides, unit.NetworkHQ);
-                unit.NetworkHQ = sides[(at + 1) % sides.Length];
-                return true;
-            });
-        }
-
-        public string ToggleProtectSelection()
-        {
-            List<Unit> units = Selection();
-            bool all = units.Count > 0;
-            foreach (Unit unit in units) all &= protectedUnits.Contains(unit);
-            return ForSelection(all ? "VULNERABLE AGAIN" : "INVULNERABLE", unit =>
-            {
-                if (all) protectedUnits.Remove(unit);
-                else protectedUnits.Add(unit);
-                return true;
-            });
-        }
-
-        public string ToggleFreezeSelection()
-        {
-            List<Unit> units = Selection();
-            bool all = units.Count > 0;
-            foreach (Unit unit in units) all &= frozen.ContainsKey(unit);
-            return ForSelection(all ? "UNFROZEN" : "FROZEN", unit => all ? Thaw(unit) : Freeze(unit, false));
-        }
-
-        public string ToggleFollowSelection()
-        {
-            List<Unit> units = Selection();
-            bool all = units.Count > 0;
-            foreach (Unit unit in units) all &= followers.Contains(unit);
-            return ForSelection(all ? "STOPPED FOLLOWING" : "FOLLOWING YOU", unit =>
-            {
-                if (!(unit is GroundVehicle) && !(unit is Ship)) return false;
-                if (all) followers.Remove(unit);
-                else followers.Add(unit);
-                return true;
-            });
-        }
-
-        public string MoveSelectionTo(GlobalPosition at) => ForSelection("ORDERED TO MOVE", unit => Order(unit, at));
-
-        public string TeleportSelectionTo(GlobalPosition at)
-        {
-            List<Unit> units = Selection();
-            if (units.Count == 0) return Say("Select units on the map first.");
-            Vector3 centre = Vector3.zero;
-            foreach (Unit unit in units) centre += unit.transform.position;
-            centre /= units.Count;
-            Vector3 target = at.ToLocalPosition();
-            return ForSelection("TELEPORTED", unit =>
-            {
-                Vector3 offset = unit.transform.position - centre;
-                return Teleport(unit, new Vector3(target.x + offset.x, 0f, target.z + offset.z));
-            });
-        }
 
         public string TakeControl()
         {
@@ -316,24 +227,6 @@ namespace BoscaliSummer.Features.Ares.Runtime
             return true;
         }
 
-        private static bool Order(Unit unit, GlobalPosition at)
-        {
-            if (unit.disabled) return false;
-            if (unit is GroundVehicle vehicle)
-            {
-                vehicle.SetHoldPosition(false);
-                vehicle.UnitCommand.SetDestination(at, true);
-                return true;
-            }
-            if (unit is Ship ship)
-            {
-                ship.SetHoldPosition(false);
-                ship.UnitCommand.SetDestination(at, true);
-                return true;
-            }
-            return false;
-        }
-
         internal static bool Teleport(Unit unit, Vector3 to)
         {
             if (unit == null || unit.disabled || unit is Building) return false;
@@ -397,14 +290,6 @@ namespace BoscaliSummer.Features.Ares.Runtime
                 foreach (ImpactDetector d in o.GetComponentsInChildren<ImpactDetector>(true)) ImpactPrev.SetValue(d, Vector3.zero);
             if (FuelPrev != null)
                 foreach (FuelTank t in o.GetComponentsInChildren<FuelTank>(true)) FuelPrev.SetValue(t, Vector3.zero);
-        }
-
-        private void TickFollowers()
-        {
-            if (followers.Count == 0 || !GameAccess.IsServer() || !LocalAircraft(out Aircraft me)) return;
-            followers.RemoveWhere(unit => unit == null || unit.disabled);
-            GlobalPosition at = me.GlobalPosition();
-            foreach (Unit unit in followers) Order(unit, at);
         }
     }
 }

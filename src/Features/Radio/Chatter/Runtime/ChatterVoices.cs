@@ -48,7 +48,6 @@ namespace BoscaliSummer.Features.Chatter.Runtime
 
         public int ClipsReady { get; private set; }
         public int Voiced { get; private set; }
-        public int BuiltInPacks { get { int n = 0; foreach (Pack p in packs) if (p.BuiltIn) n++; return n; } }
 
         public ChatterVoices(ManualLogSource logger, string dataRoot)
         {
