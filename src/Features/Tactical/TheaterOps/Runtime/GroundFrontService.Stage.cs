@@ -33,8 +33,6 @@ namespace BoscaliSummer.Features.TheaterOps.Runtime
             Frame frame = FrameOf(group, fs);
             if (frame == Frame.NoFront)
             {
-                GroundProbe.FrameNoFront++;
-
                 ClearDestinations(group);
                 group.Approach = default;
                 group.Closing = false;
@@ -43,7 +41,6 @@ namespace BoscaliSummer.Features.TheaterOps.Runtime
             }
             if (frame == Frame.HoldInPlace)
             {
-                GroundProbe.FrameHold++;
                 if (CanDiagnose(group, "side")) Say(group, "no friendly side known (hold in place)");
 
                 foreach (Member member in group.Members) Freeze(member, now, 0f);
@@ -177,7 +174,6 @@ namespace BoscaliSummer.Features.TheaterOps.Runtime
             member.Marched = true;
             member.SlotIndex = -1;
             member.RetryAt = now + 10f;
-            GroundProbe.SlotMarches++;
             return true;
         }
 
@@ -224,7 +220,6 @@ namespace BoscaliSummer.Features.TheaterOps.Runtime
                 member.Degraded = true;
                 member.Destination = member.Vehicle.GlobalPosition();
                 member.SlotIndex = -1;
-                GroundProbe.SlotFallbacks++;
             }
             member.HasDestination = true;
             member.Marched = false;
@@ -275,7 +270,6 @@ namespace BoscaliSummer.Features.TheaterOps.Runtime
             int alive = group.Members.Count;
             if (group.Sealed && FrontlineTactics.ShouldWithdraw(alive, group.Formed))
             {
-                EndContact(fs, group, now);
                 SetStage(group, GroundStage.Withdraw, now);
                 return;
             }
@@ -286,7 +280,6 @@ namespace BoscaliSummer.Features.TheaterOps.Runtime
                 if (group.Stage != GroundStage.Contact)
                 {
                     group.BeforeContact = group.Stage;
-                    group.ContactEntered = now;
                     foreach (Member member in group.Members)
                     {
                         GlobalPosition here = member.Vehicle.GlobalPosition();
@@ -299,10 +292,7 @@ namespace BoscaliSummer.Features.TheaterOps.Runtime
                 return;
             }
             if (group.Stage == GroundStage.Contact)
-            {
-                EndContact(fs, group, now);
                 SetStage(group, group.BeforeContact, now);
-            }
             if (group.Stage != GroundStage.Rally && group.Stage != GroundStage.Line) return;
             int ready = 0;
             foreach (Member member in group.Members)
