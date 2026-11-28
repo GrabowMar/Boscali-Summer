@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace BoscaliSummer.Fire
+namespace BoscaliSummer.Modules.Effects.Fire
 {
     internal sealed class CloudDeckSorting
     {

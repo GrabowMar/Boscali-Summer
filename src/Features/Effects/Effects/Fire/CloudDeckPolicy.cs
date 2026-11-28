@@ -1,4 +1,4 @@
-namespace BoscaliSummer.Fire
+namespace BoscaliSummer.Modules.Effects.Fire
 {
     internal static class CloudDeckPolicy
     {

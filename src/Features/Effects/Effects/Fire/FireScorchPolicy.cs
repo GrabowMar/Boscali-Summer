@@ -1,6 +1,6 @@
 using BoscaliSummer.Core.Math;
 
-namespace BoscaliSummer.Fire
+namespace BoscaliSummer.Modules.Effects.Fire
 {
     internal static class FireScorchPolicy
     {

@@ -4,10 +4,11 @@ using BoscaliSummer.Core.Fx;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Math;
 using BoscaliSummer.Core.Util;
+using BoscaliSummer.Modules.Effects.Buildings;
 using UnityEngine;
 using UnityEngine.Rendering.Universal;
 
-namespace BoscaliSummer.Fire
+namespace BoscaliSummer.Modules.Effects.Fire
 {
     internal sealed class BurnScarPool
     {

@@ -4,7 +4,8 @@ using BoscaliSummer.Core.Util;
 using UnityEngine;
 using UnityEngine.Rendering.Universal;
 
-namespace BoscaliSummer.Fire
+
+namespace BoscaliSummer.Modules.Effects.Buildings
 {
     internal static class DestructionAssets
     {

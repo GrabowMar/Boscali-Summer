@@ -1,6 +1,9 @@
 using System;
+using BoscaliSummer.Core.Contracts;
 using BoscaliSummer.Core.Modules;
 using BoscaliSummer.Core.Ui;
+using BoscaliSummer.Modules.Effects.Buildings;
+using BoscaliSummer.Modules.Effects.Fire;
 using BoscaliSummer.Modules.Effects.Runtime;
 
 namespace BoscaliSummer.Modules.Effects
@@ -8,9 +11,17 @@ namespace BoscaliSummer.Modules.Effects
     internal sealed class EffectsModule : IModule
     {
         private static readonly ModuleMetadata Module = new ModuleMetadata("effects", "Effects");
+        private static readonly Type[] Patches =
+        {
+            typeof(BuildingHitPatch),
+            typeof(BuildingDestructPatch),
+            typeof(BuildingDestructPatch.NativeRubbleCapture),
+            typeof(BulletHitMarkPatch),
+            typeof(MissileScorchPatch)
+        };
 
         public ModuleMetadata Metadata => Module;
-        public Type[] PatchTypes => Array.Empty<Type>();
+        public Type[] PatchTypes => Patches;
 
         public void Install(ModuleContext context)
         {
@@ -19,6 +30,18 @@ namespace BoscaliSummer.Modules.Effects
             context.AddClientEffect(grade);
 
             var fx = context.Settings.Effects;
+            ScorchDecalMaterialResolver.Diagnostics = context.Settings.Diagnostics;
+            context.OnTeardown(() => ScorchDecalMaterialResolver.Diagnostics = null);
+            FireVisualsManager fires = context.AddSceneService<FireVisualsManager>(11);
+            context.AddService<IFireVisuals>(fires);
+            context.AddClientEffect(fires);
+            context.AddSceneService<ImpactScorchManager>(15).Configure(fx, context.Settings.Diagnostics);
+            context.AddSceneService<BuildingCarver>(16).Configure(fx);
+            context.AddSceneService<BuildingHitLedger>(17).Configure(fx);
+            context.AddSceneService<RuinAftermathManager>(20).Configure(fx);
+            context.AddClientSetting("WORLD FX", "IMPACT SCORCH",
+                "Scorch marks and dust where explosive hits land on building walls. Client-local cosmetic; applies to new hits.",
+                fx.ImpactScorchEnabled, ClientPreset.Light);
             Func<float, string> signed = v => Math.Round(v).ToString("+0;-0;0");
             context.AddClientSetting("COLOUR GRADE", "SKY DITHER",
                 "Reduce colour banding in sky and fog gradients. Uses a very fine noise pattern at final output.", fx.Dithering);

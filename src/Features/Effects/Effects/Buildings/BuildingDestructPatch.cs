@@ -5,7 +5,7 @@ using BoscaliSummer.Core.Game;
 using HarmonyLib;
 using UnityEngine;
 
-namespace BoscaliSummer.Fire
+namespace BoscaliSummer.Modules.Effects.Buildings
 {
     [HarmonyPatch]
     internal static class BuildingDestructPatch

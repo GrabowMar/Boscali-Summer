@@ -3,7 +3,7 @@ using HarmonyLib;
 using BoscaliSummer.Core.Diagnostics;
 using UnityEngine;
 
-namespace BoscaliSummer.Fire
+namespace BoscaliSummer.Modules.Effects.Buildings
 {
     internal static class ScorchDecalMaterialResolver
     {

@@ -16,6 +16,15 @@ namespace BoscaliSummer.Modules.Effects.Configuration
         public ConfigEntry<float> LutStrength { get; }
         public ConfigEntry<bool> SharpenEnabled { get; }
         public ConfigEntry<float> SharpenStrength { get; }
+        public ConfigEntry<bool> ImpactScorchEnabled { get; }
+
+        public int MaximumPersistentRuins => 256;
+        public int MaximumRuinSmokeVisuals => 24;
+        public int MaximumCollapseBursts => 4;
+        public float HotRuinSeconds => 120f;
+        public int MaximumImpactScorches => 64;
+        public int ImpactScorchQueue => 32;
+        public int ImpactScorchesPerFrame => 2;
 
         public EffectsSettings(ConfigFile config)
         {
@@ -35,6 +44,9 @@ namespace BoscaliSummer.Modules.Effects.Configuration
             SharpenEnabled = config.Bind("Effects", "SharpenEnabled", true,
                 "AMD FidelityFX RCAS sharpening in the final blit. Needs Enabled.");
             SharpenStrength = config.Bind("Effects", "SharpenStrength", 0.4f, "Sharpening strength, 0 to 1.");
+            ImpactScorchEnabled = config.Bind("Buildings", "ImpactScorchEnabled", true,
+                "Stamp a scorch mark on a building wall where an explosive hit lands. " +
+                "Client-local cosmetic: nothing is tracked or sent to other players.");
         }
     }
 }

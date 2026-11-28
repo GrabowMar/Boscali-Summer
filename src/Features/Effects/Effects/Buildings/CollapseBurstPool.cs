@@ -2,11 +2,11 @@ using System.Collections.Generic;
 using BoscaliSummer.Core.Contracts;
 using BoscaliSummer.Core.Fx;
 using BoscaliSummer.Core.Math;
-using BoscaliSummer.Modules.FireAndDestruction.Configuration;
+using BoscaliSummer.Modules.Effects.Configuration;
 using UnityEngine;
 using UnityEngine.Rendering;
 
-namespace BoscaliSummer.Fire
+namespace BoscaliSummer.Modules.Effects.Buildings
 {
     internal sealed class CollapseBurstPool
     {
@@ -29,11 +29,11 @@ namespace BoscaliSummer.Fire
         private Mesh gritMesh;
         private bool depthLease;
 
-        private FireAndDestructionSettings settings;
+        private EffectsSettings settings;
 
         internal CollapseBurstPool(int impactCapacity = 0) { this.impactCapacity = impactCapacity; }
 
-        internal void Configure(FireAndDestructionSettings fire) => settings = fire;
+        internal void Configure(EffectsSettings fire) => settings = fire;
         internal void Warm()
         {
             if (GameManager.IsHeadless || bursts.Count != 0 || !EnsureAssets()) return;

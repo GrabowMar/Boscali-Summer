@@ -1,6 +1,6 @@
 using System;
 
-namespace BoscaliSummer.Modules.FireAndDestruction.Domain
+namespace BoscaliSummer.Modules.Effects.Buildings
 {
     internal static class RuinDebrisMath
     {

@@ -4,11 +4,11 @@ using System.Threading.Tasks;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Core.Math;
-using BoscaliSummer.Modules.FireAndDestruction.Configuration;
+using BoscaliSummer.Modules.Effects.Configuration;
 using UnityEngine;
 using UnityEngine.Rendering;
 
-namespace BoscaliSummer.Fire
+namespace BoscaliSummer.Modules.Effects.Buildings
 {
     internal sealed class BuildingCarver : MonoBehaviour, ISceneService
     {
@@ -112,8 +112,8 @@ namespace BoscaliSummer.Fire
         internal int MaxAppliesPerFrame { get; private set; }
         internal int CarveCount { get; private set; }
 
-        private FireAndDestructionSettings fire;
-        internal void Configure(FireAndDestructionSettings settings) => fire = settings;
+        private EffectsSettings fire;
+        internal void Configure(EffectsSettings settings) => fire = settings;
 
         private void Awake() => Instance = this;
         private void Start()

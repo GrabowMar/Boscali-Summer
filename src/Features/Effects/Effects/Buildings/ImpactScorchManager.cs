@@ -1,14 +1,14 @@
 using System.Collections.Generic;
 using BoscaliSummer.Core.Math;
-using BoscaliSummer.Modules.FireAndDestruction.Configuration;
 using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Core.Diagnostics;
 using UnityEngine;
 using BoscaliSummer.Core.Contracts;
 using BoscaliSummer.Core.Fx;
+using BoscaliSummer.Modules.Effects.Configuration;
 using UnityEngine.Rendering.Universal;
 
-namespace BoscaliSummer.Fire
+namespace BoscaliSummer.Modules.Effects.Buildings
 {
     internal sealed class ImpactScorchManager : MonoBehaviour, ISceneService
     {
@@ -41,16 +41,16 @@ namespace BoscaliSummer.Fire
         private bool loggedFirstMark, materialWarm;
         private float warmAt;
 
-        private FireAndDestructionSettings Fire { get; set; }
+        private EffectsSettings Settings { get; set; }
         private DiagnosticSettings Diagnostics { get; set; }
 
-        private int QueueCapacity => Fire.ImpactScorchQueue;
-        private int PerFrame => FxBudget.ScaleCount(Fire.ImpactScorchesPerFrame, FxBus.Scales.Particles);
-        private int MaximumMarks => Fire.MaximumImpactScorches;
+        private int QueueCapacity => Settings.ImpactScorchQueue;
+        private int PerFrame => FxBudget.ScaleCount(Settings.ImpactScorchesPerFrame, FxBus.Scales.Particles);
+        private int MaximumMarks => Settings.MaximumImpactScorches;
 
-        internal void Configure(FireAndDestructionSettings fire, DiagnosticSettings diagnostics)
+        internal void Configure(EffectsSettings fire, DiagnosticSettings diagnostics)
         {
-            Fire = fire;
+            Settings = fire;
             Diagnostics = diagnostics;
         }
 
@@ -67,7 +67,7 @@ namespace BoscaliSummer.Fire
         internal void SubmitExplosion(GlobalPosition position, float blastYield)
         {
             if (GameManager.IsHeadless ||
-                !Fire.ImpactScorchEnabled.Value) return;
+                !Settings.ImpactScorchEnabled.Value) return;
 
             if (pending.Count >= QueueCapacity) return;
             pending.Enqueue(new PendingExplosion { Position = position, BlastYield = blastYield });
@@ -77,7 +77,7 @@ namespace BoscaliSummer.Fire
         {
             if (pending.Count == 0 && placements.Count == 0)
             {
-                if (!materialWarm && Time.unscaledTime >= warmAt && !GameManager.IsHeadless && Fire.ImpactScorchEnabled.Value)
+                if (!materialWarm && Time.unscaledTime >= warmAt && !GameManager.IsHeadless && Settings.ImpactScorchEnabled.Value)
                     materialWarm = ScorchDecalMaterialResolver.Step();
                 return;
             }

@@ -1,11 +1,12 @@
 using System.Collections.Generic;
 using BoscaliSummer.Core.Math;
 using BoscaliSummer.Core.Lifecycle;
-using BoscaliSummer.Modules.FireAndDestruction.Domain;
+using BoscaliSummer.Modules.Effects.Configuration;
+using BoscaliSummer.Modules.Effects.Fire;
 using UnityEngine;
 using UnityEngine.Rendering.Universal;
 
-namespace BoscaliSummer.Fire
+namespace BoscaliSummer.Modules.Effects.Buildings
 {
     internal sealed class BuildingHitLedger : MonoBehaviour, ISceneService
     {
@@ -27,10 +28,10 @@ namespace BoscaliSummer.Fire
         private readonly BurnScarPool ashPool = new BurnScarPool();
         private int markHead, scarHead;
 
-        private BoscaliSummer.Modules.FireAndDestruction.Configuration.FireAndDestructionSettings Fire { get; set; }
-        internal void Configure(BoscaliSummer.Modules.FireAndDestruction.Configuration.FireAndDestructionSettings fire) => Fire = fire;
+        private EffectsSettings Settings { get; set; }
+        internal void Configure(EffectsSettings settings) => Settings = settings;
         private void Awake() => Instance = this;
-        private void Start() { if (Fire.ImpactScorchEnabled.Value && !GameManager.IsHeadless) dust.Warm(); }
+        private void Start() { if (Settings.ImpactScorchEnabled.Value && !GameManager.IsHeadless) dust.Warm(); }
         private void OnDestroy() { Clear(); if (Instance == this) Instance = null; }
         public void ResetForScene() { Clear(); if (isActiveAndEnabled) Start(); }
         internal void EmitDebrisDust(GlobalPosition position) => dust.EmitImpact(position, Vector3.up, 3f);
@@ -38,7 +39,7 @@ namespace BoscaliSummer.Fire
 
         internal void SubmitShockwave(MapBuilding building, Vector3 origin, float power)
         {
-            if (GameManager.IsHeadless || !Fire.ImpactScorchEnabled.Value || power < HitEscalation.MinBlastPower) return;
+            if (GameManager.IsHeadless || !Settings.ImpactScorchEnabled.Value || power < HitEscalation.MinBlastPower) return;
             RuinAftermathManager.Instance?.Poke(origin, power);
             if (building == null) return;
 
@@ -63,7 +64,7 @@ namespace BoscaliSummer.Fire
 
         internal void SubmitGunHit(GlobalPosition position)
         {
-            if (!GameManager.IsHeadless && Fire.ImpactScorchEnabled.Value && gunHits.Count < GunQueueCap &&
+            if (!GameManager.IsHeadless && Settings.ImpactScorchEnabled.Value && gunHits.Count < GunQueueCap &&
                 BuildingCarver.InVisualRange(position.ToLocalPosition())) gunHits.Enqueue(position);
         }
         private void Update()
@@ -72,7 +73,7 @@ namespace BoscaliSummer.Fire
             {
                 Vector3 point = gunHits.Dequeue().ToLocalPosition();
 
-                if (!Fire.ImpactScorchEnabled.Value || !BuildingCarver.InVisualRange(point)) continue;
+                if (!Settings.ImpactScorchEnabled.Value || !BuildingCarver.InVisualRange(point)) continue;
                 RuinAftermathManager.Instance?.Poke(point, 0f);
                 int count = Physics.OverlapSphereNonAlloc(point, 4f, overlaps, PhysicsLayers.StaticsMask, QueryTriggerInteraction.Ignore);
                 for (int i = 0; i < count; i++)
@@ -134,7 +135,7 @@ namespace BoscaliSummer.Fire
         }
         internal void StampGroundScar(Vector3 localPosition, float footprintX, float footprintZ)
         {
-            if (GameManager.IsHeadless || !Fire.ImpactScorchEnabled.Value) return;
+            if (GameManager.IsHeadless || !Settings.ImpactScorchEnabled.Value) return;
             GameObject mark = AcquireRingMark(scarMarks, ref scarHead, MaxGroundScars);
             if (mark == null) return;
             float size = HitEscalation.GroundScarDiameter(footprintX, footprintZ);
@@ -146,7 +147,7 @@ namespace BoscaliSummer.Fire
 
         internal void StampTreeRowAsh(GlobalPosition position, float footprintX, float footprintZ)
         {
-            if (GameManager.IsHeadless || !Fire.ImpactScorchEnabled.Value) return;
+            if (GameManager.IsHeadless || !Settings.ImpactScorchEnabled.Value) return;
             ashPool.Stamp(position, HitEscalation.TreeRowAshDiameter(footprintX, footprintZ));
         }
 

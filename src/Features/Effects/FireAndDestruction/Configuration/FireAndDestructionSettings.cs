@@ -9,7 +9,6 @@ namespace BoscaliSummer.Modules.FireAndDestruction.Configuration
         public readonly ConfigEntry<float> FireIntensity;
         public readonly ConfigEntry<int> ActiveFireLimit;
         public readonly ConfigEntry<bool> DemolishUnoccupiedBuildings;
-        public readonly ConfigEntry<bool> ImpactScorchEnabled;
 
         public float BulletIgnitionChance => 0.0025f * (0.65f + 0.35f * FireIntensity.Value);
         public float ExplosiveIgnitionChance => 0.06f * (0.65f + 0.35f * FireIntensity.Value);
@@ -22,14 +21,6 @@ namespace BoscaliSummer.Modules.FireAndDestruction.Configuration
         public bool FireSpreadEnabled => FiresEnabled.Value;
         public float FireSpreadInterval => 11f / (0.88f + 0.12f * FireIntensity.Value);
         public int FireSpreadGenerations => 4;
-        public int MaximumPersistentRuins => 256;
-        public int MaximumRuinSmokeVisuals => 24;
-        public int MaximumCollapseBursts => 4;
-        public float HotRuinSeconds => 120f;
-
-        public int MaximumImpactScorches => 64;
-        public int ImpactScorchQueue => 32;
-        public int ImpactScorchesPerFrame => 2;
 
         public FireAndDestructionSettings(ConfigFile config)
         {
@@ -51,9 +42,6 @@ namespace BoscaliSummer.Modules.FireAndDestruction.Configuration
             DemolishUnoccupiedBuildings = config.Bind("Fires", "DemolishUnoccupiedBuildings", true,
                 "Demolish a civilian building after its fire burns out, unless it has a faction " +
                 "owner. Host-authoritative: on a server, only the host's value applies.");
-            ImpactScorchEnabled = config.Bind("Buildings", "ImpactScorchEnabled", true,
-                "Stamp a scorch mark on a building wall where an explosive hit lands. " +
-                "Client-local cosmetic: nothing is tracked or sent to other players.");
         }
     }
 }

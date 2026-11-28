@@ -1,7 +1,7 @@
 using System;
 using BoscaliSummer.Core.Math;
 
-namespace BoscaliSummer.Modules.FireAndDestruction.Domain
+namespace BoscaliSummer.Modules.Effects.Buildings
 {
     internal static class HitEscalation
     {

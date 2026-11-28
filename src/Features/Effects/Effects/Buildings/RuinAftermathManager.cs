@@ -1,11 +1,11 @@
 using System.Collections.Generic;
-using BoscaliSummer.Modules.FireAndDestruction.Configuration;
-using BoscaliSummer.Modules.FireAndDestruction.Domain;
 using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Core.Game;
+using BoscaliSummer.Modules.Effects.Configuration;
+using BoscaliSummer.Modules.Effects.Fire;
 using UnityEngine;
 
-namespace BoscaliSummer.Fire
+namespace BoscaliSummer.Modules.Effects.Buildings
 {
     internal sealed class RuinAftermathManager : MonoBehaviour, ISceneService
     {
@@ -27,11 +27,11 @@ namespace BoscaliSummer.Fire
         private float nextSelection;
         private float nextVisualTick;
 
-        private FireAndDestructionSettings Fire { get; set; }
+        private EffectsSettings Settings { get; set; }
 
-        internal void Configure(FireAndDestructionSettings fire)
+        internal void Configure(EffectsSettings fire)
         {
-            Fire = fire;
+            Settings = fire;
             collapsePool.Configure(fire);
         }
 
@@ -55,7 +55,7 @@ namespace BoscaliSummer.Fire
         {
             for (int i = 0; i < ruins.Count; i++)
                 if ((ruins[i].Position - position).sqrMagnitude < 64f) return;
-            if (ruins.Count >= Fire.MaximumPersistentRuins) return;
+            if (ruins.Count >= Settings.MaximumPersistentRuins) return;
 
             halfExtents.x = Mathf.Clamp(halfExtents.x, 3f, 32f);
             halfExtents.y = Mathf.Clamp(halfExtents.y, 3f, 32f);
@@ -111,7 +111,7 @@ namespace BoscaliSummer.Fire
             Vector3 wind = NetworkSceneSingleton<LevelInfo>.i != null
                 ? NetworkSceneSingleton<LevelInfo>.i.GetWind()
                 : Vector3.zero;
-            float hotSeconds = Fire.HotRuinSeconds;
+            float hotSeconds = Settings.HotRuinSeconds;
             for (int i = 0; i < ruins.Count; i++)
             {
                 RuinSite site = ruins[i];
@@ -136,7 +136,7 @@ namespace BoscaliSummer.Fire
         private void SelectVisuals(Vector3 cameraPosition)
         {
             for (int i = 0; i < ruins.Count; i++) ruins[i].Desired = false;
-            int budget = Mathf.Min(Fire.MaximumRuinSmokeVisuals, ruins.Count);
+            int budget = Mathf.Min(Settings.MaximumRuinSmokeVisuals, ruins.Count);
             float maximumDistanceSq = 6000f * 6000f;
             for (int slot = 0; slot < budget; slot++)
             {

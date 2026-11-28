@@ -4,7 +4,7 @@ using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Math;
 using UnityEngine;
 
-namespace BoscaliSummer.Fire
+namespace BoscaliSummer.Modules.Effects.Fire
 {
     internal abstract class ParticleVisual
     {

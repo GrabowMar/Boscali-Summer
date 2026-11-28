@@ -3,11 +3,12 @@ using System.Collections.Generic;
 using BoscaliSummer.Core.Contracts;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Lifecycle;
+using BoscaliSummer.Modules.Effects.Buildings;
 using NuclearOption.Effects;
 using UnityEngine;
 using UnityEngine.Rendering;
 
-namespace BoscaliSummer.Fire
+namespace BoscaliSummer.Modules.Effects.Fire
 {
     internal sealed class FireVisualsManager : MonoBehaviour, ISceneService, IFireVisuals, IClientEffect
     {

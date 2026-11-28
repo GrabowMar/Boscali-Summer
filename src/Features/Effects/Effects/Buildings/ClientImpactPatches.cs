@@ -4,7 +4,7 @@ using BoscaliSummer.Core.Diagnostics;
 using HarmonyLib;
 using UnityEngine;
 
-namespace BoscaliSummer.Fire
+namespace BoscaliSummer.Modules.Effects.Buildings
 {
     [HarmonyPatch(typeof(BulletSim.Bullet), "TrajectoryTrace")]
     internal static class BulletHitMarkPatch

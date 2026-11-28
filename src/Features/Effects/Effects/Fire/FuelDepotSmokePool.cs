@@ -6,7 +6,7 @@ using BoscaliSummer.Core.Fx;
 using BoscaliSummer.Core.Math;
 using UnityEngine;
 
-namespace BoscaliSummer.Fire
+namespace BoscaliSummer.Modules.Effects.Fire
 {
     internal sealed class FuelDepotSmokePool
     {
