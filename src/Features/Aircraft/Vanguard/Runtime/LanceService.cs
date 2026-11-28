@@ -80,8 +80,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
 
         public bool Owner => Aircraft != null && Aircraft.LocalSim;
 
-        public int StateCode => Phase == LancePhase.Charging ? 1 : Phase == LancePhase.Fault ? 3 : Phase == LancePhase.Idle ? 0 : 2;
-
         public int Rank => Phase == LancePhase.Charging ? 3 : Phase != LancePhase.Idle ? 2 : Heat > 0.12f ? 1 : 0;
 
         public float Draw(float now)
@@ -157,8 +155,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
         private readonly List<Gun> gone = new List<Gun>();
         private IHudBoard board;
         private IHudLine chargeLine, heatLine, busLine;
-
-        public static int HudLines => instance == null ? 0 : (instance.chargeLine != null ? 1 : 0) + (instance.heatLine != null ? 1 : 0) + (instance.busLine != null ? 1 : 0);
 
         private void Awake() => instance = this;
 

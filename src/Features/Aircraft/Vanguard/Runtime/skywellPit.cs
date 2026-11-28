@@ -95,12 +95,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             return accepted;
         }
 
-        public static PitOrder OrderOf(Aircraft receiver) =>
-            instance != null && receiver != null && instance.prefs.TryGetValue(receiver, out PitPrefs p) ? p.Order : PitOrder.Both;
-
-        public static int PriorityOf(Aircraft receiver) =>
-            instance != null && receiver != null && instance.prefs.TryGetValue(receiver, out PitPrefs p) ? p.Priority : -1;
-
         private void BeginStop(Kit kit, Aircraft r, float now)
         {
             kit.Jobs.Clear();

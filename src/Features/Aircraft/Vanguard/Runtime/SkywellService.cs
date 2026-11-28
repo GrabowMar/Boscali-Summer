@@ -500,16 +500,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             return Mathf.Max(0f, a.fuelLevel * quantity / level - quantity);
         }
 
-        internal static int MissingRounds(Aircraft a)
-        {
-            int missing = 0;
-            if (a.weaponStations == null) return 0;
-            foreach (WeaponStation s in a.weaponStations)
-                if (s?.WeaponInfo != null && !s.WeaponInfo.cargo && !s.WeaponInfo.nuclear && s.WeaponInfo.massPerRound > 0f)
-                    missing += Mathf.Max(0, s.FullAmmo - s.GetAmmoTotal());
-            return missing;
-        }
-
         private static void Publish(Kit kit)
         {
             bool serving = kit.Receiver != null && kit.State == TenderState.Service && kit.JobIndex < kit.Jobs.Count;

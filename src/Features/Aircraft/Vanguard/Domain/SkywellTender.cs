@@ -113,13 +113,6 @@ namespace BoscaliSummer.Features.Vanguard.Domain
         public static float WorkHeight(float targetY, float bellyY, float reach, float want) =>
             Mathf.Clamp(targetY - Mathf.Min(want, 0.8f * reach), bellyY - 5f, bellyY - BellyClear);
 
-        public static float BoxDistance(Vector3 point, Vector3 centre, Vector3 extents)
-        {
-            Vector3 d = point - centre;
-            var outside = new Vector3(Mathf.Max(0f, Mathf.Abs(d.x) - extents.x), Mathf.Max(0f, Mathf.Abs(d.y) - extents.y), Mathf.Max(0f, Mathf.Abs(d.z) - extents.z));
-            return outside.magnitude;
-        }
-
         public static Vector3 ClampTether(Vector3 winch, Vector3 pos, float max)
         {
             Vector3 d = pos - winch;

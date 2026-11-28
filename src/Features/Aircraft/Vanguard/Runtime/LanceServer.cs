@@ -51,16 +51,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
         public static float HeatOf(Aircraft aircraft, byte station) =>
             Shooters.TryGetValue(aircraft.persistentID.Id, out Shooter s) && s.Rails.TryGetValue(station, out LanceRail rail) ? rail.Heat : 0f;
 
-        public static void SetHeat(Aircraft aircraft, float heat)
-        {
-            if (!Shooters.TryGetValue(aircraft.persistentID.Id, out Shooter s)) return;
-            foreach (LanceRail rail in s.Rails.Values)
-            {
-                rail.Heat = heat;
-                rail.HeatAt = Time.time;
-            }
-        }
-
         public static void Prune(float now)
         {
             if (now < nextPrune) return;

@@ -73,16 +73,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             };
         }
 
-        internal bool HamilcarAimAt(GlobalPosition point)
-        {
-            if (role != VanguardRole.Lander) return false;
-            target = null;
-            hamilcarAim = point;
-            hamilcarApproach = Vector3.zero;
-            HamilcarPlan();
-            return true;
-        }
-
         private float HamilcarMinSpeed() => hamilcarPhase >= HamilcarPhase.Final ? 0f : 20f;
 
         private float HamilcarLifetime() => hamilcarPhase >= HamilcarPhase.Slide ? float.MaxValue : 900f;
