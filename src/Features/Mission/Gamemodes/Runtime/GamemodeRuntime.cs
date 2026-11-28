@@ -148,6 +148,12 @@ namespace BoscaliSummer.Features.Gamemodes.Runtime
                 }
             if (!found)
             {
+                List<string> own = ModeStrips();
+                found = own.Count >= 2 && bases.TryGetValue(own[0], out source) && bases.TryGetValue(own[1], out destinations[0]);
+                if (found) destinations[1] = destinations[0];
+            }
+            if (!found)
+            {
                 problem = "Heavyweight route unavailable: this map has none of the mode's airfields.";
                 return false;
             }
@@ -160,8 +166,17 @@ namespace BoscaliSummer.Features.Gamemodes.Runtime
         private static readonly string[][] Routes =
         {
             new[] { "Maris Airport", "K92 Highway Strip", "South Boscali General Aviation" },
-            new[] { "Tassara Strip 1", "Tassara Strip 2", "Tassara Strip 2" },
         };
+
+        internal static List<string> ModeStrips()
+        {
+            var names = new List<string>();
+            List<SavedAirbase> saved = MissionManager.CurrentMission?.airbases;
+            if (saved == null) return names;
+            foreach (SavedAirbase airbase in saved)
+                if (airbase != null && airbase.IsOverride && !airbase.Disabled && !string.IsNullOrEmpty(airbase.UniqueName)) names.Add(airbase.UniqueName);
+            return names;
+        }
 
         private int Team(FactionHQ hq) => hq == null ? -1 : hq == teams[0] ? 0 : hq == teams[1] ? 1 : -1;
         private static string Field(Airbase airbase) => airbase != null ? airbase.SavedAirbase?.UniqueName ?? "" : "";

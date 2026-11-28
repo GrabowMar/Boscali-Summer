@@ -200,8 +200,11 @@ namespace BoscaliSummer.Features.Gamemodes.Runtime
             rotation = Quaternion.identity;
 
             Airbase north = null, south = null;
-            foreach (string[] pair in new[] { new[] { "K92 Highway Strip", "Dustbowl Highway Strip" }, new[] { "Tassara Strip 1", "Tassara Strip 2" } })
-                if (FactionRegistry.airbaseLookup.TryGetValue(pair[0], out north) && FactionRegistry.airbaseLookup.TryGetValue(pair[1], out south)) break;
+            if (!FactionRegistry.airbaseLookup.TryGetValue("K92 Highway Strip", out north) || !FactionRegistry.airbaseLookup.TryGetValue("Dustbowl Highway Strip", out south))
+            {
+                List<string> own = GamemodeRuntime.ModeStrips();
+                if (own.Count < 2 || !FactionRegistry.airbaseLookup.TryGetValue(own[0], out north) || !FactionRegistry.airbaseLookup.TryGetValue(own[1], out south)) return false;
+            }
             if (hq == null || hq.faction == null || north == null || south == null || north.center == null || south.center == null) return false;
             bool boscali = hq.faction.factionName == "Boscali";
             if (!boscali && hq.faction.factionName != "Primeva") return false;

@@ -96,8 +96,8 @@ namespace BoscaliSummer.Features.Maps.Runtime
                         if (mode.bote != null && Chainloader.PluginInfos.ContainsKey("com.minec.bote"))
                             root.Merge(mode.bote, new JsonMergeSettings { MergeArrayHandling = MergeArrayHandling.Concat });
                     }
+                    Own(root, entry.Manifest, mode?.sides);
                     Stand(root, entry.Manifest, mode?.sides);
-                    Own(root, entry.Manifest);
                     json = root.ToString(Formatting.None);
                     return true;
                 }
@@ -108,17 +108,17 @@ namespace BoscaliSummer.Features.Maps.Runtime
                 }
             }
 
-            private static void Own(JObject root, MapManifest manifest)
+            private static void Own(JObject root, MapManifest manifest, Dictionary<string, string> sides)
             {
                 if (!(root["airbases"] is JArray airbases)) root["airbases"] = airbases = new JArray();
                 for (int n = 0; n < manifest.strips.Length; n++)
                 {
                     MapManifest.Strip strip = manifest.strips[n];
-                    string side = strip?.side == "red" ? "Primeva" : strip?.side == "blue" ? "Boscali" : "Neutral";
                     string name = manifest.displayName + " Strip " + (n + 1);
-                    JToken there = airbases.FirstOrDefault(a => (string)a["UniqueName"] == name);
-                    if (there != null) there["faction"] = side;
-                    else airbases.Add(new JObject { ["UniqueName"] = name, ["faction"] = side, ["Capturable"] = true });
+                    if (airbases.Any(a => (string)a["UniqueName"] == name)) continue;
+                    string side = sides != null && sides.TryGetValue(strip?.side ?? "", out string named) && !string.IsNullOrEmpty(named) ? named :
+                        strip?.side == "red" ? "Primeva" : strip?.side == "blue" ? "Boscali" : "Neutral";
+                    airbases.Add(new JObject { ["UniqueName"] = name, ["faction"] = side, ["Capturable"] = true });
                 }
             }
 
