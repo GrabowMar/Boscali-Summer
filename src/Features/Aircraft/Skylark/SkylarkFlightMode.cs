@@ -5,6 +5,7 @@ using UnityEngine;
 using BoscaliSummer.Core;
 using BoscaliSummer.Core.Diagnostics;
 using BoscaliSummer.Core.Game;
+using BoscaliSummer.Core.Util;
 
 namespace BoscaliSummer.Features.Skylark
 {
@@ -24,8 +25,9 @@ namespace BoscaliSummer.Features.Skylark
         private const float GearDownAlt = 10f, GearDownSpeed = 25f, GearUpAlt = 15f, GearSettle = 1f, GearRest = 4f;
         private static readonly string[] Names = { "DRONE", "PLANE" };
         private static readonly FieldInfo ModeField = AccessTools.Field(typeof(DuctedThrustSystem), "mode");
-        private static readonly FieldInfo ThrottleField = AccessTools.Field(typeof(PilotPlayerState), "simulatedThrottle");
-        private static readonly FieldInfo RadarHitField = AccessTools.Field(typeof(Unit), "hit");
+        private static readonly AccessTools.FieldRef<DuctedThrustSystem, int> ModeRef = FieldRefs.OrNull<DuctedThrustSystem, int>("mode");
+        private static readonly AccessTools.FieldRef<PilotPlayerState, float> ThrottleRef = FieldRefs.OrNull<PilotPlayerState, float>("simulatedThrottle");
+        private static readonly AccessTools.FieldRef<Unit, RaycastHit> RadarHitRef = FieldRefs.OrNull<Unit, RaycastHit>("hit");
         private Aircraft aircraft;
         private DuctedThrustSystem propulsion;
         private SkylarkDrive drive;
@@ -35,7 +37,7 @@ namespace BoscaliSummer.Features.Skylark
         private PilotBaseState commandSource;
         private Vector3 stick, fanMix;
         private Vector2 attitudeTrim;
-        private object manual, forward;
+        private int manual, forward;
         private bool seeded;
         private float pilotThrottle, collectiveTrim, mixAuthority, collectiveCommand, gearWant, gearIdle;
 
@@ -52,8 +54,8 @@ namespace BoscaliSummer.Features.Skylark
             engine = GetComponentInChildren<Turbofan>();
             availableThrust = SkylarkTemplate.Get<AnimationCurve>(propulsion, "thrustAtAirspeed");
             inputs = aircraft.GetInputs();
-            manual = Enum.Parse(ModeField.FieldType, "Manual");
-            forward = Enum.Parse(ModeField.FieldType, "Forward");
+            manual = Convert.ToInt32(Enum.Parse(ModeField.FieldType, "Manual"));
+            forward = Convert.ToInt32(Enum.Parse(ModeField.FieldType, "Forward"));
             foreach (LandingGear gear in GetComponentsInChildren<LandingGear>(true)) gear.onGearBreak += Broke;
         }
 
@@ -75,7 +77,7 @@ namespace BoscaliSummer.Features.Skylark
             attitudeTrim = Vector2.zero;
             mixAuthority = 0f;
             gearWant = 0f;
-            ModeField.SetValue(propulsion, manual);
+            ModeRef(propulsion) = manual;
             if (announce) SkylarkControl.Say("MODE: " + Names[(int)mode]);
         }
 
@@ -89,9 +91,9 @@ namespace BoscaliSummer.Features.Skylark
             commandSource = source;
             stick = new Vector3(Shape(rawAxes.z, DroneStickDeadzone), Shape(rawAxes.y, DroneStickDeadzone), Shape(rawAxes.x, DroneStickDeadzone));
             float throttle = inputs.throttle;
-            if (source is PilotPlayerState player && ThrottleField != null)
+            if (source is PilotPlayerState player && ThrottleRef != null)
             {
-                throttle = (float)ThrottleField.GetValue(player);
+                throttle = ThrottleRef(player);
                 if (PlayerSettings.throttleUseNegative) throttle = .5f * (throttle + 1f);
                 if (aircraft.GetAircraftParameters().takeoffDistance == 0f && PlayerSettings.invertCollective) throttle = 1f - throttle;
             }
@@ -105,11 +107,11 @@ namespace BoscaliSummer.Features.Skylark
             if (!seeded) Seed();
             if (SkylarkControl.FansHeld)
             {
-                if (ModeField.GetValue(propulsion).Equals(manual)) ModeField.SetValue(propulsion, forward);
+                if (ModeRef(propulsion) == manual) ModeRef(propulsion) = forward;
                 return;
             }
 
-            if (!ModeField.GetValue(propulsion).Equals(manual)) ModeField.SetValue(propulsion, manual);
+            if (ModeRef(propulsion) != manual) ModeRef(propulsion) = manual;
             ControlsFilter filter = aircraft.GetControlsFilter();
             float altitude = aircraft.radarAlt;
             if (Mode == VectorMode.Plane)
@@ -228,8 +230,8 @@ namespace BoscaliSummer.Features.Skylark
 
         private Vector3 SurfaceVelocity(float altitude)
         {
-            if (altitude > 18f || RadarHitField == null) return Vector3.zero;
-            var hit = (RaycastHit)RadarHitField.GetValue(aircraft);
+            if (altitude > 18f || RadarHitRef == null) return Vector3.zero;
+            var hit = RadarHitRef(aircraft);
             Rigidbody surface = hit.rigidbody;
             return surface != null ? surface.GetPointVelocity(hit.point) * (1f - Mathf.InverseLerp(8f, 18f, altitude)) : Vector3.zero;
         }
