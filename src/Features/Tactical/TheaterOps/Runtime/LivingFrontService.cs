@@ -29,7 +29,7 @@ namespace BoscaliSummer.Features.TheaterOps.Runtime
     }
 
     internal sealed partial class LivingFrontService : MonoBehaviour, ISceneService, ITheaterWarView, ITheaterAirStationView,
-        ITheaterWarHost, IOperationFocusSource, IGroundWarSource
+        ITheaterWarHost, IOperationFocusSource
     {
         internal static LivingFrontService Active { get; private set; }
         internal bool Authoritative => settings != null && settings.Enabled.Value && GameAccess.IsServer();

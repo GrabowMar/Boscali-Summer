@@ -146,7 +146,7 @@ namespace BoscaliSummer.Features.TheaterOps.Runtime
         private static int rtsInstalled = -1;
 
         private TheaterOpsSettings settings;
-        private IGroundWarSource war;
+        private LivingFrontService war;
         private ITerritoryIngress territory;
         private int nextGroupId = 1;
         private int sweepCursor;
@@ -154,7 +154,7 @@ namespace BoscaliSummer.Features.TheaterOps.Runtime
         private float lastPass;
         private bool adapterOn, warnedConflict;
 
-        internal void Configure(TheaterOpsSettings config, IGroundWarSource warSource)
+        internal void Configure(TheaterOpsSettings config, LivingFrontService warSource)
         {
             settings = config;
             war = warSource;

@@ -20,11 +20,8 @@ namespace BoscaliSummer.Features.Events.Presentation
         private const float ReferenceHeight = 1080f;
         private const float Top = 38f;
         private const float Height = 214f;
-        private const float CompactHeight = 50f;
         private const float FadeInSeconds = 0.18f;
         private const float FadeOutSeconds = 0.28f;
-        private const float CollapseSeconds = 0.32f;
-        private const float ExpandSeconds = 8f;
 
         private EventsSettings settings;
         private EventsManager events;
@@ -37,12 +34,8 @@ namespace BoscaliSummer.Features.Events.Presentation
         private CanvasGroup group;
         private EventAlertTone tone;
         private RectTransform expandedPanel;
-        private RectTransform compactPanel;
-        private CanvasGroup expandedGroup;
-        private CanvasGroup compactGroup;
         private AvFx expandedFx;
         private EventsMfdPanel.EventPlateArt plate;
-        private EventsMfdPanel.EventPlateArt compactPlate;
         private TMP_Text stamp;
         private TMP_Text target;
         private TMP_Text eyebrow;
@@ -52,19 +45,14 @@ namespace BoscaliSummer.Features.Events.Presentation
         private TMP_Text flavor;
         private TMP_Text nextOrder;
         private TMP_Text clock;
-        private TMP_Text compactTitle;
-        private TMP_Text compactImpact;
-        private TMP_Text compactClock;
         private TMP_Text effectLabel, nextLabel;
         private AvHazardGraphic onAir;
         private AvControl expandedAction;
-        private AvHit compactOpen;
 
         private int shownSerial;
         private int lastOrderSecond = -1;
         private float openedAt;
         private float closeAt;
-        private float collapseAt;
         private float duration;
         private float targetAlpha;
         private float layoutWidth;
@@ -88,19 +76,16 @@ namespace BoscaliSummer.Features.Events.Presentation
             activeView = null;
             activeCabinet = null;
             shownCabinetSerial = int.MinValue;
-            expandedPanel = compactPanel = null;
-            expandedGroup = compactGroup = null;
+            expandedPanel = null;
             expandedFx = null;
-            plate = compactPlate = null;
+            plate = null;
             stamp = target = eyebrow = title = scope = impact = flavor = nextOrder = clock = null;
-            compactTitle = compactImpact = compactClock = null;
             effectLabel = nextLabel = null;
             onAir = null;
             expandedAction = null;
-            compactOpen = null;
             shownSerial = 0;
             lastOrderSecond = -1;
-            openedAt = closeAt = collapseAt = duration = targetAlpha = 0f;
+            openedAt = closeAt = duration = targetAlpha = 0f;
             failed = false;
             EventArtCache.Clear();
         }
@@ -147,7 +132,6 @@ namespace BoscaliSummer.Features.Events.Presentation
             activeCabinet = null;
             expandedAction.Label = "DISMISS";
             expandedAction.SetIcon(AvIcon.X);
-            compactOpen.Interactable = false;
             effectLabel.text = "BATTLEFIELD EFFECT";
             nextLabel.text = "NEXT ORDER";
 
@@ -162,9 +146,6 @@ namespace BoscaliSummer.Features.Events.Presentation
             impact.text = view.EffectSummary;
             impact.color = ink;
             flavor.text = view.FlavorText;
-            compactTitle.text = view.Title.ToUpperInvariant();
-            compactImpact.text = view.EffectSummary;
-            compactImpact.color = ink;
 
             BindPictures();
             UpdateNextOrder(MissionTime());
@@ -178,13 +159,8 @@ namespace BoscaliSummer.Features.Events.Presentation
             openedAt = Time.unscaledTime;
             duration = Mathf.Clamp(settings?.AlertSeconds.Value ?? 20f, 8f, 60f);
             closeAt = openedAt + duration;
-            collapseAt = openedAt + Mathf.Min(duration * 0.5f, ExpandSeconds);
             targetAlpha = 1f;
             lastOrderSecond = -1;
-            expandedPanel.gameObject.SetActive(true);
-            compactPanel.gameObject.SetActive(false);
-            expandedGroup.alpha = 1f;
-            compactGroup.alpha = 0f;
             expandedFx?.Play(AvFxKind.Dissolve, 0.8f, 6f);
             tone?.Play();
             return true;
@@ -199,14 +175,13 @@ namespace BoscaliSummer.Features.Events.Presentation
             stamp.text = "CABINET DECISION";
             target.text = card.Kicker;
             eyebrow.text = "DECISION // PENDING";
-            title.text = compactTitle.text = card.Title.ToUpperInvariant();
+            title.text = card.Title.ToUpperInvariant();
             scope.text = "ANY PILOT MAY ANSWER";
-            impact.text = compactImpact.text = "OPEN EVN > DISPATCH";
-            impact.color = compactImpact.color = ink;
+            impact.text = "OPEN EVN > DISPATCH";
+            impact.color = ink;
             flavor.text = card.Text;
             expandedAction.Label = "OPEN EVN";
             expandedAction.SetIcon(AvIcon.ChevronRight);
-            compactOpen.Interactable = true;
             effectLabel.text = "YOUR RESPONSE";
             nextLabel.text = "CABINET ACTION";
             BindPictures();
@@ -226,9 +201,7 @@ namespace BoscaliSummer.Features.Events.Presentation
             {
                 Sprite art = EventArtCache.Get(activeCabinet.ArtKey, "tier_medium");
                 plate.Bind(art, AvIcon.Flag, AvTheme.RailCaution);
-                compactPlate.Bind(art, AvIcon.Flag, AvTheme.RailCaution);
                 plate.Layout(plate.Root.rect.width, plate.Root.rect.height);
-                compactPlate.Layout(compactPlate.Root.rect.width, compactPlate.Root.rect.height);
                 return;
             }
             if (activeView == null) return;
@@ -237,9 +210,7 @@ namespace BoscaliSummer.Features.Events.Presentation
             Sprite poster = EventArtCache.Get(activeView.IconKey, "tier_super");
             AvIcon icon = EventsMfdPanel.CategoryIcon(activeView.Category);
             plate.Bind(poster, icon, ink);
-            compactPlate.Bind(poster, icon, ink);
             plate.Layout(plate.Root.rect.width, plate.Root.rect.height);
-            compactPlate.Layout(compactPlate.Root.rect.width, compactPlate.Root.rect.height);
         }
 
         private void Tick()
@@ -261,16 +232,7 @@ namespace BoscaliSummer.Features.Events.Presentation
             float countdown = activeCabinet != null ? Mathf.Ceil(activeCabinet.SecondsLeft) : remaining;
             clock.text = (activeCabinet != null ? "ANSWER " : "ON AIR ") + AvNum.Clock(countdown);
             if (onAir != null) onAir.Value = duration > 0f ? Mathf.Clamp01(remaining / duration) : 0f;
-            compactClock.text = AvNum.Clock(countdown);
             UpdateNextOrder(MissionTime());
-
-            float t = Mathf.SmoothStep(0f, 1f,
-                Mathf.Clamp01((now - collapseAt) / CollapseSeconds));
-            expandedPanel.gameObject.SetActive(t < 1f);
-            expandedGroup.alpha = 1f - t;
-            expandedPanel.anchoredPosition = new Vector2(layoutOffset, -Top - 12f * t);
-            compactPanel.gameObject.SetActive(t > 0f);
-            compactGroup.alpha = t;
         }
 
         private void UpdateNextOrder(float missionTime)
@@ -339,7 +301,6 @@ namespace BoscaliSummer.Features.Events.Presentation
             layoutOffset = left + layoutWidth * .5f - canvasWidth * .5f;
 
             BuildExpanded((RectTransform)host.transform);
-            BuildCompact((RectTransform)host.transform);
             tone = new EventAlertTone(host.transform);
         }
 
@@ -359,8 +320,9 @@ namespace BoscaliSummer.Features.Events.Presentation
             Color dim = AvStyleHost.FuiColor("ink-dim", AvTheme.Dim);
             Color danger = AvStyleHost.FuiColor("danger", AvTheme.RailDanger);
 
-            expandedPanel = Panel("MfdDispatch", screen, Top, width, Height, out expandedGroup);
+            expandedPanel = Panel("MfdDispatch", screen, Top, width, Height);
             expandedPanel.anchoredPosition = new Vector2(layoutOffset, -Top);
+            BoscaliSummer.Core.Ui.MapControlRects.Register(expandedPanel);
             AvFrame frame = AvFrame.Add(expandedPanel, "Frame", AvChamfer.Diagonal(6f));
             AvLay.Fill(frame.rectTransform);
             frame.Paint(ground, danger.WithAlpha(0.65f));
@@ -433,56 +395,16 @@ namespace BoscaliSummer.Features.Events.Presentation
             AvLay.Place(expandedAction.Rect, width - 145f, 178f, 131f, 31f);
         }
 
-        private void BuildCompact(RectTransform screen)
-        {
-            float width = Mathf.Min(900f, layoutWidth);
-            Color ground = AvStyleHost.FuiColor("ground", AvTheme.Ground).WithAlpha(0.99f);
-            Color ink = AvStyleHost.FuiColor("ink", AvTheme.TextPrimary);
-            Color dim = AvStyleHost.FuiColor("ink-dim", AvTheme.Dim);
-            Color danger = AvStyleHost.FuiColor("danger", AvTheme.RailDanger);
-
-            compactPanel = Panel("MfdDispatchBrief", screen, Top, width, CompactHeight, out compactGroup);
-            compactPanel.anchoredPosition = new Vector2(layoutOffset - (layoutWidth - width) * .5f, -Top);
-
-            BoscaliSummer.Core.Ui.MapControlRects.Register(expandedPanel);
-            BoscaliSummer.Core.Ui.MapControlRects.Register(compactPanel);
-            AvFrame frame = AvFrame.Add(compactPanel, "Frame", AvChamfer.Diagonal(4f));
-            AvLay.Fill(frame.rectTransform);
-            frame.Paint(ground, danger.WithAlpha(0.65f));
-
-            compactPlate = new EventsMfdPanel.EventPlateArt(compactPanel, 20f);
-            frame.raycastTarget = true;
-            compactOpen = AvHit.On(frame);
-            compactOpen.Click = e => { if (activeCabinet != null) { AvConsole.Open("EVN", "DISPATCH"); Dismiss(); } };
-            AvLay.Place(compactPlate.Root, 0f, 0f, 90f, CompactHeight);
-            compactPlate.Layout(90f, CompactHeight);
-
-            compactTitle = AvText.Make(compactPanel, "CompactTitle", AvTextRole.Head, "", TextAlignmentOptions.TopLeft);
-            compactTitle.color = ink;
-            AvLay.Place(compactTitle.rectTransform, 106f, 6f, width - 286f, 21f);
-            compactImpact = AvText.Make(compactPanel, "CompactImpact", AvTextRole.DataSmall, "", TextAlignmentOptions.TopLeft);
-            AvLay.Place(compactImpact.rectTransform, 106f, 28f, width - 286f, 18f);
-            compactClock = AvText.Make(compactPanel, "CompactClock", AvTextRole.DataStrong, "", TextAlignmentOptions.MidlineRight);
-            compactClock.color = dim;
-            AvLay.Place(compactClock.rectTransform, width - 172f, 12f, 112f, 27f);
-            AvControl compactDismiss = AvControl.Make(compactPanel,
-                new AvControl.Spec("", Dismiss, AvButtonStyle.Quiet, AvIcon.X));
-            compactDismiss.Help = "Hide this notice. Events continue and cabinet requests remain available on EVN DISPATCH.";
-            AvLay.Place(compactDismiss.Rect, width - 46f, 10f, 32f, 30f);
-            compactPanel.gameObject.SetActive(false);
-        }
-
         private static RectTransform Panel(string name, RectTransform screen, float top,
-            float width, float height, out CanvasGroup canvasGroup)
+            float width, float height)
         {
-            var go = new GameObject(name, typeof(RectTransform), typeof(CanvasGroup));
+            var go = new GameObject(name, typeof(RectTransform));
             var rect = (RectTransform)go.transform;
             rect.SetParent(screen, false);
             rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 1f);
             rect.pivot = new Vector2(0.5f, 1f);
             rect.anchoredPosition = new Vector2(0f, -top);
             rect.sizeDelta = new Vector2(width, height);
-            canvasGroup = go.GetComponent<CanvasGroup>();
             return rect;
         }
 

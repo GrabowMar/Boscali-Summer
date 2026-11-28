@@ -16,11 +16,4 @@ namespace BoscaliSummer.Features.TheaterOps.Runtime
         internal readonly float X, Z;
         internal GroundFront(string key, string label, float x, float z) { Key = key; Label = label; X = x; Z = z; }
     }
-
-    internal interface IGroundWarSource
-    {
-        bool TryGetOperation(FactionHQ hq, out GroundOperation operation);
-
-        int CopyFronts(FactionHQ hq, System.Collections.Generic.List<GroundFront> into);
-    }
 }

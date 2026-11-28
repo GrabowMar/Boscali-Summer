@@ -13,19 +13,16 @@ namespace BoscaliSummer.Features.DynamicOperations.Runtime
         private const string Owner = "dynamic-operations";
         private const string Channel = "contracts";
 
-        private const int MaxRows = 1;
-        private static readonly string[] CardKeys = { "card0" };
+        private const string CardKey = "card0";
         private const float ContentSeconds = 0.25f;
 
         private OperationsManager manager;
         private IHudBoard board;
-        private readonly IHudLine[] lines = new IHudLine[MaxRows];
-        private readonly int[] shownIds = new int[MaxRows];
-        private readonly bool[] inside = new bool[MaxRows];
-        private readonly string[] phaseTitles = new string[MaxRows];
+        private IHudLine line;
+        private int shownId;
+        private bool inside;
+        private string phaseTitle = string.Empty;
         private readonly ContractCard[] cards = new ContractCard[OperationBoard.MaximumCards];
-        private readonly ContractCard[] selected = new ContractCard[MaxRows];
-        private readonly float[] distances = new float[MaxRows];
         private float nextContent;
         private bool wanted;
         private int announced;
@@ -88,22 +85,15 @@ namespace BoscaliSummer.Features.DynamicOperations.Runtime
             if (!ModuleServices.TryGet(out board)) return;
 
             var self = aircraft.transform.position.ToGlobalPosition().AsVector3();
-            int shown = ContractSelection.Select(cards, count, self.x, self.z, selected, distances, MaxRows, manager.SelectedForHud);
-
-            bool metric = VanillaHudStyle.Metric;
-
-            for (int row = 0; row < shown; row++)
+            wanted = ContractSelection.TryPick(cards, count, self.x, self.z, manager.SelectedForHud, out ContractCard picked, out float distance);
+            if (!wanted)
             {
-                ContractCard card = selected[row];
-                float distance = distances[row];
-                bool isInside = card.HasMarker && card.Inside(distance);
-                Watch(row, card, isInside, distance);
-                Write(row, card, distance, isInside, metric);
+                if (line != null) line.Release();
+                return;
             }
-            for (int row = shown; row < MaxRows; row++)
-                if (lines[row] != null) lines[row].Release();
-
-            wanted = shown > 0;
+            bool isInside = picked.HasMarker && picked.Inside(distance);
+            Watch(picked, isInside, distance);
+            Write(picked, distance, isInside, VanillaHudStyle.Metric);
         }
 
         private void AnnounceOffers()
@@ -124,14 +114,14 @@ namespace BoscaliSummer.Features.DynamicOperations.Runtime
             if (fresh > 0) hud.Notice("sorties", HudTone.Info, "SORTIES · " + place, fresh + " NEW · MIS > JOBS");
         }
 
-        private void Write(int row, in ContractCard card, float distance, bool isInside, bool metric)
+        private void Write(in ContractCard card, float distance, bool isInside, bool metric)
         {
-            lines[row] = board.Acquire(Owner, Channel, CardKeys[row]);
-            if (lines[row] == null) return;
+            line = board.Acquire(Owner, Channel, CardKey);
+            if (line == null) return;
 
             if (!card.HasMarker)
             {
-                lines[row].Set(HudTone.Warning, card.TitleLine,
+                line.Set(HudTone.Warning, card.TitleLine,
                     string.IsNullOrEmpty(card.Blocker) ? "CONTACT LOST" : card.Blocker, 0f);
                 return;
             }
@@ -141,65 +131,57 @@ namespace BoscaliSummer.Features.DynamicOperations.Runtime
                 (string.IsNullOrEmpty(card.PhaseTitle) ? "" : card.PhaseTitle + "  ·  ") + card.NextAction;
             if (!string.IsNullOrEmpty(clock)) detail += "  ·  " + clock;
 
-            lines[row].Set(
+            line.Set(
                 card.Tone == MarkerTone.Caution ? HudTone.Caution : HudTone.Info,
                 card.TitleLine, detail,
                 OperationMarkerCopy.Bar(distance, card.Radius, isInside, card.Progress));
         }
 
-        private void Watch(int row, in ContractCard card, bool isInside, float distance)
+        private void Watch(in ContractCard card, bool isInside, float distance)
         {
-            if (shownIds[row] != card.Id)
+            if (shownId != card.Id)
             {
-                shownIds[row] = card.Id;
-                inside[row] = isInside;
-                phaseTitles[row] = card.PhaseTitle;
+                shownId = card.Id;
+                inside = isInside;
+                phaseTitle = card.PhaseTitle;
                 return;
             }
 
             HudTone tone = card.Tone == MarkerTone.Caution ? HudTone.Caution : HudTone.Info;
-            if (phaseTitles[row] != card.PhaseTitle)
+            if (phaseTitle != card.PhaseTitle)
             {
-                phaseTitles[row] = card.PhaseTitle;
-                inside[row] = isInside;
+                phaseTitle = card.PhaseTitle;
+                inside = isInside;
                 if (!string.IsNullOrEmpty(card.PhaseTitle)) board.Notice(Channel, tone,
                     card.PhaseTitle + "  ·  " + card.TitleLine,
                     string.IsNullOrEmpty(card.Blocker) ? card.NextAction : card.Blocker);
                 return;
             }
-            if (isInside && !inside[row])
+            if (isInside && !inside)
             {
-                inside[row] = true;
+                inside = true;
                 board.Notice(Channel, tone, "ENTERING AREA  ·  " + card.TitleLine);
             }
-            else if (!isInside && inside[row] && card.Radius > 0f && distance > card.Radius * 1.1f)
+            else if (!isInside && inside && card.Radius > 0f && distance > card.Radius * 1.1f)
             {
-                inside[row] = false;
+                inside = false;
                 board.Notice(Channel, HudTone.Info, "LEAVING AREA  ·  " + card.TitleLine);
             }
         }
 
         private void ReleaseLines()
         {
-            for (int i = 0; i < lines.Length; i++)
-            {
-                if (lines[i] == null) continue;
-                lines[i].Release();
-                lines[i] = null;
-            }
+            if (line == null) return;
+            line.Release();
+            line = null;
         }
 
         private void Clear()
         {
-            for (int i = 0; i < MaxRows; i++)
-            {
-                shownIds[i] = 0;
-                inside[i] = false;
-                phaseTitles[i] = string.Empty;
-                cards[i] = default;
-                selected[i] = default;
-                distances[i] = 0f;
-            }
+            shownId = 0;
+            inside = false;
+            phaseTitle = string.Empty;
+
         }
     }
 }
