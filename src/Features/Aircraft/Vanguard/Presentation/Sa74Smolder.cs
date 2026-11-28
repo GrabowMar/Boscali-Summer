@@ -1,7 +1,5 @@
 using System;
-using System.Collections;
 using System.Collections.Generic;
-using System.Reflection;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
@@ -48,8 +46,6 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
         }
 
         private static readonly string[] GroundMaps = { "_macro_basecolor", "_macro_ao", "_splat_fields", "_splat_grass", "_splat_lush" };
-        private static readonly BindingFlags InstanceFields = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
-        private static readonly FieldInfo DamageEffectsField = typeof(UnitPart).GetField("damageEffects", InstanceFields);
 
         private readonly Candidate[] candidates = new Candidate[Sa74Firestorm.CandidateSites];
         private readonly List<BurnRig> pool = new List<BurnRig>(Sa74Firestorm.ActivePool);
@@ -431,9 +427,9 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
             var candidatesList = new HashSet<GameObject>();
             foreach (UnitPart part in fuelDepot.unitPrefab.GetComponentsInChildren<UnitPart>(true))
             {
-                if (DamageEffectsField?.GetValue(part) is IEnumerable damageEffects)
-                    foreach (object item in damageEffects)
-                        if (item is DamageEffect fx && fx.prefab != null) candidatesList.Add(fx.prefab);
+                if (part.damageEffects != null)
+                    foreach (DamageEffect fx in part.damageEffects)
+                        if (fx != null && fx.prefab != null) candidatesList.Add(fx.prefab);
                 if (part.disintegrationEffects is GameObject[] dis)
                     foreach (GameObject go in dis) if (go != null) candidatesList.Add(go);
             }
