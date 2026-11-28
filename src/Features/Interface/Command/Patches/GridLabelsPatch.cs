@@ -15,9 +15,6 @@ namespace BoscaliSummer.Features.Command.Patches
         public const float MinorPadding = GridLabelsMath.MinorPadding;
         public const float FallbackSize = GridLabelsMath.FallbackSize;
 
-        private static readonly FieldInfo GridToolTipField = AccessTools.Field(typeof(GridLabels), "gridToolTip");
-        private static readonly FieldInfo GridAircraftField = AccessTools.Field(typeof(GridLabels), "gridAircraft");
-
         private static readonly MethodInfo GetTopMethod = typeof(GridLabelsPatch).GetMethod(nameof(GetTopEdge), BindingFlags.Public | BindingFlags.Static);
         private static readonly MethodInfo GetLeftMethod = typeof(GridLabelsPatch).GetMethod(nameof(GetLeftEdge), BindingFlags.Public | BindingFlags.Static);
         private static readonly MethodInfo GetTopMinorMethod = typeof(GridLabelsPatch).GetMethod(nameof(GetTopEdgeMinor), BindingFlags.Public | BindingFlags.Static);
@@ -116,13 +113,13 @@ namespace BoscaliSummer.Features.Command.Patches
             Vector2 tooltipPos = CalculateTooltipPosition(halfW * 2f, halfH * 2f);
             Vector2 aircraftPos = CalculateAircraftCoordPosition(halfW * 2f, halfH * 2f);
 
-            var tooltip = GridToolTipField?.GetValue(gridLabels) as Text;
+            var tooltip = gridLabels.gridToolTip;
             if (tooltip != null)
             {
                 tooltip.transform.localPosition = new Vector3(tooltipPos.x, tooltipPos.y, 0f);
             }
 
-            var aircraft = GridAircraftField?.GetValue(gridLabels) as Text;
+            var aircraft = gridLabels.gridAircraft;
             if (aircraft != null)
             {
                 aircraft.transform.localPosition = new Vector3(aircraftPos.x, aircraftPos.y, 0f);

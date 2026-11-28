@@ -388,9 +388,6 @@ namespace BoscaliSummer.Features.Squad.Runtime
             }
         }
 
-        private static readonly HarmonyLib.AccessTools.FieldRef<Unit, Dictionary<PersistentID, float>> DamageCredit =
-            HarmonyLib.AccessTools.FieldRefAccess<Unit, Dictionary<PersistentID, float>>("damageCredit");
-
         internal void RecordKill(Unit victim)
         {
             if (victim == null || !victim.disabled) return;
@@ -405,7 +402,7 @@ namespace BoscaliSummer.Features.Squad.Runtime
 
         private void AddKillHeat(Unit victim)
         {
-            Dictionary<PersistentID, float> credit = DamageCredit(victim);
+            Dictionary<PersistentID, float> credit = victim.damageCredit;
             if (credit == null || credit.Count == 0 || !UnitRegistry.TryGetPersistentUnit(victim.persistentID, out PersistentUnit dead)) return;
             float worth = Mathf.Sqrt(Mathf.Max(0f, dead.definition != null ? dead.definition.value : 0f)), total = 0f;
             if (worth <= 0f) return;

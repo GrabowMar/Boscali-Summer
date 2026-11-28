@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 
-using HarmonyLib;
 using BoscaliSummer.Core.Flight.Game;
 using BoscaliSummer.Core.Math;
 using BoscaliSummer.Features.Wing.Domain.Ground;
@@ -59,14 +58,10 @@ namespace BoscaliSummer.Features.Wing.Runtime
             }
         }
 
-        private static readonly AccessTools.FieldRef<Airbase.Runway, Queue<Aircraft>> TakeoffQueueField = FieldRefs.OrNull<Airbase.Runway, Queue<Aircraft>>("takeoffQueue");
-        private static readonly AccessTools.FieldRef<Airbase.Runway, List<Airbase.Runway>> CrossingRunwaysField = FieldRefs.OrNull<Airbase.Runway, List<Airbase.Runway>>("crossingRunways");
-
         private static bool QueueEmptyFor(Airbase.Runway runway, Aircraft self)
         {
-            if (TakeoffQueueField == null || CrossingRunwaysField == null) return false;
             if (!QueueClear(runway, self)) return false;
-            if (CrossingRunwaysField(runway) is List<Airbase.Runway> crossing)
+            if (runway.crossingRunways is List<Airbase.Runway> crossing)
                 foreach (Airbase.Runway c in crossing)
                     if (c != null && !ReferenceEquals(c, runway) && !QueueClear(c, self)) return false;
             return true;
@@ -74,7 +69,7 @@ namespace BoscaliSummer.Features.Wing.Runtime
 
         private static bool QueueClear(Airbase.Runway runway, Aircraft self)
         {
-            if (!(TakeoffQueueField(runway) is Queue<Aircraft> queue) || queue.Count == 0) return true;
+            if (!(runway.takeoffQueue is Queue<Aircraft> queue) || queue.Count == 0) return true;
             return queue.TryPeek(out Aircraft head) && head == self;
         }
 

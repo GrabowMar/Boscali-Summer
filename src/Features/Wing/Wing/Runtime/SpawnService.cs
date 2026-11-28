@@ -477,7 +477,7 @@ namespace BoscaliSummer.Features.Wing.Runtime
         private static GroundLaunch FromHangar(Airbase airbase, AircraftDefinition definition, FieldTraffic traffic, HashSet<Hangar> used,
             Loadout loadout, float fuel, LiveryKey livery)
         {
-            if (airbase.hangars == null || !GameAccess.HangarSpawnAvailable) return null;
+            if (airbase.hangars == null) return null;
             for (int i = 0; i < airbase.hangars.Count; i++)
             {
                 Hangar h = airbase.hangars[i];
@@ -485,7 +485,7 @@ namespace BoscaliSummer.Features.Wing.Runtime
 
                 int sample = FieldBounds.SampleOf(traffic.Field, i);
                 if (sample < 0) continue;
-                GameObject before = GameAccess.GetHangarSpawnedObject(h);
+                GameObject before = h.spawnedObject;
                 if (!h.TrySpawnAircraft(null, definition, livery, loadout, fuel).Allowed) continue;
                 used.Add(h);
                 Transform t = h.GetSpawnTransform();
@@ -566,7 +566,7 @@ namespace BoscaliSummer.Features.Wing.Runtime
 
                 if ((object)g.Aircraft == null)
                 {
-                    GameObject spawned = g.Hangar != null ? GameAccess.GetHangarSpawnedObject(g.Hangar) : null;
+                    GameObject spawned = g.Hangar != null ? g.Hangar.spawnedObject : null;
                     Aircraft found = spawned != null && !ReferenceEquals(spawned, g.Before) ? spawned.GetComponent<Aircraft>() : null;
                     if (found != null) g.Aircraft = found;
                     if ((object)g.Aircraft == null)

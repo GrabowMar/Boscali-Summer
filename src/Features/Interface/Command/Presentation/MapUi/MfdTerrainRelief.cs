@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using HarmonyLib;
 using TMPro;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -97,12 +96,6 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
             internal bool Airborne;
             internal Vector3 NativeScale;
         }
-        private static readonly AccessTools.FieldRef<MapIcon, Vector3> NativeIconPosition =
-            AccessTools.Field(typeof(MapIcon), "globalPosition") == null ? null
-                : AccessTools.FieldRefAccess<MapIcon, Vector3>("globalPosition");
-        private static readonly AccessTools.FieldRef<UnitMapIcon, TrackingInfo> NativeTrackingInfo =
-            AccessTools.Field(typeof(UnitMapIcon), "trackingInfo") == null ? null
-                : AccessTools.FieldRefAccess<UnitMapIcon, TrackingInfo>("trackingInfo");
 
         private static GameObject mapImageSource;
         private static Image mapImageComponent;

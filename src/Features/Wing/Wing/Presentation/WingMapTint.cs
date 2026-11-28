@@ -14,7 +14,6 @@ namespace BoscaliSummer.Features.Wing.Presentation
 {
     internal static class WingMapTint
     {
-        private static readonly AccessTools.FieldRef<MapIcon, bool> nativeSelected = AccessTools.FieldRefAccess<MapIcon, bool>("isSelected");
         private static bool warned;
 
         public static void Restore(Unit unit)
@@ -61,7 +60,7 @@ namespace BoscaliSummer.Features.Wing.Presentation
             bool wmc = panel != null && panel.Visible;
 
             bool isPlayer = SceneSingleton<CombatHUD>.i != null && ReferenceEquals(SceneSingleton<CombatHUD>.i.aircraft, icon.unit);
-            icon.iconImage.raycastTarget = MapSelectionPolicy.IconReceivesPointer(isPlayer, nativeSelected(icon), role == WingMarkers.Role.Member, wmc);
+            icon.iconImage.raycastTarget = MapSelectionPolicy.IconReceivesPointer(isPlayer, icon.isSelected, role == WingMarkers.Role.Member, wmc);
             HighlightMode mode = WingSettings.Instance.MapMarkers.Value;
             bool selected = wmc && role == WingMarkers.Role.Member && icon.unit is Aircraft a && panel.Context.Selection.Contains(a.persistentID.Id);
             WingMapPresentation p = WingMapPresentation.Resolve(role == WingMarkers.Role.Member, role == WingMarkers.Role.Target,

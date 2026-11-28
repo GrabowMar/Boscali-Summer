@@ -193,7 +193,6 @@ namespace BoscaliSummer.Features.Wing.Presentation.Wmc
         {
             fitButton = AvControl.Make(Console.Root, new AvControl.Spec("FIT", PressFit, AvButtonStyle.Quiet));
             AvLay.Place(fitButton.Rect, AvTokens.PanelWidth - AvGridTokens.Pad - 56f, 3f, 56f, AvGridTokens.Header - 6f);
-            fitButton.gameObject.SetActive(WmcMap.Usable);
             SetFit(0);
         }
 

@@ -196,12 +196,9 @@ namespace BoscaliSummer.Features.Progression.Runtime
 
         private static float Score(Player player) => player == null ? 0f : player.PlayerScore;
 
-        private static readonly System.Reflection.FieldInfo RankThresholdsField =
-            HarmonyLib.AccessTools.Field(typeof(Player), "rankThresholds");
-
         private static int GrantedRanks(Player player)
         {
-            if (player == null || !(RankThresholdsField?.GetValue(player) is float[] thresholds) || thresholds.Length == 0 ||
+            if (player == null || !(player.rankThresholds is float[] thresholds) || thresholds.Length == 0 ||
                 MissionManager.CurrentMission?.missionSettings == null) return 0;
             int start = Mathf.Clamp(MissionManager.CurrentMission.missionSettings.playerStartingRank, 0, thresholds.Length - 1);
             float rankScore = (player.PlayerScore + thresholds[start]) * MissionHelper.RankMultiplier;

@@ -83,8 +83,7 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
                 {
                     dynamicMap.mapScaleCurrent = dynamicMap.mapScaleMinimized;
                     dynamicMap.mapDisplayFactor = dynamicMap.mapScaleMaximized / dynamicMap.mapDimension;
-                    var centerMethod = AccessTools.Method(typeof(DynamicMap), "CenterMinimizedMap");
-                    centerMethod?.Invoke(dynamicMap, null);
+                    dynamicMap.CenterMinimizedMap();
                 }
             }
         }

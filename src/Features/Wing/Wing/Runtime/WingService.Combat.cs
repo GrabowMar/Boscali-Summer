@@ -310,13 +310,10 @@ namespace BoscaliSummer.Features.Wing.Runtime
             brain.Pressing = d.Response == MissileResponse.Press && GuidingOwnMissile(m.Aircraft);
         }
 
-        private static readonly HarmonyLib.AccessTools.FieldRef<Radar, List<Missile>> GuidedMissiles =
-            HarmonyLib.AccessTools.FieldRefAccess<Radar, List<Missile>>("guidedMissiles");
-
         private static bool GuidingOwnMissile(Aircraft a)
         {
             if (!(a.radar is Radar radar) || radar == null) return false;
-            List<Missile> guided = GuidedMissiles(radar);
+            List<Missile> guided = radar.guidedMissiles;
             if (guided == null) return false;
             foreach (Missile x in guided)
                 if (x != null && !x.disabled) return true;

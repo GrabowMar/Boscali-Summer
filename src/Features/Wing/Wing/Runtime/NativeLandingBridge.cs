@@ -1,17 +1,11 @@
 using System.Collections.Generic;
-using HarmonyLib;
 
 namespace BoscaliSummer.Features.Wing.Runtime
 {
     internal static class NativeLandingBridge
     {
-        private static readonly AccessTools.FieldRef<PilotBaseState, Airbase> NearestField =
-            AccessTools.FieldRefAccess<PilotBaseState, Airbase>("nearestAirbase");
-
-        private static readonly System.Reflection.FieldInfo ModeField = AccessTools.Field(typeof(AIPilotLandingState), "landingMode");
-
         public static string Mode(Pilot p) =>
-            p != null && p.currentState is AIPilotLandingState s && ModeField != null ? ModeField.GetValue(s)?.ToString() ?? "" : "";
+            p != null && p.currentState is AIPilotLandingState s ? s.landingMode.ToString() : "";
 
         public static bool Begin(WingMember m)
         {
@@ -35,15 +29,14 @@ namespace BoscaliSummer.Features.Wing.Runtime
         {
             if (p == null) return null;
             if (p.AILandingState != null && ReferenceEquals(p.currentState, p.AILandingState))
-                return GameAccess.TryGetLandingAirbase(p.AILandingState, out Airbase field) ? field : null;
-            if (p.AIHeloLandingState != null && ReferenceEquals(p.currentState, p.AIHeloLandingState)) return NearestField(p.AIHeloLandingState);
+                return p.AILandingState.airbase;
+            if (p.AIHeloLandingState != null && ReferenceEquals(p.currentState, p.AIHeloLandingState)) return p.AIHeloLandingState.nearestAirbase;
             return null;
         }
 
         public static void LeavePad(Pilot p, Aircraft a)
         {
-            Airbase.VerticalLandingPoint pad = p != null && p.AIHeloLandingState != null &&
-                GameAccess.TryGetLandingPad(p.AIHeloLandingState, out Airbase.VerticalLandingPoint picked) ? picked : null;
+            Airbase.VerticalLandingPoint pad = p != null && p.AIHeloLandingState != null ? p.AIHeloLandingState.landingPoint : null;
             Queue<Aircraft> queue = pad?.GetLandingQueue();
             if (queue == null) return;
             for (int i = queue.Count; i > 0; i--)

@@ -218,7 +218,7 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
 
         public static void Ensure(Canvas canvas, MfdLayout.Columns columns, VirtualMFD mfd)
         {
-            if (canvas == null || mfd == null || !MapUiAccess.MfdFooterAvailable) return;
+            if (canvas == null || mfd == null) return;
 
             EnsureRoot(canvas);
             if (footer == null) return;

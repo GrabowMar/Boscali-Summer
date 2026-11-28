@@ -22,8 +22,6 @@ namespace BoscaliSummer.Features.Wing.Domain.Economy
         private static readonly Dictionary<AircraftDefinition, string> fits = new Dictionary<AircraftDefinition, string>();
         private static readonly HashSet<string> off = new HashSet<string>();
         private static readonly Dictionary<AircraftDefinition, byte> kinds = new Dictionary<AircraftDefinition, byte>();
-        private static readonly HarmonyLib.AccessTools.FieldRef<FactionHQ, List<Aircraft>> ActiveAi =
-            HarmonyLib.AccessTools.FieldRefAccess<FactionHQ, List<Aircraft>>("activeAIAircraft");
 
         public static readonly List<AircraftDefinition> Catalogue = new List<AircraftDefinition>();
 
@@ -225,7 +223,7 @@ namespace BoscaliSummer.Features.Wing.Domain.Economy
 
         public static int FactionAi(FactionHQ hq)
         {
-            List<Aircraft> live = ActiveAi(hq);
+            List<Aircraft> live = hq.activeAIAircraft;
             return (live != null ? live.Count : 0) + (SpawnService.Instance != null ? SpawnService.Instance.Unspawned : 0);
         }
 

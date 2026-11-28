@@ -25,14 +25,6 @@ namespace BoscaliSummer.Features.Command.Presentation
             public float ZoneRadius;
         }
 
-        private static readonly AccessTools.FieldRef<DynamicMap, MapToolTip> ToolTipRef =
-            AccessTools.FieldRefAccess<DynamicMap, MapToolTip>("toolTip");
-        private static readonly AccessTools.FieldRef<MapToolTip, MapIcon> HoverRef =
-            AccessTools.FieldRefAccess<MapToolTip, MapIcon>("icon");
-        private static readonly AccessTools.FieldRef<MapToolTip, Image> Circle1Ref =
-            AccessTools.FieldRefAccess<MapToolTip, Image>("circle1");
-        private static readonly AccessTools.FieldRef<MapToolTip, Image> Circle2Ref =
-            AccessTools.FieldRefAccess<MapToolTip, Image>("circle2");
 
         private readonly Sample[] samples = new Sample[MaxEmitters];
 
@@ -56,10 +48,10 @@ namespace BoscaliSummer.Features.Command.Presentation
         private void LateUpdate()
         {
             if (graphic == null || !graphic.gameObject.activeSelf || !settings.ThreatHeat.Value) return;
-            MapToolTip tip = ToolTipRef(dynamicMap);
+            MapToolTip tip = dynamicMap.toolTip;
             if (tip == null) return;
-            HideRangeCircle(Circle1Ref(tip));
-            HideRangeCircle(Circle2Ref(tip));
+            HideRangeCircle(tip.circle1);
+            HideRangeCircle(tip.circle2);
         }
 
         private static void HideRangeCircle(Image circle)
@@ -94,8 +86,8 @@ namespace BoscaliSummer.Features.Command.Presentation
         {
             int used = 0;
             HoverSensorKm = 0f;
-            MapToolTip tip = ToolTipRef(dynamicMap);
-            Unit unit = tip != null && tip.isActiveAndEnabled && HoverRef(tip) is UnitMapIcon icon ? icon.unit : null;
+            MapToolTip tip = dynamicMap.toolTip;
+            Unit unit = tip != null && tip.isActiveAndEnabled && tip.icon is UnitMapIcon icon ? icon.unit : null;
 
             FactionHQ hq = dynamicMap.HQ;
             if (settings.ThreatHeat.Value && unit != null && !unit.disabled && !(unit is Missile) &&

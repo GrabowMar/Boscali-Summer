@@ -1,6 +1,4 @@
 using System.Collections.Generic;
-using System.Reflection;
-using HarmonyLib;
 using UnityEngine;
 using BoscaliSummer.Core.Flight.Game;
 using BoscaliSummer.Core.Math;
@@ -10,9 +8,6 @@ namespace BoscaliSummer.Features.Wing.Runtime
 {
     internal static class AirbaseAdapter
     {
-        private static readonly FieldInfo ServicePointsField = AccessTools.Field(typeof(Airbase), "servicePoints");
-        private static readonly FieldInfo CarrierDoorsField = AccessTools.Field(typeof(Hangar), "waitForOpenBeforeSpawn");
-
         public static AirbaseSample Read(Airbase a)
         {
             var sample = new AirbaseSample
@@ -65,11 +60,11 @@ namespace BoscaliSummer.Features.Wing.Runtime
                         Index = i,
                         Spawn = new WingPose(spawn.GlobalPosition().ToVec3(), spawn.forward.ToVec3()),
                         Available = h.Available,
-                        CarrierDoors = CarrierDoorsField != null && CarrierDoorsField.GetValue(h) is bool doors && doors,
+                        CarrierDoors = h.waitForOpenBeforeSpawn,
                     });
                 }
             sample.Hangars = hangars.ToArray();
-            sample.ServicePoints = Poses(ServicePointsField?.GetValue(a) as Transform[]);
+            sample.ServicePoints = Poses(a.servicePoints);
 
             var pads = new List<WingPose>();
             if (a.verticalLandingPoints != null)

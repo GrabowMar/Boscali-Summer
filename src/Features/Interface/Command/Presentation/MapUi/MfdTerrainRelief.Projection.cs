@@ -91,13 +91,12 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
             bool wasAirborne = fix.Airborne;
             fix.Airborne = false;
             if (icon is UnitMapIcon trackedIcon &&
-                (trackedIcon.unit is Aircraft || trackedIcon.unit is Missile) &&
-                NativeIconPosition != null)
+                (trackedIcon.unit is Aircraft || trackedIcon.unit is Missile))
             {
-                fix.Altitude = NativeIconPosition(icon).y / mapDisplayFactor;
+                fix.Altitude = icon.globalPosition.y / mapDisplayFactor;
 
-                TrackingInfo tracking = NativeTrackingInfo == null ? null : NativeTrackingInfo(trackedIcon);
-                bool observed = NativeTrackingInfo != null && (tracking == null || tracking.Observed());
+                TrackingInfo tracking = trackedIcon.trackingInfo;
+                bool observed = tracking == null || tracking.Observed();
                 if (trackedIcon.unit is Missile) fix.Airborne = true;
                 else if (!observed) fix.Airborne = wasAirborne;
 
