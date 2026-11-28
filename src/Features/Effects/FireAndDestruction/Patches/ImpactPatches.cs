@@ -4,6 +4,7 @@ using HarmonyLib;
 using UnityEngine;
 using BoscaliSummer.Core.Diagnostics;
 using BoscaliSummer.Features.FireAndDestruction.Runtime;
+using BoscaliSummer.Core.Game;
 
 namespace BoscaliSummer.Features.FireAndDestruction.Patches
 {
@@ -39,7 +40,7 @@ namespace BoscaliSummer.Features.FireAndDestruction.Patches
     internal static class MissileImpactPatch
     {
         private static MethodBase TargetMethod() =>
-            AccessTools.Method(typeof(Missile), "UserCode_RpcDetonate_897349600");
+            NativeRpc.Find(typeof(Missile), "UserCode_RpcDetonate_");
 
         private static bool Prepare() => TargetMethod() != null;
 

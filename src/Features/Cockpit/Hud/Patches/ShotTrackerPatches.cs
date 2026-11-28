@@ -5,6 +5,7 @@ using UnityEngine;
 using BoscaliSummer.Core.Diagnostics;
 using BoscaliSummer.Features.Hud.Domain;
 using BoscaliSummer.Features.Hud.Domain.Scope;
+using BoscaliSummer.Core.Game;
 
 namespace BoscaliSummer.Features.Hud.Patches
 {
@@ -22,12 +23,7 @@ namespace BoscaliSummer.Features.Hud.Patches
     [HarmonyPatch]
     internal static class ShotDetonatePatch
     {
-        private static MethodBase TargetMethod()
-        {
-            foreach (MethodInfo method in AccessTools.GetDeclaredMethods(typeof(Missile)))
-                if (method.Name.StartsWith("UserCode_RpcDetonate_", StringComparison.Ordinal)) return method;
-            return null;
-        }
+        private static MethodBase TargetMethod() => NativeRpc.Find(typeof(Missile), "UserCode_RpcDetonate_");
 
         private static void Postfix(Missile __instance, bool hitArmor, bool useUnit)
         {

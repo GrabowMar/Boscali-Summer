@@ -3,6 +3,7 @@ using System.Reflection;
 using HarmonyLib;
 using BoscaliSummer.Core;
 using BoscaliSummer.Features.Immersion.Runtime;
+using BoscaliSummer.Core.Game;
 
 namespace BoscaliSummer.Features.Immersion.Patches
 {
@@ -48,8 +49,7 @@ namespace BoscaliSummer.Features.Immersion.Patches
         {
             if (resolved) return target;
             resolved = true;
-            foreach (MethodInfo method in AccessTools.GetDeclaredMethods(typeof(Aircraft)))
-                if (method.Name.StartsWith("UserCode_RpcDamage_", StringComparison.Ordinal)) { target = method; break; }
+            target = NativeRpc.Find(typeof(Aircraft), "UserCode_RpcDamage_");
             if (target == null) Plugin.Logger?.LogWarning("[Immersion] Aircraft.UserCode_RpcDamage_* not found; pilot stress ignores hits.");
             return target;
         }

@@ -12,7 +12,7 @@ namespace BoscaliSummer.Features.Chatter.Patches
     [HarmonyPatch]
     internal static class ChatterKillPatch
     {
-        private static MethodBase TargetMethod() => KillMessageRpc.Target();
+        private static MethodBase TargetMethod() => NativeRpc.KillMessage();
 
         [HarmonyPrefix]
         private static void Prefix(PersistentID killerID, PersistentID killedID)

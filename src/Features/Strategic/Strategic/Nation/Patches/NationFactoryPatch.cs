@@ -1,5 +1,6 @@
 using HarmonyLib;
 using BoscaliSummer.Features.Strategic.Nation.Runtime;
+using BoscaliSummer.Core.Game;
 
 namespace BoscaliSummer.Features.Strategic.Nation.Patches
 {
@@ -18,12 +19,7 @@ namespace BoscaliSummer.Features.Strategic.Nation.Patches
     [HarmonyPatch]
     internal static class NationConvoyGatePatch
     {
-        private static System.Reflection.MethodBase TargetMethod()
-        {
-            foreach (System.Reflection.MethodInfo method in AccessTools.GetDeclaredMethods(typeof(NuclearOption.Networking.Player)))
-                if (method.Name.StartsWith("UserCode_CmdPurchaseConvoy", System.StringComparison.Ordinal)) return method;
-            return null;
-        }
+        private static System.Reflection.MethodBase TargetMethod() => NativeRpc.Find(typeof(NuclearOption.Networking.Player), "UserCode_CmdPurchaseConvoy");
 
         private static bool Prepare() => TargetMethod() != null;
 
@@ -40,7 +36,7 @@ namespace BoscaliSummer.Features.Strategic.Nation.Patches
     [HarmonyPatch]
     internal static class NationKillPatch
     {
-        private static System.Reflection.MethodBase TargetMethod() => BoscaliSummer.Core.Game.KillMessageRpc.Target();
+        private static System.Reflection.MethodBase TargetMethod() => BoscaliSummer.Core.Game.NativeRpc.KillMessage();
 
         private static void Prefix(PersistentID killerID, PersistentID killedID) => NationService.NoteKill(killerID, killedID);
     }

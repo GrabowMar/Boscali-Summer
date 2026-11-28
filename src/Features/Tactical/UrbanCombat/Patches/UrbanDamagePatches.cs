@@ -79,7 +79,7 @@ namespace BoscaliSummer.Features.UrbanCombat.Patches
     internal static class DestroyCommandGuardPatch
     {
         private static MethodBase TargetMethod() =>
-            AccessTools.Method(typeof(MapBuildingSet), "UserCode_CmdDestroyBuilding_1002795805");
+            NativeRpc.Find(typeof(MapBuildingSet), "UserCode_CmdDestroyBuilding_");
         private static bool Prepare() =>
             TargetMethod() != null && GameAccess.MapBuildingSetBuildingsAvailable;
 

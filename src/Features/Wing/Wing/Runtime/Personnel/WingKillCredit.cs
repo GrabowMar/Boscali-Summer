@@ -23,7 +23,7 @@ namespace BoscaliSummer.Features.Wing.Runtime.Personnel
     [HarmonyPatch]
     internal static class WingKillMessagePatch
     {
-        private static MethodBase TargetMethod() => KillMessageRpc.Target();
+        private static MethodBase TargetMethod() => NativeRpc.KillMessage();
 
         [HarmonyPrefix]
         private static void Prefix(PersistentID killerID, PersistentID killedID) => WingKillCredit.Credit(killerID, killedID);

@@ -106,12 +106,7 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
     [HarmonyPatch]
     internal static class TacticalLogKillPatch
     {
-        private static MethodBase TargetMethod()
-        {
-            foreach (MethodInfo method in AccessTools.GetDeclaredMethods(typeof(MessageManager)))
-                if (method.Name.StartsWith("UserCode_RpcKillMessage_", StringComparison.Ordinal)) return method;
-            return null;
-        }
+        private static MethodBase TargetMethod() => NativeRpc.KillMessage();
 
         [HarmonyAfter("com.marci.boscalisummer.module.chatter", "com.marci.boscalisummer.module.wing")]
         private static void Prefix(PersistentID killedID, KillType killedType)

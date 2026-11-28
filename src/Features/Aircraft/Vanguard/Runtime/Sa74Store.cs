@@ -336,9 +336,12 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             if (Sa74Store.Is(__result) && GameAccess.IsServer()) Networking.Sa74Net.Released();
         }
     }
-    [HarmonyPatch(typeof(Missile), "UserCode_RpcDetonate_897349600")]
+    [HarmonyPatch]
     internal static class Sa74DetonationReplayPatch
     {
+        private static MethodBase TargetMethod() => NativeRpc.Find(typeof(Missile), "UserCode_RpcDetonate_");
+        private static bool Prepare() => TargetMethod() != null;
+
         private static bool Prefix(Missile __instance)
         {
             if (!Sa74Store.Is(__instance)) return true;

@@ -3,6 +3,7 @@ using System.Reflection;
 using HarmonyLib;
 using UnityEngine;
 using BoscaliSummer.Core.Diagnostics;
+using BoscaliSummer.Core.Game;
 
 namespace BoscaliSummer.Features.Effects.Buildings
 {
@@ -29,7 +30,7 @@ namespace BoscaliSummer.Features.Effects.Buildings
     internal static class MissileScorchPatch
     {
         private static MethodBase TargetMethod() =>
-            AccessTools.Method(typeof(Missile), "UserCode_RpcDetonate_897349600");
+            NativeRpc.Find(typeof(Missile), "UserCode_RpcDetonate_");
 
         private static bool Prepare() => TargetMethod() != null;
 
