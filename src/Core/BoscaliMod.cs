@@ -10,6 +10,7 @@ using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Core.Modules;
 using BoscaliSummer.Core.Services;
+using BoscaliSummer.Core.ThreatPicture;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Modules.AirSurvival;
 using BoscaliSummer.Modules.Autopilot;
@@ -20,7 +21,6 @@ using BoscaliSummer.Modules.Events;
 using BoscaliSummer.Modules.FireAndDestruction;
 using BoscaliSummer.Modules.HighCommand;
 using BoscaliSummer.Modules.Hud;
-using BoscaliSummer.Modules.Intel;
 using BoscaliSummer.Modules.Immersion;
 using BoscaliSummer.Modules.Performance;
 using BoscaliSummer.Modules.PlayerSpawnPriority;
@@ -73,6 +73,14 @@ namespace BoscaliSummer.Core
             {
                 services.Add<ICanopyGlassView>(new BoscaliSummer.Modules.Weather.Visuals.CanopyGlassView());
                 services.Add<ICloudVolumeView>(new BoscaliSummer.Modules.Weather.Visuals.CloudVolumeView());
+            }
+            if (settings.Intel.Enabled.Value)
+            {
+                ThreatPictureService picture = runtimeRoot.AddComponent<ThreatPictureService>();
+                picture.Configure(settings.Intel);
+                sceneLifecycle.Register("core", picture, 49); // resets before TheaterOps (50), whose director reads it
+                services.Add<IThreatPicture>(picture);
+                logger.LogInfo("Intel: threat picture installed (PreWarIntel=" + settings.Intel.PreWarIntel.Value + ").");
             }
             ModuleServices.Active = services;
             MissionProfile.Changed += OnMissionProfileChanged;
@@ -163,7 +171,6 @@ namespace BoscaliSummer.Core
 
             modules.Add(new BoscaliSummer.Modules.Nation.NationModule());
 
-            if (settings.Intel.Enabled.Value) modules.Add(new IntelModule());
             if (settings.TheaterOps.Enabled.Value)
             {
                 modules.Add(new TheaterOpsModule());

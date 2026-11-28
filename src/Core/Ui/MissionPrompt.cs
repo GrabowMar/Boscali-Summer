@@ -27,7 +27,6 @@ namespace BoscaliSummer.Core.Ui
             ("strategic-command", "STR", "Theater command, war map", "Theater command: a strategic map with striped front lines, offensive arrows and plans you draw yourself.", AvIcon.Territory),
             ("support", "OPS", "Support calls and fronts", "Support calls and the SPACE, CYBER and SOF fronts: strikes, satellites and special operations paid for with power.", AvIcon.CallDown),
             ("high-command", "HIGH COMMAND", "Chain of command, VIP staff", "A chain of command above you: staff officers and VIPs who hand down orders and can be lost.", AvIcon.Crest),
-            ("intel", "INTEL", "Fog-of-war threat picture", "Fog of war: you only see the threats your side has detected.", AvIcon.Eye),
             ("theater-ops", "LIVING FRONT", "AI staff steer ground forces", "AI staff steer the ground war: they push fronts and pick objectives on their own.", AvIcon.ChartArrows),
             ("progression", "PROGRESSION", "Perk board", "A perk board you climb by flying and winning.", AvIcon.ChartLine),
             ("squad", "SQUAD", "Squadron and ace hunts", "Your squadron roster and hunts for named enemy aces.", AvIcon.UsersGroup),
@@ -55,7 +54,7 @@ namespace BoscaliSummer.Core.Ui
         {
             ("FLIGHT DECK", AvIcon.Gauge, new[] { "command", "autopilot", "immersion", "effects", "qol" }),
             ("RADIO AND WING", AvIcon.Broadcast, new[] { "radio", "chatter", "comms", "wing" }),
-            ("WAR ROOM", AvIcon.Radar2, new[] { "strategic-command", "support", "high-command", "intel", "theater-ops" }),
+            ("WAR ROOM", AvIcon.Radar2, new[] { "strategic-command", "support", "high-command", "theater-ops" }),
             ("PILOT CAREER", AvIcon.Star, new[] { "progression", "squad", "dynamic-operations", "player-spawn-priority" }),
             ("BATTLESPACE", AvIcon.Swords, new[] { "urban-combat", "trenches", "fire-and-destruction", "combat", "sea", "air-survival", "vanguard" }),
             ("SKY AND WORLD", AvIcon.Cloud, new[] { "weather", "events" }),

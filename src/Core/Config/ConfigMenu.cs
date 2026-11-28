@@ -29,7 +29,6 @@ namespace BoscaliSummer.Core.Config
             new[] { "1 Battlefield", "Support", "Enabled", "Support calls (OPS) - needs Perk board" },
             new[] { "1 Battlefield", "Command", "Enabled", "Command map and STR - off also drops Trenches" },
             new[] { "1 Battlefield", "HighCommand", "Enabled", "Chain of command" },
-            new[] { "1 Battlefield", "Intel", "Enabled", "Threat picture (AI intel)" },
             new[] { "1 Battlefield", "TheaterOps", "Enabled", "Living Front (AI ground staff)" },
             new[] { "1 Battlefield", "DynamicOperations", "Enabled", "Contracts" },
             new[] { "1 Battlefield", "Events", "Enabled", "World events" },
