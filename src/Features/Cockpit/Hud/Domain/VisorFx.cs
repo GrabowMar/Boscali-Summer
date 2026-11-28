@@ -65,8 +65,6 @@ namespace BoscaliSummer.Features.Hud.Domain
 
         public bool ResyncDue { get { bool d = resync; resync = false; return d; } }
 
-        public bool Reacting => Flash > 0f || Alpha < 0.999f || ShiftX != 0 || ShiftY != 0 || TearBoard != 0 || TearLeft != 0 || Glitching;
-
         public bool GlitchRunning { get; private set; }
 
         public bool Live { get; private set; }

@@ -47,10 +47,6 @@ namespace BoscaliSummer.Features.Hud.Domain.Scope
             }
         }
 
-        public static bool SameDamage(in DamageState a, in DamageState b) =>
-            a.Flags == b.Flags && a.Engines == b.Engines && a.EnginesOut == b.EnginesOut && Percent(a.DetachedRatio) == Percent(b.DetachedRatio) &&
-            a.EngineSlots == b.EngineSlots && a.EngineOut == b.EngineOut && a.Leak == b.Leak && a.Fire == b.Fire && a.WingLoss == b.WingLoss;
-
         public static byte SideOf(float lateralM, float centreBand) =>
             (byte)(lateralM < -centreBand ? ZoneSide.Left : lateralM > centreBand ? ZoneSide.Right : ZoneSide.Centre);
 
@@ -61,8 +57,6 @@ namespace BoscaliSummer.Features.Hud.Domain.Scope
             if (Math.Abs(g) >= GaugeLiveG) lastAt = now;
             return now - lastAt <= GaugeHoldSeconds;
         }
-
-        public static string SkyWord(float cover) => cover < 0.1f ? "CLR" : cover < 0.3f ? "FEW" : cover < 0.6f ? "SCT" : cover < 0.9f ? "BKN" : "OVC";
 
         public static int WindFromDegrees(float deg)
         {

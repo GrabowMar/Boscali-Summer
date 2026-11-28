@@ -34,7 +34,6 @@ namespace BoscaliSummer.Features.Hud.Presentation
         private Vector2 routeCanvasSeen;
         private int routeSig;
 
-        internal bool RouteDrawn => routeDrawn;
         internal ScopePage RouteFaceDrawn => routeFaceDrawn;
         internal float RouteTop => routeTop;
 

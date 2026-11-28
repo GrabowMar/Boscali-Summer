@@ -16,8 +16,6 @@ namespace BoscaliSummer.Features.Hud.Domain.Scope
 
         public const float CapLowShare = 0.2f;
 
-        public const float TrendBand = 1f;
-
         public static StoreClass ClassOf(in WeaponFlags f)
         {
             if (f.Gun) return StoreClass.Gun;
@@ -87,16 +85,6 @@ namespace BoscaliSummer.Features.Hud.Domain.Scope
             }
         }
 
-        public static CmCellState CmStateOf(in CmStation s, bool call, bool firing)
-        {
-            if (call) return CmCellState.Dispense;
-            if (firing) return CmCellState.Firing;
-            CmLevel level = HudCm.Level(s);
-            if (level == CmLevel.Empty) return CmCellState.Empty;
-            if (level == CmLevel.Low) return CmCellState.Low;
-            return s.Selected ? CmCellState.Selected : CmCellState.Ready;
-        }
-
         public static bool Called(in CmStation s, byte call) => !s.Chargeable && (s.Mask & call) != 0;
 
         public static int Cued(int ammo, int targets, bool salvo) => ammo <= 0 || targets <= 0 ? 0 : salvo ? Math.Min(ammo, targets) : 1;
@@ -110,10 +98,6 @@ namespace BoscaliSummer.Features.Hud.Domain.Scope
         public static bool HasPwr(in StoresScope d) => d.HasCap;
 
         public static bool HasExp(in StoresScope d) => d.CmCount > 0;
-
-        public static ScopeTone ArmTone(StoreState s) => s == StoreState.Safe || s == StoreState.Reload || s == StoreState.Empty ? ScopeTone.Amber : ScopeTone.Hi;
-
-        public static bool ArmFilled(StoreState s) => s != StoreState.Safe;
 
         public static ScopeTone RoundsTone(bool reloading, bool empty, bool low) => reloading ? ScopeTone.Ink : empty || low ? ScopeTone.Amber : ScopeTone.Hi;
 
@@ -135,11 +119,7 @@ namespace BoscaliSummer.Features.Hud.Domain.Scope
 
         public const float CellW = 7f, CellH = 10f, CellPitch = 9f;
 
-        public const float UnlitTickX = 3f;
-
         public static int Cells(float width) => Math.Max(1, (int)Math.Floor((width + CellPitch - CellW) / CellPitch));
-
-        public static int LitCells(float frac, int cells) => (int)Math.Floor((frac < 0f ? 0f : frac > 1f ? 1f : frac) * cells + 0.5f);
 
         public const float ShotMinShare = 0.04f, ShotMinKj = 5f, ShotMinRate = 100f;
 
@@ -159,13 +139,8 @@ namespace BoscaliSummer.Features.Hud.Domain.Scope
         public static float BarShare(in CmStation c) =>
             c.Chargeable ? Math.Max(0f, Math.Min(1f, c.Charge)) : c.Max > 0 ? Math.Max(0f, Math.Min(1f, c.Ammo / (float)c.Max)) : c.Ammo > 0 ? 1f : 0f;
 
-        public static CapWord CapWordOf(float rateKjS, float fraction) =>
-            rateKjS <= -TrendBand ? CapWord.Drain : rateKjS >= TrendBand ? CapWord.Charge : fraction >= 0.999f ? CapWord.Full : CapWord.Hold;
-
         public static bool CapLow(float kj, float max) => max > 0f && kj / max <= CapLowShare;
     }
-
-    internal enum CapWord : byte { Hold, Full, Charge, Drain }
 
     internal readonly struct RailMark
     {

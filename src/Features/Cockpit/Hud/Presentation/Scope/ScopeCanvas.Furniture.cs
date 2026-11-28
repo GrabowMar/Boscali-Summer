@@ -14,8 +14,6 @@ namespace BoscaliSummer.Features.Hud.Presentation.Scope
     {
         public void CaptionShelf(float x, float y, float w, string caption, string flag = null) => Shelf(x, y, w, caption, flag, Dim, 1f);
 
-        public void FadingShelf(float x, float y, float w, string caption, ScopeTone tone, float alpha) => Shelf(x, y, w, caption, null, tone, alpha);
-
         public const float RuleDy = 14f;
 
         private void Shelf(float x, float y, float w, string caption, string flag, ScopeTone tone, float alpha)

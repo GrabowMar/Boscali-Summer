@@ -22,43 +22,13 @@ namespace BoscaliSummer.Features.Hud.Domain
     {
         public const int MaxShown = 3;
 
-        public const float BlindCautionAgeS = 5f;
-
         private static readonly char[] Scratch = new char[64];
-
-        public static HudTone ToneFor(in MissileTrack t) =>
-            !t.HasTarget && t.AgeS > BlindCautionAgeS ? HudTone.Caution : HudTone.Info;
-
-        public static string LineText(in MissileTrack t, AvUnits units)
-        {
-            char[] buf = Scratch;
-            int len = AvNumFormat.Append(buf, 0, "MSL ");
-            len = AvUnitTable.DistanceReading(buf, len, t.OwnM, units);
-            if (t.HasTarget)
-            {
-                len = AvNumFormat.Append(buf, len, " · TGT ");
-                len = AvUnitTable.DistanceReading(buf, len, t.TargetM, units);
-            }
-            else
-            {
-                len = AvNumFormat.Append(buf, len, " · NO TGT");
-            }
-            return new string(buf, 0, len);
-        }
 
         public static string DetailText(in MissileTrack t)
         {
             string name = Clip(t.Name, 14);
             if (!t.HasTarget || string.IsNullOrEmpty(t.TargetName)) return name + " · BLIND";
             return name + " → " + Clip(t.TargetName, 14);
-        }
-
-        public static float BarFor(in MissileTrack t)
-        {
-            if (!t.HasTarget || float.IsNaN(t.OwnM) || float.IsNaN(t.TargetM)) return 0f;
-            float total = t.OwnM + t.TargetM;
-            if (total < 1f) return 0f;
-            return Math.Max(0f, Math.Min(1f, t.OwnM / total));
         }
 
         public static string Status(int count, float closestOwnM, AvUnits units)

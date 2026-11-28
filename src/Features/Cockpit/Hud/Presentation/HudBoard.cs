@@ -111,15 +111,6 @@ namespace BoscaliSummer.Features.Hud.Presentation
 
         internal VisorFx Fx => fx;
 
-        internal bool RestartBoot(BootMode mode)
-        {
-            CombatHUD combat = SceneSingleton<CombatHUD>.i;
-            Aircraft aircraft = combat != null ? combat.aircraft : null;
-            if (aircraft == null || aircraft.disabled || arcsExternal) return false;
-            StartBoot(aircraft, mode);
-            return true;
-        }
-
         private void OnEnable()
         {
             ScopeFeeds.OnError = BoscaliSummer.Core.Diagnostics.PatchGuard.Report;

@@ -91,8 +91,6 @@ namespace BoscaliSummer.Features.Hud.Domain
         private static bool InRightColumn(RectF card, float rightCx) =>
             card.Height > 0f && Math.Abs(card.CenterX - rightCx) < TargetCardWidth * 0.5f;
 
-        public const float TargetCardMinScale = 0.5f;
-
         public static RectF TargetCard(float width, float height, bool visible, RectF uav = default, RectF board = default, RectF keepOff = default)
         {
             if (!visible) return new RectF(RightColumnX(width), FloorY(height), TargetCardWidth, 0f);
