@@ -13,7 +13,7 @@ namespace BoscaliSummer.Features.Skylark
         private static readonly int SmoothnessId = Shader.PropertyToID("_Smoothness");
         private static readonly int GlossinessId = Shader.PropertyToID("_Glossiness");
 
-        private static Material graphite, ceramic, darkAlloy, chrome, copperCoil, optical, hazardYellow, hvOrange, primerInterior, lampBase;
+        private static Material graphite, ceramic, darkAlloy, chrome, copperCoil, optical, hazardYellow, hvOrange, primerInterior, consoleDark, switchRed, lampBase;
 
         internal static Material Graphite => graphite != null ? graphite : (graphite = Coat("Graphite", new Color(.32f, .34f, .36f), .18f, .36f));
         internal static Material Ceramic => ceramic != null ? ceramic : (ceramic = Coat("Ceramic", new Color(.18f, .20f, .23f), .04f, .32f));
@@ -38,6 +38,8 @@ namespace BoscaliSummer.Features.Skylark
         internal static Material HvOrange => hvOrange != null ? hvOrange : (hvOrange = Coat("HvOrange", new Color(.79f, .32f, .09f), .15f, .40f));
         internal static Material PrimerInterior => primerInterior != null ? primerInterior : (primerInterior = Coat("PrimerInterior", new Color(.20f, .24f, .22f), .10f, .25f));
 
+        internal static Material ConsoleDark => consoleDark != null ? consoleDark : (consoleDark = Coat("ConsoleDark", new Color(.095f, .11f, .125f), .12f, .28f));
+        internal static Material SwitchRed => switchRed != null ? switchRed : (switchRed = Coat("SwitchRed", new Color(.62f, .13f, .12f), .15f, .42f));
         internal static Material LampBase
         {
             get

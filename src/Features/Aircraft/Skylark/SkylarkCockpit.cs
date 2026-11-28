@@ -57,6 +57,7 @@ namespace BoscaliSummer.Features.Skylark
             BindWarning(aircraft, nodes["MissileWarning_Lamp"].GetComponent<Renderer>());
             BindCanopy(aircraft, cockpitPart, nodes);
             BindLighting(cockpit, cockpitPart, nodes, cockpitLayer);
+            SkylarkCockpitDetails.Install(aircraft, cockpitPart, nodes, cockpitLayer);
 
             var inside = nodes["Cockpit"].GetComponentsInChildren<Renderer>(true)
                 .Where(r => !r.name.EndsWith("_LOD") && r.name != "Cockpit_Ext"

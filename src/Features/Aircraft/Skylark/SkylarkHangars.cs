@@ -8,10 +8,7 @@ namespace BoscaliSummer.Features.Skylark
 {
     internal static class SkylarkHangars
     {
-        private static readonly HashSet<string> CompatibleAircraft = new HashSet<string>(StringComparer.Ordinal)
-        {
-            "AttackHelo1", "UtilityHelo1"
-        };
+        private const string ReferenceKey = "AttackHelo1";
 
         internal static void Include(Hangar hangar)
         {
@@ -26,8 +23,18 @@ namespace BoscaliSummer.Features.Skylark
             hangar.availableAircraft = expanded;
         }
 
+        internal static void MatchSupply(FactionHQ hq)
+        {
+            AircraftDefinition skylark = SkylarkTemplate.Definition;
+            if (hq == null || skylark == null || Encyclopedia.Lookup == null) return;
+            if (hq.AircraftSupply.ContainsKey(skylark)) return;
+            if (!Encyclopedia.Lookup.TryGetValue(ReferenceKey, out UnitDefinition donor) || donor is not AircraftDefinition reference) return;
+            int count = hq.GetUnitSupply(reference);
+            if (count > 0) hq.ModifyUnitSupply(skylark, count);
+        }
+
         private static bool IsCompatible(AircraftDefinition definition) =>
-            definition != null && CompatibleAircraft.Contains(definition.jsonKey);
+            definition != null && string.Equals(definition.jsonKey, ReferenceKey, StringComparison.Ordinal);
     }
 
     [HarmonyPatch]
@@ -40,5 +47,13 @@ namespace BoscaliSummer.Features.Skylark
         }
 
         private static void Prefix(Hangar __instance) => SkylarkHangars.Include(__instance);
+    }
+
+    [HarmonyPatch]
+    internal static class SkylarkSupplyPatch
+    {
+        private static MethodBase TargetMethod() => AccessTools.Method(typeof(FactionHQ), "OnMissionLoad");
+        private static bool Prepare() => TargetMethod() != null;
+        private static void Postfix(FactionHQ __instance) => SkylarkHangars.MatchSupply(__instance);
     }
 }
