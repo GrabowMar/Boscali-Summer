@@ -31,7 +31,6 @@ namespace BoscaliSummer.Features.Ares.Runtime
         private static readonly FieldInfo FuelFireParticles = AccessTools.Field(typeof(FuelTank), "fireParticles");
         private static readonly FieldInfo JetCondition = AccessTools.Field(typeof(Turbojet), "condition");
         private static readonly FieldInfo JetOperable = AccessTools.Field(typeof(Turbojet), "operable");
-        private static readonly FieldInfo JetFire = AccessTools.Field(typeof(Turbojet), "engineFire");
         private static readonly FieldInfo JetParasiticLoss = AccessTools.Field(typeof(Turbojet), "parasiticThrustLoss");
         private static readonly FieldInfo FanCondition = AccessTools.Field(typeof(Turbofan), "condition");
         private static readonly FieldInfo FanOperable = AccessTools.Field(typeof(Turbofan), "operable");
@@ -136,7 +135,7 @@ namespace BoscaliSummer.Features.Ares.Runtime
                 {
                     JetCondition?.SetValue(jet, 1f);
                     JetOperable?.SetValue(jet, true);
-                    JetFire?.SetValue(jet, false);
+                    jet.engineFire = false;
                     JetParasiticLoss?.SetValue(jet, 0f);
                 }
                 else if (engine is Turbofan fan && fan != null)

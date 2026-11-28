@@ -569,9 +569,6 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
             return best;
         }
 
-        private static readonly MethodInfo BayDoorOpenDoorMethod =
-            typeof(BayDoor).GetMethod("OpenDoor", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
-
         private static BayDoor[] ResolveCargoDoors(Aircraft aircraft, MountedTroops troops)
         {
             if (troops != null && TroopHardpointField != null)
@@ -609,17 +606,13 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
         {
             try
             {
-                if (BayDoorOpenDoorMethod != null)
-                {
-                    BayDoorOpenDoorMethod.Invoke(door, new object[] { CargoDoorHoldSeconds });
-                    return true;
-                }
+                door.OpenDoor(CargoDoorHoldSeconds);
+                return true;
             }
             catch
             {
+                return false;
             }
-
-            return false;
         }
     }
 }

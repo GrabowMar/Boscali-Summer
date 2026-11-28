@@ -130,7 +130,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             var classify = AccessTools.Method(typeof(TerrainHeightMap), "IsTerrain");
             var physicMaterials = new HashSet<PhysicMaterial>();
             if (GameAssets.i != null && GameAssets.i.terrainMaterial != null) physicMaterials.Add(GameAssets.i.terrainMaterial);
-            if (heightMap != null && AccessTools.Field(typeof(TerrainHeightMap), "terrainPhysicMaterials")?.GetValue(heightMap) is PhysicMaterial[] native)
+            if (heightMap != null && heightMap.terrainPhysicMaterials is PhysicMaterial[] native)
                 foreach (PhysicMaterial material in native) if (material != null) physicMaterials.Add(material);
             var originals = new Dictionary<(Mesh, Matrix4x4), Mesh>();
             var terrainObjects = new HashSet<GameObject>();
@@ -162,7 +162,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
                 collider.sharedMesh = written;
                 meshPatches.Add(new MeshPatch { Collider = collider, Before = before, Written = written });
             }
-            if (heightMap != null && originals.Count != 0) AccessTools.Method(typeof(TerrainHeightMap), "SetDirty")?.Invoke(heightMap, null);
+            if (heightMap != null && originals.Count != 0) heightMap.SetDirty();
 
             Mesh Deform(Mesh source, Transform transform)
             {

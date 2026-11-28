@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Reflection;
 using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -16,9 +15,6 @@ namespace BoscaliSummer.Features.Comms.Runtime
         private static readonly List<RaycastResult> hits = new List<RaycastResult>(16);
         private static PointerEventData pointer;
         private static EventSystem pointerSystem;
-        private static bool chatResolved;
-        private static MethodInfo chatGetFlag;
-        private static object chatFlag;
 
         public static bool HoldMapPan()
         {
@@ -64,45 +60,6 @@ namespace BoscaliSummer.Features.Comms.Runtime
             return mapImage == null || !top.transform.IsChildOf(mapImage);
         }
 
-        private static bool ChatOpen()
-        {
-            if (!chatResolved)
-            {
-                chatResolved = true;
-                try
-                {
-                    Type manager = AccessType("CursorManager");
-                    Type flags = AccessType("CursorFlags");
-                    if (manager != null && flags != null && Enum.IsDefined(flags, "Chat"))
-                    {
-                        chatFlag = Enum.Parse(flags, "Chat");
-                        chatGetFlag = manager.GetMethod("GetFlag", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic,
-                            null, new[] { flags }, null);
-                    }
-                }
-                catch (Exception)
-                {
-                    chatGetFlag = null;
-                }
-            }
-            if (chatGetFlag == null) return false;
-            try
-            {
-                return chatGetFlag.Invoke(null, new[] { chatFlag }) is bool open && open;
-            }
-            catch (Exception)
-            {
-                return false;
-            }
-        }
-
-        private static Type AccessType(string name)
-        {
-            Type type = typeof(DynamicMap).Assembly.GetType(name, false);
-            if (type != null) return type;
-            foreach (Type candidate in typeof(DynamicMap).Assembly.GetTypes())
-                if (candidate.Name == name) return candidate;
-            return null;
-        }
+        private static bool ChatOpen() => CursorManager.GetFlag(CursorFlags.Chat);
     }
 }

@@ -79,9 +79,7 @@ namespace BoscaliSummer.Features.Wing.Presentation
             {
                 yield return AccessTools.Method(typeof(MapIcon), nameof(MapIcon.UpdateColor));
 
-                const BindingFlags Own = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
-                MethodBase repaint = typeof(UnitMapIcon).GetMethod("UpdateColor", Own, null, Type.EmptyTypes, null)
-                    ?? typeof(UnitMapIcon).GetMethod("UnitMapIcon_UpdateColor", Own, null, Type.EmptyTypes, null);
+                MethodBase repaint = AccessTools.DeclaredMethod(typeof(UnitMapIcon), nameof(UnitMapIcon.UpdateColor), Type.EmptyTypes);
                 if (repaint != null) yield return repaint;
                 yield return AccessTools.Method(typeof(UnitMapIcon), nameof(UnitMapIcon.SetIcon));
                 yield return AccessTools.Method(typeof(UnitMapIcon), nameof(UnitMapIcon.UpdateIcon));

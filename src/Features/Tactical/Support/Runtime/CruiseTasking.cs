@@ -32,8 +32,6 @@ namespace BoscaliSummer.Features.Support.Runtime
             typeof(OpticalSeekerCruiseMissile).GetField("terminalRange", BindingFlags.NonPublic | BindingFlags.Instance);
         private static readonly FieldInfo TopAttackField =
             typeof(OpticalSeekerCruiseMissile).GetField("topAttack", BindingFlags.NonPublic | BindingFlags.Instance);
-        private static readonly FieldInfo TopAttackAmountField =
-            typeof(TopAttack).GetField("Amount");
 
         private readonly List<Strike> strikes = new List<Strike>(MaxStrikes);
         private readonly Action<IEnumerator> run;
@@ -209,12 +207,8 @@ namespace BoscaliSummer.Features.Support.Runtime
                 object range = TerminalRangeField.GetValue(seeker);
                 if (range is float terminal && terminal > 0f && float.IsFinite(terminal))
                     strike.TerminalRange = terminal;
-                if (TopAttackField != null && TopAttackAmountField != null)
-                {
-                    object attack = TopAttackField.GetValue(seeker);
-                    object amount = attack != null ? TopAttackAmountField.GetValue(attack) : null;
-                    strike.Dive = amount is float top && top > 0f;
-                }
+                if (TopAttackField != null)
+                    strike.Dive = TopAttackField.GetValue(seeker) is TopAttack attack && attack.Amount > 0f;
             }
             catch (Exception)
             {
