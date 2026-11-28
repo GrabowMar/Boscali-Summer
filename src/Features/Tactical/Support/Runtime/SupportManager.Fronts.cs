@@ -19,9 +19,6 @@ namespace BoscaliSummer.Features.Support.Runtime
 
         internal MirrorFeed<FrontStateData> FrontFeed => frontFeed ??= new MirrorFeed<FrontStateData>(frontMirror, SpaceCommandKind.FrontSync);
 
-        internal FrontResult RunFrontVerb(Player player, in SpaceCommand command) =>
-            frontService != null ? frontService.Verb(player, command) : new FrontResult(FrontOutcome.Unavailable);
-
         private static int Pack(Front front, int value) => (int)front | (value << 2);
 
         internal int FrontSetDirective(Front front, FrontDirective directive) =>

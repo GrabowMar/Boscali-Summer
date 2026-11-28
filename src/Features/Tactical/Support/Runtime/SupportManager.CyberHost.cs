@@ -1,4 +1,5 @@
 using NuclearOption.Networking;
+using BoscaliSummer.Core.Game;
 using BoscaliSummer.Features.Support.Domain.Cyber;
 using BoscaliSummer.Features.Support.Domain.Space;
 
@@ -7,6 +8,29 @@ namespace BoscaliSummer.Features.Support.Runtime
     internal sealed partial class SupportManager
     {
         private CyberService cyber;
+        private readonly CyberMirror cyberMirror = new CyberMirror();
+        private MirrorFeed<CyberStateData> cyberFeed;
+
+        internal CyberMirror CyberMirror => cyberMirror;
+
+        internal MirrorFeed<CyberStateData> CyberFeed => cyberFeed ??= new MirrorFeed<CyberStateData>(cyberMirror, SpaceCommandKind.CyberSync);
+
+        internal int CyberHop(int nodeId) => SendCyber(SpaceCommandKind.CyberHop, nodeId);
+
+        internal int CyberBurn(int nodeId) => SendCyber(SpaceCommandKind.CyberBurn, nodeId);
+
+        internal int CyberDrop(int nodeId) => SendCyber(SpaceCommandKind.CyberDrop, nodeId);
+
+        internal int CyberPurge() => SendSpace(SpaceCommandKind.CyberPurge, 0, null);
+
+        private int SendCyber(SpaceCommandKind kind, int nodeId) => nodeId < 0 ? 0 : SendSpace(kind, nodeId, null);
+
+        internal bool CyberExploit(FactionHQ owner)
+        {
+            if (owner == null) return false;
+            if (GameAccess.IsServer()) return cyber != null && cyber.HoldsAnyNode(owner);
+            return cyberMirror.HoldsAnyNode && GameManager.GetLocalPlayer<Player>(out Player local) && local != null && ReferenceEquals(local.HQ, owner);
+        }
 
         internal CyberService Cyber => cyber;
 

@@ -276,18 +276,18 @@ namespace BoscaliSummer.Features.Support.Runtime
         }
 
         public CyberResult Cyber(ulong player, SpaceCommandKind kind, int target) =>
-            Is(player) ? manager.RunCyberVerb(current, kind == SpaceCommandKind.CyberHop ? CyberVerb.Hop : kind == SpaceCommandKind.CyberBurn ? CyberVerb.Burn :
+            Is(player) && manager.Cyber != null ? manager.Cyber.Verb(current, kind == SpaceCommandKind.CyberHop ? CyberVerb.Hop : kind == SpaceCommandKind.CyberBurn ? CyberVerb.Burn :
                 kind == SpaceCommandKind.CyberPurge ? CyberVerb.Purge : CyberVerb.Drop, target)
                 : new CyberResult(CyberOutcome.Unavailable);
 
         public SofResult Sof(ulong player, in SpaceCommand command) =>
-            Is(player) ? manager.RunSofVerb(current, command) : new SofResult(SofOutcome.Unavailable);
+            Is(player) && manager.Sof != null ? manager.Sof.Verb(current, command) : new SofResult(SofOutcome.Unavailable);
 
         public OpResult Ops(ulong player, in SpaceCommand command) =>
-            Is(player) ? manager.RunOpsVerb(current, command) : new OpResult(OpOutcome.Unavailable);
+            Is(player) && manager.Ops != null ? manager.Ops.Verb(current, command) : new OpResult(OpOutcome.Unavailable);
 
         public FrontResult Front(ulong player, in SpaceCommand command) =>
-            Is(player) ? manager.RunFrontVerb(current, command) : new FrontResult(FrontOutcome.Unavailable);
+            Is(player) && manager.Fronts != null ? manager.Fronts.Verb(current, command) : new FrontResult(FrontOutcome.Unavailable);
 
         private bool Is(ulong player) => current != null && PlayerIdentity.Of(current) == player;
     }

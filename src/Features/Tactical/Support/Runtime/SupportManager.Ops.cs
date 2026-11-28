@@ -33,9 +33,6 @@ namespace BoscaliSummer.Features.Support.Runtime
             RefundAllocation(FindPlayer(owner, op), cr);
         }
 
-        internal OpResult RunOpsVerb(Player player, in SpaceCommand command) =>
-            ops != null ? ops.Verb(player, command) : new OpResult(OpOutcome.Unavailable);
-
         internal MirrorFeed<OpsStateData> OpsFeed => opsFeed ??= new MirrorFeed<OpsStateData>(opsMirror, SpaceCommandKind.OpSync);
     }
 }
