@@ -75,7 +75,7 @@ namespace BoscaliSummer.Core.Scenario
 
     internal enum TriggerKind : byte { Start, Join, Spawn, Airborne, Landed, Time, Started, Done, Flag, Destroyed, Damaged, Near, Below, Above, Down }
 
-    internal enum ActionKind : byte { Card, Say, Hint, Wait, Flag, Unflag, Remember, Finish, Dip, Sky, Clock, Music, Enlist, Choose, Seat, Start, Complete, Cancel, Countdown, Ace, Random, Video, Leave, Reply, Orders }
+    internal enum ActionKind : byte { Card, Say, Hint, Wait, Flag, Remember, Finish, Dip, Clock, Music, Enlist, Seat, Start, Complete, Countdown, Video, Leave, Reply, Orders }
 
     internal struct ScenarioAction
     {

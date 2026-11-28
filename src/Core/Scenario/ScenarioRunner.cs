@@ -15,13 +15,9 @@ namespace BoscaliSummer.Core.Scenario
 
         void Video(string file);
 
-        void Sky(string name);
-
         void Clock(float hour);
 
         void Enlist(ScenarioSide side);
-
-        void Choose();
 
         void Seat(string aircraft, float x, float y, float z, float heading, float speed);
 
@@ -40,8 +36,6 @@ namespace BoscaliSummer.Core.Scenario
         void Objectives(ActionKind verb, string[] names);
 
         void Countdown(string label, float seconds);
-
-        void Ace(string unit, string callsign, string line);
     }
 
     internal interface IScenarioWorld
@@ -74,8 +68,6 @@ namespace BoscaliSummer.Core.Scenario
         private readonly HashSet<ScenarioBeat> holding = new HashSet<ScenarioBeat>();
 
         public IScenarioWorld World;
-
-        public Random Dice = new Random();
 
         public readonly HashSet<string> Flags = new HashSet<string>(StringComparer.Ordinal);
 
@@ -221,9 +213,6 @@ namespace BoscaliSummer.Core.Scenario
                 case ActionKind.Video:
                     stage.Video(action.Name);
                     break;
-                case ActionKind.Sky:
-                    stage.Sky(action.Name);
-                    break;
                 case ActionKind.Clock:
                     stage.Clock(action.Seconds);
                     break;
@@ -233,9 +222,6 @@ namespace BoscaliSummer.Core.Scenario
                 case ActionKind.Enlist:
                     ScenarioParser.Side(action.Name, out ScenarioSide side);
                     stage.Enlist(side);
-                    break;
-                case ActionKind.Choose:
-                    stage.Choose();
                     break;
                 case ActionKind.Leave:
                     stage.Leave();
@@ -253,16 +239,12 @@ namespace BoscaliSummer.Core.Scenario
                 case ActionKind.Flag:
                     if (Flags.Add(action.Name)) Raise(TriggerKind.Flag, action.Name);
                     break;
-                case ActionKind.Unflag:
-                    Flags.Remove(action.Name);
-                    break;
                 case ActionKind.Remember:
                     Flags.Add(action.Name);
                     stage.Remember(action.Name);
                     break;
                 case ActionKind.Start:
                 case ActionKind.Complete:
-                case ActionKind.Cancel:
                     stage.Objectives(action.Kind, action.Names);
                     break;
                 case ActionKind.Countdown:
@@ -270,13 +252,6 @@ namespace BoscaliSummer.Core.Scenario
                     countdownEnds = action.Text == null ? -1f : now + action.Seconds;
                     countdownFlag = action.Name;
                     stage.Countdown(action.Text, action.Seconds);
-                    break;
-                case ActionKind.Ace:
-                    stage.Ace(action.Name, action.Title, action.Text);
-                    break;
-                case ActionKind.Random:
-                    string picked = action.Names[Dice.Next(action.Names.Length)];
-                    if (Flags.Add(picked)) Raise(TriggerKind.Flag, picked);
                     break;
                 case ActionKind.Finish:
                     if (Finished) break;

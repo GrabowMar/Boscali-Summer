@@ -98,9 +98,9 @@ namespace BoscaliSummer.Core.Scenario
                 switch (keyword)
                 {
                     case "card": case "say": case "hint": case "wait":
-                    case "flag": case "unflag": case "remember": case "finish":
-                    case "dip": case "video": case "sky": case "clock": case "music": case "enlist": case "choose": case "seat": case "leave": case "reply": case "orders":
-                    case "start": case "complete": case "cancel": case "countdown": case "ace": case "random":
+                    case "flag": case "remember": case "finish":
+                    case "dip": case "video": case "clock": case "music": case "enlist": case "seat": case "leave": case "reply": case "orders":
+                    case "start": case "complete": case "countdown":
                         if (beat == null) error = "'" + keyword + "' belongs under a 'beat'";
                         else error = ReadAction(keyword, row, beat);
                         break;
@@ -421,7 +421,6 @@ namespace BoscaliSummer.Core.Scenario
                     action.Name = row.Next();
                     if (string.IsNullOrEmpty(action.Name) || action.Name.IndexOfAny(new[] { '/', '\\', ':' }) >= 0) return "video needs a file name (.mp4 or .webm beside the script)";
                     break;
-                case "choose": action.Kind = ActionKind.Choose; break;
                 case "leave": action.Kind = ActionKind.Leave; break;
                 case "reply":
                     action.Kind = ActionKind.Reply;
@@ -473,12 +472,6 @@ namespace BoscaliSummer.Core.Scenario
                     if (!Side(action.Name, out ScenarioSide enlisted) || enlisted == ScenarioSide.Any || enlisted == ScenarioSide.Pirates)
                         return "enlist needs a side: bdf, pala or pmc";
                     break;
-                case "sky":
-                    action.Kind = ActionKind.Sky;
-                    action.Name = (row.Next() ?? "").ToLowerInvariant();
-                    if (Array.IndexOf(new[] { "storm", "hurricane", "front", "fog", "wave", "clear" }, action.Name) < 0)
-                        return "sky is storm, hurricane, front, fog, wave or clear";
-                    break;
                 case "music":
                     action.Kind = ActionKind.Music;
                     action.Seconds = 0.85f;
@@ -491,8 +484,7 @@ namespace BoscaliSummer.Core.Scenario
                     break;
                 case "start":
                 case "complete":
-                case "cancel":
-                    action.Kind = keyword == "start" ? ActionKind.Start : keyword == "complete" ? ActionKind.Complete : ActionKind.Cancel;
+                    action.Kind = keyword == "start" ? ActionKind.Start : ActionKind.Complete;
                     action.Names = row.Rest();
                     if (action.Names.Length == 0) return keyword + " needs objective names";
                     break;
@@ -504,27 +496,12 @@ namespace BoscaliSummer.Core.Scenario
                     action.Name = row.Opt("flag");
                     if (action.Name != null && !ScenarioDef.IsId(action.Name)) return "flag is a flag name (lower-case letters, digits, '-')";
                     break;
-                case "ace":
-                    action.Kind = ActionKind.Ace;
-                    if (row.Word("off")) break;
-                    action.Name = row.Next();
-                    if (string.IsNullOrEmpty(action.Name) || !row.Quoted(out action.Title) || action.Title.Length == 0 || action.Title.Length > 40)
-                        return "ace needs a unit and its \"CALLSIGN\" (up to 40 characters), or 'off'";
-                    if (row.Quoted(out action.Text) && action.Text.Length > 80) return "an ace's line is up to 80 characters";
-                    break;
-                case "random":
-                    action.Kind = ActionKind.Random;
-                    action.Names = row.Rest();
-                    if (action.Names.Length < 2) return "random needs two flag names or more";
-                    foreach (string flag in action.Names)
-                        if (!ScenarioDef.IsId(flag)) return "random needs flag names (lower-case letters, digits, '-')";
-                    break;
                 case "clock":
                     action.Kind = ActionKind.Clock;
                     if (!row.Number(out action.Seconds) || action.Seconds < 0f || action.Seconds >= 24f) return "clock is an hour of the day, 0 to 24";
                     break;
                 default:
-                    action.Kind = keyword == "flag" ? ActionKind.Flag : keyword == "unflag" ? ActionKind.Unflag : ActionKind.Remember;
+                    action.Kind = keyword == "flag" ? ActionKind.Flag : ActionKind.Remember;
                     action.Name = row.Next();
                     if (!ScenarioDef.IsId(action.Name)) return keyword + " needs a flag name (lower-case letters, digits, '-')";
                     break;
