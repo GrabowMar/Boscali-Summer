@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using UnityEngine;
-using BoscaliSummer.Core;
 using BoscaliSummer.Features.Immersion.Domain;
 
 namespace BoscaliSummer.Features.Immersion.Runtime

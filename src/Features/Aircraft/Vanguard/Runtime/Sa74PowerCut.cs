@@ -1,7 +1,5 @@
 using System.Collections.Generic;
-using HarmonyLib;
 using UnityEngine;
-using BoscaliSummer.Core.Util;
 
 namespace BoscaliSummer.Features.Vanguard.Runtime
 {

@@ -3,7 +3,6 @@ using System.Reflection;
 using HarmonyLib;
 using UnityEngine;
 using BoscaliSummer.Core.Diagnostics;
-using BoscaliSummer.Core.Util;
 
 namespace BoscaliSummer.Features.Skylark
 {

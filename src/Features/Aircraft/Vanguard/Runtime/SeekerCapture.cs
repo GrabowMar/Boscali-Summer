@@ -1,4 +1,3 @@
-using HarmonyLib;
 
 namespace BoscaliSummer.Features.Vanguard.Runtime
 {

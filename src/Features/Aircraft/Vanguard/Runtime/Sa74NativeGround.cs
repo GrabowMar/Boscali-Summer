@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using HarmonyLib;
 using UnityEngine;
 using UnityEngine.Rendering.Universal;
 using BoscaliSummer.Features.Vanguard.Domain;

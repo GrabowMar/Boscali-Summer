@@ -6,7 +6,6 @@ using UnityEngine;
 using BoscaliSummer.Core.Contracts;
 using BoscaliSummer.Core.Diagnostics;
 using BoscaliSummer.Features.Hud.Domain;
-using BoscaliSummer.Features.Hud.Runtime;
 
 namespace BoscaliSummer.Features.Hud.Patches
 {

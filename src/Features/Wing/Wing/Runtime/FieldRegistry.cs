@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using BoscaliSummer.Core.Flight.Game;
 using BoscaliSummer.Core.Math;
 using BoscaliSummer.Features.Wing.Domain.Ground;
-using BoscaliSummer.Core.Util;
 
 namespace BoscaliSummer.Features.Wing.Runtime
 {

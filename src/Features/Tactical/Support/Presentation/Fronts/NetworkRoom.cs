@@ -13,7 +13,7 @@ namespace BoscaliSummer.Features.Support.Presentation.Fronts
 {
     internal sealed partial class NetworkRoom : IFrontRoom
     {
-        private const float TopH = 540f, LinkKm = 12f, Adv = 6.3f, DragSlop = 6f, FootX = 560f, FootRight = 190f;
+        private const float TopH = 540f, LinkKm = 12f, Adv = 6.3f, FootX = 560f, FootRight = 190f;
         private const int Cols = 12, Rows = 8, MaxHops = 3;
 
         private const int MaxNodes = CyberWire.MaxNodes + CyberWire.MaxAnchors, MaxGhosts = FrontRules.MaxQueue + 1, MaxPts = MaxNodes + MaxGhosts;

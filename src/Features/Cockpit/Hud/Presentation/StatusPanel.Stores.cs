@@ -7,7 +7,6 @@ using BoscaliSummer.Features.Hud.Domain;
 using BoscaliSummer.Features.Hud.Domain.Scope;
 using BoscaliSummer.Features.Hud.Presentation.Scope;
 using BoscaliSummer.Features.Hud.Presentation.Scope.Pages;
-using BoscaliSummer.Features.Hud.Runtime;
 
 namespace BoscaliSummer.Features.Hud.Presentation
 {

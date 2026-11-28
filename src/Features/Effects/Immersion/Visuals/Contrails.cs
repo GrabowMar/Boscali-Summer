@@ -1,7 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
-using BoscaliSummer.Core;
 using BoscaliSummer.Core.Fx;
 
 namespace BoscaliSummer.Features.Immersion.Visuals
