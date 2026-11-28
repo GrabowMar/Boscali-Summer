@@ -56,7 +56,7 @@ namespace BoscaliSummer.Features.Maps.Patches
         }
     }
 
-    [HarmonyPatch(typeof(MapSettingsManager), "LoadMap")]
+    [HarmonyPatch(typeof(MapSettingsManager), nameof(MapSettingsManager.LoadMap))]
     internal static class MapLoadTimePatch
     {
         private static void Prefix(out System.Diagnostics.Stopwatch __state) => __state = System.Diagnostics.Stopwatch.StartNew();

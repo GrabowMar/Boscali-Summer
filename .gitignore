@@ -23,6 +23,7 @@ TestResults/
 /tools/*
 # Architecture map generator and boundary check (see tools/arch/README.md).
 !/tools/arch/
+!/tools/MapAssets/
 
 # ---------------------------------------------------------------------------------------------
 # Documentation: Markdown is local-only (specs, plans, agent notes); only these are published
