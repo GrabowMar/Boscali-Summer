@@ -50,7 +50,6 @@ namespace BoscaliSummer.Features.SeaStructures.Domain
 
     internal sealed class SeaLayout
     {
-        public int Version = 1;
         public SeaKind Kind;
         public string Key, UnitName;
         public byte[] Palette;
@@ -60,7 +59,7 @@ namespace BoscaliSummer.Features.SeaStructures.Domain
         public int Paints => Palette.Length / 3;
 
         public Vector2 PaintUv(int paint, float shade) => new Vector2((paint + 0.5f) / Paints,
-            Version >= 2 ? 0.004f + 0.012f * Mathf.Clamp01(shade) : shade);
+            0.004f + 0.012f * Mathf.Clamp01(shade));
 
         public static SeaLayout Read(byte[] bytes)
         {
@@ -69,8 +68,8 @@ namespace BoscaliSummer.Features.SeaStructures.Domain
                 if (r.ReadByte() != 'B' || r.ReadByte() != 'S' || r.ReadByte() != 'S' || r.ReadByte() != 'M')
                     throw new InvalidDataException("not a .seamodel");
                 byte version = r.ReadByte();
-                if (version != 1 && version != 2) throw new InvalidDataException("unsupported .seamodel version " + version);
-                var layout = new SeaLayout { Version = version, Kind = (SeaKind)r.ReadByte(), Key = Text(r), UnitName = Text(r) };
+                if (version != 2) throw new InvalidDataException("unsupported .seamodel version " + version);
+                var layout = new SeaLayout { Kind = (SeaKind)r.ReadByte(), Key = Text(r), UnitName = Text(r) };
                 layout.Palette = r.ReadBytes(r.ReadByte() * 3);
                 float paints = layout.Paints;
                 layout.Sections = new SeaSection[r.ReadByte()];
