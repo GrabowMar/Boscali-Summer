@@ -2,20 +2,14 @@ using System;
 using System.Reflection;
 using HarmonyLib;
 using UnityEngine;
-using CoreGameAccess = BoscaliSummer.Core.Game.GameAccess;
 
 namespace BoscaliSummer.Modules.Wing.Runtime
 {
-    /// <summary>Wing-owned private game access (landing destinations, hangar spawns) plus whether the shared radial seams
-    /// resolved. The wheel, its wedges and the MFD resolve once in Core GameAccess. Local application policy blocks
+    /// <summary>Wing-owned private game access (landing destinations, hangar spawns). The radial wheel, its wedges and the MFD
+    /// resolve once in Core GameAccess. Local application policy blocks
     /// publicizer tasks. Resolve at startup and disable unavailable integrations instead of throwing each frame.</summary>
     internal static partial class GameAccess
     {
-        /// <summary>Whether the native radial wheel and wedge seams resolved.</summary>
-        public static bool Available { get; private set; }
-
-        public static string UnavailableReason { get; private set; }
-
         // Read the native landing state's chosen airbase; a guessed nearest base may differ from the
         // actual destination.
         private static AccessTools.FieldRef<AIPilotLandingState, Airbase> landingAirbaseRef;
@@ -34,17 +28,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
 
         public static void Initialise()
         {
-            Available = CoreGameAccess.RadialAvailable && CoreGameAccess.RadialActionAvailable;
-            UnavailableReason = !CoreGameAccess.RadialAvailable
-                ? CoreGameAccess.RadialUnavailableReason
-                : CoreGameAccess.RadialActionUnavailableReason;
-            if (!Available)
-            {
-                WingLog.Logger.LogWarning(
-                    "Native radial menu integration unavailable (" + UnavailableReason +
-                    "). Falling back to the standalone wheel; bind Keys/FallbackRadialMenu to use it.");
-            }
-
             // If landing reflection fails, omit the RTB map line.
             try
             {

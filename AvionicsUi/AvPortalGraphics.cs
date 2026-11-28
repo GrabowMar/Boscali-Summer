@@ -50,46 +50,6 @@ namespace NOAvionics
             foreach (AvV2[] s in AvPortalMath.HazardStripes(x0, y0, x0 + (x1 - x0) * value, y1, Period)) AvMesh.Fan(vh, s, FillColor);
         }
     }
-
-    /// <summary>Bottom-aligned histogram; the tallest bar is lifted toward white as a peak marker.</summary>
-    public sealed class AvEqualizerGraphic : MaskableGraphic
-    {
-        public Color FillColor = Color.white, BaseColor = new Color(1f, 1f, 1f, 0.3f);
-        public float Gap = 1f;
-        private float[] values = new float[0];
-
-        public void SetValues(float[] v) { values = v ?? new float[0]; SetVerticesDirty(); }
-
-        protected override void OnPopulateMesh(VertexHelper vh)
-        {
-            vh.Clear();
-            Rect r = GetPixelAdjustedRect();
-            if (r.width < 2f || r.height < 2f) return;
-            // Scope graticule, same four hairlines as a chart. An empty series stays an instrument.
-            Color guide = BaseColor;
-            guide.a *= 0.55f;
-            for (int g = 0; g < 4; g++)
-            {
-                float y = r.yMin + (r.height - 1f) * g / 3f;
-                AvMesh.Quad(vh, r.xMin, y, r.xMax, y + 1f, guide);
-            }
-            int n = values.Length;
-            if (n == 0) return;
-            float w = (r.width - Gap * (n - 1)) / n, top = r.height - 2f;
-            int peak = 0;
-            for (int i = 1; i < n; i++) if (values[i] > values[peak]) peak = i;
-            for (int i = 0; i < n; i++)
-            {
-                float x = r.xMin + i * (w + Gap);
-                AvMesh.Quad(vh, x, r.yMin, x + 1f, r.yMax, guide);
-                float v = Mathf.Clamp01(values[i]);
-                if (v < 0.02f) continue;
-                float h = Mathf.Max(2f, v * top);
-                AvMesh.Quad(vh, x, r.yMin + 2f, x + Mathf.Max(2f, w), r.yMin + 2f + h,
-                    i == peak ? Color.Lerp(FillColor, Color.white, 0.6f) : FillColor);
-            }
-        }
-    }
 }
 
 namespace NOAvionics

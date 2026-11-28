@@ -89,8 +89,6 @@ namespace BoscaliSummer.Modules.Performance.Runtime
             SyncLogTraces(usable && settings.QuietUnityLogs.Value);
             SyncStreaming(usable && settings.TextureStreaming.Value);
             SyncUploadBuffer(usable && settings.PreallocateUploadBuffer.Value);
-            BaseGameTuningReport.LodFloorActive = lodApplied;
-            BaseGameTuningReport.ShadowCapActive = shadowApplied;
         }
 
         private void SyncLod(bool want)
@@ -406,8 +404,6 @@ namespace BoscaliSummer.Modules.Performance.Runtime
             SyncLogTraces(false);
             SyncStreaming(false);
             SyncUploadBuffer(false);
-            BaseGameTuningReport.LodFloorActive =
-                BaseGameTuningReport.ShadowCapActive = false;
         }
     }
 }

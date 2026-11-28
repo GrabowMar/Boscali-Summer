@@ -59,7 +59,7 @@ namespace BoscaliSummer.Modules.Comms.Domain
             }
             if (!bucket.TryTake(sender.Id, now, Cost(intent.Op)))
             {
-                Refuse(sender, "SLOW DOWN — TOO MANY COMMS", output, intent.Op == CommsOp.PollVote ? intent.Target : 0u);
+                Refuse(sender, "SLOW DOWN — TOO MANY COMMS", output);
                 return;
             }
 
@@ -361,26 +361,19 @@ namespace BoscaliSummer.Modules.Comms.Domain
             return false;
         }
 
-        /// <summary>A refusal to the sender alone; <paramref name="about"/> names the poll or game it concerns, if any.</summary>
-        private static void Refuse(CommsSender sender, string reason, List<CommsOutbound> output, uint about = 0u) =>
-            output.Add(CommsOutbound.To(sender.Id, new CommsEnvelope { Event = CommsEvent.Notice, Text = reason, Id = about }));
+        /// <summary>A refusal to the sender alone.</summary>
+        private static void Refuse(CommsSender sender, string reason, List<CommsOutbound> output) =>
+            output.Add(CommsOutbound.To(sender.Id, new CommsEnvelope { Event = CommsEvent.Notice, Text = reason }));
 
         private static float Cost(CommsOp op)
         {
             switch (op)
             {
                 case CommsOp.Erase:
-                case CommsOp.PollVote:
-                case CommsOp.RpsCancel:
                 case CommsOp.Sync:
                     return 0.5f;
                 case CommsOp.Call:
-                case CommsOp.Roll:
-                case CommsOp.RpsChallenge:
                     return 2f;
-                case CommsOp.PollCreate:
-                case CommsOp.HuntStart:
-                    return 4f;
                 default:
                     return 1f;
             }

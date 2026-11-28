@@ -73,12 +73,4 @@ namespace NOAvionics
         public void Set(float v01, string text, AvState st = AvState.Ready) { Graphic.Value = v01; SetText(text, st); }
         protected override void Paint() { Graphic.FillColor = Fill(); Graphic.FrameColor = Track(); }
     }
-
-    /// <summary>Equalizer histogram: signal, audio, load, any short series.</summary>
-    public sealed class AvEqualizer : AvGraphicPart<AvEqualizerGraphic>
-    {
-        public AvEqualizer(RectTransform parent, string keyText, float height = 36f) : base(parent, "Equalizer", keyText, height) { Restyle(); }
-        public void Set(float[] values, string text, AvState st = AvState.Ready) { Graphic.SetValues(values); SetText(text, st); }
-        protected override void Paint() { Graphic.FillColor = Fill(); Graphic.BaseColor = Track(); }
-    }
 }
