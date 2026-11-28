@@ -42,20 +42,9 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
             internal readonly uint SiteId;
             internal NativeCloudView(Renderer renderer, uint siteId) { Renderer = renderer; WasForcedOff = renderer.forceRenderingOff; SiteId = siteId; }
         }
-        internal static bool Ready { get; private set; }
         internal static int RenderedFrame { get; private set; } = -1;
         internal static int VisibleSites { get; private set; }
-        internal static int TargetWidth { get; private set; }
-        internal static int TargetHeight { get; private set; }
-        internal static int NativeFallbackRenderers { get; private set; }
-        internal static int NativeSuppressedRenderers { get; private set; }
-        internal static int DispersedSites { get; private set; }
-        internal static float RemainingSeconds { get; private set; }
 
-        internal static float WindMeters { get; private set; }
-        internal static float DriftMeters { get; private set; }
-        internal static bool CompositedAfterWeather { get; private set; }
-        internal static long TargetBytes => (long)TargetWidth * TargetHeight * 12L;
         internal static bool DrawsSite(uint siteId)
         {
             if (instance == null || RenderedFrame < Time.frameCount - 1) return false;
@@ -110,7 +99,6 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
                 material = new Material(shader) { name = "SA-74N volumetric mushroom", hideFlags = HideFlags.DontUnloadUnusedAsset };
                 material.SetTexture("_Sa74Noise", noise);
             }
-            Ready = true;
             return true;
         }
 
@@ -119,9 +107,7 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
             if (!Sa74Fallout.Active)
             {
                 NativeCloudFallback(false);
-                VisibleSites = NativeFallbackRenderers = NativeSuppressedRenderers = 0;
-                DispersedSites = 0; RemainingSeconds = 0f;
-                WindMeters = DriftMeters = 0f;
+                VisibleSites = 0;
                 pass.ReleaseTargets(); pass.Bind(null, null);
                 RenderedFrame = -1;
                 return;
@@ -133,7 +119,6 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
             NativeCloudFallback(false);
             int count = 0;
             Vector4 groundClearance = Vector4.zero, wet = Vector4.zero;
-            DispersedSites = 0; RemainingSeconds = 0f;
 
             LevelInfo level = NetworkSceneSingleton<LevelInfo>.i;
             Vector3 wind = level != null ? level.GetWind() : Vector3.zero;
@@ -142,7 +127,7 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
             {
                 Sa74Fallout.Site site = Sa74Fallout.Sites[i];
                 float age = Mathf.Max(0f, Time.time - site.Started);
-                if (age >= Sa74BlastShape.MaximumVisualAge) { DispersedSites++; continue; }
+                if (age >= Sa74BlastShape.MaximumVisualAge) { continue; }
                 if (count >= sites.Length) continue;
                 Vector3 at = site.Position.ToLocalPosition();
                 if ((at - camera.transform.position).sqrMagnitude > 250000f * 250000f) continue;
@@ -151,13 +136,7 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
 
                 wet[count] = at.y - site.GroundClearance <= Datum.LocalSeaY + 1f ? 1f : 0f;
                 winds[count] = new Vector4(wind.x, 0f, wind.z, 0f);
-                if (count == 0)
-                {
-                    WindMeters = Mathf.Sqrt(wind.x * wind.x + wind.z * wind.z);
-                    DriftMeters = Sa74MushroomShape.CapDrift(age, WindMeters);
-                }
                 sites[count++] = new Vector4(at.x, Mathf.Max(at.y, Datum.LocalSeaY + 8f), at.z, age);
-                RemainingSeconds = Mathf.Max(RemainingSeconds, Sa74BlastShape.MaximumVisualAge - age);
             }
             VisibleSites = count;
             if (count == 0)
@@ -198,7 +177,6 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
                     Track(fireball?.GetType().GetField("renderer", BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(fireball) as Renderer, tag.SiteId);
                 }
             }
-            int fallbackRenderers = 0, suppressedRenderers = 0;
             foreach (NativeCloudView view in nativeClouds)
             {
                 if (view.Renderer == null) continue;
@@ -209,10 +187,7 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
                 if (hide)
                     for (int i = 0; i < VisibleSites; i++) replaced |= siteIds[i] == view.SiteId;
                 view.Renderer.forceRenderingOff = view.WasForcedOff || replaced;
-                if (replaced) suppressedRenderers++;
-                else if (!view.WasForcedOff) fallbackRenderers++;
             }
-            NativeFallbackRenderers = fallbackRenderers; NativeSuppressedRenderers = suppressedRenderers;
 
             void Track(Renderer renderer, uint siteId)
             {
@@ -224,8 +199,6 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
         public void ResetForScene()
         {
             NativeCloudFallback(false, false); nativeClouds.Clear(); observedEvents = -1;
-            NativeFallbackRenderers = NativeSuppressedRenderers = 0;
-            DispersedSites = 0; RemainingSeconds = 0f; WindMeters = DriftMeters = 0f;
             pass.ReleaseTargets(); RenderedFrame = -1; VisibleSites = 0;
         }
         private void OnDestroy()
@@ -233,12 +206,10 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
             if (instance == this) { instance = null; renderedSiteCount = 0; }
             RenderPipelineManager.beginCameraRendering -= BeginCamera;
             NativeCloudFallback(false, false); nativeClouds.Clear();
-            NativeFallbackRenderers = NativeSuppressedRenderers = 0;
             pass.ReleaseTargets();
             if (material != null) Destroy(material);
             if (noise != null) Destroy(noise);
-            Ready = false; RenderedFrame = -1; VisibleSites = 0;
-            DispersedSites = 0; RemainingSeconds = 0f; WindMeters = DriftMeters = 0f;
+            RenderedFrame = -1; VisibleSites = 0;
         }
 
         private sealed class MushroomPass : ScriptableRenderPass
@@ -274,7 +245,7 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
                     depth = new RenderTexture(w, h, 0, RenderTextureFormat.RFloat) { name = "SA-74N scene-depth resolve", filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
                     if (color.Create() && depth.Create() && FxRtPool.Own(color) && FxRtPool.Own(depth))
                     {
-                        TargetWidth = w; TargetHeight = h; refusedBytes = -1;
+                        refusedBytes = -1;
                         material.SetTexture("_Sa74Color", color); material.SetTexture("_Sa74Depth", depth);
                         material.SetVector("_Sa74Size", new Vector4(w, h, 1f / w, 1f / h));
                         return true;
@@ -302,7 +273,6 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
                     cmd.SetViewport(new Rect(0f, 0f, color.width, color.height));
                     cmd.DrawProcedural(Matrix4x4.identity, material, 0, MeshTopology.Triangles, 3);
                     deferComposite = ModuleServices.TryGet(out ICloudVolumeView clouds) && clouds.HasResolved(camera);
-                    CompositedAfterWeather = deferComposite;
                     RestoreTarget(cmd, ref renderingData);
                     if (!deferComposite) cmd.DrawProcedural(Matrix4x4.identity, material, 1, MeshTopology.Triangles, 3);
                     context.ExecuteCommandBuffer(cmd);
@@ -340,11 +310,10 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
             }
             internal void ReleaseTargets()
             {
-                marchedFrame = -1; deferComposite = false; CompositedAfterWeather = false;
+                marchedFrame = -1; deferComposite = false;
                 if (color != null) { FxRtPool.Disown(color); color.Release(); UnityEngine.Object.Destroy(color); }
                 if (depth != null) { FxRtPool.Disown(depth); depth.Release(); UnityEngine.Object.Destroy(depth); }
                 color = depth = null;
-                TargetWidth = TargetHeight = 0;
             }
         }
     }

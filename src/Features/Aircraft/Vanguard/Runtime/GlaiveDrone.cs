@@ -3,6 +3,7 @@ using UnityEngine;
 using BoscaliSummer.Core;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Features.Vanguard.Domain;
+using BoscaliSummer.Core.Net;
 using BoscaliSummer.Features.Vanguard.Networking;
 using BoscaliSummer.Features.Vanguard.Presentation;
 using BoscaliSummer.Features.Vanguard.Runtime;
@@ -102,7 +103,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             if (objectiveUnit != null) objective=centre=objectiveUnit.GlobalPosition();
             lastOrder=Order();
             Phase=GlaivePhase.Launch;
-            VanguardStats.Bump("glaive2s.launch");
         }
 
         public void TickHost()
@@ -120,7 +120,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             GlobalPosition here=missile.GlobalPosition();
             missile.UpdateRadarAlt();
             if (GlaiveProfile.Crashing(missile.radarAlt,age)) { missile.Detonate(Vector3.up,false,false); return; }
-            if (engaged != null && engaged.disabled) { VanguardStats.Bump("glaive2s.kills"); engaged=null; }
+            if (engaged != null && engaged.disabled) { engaged=null; }
             Designate();
             if (TryPosition(objectiveUnit,out GlobalPosition seen)) objective=seen;
             if (Phase == GlaivePhase.Orbit && GlaiveProfile.Retire(RoundsLeft,Time.time-enteredOrbit)) Depart();
@@ -143,7 +143,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             if (Phase == GlaivePhase.Ingress && GlaiveProfile.Capture(flat,missile.radarAlt,age,missile.speed))
             {
                 Phase=GlaivePhase.Orbit; centre=objective; enteredOrbit=Time.time;
-                VanguardStats.Bump("glaive2s.orbit");
             }
             missile.SetThrottle(GlaiveProfile.Throttle(missile.speed));
             if (Phase == GlaivePhase.Orbit)
@@ -165,8 +164,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
         {
             Phase=GlaivePhase.Depart; departedAt=Time.time; Slide=0f;
             departureDirection=Vector3.ProjectOnPlane(missile.transform.forward,Vector3.up).normalized;
-            VanguardStats.Bump("glaive2s.depart");
-            VanguardStats.Bump(RoundsLeft <= 0 ? "glaive2s.winchester" : "glaive2s.offstation");
         }
 
         private Unit Order()
@@ -187,7 +184,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             if (order == objectiveUnit || !GroundHostile(order)) return;
             objectiveUnit=order;
             objective=order.GlobalPosition();
-            VanguardStats.Bump("glaive2s.handoff");
         }
 
         private bool Hostile(Unit unit) => unit != null && unit.definition != null && !unit.disabled &&
@@ -263,7 +259,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             Fire(aim); shots++; gun.ammo=RoundsLeft; engaged=aim;
             missile.rb.AddForceAtPosition(-muzzle.forward*GlaiveProfile.RecoilImpulse,muzzle.position,ForceMode.Impulse);
             nextShot=Time.time+GlaiveProfile.ShotInterval;
-            VanguardStats.Bump("glaive2s.shots");
         }
 
         private void Pose(float dt,bool slew)

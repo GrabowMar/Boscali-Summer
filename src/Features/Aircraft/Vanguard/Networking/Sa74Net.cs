@@ -5,7 +5,6 @@ using UnityEngine;
 using BoscaliSummer.Core.Contracts;
 using BoscaliSummer.Core.Contracts.Scope;
 using BoscaliSummer.Core.Game;
-using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Core.Net;
 using BoscaliSummer.Features.Vanguard.Presentation;
 using BoscaliSummer.Features.Vanguard.Runtime;
@@ -22,14 +21,12 @@ namespace BoscaliSummer.Features.Vanguard.Networking
         internal int Events;
     }
 
-    internal sealed class Sa74Net : MonoBehaviour, ISceneService
+    internal sealed class Sa74Net : ClientFeed<Sa74State>
     {
         private const byte ProtocolVersion = 2;
         private static uint dropId, dropEpoch;
         private static float droppedAt;
-        private HandlerSlot slot;
-        private float nextRegistration, nextSnapshot;
-        private HandlerSlot Handlers => slot ??= HandlerSlot.Of<Sa74State>(Receive);
+        private float nextSnapshot;
         private void Awake()
         {
             MirageSerializers.Strict.Install<Sa74State>(
@@ -48,10 +45,10 @@ namespace BoscaliSummer.Features.Vanguard.Networking
                     };
                 }));
         }
-        public void ResetForScene() { nextRegistration = nextSnapshot = 0f; dropId = dropEpoch = 0; droppedAt = 0f; }
-        private void Update()
+        public override void ResetForScene() { nextRegistration = nextSnapshot = 0f; dropId = dropEpoch = 0; droppedAt = 0f; }
+        protected override void Update()
         {
-            NetFeed.Poll(Handlers, ref nextRegistration);
+            base.Update();
             if (!GameAccess.IsServer() || Time.unscaledTime < nextSnapshot) return;
             nextSnapshot = Time.unscaledTime + 3f;
             if (dropEpoch != Sa74Fallout.Epoch) { dropId = 0; dropEpoch = Sa74Fallout.Epoch; }
@@ -78,7 +75,7 @@ namespace BoscaliSummer.Features.Vanguard.Networking
             Protocol = ProtocolVersion, Epoch = Sa74Fallout.Epoch, Id = site.Id, Owner = site.Owner,
             Position = site.Position.AsVector3(), Age = Mathf.Max(0f, Time.time - site.Started), Events = Sa74Fallout.Events
         });
-        private static void Receive(INetworkPlayer sender, Sa74State state)
+        protected override void Receive(INetworkPlayer sender, Sa74State state)
         {
             if (GameAccess.IsServer() || state.Protocol != ProtocolVersion ||
                 float.IsNaN(state.Age) || float.IsInfinity(state.Age)) return;
@@ -94,6 +91,5 @@ namespace BoscaliSummer.Features.Vanguard.Networking
             if (state.Events < 1) return;
             Sa74Fallout.Receive(state.Epoch, state.Id, state.Position, state.Age, state.Owner, state.Events);
         }
-        private void OnDestroy() => Handlers.Release();
     }
 }

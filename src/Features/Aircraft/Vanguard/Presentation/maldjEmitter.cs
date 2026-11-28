@@ -27,8 +27,6 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
             var emitter = missile.gameObject.AddComponent<MaldjEmitter>();
             emitter.missile = missile;
             if (!MaldjField.Jammers.Contains(missile)) MaldjField.Jammers.Add(missile);
-            VanguardStats.Bump("maldj.denied", 0);
-            VanguardStats.Bump("maldj.launched", 0);
             Transform visual = missile.transform.Find("VanguardVisual");
             if (visual != null) emitter.FindParts(visual);
         }

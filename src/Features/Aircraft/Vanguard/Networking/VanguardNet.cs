@@ -351,30 +351,4 @@ namespace BoscaliSummer.Features.Vanguard.Networking
             DroneRoster.Clear();
         }
     }
-
-    internal static class NetFeed
-    {
-        internal static void Poll(HandlerSlot slot, ref float next)
-        {
-            if (Time.unscaledTime < next) return;
-            next = Time.unscaledTime + 0.5f;
-            slot.Swap(GameAccess.NetworkManagerOrNull?.Client?.MessageHandler);
-        }
-
-        internal static bool Poll(HandlerSlot server, HandlerSlot client, ref float next)
-        {
-            if (Time.unscaledTime < next) return false;
-            next = Time.unscaledTime + 0.5f;
-            NetworkManagerNuclearOption network = GameAccess.NetworkManagerOrNull;
-            server.Swap(network?.Server != null && network.Server.Active ? network.Server.MessageHandler : null);
-            client.Swap(network?.Client?.MessageHandler);
-            return true;
-        }
-
-        internal static void Broadcast<T>(T message)
-        {
-            NetworkServer server = GameAccess.NetworkManagerOrNull?.Server;
-            if (server != null && server.Active) server.SendToAll(message, authenticatedOnly: true, excludeLocalPlayer: true);
-        }
-    }
 }

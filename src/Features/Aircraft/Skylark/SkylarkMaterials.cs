@@ -131,7 +131,6 @@ namespace BoscaliSummer.Features.Skylark
     {
         [SerializeField] private Renderer[] renderers;
         private readonly HashSet<Material> owned = new HashSet<Material>();
-        internal int OwnedCount => owned.Count;
         internal void Configure(Renderer[] value) => renderers = value;
 
         private void Awake()

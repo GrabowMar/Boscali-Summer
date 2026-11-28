@@ -101,9 +101,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
         public static int PriorityOf(Aircraft receiver) =>
             instance != null && receiver != null && instance.prefs.TryGetValue(receiver, out PitPrefs p) ? p.Priority : -1;
 
-        public static PitTally TallyOf(Aircraft receiver) =>
-            instance != null && !ReferenceEquals(receiver, null) && instance.prefs.TryGetValue(receiver, out PitPrefs p) ? p.Tally : default;
-
         private void BeginStop(Kit kit, Aircraft r, float now)
         {
             kit.Jobs.Clear();
@@ -111,7 +108,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             kit.Flags = 0;
             kit.Replan = kit.JobCommitted = false;
             PrefsOf(r).Tally.Stops++;
-            VanguardStats.Bump("skywell.stops");
             BuildPlan(kit, r);
             if (kit.Jobs.Count == 0)
             {
@@ -169,7 +165,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
                         if (job.Station == p.Priority)
                         {
                             p.Tally.PriorityFirst++;
-                            VanguardStats.Bump("skywell.priorityFirst");
                         }
                         break;
                     }
@@ -214,7 +209,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
         private void Finish(Kit kit, Aircraft r, float now)
         {
             kit.PitTenths = (ushort)Mathf.Clamp(Mathf.RoundToInt((now - kit.TransferStart) * 10f), 0, ushort.MaxValue);
-            VanguardStats.Counters["skywell.pitTenths"] = kit.PitTenths;
             PitPrefs p = PrefsOf(r);
             p.Tally.Tenths = kit.PitTenths;
             p.Priority = -1;
@@ -227,9 +221,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             if (need <= 1f) return;
             r.Refuel(kit.Tanker);
             kit.FuelKg = Mathf.Max(0f, kit.FuelKg - need);
-            VanguardStats.Refuels++;
             PrefsOf(r).Tally.FuelJobs++;
-            VanguardStats.Bump("skywell.fuelJob");
             Publish(kit);
         }
 
@@ -257,11 +249,9 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             r.RpcRearm(new RearmEventArgs { Rearmer = kit.Tanker, Stations = rounds });
             if (player != null && before > funds) player.AddAllocation(funds - before);
             kit.Rounds = Mathf.Max(0, kit.Rounds - 1);
-            VanguardStats.Rearms++;
             PitPrefs prefsOf = PrefsOf(r);
             prefsOf.Tally.Handoffs++;
             (prefsOf.Tally.PerStation ??= new int[32])[Mathf.Clamp(job.Station, 0, 31)]++;
-            VanguardStats.Bump("skywell.handoff");
             Publish(kit);
         }
 
@@ -271,12 +261,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             kit.NextHotCheck = now + HotBreakCheckInterval;
             if (!HostileInbound(kit.Receiver, kit.Tanker) && !HostileInbound(kit.Tanker, kit.Tanker)) return false;
             kit.HotUntil = now + HotFlagSeconds;
-            VanguardStats.Bump("skywell.hotBreak");
 
-            PitTally tally = TallyOf(kit.Receiver);
-            VanguardStats.Counters["skywell.breakHandoffs"] = tally.Handoffs;
-            VanguardStats.Counters["skywell.breakFuelJobs"] = tally.FuelJobs;
-            VanguardStats.Counters["skywell.breakJobIndex"] = kit.JobIndex;
             Drop(kit, PitRelease.HotBreak);
             return true;
         }

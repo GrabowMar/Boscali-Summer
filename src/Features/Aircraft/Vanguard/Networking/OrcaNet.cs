@@ -6,7 +6,6 @@ using UnityEngine;
 using BoscaliSummer.Core.Contracts;
 using BoscaliSummer.Core.Contracts.Scope;
 using BoscaliSummer.Core.Game;
-using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Core.Net;
 using BoscaliSummer.Core.Services;
 using BoscaliSummer.Features.Vanguard.Domain;
@@ -22,13 +21,10 @@ namespace BoscaliSummer.Features.Vanguard.Networking
         public float Km;
     }
 
-    internal sealed class OrcaNet : MonoBehaviour, ISceneService
+    internal sealed class OrcaNet : ClientFeed<OrcaNotice>
     {
         internal const byte ProtocolVersion = 1;
         private const string Channel = "vg.orca";
-        private HandlerSlot slot;
-        private HandlerSlot ClientHandlers => slot ??= HandlerSlot.Of<OrcaNotice>(Receive);
-        private float nextRegistration;
 
         private void Awake()
         {
@@ -53,13 +49,6 @@ namespace BoscaliSummer.Features.Vanguard.Networking
                 }));
         }
 
-        public void ResetForScene() { }
-
-        private void Update()
-        {
-            NetFeed.Poll(ClientHandlers, ref nextRegistration);
-        }
-
         internal static void Report(Unit launcher, OrcaCall call, Unit subject, float km)
         {
             if (!(launcher is Aircraft pilot) || pilot.Player == null) return;
@@ -72,7 +61,7 @@ namespace BoscaliSummer.Features.Vanguard.Networking
             NetFeed.Broadcast(notice);
         }
 
-        private void Receive(INetworkPlayer sender, OrcaNotice notice)
+        protected override void Receive(INetworkPlayer sender, OrcaNotice notice)
         {
             if (notice.Protocol != ProtocolVersion || notice.Call > (byte)OrcaCall.Expired || GameAccess.IsServer()) return;
             Show(notice);
@@ -90,7 +79,5 @@ namespace BoscaliSummer.Features.Vanguard.Networking
             HudTone tone = call == OrcaCall.Awake ? HudTone.Caution : HudTone.Info;
             board.Notice(Channel, tone, OrcaSleeper.Line(call, notice.Km), detail);
         }
-
-        private void OnDestroy() => ClientHandlers.Release();
     }
 }

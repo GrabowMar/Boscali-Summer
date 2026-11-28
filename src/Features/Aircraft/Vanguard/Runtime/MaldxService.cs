@@ -47,7 +47,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             Bait bait = Baits.Find(b => b.Missile == missile);
             if (bait == null || missile.NetworkHQ == null) return;
             Clouds.Add(new Cloud { At = at, Until = Time.timeSinceLevelLoad + MaldxRules.ChaffSeconds, Hq = missile.NetworkHQ, Source = bait });
-            VanguardStats.Bump("maldx.clouds");
         }
 
         private static void Screen(float now)
@@ -66,7 +65,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
                 if (!SeekerCapture.Blind(threat, bait.Missile)) continue;
                 Clouds.RemoveAt(hit);
                 bait.Blinded++;
-                VanguardStats.Bump("maldx.chaffed");
                 MaldxNet.Send(MaldxNet.Chaffed, bait.Missile, bait.Launcher, target.persistentID.Id, bait.Blinded);
             }
         }
@@ -77,14 +75,12 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             var bait = new Bait { Missile = missile, Launcher = launcher };
             Baits.Add(bait);
             missile.onDisableUnit += _ => Down(bait);
-            VanguardStats.Bump("maldx.launched");
             if (IsPlayer(launcher)) MaldxNet.Send(MaldxNet.Airborne, missile, launcher, 0u, 0);
         }
 
         private static void Down(Bait bait)
         {
             if (!Baits.Remove(bait)) return;
-            VanguardStats.Bump("maldx.down");
             if (IsPlayer(bait.Launcher)) MaldxNet.Send(MaldxNet.Down, bait.Missile, bait.Launcher, 0u, bait.Exposed);
         }
 
@@ -120,7 +116,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
                     if (ledger == null && !Ledgers.TryGetValue(hq, out ledger)) Ledgers[hq] = ledger = new MaldxLedger();
                     if (!ledger.See(site.persistentID.Id, now, MaldxRules.ScanInterval)) continue;
                     seen.Exposed++;
-                    VanguardStats.Bump("maldx.exposed");
                     Plugin.Logger?.LogInfo("[Vanguard] MALD-X exposed " + site.definition.unitName + " to " + hq.faction?.factionName);
                     MaldxNet.Send(MaldxNet.Exposed, seen.Missile, seen.Launcher, site.persistentID.Id, ledger.Exposed(now));
                 }
@@ -177,7 +172,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
         private void Refresh(float now)
         {
             if (Ledgers.Count == 0) return;
-            int total = 0, tracked = 0;
             foreach (KeyValuePair<FactionHQ, MaldxLedger> pair in Ledgers)
             {
                 if (pair.Key == null) continue;
@@ -190,12 +184,8 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
                         continue;
                     }
                     pair.Key.RpcUpdateTrackingInfo(site.persistentID);
-                    total++;
-                    if (pair.Key.IsTargetBeingTracked(site)) tracked++;
                 }
             }
-            VanguardStats.Counters["maldx.live"] = total;
-            VanguardStats.Counters["maldx.tracked"] = tracked;
         }
     }
 }

@@ -4,7 +4,6 @@ using Mirage.Serialization;
 using NuclearOption.Networking;
 using UnityEngine;
 using BoscaliSummer.Core.Game;
-using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Core.Net;
 using BoscaliSummer.Features.Vanguard.Presentation;
 
@@ -18,13 +17,10 @@ namespace BoscaliSummer.Features.Vanguard.Networking
         public int Count;
     }
 
-    internal sealed class MaldxNet : MonoBehaviour, ISceneService
+    internal sealed class MaldxNet : ClientFeed<MaldxEvent>
     {
         internal const byte ProtocolVersion = 1;
         internal const byte Airborne = 0, Exposed = 1, Down = 2, Chaffed = 3;
-        private HandlerSlot slot;
-        private HandlerSlot ClientHandlers => slot ??= HandlerSlot.Of<MaldxEvent>(Receive);
-        private float nextRegistration;
 
         private void Awake()
         {
@@ -50,13 +46,6 @@ namespace BoscaliSummer.Features.Vanguard.Networking
                 }));
         }
 
-        public void ResetForScene() { }
-
-        private void Update()
-        {
-            NetFeed.Poll(ClientHandlers, ref nextRegistration);
-        }
-
         internal static void Send(byte kind, Missile bait, Unit launcher, uint site, int count)
         {
             var e = new MaldxEvent
@@ -69,12 +58,10 @@ namespace BoscaliSummer.Features.Vanguard.Networking
             NetFeed.Broadcast(e);
         }
 
-        private void Receive(INetworkPlayer sender, MaldxEvent e)
+        protected override void Receive(INetworkPlayer sender, MaldxEvent e)
         {
             if (e.Protocol != ProtocolVersion || GameAccess.IsServer() || e.Kind > Chaffed) return;
             MaldxHud.Show(e);
         }
-
-        private void OnDestroy() => ClientHandlers.Release();
     }
 }

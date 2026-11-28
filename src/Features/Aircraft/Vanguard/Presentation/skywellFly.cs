@@ -20,12 +20,6 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
         private readonly List<Aircraft> stale = new List<Aircraft>();
 
         private const float StallMargin = 1.1f;
-        private static float nextTrace;
-        internal static string HoldProbe = "none";
-
-#pragma warning disable CS0649
-        internal static Aircraft SimHoldTanker;
-#pragma warning restore CS0649
 
         private static bool steering;
 
@@ -40,8 +34,6 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
             foreach (KeyValuePair<Aircraft, SkywellSlot> pair in Steered)
                 if (pair.Key == null || !pair.Key.LocalSim || !SkywellService.AiFlyable(pair.Key)) stale.Add(pair.Key);
             foreach (Aircraft a in stale) Steered.Remove(a);
-            if (SimRun && SimHoldTanker != null && !SimHoldTanker.disabled && GameManager.GetLocalAircraft(out Aircraft me) && me != null && me.LocalSim && !me.disabled)
-                Steered[me] = new SkywellSlot(SimHoldTanker, SkywellZone.HoldSlot);
             if (holds.Count == 0) return;
             stale.Clear();
             foreach (Aircraft a in holds.Keys)
@@ -99,18 +91,9 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
             inputs.yaw = 0f;
             inputs.throttle = cmd.Throttle;
             inputs.brake = 0f;
-            float rawPitch = inputs.pitch, rawRoll = inputs.roll;
             steering = true;
             try { rx.FilterInputs(); }
             finally { steering = false; }
-            if (SimRun && Time.time >= nextTrace)
-            {
-                nextTrace = Time.time + 2f;
-                Vector3 e = tanker.transform.InverseTransformDirection(slot - rx.transform.position);
-                HoldProbe = $"t={Time.time:F0} {rx.unitName} err={e.ToString("F0")} floor={floor:F0} v={vel.magnitude:F0}/{tankerVelocity.magnitude:F0}>{cmd.SpeedTarget:F0} vy={vel.y:F1}/{tankerVelocity.y:F1}>{cmd.VsTarget:F1} " +
-                            $"bank={state.BankDeg:F0}>{cmd.BankTarget:F0} nz={state.Nz:F2} thr={cmd.Throttle:F2} stick p={rawPitch:F2}>{inputs.pitch:F2} r={rawRoll:F2}>{inputs.roll:F2} assist={rx.flightAssist} pitch={Mathf.Asin(fwd.y) * Mathf.Rad2Deg:F1} alt={rx.radarAlt:F0}";
-                BoscaliSummer.Core.Plugin.Logger?.LogInfo("[SKYWELL hold] " + HoldProbe);
-            }
         }
     }
 }

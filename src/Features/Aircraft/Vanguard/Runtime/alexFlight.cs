@@ -37,7 +37,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             missile.onDisableUnit += KiteGone;
             AlexSuppress.Add(launcher);
             kiteSuppressing = true;
-            VanguardStats.Bump("alex.deployed");
         }
 
         private void KiteGone(Unit unit)
@@ -46,7 +45,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             ReleasePulled();
             ReleaseSuppress();
             AlexBoard.Remove(missile.persistentID.Id);
-            VanguardStats.Bump(kite == KiteState.Free ? "alex.free_ended" : "alex.lost");
         }
 
         internal bool CutKite(KiteCut reason)
@@ -59,9 +57,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             kiteDragged = LiveCaptured();
             ReleaseSuppress();
             ReleasePulled();
-            VanguardStats.Bump("alex.cut");
-            VanguardStats.Bump("alex.cut." + reason.ToString().ToLowerInvariant());
-            VanguardStats.Bump("alex.dragged", kiteDragged);
             Plugin.Logger?.LogInfo("[Vanguard] ALE-X fiber cut (" + reason + "): host=" + (launcher != null ? launcher.name : "none") +
                 " g=" + towG.ToString("F1") + " agl=" + (launcher?.radarAlt ?? -1f).ToString("F0") + " dragged=" + kiteDragged);
             PublishKite();
@@ -93,7 +88,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             kiteTarget = TowedTrail.LineFor(kiteThreat);
             kiteLine = TowedTrail.Reel(kiteLine, kiteTarget, dt);
             if (kite == KiteState.Deploy && kiteLine >= TowedTrail.IdleLine) kite = KiteState.Towed;
-            Peak("alex.line_peak", Mathf.RoundToInt(kiteLine));
             Transform h = host.transform;
             kitePrevRel = kiteRel;
             kiteRel = TowedTrail.Follow(kiteRel, TowedTrail.Offset(h.forward, h.up, kiteLine), dt);
@@ -112,7 +106,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             float free = now - kiteFreeAt;
             if (free >= AlexKite.FreeSeconds)
             {
-                VanguardStats.Bump("alex.expired");
                 Detonate();
                 return;
             }
@@ -123,7 +116,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             if (v.sqrMagnitude > 1f) rb.MoveRotation(Quaternion.LookRotation(v));
             if (free > 1f && missile.radarAlt < 15f)
             {
-                VanguardStats.Bump("alex.grounded");
                 Detonate();
                 return;
             }
@@ -180,8 +172,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
                     SeekerCapture.Retarget(threat, missile);
                     captured.Add(threat);
                     if (kiteFirstCapture < 0f) kiteFirstCapture = now;
-                    VanguardStats.Seductions++;
-                    VanguardStats.Bump("alex.seduced");
                 }
                 else if (AlexKite.Deflects(seeker, range))
                 {
@@ -192,7 +182,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             for (int i = 0; i < captured.Count; i++) nearest = Mathf.Min(nearest, FastMath.Distance(captured[i].GlobalPosition(), hostPos));
             kiteThreat = nearest;
             kitePips = AlexKite.PipMask(AlexSuppress.Recent(host, 1.5f), kitePulled.Count > 0, inSeduceRange || captured.Count > 0);
-            VanguardStats.Counters["alex.pips_seen"] = VanguardStats.Get("alex.pips_seen") | kitePips;
 
             if (host.Player == null && AlexKite.AiCuts(captured.Count, kiteFirstCapture < 0f ? 0f : now - kiteFirstCapture))
                 CutKite(KiteCut.Auto);
@@ -235,11 +224,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
                 Target = kiteTarget,
                 FreeLeft = kite == KiteState.Free ? Mathf.Max(0f, AlexKite.FreeSeconds - (Time.timeSinceLevelLoad - kiteFreeAt)) : 0f,
             });
-        }
-
-        private static void Peak(string name, int value)
-        {
-            if (value > VanguardStats.Get(name)) VanguardStats.Counters[name] = value;
         }
     }
 }

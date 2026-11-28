@@ -5,7 +5,6 @@ using NuclearOption.Networking;
 using UnityEngine;
 using BoscaliSummer.Core;
 using BoscaliSummer.Core.Game;
-using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Core.Net;
 using BoscaliSummer.Features.Vanguard.Presentation;
 using BoscaliSummer.Features.Vanguard.Runtime;
@@ -26,13 +25,10 @@ namespace BoscaliSummer.Features.Vanguard.Networking
         public ushort RangeM;
     }
 
-    internal sealed class AegisNet : MonoBehaviour, ISceneService
+    internal sealed class AegisNet : ClientFeed<AegisEvent>
     {
         internal const byte ProtocolVersion = 3;
         internal const byte NoPod = byte.MaxValue;
-        private HandlerSlot slot;
-        private HandlerSlot ClientHandlers => slot ??= HandlerSlot.Of<AegisEvent>(Receive);
-        private float nextRegistration;
 
         private void Awake()
         {
@@ -62,13 +58,6 @@ namespace BoscaliSummer.Features.Vanguard.Networking
                         RangeM = r.ReadUInt16(),
                     };
                 }));
-        }
-
-        public void ResetForScene() { }
-
-        private void Update()
-        {
-            NetFeed.Poll(ClientHandlers, ref nextRegistration);
         }
 
         internal static void Raise(Unit launcher, AegisCue cue)
@@ -104,7 +93,7 @@ namespace BoscaliSummer.Features.Vanguard.Networking
             });
         }
 
-        private void Receive(INetworkPlayer sender, AegisEvent message)
+        protected override void Receive(INetworkPlayer sender, AegisEvent message)
         {
             if (message.Protocol != ProtocolVersion || GameAccess.IsServer()) return;
             if (message.Cue < (byte)AegisCue.Intercept || message.Cue > (byte)AegisCue.Empty) return;
@@ -122,7 +111,5 @@ namespace BoscaliSummer.Features.Vanguard.Networking
             }
             AegisHud.Cue(unit, (AegisCue)message.Cue, message.RangeM);
         }
-
-        private void OnDestroy() => ClientHandlers.Release();
     }
 }

@@ -51,16 +51,13 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
         }
 
         private readonly bool manta;
-        private readonly string statKey;
         private int archerFired;
         private float archerLastShot = -99f;
         private RemoraPhase archerPhase;
         private bool archerPublished;
         private Unit volleyTarget;
         private int volleyCue = -1, pickCue = -1;
-        private Unit ramWatched;
         private bool ramHoming;
-        private bool ramDeathWatched, ramFused;
         private int flareBursts = RemoraArcher.FlareBursts;
         private float lastFlarePop = -99f;
         private int jamBursts = RemoraArcher.JamBursts;
@@ -217,32 +214,9 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
 
         private void EnterPhase(RemoraPhase phase, Unit cued)
         {
-            if (!archerPublished) VanguardStats.Bump(statKey + "launched");
-            if (phase == RemoraPhase.Engage) VanguardStats.Bump(statKey + "engaged");
             if (phase == RemoraPhase.Ram)
             {
-                VanguardStats.Bump(statKey + "rams");
-                if (cued != null && cued != ramWatched)
-                {
-                    ramWatched = cued;
-
-                    cued.onDisableUnit += _ =>
-                    {
-                        if (missile == null || missile.disabled) VanguardStats.Bump(statKey + "ramKills");
-                    };
-                }
                 missile.Arm();
-                if (!ramDeathWatched)
-                {
-                    ramDeathWatched = true;
-
-                    missile.onDisableUnit += _ =>
-                    {
-                        if (!ramFused && archerPhase == RemoraPhase.Ram && target != null &&
-                            FastMath.InRange(missile.GlobalPosition(), target.GlobalPosition(), RemoraArcher.HitRadius))
-                            VanguardStats.Bump(statKey + "ramHits");
-                    };
-                }
                 Plugin.Logger?.LogInfo("[Vanguard] " + (manta ? "MANTA" : "REMORA") + " ram on " + (cued != null ? cued.unitName : "?"));
             }
             archerPhase = phase;
@@ -256,9 +230,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             bool tracked = missile.NetworkHQ != null && missile.NetworkHQ.TryGetKnownPosition(target, out _);
             float now = Time.timeSinceLevelLoad;
             float range = toTarget.magnitude, offNose = Vector3.Angle(missile.transform.forward, toTarget);
-
-            if (manta ? MantaRules.HoldsForTrack(range, offNose, left, tracked) : RemoraArcher.HoldsForTrack(range, offNose, left, tracked))
-                VanguardStats.Bump(statKey + "holdNoTrack");
 
             bool canFire = manta
                 ? MantaRules.CanFire(range, offNose, now - archerLastShot, left, tracked)
@@ -287,8 +258,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             archerLastShot = now;
             volleyTarget = target;
             volleyCue = pickCue;
-            VanguardStats.Bump(statKey + "fired");
-            if (target is Missile) VanguardStats.Bump(statKey + "defence");
             Plugin.Logger?.LogInfo("[Vanguard] " + (manta ? "MANTA " + def.jsonKey : "REMORA ARCHER") + " round " + (round + 1) + " (" + (pylon == 0 ? "L" : "R") +
                 ") at " + target.unitName + " " + (range / 1000f).ToString("F1") + " km");
             if (shot != null)
@@ -299,11 +268,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
                 droneShotAt.Add(now);
 
                 DroneOrders.Claim(shot, aimed);
-                shot.onDisableUnit += _ =>
-                {
-                    if (aimed != null && FastMath.InRange(shot.GlobalPosition(), aimed.GlobalPosition(), RemoraArcher.HitRadius))
-                        VanguardStats.Bump(statKey + (manta ? "agmHits" : "aamHits"));
-                };
             }
             PublishArcher();
         }
@@ -353,7 +317,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             gunShots++;
             gun.ammo = gunAmmo;
             lastGunShot = now;
-            VanguardStats.Bump(statKey + "gunShots");
             if (now - lastShotPublish >= 0.2f || gunAmmo == 0) { lastShotPublish = now; PublishArcher(); }
         }
 
@@ -389,7 +352,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
                 if (!(manta ? IsGroundTarget(foe) : foe is Aircraft) || !Hostile(foe, hq) ||
                     !FastMath.InRange(foe.GlobalPosition(), pos, reach) || !foe.LineOfSight(eye, 1000f)) continue;
                 hq.RpcUpdateTrackingInfo(foe.persistentID);
-                VanguardStats.Bump(statKey + "sensed");
             }
         }
 
@@ -403,7 +365,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             lastFlarePop = now;
             DropIrAround(missile);
             DropIrAround(launcher);
-            VanguardStats.Bump(statKey + "flares");
             PublishArcher();
         }
 
@@ -423,10 +384,9 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
                     Missile threat = inbound[i];
                     if (threat.NetworkHQ == missile.NetworkHQ || !SeductionRule.IsRadarSeeker(threat.GetSeekerType()) ||
                         FastMath.Distance(threat.GlobalPosition(), missile.GlobalPosition()) > RemoraArcher.JamRange) continue;
-                    if (UnityEngine.Random.value < RemoraArcher.JamChance) { SeekerCapture.Drop(threat); VanguardStats.Bump(statKey + "jammed"); }
+                    if (UnityEngine.Random.value < RemoraArcher.JamChance) { SeekerCapture.Drop(threat); }
                 }
             }
-            VanguardStats.Bump(statKey + "jams");
             PublishArcher();
         }
 
@@ -492,10 +452,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             ramHoming = dist < RemoraArcher.RamHoming && closing > 1f;
             if (ramHoming) missile.SetAimpoint(target.GlobalPosition() + targetVel * (dist / closing), targetVel);
 
-            if (!VanguardStats.Counters.TryGetValue(statKey + "ramMin", out int best) || dist < best) VanguardStats.Counters[statKey + "ramMin"] = (int)dist;
             if (dist > RemoraArcher.FuseRadius(closing, Time.fixedDeltaTime)) return;
-            ramFused = true;
-            VanguardStats.Bump(statKey + "ramHits");
             Detonate();
         }
 

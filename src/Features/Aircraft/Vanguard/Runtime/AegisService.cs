@@ -12,7 +12,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             VanguardFlight.HawcxGlowing.Clear();
             DroneOrders.Clear();
             DroneRoster.Clear();
-            VanguardStats.Clear();
             AegisTrigger.Clear();
         }
     }

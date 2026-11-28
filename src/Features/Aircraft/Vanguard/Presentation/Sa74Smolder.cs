@@ -75,17 +75,6 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
         private float nextSelect, nextTick;
         private Vector3 appliedWind = new Vector3(float.NaN, 0f, 0f);
 
-        internal static int ActivePlumes { get; private set; }
-        internal static int ActiveFires { get; private set; }
-        internal static int ActiveEmbers { get; private set; }
-        internal static int ActiveDeck { get; private set; }
-        internal static int CharMaterials { get; private set; }
-        internal static int CharDetails => 0;
-        internal static int CharStep { get; private set; }
-        internal static float CharReach { get; private set; }
-        internal static int CharWrites { get; private set; }
-        internal static bool VanillaBurnReady { get; private set; }
-        internal static bool VanillaSmokeReady { get; private set; }
 
         public void ResetForScene() => Clear();
 
@@ -205,14 +194,12 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
                 commands.Release();
                 ground.Material.SetTexture(ground.Property, ground.Burned);
             }
-            CharMaterials = grounds.Count; CharStep = charStep; CharReach = reach; CharWrites++;
         }
 
         private void TickBurns(float age)
         {
             if (count == 0 || (burnTemplate == null && smokeTemplate == null))
             {
-                ActivePlumes = ActiveFires = ActiveEmbers = ActiveDeck = 0;
                 return;
             }
             bool ageJumped = !float.IsNaN(lastAge) && Mathf.Abs(age - lastAge) > 5f;
@@ -231,11 +218,9 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
             bool updateRates = ageJumped || now >= nextTick;
             if (updateRates) nextTick = now + .25f;
             float settle = Sa74Firestorm.Settle(age);
-            int plumes = 0, fires = 0, smokes = 0;
             foreach (BurnRig rig in pool)
             {
                 if (rig.SiteIndex < 0) continue;
-                plumes++;
                 Candidate c = candidates[rig.SiteIndex];
                 float growth = Sa74Firestorm.Growth(age, c.Start);
                 bool prewarm = rig.NeedsPrewarm || ageJumped;
@@ -269,17 +254,7 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
                     rig.NeedsPrewarm = false;
                     rig.WindDirty = false;
                 }
-                foreach (BurnSystem s in rig.Systems)
-                {
-                    if (s.System == null) continue;
-                    if (s.IsFlame) fires += s.System.particleCount;
-                    else smokes += s.System.particleCount;
-                }
             }
-            ActivePlumes = plumes;
-            ActiveFires = fires;
-            ActiveEmbers = 0;
-            ActiveDeck = smokes;
         }
 
         private void SelectSites(float age)
@@ -439,8 +414,6 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
             burnFlamePaths.Clear(); burnSmokePaths.Clear(); smokePaths.Clear();
             ResolveSmokeTemplate();
             ResolveBurnTemplate();
-            VanillaBurnReady = burnTemplate != null && burnFlamePaths.Count > 0;
-            VanillaSmokeReady = (smokeTemplate != null && smokePaths.Count > 0) || (burnTemplate != null && burnSmokePaths.Count > 0);
         }
 
         private void ResolveSmokeTemplate()
@@ -607,9 +580,7 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
             root = null; charMaterial = null; site = null;
             burnTemplate = smokeTemplate = null; templatesSearched = false;
             burnFlamePaths.Clear(); burnSmokePaths.Clear(); smokePaths.Clear();
-            count = 0; ActivePlumes = ActiveFires = ActiveEmbers = ActiveDeck = 0;
-            CharMaterials = 0; CharStep = 0; CharReach = 0f; CharWrites = 0;
-            VanillaBurnReady = VanillaSmokeReady = false;
+            count = 0;
         }
 
         private void OnDestroy() => Clear();

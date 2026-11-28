@@ -4,7 +4,6 @@ using Mirage.Serialization;
 using NuclearOption.Networking;
 using UnityEngine;
 using BoscaliSummer.Core.Game;
-using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Core.Net;
 using BoscaliSummer.Features.Vanguard.Domain;
 using BoscaliSummer.Features.Vanguard.Presentation;
@@ -20,13 +19,10 @@ namespace BoscaliSummer.Features.Vanguard.Networking
         public byte Fired, Phase, Flares, Jams, Shots;
     }
 
-    internal sealed class RemoraNet : MonoBehaviour, ISceneService
+    internal sealed class RemoraNet : ClientFeed<RemoraState>
     {
         internal const byte ProtocolVersion = 4;
         private const float ResendInterval = 2f;
-        private HandlerSlot slot;
-        private HandlerSlot ClientHandlers => slot ??= HandlerSlot.Of<RemoraState>(Receive);
-        private float nextRegistration;
         private float nextResend;
 
         private void Awake()
@@ -56,16 +52,16 @@ namespace BoscaliSummer.Features.Vanguard.Networking
             RemoraBoard.Changed = Broadcast;
         }
 
-        public void ResetForScene() => RemoraBoard.Views.Clear();
+        public override void ResetForScene() => RemoraBoard.Views.Clear();
 
-        private void Update()
+        protected override void Update()
         {
             if (Time.unscaledTime >= nextResend && GameAccess.IsServer())
             {
                 nextResend = Time.unscaledTime + ResendInterval;
                 foreach (RemoraView view in RemoraBoard.Views.Values) Broadcast(view);
             }
-            NetFeed.Poll(ClientHandlers, ref nextRegistration);
+            base.Update();
         }
 
         private static void Broadcast(RemoraView view)
@@ -77,7 +73,7 @@ namespace BoscaliSummer.Features.Vanguard.Networking
             });
         }
 
-        private void Receive(INetworkPlayer sender, RemoraState state)
+        protected override void Receive(INetworkPlayer sender, RemoraState state)
         {
             if (state.Protocol != ProtocolVersion || GameAccess.IsServer() || state.Fired > 15 || state.Phase > (byte)RemoraPhase.Ram ||
                 state.Flares > MantaRules.FlareBursts || state.Jams > RemoraArcher.JamBursts) return;
@@ -90,9 +86,9 @@ namespace BoscaliSummer.Features.Vanguard.Networking
             };
         }
 
-        private void OnDestroy()
+        protected override void OnDestroy()
         {
-            ClientHandlers.Release();
+            base.OnDestroy();
             if (RemoraBoard.Changed == (Action<RemoraView>)Broadcast) RemoraBoard.Changed = null;
         }
     }

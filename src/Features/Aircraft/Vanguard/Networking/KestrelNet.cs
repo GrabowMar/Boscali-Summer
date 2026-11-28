@@ -4,7 +4,6 @@ using Mirage.Serialization;
 using NuclearOption.Networking;
 using UnityEngine;
 using BoscaliSummer.Core.Game;
-using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Core.Net;
 using BoscaliSummer.Features.Vanguard.Presentation;
 using BoscaliSummer.Features.Vanguard.Runtime;
@@ -19,12 +18,9 @@ namespace BoscaliSummer.Features.Vanguard.Networking
         public byte Phase, Spotted;
     }
 
-    internal sealed class KestrelNet : MonoBehaviour, ISceneService
+    internal sealed class KestrelNet : ClientFeed<KestrelState>
     {
         internal const byte ProtocolVersion = 1;
-        private HandlerSlot slot;
-        private HandlerSlot ClientHandlers => slot ??= HandlerSlot.Of<KestrelState>(Receive);
-        private float nextRegistration;
 
         private void Awake()
         {
@@ -50,21 +46,12 @@ namespace BoscaliSummer.Features.Vanguard.Networking
                 }));
         }
 
-        public void ResetForScene() { }
-
-        private void Update()
-        {
-            NetFeed.Poll(ClientHandlers, ref nextRegistration);
-        }
-
-        private void Receive(INetworkPlayer sender, KestrelState state)
+        protected override void Receive(INetworkPlayer sender, KestrelState state)
         {
             if (state.Protocol != ProtocolVersion || GameAccess.IsServer()) return;
             if (!UnitRegistry.TryGetUnit(new PersistentID { Id = state.MissileId }, out Unit unit) ||
                 !(unit is Missile missile) || missile.disabled || missile.definition == null) return;
             KestrelDrone.Attach(missile)?.Receive(state);
         }
-
-        private void OnDestroy() => ClientHandlers.Release();
     }
 }

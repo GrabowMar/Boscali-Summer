@@ -95,7 +95,6 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
                 blindShown = lobe;
                 blindDetail = lobe + (lobe == 1 ? " RADAR BLIND" : " RADARS BLIND");
             }
-            if (launcher) VanguardStats.Set("maldj.lobeRadars", lobe);
 
             Enter(nearest < float.MaxValue ? ShadowState.BurnThrough : shadowed > 0 ? ShadowState.Shadowed : ShadowState.None);
         }
@@ -103,13 +102,8 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
         private void Enter(ShadowState next)
         {
             if (next == state) return;
-            if (next == ShadowState.Shadowed) VanguardStats.Bump("maldj.hudShadow");
-            else if (next == ShadowState.BurnThrough) VanguardStats.Bump("maldj.hudBurnThrough");
-            else
-            {
-                VanguardStats.Bump("maldj.hudLost");
-                if (board != null || ModuleServices.TryGet(out board)) board.Notice(Channel, HudTone.Caution, "SHADOW LOST");
-            }
+            if (next != ShadowState.Shadowed && next != ShadowState.BurnThrough && (board != null || ModuleServices.TryGet(out board)))
+                board.Notice(Channel, HudTone.Caution, "SHADOW LOST");
             state = next;
         }
 

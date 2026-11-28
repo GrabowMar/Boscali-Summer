@@ -50,7 +50,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             seed = unchecked((uint)missile.GetInstanceID()) % 997 / 997f;
             launcher = missile.owner;
             manta = RemoraBoard.IsManta(missile);
-            statKey = manta ? "manta." : "remora.";
             if (manta) flareBursts = MantaRules.FlareBursts;
             if (role == VanguardRole.Interceptor) InitAegis();
             if (role == VanguardRole.Towed) KiteInit();

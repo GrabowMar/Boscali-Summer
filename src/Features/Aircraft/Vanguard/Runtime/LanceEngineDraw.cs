@@ -118,7 +118,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
                     else Throttle.Remove(prop);
                 }
             }
-            VanguardStats.Bump("lance.drawTicks");
         }
 
         private static void Overlay(object engine, ref float loss, float extra)

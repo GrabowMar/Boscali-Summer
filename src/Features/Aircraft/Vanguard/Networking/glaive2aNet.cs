@@ -4,7 +4,6 @@ using Mirage.Serialization;
 using NuclearOption.Networking;
 using UnityEngine;
 using BoscaliSummer.Core.Game;
-using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Core.Net;
 using BoscaliSummer.Features.Vanguard.Domain;
 using BoscaliSummer.Features.Vanguard.Presentation;
@@ -21,12 +20,9 @@ namespace BoscaliSummer.Features.Vanguard.Networking
         public float Yaw, Pitch;
     }
 
-    internal sealed class SentinelNet : MonoBehaviour, ISceneService
+    internal sealed class SentinelNet : ClientFeed<SentinelState>
     {
         internal const byte ProtocolVersion = 1;
-        private HandlerSlot slot;
-        private HandlerSlot ClientHandlers => slot ??= HandlerSlot.Of<SentinelState>(Receive);
-        private float nextRegistration;
 
         private void Awake()
         {
@@ -56,14 +52,7 @@ namespace BoscaliSummer.Features.Vanguard.Networking
                 }));
         }
 
-        public void ResetForScene() { }
-
-        private void Update()
-        {
-            NetFeed.Poll(ClientHandlers, ref nextRegistration);
-        }
-
-        private void Receive(INetworkPlayer sender, SentinelState state)
+        protected override void Receive(INetworkPlayer sender, SentinelState state)
         {
             if (state.Protocol != ProtocolVersion || GameAccess.IsServer() || state.Phase > (byte)SentinelPhase.Drop ||
                 state.Rounds > SentinelProfile.Rounds || !float.IsFinite(state.Yaw) || !float.IsFinite(state.Pitch)) return;
@@ -71,7 +60,5 @@ namespace BoscaliSummer.Features.Vanguard.Networking
                 !(unit is Missile missile) || missile.disabled || missile.definition == null) return;
             SentinelDrone.Attach(missile)?.Receive(state);
         }
-
-        private void OnDestroy() => ClientHandlers.Release();
     }
 }

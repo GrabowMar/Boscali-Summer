@@ -18,7 +18,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
         private int previousStamp = int.MinValue, observedEvents = -1;
         private uint observedEpoch;
         private float nextPublish, newestStarted = float.NaN;
-        internal static int Publications { get; private set; }
 
         public void ResetForScene() => Clear();
         private void Update()
@@ -62,7 +61,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             var snapshot = count == 0 ? Array.Empty<CloudClearanceSphere>() : new CloudClearanceSphere[count];
             for (int i = 0; i < count; i++) snapshot[i] = new CloudClearanceSphere(centers[i].x, centers[i].y, centers[i].z, centers[i].w, shapes[i].x, shapes[i].y);
             CloudClearance.Publish(snapshot, count == 0 ? 0 : shadowStamp);
-            Publications++;
             if (!Application.isBatchMode)
             {
                 Shader.SetGlobalFloat(CountId, count);
@@ -77,7 +75,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
         {
             previousCount = 0;
             previousStamp = int.MinValue; observedEvents = -1; newestStarted = float.NaN; nextPublish = 0f;
-            Publications = 0;
             CloudClearance.Publish(Array.Empty<CloudClearanceSphere>(), 0);
             if (!Application.isBatchMode) { Shader.SetGlobalFloat(CountId, 0f); Shader.SetGlobalFloat(ChangeId, 0f); }
         }

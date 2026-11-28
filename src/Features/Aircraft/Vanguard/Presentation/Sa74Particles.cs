@@ -26,19 +26,8 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
         private Texture2D billow;
         private Mesh pressureShell;
         private static int groundQueries;
-        private static int groundHits, groundMisses, groundPending;
-        private static Layer debugDust;
         internal static bool Ready { get; private set; }
-        internal static int Systems { get; private set; }
-        internal static int Particles { get; private set; }
-        internal static int ActiveSites { get; private set; }
-        internal static float OuterRadius { get; private set; }
-        internal static int CondensationParticles { get; private set; }
-        internal static int EjectaParticles { get; private set; }
-        internal static int DustParticles { get; private set; }
-        internal static int PressureParticles { get; private set; }
 
-        internal static float PoseInterval { get; private set; }
 
         private enum Kind { PressureMist, Condensation, GroundDust, Ejecta, StemDust, SettlingDust, PressureShell }
         private sealed class Layer
@@ -87,10 +76,7 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
         private void LateUpdate()
         {
             if (Application.isBatchMode || Datum.origin == null) return;
-            Systems = Particles = ActiveSites = CondensationParticles = EjectaParticles = DustParticles = PressureParticles = 0;
             groundQueries = 256;
-            groundPending = 0;
-            OuterRadius = 0f;
             if (Sa74Fallout.Sites.Count == 0) { Clear(); return; }
             if (!Prepare()) return;
             float retireAge = Mathf.Max(180f, Domain.Sa74BlastShape.ArrivalSeconds(Sa74Fallout.ShockRadius) + 20f);
@@ -116,24 +102,15 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
                 float growth = Domain.Sa74MushroomShape.Growth(age);
                 float height = 7000f + 51000f * growth;
                 float radius = Sa74Fallout.FrontRadius(age);
-                OuterRadius = Mathf.Max(OuterRadius, radius);
                 Vector3 origin = Datum.origin.InverseTransformPoint(rig.Site.Position.ToLocalPosition());
                 rig.Root.transform.position = rig.Site.Position.ToLocalPosition();
 
                 bool pose = age < Domain.Sa74MushroomShape.FastPoseSeconds || Time.time >= rig.NextPose;
-                PoseInterval = Domain.Sa74MushroomShape.PoseInterval(age);
                 foreach (Layer layer in rig.Layers)
                 {
                     if (pose) Pose(layer, rig.Site.Id, origin, age, growth, height, radius, rig.Site.GroundClearance, rig.Wet);
-                    Systems++;
-                    Particles += layer.System.particleCount;
-                    if (layer.Kind == Kind.PressureMist || layer.Kind == Kind.PressureShell) PressureParticles += layer.System.particleCount;
-                    else if (layer.Kind == Kind.Condensation) CondensationParticles += layer.System.particleCount;
-                    else if (layer.Kind == Kind.Ejecta) EjectaParticles += layer.System.particleCount;
-                    else if (layer.Kind != Kind.PressureMist) DustParticles += layer.System.particleCount;
                 }
                 if (pose) rig.NextPose = Time.time + Domain.Sa74MushroomShape.PoseInterval(age);
-                ActiveSites++;
             }
         }
 
@@ -365,7 +342,6 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
             {
                 Vector3 center = Datum.origin.TransformPoint((minimum + maximum) * .5f);
                 layer.Renderer.localBounds = new Bounds(layer.System.transform.InverseTransformPoint(center), maximum - minimum);
-                if (layer.Kind == Kind.GroundDust) debugDust = layer;
             }
         }
 
@@ -379,55 +355,11 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
                 Vector3 ray = Datum.origin.TransformPoint(new Vector3(point.x, 20000f, point.z));
                 bool found = Physics.Raycast(ray, Vector3.down, out RaycastHit hit, 25000f,
                     PhysicsLayers.StaticsMask, QueryTriggerInteraction.Ignore);
-                if (found) groundHits++; else groundMisses++;
                 layer.GroundHeight[index] = found ? Datum.origin.InverseTransformPoint(hit.point).y : 0f;
                 layer.GroundAt[index] = at;
             }
             point.y = float.IsNaN(layer.GroundHeight[index]) ? point.y : layer.GroundHeight[index] + height;
-            if (float.IsNaN(layer.GroundHeight[index])) groundPending++;
             return point;
-        }
-
-        internal static Dictionary<string, object> Diagnostics()
-        {
-            var result = new Dictionary<string, object>
-            {
-                ["groundHits"] = groundHits, ["groundMisses"] = groundMisses, ["groundPending"] = groundPending
-            };
-            if (debugDust?.System == null || Datum.origin == null) return result;
-            Bounds bounds = debugDust.Renderer.bounds;
-            Vector3 sample = Datum.origin.TransformPoint(debugDust.Buffer[0].position);
-            result["sampleWorld"] = new[] { sample.x, sample.y, sample.z };
-            result["sampleGround"] = debugDust.GroundHeight[0];
-            result["sampleGroundWorldY"] = debugDust.GroundHeight[0] + Datum.origin.position.y;
-            result["datumWorld"] = new[] { Datum.origin.position.x, Datum.origin.position.y, Datum.origin.position.z };
-            result["boundsCenter"] = new[] { bounds.center.x, bounds.center.y, bounds.center.z };
-            result["boundsSize"] = new[] { bounds.size.x, bounds.size.y, bounds.size.z };
-            result["visible"] = debugDust.Renderer.isVisible;
-            result["enabled"] = debugDust.Renderer.enabled && debugDust.Renderer.gameObject.activeInHierarchy;
-            result["shader"] = debugDust.Renderer.sharedMaterial.shader.name;
-            result["queue"] = debugDust.Renderer.sharedMaterial.renderQueue;
-            CameraStateManager cameras = SceneSingleton<CameraStateManager>.i;
-            Camera camera = cameras != null ? cameras.mainCamera : Camera.main;
-            if (camera != null)
-            {
-                Vector3 eye = Datum.origin.InverseTransformPoint(camera.transform.position), nearest = Vector3.zero;
-                float distance = float.PositiveInfinity;
-                int nearby = 0;
-                for (int i = 0; i < debugDust.System.particleCount; i++)
-                {
-                    Vector3 delta = debugDust.Buffer[i].position - eye;
-                    float squared = delta.sqrMagnitude;
-                    if (squared < distance) { distance = squared; nearest = debugDust.Buffer[i].position; }
-                    if (squared < 5000f * 5000f) nearby++;
-                }
-                Vector3 world = Datum.origin.TransformPoint(nearest);
-                result["nearestDustMeters"] = Mathf.Sqrt(distance);
-                result["dustWithin5km"] = nearby;
-                result["nearestDustWorld"] = new[] { world.x, world.y, world.z };
-                result["cameraWorld"] = new[] { camera.transform.position.x, camera.transform.position.y, camera.transform.position.z };
-            }
-            return result;
         }
 
         private static Mesh MakePressureShell()
@@ -502,8 +434,7 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
         private void Clear()
         {
             foreach (Rig rig in rigs) if (rig.Root != null) Destroy(rig.Root);
-            rigs.Clear(); Systems = Particles = ActiveSites = CondensationParticles = EjectaParticles = DustParticles = PressureParticles = 0; OuterRadius = 0f; PoseInterval = 0f;
-            groundHits = groundMisses = groundPending = 0; debugDust = null;
+            rigs.Clear();
         }
         private void OnDestroy()
         {

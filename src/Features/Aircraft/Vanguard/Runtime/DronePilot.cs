@@ -46,7 +46,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
         internal Transform WeaponMount => weaponMount;
         internal Vector3 GunDirection => gunship != null || sentry != null ? weaponMount.forward : Current.transform.forward;
         internal bool HasPortGun => gunship != null;
-        internal bool CanCycleWeapon => hasGun && hasGuided;
         private Transform weaponMount;
         private GlaiveDrone gunship;
         private SentinelDrone sentry;

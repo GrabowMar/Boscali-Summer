@@ -8,7 +8,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
     {
         private bool baitAnnounced;
         private GlobalPosition chaffAt;
-        private readonly System.Collections.Generic.HashSet<uint> baitDrawn = new System.Collections.Generic.HashSet<uint>();
 
         private void PlanBait(GlobalPosition pos)
         {
@@ -33,8 +32,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
                     ? known : lure.GlobalPosition();
                 toLure = lurePos - pos;
                 toLure.y = 0f;
-                int range = (int)toLure.magnitude;
-                if (!VanguardStats.Counters.TryGetValue("maldx.lureMin", out int best) || range < best) VanguardStats.Counters["maldx.lureMin"] = range;
             }
             if (lure != null && toLure.magnitude <= MaldxRules.OrbitEnter)
             {
@@ -65,8 +62,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
         private void CountDrawn()
         {
             ThreatScan.Inbound(missile, inbound);
-            for (int i = 0; i < inbound.Count; i++)
-                if (baitDrawn.Add(inbound[i].persistentID.Id)) VanguardStats.Bump("maldx.drawn");
             ShedDecoy();
         }
 
@@ -90,13 +85,12 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             shedCharges--;
             lastShed = now;
             MaldxService.Seed(missile, self);
-            VanguardStats.Bump("maldx.shed");
             for (int i = 0; i < inbound.Count; i++)
             {
                 Missile threat = inbound[i];
                 if (threat.NetworkHQ == missile.NetworkHQ || !SeductionRule.IsRadarSeeker(threat.GetSeekerType()) ||
                     !FastMath.InRange(threat.GlobalPosition(), self, MaldxRules.ShedRange)) continue;
-                if (Random.value < MaldxRules.ShedBreak) { SeekerCapture.Drop(threat); VanguardStats.Bump("maldx.shedBreaks"); }
+                if (Random.value < MaldxRules.ShedBreak) { SeekerCapture.Drop(threat); }
             }
         }
     }

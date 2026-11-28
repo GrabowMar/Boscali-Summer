@@ -190,7 +190,6 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
                 rigs[gone[i]].Dispose();
                 rigs.Remove(gone[i]);
             }
-            if (SimRun) SampleSeparation();
         }
 
         private static Transform Find(Dictionary<string, Transform> names, string name) =>
@@ -242,7 +241,6 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
             all.AddRange(rig.Rounds);
             all.RemoveAll(j => !j.Ok);
             rig.All = all.ToArray();
-            ProbeJoints = rig.All.Length;
             rig.UnderDeck = rig.Deck.Ok && rig.Tender.T.IsChildOf(rig.Deck.T);
 
             Vector3 pivot = rig.Tender.T.position;
@@ -493,10 +491,8 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
             PoseAirframe(rig, state, p, dt, body);
             PoseArms(rig, v, px, poseOn, armWork, hot, body, dt);
             float length = PoseTether(rig, tt, state, p, poseOn ? px : null, attach, dt);
-            if (SimRun) ProbeTetherMax = Mathf.Max(ProbeTetherMax, length);
             PoseWinch(rig, tt, length);
             PoseGlow(rig, v, hot);
-            if (SimRun) Measure(rig, v, px, poseOn, working, pos);
         }
 
         private static float NominalStart(SkywellView v)
@@ -508,18 +504,12 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
         private static void PoseAirframe(Rig rig, TenderState state, float p, float dt, Quaternion body)
         {
             float spread = SkywellTender.Spread(p);
-            if (SimRun) ProbeSpreadMax = Mathf.Max(ProbeSpreadMax, spread);
             rig.WingR.Hinge(rig.Body0, Vector3.up, -SkywellRig.WingFoldDeg * spread);
             rig.WingL.Hinge(rig.Body0, Vector3.up, SkywellRig.WingFoldDeg * spread);
 
             float tiltWant = SkywellTender.Tilt(state, p, rig.Speed);
             rig.Tilt = Mathf.MoveTowards(rig.Tilt, tiltWant, 90f * dt);
             float power = SkywellTender.FanPower(state, p);
-            if (SimRun)
-            {
-                ProbeTiltMin = Mathf.Min(ProbeTiltMin, rig.Tilt);
-                ProbeFanTurns += SkywellRig.FanDegPerSecond * power * dt / 360f;
-            }
             rig.FanAngle = Mathf.Repeat(rig.FanAngle + SkywellRig.FanDegPerSecond * power * dt, 360f);
             for (int i = 0; i < 4; i++)
             {

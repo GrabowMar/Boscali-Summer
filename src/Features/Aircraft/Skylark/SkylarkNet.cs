@@ -80,19 +80,12 @@ namespace BoscaliSummer.Features.Skylark
             SkylarkDrive drive = aircraft.GetComponent<SkylarkDrive>();
             SkylarkMast mast = aircraft.GetComponent<SkylarkMast>();
             if (drive == null) return;
-            Mirage.NetworkServer server = GameAccess.NetworkManagerOrNull?.Server;
-            if (server != null && server.Active)
-                server.SendToAll(new SkylarkState { Protocol = ProtocolVersion, Aircraft = aircraft.persistentID.Id, Drive = (byte)drive.Mode, Mast = (byte)(mast != null && mast.Deployed ? 1 : 0), Charge = (byte)Mathf.RoundToInt(drive.Charge * 255f) },
-                    authenticatedOnly: true, excludeLocalPlayer: true);
+            NetFeed.Broadcast(new SkylarkState { Protocol = ProtocolVersion, Aircraft = aircraft.persistentID.Id, Drive = (byte)drive.Mode, Mast = (byte)(mast != null && mast.Deployed ? 1 : 0), Charge = (byte)Mathf.RoundToInt(drive.Charge * 255f) });
         }
 
         private void Update()
         {
-            if (Time.unscaledTime < nextRegistration) return;
-            nextRegistration = Time.unscaledTime + .5f;
-            NetworkManagerNuclearOption network = GameAccess.NetworkManagerOrNull;
-            ServerHandlers.Swap(network?.Server != null && network.Server.Active ? network.Server.MessageHandler : null);
-            ClientHandlers.Swap(network?.Client?.MessageHandler);
+            if (!NetFeed.Poll(ServerHandlers, ClientHandlers, ref nextRegistration)) return;
             throttle.Prune(Time.unscaledTime);
             if (Time.unscaledTime < nextResend || !GameAccess.IsServer()) return;
             nextResend = Time.unscaledTime + ResendInterval;

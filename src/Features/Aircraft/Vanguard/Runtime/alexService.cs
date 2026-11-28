@@ -78,7 +78,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             if (!AlexKite.AiDeploys(nearest)) return;
             readyAt[a.persistentID.Id] = now + DeployCooldown;
             station.LaunchMount(a, null, a.GlobalPosition() + a.transform.forward * 50000f);
-            VanguardStats.Bump("alex.ai_deployed");
         }
     }
 

@@ -33,8 +33,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
         internal static Sa74Fallout Instance;
         internal static readonly List<Site> Sites = new List<Site>();
         internal static uint Epoch = 1;
-        internal static int Events, NativeBlasts, BlastColliders;
-        internal static int ExposedParts;
+        internal static int Events;
         private static readonly AccessTools.FieldRef<Missile, float> BlastYield = AccessTools.FieldRefAccess<Missile, float>("blastYield");
         private static readonly FieldInfo Warhead = AccessTools.Field(typeof(Missile), "warhead");
         private static uint nextId;
@@ -71,13 +70,8 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
         private LevelInfo winterLevel;
         private float beforeConditions, beforeCloudHeight;
         private bool winterCaptured;
-        internal int SnowParticles => ash != null ? ash.particleCount : 0;
-        internal int SnowBudget => snow.Length;
-        internal bool SnowEmitting => ash != null && ash.isPlaying && SnowParticles > 0;
-        internal float RadiationStrength => radiationStrength;
 
         internal float AtmosphereExposure => -darkBlend * 1.5f;
-        internal float RadiationGrain => radiationGrain != null ? radiationGrainBase : 0f;
 
         private void Awake() => Instance = this;
         internal static bool Active => Sites.Count != 0;
@@ -100,7 +94,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
                 Owner = source != null ? source.persistentID.Id : 0 };
 
             if (Sites.Count < MaxSites) Sites.Add(site);
-            ExposedParts += Sa74Exposure.Apply(position, ShockRadius, new PersistentID { Id = site.Owner });
+            Sa74Exposure.Apply(position, ShockRadius, new PersistentID { Id = site.Owner });
             Instance.ApplySite(site, true);
             Sa74Net.Broadcast(site);
         }
@@ -195,7 +189,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             blast.AddComponent<Sa74NativeGroundLifetime>().Initialize(shockwave, siteId);
             if (shockwave == null) shockwave = blast.AddComponent<Shockwave>();
             shockwave.SetOwner(new PersistentID { Id = owner }, YieldKilotons);
-            NativeBlasts++;
             blasts.Add(blast);
             UnityEngine.Object.Destroy(blast, Sa74BlastShape.ArrivalSeconds(ShockRadius) + 45f);
         }
@@ -575,61 +568,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             }
         }
 
-        internal Dictionary<string, object> Snapshot() => new Dictionary<string, object>
-        {
-            { "ok", true }, { "active", Active }, { "events", Events }, { "sites", Sites.Count },
-            { "nuclearAftermath", NuclearAftermath.Active },
-            { "nativeBlasts", NativeBlasts }, { "blastColliders", BlastColliders }, { "exposedParts", ExposedParts },
-            { "craters", terrain.Scars }, { "terrainChanged", terrain.ChangedCells }, { "terrainRestored", terrain.RestoredCells },
-            { "audio", geiger != null && geiger.isPlaying }, { "wasteland", wasteland != null && wasteland.isPlaying ? wasteland.volume : 0f }, { "ash", ash != null && ash.isPlaying },
-            { "tint", profile != null }, { "yieldKt", YieldKilotons }, { "epoch", Epoch },
-            { "blastRadiusKm", ShockRadius / 1000f }, { "mapWidth", TheaterFrame.Resolve().x }, { "mapHeight", TheaterFrame.Resolve().y },
-            { "conditions", LevelInfo.i != null ? LevelInfo.i.conditions : 0f },
-            { "thermalPulse", thermalPulse }, { "flashExposure", flashExposure }, { "winterBlend", winterBlend }, { "falloutBlend", falloutBlend }, { "darkBlend", darkBlend }, { "smolderPlumes", Presentation.Sa74Smolder.ActivePlumes },
-            { "smolderFires", Presentation.Sa74Smolder.ActiveFires }, { "smolderEmbers", Presentation.Sa74Smolder.ActiveEmbers },
-            { "smolderDeck", Presentation.Sa74Smolder.ActiveDeck },
-            { "smolderVanillaBurn", Presentation.Sa74Smolder.VanillaBurnReady },
-            { "smolderVanillaSmoke", Presentation.Sa74Smolder.VanillaSmokeReady },
-            { "charMaterials", Presentation.Sa74Smolder.CharMaterials }, { "charDetails", Presentation.Sa74Smolder.CharDetails },
-            { "charStep", Presentation.Sa74Smolder.CharStep },
-            { "charReach", Presentation.Sa74Smolder.CharReach }, { "charWrites", Presentation.Sa74Smolder.CharWrites },
-            { "flashLight", flashLight != null && flashLight.enabled ? flashLight.intensity : 0f },
-            { "snowParticles", SnowParticles }, { "snowBudget", SnowBudget }, { "snowEmitting", SnowEmitting },
-            { "radiationStrength", RadiationStrength }, { "radiationGrain", RadiationGrain }, { "atmosphereExposure", AtmosphereExposure },
-            { "cloudHeight", LevelInfo.i != null ? LevelInfo.i.cloudHeight : 0f }, { "fogDensity", RenderSettings.fogDensity },
-            { "destruction", Sa74Destruction.Snapshot() }, { "terrainSurface", terrain.LastSurface },
-            { "craterCollisionDrop", terrain.CollisionDrop }, { "nativePersistentSoot", terrain.NativeSootMarks },
-            { "mushroomReady", Presentation.Sa74Mushroom.Ready }, { "mushroomFrame", Presentation.Sa74Mushroom.RenderedFrame },
-            { "mushroomAfterWeather", Presentation.Sa74Mushroom.CompositedAfterWeather },
-            { "mushroomSites", Presentation.Sa74Mushroom.VisibleSites }, { "mushroomWidth", Presentation.Sa74Mushroom.TargetWidth },
-            { "mushroomHeight", Presentation.Sa74Mushroom.TargetHeight },
-            { "mushroomDispersed", Presentation.Sa74Mushroom.DispersedSites },
-            { "mushroomRemaining", Presentation.Sa74Mushroom.RemainingSeconds }, { "mushroomBytes", Presentation.Sa74Mushroom.TargetBytes },
-            { "mushroomWind", Presentation.Sa74Mushroom.WindMeters }, { "mushroomDrift", Presentation.Sa74Mushroom.DriftMeters },
-            { "particlePoseInterval", Presentation.Sa74Particles.PoseInterval },
-            { "nativeFallbackRenderers", Presentation.Sa74Mushroom.NativeFallbackRenderers },
-            { "nativeSuppressedRenderers", Presentation.Sa74Mushroom.NativeSuppressedRenderers },
-            { "particlesReady", Presentation.Sa74Particles.Ready }, { "particleSystems", Presentation.Sa74Particles.Systems },
-            { "particles", Presentation.Sa74Particles.Particles }, { "particleSites", Presentation.Sa74Particles.ActiveSites },
-            { "condensationParticles", Presentation.Sa74Particles.CondensationParticles }, { "ejectaParticles", Presentation.Sa74Particles.EjectaParticles },
-            { "dustParticles", Presentation.Sa74Particles.DustParticles },
-            { "pressureParticles", Presentation.Sa74Particles.PressureParticles },
-            { "particleDiagnostics", Presentation.Sa74Particles.Diagnostics() },
-            { "blastAudioReady", Presentation.Sa74BlastAudio.Ready }, { "blastSoundsPlayed", Presentation.Sa74BlastAudio.Played },
-            { "blastSoundClip", Presentation.Sa74BlastAudio.ClipName }, { "blastSoundEffectsMixer", Presentation.Sa74BlastAudio.EffectsRouted },
-            { "blastSoundVoices", Presentation.Sa74BlastAudio.Voices }, { "blastSoundPending", Presentation.Sa74BlastAudio.Pending },
-            { "blastSoundDelay", Presentation.Sa74BlastAudio.LastDelay }, { "blastSoundGain", Presentation.Sa74BlastAudio.Gain },
-            { "blastSoundOutputRms", Presentation.Sa74BlastAudio.OutputRms }, { "nativeAudioSuppressed", Presentation.Sa74BlastAudio.NativeSuppressed },
-            { "nativeSootCount", Sa74NativeGround.ConfiguredCount }, { "nativeSootDiameter", Sa74NativeGround.ConfiguredDiameter },
-            { "nativeGroundSourceKt", Sa74NativeGround.SourceYieldKilotons },
-            { "nativeGroundRenderers", Sa74NativeGround.ActiveGroundRenderers },
-            { "particleRadius", Presentation.Sa74Particles.OuterRadius },
-            { "cloudClearanceCount", Core.Math.CloudClearance.Current.Length },
-            { "cloudClearancePublications", Sa74CloudClearance.Publications },
-            { "cloudHoles", Core.Math.CloudClearance.Current.Length },
-            { "cloudHoleRadius", Core.Math.CloudClearance.Current.Length > 0 ? Core.Math.CloudClearance.Current[0].Radius : 0f }
-        };
-
         public void ResetForScene() { Clear(); unchecked { Epoch++; } }
         internal void Clear()
         {
@@ -659,7 +597,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             dressing = ashRoot = null; profile = null; volume = null; grade = null; balance = null; bloom = null; radiationGrain = null; radiationVignette = null; radiationGrainBase = 0f; flashLight = null;
             ash = null; ashRenderer = null; ashMaterial = null; ashTexture = null; geiger = null; crackle = null; wasteland = null; wastelandLevel = 0f;
             flashExposure = thermalPulse = winterBlend = falloutBlend = darkBlend = radiationStrength = 0f;
-            Sites.Clear(); Events = NativeBlasts = BlastColliders = ExposedParts = 0;
+            Sites.Clear(); Events = 0;
             lastReceivedId = 0;
         }
         private void OnDestroy() { Clear(); if (Instance == this) Instance = null; }
@@ -682,7 +620,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             ___yieldKilotons = Sa74BlastShape.InitializationYield(radius);
 
             Collider[] targets = Physics.OverlapSphere(__instance.transform.position, radius * 2f);
-            Sa74Fallout.BlastColliders = targets.Length;
             ___colliderBuffer = targets.Length > __state.Buffer.Length ? targets : __state.Buffer;
         }
         private static void Postfix(StartState __state, ref float ___yieldKilotons, ref float ___blastPower,

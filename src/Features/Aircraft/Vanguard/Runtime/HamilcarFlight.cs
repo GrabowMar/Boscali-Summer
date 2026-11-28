@@ -24,7 +24,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
         internal static float HamilcarHusk = HamilcarProfile.HuskSeconds;
         internal static bool HamilcarHold;
 
-        internal static VanguardFlight HamilcarLast;
         private static int hamilcarSerial;
 
         private HamilcarPhase hamilcarPhase;
@@ -34,8 +33,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
         private bool hamilcarNoLz, hamilcarShort, hamilcarLocked, hamilcarDry;
         private float hamilcarPhaseAt, hamilcarDist, hamilcarAgl = 1000f, hamilcarAheadAgl = 1000f, hamilcarLineDist, hamilcarLineHeight;
         private float hamilcarReleaseSpeed, hamilcarSeat, hamilcarSlid, hamilcarNextProbe;
-        private float hamilcarLandDist, hamilcarTouchSink, hamilcarTouchSpeed, hamilcarDrift;
-        private Unit hamilcarVehicle;
 
         internal bool OwnsGroundContact => role == VanguardRole.Lander && hamilcarPhase >= HamilcarPhase.Final && hamilcarPhase != HamilcarPhase.Lost;
 
@@ -53,7 +50,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
         {
             HamilcarHusk = HamilcarProfile.HuskSeconds;
             HamilcarHold = false;
-            HamilcarLast = null;
         }
 
         private void InitHamilcar()
@@ -67,17 +63,14 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             hamilcarAim = landingZone ?? launchPos + bearing * HamilcarProfile.Reach(launchPos.y);
             if (!landingZone.HasValue) hamilcarAim.y = 0f;
             HamilcarPlan();
-            HamilcarLast = this;
             missile.onDisableUnit += _ =>
             {
                 if (hamilcarPhase == HamilcarPhase.Husk) return;
-                VanguardStats.Bump("hamilcar.lost");
 
                 Plugin.Logger?.LogWarning("[Vanguard] HAMILCAR lost in phase " + hamilcarPhase + " at agl " + missile.radarAlt.ToString("F0") +
                     " m, speed " + missile.speed.ToString("F0") + " m/s, age " + missile.timeSinceSpawn.ToString("F0") + " s, to aim " +
                     FastMath.Distance(missile.GlobalPosition(), hamilcarAim).ToString("F0") + " m");
             };
-            VanguardStats.Bump("hamilcar.released");
         }
 
         internal bool HamilcarAimAt(GlobalPosition point)
@@ -103,8 +96,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             var centre = new GlobalPosition(HamilcarProfile.Centre(launchPos.AsVector3(), hamilcarAim.AsVector3(), reach, standOff, out bool isShort));
             bool found = HamilcarSearch(pos, centre, out GlobalPosition spot, out Vector3 approach);
             if (!found && !hamilcarNoLz && hamilcarApproach != Vector3.zero) return;
-            if (isShort && !hamilcarShort) VanguardStats.Bump("hamilcar.short");
-            if (!found && !hamilcarNoLz) VanguardStats.Bump("hamilcar.noLz");
             hamilcarShort = isShort;
             hamilcarNoLz = !found;
             hamilcarSpot = spot;
@@ -269,12 +260,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
                     if (!hamilcarNoLz) LandingSmoke.Pop(hamilcarSpot.AsVector3(), 30f);
                     break;
                 case HamilcarPhase.Slide:
-                    Vector3 velocity = missile.rb.velocity, off = hamilcarAim - pos;
-                    hamilcarTouchSink = -velocity.y;
-                    hamilcarTouchSpeed = new Vector2(velocity.x, velocity.z).magnitude;
-                    hamilcarLandDist = new Vector2(off.x, off.z).magnitude;
                     missile.SetTorque(0f, 0f);
-                    VanguardStats.Bump("hamilcar.landed");
                     break;
                 case HamilcarPhase.Unload:
                     hamilcarRest = new Vector3(here.x, hamilcarGround.y + HamilcarProfile.RestHeight, here.z).ToGlobalPosition();
@@ -330,7 +316,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
         private void HamilcarPin(Rigidbody rb, Vector3 here)
         {
             Vector3 rest = hamilcarRest.ToLocalPosition();
-            hamilcarDrift = Mathf.Max(hamilcarDrift, (here - rest).magnitude);
             rb.velocity = Vector3.zero;
             rb.angularVelocity = Vector3.zero;
             rb.MovePosition(rest);
@@ -355,15 +340,12 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
                 point.y += cargo.spawnOffset.y + 0.2f;
             }
             bool hold = HamilcarHold || (launcher != null && launcher is Aircraft aircraft && aircraft.Player != null);
-            hamilcarVehicle = spawner.SpawnVehicle(cargo.unitPrefab, point.ToGlobalPosition(), rotation, Vector3.zero, missile.NetworkHQ,
+            spawner.SpawnVehicle(cargo.unitPrefab, point.ToGlobalPosition(), rotation, Vector3.zero, missile.NetworkHQ,
                 "HAMILCAR_UGV_" + (++hamilcarSerial), 1f, hold, null);
-            VanguardStats.UgvsSpawned++;
-            VanguardStats.Bump("hamilcar.unloaded");
         }
 
         private void HamilcarRemove()
         {
-            VanguardStats.Bump("hamilcar.huskRemoved");
             RemoveQuietly(missile);
         }
 
@@ -375,39 +357,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             shell.SetActive(false);
             if (spawner != null && spawner.IsServer && spawner.ServerObjectManager != null) spawner.ServerObjectManager.Destroy(shell);
             Object.Destroy(shell);
-        }
-
-        internal static void HamilcarReport(Dictionary<string, object> h, Unit lead)
-        {
-            foreach (string counter in new[] { "released", "landed", "unloaded", "lost", "noLz", "short", "huskRemoved" })
-                h[counter] = VanguardStats.Get("hamilcar." + counter);
-            VanguardFlight f = HamilcarLast;
-            Missile glider = f != null && f.missile != null && !f.missile.disabled ? f.missile : null;
-            Unit vehicle = f != null && f.hamilcarVehicle != null && !f.hamilcarVehicle.disabled ? f.hamilcarVehicle : null;
-            Vector3 fromRest = vehicle != null ? vehicle.GlobalPosition() - f.hamilcarRest : Vector3.zero;
-            h["phase"] = f != null ? (int)f.hamilcarPhase : -1;
-            h["landDist"] = f != null ? f.hamilcarLandDist : 0f;
-            h["touchSink"] = f != null ? f.hamilcarTouchSink : 0f;
-            h["touchSpeed"] = f != null ? f.hamilcarTouchSpeed : 0f;
-            h["restDrift"] = f != null ? f.hamilcarDrift : 0f;
-            h["gliderAlive"] = glider != null ? 1 : 0;
-            h["vehicleAlive"] = vehicle != null ? 1 : 0;
-            h["vehicleDist"] = vehicle != null ? new Vector2(fromRest.x, fromRest.z).magnitude : -1f;
-            h["range"] = glider != null ? f.hamilcarDist : -1f;
-            h["agl"] = glider != null ? f.hamilcarAgl : -1f;
-            h["speed"] = glider != null ? glider.speed : 0f;
-            h["fromLead"] = glider != null && lead != null ? FastMath.Distance(glider.GlobalPosition(), lead.GlobalPosition()) : -1f;
-
-            int renderers = 0, drawn = 0;
-            Transform payload = glider != null ? glider.transform.Find("Payload") : null;
-            if (payload != null)
-                foreach (Renderer renderer in payload.GetComponentsInChildren<Renderer>(true))
-                {
-                    renderers++;
-                    if (renderer.enabled && renderer.gameObject.activeInHierarchy) drawn++;
-                }
-            h["payloadRenderers"] = renderers;
-            h["payloadHidden"] = glider != null && drawn == 0 ? 1 : 0;
         }
     }
 

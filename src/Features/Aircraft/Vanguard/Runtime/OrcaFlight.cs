@@ -107,7 +107,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             restDepth = Physics.Raycast(here + Vector3.up * 5f, Vector3.down, out RaycastHit floor, 200f, (int)PhysicsLayers.StaticsMask)
                 ? OrcaSleeper.RestDepth(floor.point.GlobalY())
                 : OrcaSleeper.SleepDepth;
-            VanguardStats.Bump(first ? "orca.set" : "orca.rearmed");
             float km = launcher != null && !launcher.disabled ? FastMath.Distance(launcher.GlobalPosition(), missile.GlobalPosition()) / 1000f : 0f;
             OrcaNet.Report(launcher, OrcaCall.Set, null, km);
         }
@@ -119,7 +118,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             nextScan = age + OrcaSleeper.ScanInterval;
             if (OrcaSleeper.Expired(age - sleptAge))
             {
-                VanguardStats.Bump("orca.expired");
                 OrcaNet.Report(launcher, OrcaCall.Expired, null, 0f);
                 Detonate();
                 return;
@@ -133,7 +131,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             Vector3 to = hull.GlobalPosition() - pos;
             to.y = 0f;
             if (to.sqrMagnitude > 1f) swimHeading = to.normalized;
-            VanguardStats.Bump("orca.wake");
             OrcaNet.Report(launcher, OrcaCall.Awake, hull, 0f);
         }
 
@@ -179,8 +176,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             {
                 if (y > 0f) return false;
                 underwater = true;
-                VanguardStats.WaterEntries++;
-                VanguardStats.Bump("orca.splash");
                 Vector3 v0 = new Vector3(rb.velocity.x, 0f, rb.velocity.z);
                 swimHeading = v0.sqrMagnitude > 1f ? v0.normalized : missile.transform.forward;
                 if (sleeper || !WaterRun.Accepts(target is Ship ship && !ship.disabled)) Sleep();
@@ -225,8 +220,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
 
         private void Hit(Ship ship)
         {
-            VanguardStats.ShipHits++;
-            VanguardStats.Bump("orca.hit");
             OrcaNet.Report(launcher, OrcaCall.Hit, ship != null ? ship : target, 0f);
         }
     }
