@@ -55,24 +55,25 @@ namespace BoscaliSummer.Features.Events.Networking
 
         private void RefreshClient()
         {
-            NetworkClient next = this != null && isActiveAndEnabled ? GameAccess.NetworkManagerOrNull?.Client : null;
+            var networkManager = this != null && isActiveAndEnabled ? GameAccess.NetworkManagerOrNull : null;
+            NetworkClient next = networkManager != null ? networkManager.Client : null;
             if (!ReferenceEquals(next, client))
             {
-                client?.Started.RemoveListener(BindClient);
+                if (client != null) client.Started.RemoveListener(BindClient);
                 ClientHandlers.Release();
                 client = next;
 
-                client?.Started.AddListener(BindClient);
+                if (client != null) client.Started.AddListener(BindClient);
             }
             BindClient();
         }
 
         private void BindClient() =>
-            ClientHandlers.Swap(this != null && isActiveAndEnabled ? client?.MessageHandler : null);
+            ClientHandlers.Swap(this != null && isActiveAndEnabled && client != null ? client.MessageHandler : null);
 
         private void ReleaseClient()
         {
-            client?.Started.RemoveListener(BindClient);
+            if (client != null) client.Started.RemoveListener(BindClient);
             client = null;
             ClientHandlers.Release();
         }
@@ -81,7 +82,8 @@ namespace BoscaliSummer.Features.Events.Networking
             float effectStrength)
         {
             if (!GameAccess.IsServer()) return;
-            NetworkServer server = GameAccess.NetworkManagerOrNull?.Server;
+            var networkManager = GameAccess.NetworkManagerOrNull;
+            NetworkServer server = networkManager != null ? networkManager.Server : null;
             if (server == null || !server.Active) return;
             server.SendToAll(new ActiveEventChanged
             {

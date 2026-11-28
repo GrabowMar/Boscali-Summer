@@ -11,7 +11,7 @@ namespace BoscaliSummer.Features.DynamicOperations.Runtime
 
         private static void Postfix(PilotDismounted __instance, Unit capturingUnit, bool __state)
         {
-            if (__state) OperationsManager.Active?.ObserveRescue(__instance, capturingUnit as Aircraft);
+            if (__state && OperationsManager.Active != null) OperationsManager.Active.ObserveRescue(__instance, capturingUnit as Aircraft);
         }
     }
 
@@ -23,8 +23,8 @@ namespace BoscaliSummer.Features.DynamicOperations.Runtime
 
         private static void Postfix(Building __instance, Unit repairer, bool __state)
         {
-            if (__state && !__instance.NeedsRepair() && !__instance.disabled)
-                OperationsManager.Active?.ObserveService(repairer, __instance, true);
+            if (__state && !__instance.NeedsRepair() && !__instance.disabled && OperationsManager.Active != null)
+                OperationsManager.Active.ObserveService(repairer, __instance, true);
         }
     }
 
@@ -33,7 +33,7 @@ namespace BoscaliSummer.Features.DynamicOperations.Runtime
     {
         private static void Postfix(Rearmer __instance, Unit unitToRearm, bool __result)
         {
-            if (__result) OperationsManager.Active?.ObserveService(__instance.Unit, unitToRearm, false);
+            if (__result && OperationsManager.Active != null) OperationsManager.Active.ObserveService(__instance.Unit, unitToRearm, false);
         }
     }
 
@@ -46,8 +46,8 @@ namespace BoscaliSummer.Features.DynamicOperations.Runtime
         private static void Postfix(Rearmer __instance, Rearmer toRearmer, float __state)
         {
             if (toRearmer != null && !float.IsNaN(__state) && !float.IsInfinity(__state) &&
-                toRearmer.Capacity > __state && Mathf.Abs(toRearmer.Capacity) < float.MaxValue)
-                OperationsManager.Active?.ObserveService(__instance.Unit, toRearmer.Unit, false);
+                toRearmer.Capacity > __state && Mathf.Abs(toRearmer.Capacity) < float.MaxValue && OperationsManager.Active != null)
+                OperationsManager.Active.ObserveService(__instance.Unit, toRearmer.Unit, false);
         }
     }
 }

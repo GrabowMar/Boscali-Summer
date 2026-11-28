@@ -16,7 +16,7 @@ namespace BoscaliSummer.Features.Trenches.Runtime
             ground = default;
             normalY = 0f;
             Vector3 local = new GlobalPosition(global.x, 5000f, global.z).ToLocalPosition();
-            if (GameAssets.i?.terrainMaterial == null ||
+            if (GameAssets.i == null || GameAssets.i.terrainMaterial == null ||
                 !Physics.Raycast(local, Vector3.down, out RaycastHit hit, 6000f,
                     (int)PhysicsLayers.StaticsMask, QueryTriggerInteraction.Ignore) ||
                 hit.collider == null || hit.collider.sharedMaterial != GameAssets.i.terrainMaterial)

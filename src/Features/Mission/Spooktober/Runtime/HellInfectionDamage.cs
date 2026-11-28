@@ -139,7 +139,7 @@ namespace BoscaliSummer.Features.Spooktober.Runtime
         private static void AddUnits(Field field)
         {
             foreach (Unit unit in UnitRegistry.allUnits) if (unit is Building building) Add(building);
-            if (field.Zone.Base?.buildings != null) foreach (Building building in field.Zone.Base.buildings) Add(building);
+            if (field.Zone.Base != null && field.Zone.Base.buildings != null) foreach (Building building in field.Zone.Base.buildings) Add(building);
             void Add(Building building)
             {
                 if (building == null) return;

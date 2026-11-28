@@ -52,7 +52,7 @@ namespace BoscaliSummer.Features.HighCommand.Runtime
 
             private void OnDisabled(Unit unit)
             {
-                HighCommandManager.Active?.OnAssetDisabled(this, unit);
+                if (HighCommandManager.Active != null) HighCommandManager.Active.OnAssetDisabled(this, unit);
             }
         }
 
@@ -130,7 +130,7 @@ namespace BoscaliSummer.Features.HighCommand.Runtime
             if (settings == null || !settings.Enabled.Value) return;
             if (Time.unscaledTime - lastRefreshRequest < RefreshSeconds) return;
             lastRefreshRequest = Time.unscaledTime;
-            network?.Request();
+            if (network != null) network.Request();
         }
 
         public void Configure(HighCommandSettings configuration, HighCommandNet transport)
@@ -162,7 +162,7 @@ namespace BoscaliSummer.Features.HighCommand.Runtime
             viewHq = null;
             appliedAt = float.NegativeInfinity;
             status = StaffWords.WaitingMission;
-            network?.ResetScene();
+            if (network != null) network.ResetScene();
         }
 
         private void OnDestroy()

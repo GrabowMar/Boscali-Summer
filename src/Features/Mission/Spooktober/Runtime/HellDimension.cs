@@ -198,7 +198,7 @@ namespace BoscaliSummer.Features.Spooktober.Runtime
         private static VehicleDefinition AnchorDefinition()
         {
             VehicleDefinition fallback = null;
-            if (Encyclopedia.i?.vehicles == null) return null;
+            if (Encyclopedia.i == null || Encyclopedia.i.vehicles == null) return null;
             foreach (VehicleDefinition definition in Encyclopedia.i.vehicles)
             {
                 if (definition == null || definition.unitPrefab == null) continue;
@@ -284,7 +284,7 @@ namespace BoscaliSummer.Features.Spooktober.Runtime
             floor.transform.SetParent(root.transform, false);
             floor.GetComponent<MeshFilter>().sharedMesh = groundMesh;
             floor.GetComponent<MeshCollider>().sharedMesh = groundMesh;
-            floor.GetComponent<MeshCollider>().sharedMaterial = GameAssets.i?.terrainMaterial;
+            floor.GetComponent<MeshCollider>().sharedMaterial = GameAssets.i != null ? GameAssets.i.terrainMaterial : null;
             floor.GetComponent<MeshRenderer>().sharedMaterial = groundMaterial;
         }
 
@@ -305,7 +305,10 @@ namespace BoscaliSummer.Features.Spooktober.Runtime
             skyMesh.triangles = triangles;
             skyMesh.RecalculateNormals();
             filter.sharedMesh = skyMesh;
-            Shader shader = SpookAssets.HellSky ?? Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Color") ?? SpookAssets.Hellfire;
+            Shader shader = SpookAssets.HellSky;
+            if (shader == null) shader = Shader.Find("Universal Render Pipeline/Unlit");
+            if (shader == null) shader = Shader.Find("Unlit/Color");
+            if (shader == null) shader = SpookAssets.Hellfire;
             skyMaterial = new Material(shader) { name = "Hell Blood Sky" };
             var color = new Color(.095f, .003f, .018f, 1f);
             if (skyMaterial.HasProperty("_BaseColor")) skyMaterial.SetColor("_BaseColor", color);
@@ -332,7 +335,7 @@ namespace BoscaliSummer.Features.Spooktober.Runtime
 
         private static void Move(Aircraft aircraft, Vector3 at, Quaternion heading)
         {
-            Transform attitude = aircraft.cockpit?.xform != null ? aircraft.cockpit.xform : aircraft.transform;
+            Transform attitude = aircraft.cockpit != null && aircraft.cockpit.xform != null ? aircraft.cockpit.xform : aircraft.transform;
             AircraftParameters parameters = aircraft.GetAircraftParameters();
             float maximum = parameters != null && parameters.maxSpeed > 0f ? Mathf.Clamp(parameters.maxSpeed * .8f, 60f, 300f) : 300f;
             float speed = Mathf.Clamp(aircraft.rb != null ? aircraft.rb.velocity.magnitude : 0f, Mathf.Min(180f, maximum), maximum);
@@ -359,9 +362,10 @@ namespace BoscaliSummer.Features.Spooktober.Runtime
             SetVisible(true);
             foreach (List<Unit> units in new[] { anchors, guards })
             {
+                var networkManager = GameAccess.NetworkManagerOrNull;
                 foreach (Unit unit in units)
                     if (unit != null && unit.Identity != null && unit.Identity.NetId != 0)
-                        try { GameAccess.NetworkManagerOrNull?.ServerObjectManager?.Destroy(unit.Identity, !unit.Identity.IsSceneObject); }
+                        try { if (networkManager != null && networkManager.ServerObjectManager != null) networkManager.ServerObjectManager.Destroy(unit.Identity, !unit.Identity.IsSceneObject); }
                         catch (Exception e) { Plugin.Logger.LogWarning("[Spooktober] anchor cleanup: " + e.Message); }
                 units.Clear();
             }

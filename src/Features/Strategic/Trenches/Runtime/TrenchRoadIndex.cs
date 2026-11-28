@@ -39,7 +39,7 @@ namespace BoscaliSummer.Features.Trenches.Runtime
 
         public static bool EnsureBuilt()
         {
-            RoadNetwork network = NetworkSceneSingleton<LevelInfo>.i?.roadNetwork;
+            RoadNetwork network = NetworkSceneSingleton<LevelInfo>.i != null ? NetworkSceneSingleton<LevelInfo>.i.roadNetwork : null;
             if (network?.roads == null || network.roads.Count == 0 ||
                 network.roads.Count > MaximumRoads) return false;
             int points = 0;

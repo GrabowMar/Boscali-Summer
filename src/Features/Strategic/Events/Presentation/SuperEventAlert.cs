@@ -160,7 +160,7 @@ namespace BoscaliSummer.Features.Events.Presentation
             closeAt = openedAt + duration;
             targetAlpha = 1f;
             lastOrderSecond = -1;
-            expandedFx?.Play(AvFxKind.Dissolve, 0.8f, 6f);
+            if (expandedFx != null) expandedFx.Play(AvFxKind.Dissolve, 0.8f, 6f);
             tone?.Play();
             return true;
         }
@@ -408,6 +408,6 @@ namespace BoscaliSummer.Features.Events.Presentation
         }
 
         private static float MissionTime() =>
-            NetworkSceneSingleton<MissionManager>.i?.MissionTime ?? 0f;
+            NetworkSceneSingleton<MissionManager>.i != null ? NetworkSceneSingleton<MissionManager>.i.MissionTime : 0f;
     }
 }

@@ -250,7 +250,7 @@ namespace BoscaliSummer.Features.Ares.Runtime
                 if (aircraft.partLookup != null)
                     foreach (UnitPart part in aircraft.partLookup)
                         if (part != null && !part.transform.IsChildOf(root)) ResetPrev(part.gameObject);
-                if (GameManager.IsLocalAircraft(aircraft)) SceneSingleton<CameraStateManager>.i?.CheckOriginShift();
+                if (GameManager.IsLocalAircraft(aircraft) && SceneSingleton<CameraStateManager>.i != null) SceneSingleton<CameraStateManager>.i.CheckOriginShift();
                 return true;
             }
             if (unit is Ship)

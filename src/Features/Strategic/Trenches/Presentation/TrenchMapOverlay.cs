@@ -119,7 +119,7 @@ namespace BoscaliSummer.Features.Trenches.Presentation
             {
                 lastProjectionActive = projected;
                 lastProjectionRevision = projectionRevision;
-                layer?.SetVerticesDirty();
+                if (layer != null) layer.SetVerticesDirty();
             }
         }
 

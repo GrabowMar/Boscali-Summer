@@ -306,7 +306,7 @@ namespace BoscaliSummer.Features.Spooktober.Kaiju.Runtime
                 if (KaijuRig.Spots[i].Kind == Weakspot.Sac && Body.Alive(i)) sacs.Add(i);
             if (targets.Count == 0 || sacs.Count == 0) return;
 
-            foreach (Aircraft a in targets) hq?.RpcUpdateTrackingInfo(a.persistentID);
+            if (hq != null) foreach (Aircraft a in targets) hq.RpcUpdateTrackingInfo(a.persistentID);
             var ids = new List<uint>();
             int count = KaijuRules.SpikesPerVolley(d);
             for (int i = 0; i < count; i++)
@@ -442,6 +442,9 @@ namespace BoscaliSummer.Features.Spooktober.Kaiju.Runtime
             return spikeMissile;
         }
 
-        private static void Announce(string text) => NetworkSceneSingleton<MessageManager>.i?.RpcAllHQMessage(text);
+        private static void Announce(string text)
+        {
+            if (NetworkSceneSingleton<MessageManager>.i != null) NetworkSceneSingleton<MessageManager>.i.RpcAllHQMessage(text);
+        }
     }
 }

@@ -113,7 +113,8 @@ namespace BoscaliSummer.Features.Spooktober.Runtime
                 CleanupUnits.Clear();
                 CleanupUnits.AddRange(departing);
             }
-            Mirage.ServerObjectManager objects = GameAccess.NetworkManagerOrNull?.ServerObjectManager;
+            var networkManager = GameAccess.NetworkManagerOrNull;
+            Mirage.ServerObjectManager objects = networkManager != null ? networkManager.ServerObjectManager : null;
             foreach (Unit unit in departing)
             {
                 if (unit == null || unit.Identity == null || unit.Identity.NetId == 0) continue;
@@ -123,7 +124,7 @@ namespace BoscaliSummer.Features.Spooktober.Runtime
                         if (pilot != null)
                             try { pilot.SwitchState(null); }
                             catch (Exception e) { Plugin.Logger.LogWarning("[Spooktober] HELL'S ARMY stop pilot " + unit.name + ": " + e.Message); }
-                try { objects?.Destroy(unit.Identity, !unit.Identity.IsSceneObject); }
+                try { if (objects != null) objects.Destroy(unit.Identity, !unit.Identity.IsSceneObject); }
                 catch (Exception e) { Plugin.Logger.LogWarning("[Spooktober] HELL'S ARMY despawn " + unit.name + ": " + e.Message); }
             }
             foreach (List<Unit> list in new[] { Army, Air, Wardens }) list.Clear();
@@ -382,7 +383,7 @@ namespace BoscaliSummer.Features.Spooktober.Runtime
         private static List<UnitDefinition> Roll(HellTheme theme, bool air)
         {
             Encyclopedia book = Encyclopedia.i;
-            if (Known.Count == 0 && book?.vehicles != null)
+            if (Known.Count == 0 && book != null && book.vehicles != null)
                 foreach (VehicleDefinition definition in book.vehicles)
                     if (definition != null && definition.unitPrefab != null && !string.IsNullOrEmpty(definition.jsonKey))
                         Known[definition.jsonKey] = definition;
@@ -395,7 +396,7 @@ namespace BoscaliSummer.Features.Spooktober.Runtime
             }
             foreach (string word in HellRules.AirRoster(theme))
             {
-                if (!Flyers.TryGetValue(word, out AircraftDefinition found) && book?.aircraft != null)
+                if (!Flyers.TryGetValue(word, out AircraftDefinition found) && book != null && book.aircraft != null)
                 {
                     foreach (AircraftDefinition definition in book.aircraft)
                         if (definition != null && definition.unitPrefab != null && definition.unitName != null &&

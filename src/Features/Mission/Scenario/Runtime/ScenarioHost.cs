@@ -480,7 +480,8 @@ namespace BoscaliSummer.Features.Scenario.Runtime
                 foreach (Pilot pilot in aircraft.pilots)
                     if (pilot != null && !(pilot.currentState is PilotPlayerState)) pilot.SwitchState(null);
             player.RemoveAircraft(aircraft);
-            Mirage.ServerObjectManager objects = GameAccess.NetworkManagerOrNull?.ServerObjectManager;
+            var networkManager = GameAccess.NetworkManagerOrNull;
+            Mirage.ServerObjectManager objects = networkManager != null ? networkManager.ServerObjectManager : null;
             if (objects != null && aircraft.Identity != null) objects.Destroy(aircraft.Identity, !aircraft.Identity.IsSceneObject);
             else Destroy(aircraft.gameObject);
             log?.LogInfo("[Scenario] the pilot's aircraft was removed.");

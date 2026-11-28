@@ -379,7 +379,7 @@ namespace BoscaliSummer.Features.Trenches.Runtime
                     return;
                 }
 
-                Plugin.Logger?.LogInfo($"[TRENCHES] Front for {factions[factionIndex]?.name} walked to its end " +
+                Plugin.Logger?.LogInfo($"[TRENCHES] Front for {(factions[factionIndex] != null ? factions[factionIndex].name : null)} walked to its end " +
                     $"{RescanSeconds:0}s ago: rescanning from its hottest trace ({lines.Count} positions standing).");
                 savedTrace = 0;
                 factionWindow[factionIndex] = 0;

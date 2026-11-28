@@ -13,7 +13,7 @@ namespace BoscaliSummer.Features.Spooktober.Runtime
 
         internal static void Frame()
         {
-            Camera camera = SceneSingleton<CameraStateManager>.i?.mainCamera;
+            Camera camera = SceneSingleton<CameraStateManager>.i != null ? SceneSingleton<CameraStateManager>.i.mainCamera : null;
             float target = HellDimension.Inside ? 1f : 0f;
             if (camera != null && !HellDimension.Inside)
             {

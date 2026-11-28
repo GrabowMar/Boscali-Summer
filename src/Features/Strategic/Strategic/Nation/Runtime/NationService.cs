@@ -422,7 +422,7 @@ namespace BoscaliSummer.Features.Strategic.Nation.Runtime
             if (factorySearched) return factoryDefinition;
             factorySearched = true;
             Encyclopedia book = GameAccess.EncyclopediaOrNull;
-            if (book?.buildings == null) { factorySearched = false; return null; }
+            if (book == null || book.buildings == null) { factorySearched = false; return null; }
             foreach (BuildingDefinition definition in book.buildings)
             {
                 if (definition == null || definition.unitPrefab == null || !definition.unitPrefab.TryGetComponent(out Factory factory)) continue;

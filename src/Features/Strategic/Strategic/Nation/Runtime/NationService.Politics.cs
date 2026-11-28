@@ -228,7 +228,11 @@ namespace BoscaliSummer.Features.Strategic.Nation.Runtime
             return n;
         }
 
-        private static string NameOf(Side side) => side?.Owner?.faction?.factionName?.ToUpperInvariant() ?? "THE ENEMY";
+        private static string NameOf(Side side)
+        {
+            FactionHQ owner = side?.Owner;
+            return owner != null && owner.faction != null ? owner.faction.factionName?.ToUpperInvariant() ?? "THE ENEMY" : "THE ENEMY";
+        }
 
         private void FillPolitics(Side side, float now)
         {

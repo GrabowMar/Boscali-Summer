@@ -191,7 +191,8 @@ namespace BoscaliSummer.Features.Ares.Runtime
             if (unit is Aircraft aircraft && aircraft.pilots != null)
                 foreach (Pilot pilot in aircraft.pilots)
                     if (pilot != null) pilot.SwitchState(null);
-            Mirage.ServerObjectManager objects = GameAccess.NetworkManagerOrNull?.ServerObjectManager;
+            var networkManager = GameAccess.NetworkManagerOrNull;
+            Mirage.ServerObjectManager objects = networkManager != null ? networkManager.ServerObjectManager : null;
             if (objects != null) objects.Destroy(unit.Identity, !unit.Identity.IsSceneObject);
             else Destroy(unit.gameObject);
         }

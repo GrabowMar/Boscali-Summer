@@ -63,14 +63,15 @@ namespace BoscaliSummer.Features.DynamicOperations.Networking
             scene++; pending = false; requestedHq = null;
             pendingOperationId = 0;
             requestedClient = null; requestedPeer = null;
-            manager?.EndAction(string.Empty);
+            if (manager != null) manager.EndAction(string.Empty);
             nextReply.Clear(); nextAction.Clear(); lastQuery = -10f;
         }
 
         private void Update()
         {
             float now = Time.unscaledTime;
-            NetworkClient currentClient = GameAccess.NetworkManagerOrNull?.Client;
+            NetworkManagerNuclearOption networkManager = GameAccess.NetworkManagerOrNull;
+            NetworkClient currentClient = networkManager != null ? networkManager.Client : null;
             bool factionChanged = requestedHq != null &&
                 (!GameManager.GetLocalPlayer<Player>(out Player currentPlayer) || currentPlayer == null || currentPlayer.HQ != requestedHq);
             bool connectionChanged = requestedClient != null &&
@@ -94,8 +95,8 @@ namespace BoscaliSummer.Features.DynamicOperations.Networking
             if (now < nextRegistration) return;
             nextRegistration = now + 0.5f;
             NetworkManagerNuclearOption network = GameAccess.NetworkManagerOrNull;
-            MessageHandler server = network?.Server?.Active == true ? network.Server.MessageHandler : null;
-            MessageHandler client = network?.Client?.Active == true ? network.Client.MessageHandler : null;
+            MessageHandler server = network != null && network.Server != null && network.Server.Active ? network.Server.MessageHandler : null;
+            MessageHandler client = network != null && network.Client != null && network.Client.Active ? network.Client.MessageHandler : null;
             ServerHandlers.Swap(server);
             ClientHandlers.Swap(client);
             nextReply.Prune(now);
@@ -130,7 +131,8 @@ namespace BoscaliSummer.Features.DynamicOperations.Networking
                 if (result != null) manager.EndAction(result);
                 return;
             }
-            NetworkClient client = GameAccess.NetworkManagerOrNull?.Client;
+            NetworkManagerNuclearOption networkManager = GameAccess.NetworkManagerOrNull;
+            NetworkClient client = networkManager != null ? networkManager.Client : null;
             if (client == null || !client.Active || !client.IsConnected || client.Player == null || !client.Player.IsAuthenticated)
             {
                 manager.SetLocalStatus("Connect to a host with dynamic operations enabled.");
@@ -172,7 +174,8 @@ namespace BoscaliSummer.Features.DynamicOperations.Networking
 
         private void ReceiveSnapshot(INetworkPlayer sender, OperationsSnapshot snapshot)
         {
-            NetworkClient client = GameAccess.NetworkManagerOrNull?.Client;
+            NetworkManagerNuclearOption networkManager = GameAccess.NetworkManagerOrNull;
+            NetworkClient client = networkManager != null ? networkManager.Client : null;
             bool currentConnection = client != null && ReferenceEquals(client, requestedClient) && client.Active && client.IsConnected &&
                 sender != null && sender.IsAuthenticated && sender.IsConnected &&
                 ReferenceEquals(sender, requestedPeer) && ReferenceEquals(sender, client.Player);

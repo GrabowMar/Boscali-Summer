@@ -36,7 +36,8 @@ namespace BoscaliSummer.Features.Spooktober.Kaiju.Runtime
 
         public static void EnsureRegistered(bool force = false)
         {
-            ClientObjectManager objects = GameAccess.NetworkManagerOrNull?.ClientObjectManager;
+            var networkManager = GameAccess.NetworkManagerOrNull;
+            ClientObjectManager objects = networkManager != null ? networkManager.ClientObjectManager : null;
             if (objects == null || (objects == registeredWith && !force) || Node == null) return;
             objects.RegisterPrefab(Node.GetComponent<NetworkIdentity>());
             registeredWith = objects;

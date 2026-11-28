@@ -224,7 +224,7 @@ namespace BoscaliSummer.Features.Spooktober.Runtime
                 previousOwner.NotifyRepaired(building);
 
                 foreach (Rearmer rearmer in building.GetComponentsInChildren<Rearmer>(true))
-                    previousOwner.RearmMissionController?.DeregisterRearmer(rearmer);
+                    if (previousOwner.RearmMissionController != null) previousOwner.RearmMissionController.DeregisterRearmer(rearmer);
             }
         }
 
@@ -244,7 +244,7 @@ namespace BoscaliSummer.Features.Spooktober.Runtime
             foreach (Zone zone in Active)
             {
                 if (zone.Original != null) owners.Add(zone.Original);
-                if (zone.Base?.buildings == null) continue;
+                if (zone.Base == null || zone.Base.buildings == null) continue;
                 foreach (Building building in zone.Base.buildings)
                     if (building != null && building is VehicleDepot && building.NetworkHQ != null) owners.Add(building.NetworkHQ);
             }
@@ -253,7 +253,7 @@ namespace BoscaliSummer.Features.Spooktober.Runtime
 
         private static void ReconcileDepots(Zone zone)
         {
-            if (zone.Base?.buildings == null) return;
+            if (zone.Base == null || zone.Base.buildings == null) return;
             bool hasDepot = false;
             foreach (Building building in zone.Base.buildings) if (building is VehicleDepot) { hasDepot = true; break; }
             if (!hasDepot) return;

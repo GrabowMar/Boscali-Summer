@@ -135,7 +135,7 @@ namespace BoscaliSummer.Features.Trenches.Networking
                 subscribedServer.Authenticated.AddListener(OnServerAuthenticated);
             }
 
-            MessageHandler handler = service.Client?.MessageHandler;
+            MessageHandler handler = service.Client != null ? service.Client.MessageHandler : null;
             if (ClientHandlers.Swap(handler) && handler != null)
                 Plugin.Logger?.LogInfo("[TRENCHES] Registered multiplayer trench handlers.");
         }
