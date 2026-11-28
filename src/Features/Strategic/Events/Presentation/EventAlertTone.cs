@@ -25,6 +25,7 @@ namespace BoscaliSummer.Features.Events.Presentation
             AudioClip clip = SfxClips.Get("master-caution");
             if (source == null || clip == null || Time.unscaledTime < nextAllowed) return;
             nextAllowed = Time.unscaledTime + Interval;
+            if (source.outputAudioMixerGroup == null && SoundManager.i != null) source.outputAudioMixerGroup = SoundManager.i.InterfaceMixer;
             source.PlayOneShot(clip);
         }
     }
