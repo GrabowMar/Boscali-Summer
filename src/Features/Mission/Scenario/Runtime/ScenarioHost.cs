@@ -39,7 +39,7 @@ namespace BoscaliSummer.Features.Scenario.Runtime
         private ScenarioDef script;
         private Mission bound;
         private float boundAt, startedAt, changedAt;
-        private bool started, joined, hadAircraft, airborne, collecting, choosing, ownJoin, replying;
+        private bool started, joined, hadAircraft, airborne, collecting, ownJoin, replying;
         private float replyUntil;
         private const int MaxMusicBytes = 24 * 1024 * 1024, MaxVideoBytes = 160 * 1024 * 1024;
         private const float MusicFadeSeconds = 3.5f;
@@ -111,11 +111,6 @@ namespace BoscaliSummer.Features.Scenario.Runtime
                 HideGameUi();
                 if (Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.Escape)) view.StopVideo();
             }
-            if (choosing)
-            {
-                if (Input.GetKeyDown(KeyCode.Alpha1) || Input.GetKeyDown(KeyCode.Keypad1)) Enlist(ScenarioSide.Bdf);
-                else if (Input.GetKeyDown(KeyCode.Alpha2) || Input.GetKeyDown(KeyCode.Keypad2)) Enlist(ScenarioSide.Pala);
-            }
             if (replying)
             {
                 if (Input.GetKeyDown(KeyCode.Y) || Input.GetKeyDown(KeyCode.Alpha1) || Input.GetKeyDown(KeyCode.Keypad1) || now >= replyUntil) Answered(true);
@@ -123,7 +118,6 @@ namespace BoscaliSummer.Features.Scenario.Runtime
             }
             runner.TextSpeed = settings.TextSpeed.Value;
             runner.Tick(now - startedAt);
-            if (ace != null) view.AceHealth(Health(ace));
 
             if (!script.GameMusic) QuietGameMusic();
             if (music == null || musicClip == null) return;
@@ -165,12 +159,12 @@ namespace BoscaliSummer.Features.Scenario.Runtime
             collecting = false;
             view = ScenarioStageView.Create(transform);
             boundAt = Time.time;
-            started = joined = hadAircraft = airborne = choosing = ownJoin = replying = false;
+            started = joined = hadAircraft = airborne = ownJoin = replying = false;
             var recordings = new List<string>();
             foreach (ScenarioBeat beat in running.Beats)
                 foreach (ScenarioAction action in beat.Actions)
                 {
-                    if (action.Kind == ActionKind.Enlist || action.Kind == ActionKind.Choose) ownJoin = true;
+                    if (action.Kind == ActionKind.Enlist) ownJoin = true;
                     foreach (string recording in new[] { action.Voice, action.ParagonVoice, action.RenegadeVoice })
                         if (recording != null && !voiceClips.ContainsKey(recording))
                         {
@@ -198,7 +192,6 @@ namespace BoscaliSummer.Features.Scenario.Runtime
             seen.Clear();
             fullHealth.Clear();
             flightOrders?.Clear();
-            ace = null;
             flown = null;
             if (view != null) Destroy(view.gameObject);
             view = null;
@@ -464,7 +457,7 @@ namespace BoscaliSummer.Features.Scenario.Runtime
             runner.Raise(airborne ? TriggerKind.Airborne : TriggerKind.Landed);
         }
 
-        public bool Waiting => choosing || replying || (view != null && view.VideoPlaying);
+        public bool Waiting => replying || (view != null && view.VideoPlaying);
 
         public void Reply(string prompt, string paragon, string renegade, float timeout)
         {
@@ -522,13 +515,6 @@ namespace BoscaliSummer.Features.Scenario.Runtime
             view.PlayVideo(path, why => log?.LogWarning("[Scenario] video '" + file + "': " + why));
         }
 
-        public void Choose()
-        {
-            if (joined) return;
-            choosing = true;
-            view.Card("Choose your contract", "Press 1 to fly for the Republic.     Press 2 to fly for PALA.", 100000f);
-        }
-
         public void Seat(string aircraft, float x, float y, float z, float heading, float speed)
         {
             if (!GameManager.GetLocalPlayer(out NuclearOption.Networking.Player player) || player.HQ == null || player.Aircraft != null) return;
@@ -552,8 +538,6 @@ namespace BoscaliSummer.Features.Scenario.Runtime
 
         public void Enlist(ScenarioSide side)
         {
-            if (choosing) view.Card(null, null, 0.01f);
-            choosing = false;
             if (joined || !GameManager.GetLocalPlayer(out NuclearOption.Networking.Player player)) return;
             FactionHQ wanted = null;
             if (side == ScenarioSide.Pmc)
@@ -643,22 +627,6 @@ namespace BoscaliSummer.Features.Scenario.Runtime
 
         public void Dip() => view.Dip();
 
-        public void Sky(string name)
-        {
-            if (!GameAccess.IsServer()) return;
-            if (ModuleServices.TryGet(out IWeatherDirector weather))
-            {
-                if (name == "clear") weather.Resume();
-                else if (!weather.Hold(name)) log?.LogInfo("[Scenario] the weather did not take the sky '" + name + "'.");
-                return;
-            }
-
-            LevelInfo level = NetworkSceneSingleton<LevelInfo>.i;
-            if (level == null) return;
-            float mission = MissionManager.CurrentMission?.environment?.weatherIntensity ?? 0.2f;
-            level.Networkconditions = name == "clear" ? mission : name == "fog" || name == "wave" ? 0.5f : 0.9f;
-        }
-
         public void Clock(float hour)
         {
             if (GameAccess.IsServer() && NetworkSceneSingleton<LevelInfo>.i != null) NetworkSceneSingleton<LevelInfo>.i.SetTimeOfDay(hour);
@@ -686,7 +654,6 @@ namespace BoscaliSummer.Features.Scenario.Runtime
                     if (objective?.SavedObjective?.UniqueName == name) found = objective;
                 if (found == null) { log?.LogWarning("[Scenario] the mission has no objective '" + name + "'."); continue; }
                 if (verb == ActionKind.Complete) MissionManager.Runner.CompleteObjective(found);
-                else if (verb == ActionKind.Cancel) MissionManager.Runner.StopObjective(found);
                 else if (StartObjective != null) StartObjective.Invoke(MissionManager.Runner, new object[] { found, true });
                 else log?.LogWarning("[Scenario] MissionRunner.StartObjective is gone: 'start' does nothing.");
             }
@@ -695,14 +662,6 @@ namespace BoscaliSummer.Features.Scenario.Runtime
         private static readonly MethodInfo StartObjective = AccessTools.Method(typeof(MissionRunner), "StartObjective");
 
         public void Countdown(string label, float seconds) => view.Countdown(label, Time.time + seconds);
-
-        private string ace;
-
-        public void Ace(string unit, string callsign, string line)
-        {
-            ace = unit;
-            view.Ace(unit == null ? null : callsign, line);
-        }
 
         private readonly Dictionary<string, Unit> named = new Dictionary<string, Unit>(StringComparer.Ordinal);
         private readonly HashSet<string> seen = new HashSet<string>(StringComparer.Ordinal);

@@ -127,13 +127,6 @@ namespace BoscaliSummer.Features.Ares.Runtime
             return Say(weather.Hold(name) ? "WEATHER: " + name.ToUpperInvariant() + " held." : "The weather refused " + name.ToUpperInvariant() + ".");
         }
 
-        public string OpenWeatherConsole()
-        {
-            if (!ModuleServices.TryGet(out IWeatherDirector weather)) return Say("The Weather module is off.");
-            weather.OpenConsole();
-            return Say("WEATHER: console open (Ctrl+O).");
-        }
-
         public float Hour => NetworkSceneSingleton<LevelInfo>.i != null ? NetworkSceneSingleton<LevelInfo>.i.NetworktimeOfDay : 12f;
 
         public string SetHour(float hour)
@@ -155,27 +148,6 @@ namespace BoscaliSummer.Features.Ares.Runtime
             SpeedIndex = Mathf.Clamp(index, 0, Speeds.Length - 1);
             TimeScaleManager.Scale = Speeds[SpeedIndex];
             return Say("SPEED: x" + Speeds[SpeedIndex].ToString("0.##") + ".");
-        }
-
-        public string SummonKaiju()
-        {
-            if (!Host(out string refusal)) return Say(refusal);
-            return Say(ModuleServices.TryGet(out IKaijuBoss kaiju) ? "KAIJU: " + kaiju.Summon() : "The Kaiju module is off.");
-        }
-
-        public string SummonAce()
-        {
-            if (!Host(out string refusal)) return Say(refusal);
-            return Say(ModuleServices.TryGet(out IFallenAce ace) ? "FALLEN ACE: " + ace.Summon() : "The Spooktober module is off.");
-        }
-
-        public string DismissBosses()
-        {
-            if (!Host(out string refusal)) return Say(refusal);
-            var gone = new List<string>();
-            if (ModuleServices.TryGet(out IKaijuBoss kaiju) && kaiju.Body != null) gone.Add(kaiju.Dismiss());
-            if (ModuleServices.TryGet(out IFallenAce ace) && ace.Alive) gone.Add(ace.Dismiss());
-            return Say(gone.Count == 0 ? "No boss is out." : "DISMISSED: " + string.Join(" / ", gone));
         }
 
         public string ArmCast() =>

@@ -65,8 +65,6 @@ namespace BoscaliSummer.Features.Comms.Domain
 
         public bool IsMuted(ulong author) => author != LocalId && muted.Contains(author);
 
-        public int MutedCount => muted.Count;
-
         public void ToggleMute(ulong author)
         {
             if (author == LocalId || author == 0UL) return;

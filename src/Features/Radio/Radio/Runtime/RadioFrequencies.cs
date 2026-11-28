@@ -84,8 +84,6 @@ namespace BoscaliSummer.Features.Radio.Runtime
 
         public string FrequencyText => RadioBands.Format(Band, Kilohertz);
 
-        public string FullText => FrequencyText + " " + UnitText;
-
         public float Fraction
         {
             get
@@ -99,73 +97,6 @@ namespace BoscaliSummer.Features.Radio.Runtime
         public bool Equals(RadioDial other) => Band == other.Band && Kilohertz == other.Kilohertz;
         public override bool Equals(object obj) => obj is RadioDial other && Equals(other);
         public override int GetHashCode() => ((int)Band * 397) ^ Kilohertz;
-    }
-
-    internal static class RadioDialTuning
-    {
-        private const int FineDivisor = 5;
-
-        public static RadioDial Step(RadioDial dial, int direction) =>
-            Move(dial, direction, RadioBands.Step(dial.Band));
-
-        public static RadioDial FineStep(RadioDial dial, int direction) =>
-            Move(dial, direction, Math.Max(1, RadioBands.Step(dial.Band) / FineDivisor));
-
-        private static RadioDial Move(RadioDial dial, int direction, int step)
-        {
-            if (direction == 0) return dial;
-            int khz = Math.Min(RadioBands.Max(dial.Band), Math.Max(RadioBands.Min(dial.Band), dial.Kilohertz + direction * step));
-            return RadioDial.At(dial.Band, khz);
-        }
-
-        public static RadioDial Nearest(RadioBand band, int kilohertz)
-        {
-            int step = Math.Max(1, RadioBands.Step(band));
-            int min = RadioBands.Min(band);
-            int max = RadioBands.Max(band);
-            int snapped = min +
-                (int)Math.Round((kilohertz - min) / (double)step, MidpointRounding.AwayFromZero) * step;
-            return RadioDial.At(band, Math.Min(max, Math.Max(min, snapped)));
-        }
-
-        public static int IndexAt(IReadOnlyList<RadioDial> dials, RadioDial dial)
-        {            if (dials == null) return -1;
-            for (int i = 0; i < dials.Count; i++)
-                if (dials[i].Equals(dial)) return i;
-            return -1;
-        }
-
-        public static int Seek(IReadOnlyList<RadioDial> dials, RadioDial from, int direction)
-        {
-            if (dials == null || dials.Count == 0 || direction == 0) return -1;
-            int found = -1;
-            int foundKhz = 0;
-            for (int i = 0; i < dials.Count; i++)
-            {
-                if (dials[i].Band != from.Band) continue;
-                int khz = dials[i].Kilohertz;
-                bool beyond = direction > 0 ? khz > from.Kilohertz : khz < from.Kilohertz;
-                if (!beyond) continue;
-                if (found < 0 || (direction > 0 ? khz < foundKhz : khz > foundKhz))
-                {
-                    found = i;
-                    foundKhz = khz;
-                }
-            }
-            if (found >= 0) return found;
-
-            for (int i = 0; i < dials.Count; i++)
-            {
-                if (dials[i].Band != from.Band) continue;
-                int khz = dials[i].Kilohertz;
-                if (found < 0 || (direction > 0 ? khz < foundKhz : khz > foundKhz))
-                {
-                    found = i;
-                    foundKhz = khz;
-                }
-            }
-            return found;
-        }
     }
 
     internal static class RadioDialAllocation

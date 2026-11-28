@@ -89,8 +89,6 @@ namespace BoscaliSummer.Features.Chatter.Runtime
             return taken;
         }
 
-        public ChatterQuestions Questions => questions;
-
         internal ChatterVoices Voices => voices;
 
         private Action Guard(Action action) => action == null ? null : () =>

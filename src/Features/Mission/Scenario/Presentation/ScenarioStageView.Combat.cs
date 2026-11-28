@@ -9,13 +9,10 @@ namespace BoscaliSummer.Features.Scenario.Presentation
 {
     internal sealed partial class ScenarioStageView
     {
-        private const float AceWidth = 440f;
-
-        private RectTransform clockBox, aceBox;
-        private Image clockPlate, acePlate, aceTrack, aceFill;
-        private TextMeshProUGUI clockLabel, clockDigits, aceName, aceLine;
-        private float clockEnds = -1f, aceHealth = 1f;
-        private bool aceOn;
+        private RectTransform clockBox;
+        private Image clockPlate;
+        private TextMeshProUGUI clockLabel, clockDigits;
+        private float clockEnds = -1f;
 
         internal void Countdown(string label, float endsAt)
         {
@@ -25,19 +22,7 @@ namespace BoscaliSummer.Features.Scenario.Presentation
             clockEnds = endsAt;
         }
 
-        internal void Ace(string callsign, string line)
-        {
-            aceOn = callsign != null;
-            if (!aceOn) return;
-            BuildCombat();
-            aceName.text = callsign;
-            aceLine.text = line ?? "";
-            aceHealth = 1f;
-        }
-
-        internal void AceHealth(float share) => aceHealth = share < 0f ? 1f : Mathf.Clamp01(share);
-
-        private bool CombatShown => clockEnds >= 0f || aceOn;
+        private bool CombatShown => clockEnds >= 0f;
 
         private void BuildCombat()
         {
@@ -52,19 +37,6 @@ namespace BoscaliSummer.Features.Scenario.Presentation
             clockDigits = Text(clockBox, "Digits", AvTextRole.DataStrong, 44f, TextAlignmentOptions.Bottom, false);
             Anchor(clockDigits.rectTransform, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 4f), new Vector2(0f, 52f));
 
-            aceBox = AvLay.Child(root, "Ace");
-            Anchor(aceBox, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-48f, -120f), new Vector2(AceWidth, 78f));
-            acePlate = AvLay.Solid(aceBox, "Plate", Color.clear);
-            AvLay.Fill(acePlate.rectTransform);
-            aceName = Text(aceBox, "Callsign", AvTextRole.Head, 24f, TextAlignmentOptions.TopLeft, false);
-            aceName.characterSpacing = 4f;
-            Anchor(aceName.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, 1f), new Vector2(16f, -8f), new Vector2(-32f, 30f));
-            aceLine = Text(aceBox, "Line", AvTextRole.Label, 14f, TextAlignmentOptions.TopLeft, false);
-            Anchor(aceLine.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, 1f), new Vector2(16f, -38f), new Vector2(-32f, 18f));
-            aceTrack = AvLay.Solid(aceBox, "Track", Color.clear);
-            Anchor(aceTrack.rectTransform, new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(16f, 10f), new Vector2(AceWidth - 32f, 8f));
-            aceFill = AvLay.Solid(aceBox, "Fill", Color.clear);
-            Anchor(aceFill.rectTransform, new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(16f, 10f), new Vector2(AceWidth - 32f, 8f));
         }
 
         private void PaintCombat(float game, float real)
@@ -84,13 +56,6 @@ namespace BoscaliSummer.Features.Scenario.Presentation
                 clockDigits.text = (tenths / 600).ToString("00") + ":" + (tenths / 10 % 60).ToString("00") + "." + (tenths % 10);
             }
 
-            float aceAlpha = aceOn ? 1f : 0f;
-            acePlate.color = AvTheme.Ground.WithAlpha(0.72f * aceAlpha);
-            aceName.color = AvTheme.Hostile.WithAlpha(aceAlpha);
-            aceLine.color = AvTheme.Dim.WithAlpha(aceAlpha);
-            aceTrack.color = AvTheme.Dim.WithAlpha(0.3f * aceAlpha);
-            aceFill.color = AvTheme.Hostile.WithAlpha(aceAlpha);
-            aceFill.rectTransform.sizeDelta = new Vector2((AceWidth - 32f) * aceHealth, 8f);
         }
     }
 }

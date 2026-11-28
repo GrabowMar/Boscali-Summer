@@ -29,7 +29,6 @@ namespace BoscaliSummer.Features.Gamemodes.Domain
         public int TransportingTeam => Mode == GameModeKind.Heavyweight && Phase == GamemodePhase.Running ? Leg - 1 : -1;
         public double RemainingSeconds => Phase == GamemodePhase.Finished ? 0 : Math.Max(0, Deadline - lastTime);
         public int Winner => Phase != GamemodePhase.Finished || scores[0] == scores[1] ? -1 : scores[0] > scores[1] ? 0 : 1;
-        public int ActiveManifests => cargo.Count;
         public int Score(int team) => IsTeam(team) ? scores[team] : 0;
 
         public GamemodeMatch(GameModeKind mode, double startTime)

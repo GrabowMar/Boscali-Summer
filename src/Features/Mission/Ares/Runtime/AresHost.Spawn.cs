@@ -267,8 +267,6 @@ namespace BoscaliSummer.Features.Ares.Runtime
                 foreach (Unit unit in batch) TrackForLocal(unit);
         }
 
-        internal List<Unit> LastBatch() => batches.Count > 0 ? batches[batches.Count - 1] : null;
-
         internal static readonly string[] SideLabels = { "BDF", "PALA", "PMC", "PIRATES" };
         internal static string SideName(int side) => side >= 0 && side < SideLabels.Length ? SideLabels[side] : "?";
     }
