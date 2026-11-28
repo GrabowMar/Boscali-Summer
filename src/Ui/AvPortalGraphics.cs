@@ -92,7 +92,6 @@ namespace BoscaliSummer.Ui
             for (float t = 0f; t < length && budget-- > 0; t += dash + gap)
                 Segment(vh, a + unit * t, a + unit * Mathf.Min(length, t + dash), halfWidth, ink);
         }
-
     }
 
     public sealed class AvHazardGraphic : MaskableGraphic

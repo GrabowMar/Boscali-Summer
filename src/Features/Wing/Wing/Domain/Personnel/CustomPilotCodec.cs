@@ -202,6 +202,5 @@ namespace BoscaliSummer.Features.Wing.Domain.Personnel
             }
             return new JObject { ["pilots"] = list }.ToString(Formatting.Indented) + Environment.NewLine;
         }
-
     }
 }

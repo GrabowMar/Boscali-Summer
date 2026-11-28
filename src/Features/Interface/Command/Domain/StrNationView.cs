@@ -100,6 +100,5 @@ namespace BoscaliSummer.Features.Command.Domain
                     return arms[i].Name + " LOW (" + arms[i].Count.ToString(CultureInfo.InvariantCulture) + "/" + arms[i].Target.ToString(CultureInfo.InvariantCulture) + ")";
             return "";
         }
-
     }
 }
