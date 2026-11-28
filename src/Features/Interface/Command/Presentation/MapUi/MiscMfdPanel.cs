@@ -1,73 +1,49 @@
 using System;
 using System.Collections.Generic;
-using BepInEx.Logging;
 using UnityEngine;
-using BoscaliSummer.Core.Config;
 using BoscaliSummer.Core.Contracts;
 using BoscaliSummer.Core.Contracts.Scope;
 using BoscaliSummer.Core.Game;
-using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Core.Services;
+using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Ui;
 using BoscaliSummer.Ui.Fui;
 using BoscaliSummer.Ui.Pure;
 
 namespace BoscaliSummer.Features.Command.Presentation.MapUi
 {
-    internal sealed class MiscMfdPanel : MonoBehaviour, ISceneService
+    internal sealed class MiscMfdPanel : MfdPage
     {
-        private readonly MfdPanelInstaller installer =
-            new MfdPanelInstaller(MfdSlots.Misc, "MISC", "BoscaliMisc.Screen", preferLeft: false) { Host = true };
-        private ModConfiguration settings;
-        private AvTabBar bar;
-        private List<(AvIcon icon, string label)> tabs;
         private IMiscTabs builtTabs;
         private ISetExtras builtExtras;
 
-        internal static MiscMfdPanel Active { get; private set; }
-
-        private void OnEnable() => Active = this;
-
-        public void Configure(ModConfiguration config, ManualLogSource log)
+        public MiscMfdPanel() : base(MfdSlots.Misc, "EXTRAS", "BoscaliMisc.Screen", false, MfdMount.Host)
         {
-            settings = config;
-            installer.Log = log;
-            installer.Builder = BuildScreen;
+            Rail = new MfdRailInfo("EXTRAS", AvIcon.Stack2, MfdRailGroup.System, 999);
         }
 
-        public void ResetForScene()
+        protected override float RefreshInterval => 0f;
+
+        protected override void Clear()
         {
-            installer.Reset();
-            bar = null;
-            tabs = null;
             builtTabs = null;
             builtExtras = null;
         }
 
-        private void OnDestroy()
+        protected override void Poll()
         {
-            ResetForScene();
-            if (Active == this) Active = null;
-        }
-
-        private void Update()
-        {
-            if (settings == null) return;
             ModuleServices.TryGet(out IMiscTabs added);
             ModuleServices.TryGet(out ISetExtras extras);
-            if (installer.Screen != null && (added != builtTabs || extras != builtExtras)) ResetForScene();
-            if (!installer.Tick() || installer.Bezel == null) return;
-
-            installer.Bezel.enabled = installer.Bezel.interactable = true;
+            if (Screen != null && (added != builtTabs || extras != builtExtras)) Reset();
         }
 
-        private RectTransform BuildScreen(RectTransform host, float height)
+        protected override RectTransform Build(RectTransform host, float height)
         {
             ModuleServices.TryGet(out ISetExtras extras);
             ModuleServices.TryGet(out IMiscTabs added);
             builtTabs = added;
             builtExtras = extras;
-            tabs = new List<(AvIcon icon, string label)>();
+            var tabs = new List<(AvIcon icon, string label)>();
             for (int i = 0; added != null && i < added.Count; i++) tabs.Add((added.Icon(i), added.Label(i)));
             int extra = -1;
             if (extras != null)
@@ -76,9 +52,9 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
                 tabs.Add((AvIcon.Skull, extras.ExtraTabLabel));
             }
 
-            AvConsole c = AvConsole.Build(host, MfdSlots.Misc, "EXTRAS", Math.Max(1, tabs.Count), AvTokens.PanelWidth, height);
+            AvConsole c = AvConsole.Build(host, Code, Title, Math.Max(1, tabs.Count), AvTokens.PanelWidth, height);
             if (tabs.Count > 0) c.Chips(1)[0].Set("CHEATING · THESE ACTIONS ALTER THE MISSION", AvState.Caution);
-            if (tabs.Count > 1) bar = c.Tabs(tabs.ToArray());
+            AvTabBar bar = tabs.Count > 1 ? c.Tabs(tabs.ToArray()) : null;
 
             if (added != null)
             {
@@ -107,6 +83,5 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
             c.Finish();
             return null;
         }
-
     }
 }

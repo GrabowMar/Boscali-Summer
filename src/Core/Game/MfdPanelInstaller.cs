@@ -176,7 +176,11 @@ namespace BoscaliSummer.Core.Game
                 boundScreens[boundSlot] = null;
             boundScreens = null;
             boundSlot = -1;
-            if (Root != null) UnityEngine.Object.Destroy(Root);
+            if (Root != null)
+            {
+                Root.SetActive(false);
+                UnityEngine.Object.Destroy(Root);
+            }
             Root = null;
             Screen = null;
             Bezel = null;

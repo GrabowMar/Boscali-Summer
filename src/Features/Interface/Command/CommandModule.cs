@@ -53,7 +53,7 @@ namespace BoscaliSummer.Features.Command
             AvUiSound.Route = source => { if (SoundManager.i != null) source.outputAudioMixerGroup = SoundManager.i.InterfaceMixer; };
 
             AvConsole.KeyName = code => MfdRailCatalog.For(code).Name;
-            AvConsole.PressKey = code => MfdRail.Open(code) || MfdPages.Open(code) || (code == MfdSlots.Drones && DroneMfdPanel.OpenBezel());
+            AvConsole.PressKey = code => MfdRail.Open(code) || MfdPages.Open(code);
             context.AddSceneService<AvionicsSettingsBridge>(48).Configure(context.Settings.Command);
             TargetPresetRuntime.Configure(context.Settings.Command);
             context.AddSceneService<TargetPresetHotkeys>(49).Configure(context.Settings.Command);
@@ -83,8 +83,8 @@ namespace BoscaliSummer.Features.Command
             context.OnTeardown(context.AddMfdPage(new SettingsMfdPanel(context.Settings.Command, overlay,
                 context.HostSettings, context.ClientSettings)).Release);
 
-            context.AddSceneService<MiscMfdPanel>(58).Configure(context.Settings, context.Logger);
-            context.AddSceneService<DroneMfdPanel>(58).Configure(context.Logger);
+            context.AddMfdPage(new MiscMfdPanel());
+            context.AddMfdPage(new DroneMfdPanel());
             context.AddSceneService<TerrainGhostOverlay>(61).Configure(context.Settings.Command);
             context.AddSceneService<MapHoldKey>(62).Configure(context.Settings.Command);
 

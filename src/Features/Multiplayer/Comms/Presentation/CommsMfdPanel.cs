@@ -1,11 +1,10 @@
 using System;
-using BepInEx.Logging;
 using UnityEngine;
 using UnityEngine.UI;
 using BoscaliSummer.Core.Contracts;
 using BoscaliSummer.Core.Contracts.Scope;
 using BoscaliSummer.Core.Game;
-using BoscaliSummer.Core.Lifecycle;
+using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Features.Comms.Configuration;
 using BoscaliSummer.Features.Comms.Domain;
 using BoscaliSummer.Features.Comms.Runtime;
@@ -15,111 +14,77 @@ using BoscaliSummer.Ui.Pure;
 
 namespace BoscaliSummer.Features.Comms.Presentation
 {
-    internal sealed partial class CommsMfdPanel : MonoBehaviour, ISceneService, ICommsPlot
+    internal sealed partial class CommsMfdPanel : MfdPage, ICommsPlot
     {
-        private const float Width = AvTokens.PanelWidth;
-        private const float RefreshInterval = 0.2f;
         private const float NoticeSeconds = 6f;
         private const float PlotWantedFor = 0.5f;
 
-        internal const string Title = "COMMS";
-
-        private CommsSettings settings;
-        private CommsManager comms;
-
-        private readonly MfdPanelInstaller installer =
-            new MfdPanelInstaller(MfdSlots.Comms, "COM", "BoscaliComms.Screen", preferLeft: true)
-            { Host = true, Wrap = true, Clamp = false };
-        private MFDScreen screen => installer.Screen;
-        private AvConsole console;
+        private readonly CommsSettings settings;
+        private readonly CommsManager comms;
         private AvChip[] chips;
-
-        private float nextRefresh;
         private bool viewOpen;
         private float plotWantedUntil;
 
-        public void Configure(CommsSettings config, CommsManager manager, ManualLogSource log)
+        public CommsMfdPanel(CommsSettings config, CommsManager manager)
+            : base(MfdSlots.Comms, "COMMS", "BoscaliComms.Screen", true, MfdMount.Host | MfdMount.Wrap | MfdMount.NoClamp)
         {
+            Rail = new MfdRailInfo("COMMS", AvIcon.Headset, MfdRailGroup.Map, 0);
             settings = config;
             comms = manager;
-            installer.Log = log;
-            installer.Builder = BuildScreen;
         }
 
-        public void ResetForScene()
+        public override bool Enabled => settings.Enabled.Value;
+        protected override float RefreshInterval => 0.2f;
+
+        protected override void Clear()
         {
-            installer.Reset();
-            console = null;
             chips = null;
             if (viewOpen) AvInput.Deselect();
             viewOpen = false;
             if (comms != null) comms.PanelOpen = false;
-            nextRefresh = 0f;
-
             ResetLog();
         }
 
-        private void OnDestroy() => ResetForScene();
-
-        private void Update()
-        {
-            if (installer.Failed || settings == null || comms == null) return;
-            if (!settings.Enabled.Value)
-            {
-                if (screen != null) ResetForScene();
-                return;
-            }
-            if (!installer.Tick()) return;
-
-            bool visible = screen.isActive &&
-                SceneSingleton<DynamicMap>.i?.maximizedMapCanvas?.isActiveAndEnabled == true;
-            SetViewOpen(visible || Time.unscaledTime < plotWantedUntil);
-            if (!visible || Time.unscaledTime < nextRefresh) return;
-            nextRefresh = Time.unscaledTime + RefreshInterval;
-            Refresh();
-        }
+        protected override void Tick() => SetViewOpen(Visible || Time.unscaledTime < plotWantedUntil);
 
         private void SetViewOpen(bool open)
         {
-            if (comms != null) comms.PanelOpen = open;
+            comms.PanelOpen = open;
             if (viewOpen == open) return;
             viewOpen = open;
 
             if (!open) AvInput.Deselect();
         }
 
-        private RectTransform BuildScreen(RectTransform content, float height)
+        protected override void Compose(AvConsole console)
         {
-            console = AvConsole.Build(content, "COM", Title, 1, Width, height);
             chips = console.Chips(2);
             BindAudienceChip();
             AvFlow page = console.Page(0);
             BuildCallsPage(page);
             BuildNetPage(page);
             console.Orders(0, "Calls go to your team; 'here' calls also ping your aircraft. Mute hides a player on your screen only.");
-            console.Finish();
-            console.SetPage(0);
-            return null;
         }
 
-        bool ICommsPlot.On => settings != null && settings.Enabled.Value;
+        bool ICommsPlot.On => settings.Enabled.Value;
 
         AvPart[] ICommsPlot.Build(AvFlow page) => BuildMapPage(page);
 
         void ICommsPlot.Refresh()
         {
             plotWantedUntil = Time.unscaledTime + PlotWantedFor;
-            if (comms != null) RefreshMap();
+            RefreshMap();
         }
 
         bool ICommsPlot.ShowOnMap
         {
-            get => settings != null && settings.ShowOnMap.Value;
-            set { if (settings != null) settings.ShowOnMap.Value = value; }
+            get => settings.ShowOnMap.Value;
+            set => settings.ShowOnMap.Value = value;
         }
 
-        private void Refresh()
+        public override void Refresh()
         {
+            AvConsole console = Console;
             if (console == null) return;
             CommsClientState state = comms.State;
             float now = Time.unscaledTime;
@@ -149,7 +114,7 @@ namespace BoscaliSummer.Features.Comms.Presentation
         {
             Image hit = AvLay.Solid(chips[1].Rect, "Change audience", Color.clear);
             AvLay.Fill(hit.rectTransform);
-            AvHit.On(hit).Click = _ => { comms.ToggleChannel(); nextRefresh = 0f; };
+            AvHit.On(hit).Click = _ => { comms.ToggleChannel(); RefreshSoon(); };
             AvHelpTip.Attach(hit.gameObject,
                 "Change audience on any COM page. TEAM reaches your side; ALL reaches both sides for one post, then returns to TEAM. The host can disable ALL.");
         }

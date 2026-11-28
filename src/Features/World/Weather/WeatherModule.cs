@@ -32,8 +32,7 @@ namespace BoscaliSummer.Features.Weather
             context.AddService<IWeatherDirector>(manager);
             network.Configure(manager);
 
-            WeatherMfdPanel panel = context.AddSceneService<WeatherMfdPanel>(65);
-            panel.Configure(context.Settings.Weather, manager, context.Logger);
+            context.AddMfdPage(new WeatherMfdPanel(context.Settings.Weather, manager));
 
             OceanDressing ocean = context.AddSceneService<OceanDressing>(66);
             ocean.Configure(context.Settings.Weather, manager, context.Logger);

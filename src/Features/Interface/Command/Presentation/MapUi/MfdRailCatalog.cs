@@ -75,22 +75,16 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
             {
                 case "PILOT": return new MfdRailEntry(code, "PILOT", AvIcon.Pilot, MfdRailGroup.Sortie, 1);
                 case "SQD": return new MfdRailEntry(code, "PILOT", AvIcon.Pilot, MfdRailGroup.Sortie, 2);
-                case "STR": return new MfdRailEntry(code, "THEATER", AvIcon.Territory, MfdRailGroup.War, 0);
                 case "MIS": return new MfdRailEntry(code, "MISSIONS", AvIcon.Clipboard, MfdRailGroup.War, 1);
                 case "OPS": return new MfdRailEntry(code, "SUPPORT", AvIcon.CallDown, MfdRailGroup.War, 2);
                 case "FAC": return new MfdRailEntry(code, "FACTION", AvIcon.Crest, MfdRailGroup.War, 3);
                 case "BDF": return new MfdRailEntry(code, "BOSCALI HQ", AvIcon.Crest, MfdRailGroup.War, 4);
                 case "PALA": return new MfdRailEntry(code, "PALA HQ", AvIcon.Crest, MfdRailGroup.War, 5);
                 case "EVN": return new MfdRailEntry(code, "EVENTS", AvIcon.Burst, MfdRailGroup.War, 6);
-                case "COM": return new MfdRailEntry(code, "COMMS", AvIcon.Headset, MfdRailGroup.Map, 0);
                 case "MAP": return new MfdRailEntry(code, "MAP", AvIcon.Map2, MfdRailGroup.Map, 1);
                 case "TGT": return new MfdRailEntry(code, "TARGETS", AvIcon.Designator, MfdRailGroup.Map, 2);
-                case "DRN": return new MfdRailEntry(code, "DRONES", AvIcon.Drone, MfdRailGroup.Map, 3);
-                case "ENV": return new MfdRailEntry(code, "WEATHER", AvIcon.Cloud, MfdRailGroup.System, 1);
                 case "RAD": return new MfdRailEntry(code, "RADIO", AvIcon.Radio, MfdRailGroup.System, 2);
                 case "MFD": return new MfdRailEntry(code, "DISPLAY", AvIcon.Focus2, MfdRailGroup.System, 3);
-
-                case "MISC": return new MfdRailEntry(code, "EXTRAS", AvIcon.Stack2, MfdRailGroup.System, 999);
                 default: return new MfdRailEntry(code, null, NeutralGlyph, MfdRailGroup.Aux, 0);
             }
         }

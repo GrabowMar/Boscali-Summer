@@ -1,12 +1,10 @@
 using System.Collections.Generic;
-using BepInEx.Logging;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 using BoscaliSummer.Core.Contracts;
 using BoscaliSummer.Core.Contracts.Scope;
 using BoscaliSummer.Core.Game;
-using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Core.Services;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Ui;
@@ -15,12 +13,9 @@ using BoscaliSummer.Ui.Pure;
 
 namespace BoscaliSummer.Features.Command.Presentation.MapUi
 {
-    internal sealed class DroneMfdPanel : MonoBehaviour, ISceneService
+    internal sealed class DroneMfdPanel : MfdPage
     {
-        private readonly MfdPanelInstaller installer =
-            new MfdPanelInstaller(MfdSlots.Drones, "DRN", "BoscaliDrones.Screen", preferLeft: false) { Host = true };
         private readonly Dictionary<int, Unit> rosterTracks = new Dictionary<int, Unit>();
-        private AvConsole console;
         private AvSection rosterSection, feedSection;
         private AvList roster;
         private AvNote selectionHint;
@@ -28,6 +23,11 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
         private AvControl locate, pilot, share, look, zoom, hud;
         private FeedPicture feed;
         private int lastSelection = -1;
+
+        public DroneMfdPanel() : base(MfdSlots.Drones, "DRONES", "BoscaliDrones.Screen", false, MfdMount.Host, (AvIcon.Drone, "DRONES"))
+        {
+            Rail = new MfdRailInfo("DRONES", AvIcon.Drone, MfdRailGroup.Map, 3);
+        }
 
         internal static int IndexOf(IDroneCommand drones, Unit track)
         {
@@ -46,60 +46,27 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
             AvConsole.Open(MfdSlots.Drones, "DRONES");
         }
 
-        internal static bool OpenBezel()
-        {
-            if (!DynamicMap.mapMaximized) return false;
-            VirtualMFD mfd = MfdPanelInstaller.ResolveMfd();
-            if (mfd == null) return false;
-            List<MFDScreen> screens = MapUiAccess.GetRightScreens(mfd);
-            List<Button> buttons = MapUiAccess.GetRightButtons(mfd);
-            if (screens == null || buttons == null) return false;
-            for (int i = 0; i < screens.Count && i < buttons.Count; i++)
-            {
-                MFDScreen screen = screens[i];
-                Button button = buttons[i];
-                if (screen == null || screen.shortName != MfdSlots.Drones || button == null) continue;
-                if (!screen.isActive) button.onClick.Invoke();
-                return screen.isActive;
-            }
-            return false;
-        }
+        protected override float RefreshInterval => 0f;
+        public override bool Enabled => ModuleServices.TryGet(out IDroneCommand _);
 
-        public void Configure(ManualLogSource log)
+        protected override void Clear()
         {
-            installer.Log = log;
-            installer.Builder = BuildScreen;
-        }
-
-        public void ResetForScene()
-        {
-            installer.Reset();
             feed?.Dispose();
             feed = null;
-            console = null;
             lastSelection = -1;
             rosterTracks.Clear();
         }
 
-        private void OnDestroy() => ResetForScene();
-
-        private void Update()
+        protected override void Tick()
         {
-            if (!ModuleServices.TryGet(out IDroneCommand drones))
-            {
-                if (installer.Screen != null || installer.Failed) ResetForScene();
-                return;
-            }
-            if (!installer.Tick() || installer.Bezel == null) return;
-            installer.Bezel.enabled = installer.Bezel.interactable = true;
-            if (console != null && console.Root.gameObject.activeInHierarchy && feed.Shown)
+            if (Console != null && Console.Root.gameObject.activeInHierarchy && feed.Shown && ModuleServices.TryGet(out IDroneCommand drones))
                 feed.Show(drones.WantFeed(), drones.LookWord == "IR WHOT");
         }
 
-        private RectTransform BuildScreen(RectTransform host, float height)
+        protected override void OnInstalled() => Refresh();
+
+        protected override void Compose(AvConsole console)
         {
-            console = AvConsole.Build(host, MfdSlots.Drones, "DRONES", 1, AvTokens.PanelWidth, height);
-            console.Tabs((AvIcon.Drone, "DRONES"));
             AvFlow page = console.Page(0);
             rosterSection = page.Section(AvIcon.ListDetails, "AIRBORNE");
             roster = page.Add(new AvList(page.Content, console.Ticker, 4, BindDrone) { RowClicked = Link });
@@ -128,9 +95,6 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
             hud.Help = "Show or hide the selected drone's picture on the flight HUD.";
 
             console.Ticker.Add(0, AvTickRate.Fast, Refresh);
-            console.Finish();
-            Refresh();
-            return null;
         }
 
         private void Link(int index)
@@ -175,8 +139,9 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
             row.Help = "Select this drone for the sensor and flight controls.";
         }
 
-        private void Refresh()
+        public override void Refresh()
         {
+            AvConsole console = Console;
             if (console == null || !ModuleServices.TryGet(out IDroneCommand drones)) return;
             int selected = drones.LinkedIndex;
             bool linked = selected >= 0;

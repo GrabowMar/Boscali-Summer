@@ -1,13 +1,12 @@
 using System;
 using System.Collections.Generic;
-using BepInEx.Logging;
 using TMPro;
 using UnityEngine;
 using BoscaliSummer.Core.Contracts;
 using BoscaliSummer.Core.Contracts.Scope;
 using BoscaliSummer.Core.Game;
-using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Core.Services;
+using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Features.Command.Configuration;
 using BoscaliSummer.Features.Command.Domain;
 using BoscaliSummer.Features.Command.Presentation.Str;
@@ -17,20 +16,13 @@ using BoscaliSummer.Ui.Pure;
 
 namespace BoscaliSummer.Features.Command.Presentation
 {
-    internal sealed partial class StrMfdPanel : MonoBehaviour, ISceneService
+    internal sealed partial class StrMfdPanel : MfdPage
     {
-        private const float Width = AvTokens.PanelWidth;
         private const int PageBoard = 0, PageStatus = 1, PageCount = 2;
         private const int MaxLanes = StrViewModel.MaxFronts;
 
-        private CommandSettings settings;
-        private IStrHub hub;
-        private ManualLogSource log;
-
-        private readonly MfdPanelInstaller installer =
-            new MfdPanelInstaller(MfdSlots.Str, "STR", "BoscaliStrategic.Screen", preferLeft: true);
-        private MFDScreen screen => installer.Screen;
-        private AvConsole console;
+        private readonly CommandSettings settings;
+        private readonly IStrHub hub;
 
         private int nationKey;
 
@@ -48,32 +40,22 @@ namespace BoscaliSummer.Features.Command.Presentation
 
         private readonly AvRow[] sensors = new AvRow[3];
 
-        internal static StrMfdPanel Active { get; private set; }
-
-        internal AvConsole Console => console;
-
         internal StrControls Controls { get; } = new StrControls();
 
-        internal void Configure(CommandSettings config, IStrHub strHub, ManualLogSource logger)
+        internal StrMfdPanel(CommandSettings config, IStrHub strHub)
+            : base(MfdSlots.Str, "THEATER", "BoscaliStrategic.Screen", true, MfdMount.Claim,
+                (AvIcon.Stack2, "BOARD"), (AvIcon.Radar2, "STATUS"))
         {
-            Active = this;
+            Rail = new MfdRailInfo("THEATER", AvIcon.Territory, MfdRailGroup.War, 0);
             settings = config;
             hub = strHub;
-            log = logger;
-            installer.Log = logger;
-            installer.Builder = BuildScreen;
         }
 
-        public void ResetForScene()
-        {
-            if (installer.Root != null) installer.Root.SetActive(false);
-            installer.Reset();
-            ResetContent();
-        }
+        public override bool Enabled => settings.Enabled.Value;
+        protected override float RefreshInterval => 0f;
 
-        private void ResetContent()
+        protected override void Clear()
         {
-            console = null;
             nationKey = 0;
             StrNation.View = null;
             for (int i = 0; i < pageParts.Length; i++) pageParts[i].Clear();
@@ -88,29 +70,16 @@ namespace BoscaliSummer.Features.Command.Presentation
             nextLog = 0f;
         }
 
-        private void OnEnable() => Active = this;
-
-        private void OnDisable()
+        protected override void Tick()
         {
-            ResetForScene();
-            if (Active == this) Active = null;
-        }
-
-        private void OnDestroy() => OnDisable();
-
-        private void Update()
-        {
-            if (installer.Failed || settings == null || !settings.Enabled.Value) return;
-            if (!installer.Tick()) return;
-
-            if (!screen.isActive) return;
+            if (!Screen.isActive) return;
             TickNation();
             TickBind();
         }
 
         private void TickBind()
         {
-            if (console == null || hub == null) return;
+            if (Console == null) return;
             StrViewModel vm = hub.Current;
             if (vm == null || !vm.Built) return;
             if (ReferenceEquals(vm, boundModel) && hub.Revision == boundRevision) return;
@@ -123,18 +92,23 @@ namespace BoscaliSummer.Features.Command.Presentation
                 if (Time.unscaledTime >= nextLog)
                 {
                     nextLog = Time.unscaledTime + 5f;
-                    log?.LogError("STR panel bind failed: " + e);
+                    Log?.LogError("STR panel bind failed: " + e);
                 }
             }
         }
 
-        private RectTransform BuildScreen(RectTransform rootRect, float height)
+        protected override RectTransform Build(RectTransform host, float height)
         {
-            ResetContent();
-            console = AvConsole.Build(rootRect, "STR", "THEATER", PageCount, Width, height);
-            TabHelp.Apply(console.Tabs(
-                (AvIcon.Stack2, "BOARD"),
-                (AvIcon.Radar2, "STATUS")),
+            base.Build(host, height);
+            Console.SetPage(PageBoard);
+            Console.PageChanged += OnPageChanged;
+            return Console.Root;
+        }
+
+        protected override void Compose(AvConsole console)
+        {
+            Clear();
+            TabHelp.Apply(TabBar,
                 "The live operation, the staff's proposals, the platforms, the war plan and the force balance.",
                 "Sensors, the alert level and your chain of command.");
             for (int i = 0; i < PageCount; i++)
@@ -143,14 +117,9 @@ namespace BoscaliSummer.Features.Command.Presentation
                 tabIds[i] = StrControlIds.Tab(page);
                 tabActs[i] = () => { console.SetPage(page); return new StrAct(StrWhy.None, ""); };
             }
-            BoscaliSummer.Core.Ui.CountryStrip.Mount(console);
-
+            CountryStrip.Mount(console);
             BuildBoard(console.Page(PageBoard));
             BuildStatus(console.Page(PageStatus));
-            console.Finish();
-            console.SetPage(PageBoard);
-            console.PageChanged += OnPageChanged;
-            return console.Root;
         }
 
         private T Add<T>(int page, AvFlow flow, T part) where T : StrPart
@@ -191,7 +160,7 @@ namespace BoscaliSummer.Features.Command.Presentation
 
         private void Bind()
         {
-            if (console == null || hub == null) return;
+            AvConsole console = Console;
             StrViewModel vm = hub.Current;
             Controls.Clear();
             StrNation.Fill();
@@ -244,7 +213,7 @@ namespace BoscaliSummer.Features.Command.Presentation
             if (key == nationKey) return;
             nationKey = key;
 
-            if (console != null && console.CurrentPage == PageBoard) boundRevision = -1;
+            if (Console != null && Console.CurrentPage == PageBoard) boundRevision = -1;
             else staleMask |= 1 << PageBoard;
         }
 

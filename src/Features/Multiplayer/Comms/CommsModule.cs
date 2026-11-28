@@ -34,9 +34,7 @@ namespace BoscaliSummer.Features.Comms
             CommsCockpitMarkers markers = context.AddSceneService<CommsCockpitMarkers>(72);
             markers.Configure(context.Settings.Comms, manager);
 
-            CommsMfdPanel panel = context.AddSceneService<CommsMfdPanel>(73);
-            panel.Configure(context.Settings.Comms, manager, context.Logger);
-            context.AddService<ICommsPlot>(panel);
+            context.AddService<ICommsPlot>(context.AddMfdPage(new CommsMfdPanel(context.Settings.Comms, manager)));
 
             var comms = context.Settings.Comms;
             context.AddClientSetting("COMMS", "MAP INK", "Show pings, markers and drawings on the map.", comms.ShowOnMap);

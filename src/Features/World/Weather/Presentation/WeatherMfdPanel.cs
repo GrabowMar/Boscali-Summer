@@ -1,8 +1,7 @@
 using System;
-using BepInEx.Logging;
 using UnityEngine;
 using BoscaliSummer.Core.Game;
-using BoscaliSummer.Core.Lifecycle;
+using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Features.Weather.Configuration;
 using BoscaliSummer.Features.Weather.Domain;
 using BoscaliSummer.Features.Weather.Runtime;
@@ -12,20 +11,12 @@ using BoscaliSummer.Ui.Pure;
 
 namespace BoscaliSummer.Features.Weather.Presentation
 {
-    internal sealed class WeatherMfdPanel : MonoBehaviour, ISceneService
+    internal sealed class WeatherMfdPanel : MfdPage
     {
-        private const float Width = AvTokens.PanelWidth;
-
-        private WeatherSettings settings;
-        private WeatherManager weather;
-
-        private readonly MfdPanelInstaller installer =
-            new MfdPanelInstaller(MfdSlots.Weather, "ENV", "BoscaliWeather.Screen", preferLeft: false) { Host = true };
-        private MFDScreen screen => installer.Screen;
-        private AvConsole console;
+        private readonly WeatherSettings settings;
+        private readonly WeatherManager weather;
         private WeatherEnvView view;
 
-        private float nextRefresh;
         private readonly EnvData data = new EnvData();
         private readonly EnvData noMission = new EnvData
         {
@@ -39,61 +30,33 @@ namespace BoscaliSummer.Features.Weather.Presentation
         private string footerStory, footerText;
         private bool footerHeld, footerManual;
 
-        public void Configure(WeatherSettings config, WeatherManager manager, ManualLogSource log)
+        public WeatherMfdPanel(WeatherSettings config, WeatherManager manager)
+            : base(MfdSlots.Weather, "WEATHER", "BoscaliWeather.Screen", false, MfdMount.Host)
         {
+            Rail = new MfdRailInfo("WEATHER", AvIcon.Cloud, MfdRailGroup.System, 1);
             settings = config;
             weather = manager;
-            installer.Log = log;
-            installer.Builder = BuildScreen;
         }
 
-        public void ResetForScene()
-        {
-            installer.Reset();
+        public override bool Enabled => settings.Enabled.Value;
 
-            console = null;
+        protected override void Clear()
+        {
             view = null;
-            nextRefresh = 0f;
             data.Forecast = null;
             forecastRows = null;
         }
 
-        private void OnDestroy() => ResetForScene();
-
-        private void Update()
+        protected override RectTransform Build(RectTransform host, float height)
         {
-            if (installer.Failed || weather == null || settings == null) return;
-            if (!settings.Enabled.Value)
-            {
-                if (screen != null) ResetForScene();
-                return;
-            }
-            installer.Tick();
-        }
-
-        private RectTransform BuildScreen(RectTransform rootRect, float height)
-        {
-            view = new WeatherEnvView(rootRect, MfdSlots.Weather, Width, height);
-            console = view.Console;
+            view = new WeatherEnvView(host, Code, AvTokens.PanelWidth, height);
             view.Finish();
-            console.Ticker.Add(-1, AvTickRate.Fast, TickRefresh);
             return null;
         }
 
-        private void TickRefresh()
+        public override void Refresh()
         {
-            if (screen == null || console == null) return;
-            bool visible = screen.isActive &&
-                SceneSingleton<DynamicMap>.i?.maximizedMapCanvas?.isActiveAndEnabled == true;
-            if (!visible) return;
-            if (Time.unscaledTime < nextRefresh) return;
-            nextRefresh = Time.unscaledTime + 0.25f;
-            Refresh();
-        }
-
-        private void Refresh()
-        {
-            if (view == null || weather == null) return;
+            if (view == null) return;
             LevelInfo level = LevelInfo.i;
             if (level == null)
             {
