@@ -1,5 +1,4 @@
 using System;
-using System.Diagnostics;
 using Unity.Collections;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -30,8 +29,6 @@ namespace BoscaliSummer.Features.Support.Visuals
         public DownlinkPost() { onRead = OnRead; }
 
         public string Words { get; private set; } = "";
-
-        public float PassMs { get; private set; }
 
         public Texture Process(Texture source, DownlinkMode mode, int finalBlock, float resolve01, Vector2[] glowUv, int glowN)
         {
@@ -100,12 +97,10 @@ namespace BoscaliSummer.Features.Support.Visuals
             if (request.hasError || output == null) { Fail(wall); return; }
             NativeArray<byte> data = request.GetData<byte>();
             if (data.Length != Bytes) { Fail(wall); return; }
-            long t0 = Stopwatch.GetTimestamp();
             data.CopyTo(src);
             Paint();
             output.SetPixelData(dst, 0);
             output.Apply(false);
-            PassMs = (float)((Stopwatch.GetTimestamp() - t0) * 1000.0 / Stopwatch.Frequency);
             hasFrame = true;
             shownLook = look;
             goodAt = wall;

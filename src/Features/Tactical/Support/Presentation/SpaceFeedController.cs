@@ -85,8 +85,6 @@ namespace BoscaliSummer.Features.Support.Presentation
 
         internal bool Shown => visible;
 
-        internal float PostPassMs => post != null ? post.PassMs : -1f;
-
         internal void SetVisible(bool on)
         {
             if (visible == on) return;

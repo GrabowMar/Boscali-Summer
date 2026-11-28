@@ -239,9 +239,7 @@ namespace BoscaliSummer.Features.Support.Presentation
         internal void SelectTab(OpsTab next) => console?.SetPage((int)next - 1);
 
         internal bool Installed => screen != null;
-        internal bool ScreenActive => screen != null && screen.isActive;
         internal OpsTab Tab => tab;
-        internal RectTransform ConsoleRoot => ConsoleRootOrNull;
 
         internal OpsPageView View => view;
 

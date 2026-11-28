@@ -76,18 +76,6 @@ namespace BoscaliSummer.Features.Support.Domain.Cyber
             trace + (CyberRules.HopTraceRate + CyberRules.HeldTraceRate * heldNow) * factor * CyberRules.HopSeconds(kind, exploit) +
             CyberRules.HeldTraceRate * (heldNow + 1) * factor * window;
 
-        public static int Priority(NodeKind kind)
-        {
-            switch (kind)
-            {
-                case NodeKind.SamC2: return 5;
-                case NodeKind.Radar: return 4;
-                case NodeKind.Uplink: return 3;
-                case NodeKind.Relay: return 2;
-                default: return 1;
-            }
-        }
-
         public CyberWatchPlan Step(CyberDesk desk, ICyberWatchWorld world, WatchPacer pacer, bool aiFaction, float now)
         {
             if (!SpaceRules.MissionTime(now) || now < nextThinkAt) return CyberWatchPlan.Idle(CyberWatchWhy.NotDue);
