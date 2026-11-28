@@ -1,12 +1,10 @@
 using System;
 using System.Collections.Generic;
-using HarmonyLib;
 using UnityEngine;
 using BoscaliSummer.Core.Contracts;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Features.Hud.Domain;
 using BoscaliSummer.Features.Hud.Presentation.Scope;
-using BoscaliSummer.Core.Util;
 
 namespace BoscaliSummer.Features.Hud.Runtime
 {
@@ -17,7 +15,6 @@ namespace BoscaliSummer.Features.Hud.Runtime
         private static readonly Comparison<Countermeasure> ByName = (a, b) =>
             a == null || b == null ? (a == null ? (b == null ? 0 : 1) : -1) : string.CompareOrdinal(a.displayName, b.displayName);
 
-        private static readonly AccessTools.FieldRef<RadarJammer, float> JamIntensity = FieldRefs.OrNull<RadarJammer, float>("jamIntensityPrev");
 
         private const float JamOn = 0.01f;
 
@@ -52,7 +49,7 @@ namespace BoscaliSummer.Features.Hud.Runtime
             {
                 if (partStation[i] < 0 || parts[i] == null) continue;
                 frame.Cm[partStation[i]].Ammo += parts[i].ammo;
-                if (parts[i] is RadarJammer jammer && NativeRefs.Get(JamIntensity, jammer) > JamOn) frame.Cm[partStation[i]].Active = true;
+                if (parts[i] is RadarJammer jammer && jammer.jamIntensityPrev > JamOn) frame.Cm[partStation[i]].Active = true;
             }
 
             float charge = Mathf.Clamp01(aircraft.GetPowerSupply() != null ? aircraft.GetPowerSupply().GetCharge() : 0f);

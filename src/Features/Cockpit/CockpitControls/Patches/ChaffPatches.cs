@@ -45,12 +45,9 @@ namespace BoscaliSummer.Features.CockpitControls.Patches
     [HarmonyPatch(typeof(IRFlare), nameof(IRFlare.LaunchFlare))]
     internal static class FlareLookPatch
     {
-        private static readonly AccessTools.FieldRef<IRFlare, UnityEngine.ParticleSystem> Core =
-            AccessTools.FieldRefAccess<IRFlare, UnityEngine.ParticleSystem>("flareParticles");
-
         private static void Postfix(IRFlare __instance)
         {
-            try { ChaffVisuals.BrightenFlare(Core(__instance)); }
+            try { ChaffVisuals.BrightenFlare(__instance.flareParticles); }
             catch (Exception e) { PatchGuard.Report("Autopilot.FlareLook", e); }
         }
     }

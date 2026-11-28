@@ -1,16 +1,11 @@
-using HarmonyLib;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
-using BoscaliSummer.Core.Util;
 
 namespace BoscaliSummer.Features.Hud.Runtime
 {
     internal sealed class NativeScreenCorners
     {
-        private static readonly AccessTools.FieldRef<MessageUI, GameObject> BackgroundRef = FieldRefs.OrNull<MessageUI, GameObject>("messageBackground");
-        private static readonly AccessTools.FieldRef<MessageUI, TextMeshProUGUI> MessageTextRef = FieldRefs.OrNull<MessageUI, TextMeshProUGUI>("messageText"), KillTextRef = FieldRefs.OrNull<MessageUI, TextMeshProUGUI>("killFeedText");
-        private static readonly AccessTools.FieldRef<MessageUI, ChatBox> ChatRef = FieldRefs.OrNull<MessageUI, ChatBox>("chat");
 
         private Image darkener, boxPlate;
         private RectTransform feedBox, mapPlate;
@@ -63,16 +58,16 @@ namespace BoscaliSummer.Features.Hud.Runtime
         public void Find()
         {
             MessageUI ui = SceneSingleton<MessageUI>.i;
-            GameObject background = NativeRefs.Get(BackgroundRef, ui);
+            GameObject background = ui != null ? ui.messageBackground : null;
             Image dark = null;
             if (background != null)
                 foreach (Image image in background.GetComponentsInChildren<Image>(true))
                     if (image.name == "Darkener") { dark = image; break; }
             if (dark == null && background != null) dark = background.GetComponent<Image>();
             DynamicMap map = SceneSingleton<DynamicMap>.i;
-            ChatBox input = NativeRefs.Get(ChatRef, ui);
+            ChatBox input = ui != null ? ui.chat : null;
             Adopt(dark, map != null && map.mapBackground != null ? map.mapBackground.rectTransform : null, map != null && map.mapImage != null ? map.mapImage.transform : null,
-                new TMP_Text[] { NativeRefs.Get(MessageTextRef, ui), NativeRefs.Get(KillTextRef, ui) }, input != null ? input.gameObject : null);
+                new TMP_Text[] { ui != null ? ui.messageText : null, ui != null ? ui.killFeedText : null }, input != null ? input.gameObject : null);
         }
 
         public void Adopt(Image darkener, RectTransform mapPlate, Transform mapImage = null, TMP_Text[] feedTexts = null, GameObject chat = null)

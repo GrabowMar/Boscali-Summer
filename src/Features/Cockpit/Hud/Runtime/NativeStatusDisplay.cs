@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using HarmonyLib;
 using UnityEngine;
 using UnityEngine.UI;
 using BoscaliSummer.Core.Contracts.Scope;
@@ -12,13 +11,6 @@ namespace BoscaliSummer.Features.Hud.Runtime
 {
     internal sealed class NativeStatusDisplay : IDisposable
     {
-        private static readonly AccessTools.FieldRef<StatusDisplay, List<PartStatusDisplay>> StatusDisplaysRef =
-            AccessTools.FieldRefAccess<StatusDisplay, List<PartStatusDisplay>>("statusDisplays");
-        private static readonly AccessTools.FieldRef<StatusDisplay, Image> AircraftBgRef =
-            AccessTools.FieldRefAccess<StatusDisplay, Image>("aircraftBackground");
-        private static readonly AccessTools.FieldRef<StatusDisplay, List<GameObject>> FailureIndicatorsRef =
-            AccessTools.FieldRefAccess<StatusDisplay, List<GameObject>>("failureIndicators");
-
         private struct FailureEntry
         {
             public GameObject Go;
@@ -52,7 +44,7 @@ namespace BoscaliSummer.Features.Hud.Runtime
             if (!Acquire()) return false;
             if (rect == null) return false;
 
-            Image bg = AircraftBgRef(display);
+            Image bg = display.aircraftBackground;
             bool anyPart = HasAnyPartImage(display);
             if (bg == null && !anyPart) return false;
 
@@ -86,9 +78,9 @@ namespace BoscaliSummer.Features.Hud.Runtime
             if (display != null && rect != null)
             {
                 ResetGlitchMaterials(rect);
-                if (hasOrigBgColor && AircraftBgRef(display) != null)
+                if (hasOrigBgColor && display.aircraftBackground != null)
                 {
-                    AircraftBgRef(display).color = origBgColor;
+                    display.aircraftBackground.color = origBgColor;
                 }
                 if (savedTransform && origParent != null && rect.parent != origParent)
                 {
@@ -150,7 +142,7 @@ namespace BoscaliSummer.Features.Hud.Runtime
             origLocalPosition = rect.localPosition;
             savedTransform = true;
 
-            Image foundBg = AircraftBgRef(found);
+            Image foundBg = found.aircraftBackground;
             if (foundBg != null)
             {
                 origBgColor = foundBg.color;
@@ -161,7 +153,7 @@ namespace BoscaliSummer.Features.Hud.Runtime
 
         private static bool HasAnyPartImage(StatusDisplay sd)
         {
-            List<PartStatusDisplay> list = StatusDisplaysRef(sd);
+            List<PartStatusDisplay> list = sd.statusDisplays;
             if (list == null) return false;
             for (int i = 0; i < list.Count; i++)
             {
@@ -184,7 +176,7 @@ namespace BoscaliSummer.Features.Hud.Runtime
 
         private void SyncFailures()
         {
-            List<GameObject> indicators = FailureIndicatorsRef(display);
+            List<GameObject> indicators = display.failureIndicators;
             if (indicators == null) return;
             for (int i = 0; i < indicators.Count; i++)
             {
@@ -251,7 +243,7 @@ namespace BoscaliSummer.Features.Hud.Runtime
                 bg.color = new Color(bgInk.R, bgInk.G, bgInk.B, bgInk.A);
             }
 
-            List<PartStatusDisplay> parts = StatusDisplaysRef(display);
+            List<PartStatusDisplay> parts = display.statusDisplays;
             if (parts == null) return;
             Rgba red = pal.Of(ScopeTone.Red, 1f);
             Rgba amber = pal.Of(ScopeTone.Amber, 1f);

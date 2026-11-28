@@ -1,35 +1,14 @@
 using System;
 using System.Collections.Generic;
-using HarmonyLib;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 using BoscaliSummer.Core.Ui;
-using BoscaliSummer.Core.Util;
 
 namespace BoscaliSummer.Features.Hud.Runtime
 {
     internal static class ThirdPersonHudCenter
     {
-        private static readonly AccessTools.FieldRef<CombatHUD, List<HUDUnitMarker>> Markers = FieldRefs.OrNull<CombatHUD, List<HUDUnitMarker>>("markers");
-        private static readonly AccessTools.FieldRef<FlightHud, Canvas> HudCanvas = FieldRefs.OrNull<FlightHud, Canvas>("canvas");
-        private static readonly AccessTools.FieldRef<CombatHUD, ObjectiveOverlayManager> ObjectiveOverlayRef = FieldRefs.OrNull<CombatHUD, ObjectiveOverlayManager>("objectiveOverlay");
-        private static readonly AccessTools.FieldRef<ObjectiveOverlayManager, Aircraft> ObjectiveAircraft = FieldRefs.OrNull<ObjectiveOverlayManager, Aircraft>("aircraft");
-        private static readonly AccessTools.FieldRef<ObjectiveOverlayManager, List<ObjectiveOverlay>> ObjectiveItems = FieldRefs.OrNull<ObjectiveOverlayManager, List<ObjectiveOverlay>>("overlays");
-        private static readonly AccessTools.FieldRef<ObjectiveOverlayManager, List<MissionPosition.PositionResult>> ObjectiveResults = FieldRefs.OrNull<ObjectiveOverlayManager, List<MissionPosition.PositionResult>>("resultCache");
-        private static readonly AccessTools.FieldRef<CombatHUD, TextMeshProUGUI> TargetInfo = FieldRefs.OrNull<CombatHUD, TextMeshProUGUI>("targetInfo");
-        private static readonly AccessTools.FieldRef<CombatHUD, TextMeshProUGUI> TargetText = FieldRefs.OrNull<CombatHUD, TextMeshProUGUI>("targetText");
-        private static readonly AccessTools.FieldRef<CombatHUD, Transform> TargetArrowTail = FieldRefs.OrNull<CombatHUD, Transform>("targetArrowTail");
-        private static readonly AccessTools.FieldRef<AllyInfo, TextMeshProUGUI> AllyInfoText = FieldRefs.OrNull<AllyInfo, TextMeshProUGUI>("hoveredAllyInfo");
-        private static readonly AccessTools.FieldRef<AllyInfo, HUDUnitMarker> AllyInfoMarker = FieldRefs.OrNull<AllyInfo, HUDUnitMarker>("hoveredAllyMarker");
-        private static readonly Action<CombatHUD> UpdateHitMarkers = AccessTools.MethodDelegate<Action<CombatHUD>>(
-            AccessTools.Method(typeof(CombatHUD), "UpdateHitMarkers"));
-        private static readonly Func<CombatHUD, bool> ShowTargetInfo = AccessTools.MethodDelegate<Func<CombatHUD, bool>>(
-            AccessTools.Method(typeof(CombatHUD), "ShowTargetInfo"));
-
-        private static readonly Action<FlightHud> FlightHudUpdate = AccessTools.MethodDelegate<Action<FlightHud>>(
-            AccessTools.Method(typeof(FlightHud), "Update"));
-
         private static Func<Aircraft> own;
         private static Func<bool> external;
         private static bool installed;
@@ -82,10 +61,10 @@ namespace BoscaliSummer.Features.Hud.Runtime
             if (hud == null || cam == null || camera == null) return;
 
             if (external != null && external()) LevelCentre(hud, aircraft, cam, camera);
-            else if (hud.isActiveAndEnabled) FlightHudUpdate(hud);
+            else if (hud.isActiveAndEnabled) hud.Update();
 
             if (combatHud == null || combatHud.aircraft != aircraft) return;
-            Canvas canvas = NativeRefs.Get(HudCanvas, hud);
+            Canvas canvas = hud.canvas;
             if (lastCanvas != canvas)
             {
                 allyInfo = canvas != null ? canvas.GetComponentInChildren<AllyInfo>(true) : null;
@@ -93,7 +72,7 @@ namespace BoscaliSummer.Features.Hud.Runtime
                 lastCanvas = canvas;
             }
 
-            List<HUDUnitMarker> markers = NativeRefs.Get(Markers, combatHud);
+            List<HUDUnitMarker> markers = combatHud.markers;
             float jam = combatHud.jamAccumulation;
             GlobalPosition viewPosition = cam.transform.GlobalPosition();
             Vector3 forward = cam.transform.forward;
@@ -110,7 +89,7 @@ namespace BoscaliSummer.Features.Hud.Runtime
                 }
             markersFrame = view.Frame;
 
-            UpdateHitMarkers(combatHud);
+            combatHud.UpdateHitMarkers();
             RefreshTargetCaptions(combatHud);
             RefreshAllyCaption();
             ThirdPersonWeaponProjection.Refresh(combatHud, aircraft, camera);
@@ -143,28 +122,28 @@ namespace BoscaliSummer.Features.Hud.Runtime
         private static void RefreshAllyCaption()
         {
             if (allyInfo == null || !allyInfo.isActiveAndEnabled) return;
-            TextMeshProUGUI info = NativeRefs.Get(AllyInfoText, allyInfo);
-            HUDUnitMarker marker = NativeRefs.Get(AllyInfoMarker, allyInfo);
+            TextMeshProUGUI info = allyInfo.hoveredAllyInfo;
+            HUDUnitMarker marker = allyInfo.hoveredAllyMarker;
             if (info != null && info.enabled && marker != null && marker.image != null)
                 info.transform.localPosition = marker.image.transform.localPosition;
         }
 
         private static void RefreshTargetCaptions(CombatHUD combatHud)
         {
-            TextMeshProUGUI info = NativeRefs.Get(TargetInfo, combatHud);
+            TextMeshProUGUI info = combatHud.targetInfo;
 
-            if (info != null) info.enabled = ShowTargetInfo(combatHud);
-            TextMeshProUGUI text = NativeRefs.Get(TargetText, combatHud);
-            Transform tail = NativeRefs.Get(TargetArrowTail, combatHud);
+            if (info != null) info.enabled = combatHud.ShowTargetInfo();
+            TextMeshProUGUI text = combatHud.targetText;
+            Transform tail = combatHud.targetArrowTail;
             if (text != null && text.enabled && tail != null) text.transform.position = tail.position;
         }
 
         private static void RefreshObjectives(CombatHUD combatHud, Aircraft aircraft)
         {
-            ObjectiveOverlayManager manager = NativeRefs.Get(ObjectiveOverlayRef, combatHud);
-            if (manager == null || !manager.isActiveAndEnabled || NativeRefs.Get(ObjectiveAircraft, manager) != aircraft) return;
-            List<ObjectiveOverlay> overlays = NativeRefs.Get(ObjectiveItems, manager);
-            List<MissionPosition.PositionResult> results = NativeRefs.Get(ObjectiveResults, manager);
+            ObjectiveOverlayManager manager = combatHud.objectiveOverlay;
+            if (manager == null || !manager.isActiveAndEnabled || manager.aircraft != aircraft) return;
+            List<ObjectiveOverlay> overlays = manager.overlays;
+            List<MissionPosition.PositionResult> results = manager.resultCache;
             if (overlays == null || results == null) return;
             for (int i = 0; i < overlays.Count && i < results.Count; i++)
             {

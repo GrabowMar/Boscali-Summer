@@ -40,7 +40,6 @@ namespace BoscaliSummer.Features.CockpitControls
             context.AddSceneService<ChaffDispenser>(51).Configure(settings);
             CinematicViewPatch.Setting = settings.CinematicCamera;
             context.OnTeardown(() => CinematicViewPatch.Setting = null);
-            CockpitStateProbe.Initialise();
             context.Logger.LogInfo("Interaction menu on " + (settings.OnRadialBinding.Value ? "the Radial Menu binding" : "its own key only") + ", extra key=" + settings.AceRadialKey.Value);
         }
     }

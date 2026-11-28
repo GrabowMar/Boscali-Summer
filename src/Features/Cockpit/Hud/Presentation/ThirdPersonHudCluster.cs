@@ -126,8 +126,8 @@ namespace BoscaliSummer.Features.Hud.Presentation
             canvasRoot = hudCanvas.transform as RectTransform;
             if (canvasRoot == null) canvasRoot = hudCanvas.GetComponent<RectTransform>();
 
-            WeaponStatus weaponStatus = StatusPanel.WeaponStatusField?.GetValue(hud) as WeaponStatus;
-            TextMeshProUGUI nameLabel = weaponStatus != null ? StatusPanel.NameTextField?.GetValue(weaponStatus) as TextMeshProUGUI : null;
+            WeaponStatus weaponStatus = hud.weaponStatus;
+            TextMeshProUGUI nameLabel = weaponStatus != null ? weaponStatus.nameText : null;
             font = nameLabel != null ? nameLabel.font : null;
             fontMaterial = BoscaliSummer.Core.Game.VanillaHudStyle.Glow(nameLabel != null ? nameLabel.fontSharedMaterial : null);
 

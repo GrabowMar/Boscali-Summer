@@ -1,9 +1,7 @@
 using System;
 using System.Collections.Generic;
-using HarmonyLib;
 using UnityEngine;
 using BoscaliSummer.Features.Hud.Domain;
-using BoscaliSummer.Core.Util;
 
 namespace BoscaliSummer.Features.Hud.Runtime
 {
@@ -11,7 +9,6 @@ namespace BoscaliSummer.Features.Hud.Runtime
     {
         private const int MaxLive = 32;
 
-        private static readonly AccessTools.FieldRef<Missile, Unit> TargetRef = FieldRefs.OrNull<Missile, Unit>("target");
 
         private readonly List<Missile> live = new List<Missile>(8);
         private Aircraft subscribed;
@@ -90,7 +87,7 @@ namespace BoscaliSummer.Features.Hud.Runtime
         private static MissileTrack TrackOf(Missile m, Vector3 ownPos)
         {
             Vector3 mPos = m.transform.position;
-            Unit target = NativeRefs.Get(TargetRef, m);
+            Unit target = m.target;
             bool hasTarget = target != null && !target.disabled;
             WeaponInfo info;
             try { info = m.GetWeaponInfo(); } catch { info = null; }

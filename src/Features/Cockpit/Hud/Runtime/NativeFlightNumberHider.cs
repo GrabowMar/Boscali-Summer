@@ -1,6 +1,4 @@
 using System.Collections.Generic;
-using System.Reflection;
-using HarmonyLib;
 using UnityEngine;
 using UnityEngine.UI;
 using BoscaliSummer.Core;
@@ -10,16 +8,6 @@ namespace BoscaliSummer.Features.Hud.Runtime
 {
     internal sealed class NativeFlightNumberHider
     {
-        private static readonly FieldInfo CompassField = AccessTools.Field(typeof(FlightHud), "compass");
-        private static readonly FieldInfo PitchCompassCenterField = AccessTools.Field(typeof(FlightHud), "pitchCompassCenter");
-        private static readonly FieldInfo AirspeedDisplayField = AccessTools.Field(typeof(SpeedGauge), "airspeedDisplay");
-        private static readonly FieldInfo SpeedBorderField = AccessTools.Field(typeof(SpeedGauge), "border");
-        private static readonly FieldInfo AoATextField = AccessTools.Field(typeof(AoADisplay), "AoAText");
-        private static readonly FieldInfo HmdSpeedField = AccessTools.Field(typeof(HeadMountedDisplay), "speed");
-        private static readonly FieldInfo HmdAltitudeField = AccessTools.Field(typeof(HeadMountedDisplay), "altitude");
-        private static readonly FieldInfo HmdBearingField = AccessTools.Field(typeof(HeadMountedDisplay), "bearing");
-        private static readonly FieldInfo HmdHorizonField = AccessTools.Field(typeof(HeadMountedDisplay), "horizon");
-
         private const int Capacity = 96;
 
         private struct Hidden
@@ -61,19 +49,19 @@ namespace BoscaliSummer.Features.Hud.Runtime
             FlightHud hud = SceneSingleton<FlightHud>.i;
             if (hud != null)
             {
-                if (CompassField?.GetValue(hud) is RawImage compass) Hide(compass.gameObject);
-                if (PitchCompassCenterField?.GetValue(hud) is GameObject pitch) Hide(pitch);
+                Hide(hud.compass);
+                Hide(hud.pitchCompassCenter);
 
                 foreach (HUDApp app in hud.GetComponentsInChildren<HUDApp>(true))
                 {
-                    if (app is SpeedGauge)
+                    if (app is SpeedGauge speed)
                     {
-                        HideGraphicField(AirspeedDisplayField, app);
-                        HideGraphicField(SpeedBorderField, app);
+                        Hide(speed.airspeedDisplay);
+                        Hide(speed.border);
                     }
-                    else if (app is AoADisplay)
+                    else if (app is AoADisplay aoa)
                     {
-                        HideGraphicField(AoATextField, app);
+                        Hide(aoa.AoAText);
                     }
                     else if (app is Altitude || app is Climbrate || app is Bearing ||
                         app is MachIndicator || app is GIndicators || app is FuelGauge || app is ThrottleGauge)
@@ -86,21 +74,16 @@ namespace BoscaliSummer.Features.Hud.Runtime
             HeadMountedDisplay hmd = SceneSingleton<HeadMountedDisplay>.i;
             if (hmd != null)
             {
-                HideHudAppField(HmdSpeedField, hmd);
-                HideHudAppField(HmdAltitudeField, hmd);
-                HideHudAppField(HmdBearingField, hmd);
-                HideHudAppField(HmdHorizonField, hmd);
+                Hide(hmd.speed);
+                Hide(hmd.altitude);
+                Hide(hmd.bearing);
+                Hide(hmd.horizon);
             }
         }
 
-        private void HideGraphicField(FieldInfo field, HUDApp app)
+        private void Hide(Component part)
         {
-            if (field?.GetValue(app) is Graphic graphic) Hide(graphic.gameObject);
-        }
-
-        private void HideHudAppField(FieldInfo field, HeadMountedDisplay hmd)
-        {
-            if (field?.GetValue(hmd) is HUDApp app) Hide(app.gameObject);
+            if (part != null) Hide(part.gameObject);
         }
 
         private void Hide(GameObject target)

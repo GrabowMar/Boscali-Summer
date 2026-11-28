@@ -7,7 +7,6 @@ using BoscaliSummer.Core.Contracts;
 using BoscaliSummer.Core.Diagnostics;
 using BoscaliSummer.Features.Hud.Domain;
 using BoscaliSummer.Features.Hud.Runtime;
-using BoscaliSummer.Core.Util;
 
 namespace BoscaliSummer.Features.Hud.Patches
 {
@@ -52,14 +51,13 @@ namespace BoscaliSummer.Features.Hud.Patches
     [HarmonyPatch(typeof(AircraftActionsReport), nameof(AircraftActionsReport.ReportText))]
     internal static class CueReportPatch
     {
-        private static readonly AccessTools.FieldRef<AircraftActionsReport, TextMeshProUGUI> TextRef = FieldRefs.OrNull<AircraftActionsReport, TextMeshProUGUI>("actionsText");
 
         private static void Postfix(AircraftActionsReport __instance, string report, float displayTime)
         {
             try
             {
                 if (string.IsNullOrEmpty(report)) return;
-                TextMeshProUGUI box = NativeRefs.Get(TextRef, __instance);
+                TextMeshProUGUI box = __instance.actionsText;
                 if (box == null || !box.text.EndsWith(report, StringComparison.Ordinal)) return;
                 CueFeed.Capture(CueSource.Action, report, CueText.Coloured(report) ? CueSeverity.Alert : CueSeverity.Normal, displayTime);
             }
@@ -91,14 +89,13 @@ namespace BoscaliSummer.Features.Hud.Patches
     [HarmonyPatch(typeof(AllocationDisplay), nameof(AllocationDisplay.Show))]
     internal static class CueAllocationPatch
     {
-        private static readonly AccessTools.FieldRef<AllocationDisplay, TMP_Text> ReadoutRef = FieldRefs.OrNull<AllocationDisplay, TMP_Text>("allocationReadout");
 
         private static void Postfix(AllocationDisplay __instance, float change)
         {
             try
             {
                 if (__instance == null || !__instance.enabled || !__instance.gameObject.activeSelf) return;
-                TMP_Text readout = NativeRefs.Get(ReadoutRef, __instance);
+                TMP_Text readout = __instance.allocationReadout;
                 if (readout != null && !string.IsNullOrEmpty(readout.text)) CueFeed.Capture(CueSource.Allocation, readout.text, change < 0f ? CueSeverity.Caution : CueSeverity.Normal, 6f);
             }
             catch (Exception e)
@@ -111,11 +108,10 @@ namespace BoscaliSummer.Features.Hud.Patches
     [HarmonyPatch(typeof(KillDisplay), nameof(KillDisplay.DisplayKill))]
     internal static class CueScorePatch
     {
-        internal static readonly AccessTools.FieldRef<KillDisplay, TextMeshProUGUI> TextRef = FieldRefs.OrNull<KillDisplay, TextMeshProUGUI>("killText");
 
         internal static void Keep(KillDisplay display)
         {
-            TextMeshProUGUI text = NativeRefs.Get(TextRef, display);
+            TextMeshProUGUI text = display != null ? display.killText : null;
             if (text != null && text.enabled && !string.IsNullOrEmpty(text.text)) CueFeed.Capture(CueSource.Score, text.text, CueSeverity.Normal, 5f);
         }
 

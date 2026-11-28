@@ -1,4 +1,3 @@
-using HarmonyLib;
 using UnityEngine;
 using UnityEngine.UI;
 using BoscaliSummer.Core.Contracts;
@@ -11,13 +10,11 @@ using BoscaliSummer.Features.Hud.Presentation.Scope;
 using BoscaliSummer.Features.Hud.Runtime;
 using BoscaliSummer.Ui;
 using BoscaliSummer.Ui.Pure;
-using BoscaliSummer.Core.Util;
 
 namespace BoscaliSummer.Features.Hud.Presentation
 {
     internal sealed class TapeHud
     {
-        private static readonly AccessTools.FieldRef<FlightHud, RawImage> CompassRef = FieldRefs.OrNull<FlightHud, RawImage>("compass");
 
         private const float TickRise = 0f;
         private const float ChevronStroke = HudStroke.Standard;
@@ -247,7 +244,8 @@ namespace BoscaliSummer.Features.Hud.Presentation
             f = default;
             if (compass == null)
             {
-                compass = NativeRefs.Get(CompassRef, SceneSingleton<FlightHud>.i);
+                FlightHud flightHud = SceneSingleton<FlightHud>.i;
+                compass = flightHud != null ? flightHud.compass : null;
                 if (compass == null) return false;
                 tapeCam = CameraOf(compass.canvas);
             }

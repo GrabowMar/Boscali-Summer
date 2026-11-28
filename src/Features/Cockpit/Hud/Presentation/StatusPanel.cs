@@ -1,6 +1,4 @@
 using System;
-using System.Reflection;
-using HarmonyLib;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -18,9 +16,6 @@ namespace BoscaliSummer.Features.Hud.Presentation
     {
         private const int ShellQuads = 1800, PageQuads = 6000, OverlayQuads = 1200, FrameQuads = 300, StoresQuads = 3200;
 
-        private static readonly FieldInfo TopRightPanelField = AccessTools.Field(typeof(CombatHUD), "topRightPanel");
-        internal static readonly FieldInfo WeaponStatusField = AccessTools.Field(typeof(CombatHUD), "weaponStatus");
-        internal static readonly FieldInfo NameTextField = AccessTools.Field(typeof(WeaponStatus), "nameText");
 
         private RectTransform dock;
         private Canvas rootCanvas;
@@ -71,7 +66,7 @@ namespace BoscaliSummer.Features.Hud.Presentation
 
             if (!NativeRefs.HudCanvas(out CombatHUD hud, out Canvas hudCanvas)) return false;
 
-            GameObject panelObject = TopRightPanelField?.GetValue(hud) as GameObject;
+            GameObject panelObject = hud.topRightPanel;
             RectTransform panelRect = panelObject != null ? panelObject.transform as RectTransform : null;
             if (panelRect == null || panelRect.GetComponentInParent<Canvas>() != hudCanvas) return false;
 
@@ -81,9 +76,9 @@ namespace BoscaliSummer.Features.Hud.Presentation
 
         private void Build(CombatHUD hud, RectTransform panelRect)
         {
-            WeaponStatus weaponStatus = WeaponStatusField?.GetValue(hud) as WeaponStatus;
+            WeaponStatus weaponStatus = hud.weaponStatus;
             Build(panelRect,
-                weaponStatus != null ? NameTextField?.GetValue(weaponStatus) as TextMeshProUGUI : null);
+                weaponStatus != null ? weaponStatus.nameText : null);
             TakeArtMaterial(weaponStatus);
 
             corner?.Dispose();

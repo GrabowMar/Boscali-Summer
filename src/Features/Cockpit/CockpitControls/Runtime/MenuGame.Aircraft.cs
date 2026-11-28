@@ -1,8 +1,6 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
-using System.Reflection;
-using HarmonyLib;
 using UnityEngine;
 using BoscaliSummer.Core.Contracts;
 using BoscaliSummer.Core.Game;
@@ -99,7 +97,7 @@ namespace BoscaliSummer.Features.CockpitControls.Runtime
             w.GunsLinked = CockpitStateProbe.GunsLinked(wm) ?? false;
             w.HasTurrets = wm.StationsWithTurrets() > 0 && CombatHUD.i != null;
             w.TurretAuto = CombatHUD.i != null && CombatHUD.i.turretAutoControl;
-            BayDoor[] doors = BayTimer != null ? a.GetComponentsInChildren<BayDoor>(true) : Array.Empty<BayDoor>();
+            BayDoor[] doors = a.GetComponentsInChildren<BayDoor>(true);
             w.HasBayDoors = doors.Length > 0;
             w.BayDoorsOpen = BayHeld(doors);
             if (Service<ICarrierBayControl>() is ICarrierBayControl bay && bay.TryRead(out CarrierBayStatus status))
@@ -371,19 +369,17 @@ namespace BoscaliSummer.Features.CockpitControls.Runtime
                 if (m != null && !m.disabled && !targets.Contains(m)) hud.SelectUnit(m);
         }
 
-        private static readonly FieldInfo BayTimer = AccessTools.Field(typeof(BayDoor), "openTimer");
         private const float BayHold = 1e9f, BayHeldAbove = 1e6f;
 
         private static bool BayHeld(BayDoor[] doors)
         {
             foreach (BayDoor door in doors)
-                if (door != null && (float)BayTimer.GetValue(door) > BayHeldAbove) return true;
+                if (door != null && door.openTimer > BayHeldAbove) return true;
             return false;
         }
 
         private static void ToggleBayDoors(Aircraft a)
         {
-            if (BayTimer == null) return;
             BayDoor[] doors = a.GetComponentsInChildren<BayDoor>(true);
             float timer = BayHeld(doors) ? 0f : BayHold;
             foreach (BayDoor door in doors)

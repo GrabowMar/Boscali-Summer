@@ -1,63 +1,43 @@
-using System;
-using TMPro;
-using HarmonyLib;
 using UnityEngine;
 using UnityEngine.UI;
-using BoscaliSummer.Core.Util;
 
 namespace BoscaliSummer.Features.Hud.Runtime
 {
     internal static class ThirdPersonAirbaseProjection
     {
-        private static readonly AccessTools.FieldRef<AirbaseOverlay, Airbase> Nearest = FieldRefs.OrNull<AirbaseOverlay, Airbase>("nearestAirbase");
-        private static readonly AccessTools.FieldRef<AirbaseOverlay, Airbase.Runway.RunwayUsage?> Usage = FieldRefs.OrNull<AirbaseOverlay, Airbase.Runway.RunwayUsage?>("runwayUsage");
-        private static readonly AccessTools.FieldRef<AirbaseOverlay, bool> Landing = FieldRefs.OrNull<AirbaseOverlay, bool>("landing");
-        private static readonly AccessTools.FieldRef<AirbaseOverlay, bool> Taxiing = FieldRefs.OrNull<AirbaseOverlay, bool>("taxiingToRunway");
-        private static readonly AccessTools.FieldRef<AirbaseOverlay, bool> Reached = FieldRefs.OrNull<AirbaseOverlay, bool>("reachedRunway");
-        private static readonly AccessTools.FieldRef<AirbaseOverlay, Image> Marker = FieldRefs.OrNull<AirbaseOverlay, Image>("airbaseMarker");
-        private static readonly AccessTools.FieldRef<AirbaseOverlay, TextMeshProUGUI> Label = FieldRefs.OrNull<AirbaseOverlay, TextMeshProUGUI>("airbaseLabel");
-        private static readonly AccessTools.FieldRef<AirbaseOverlay, Image> Glideslope = FieldRefs.OrNull<AirbaseOverlay, Image>("glideslope");
-        private static readonly AccessTools.FieldRef<AirbaseOverlay, Image> GlideslopeAim = FieldRefs.OrNull<AirbaseOverlay, Image>("glideslopeAimPoint");
-        private static readonly Action<AirbaseOverlay, Airbase.Runway> DrawBorders =
-            AccessTools.MethodDelegate<Action<AirbaseOverlay, Airbase.Runway>>(
-                AccessTools.Method(typeof(AirbaseOverlay), "DrawRunwayBorders"));
-        private static readonly Func<AirbaseOverlay, Aircraft, Airbase.Runway.RunwayUsage, bool> DrawGlide =
-            AccessTools.MethodDelegate<Func<AirbaseOverlay, Aircraft, Airbase.Runway.RunwayUsage, bool>>(
-                AccessTools.Method(typeof(AirbaseOverlay), "DrawGlideslope"));
-
         public static void Refresh(AirbaseOverlay overlay, Aircraft aircraft, Camera camera)
         {
             if (overlay == null || !overlay.isActiveAndEnabled || aircraft == null || camera == null) return;
-            bool landing = NativeRefs.Get(Landing, overlay);
-            Airbase.Runway.RunwayUsage? usage = NativeRefs.Get(Usage, overlay);
+            bool landing = overlay.landing;
+            Airbase.Runway.RunwayUsage? usage = overlay.runwayUsage;
             RefreshMarker(overlay, aircraft, camera, landing, usage);
 
             if (landing && usage.HasValue && usage.Value.Runway != null)
-                DrawBorders(overlay, usage.Value.Runway);
-            Image glide = NativeRefs.Get(Glideslope, overlay);
-            Image aim = NativeRefs.Get(GlideslopeAim, overlay);
+                overlay.DrawRunwayBorders(usage.Value.Runway);
+            Image glide = overlay.glideslope;
+            Image aim = overlay.glideslopeAimPoint;
             if (glide == null || aim == null) return;
 
             bool show = usage.HasValue && usage.Value.Runway != null && aircraft.gearDeployed &&
-                DrawGlide(overlay, aircraft, usage.Value);
+                overlay.DrawGlideslope(aircraft, usage.Value);
             glide.enabled = aim.enabled = show;
         }
 
         private static void RefreshMarker(AirbaseOverlay overlay, Aircraft aircraft, Camera camera,
             bool landing, Airbase.Runway.RunwayUsage? usage)
         {
-            Image marker = NativeRefs.Get(Marker, overlay);
-            Graphic label = NativeRefs.Get(Label, overlay);
+            Image marker = overlay.airbaseMarker;
+            Graphic label = overlay.airbaseLabel;
             if (marker == null || label == null) return;
-            Airbase nearest = NativeRefs.Get(Nearest, overlay);
-            bool taxiing = NativeRefs.Get(Taxiing, overlay);
+            Airbase nearest = overlay.nearestAirbase;
+            bool taxiing = overlay.taxiingToRunway;
             bool show = nearest != null && nearest.center != null && !landing &&
                 (aircraft.radarAlt >= 1f || taxiing);
             Vector3 world = show ? nearest.center.position : Vector3.zero;
             if (show && aircraft.pilots != null && aircraft.pilots.Length > 0 && aircraft.pilots[0] != null &&
                 aircraft.pilots[0].flightInfo != null && !aircraft.pilots[0].flightInfo.HasTakenOff)
             {
-                bool reached = NativeRefs.Get(Reached, overlay);
+                bool reached = overlay.reachedRunway;
                 Transform start = usage.HasValue && usage.Value.Runway != null ? usage.Value.GetStart() : null;
                 show = taxiing && !reached && start != null;
                 if (show) world = start.position;

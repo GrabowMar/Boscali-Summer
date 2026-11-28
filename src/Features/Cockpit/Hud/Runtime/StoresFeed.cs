@@ -1,23 +1,15 @@
 using System.Collections.Generic;
-using HarmonyLib;
 using UnityEngine;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Features.Hud.Domain;
 using BoscaliSummer.Features.Hud.Domain.Scope;
 using BoscaliSummer.Features.Hud.Presentation.Scope;
-using BoscaliSummer.Core.Util;
 
 namespace BoscaliSummer.Features.Hud.Runtime
 {
     internal sealed class StoresFeed
     {
-        private static readonly AccessTools.FieldRef<WeaponManager, bool> GunsLinked = FieldRefs.OrNull<WeaponManager, bool>("gunsLinked");
-        private static readonly AccessTools.FieldRef<Gun, float> GunReload = FieldRefs.OrNull<Gun, float>("reloadTime");
-        private static readonly AccessTools.FieldRef<MissileLauncher, float> LauncherReload = FieldRefs.OrNull<MissileLauncher, float>("reloadTime");
-        private static readonly AccessTools.FieldRef<PowerSupply, float> MaxCharge = FieldRefs.OrNull<PowerSupply, float>("maxCharge");
-        private static readonly AccessTools.FieldRef<CombatHUD, HUDWeaponState> WeaponStateRef = FieldRefs.OrNull<CombatHUD, HUDWeaponState>("weaponState");
 
-        private static readonly AccessTools.FieldRef<HUDMissileState, bool> AllMet = FieldRefs.OrNull<HUDMissileState, bool>("allRequirementsMet");
 
         private readonly StoreStation[] stations = new StoreStation[StoresScope.MaxStations];
         private readonly string[] names = new string[StoresScope.MaxStations];
@@ -79,7 +71,7 @@ namespace BoscaliSummer.Features.Hud.Runtime
                 {
                     cache.Selected = count;
                     cache.Safe = s.SafetyIsOn(aircraft);
-                    cache.Link = manager.HasMultipleGuns() && NativeRefs.Get(GunsLinked, manager);
+                    cache.Link = manager.HasMultipleGuns() && manager.gunsLinked;
                     cache.TurretAuto = s.HasTurret() && combat != null && combat.turretAutoControl;
                     cache.Targets = manager.GetTargetList()?.Count ?? 0;
                     cache.Salvo = Salvo(info);
@@ -93,7 +85,7 @@ namespace BoscaliSummer.Features.Hud.Runtime
         internal static bool Salvo(WeaponInfo info) => !info.gun && !info.sling && info.fireInterval != 0f;
 
         internal static bool InRange(bool safe, int targets, CombatHUD combat) =>
-            !safe && targets > 0 && combat != null && NativeRefs.Get(WeaponStateRef, combat) is HUDMissileState ms && NativeRefs.Get(AllMet, ms);
+            !safe && targets > 0 && combat != null && combat.weaponState is HUDMissileState ms && ms.allRequirementsMet;
 
         private string NameOf(int index, WeaponStation s, WeaponInfo info)
         {
@@ -114,13 +106,13 @@ namespace BoscaliSummer.Features.Hud.Runtime
             float total;
             if (s.Weapons[0] is Gun gun)
             {
-                total = NativeRefs.Get(GunReload, gun);
+                total = gun.reloadTime;
                 q.ReloadElapsed = 1f - progress;
                 if (total > 0f) q.ReloadLeftS = progress * total;
             }
             else if (s.Weapons[0] is MissileLauncher launcher)
             {
-                total = NativeRefs.Get(LauncherReload, launcher);
+                total = launcher.reloadTime;
                 q.ReloadElapsed = progress;
                 if (total > 0f) q.ReloadLeftS = (1f - progress) * total;
             }
@@ -130,7 +122,7 @@ namespace BoscaliSummer.Features.Hud.Runtime
         {
             PowerSupply supply = aircraft.GetPowerSupply();
             if (supply == null || supply.Users <= 0) { trend.Reset(); return; }
-            float kj = supply.GetChargeKJ(), max = NativeRefs.Get(MaxCharge, supply);
+            float kj = supply.GetChargeKJ(), max = supply.maxCharge;
             if (!(max > 0f))
             {
                 float share = supply.GetCharge();

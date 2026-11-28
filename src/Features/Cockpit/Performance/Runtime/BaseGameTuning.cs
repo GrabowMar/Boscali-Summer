@@ -1,5 +1,4 @@
 using System;
-using HarmonyLib;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
@@ -7,7 +6,6 @@ using BoscaliSummer.Core;
 using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Features.Performance.Configuration;
 using BoscaliSummer.Features.Performance.Domain;
-using BoscaliSummer.Core.Util;
 
 namespace BoscaliSummer.Features.Performance.Runtime
 {
@@ -233,10 +231,6 @@ namespace BoscaliSummer.Features.Performance.Runtime
             Plugin.Logger?.LogInfo("Performance: MSAA cap on (game " + msaaOriginal + "x -> " + cap + "x).");
         }
 
-        private static readonly AccessTools.FieldRef<NuclearOption.Effects.DetailSettings, bool> GrassField =
-            FieldRefs.OrNull<NuclearOption.Effects.DetailSettings, bool>("_grassEnabled");
-        private static readonly AccessTools.FieldRef<NuclearOption.Effects.DetailSettings, float> TreeField =
-            FieldRefs.OrNull<NuclearOption.Effects.DetailSettings, float>("_treeRangeMultiplier");
         private const float DetailTreeCap = 0.5f;
         private NuclearOption.Effects.DetailSettings detailOwner;
         private bool grassOriginal;
@@ -244,12 +238,12 @@ namespace BoscaliSummer.Features.Performance.Runtime
 
         private void SyncDetail(bool want)
         {
-            if ((!want && detailOwner == null) || GrassField == null || TreeField == null) return;
+            if (!want && detailOwner == null) return;
             NuclearOption.Effects.DetailSettings detail = PlayerSettings.DetailSettings;
             if (detailOwner != null && (!want || !ReferenceEquals(detail, detailOwner)))
             {
-                if (!GrassField(detailOwner)) GrassField(detailOwner) = grassOriginal;
-                if (TreeField(detailOwner) == DetailTreeCap) TreeField(detailOwner) = treeOriginal;
+                if (!detailOwner._grassEnabled) detailOwner._grassEnabled = grassOriginal;
+                if (detailOwner._treeRangeMultiplier == DetailTreeCap) detailOwner._treeRangeMultiplier = treeOriginal;
                 detailOwner = null;
                 Plugin.Logger?.LogInfo("Performance: detail cap off (grass " + grassOriginal + ", trees x" + treeOriginal.ToString("F2") + ").");
             }
@@ -257,13 +251,13 @@ namespace BoscaliSummer.Features.Performance.Runtime
             if (detailOwner == null)
             {
                 detailOwner = detail;
-                grassOriginal = GrassField(detail);
-                treeOriginal = TreeField(detail);
+                grassOriginal = detail._grassEnabled;
+                treeOriginal = detail._treeRangeMultiplier;
                 Plugin.Logger?.LogInfo("Performance: detail cap on (grass off, trees x" + treeOriginal.ToString("F2") + " -> x" + DetailTreeCap.ToString("F2") + ").");
             }
-            if (GrassField(detail)) { grassOriginal = true; GrassField(detail) = false; }
-            float trees = TreeField(detail);
-            if (trees > DetailTreeCap) { treeOriginal = trees; TreeField(detail) = DetailTreeCap; }
+            if (detail._grassEnabled) { grassOriginal = true; detail._grassEnabled = false; }
+            float trees = detail._treeRangeMultiplier;
+            if (trees > DetailTreeCap) { treeOriginal = trees; detail._treeRangeMultiplier = DetailTreeCap; }
         }
 
         private void RunCleanup()

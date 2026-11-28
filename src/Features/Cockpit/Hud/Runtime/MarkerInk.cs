@@ -1,11 +1,9 @@
 using System.Runtime.CompilerServices;
-using HarmonyLib;
 using UnityEngine;
 using UnityEngine.UI;
 using BoscaliSummer.Core.Contracts;
 using BoscaliSummer.Features.Hud.Domain;
 using BoscaliSummer.Ui.Pure;
-using BoscaliSummer.Core.Util;
 
 namespace BoscaliSummer.Features.Hud.Runtime
 {
@@ -17,8 +15,6 @@ namespace BoscaliSummer.Features.Hud.Runtime
             public bool Wrote;
         }
 
-        private static readonly AccessTools.FieldRef<HUDUnitMarker, bool> Flashing = FieldRefs.OrNull<HUDUnitMarker, bool>("flashing");
-        private static readonly AccessTools.FieldRef<HUDUnitMarker, bool> Hidden = FieldRefs.OrNull<HUDUnitMarker, bool>("hidden");
         private static readonly ConditionalWeakTable<HUDUnitMarker, Ink> Table = new ConditionalWeakTable<HUDUnitMarker, Ink>();
         private static readonly ConditionalWeakTable<HUDUnitMarker, Ink>.CreateValueCallback Make =
             m => new Ink { Base = m.image != null ? m.image.color : Color.white };
@@ -51,7 +47,7 @@ namespace BoscaliSummer.Features.Hud.Runtime
         {
             Image image = marker.image;
             if (jam > 0f || image == null || !image.enabled || marker.selected || marker.fresh || marker.unit == null ||
-                NativeRefs.Get(Flashing, marker) || NativeRefs.Get(Hidden, marker)) return;
+                marker.flashing || marker.hidden) return;
             Ink ink = Table.GetValue(marker, Make);
             Color now = image.color;
             if (ink.Wrote && (now.r != ink.Written.r || now.g != ink.Written.g || now.b != ink.Written.b))

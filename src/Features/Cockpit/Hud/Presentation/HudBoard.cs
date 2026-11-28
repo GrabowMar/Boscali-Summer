@@ -11,7 +11,6 @@ using BoscaliSummer.Features.Hud.Domain;
 using BoscaliSummer.Features.Hud.Domain.Scope;
 using BoscaliSummer.Features.Hud.Patches;
 using BoscaliSummer.Features.Hud.Runtime;
-using BoscaliSummer.Core.Util;
 namespace BoscaliSummer.Features.Hud.Presentation
 {
     [DefaultExecutionOrder(1000)]
@@ -256,7 +255,7 @@ namespace BoscaliSummer.Features.Hud.Presentation
                 WarnUp = alerts != null && alerts.WarningUp,
                 OnlineBeat = boot.TakeOnlineBeat(),
                 Degrade = VisorDamage.Level(frame.Damage),
-                Jam = aircraft != null && combat != null ? Mathf.Clamp01(NativeRefs.Get(JamRef, combat)) : 0f,
+                Jam = aircraft != null && combat != null ? Mathf.Clamp01(combat.jamAccumulation) : 0f,
                 ShaderOn = VisorGlitch.Ready,
                 ReducedFlashes = ReducedFlashes != null && ReducedFlashes(),
             });
@@ -285,7 +284,6 @@ namespace BoscaliSummer.Features.Hud.Presentation
             LeftHudStack.BootAlpha = look.Comms * a;
         }
 
-        private static readonly HarmonyLib.AccessTools.FieldRef<CombatHUD, float> JamRef = FieldRefs.OrNull<CombatHUD, float>("jamAccumulation");
 
         internal Func<bool> ReducedFlashes;
 

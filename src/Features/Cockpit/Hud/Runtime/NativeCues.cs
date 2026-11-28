@@ -1,17 +1,12 @@
-using HarmonyLib;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 using BoscaliSummer.Features.Hud.Domain;
-using BoscaliSummer.Core.Util;
 
 namespace BoscaliSummer.Features.Hud.Runtime
 {
     internal sealed class NativeCues
     {
-        private static readonly AccessTools.FieldRef<AircraftActionsReport, TextMeshProUGUI> ActionTextRef = FieldRefs.OrNull<AircraftActionsReport, TextMeshProUGUI>("actionsText");
-        private static readonly AccessTools.FieldRef<AircraftActionsReport, Image> ActionBackgroundRef = FieldRefs.OrNull<AircraftActionsReport, Image>("background");
-        private static readonly AccessTools.FieldRef<KillDisplay, TextMeshProUGUI> ScoreTextRef = FieldRefs.OrNull<KillDisplay, TextMeshProUGUI>("killText");
 
         private sealed class Box
         {
@@ -54,8 +49,8 @@ namespace BoscaliSummer.Features.Hud.Runtime
             if (!Held(CueSource.Action))
             {
                 AircraftActionsReport report = SceneSingleton<AircraftActionsReport>.i;
-                TextMeshProUGUI text = NativeRefs.Get(ActionTextRef, report);
-                Image background = NativeRefs.Get(ActionBackgroundRef, report);
+                TextMeshProUGUI text = report != null ? report.actionsText : null;
+                Image background = report != null ? report.background : null;
                 if (text != null) Adopt(CueSource.Action, text, null, background != null ? background.gameObject : null, text.gameObject);
             }
             if (!Held(CueSource.Reserve))
@@ -70,7 +65,8 @@ namespace BoscaliSummer.Features.Hud.Runtime
             }
             if (!Held(CueSource.Score))
             {
-                TextMeshProUGUI score = NativeRefs.Get(ScoreTextRef, SceneSingleton<KillDisplay>.i);
+                KillDisplay kills = SceneSingleton<KillDisplay>.i;
+                TextMeshProUGUI score = kills != null ? kills.killText : null;
                 if (score != null) Adopt(CueSource.Score, score, null, score.gameObject);
             }
         }

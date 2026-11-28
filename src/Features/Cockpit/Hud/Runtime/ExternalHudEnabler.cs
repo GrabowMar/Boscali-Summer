@@ -1,12 +1,9 @@
-using System.Reflection;
-using HarmonyLib;
 using UnityEngine;
 
 namespace BoscaliSummer.Features.Hud.Runtime
 {
     internal sealed class ExternalHudEnabler
     {
-        private static readonly FieldInfo CanvasField = AccessTools.Field(typeof(FlightHud), "canvas");
 
         private GameObject forcedHud, forcedMap;
         private CameraStateManager cameraOwner;
@@ -49,7 +46,7 @@ namespace BoscaliSummer.Features.Hud.Runtime
             }
 
             FlightHud flightHud = SceneSingleton<FlightHud>.i;
-            Canvas canvas = flightHud != null ? CanvasField?.GetValue(flightHud) as Canvas : null;
+            Canvas canvas = flightHud != null ? flightHud.canvas : null;
             if (canvas != null)
             {
                 GameObject hudObject = canvas.gameObject;
