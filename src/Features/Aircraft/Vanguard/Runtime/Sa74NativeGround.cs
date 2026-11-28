@@ -13,25 +13,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
         private static readonly AccessTools.FieldRef<Shockwave, float> Yield = AccessTools.FieldRefAccess<Shockwave, float>("yieldKilotons");
         private static readonly AccessTools.FieldRef<DecalSpawner, float> Size = AccessTools.FieldRefAccess<DecalSpawner, float>("decalSize");
         private static readonly AccessTools.FieldRef<DecalSpawner, Material> MaterialRef = AccessTools.FieldRefAccess<DecalSpawner, Material>("decalMaterial");
-        internal static int ConfiguredCount { get; private set; }
-        internal static float ConfiguredDiameter { get; private set; }
-        internal static float SourceYieldKilotons { get; private set; }
-        private static readonly List<Sa74NativeGroundLifetime> Lifetimes = new List<Sa74NativeGroundLifetime>();
-        internal static int ActiveGroundRenderers
-        {
-            get
-            {
-                int count = 0;
-                for (int i = Lifetimes.Count - 1; i >= 0; i--)
-                {
-                    if (Lifetimes[i] == null) { Lifetimes.RemoveAt(i); continue; }
-                    count += Lifetimes[i].EnabledGroundRenderers;
-                }
-                return count;
-            }
-        }
-        internal static void Track(Sa74NativeGroundLifetime lifetime) { if (lifetime != null && !Lifetimes.Contains(lifetime)) Lifetimes.Add(lifetime); }
-        internal static void Untrack(Sa74NativeGroundLifetime lifetime) => Lifetimes.Remove(lifetime);
         private static Material soot;
         internal static Material SootMaterial
         {
@@ -74,17 +55,11 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
 
                 if (!groundBurst) { spawner.enabled = false; continue; }
                 Size(spawner) *= scale;
-                ConfiguredCount++;
-                ConfiguredDiameter = Mathf.Max(ConfiguredDiameter, Size(spawner));
-                SourceYieldKilotons = originalKilotons;
             }
         }
 
         internal static void Reset()
         {
-            ConfiguredCount = 0;
-            ConfiguredDiameter = SourceYieldKilotons = 0f;
-            Lifetimes.Clear();
             soot = null;
         }
     }
@@ -107,22 +82,9 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
         private float created;
         private bool vaporSuppressed, vaporWasVisible;
 
-        internal int EnabledGroundRenderers
-        {
-            get
-            {
-                if (groundRenderers == null) return 0;
-                int count = 0;
-                for (int i = 0; i < groundRenderers.Length; i++)
-                    if (groundRenderers[i] != null && groundRenderers[i].enabled) count++;
-                return count;
-            }
-        }
-
         internal void Initialize(Shockwave shockwave, uint id)
         {
             siteId = id; created = Time.time;
-            Sa74NativeGround.Track(this);
             mushroomVisuals = GetComponentsInChildren<Renderer>(true);
             mushroomParticles = GetComponentsInChildren<ParticleSystem>(true);
             var support = new List<Renderer>();
@@ -230,7 +192,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
 
         private void OnDestroy()
         {
-            Sa74NativeGround.Untrack(this);
 
             if (dustObject != null) Destroy(dustObject);
             if (mushroomParticles == null || Datum.origin == null) return;

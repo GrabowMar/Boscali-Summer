@@ -56,7 +56,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
         private Unit launchTarget, designated, engaged;
         private GlobalPosition launchPos, hold, desired;
         private float groundY, dwell, hoverTime, holdRange, hoverLeft = SentinelProfile.HoverSeconds;
-        private float nextPlan, nextScan, nextShot, nextSnapshot, lastShotAt = -99f, gazeYaw;
+        private float nextPlan, nextScan, nextShot, nextSnapshot, gazeYaw;
         private float deployAt = -1f, dropAt = -1f;
         private float yawAngle, pitchAngle, desiredYaw, desiredPitch;
         private Vector3 aimDir = Vector3.forward;
@@ -131,7 +131,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             Vector3 toTarget = requested != null ? Known(requested) - launchPos : Vector3.zero;
             hold = desired = launchPos + SentinelProfile.ParkOffset(toTarget, requested != null, bearing);
             Phase = SentinelPhase.Launch;
-            VanguardStats.Bump("glaive2a.launched");
         }
 
         public void TickHost()
@@ -218,14 +217,10 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             {
                 Vector3 f = missile.transform.forward;
                 gazeYaw = Mathf.Atan2(f.x, f.z) * Mathf.Rad2Deg;
-                VanguardStats.TurretsDeployed++;
-                VanguardStats.Bump("glaive2a.onStation");
             }
             else if (next == SentinelPhase.Drop)
             {
                 engaged = null;
-                VanguardStats.Bump("glaive2a.dropped");
-                if (Rounds <= 0) VanguardStats.Bump("glaive2a.dry");
             }
             nextSnapshot = 0f;
         }
@@ -250,7 +245,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             if (d == null) return;
             if (d != designated)
             {
-                if (designated != null && Phase >= SentinelPhase.Brake) VanguardStats.Bump("glaive2a.reparks");
                 designated = d;
             }
             desired = launchPos + SentinelProfile.ParkOffset(Known(d) - launchPos, true, Vector3.zero);
@@ -297,7 +291,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
         {
             if (engaged != null && engaged.disabled)
             {
-                if (now - lastShotAt < 2f) VanguardStats.Bump("glaive2a.kills");
                 engaged = null;
             }
             FactionHQ own = missile.NetworkHQ;
@@ -344,7 +337,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             }
             if (best == engaged || (currentTti < float.MaxValue && !SentinelProfile.Replaces(currentTti, bestTti))) return;
             engaged = best;
-            VanguardStats.Bump("glaive2a.engagements");
         }
 
         private void Aim()
@@ -384,10 +376,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             Rounds--;
             shots++;
             gun.ammo = Rounds;
-            lastShotAt = now;
             nextShot = now + SentinelProfile.ShotDelay(shots);
-            VanguardStats.TurretShots++;
-            VanguardStats.Bump("glaive2a.shots");
         }
 
         private void Fire(bool sound)
@@ -449,26 +438,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
                 for (uint i = 0; i < System.Math.Min(state.Shots - seenShots, 4u); i++) Fire(i == 0);
             seenShots = System.Math.Max(seenShots, state.Shots);
             hasSnapshot = true;
-        }
-
-        internal static void Report(Dictionary<string, object> state, Dictionary<string, Missile> launched)
-        {
-            foreach (KeyValuePair<string, int> counter in VanguardStats.Counters)
-                if (counter.Key.StartsWith("glaive2a.", System.StringComparison.Ordinal)) state["glaive2a_" + counter.Key.Substring(9)] = counter.Value;
-            float now = Time.time;
-            foreach (KeyValuePair<string, Missile> pair in launched)
-            {
-                SentinelDrone drone = pair.Value != null && !pair.Value.disabled ? pair.Value.GetComponent<SentinelDrone>() : null;
-                if (drone == null) continue;
-                string key = pair.Key;
-                state[key + "_sentinelPhase"] = (int)drone.Phase;
-                state[key + "_sentinelRounds"] = drone.Rounds;
-                state[key + "_holdError"] = drone.holdRange;
-                state[key + "_hoverLeft"] = drone.hoverLeft;
-                state[key + "_agl"] = drone.missile.radarAlt;
-                state[key + "_arms"] = drone.Unfold(now);
-                state[key + "_spin"] = drone.Spin(now);
-            }
         }
 
         private void OnDestroy() => ReleaseHud();

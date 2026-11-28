@@ -29,16 +29,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
         private static readonly FieldInfo HeightEntries = AccessTools.Field(typeof(TerrainHeightMap), "allEntries");
         private static readonly MethodInfo UnregisterHeight = AccessTools.Method(typeof(TerrainHeightMap), "UnregisterInternal");
         private static readonly MethodInfo RegisterHeight = AccessTools.Method(typeof(TerrainHeightMap), "RegisterInternal", new[] { typeof(TerrainHeightMap.RenderFilter) });
-        private int meshChangedCells;
         private int strikes;
-        internal int Scars => strikes;
-        internal int ChangedCells { get; private set; }
-        internal int RestoredCells { get; private set; }
-        internal float CenterBefore { get; private set; }
-        internal float CenterAfter { get; private set; }
-        internal string LastSurface { get; private set; } = "none";
-        internal int NativeSootMarks => scars.Count;
-        internal float CollisionDrop => CenterBefore - CenterAfter;
 
         internal static bool TryGroundBurst(Vector3 center, out Vector3 ground)
         {
@@ -82,13 +73,10 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             if (strikes >= Sa74Fallout.MaxSites) return;
             if (!TryGroundBurst(center, out Vector3 ground))
             {
-                LastSurface = center.y <= Datum.LocalSeaY + 1f ? "water" : "air";
                 return;
             }
-            LastSurface = "ground";
             strikes++;
             center = ground;
-            CenterBefore = ground.y;
 
             foreach (Terrain terrain in Terrain.activeTerrains)
             {
@@ -118,7 +106,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
                         if (distance >= 1f) continue;
                         float original = terrain.transform.position.y + before[row, col] * data.size.y;
                         after[row, col] = Mathf.Clamp01((CraterSurface(original, center.y, distance) - terrain.transform.position.y) / data.size.y);
-                        if (Mathf.Abs(after[row, col] - before[row, col]) > .000001f) ChangedCells++;
                     }
                 patches.Add(new Patch { Data = data, X = x, Z = z, Before = before, Written = after });
                 data.SetHeightsDelayLOD(x, z, after);
@@ -126,9 +113,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             }
             ExcavateMeshes(center, radius);
             Physics.SyncTransforms();
-            CenterAfter = center.y;
-            if (Physics.Raycast(center + Vector3.up * 20f, Vector3.down, out RaycastHit floor, 1000f,
-                PhysicsLayers.StaticsMask, QueryTriggerInteraction.Ignore)) CenterAfter = floor.point.y;
             MakeScorch(center, radius * 2.5f);
         }
 
@@ -203,8 +187,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
                 copy.vertices = points;
                 copy.RecalculateNormals(); copy.RecalculateBounds();
                 originals.Add(identity, copy);
-                ChangedCells += changed;
-                meshChangedCells += changed;
                 vertexBudget -= source.vertexCount;
                 return copy;
             }
@@ -287,8 +269,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
 
         internal void Clear()
         {
-            RestoredCells = meshChangedCells;
-            meshChangedCells = 0;
             for (int i = meshPatches.Count - 1; i >= 0; i--)
             {
                 MeshPatch patch = meshPatches[i];
@@ -315,7 +295,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
                         for (int col = 0; col < width; col++)
                         {
                             float external = current[row, col] - patch.Written[row, col];
-                            if (Mathf.Abs(patch.Before[row, col] - patch.Written[row, col]) > .000001f) RestoredCells++;
                             current[row, col] = Mathf.Clamp01(patch.Before[row, col] + (Mathf.Abs(external) > .0001f ? external : 0f));
                         }
                     patch.Data.SetHeightsDelayLOD(patch.X, patch.Z, current);
@@ -323,11 +302,10 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
                 }
                 catch (System.Exception e) { Plugin.Logger?.LogWarning("[Vanguard] SA-74N terrain restore: " + e.Message); }
             }
-            patches.Clear(); ChangedCells = 0;
+            patches.Clear();
             foreach (GameObject scar in scars) if (scar != null) Object.Destroy(scar);
             scars.Clear();
             strikes = 0;
-            CenterBefore = CenterAfter = 0f; LastSurface = "none";
         }
     }
 }

@@ -16,7 +16,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
                 Vector3 to = target != null && !target.disabled ? target.GlobalPosition() - pos : bearing;
                 to.y = 0f;
                 jamBearing = to.sqrMagnitude > 1f ? to.normalized : bearing;
-                VanguardStats.Bump("maldj.launched");
             }
             GlobalPosition point = pos + jamBearing * 4000f;
             point.y = MaldjShadow.CruiseAltitude(launchPos.y);
@@ -42,7 +41,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
                     Vector3 to = unit.GlobalPosition() - self;
                     if (!MaldjShadow.Noises(forward, to)) continue;
                     unit.Jam(new Unit.JamEventArgs { jammingUnit = missile, jamAmount = MaldjShadow.NoiseAmount });
-                    VanguardStats.Bump("maldj.noise");
                 }
             }
         }
@@ -83,11 +81,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
         public static bool Hides(Radar radar, Aircraft aircraft, float dist)
         {
             ShadowState state = Check(ScanPosition(radar), aircraft, out _);
-            if (state != ShadowState.None && dist <= radar.GetRadarRange())
-            {
-                if (state == ShadowState.Shadowed) VanguardStats.Bump("maldj.denied");
-                else if (!radar.IsJammed()) VanguardStats.Bump("maldj.burnThrough");
-            }
             return state == ShadowState.Shadowed;
         }
 

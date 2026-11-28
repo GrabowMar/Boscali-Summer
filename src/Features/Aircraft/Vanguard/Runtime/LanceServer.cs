@@ -75,7 +75,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
         {
             LancePending queue = Of(aircraft).Queue;
             for (int i = 0; i < count; i++) queue.Add(power, now);
-            VanguardStats.Bump("lance.pending", count);
         }
 
         public static bool Release(Aircraft aircraft, byte station, int ammo, float requested01, int count, float now, out float power, out float heat)
@@ -86,34 +85,28 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             heat = rail.Heat;
             if (!accepted)
             {
-                VanguardStats.Bump("lance.rejected");
                 return false;
             }
-            VanguardStats.Bump("lance.releases");
             Enqueue(aircraft, power, now, Math.Max(1, count));
             return true;
         }
 
         public static void Resolve(Vector3 position, Vector3 velocity, PersistentID dealer)
         {
-            VanguardStats.Bump("lance.claims");
             UnitRegistry.TryGetUnit(dealer, out Unit shooter);
             float power = LanceCapacitor.UnmatchedPower;
             LanceClaim claim = LanceClaim.Unmatched;
             if (shooter != null && Shooters.TryGetValue(shooter.persistentID.Id, out Shooter s)) claim = s.Queue.Claim(Time.time, out power);
             if (claim == LanceClaim.Duplicate)
             {
-                VanguardStats.Bump("lance.duplicates");
                 return;
             }
-            if (claim == LanceClaim.Unmatched) VanguardStats.Bump("lance.unmatched");
             try
             {
                 Penetrate(position, velocity, power, shooter, dealer);
             }
             catch (Exception e)
             {
-                VanguardStats.Bump("lance.errors");
                 Plugin.Logger?.LogError("LANCE through-shot failed: " + e);
             }
         }
@@ -125,7 +118,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
         {
             if (!GameAccess.IsServer())
             {
-                VanguardStats.Bump("lance.clientDamage");
                 return;
             }
 
@@ -143,7 +135,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             {
                 castDistance *= 0.5f;
                 count = Cast(origin, dir, castDistance);
-                VanguardStats.Bump("lance.castOverflow");
             }
             reach = Mathf.Min(reach, castDistance - 0.4f);
             Array.Sort(Buffer, 0, count, ByDistance);
@@ -195,10 +186,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             LastSpan = Vector3.Distance(position, end);
             LastFirstUnit = firstUnit;
             LastLastUnit = lastUnit;
-            VanguardStats.Bump("lance.chains");
-            VanguardStats.Bump("lance.chainUnits", Crossed.Count);
-            VanguardStats.Bump("lance.chainParts", parts);
-            if (friendly > 0) VanguardStats.Bump("lance.friendlySkips", friendly);
             if (Crossed.Count >= 2 || LanceSlug.ThroughEnabled(power)) LanceNet.ServerBeam(dealer, position, end, Crossed.Count);
         }
     }

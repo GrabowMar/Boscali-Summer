@@ -140,34 +140,6 @@ namespace BoscaliSummer.Features.Skylark
             sprite.name = name; sprite.hideFlags = HideFlags.DontUnloadUnusedAsset;
             return sprites[name] = sprite;
         }
-
-        internal static object Inspect(Aircraft aircraft)
-        {
-            StatusDisplay status = SkylarkTemplate.Get<StatusDisplay>(aircraft, "statusDisplay");
-            if (status == null) return new { available = false, expected = 26 };
-            var entries = SkylarkTemplate.Get<List<PartStatusDisplay>>(status, "statusDisplays");
-            var rows = entries.Select(entry =>
-            {
-                UnitPart part = SkylarkTemplate.Get<UnitPart>(entry, "unitPart");
-                Image image = entry.partImage;
-                return new
-                {
-                    image = image != null ? image.name : null, part = part != null ? part.name : null,
-                    sprite = image != null && image.sprite != null ? image.sprite.name : null,
-                    bound = part != null, nameMatches = part != null && image != null && part.name == image.name,
-                    ownerMatches = SkylarkTemplate.Get<StatusDisplay>(entry, "statusDisplay") == status
-                };
-            }).ToArray();
-            Image background = SkylarkTemplate.Get<Image>(status, "aircraftBackground");
-            return new
-            {
-                available = true, initialized = SkylarkTemplate.Get<bool>(status, "initialized"), expected = 26,
-                count = rows.Length, bound = rows.Count(row => row.bound), matchingNames = rows.Count(row => row.nameMatches),
-                originalSprites = rows.Count(row => row.sprite != null && row.sprite.StartsWith("BS_Skylark_Status_", StringComparison.Ordinal)),
-                background = background != null && background.sprite != null ? background.sprite.name : null,
-                mapIcon = ((Unit)aircraft).definition.mapIcon != null ? ((Unit)aircraft).definition.mapIcon.name : null, rows
-            };
-        }
     }
 
     internal sealed class SkylarkTacticalVector : MonoBehaviour

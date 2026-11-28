@@ -74,14 +74,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
         private uint epoch;
         private bool searched, verifyRequested;
         private int forestCursor, frontCursor, verificationRound;
-        internal int CollapsedBuildings { get; private set; }
-        internal int CollapsedMapBuildings { get; private set; }
-        internal int ForestBatches { get; private set; }
-        internal int MaxDeathsPerFrame { get; private set; }
-        internal int Failures { get; private set; }
-        internal int NativeForestBurnCount { get; private set; }
-        internal int NativeForestRemainingCount { get; private set; }
-        internal float ForestRadius { get; private set; }
         internal bool Ready => searched && (GameManager.IsHeadless || forests.Count != 0);
 
         private void Awake() { Instance = this; epoch = Sa74Fallout.Epoch; }
@@ -178,7 +170,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
                 Front front = fronts[frontCursor++ % fronts.Count];
                 Demolish(front, ref deathWork, ref checks);
             }
-            MaxDeathsPerFrame = Math.Max(MaxDeathsPerFrame, DeathBudget - deathWork);
             ClearOneForestBatch();
         }
 
@@ -221,14 +212,12 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
                 if (target.Building != null && !target.Building.disabled)
                 {
                     target.Building.DisableUnit();
-                    CollapsedBuildings++;
                     budget--;
                 }
                 else if (target.MapBuilding != null && target.Set != null && target.Set.IsServer &&
                     target.Index >= 0 && target.Index < target.Set.buildingStates.Count && target.Set.buildingStates[target.Index])
                 {
                     target.Set.DestroyBuilding(target.Index);
-                    CollapsedMapBuildings++;
                     budget--;
                 }
             }
@@ -261,8 +250,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
                 }
                 if (commands == 0) return;
                 Graphics.ExecuteCommandBuffer(clearCommands);
-                ForestBatches++;
-                ForestRadius = Mathf.Max(ForestRadius, radius);
                 front.ClearedRadius = radius;
                 if (complete) RequestVerification();
 
@@ -273,8 +260,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
         private void PollForest()
         {
             int budget = VerificationBudget;
-            NativeForestBurnCount = 0;
-            NativeForestRemainingCount = 0;
             for (int i = 0; i < forests.Count; i++)
             {
                 Forest forest = forests[i];
@@ -282,7 +267,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
                 {
                     forest.Capturing = false;
                     if (!forest.Capture.hasError) forest.Before = forest.Capture.GetData<Vector3>().ToArray();
-                    else Failures++;
                 }
                 if (forest.Restore && forest.Before != null)
                 {
@@ -301,7 +285,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
                 {
                     forest.Verifying = false;
                     if (!forest.Verification.hasError) forest.After = forest.Verification.GetData<Vector3>().ToArray();
-                    else Failures++;
                 }
                 if (forest.After != null)
                 {
@@ -316,8 +299,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
                     }
                     if (forest.Cursor == count) forest.After = null;
                 }
-                NativeForestBurnCount += forest.Burned;
-                NativeForestRemainingCount += forest.Remaining;
             }
             if (verifyRequested)
             {
@@ -347,31 +328,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             Instance.verifyRequested = true;
         }
 
-        internal static Dictionary<string, object> Snapshot()
-        {
-            Sa74Destruction service = Instance;
-            int pending = 0, positions = 0;
-            if (service != null)
-            {
-                for (int i = 0; i < service.fronts.Count; i++) pending += service.fronts[i].Buildings.Count - service.fronts[i].Next;
-                for (int i = 0; i < service.forests.Count; i++) positions += service.forests[i].Count;
-            }
-            return new Dictionary<string, object>
-            {
-                ["ready"] = service != null && service.Ready,
-                ["buildingTargets"] = service?.targets.Count ?? 0, ["pendingBuildings"] = pending,
-                ["collapsedBuildings"] = service?.CollapsedBuildings ?? 0,
-                ["collapsedMapBuildings"] = service?.CollapsedMapBuildings ?? 0,
-                ["deathBudget"] = DeathBudget, ["maxDeathsPerFrame"] = service?.MaxDeathsPerFrame ?? 0,
-                ["indexBudget"] = IndexBudget, ["verificationBudget"] = VerificationBudget,
-                ["forestRenderers"] = service?.forests.Count ?? 0, ["forestPositions"] = positions,
-                ["forestBatches"] = service?.ForestBatches ?? 0, ["forestRadius"] = service?.ForestRadius ?? 0f,
-                ["nativeForestBurnCount"] = service?.NativeForestBurnCount ?? 0,
-                ["nativeForestRemainingCount"] = service?.NativeForestRemainingCount ?? 0,
-                ["verificationPending"] = service?.verifyRequested ?? false, ["failures"] = service?.Failures ?? 0
-            };
-        }
-
         internal static void Reset() => Instance?.ResetAftermath();
 
         private void ResetAftermath()
@@ -387,8 +343,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             }
             if (beforeBlastMap != null && capturedBlastMap != null) Graphics.Blit(beforeBlastMap, capturedBlastMap);
             DetailRenderer.DatumShifted = true;
-            CollapsedBuildings = CollapsedMapBuildings = ForestBatches = MaxDeathsPerFrame = NativeForestBurnCount = NativeForestRemainingCount = Failures = 0;
-            ForestRadius = 0f;
             verifyRequested = false;
             forestCursor = frontCursor = 0;
             epoch = Sa74Fallout.Epoch;

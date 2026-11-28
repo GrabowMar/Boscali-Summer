@@ -217,7 +217,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             if (pod == null || !pod.LaunchCell(cellIndex, null)) return;
             pod.ammo = Mathf.Clamp(reportedAmmo, 0, pod.MaxAmmo);
             pod.RefreshSelectedHud();
-            VanguardStats.Bump("aegis.mirror");
         }
 
         internal static void Fire(Aircraft aircraft)
@@ -249,14 +248,12 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             Missile threat = FindClosestThreat(aircraft, allowEngagedFallback: !held);
             if (threat == null)
             {
-                VanguardStats.Bump("aegis.noThreat");
                 Notice(aircraft, state, AegisCue.NoThreat, now, held);
                 return;
             }
 
             if (!pod.LaunchCell(cellIndex, threat)) return;
             state.NextFire = now + AegisIntercept.FireCooldown;
-            VanguardStats.Bump("aegis.cmLaunch");
             float range = FastMath.Distance(threat.GlobalPosition(), aircraft.GlobalPosition());
             AegisNet.RaiseLaunch(aircraft, (byte)pod.PodIndex, (byte)cellIndex, (byte)Mathf.Clamp(pod.ammo, 0, byte.MaxValue), range);
         }
@@ -312,7 +309,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
     internal sealed partial class VanguardFlight
     {
         private bool snap;
-        private int passDm = int.MaxValue;
 
         private void InitAegis()
         {
@@ -321,11 +317,9 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             if (snap && !SnapInEnvelope())
             {
                 snap = false;
-                VanguardStats.Bump("aegis.snapRejected");
             }
             if (snap)
             {
-                VanguardStats.Bump("aegis.snapAway");
                 return;
             }
             Vector3 up = launcher != null ? launcher.transform.up : Vector3.up;
@@ -377,18 +371,10 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             if (missile.IsServer && missile.timeSinceSpawn >= AegisEnvelope.ArmSeconds && hasInterceptSample)
             {
                 Vector3 closing = (target.rb != null ? target.rb.velocity : Vector3.zero) - missile.rb.velocity;
-                if (!snap)
-                {
-                    Vector3 step = relative - previousInterceptRelative;
-                    float along = step.sqrMagnitude < 1e-8f ? 0f : Mathf.Clamp01(-Vector3.Dot(previousInterceptRelative, step) / step.sqrMagnitude);
-                    int pass = (int)((previousInterceptRelative + step * along).magnitude * 10f);
-                    if (pass < passDm) VanguardStats.Counters["aegis.defencePassDm"] = passDm = pass;
-                }
                 if (target is Missile threat && AegisEnvelope.Contact(previousInterceptRelative, relative, AegisEnvelope.ProximityRadius))
                 {
                     float damage = Mathf.Max(AegisSnap.Damage(PierceDamage(missile), closing.magnitude, 1f), AegisIntercept.MinKillDamage);
                     threat.TakeDamage(damage, 0f, 1f, 0f, 0f, Dealer());
-                    VanguardStats.Bump("aegis.defenceContact");
                     AegisNet.Raise(launcher, AegisCue.Destroyed);
                     Detonate();
                     return;
@@ -420,7 +406,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
                 }
             }
             struck?.TakeDamage(AegisSnap.Damage(PierceDamage(missile), closing, AegisSnap.DamageScale), 0f, 1f, 0f, 0f, Dealer());
-            VanguardStats.Bump("aegis.snapHit");
             AegisNet.Raise(launcher, AegisCue.SnapHit);
             Detonate();
         }

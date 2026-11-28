@@ -173,7 +173,6 @@ namespace BoscaliSummer.Features.Vanguard.Networking
             {
                 if (station.Ammo <= 0)
                 {
-                    VanguardStats.Bump("lance.rejected");
                     return;
                 }
                 int count = Mathf.Clamp(intent.Count, 1, pods);

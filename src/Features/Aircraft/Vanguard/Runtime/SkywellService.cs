@@ -249,7 +249,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             if (!kit.StowRequested && (speed > SkywellZone.AutoReelSpeed || kit.Tanker.radarAlt < SkywellZone.StowAltitude))
             {
                 kit.Reeling = true;
-                VanguardStats.Bump("skywell.autoReel");
                 RequestStow(kit, now);
             }
         }
@@ -278,7 +277,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             if ((centre - t.transform.position).sqrMagnitude > RestockRadius * RestockRadius) return;
             kit.FuelKg = FuelStockKg;
             kit.Rounds = SkywellMagazine.Rounds;
-            VanguardStats.Bump("skywell.restock");
             Publish(kit);
         }
 
@@ -367,7 +365,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             if (now < kit.CallEnd) return;
             strikes.TryGetValue(c, out int count);
             strikes[c] = ++count;
-            VanguardStats.Bump("skywell.timeout");
             cooldown[c] = now + Mathf.Min(MaxStrikeCooldown, StrikeCooldown * count);
             kit.Caller = null;
         }
@@ -423,7 +420,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             if (kit.Exit.Update(SkywellZone.Contains(rel, relSpeed, roll), now))
             {
                 kit.LostUntil = now + LostFlagSeconds;
-                VanguardStats.Bump("skywell.zoneLost");
                 Drop(kit, PitRelease.ZoneLost);
                 return;
             }

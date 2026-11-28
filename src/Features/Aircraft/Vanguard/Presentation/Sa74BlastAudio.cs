@@ -17,14 +17,12 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
         private static Sa74BlastAudio instance;
         private readonly AudioSource[] sources = new AudioSource[MaximumVoices];
         private readonly AudioLowPassFilter[] filters = new AudioLowPassFilter[MaximumVoices];
-        private readonly float[] output = new float[512];
         private readonly HashSet<uint> seen = new HashSet<uint>();
         private readonly List<Arrival> arrivals = new List<Arrival>();
         private GameObject audioRoot;
         private AudioClip clip;
         private bool audioFailed;
         private uint epoch;
-        private float nextOutputSample;
 
         private sealed class Arrival
         {
@@ -35,46 +33,7 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
         }
 
         internal static bool Ready => instance != null && instance.clip != null;
-        internal static string ClipName => Ready ? instance.clip.name : "";
-        internal static bool EffectsRouted
-        {
-            get
-            {
-                var mixer = SoundManager.i != null ? SoundManager.i.EffectsMixer : null;
-                if (instance == null || mixer == null) return false;
-                foreach (AudioSource source in instance.sources)
-                    if (source != null && source.isPlaying && source.outputAudioMixerGroup == mixer) return true;
-                return false;
-            }
-        }
         internal static bool OwnsNativeAudio => Ready;
-        internal static int Played { get; private set; }
-        internal static int Observed { get; private set; }
-        internal static int Skipped { get; private set; }
-        internal static int NativeSuppressed { get; private set; }
-        internal static uint LastEvent { get; private set; }
-        internal static float LastDelay { get; private set; }
-        internal static float Gain { get; private set; }
-        internal static float OutputRms { get; private set; }
-        internal static int Pending
-        {
-            get
-            {
-                int count = 0;
-                if (instance != null) foreach (Arrival arrival in instance.arrivals) if (!arrival.Resolved) count++;
-                return count;
-            }
-        }
-        internal static int Voices
-        {
-            get
-            {
-                int count = 0;
-                if (instance != null) foreach (AudioSource source in instance.sources) if (source != null && source.isPlaying) count++;
-                return count;
-            }
-        }
-
         private void Awake()
         {
             instance = this;
@@ -90,10 +49,9 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
             if (owner.epoch != Sa74Fallout.Epoch) owner.ResetForScene();
             if (!owner.seen.Add(site.Id)) return;
             float age = Mathf.Max(0f, Time.time - site.Started);
-            Observed++;
-            if (!fresh || age > 2f || owner.audioFailed) { Skipped++; return; }
+            if (!fresh || age > 2f || owner.audioFailed) { return; }
             owner.arrivals.RemoveAll(a => a.Resolved && a.Voice < 0);
-            if (owner.arrivals.Count >= MaximumPending) { Skipped++; return; }
+            if (owner.arrivals.Count >= MaximumPending) { return; }
             owner.arrivals.Add(new Arrival { Site = site, LastAge = age });
         }
 
@@ -130,14 +88,13 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
             bool cockpit = cameras != null && cameras.currentState == cameras.cockpitState;
             SoundManager sound = SoundManager.i;
             var mixer = sound != null ? sound.EffectsMixer : null;
-            Gain = 0f;
             foreach (Arrival arrival in arrivals)
             {
                 if (arrival.Resolved && arrival.Voice < 0) continue;
                 float age = Mathf.Max(0f, Time.time - arrival.Site.Started);
                 if (arrival.Voice < 0 && age > MaximumArrivalAge)
                 {
-                    arrival.Resolved = true; Skipped++;
+                    arrival.Resolved = true;
                     continue;
                 }
                 float delta = age - arrival.LastAge;
@@ -146,7 +103,7 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
                 if (delta < -.15f || delta > Mathf.Max(.75f, Time.deltaTime * 2f + .15f))
                 {
                     if (arrival.Voice >= 0) sources[arrival.Voice].Stop();
-                    arrival.Voice = -1; arrival.Resolved = true; Skipped++;
+                    arrival.Voice = -1; arrival.Resolved = true;
                     continue;
                 }
                 Vector3 direction = arrival.Site.Position.ToLocalPosition() - camera.transform.position;
@@ -160,14 +117,13 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
                 else
                 {
                     if (age < ArrivalSeconds(distance) || clip == null || mixer == null) continue;
-                    if (distance > MaximumDistance) { arrival.Resolved = true; Skipped++; continue; }
+                    if (distance > MaximumDistance) { arrival.Resolved = true; continue; }
                     int free = -1;
                     for (int i = 0; i < MaximumVoices && free < 0; i++) if (!sources[i].isPlaying) free = i;
                     arrival.Resolved = true;
 
-                    if (free < 0) { Skipped++; continue; }
+                    if (free < 0) { continue; }
                     arrival.Voice = free;
-                    Played++; LastEvent = arrival.Site.Id; LastDelay = ArrivalSeconds(distance);
                     if (cameras != null) cameras.ShakeCamera(.65f * gain, .15f * gain);
                 }
                 AudioSource source = sources[arrival.Voice];
@@ -175,19 +131,7 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
                 source.volume = gain;
                 source.panStereo = distance > 1f ? Mathf.Clamp(Vector3.Dot(camera.transform.right, direction / distance) * .45f, -.45f, .45f) : 0f;
                 filters[arrival.Voice].cutoffFrequency = Mathf.Min(cockpit ? 2600f : 9000f, 9000f / (1f + distance / 18000f));
-                Gain = Mathf.Max(Gain, gain);
                 if (!source.isPlaying) source.Play();
-            }
-            if (Time.unscaledTime < nextOutputSample) return;
-            nextOutputSample = Time.unscaledTime + .1f;
-            OutputRms = 0f;
-            foreach (AudioSource source in sources)
-            {
-                if (source == null || !source.isPlaying) continue;
-                source.GetOutputData(output, 0);
-                float energy = 0f;
-                foreach (float sample in output) energy += sample * sample;
-                OutputRms = Mathf.Max(OutputRms, Mathf.Sqrt(energy / output.Length));
             }
         }
 
@@ -195,8 +139,6 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
         {
             foreach (AudioSource source in sources) if (source != null) source.Stop();
             arrivals.Clear(); seen.Clear(); epoch = Sa74Fallout.Epoch;
-            Played = Observed = Skipped = NativeSuppressed = 0;
-            LastEvent = 0; LastDelay = Gain = OutputRms = 0f;
         }
         private void OnDestroy()
         {
@@ -204,8 +146,6 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
             if (audioRoot != null) Destroy(audioRoot);
             if (instance == this) instance = null;
         }
-
-        internal static void CountNativeSuppressed() => NativeSuppressed++;
     }
 
     [HarmonyPatch(typeof(ExplosionAudio), "Start")]
@@ -215,7 +155,6 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
         {
             if (!Sa74BlastAudio.OwnsNativeAudio || __instance.GetComponentInParent<Sa74BlastTag>() == null) return true;
             foreach (AudioSource source in __instance.GetComponentsInChildren<AudioSource>(true)) { source.Stop(); source.enabled = false; }
-            Sa74BlastAudio.CountNativeSuppressed();
             UnityEngine.Object.Destroy(__instance);
             return false;
         }

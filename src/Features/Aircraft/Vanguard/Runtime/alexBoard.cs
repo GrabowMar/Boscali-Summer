@@ -93,7 +93,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             }
             GlobalPosition aim = AimPoint(threat);
             threat.SetAimpoint(aim + AlexKite.DeflectShift(decoy.GlobalPosition() - aim), TargetVel(threat));
-            VanguardStats.Bump("alex.deflected_ticks");
         }
     }
 

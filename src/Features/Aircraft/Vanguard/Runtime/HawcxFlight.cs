@@ -11,7 +11,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
         private static readonly Predicate<Missile> Gone = m => m == null || m.disabled;
 
         private bool hawcxFinal, hawcxGlow, hawcxSeparated;
-        private int hawcxSkip;
         private Unit hawcxDesignation;
 
         private void PlanHawcx(GlobalPosition pos, float age)
@@ -42,10 +41,8 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             if (!hawcxSeparated && age >= GlideProfile.BoostTime)
             {
                 hawcxSeparated = true;
-                VanguardStats.Bump("hawcx.separations");
             }
             bool glow = GlideProfile.Glow(phase, age, missile.speed, altitude, hawcxGlow);
-            if (glow && !hawcxGlow) VanguardStats.Bump("hawcx.glowPhases");
             if (glow != hawcxGlow)
             {
                 if (glow) HawcxGlowing.Add(missile);
@@ -53,13 +50,9 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
                 HawcxGlowing.RemoveWhere(Gone);
             }
             hawcxGlow = glow;
-            int skip = phase == GlidePhase.Glide ? GlideProfile.SkipAt(age) : 0;
-            if (skip > 0 && skip != hawcxSkip) VanguardStats.Bump("hawcx.skips");
-            hawcxSkip = skip;
             if (phase == GlidePhase.Terminal && !hawcxFinal)
             {
                 hawcxFinal = true;
-                VanguardStats.Bump("hawcx.finals");
             }
         }
 
@@ -73,7 +66,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             if (!GlideProfile.CanNudge(FastMath.Distance(aim, designated.GlobalPosition()))) return false;
             target = designated;
             missile.SetTarget(designated);
-            VanguardStats.Bump("hawcx.shifts");
             return true;
         }
     }

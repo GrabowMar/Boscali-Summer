@@ -15,7 +15,6 @@ namespace BoscaliSummer.Features.Vanguard.Domain
         public static float Growth(float age) => 1f - (float)Math.Exp(-Math.Max(0f, age) / GrowthTau);
         public static float StemFactor(float age) => .50f + .50f * Smooth(StemSettleStart, StemSettleEnd, age);
 
-        public static float CapDrift(float age, float windSpeed) => Math.Max(0f, age) * windSpeed;
         public static float TorusMorph(float age) => Smooth(FireballMorphStart, FireballMorphEnd, age);
         public static float PoseInterval(float age) => age < FastPoseSeconds ? 0f : ThrottledPoseInterval;
 

@@ -285,7 +285,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             }
             pod.Phase = LancePhase.Charging;
             pod.HoldStart = pod.LastHold = pod.NextSend = now;
-            VanguardStats.Bump("lance.charges");
         }
 
         private void Update()
@@ -335,7 +334,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
                     {
                         pod.Phase = LancePhase.Idle;
                         LanceNet.SendCancel(pod);
-                        VanguardStats.Bump("lance.cancels");
                         break;
                     }
                     float charge = LanceCapacitor.Charge(now - pod.HoldStart);
@@ -413,9 +411,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             pod.RechargeTotal = recharge;
             pod.LastPower = power;
             pod.ShotAt = now;
-            VanguardStats.Bump("lance.shots", count);
-            VanguardStats.Bump("lance.volleys");
-            if (fault) VanguardStats.Bump("lance.faults");
 
             Kick(aircraft, pod.Gun, power);
             foreach (LancePod member in Volley)

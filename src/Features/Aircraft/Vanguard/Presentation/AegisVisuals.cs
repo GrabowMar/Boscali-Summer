@@ -83,7 +83,6 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
             rig.openedAt[index] = Time.time;
             rig.status.Set(Cycling, 0.22f);
             rig.enabled = true;
-            VanguardStats.Bump("aegis.doorOpen");
         }
 
         private static void TintGlass(Transform glass)
@@ -163,7 +162,6 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
             float open = AegisSnap.Fins(missile.timeSinceSpawn);
             for (int i = 0; i < fins.Length; i++) fins[i].Apply(open);
             if (open < 1f) return;
-            VanguardStats.Bump("aegis.finsOpen");
             enabled = false;
         }
     }

@@ -25,7 +25,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
     {
         private const float PlanSeconds = .2f;
         private const float HudSeconds = .2f;
-        private readonly HashSet<uint> known = new HashSet<uint>();
         private readonly List<Unit> candidates = new List<Unit>();
         private readonly List<float> ranges = new List<float>();
         private Missile missile;
@@ -95,7 +94,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
 
             missile.SetTarget(null);
             missile.onDisableUnit += Unmark;
-            VanguardStats.Bump("kestrel.launch");
         }
 
         public void TickHost()
@@ -115,7 +113,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
         {
             GlobalPosition here = missile.GlobalPosition();
             missile.UpdateRadarAlt();
-            if (GlaiveProfile.Crashing(missile.radarAlt, age)) { VanguardStats.Bump("kestrel.lost"); Remove(); return; }
+            if (GlaiveProfile.Crashing(missile.radarAlt, age)) { Remove(); return; }
             Designate();
             if (GroundHostile(objectiveUnit) && missile.NetworkHQ.TryGetKnownPosition(objectiveUnit, out GlobalPosition seen)) objective = seen;
             Vector3 toObjective = objective - here; toObjective.y = 0f;
@@ -145,10 +143,9 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
         {
             Phase = next;
             nextSnapshot = 0f;
-            if (next == KestrelPhase.Station) { enteredOrbit = Time.time; VanguardStats.Bump("kestrel.orbit"); return; }
+            if (next == KestrelPhase.Station) { enteredOrbit = Time.time; return; }
             departedAt = Time.time; Spotted = 0;
             Release();
-            VanguardStats.Bump("kestrel.depart");
         }
 
         private void Designate()
@@ -184,7 +181,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
                 if (!KestrelProfile.MaySpot(range, unit is GroundVehicle, unit is Ship) || !unit.LineOfSight(eye, 1000f)) continue;
                 hq.RpcUpdateTrackingInfo(unit.persistentID);
                 sent++;
-                if (known.Add(unit.persistentID.Id)) VanguardStats.Bump("kestrel.spot");
                 if (unit is GroundVehicle) { candidates.Add(unit); ranges.Add(range); }
             }
             cursor = all.Count > 0 ? (cursor + scanned) % all.Count : 0;
@@ -205,7 +201,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             hq.UpdateLasedState(pick, true);
             Lased = pick; held = true;
             pick.onDisableUnit += Unmark;
-            VanguardStats.Bump("kestrel.lase");
         }
 
         private void Unmark(Unit _) => Release();
@@ -217,7 +212,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             Unit unit = Lased; Lased = null;
             unit.onDisableUnit -= Unmark;
             if (markedBy != null) markedBy.UpdateLasedState(unit, false);
-            VanguardStats.Bump("kestrel.release");
         }
 
         private void Remove()

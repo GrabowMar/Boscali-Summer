@@ -84,7 +84,6 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
         private void Splash()
         {
             splashed = true;
-            if (kit.Count > 0) VanguardStats.Bump("orca.kitDetached");
             foreach (Transform part in kit) ThrowOff(part);
             kit.Clear();
 
@@ -116,7 +115,6 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
             if (!spun)
             {
                 spun = true;
-                VanguardStats.Bump("orca.rotor");
             }
             rotorAngle = Mathf.Repeat(rotorAngle + degPerSec * Time.deltaTime, 360f);
             rotor.localRotation = Quaternion.AngleAxis(rotorAngle, rotorAxis) * rotorRest;
@@ -136,7 +134,6 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
             foam.Play();
             if (foamed) return;
             foamed = true;
-            VanguardStats.Bump("orca.bubbles");
         }
 
         private void StopFoam()
