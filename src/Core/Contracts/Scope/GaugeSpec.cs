@@ -54,6 +54,8 @@ namespace BoscaliSummer.Core.Contracts
             Providers.RemoveAt(at);
         }
 
+        public static bool TryRead(string id, out GaugeSpec spec) => TryRead(Ids.IndexOf(id), out spec);
+
         public static bool TryRead(int index, out GaugeSpec spec)
         {
             spec = default;

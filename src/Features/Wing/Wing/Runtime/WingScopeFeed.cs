@@ -280,7 +280,7 @@ namespace BoscaliSummer.Modules.Wing.Runtime
 
         private void Autopilot()
         {
-            cache.HasAutopilot = PlayerAutopilotGauge.Read(out GaugeSpec g);
+            cache.HasAutopilot = ScopeGauges.TryRead("ap", out GaugeSpec g);
             cache.ApText = g.Text;
             cache.ApSub = g.Sub;
             cache.ApProgress = g.Value;

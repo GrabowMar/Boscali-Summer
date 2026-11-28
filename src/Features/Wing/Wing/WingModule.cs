@@ -6,6 +6,7 @@ using BoscaliSummer.Modules.Wing.Runtime;
 using BoscaliSummer.Core.Contracts;
 using BoscaliSummer.Core.Modules;
 using BoscaliSummer.Core.Flight;
+using BoscaliSummer.Core.Services;
 
 namespace BoscaliSummer.Modules.Wing
 {
@@ -67,7 +68,9 @@ namespace BoscaliSummer.Modules.Wing
             runtime.Register(new WingPlans());
             runtime.Register(new WingChatter());
             runtime.Register(new SpawnService());
-            runtime.Register(new PlayerAutopilot());
+            var autopilot = new PlayerAutopilot();
+            runtime.Register(autopilot);
+            context.AddService<IPlayerAutopilot>(autopilot);
             context.OnTeardown(PlayerAutopilotGauge.Unregister);
             runtime.Register(new WingHotkeys());
             runtime.Register(new WingHudPanel());

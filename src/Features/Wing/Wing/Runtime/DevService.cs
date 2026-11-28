@@ -3,6 +3,8 @@ using UnityEngine;
 
 using BoscaliSummer.Modules.Wing.Domain;
 using BoscaliSummer.Modules.Wing.Configuration;
+using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Services;
 namespace BoscaliSummer.Modules.Wing.Runtime
 {
     internal sealed class DevService : IWingService
@@ -40,12 +42,11 @@ namespace BoscaliSummer.Modules.Wing.Runtime
         {
             BridgeState b = BridgeState.Instance;
             if (b == null) return;
-            PlayerAutopilot ap = PlayerAutopilot.Instance;
             int n = wing != null ? wing.Members.Count : 0;
             b.Summary = wing?.Selection == null ? "wing disabled"
                 : $"{n} member(s), {wing.Selection.Current.Id} {wing.Selection.Spacing} {wing.Selection.SpacingMetres:0} m, " +
                   $"leader {(wing.Leader != null ? wing.Leader.definition.unitName : "none")}";
-            b.Autopilot = ap != null ? WingHudText.Autopilot(ap.Session.Spec, ap.Session.LateralOverride, ap.Session.VerticalOverride) : "";
+            b.Autopilot = ModuleServices.TryGet(out IPlayerAutopilot ap) ? ap.Status : "";
             b.AiMsPerFrame = wing != null ? wing.LastFrameAiMs : 0.0;
             for (int i = 0; i < b.Members.Length; i++)
             {

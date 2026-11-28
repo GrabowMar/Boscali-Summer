@@ -4,9 +4,10 @@ using UnityEngine;
 using BoscaliSummer.Modules.Wing.Domain;
 using BoscaliSummer.Modules.Wing.Presentation;
 using BoscaliSummer.Core.Flight;
+using BoscaliSummer.Core.Contracts;
 namespace BoscaliSummer.Modules.Wing.Runtime
 {
-    internal sealed class PlayerAutopilot : IWingService
+    internal sealed class PlayerAutopilot : IWingService, IPlayerAutopilot
     {
         public static float Aggression = 0.3f;
 
@@ -55,6 +56,31 @@ namespace BoscaliSummer.Modules.Wing.Runtime
 
         public void FixedTick(float dt)
         {
+        }
+
+        public bool Engaged => Session.Engaged;
+
+        public bool NavActive => Session.Spec.Lateral == LateralHold.Nav;
+
+        public string Status => WingHudText.Autopilot(Session.Spec, Session.LateralOverride, Session.VerticalOverride, Nav.Index, Nav.Count);
+
+        public bool LandingEngaged => false;
+
+        public bool CanLand => false;
+
+        public void ToggleLanding() { }
+
+        public void Command(AutopilotCommand c)
+        {
+            switch (c)
+            {
+                case AutopilotCommand.Level: SetLateral(LateralHold.Level); break;
+                case AutopilotCommand.Heading: SetLateral(LateralHold.Heading); break;
+                case AutopilotCommand.Altitude: SetVertical(VerticalHold.Altitude); break;
+                case AutopilotCommand.VerticalSpeed: SetVertical(VerticalHold.VerticalSpeed); break;
+                case AutopilotCommand.Speed: ToggleSpeed(); break;
+                default: Off(); break;
+            }
         }
 
         public void SetLateral(LateralHold mode)
@@ -247,7 +273,7 @@ namespace BoscaliSummer.Modules.Wing.Runtime
 
         private void Announce()
         {
-            string text = WingHudText.Autopilot(Session.Spec, Session.LateralOverride, Session.VerticalOverride, Nav.Index, Nav.Count);
+            string text = Status;
             WingToast.Show(text.Length == 0 ? "Autopilot off" : text);
         }
 
