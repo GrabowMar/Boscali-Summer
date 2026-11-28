@@ -28,33 +28,7 @@ namespace BoscaliSummer.Features.Support.Presentation.Fronts
         private int seenSel, seenPkt = SpaceFeedRules.ResolvePackets;
         private readonly Blocks coarse = new Blocks("BoscaliDownlinkCoarse"), fine = new Blocks("BoscaliDownlinkFine");
 
-#if !PUBLIC_RELEASE
-
-        internal static float AcquireSlow = 1f;
-        private static float Slow => Mathf.Clamp(AcquireSlow, 1f, 20f);
-#else
         private const float Slow = 1f;
-#endif
-
-#if !PUBLIC_RELEASE
-
-        internal static class PaneCost
-        {
-            private static double tickSum, tickMax, paintSum, paintMax;
-            private static int ticks, paints;
-
-            private static double Ms(long t0) => (System.Diagnostics.Stopwatch.GetTimestamp() - t0) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
-            public static void Tick(long t0) { double ms = Ms(t0); tickSum += ms; ticks++; if (ms > tickMax) tickMax = ms; }
-            public static void Paint(long t0) { double ms = Ms(t0); paintSum += ms; paints++; if (ms > paintMax) paintMax = ms; }
-
-            public static void Read(System.Collections.Generic.IDictionary<string, object> r)
-            {
-                r["dlTickMs"] = ticks > 0 ? tickSum / ticks : 0.0; r["dlTickMax"] = tickMax; r["dlTicks"] = ticks;
-                r["dlPaintMs"] = paints > 0 ? paintSum / paints : 0.0; r["dlPaintMax"] = paintMax; r["dlPaints"] = paints;
-                tickSum = tickMax = paintSum = paintMax = 0.0; ticks = paints = 0;
-            }
-        }
-#endif
 
         internal int AcquirePhase => last != null && last.Feed != null ? SpaceFeedRules.AcquirePhase(Time.unscaledTime - acqAt, last.Feed.Link, Slow, out _) : 3;
 

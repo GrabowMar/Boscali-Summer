@@ -32,15 +32,9 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
         internal static bool GameplayOpen => CanReturn && !GameplayUI.GameIsPaused && !DynamicMap.mapMaximized;
 
         internal static bool PointerHeld => Input.GetKey(KeyCode.LeftAlt)
-#if !PUBLIC_RELEASE
-            || TestPointer
-#endif
             ;
         internal static bool CanUseHudPointer => GameplayOpen && (CursorManager.GetFlags() & PanelOwners) == 0;
         internal static bool CanRead => Application.isFocused && !PointerHeld && !Cursor.visible && CanUseHudPointer;
-#if !PUBLIC_RELEASE
-        internal static bool TestPointer { get; set; }
-#endif
 
         internal bool ReturnPressed => Application.isFocused && (Pressed(settings.Release.Value) ||
             CanRead && ButtonDown(MappedPlayer(), "Cancel"));

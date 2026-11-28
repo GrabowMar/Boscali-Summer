@@ -37,10 +37,6 @@ namespace BoscaliSummer.Features.Radio.Runtime
         private float crossfadeSeconds = 1.5f;
         private float currentGain = 1f, incomingGain = 1f;
 
-#if !PUBLIC_RELEASE
-        internal int ActiveLoads { get; private set; }
-#endif
-
         public RadioProgram(MonoBehaviour runner, GameObject host, string name, ManualLogSource logger)
         {
             this.runner = runner ?? throw new ArgumentNullException(nameof(runner));
@@ -154,9 +150,6 @@ namespace BoscaliSummer.Features.Radio.Runtime
                 if (handler != null) handler.streamAudio = false;
                 int generation = loadGeneration;
                 UnityWebRequestAsyncOperation operation = pendingRequest.SendWebRequest();
-#if !PUBLIC_RELEASE
-                ActiveLoads++;
-#endif
                 LoadTrackAsync(title, startTime, paused, generation, pendingRequest, operation).Forget();
                 return true;
             }
@@ -262,9 +255,6 @@ namespace BoscaliSummer.Features.Radio.Runtime
             {
                 if (request == pendingRequest) pendingRequest = null;
                 request.Dispose();
-#if !PUBLIC_RELEASE
-                ActiveLoads--;
-#endif
             }
         }
 

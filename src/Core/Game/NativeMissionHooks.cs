@@ -29,11 +29,6 @@ namespace BoscaliSummer.Core.Game
     internal static class UnitReportKilledPatch
     {
         internal static event Action<Unit> AfterReport;
-#if !PUBLIC_RELEASE
-        internal static event Action<Unit> BeforeReport;
-
-        private static void Prefix(Unit __instance) => BeforeReport?.Invoke(__instance);
-#endif
 
         private static MethodBase TargetMethod() => AccessTools.DeclaredMethod(typeof(Unit), "ReportKilled", Type.EmptyTypes);
         private static bool Prepare() => TargetMethod() != null;

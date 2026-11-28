@@ -262,15 +262,6 @@ namespace BoscaliSummer.Features.Support.Presentation.Fronts
 
         internal bool DownlinkShown => OrbitWatchShown && Orbit != null && Orbit.OperateDownlinkShown;
 
-#if !PUBLIC_RELEASE
-        internal void ShowOrbitOperateForAutomation()
-        {
-            if (shownFront != (int)Front.Space || tabOf[shownFront] == OrbitRoom.OperateTab) return;
-            ShowTab(shownFront, OrbitRoom.OperateTab);
-            LeaveFirstTab(shownFront);
-        }
-#endif
-
         private void LeaveFirstTab(int room)
         {
             rooms[room].EndPicks();

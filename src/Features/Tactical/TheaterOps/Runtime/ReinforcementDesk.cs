@@ -114,28 +114,6 @@ namespace BoscaliSummer.Features.TheaterOps.Runtime
             SortiesAvailable = false;
         }
 
-#if !PUBLIC_RELEASE
-
-        internal bool TryRead(FactionHQ hq, out int credits, out int bought, out int outcomeSeq, out int aiWaves, out string trail, out int priceMatches)
-        {
-            credits = bought = outcomeSeq = aiWaves = priceMatches = 0; trail = "";
-            if (hq == null || !books.TryGetValue(hq.GetInstanceID(), out Books b)) return false;
-            credits = b.Ledger.Credits; bought = b.Ledger.Bought + b.Extra; outcomeSeq = b.Seq; aiWaves = b.AiWaves; trail = b.Trail; priceMatches = b.PriceMatches;
-            return true;
-        }
-
-        internal void SetAiSwitch(bool on)
-        {
-            if (settings != null) settings.AiStaffConvoys.Value = on;
-        }
-
-        internal void ArmAi(FactionHQ hq)
-        {
-            Books b = Of(hq);
-            if (b != null) b.NextAi = 0f;
-        }
-#endif
-
         private bool TryBuy(FactionHQ hq, Books b, StaffLog log, float now)
         {
             TheaterLogisticsService logistics = TheaterLogisticsService.Active;

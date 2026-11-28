@@ -25,16 +25,8 @@ namespace BoscaliSummer.Features.Spooktober.Runtime
 
         internal static void Forget() => Side.Forget();
 
-#if !PUBLIC_RELEASE
-
-        internal static bool FakeRemote;
-#endif
-
         internal static bool RemoteClients()
         {
-#if !PUBLIC_RELEASE
-            if (FakeRemote) return true;
-#endif
             NetworkServer server = GameAccess.NetworkManagerOrNull?.Server;
             return server != null && server.Active && server.AllPlayers.Count > (server.LocalPlayer != null ? 1 : 0);
         }

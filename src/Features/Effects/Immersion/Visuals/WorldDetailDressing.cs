@@ -43,25 +43,10 @@ namespace BoscaliSummer.Features.Immersion.Visuals
         internal int DrawCalls { get; private set; }
         internal int CachedCells => cells.Count;
         internal int DamageRecords => burnCount;
-#if !PUBLIC_RELEASE
-        internal double CpuMilliseconds { get; private set; }
-        internal long CpuFrames { get; private set; }
-#endif
 
         internal void Tick(Camera camera, bool enabled)
         {
-#if !PUBLIC_RELEASE
-            long began = System.Diagnostics.Stopwatch.GetTimestamp();
-            try { TickCore(camera, enabled); }
-            finally
-            {
-                CpuMilliseconds += (System.Diagnostics.Stopwatch.GetTimestamp() - began) *
-                    (1000.0 / System.Diagnostics.Stopwatch.Frequency);
-                CpuFrames++;
-            }
-#else
             TickCore(camera, enabled);
-#endif
         }
 
         private void TickCore(Camera camera, bool enabled)

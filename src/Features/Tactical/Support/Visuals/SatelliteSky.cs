@@ -37,10 +37,6 @@ namespace BoscaliSummer.Features.Support.Visuals
         private static readonly bool[] hasGeo = new bool[SpaceRules.BirdCount];
 
         private static readonly int BaseColor = Shader.PropertyToID("_BaseColor");
-#if !PUBLIC_RELEASE
-
-        internal static bool DemoAll;
-#endif
 
         private SupportManager support;
         private readonly Transform[] birds = new Transform[SpaceRules.BirdCount];
@@ -78,9 +74,6 @@ namespace BoscaliSummer.Features.Support.Visuals
 
         public void ResetForScene()
         {
-#if !PUBLIC_RELEASE
-            DemoAll = false;
-#endif
             System.Array.Clear(hasGeo, 0, hasGeo.Length);
             for (int i = 0; i < birds.Length; i++)
             {
@@ -137,9 +130,6 @@ namespace BoscaliSummer.Features.Support.Visuals
                 present = false;
                 if (GameManager.GetLocalPlayer<Player>(out Player player) && player != null && support.TryGetSpaceFamily(player.HQ, out _))
                     for (int i = 0; i < has.Length; i++) { has[i] = support.HasSpaceBird(player.HQ, (BirdKind)i); present |= has[i]; }
-#if !PUBLIC_RELEASE
-                if (DemoAll) { present = true; for (int i = 0; i < has.Length; i++) has[i] = true; }
-#endif
             }
             if (GameManager.GetLocalPlayer<Player>(out Player me) && me != null)
                 for (int i = 0; i < hasGeo.Length; i++) hasGeo[i] = support.TryOwnGeo(me.HQ, i, out latest[i]);
@@ -164,9 +154,6 @@ namespace BoscaliSummer.Features.Support.Visuals
                 birds[i].position = (cam != null ? cam.transform.position : Vector3.zero) + skyDirections[i] * DisplayRange;
                 birds[i].localScale = new Vector3(size, size, size);
                 bool visible = has[i] && hasGeo[i] && latest[i].NextTheatrePass(now, out OrbitPass pass) && pass.Contains(now);
-#if !PUBLIC_RELEASE
-                visible |= DemoAll;
-#endif
                 if (birds[i].gameObject.activeSelf != visible) birds[i].gameObject.SetActive(visible);
                 if (visible)
                 {

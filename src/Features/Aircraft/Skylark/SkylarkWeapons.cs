@@ -214,18 +214,6 @@ namespace BoscaliSummer.Features.Skylark
         internal int CoilCount => coils != null ? coils.Length : 0;
         internal bool HasBayDoors => hasDoors;
 
-#if !PUBLIC_RELEASE
-        internal (float Gap, float Angle) MuzzleFit()
-        {
-            if (pitch == null || gun == null) return (-1f, -1f);
-            Transform visual = SkylarkTemplate.Node(pitch, "GunMuzzle");
-            Transform[] muzzles = SkylarkTemplate.Get<Transform[]>(gun, "muzzles");
-            if (visual == null || muzzles == null || muzzles.Length == 0 || muzzles[0] == null) return (-1f, -1f);
-            Transform native = muzzles[0];
-            return (Vector3.Distance(native.position, visual.position), Vector3.Angle(native.forward, visual.position - pitch.position));
-        }
-#endif
-
         internal void Configure(Dictionary<string, Transform> nodes)
         {
             yaw = nodes["GunTurret_Yaw"];

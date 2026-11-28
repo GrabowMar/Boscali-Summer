@@ -32,27 +32,7 @@ namespace BoscaliSummer.Features.Support.Presentation.Fronts
             if (script.Count > 0 && Time.unscaledTime - steppedAt >= script.Peek().Gap) { cur = script.Dequeue(); steppedAt = Time.unscaledTime; }
             else if (script.Count > 0) { cur.Wheel = 0f; cur.Esc = false; }
             else { cur.Wheel = 0f; cur.Esc = false; }
-#if !PUBLIC_RELEASE
-            Played++;
-            if (cur.Wheel != 0f) { LastWheel = cur.Wheel; LastWheelAt = cur.Pos; LastWheelFrame = frame; }
-#endif
         }
 
-#if !PUBLIC_RELEASE
-
-        internal static void Play(Vector2 pos, int held, float wheel = 0f, bool esc = false, float gap = 0f)
-        {
-            scripted = true;
-            script.Enqueue(new Frame { Pos = pos, Held = held, Wheel = wheel, Esc = esc, Gap = gap });
-        }
-
-        internal static int Pending => script.Count;
-
-        internal static int Played, LastWheelFrame;
-        internal static float LastWheel;
-        internal static Vector2 LastWheelAt;
-
-        internal static void Release() { script.Clear(); scripted = false; cur = prev = default; }
-#endif
     }
 }

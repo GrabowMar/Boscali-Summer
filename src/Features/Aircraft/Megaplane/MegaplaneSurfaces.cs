@@ -18,11 +18,6 @@ namespace BoscaliSummer.Features.Megaplane
         private readonly List<(Transform t, Quaternion rest, Vector3 axis)> flapsOuter = new List<(Transform, Quaternion, Vector3)>();
         private readonly List<(Transform t, Quaternion rest, float sign)> elevators = new List<(Transform, Quaternion, float)>();
 
-#if !PUBLIC_RELEASE
-        internal float InnerFlapAngle => flapsInner.Count > 0 && flapsInner[0].t != null
-            ? Quaternion.Angle(flapsInner[0].rest, flapsInner[0].t.localRotation) : 0f;
-#endif
-
         private void Awake()
         {
             aircraft = GetComponent<Aircraft>();

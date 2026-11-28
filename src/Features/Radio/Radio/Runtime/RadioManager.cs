@@ -652,58 +652,6 @@ namespace BoscaliSummer.Features.Radio.Runtime
             PlayCurrent();
         }
 
-#if !PUBLIC_RELEASE
-
-        internal static Dictionary<string, object> AutomationStep(string stationId, string faction, bool advance, string action, bool? receive, float? militaryVolume, float? musicVolume)
-        {
-            RadioManager radio = active;
-            if (radio == null || !radio.configured) return null;
-            if (receive.HasValue) radio.settings.ReceiveMilitary.Value = receive.Value;
-            if (militaryVolume.HasValue) radio.settings.MilitaryVolume.Value = Mathf.Clamp01(militaryVolume.Value);
-            if (musicVolume.HasValue) radio.settings.Volume.Value = Mathf.Clamp01(musicVolume.Value);
-            if (action == "stop") { radio.StopAll(); return radio.AutomationState(); }
-            if (action == "state") return radio.AutomationState();
-            if (!string.IsNullOrEmpty(stationId))
-                for (int i = 0; i < radio.stations.Length; i++)
-                    if (radio.stations[i].Id == stationId && i != radio.selectedChannel) radio.SelectChannelInternal(i);
-            if (!radio.receiver.Engaged) radio.PlayOnTune();
-            else if (advance) radio.NextTrack();
-            return radio.AutomationState();
-        }
-
-        internal Dictionary<string, object> AutomationState() => new Dictionary<string, object>
-        {
-            ["ok"] = true,
-            ["receive_military"] = ReceiveMilitary,
-            ["military_volume"] = MilitaryVolume,
-            ["music_volume"] = Volume,
-            ["duck_gain"] = duckGain,
-            ["duck_active"] = ReceiveMilitary && MilitaryVolume > 0f && Time.unscaledTime < duckUntil,
-            ["deck_engaged"] = DeckEngaged,
-            ["source_volume"] = receiver.Source != null ? receiver.Source.volume : 0f,
-            ["station"] = CurrentStationId,
-            ["track"] = CurrentTrackTitle,
-            ["segment"] = segmentTrack != null,
-            ["queued"] = breakQueue.Count,
-            ["break_index"] = breakIndex,
-            ["state"] = receiver.State.ToString(),
-            ["duration"] = receiver.Duration,
-            ["error"] = receiver.LastError ?? string.Empty,
-            ["virtual"] = receiver.Source != null && receiver.Source.isVirtual,
-            ["source_playing"] = receiver.Source != null && receiver.Source.isPlaying,
-            ["time"] = receiver.Elapsed,
-            ["rms"] = receiver.Rms,
-            ["gain"] = receiver.Gain,
-            ["ticker"] = TickerText,
-            ["set"] = RadioBroadcastSegments.SetFor(CurrentStationId, null) ?? string.Empty,
-            ["nuclear_blackout"] = RadioAftermath.Active,
-            ["program"] = CurrentProgram,
-            ["nuclear_static"] = aftermathStatic != null && aftermathStatic.isPlaying,
-            ["nuclear_static_volume"] = aftermathStatic != null ? aftermathStatic.volume : 0f,
-            ["vanilla_held"] = vanillaHeld,
-        };
-#endif
-
         private void PlayOnTune()
         {
             if (RadioAftermath.Active) { PlayStaticReceiver(); return; }

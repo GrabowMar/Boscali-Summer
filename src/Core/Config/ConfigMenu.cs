@@ -92,8 +92,6 @@ namespace BoscaliSummer.Core.Config
                     continue;
                 }
 
-#if PUBLIC_RELEASE
-
                 string key = bound.Key.Key;
                 if (section == "Debug" && !key.Contains("Verbose") && key != "ExportLogs")
                 {
@@ -101,7 +99,6 @@ namespace BoscaliSummer.Core.Config
                     Tag(description, entry, new ConfigurationManagerAttributes { Browsable = false });
                     continue;
                 }
-#endif
 
                 ConfigurationManagerAttributes hint;
                 bool keybind = entry.SettingType == typeof(KeyCode) || entry.SettingType == typeof(KeyboardShortcut);

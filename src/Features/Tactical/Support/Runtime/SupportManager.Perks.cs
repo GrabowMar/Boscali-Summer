@@ -38,11 +38,6 @@ namespace BoscaliSummer.Features.Support.Runtime
             return space != null ? space.Overwatch(owner, at, radius, units, seconds, out followed) : SupportResult.CapabilityUnavailable;
         }
 
-#if !PUBLIC_RELEASE
-
-        internal void CopyFollowed(FactionHQ owner, System.Collections.Generic.List<Unit> into) => space?.ObservationsFor(owner)?.CopyFollowed(into);
-#endif
-
         SupportResult ISupportHost.StartSiphon(FactionHQ owner, float power, out int taken)
         {
             taken = 0;

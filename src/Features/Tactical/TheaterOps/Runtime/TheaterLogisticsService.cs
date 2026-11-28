@@ -45,9 +45,6 @@ namespace BoscaliSummer.Features.TheaterOps.Runtime
 
         internal float LastPoolBefore = -1f, LastPoolAfter = -1f, LastCost = -1f, LastGrant, SpentTotal;
         internal int Purchases;
-#if !PUBLIC_RELEASE
-        internal int LastSupplyBefore = -1, LastSupplyAfter = -1, LastSupplyUnits;
-#endif
 
         public void Configure(TheaterOpsSettings config) => settings = config;
 
@@ -107,9 +104,6 @@ namespace BoscaliSummer.Features.TheaterOps.Runtime
             if (!float.IsFinite(cost) || cost < 0f) { why = "NO PRICE"; return false; }
             grant = Mathf.Max(0f, grant);
             float before = hq.factionFunds;
-#if !PUBLIC_RELEASE
-            int supplyBefore = Supply(hq, group);
-#endif
             if (grant > 0f) hq.AddFunds(grant);
             try { hq.AddConvoy(group); }
             catch (Exception error)
@@ -124,11 +118,6 @@ namespace BoscaliSummer.Features.TheaterOps.Runtime
             LastPoolBefore = before; LastPoolAfter = hq.factionFunds; LastCost = cost; LastGrant = grant;
             SpentTotal += cost - grant;
             Purchases++;
-#if !PUBLIC_RELEASE
-            LastSupplyBefore = supplyBefore; LastSupplyAfter = Supply(hq, group);
-            LastSupplyUnits = 0;
-            foreach (Faction.ConvoyUnit unit in group.Constituents) LastSupplyUnits += unit.Count;
-#endif
             Plugin.Logger?.LogInfo("Reinforcement " + group.Name + " funded for " + hq.faction.factionName + " at " + cost.ToString("F0") + " (" + source + ").");
             return true;
         }
@@ -193,13 +182,5 @@ namespace BoscaliSummer.Features.TheaterOps.Runtime
             return total > 0 && combat * 2 >= total;
         }
 
-#if !PUBLIC_RELEASE
-        private static int Supply(FactionHQ hq, Faction.ConvoyGroup group)
-        {
-            int total = 0;
-            foreach (Faction.ConvoyUnit unit in group.Constituents) total += hq.GetUnitSupply(unit.Type);
-            return total;
-        }
-#endif
     }
 }

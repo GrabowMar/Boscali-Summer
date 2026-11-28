@@ -170,16 +170,6 @@ namespace BoscaliSummer.Features.Support.Runtime
             return false;
         }
 
-#if !PUBLIC_RELEASE
-
-        internal void CopyFollowed(List<Unit> into)
-        {
-            float now = SupportManager.MissionNow();
-            for (int j = 0; j < follows.Count; j++)
-                if (now < follows[j].Until) into.AddRange(follows[j].Units);
-        }
-#endif
-
         public bool Covers(float x, float z, float now)
         {
             for (int i = 0; i < windows.Length; i++)

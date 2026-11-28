@@ -191,15 +191,6 @@ namespace BoscaliSummer.Features.Skylark
 
         internal void SyncCharge(float charge) => Charge = Mathf.Clamp01(charge);
 
-#if !PUBLIC_RELEASE
-
-        internal void ForceCharge(float charge)
-        {
-            Charge = Mathf.Clamp01(charge);
-            if (GameAccess.IsServer()) SkylarkNet.Broadcast(aircraft);
-        }
-#endif
-
         private void LateUpdate()
         {
             foreach (SkylarkHinge hinge in hinges) hinge.Step(Electric ? 1f : 0f, DoorSeconds, Time.deltaTime);

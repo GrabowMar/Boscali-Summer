@@ -376,14 +376,8 @@ namespace BoscaliSummer.Features.Support.Presentation.Fronts
             if (!Enlarged) { PaintSituation(view); PaintForecast(view); }
             PaintLaunch(view);
             PaintOperate(view);
-#if !PUBLIC_RELEASE
-            long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
-#endif
             if (docked.Visible) docked.Paint(view);
             if (enlarged.Visible) enlarged.Paint(view);
-#if !PUBLIC_RELEASE
-            PaneCost.Paint(t0);
-#endif
         }
 
         private void PaintSituation(FrontRoomView view)
@@ -626,14 +620,8 @@ namespace BoscaliSummer.Features.Support.Presentation.Fronts
         {
             float wall = Time.unscaledTime;
             if (last != null && last.Feed != null && (docked.Visible || enlarged.Visible)) WatchAcquire(last.Feed, wall);
-#if !PUBLIC_RELEASE
-            long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
-#endif
             docked.Tick(mouse, wall);
             enlarged.Tick(mouse, wall);
-#if !PUBLIC_RELEASE
-            PaneCost.Tick(t0);
-#endif
             FrontMapView map = plate.View;
             Vector2 center = map.Center;
             float zoom = map.Zoom;

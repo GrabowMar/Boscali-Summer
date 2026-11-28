@@ -23,9 +23,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             private uint inputSequence;
             private float lastInput;
             private bool hasInput;
-#if !PUBLIC_RELEASE
-            internal bool AcceptedInput => hasInput;
-#endif
 
             public bool Alive => Missile != null && !Missile.disabled;
             public bool Occupied => PilotId != 0;

@@ -75,9 +75,6 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
             }
 
             bool focused = Application.isFocused;
-#if !PUBLIC_RELEASE
-            focused |= DronePilotInput.TestPointer;
-#endif
             SetPointer(focused && DronePilotInput.PointerHeld && DronePilotInput.CanUseHudPointer);
             if (pointer && UpdatePointer(Input.mousePosition, Input.GetMouseButtonDown(0), Input.GetMouseButtonUp(0))) return;
             Transform body = drone.transform;
@@ -288,17 +285,6 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
             if (item.activeSelf != visible) item.SetActive(visible);
         }
 
-#if !PUBLIC_RELEASE
-        internal bool PointerActive => pointer;
-
-        internal bool ClickReturn()
-        {
-            if (!pointer || returnButton == null) return false;
-            Vector2 position = RectTransformUtility.WorldToScreenPoint(null, returnButton.transform.position);
-            UpdatePointer(position, true, false);
-            return UpdatePointer(position, false, true);
-        }
-#endif
     }
 
     internal sealed class DroneAttitudeLadder : MaskableGraphic

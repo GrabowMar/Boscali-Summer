@@ -64,18 +64,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
         private uint currentLease, releasePendingLease;
         private float nextSend, nextPrune, homeThrottle, homeBrake, homeAltitude;
         private Vector3 homeHeading;
-#if !PUBLIC_RELEASE
-        private Vector3? testAxes;
-        private float testThrottle;
-        private bool testFire;
-
-        internal void SetTestInput(Vector3? axes, float throttle, bool fire = false)
-        {
-            testAxes = axes;
-            testThrottle = throttle;
-            testFire = fire;
-        }
-#endif
 
         public void Configure(VanguardNet network, DroneControlSettings settings)
         {
@@ -263,15 +251,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             }
             Vector3 axes = controls.Axes;
             bool fire = controls.Fire;
-#if !PUBLIC_RELEASE
-            if (testAxes.HasValue && DronePilotInput.GameplayOpen && !DronePilotInput.PointerHeld)
-            {
-                ControlsEnabled = true;
-                axes = testAxes.Value;
-                Throttle = testThrottle;
-                fire = testFire;
-            }
-#endif
             if (!ControlsEnabled) queuedTrigger = DroneWeapon.None;
             else if (fire) queuedTrigger = Weapon;
             if (now < nextSend) return;
@@ -354,10 +333,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             queuedTrigger = DroneWeapon.None;
             GunView = ControlsEnabled = ThirdPerson = false;
             LastAxes = Vector3.zero;
-#if !PUBLIC_RELEASE
-            testAxes = null;
-            DronePilotInput.TestPointer = false;
-#endif
             Aircraft aircraft = home;
             home = null;
             if (aircraft != null && !aircraft.disabled)

@@ -109,15 +109,6 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
             return found;
         }
 
-#if !PUBLIC_RELEASE
-        internal static float CentreOffset(Unit track)
-        {
-            foreach (var contact in contacts)
-                if (contact.Track == track) return contact.Offset;
-            return -1f;
-        }
-#endif
-
         internal static void Hide()
         {
             contacts.Clear();

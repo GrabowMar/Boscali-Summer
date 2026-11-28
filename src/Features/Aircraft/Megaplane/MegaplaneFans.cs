@@ -15,13 +15,6 @@ namespace BoscaliSummer.Features.Megaplane
 
         internal float Spool { get; private set; }
         internal int Count => fans?.Length ?? 0;
-#if !PUBLIC_RELEASE
-        internal float SpeedOf(AeroPart engine)
-        {
-            int index = System.Array.IndexOf(engines, engine);
-            return index >= 0 ? rotorSpeed[index] : 0f;
-        }
-#endif
 
         private void Awake()
         {

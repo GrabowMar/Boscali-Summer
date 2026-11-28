@@ -80,23 +80,6 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
         public static bool IsHosted(MFDScreen screen) =>
             screen != null && bindings.ContainsKey(screen);
 
-#if !PUBLIC_RELEASE
-
-        internal static AvConsole ConsoleForAutomation(VanillaMfdPanelId id)
-        {
-            foreach (Binding binding in bindings.Values)
-                if (binding.Presenter != null && binding.Presenter.Id == id) return binding.Presenter.ConsoleForAutomation;
-            return null;
-        }
-
-        internal static bool JobCardForAutomation(int index, bool act)
-        {
-            foreach (Binding binding in bindings.Values)
-                if (binding.Presenter is MissionPresenter mission) return mission.PickForAutomation(index, act);
-            return false;
-        }
-#endif
-
         public static void Restore()
         {
             foreach (Binding binding in bindings.Values)

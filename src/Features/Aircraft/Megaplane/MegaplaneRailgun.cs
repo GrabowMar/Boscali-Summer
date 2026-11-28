@@ -53,9 +53,6 @@ namespace BoscaliSummer.Features.Megaplane
             RailgunPhase.Closing => 1f - Door / DoorPercent,
             _ => 1f,
         };
-#if !PUBLIC_RELEASE
-        internal bool? Command;
-#endif
         internal bool Live => Healthy && Phase == RailgunPhase.Deployed;
         internal bool Selected => turret != null && aircraft.weaponManager != null && turret.GetWeaponStation() != null &&
             aircraft.weaponManager.currentWeaponStation == turret.GetWeaponStation();
@@ -170,9 +167,6 @@ namespace BoscaliSummer.Features.Megaplane
                 if (!remoteSelected) remotePilot = null;
                 bool pilotSelected = remoteSelected || (aircraft.Player != null && aircraft.Player.IsLocalPlayer && Selected);
                 bool deploy = pilotSelected || (target != null && !target.disabled);
-#if !PUBLIC_RELEASE
-                deploy = Command ?? deploy;
-#endif
                 want = deploy && (station == null || station.Ammo > 0 || pilotSelected);
             }
             else ReportSelection();

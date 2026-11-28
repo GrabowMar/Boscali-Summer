@@ -38,9 +38,6 @@ namespace BoscaliSummer.Features.Skylark
         private object manual, forward;
         private bool seeded;
         private float pilotThrottle, collectiveTrim, mixAuthority, collectiveCommand, gearWant, gearIdle;
-#if !PUBLIC_RELEASE
-        private float? simAngle;
-#endif
 
         internal VectorMode Mode { get; private set; }
         internal float Angle => propulsion.angle;
@@ -71,9 +68,6 @@ namespace BoscaliSummer.Features.Skylark
 
         internal void Set(VectorMode mode, bool announce = true)
         {
-#if !PUBLIC_RELEASE
-            simAngle = null;
-#endif
             if (mode == Mode && seeded) return;
             seeded = true;
             Mode = mode;
@@ -85,24 +79,11 @@ namespace BoscaliSummer.Features.Skylark
             if (announce) SkylarkControl.Say("MODE: " + Names[(int)mode]);
         }
 
-#if !PUBLIC_RELEASE
-
-        internal void SetSimAngle(float degrees)
-        {
-            seeded = true;
-            simAngle = Mathf.Clamp(degrees, 0f, 90f);
-            ModeField.SetValue(propulsion, manual);
-        }
-#endif
-
         internal void CaptureCommand(Vector3 rawAxes)
         {
             if (aircraft.pilots.Length == 0) return;
             PilotBaseState source = aircraft.pilots[0].currentState;
             if (!(source is PilotPlayerState)
-#if !PUBLIC_RELEASE
-                && !(source is SkylarkHoverHold)
-#endif
                 ) return;
 
             commandSource = source;
@@ -122,14 +103,6 @@ namespace BoscaliSummer.Features.Skylark
             mixAuthority = 0f;
             if (aircraft.disabled || !GameManager.IsLocalAircraft(aircraft)) return;
             if (!seeded) Seed();
-#if !PUBLIC_RELEASE
-            if (simAngle.HasValue)
-            {
-                if (!ModeField.GetValue(propulsion).Equals(manual)) ModeField.SetValue(propulsion, manual);
-                CommandAngle(simAngle.Value);
-                return;
-            }
-#endif
             if (SkylarkControl.FansHeld)
             {
                 if (ModeField.GetValue(propulsion).Equals(manual)) ModeField.SetValue(propulsion, forward);

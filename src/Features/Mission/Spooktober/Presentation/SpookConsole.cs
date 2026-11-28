@@ -11,11 +11,7 @@ namespace BoscaliSummer.Features.Spooktober.Presentation
 {
     internal sealed class SpookConsole
     {
-#if !PUBLIC_RELEASE
-        internal static Func<float> Clock = () => Time.unscaledTime;
-#else
         internal static float Clock() => Time.unscaledTime;
-#endif
 
         private readonly AvConsole console;
         private readonly Dictionary<int, AvNote> messages = new Dictionary<int, AvNote>();

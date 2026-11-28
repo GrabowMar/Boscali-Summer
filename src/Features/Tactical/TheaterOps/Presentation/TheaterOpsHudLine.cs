@@ -10,12 +10,6 @@ namespace BoscaliSummer.Features.TheaterOps.Presentation
     {
         private const float RefreshSeconds = 1f;
 
-#if !PUBLIC_RELEASE
-
-        internal static int SortieNotices, CountedNotices, WaveNotices;
-        internal static string LastSortieNotice = "";
-#endif
-
         private ITheaterWarView war;
         private IHudBoard board;
         private float nextRefresh;
@@ -82,9 +76,6 @@ namespace BoscaliSummer.Features.TheaterOps.Presentation
             if (bought > seenBought && snapshot.Wave != null)
             {
                 board.Notice("sorties", HudTone.Info, "WAVE EN ROUTE", snapshot.Wave.Pool >= 0 ? "POOL " + snapshot.Wave.Pool : "POOL -");
-#if !PUBLIC_RELEASE
-                WaveNotices++;
-#endif
             }
             seenBought = bought;
             if (seq == seenOutcome || outcome == null) return;
@@ -93,18 +84,12 @@ namespace BoscaliSummer.Features.TheaterOps.Presentation
             if (!outcome.Counted)
             {
                 board.Notice("sorties", HudTone.Info, "SORTIE COMPLETE · " + title, pilot);
-#if !PUBLIC_RELEASE
-                SortieNotices++; LastSortieNotice = "SORTIE COMPLETE · " + title;
-#endif
                 return;
             }
             int perWave = snapshot.Wave != null ? snapshot.Wave.CreditsPerWave : 3;
             string front = snapshot.Operation != null && !string.IsNullOrEmpty(snapshot.Operation.Name) ? snapshot.Operation.Name.ToUpperInvariant() + " " : "";
             string counted = front + "SORTIE DONE · WAVE " + System.Math.Min(outcome.Credits, perWave) + "/" + perWave;
             board.Notice("sorties", HudTone.Info, counted, title + " · " + pilot);
-#if !PUBLIC_RELEASE
-            SortieNotices++; CountedNotices++; LastSortieNotice = counted;
-#endif
         }
 
         private bool Read()

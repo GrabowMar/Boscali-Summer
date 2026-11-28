@@ -149,27 +149,6 @@ namespace BoscaliSummer.Features.Ares.Runtime
             return Say("TAKING CONTROL of the " + (definition.unitName ?? "aircraft").ToUpperInvariant() + "...");
         }
 
-#if !PUBLIC_RELEASE
-
-        public string FlyMegaplane()
-        {
-            if (!Host(out string refusal)) return Say(refusal);
-            if (Encyclopedia.Lookup == null || !Encyclopedia.Lookup.TryGetValue("BS_Megaplane", out var found) || !(found is AircraftDefinition definition))
-                return Say("The Megaplane module is off.");
-            if (!LocalAircraft(out Aircraft mine)) return Say("Fly an aircraft first: the KY-44 takes its place.");
-            if (!GameManager.GetLocalPlayer(out NuclearOption.Networking.Player player)) return Say("No local player.");
-            Spawner spawner = NetworkSceneSingleton<Spawner>.i;
-
-            Vector3 position = mine.transform.position;
-            position.y = Mathf.Max(position.y + 300f, Datum.LocalSeaY + 1500f);
-            Quaternion rotation = Quaternion.Euler(0f, mine.transform.eulerAngles.y, 0f);
-            FactionHQ hq = mine.NetworkHQ;
-            Remove(mine);
-            StartCoroutine(Seat(spawner, definition, position, rotation, rotation * Vector3.forward * CruiseSpeed(definition), hq, player, null, -1f));
-            return Say("BOARDING the KY-44 GROZA...");
-        }
-#endif
-
         private System.Collections.IEnumerator Seat(Spawner spawner, AircraftDefinition definition, Vector3 position, Quaternion rotation,
             Vector3 velocity, FactionHQ hq, NuclearOption.Networking.Player player, NuclearOption.SavedMission.Loadout loadout, float fuel)
         {

@@ -534,18 +534,5 @@ namespace BoscaliSummer.Features.Skylark
             SkylarkMeshKit.SetLamp(renderer, mpb, color == LedOff ? LedOff : color * .45f, color * emissionMultiplier);
         }
 
-#if !PUBLIC_RELEASE
-        internal object Inspect() => new
-        {
-            controls = InteractiveControlCount,
-            gearLeverPos = gearPos,
-            modeSwitchPos = modePos,
-            driveAngle,
-            mastSwitchPos = mastPos,
-            armSwitchPos = armPos,
-            pedalOffsetL = pedalL != null ? pedalL.localPosition.z - pedalRestL.z : 0f,
-            floodsLit = consoleFloods != null && consoleFloods.Any(l => l != null && l.enabled)
-        };
-#endif
     }
 }

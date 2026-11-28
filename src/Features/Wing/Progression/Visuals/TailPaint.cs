@@ -699,34 +699,4 @@ namespace BoscaliSummer.Features.Progression.Visuals
         }
     }
 
-#if !PUBLIC_RELEASE
-
-    public static class TailPaintAutomation
-    {
-        public static Dictionary<string, object> Configure(Dictionary<string, object> args)
-        {
-            TailPaint paint = TailPaint.Live;
-            if (paint == null) return new Dictionary<string, object> { ["ok"] = false, ["error"] = "no tail paint service in this scene" };
-            return paint.Apply(args);
-        }
-
-        public static Dictionary<string, object> Readout(Dictionary<string, object> args)
-        {
-            TailPaint paint = TailPaint.Live;
-            return paint != null ? paint.Readout()
-                : new Dictionary<string, object> { ["ok"] = false, ["error"] = "no tail paint service in this scene" };
-        }
-
-        public static Dictionary<string, object> Capture(Dictionary<string, object> args)
-        {
-            TailPaint paint = TailPaint.Live;
-            if (paint == null) return new Dictionary<string, object> { ["ok"] = false, ["error"] = "no tail paint service in this scene" };
-            float Number(string key, float fallback) =>
-                args != null && args.TryGetValue(key, out object value) && value != null
-                    ? Convert.ToSingle(value, System.Globalization.CultureInfo.InvariantCulture) : fallback;
-            return paint.Shoot(args != null && args.TryGetValue("name", out object name) ? name as string : null,
-                Number("side", 1f), Mathf.Clamp(Number("distance", 7f), 2f, 60f));
-        }
-    }
-#endif
 }

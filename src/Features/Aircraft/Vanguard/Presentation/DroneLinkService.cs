@@ -41,25 +41,6 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
         private bool feedLive;
         private int zoom;
         private Quaternion lens = Quaternion.identity;
-#if !PUBLIC_RELEASE
-        private Texture fixtureFeed;
-
-        internal void Fixture(List<DroneView> drones, int index, Texture texture)
-        {
-            views.Clear();
-            views.AddRange(drones);
-            Count = drones.Count;
-            LinkedIndex = index;
-            fixtureFeed = texture;
-        }
-
-        internal void DescribeFeed(Dictionary<string, object> data)
-        {
-            data["feedRequested"] = Time.unscaledTime < wantedUntil || FeedShown;
-            data["feedTexture"] = feed.Texture != null;
-            FxRtPool.Describe(data);
-        }
-#endif
 
         public void Configure(VanguardNet network) => net = network;
 
@@ -70,9 +51,6 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
         {
             get
             {
-#if !PUBLIC_RELEASE
-                if (fixtureFeed != null) return fixtureFeed;
-#endif
                 return feedLive || Lost ? feed.Texture : null;
             }
         }
@@ -229,9 +207,6 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
             FeedShown = feedLive = HasSpi = Tracking = false;
             lostAt = switchedAt = -9f;
             nextRefresh = wantedUntil = nextSpi = 0f;
-#if !PUBLIC_RELEASE
-            fixtureFeed = null;
-#endif
         }
 
         private void OnDestroy() => ResetForScene();

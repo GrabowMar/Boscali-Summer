@@ -55,42 +55,11 @@ namespace BoscaliSummer.Features.Scenario.Runtime
         private int musicAsked;
         private GameplayUI.ActiveCanvas? hidden;
 
-#if !PUBLIC_RELEASE
-        private int linesSaid, heard;
-        private int audioRequests;
-        private string lastLine = "";
-
-        internal static ScenarioHost Instance { get; private set; }
-
-        internal Dictionary<string, object> Report()
-        {
-            int ready = 0;
-            foreach (AudioClip clip in voiceClips.Values) if (clip != null) ready++;
-            return new Dictionary<string, object>
-            {
-                ["ok"] = true, ["script"] = script?.Id ?? "", ["started"] = started ? 1 : 0, ["joined"] = joined ? 1 : 0,
-                ["side"] = runner == null ? "" : runner.Side.ToString(), ["airborne"] = airborne ? 1 : 0,
-                ["lines_said"] = linesSaid, ["last_line"] = lastLine,
-                ["objective_events"] = heard, ["flags"] = runner == null ? "" : string.Join(",", runner.Flags),
-                ["finished"] = runner != null && runner.Finished ? 1 : 0, ["idle"] = runner != null && runner.Idle ? 1 : 0, ["video_playing"] = view != null && view.VideoPlaying ? 1 : 0,
-                ["music_playing"] = music != null && music.isPlaying ? 1 : 0, ["game_music_muted"] = gameMusicMuted ? 1 : 0,
-                ["flight_controls_enabled"] = GameManager.flightControlsEnabled ? 1 : 0,
-                ["join_menu_open"] = NuclearOption.UI.LeaderboardMenu.IsOpen() ? 1 : 0,
-                ["host_enabled"] = enabled ? 1 : 0, ["audio_requests"] = audioRequests,
-                ["voice_clips"] = voiceClips.Count, ["voice_clips_ready"] = ready,
-                ["unitask_player_loop"] = PlayerLoopHelper.IsInjectedUniTaskPlayerLoop() ? 1 : 0
-            };
-        }
-#endif
-
         private Func<Mission, ScenarioDef> scriptOf;
 
         internal void Configure(ScenarioLibrary scripts, Func<Mission, ScenarioDef> resolve, ScenarioSettings configuration, ManualLogSource logger)
         {
             scriptOf = resolve;
-#if !PUBLIC_RELEASE
-            Instance = this;
-#endif
             library = scripts;
             settings = configuration;
             log = logger;
@@ -114,9 +83,6 @@ namespace BoscaliSummer.Features.Scenario.Runtime
         {
             string name = objective?.SavedObjective?.UniqueName;
             if (name == null) return;
-#if !PUBLIC_RELEASE
-            heard++;
-#endif
             if (runner != null) runner.Raise(kind, name);
             else if (collecting && early.Count < MaxEarlyEvents) early.Add(new KeyValuePair<TriggerKind, string>(kind, name));
         }
@@ -371,9 +337,6 @@ namespace BoscaliSummer.Features.Scenario.Runtime
             AudioType type = file.EndsWith(".ogg", StringComparison.OrdinalIgnoreCase) ? AudioType.OGGVORBIS : AudioType.MPEG;
             using (UnityWebRequest request = UnityWebRequestMultimedia.GetAudioClip(new Uri(path).AbsoluteUri, type))
             {
-#if !PUBLIC_RELEASE
-                audioRequests++;
-#endif
                 try
                 {
                     await request.SendWebRequest().WithCancellation(token);
@@ -402,9 +365,6 @@ namespace BoscaliSummer.Features.Scenario.Runtime
                 }
                 finally
                 {
-#if !PUBLIC_RELEASE
-                    audioRequests--;
-#endif
                 }
             }
         }
@@ -644,10 +604,6 @@ namespace BoscaliSummer.Features.Scenario.Runtime
             bool inComms = !Waiting && chatter != null && chatter.Scripted(line);
             if (inComms) view.HideDialogue();
             else view.Say(cast.Callsign, cast.Role, Tint(net), text, seconds);
-#if !PUBLIC_RELEASE
-            linesSaid++;
-            lastLine = cast.Callsign + ": " + text;
-#endif
             if (clip != null) Transmit(clip);
             if (inComms) return seconds;
             if (clip == null && GameAssets.i != null && GameAssets.i.radioStatic != null) SoundManager.PlayInterfaceOneShot(GameAssets.i.radioStatic);
@@ -846,9 +802,6 @@ namespace BoscaliSummer.Features.Scenario.Runtime
 
         private void OnDestroy()
         {
-#if !PUBLIC_RELEASE
-            if (ReferenceEquals(Instance, this)) Instance = null;
-#endif
             MissionProfile.Preparing -= Listen;
             MissionManager.onObjectiveStarted -= ObjectiveStarted;
             MissionManager.onObjectiveComplete -= ObjectiveDone;

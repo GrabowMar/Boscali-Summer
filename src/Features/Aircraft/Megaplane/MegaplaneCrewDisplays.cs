@@ -86,16 +86,5 @@ namespace BoscaliSummer.Features.Megaplane
             screen.SetPropertyBlock(block);
         }
 
-#if !PUBLIC_RELEASE
-        internal object Inspect() => new { stations = faces.Length, heading = ReadPage(0), circuit = ReadPage(1),
-            engineering = ReadPage(2), cargo = ReadPage(3) };
-
-        private int ReadPage(int index)
-        {
-            if (block == null || faces[index] == null) return -1;
-            faces[index].GetPropertyBlock(block);
-            return block.GetColor(BaseColor).r < .5f ? -1 : Mathf.RoundToInt(-8f * block.GetVector(BaseTransform).w);
-        }
-#endif
     }
 }

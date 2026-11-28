@@ -90,12 +90,6 @@ namespace BoscaliSummer.Features.Megaplane
                 if (station.Weapons.Count > 0 && station.Weapons.All(byRail.Contains)) station.SortWeapons(aircraft);
         }
 
-#if !PUBLIC_RELEASE
-        internal static bool HasDropRail(MountedMissile round) =>
-            (MountedMissile.RailDirection)Direction.GetValue(round) == MountedMissile.RailDirection.Down &&
-            (float)Delay.GetValue(round) >= 1f && (float)Length.GetValue(round) >= 6f && (float)Speed.GetValue(round) > 0f;
-#endif
-
         private static Transform BuildCell(Transform aircraft, Transform owner, string label, Vector3 position,
             Material skin, Material inside, Material guide, Material lens)
         {

@@ -19,9 +19,6 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
         private readonly MfdPanelInstaller installer =
             new MfdPanelInstaller(MfdSlots.Misc, "MISC", "BoscaliMisc.Screen", preferLeft: false) { Host = true };
         private ModConfiguration settings;
-#if !PUBLIC_RELEASE
-        private AvConsole console;
-#endif
         private AvTabBar bar;
         private List<(AvIcon icon, string label)> tabs;
         private IMiscTabs builtTabs;
@@ -41,9 +38,6 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
         public void ResetForScene()
         {
             installer.Reset();
-#if !PUBLIC_RELEASE
-            console = null;
-#endif
             bar = null;
             tabs = null;
             builtTabs = null;
@@ -84,9 +78,6 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
 
             AvConsole c = AvConsole.Build(host, MfdSlots.Misc, "EXTRAS", Math.Max(1, tabs.Count), AvTokens.PanelWidth, height);
             if (tabs.Count > 0) c.Chips(1)[0].Set("CHEATING · THESE ACTIONS ALTER THE MISSION", AvState.Caution);
-#if !PUBLIC_RELEASE
-            console = c;
-#endif
             if (tabs.Count > 1) bar = c.Tabs(tabs.ToArray());
 
             if (added != null)
@@ -117,20 +108,5 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
             return null;
         }
 
-#if !PUBLIC_RELEASE
-        internal AvConsole ConsoleForAutomation => console;
-
-        internal List<string> ShownTabsForAutomation()
-        {
-            var shown = new List<string>();
-            if (bar == null) return shown;
-            AvControl[] controls = bar.Rect.GetComponentsInChildren<AvControl>(true);
-            for (int i = 0; i < controls.Length && i < tabs.Count; i++)
-                if (controls[i].gameObject.activeSelf) shown.Add(tabs[i].label);
-            return shown;
-        }
-
-        internal int TabIndexForAutomation(string label) => tabs == null ? -1 : tabs.FindIndex(t => t.label == label);
-#endif
     }
 }

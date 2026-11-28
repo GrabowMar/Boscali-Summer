@@ -235,10 +235,6 @@ namespace BoscaliSummer.Features.Ares.Presentation
                 Button("+1000 CREDIT", () => host.AddCredit(), AvIcon.Coins));
             PickButton(flow, page, quick.Controls[1], "TELEPORT ME");
             quick.Controls[0].Help = "Repairs, rearms and refuels your aircraft now.";
-#if !PUBLIC_RELEASE
-            AvButtons mega = flow.Buttons(Button("FLY GROZA", () => host.FlyMegaplane(), AvIcon.Plane));
-            mega.Controls[0].Help = "Swaps your aircraft for the KY-44 Groza megaplane, in the air where you are.";
-#endif
 
             BuildHuntingWing(page, flow);
 

@@ -89,18 +89,7 @@ namespace BoscaliSummer.Features.Hud.Presentation
         internal bool Glitching { get; private set; }
         internal int Quads => lines != null ? lines.Buffer.Count + fx.Buffer.Count : 0;
 
-#if !PUBLIC_RELEASE
-
-        internal float ForcePullG = float.NaN;
-
-        internal float ForceTurnDegS = float.NaN;
-
-        internal float ForcePitchDeg = float.NaN;
-
-        internal bool ForceHome;
-#else
         private const bool ForceHome = false;
-#endif
 
         public bool Ensure()
         {

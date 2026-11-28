@@ -246,19 +246,6 @@ namespace BoscaliSummer.Features.Support.Presentation
 
         internal void SelectTab(OpsTab next) => console?.SetPage((int)next - 1);
 
-#if !PUBLIC_RELEASE
-
-        internal void ClickPerk(SupportActionId id) => InspectPerk(id);
-
-        internal void PressStrip()
-        {
-            StripView sv = view.PerkStrip;
-            if (sv.Has && sv.PrimaryEnabled) StripPress(sv.PrimaryFire, sv.Id);
-        }
-
-        internal void PressDisarm() { calls?.Disarm(); nextRefresh = 0f; }
-#endif
-
         internal bool Installed => screen != null;
         internal bool ScreenActive => screen != null && screen.isActive;
         internal OpsTab Tab => tab;

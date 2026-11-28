@@ -77,9 +77,6 @@ namespace BoscaliSummer.Features.TheaterOps.Runtime
 
         private void BeginScan(FactionWar war, float now)
         {
-#if !PUBLIC_RELEASE
-            WarProof.BeforeScan(war.HQ, now);
-#endif
             fixes.Clear(); ownGround.Clear();
             war.GroundSeen = false;
             war.HostileFixes = 0;

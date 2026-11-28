@@ -194,14 +194,5 @@ namespace BoscaliSummer.Features.Skylark
             readouts[index].text = "<size=62%>" + Headers[index] + "</size>\n" + value;
         }
 
-#if !PUBLIC_RELEASE
-        internal object Inspect() => new
-        {
-            visible = housing != null && housing.enabled && isActiveAndEnabled,
-            powered = !dark && modeShown >= 0,
-            mode = modeShown >= 0 ? SkylarkFlightMode.Name((VectorMode)modeShown) : null,
-            angle = angleShown, drive = driveShown, charge = chargeShown, caution = cautionShown
-        };
-#endif
     }
 }

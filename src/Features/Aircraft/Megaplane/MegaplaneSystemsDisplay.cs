@@ -124,13 +124,5 @@ namespace BoscaliSummer.Features.Megaplane
             if (mesh != null) Destroy(mesh);
         }
 
-#if !PUBLIC_RELEASE
-        internal object Inspect()
-        {
-            if (shown == null) return new { ready = false, visible = face.enabled };
-            return new { ready = true, visible = face.enabled, port1 = shown[0], starboard1 = shown[4],
-                gear = shown[Gear], assist = shown[Assist], plant = shown[Plant], pods = new System.ArraySegment<int>(shown, 0, PodCount).ToArray() };
-        }
-#endif
     }
 }

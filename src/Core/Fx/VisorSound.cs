@@ -46,9 +46,6 @@ namespace BoscaliSummer.Core.Fx
             bool busy = Busy();
             if (!gate.TryPass(clip, now, busy, out float duck))
             {
-#if !PUBLIC_RELEASE
-                Log(now, clip, -1, 0f, busy ? (Banner ? "skip (limit or duck: banner)" : "skip (limit or duck: voice)") : "skip (limit)");
-#endif
                 return;
             }
             serial = serial * 1664525u + 1013904223u;
@@ -56,9 +53,6 @@ namespace BoscaliSummer.Core.Fx
             int v = VisorSoundRules.NextVariant(lastVariant[(int)clip] - 1, count, serial);
             lastVariant[(int)clip] = v + 1;
             float gain = Mathf.Clamp01(Level) * Mathf.Clamp01(AvUiSound.Volume / 0.7f) * duck;
-#if !PUBLIC_RELEASE
-            Log(now, clip, v, gain, duck < 1f ? (Banner ? "play (ducked: banner)" : "play (ducked: voice)") : "play");
-#endif
             try { Emit(clip, v, gain, VisorSoundRules.Pitch(serial >> 3)); }
             catch (Exception) {  }
         }
@@ -143,17 +137,5 @@ namespace BoscaliSummer.Core.Fx
             voiceProbes.Clear();
         }
 
-#if !PUBLIC_RELEASE
-
-        internal static readonly List<string> Journal = new List<string>();
-
-        private static void Log(float now, VisorClip clip, int variant, float gain, string what)
-        {
-            string line = "[VisorSound] t=" + now.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture) + " " + VisorSoundRules.Name(clip) +
-                (variant >= 0 ? "-" + variant : "") + " g=" + gain.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + " " + what;
-            if (Journal.Count < 400) Journal.Add(line);
-            if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("NOMODKIT_SIM_SCENARIO"))) Plugin.Logger?.LogInfo(line);
-        }
-#endif
     }
 }

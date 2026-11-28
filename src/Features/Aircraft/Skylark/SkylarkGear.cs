@@ -17,9 +17,6 @@ namespace BoscaliSummer.Features.Skylark
 
         private Quaternion[] braceRest;
         private Vector3[] braceAxis;
-#if !PUBLIC_RELEASE
-        private int lastFrame;
-#endif
 
         internal int LegCount => legGears != null ? legGears.Length : 0;
         internal int DoorActuatorCount => doorStruts != null ? doorStruts.Length : 0;
@@ -253,27 +250,7 @@ namespace BoscaliSummer.Features.Skylark
                         doorStruts[i].LookAt(doorLugs[i].position, aircraft.transform.up);
                 }
             }
-#if !PUBLIC_RELEASE
-            lastFrame = Time.frameCount;
-#endif
         }
 
-#if !PUBLIC_RELEASE
-        internal object Inspect()
-        {
-            var list = new List<object>();
-            if (legGears != null)
-            {
-                for (int i = 0; i < legGears.Length; i++)
-                {
-                    float fold = hinges[i] != null ? Mathf.Clamp01(Quaternion.Angle(hinges[i].localRotation, Quaternion.identity) / 90f) : -1f;
-                    float comp = legGears[i] != null ? SkylarkTemplate.Get<float>(legGears[i], "compressionDistance") : 0f;
-                    float steer = unsprungs[i] != null ? Mathf.DeltaAngle(0f, unsprungs[i].localEulerAngles.y) : 0f;
-                    list.Add(new { Side = legSides[i], fold, compression = comp, steeringAngle = steer, hasBrace = braces[i] != null, hasScissors = upperScissors[i] != null && lowerScissors[i] != null });
-                }
-            }
-            return new { legs = LegCount, doorActuators = DoorActuatorCount, updatedFrame = lastFrame, detail = list };
-        }
-#endif
     }
 }

@@ -60,9 +60,6 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
 
             private AvSection hudSection, openSection;
             private AvPagedStack<JobCard> hudJobs, openJobs;
-#if !PUBLIC_RELEASE
-            private readonly JobCard[] hudCards = new JobCard[HudPageSize], openCards = new JobCard[OpenPageSize];
-#endif
             private AvRow openEmpty;
             private MissionTaskPlot taskPlot;
             private MissionTaskActions taskActions;
@@ -155,9 +152,6 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
             private JobCard BuildJob(RectTransform parent, int slot, bool mine)
             {
                 var card = new JobCard(parent, Pick, Locate, Act, Release);
-#if !PUBLIC_RELEASE
-                (mine ? hudCards : openCards)[slot] = card;
-#endif
                 return card;
             }
 
@@ -181,22 +175,6 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
                 taskActions.CancelConfirmation();
                 RequestRefresh();
             }
-
-#if !PUBLIC_RELEASE
-
-            internal bool PickForAutomation(int index, bool act)
-            {
-                if (selectedPage != PageJobs || index < 0 || index >= hudShown + openShown) return false;
-                bool mine = index < hudShown;
-                int item = mine ? index : index - hudShown;
-                AvPagedStack<JobCard> stack = mine ? hudJobs : openJobs;
-                stack.Reveal(item);
-                JobCard card = (mine ? hudCards : openCards)[item % stack.PageSize];
-                if (act ? string.IsNullOrEmpty(card.Row.Act) || !card.Row.ActLive : !card.Expandable) return false;
-                if (act) Act(card); else Pick(card);
-                return true;
-            }
-#endif
 
             private static void Locate(JobCard card)
             {

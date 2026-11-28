@@ -112,16 +112,6 @@ namespace BoscaliSummer.Features.Support.Runtime
         internal SofResult TrainTeam(FactionHQ owner) =>
             owner != null && factions.TryGetValue(owner, out FactionSof f) ? f.Desk.Raise(Domain.Space.SpaceContacts.WatchOfficerId) : new SofResult(SofOutcome.Unavailable);
 
-#if !PUBLIC_RELEASE
-
-        internal bool RevealArea(FactionHQ owner, float x, float z, float radius, float seconds)
-        {
-            if (owner == null || !factions.TryGetValue(owner, out FactionSof f)) return false;
-            StartReveal(f, x, z, radius, seconds);
-            return true;
-        }
-#endif
-
         internal bool TryDesk(FactionHQ owner, out SofDesk desk)
         {
             desk = null;

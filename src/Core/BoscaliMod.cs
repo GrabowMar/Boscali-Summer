@@ -192,10 +192,6 @@ namespace BoscaliSummer.Core
             modules.Add(new BoscaliSummer.Features.Maps.MapsModule());
             if (settings.SeaStructures.Enabled.Value) modules.Add(new BoscaliSummer.Features.SeaStructures.SeaStructuresModule());
             if (settings.Weather.Enabled.Value) modules.Add(new WeatherModule());
-#if !PUBLIC_RELEASE
-
-            if (!Application.isBatchMode) modules.Add(new BoscaliSummer.Features.Cinematography.CinematographyModule());
-#endif
             if (BoscaliSummer.Features.Vanguard.VanguardModule.Available) modules.Add(new BoscaliSummer.Features.Vanguard.VanguardModule());
             modules.Add(new BoscaliSummer.Features.Skylark.SkylarkModule());
 

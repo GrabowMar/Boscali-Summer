@@ -53,13 +53,6 @@ namespace BoscaliSummer.Features.Support.Runtime
                     request = m.FrontSetDirective((Front)Mathf.Clamp((int)Number(args, "front", 0f), 0, 2), (FrontDirective)Mathf.Clamp((int)Number(args, "directive", 1f), 0, 6));
                     break;
                 case "queue":
-#if !PUBLIC_RELEASE
-                    if (Has(args, "bearing") && Has(args, "metres") && NearHeldBase(Number(args, "bearing", 0f), Number(args, "metres", 1500f), out float px, out float pz))
-                    {
-                        args["x"] = px; args["z"] = pz;
-                        Plugin.Logger?.LogInfo("[Support.Sim] picked " + Mathf.RoundToInt(px) + ", " + Mathf.RoundToInt(pz));
-                    }
-#endif
                     request = m.FrontQueue((Front)Mathf.Clamp((int)Number(args, "front", 0f), 0, 2), (ProgrammeId)Mathf.Clamp((int)Number(args, "programme", 0f), 0, FrontRules.Programmes.Length - 1),
                         (byte)Mathf.Clamp((int)Number(args, "kind", 0f), 0, 3), Has(args, "x") && Has(args, "z"), Number(args, "x", 0f), Number(args, "z", 0f));
                     break;
@@ -102,39 +95,6 @@ namespace BoscaliSummer.Features.Support.Runtime
                         request = m.RequestAt(SupportActionId.Cruise, (ac.transform.position + ac.transform.forward * 20000f).ToGlobalPosition());
                     break;
                 case "steer": request = Steer(m) ? 1 : 0; break;
-#if !PUBLIC_RELEASE
-                case "asat":
-                    int trackKind = Mathf.Clamp((int)Number(args, "bird", 0f), 0, SpaceRules.BirdCount - 1);
-                    request = m.FrontQueueAsat(m.OpsMirror.State.EnemyTrackIds[trackKind]);
-                    break;
-                case "asat-fixture": request = PrepareAsatFixture(Number(args, "padOnly", 0f) > 0.5f) ? 1 : 0; break;
-                case "asat-stage":
-                    if (BoscaliSummer.Core.Game.GameAccess.IsServer() && OpsService.Active != null &&
-                        GameManager.GetLocalPlayer(out Player asatPilot) && asatPilot != null)
-                        request = (int)OpsService.Active.RunAsatProgramme(asatPilot.HQ, m.OpsMirror.State.EnemyTrackIds[0]);
-                    break;
-                case "team":
-                    request = SofService.Active != null && GameManager.GetLocalPlayer(out Player tp) && tp != null ? (int)SofService.Active.TrainTeam(tp.HQ).Outcome : -2;
-                    break;
-                case "reveal":
-                    request = SofService.Active != null && GameManager.GetLocalPlayer(out Player rp) && rp != null && EnemyBase(rp.HQ, out GlobalPosition rb)
-                        && SofService.Active.RevealArea(rp.HQ, (float)rb.x, (float)rb.z, Number(args, "radius", 3000f), SofRules.ReconRevealSeconds) ? 1 : 0;
-                    break;
-                case "relocate": request = Relocate(m, Mathf.Clamp((int)Number(args, "bird", 1f), 0, 2), Number(args, "range", 0f)); break;
-                case "truckmove": request = m.MoveTruck((int)Number(args, "truck", 0f), Number(args, "x", 0f), Number(args, "z", 0f)); break;
-                case "downlink":
-                    SpaceFeedController feed = Find<SpaceFeedController>();
-                    if (feed == null) return Fail("Verb", "no SPACE feed");
-                    feed.SetMode((DownlinkMode)Mathf.Clamp((int)Number(args, "mode", 0f), 0, (int)DownlinkMode.Strike));
-                    if (Has(args, "zoom")) feed.SetZoom(Number(args, "zoom", 1f));
-                    if (Has(args, "slow")) OrbitRoom.AcquireSlow = Number(args, "slow", 1f);
-                    string pick = Text(args, "select");
-                    var sm = m.SpaceMirror.State;
-                    if (pick == "mark" && sm.Marks.Count > 0) feed.SelectEntry(sm.Marks[0].Id);
-                    else if (pick == "contact" && sm.Contacts.Count > 0) feed.SelectEntry(sm.Contacts[0].Id);
-                    request = -1;
-                    break;
-#endif
                 default: return Fail("Verb", "unknown verb '" + verb + "'");
             }
             Dictionary<string, object> r = Readout(m);
@@ -175,9 +135,6 @@ namespace BoscaliSummer.Features.Support.Runtime
                     GlobalPosition at = InFootprint(m, 2, false);
                     GlobalPosition self = GameManager.GetLocalAircraft(out Aircraft pilot) && pilot != null ? pilot.transform.position.ToGlobalPosition() : at;
                     if (Vector2.Distance(new Vector2(at.x, at.z), new Vector2(self.x, self.z)) > 28000f) at = Nadir(m, 2);
-#if !PUBLIC_RELEASE
-                    NoteLine(at);
-#endif
                     return m.RequestAt(SupportActionId.Starfall, at);
                 }
                 case "siphon":
@@ -460,233 +417,8 @@ namespace BoscaliSummer.Features.Support.Runtime
             r["spacePosts"] = m.SpaceMirror.State.Posts.Count;
             r["cruiseFlying"] = m.TryFlyingCruise(out _, out int cruiseLegs) ? 1 : 0;
             r["cruiseLegs"] = cruiseLegs;
-#if !PUBLIC_RELEASE
-            FollowReadout(m, r);
-            if (GameManager.GetLocalPlayer(out Player me) && me != null && me.HQ != null)
-            {
-                BuildReadout(me.HQ, "own", r);
-                var hqs = FactionRegistry.GetAllHQs();
-                if (hqs != null) foreach (FactionHQ hq in hqs) if (hq != null && hq != me.HQ) { BuildReadout(hq, "enemy", r); break; }
-            }
-#endif
             return r;
         }
-
-#if !PUBLIC_RELEASE
-
-        private static bool EnemyBase(FactionHQ viewer, out GlobalPosition p)
-        {
-            p = default;
-            if (FactionRegistry.airbaseLookup == null) return false;
-            foreach (Airbase a in FactionRegistry.airbaseLookup.Values)
-            {
-                if (a == null || a.disabled || a.AttachedAirbase || a.center == null || a.CurrentHQ == null || a.CurrentHQ == viewer) continue;
-                p = a.center.position.ToGlobalPosition();
-                return true;
-            }
-            return false;
-        }
-
-        private static void BuildReadout(FactionHQ hq, string prefix, Dictionary<string, object> r)
-        {
-            int infra = 0;
-            SpaceService space = Find<SpaceService>();
-            if (space != null && space.TryGetStateCoarse(hq, out SpaceState s))
-            {
-                int up = ~s.DownMask & ((1 << SpaceRules.BirdCount) - 1);
-                r[prefix + "Pads"] = s.LiveUplinkCount;
-                r[prefix + "BirdsUp"] = up;
-                r[prefix + "Optical"] = up & 1;
-                r[prefix + "BirdsLaunched"] = (int)s.LaunchedMask;
-                float now = SupportManager.MissionNow();
-                for (int i = 0; i < SpaceRules.BirdCount; i++)
-                {
-                    var kind = (BirdKind)i;
-                    GeoBird geo = s.Geo(kind);
-                    string key = prefix + "Bird" + i;
-                    r[key + "Bus"] = s.HasBird(kind) ? (int)geo.Bus : -1;
-                    r[key + "U"] = geo.U(now);
-                    r[key + "V"] = geo.V(now);
-                }
-                infra += s.LiveUplinkCount;
-            }
-            if (CyberService.Active != null && CyberService.Active.TryDesk(hq, out CyberDesk cd))
-            {
-                r[prefix + "DataCenters"] = cd.Anchors.LiveCount(AnchorKind.DataCenter);
-                r[prefix + "Trucks"] = cd.Anchors.LiveCount(AnchorKind.EwTruck);
-                infra += cd.Anchors.LiveCount(AnchorKind.DataCenter);
-            }
-            if (SofService.Active != null && SofService.Active.TryDesk(hq, out SofDesk sd))
-            {
-                r[prefix + "Camps"] = sd.Camps.LiveCount();
-                r[prefix + "Teams"] = sd.ActiveCount;
-                infra += sd.Camps.LiveCount();
-            }
-            r[prefix + "Infra"] = infra;
-        }
-#endif
-
-#if !PUBLIC_RELEASE
-        private static bool PrepareAsatFixture(bool padOnly)
-        {
-            if (!BoscaliSummer.Core.Game.GameAccess.IsServer() || !GameManager.GetLocalPlayer(out Player pilot) || pilot == null) return false;
-            SpaceService space = Find<SpaceService>();
-            if (space == null || !BuildPad(pilot.HQ)) return false;
-            if (padOnly) return true;
-            var factions = FactionRegistry.GetAllHQs();
-            if (factions == null) return false;
-            foreach (FactionHQ enemy in factions)
-                if (enemy != null && enemy != pilot.HQ && BuildPad(enemy) && space.TryGetStateCoarse(enemy, out SpaceState state))
-                    return state.HasBird(BirdKind.Optical) || space.TryLaunchBird(enemy, BirdKind.Optical);
-            return false;
-
-            bool BuildPad(FactionHQ owner) => space.TryGetState(owner, out SpaceState state) &&
-                (state.LiveUplinkCount > 0 || space.TryBuildPad(owner, false, 0f, 0f, out _));
-        }
-
-        private static float burnSeconds;
-        private static GlobalPosition lineAim, lineFrom;
-        private static bool haveLine;
-        private static readonly List<Unit> followed = new List<Unit>(24);
-        private static readonly Dictionary<uint, Vector2> firstLive = new Dictionary<uint, Vector2>(), firstContact = new Dictionary<uint, Vector2>();
-
-        private static bool NearHeldBase(float bearing, float metres, out float x, out float z)
-        {
-            x = z = 0f;
-            FactionHQ hq = SceneSingleton<DynamicMap>.i != null ? SceneSingleton<DynamicMap>.i.HQ : null;
-            if (hq == null || FactionRegistry.airbaseLookup == null) return false;
-            Vector3 me = Camera.main != null ? Camera.main.transform.position : Vector3.zero;
-            Airbase best = null;
-            float bestD = float.MaxValue;
-            foreach (Airbase a in FactionRegistry.airbaseLookup.Values)
-            {
-                if (a == null || a.disabled || a.AttachedAirbase || a.CurrentHQ != hq || a.center == null) continue;
-                float d = (a.center.position - me).sqrMagnitude;
-                if (d < bestD) { bestD = d; best = a; }
-            }
-            if (best == null) return false;
-            GlobalPosition c = best.center.position.ToGlobalPosition();
-            float r = bearing * Mathf.Deg2Rad;
-            x = (float)c.x + Mathf.Sin(r) * metres; z = (float)c.z + Mathf.Cos(r) * metres;
-            Plugin.Logger?.LogInfo("[Support.Sim] base " + best.name + " at " + Mathf.RoundToInt((float)c.x) + ", " + Mathf.RoundToInt((float)c.z));
-            return true;
-        }
-
-        private static MapFrame Theatre()
-        {
-            Vector2 span = BoscaliSummer.Core.Game.TheaterFrame.Resolve();
-            return new MapFrame(span.x, span.y);
-        }
-
-        private static bool EnemyMover(Unit u, FactionHQ mine) =>
-            u is GroundVehicle && !u.disabled && u.NetworkHQ != null && u.NetworkHQ != mine && Mathf.Abs(u.speed) >= 4f &&
-            u.LineOfSight(u.transform.position + Vector3.up * 20000f, 1000f);
-
-        private static int Relocate(SupportManager m, int k, float range)
-        {
-            burnSeconds = 0f;
-            if (!m.OpsMirror.Known) return 0;
-            GeoBird g = m.OpsMirror.State.Geo[k];
-            float now = SupportManager.MissionNow(), bu = g.U(now), bv = g.V(now), best = float.MaxValue, tu = 0f, tv = 0f;
-            MapFrame frame = Theatre();
-            FactionHQ mine = GameManager.GetLocalPlayer(out Player p) && p != null ? p.HQ : null;
-            var units = UnitRegistry.allUnits;
-            for (int i = 0; units != null && i < units.Count; i++)
-            {
-                if (!EnemyMover(units[i], mine)) continue;
-                GlobalPosition q = units[i].transform.position.ToGlobalPosition();
-                float u = frame.U(q.x), v = frame.V(q.z), d = GeoBird.Distance(bu, bv, u, v);
-                if (d < best) { best = d; tu = u; tv = v; }
-            }
-            if (best == float.MaxValue) return 0;
-            if (range > 0f && GameManager.GetLocalAircraft(out Aircraft own) && own != null)
-            {
-                GlobalPosition o = own.transform.position.ToGlobalPosition();
-                var toward = new Vector2(frame.X(tu) - o.x, frame.Z(tv) - o.z);
-                if (toward.magnitude > range) toward = toward.normalized * range;
-                tu = frame.U(o.x + toward.x); tv = frame.V(o.z + toward.y);
-                best = GeoBird.Distance(bu, bv, tu, tv);
-            }
-            m.FrontSetFocus(Front.Space, frame.X(tu), frame.Z(tv));
-            if (best <= GeoSpace.Footprint((BirdKind)k, g.Bus) * 0.6f) return -1;
-            burnSeconds = best / g.Speed;
-            return m.RelocateBird(k, tu, tv);
-        }
-
-        private static void NoteLine(GlobalPosition aim)
-        {
-            lineAim = aim;
-            lineFrom = GameManager.GetLocalAircraft(out Aircraft own) && own != null ? own.transform.position.ToGlobalPosition() : new GlobalPosition(aim.x, 0f, aim.z - 1000f);
-            haveLine = true;
-        }
-
-        public static Dictionary<string, object> Frame(Dictionary<string, object> args)
-        {
-            CameraStateManager camera = SceneSingleton<CameraStateManager>.i;
-            if (!haveLine || camera == null) return Fail("Frame", haveLine ? "no camera" : "no STARFALL line yet");
-            Find<FrontController>()?.Close();
-            if (!SupportTargeting.TryMapPoint(lineAim, out Vector3 ground)) ground = lineAim.ToLocalPosition();
-            Vector3 along = lineAim.ToLocalPosition() - lineFrom.ToLocalPosition();
-            along.y = 0f;
-            along = along.sqrMagnitude > 1f ? along.normalized : Vector3.forward;
-            Vector3 eye = ground + Vector3.Cross(Vector3.up, along) * Number(args, "distance", 4000f) - along * Number(args, "back", 0f) + Vector3.up * Number(args, "height", 600f);
-            if (SupportTargeting.TryMapPoint(eye.ToGlobalPosition(), out Vector3 under) && eye.y < under.y + 150f) eye.y = under.y + 150f;
-            Vector3 look = ground + Vector3.up * Number(args, "look", 0f);
-            float fov = Number(args, "fov", 60f);
-            camera.SetCameraPosition(eye.ToGlobalPosition(), Quaternion.LookRotation(look - eye));
-            camera.cameraVelocity = Vector3.zero;
-            camera.allowInputs = false;
-            camera.SetDesiredFoV(fov, fov);
-            SceneSingleton<DynamicMap>.i?.Minimize();
-            Dictionary<string, object> r = Readout(null);
-            r["eyeAgl"] = Mathf.RoundToInt(eye.y - ground.y);
-            return r;
-        }
-
-        private static void FollowReadout(SupportManager m, Dictionary<string, object> r)
-        {
-            FactionHQ mine = GameManager.GetLocalPlayer(out Player p) && p != null ? p.HQ : null;
-            int movers = 0;
-            var units = UnitRegistry.allUnits;
-            for (int i = 0; units != null && i < units.Count; i++) if (EnemyMover(units[i], mine)) movers++;
-            r["enemyMovers"] = movers;
-            r["burnSeconds"] = Mathf.RoundToInt(burnSeconds);
-            float now = SupportManager.MissionNow();
-            for (int k = 0; k < 3; k++) r["bird" + k + "Burning"] = m.OpsMirror.State.Geo[k].Moving(now) ? 1 : 0;
-            followed.Clear();
-            if (mine != null) m.CopyFollowed(mine, followed);
-            int alive = 0, seen = 0, moving = 0;
-            float lag = 0f, moved = 0f, trail = 0f;
-            foreach (Unit u in followed)
-            {
-                if (u == null || u.disabled) continue;
-                alive++;
-                uint id = u.persistentID.Id;
-                GlobalPosition q = u.transform.position.ToGlobalPosition();
-                var live = new Vector2(q.x, q.z);
-                if (!firstLive.TryGetValue(id, out Vector2 start)) firstLive[id] = start = live;
-                moved = Mathf.Max(moved, Vector2.Distance(start, live));
-                foreach (FeedContact c in m.SpaceMirror.State.Contacts)
-                {
-                    if (c.UnitId != id) continue;
-                    seen++;
-                    if (c.Moving) moving++;
-                    var at = new Vector2(c.X, c.Z);
-                    lag = Mathf.Max(lag, Vector2.Distance(at, live));
-                    if (!firstContact.TryGetValue(id, out Vector2 c0)) firstContact[id] = c0 = at;
-                    trail = Mathf.Max(trail, Vector2.Distance(c0, at));
-                    break;
-                }
-            }
-            r["followed"] = followed.Count;
-            r["followedAlive"] = alive;
-            r["followedSeen"] = seen;
-            r["followedMoving"] = moving;
-            r["followedLagM"] = Mathf.RoundToInt(lag);
-            r["followedMovedM"] = Mathf.RoundToInt(moved);
-            r["followedTrailM"] = Mathf.RoundToInt(trail);
-        }
-#endif
 
         public static Dictionary<string, object> SoloRead(Dictionary<string, object> args)
         {
@@ -707,15 +439,6 @@ namespace BoscaliSummer.Features.Support.Runtime
             }
             r["lastOutcome"] = lastOutcome; r["lastCharged"] = lastCharged;
             r["enemyBirdsDown"] = (int)m.OpsMirror.State.EnemyBirdsDown;
-#if !PUBLIC_RELEASE
-            r["asatFlights"] = m.OpsMirror.State.Flights.Count;
-            r["asatIncomingBird"] = m.OpsMirror.State.IncomingBird;
-            r["asatIncomingLaunched"] = m.OpsMirror.State.IncomingLaunched;
-            for (int i = 0; i < SpaceRules.BirdCount; i++) r["asatTrack" + i] = m.OpsMirror.State.EnemyTrackIds[i];
-            if (m.FrontMirror.Known)
-                foreach (FrontQueueRow row in m.FrontMirror.State.Fronts[(int)Front.Space].Queue)
-                    if (row.Id == ProgrammeId.Asat) { r["asatQueuedTrack"] = row.TargetTrack; break; }
-#endif
             int gradeLocks = 0;
             foreach (Domain.Calls.CallRow row in Domain.Calls.CallSheet.Rows)
                 if (m.LockReason(row.Id).StartsWith("NEEDS ", System.StringComparison.Ordinal)) gradeLocks++;
@@ -734,58 +457,5 @@ namespace BoscaliSummer.Features.Support.Runtime
 
         private static Dictionary<string, object> Fail(string hook, string error) => Failure("OpsAutomation", hook, error);
 
-#if !PUBLIC_RELEASE
-
-        public static Dictionary<string, object> Mfd(Dictionary<string, object> args)
-        {
-            CallsPanel panel = Find<CallsPanel>();
-            CallsController calls = Find<CallsController>();
-            SupportManager m = SupportManager.Active;
-            if (panel == null || calls == null || m == null) return Fail("Mfd", "no OPS page in this scene");
-            BoscaliSummer.Core.Services.ModuleServices.TryGet(out BoscaliSummer.Core.Contracts.ISupportJobs jobs);
-            string what = Text(args, "do") ?? "";
-            var r = new Dictionary<string, object>();
-            switch (what)
-            {
-                case "perk":
-                    if (!System.Enum.TryParse(Text(args, "action") ?? "", out SupportActionId id)) return Fail("Mfd", "unknown perk '" + Text(args, "action") + "'");
-                    panel.SelectTab(OpsTab.Perks);
-                    panel.ClickPerk(id);
-                    break;
-                case "post":
-                    var posts = m.SpaceMirror.State.Posts;
-                    if (posts.Count == 0 || jobs == null) { r["found"] = 0; break; }
-                    r["found"] = 1; r["post"] = posts[0].CallId;
-                    jobs.Act(posts[0].CallId);
-                    break;
-                case "fire": if (calls.TaskedArmedId != 0) jobs?.Act(calls.TaskedArmedId); break;
-                case "strip": panel.PressStrip(); break;
-                case "disarm": panel.PressDisarm(); break;
-            }
-            r["ok"] = true;
-            r["tab"] = (int)panel.Tab;
-            r["armed"] = calls.Armed.HasValue ? (int)calls.Armed.Value : 0;
-            r["armedName"] = calls.Armed.HasValue ? calls.Armed.Value.ToString() : "";
-            r["taskedArmed"] = calls.TaskedArmedId;
-            r["claimPending"] = calls.TaskedClaimPending ? 1 : 0;
-            r["pending"] = calls.Pending ? 1 : 0;
-            r["words"] = calls.LastWords ?? "";
-            r["allocation"] = (int)m.LocalAllocation;
-            r["posts"] = m.SpaceMirror.State.Posts.Count;
-            OpsPageView v = panel.View;
-            StripView sv = v.PerkStrip;
-            r["stripHas"] = sv.Has ? 1 : 0;
-            r["stripPrimary"] = sv.Primary ?? "";
-            r["stripFire"] = sv.PrimaryFire ? 1 : 0;
-            r["stripId"] = sv.Id;
-            var rows = new List<BoscaliSummer.Core.Contracts.JobRow>(8);
-            jobs?.CopyJobs(rows);
-            r["postFire"] = rows.Exists(j => j.Mine && j.Act == "FIRE") ? 1 : 0;
-            SupportHudLine hud = Find<SupportHudLine>();
-            r["frontNotices"] = hud != null ? hud.FrontNoticeCount : -1;
-            r["frontNotice"] = hud != null ? hud.LastFrontNotice : "";
-            return r;
-        }
-#endif
     }
 }

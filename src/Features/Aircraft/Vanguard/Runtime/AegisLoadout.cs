@@ -96,20 +96,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             return -1;
         }
 
-#if !PUBLIC_RELEASE
-        internal void TrimTo(int keep)
-        {
-            for (int i = cells.Count - 1; i >= keep; i--)
-            {
-                MountedMissile cell = cells[i];
-                if (cell == null || cell.ammo <= 0) continue;
-                Spend(cell);
-                cell.gameObject.SetActive(false);
-            }
-            RefreshSelectedHud();
-        }
-#endif
-
         internal bool LaunchCell(int cellIndex, Missile threat)
         {
             if (cellIndex < 0 || cellIndex >= cells.Count) return false;
@@ -222,21 +208,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
                 if (pod != null) sum += pod.ammo;
             return sum;
         }
-
-#if !PUBLIC_RELEASE
-        internal static void TrimAircraftDarts(Aircraft aircraft, int keep)
-        {
-            if (aircraft == null || !States.TryGetValue(aircraft, out DeployState state)) return;
-            int remaining = Mathf.Max(0, keep);
-            foreach (AegisCountermeasure pod in state.Pods)
-            {
-                if (pod == null) continue;
-                int take = Mathf.Min(remaining, pod.MaxAmmo);
-                pod.TrimTo(take);
-                remaining -= take;
-            }
-        }
-#endif
 
         internal static void MirrorLaunch(Aircraft aircraft, byte podIndex, byte cellIndex, byte reportedAmmo)
         {

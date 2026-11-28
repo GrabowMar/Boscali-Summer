@@ -25,9 +25,6 @@ namespace BoscaliSummer.Features.Trenches
         public void Install(ModuleContext context)
         {
             TrenchManager manager = context.AddSceneService<TrenchManager>(60);
-#if !PUBLIC_RELEASE
-            context.AddService<TrenchManager>(manager);
-#endif
             manager.Configure(context.Settings.Trenches);
 
             TrenchMapOverlay overlay = context.AddSceneService<TrenchMapOverlay>(61);

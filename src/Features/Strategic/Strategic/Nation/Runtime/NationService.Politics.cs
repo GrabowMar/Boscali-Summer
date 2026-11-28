@@ -317,15 +317,6 @@ namespace BoscaliSummer.Features.Strategic.Nation.Runtime
             if (args != null && args.TryGetValue("verb", out object verb) && Enum.TryParse(Convert.ToString(verb), true, out NationVerb parsed))
                 result["outcome"] = live.Request(parsed, args.TryGetValue("a", out object a) ? Convert.ToInt32(a) : 0,
                     args.TryGetValue("b", out object b) ? Convert.ToInt32(b) : 0).ToString();
-#if !PUBLIC_RELEASE
-            if (args != null && args.TryGetValue("open", out object open) && GameAccess.TryGetLocalFaction(out FactionHQ here) &&
-                live.sides.TryGetValue(here, out Side local) && NetworkSceneSingleton<MissionManager>.i != null)
-            {
-                int id = Convert.ToInt32(open);
-                result["opened"] = local.Politics.Open(id, id == (int)CardId.PeaceFeeler ? NameOf(live.EnemyOf(local)) : "",
-                    id == (int)CardId.WarCabinet ? 0 : CabinetCards.StaffChoice(id), NetworkSceneSingleton<MissionManager>.i.MissionTime);
-            }
-#endif
             NationView view = live.Local;
             if (args != null && args.TryGetValue("answer", out object answer))
                 result["answered"] = (view != null && view.CabinetSerial > 0 ? live.Request(NationVerb.Answer, view.CabinetSerial, Convert.ToInt32(answer)) : NationOutcome.NotOpen).ToString();

@@ -203,9 +203,6 @@ namespace BoscaliSummer.Features.Skylark
             if (label.text != caption) label.text = caption;
         }
 
-#if !PUBLIC_RELEASE
-        internal string Caption => label != null ? label.text : null;
-#endif
     }
 
     [HarmonyPatch]

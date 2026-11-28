@@ -147,9 +147,6 @@ namespace BoscaliSummer.Features.Skylark
             model.localRotation = Quaternion.identity;
             model.localScale = Vector3.one;
             Dictionary<string, Transform> nodes = model.GetComponentsInChildren<Transform>(true).GroupBy(t => t.name).ToDictionary(g => g.Key, g => g.First());
-#if !PUBLIC_RELEASE
-            SkylarkAutomation.AddTestAnchors(nodes, model);
-#endif
             Scale = (Vector3.Distance(nodes["Duct_FL"].position, nodes["Duct_RL"].position) + Vector3.Distance(nodes["Duct_FR"].position, nodes["Duct_RR"].position)) * .5f / ReferenceArm;
             definition.width = 7.3f * Scale;
             definition.height = 2.55f * Scale;
