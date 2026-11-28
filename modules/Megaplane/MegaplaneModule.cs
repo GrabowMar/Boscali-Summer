@@ -39,6 +39,8 @@ namespace BoscaliSummer.Modules.Megaplane
             new[] { typeof(Encyclopedia), typeof(System.Collections.Generic.IReadOnlyList<>).MakeGenericType(Entry) });
         internal static bool Available => TargetMethod() != null;
         private static bool Prepare() => Available;
+        // After Skylark's SkylarkBlueprinterPatch: both append to IndexLookup, whose order is the wire index.
+        [HarmonyAfter("com.marci.boscalisummer.module.skylark")]
         private static void Postfix(Encyclopedia __0) => MegaplaneTemplate.Register(__0);
     }
 
