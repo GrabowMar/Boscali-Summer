@@ -49,14 +49,12 @@ namespace BoscaliSummer.Features.Support.Domain.Sof
             TargetBackoffSeconds = 600f, FailBackoffSeconds = 60f, ReconSpacingMeters = 1500f, ReconStandOffMeters = 900f, ReconRepeatSeconds = 300f,
             UrgentFloor = 15f, SweepAfterSeconds = 30f, ApproachMeters = 1600f, PushBelow = 20f, PushStopAbove = 35f, HoldAt = 50f, ResumeBelow = 30f, ExfilAt = 40f, PushMinMeters = 1500f, StrandedMeters = 300f, RisingEpsilon = 0.2f;
         public const float ReadyMaxExposure = 10f, CommitCeiling = 85f, CommitMargin = 15f, OnSiteHoldAt = 45f, ProjectedExfil = 95f, ProjectedFloor = 40f, RiskRadiusMeters = 1000f, ArmourRadiusMeters = 1000f;
-        public const int MaxBackoffs = 32, MaxRecon = 4, MaxRevealedNear = 3;
+        public const int MaxRecon = 4, MaxRevealedNear = 3;
         private const ulong Me = SpaceContacts.WatchOfficerId;
 
-        private readonly Dictionary<int, float> backoff = new Dictionary<int, float>(MaxBackoffs);
-        private readonly List<int> scratch = new List<int>(MaxBackoffs);
         private readonly float[] reconX = new float[MaxRecon], reconZ = new float[MaxRecon], reconAt = new float[MaxRecon];
         private int reconHead, reconCount;
-        private float sabotageAt = float.NegativeInfinity, clock;
+        private float sabotageAt = float.NegativeInfinity;
         private float lastExposure = -1f, lastExposureAt;
         private int lastSlot = -1;
 
@@ -67,10 +65,10 @@ namespace BoscaliSummer.Features.Support.Domain.Sof
 
         public override void Reset()
         {
-            base.Reset(); backoff.Clear();
+            base.Reset();
             Array.Clear(reconAt, 0, reconAt.Length);
             reconHead = reconCount = 0;
-            clock = lastExposureAt = 0f; sabotageAt = float.NegativeInfinity; lastExposure = -1f; lastSlot = -1;
+            lastExposureAt = 0f; sabotageAt = float.NegativeInfinity; lastExposure = -1f; lastSlot = -1;
             Raises = Missions = Orders = Sweeps = Failures = Thinks = 0;
             Last = default;
         }
@@ -279,7 +277,7 @@ namespace BoscaliSummer.Features.Support.Domain.Sof
             if (!r.Ok)
             {
                 Failures++;
-                if (plan.Action == SofWatchAction.Mission) Back(plan.TargetId, now + FailBackoffSeconds);
+                if (plan.Action == SofWatchAction.Mission && plan.TargetId > 0) Back(plan.TargetId, now + FailBackoffSeconds);
                 Defer(now, 5f);
                 return new SofWatchPlan(SofWatchAction.None, SofWatchWhy.Failed, plan.Slot, plan.Mission, plan.TargetId, plan.Verb, plan.X, plan.Z, plan.Code, plan.A, plan.B, r.Outcome);
             }
@@ -290,21 +288,13 @@ namespace BoscaliSummer.Features.Support.Domain.Sof
                 case SofWatchAction.Sweep: Sweeps++; break;
                 case SofWatchAction.Mission:
                     Missions++;
-                    Back(plan.TargetId, now + TargetBackoffSeconds);
+                    if (plan.TargetId > 0) Back(plan.TargetId, now + TargetBackoffSeconds);
                     if (plan.Mission == MissionKind.Sabotage) sabotageAt = now;
                     if (plan.Mission == MissionKind.Recon) NoteRecon(plan.X, plan.Z, now);
                     break;
                 default: Orders++; break;
             }
             return new SofWatchPlan(plan.Action, SofWatchWhy.None, plan.Slot, plan.Mission, plan.TargetId, plan.Verb, plan.X, plan.Z, plan.Code, plan.A, plan.B, r.Outcome);
-        }
-
-        private bool Backed(int id) => backoff.TryGetValue(id, out float until) && until > clock;
-
-        private void Back(int id, float until)
-        {
-            if (id <= 0 || (!backoff.ContainsKey(id) && backoff.Count >= MaxBackoffs)) return;
-            backoff[id] = until;
         }
 
         private void NoteRecon(float x, float z, float now)
@@ -319,14 +309,6 @@ namespace BoscaliSummer.Features.Support.Domain.Sof
             for (int i = 0; i < reconCount; i++)
                 if (now - reconAt[i] < ReconRepeatSeconds && SofRules.Distance(x, z, reconX[i], reconZ[i]) < ReconSpacingMeters) return true;
             return false;
-        }
-
-        private void Prune(float now)
-        {
-            if (backoff.Count == 0) return;
-            scratch.Clear();
-            foreach (var pair in backoff) if (now >= pair.Value) scratch.Add(pair.Key);
-            for (int i = 0; i < scratch.Count; i++) backoff.Remove(scratch[i]);
         }
     }
 }
