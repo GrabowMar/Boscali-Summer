@@ -25,8 +25,28 @@ EXPECTED_KINDS = {
     "shed": 1, "shop": 2, "silo": 2, "station_hub": 1, "station_module": 3,
     "tank_trap": 1, "tunnel_portal": 1, "utility_pole": 2, "vehicle_wreck": 2,
     "warehouse": 2, "watchtower": 1, "water_pump": 1, "water_tower": 2,
-    "wind_turbine": 1, "windsock": 1, "wreck": 2,
+    "wind_turbine": 1, "windsock": 1, "wreck": 2, "radio_mast": 1,
+    # map overhaul 2 (DESIGN.md 6.3): harbour, oil, medit, polar, helios, nature
+    "breakwater": 3, "quay": 2, "gantry_crane": 1, "coastal_gun": 2, "sea_fortress": 1, "rig_platform": 2,
+    "rig_bridge": 1, "cargo_ship": 3, "fishing_boat": 2,
+    "pumpjack": 2, "flare_stack": 1, "storage_tank": 2, "sphere_tank": 1, "distillation_column": 2, "pipe_rack": 2,
+    "pipeline": 3, "loading_arm": 1, "company_cabin": 2, "gate": 1, "mine_crusher": 1, "mine_conveyor": 1, "haul_truck": 1,
+    "med_house": 3, "townhouse": 3, "courtyard_house": 3, "mosque": 2, "mud_fort": 1, "monastery": 1, "city_wall": 3,
+    "bastion": 1, "resort_hotel": 2, "beach_umbrellas": 1, "airport_terminal": 1, "town_hall": 1, "vineyard_rows": 2,
+    "dry_stone_wall": 2,
+    "vault_portal": 1, "tunnel_rib": 1, "core_column": 1, "core_catwalk": 1, "snow_cat": 2, "serac": 3, "nunatak": 3,
+    "berg_bit": 3,
+    "helios_emitter": 3, "capacitor_hall": 2, "mirror_field": 2, "scaffold": 2, "tower_crane": 1,
+    "pine": 4, "pine_clump": 2, "olive": 3, "cypress": 3, "jungle_tree": 4, "jungle_clump": 2, "mangrove": 2,
+    "date_palm": 3, "scrub": 4, "limestone_outcrop": 3, "limestone_stack": 3, "mesa": 2, "lava_rock": 3,
+    "scree_cluster": 3, "dune_piece": 3,
 }
+
+# LOD0 triangle limits of DESIGN.md 6.4, by draw class ("" is a tree clump for the tree renderer)
+LOD0_CAPS = {"s": 300, "m": 1200, "l": 3000, "": 120}
+LOD0_BIG = {"cargo_ship": 6000, "sea_fortress": 6000, "helios_emitter": 6000, "core_column": 6000}
+ATLAS_KINDS = {"cargo_ship", "med_house", "townhouse", "mosque", "resort_hotel", "core_column", "helios_emitter", "mirror_field"}
+SOLID_BY_SHAPE = {"pipeline_0": False, "pipeline_1": False, "pipeline_2": True}  # REBUILD-82 R1
 
 # Tight LOD1/LOD2 triangle caps per shape on high-instance scatter kinds (perf guard)
 SCATTER_LOD1_CAPS = {
@@ -35,7 +55,8 @@ SCATTER_LOD1_CAPS = {
     "cairn": 80, "tank_trap": 160, "debris": 180,
 }
 
-WATER_EXTEND_KINDS = {"buoy", "boat", "oil_rig", "pier", "jetty", "iceberg", "iceberg_tabular", "ice_floe", "sea_stack", "wreck"}
+WATER_EXTEND_KINDS = {"buoy", "boat", "oil_rig", "pier", "jetty", "iceberg", "iceberg_tabular", "ice_floe", "sea_stack", "wreck",
+                      "rig_bridge"}  # the bridge hangs at deck height
 
 
 def read(path):
@@ -112,6 +133,15 @@ def check(path, target):
             problems.append(f"{s['name']}: expected {expected_lods} LODs, got {len(s['levels'])}")
 
         tri_counts = [len(idx) // 3 for _, idx in s["levels"]]
+        cap = LOD0_BIG.get(kind, LOD0_CAPS.get(s["draw"], 3000))
+        if tri_counts and tri_counts[0] > cap:
+            problems.append(f"{s['name']}: LOD0 {tri_counts[0]} triangles, limit {cap}")
+        if (s["mat"] == "a") != (kind in ATLAS_KINDS):
+            problems.append(f"{s['name']}: material tag '{s['mat']}' does not match the atlas kind list")
+        if s["name"] in SOLID_BY_SHAPE and s["solid"] != SOLID_BY_SHAPE[s["name"]]:
+            problems.append(f"{s['name']}: solid is {s['solid']}")
+        if s["mat"] == "a" and any(v[6] != 255 or not (0.0 <= v[7] <= 1.0 and 0.0 <= v[8] <= 1.0) for v in s["levels"][0][0]):
+            problems.append(f"{s['name']}: atlas vertex with alpha below 255 or UV outside the atlas")
         for i in range(len(tri_counts) - 1):
             if tri_counts[i] < tri_counts[i + 1]:
                 problems.append(f"{s['name']}: LOD{i} ({tri_counts[i]}) < LOD{i+1} ({tri_counts[i+1]})")
@@ -174,8 +204,8 @@ def check(path, target):
                 problems.append(f"missing kind {k}")
             elif kinds[k]["shapes"] != exp_v:
                 problems.append(f"{k}: {kinds[k]['shapes']} shapes, expected {exp_v}")
-        if len(kinds) != 69 or len(shapes) != 147:
-            problems.append(f"expected 69 kinds / 147 shapes, got {len(kinds)} / {len(shapes)}")
+        if len(kinds) != 133 or len(shapes) != 279:
+            problems.append(f"expected 133 kinds / 279 shapes, got {len(kinds)} / {len(shapes)}")
 
     tot = [sum(k["lod"][i] for k in kinds.values()) for i in range(3)]
     report = {"shapes": len(shapes), "kinds": len(kinds), "lod": tot, "kinds_detail": kinds, "problems": problems}

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate the scenery kit's detail and decal textures.
+"""Generate the scenery kit's detail, decal and atlas textures.
 
 Adapted from cloveric/claude-drawing-skill, lib/core.py (height_normals and
 the font/text helpers). No image model, no network, deterministic seeds.
@@ -223,6 +223,92 @@ def decals():
     return np.asarray(img, np.float32) / 255
 
 
+# ---- kit atlas (design 6.2): 8 x 8 cells of 256 px, albedo 2048 and a normal map 1024 derived from it --------------
+
+AT, CELL = 2048, 256
+
+
+def atlas_tile(name, e, w, h):
+    """One cell: the raw tile atlas_src/<name>.png when it exists, else a drawing from the fallback colour."""
+    raw = HERE / "atlas_src" / (name + ".png")
+    if raw.is_file():
+        return Image.open(raw).convert("RGB").resize((w, h), Image.LANCZOS)
+    seed = int(hashlib.sha256(name.encode()).hexdigest()[:6], 16)
+    rng = np.random.default_rng(seed)
+    grain = fbm_tiled(max(w, h), 8, 4, seed)[:h, :w]
+    a = np.array(e["fallback"], np.float32)[None, None, :] * (1.0 + 0.05 * grain[..., None])
+    if e.get("streaks"):  # rain or rust running down from the top edge
+        run = np.clip(fbm_tiled(max(w, h), 32, 2, seed + 5)[:1, :w] * 2.0, 0, 1) * np.linspace(1, 0, h)[:, None] ** 1.5
+        a *= 1.0 - e["streaks"] * run[..., None] * np.array([0.6, 0.85, 1.0], np.float32)
+    img = Image.fromarray(np.uint8(np.clip(a, 0, 255)), "RGB")
+    dr, kind = ImageDraw.Draw(img), e.get("pattern", "plain")
+    rows, cols = e.get("rows", 1), e.get("cols", 1)
+    ch, cw = h / rows, w / cols
+    if kind == "windows":
+        for r in range(rows):
+            if "bands" in e:
+                dr.rectangle([0, (r + 1) * ch - 5, w, (r + 1) * ch], fill=tuple(e["bands"]))
+            for c in range(cols):
+                x0, y0 = c * cw + cw * 0.28, r * ch + ch * 0.22
+                x1, y1 = (c + 1) * cw - cw * 0.28, (r + 1) * ch - ch * 0.30
+                if "door" in e and r == rows - 1 and c == cols // 2:
+                    dr.rectangle([x0, y0, x1, h - 2], fill=tuple(e["door"]))
+                    continue
+                dr.rectangle([x0 - 5, y0 - 3, x1 + 5, y1 + 3], fill=tuple(e["frame"]))
+                dr.rectangle([x0, y0, x1, y1], fill=tuple(e["glass"]))
+    elif kind == "courses":
+        for r in range(rows):
+            for c in range(cols + 1):
+                k = 0.86 + 0.24 * rng.random()
+                x = (c - 0.5 * (r % 2)) * cw
+                dr.rectangle([x, r * ch, x + cw - 2, (r + 1) * ch - 3], fill=tuple(int(v * k) for v in e["fallback"]))
+            dr.line([(0, (r + 1) * ch - 1), (w, (r + 1) * ch - 1)], fill=tuple(int(v * 0.55) for v in e["fallback"]), width=2)
+    elif kind == "containers":
+        paint = [(132, 52, 44), (56, 84, 116), (62, 100, 70), (168, 96, 48), (150, 150, 146), (112, 60, 50)]
+        for r in range(rows):
+            for c in range(cols):
+                col = paint[int(rng.integers(len(paint)))]
+                x0, y0 = c * cw, r * ch
+                dr.rectangle([x0 + 1, y0 + 1, x0 + cw - 2, y0 + ch - 2], fill=col)
+                for x in np.arange(x0 + 5, x0 + cw - 4, 6):
+                    dr.line([(x, y0 + 4), (x, y0 + ch - 5)], fill=tuple(int(v * 0.84) for v in col), width=2)
+                dr.rectangle([x0 + 1, y0 + 1, x0 + cw - 2, y0 + ch - 2], outline=(34, 34, 36), width=2)
+    elif kind == "panels":
+        for r in range(rows):
+            for c in range(cols):
+                box = [c * cw, r * ch, (c + 1) * cw - 1, (r + 1) * ch - 1]
+                if rng.random() < e.get("missing", 0.0):
+                    dr.rectangle(box, fill=(46, 48, 50))
+                elif e.get("sheen"):
+                    for y in range(int(box[1]), int(box[3]) + 1):  # sky gradient down each facet
+                        k = 1.0 + e["sheen"] * (0.5 - (y - box[1]) / ch)
+                        dr.line([(box[0], y), (box[2], y)], fill=tuple(int(min(255, v * k)) for v in e["fallback"]))
+                dr.rectangle(box, outline=tuple(e["line"]), width=e.get("width", 2))
+        if e.get("hazard"):
+            y0 = int(h * 0.46)
+            for k in range(-h, w, 28):
+                dr.polygon([(k, y0 + 22), (k + 14, y0 + 22), (k + 36, y0), (k + 22, y0)], fill=(200, 164, 48))
+            for k in range(-h + 14, w, 28):
+                dr.polygon([(k, y0 + 22), (k + 14, y0 + 22), (k + 36, y0), (k + 22, y0)], fill=(34, 34, 32))
+    return img
+
+
+def atlas():
+    """kit_atlas_b (2048, sRGB) and kit_atlas_n (1024): unused cells stay white and flat."""
+    import json
+    cells = json.loads((HERE / "atlas_prompts.json").read_text(encoding="utf-8"))["cells"]
+    img, drawn = Image.new("RGB", (AT, AT), (246, 246, 244)), 0
+    for name, e in cells.items():
+        c, r, w, h = e["cell"]
+        img.paste(atlas_tile(name, e, w * CELL, h * CELL), (c * CELL, r * CELL))
+        drawn += not (HERE / "atlas_src" / (name + ".png")).is_file()
+    grey = np.asarray(img.resize((AT // 2, AT // 2), Image.LANCZOS), np.float32).mean(-1) / 255.0
+    gx, gy = np.gradient(grey, axis=1), -np.gradient(grey, axis=0)
+    n = np.stack([-gx * 3.0, -gy * 3.0, np.ones_like(grey)], -1)
+    n /= np.linalg.norm(n, axis=-1, keepdims=True)
+    return np.asarray(img, np.float32) / 255, n * 0.5 + 0.5, len(cells), drawn
+
+
 def save(a, path, mode):
     Image.fromarray(np.uint8(np.clip(a, 0, 1) * 255), mode).save(path, optimize=True)
 
@@ -251,6 +337,9 @@ def main(check):
             bad.append("wrong dimensions")
         if seam_error(b) > 1.5 or seam_error(n) > 1.5:
             bad.append("detail maps do not tile")
+        for name, size in (("kit_atlas_b.png", AT), ("kit_atlas_n.png", AT // 2)):
+            if not (HERE / name).is_file() or Image.open(HERE / name).size != (size, size):
+                bad.append(name + " missing or not %d px" % size)
         if d[..., 3].max() < 0.9 or d[..., 3].min() > 0.01:
             bad.append("decal atlas alpha is not a cutout")
         used = set(USED_CELLS)
@@ -266,6 +355,10 @@ def main(check):
     save(detail_b(), paths["kit_detail_b.png"], "RGB")
     save(detail_n(), paths["kit_detail_n.png"], "RGB")
     save(decals(), paths["kit_decals.png"], "RGBA")
+    b, n, cells, drawn = atlas()
+    save(b, HERE / "kit_atlas_b.png", "RGB")
+    save(n, HERE / "kit_atlas_n.png", "RGB")
+    print(f"atlas: {cells} cells, {drawn} drawn from fallback colours (no atlas_src tile)")
     print("PASS generated", *paths.values())
     return 0
 

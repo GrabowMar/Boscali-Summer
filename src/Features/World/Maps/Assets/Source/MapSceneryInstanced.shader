@@ -29,6 +29,9 @@ Shader "Boscali/MapSceneryInstanced"
         _FoliageCutoff ("Foliage threshold", Range(0,1)) = .42
         _NativeTreeSurface ("Use stock tree atlas", Float) = 0
         _TreeSurface ("Stock tree atlas", 2D) = "white" {}
+        _Atlas ("Kit atlas surface", Float) = 0
+        _AtlasTex ("Kit atlas", 2D) = "white" {}
+        _AtlasNormal ("Kit atlas normal", 2D) = "bump" {}
     }
     SubShader
     {
@@ -48,7 +51,7 @@ Shader "Boscali/MapSceneryInstanced"
         CBUFFER_START(UnityPerMaterial)
         float _Sway, _Textured, _DetailSurfaces, _DecalStrength, _NormalStrength;
         float _SceneryIce, _TileScale, _SnowScale, _FoliageCutout, _FoliageCutoff;
-        float _NativeTreeSurface;
+        float _NativeTreeSurface, _Atlas;
         float4 _TexTile, _TexGain;
         CBUFFER_END
 
@@ -60,6 +63,7 @@ Shader "Boscali/MapSceneryInstanced"
         SAMPLER(sampler_TexA);
         TEXTURE2D(_IceColor); SAMPLER(sampler_IceColor);
         TEXTURE2D(_Snow); SAMPLER(sampler_Snow);
+        TEXTURE2D(_AtlasTex); TEXTURE2D(_AtlasNormal); SAMPLER(sampler_AtlasTex);
 
         struct Attributes
         {
@@ -219,6 +223,23 @@ Shader "Boscali/MapSceneryInstanced"
                 return i.color.rgb * lerp(half3(1, 1, 1), albedo, .88);
             }
 
+            // KitAtlas (_Atlas = 1): vertex colour times the kit atlas; a float, not a keyword, because this shader ships
+            // without a material and a keyword variant would be stripped from its bundle.
+            half3 Atlas(Varyings i, inout half3 normal)
+            {
+                half strength = saturate((550 - distance(i.positionWS, GetCameraPositionWS())) / 300) * _NormalStrength;
+                if (strength > 0)
+                {
+                    half3 bump = UnpackNormal(SAMPLE_TEXTURE2D(_AtlasNormal, sampler_AtlasTex, i.uv));
+                    float3 dpdx = ddx(i.positionWS), dpdy = ddy(i.positionWS);
+                    float2 duvdx = ddx(i.uv), duvdy = ddy(i.uv);
+                    float3 t1 = cross(dpdy, normal), t2 = cross(normal, dpdx);
+                    float3 t = t1 * duvdx.x + t2 * duvdy.x, b = t1 * duvdx.y + t2 * duvdy.y;
+                    normal = normalize(normal * bump.z + (t * bump.x + b * bump.y) * (strength * rsqrt(max(max(dot(t, t), dot(b, b)), 1e-8))));
+                }
+                return i.color.rgb * SAMPLE_TEXTURE2D(_AtlasTex, sampler_AtlasTex, i.uv).rgb;
+            }
+
             half3 Ice(Varyings i, half3 normal)
             {
                 float3 p = i.positionOS * _TileScale;
@@ -237,6 +258,7 @@ Shader "Boscali/MapSceneryInstanced"
                 half3 albedo = i.color.rgb;
                 half alpha = 1;
                 if (_SceneryIce > .5) albedo = Ice(i, normal);
+                else if (_Atlas > .5) albedo = Atlas(i, normal);
                 else if (IsDecal(i.color.a))
                 {
                     half4 decal = SAMPLE_TEXTURE2D(_DecalTex, sampler_DecalTex, i.uv);

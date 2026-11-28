@@ -1,0 +1,24 @@
+{
+  "note": "Cells of kit_atlas_b.png (8 x 8 grid of 256 px, row 0 at the top). A raw tile atlas_src/<name>.png (made with genimage.py from `prompt`) replaces the drawn fallback. tools/MapAssets/blender/kit/atlas.py reads `cell`.",
+  "style": "flat orthographic texture tile, seamless edges, low-contrast weathered paint, no perspective, no shadows, no text, matches a low-poly military flight sim",
+  "cells": {
+    "plain": {"cell": [0, 0, 1, 1], "prompt": "plain off-white painted surface, very faint grime", "fallback": [246, 246, 244], "pattern": "plain"},
+    "wall_white": {"cell": [1, 0, 1, 1], "prompt": "whitewashed Mediterranean house wall, two rows of small windows with blue shutters, one wooden door", "fallback": [232, 228, 218], "pattern": "windows", "rows": 2, "cols": 3, "glass": [44, 62, 84], "frame": [58, 96, 140], "door": [96, 70, 48]},
+    "wall_plain": {"cell": [2, 0, 1, 1], "prompt": "whitewashed plaster wall, rain stains, no openings", "fallback": [230, 226, 216], "pattern": "plain", "streaks": 0.10},
+    "roof_terracotta": {"cell": [3, 0, 1, 1], "prompt": "terracotta barrel roof tiles seen from above, rows running left to right", "fallback": [170, 96, 64], "pattern": "courses", "rows": 14, "cols": 18},
+    "roof_flat": {"cell": [4, 0, 1, 1], "prompt": "flat whitewashed roof seen from above with a low parapet around the edge", "fallback": [214, 208, 196], "pattern": "panels", "rows": 1, "cols": 1, "line": [150, 144, 132], "width": 14},
+    "mosque_tile": {"cell": [5, 0, 1, 1], "prompt": "turquoise and white glazed tile panels with a pointed arch door", "fallback": [222, 220, 208], "pattern": "windows", "rows": 1, "cols": 3, "glass": [40, 120, 132], "frame": [226, 206, 150], "door": [70, 52, 40]},
+    "hotel": {"cell": [6, 0, 1, 1], "prompt": "white resort hotel facade, five floors of balconies with glass doors", "fallback": [226, 224, 216], "pattern": "windows", "rows": 5, "cols": 6, "glass": [50, 78, 96], "frame": [196, 190, 176], "bands": [176, 172, 162]},
+    "townhouse": {"cell": [7, 0, 1, 1], "prompt": "white townhouse wall, three floors of tall windows with green shutters, door at street level", "fallback": [228, 222, 208], "pattern": "windows", "rows": 3, "cols": 3, "glass": [40, 52, 60], "frame": [64, 104, 78], "door": [84, 58, 42]},
+    "containers": {"cell": [0, 1, 1, 1], "prompt": "stack of shipping containers side on, four high, mixed faded red blue green orange, corrugated", "fallback": [130, 80, 60], "pattern": "containers", "rows": 4, "cols": 5},
+    "hull": {"cell": [1, 1, 1, 1], "prompt": "ship hull side plating, pale neutral paint (tinted in the mesh), welded plate seams, rust streaks from the deck edge", "fallback": [226, 226, 226], "pattern": "panels", "rows": 3, "cols": 10, "line": [170, 170, 170], "width": 2, "streaks": 0.22},
+    "deck": {"cell": [2, 1, 1, 1], "prompt": "ship steel deck seen from above, pale neutral paint (tinted in the mesh), plate seams, scuffs", "fallback": [226, 226, 226], "pattern": "panels", "rows": 6, "cols": 6, "line": [180, 180, 180], "width": 2},
+    "superstructure": {"cell": [3, 1, 1, 1], "prompt": "white ship superstructure, three decks of dark windows, railings", "fallback": [232, 232, 228], "pattern": "windows", "rows": 3, "cols": 8, "glass": [30, 42, 54], "frame": [190, 190, 186], "bands": [170, 170, 166]},
+    "hatch": {"cell": [4, 1, 1, 1], "prompt": "bulk carrier hatch cover seen from above, ribbed grey steel panels", "fallback": [150, 152, 150], "pattern": "panels", "rows": 2, "cols": 8, "line": [96, 98, 98], "width": 4},
+    "mirror": {"cell": [5, 1, 1, 1], "prompt": "heliostat mirror facets reflecting pale blue sky, thin steel frame grid", "fallback": [150, 178, 204], "pattern": "panels", "rows": 4, "cols": 4, "line": [70, 78, 86], "width": 5, "sheen": 0.25},
+    "mirror_broken": {"cell": [6, 1, 1, 1], "prompt": "heliostat mirror facets, several shattered or missing showing dark steel backing", "fallback": [140, 166, 190], "pattern": "panels", "rows": 4, "cols": 4, "line": [70, 78, 86], "width": 5, "sheen": 0.25, "missing": 0.35},
+    "emitter": {"cell": [7, 1, 1, 1], "prompt": "dark grey high-tech armour panels with fine seams and small vents", "fallback": [112, 118, 124], "pattern": "panels", "rows": 5, "cols": 4, "line": [60, 64, 70], "width": 3},
+    "reactor": {"cell": [0, 2, 1, 1], "prompt": "reactor vessel cladding, pale grey steel rings with a yellow and black hazard band", "fallback": [176, 180, 182], "pattern": "panels", "rows": 6, "cols": 12, "line": [110, 114, 118], "width": 3, "hazard": true},
+    "dome": {"cell": [1, 2, 1, 1], "prompt": "whitewashed dome surface with faint vertical ribs", "fallback": [236, 234, 226], "pattern": "panels", "rows": 1, "cols": 10, "line": [208, 204, 194], "width": 3}
+  }
+}

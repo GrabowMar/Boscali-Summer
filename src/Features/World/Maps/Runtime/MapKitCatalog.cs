@@ -9,7 +9,7 @@ namespace BoscaliSummer.Features.Maps.Runtime
 {
     internal static class MapKitCatalog
     {
-        private const int MaxBytes = 16 * 1024 * 1024;
+        private const int MaxBytes = 32 * 1024 * 1024;
         private static readonly KitManifest none = new KitManifest();
         private static AssetBundle bundle;
         private static AssetBundle instanceBundle;
@@ -140,6 +140,15 @@ namespace BoscaliSummer.Features.Maps.Runtime
             tried = dressed = false;
         }
 
+        private static int AtlasFlag(string kind, bool instanced)
+        {
+            Transform found = root.transform.Find("kit_" + kind + "_0");
+            MeshRenderer renderer = found != null ? found.GetComponentInChildren<MeshRenderer>(true) : null;
+            Material material = renderer != null ? renderer.sharedMaterial : null;
+            if (material == null || !material.HasProperty("_Atlas") || material.GetFloat("_Atlas") < .5f) return 0;
+            return !instanced || (InstanceShader != null && InstanceShader.FindPropertyIndex("_Atlas") >= 0) ? 1 : 0;
+        }
+
         private static void Open()
         {
             if (tried) return;
@@ -161,7 +170,8 @@ namespace BoscaliSummer.Features.Maps.Runtime
                     return;
                 }
                 manifest.kinds = manifest.kinds.Where(k => k != null && !string.IsNullOrEmpty(k.name)).ToArray();
-                Plugin.Logger?.LogInfo("[Maps] Scenery kit opened from " + source + ": " + manifest.kinds.Length + " kinds, " + manifest.kinds.Sum(k => k.variants) + " shapes.");
+                Plugin.Logger?.LogInfo("[Maps] Scenery kit opened from " + source + ": " + manifest.kinds.Length + " kinds, " + manifest.kinds.Sum(k => k.variants) + " shapes." +
+                    " Atlas: mirror_field (instanced) _Atlas = " + AtlasFlag("mirror_field", true) + ", cargo_ship (solid) _Atlas = " + AtlasFlag("cargo_ship", false) + ".");
             }
             catch (Exception error)
             {
