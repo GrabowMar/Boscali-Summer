@@ -42,6 +42,7 @@ namespace BoscaliSummer.Features.Command.Presentation
 
         private static int OrdersKey(NationView v)
         {
+            if (v == null) return 0;
             unchecked
             {
                 int h = Mathf.RoundToInt(v.WarSupport) * 7 + v.PostureFloor * 3 + v.PostureCeiling + v.JetsDelta * 101 + v.EnemyDecided * 31 +
