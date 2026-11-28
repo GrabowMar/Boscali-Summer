@@ -42,7 +42,6 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
                         }
                         else
                         {
-                            if (!selected && icon != null && MfdTerrainRelief.ClusterHidden(icon.iconImage)) continue;
                             GlobalPosition point = track.GlobalPosition();
                             Vector2 sheetPoint = new Vector2(point.x, point.z) * map.mapDisplayFactor;
                             if (MfdTerrainRelief.IsDrawing && !MfdTerrainRelief.TryProjectAirTrack(point, out sheetPoint))

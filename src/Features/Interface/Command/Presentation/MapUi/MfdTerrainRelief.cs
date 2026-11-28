@@ -55,11 +55,8 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
         private const float SlowMovingRenderInterval = 1f / 30f;
         private const float SlowFrame = .022f;
         private const int MaximumStems = 64;
-        private const int MaximumClusters = 64;
-        private const int MaximumClusteredIcons = ReliefClusters.Capacity;
-        private const int MinimumStack = 3;
+        private const int MaximumIcons = 2048;
 
-        private const float StackPixels = 40f;
         private const float CameraRadius = 1122f;
         private const float SeaSurfaceLift = .012f;
 
@@ -158,26 +155,7 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
             new Dictionary<Transform, Vector3>(256);
         private static readonly List<Transform> staleMarkers = new List<Transform>(16);
         private static readonly List<TargetMarker> staleSelectedMarkers = new List<TargetMarker>(16);
-        private sealed class ClusterMark
-        {
-            internal readonly List<Image> Members = new List<Image>(8);
-            internal Vector2 Screen;
-            internal int Badge = -1;
-            internal bool Hovered;
-        }
-        private sealed class CountMark { internal RectTransform Root; internal TMP_Text Text; }
-        private static readonly ReliefClusters stackPlan = new ReliefClusters();
-        private static readonly List<Image> stackImages = new List<Image>(256);
-        private static readonly Dictionary<int, int> stackIndex = new Dictionary<int, int>();
-        private static readonly List<ClusterMark> clusters = new List<ClusterMark>(MaximumClusters);
-        private static readonly List<CountMark> counts = new List<CountMark>(MaximumClusters);
-
-        private static RectTransform countLayer;
-
-        private static HashSet<Image> hiddenIcons = new HashSet<Image>();
-        private static HashSet<Image> nextHidden = new HashSet<Image>();
-
-        private static readonly HashSet<MapIcon> selectedForClusters = new HashSet<MapIcon>();
+        private static readonly HashSet<MapIcon> selectedSet = new HashSet<MapIcon>();
         private static int selectedSeen = -1;
 
         private static Matrix4x4 modelToUi, modelToImage, modelToParent;
@@ -198,12 +176,6 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
             new Dictionary<TargetMarker, MarkerLabels>(256);
         private static readonly List<Rect> labelSpaces = new List<Rect>(16);
         private static int labelFrame = -1;
-        private static int clusterIcons = -1;
-        private static int clusterSelected = -1;
-        private static int clusterView = -1;
-        private static int clusteredCount;
-        private static float nextCluster;
-        private static float lastRecluster;
         private static Material groundMaterial;
         private static Material controlMaterial;
         private static Material seaControlMaterial;
@@ -223,7 +195,6 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
         private static bool controlWasEnabled;
         private static readonly ReliefRig rig = new ReliefRig();
         private static int viewRevision;
-        private static int hoveredStackCount;
         private static Vector3 lastCameraPosition;
         private static Quaternion lastCameraRotation;
         private static float lastCameraSize;
@@ -258,8 +229,6 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
         internal static float Pitch => rig.Pitch;
         internal static float Zoom => rig.Zoom;
         internal static int ViewRevision => viewRevision;
-        internal static int HoveredStackCount => hoveredStackCount;
-        internal static bool ClusterHidden(Image image) => image != null && hiddenIcons.Contains(image);
 
         private static TerrainHeightField heightField;
 
@@ -447,9 +416,9 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
                 Mathf.Clamp01(Plugin.Settings.Command.MapTerrainOpacity.Value));
             if (view.transform.GetSiblingIndex() != 0) view.transform.SetAsFirstSibling();
 
-            selectedForClusters.Clear();
-            for (int i = 0; i < map.selectedIcons.Count && i < MaximumClusteredIcons; i++)
-                if (map.selectedIcons[i] != null) selectedForClusters.Add(map.selectedIcons[i]);
+            selectedSet.Clear();
+            for (int i = 0; i < map.selectedIcons.Count && i < MaximumIcons; i++)
+                if (map.selectedIcons[i] != null) selectedSet.Add(map.selectedIcons[i]);
             bool selectionChanged = map.selectedIcons.Count != selectedSeen;
             selectedSeen = map.selectedIcons.Count;
             if (selectionChanged) RedrawMinis();
@@ -507,7 +476,6 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
             ProjectCameraIndicator();
             ProjectWaypoints(map);
             RefreshSelectedMarkers();
-            DeclutterIcons();
             UpdateAircraftTrails();
             MfdMapOrbitControls.Tick(map);
         }
@@ -1285,7 +1253,7 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
             if (!iconFixes.TryGetValue(icon, out IconFix fix))
             {
                 fix = new IconFix { Airborne = true };
-                if (iconFixes.Count < MaximumClusteredIcons) iconFixes.Add(icon, fix);
+                if (iconFixes.Count < MaximumIcons) iconFixes.Add(icon, fix);
                 minisMoved = true;
             }
 
@@ -1317,7 +1285,7 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
                 if (!headings.TryGetValue(unitIcon, out HeadingMark headingMark))
                 {
                     headingMark = new HeadingMark();
-                    if (headings.Count < MaximumClusteredIcons) headings.Add(unitIcon, headingMark);
+                    if (headings.Count < MaximumIcons) headings.Add(unitIcon, headingMark);
                 }
                 if (!(Mathf.Abs(Mathf.DeltaAngle(nativeAngle, headingMark.Projected)) < .01f))
                     headingMark.Native = nativeAngle;
@@ -1443,7 +1411,7 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
                     float heading = mark.Native * Mathf.Deg2Rad;
                     forward = new Vector2(-Mathf.Sin(heading), Mathf.Cos(heading));
                 }
-                float length = size * MiniLength * (selectedForClusters.Contains(icon) ? 1.16f : 1f);
+                float length = size * MiniLength * (selectedSet.Contains(icon) ? 1.16f : 1f);
                 var at = new Vector3(fix.X / source.MapSize.x * ModelSpanX,
                     ground + SurfaceClearance + lift, fix.Z / source.MapSize.y * ModelSpanZ);
 
@@ -1478,7 +1446,7 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
                     : unit is GroundVehicle ? (int)MapSymbology.GroundGlyph(unit.definition is VehicleDefinition vehicle
                         ? vehicle.vehicleType : VehicleType.LCV)
                     : unit is Building ? (int)MapGlyph.Contact : -1;
-                if (miniKinds.Count < MaximumClusteredIcons) miniKinds.Add(icon, kind);
+                if (miniKinds.Count < MaximumIcons) miniKinds.Add(icon, kind);
             }
             glyph = (MapGlyph)Mathf.Max(kind, 0);
             return kind >= 0;
@@ -1555,13 +1523,7 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
             }
             symbol.localPosition = new Vector3(parentPoint.x, parentPoint.y, fix.Depth);
 
-            if (bulk && hiddenIcons.Contains(icon.iconImage))
-            {
-                PlaceStem(icon, symbol, groundPoint, parentPoint, false);
-                if (icon is UnitMapIcon folded) MapSymbology.Sync(folded);
-                return;
-            }
-            bool selected = selectedForClusters.Contains(icon);
+            bool selected = selectedSet.Contains(icon);
             if (bulk) symbol.localScale = fix.NativeScale;
 
             if (!(icon is UnitMapIcon framed && MapSymbology.Fit(framed, selected)))
@@ -1790,7 +1752,7 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
         private static void PlaceStem(MapIcon icon, Transform symbol, Vector3 ground,
             Vector3 projected, bool airborne)
         {
-            bool show = airborne || icon is AirbaseMapIcon || selectedForClusters.Contains(icon);
+            bool show = airborne || icon is AirbaseMapIcon || selectedSet.Contains(icon);
             if (!stems.TryGetValue(icon, out StemMark mark))
             {
                 if (!show || stems.Count >= MaximumStems) return;
@@ -1894,246 +1856,6 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
             }
         }
 
-        private static void DeclutterIcons()
-        {
-            if (owner?.mapBackground == null || owner.mapIcons == null)
-            {
-                ClearClusters();
-                return;
-            }
-            int icons = owner.mapIcons.Count;
-            int selected = owner.selectedIcons.Count;
-            bool rosterChanged = icons != clusterIcons || selected != clusterSelected;
-            bool viewChanged = viewRevision != clusterView;
-            ReliefClusterPlan.Action action = ReliefClusterPlan.Decide(rosterChanged, viewChanged,
-                Time.unscaledTime, nextCluster, lastRecluster, out nextCluster);
-            if (viewChanged) clusterView = viewRevision;
-            if (action == ReliefClusterPlan.Action.Recluster)
-                ReclusterIcons(icons);
-            else
-                RefreshClusterBadges();
-        }
-
-        private static bool OpsAnchor(Unit unit)
-        {
-            string name = unit != null ? unit.NetworkUniqueName : null;
-            return name != null && name.StartsWith("BoscaliSummer:Support:", StringComparison.Ordinal) &&
-                name.IndexOf("Guard:", StringComparison.Ordinal) < 0;
-        }
-
-        private static void ClearClusters()
-        {
-            foreach (Image image in hiddenIcons) if (image != null) image.enabled = true;
-            hiddenIcons.Clear();
-            foreach (CountMark mark in counts) if (mark.Root != null) mark.Root.gameObject.SetActive(false);
-            stackIndex.Clear();
-            clusteredCount = 0;
-            hoveredStackCount = 0;
-            clusterIcons = clusterSelected = clusterView = -1;
-            nextCluster = 0f;
-            lastRecluster = 0f;
-        }
-
-        private static int SideKey(UnitMapIcon icon, Image image)
-        {
-            Unit unit = icon.unit;
-            if (unit != null && unit.NetworkHQ != null) return unit.NetworkHQ.GetHashCode();
-            Color32 tone = image.color;
-            return ((tone.r >> 4) << 8) | ((tone.g >> 4) << 4) | (tone.b >> 4);
-        }
-
-        private static void ReclusterIcons(int icons)
-        {
-            hoveredStackCount = 0;
-            RectTransform viewport = owner.mapBackground.rectTransform;
-            Canvas canvas = ViewportCanvas(viewport);
-            Camera uiCamera = MapUiPointer.UiCamera(canvas);
-            float pixels = viewport.rect.height * Mathf.Max(.01f, Mathf.Abs(viewport.lossyScale.y));
-            float metresPerPixel = 2f * camera.orthographicSize / Mathf.Max(1f, pixels) *
-                source.MapSize.x / ModelSpanX;
-            stackPlan.Begin(ReliefClusters.CellMetres(metresPerPixel, StackPixels));
-            stackImages.Clear();
-            int limit = Mathf.Min(icons, MaximumClusteredIcons);
-            for (int i = 0; i < limit; i++)
-            {
-                MapIcon entry = owner.mapIcons[i];
-                if (entry == null || !(entry is UnitMapIcon icon) || !icon.gameObject.activeInHierarchy ||
-                    selectedForClusters.Contains(icon) || icon.unit is Aircraft || icon.unit is Missile || OpsAnchor(icon.unit) ||
-                    !iconFixes.TryGetValue(icon, out IconFix fix) || fix.Airborne) continue;
-                Image image = icon.iconImage;
-                if (image == null || !image.raycastTarget ||
-                    (!image.enabled && !hiddenIcons.Contains(image))) continue;
-                if (stackPlan.Add(fix.X, fix.Z, SideKey(icon, image)) >= 0) stackImages.Add(image);
-            }
-            stackPlan.Solve();
-
-            stackIndex.Clear();
-            int active = 0;
-            for (int handle = 0; handle < stackImages.Count; handle++)
-            {
-                int stack = stackPlan.StackOf(handle);
-                if (stackPlan.Size(stack) < MinimumStack) continue;
-                if (!stackIndex.TryGetValue(stack, out int at))
-                {
-                    if (active == clusters.Count) clusters.Add(new ClusterMark());
-                    at = active++;
-                    clusters[at].Members.Clear();
-                    clusters[at].Badge = -1;
-                    clusters[at].Hovered = false;
-                    stackIndex.Add(stack, at);
-                }
-                clusters[at].Members.Add(stackImages[handle]);
-            }
-            clusteredCount = active;
-
-            nextHidden.Clear();
-            Vector2 mouse = Input.mousePosition;
-            int badges = 0;
-            for (int pass = 0; pass < 2; pass++)
-            for (int i = 0; i < active && badges < MaximumClusters; i++)
-            {
-                ClusterMark cluster = clusters[i];
-                if (cluster.Badge >= 0) continue;
-                Vector2 screen = RectTransformUtility.WorldToScreenPoint(uiCamera,
-                    cluster.Members[0].transform.position);
-                bool inView = MapUiPointer.Contains(viewport, screen);
-                if (inView != (pass == 0)) continue;
-                int total = cluster.Members.Count;
-                cluster.Screen = screen;
-                cluster.Badge = badges;
-                cluster.Hovered = inView && (screen - mouse).sqrMagnitude < 35f * 35f;
-                if (cluster.Hovered) hoveredStackCount = total;
-                else for (int member = 1; member < total; member++) nextHidden.Add(cluster.Members[member]);
-                CountMark mark = Badge(viewport, badges++);
-                mark.Text.text = total > 99 ? "99+" : AvNum.Fixed(total, 0);
-                mark.Text.color = cluster.Hovered ? AvStyleHost.FuiColor("select", AvTheme.Accent)
-                    : AvStyleHost.FuiColor("ink", AvTheme.TextPrimary);
-                PlaceBadge(mark, viewport, uiCamera, screen, inView);
-            }
-            for (int i = badges; i < counts.Count; i++)
-                if (counts[i].Root != null && counts[i].Root.gameObject.activeSelf)
-                    counts[i].Root.gameObject.SetActive(false);
-
-            bool changed = false;
-            foreach (Image image in hiddenIcons)
-            {
-                if (image == null || nextHidden.Contains(image)) continue;
-                image.enabled = true;
-                changed = true;
-            }
-            foreach (Image image in nextHidden)
-            {
-                if (!image.enabled) continue;
-                image.enabled = false;
-                changed = true;
-            }
-            HashSet<Image> spare = hiddenIcons;
-            hiddenIcons = nextHidden;
-            nextHidden = spare;
-
-            if (changed)
-            {
-                nextIconRefresh = 0f;
-                RedrawMinis();
-            }
-            clusterIcons = icons;
-            clusterSelected = owner.selectedIcons.Count;
-            clusterView = viewRevision;
-            lastRecluster = Time.unscaledTime;
-            nextCluster = lastRecluster + ReliefClusterPlan.BeatInterval;
-        }
-
-        private static void RefreshClusterBadges()
-        {
-            hoveredStackCount = 0;
-            if (clusteredCount <= 0 || owner?.mapBackground == null) return;
-            RectTransform viewport = owner.mapBackground.rectTransform;
-            Canvas canvas = ViewportCanvas(viewport);
-            Camera uiCamera = MapUiPointer.UiCamera(canvas);
-            Vector2 mouse = Input.mousePosition;
-            for (int i = 0; i < clusteredCount; i++)
-            {
-                ClusterMark cluster = clusters[i];
-                if (cluster.Badge < 0 || cluster.Badge >= counts.Count ||
-                    cluster.Members.Count == 0) continue;
-                CountMark mark = counts[cluster.Badge];
-                if (mark.Root == null) continue;
-                Image head = cluster.Members[0];
-                if (head == null || !head.enabled || !head.gameObject.activeInHierarchy)
-                {
-                    if (mark.Root.gameObject.activeSelf) mark.Root.gameObject.SetActive(false);
-                    continue;
-                }
-                Vector2 screen = RectTransformUtility.WorldToScreenPoint(uiCamera, head.transform.position);
-
-                bool inView = MapUiPointer.Contains(viewport, screen);
-                bool hovered = inView && (screen - mouse).sqrMagnitude < 35f * 35f;
-                if (hovered) hoveredStackCount = cluster.Members.Count;
-                if (cluster.Hovered != hovered)
-                {
-                    cluster.Hovered = hovered;
-                    mark.Text.color = hovered ? AvStyleHost.FuiColor("select", AvTheme.Accent)
-                        : AvStyleHost.FuiColor("ink", AvTheme.TextPrimary);
-                    for (int member = 1; member < cluster.Members.Count; member++)
-                    {
-                        Image image = cluster.Members[member];
-                        if (image == null) continue;
-                        image.enabled = hovered;
-                        if (hovered) hiddenIcons.Remove(image);
-                        else hiddenIcons.Add(image);
-                    }
-                    nextIconRefresh = 0f;
-                    RedrawMinis();
-                }
-                PlaceBadge(mark, viewport, uiCamera, screen, inView);
-            }
-        }
-
-        private static void PlaceBadge(CountMark mark, RectTransform viewport, Camera uiCamera,
-            Vector2 screen, bool inView)
-        {
-            Vector2 local = default;
-            bool show = inView && RectTransformUtility.ScreenPointToLocalPointInRectangle(viewport,
-                screen, uiCamera, out local);
-
-            if (show && StrMapOverlay.Active != null &&
-                StrMapOverlay.Active.ContainsTag(screen + new Vector2(14f, 10f) * viewport.lossyScale.x)) show = false;
-            if (mark.Root.gameObject.activeSelf != show) mark.Root.gameObject.SetActive(show);
-            if (show) mark.Root.anchoredPosition = local + new Vector2(14f, 10f);
-        }
-
-        private static CountMark Badge(RectTransform viewport, int index)
-        {
-            if (index < counts.Count) return counts[index];
-            var go = new GameObject("NOAvionics.ContactCount", typeof(RectTransform), typeof(CanvasRenderer));
-            RectTransform rect = go.GetComponent<RectTransform>();
-            rect.SetParent(CountLayer(viewport), false);
-
-            rect.sizeDelta = new Vector2(20f, 14f);
-            AvFrame fill = go.AddComponent<AvFrame>();
-            fill.Chamfer = AvChamfer.Diagonal(2f);
-            fill.raycastTarget = false;
-            fill.Paint(AvStyleHost.FuiColor("ground", AvTheme.Ground).WithAlpha(.62f), Color.clear);
-            TMP_Text label = AvText.Make(rect, "Count", AvTextRole.DataSmall, "", TextAlignmentOptions.Center);
-            AvLay.Fill(label.rectTransform);
-            label.color = AvStyleHost.FuiColor("ink", AvTheme.TextPrimary);
-            AvText.Fit(label, false);
-            var mark = new CountMark { Root = rect, Text = label };
-            counts.Add(mark);
-            return mark;
-        }
-
-        private static RectTransform CountLayer(RectTransform viewport)
-        {
-            if (countLayer != null && countLayer.parent == viewport) return countLayer;
-            if (countLayer != null) Object.Destroy(countLayer.gameObject);
-            countLayer = AvLay.Child(viewport, "NOAvionics.ContactCounts");
-            AvLay.Fill(countLayer);
-            Transform image = owner != null && owner.mapImage != null ? owner.mapImage.transform : null;
-            if (image != null && image.parent == viewport) countLayer.SetSiblingIndex(image.GetSiblingIndex() + 1);
-            return countLayer;
-        }
-
         internal static void RehideNativeGrid()
         {
             if (IsDrawing) HideNativeGrid();
@@ -2199,34 +1921,19 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
             markerLabels.Clear();
             labelSpaces.Clear();
             labelFrame = -1;
-            foreach (Image image in hiddenIcons) if (image != null) image.enabled = true;
-            hiddenIcons.Clear();
             RestoreGlyphs();
             miniKinds.Clear();
             foreach (MapIcon icon in iconFixes.Keys)
                 if (icon is UnitMapIcon unit) MapSymbology.Apply(unit, false);
-            selectedForClusters.Clear();
-            foreach (CountMark mark in counts) if (mark.Root != null) Object.Destroy(mark.Root.gameObject);
-            counts.Clear();
-            if (countLayer != null) Object.Destroy(countLayer.gameObject);
-            countLayer = null;
-            stackIndex.Clear();
-            stackImages.Clear();
-            nextHidden.Clear();
+            selectedSet.Clear();
             selectedSeen = -1;
             fastParent = null;
-            clusters.Clear();
-            clusteredCount = 0;
-            clusterIcons = clusterSelected = clusterView = -1;
-            nextCluster = 0f;
-            lastRecluster = 0f;
             headings.Clear();
             iconFixes.Clear();
             staleIconFixes.Clear();
             markerFixes.Clear();
             staleMarkers.Clear();
             staleSelectedMarkers.Clear();
-            hoveredStackCount = 0;
             foreach (StemMark mark in stems.Values)
             {
                 if (mark.Line != null) Object.Destroy(mark.Line.gameObject);

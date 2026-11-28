@@ -158,8 +158,6 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
                 tone = box == MapBoxMode.Drop ? warn : accent;
                 return box == MapBoxMode.Drop ? "DRAG: BOX DROP" : "DRAG: BOX ADD";
             }
-            if (MfdTerrainRelief.IsDrawing && MfdTerrainRelief.HoveredStackCount >= 3)
-                return "STACK (" + MfdTerrainRelief.HoveredStackCount + ") · RMB STACK";
 
             UnitMapIcon contact = MapCursor.HoveredContact;
             if (contact != null)

@@ -133,8 +133,6 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
         {
             if (MfdMapInteractions.Feedback != null) return MfdMapInteractions.Feedback;
             if (ReliefNavigator.Turning) return "TURNING  ·  DRAG SIDEWAYS TO TURN, UP OR DOWN TO TILT";
-            if (MfdTerrainRelief.IsDrawing && MfdTerrainRelief.HoveredStackCount >= 3)
-                return MfdTerrainRelief.HoveredStackCount + " TRACKS STACKED  ·  RIGHT CLICK FOR THE STACK";
             if (MfdTerrainRelief.IsDrawing && MfdTerrainRelief.TryInspectCursor(out GlobalPosition point, out float elevation))
             {
                 string leg = MfdMapInteractions.FromMark(point);

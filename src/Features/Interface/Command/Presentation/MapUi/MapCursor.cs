@@ -86,7 +86,6 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
                 return CursorShape.Orbit;
             MapBoxMode box = MfdMapInteractions.BoxModeNow();
             if (box != MapBoxMode.None) return box == MapBoxMode.Drop ? CursorShape.BoxDrop : CursorShape.BoxAdd;
-            if (MfdTerrainRelief.IsDrawing && MfdTerrainRelief.HoveredStackCount >= 3) return CursorShape.Stack;
             RefreshHover(map, mouse);
             UnitMapIcon contact = HoveredContact;
             if (contact != null) return map.selectedIcons != null && map.selectedIcons.Contains(contact) ? CursorShape.Drop : CursorShape.Select;
