@@ -15,7 +15,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
         private void InitSentinel(Unit requested)
         {
             sentinel = SentinelDrone.Attach(missile);
-            sentinel?.Configure(requested, bearing);
+            if (sentinel != null) sentinel.Configure(requested, bearing);
         }
 
         private void TickSentinel()

@@ -62,7 +62,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
         {
             if (collider is TerrainCollider || (GameAssets.i != null && GameAssets.i.terrainMaterial != null &&
                 collider.sharedMaterial == GameAssets.i.terrainMaterial)) return true;
-            if (heightMap?.terrainPhysicMaterials != null)
+            if (heightMap != null && heightMap.terrainPhysicMaterials != null)
                 foreach (PhysicMaterial material in heightMap.terrainPhysicMaterials)
                     if (material != null && material == collider.sharedMaterial) return true;
             return false;

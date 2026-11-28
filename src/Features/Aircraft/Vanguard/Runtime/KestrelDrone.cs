@@ -15,10 +15,13 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
         private void InitScout(Unit requested)
         {
             scout = KestrelDrone.Attach(missile);
-            scout?.Configure(requested, launchPos, bearing);
+            if (scout != null) scout.Configure(requested, launchPos, bearing);
         }
 
-        private void TickScout() => scout?.TickHost();
+        private void TickScout()
+        {
+            if (scout != null) scout.TickHost();
+        }
     }
 
     internal sealed class KestrelDrone : MonoBehaviour

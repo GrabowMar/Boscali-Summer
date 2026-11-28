@@ -126,7 +126,8 @@ namespace BoscaliSummer.Features.Vanguard.Networking
 
         private static void SendIntent(LancePod pod, byte kind, float level01, int count = 1)
         {
-            NetworkClient client = GameAccess.NetworkManagerOrNull?.Client;
+            NetworkManagerNuclearOption manager = GameAccess.NetworkManagerOrNull;
+            NetworkClient client = manager != null ? manager.Client : null;
             if (client == null || !client.Active || !client.IsConnected || client.Player == null || !client.Player.IsAuthenticated) return;
             client.Send(new LanceIntent
             {
@@ -149,7 +150,8 @@ namespace BoscaliSummer.Features.Vanguard.Networking
 
         private static void Broadcast(LanceFx fx)
         {
-            NetworkServer server = NetworkManagerNuclearOption.i?.Server;
+            NetworkManagerNuclearOption manager = NetworkManagerNuclearOption.i;
+            NetworkServer server = manager != null ? manager.Server : null;
             if (server == null || !server.Active) return;
             fx.Protocol = ProtocolVersion;
             server.SendToAll(fx, authenticatedOnly: true, excludeLocalPlayer: true);

@@ -11,8 +11,8 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
         private void TickPilotWeapons()
         {
             DroneWeapon trigger = DronePilot.Trigger(missile);
-            if (role == VanguardRole.Sentinel) { sentinel?.TickPiloted(trigger == DroneWeapon.Gun); return; }
-            if (role == VanguardRole.Gunship) { gunDrone?.TickPiloted(trigger == DroneWeapon.Gun); return; }
+            if (role == VanguardRole.Sentinel) { if (sentinel != null) sentinel.TickPiloted(trigger == DroneWeapon.Gun); return; }
+            if (role == VanguardRole.Gunship) { if (gunDrone != null) gunDrone.TickPiloted(trigger == DroneWeapon.Gun); return; }
             if (role != VanguardRole.Drone) return;
 
             float now = Time.timeSinceLevelLoad;

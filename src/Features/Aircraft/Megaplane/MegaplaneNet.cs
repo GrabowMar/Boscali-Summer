@@ -130,7 +130,7 @@ namespace BoscaliSummer.Features.Megaplane
         internal static bool Ask(Aircraft carrier, byte verb)
         {
             NetworkClient client;
-            try { client = GameAccess.NetworkManagerOrNull?.Client; }
+            try { NetworkManagerNuclearOption manager = GameAccess.NetworkManagerOrNull; client = manager != null ? manager.Client : null; }
             catch { return false; }
             if (client == null || !client.Active || !client.IsConnected || client.Player == null || !client.Player.IsAuthenticated) return false;
             client.Send(new MegaplaneAskMessage { Protocol = MegaplaneWire.ProtocolVersion, Unit = carrier.persistentID.Id, Verb = verb });
@@ -195,7 +195,8 @@ namespace BoscaliSummer.Features.Megaplane
 
         internal static void Broadcast(uint unit, int index, byte value)
         {
-            NetworkServer server = GameAccess.NetworkManagerOrNull?.Server;
+            NetworkManagerNuclearOption manager = GameAccess.NetworkManagerOrNull;
+            NetworkServer server = manager != null ? manager.Server : null;
             if (server == null || !server.Active) return;
             var message = new MegaplaneStateMessage { Protocol = MegaplaneWire.ProtocolVersion, Unit = unit, Index = (byte)index, Value = value };
             foreach (INetworkPlayer peer in server.AuthenticatedPlayers)
@@ -226,9 +227,11 @@ namespace BoscaliSummer.Features.Megaplane
             try { network = GameAccess.NetworkManagerOrNull; }
             catch { return; }
             InstallSerializers();
-            ServerHandlers.Swap(network?.Server != null && network.Server.Active ? network.Server.MessageHandler : null);
-            ClientHandlers.Swap(network?.Client?.MessageHandler);
-            DamageHandler.Swap(network?.Client?.MessageHandler);
+            NetworkServer server = network != null ? network.Server : null;
+            NetworkClient client = network != null ? network.Client : null;
+            ServerHandlers.Swap(server != null && server.Active ? server.MessageHandler : null);
+            ClientHandlers.Swap(client != null ? client.MessageHandler : null);
+            DamageHandler.Swap(client != null ? client.MessageHandler : null);
             if (!GameAccess.IsServer()) return;
             bool refresh = Time.unscaledTime >= nextRefresh;
             if (refresh) nextRefresh = Time.unscaledTime + 5f;

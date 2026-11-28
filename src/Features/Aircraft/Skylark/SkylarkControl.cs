@@ -70,6 +70,10 @@ namespace BoscaliSummer.Features.Skylark
             if (Local() && mast != null) mast.Request(!mast.Deployed);
         }
 
-        internal static void Say(string text) => SceneSingleton<AircraftActionsReport>.i?.ReportText(text, 3f);
+        internal static void Say(string text)
+        {
+            AircraftActionsReport report = SceneSingleton<AircraftActionsReport>.i;
+            if (report != null) report.ReportText(text, 3f);
+        }
     }
 }

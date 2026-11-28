@@ -51,7 +51,8 @@ namespace BoscaliSummer.Features.Vanguard.Networking
             if (state.Protocol != ProtocolVersion || GameAccess.IsServer() || state.Shots > Domain.GlaiveProfile.Rounds) return;
             if (!UnitRegistry.TryGetUnit(new PersistentID { Id=state.MissileId },out Unit unit) ||
                 !(unit is Missile missile) || missile.disabled || missile.definition == null) return;
-            GlaiveDrone.Attach(missile)?.Receive(state);
+            GlaiveDrone drone = GlaiveDrone.Attach(missile);
+            if (drone != null) drone.Receive(state);
         }
     }
 }

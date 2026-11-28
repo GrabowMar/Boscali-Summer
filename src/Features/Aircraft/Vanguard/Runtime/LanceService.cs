@@ -415,7 +415,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
                 if (GameManager.GetLocalAircraft(out Aircraft me) && me == aircraft)
                 {
                     LanceCapacitor.Shake(power, out float low, out float high);
-                    SceneSingleton<CameraStateManager>.i?.ShakeCamera(low, high);
+                    if (SceneSingleton<CameraStateManager>.i != null) SceneSingleton<CameraStateManager>.i.ShakeCamera(low, high);
                 }
             }
         }
@@ -493,7 +493,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
                 float level = LanceDraw.FlickerLevel(look.Charge);
                 CombatHUD hud = SceneSingleton<CombatHUD>.i;
                 if (hud != null && level > 0f) hud.jamAccumulation = Mathf.Max(hud.jamAccumulation, 0.35f * level);
-                if (level > 0.5f) SceneSingleton<CameraStateManager>.i?.ShakeCamera(0.03f * level, 0.06f * level);
+                if (level > 0.5f && SceneSingleton<CameraStateManager>.i != null) SceneSingleton<CameraStateManager>.i.ShakeCamera(0.03f * level, 0.06f * level);
             }
         }
 

@@ -404,7 +404,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
                     struck = part;
                 }
             }
-            struck?.TakeDamage(AegisSnap.Damage(PierceDamage(missile), closing, AegisSnap.DamageScale), 0f, 1f, 0f, 0f, Dealer());
+            if (struck != null) struck.TakeDamage(AegisSnap.Damage(PierceDamage(missile), closing, AegisSnap.DamageScale), 0f, 1f, 0f, 0f, Dealer());
             AegisNet.Raise(launcher, AegisCue.SnapHit);
             Detonate();
         }

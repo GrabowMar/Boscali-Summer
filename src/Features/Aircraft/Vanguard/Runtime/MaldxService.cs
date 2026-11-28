@@ -115,7 +115,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
                     if (ledger == null && !Ledgers.TryGetValue(hq, out ledger)) Ledgers[hq] = ledger = new MaldxLedger();
                     if (!ledger.See(site.persistentID.Id, now, MaldxRules.ScanInterval)) continue;
                     seen.Exposed++;
-                    Plugin.Logger?.LogInfo("[Vanguard] MALD-X exposed " + site.definition.unitName + " to " + hq.faction?.factionName);
+                    Plugin.Logger?.LogInfo("[Vanguard] MALD-X exposed " + site.definition.unitName + " to " + (hq.faction != null ? hq.faction.factionName : null));
                     MaldxNet.Send(MaldxNet.Exposed, seen.Missile, seen.Launcher, site.persistentID.Id, ledger.Exposed(now));
                 }
             }

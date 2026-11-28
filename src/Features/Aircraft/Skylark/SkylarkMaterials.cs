@@ -42,7 +42,8 @@ namespace BoscaliSummer.Features.Skylark
                 if (donor == null) throw new InvalidOperationException("Native AircraftSkin material is unavailable on the donor.");
                 nativeSkin = new Material(donor) { name = SkinName + "_Native", hideFlags = HideFlags.DontUnloadUnusedAsset };
                 damageBase = SkylarkTemplate.LoadTexture("bs_skylark_skin_dmg_b.png");
-                damageNormal = SkylarkTemplate.LoadTexture("bs_skylark_skin_dmg_n.png") ?? normal;
+                damageNormal = SkylarkTemplate.LoadTexture("bs_skylark_skin_dmg_n.png");
+                if (damageNormal == null) damageNormal = normal;
                 DamageSource = damageBase != null ? "Skylark authored damage atlas" : "Skylark base atlas GPU fallback";
                 if (damageBase == null) damageBase = FallbackDamage(color);
                 nativeSkin.SetTexture("_Basecolor", color);

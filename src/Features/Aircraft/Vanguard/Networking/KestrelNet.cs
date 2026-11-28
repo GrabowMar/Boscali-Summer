@@ -48,7 +48,8 @@ namespace BoscaliSummer.Features.Vanguard.Networking
             if (state.Protocol != ProtocolVersion || GameAccess.IsServer()) return;
             if (!UnitRegistry.TryGetUnit(new PersistentID { Id = state.MissileId }, out Unit unit) ||
                 !(unit is Missile missile) || missile.disabled || missile.definition == null) return;
-            KestrelDrone.Attach(missile)?.Receive(state);
+            KestrelDrone drone = KestrelDrone.Attach(missile);
+            if (drone != null) drone.Receive(state);
         }
     }
 }

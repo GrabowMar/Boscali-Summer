@@ -127,7 +127,8 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             if (objects == null || prefab == null) return;
             if (byGame)
             {
-                if (definition != null && GameAccess.EncyclopediaOrNull?.missiles.Contains(definition) == true) registeredWith = objects;
+                Encyclopedia encyclopedia = GameAccess.EncyclopediaOrNull;
+                if (definition != null && encyclopedia != null && encyclopedia.missiles.Contains(definition)) registeredWith = objects;
                 return;
             }
             if (objects == registeredWith || manager.Client == null || !manager.Client.Active) return;

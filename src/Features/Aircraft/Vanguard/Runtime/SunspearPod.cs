@@ -102,7 +102,8 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
                 if (muzzle != null) foreach (ParticleSystem p in muzzle) if (p != null && p.transform != root.transform) p.transform.position = nose;
             }
 
-            WeaponMount pod = RuntimeStores.FindMount("ECMPod1") ?? RuntimeStores.FindMount("JammingPod1");
+            WeaponMount pod = RuntimeStores.FindMount("ECMPod1");
+            if (pod == null) pod = RuntimeStores.FindMount("JammingPod1");
             if (pod != null) { mount.drag = pod.drag; mount.emptyDrag = pod.emptyDrag; mount.RCS = pod.RCS; mount.emptyRCS = pod.emptyRCS; }
             mount.info = info;
             mount.mountName = SunspearProfile.Name;

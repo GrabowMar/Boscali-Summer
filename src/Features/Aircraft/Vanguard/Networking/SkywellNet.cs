@@ -146,7 +146,8 @@ namespace BoscaliSummer.Features.Vanguard.Networking
 
         private static void Send(byte action, uint tanker = 0u, byte value = 0, byte station = 0)
         {
-            NetworkClient client = GameAccess.NetworkManagerOrNull?.Client;
+            NetworkManagerNuclearOption manager = GameAccess.NetworkManagerOrNull;
+            NetworkClient client = manager != null ? manager.Client : null;
             if (client == null || !client.Active || !client.IsConnected || client.Player == null || !client.Player.IsAuthenticated) return;
             client.Send(new SkywellIntent
             {

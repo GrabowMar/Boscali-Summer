@@ -327,7 +327,10 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             Instance.verifyRequested = true;
         }
 
-        internal static void Reset() => Instance?.ResetAftermath();
+        internal static void Reset()
+        {
+            if (Instance != null) Instance.ResetAftermath();
+        }
 
         private void ResetAftermath()
         {

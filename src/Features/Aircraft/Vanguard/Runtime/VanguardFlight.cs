@@ -87,7 +87,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
                     missile.SetTarget(null);
                 }
                 TickPilotWeapons();
-                if (role == VanguardRole.Scout) scout?.TickPiloted();
+                if (role == VanguardRole.Scout && scout != null) scout.TickPiloted();
                 if (role == VanguardRole.Drone && Time.timeSinceLevelLoad >= nextEffect)
                 {
                     nextEffect = Time.timeSinceLevelLoad + EffectInterval;

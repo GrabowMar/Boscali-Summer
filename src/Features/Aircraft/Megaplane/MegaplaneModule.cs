@@ -63,7 +63,7 @@ namespace BoscaliSummer.Features.Megaplane
         internal static UniTask<MapLoader.LoadResult> WaitIfNeeded(UniTask<MapLoader.LoadResult> loading)
         {
             NetworkManagerNuclearOption manager = GameAccess.NetworkManagerOrNull;
-            if (manager?.Client?.Active == true && manager.Server?.Active != true && MegaplaneBlueprinterPatch.Available && !Registered)
+            if (manager != null && manager.Client != null && manager.Client.Active && (manager.Server == null || !manager.Server.Active) && MegaplaneBlueprinterPatch.Available && !Registered)
                 return WaitForCatalogue(loading, manager);
             return loading;
         }

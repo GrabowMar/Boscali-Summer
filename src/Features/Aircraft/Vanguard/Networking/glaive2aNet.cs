@@ -55,7 +55,8 @@ namespace BoscaliSummer.Features.Vanguard.Networking
                 state.Rounds > SentinelProfile.Rounds || !float.IsFinite(state.Yaw) || !float.IsFinite(state.Pitch)) return;
             if (!UnitRegistry.TryGetUnit(new PersistentID { Id = state.MissileId }, out Unit unit) ||
                 !(unit is Missile missile) || missile.disabled || missile.definition == null) return;
-            SentinelDrone.Attach(missile)?.Receive(state);
+            SentinelDrone drone = SentinelDrone.Attach(missile);
+            if (drone != null) drone.Receive(state);
         }
     }
 }

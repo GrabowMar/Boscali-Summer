@@ -71,7 +71,7 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
             }
             heat = new IRSource(transform, TorchProfile.IrIntensity, false);
             aircraft.AddIRSource(heat);
-            if (Mine) SceneSingleton<CameraStateManager>.i?.ShakeCamera(.5f, .9f);
+            if (Mine && SceneSingleton<CameraStateManager>.i != null) SceneSingleton<CameraStateManager>.i.ShakeCamera(.5f, .9f);
             Dust();
         }
 
@@ -85,7 +85,7 @@ namespace BoscaliSummer.Features.Vanguard.Presentation
                 emission.rateOverTimeMultiplier = rates[i] * throttle;
             }
             for (int i = 0; i < sound.Length; i++) sound[i].volume = volume[i] * Mathf.Clamp01(throttle + .3f);
-            if (Mine) SceneSingleton<CameraStateManager>.i?.ShakeCamera(.03f * throttle, .07f * throttle);
+            if (Mine && SceneSingleton<CameraStateManager>.i != null) SceneSingleton<CameraStateManager>.i.ShakeCamera(.03f * throttle, .07f * throttle);
             Dust();
         }
 

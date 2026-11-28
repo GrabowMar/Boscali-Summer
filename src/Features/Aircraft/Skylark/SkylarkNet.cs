@@ -63,7 +63,12 @@ namespace BoscaliSummer.Features.Skylark
         internal static void Request(Aircraft aircraft, byte action, byte value)
         {
             if (GameAccess.IsServer()) Apply(aircraft, action, value);
-            else GameAccess.NetworkManagerOrNull?.Client?.Send(new SkylarkIntent { Protocol = ProtocolVersion, Action = action, Value = value });
+            else
+            {
+                NetworkManagerNuclearOption manager = GameAccess.NetworkManagerOrNull;
+                NetworkClient client = manager != null ? manager.Client : null;
+                if (client != null) client.Send(new SkylarkIntent { Protocol = ProtocolVersion, Action = action, Value = value });
+            }
         }
 
         private static void Apply(Aircraft aircraft, byte action, byte value)

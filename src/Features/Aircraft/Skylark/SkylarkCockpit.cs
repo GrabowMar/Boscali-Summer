@@ -118,7 +118,7 @@ namespace BoscaliSummer.Features.Skylark
         {
             if (lamp == null) throw new InvalidOperationException("Skylark requires a separate missile-warning lens.");
             CockpitWarningLights[] warnings = aircraft.GetComponentsInChildren<CockpitWarningLights>(true);
-            CockpitWarningLights warning = warnings.FirstOrDefault() ?? lamp.gameObject.AddComponent<CockpitWarningLights>();
+            CockpitWarningLights warning = warnings.Length > 0 ? warnings[0] : lamp.gameObject.AddComponent<CockpitWarningLights>();
             foreach (CockpitWarningLights extra in warnings.Skip(1)) Object.DestroyImmediate(extra);
             SkylarkTemplate.Set(warning, "aircraft", aircraft);
             SkylarkTemplate.Set(warning, "lightRenderers", new[] { lamp });
@@ -129,7 +129,8 @@ namespace BoscaliSummer.Features.Skylark
         {
             Canopy[] donors = aircraft.GetComponentsInChildren<Canopy>(true);
             Canopy canopy = (SkylarkTemplate.Get<Canopy[]>(aircraft, "canopies") ?? Array.Empty<Canopy>())
-                .FirstOrDefault(c => c != null) ?? donors.FirstOrDefault();
+                .FirstOrDefault(c => c != null);
+            if (canopy == null) canopy = donors.FirstOrDefault();
             if (canopy == null || !(cockpitPart is AeroPart part))
                 throw new InvalidOperationException("Skylark requires the native canopy ejection system.");
             foreach (Canopy extra in donors.Where(c => c != canopy)) Object.DestroyImmediate(extra);

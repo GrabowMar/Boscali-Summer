@@ -7,7 +7,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
         private void InitGunship(Unit requested, GlobalPosition aimpoint)
         {
             gunDrone = GlaiveDrone.Attach(missile);
-            gunDrone?.Configure(requested, aimpoint);
+            if (gunDrone != null) gunDrone.Configure(requested, aimpoint);
         }
 
         private void TickGunship()

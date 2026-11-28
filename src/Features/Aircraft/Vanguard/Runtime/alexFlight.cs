@@ -57,7 +57,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             ReleaseSuppress();
             ReleasePulled();
             Plugin.Logger?.LogInfo("[Vanguard] ALE-X fiber cut (" + reason + "): host=" + (launcher != null ? launcher.name : "none") +
-                " g=" + towG.ToString("F1") + " agl=" + (launcher?.radarAlt ?? -1f).ToString("F0") + " dragged=" + kiteDragged);
+                " g=" + towG.ToString("F1") + " agl=" + (launcher != null ? launcher.radarAlt : -1f).ToString("F0") + " dragged=" + kiteDragged);
             PublishKite();
             return true;
         }

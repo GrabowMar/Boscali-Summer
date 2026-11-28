@@ -203,7 +203,8 @@ namespace BoscaliSummer.Features.Megaplane
             Transform t = clone.transform;
             t.localScale = Vector3.one * SideScale;
             t.rotation = aircraft.transform.rotation * Quaternion.Euler(0f, key.EndsWith("_R") ? 180f : 0f, 0f);
-            Transform plate = clone.GetComponentsInChildren<Transform>(true).FirstOrDefault(x => x.name == "angleOffset") ?? t;
+            Transform plate = clone.GetComponentsInChildren<Transform>(true).FirstOrDefault(x => x.name == "angleOffset");
+            if (plate == null) plate = t;
             t.position += mount.position - plate.position;
             foreach (Renderer r in clone.GetComponentsInChildren<Renderer>(true))
                 if (r.name.IndexOf("ammoRack", System.StringComparison.OrdinalIgnoreCase) >= 0) r.enabled = false;
@@ -256,7 +257,8 @@ namespace BoscaliSummer.Features.Megaplane
             clone.transform.localRotation = Quaternion.identity;
             Turret turret = clone.GetComponentInChildren<Turret>(true);
             Gun gun = clone.GetComponentInChildren<Gun>(true);
-            Transform elevation = (Transform)AccessTools.Field(typeof(Turret), "elevationTransform").GetValue(turret) ?? gun.transform;
+            Transform elevation = (Transform)AccessTools.Field(typeof(Turret), "elevationTransform").GetValue(turret);
+            if (elevation == null) elevation = gun.transform;
 
             if (elevation != turret.transform && elevation.IsChildOf(turret.transform))
             {

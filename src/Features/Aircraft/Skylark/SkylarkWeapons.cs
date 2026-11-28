@@ -38,7 +38,8 @@ namespace BoscaliSummer.Features.Skylark
         internal static string LoadoutName(Aircraft aircraft)
         {
             Loadout carried = aircraft.loadout;
-            StandardLoadout[] standard = aircraft.definition?.aircraftParameters?.StandardLoadouts;
+            AircraftDefinition definition = aircraft.definition;
+            StandardLoadout[] standard = definition != null && definition.aircraftParameters != null ? definition.aircraftParameters.StandardLoadouts : null;
             if (carried?.weapons == null || standard == null) return null;
             foreach (StandardLoadout s in standard)
                 if (s.loadout == carried || s.loadout?.weapons != null && s.loadout.weapons.SequenceEqual(carried.weapons)) return s.Name;

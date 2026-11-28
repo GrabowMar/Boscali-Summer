@@ -77,7 +77,8 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
         {
             get
             {
-                MapSettings map = NetworkSceneSingleton<LevelInfo>.i?.LoadedMapSettings;
+                LevelInfo level = NetworkSceneSingleton<LevelInfo>.i;
+                MapSettings map = level != null ? level.LoadedMapSettings : null;
                 Vector2 span = map != null ? map.MapSize : TheaterFrame.Resolve();
                 return Sa74BlastShape.Radius(span.x, span.y);
             }

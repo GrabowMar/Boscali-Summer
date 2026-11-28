@@ -33,9 +33,9 @@ namespace BoscaliSummer.Features.Megaplane
             damage = GetComponent<MegaplaneDamage>();
             foreach (FuelTank t in GetComponentsInChildren<FuelTank>(true))
             {
-                fire = fire ?? Fire(t);
-                smoke = smoke ?? Leak(t);
-                fireball = fireball ?? Ball(t);
+                if (fire == null) fire = Fire(t);
+                if (smoke == null) smoke = Leak(t);
+                if (fireball == null) fireball = Ball(t);
             }
             foreach (AeroPart p in GetComponentsInChildren<AeroPart>(true))
             {

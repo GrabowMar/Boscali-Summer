@@ -187,7 +187,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             spent = false;
             throttle = 0f;
             ammo = 1;
-            fx?.Restore();
+            if (fx != null) fx.Restore();
             if (station != null) NextRound?.SetValue(station, 0);
             ReportReloading(false);
         }
@@ -214,7 +214,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             if (throttle > 0f && !burning)
             {
                 burning = true;
-                fx?.Ignite(craft);
+                if (fx != null) fx.Ignite(craft);
             }
             if (!burning) return;
             float used = TorchProfile.Burn(fuel, throttle, dt);
@@ -235,14 +235,14 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
 
         private void Update()
         {
-            if (burning) fx?.Tick(throttle);
+            if (burning && fx != null) fx.Tick(throttle);
         }
 
         private void Quench()
         {
             burning = false;
             throttle = 0f;
-            fx?.Out();
+            if (fx != null) fx.Out();
         }
 
         private void Burnout()
@@ -252,14 +252,14 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             ammo = 0;
             if (fuel > 0f) hardpoint.ModifyMass(-fuel);
             fuel = 0f;
-            fx?.Separate();
+            if (fx != null) fx.Separate();
             if (weaponStation != null) weaponStation.Ammo = Mathf.Max(0, weaponStation.Ammo - 1);
         }
 
         private void OnDestroy()
         {
             if (hardpoint != null && fuel > 0f) hardpoint.ModifyMass(-fuel);
-            if (craft is null || !Fleet.TryGetValue(craft, out List<TorchPod> pods)) return;
+            if (ReferenceEquals(craft, null) || !Fleet.TryGetValue(craft, out List<TorchPod> pods)) return;
             pods.Remove(this);
             if (pods.Count > 0) return;
 

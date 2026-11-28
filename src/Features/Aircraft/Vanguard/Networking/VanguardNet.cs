@@ -198,7 +198,8 @@ namespace BoscaliSummer.Features.Vanguard.Networking
 
         private static bool Send<T>(T message, Channel channel = Channel.Reliable)
         {
-            NetworkClient client = GameAccess.NetworkManagerOrNull?.Client;
+            NetworkManagerNuclearOption manager = GameAccess.NetworkManagerOrNull;
+            NetworkClient client = manager != null ? manager.Client : null;
             if (client == null || !client.Active || !client.IsConnected || client.Player == null || !client.Player.IsAuthenticated) return false;
             client.Send(message, channel);
             return true;
@@ -321,7 +322,8 @@ namespace BoscaliSummer.Features.Vanguard.Networking
 
         private static void Publish(DroneRoster.Entry entry)
         {
-            NetworkServer server = GameAccess.NetworkManagerOrNull?.Server;
+            NetworkManagerNuclearOption manager = GameAccess.NetworkManagerOrNull;
+            NetworkServer server = manager != null ? manager.Server : null;
             if (server == null || !server.Active) return;
             var state = new VanguardDroneState
             {

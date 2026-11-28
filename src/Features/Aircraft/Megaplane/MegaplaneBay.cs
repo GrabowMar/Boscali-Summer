@@ -43,8 +43,8 @@ namespace BoscaliSummer.Features.Megaplane
         {
             string want = MegaplaneSettings.Current?.BayFighter.Value ?? "Fighter1";
             bool Is(AircraftDefinition d, string s) => d.unitPrefab != null && (d.unitPrefab.name == s || d.jsonKey == s || d.unitName == s);
-            return encyclopedia.aircraft.FirstOrDefault(d => d != null && Is(d, want))
-                ?? encyclopedia.aircraft.FirstOrDefault(d => d != null && Is(d, "Fighter1"));
+            AircraftDefinition pick = encyclopedia.aircraft.FirstOrDefault(d => d != null && Is(d, want));
+            return pick != null ? pick : encyclopedia.aircraft.FirstOrDefault(d => d != null && Is(d, "Fighter1"));
         }
 
         internal static void Build(Encyclopedia encyclopedia, Aircraft aircraft, Dictionary<string, Transform> nodes)
@@ -476,7 +476,7 @@ namespace BoscaliSummer.Features.Megaplane
             }
             Loadout loadout = null;
             float fuel = 1f;
-            foreach (StandardLoadout option in def.aircraftParameters?.StandardLoadouts ?? new StandardLoadout[0])
+            foreach (StandardLoadout option in (def.aircraftParameters != null ? def.aircraftParameters.StandardLoadouts : null) ?? new StandardLoadout[0])
                 if (option != null && !option.disabled && option.loadout != null) { loadout = option.loadout; fuel = option.FuelRatio > 0f ? option.FuelRatio : 1f; break; }
             Aircraft fighter = spawner.SpawnAircraft(null, def.unitPrefab, loadout, fuel, default, position.ToGlobalPosition(), rotation,
                 DeckVelocity(position) - up * 7f, null, carrier.NetworkHQ, null, 0.8f, 0.8f);

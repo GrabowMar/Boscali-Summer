@@ -38,7 +38,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
                 if (m == null || m.unitPrefab == null || m.jsonKey == null || m.jsonKey.StartsWith("VG_", StringComparison.Ordinal) ||
                     m.unitPrefab.GetComponent<OpticalSeeker>() == null) continue;
                 if (m.jsonKey.StartsWith("AGM", StringComparison.Ordinal)) return Picked(m);
-                any = any ?? m;
+                if (any == null) any = m;
             }
             return any != null ? Picked(any) : null;
         }

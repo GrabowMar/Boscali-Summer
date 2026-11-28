@@ -97,7 +97,8 @@ namespace BoscaliSummer.Features.Vanguard.Networking
 
         public static void RequestCut()
         {
-            NetworkClient client = GameAccess.NetworkManagerOrNull?.Client;
+            NetworkManagerNuclearOption manager = GameAccess.NetworkManagerOrNull;
+            NetworkClient client = manager != null ? manager.Client : null;
             if (client == null || !client.Active || !client.IsConnected || client.Player == null || !client.Player.IsAuthenticated) return;
             client.Send(new AlexIntent { Protocol = ProtocolVersion, Action = Cut });
         }

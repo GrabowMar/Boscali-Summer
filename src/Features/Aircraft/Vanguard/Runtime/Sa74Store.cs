@@ -78,7 +78,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             if (e == null) return false;
 
             WeaponMount donor = RuntimeStores.FindMount("bomb_125_double");
-            if (donor?.info?.weaponPrefab == null || donor.prefab == null ||
+            if (donor == null || donor.info == null || donor.info.weaponPrefab == null || donor.prefab == null ||
                 donor.info.weaponPrefab.GetComponent<Missile>() == null || donor.prefab.GetComponentInChildren<MountedMissile>(true) == null) return false;
             donorRail = donor.prefab.GetComponentInChildren<MountedMissile>(true);
             Missile donorMissile = donor.info.weaponPrefab.GetComponent<Missile>();
@@ -183,7 +183,8 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             foreach (AircraftDefinition aircraft in e.aircraft)
             {
                 if (aircraft == null || aircraft.unitPrefab == null || Pairs.ContainsKey(aircraft.jsonKey)) continue;
-                HardpointSet[] sets = aircraft.unitPrefab.GetComponentInChildren<WeaponManager>(true)?.hardpointSets;
+                WeaponManager manager = aircraft.unitPrefab.GetComponentInChildren<WeaponManager>(true);
+                HardpointSet[] sets = manager != null ? manager.hardpointSets : null;
                 if (sets == null || !sets.Any(s => s.weaponOptions.Contains(store))) continue;
                 var cargo = new List<int>();
                 for (int i = 0; i < sets.Length; i++)
@@ -211,13 +212,14 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             {
                 CargoPair pair = entry.Value;
                 if (pair.Lead == pair.Partner || pair.Lead >= loadout.weapons.Count || !Is(loadout.weapons[pair.Lead])) continue;
-                if (Encyclopedia.Lookup.TryGetValue(entry.Key, out UnitDefinition d) && d?.unitPrefab != null)
+                if (Encyclopedia.Lookup.TryGetValue(entry.Key, out UnitDefinition d) && d != null && d.unitPrefab != null)
                 {
-                    HardpointSet[] sets = d.unitPrefab.GetComponentInChildren<WeaponManager>(true)?.hardpointSets;
+                    WeaponManager manager = d.unitPrefab.GetComponentInChildren<WeaponManager>(true);
+                    HardpointSet[] sets = manager != null ? manager.hardpointSets : null;
                     if (sets != null && pair.Partner < sets.Length && ReferenceEquals(sets[pair.Partner], set)) return true;
                 }
                 foreach (Aircraft live in UnitRegistry.allAircraft)
-                    if (live.definition?.jsonKey == entry.Key && live.weaponManager != null && pair.Partner < live.weaponManager.hardpointSets.Length &&
+                    if (live.definition != null && live.definition.jsonKey == entry.Key && live.weaponManager != null && pair.Partner < live.weaponManager.hardpointSets.Length &&
                         ReferenceEquals(live.weaponManager.hardpointSets[pair.Partner], set)) return true;
             }
             return false;
@@ -225,10 +227,10 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
 
         public static void Sanitize(Aircraft aircraft)
         {
-            if (aircraft?.loadout?.weapons == null || aircraft.weaponManager == null) return;
+            if (aircraft == null || aircraft.loadout?.weapons == null || aircraft.weaponManager == null) return;
             Resolve();
             List<WeaponMount> weapons = aircraft.loadout.weapons;
-            bool hasPair = Pair(aircraft.definition?.jsonKey, out CargoPair pair);
+            bool hasPair = Pair(aircraft.definition != null ? aircraft.definition.jsonKey : null, out CargoPair pair);
             for (int i = 0; i < weapons.Count; i++)
                 if (Is(weapons[i]) && (!hasPair || i != pair.Lead)) weapons[i] = null;
             if (hasPair && pair.Lead != pair.Partner && pair.Lead < weapons.Count && pair.Partner < weapons.Count && Is(weapons[pair.Lead])) weapons[pair.Partner] = null;
@@ -237,8 +239,8 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
         internal static void EnsureRegistered(bool byGame)
         {
             NetworkManagerNuclearOption manager = GameAccess.NetworkManagerOrNull;
-            ClientObjectManager objects = manager?.ClientObjectManager;
-            if (objects == null || definition?.unitPrefab == null) return;
+            ClientObjectManager objects = manager != null ? manager.ClientObjectManager : null;
+            if (objects == null || definition == null || definition.unitPrefab == null) return;
             if (byGame) { registeredWith = objects; return; }
             if (objects == registeredWith || manager.Client == null || !manager.Client.Active) return;
             objects.RegisterPrefab(definition.unitPrefab.GetComponent<NetworkIdentity>());
@@ -270,7 +272,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
         {
             aircraft = GetComponentInParent<Aircraft>();
             rail = GetComponentInChildren<MountedMissile>(true);
-            if (aircraft?.weaponManager == null || !Sa74Store.Pair(aircraft.definition?.jsonKey, out Sa74Store.CargoPair pair)) return;
+            if (aircraft == null || aircraft.weaponManager == null || !Sa74Store.Pair(aircraft.definition != null ? aircraft.definition.jsonKey : null, out Sa74Store.CargoPair pair)) return;
             HardpointSet[] sets = aircraft.weaponManager.hardpointSets;
             if (pair.Partner == pair.Lead || pair.Partner >= sets.Length || sets[pair.Partner].hardpoints.Count == 0) return;
             Transform other = sets[pair.Partner].hardpoints[0].transform;
@@ -312,7 +314,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
     {
         private static void Prefix(Missile __instance)
         {
-            if (Sa74Store.Is(__instance)) __instance.GetComponent<Sa74Flight>()?.Impact(__instance);
+            if (Sa74Store.Is(__instance) && __instance.TryGetComponent(out Sa74Flight flight)) flight.Impact(__instance);
         }
     }
     [HarmonyPatch(typeof(Spawner), nameof(Spawner.SpawnMissile), new[] { typeof(GameObject), typeof(Vector3), typeof(Quaternion), typeof(Vector3), typeof(Unit), typeof(Unit) })]
