@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using BoscaliSummer.Core.Game;
 
 namespace BoscaliSummer.Features.Scenario.Domain
 {

@@ -4,7 +4,6 @@ using System.IO;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using BoscaliSummer.Features.Scenario.Domain;
-using BoscaliSummer.Core.Game;
 
 namespace BoscaliSummer.Features.Scenario.Runtime
 {
@@ -32,7 +31,7 @@ namespace BoscaliSummer.Features.Scenario.Runtime
                 foreach (JToken token in factions)
                     if (token is JObject faction)
                         foreach (ScenarioSide locked in script.Locked)
-                            if ((string)faction["factionName"] == SideNames.Of(locked)) faction["preventJoin"] = true;
+                            if ((string)faction["factionName"] == ScenarioSides.Name(locked)) faction["preventJoin"] = true;
 
             var build = new Build(root, script, errors);
 
@@ -41,14 +40,14 @@ namespace BoscaliSummer.Features.Scenario.Runtime
                 if (!script.Uses(extra)) continue;
                 if (!(root["factions"] is JArray all) || all.Count == 0 || !(all[0] is JObject first))
                 {
-                    build.Error(1, "the base mission has no factions to model a " + SideNames.Of(extra) + " side on");
+                    build.Error(1, "the base mission has no factions to model a " + ScenarioSides.Name(extra) + " side on");
                     continue;
                 }
                 bool present = false;
-                foreach (JToken token in all) present |= token is JObject named && (string)named["factionName"] == SideNames.Of(extra);
+                foreach (JToken token in all) present |= token is JObject named && (string)named["factionName"] == ScenarioSides.Name(extra);
                 if (present) continue;
                 var side = (JObject)first.DeepClone();
-                side["factionName"] = SideNames.Of(extra);
+                side["factionName"] = ScenarioSides.Name(extra);
                 side["preventJoin"] = extra == ScenarioSide.Pirates || script.Locked.Contains(extra);
                 side["supplies"] = new JArray();
                 all.Add(side);
@@ -235,7 +234,7 @@ namespace BoscaliSummer.Features.Scenario.Runtime
                     copy = (JObject)like.DeepClone();
                 }
                 copy["UniqueName"] = unit.Name;
-                if (unit.Side != ScenarioSide.Any) copy["faction"] = SideNames.Of(unit.Side);
+                if (unit.Side != ScenarioSide.Any) copy["faction"] = ScenarioSides.Name(unit.Side);
                 copy["globalPosition"] = new JObject { ["x"] = unit.X, ["y"] = unit.Y, ["z"] = unit.Z };
 
                 double half = unit.Heading * Math.PI / 360.0;
@@ -265,7 +264,7 @@ namespace BoscaliSummer.Features.Scenario.Runtime
                 {
                     ["Type"] = Type(objective.Kind),
                     ["UniqueName"] = objective.Id,
-                    ["Faction"] = SideNames.Of(objective.Side),
+                    ["Faction"] = ScenarioSides.Name(objective.Side),
                     ["DisplayName"] = objective.Display ?? objective.Id,
                     ["Hidden"] = objective.Display == null,
                     ["Outcomes"] = new JArray()

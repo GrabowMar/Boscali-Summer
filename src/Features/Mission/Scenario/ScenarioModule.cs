@@ -43,7 +43,7 @@ namespace BoscaliSummer.Features.Scenario
         {
             if (def == null) yield break;
             foreach (KeyValuePair<ScenarioSide, ScenarioSide> pair in def.Peace)
-                yield return new KeyValuePair<string, string>(SideNames.Of(pair.Key), SideNames.Of(pair.Value));
+                yield return new KeyValuePair<string, string>(ScenarioSides.Name(pair.Key), ScenarioSides.Name(pair.Value));
         }
     }
 }

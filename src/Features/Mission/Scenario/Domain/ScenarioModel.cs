@@ -4,6 +4,14 @@ using BoscaliSummer.Core.Game;
 
 namespace BoscaliSummer.Features.Scenario.Domain
 {
+    internal enum ScenarioSide : byte { Any, Bdf, Pala, Pmc, Pirates }
+
+    internal static class ScenarioSides
+    {
+        public static string Name(ScenarioSide side) =>
+            side == ScenarioSide.Bdf ? SideNames.Bdf : side == ScenarioSide.Pala ? SideNames.Pala : side == ScenarioSide.Pmc ? SideNames.Pmc : side == ScenarioSide.Pirates ? SideNames.Pirates : "";
+    }
+
     internal sealed class ScenarioCast
     {
         public string Id, Net = "command", Callsign, Role;
