@@ -1,5 +1,5 @@
 using System;
-using BoscaliSummer.Modules.Intel.Runtime;
+using BoscaliSummer.Core.ThreatPicture;
 using BoscaliSummer.Core.Contracts;
 using BoscaliSummer.Core.Modules;
 

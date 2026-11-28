@@ -1,7 +1,7 @@
 using System.Collections.Generic;
-using BoscaliSummer.Modules.Intel.Domain;
+using BoscaliSummer.Core.ThreatPicture.Domain;
 
-namespace BoscaliSummer.Modules.Intel.Runtime
+namespace BoscaliSummer.Core.ThreatPicture
 {
     internal static class PreWarSeeder
     {

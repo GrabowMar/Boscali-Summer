@@ -1,6 +1,6 @@
 using BepInEx.Configuration;
 
-namespace BoscaliSummer.Modules.Intel.Configuration
+namespace BoscaliSummer.Core.ThreatPicture
 {
     internal sealed class IntelSettings
     {

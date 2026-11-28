@@ -1,6 +1,6 @@
 using System;
 
-namespace BoscaliSummer.Modules.Intel.Domain
+namespace BoscaliSummer.Core.ThreatPicture.Domain
 {
     internal struct LaunchEntry
     {
@@ -44,8 +44,8 @@ namespace BoscaliSummer.Modules.Intel.Domain
             for (int i = 0; i < count; i++)
             {
                 ref LaunchEntry entry = ref entries[i];
-                if (entry.CellX != cx || entry.CellZ != cz || Math.Abs(entry.MaxRange - maxRange) > 1f ||
-                    Math.Abs(entry.MinAltitude - minAltitude) > 1f || Math.Abs(entry.MaxAltitude - maxAltitude) > 1f)
+                if (entry.CellX != cx || entry.CellZ != cz || System.Math.Abs(entry.MaxRange - maxRange) > 1f ||
+                    System.Math.Abs(entry.MinAltitude - minAltitude) > 1f || System.Math.Abs(entry.MaxAltitude - maxAltitude) > 1f)
                     continue;
                 entry.OwnerId = ownerId;
                 entry.OwnerStatic = ownerStatic;

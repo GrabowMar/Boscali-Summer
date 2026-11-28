@@ -1,10 +1,10 @@
 using System;
 using System.Collections.Generic;
-using BoscaliSummer.Modules.Intel.Domain;
+using BoscaliSummer.Core.ThreatPicture.Domain;
 using BoscaliSummer.Core.Contracts;
 using UnityEngine;
 
-namespace BoscaliSummer.Modules.Intel.Runtime
+namespace BoscaliSummer.Core.ThreatPicture
 {
     internal sealed class FactionPicture
     {

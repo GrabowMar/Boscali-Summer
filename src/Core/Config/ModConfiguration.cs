@@ -11,7 +11,7 @@ using BoscaliSummer.Modules.HighCommand.Configuration;
 using BoscaliSummer.Modules.Nation.Configuration;
 using BoscaliSummer.Modules.Hud.Configuration;
 using BoscaliSummer.Modules.Immersion.Configuration;
-using BoscaliSummer.Modules.Intel.Configuration;
+using BoscaliSummer.Core.ThreatPicture;
 using BoscaliSummer.Modules.Progression.Configuration;
 using BoscaliSummer.Modules.Performance.Configuration;
 using BoscaliSummer.Modules.QoL.Configuration;

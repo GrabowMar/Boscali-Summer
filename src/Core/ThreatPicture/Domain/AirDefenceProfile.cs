@@ -1,6 +1,6 @@
 using BoscaliSummer.Core.Contracts;
 
-namespace BoscaliSummer.Modules.Intel.Domain
+namespace BoscaliSummer.Core.ThreatPicture.Domain
 {
     internal readonly struct StationSample
     {
