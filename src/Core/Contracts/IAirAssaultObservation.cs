@@ -16,9 +16,4 @@ namespace BoscaliSummer.Core.Contracts
 
         void RequestExfil();
     }
-
-    internal interface IOperationOutcomeSource
-    {
-        event Action<int, float> MoraleAwarded;
-    }
 }

@@ -18,9 +18,6 @@ namespace BoscaliSummer.Features.Strategic.Runtime
 
         private const float LocalMeasureSeconds = 10f;
 
-        private IOperationOutcomeSource operationOutcomes;
-        private IActiveEventsView activeEvents;
-        private ITheaterWarHost warHost;
         private FactionMoraleNet moraleNet;
         private TerritoryControlView territory;
         private float nextCensus, nextLocalMeasure;
@@ -30,41 +27,12 @@ namespace BoscaliSummer.Features.Strategic.Runtime
 
         private float lastCensusAt = -1f;
 
-        private void Update()
-        {
-            ResolveSources();
-            TickCensus(Time.unscaledTime);
-        }
+        private void Update() => TickCensus(Time.unscaledTime);
 
-        private void ResolveSources()
+        public void Award(int factionId, float delta)
         {
-            ModuleServices.TryGet(out IOperationOutcomeSource source);
-            if (!ReferenceEquals(source, operationOutcomes))
-            {
-                if (operationOutcomes != null) operationOutcomes.MoraleAwarded -= OnOperationMorale;
-                operationOutcomes = source;
-                if (operationOutcomes != null) operationOutcomes.MoraleAwarded += OnOperationMorale;
-            }
-            ModuleServices.TryGet(out IActiveEventsView events);
-            if (!ReferenceEquals(events, activeEvents))
-            {
-                if (activeEvents != null) activeEvents.MoraleAwarded -= OnOperationMorale;
-                activeEvents = events;
-                if (activeEvents != null) activeEvents.MoraleAwarded += OnOperationMorale;
-            }
-            ModuleServices.TryGet(out ITheaterWarHost host);
-            if (!ReferenceEquals(host, warHost))
-            {
-                if (warHost != null) warHost.MoraleAwarded -= OnOperationMorale;
-                warHost = host;
-                if (warHost != null) warHost.MoraleAwarded += OnOperationMorale;
-            }
-        }
-
-        private void OnOperationMorale(int faction, float delta)
-        {
-            if (GameAccess.IsServer() && Morale.TryGet(faction, out float value))
-                Morale.TrySet(faction, Mathf.Clamp(value + delta, 0f, 100f));
+            if (GameAccess.IsServer() && Morale.TryGet(factionId, out float value))
+                Morale.TrySet(factionId, Mathf.Clamp(value + delta, 0f, 100f));
         }
 
         public bool TryGetMorale(int factionId, out float morale)
@@ -123,12 +91,6 @@ namespace BoscaliSummer.Features.Strategic.Runtime
 
         public void ResetForScene()
         {
-            if (operationOutcomes != null) operationOutcomes.MoraleAwarded -= OnOperationMorale;
-            operationOutcomes = null;
-            if (activeEvents != null) activeEvents.MoraleAwarded -= OnOperationMorale;
-            activeEvents = null;
-            if (warHost != null) warHost.MoraleAwarded -= OnOperationMorale;
-            warHost = null;
             nextCensus = nextLocalMeasure = 0f;
             localCensus = TheaterCensus.Unmeasured;
             lastCensus = TheaterCensus.Unmeasured;
@@ -140,9 +102,6 @@ namespace BoscaliSummer.Features.Strategic.Runtime
 
         private void OnDestroy()
         {
-            if (operationOutcomes != null) operationOutcomes.MoraleAwarded -= OnOperationMorale;
-            if (activeEvents != null) activeEvents.MoraleAwarded -= OnOperationMorale;
-            if (warHost != null) warHost.MoraleAwarded -= OnOperationMorale;
             if (moraleNet != null) moraleNet.ResetScene();
         }
 

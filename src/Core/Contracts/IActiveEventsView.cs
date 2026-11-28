@@ -5,8 +5,6 @@ namespace BoscaliSummer.Core.Contracts
 {
     internal interface IActiveEventsView
     {
-        event Action<int, float> MoraleAwarded;
-
         event Action<ActiveEventView> EventStarted;
 
         bool Available { get; }

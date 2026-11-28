@@ -7,6 +7,7 @@ using BoscaliSummer.Core;
 using BoscaliSummer.Core.Contracts;
 using BoscaliSummer.Core.Contracts.Scope;
 using BoscaliSummer.Core.Math;
+using BoscaliSummer.Core.Services;
 using BoscaliSummer.Features.TheaterOps.Domain;
 
 namespace BoscaliSummer.Features.TheaterOps.Runtime
@@ -299,8 +300,8 @@ namespace BoscaliSummer.Features.TheaterOps.Runtime
                 war.RewardPaidTotal += reward.Funds;
                 if (war.PaidUntil.Count >= MaximumRemembered) PruneExpired(war.PaidUntil, now);
                 war.PaidUntil[op.Key] = now + LivingWarRules.RewardCooldownSeconds;
-                try { MoraleAwarded?.Invoke(war.HQ.GetInstanceID(), reward.Morale); }
-                catch (Exception error) { Plugin.Logger?.LogWarning("[TheaterOps] morale subscriber failed: " + error.Message); }
+                try { if (ModuleServices.TryGet(out IFactionMoraleView morale)) morale.Award(war.HQ.GetInstanceID(), reward.Morale); }
+                catch (Exception error) { Plugin.Logger?.LogWarning("[TheaterOps] morale award failed: " + error.Message); }
             }
             war.LastResult = new TheaterResultView
             {

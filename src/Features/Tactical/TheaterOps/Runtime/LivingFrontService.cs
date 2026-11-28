@@ -29,12 +29,11 @@ namespace BoscaliSummer.Features.TheaterOps.Runtime
     }
 
     internal sealed partial class LivingFrontService : MonoBehaviour, ISceneService, ITheaterWarView, ITheaterAirStationView,
-        ITheaterWarHost, IOperationFocusSource
+        IOperationFocusSource
     {
         internal static LivingFrontService Active { get; private set; }
         internal bool Authoritative => settings != null && settings.Enabled.Value && GameAccess.IsServer();
 
-        public event Action<int, float> MoraleAwarded;
 
         private const int MaximumFactions = 8;
         private const int MaximumUnitScan = 4096;
