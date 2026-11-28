@@ -1,4 +1,5 @@
 using BoscaliSummer.Core.Contracts;
+using BoscaliSummer.Core.Services;
 using UnityEngine;
 
 namespace BoscaliSummer.Modules.Support.Runtime.Actions
@@ -12,13 +13,12 @@ namespace BoscaliSummer.Modules.Support.Runtime.Actions
     {
         private const float MinimumZoneRadius = 650f;
 
-        private readonly IZoneFortificationService fortifications;
-
-        public FortifyAction(IZoneFortificationService service) => fortifications = service;
+        /// <summary>Resolved live: Urban Combat can be switched off or install after Support.</summary>
+        internal static bool Available() => ModuleServices.TryGet(out IZoneFortificationService _);
 
         public SupportResult Execute(in SupportContext context)
         {
-            if (fortifications == null) return SupportResult.CapabilityUnavailable;
+            if (!ModuleServices.TryGet(out IZoneFortificationService fortifications)) return SupportResult.CapabilityUnavailable;
 
             Vector3 target = context.Target.ToLocalPosition();
             int shells = 1;

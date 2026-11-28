@@ -46,7 +46,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             private HudPriority hudPriority;
 
             // CAMERA MARK strip on TARGETS: state lives in Support through a narrow contract.
-            private ICameraTargetService cameraService;
             private AvSection cameraSection;
             private AvControl cameraCapture, cameraCall, cameraClear;
             private int cameraStamp = -1;
@@ -80,14 +79,8 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 this.selector = selector;
             }
 
-            private ICameraTargetService Camera
-            {
-                get
-                {
-                    if (cameraService == null) ModuleServices.TryGet(out cameraService);
-                    return cameraService;
-                }
-            }
+            private static ICameraTargetService Camera =>
+                ModuleServices.TryGet(out ICameraTargetService camera) ? camera : null;
 
             protected override (AvIcon Icon, string Label)[] TabItems => Pages;
             private AvMetric[] tiles;

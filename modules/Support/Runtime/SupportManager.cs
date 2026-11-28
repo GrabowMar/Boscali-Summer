@@ -287,15 +287,14 @@ namespace BoscaliSummer.Modules.Support.Runtime
         internal void AbandonPending() => pending = false;
 
         public void Configure(
-            SupportSettings supportSettings, IPlayerPerks playerPerks,
-            IZoneFortificationService fortifications, SupportNet net, ManualLogSource log)
+            SupportSettings supportSettings, IPlayerPerks playerPerks, SupportNet net, ManualLogSource log)
         {
             settings = supportSettings;
             Active = this;
             perks = playerPerks;
             network = net;
             logger = log;
-            catalog = new SupportCatalog(supportSettings, fortifications);
+            catalog = new SupportCatalog(supportSettings);
         }
 
         internal void ConfigureBypass(ConfigEntry<bool> bypass) => bypassRequirements = bypass;
@@ -1137,16 +1136,8 @@ namespace BoscaliSummer.Modules.Support.Runtime
         // QoL owns the observation mark and support owns delivery. The target panel consumes
         // this seam instead of reaching into either module.
 
-        private IObservationSource observations;
-
-        private IObservationSource Observations
-        {
-            get
-            {
-                if (observations == null) ModuleServices.TryGet(out observations);
-                return observations;
-            }
-        }
+        private static IObservationSource Observations =>
+            ModuleServices.TryGet(out IObservationSource observations) ? observations : null;
 
         bool ICameraTargetService.Available => Observations != null;
         bool ICameraTargetService.HasMark =>

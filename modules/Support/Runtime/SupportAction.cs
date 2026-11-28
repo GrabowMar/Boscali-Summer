@@ -1,3 +1,4 @@
+using System;
 using System.Collections;
 using BepInEx.Configuration;
 using BepInEx.Logging;
@@ -150,13 +151,15 @@ namespace BoscaliSummer.Modules.Support.Runtime
         public readonly bool RequiresPhysicalLaunch;
 
         private readonly ConfigEntry<bool> enabled;
+        private readonly Func<bool> available;
 
         public SupportActionDefinition(
             SupportActionId id, string name, string description,
             ConfigEntry<bool> enabled, ISupportAction action,
             SpaceBirdRequirement requiredBird = SpaceBirdRequirement.None, BirdTask? spaceTask = null,
-            float taskSeconds = 0f, bool requiresPhysicalLaunch = false)
+            float taskSeconds = 0f, bool requiresPhysicalLaunch = false, Func<bool> available = null)
         {
+            this.available = available;
             Id = id;
             Name = name;
             Description = description;
@@ -168,6 +171,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
             RequiresPhysicalLaunch = requiresPhysicalLaunch;
         }
 
-        public bool Enabled => enabled == null || enabled.Value;
+        public bool Enabled => (enabled == null || enabled.Value) && (available == null || available());
     }
 }

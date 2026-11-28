@@ -62,7 +62,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
         private readonly Dome[] domes = new Dome[ArRules.DomeMax];
         private int domeCount;
         private float nextDomes;
-        private IThreatPicture picture;
         private readonly Vector3[] ringPoints = new Vector3[ArRules.DomeSegments];
 
         // BEACONS
@@ -186,7 +185,7 @@ namespace BoscaliSummer.Modules.Hud.Presentation
         {
             domeCount = 0;
             FactionHQ hq = own.NetworkHQ;
-            if (picture == null) ModuleServices.TryGet(out picture);
+            ModuleServices.TryGet(out IThreatPicture picture);
             if (picture == null || hq == null) return;
             int observer = hq.GetInstanceID();
             if (!picture.IsReady(observer)) return;
@@ -765,7 +764,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             lastTargets.Clear();
             System.Array.Clear(spinUnits, 0, SpinMax);
             damageAircraft = null;
-            picture = null;
         }
     }
 }

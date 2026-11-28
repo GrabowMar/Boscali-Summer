@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using BoscaliSummer.Core.Contracts;
 using BoscaliSummer.Core.Lifecycle;
+using BoscaliSummer.Core.Services;
 using BoscaliSummer.Modules.Support.Configuration;
 using BoscaliSummer.Modules.Support.Domain.Calls;
 using BoscaliSummer.Modules.Support.Domain.Cyber;
@@ -36,7 +37,6 @@ namespace BoscaliSummer.Modules.Support.Presentation
         private SupportActionId? pendingAction;   // the CALL in flight, for its perk row's PENDING paint
         private SupportManager manager;
         private SupportSettings settings;
-        private IObservationSource observations;
         private GlobalPosition? mapAim;       // the pick of the current arm; cleared on every arm
         private bool armHasPick;              // false in the MAP BUSY case (armed without a local map pick)
         public float LastWordsAt { get; private set; }
@@ -77,11 +77,10 @@ namespace BoscaliSummer.Modules.Support.Presentation
             return true;
         }
 
-        public void Configure(SupportManager manager, SupportSettings settings, IObservationSource observations)
+        public void Configure(SupportManager manager, SupportSettings settings)
         {
             this.manager = manager;
             this.settings = settings;
-            this.observations = observations;
             for (int i = 0; i < Favourites.Length; i++) Favourites[i] = Defaults[i];
             if (manager != null) { manager.SpaceReplied += OnSpaceReply; manager.CruiseReplied += OnCruiseReply; }
         }
@@ -444,7 +443,7 @@ namespace BoscaliSummer.Modules.Support.Presentation
                     return true;
                 }
             }
-            if (observations != null && observations.TryGet(out ObservationPoint mark))
+            if (ModuleServices.TryGet(out IObservationSource observations) && observations.TryGet(out ObservationPoint mark))
             {
                 point = new GlobalPosition(mark.X, mark.Y, mark.Z);
                 return true;

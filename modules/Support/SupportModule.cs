@@ -30,7 +30,6 @@ namespace BoscaliSummer.Modules.Support
         public void Install(ModuleContext context)
         {
             IPlayerPerks perks = context.Services.GetRequired<IPlayerPerks>();
-            context.Services.TryGet(out IZoneFortificationService fortifications);
 
             SupportManager manager = context.AddSceneService<SupportManager>(50);
             SpaceService space = context.AddSceneService<SpaceService>(51);
@@ -45,10 +44,9 @@ namespace BoscaliSummer.Modules.Support
             context.AddSceneService<Visuals.OpsCompoundVisuals>(63);
 
             CallsController calls = context.AddSceneService<CallsController>(54);
-            context.Services.TryGet(out IObservationSource observations);
 
             network.Configure(manager);
-            manager.Configure(context.Settings.Support, perks, fortifications, network, context.Logger);
+            manager.Configure(context.Settings.Support, perks, network, context.Logger);
             space.Configure(manager);
             manager.AttachSpace(space);
             cyberService.Configure(manager, space);
@@ -68,7 +66,7 @@ namespace BoscaliSummer.Modules.Support
             context.AddService<ITheaterStrikePicture>(manager);
             context.AddService<IGroundForceReadiness>(manager);
             context.AddService<ISupportCast>(manager);
-            calls.Configure(manager, context.Settings.Support, observations);
+            calls.Configure(manager, context.Settings.Support);
             manager.AttachCalls(calls);
             hudLine.Configure(manager, calls);
             SpaceFeedController feed = context.AddSceneService<SpaceFeedController>(57);

@@ -23,7 +23,6 @@ namespace BoscaliSummer.Modules.Command.Runtime
         private IOperationOutcomeSource operationOutcomes;
         private IActiveEventsView activeEvents;
         private ITheaterWarHost warHost;
-        private ITheaterWarView warView;
         private FactionMoraleNet moraleNet;
         private TerritoryControlView territory;
         private float nextCensus, nextLocalMeasure;
@@ -119,7 +118,6 @@ namespace BoscaliSummer.Modules.Command.Runtime
             activeEvents = null;
             if (warHost != null) warHost.MoraleAwarded -= OnOperationMorale;
             warHost = null;
-            warView = null;
             nextCensus = nextLocalMeasure = 0f;
             localCensus = TheaterCensus.Unmeasured;
             LastCensus = TheaterCensus.Unmeasured;
@@ -148,8 +146,7 @@ namespace BoscaliSummer.Modules.Command.Runtime
             if (now < nextCensus) return;
             nextCensus = now + CensusSeconds;
 
-            if (warView == null) ModuleServices.TryGet(out warView);
-            TheaterWarSnapshot snapshot = warView != null ? warView.Snapshot : null;
+            TheaterWarSnapshot snapshot = ModuleServices.TryGet(out ITheaterWarView warView) ? warView.Snapshot : null;
             if (snapshot != null && snapshot.Census.Known)
             {
                 ApplyCensus(snapshot.Census, now);

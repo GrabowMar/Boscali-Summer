@@ -23,11 +23,14 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
         /// <summary>Late, never at install: the sortie source registers after this module. Unsubscribe before subscribe, so a repeat never doubles.</summary>
         private void BindSorties()
         {
-            if (sorties != null || !ModuleServices.TryGet(out ISortieOutcomeSource source)) return;
+            ModuleServices.TryGet(out ISortieOutcomeSource source);
+            if (ReferenceEquals(source, sorties)) return;
+            if (sorties != null) sorties.Finished -= OnSortieFinished;
             sorties = source;
+            desk.SortiesAvailable = source != null;
+            if (source == null) return;
             source.Finished -= OnSortieFinished;
             source.Finished += OnSortieFinished;
-            desk.SortiesAvailable = true;
         }
 
         private void UnbindSorties()

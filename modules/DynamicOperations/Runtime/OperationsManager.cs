@@ -80,7 +80,6 @@ namespace BoscaliSummer.Modules.DynamicOperations.Runtime
         private bool hasSnapshot;
         private bool pendingCancel;
         private IAirAssaultObservation assault;
-        private IOperationFocusSource focusSource;
         // The operation a generation pass is tied to; default in the untied pass (and everywhere outside Fill).
         private OperationFocus tie;
         private readonly System.Random random = new System.Random();
@@ -133,7 +132,7 @@ namespace BoscaliSummer.Modules.DynamicOperations.Runtime
             jammers.Clear();
             foreach (Candidate candidate in candidates) { candidate.Unit = null; candidate.Base = null; candidate.Count = 0; }
             missionIdentity = null; previousTime = 0f; tickGate.Reset(); tickFactions.Clear(); tickCursor = 0;
-            viewHq = null; focusSource = null; tie = default; wingOrders = null;
+            viewHq = null; tie = default; wingOrders = null;
             hasSnapshot = false; SelectedForHud = 0;
             EndAction(string.Empty);
             network?.ResetScene();
@@ -643,9 +642,8 @@ namespace BoscaliSummer.Modules.DynamicOperations.Runtime
         /// <summary>Stores the faction's live operation every tick; a new one arms generation at once. Withdraws nothing.</summary>
         private void ReconcileFocus(FactionHQ hq, FactionBoard board, float now)
         {
-            if (focusSource == null) ModuleServices.TryGet(out focusSource);
             OperationFocus focus = default;
-            try { if (focusSource != null && !focusSource.TryGetFocus(hq.GetInstanceID(), out focus)) focus = default; }
+            try { if (ModuleServices.TryGet(out IOperationFocusSource focusSource) && !focusSource.TryGetFocus(hq.GetInstanceID(), out focus)) focus = default; }
             catch (Exception ex) { focus = default; Plugin.Logger?.LogWarning("[Operations] Operation focus unreadable: " + ex.Message); }
             if (focus.IsLive && focus.OperationId != board.Focus.OperationId) board.NextGeneration = now;
             board.Focus = focus;

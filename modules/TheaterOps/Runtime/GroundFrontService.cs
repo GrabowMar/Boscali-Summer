@@ -406,7 +406,7 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
                 return;
             }
             ReconcileGroupShares();
-            if (territory == null) ModuleServices.TryGet(out territory);
+            ModuleServices.TryGet(out territory); // every pass: the mission prompt can switch the provider off
             Sweep();
             for (int i = groups.Count - 1; i >= 0; i--)
             {

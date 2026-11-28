@@ -261,10 +261,11 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
 
         private void ResolveServices()
         {
-            if (territory == null) ModuleServices.TryGet(out territory);
-            if (picture == null) ModuleServices.TryGet(out picture);
-            if (excluded == null) ModuleServices.TryGet(out excluded);
-            if (censusSource == null) ModuleServices.TryGet(out censusSource);
+            // Every pass, never kept from an earlier one: a provider can be switched off by the mission prompt.
+            ModuleServices.TryGet(out territory);
+            ModuleServices.TryGet(out picture);
+            ModuleServices.TryGet(out excluded);
+            ModuleServices.TryGet(out censusSource);
             BindSorties();
         }
 

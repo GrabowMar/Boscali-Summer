@@ -28,8 +28,6 @@ namespace BoscaliSummer.Modules.DynamicOperations.Runtime
         private bool live;
         private int frame = -1, ringCount;
         private float nextRings, nextMultiplier, multiplier;
-        private IThreatPicture picture;
-        private IFactionMoraleView morale;
 
         public ObjectiveScopeFeed(OperationsManager manager) { this.manager = manager; }
 
@@ -102,7 +100,7 @@ namespace BoscaliSummer.Modules.DynamicOperations.Runtime
             if (now < nextRings) return;
             nextRings = now + RingEvery;
             ringCount = 0;
-            if (picture == null) ModuleServices.TryGet(out picture);
+            ModuleServices.TryGet(out IThreatPicture picture);
             FactionHQ hq = me.NetworkHQ;
             if (picture == null || hq == null) return;
             int observer = hq.GetInstanceID();
@@ -117,7 +115,7 @@ namespace BoscaliSummer.Modules.DynamicOperations.Runtime
             float now = Time.unscaledTime;
             if (now < nextMultiplier) return multiplier;
             nextMultiplier = now + MultiplierEvery;
-            if (morale == null) ModuleServices.TryGet(out morale);
+            ModuleServices.TryGet(out IFactionMoraleView morale);
             FactionHQ hq = me.NetworkHQ;
             multiplier = morale != null && hq != null && morale.TryGetContractMultiplier(hq.GetInstanceID(), out float m) ? m : 0f;
             return multiplier;

@@ -1,7 +1,6 @@
 using System.Collections.Generic;
 using BoscaliSummer.Modules.Support.Configuration;
 using BoscaliSummer.Modules.Support.Runtime.Actions;
-using BoscaliSummer.Core.Contracts;
 using BoscaliSummer.Modules.Support.Domain.Space;
 
 namespace BoscaliSummer.Modules.Support.Runtime
@@ -16,8 +15,7 @@ namespace BoscaliSummer.Modules.Support.Runtime
     {
         private readonly List<SupportActionDefinition> actions = new List<SupportActionDefinition>(20);
 
-        public SupportCatalog(
-            SupportSettings settings, IZoneFortificationService fortifications)
+        public SupportCatalog(SupportSettings settings)
         {
             actions.Add(new SupportActionDefinition(
                 SupportActionId.Recon, "RECON PASS",
@@ -57,11 +55,10 @@ namespace BoscaliSummer.Modules.Support.Runtime
                 "A ready SOF team raids the revealed SAM, radar or enemy anchor nearest the aim (2 km) for 45 s / power; the roll destroys it or wounds the team.",
                 settings.SofEnabled, new RaidAction()));
 
-            if (fortifications != null)
-                actions.Add(new SupportActionDefinition(
-                    SupportActionId.Fortify, "ZONE FORTIFICATION",
-                    "Reinforce a controlled zone with defenders.",
-                    settings.FortifyEnabled, new FortifyAction(fortifications)));
+            actions.Add(new SupportActionDefinition(
+                SupportActionId.Fortify, "ZONE FORTIFICATION",
+                "Reinforce a controlled zone with defenders.",
+                settings.FortifyEnabled, new FortifyAction(), available: FortifyAction.Available));
 
             actions.Add(new SupportActionDefinition(
                 SupportActionId.Artillery, "ORBITAL ROD",

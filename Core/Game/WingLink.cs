@@ -14,8 +14,8 @@ namespace BoscaliSummer.Core.Game
     /// </summary>
     internal static class WingLink
     {
-        private static bool squadResolved;
-        private static string squadUnavailableReason = "The Wing feature is not installed.";
+        private const string WingNotInstalled = "The Wing feature is not installed.";
+        private static string squadUnavailableReason = WingNotInstalled;
         private static IWingSquad squad;
         private static bool portraitFailureLogged;
         private static bool selectionPortraitFailureLogged;
@@ -207,14 +207,16 @@ namespace BoscaliSummer.Core.Game
 
         public static bool WingMapGestureArmed => MapPicker.IsOwner(MapPicker.WingPoint);
 
+        // Every call: the mission prompt can switch Wing off or back on, and a new provider clears an old failure.
         private static bool ResolveSquad()
         {
-            if (squadResolved) return string.IsNullOrEmpty(squadUnavailableReason);
-            if (!ModuleServices.TryGet(out IWingSquad service) || service == null) return false;
-            squadResolved = true;
-            squad = service;
-            squadUnavailableReason = string.Empty;
-            return true;
+            ModuleServices.TryGet(out IWingSquad service);
+            if (!ReferenceEquals(service, squad))
+            {
+                squad = service;
+                squadUnavailableReason = service == null ? WingNotInstalled : string.Empty;
+            }
+            return squad != null && string.IsNullOrEmpty(squadUnavailableReason);
         }
 
         private static void FailSquad(Exception error)

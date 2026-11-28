@@ -27,7 +27,6 @@ namespace BoscaliSummer.Modules.Hud.Runtime
         private int cmCount, samRings;
         private bool hasSam;
         private float nextSam;
-        private IThreatPicture picture;
 
         public ThreatScopeFeed(ThreatWatch watch) { this.watch = watch; }
 
@@ -70,7 +69,7 @@ namespace BoscaliSummer.Modules.Hud.Runtime
             nextSam = now + SamEvery;
             hasSam = false;
             samRings = 0;
-            if (picture == null) ModuleServices.TryGet(out picture);
+            ModuleServices.TryGet(out IThreatPicture picture);
             FactionHQ hq = aircraft.NetworkHQ;
             if (picture == null || hq == null) return;
             int observer = hq.GetInstanceID();
