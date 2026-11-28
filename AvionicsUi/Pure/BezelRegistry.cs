@@ -6,9 +6,8 @@ namespace NOAvionics
     /// <summary>
     /// Cross-assembly occupancy of maximised-map MFD bezel slots.
     ///
-    /// Each plugin compiles its own copy of this type. They talk through
-    /// <see cref="AppDomain.SetData"/> so there is no shared DLL and no hard
-    /// dependency. Values are BCL-only; never store a custom type in the domain.
+    /// Kept in <see cref="AppDomain.SetData"/> from when separate plugins each compiled a copy of this
+    /// type, so any plugin that still does needs no shared DLL and no hard dependency. Values are BCL-only; never store a custom type in the domain.
     /// </summary>
     public static class BezelRegistry
     {

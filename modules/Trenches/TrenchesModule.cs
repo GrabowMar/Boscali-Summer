@@ -25,7 +25,7 @@ namespace BoscaliSummer.Modules.Trenches
         {
             TrenchManager manager = context.AddSceneService<TrenchManager>(60);
 #if !PUBLIC_RELEASE
-            context.AddService(manager); // for TrenchAutomation; the module host is hidden from FindObjectOfType
+            context.AddService<TrenchManager>(manager); // for TrenchAutomation; the module host is hidden from FindObjectOfType
 #endif
             manager.Configure(context.Settings.Trenches, context.Services.GetRequired<ITerritoryIngress>());
 

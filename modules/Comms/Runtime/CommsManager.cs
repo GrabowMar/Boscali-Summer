@@ -360,7 +360,7 @@ namespace BoscaliSummer.Modules.Comms.Runtime
             LocalFaction = CommsIdentity.Faction(local);
             if (LocalFaction != lastFaction)
             {
-                // The old side's marks, polls and games go now, not when the new snapshot lands.
+                // The old side's marks go now, not when the new snapshot lands.
                 if (lastFaction != int.MinValue) client.ForgetSide();
                 lastFaction = LocalFaction;
                 client.LocalFaction = LocalFaction;

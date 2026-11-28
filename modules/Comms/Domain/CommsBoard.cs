@@ -13,7 +13,7 @@ namespace BoscaliSummer.Modules.Comms.Domain
     }
 
     /// <summary>
-    /// One thing on the shared map: a ping, a sticker, a text label or a stroke. The same
+    /// One thing on the shared map: a ping, a text label or a stroke. The same
     /// record is the host's authority copy and a peer's display copy; only the clock the
     /// expiry is measured on differs, which is why expiry travels as time-to-live.
     /// </summary>
@@ -26,7 +26,7 @@ namespace BoscaliSummer.Modules.Comms.Domain
         public int Faction;
         public CommsChannel Channel;
 
-        /// <summary>Ping kind, sticker index or pen ink, by <see cref="Kind"/>.</summary>
+        /// <summary>Ping kind or pen ink, by <see cref="Kind"/>.</summary>
         public byte Style;
 
         /// <summary>Stroke width index; <see cref="CallMark"/> on a ping a brevity call dropped.</summary>

@@ -5,7 +5,7 @@ namespace BoscaliSummer.Modules.Comms.Domain
     /// <summary>What a peer asks the host to do. Values are wire bytes; append only.</summary>
     internal enum CommsOp : byte
     {
-        /// <summary>Put an item on the map. Kind picks ping, sticker, stroke or label.</summary>
+        /// <summary>Put an item on the map. Kind picks ping, stroke or label (a sticker is refused).</summary>
         Place = 0,
 
         /// <summary>Remove one of your own items (the host may remove anyone's).</summary>
@@ -20,25 +20,19 @@ namespace BoscaliSummer.Modules.Comms.Domain
         /// <summary>A brevity call, optionally with the caller's own position.</summary>
         Call = 4,
 
+        // 5-12 and 14: removed polls, dice, rock-paper-scissors and map hunts. Reserved: the host refuses them by name.
         PollCreate = 5,
         PollVote = 6,
         PollClose = 7,
-
-        /// <summary>Roll a coin or a die; the host's dice, so nobody can load them.</summary>
         Roll = 8,
-
         RpsChallenge = 9,
         RpsAccept = 10,
-
-        /// <summary>Hide a point for a map hunt.</summary>
         HuntStart = 11,
-
         HuntGuess = 12,
 
         /// <summary>Send me everything I should be able to see: on join and after a side change.</summary>
         Sync = 13,
 
-        /// <summary>Withdraw your own open rock-paper-scissors challenge.</summary>
         RpsCancel = 14,
     }
 
@@ -54,7 +48,7 @@ namespace BoscaliSummer.Modules.Comms.Domain
         /// <summary>Item kind for <see cref="CommsOp.Place"/>.</summary>
         public byte Kind;
 
-        /// <summary>Ping kind, sticker, pen ink, call, option, die, throw — by verb.</summary>
+        /// <summary>Ping kind, pen ink or call — by verb.</summary>
         public byte Style;
 
         /// <summary>A stroke's width index.</summary>
@@ -85,13 +79,11 @@ namespace BoscaliSummer.Modules.Comms.Domain
         /// <summary>A line for the comms log: calls and system lines.</summary>
         Feed = 3,
 
-        /// <summary>A poll's full state.</summary>
+        // 4-6: removed polls, rock-paper-scissors and map hunts. Reserved; clients ignore them.
         Poll = 4,
 
-        /// <summary>A rock-paper-scissors challenge opened, was taken, or lapsed.</summary>
         Rps = 5,
 
-        /// <summary>A map hunt opened, gained a guess, or was revealed.</summary>
         Hunt = 6,
 
         /// <summary>The whole leaderboard.</summary>
@@ -117,7 +109,7 @@ namespace BoscaliSummer.Modules.Comms.Domain
         public byte Style;
         public byte Size;
 
-        /// <summary>State bits, by event: closed, accepted, revealed, lapsed…</summary>
+        /// <summary>State bits (<see cref="CommsFlags"/>).</summary>
         public byte Flags;
 
         /// <summary>Seconds left to live on the host's clock when the message left.</summary>
