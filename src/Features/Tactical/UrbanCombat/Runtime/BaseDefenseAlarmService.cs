@@ -18,7 +18,6 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
         private const float StrongpointRadiusSq = 2000f * 2000f;
 
         private float nextPoll;
-        private Airbase[] cachedAirbases;
 
         private static readonly List<Unit> scratchUnits = new List<Unit>(64);
 
@@ -30,7 +29,6 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
         public void ResetForScene()
         {
             nextPoll = 0f;
-            cachedAirbases = null;
             scratchUnits.Clear();
             ActiveAlertTicker = string.Empty;
             IsBaseUnderAttack = false;
@@ -55,18 +53,7 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
                 return;
             }
 
-            int known = FactionRegistry.airbaseLookup != null ? FactionRegistry.airbaseLookup.Count : 0;
-            if (known > 0 && (cachedAirbases == null || cachedAirbases.Length != known))
-            {
-                cachedAirbases = new Airbase[known];
-                FactionRegistry.airbaseLookup.Values.CopyTo(cachedAirbases, 0);
-            }
-            else if (known == 0 && (cachedAirbases == null || cachedAirbases.Length == 0))
-            {
-                cachedAirbases = UnityEngine.Object.FindObjectsOfType<Airbase>();
-            }
-
-            if (cachedAirbases == null || cachedAirbases.Length == 0)
+            if (FactionRegistry.airbaseLookup.Count == 0)
             {
                 ActiveAlertTicker = string.Empty;
                 IsBaseUnderAttack = false;
@@ -76,9 +63,8 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
             FactionHQ friendlyHq = local.NetworkHQ;
             Airbase threatenedBase = null;
 
-            for (int a = 0; a < cachedAirbases.Length; a++)
+            foreach (Airbase airbase in FactionRegistry.airbaseLookup.Values)
             {
-                Airbase airbase = cachedAirbases[a];
                 if (airbase == null || airbase.CurrentHQ != friendlyHq) continue;
 
                 Vector3 basePos = airbase.center != null ? airbase.center.position : airbase.transform.position;
@@ -136,9 +122,8 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
             int strongpointTier = 0;
             int strongpointNests = 0;
             Vector3 localPos = local.transform.position;
-            for (int a = 0; a < cachedAirbases.Length; a++)
+            foreach (Airbase airbase in FactionRegistry.airbaseLookup.Values)
             {
-                Airbase airbase = cachedAirbases[a];
                 if (airbase == null || airbase.CurrentHQ == null || airbase.CurrentHQ == friendlyHq) continue;
 
                 Vector3 basePos = airbase.center != null ? airbase.center.position : airbase.transform.position;

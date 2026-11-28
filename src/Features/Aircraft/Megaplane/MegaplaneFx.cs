@@ -19,6 +19,7 @@ namespace BoscaliSummer.Features.Megaplane
         private MegaplaneDamage damage;
         private GameObject fire, smoke, fireball, debris;
         private readonly Dictionary<AeroPart, int> stage = new Dictionary<AeroPart, int>();
+        private readonly List<KeyValuePair<AeroPart, int>> burnScan = new List<KeyValuePair<AeroPart, int>>();
         private readonly Dictionary<AeroPart, GameObject[]> trails = new Dictionary<AeroPart, GameObject[]>();
         private readonly Dictionary<AeroPart, Vector3> wound = new Dictionary<AeroPart, Vector3>();
         private readonly Dictionary<AeroPart, Vector3[]> skin = new Dictionary<AeroPart, Vector3[]>();
@@ -155,7 +156,9 @@ namespace BoscaliSummer.Features.Megaplane
         {
             if (Time.time < nextBurn || stage.Count == 0) return;
             nextBurn = Time.time + 1f;
-            foreach (KeyValuePair<AeroPart, int> s in stage.ToList())
+            burnScan.Clear();
+            burnScan.AddRange(stage);
+            foreach (KeyValuePair<AeroPart, int> s in burnScan)
             {
                 AeroPart part = s.Key;
                 if (part == null || part.IsDetached()) continue;

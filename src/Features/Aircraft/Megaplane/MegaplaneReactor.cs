@@ -48,7 +48,9 @@ namespace BoscaliSummer.Features.Megaplane
             if (!Installed || core == null) return;
             float cooling = Mathf.Max(MegaplaneFlight.PodHealth(left), MegaplaneFlight.PodHealth(right));
             bool critical = core.hitPoints <= 35f;
-            bool spreading = critical && surrounding.Count(p => p != null && !p.IsDetached() && p.hitPoints < 50f) >= 2;
+            int hurt = 0;
+            if (critical) foreach (AeroPart p in surrounding) if (p != null && !p.IsDetached() && p.hitPoints < 50f) hurt++;
+            bool spreading = hurt >= 2;
 
             float rate = critical && cooling < .5f ? Mathf.Lerp(1f / 20f, 1f / 34f, cooling * 2f)
                        : spreading ? 1f / 48f : -1f / 12f;

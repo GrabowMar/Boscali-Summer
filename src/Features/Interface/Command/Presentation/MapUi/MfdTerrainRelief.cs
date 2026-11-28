@@ -656,7 +656,8 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
 
         private static bool LoadHeightfield()
         {
-            source = Object.FindObjectOfType<MapSettings>();
+            LevelInfo level = NetworkSceneSingleton<LevelInfo>.i;
+            source = level != null ? level.LoadedMapSettings : null;
             string textureName = sprite.texture != null ? sprite.texture.name : null;
             mapAssetName = string.Equals(textureName, SupportedMap, StringComparison.OrdinalIgnoreCase)
                 ? SupportedMap : string.Equals(textureName, NavalMap, StringComparison.OrdinalIgnoreCase)

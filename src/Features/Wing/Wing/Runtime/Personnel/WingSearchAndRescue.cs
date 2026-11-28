@@ -290,36 +290,6 @@ namespace BoscaliSummer.Features.Wing.Runtime.Personnel
         }
     }
 
-#pragma warning disable IDE0051
-    [HarmonyPatch(typeof(PilotDismounted), "OnStartServer")]
-    internal static class WingSurvivorSpawnPatch
-    {
-        [HarmonyPrefix]
-        private static void Prefix(PilotDismounted __instance) => WingSearchAndRescue.Track(__instance);
-    }
-
-    [HarmonyPatch(typeof(PilotDismounted), nameof(PilotDismounted.UnitDisabled))]
-    internal static class WingSurvivorReturnPatch
-    {
-        [HarmonyPostfix]
-        private static void Postfix(PilotDismounted __instance) => WingSearchAndRescue.Observe(__instance);
-    }
-
-    [HarmonyPatch(typeof(PilotDismounted), nameof(PilotDismounted.SetPilotState))]
-    internal static class WingSurvivorDeathPatch
-    {
-        [HarmonyPostfix]
-        private static void Postfix(PilotDismounted __instance) => WingSearchAndRescue.Observe(__instance);
-    }
-
-    [HarmonyPatch(typeof(PilotDismounted), nameof(PilotDismounted.Capture))]
-    internal static class WingSurvivorCapturePatch
-    {
-        [HarmonyPostfix]
-        private static void Postfix(PilotDismounted __instance, Unit capturingUnit) =>
-            WingSearchAndRescue.Captured(__instance, capturingUnit);
-    }
-
     internal static class SarRules
     {
         public const float Floor = 10f, Share = 0.5f;

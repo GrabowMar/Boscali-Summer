@@ -20,7 +20,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
         private const string DonorMount = "VG_Remora_ARM1_single";
         private static readonly FieldInfo Motors = AccessTools.Field(typeof(Missile), "motors");
 
-        public static readonly Type[] PatchTypes = { typeof(MantaBlockedPatch), typeof(MantaPrefabsPatch) };
+        public static readonly Type[] PatchTypes = { typeof(StoreBlockedPatch), typeof(StorePrefabsPatch) };
 
         private static MissileDefinition definition;
         private static WeaponInfo info;
@@ -165,23 +165,25 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
     }
 
     [HarmonyPatch(typeof(NetworkManagerNuclearOption), "RegisterPrefabs")]
-    internal static class MantaPrefabsPatch
+    internal static class StorePrefabsPatch
     {
         private static void Postfix()
         {
             try { MantaStore.EnsureRegistered(true); }
             catch (Exception error) { PatchGuard.Report("Vanguard.MantaPrefabs", error); }
+            Sa74Store.EnsureRegistered(true);
         }
     }
 
     [HarmonyPatch(typeof(HardpointSet), nameof(HardpointSet.BlockedByOtherHardpoint))]
-    internal static class MantaBlockedPatch
+    internal static class StoreBlockedPatch
     {
         private static void Postfix(HardpointSet __instance, Loadout loadout, ref bool __result)
         {
             if (__result) return;
             try { __result = MantaPartners.Blocks(__instance, loadout); }
             catch (Exception error) { PatchGuard.Report("Vanguard.MantaBlocked", error); }
+            if (!__result) __result = Sa74Store.Blocks(__instance, loadout);
         }
     }
 
@@ -280,7 +282,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
         private static void Prune(string aircraft, int set, WeaponMount manta)
         {
             PrefabSets(aircraft)[set].weaponOptions.Remove(manta);
-            foreach (Aircraft live in UnityEngine.Object.FindObjectsOfType<Aircraft>())
+            foreach (Aircraft live in UnitRegistry.allAircraft)
             {
                 HardpointSet[] sets = live.definition != null && live.definition.jsonKey == aircraft && live.weaponManager != null ? live.weaponManager.hardpointSets : null;
                 if (sets != null && set < sets.Length) sets[set].weaponOptions.Remove(manta);
@@ -297,7 +299,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
                 if (index >= 0) { found = new KeyValuePair<string, int>(key, index); break; }
             }
             if (found.Value < 0)
-                foreach (Aircraft live in UnityEngine.Object.FindObjectsOfType<Aircraft>())
+                foreach (Aircraft live in UnitRegistry.allAircraft)
                 {
                     int index = live.weaponManager != null && live.definition != null && Pairs.ContainsKey(live.definition.jsonKey) ? Array.IndexOf(live.weaponManager.hardpointSets, set) : -1;
                     if (index >= 0) { found = new KeyValuePair<string, int>(live.definition.jsonKey, index); break; }

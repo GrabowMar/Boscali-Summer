@@ -39,7 +39,6 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
 
         private const float ExfilRadius = 70f;
         private const float ExfilMaxSpeed = 8f;
-        private static Airbase[] cachedAirbases;
 
         internal const string HaloMountKey = "AB_Paratroopers_x16";
 
@@ -59,7 +58,6 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
             pendingDrops = 0;
             rappelWaves = 0;
             nextDropTimes.Clear();
-            cachedAirbases = null;
             AirAssaultVisuals.ResetForScene();
         }
 
@@ -535,26 +533,10 @@ namespace BoscaliSummer.Features.UrbanCombat.Runtime
 
         private static Airbase FindNearestAirbase(Vector3 pos, FactionHQ owner)
         {
-            if (cachedAirbases == null || cachedAirbases.Length == 0)
-            {
-                if (FactionRegistry.airbaseLookup != null && FactionRegistry.airbaseLookup.Count > 0)
-                {
-                    var values = FactionRegistry.airbaseLookup.Values;
-                    cachedAirbases = new Airbase[values.Count];
-                    values.CopyTo(cachedAirbases, 0);
-                }
-                else
-                {
-                    cachedAirbases = UnityEngine.Object.FindObjectsOfType<Airbase>();
-                }
-            }
-            if (cachedAirbases == null || cachedAirbases.Length == 0) return null;
-
             Airbase best = null;
             float bestDistSq = float.MaxValue;
-            for (int i = 0; i < cachedAirbases.Length; i++)
+            foreach (Airbase ab in FactionRegistry.airbaseLookup.Values)
             {
-                Airbase ab = cachedAirbases[i];
                 if (ab == null || !ab.gameObject.scene.IsValid() || ab.AttachedAirbase || ab.CurrentHQ != owner) continue;
                 Vector3 center = ab.center != null ? ab.center.position : ab.transform.position;
                 float dSq = (center - pos).sqrMagnitude;

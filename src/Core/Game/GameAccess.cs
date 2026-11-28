@@ -316,15 +316,6 @@ namespace BoscaliSummer.Core.Game
             return true;
         }
 
-        public static bool TryFindFaction(string name, out FactionHQ hq)
-        {
-            hq = null;
-            if (string.IsNullOrEmpty(name)) return TryGetLocalFaction(out hq) && hq != null;
-            foreach (FactionHQ candidate in FactionRegistry.GetAllHQs())
-                if (candidate?.faction != null && string.Equals(candidate.faction.factionName, name, StringComparison.OrdinalIgnoreCase)) { hq = candidate; return true; }
-            return false;
-        }
-
         public static bool TryGetActiveObjectives(FactionHQ hq, out List<NuclearOption.SavedMission.Objective> objectives)
         {
             objectives = null;

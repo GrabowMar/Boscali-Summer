@@ -348,13 +348,11 @@ namespace BoscaliSummer.Features.Maps.Runtime
             Camera camera = SceneSingleton<CameraStateManager>.i != null ? SceneSingleton<CameraStateManager>.i.mainCamera : null;
             if (camera == null) camera = Camera.main;
             if (camera == null) return;
-            if (camera != target)
-            {
-                target = camera;
-                group.targetCamera = camera;
-                group.SetDistanceReferencePoint(camera.transform);
-            }
-
+            if (camera == target) return;
+            target = camera;
+            group.targetCamera = camera;
+            group.SetDistanceReferencePoint(camera.transform);
+            // onStateChanged only reports band changes, so resync renderers once per camera
             for (int i = 0; i < renderers.Length; i++)
                 if (renderers[i] != null) renderers[i].enabled = group.GetDistance(i) <= lastBand[i];
         }

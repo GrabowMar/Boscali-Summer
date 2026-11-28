@@ -20,7 +20,7 @@ namespace BoscaliSummer.Features.Compatibility.Runtime
         private CompatibilitySettings settings;
         private ClientSettingsBoard board;
         private ManualLogSource log;
-        private string applied;
+        private (bool, RainOwner, bool, bool, bool, bool, OverlapOwner, bool, bool, bool, bool, bool, bool)? applied;
         private float nextTick, nextLink;
         private bool linkWritten, apiLooked;
         private MethodInfo apiConditions, apiBase, apiClear;
@@ -57,15 +57,13 @@ namespace BoscaliSummer.Features.Compatibility.Runtime
             ForeignMods.AirfieldYielded = field != null && kellyDraws;
             ForeignMods.MissileBoomYielded = boom != null && kellyDraws;
 
-            string picture = (noAtmo != null) + "|" + settings.Rain.Value + "|" + settings.MoveKeys.Value + "|" +
-                (krop != null) + (field != null) + (boom != null) + "|" + settings.Overlaps.Value;
             BaseUnityPlugin expansion = settings.Expansion2082Link.Value ? ForeignMods.Find(ForeignMods.Expansion2082) : null;
             BaseUnityPlugin uiPlus = settings.UiPlusLink.Value ? ForeignMods.Find(ForeignMods.UiPlus) : null;
             ForeignMods.HudYielded = uiPlus != null && settings.UiPlusHud.Value;
             ForeignMods.HudOverlaysYielded = uiPlus != null && settings.UiPlusExtraOverlays.Value;
 
-            picture += "|" + (expansion != null) + settings.ShipHaze.Value + settings.ShipAaRules.Value;
-            picture += "|" + (uiPlus != null) + settings.UiPlusHud.Value + settings.UiPlusExtraOverlays.Value;
+            var picture = (noAtmo != null, settings.Rain.Value, settings.MoveKeys.Value, krop != null, field != null, boom != null, settings.Overlaps.Value,
+                expansion != null, settings.ShipHaze.Value, settings.ShipAaRules.Value, uiPlus != null, settings.UiPlusHud.Value, settings.UiPlusExtraOverlays.Value);
             if (picture != applied)
             {
                 applied = picture;

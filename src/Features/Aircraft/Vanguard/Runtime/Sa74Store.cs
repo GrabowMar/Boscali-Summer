@@ -40,7 +40,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
 
         public static readonly Type[] PatchTypes =
         {
-            typeof(Sa74BlockedPatch), typeof(Sa74PrefabsPatch), typeof(Sa74DetonatePatch), typeof(Sa74ReleasedPatch),
+            typeof(Sa74DetonatePatch), typeof(Sa74ReleasedPatch),
             typeof(Sa74DetonationReplayPatch), typeof(Sa74SavedLoadoutPatch), typeof(Sa74BlastTargetsPatch), typeof(Sa74WinterPatch),
             typeof(Sa74PressureTimingPatch), typeof(Sa74LightningPatch), typeof(Presentation.Sa74NativeBlastAudioPatch),
             typeof(Sa74BuildingRegistrationPatch), typeof(Sa74MapBuildingRegistrationPatch)
@@ -198,7 +198,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
                 else { foreach (HardpointSet set in sets) set.weaponOptions.Remove(store); continue; }
                 Pairs[aircraft.jsonKey] = pair;
                 for (int i = 0; i < sets.Length; i++) if (i != pair.Lead) sets[i].weaponOptions.Remove(store);
-                foreach (Aircraft live in UnityEngine.Object.FindObjectsOfType<Aircraft>())
+                foreach (Aircraft live in UnitRegistry.allAircraft)
                     if (live.definition == aircraft && live.weaponManager != null)
                         for (int i = 0; i < live.weaponManager.hardpointSets.Length; i++)
                             if (i != pair.Lead) live.weaponManager.hardpointSets[i].weaponOptions.Remove(store);
@@ -219,7 +219,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
                     HardpointSet[] sets = d.unitPrefab.GetComponentInChildren<WeaponManager>(true)?.hardpointSets;
                     if (sets != null && pair.Partner < sets.Length && ReferenceEquals(sets[pair.Partner], set)) return true;
                 }
-                foreach (Aircraft live in UnityEngine.Object.FindObjectsOfType<Aircraft>())
+                foreach (Aircraft live in UnitRegistry.allAircraft)
                     if (live.definition?.jsonKey == entry.Key && live.weaponManager != null && pair.Partner < live.weaponManager.hardpointSets.Length &&
                         ReferenceEquals(live.weaponManager.hardpointSets[pair.Partner], set)) return true;
             }
@@ -308,16 +308,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
         }
     }
 
-    [HarmonyPatch(typeof(HardpointSet), nameof(HardpointSet.BlockedByOtherHardpoint))]
-    internal static class Sa74BlockedPatch
-    {
-        private static void Postfix(HardpointSet __instance, Loadout loadout, ref bool __result)
-        {
-            if (!__result) __result = Sa74Store.Blocks(__instance, loadout);
-        }
-    }
-    [HarmonyPatch(typeof(NetworkManagerNuclearOption), "RegisterPrefabs")]
-    internal static class Sa74PrefabsPatch { private static void Postfix() => Sa74Store.EnsureRegistered(true); }
     [HarmonyPatch(typeof(WeaponManager), nameof(WeaponManager.SpawnWeapons))]
     internal static class Sa74SavedLoadoutPatch { private static void Prefix(Aircraft ___aircraft) => Sa74Store.Sanitize(___aircraft); }
     [HarmonyPatch(typeof(Missile), nameof(Missile.Detonate))]

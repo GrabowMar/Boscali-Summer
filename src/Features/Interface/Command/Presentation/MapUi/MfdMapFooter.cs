@@ -447,7 +447,7 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
         {
             RectTransform top = MapUiAccess.GetMfdTopInstruments(mfd);
 
-            if (gameplayUi == null) gameplayUi = Object.FindObjectOfType<GameplayUI>(true) ?? Object.FindObjectOfType<GameplayUI>();
+            if (gameplayUi == null) gameplayUi = SceneSingleton<GameplayUI>.i;
             if (unitDebugUi == null) unitDebugUi = Object.FindObjectOfType<UnitDebug>(true);
             GameplayUI gameplay = gameplayUi;
             RectTransform airbasePanel = MapUiAccess.GetSelectAirbasePanel(gameplay)?.transform as RectTransform;
