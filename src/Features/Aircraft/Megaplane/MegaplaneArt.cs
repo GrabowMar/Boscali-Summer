@@ -15,8 +15,21 @@ namespace BoscaliSummer.Features.Megaplane
         {
             GameObject art = Bundle == null ? null : Bundle.LoadAsset<GameObject>(name);
             if (art == null) throw new InvalidDataException("Missing aircraft artwork " + name);
-            ModAssets.UseGameShaders(art);
+            foreach (Renderer r in art.GetComponentsInChildren<Renderer>(true))
+                foreach (Material m in r.sharedMaterials) Rebind(m);
             return art;
+        }
+
+        // The game ships no URP/Unlit and the bundled copy has no variants, so screens use Unlit/Texture as the runtime palette did.
+        private static void Rebind(Material m)
+        {
+            if (m != null && m.shader != null && m.shader.name == "Universal Render Pipeline/Unlit")
+            {
+                Shader native = Shader.Find(m.shader.name);
+                if (native == null || native == m.shader) native = Shader.Find("Unlit/Texture");
+                if (native != null) m.shader = native;
+            }
+            else ModAssets.UseGameShader(m);
         }
 
         internal static Mesh Mesh(string name) => Bundle == null ? null : Bundle.LoadAsset<Mesh>(name);
@@ -35,7 +48,7 @@ namespace BoscaliSummer.Features.Megaplane
         {
             Material material = Bundle == null ? null : Bundle.LoadAsset<Material>(name);
             if (material == null) throw new InvalidDataException("Missing aircraft material " + name);
-            ModAssets.UseGameShader(material);
+            Rebind(material);
             return material;
         }
     }
