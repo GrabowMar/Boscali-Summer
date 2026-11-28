@@ -4,6 +4,7 @@ using HarmonyLib;
 using BoscaliSummer.Core.Flight.Game;
 using BoscaliSummer.Core.Math;
 using BoscaliSummer.Features.Wing.Domain.Ground;
+using BoscaliSummer.Core.Util;
 
 namespace BoscaliSummer.Features.Wing.Runtime
 {
@@ -58,14 +59,8 @@ namespace BoscaliSummer.Features.Wing.Runtime
             }
         }
 
-        private static readonly AccessTools.FieldRef<Airbase.Runway, Queue<Aircraft>> TakeoffQueueField = RunwayRef<Queue<Aircraft>>("takeoffQueue");
-        private static readonly AccessTools.FieldRef<Airbase.Runway, List<Airbase.Runway>> CrossingRunwaysField = RunwayRef<List<Airbase.Runway>>("crossingRunways");
-
-        private static AccessTools.FieldRef<Airbase.Runway, T> RunwayRef<T>(string name)
-        {
-            try { return AccessTools.Field(typeof(Airbase.Runway), name) == null ? null : AccessTools.FieldRefAccess<Airbase.Runway, T>(name); }
-            catch { return null; }
-        }
+        private static readonly AccessTools.FieldRef<Airbase.Runway, Queue<Aircraft>> TakeoffQueueField = FieldRefs.OrNull<Airbase.Runway, Queue<Aircraft>>("takeoffQueue");
+        private static readonly AccessTools.FieldRef<Airbase.Runway, List<Airbase.Runway>> CrossingRunwaysField = FieldRefs.OrNull<Airbase.Runway, List<Airbase.Runway>>("crossingRunways");
 
         private static bool QueueEmptyFor(Airbase.Runway runway, Aircraft self)
         {

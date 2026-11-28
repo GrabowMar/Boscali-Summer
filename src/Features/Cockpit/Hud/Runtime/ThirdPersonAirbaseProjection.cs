@@ -3,20 +3,21 @@ using TMPro;
 using HarmonyLib;
 using UnityEngine;
 using UnityEngine.UI;
+using BoscaliSummer.Core.Util;
 
 namespace BoscaliSummer.Features.Hud.Runtime
 {
     internal static class ThirdPersonAirbaseProjection
     {
-        private static readonly AccessTools.FieldRef<AirbaseOverlay, Airbase> Nearest = NativeRefs.Field<AirbaseOverlay, Airbase>("nearestAirbase");
-        private static readonly AccessTools.FieldRef<AirbaseOverlay, Airbase.Runway.RunwayUsage?> Usage = NativeRefs.Field<AirbaseOverlay, Airbase.Runway.RunwayUsage?>("runwayUsage");
-        private static readonly AccessTools.FieldRef<AirbaseOverlay, bool> Landing = NativeRefs.Field<AirbaseOverlay, bool>("landing");
-        private static readonly AccessTools.FieldRef<AirbaseOverlay, bool> Taxiing = NativeRefs.Field<AirbaseOverlay, bool>("taxiingToRunway");
-        private static readonly AccessTools.FieldRef<AirbaseOverlay, bool> Reached = NativeRefs.Field<AirbaseOverlay, bool>("reachedRunway");
-        private static readonly AccessTools.FieldRef<AirbaseOverlay, Image> Marker = NativeRefs.Field<AirbaseOverlay, Image>("airbaseMarker");
-        private static readonly AccessTools.FieldRef<AirbaseOverlay, TextMeshProUGUI> Label = NativeRefs.Field<AirbaseOverlay, TextMeshProUGUI>("airbaseLabel");
-        private static readonly AccessTools.FieldRef<AirbaseOverlay, Image> Glideslope = NativeRefs.Field<AirbaseOverlay, Image>("glideslope");
-        private static readonly AccessTools.FieldRef<AirbaseOverlay, Image> GlideslopeAim = NativeRefs.Field<AirbaseOverlay, Image>("glideslopeAimPoint");
+        private static readonly AccessTools.FieldRef<AirbaseOverlay, Airbase> Nearest = FieldRefs.OrNull<AirbaseOverlay, Airbase>("nearestAirbase");
+        private static readonly AccessTools.FieldRef<AirbaseOverlay, Airbase.Runway.RunwayUsage?> Usage = FieldRefs.OrNull<AirbaseOverlay, Airbase.Runway.RunwayUsage?>("runwayUsage");
+        private static readonly AccessTools.FieldRef<AirbaseOverlay, bool> Landing = FieldRefs.OrNull<AirbaseOverlay, bool>("landing");
+        private static readonly AccessTools.FieldRef<AirbaseOverlay, bool> Taxiing = FieldRefs.OrNull<AirbaseOverlay, bool>("taxiingToRunway");
+        private static readonly AccessTools.FieldRef<AirbaseOverlay, bool> Reached = FieldRefs.OrNull<AirbaseOverlay, bool>("reachedRunway");
+        private static readonly AccessTools.FieldRef<AirbaseOverlay, Image> Marker = FieldRefs.OrNull<AirbaseOverlay, Image>("airbaseMarker");
+        private static readonly AccessTools.FieldRef<AirbaseOverlay, TextMeshProUGUI> Label = FieldRefs.OrNull<AirbaseOverlay, TextMeshProUGUI>("airbaseLabel");
+        private static readonly AccessTools.FieldRef<AirbaseOverlay, Image> Glideslope = FieldRefs.OrNull<AirbaseOverlay, Image>("glideslope");
+        private static readonly AccessTools.FieldRef<AirbaseOverlay, Image> GlideslopeAim = FieldRefs.OrNull<AirbaseOverlay, Image>("glideslopeAimPoint");
         private static readonly Action<AirbaseOverlay, Airbase.Runway> DrawBorders =
             AccessTools.MethodDelegate<Action<AirbaseOverlay, Airbase.Runway>>(
                 AccessTools.Method(typeof(AirbaseOverlay), "DrawRunwayBorders"));

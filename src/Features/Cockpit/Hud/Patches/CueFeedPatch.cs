@@ -9,6 +9,7 @@ using BoscaliSummer.Core.Diagnostics;
 using BoscaliSummer.Features.Hud.Domain;
 using BoscaliSummer.Features.Hud.Domain.Scope;
 using BoscaliSummer.Features.Hud.Runtime;
+using BoscaliSummer.Core.Util;
 
 namespace BoscaliSummer.Features.Hud.Patches
 {
@@ -53,7 +54,7 @@ namespace BoscaliSummer.Features.Hud.Patches
     [HarmonyPatch(typeof(AircraftActionsReport), nameof(AircraftActionsReport.ReportText))]
     internal static class CueReportPatch
     {
-        private static readonly AccessTools.FieldRef<AircraftActionsReport, TextMeshProUGUI> TextRef = NativeRefs.Field<AircraftActionsReport, TextMeshProUGUI>("actionsText");
+        private static readonly AccessTools.FieldRef<AircraftActionsReport, TextMeshProUGUI> TextRef = FieldRefs.OrNull<AircraftActionsReport, TextMeshProUGUI>("actionsText");
 
         private static void Postfix(AircraftActionsReport __instance, string report, float displayTime)
         {
@@ -92,7 +93,7 @@ namespace BoscaliSummer.Features.Hud.Patches
     [HarmonyPatch(typeof(AllocationDisplay), nameof(AllocationDisplay.Show))]
     internal static class CueAllocationPatch
     {
-        private static readonly AccessTools.FieldRef<AllocationDisplay, TMP_Text> ReadoutRef = NativeRefs.Field<AllocationDisplay, TMP_Text>("allocationReadout");
+        private static readonly AccessTools.FieldRef<AllocationDisplay, TMP_Text> ReadoutRef = FieldRefs.OrNull<AllocationDisplay, TMP_Text>("allocationReadout");
 
         private static void Postfix(AllocationDisplay __instance, float change)
         {
@@ -112,7 +113,7 @@ namespace BoscaliSummer.Features.Hud.Patches
     [HarmonyPatch(typeof(KillDisplay), nameof(KillDisplay.DisplayKill))]
     internal static class CueScorePatch
     {
-        internal static readonly AccessTools.FieldRef<KillDisplay, TextMeshProUGUI> TextRef = NativeRefs.Field<KillDisplay, TextMeshProUGUI>("killText");
+        internal static readonly AccessTools.FieldRef<KillDisplay, TextMeshProUGUI> TextRef = FieldRefs.OrNull<KillDisplay, TextMeshProUGUI>("killText");
 
         internal static void Keep(KillDisplay display)
         {

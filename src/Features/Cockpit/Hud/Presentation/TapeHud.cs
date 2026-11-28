@@ -13,12 +13,13 @@ using BoscaliSummer.Features.Hud.Runtime;
 using BoscaliSummer.Ui;
 using BoscaliSummer.Ui.Fui;
 using BoscaliSummer.Ui.Pure;
+using BoscaliSummer.Core.Util;
 
 namespace BoscaliSummer.Features.Hud.Presentation
 {
     internal sealed class TapeHud
     {
-        private static readonly AccessTools.FieldRef<FlightHud, RawImage> CompassRef = NativeRefs.Field<FlightHud, RawImage>("compass");
+        private static readonly AccessTools.FieldRef<FlightHud, RawImage> CompassRef = FieldRefs.OrNull<FlightHud, RawImage>("compass");
 
         private const float TickRise = 0f;
         private const float ChevronStroke = HudStroke.Standard;

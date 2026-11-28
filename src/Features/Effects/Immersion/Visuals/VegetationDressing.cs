@@ -5,18 +5,19 @@ using NuclearOption.Effects;
 using UnityEngine;
 using UnityEngine.Rendering;
 using BoscaliSummer.Features.Immersion.Domain;
+using BoscaliSummer.Core.Util;
 
 namespace BoscaliSummer.Features.Immersion.Visuals
 {
     internal sealed class VegetationDressing
     {
-        private static readonly AccessTools.FieldRef<TreeRenderer, Material> TreeMaterial = Field<TreeRenderer, Material>("material");
-        private static readonly AccessTools.FieldRef<TreeRenderer, RenderParams> TreeParams = Field<TreeRenderer, RenderParams>("renderParams");
-        private static readonly AccessTools.FieldRef<TreeRenderer, Mesh> TreeMesh = Field<TreeRenderer, Mesh>("mesh");
-        private static readonly AccessTools.FieldRef<GrassRenderer, Material> GrassMaterial = Field<GrassRenderer, Material>("grassMaterial");
-        private static readonly AccessTools.FieldRef<GrassRenderer, Mesh> GrassMesh = Field<GrassRenderer, Mesh>("grassMesh");
-        private static readonly AccessTools.FieldRef<GrassRenderer, Texture2D[]> GrassTextures = Field<GrassRenderer, Texture2D[]>("mainTextures");
-        private static readonly AccessTools.FieldRef<GrassRenderer, GraphicsBuffer> GrassConfigBuffer = Field<GrassRenderer, GraphicsBuffer>("configBuffer");
+        private static readonly AccessTools.FieldRef<TreeRenderer, Material> TreeMaterial = FieldRefs.OrNull<TreeRenderer, Material>("material");
+        private static readonly AccessTools.FieldRef<TreeRenderer, RenderParams> TreeParams = FieldRefs.OrNull<TreeRenderer, RenderParams>("renderParams");
+        private static readonly AccessTools.FieldRef<TreeRenderer, Mesh> TreeMesh = FieldRefs.OrNull<TreeRenderer, Mesh>("mesh");
+        private static readonly AccessTools.FieldRef<GrassRenderer, Material> GrassMaterial = FieldRefs.OrNull<GrassRenderer, Material>("grassMaterial");
+        private static readonly AccessTools.FieldRef<GrassRenderer, Mesh> GrassMesh = FieldRefs.OrNull<GrassRenderer, Mesh>("grassMesh");
+        private static readonly AccessTools.FieldRef<GrassRenderer, Texture2D[]> GrassTextures = FieldRefs.OrNull<GrassRenderer, Texture2D[]>("mainTextures");
+        private static readonly AccessTools.FieldRef<GrassRenderer, GraphicsBuffer> GrassConfigBuffer = FieldRefs.OrNull<GrassRenderer, GraphicsBuffer>("configBuffer");
         private static readonly int LushColor = Shader.PropertyToID("_ColorLush"), AltColor = Shader.PropertyToID("_ColorAltitude"),
             Hue = Shader.PropertyToID("_HueVariation"), Value = Shader.PropertyToID("_ValueVariation");
 
@@ -204,12 +205,6 @@ namespace BoscaliSummer.Features.Immersion.Visuals
             RestoreGrass();
             map = null;
             forestEnabled = brushEnabled = false;
-        }
-
-        private static AccessTools.FieldRef<T, F> Field<T, F>(string name) where T : class
-        {
-            try { return AccessTools.FieldRefAccess<T, F>(name); }
-            catch (Exception) { return null; }
         }
     }
 }

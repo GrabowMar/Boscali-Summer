@@ -3,19 +3,14 @@ using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 using BoscaliSummer.Core.Fx;
+using BoscaliSummer.Core.Util;
 
 namespace BoscaliSummer.Features.Hud.Runtime
 {
     internal static class TargetCamLook
     {
-        private static readonly AccessTools.FieldRef<TargetCam, Volume> VolumeRef = Ref();
+        private static readonly AccessTools.FieldRef<TargetCam, Volume> VolumeRef = FieldRefs.OrNull<TargetCam, Volume>("screenVolume");
         private static TargetCam styled;
-
-        private static AccessTools.FieldRef<TargetCam, Volume> Ref()
-        {
-            try { return AccessTools.FieldRefAccess<TargetCam, Volume>("screenVolume"); }
-            catch (System.Exception) { return null; }
-        }
 
         public static void Apply(TargetCam cam)
         {
@@ -33,14 +28,8 @@ namespace BoscaliSummer.Features.Hud.Runtime
 
         public static bool IsIr(TargetCam cam) => cam != null && cam.UsingIR();
 
-        private static readonly AccessTools.FieldRef<TargetCam, TargetScreenUI> ScreenUiRef = Field<TargetCam, TargetScreenUI>("targetScreenUI");
-        private static readonly AccessTools.FieldRef<TargetScreenUI, Canvas> CanvasRef = Field<TargetScreenUI, Canvas>("displayCanvas");
-
-        private static AccessTools.FieldRef<TOwner, T> Field<TOwner, T>(string name) where TOwner : class
-        {
-            try { return AccessTools.FieldRefAccess<TOwner, T>(name); }
-            catch (System.Exception) { return null; }
-        }
+        private static readonly AccessTools.FieldRef<TargetCam, TargetScreenUI> ScreenUiRef = FieldRefs.OrNull<TargetCam, TargetScreenUI>("targetScreenUI");
+        private static readonly AccessTools.FieldRef<TargetScreenUI, Canvas> CanvasRef = FieldRefs.OrNull<TargetScreenUI, Canvas>("displayCanvas");
 
         public static void SetOverlay(TargetCam cam, bool shown)
         {

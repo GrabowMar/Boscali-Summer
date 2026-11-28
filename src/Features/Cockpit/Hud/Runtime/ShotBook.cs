@@ -3,6 +3,7 @@ using HarmonyLib;
 using UnityEngine;
 using BoscaliSummer.Features.Hud.Domain;
 using BoscaliSummer.Features.Hud.Domain.Scope;
+using BoscaliSummer.Core.Util;
 
 namespace BoscaliSummer.Features.Hud.Runtime
 {
@@ -34,10 +35,10 @@ namespace BoscaliSummer.Features.Hud.Runtime
         private const float KeepEndedS = 10f;
         private const int MaxRecs = 24;
 
-        private static readonly AccessTools.FieldRef<Missile, Unit> TargetRef = NativeRefs.Field<Missile, Unit>("target");
-        private static readonly AccessTools.FieldRef<ARHSeeker, float> ArhCone = NativeRefs.Field<ARHSeeker, float>("maxTrackingAngle");
-        private static readonly AccessTools.FieldRef<ARHSeeker, float> ArhActiveRange = NativeRefs.Field<ARHSeeker, float>("terminalRange");
-        private static readonly AccessTools.FieldRef<SARHSeeker, float> SarhCone = NativeRefs.Field<SARHSeeker, float>("seekerAngle");
+        private static readonly AccessTools.FieldRef<Missile, Unit> TargetRef = FieldRefs.OrNull<Missile, Unit>("target");
+        private static readonly AccessTools.FieldRef<ARHSeeker, float> ArhCone = FieldRefs.OrNull<ARHSeeker, float>("maxTrackingAngle");
+        private static readonly AccessTools.FieldRef<ARHSeeker, float> ArhActiveRange = FieldRefs.OrNull<ARHSeeker, float>("terminalRange");
+        private static readonly AccessTools.FieldRef<SARHSeeker, float> SarhCone = FieldRefs.OrNull<SARHSeeker, float>("seekerAngle");
 
         private readonly ShotLedger ledger;
         private readonly List<ShotRec> recs = new List<ShotRec>(8);

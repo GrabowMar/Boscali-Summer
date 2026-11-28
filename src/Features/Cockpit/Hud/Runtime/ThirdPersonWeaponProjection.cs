@@ -3,28 +3,29 @@ using HarmonyLib;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
+using BoscaliSummer.Core.Util;
 
 namespace BoscaliSummer.Features.Hud.Runtime
 {
     internal static class ThirdPersonWeaponProjection
     {
-        private static readonly AccessTools.FieldRef<CombatHUD, HUDWeaponState> WeaponState = NativeRefs.Field<CombatHUD, HUDWeaponState>("weaponState");
-        private static readonly AccessTools.FieldRef<HUDBoresightState, Vector3> GunDirection = NativeRefs.Field<HUDBoresightState, Vector3>("gunDirectionRelative");
-        private static readonly AccessTools.FieldRef<HUDBoresightState, Image> Boresight = NativeRefs.Field<HUDBoresightState, Image>("boresight");
-        private static readonly AccessTools.FieldRef<HUDBoresightState, Image> Lead = NativeRefs.Field<HUDBoresightState, Image>("projectedPosition");
-        private static readonly AccessTools.FieldRef<HUDBoresightState, Image> LeadTarget = NativeRefs.Field<HUDBoresightState, Image>("targetPosition");
-        private static readonly AccessTools.FieldRef<HUDBoresightState, Image> LeadLine = NativeRefs.Field<HUDBoresightState, Image>("line");
+        private static readonly AccessTools.FieldRef<CombatHUD, HUDWeaponState> WeaponState = FieldRefs.OrNull<CombatHUD, HUDWeaponState>("weaponState");
+        private static readonly AccessTools.FieldRef<HUDBoresightState, Vector3> GunDirection = FieldRefs.OrNull<HUDBoresightState, Vector3>("gunDirectionRelative");
+        private static readonly AccessTools.FieldRef<HUDBoresightState, Image> Boresight = FieldRefs.OrNull<HUDBoresightState, Image>("boresight");
+        private static readonly AccessTools.FieldRef<HUDBoresightState, Image> Lead = FieldRefs.OrNull<HUDBoresightState, Image>("projectedPosition");
+        private static readonly AccessTools.FieldRef<HUDBoresightState, Image> LeadTarget = FieldRefs.OrNull<HUDBoresightState, Image>("targetPosition");
+        private static readonly AccessTools.FieldRef<HUDBoresightState, Image> LeadLine = FieldRefs.OrNull<HUDBoresightState, Image>("line");
 
         private static readonly FieldInfo Controls = AccessTools.Field(typeof(HUDBoresightState), "controlsFilter");
         private static readonly FieldInfo AimAssist = AccessTools.Field(typeof(ControlsFilter), "aimAssist");
         private static readonly FieldInfo AimPoint = AccessTools.Field(AimAssist?.FieldType, "accurateAimpoint");
-        private static readonly AccessTools.FieldRef<HUDTurretState, HUDTurretCrosshair[]> TurretCrosshairs = NativeRefs.Field<HUDTurretState, HUDTurretCrosshair[]>("crosshairs");
-        private static readonly AccessTools.FieldRef<HUDBombingState, Vector3> BombImpact = NativeRefs.Field<HUDBombingState, Vector3>("ccipImpactPointSmoothed");
-        private static readonly AccessTools.FieldRef<HUDBombingState, Image> BombPipper = NativeRefs.Field<HUDBombingState, Image>("ccipPipper");
-        private static readonly AccessTools.FieldRef<HUDBombingState, Image> BombLine = NativeRefs.Field<HUDBombingState, Image>("ccipLine");
-        private static readonly AccessTools.FieldRef<HUDBombingState, TextMeshProUGUI> BombFallTime = NativeRefs.Field<HUDBombingState, TextMeshProUGUI>("ccipFallTime");
-        private static readonly AccessTools.FieldRef<HUDBombingState, GlobalPosition> BombTarget = NativeRefs.Field<HUDBombingState, GlobalPosition>("averageTargetPosition");
-        private static readonly AccessTools.FieldRef<HUDBombingState, Image> BombAlignment = NativeRefs.Field<HUDBombingState, Image>("alignmentBar");
+        private static readonly AccessTools.FieldRef<HUDTurretState, HUDTurretCrosshair[]> TurretCrosshairs = FieldRefs.OrNull<HUDTurretState, HUDTurretCrosshair[]>("crosshairs");
+        private static readonly AccessTools.FieldRef<HUDBombingState, Vector3> BombImpact = FieldRefs.OrNull<HUDBombingState, Vector3>("ccipImpactPointSmoothed");
+        private static readonly AccessTools.FieldRef<HUDBombingState, Image> BombPipper = FieldRefs.OrNull<HUDBombingState, Image>("ccipPipper");
+        private static readonly AccessTools.FieldRef<HUDBombingState, Image> BombLine = FieldRefs.OrNull<HUDBombingState, Image>("ccipLine");
+        private static readonly AccessTools.FieldRef<HUDBombingState, TextMeshProUGUI> BombFallTime = FieldRefs.OrNull<HUDBombingState, TextMeshProUGUI>("ccipFallTime");
+        private static readonly AccessTools.FieldRef<HUDBombingState, GlobalPosition> BombTarget = FieldRefs.OrNull<HUDBombingState, GlobalPosition>("averageTargetPosition");
+        private static readonly AccessTools.FieldRef<HUDBombingState, Image> BombAlignment = FieldRefs.OrNull<HUDBombingState, Image>("alignmentBar");
 
         public static void Refresh(CombatHUD hud, Aircraft aircraft, Camera camera)
         {

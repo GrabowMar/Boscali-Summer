@@ -5,6 +5,7 @@ using UnityEngine;
 using BoscaliSummer.Core.Modules;
 using BoscaliSummer.Features.Vanguard.Domain;
 using BoscaliSummer.Features.Vanguard.Presentation;
+using BoscaliSummer.Core.Util;
 
 namespace BoscaliSummer.Features.Vanguard.Runtime
 {
@@ -13,7 +14,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
         internal static readonly string[] Carriers = { "SpecialFlarePod", "ECMPod1", "ARM1_single" };
         public static readonly Type[] PatchTypes = new Type[0];
 
-        private static readonly AccessTools.FieldRef<PowerSupply, float> MaxCharge = Ref("maxCharge"), ChargeRate = Ref("chargePerRPM");
+        private static readonly AccessTools.FieldRef<PowerSupply, float> MaxCharge = FieldRefs.OrNull<PowerSupply, float>("maxCharge"), ChargeRate = FieldRefs.OrNull<PowerSupply, float>("chargePerRPM");
         private static readonly Dictionary<PowerSupply, RateBoost> Boosts = new Dictionary<PowerSupply, RateBoost>();
         private static readonly List<PowerSupply> Gone = new List<PowerSupply>();
         private static bool logged;
@@ -84,12 +85,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             foreach (PowerSupply key in Boosts.Keys) if (key == null) Gone.Add(key);
             for (int i = 0; i < Gone.Count; i++) Boosts.Remove(Gone[i]);
             Gone.Clear();
-        }
-
-        private static AccessTools.FieldRef<PowerSupply, float> Ref(string field)
-        {
-            try { return AccessTools.Field(typeof(PowerSupply), field) != null ? AccessTools.FieldRefAccess<PowerSupply, float>(field) : null; }
-            catch (Exception) { return null; }
         }
     }
 

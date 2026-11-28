@@ -5,18 +5,19 @@ using UnityEngine;
 using UnityEngine.UI;
 using BoscaliSummer.Features.Hud.Domain;
 using BoscaliSummer.Features.Hud.Domain.Scope;
+using BoscaliSummer.Core.Util;
 
 namespace BoscaliSummer.Features.Hud.Runtime
 {
     internal sealed class NativeFlightArcs
     {
-        private static readonly AccessTools.FieldRef<FuelGauge, Transform> FuelPivot = NativeRefs.Field<FuelGauge, Transform>("fuelReadingPivot");
-        private static readonly AccessTools.FieldRef<FuelGauge, Image> FuelArc = NativeRefs.Field<FuelGauge, Image>("fuelArc");
-        private static readonly AccessTools.FieldRef<ThrottleGauge, Transform> ThrottlePivot = NativeRefs.Field<ThrottleGauge, Transform>("throttleReadingPivot");
-        private static readonly AccessTools.FieldRef<ThrottleGauge, Transform> ThrottleBoundary = NativeRefs.Field<ThrottleGauge, Transform>("throttleBoundaryPivot");
-        private static readonly AccessTools.FieldRef<ThrottleGauge, Image> ThrottleArc = NativeRefs.Field<ThrottleGauge, Image>("throttleArc");
-        private static readonly AccessTools.FieldRef<ThrottleGauge, bool> ThrottleAfterburner = NativeRefs.Field<ThrottleGauge, bool>("afterburner");
-        private static readonly AccessTools.FieldRef<ThrottleGauge, TextMeshProUGUI> ThrottleReading = NativeRefs.Field<ThrottleGauge, TextMeshProUGUI>("throttleReading");
+        private static readonly AccessTools.FieldRef<FuelGauge, Transform> FuelPivot = FieldRefs.OrNull<FuelGauge, Transform>("fuelReadingPivot");
+        private static readonly AccessTools.FieldRef<FuelGauge, Image> FuelArc = FieldRefs.OrNull<FuelGauge, Image>("fuelArc");
+        private static readonly AccessTools.FieldRef<ThrottleGauge, Transform> ThrottlePivot = FieldRefs.OrNull<ThrottleGauge, Transform>("throttleReadingPivot");
+        private static readonly AccessTools.FieldRef<ThrottleGauge, Transform> ThrottleBoundary = FieldRefs.OrNull<ThrottleGauge, Transform>("throttleBoundaryPivot");
+        private static readonly AccessTools.FieldRef<ThrottleGauge, Image> ThrottleArc = FieldRefs.OrNull<ThrottleGauge, Image>("throttleArc");
+        private static readonly AccessTools.FieldRef<ThrottleGauge, bool> ThrottleAfterburner = FieldRefs.OrNull<ThrottleGauge, bool>("afterburner");
+        private static readonly AccessTools.FieldRef<ThrottleGauge, TextMeshProUGUI> ThrottleReading = FieldRefs.OrNull<ThrottleGauge, TextMeshProUGUI>("throttleReading");
 
         internal struct Arc
         {

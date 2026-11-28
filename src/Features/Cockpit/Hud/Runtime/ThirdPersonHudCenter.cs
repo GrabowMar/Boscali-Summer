@@ -5,22 +5,23 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 using BoscaliSummer.Core.Ui;
+using BoscaliSummer.Core.Util;
 
 namespace BoscaliSummer.Features.Hud.Runtime
 {
     internal static class ThirdPersonHudCenter
     {
-        private static readonly AccessTools.FieldRef<CombatHUD, List<HUDUnitMarker>> Markers = NativeRefs.Field<CombatHUD, List<HUDUnitMarker>>("markers");
-        private static readonly AccessTools.FieldRef<FlightHud, Canvas> HudCanvas = NativeRefs.Field<FlightHud, Canvas>("canvas");
-        private static readonly AccessTools.FieldRef<CombatHUD, ObjectiveOverlayManager> ObjectiveOverlayRef = NativeRefs.Field<CombatHUD, ObjectiveOverlayManager>("objectiveOverlay");
-        private static readonly AccessTools.FieldRef<ObjectiveOverlayManager, Aircraft> ObjectiveAircraft = NativeRefs.Field<ObjectiveOverlayManager, Aircraft>("aircraft");
-        private static readonly AccessTools.FieldRef<ObjectiveOverlayManager, List<ObjectiveOverlay>> ObjectiveItems = NativeRefs.Field<ObjectiveOverlayManager, List<ObjectiveOverlay>>("overlays");
-        private static readonly AccessTools.FieldRef<ObjectiveOverlayManager, List<MissionPosition.PositionResult>> ObjectiveResults = NativeRefs.Field<ObjectiveOverlayManager, List<MissionPosition.PositionResult>>("resultCache");
-        private static readonly AccessTools.FieldRef<CombatHUD, TextMeshProUGUI> TargetInfo = NativeRefs.Field<CombatHUD, TextMeshProUGUI>("targetInfo");
-        private static readonly AccessTools.FieldRef<CombatHUD, TextMeshProUGUI> TargetText = NativeRefs.Field<CombatHUD, TextMeshProUGUI>("targetText");
-        private static readonly AccessTools.FieldRef<CombatHUD, Transform> TargetArrowTail = NativeRefs.Field<CombatHUD, Transform>("targetArrowTail");
-        private static readonly AccessTools.FieldRef<AllyInfo, TextMeshProUGUI> AllyInfoText = NativeRefs.Field<AllyInfo, TextMeshProUGUI>("hoveredAllyInfo");
-        private static readonly AccessTools.FieldRef<AllyInfo, HUDUnitMarker> AllyInfoMarker = NativeRefs.Field<AllyInfo, HUDUnitMarker>("hoveredAllyMarker");
+        private static readonly AccessTools.FieldRef<CombatHUD, List<HUDUnitMarker>> Markers = FieldRefs.OrNull<CombatHUD, List<HUDUnitMarker>>("markers");
+        private static readonly AccessTools.FieldRef<FlightHud, Canvas> HudCanvas = FieldRefs.OrNull<FlightHud, Canvas>("canvas");
+        private static readonly AccessTools.FieldRef<CombatHUD, ObjectiveOverlayManager> ObjectiveOverlayRef = FieldRefs.OrNull<CombatHUD, ObjectiveOverlayManager>("objectiveOverlay");
+        private static readonly AccessTools.FieldRef<ObjectiveOverlayManager, Aircraft> ObjectiveAircraft = FieldRefs.OrNull<ObjectiveOverlayManager, Aircraft>("aircraft");
+        private static readonly AccessTools.FieldRef<ObjectiveOverlayManager, List<ObjectiveOverlay>> ObjectiveItems = FieldRefs.OrNull<ObjectiveOverlayManager, List<ObjectiveOverlay>>("overlays");
+        private static readonly AccessTools.FieldRef<ObjectiveOverlayManager, List<MissionPosition.PositionResult>> ObjectiveResults = FieldRefs.OrNull<ObjectiveOverlayManager, List<MissionPosition.PositionResult>>("resultCache");
+        private static readonly AccessTools.FieldRef<CombatHUD, TextMeshProUGUI> TargetInfo = FieldRefs.OrNull<CombatHUD, TextMeshProUGUI>("targetInfo");
+        private static readonly AccessTools.FieldRef<CombatHUD, TextMeshProUGUI> TargetText = FieldRefs.OrNull<CombatHUD, TextMeshProUGUI>("targetText");
+        private static readonly AccessTools.FieldRef<CombatHUD, Transform> TargetArrowTail = FieldRefs.OrNull<CombatHUD, Transform>("targetArrowTail");
+        private static readonly AccessTools.FieldRef<AllyInfo, TextMeshProUGUI> AllyInfoText = FieldRefs.OrNull<AllyInfo, TextMeshProUGUI>("hoveredAllyInfo");
+        private static readonly AccessTools.FieldRef<AllyInfo, HUDUnitMarker> AllyInfoMarker = FieldRefs.OrNull<AllyInfo, HUDUnitMarker>("hoveredAllyMarker");
         private static readonly Action<CombatHUD> UpdateHitMarkers = AccessTools.MethodDelegate<Action<CombatHUD>>(
             AccessTools.Method(typeof(CombatHUD), "UpdateHitMarkers"));
         private static readonly Func<CombatHUD, bool> ShowTargetInfo = AccessTools.MethodDelegate<Func<CombatHUD, bool>>(

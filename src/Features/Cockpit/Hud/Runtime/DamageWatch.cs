@@ -4,14 +4,15 @@ using HarmonyLib;
 using UnityEngine;
 using BoscaliSummer.Features.Hud.Domain;
 using BoscaliSummer.Features.Hud.Domain.Scope;
+using BoscaliSummer.Core.Util;
 
 namespace BoscaliSummer.Features.Hud.Runtime
 {
     internal sealed class DamageWatch
     {
-        private static readonly AccessTools.FieldRef<FuelTank, bool> Leaking = NativeRefs.Field<FuelTank, bool>("isLeaking");
-        private static readonly AccessTools.FieldRef<FuelTank, bool> Ruptured = NativeRefs.Field<FuelTank, bool>("ruptured");
-        private static readonly AccessTools.FieldRef<FuelTank, bool> OnFire = NativeRefs.Field<FuelTank, bool>("onFire");
+        private static readonly AccessTools.FieldRef<FuelTank, bool> Leaking = FieldRefs.OrNull<FuelTank, bool>("isLeaking");
+        private static readonly AccessTools.FieldRef<FuelTank, bool> Ruptured = FieldRefs.OrNull<FuelTank, bool>("ruptured");
+        private static readonly AccessTools.FieldRef<FuelTank, bool> OnFire = FieldRefs.OrNull<FuelTank, bool>("onFire");
 
         private const float EngineBand = 0.4f, TankBand = 1f, WingBand = 1.5f;
         private const int MaxEngines = 8;

@@ -6,14 +6,15 @@ using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Features.CombatAdjust.Configuration;
 using BoscaliSummer.Features.CombatAdjust.Domain;
+using BoscaliSummer.Core.Util;
 
 namespace BoscaliSummer.Features.CombatAdjust.Runtime
 {
     internal sealed class CombatAdjustService : MonoBehaviour, ISceneService
     {
-        private static readonly AccessTools.FieldRef<IRSeeker, float> FlareRejection = Ref<IRSeeker>("flareRejection");
-        private static readonly AccessTools.FieldRef<ARHSeeker, float> ArhJamTolerance = Ref<ARHSeeker>("jamTolerance");
-        private static readonly AccessTools.FieldRef<SARHSeeker, float> SarhJamTolerance = Ref<SARHSeeker>("jamTolerance");
+        private static readonly AccessTools.FieldRef<IRSeeker, float> FlareRejection = FieldRefs.OrNull<IRSeeker, float>("flareRejection");
+        private static readonly AccessTools.FieldRef<ARHSeeker, float> ArhJamTolerance = FieldRefs.OrNull<ARHSeeker, float>("jamTolerance");
+        private static readonly AccessTools.FieldRef<SARHSeeker, float> SarhJamTolerance = FieldRefs.OrNull<SARHSeeker, float>("jamTolerance");
 
         public static CombatAdjustService Active { get; private set; }
 
@@ -179,12 +180,6 @@ namespace BoscaliSummer.Features.CombatAdjust.Runtime
                 e.Fault = e.FailDirection * MissileFaults.FailRadius(since);
                 book.Touch(m, e);
             }
-        }
-
-        private static AccessTools.FieldRef<T, float> Ref<T>(string name)
-        {
-            try { return AccessTools.FieldRefAccess<T, float>(name); }
-            catch { return null; }
         }
     }
 }

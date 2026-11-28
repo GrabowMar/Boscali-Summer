@@ -13,6 +13,7 @@ using BoscaliSummer.Features.Hud.Runtime;
 using BoscaliSummer.Ui;
 using BoscaliSummer.Ui.Fui;
 using BoscaliSummer.Ui.Pure;
+using BoscaliSummer.Core.Util;
 
 namespace BoscaliSummer.Features.Hud.Presentation
 {
@@ -21,7 +22,7 @@ namespace BoscaliSummer.Features.Hud.Presentation
         private const int LabelMax = 12, SpinMax = 6, InboundMax = 6;
         private const float Wire = HudStroke.Hairline, Standard = HudStroke.Standard, Bold = HudStroke.Heavy, PillarM = 800f, InboundLeadS = 2f, BoxHalf = 14f;
 
-        private static readonly HarmonyLib.AccessTools.FieldRef<Missile, Unit> TargetRef = NativeRefs.Field<Missile, Unit>("target");
+        private static readonly HarmonyLib.AccessTools.FieldRef<Missile, Unit> TargetRef = FieldRefs.OrNull<Missile, Unit>("target");
 
         private RectTransform root;
         private TMP_FontAsset font;

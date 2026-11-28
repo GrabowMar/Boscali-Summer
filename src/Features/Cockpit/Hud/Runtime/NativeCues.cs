@@ -4,14 +4,15 @@ using UnityEngine;
 using UnityEngine.UI;
 using BoscaliSummer.Features.Hud.Domain;
 using BoscaliSummer.Features.Hud.Domain.Scope;
+using BoscaliSummer.Core.Util;
 
 namespace BoscaliSummer.Features.Hud.Runtime
 {
     internal sealed class NativeCues
     {
-        private static readonly AccessTools.FieldRef<AircraftActionsReport, TextMeshProUGUI> ActionTextRef = NativeRefs.Field<AircraftActionsReport, TextMeshProUGUI>("actionsText");
-        private static readonly AccessTools.FieldRef<AircraftActionsReport, Image> ActionBackgroundRef = NativeRefs.Field<AircraftActionsReport, Image>("background");
-        private static readonly AccessTools.FieldRef<KillDisplay, TextMeshProUGUI> ScoreTextRef = NativeRefs.Field<KillDisplay, TextMeshProUGUI>("killText");
+        private static readonly AccessTools.FieldRef<AircraftActionsReport, TextMeshProUGUI> ActionTextRef = FieldRefs.OrNull<AircraftActionsReport, TextMeshProUGUI>("actionsText");
+        private static readonly AccessTools.FieldRef<AircraftActionsReport, Image> ActionBackgroundRef = FieldRefs.OrNull<AircraftActionsReport, Image>("background");
+        private static readonly AccessTools.FieldRef<KillDisplay, TextMeshProUGUI> ScoreTextRef = FieldRefs.OrNull<KillDisplay, TextMeshProUGUI>("killText");
 
         private sealed class Box
         {

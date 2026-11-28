@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using HarmonyLib;
 using UnityEngine;
+using BoscaliSummer.Core.Util;
 
 namespace BoscaliSummer.Features.Immersion.Visuals
 {
@@ -21,7 +22,7 @@ namespace BoscaliSummer.Features.Immersion.Visuals
             public bool Dirty;
         }
 
-        private static readonly AccessTools.FieldRef<MapBuilding, float> Radius = Ref("radius"), HitPoints = Ref("hitPoints");
+        private static readonly AccessTools.FieldRef<MapBuilding, float> Radius = FieldRefs.OrNull<MapBuilding, float>("radius"), HitPoints = FieldRefs.OrNull<MapBuilding, float>("hitPoints");
         private readonly Dictionary<long, Chunk> chunks = new Dictionary<long, Chunk>();
         private bool indexed;
         private int live;
@@ -95,12 +96,6 @@ namespace BoscaliSummer.Features.Immersion.Visuals
             c.Renderer = lights != null ? lights.GetComponent<ParticleSystemRenderer>() : null;
             c.Lights = pts.Count;
             live += c.Lights;
-        }
-
-        private static AccessTools.FieldRef<MapBuilding, float> Ref(string name)
-        {
-            try { return AccessTools.FieldRefAccess<MapBuilding, float>(name); }
-            catch (System.Exception) { return null; }
         }
 
         private static uint Hash(Vector3 p)

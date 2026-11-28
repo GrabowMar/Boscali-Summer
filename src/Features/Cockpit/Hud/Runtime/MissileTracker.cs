@@ -4,6 +4,7 @@ using HarmonyLib;
 using UnityEngine;
 using BoscaliSummer.Features.Hud.Domain;
 using BoscaliSummer.Features.Hud.Domain.Scope;
+using BoscaliSummer.Core.Util;
 
 namespace BoscaliSummer.Features.Hud.Runtime
 {
@@ -11,7 +12,7 @@ namespace BoscaliSummer.Features.Hud.Runtime
     {
         private const int MaxLive = 32;
 
-        private static readonly AccessTools.FieldRef<Missile, Unit> TargetRef = NativeRefs.Field<Missile, Unit>("target");
+        private static readonly AccessTools.FieldRef<Missile, Unit> TargetRef = FieldRefs.OrNull<Missile, Unit>("target");
 
         private readonly List<Missile> live = new List<Missile>(8);
         private Aircraft subscribed;

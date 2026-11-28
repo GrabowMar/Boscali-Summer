@@ -9,6 +9,7 @@ using BoscaliSummer.Features.Hud.Domain.Scope;
 using BoscaliSummer.Ui;
 using BoscaliSummer.Ui.Fui;
 using BoscaliSummer.Ui.Pure;
+using BoscaliSummer.Core.Util;
 
 namespace BoscaliSummer.Features.Hud.Runtime
 {
@@ -20,8 +21,8 @@ namespace BoscaliSummer.Features.Hud.Runtime
             public bool Wrote;
         }
 
-        private static readonly AccessTools.FieldRef<HUDUnitMarker, bool> Flashing = NativeRefs.Field<HUDUnitMarker, bool>("flashing");
-        private static readonly AccessTools.FieldRef<HUDUnitMarker, bool> Hidden = NativeRefs.Field<HUDUnitMarker, bool>("hidden");
+        private static readonly AccessTools.FieldRef<HUDUnitMarker, bool> Flashing = FieldRefs.OrNull<HUDUnitMarker, bool>("flashing");
+        private static readonly AccessTools.FieldRef<HUDUnitMarker, bool> Hidden = FieldRefs.OrNull<HUDUnitMarker, bool>("hidden");
         private static readonly ConditionalWeakTable<HUDUnitMarker, Ink> Table = new ConditionalWeakTable<HUDUnitMarker, Ink>();
         private static readonly ConditionalWeakTable<HUDUnitMarker, Ink>.CreateValueCallback Make =
             m => new Ink { Base = m.image != null ? m.image.color : Color.white };

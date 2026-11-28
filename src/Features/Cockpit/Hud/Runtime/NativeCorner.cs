@@ -2,14 +2,15 @@ using HarmonyLib;
 using UnityEngine;
 using BoscaliSummer.Features.Hud.Domain;
 using BoscaliSummer.Features.Hud.Domain.Scope;
+using BoscaliSummer.Core.Util;
 
 namespace BoscaliSummer.Features.Hud.Runtime
 {
     internal sealed class NativeCorner
     {
-        private static readonly AccessTools.FieldRef<CombatHUD, WeaponStatus> WeaponStatusRef = NativeRefs.Field<CombatHUD, WeaponStatus>("weaponStatus");
-        private static readonly AccessTools.FieldRef<CombatHUD, GameObject> CountermeasureRef = NativeRefs.Field<CombatHUD, GameObject>("countermeasureBackground");
-        private static readonly AccessTools.FieldRef<WeaponStatus, GameObject> WeaponPanelRef = NativeRefs.Field<WeaponStatus, GameObject>("weaponPanel");
+        private static readonly AccessTools.FieldRef<CombatHUD, WeaponStatus> WeaponStatusRef = FieldRefs.OrNull<CombatHUD, WeaponStatus>("weaponStatus");
+        private static readonly AccessTools.FieldRef<CombatHUD, GameObject> CountermeasureRef = FieldRefs.OrNull<CombatHUD, GameObject>("countermeasureBackground");
+        private static readonly AccessTools.FieldRef<WeaponStatus, GameObject> WeaponPanelRef = FieldRefs.OrNull<WeaponStatus, GameObject>("weaponPanel");
 
         private CanvasGroup plate, weapon, countermeasures, capacitor;
         private Transform panel;

@@ -1,22 +1,17 @@
 using HarmonyLib;
 using UnityEngine;
+using BoscaliSummer.Core.Util;
 
 namespace BoscaliSummer.Core.Game
 {
     internal static class NativeCamera
     {
-        private static readonly AccessTools.FieldRef<TargetCam, Camera> CameraRef = Ref<Camera>("cam");
-        private static readonly AccessTools.FieldRef<TargetCam, TargetCam.CamMode> ModeRef = Ref<TargetCam.CamMode>("currentMode");
+        private static readonly AccessTools.FieldRef<TargetCam, Camera> CameraRef = FieldRefs.OrNull<TargetCam, Camera>("cam");
+        private static readonly AccessTools.FieldRef<TargetCam, TargetCam.CamMode> ModeRef = FieldRefs.OrNull<TargetCam, TargetCam.CamMode>("currentMode");
 
         public static bool Available { get; } = CameraRef != null && ModeRef != null;
         public static Camera ReadCamera(TargetCam source) => Available && source != null ? CameraRef(source) : null;
         public static TargetCam.CamMode ReadMode(TargetCam source) => ModeRef(source);
-
-        private static AccessTools.FieldRef<TargetCam, F> Ref<F>(string name)
-        {
-            try { return AccessTools.FieldRefAccess<TargetCam, F>(name); }
-            catch (System.Exception) { return null; }
-        }
 
         public static bool TryGet(Aircraft aircraft, out Camera camera, out string mode)
         {

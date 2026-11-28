@@ -5,6 +5,7 @@ using HarmonyLib;
 using UnityEngine;
 using BoscaliSummer.Core.Diagnostics;
 using BoscaliSummer.Features.CombatAdjust.Domain;
+using BoscaliSummer.Core.Util;
 
 namespace BoscaliSummer.Features.CombatAdjust.Runtime
 {
@@ -13,8 +14,8 @@ namespace BoscaliSummer.Features.CombatAdjust.Runtime
         private static readonly MethodInfo ChangeFaction = AccessTools.Method(typeof(FactionHQ), "HQ_OnUnitChangeFaction", new[] { typeof(Unit) });
         private static readonly MethodInfo IconGone = AccessTools.Method(typeof(UnitMapIcon), "UnitMapIcon_OnUnitDisabled", new[] { typeof(Unit) });
         private static readonly MethodInfo MarkerGone = AccessTools.Method(typeof(HUDUnitMarker), "HUDIcon_OnDisableUnit", new[] { typeof(Unit) });
-        private static readonly AccessTools.FieldRef<DynamicMap, Dictionary<Unit, UnitMapIcon>> Icons = Ref<DynamicMap, Dictionary<Unit, UnitMapIcon>>("iconLookup");
-        private static readonly AccessTools.FieldRef<CombatHUD, Dictionary<Unit, HUDUnitMarker>> Markers = Ref<CombatHUD, Dictionary<Unit, HUDUnitMarker>>("markerLookup");
+        private static readonly AccessTools.FieldRef<DynamicMap, Dictionary<Unit, UnitMapIcon>> Icons = FieldRefs.OrNull<DynamicMap, Dictionary<Unit, UnitMapIcon>>("iconLookup");
+        private static readonly AccessTools.FieldRef<CombatHUD, Dictionary<Unit, HUDUnitMarker>> Markers = FieldRefs.OrNull<CombatHUD, Dictionary<Unit, HUDUnitMarker>>("markerLookup");
 
         private readonly List<PersistentID> due = new List<PersistentID>();
         private readonly HashSet<uint> engaged = new HashSet<uint>();
@@ -75,12 +76,6 @@ namespace BoscaliSummer.Features.CombatAdjust.Runtime
             }
             catch (Exception e) { PatchGuard.Report("CombatAdjust.ExpiryUi", e); }
             finally { arg[0] = null; }
-        }
-
-        private static AccessTools.FieldRef<T, F> Ref<T, F>(string name)
-        {
-            try { return AccessTools.FieldRefAccess<T, F>(name); }
-            catch { return null; }
         }
     }
 

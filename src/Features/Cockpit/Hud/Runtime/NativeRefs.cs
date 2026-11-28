@@ -6,12 +6,6 @@ namespace BoscaliSummer.Features.Hud.Runtime
 {
     internal static class NativeRefs
     {
-        public static AccessTools.FieldRef<T, F> Field<T, F>(string name) where T : class
-        {
-            try { return AccessTools.Field(typeof(T), name) != null ? AccessTools.FieldRefAccess<T, F>(name) : null; }
-            catch (Exception) { return null; }
-        }
-
         public static bool HudCanvas(out CombatHUD hud, out Canvas canvas)
         {
             canvas = null;

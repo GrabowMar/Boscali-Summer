@@ -10,6 +10,7 @@ using BoscaliSummer.Features.Hud.Domain.Scope;
 using BoscaliSummer.Features.Hud.Presentation;
 using BoscaliSummer.Features.Hud.Presentation.Scope;
 using BoscaliSummer.Features.Hud.Presentation.Scope.Pages;
+using BoscaliSummer.Core.Util;
 
 namespace BoscaliSummer.Features.Hud.Runtime
 {
@@ -20,7 +21,7 @@ namespace BoscaliSummer.Features.Hud.Runtime
         private static readonly Comparison<Countermeasure> ByName = (a, b) =>
             a == null || b == null ? (a == null ? (b == null ? 0 : 1) : -1) : string.CompareOrdinal(a.displayName, b.displayName);
 
-        private static readonly AccessTools.FieldRef<RadarJammer, float> JamIntensity = NativeRefs.Field<RadarJammer, float>("jamIntensityPrev");
+        private static readonly AccessTools.FieldRef<RadarJammer, float> JamIntensity = FieldRefs.OrNull<RadarJammer, float>("jamIntensityPrev");
 
         private const float JamOn = 0.01f;
 

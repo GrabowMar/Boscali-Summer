@@ -10,12 +10,13 @@ using BoscaliSummer.Features.Hud.Domain.Scope;
 using BoscaliSummer.Features.Hud.Presentation.Scope;
 using BoscaliSummer.Features.Hud.Presentation.Scope.Pages;
 using BoscaliSummer.Features.Hud.Runtime;
+using BoscaliSummer.Core.Util;
 
 namespace BoscaliSummer.Features.Hud.Presentation
 {
     internal sealed partial class StatusPanel
     {
-        private static readonly AccessTools.FieldRef<WeaponStatus, Image> WeaponImage = NativeRefs.Field<WeaponStatus, Image>("weaponImage");
+        private static readonly AccessTools.FieldRef<WeaponStatus, Image> WeaponImage = FieldRefs.OrNull<WeaponStatus, Image>("weaponImage");
 
         private readonly StoresHeader header = new StoresHeader();
 

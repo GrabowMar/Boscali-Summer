@@ -7,18 +7,19 @@ using BoscaliSummer.Features.Hud.Domain.Scope;
 using BoscaliSummer.Features.Hud.Presentation;
 using BoscaliSummer.Features.Hud.Presentation.Scope;
 using BoscaliSummer.Features.Hud.Presentation.Scope.Pages;
+using BoscaliSummer.Core.Util;
 
 namespace BoscaliSummer.Features.Hud.Runtime
 {
     internal sealed class StoresFeed
     {
-        private static readonly AccessTools.FieldRef<WeaponManager, bool> GunsLinked = NativeRefs.Field<WeaponManager, bool>("gunsLinked");
-        private static readonly AccessTools.FieldRef<Gun, float> GunReload = NativeRefs.Field<Gun, float>("reloadTime");
-        private static readonly AccessTools.FieldRef<MissileLauncher, float> LauncherReload = NativeRefs.Field<MissileLauncher, float>("reloadTime");
-        private static readonly AccessTools.FieldRef<PowerSupply, float> MaxCharge = NativeRefs.Field<PowerSupply, float>("maxCharge");
-        private static readonly AccessTools.FieldRef<CombatHUD, HUDWeaponState> WeaponStateRef = NativeRefs.Field<CombatHUD, HUDWeaponState>("weaponState");
+        private static readonly AccessTools.FieldRef<WeaponManager, bool> GunsLinked = FieldRefs.OrNull<WeaponManager, bool>("gunsLinked");
+        private static readonly AccessTools.FieldRef<Gun, float> GunReload = FieldRefs.OrNull<Gun, float>("reloadTime");
+        private static readonly AccessTools.FieldRef<MissileLauncher, float> LauncherReload = FieldRefs.OrNull<MissileLauncher, float>("reloadTime");
+        private static readonly AccessTools.FieldRef<PowerSupply, float> MaxCharge = FieldRefs.OrNull<PowerSupply, float>("maxCharge");
+        private static readonly AccessTools.FieldRef<CombatHUD, HUDWeaponState> WeaponStateRef = FieldRefs.OrNull<CombatHUD, HUDWeaponState>("weaponState");
 
-        private static readonly AccessTools.FieldRef<HUDMissileState, bool> AllMet = NativeRefs.Field<HUDMissileState, bool>("allRequirementsMet");
+        private static readonly AccessTools.FieldRef<HUDMissileState, bool> AllMet = FieldRefs.OrNull<HUDMissileState, bool>("allRequirementsMet");
 
         private readonly StoreStation[] stations = new StoreStation[StoresScope.MaxStations];
         private readonly string[] names = new string[StoresScope.MaxStations];

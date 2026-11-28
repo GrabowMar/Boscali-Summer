@@ -1,14 +1,15 @@
 using System.Collections.Generic;
 using HarmonyLib;
 using UnityEngine;
+using BoscaliSummer.Core.Util;
 
 namespace BoscaliSummer.Features.Vanguard.Runtime
 {
     internal static class Sa74PowerCut
     {
-        private static readonly AccessTools.FieldRef<BuildingLights, Renderer[]> BuildingRenderers = Ref<BuildingLights, Renderer[]>("renderers");
-        private static readonly AccessTools.FieldRef<BuildingLights, Light[]> BuildingLamps = Ref<BuildingLights, Light[]>("lights");
-        private static readonly AccessTools.FieldRef<Airbase, Renderer[]> RunwayLights = Ref<Airbase, Renderer[]>("runwayLights");
+        private static readonly AccessTools.FieldRef<BuildingLights, Renderer[]> BuildingRenderers = FieldRefs.OrNull<BuildingLights, Renderer[]>("renderers");
+        private static readonly AccessTools.FieldRef<BuildingLights, Light[]> BuildingLamps = FieldRefs.OrNull<BuildingLights, Light[]>("lights");
+        private static readonly AccessTools.FieldRef<Airbase, Renderer[]> RunwayLights = FieldRefs.OrNull<Airbase, Renderer[]>("runwayLights");
         private static readonly List<Renderer> renderers = new List<Renderer>();
         private static readonly List<Light> lamps = new List<Light>();
         private static float next = float.NegativeInfinity;
@@ -41,12 +42,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             }
             foreach (Airbase a in Object.FindObjectsOfType<Airbase>())
                 if (RunwayLights != null && RunwayLights(a) is Renderer[] r) renderers.AddRange(r);
-        }
-
-        private static AccessTools.FieldRef<T, F> Ref<T, F>(string name)
-        {
-            try { return AccessTools.FieldRefAccess<T, F>(name); }
-            catch (System.Exception) { return null; }
         }
     }
 }

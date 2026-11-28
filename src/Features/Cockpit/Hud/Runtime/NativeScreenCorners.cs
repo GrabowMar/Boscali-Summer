@@ -2,14 +2,15 @@ using HarmonyLib;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
+using BoscaliSummer.Core.Util;
 
 namespace BoscaliSummer.Features.Hud.Runtime
 {
     internal sealed class NativeScreenCorners
     {
-        private static readonly AccessTools.FieldRef<MessageUI, GameObject> BackgroundRef = NativeRefs.Field<MessageUI, GameObject>("messageBackground");
-        private static readonly AccessTools.FieldRef<MessageUI, TextMeshProUGUI> MessageTextRef = NativeRefs.Field<MessageUI, TextMeshProUGUI>("messageText"), KillTextRef = NativeRefs.Field<MessageUI, TextMeshProUGUI>("killFeedText");
-        private static readonly AccessTools.FieldRef<MessageUI, ChatBox> ChatRef = NativeRefs.Field<MessageUI, ChatBox>("chat");
+        private static readonly AccessTools.FieldRef<MessageUI, GameObject> BackgroundRef = FieldRefs.OrNull<MessageUI, GameObject>("messageBackground");
+        private static readonly AccessTools.FieldRef<MessageUI, TextMeshProUGUI> MessageTextRef = FieldRefs.OrNull<MessageUI, TextMeshProUGUI>("messageText"), KillTextRef = FieldRefs.OrNull<MessageUI, TextMeshProUGUI>("killFeedText");
+        private static readonly AccessTools.FieldRef<MessageUI, ChatBox> ChatRef = FieldRefs.OrNull<MessageUI, ChatBox>("chat");
 
         private Image darkener, boxPlate;
         private RectTransform feedBox, mapPlate;

@@ -8,6 +8,7 @@ using BoscaliSummer.Core.Diagnostics;
 using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Features.Performance.Configuration;
 using BoscaliSummer.Features.Performance.Domain;
+using BoscaliSummer.Core.Util;
 
 namespace BoscaliSummer.Features.Performance.Runtime
 {
@@ -234,9 +235,9 @@ namespace BoscaliSummer.Features.Performance.Runtime
         }
 
         private static readonly AccessTools.FieldRef<NuclearOption.Effects.DetailSettings, bool> GrassField =
-            Field<bool>("_grassEnabled");
+            FieldRefs.OrNull<NuclearOption.Effects.DetailSettings, bool>("_grassEnabled");
         private static readonly AccessTools.FieldRef<NuclearOption.Effects.DetailSettings, float> TreeField =
-            Field<float>("_treeRangeMultiplier");
+            FieldRefs.OrNull<NuclearOption.Effects.DetailSettings, float>("_treeRangeMultiplier");
         private const float DetailTreeCap = 0.5f;
         private NuclearOption.Effects.DetailSettings detailOwner;
         private bool grassOriginal;
@@ -264,12 +265,6 @@ namespace BoscaliSummer.Features.Performance.Runtime
             if (GrassField(detail)) { grassOriginal = true; GrassField(detail) = false; }
             float trees = TreeField(detail);
             if (trees > DetailTreeCap) { treeOriginal = trees; TreeField(detail) = DetailTreeCap; }
-        }
-
-        private static AccessTools.FieldRef<NuclearOption.Effects.DetailSettings, T> Field<T>(string name)
-        {
-            try { return AccessTools.FieldRefAccess<NuclearOption.Effects.DetailSettings, T>(name); }
-            catch (Exception) { return null; }
         }
 
         private void RunCleanup()
