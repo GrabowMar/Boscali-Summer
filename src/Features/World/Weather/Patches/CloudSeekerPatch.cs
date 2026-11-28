@@ -1,4 +1,3 @@
-using System.Reflection;
 using HarmonyLib;
 using UnityEngine;
 using BoscaliSummer.Features.Weather.Runtime;
@@ -10,8 +9,6 @@ namespace BoscaliSummer.Features.Weather.Patches
     {
         internal const float BreakChancePerCheck = 0.12f;
 
-        private static readonly MethodInfo loseLock = AccessTools.Method(typeof(IRSeeker), "LoseLock");
-
         [HarmonyPostfix]
         private static void Postfix(IRSeeker __instance, Missile ___missile, Unit ___targetUnit, ref bool __result)
         {
@@ -20,7 +17,7 @@ namespace BoscaliSummer.Features.Weather.Patches
             WeatherManager weather = WeatherManager.Live;
             if (weather == null || !weather.InCloudAt(aircraft.GlobalPosition()) ||
                 Random.value >= BreakChancePerCheck) return;
-            loseLock.Invoke(__instance, null);
+            __instance.LoseLock();
             __result = false;
         }
     }

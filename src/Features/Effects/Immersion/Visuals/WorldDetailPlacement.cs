@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using HarmonyLib;
 using NuclearOption.Effects;
 using RoadPathfinding;
 using UnityEngine;
@@ -10,7 +9,6 @@ namespace BoscaliSummer.Features.Immersion.Visuals
     {
         private const float RoadClearance = 10f, BlockerPadding = 2f;
         private const int MaximumBlockers = 256, MaximumSegments = 512, MaximumRoadTests = 8192;
-        private static readonly AccessTools.FieldRef<Road, Bounds> RoadBounds = FindRoadBounds();
 
         private readonly struct Segment
         {
@@ -78,7 +76,7 @@ namespace BoscaliSummer.Features.Immersion.Visuals
                 network = level.roadNetwork;
                 roads = network != null ? network.roads : null;
             }
-            if (roads != null && (RoadBounds == null || !CacheRoads(center, half + RoadClearance))) return false;
+            if (roads != null && !CacheRoads(center, half + RoadClearance)) return false;
             ready = true;
             return true;
         }
@@ -114,7 +112,7 @@ namespace BoscaliSummer.Features.Immersion.Visuals
             {
                 if (++tested > MaximumRoadTests) return false;
                 if (road == null || road.points == null || road.points.Count < 2) continue;
-                Bounds bounds = RoadBounds(road);
+                Bounds bounds = road.bounds;
                 if (!Overlaps(bounds.min.x, bounds.max.x, minX, maxX) ||
                     !Overlaps(bounds.min.z, bounds.max.z, minZ, maxZ)) continue;
                 for (int i = 1; i < road.points.Count; i++)
@@ -149,11 +147,5 @@ namespace BoscaliSummer.Features.Immersion.Visuals
 
         private static bool Finite(Vector3 value)
             => float.IsFinite(value.x) && float.IsFinite(value.y) && float.IsFinite(value.z);
-
-        private static AccessTools.FieldRef<Road, Bounds> FindRoadBounds()
-        {
-            try { return AccessTools.FieldRefAccess<Road, Bounds>("bounds"); }
-            catch { return null; }
-        }
     }
 }

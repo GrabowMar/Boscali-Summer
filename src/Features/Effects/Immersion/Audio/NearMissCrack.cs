@@ -48,7 +48,7 @@ namespace BoscaliSummer.Features.Immersion.Audio
             if (now - lastAt < MinGap) return;
             if (owner != null && GameManager.IsLocalAircraft(owner)) return;
             lastAt = now;
-            WorldFx.Live?.Crack.Play((from + step * t).ToLocalPosition(), info != null ? info.massPerRound : 0f, miss);
+            if (WorldFx.Live != null) WorldFx.Live.Crack.Play((from + step * t).ToLocalPosition(), info != null ? info.massPerRound : 0f, miss);
         }
 
         private void Play(Vector3 at, float massPerRound, float miss)

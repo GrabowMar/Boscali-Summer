@@ -16,7 +16,7 @@ namespace BoscaliSummer.Features.Effects.Buildings
         {
             try
             {
-                BuildingHitLedger.Instance?.SubmitShockwave(__instance, origin, blastPower);
+                if (BuildingHitLedger.Instance != null) BuildingHitLedger.Instance.SubmitShockwave(__instance, origin, blastPower);
             }
             catch (Exception e)
             {

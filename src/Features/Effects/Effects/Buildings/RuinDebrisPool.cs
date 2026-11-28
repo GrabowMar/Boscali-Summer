@@ -245,7 +245,8 @@ namespace BoscaliSummer.Features.Effects.Buildings
         private bool EnsureAssets()
         {
             if (material != null) return true;
-            Shader shader = UnityEngine.Shader.Find("Universal Render Pipeline/Lit") ?? UnityEngine.Shader.Find("Standard");
+            Shader shader = UnityEngine.Shader.Find("Universal Render Pipeline/Lit");
+            if (shader == null) shader = UnityEngine.Shader.Find("Standard");
             if (shader == null) return false;
             concrete = DestructionAssets.ConcreteTexture();
             material = new Material(shader) { name = "Broken structural concrete" };

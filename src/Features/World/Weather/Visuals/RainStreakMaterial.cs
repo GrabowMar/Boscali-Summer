@@ -38,9 +38,9 @@ namespace BoscaliSummer.Features.Weather.Visuals
 
         internal static Material CreateMaterial(Texture2D tex, bool additive = false, bool cameraFade = true)
         {
-            Shader shader = Shader.Find("Universal Render Pipeline/Particles/Unlit")
-                ?? Shader.Find("Particles/Standard Unlit")
-                ?? Shader.Find("Sprites/Default");
+            Shader shader = Shader.Find("Universal Render Pipeline/Particles/Unlit");
+            if (shader == null) shader = Shader.Find("Particles/Standard Unlit");
+            if (shader == null) shader = Shader.Find("Sprites/Default");
 
             if (shader == null || !shader.isSupported) return null;
 

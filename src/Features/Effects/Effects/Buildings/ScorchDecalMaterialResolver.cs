@@ -1,5 +1,3 @@
-using System.Reflection;
-using HarmonyLib;
 using UnityEngine;
 using BoscaliSummer.Core;
 using BoscaliSummer.Core.Diagnostics;
@@ -44,14 +42,10 @@ namespace BoscaliSummer.Features.Effects.Buildings
                     Score(scan[scanAt], ref bestScore, ref best);
                 if (scanAt < scan.Length) return false;
 
-                FieldInfo field = AccessTools.Field(typeof(DecalSpawner), "decalMaterial");
-                if (field != null)
-                {
-                    DecalSpawner[] spawners = Resources.FindObjectsOfTypeAll<DecalSpawner>();
-                    for (int i = 0; i < spawners.Length; i++)
-                        if (spawners[i] != null)
-                            Score(field.GetValue(spawners[i]) as Material, ref bestScore, ref best);
-                }
+                DecalSpawner[] spawners = Resources.FindObjectsOfTypeAll<DecalSpawner>();
+                for (int i = 0; i < spawners.Length; i++)
+                    if (spawners[i] != null)
+                        Score(spawners[i].decalMaterial, ref bestScore, ref best);
 
                 resolved = best;
             }

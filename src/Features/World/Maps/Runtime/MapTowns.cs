@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using HarmonyLib;
 using Mirage;
 using UnityEngine;
 using Object = UnityEngine.Object;
@@ -48,7 +47,7 @@ namespace BoscaliSummer.Features.Maps.Runtime
             copy.transform.localPosition = Vector3.zero;
             copy.transform.localRotation = Quaternion.identity;
             for (int i = copy.transform.childCount - 1; i >= 0; i--) Object.DestroyImmediate(copy.transform.GetChild(i).gameObject);
-            AccessTools.Field(typeof(MapBuildingSet), "powerlines")?.SetValue(copy.GetComponent<MapBuildingSet>(), false);
+            copy.GetComponent<MapBuildingSet>().powerlines = false;
             set = copy.transform;
             return copy.GetComponent<NetworkIdentity>();
         }

@@ -19,7 +19,8 @@ namespace BoscaliSummer.Features.Effects.Buildings
 #if UNITY_EDITOR
             Camera camera = Camera.main;
 #else
-            Camera camera = SceneSingleton<CameraStateManager>.i?.mainCamera ?? Camera.main;
+            CameraStateManager cameraState = SceneSingleton<CameraStateManager>.i;
+            Camera camera = cameraState != null && cameraState.mainCamera != null ? cameraState.mainCamera : Camera.main;
 #endif
             if (camera == null) return false;
             if (depthCamera == null)

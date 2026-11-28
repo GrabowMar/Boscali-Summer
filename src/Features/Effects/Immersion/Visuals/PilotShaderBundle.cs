@@ -21,7 +21,7 @@ namespace BoscaliSummer.Features.Immersion.Visuals
         internal static Shader GetVisor() { Load(); return visor; }
         internal static Shader GetKneeboardInk() { Load(); return ink; }
         internal static Mesh GetFirstPersonMesh(PilotModelStyle style = PilotModelStyle.Standard)
-        { Load(); return firstPerson[Index(style)] ?? firstPerson[0]; }
+        { Load(); Mesh mesh = firstPerson[Index(style)]; return mesh != null ? mesh : firstPerson[0]; }
         private static int Index(PilotModelStyle style) => (uint)style < 4 ? (int)style : 0;
 
         internal static bool GetBodyTextures(out Texture2D albedo, out Texture2D normal, out Texture2D mask)
@@ -30,7 +30,7 @@ namespace BoscaliSummer.Features.Immersion.Visuals
         internal static bool GetBodyTextures(PilotModelStyle style, out Texture2D albedo, out Texture2D normal, out Texture2D mask)
         {
             Load();
-            albedo = bodyAlbedo[Index(style)] ?? bodyAlbedo[0]; normal = bodyNormal; mask = bodyMask;
+            albedo = bodyAlbedo[Index(style)]; if (albedo == null) albedo = bodyAlbedo[0]; normal = bodyNormal; mask = bodyMask;
             return albedo != null && normal != null && mask != null;
         }
         internal static bool GetKneeboardTextures(out Texture2D albedo, out Texture2D normal, out Texture2D mask)

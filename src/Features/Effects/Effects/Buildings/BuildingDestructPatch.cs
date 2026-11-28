@@ -25,7 +25,6 @@ namespace BoscaliSummer.Features.Effects.Buildings
         }
 
         [System.ThreadStatic] private static DestructGeometry capturing;
-        private static readonly FieldInfo DestroyedPrefab = AccessTools.Field(typeof(MapBuilding), "destroyedPrefab");
 
         private static MethodBase TargetMethod() => AccessTools.Method(typeof(MapBuilding), "Destruct");
         private static bool Prepare() => TargetMethod() != null;
@@ -36,7 +35,7 @@ namespace BoscaliSummer.Features.Effects.Buildings
             if (__instance == null) return;
 
             if (__instance.name.IndexOf("TreeRow", System.StringComparison.OrdinalIgnoreCase) < 0)
-                BuildingCarver.Instance?.PrepareCollapse(__instance);
+                if (BuildingCarver.Instance != null) BuildingCarver.Instance.PrepareCollapse(__instance);
             __state = Capture(__instance);
             __state.Previous = capturing; capturing = __state;
         }
@@ -45,27 +44,27 @@ namespace BoscaliSummer.Features.Effects.Buildings
         {
             if (capturing == __state) capturing = __state?.Previous;
             if (__state == null || !__state.Valid) return;
-            BuildingHitLedger.Instance?.Forget(__state.BuildingId);
+            if (BuildingHitLedger.Instance != null) BuildingHitLedger.Instance.Forget(__state.BuildingId);
             if (__state.TreeRow)
             {
-                BuildingHitLedger.Instance?.StampTreeRowAsh(
+                if (BuildingHitLedger.Instance != null) BuildingHitLedger.Instance.StampTreeRowAsh(
                     __state.RuinPosition, __state.HalfExtents.x * 2f, __state.HalfExtents.y * 2f);
             }
             else
             {
-                BuildingHitLedger.Instance?.StampGroundScar(
+                if (BuildingHitLedger.Instance != null) BuildingHitLedger.Instance.StampGroundScar(
                     __state.ScarPosition, __state.HalfExtents.x * 2f, __state.HalfExtents.y * 2f);
             }
 
             bool custom = !__state.TreeRow && BuildingCarver.Instance != null &&
                 BuildingCarver.Instance.Collapse(__state.BuildingId, __state.Wreck, Time.timeSinceLevelLoad >= 10f);
             RuinAftermathManager manager = RuinAftermathManager.Instance;
-            manager?.RegisterRuin(
+            if (manager != null) manager.RegisterRuin(
                 __state.RuinPosition, __state.HalfExtents, 0f,
                 Time.timeSinceLevelLoad >= 10f, !custom);
 
             if (!custom && !__state.TreeRow && Time.timeSinceLevelLoad < 10f && __state.DestroyedFacade != null)
-                manager?.AttachFacade(__state.RuinPosition, __state.DestroyedFacade, true);
+                if (manager != null) manager.AttachFacade(__state.RuinPosition, __state.DestroyedFacade, true);
         }
 
         private static System.Exception Finalizer(System.Exception __exception, DestructGeometry __state)
@@ -109,7 +108,7 @@ namespace BoscaliSummer.Features.Effects.Buildings
 
         private static List<RuinDebrisPool.FacadePiece> CaptureDestroyedPrefab(MapBuilding building)
         {
-            GameObject prefab = DestroyedPrefab?.GetValue(building) as GameObject;
+            GameObject prefab = building.destroyedPrefab;
             if (prefab == null) return null;
             List<RuinDebrisPool.FacadePiece> pieces = RuinDebrisPool.CaptureFacade(prefab.transform);
             if (pieces.Count == 0) return null;

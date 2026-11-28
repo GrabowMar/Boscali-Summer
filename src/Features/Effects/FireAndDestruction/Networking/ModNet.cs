@@ -129,7 +129,7 @@ namespace BoscaliSummer.Features.FireAndDestruction.Networking
                 subscribedServer.Authenticated.AddListener(OnServerAuthenticated);
             }
 
-            MessageHandler handler = manager.Client?.MessageHandler;
+            MessageHandler handler = manager.Client != null ? manager.Client.MessageHandler : null;
             if (handler != registeredClientHandler)
             {
                 registeredClientHandler?.UnregisterHandler<FireIgnitedMessage>();
@@ -158,7 +158,7 @@ namespace BoscaliSummer.Features.FireAndDestruction.Networking
         private static void SendSnapshot(INetworkPlayer player)
         {
             if (!GameAccess.IsServer() || player == null || !player.IsAuthenticated) return;
-            ImpactFireManager.Instance?.SendSnapshot(player);
+            if (ImpactFireManager.Instance != null) ImpactFireManager.Instance.SendSnapshot(player);
             if (RuinLedger.Instance != null) RuinLedger.Instance.SendSnapshot(player);
         }
 

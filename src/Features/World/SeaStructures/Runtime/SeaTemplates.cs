@@ -1,8 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Reflection;
-using HarmonyLib;
 using Mirage;
 using NuclearOption.Networking;
 using UnityEngine;
@@ -67,14 +65,6 @@ namespace BoscaliSummer.Features.SeaStructures.Runtime
     {
         public const string MeshPrefix = "BSS";
         private static readonly int[] Hashes = { 0x42535231, 0x42534631 };
-        private static readonly FieldInfo Disintegrate = AccessTools.Field(typeof(UnitPart), "disintegrateObjects");
-        private static readonly FieldInfo CriticalPart = AccessTools.Field(typeof(UnitPart), "criticalPart");
-        private static readonly FieldInfo Structural = AccessTools.Field(typeof(UnitPart), "structuralThreshold");
-        private static readonly FieldInfo Armor = AccessTools.Field(typeof(UnitPart), "armorProperties");
-        private static readonly FieldInfo DamageMaterialField = AccessTools.Field(typeof(UnitPart), "damageMaterial");
-        private static readonly FieldInfo TurretStations = AccessTools.Field(typeof(Turret), "weaponStations");
-        private static readonly FieldInfo TurretParts = AccessTools.Field(typeof(Turret), "criticalParts");
-        private static readonly FieldInfo LaunchPoints = AccessTools.Field(typeof(MissileLauncher), "launchTransforms");
 
         private static readonly GameObject[] Templates = new GameObject[2];
         private static readonly string[] DonorKeys = new string[2];
@@ -122,7 +112,8 @@ namespace BoscaliSummer.Features.SeaStructures.Runtime
             {
                 try
                 {
-                    ShipDefinition donor = Pick(encyclopedia.ships, kind == SeaKind.SeaFort, 10) ?? Pick(encyclopedia.ships, kind == SeaKind.SeaFort, 6);
+                    ShipDefinition donor = Pick(encyclopedia.ships, kind == SeaKind.SeaFort, 10);
+                    if (donor == null) donor = Pick(encyclopedia.ships, kind == SeaKind.SeaFort, 6);
                     if (donor == null) { Debug.LogWarning("[SeaStructures] no warship to refit as " + kind); continue; }
                     SeaLayout layout = SeaLayouts.Of(kind);
                     if (layout == null) { Debug.LogWarning("[SeaStructures] the model of " + kind + " is not embedded; run modules/SeaStructures/Assets/Source"); continue; }
@@ -177,7 +168,7 @@ namespace BoscaliSummer.Features.SeaStructures.Runtime
                 turretOf[r] = turret.transform;
                 bool missile = r.GetComponentInChildren<MissileLauncher>(true) != null;
 
-                if (TurretStations?.GetValue(turret) is WeaponStation[] stations)
+                if (turret.weaponStations is WeaponStation[] stations)
                     foreach (WeaponStation station in stations)
                         foreach (Weapon weapon in station.Weapons)
                             missile |= weapon is MissileLauncher;
@@ -189,7 +180,7 @@ namespace BoscaliSummer.Features.SeaStructures.Runtime
             {
                 if (Under(launcher.transform, mounts)) continue;
                 Transform r = launcher.transform;
-                if (LaunchPoints?.GetValue(launcher) is Transform[] points)
+                if (launcher.launchTransforms is Transform[] points)
                     foreach (Transform point in points)
                         if (point != null && !point.IsChildOf(r)) point.SetParent(r, true);
                 mounts.Add(r);
@@ -271,7 +262,7 @@ namespace BoscaliSummer.Features.SeaStructures.Runtime
                     t.localScale = Vector3.one;
                     node[i] = t;
                     spinePart = assigned[i];
-                    Disintegrate?.SetValue(assigned[i], new GameObject[0]);
+                    assigned[i].disintegrateObjects = new GameObject[0];
                 }
                 else
                 {
@@ -355,14 +346,14 @@ namespace BoscaliSummer.Features.SeaStructures.Runtime
             foreach (Transform controller in controllers)
             {
                 Turret turret = turretOf[controller].GetComponent<Turret>();
-                var dependencies = new List<UnitPart>((UnitPart[])TurretParts.GetValue(turret));
+                var dependencies = new List<UnitPart>(turret.criticalParts);
                 foreach (WeaponStation station in turret.GetWeaponStations())
                     foreach (Weapon weapon in station.Weapons)
                     {
                         UnitPart owner = weapon.GetComponentInParent<UnitPart>(true);
                         if (owner != null && !dependencies.Contains(owner)) dependencies.Add(owner);
                     }
-                TurretParts.SetValue(turret, dependencies.ToArray());
+                turret.criticalParts = dependencies.ToArray();
             }
 
             foreach (UnitPart part in go.GetComponentsInChildren<UnitPart>(true))
@@ -373,14 +364,14 @@ namespace BoscaliSummer.Features.SeaStructures.Runtime
             ship.criticalParts.Clear();
             foreach (UnitPart part in go.GetComponentsInChildren<UnitPart>(true))
             {
-                CriticalPart?.SetValue(part, false);
-                Structural?.SetValue(part, -1e9f);
+                part.criticalPart = false;
+                part.structuralThreshold = -1e9f;
             }
 
             Rigidbody body = go.GetComponent<Rigidbody>();
             if (body != null) body.constraints = RigidbodyConstraints.FreezeAll;
             int padIndex = Array.FindIndex(layout.Sections, s => s.Pad);
-            SeaFacility.Configure(encyclopedia, go, layout, donor, node[padIndex], assigned[padIndex] ?? node[padIndex].GetComponent<UnitPart>());
+            SeaFacility.Configure(encyclopedia, go, layout, donor, node[padIndex], assigned[padIndex] != null ? assigned[padIndex] : node[padIndex].GetComponent<UnitPart>());
             go.AddComponent<SeaStructure>().Kind = (int)layout.Kind;
             go.GetComponent<NetworkIdentity>().PrefabHash = hash;
 
@@ -397,17 +388,17 @@ namespace BoscaliSummer.Features.SeaStructures.Runtime
         {
             part.parentUnit = ship;
             part.mass = 5f;
-            CriticalPart?.SetValue(part, false);
-            Structural?.SetValue(part, -1e9f);
-            Disintegrate?.SetValue(part, new GameObject[0]);
-            DamageMaterialField?.SetValue(part, new DamageMaterial { renderers = new List<Renderer>(), indices = Array.Empty<byte>() });
+            part.criticalPart = false;
+            part.structuralThreshold = -1e9f;
+            part.disintegrateObjects = new GameObject[0];
+            part.damageMaterial = new DamageMaterial { renderers = new List<Renderer>(), indices = Array.Empty<byte>() };
             if (template == null) return;
             ArmorProperties armor = template.GetArmorProperties();
             float k = Mathf.Max(0.2f, point.Toughness);
             armor.pierceTolerance = Mathf.Max(0.01f, armor.pierceTolerance * k);
             armor.blastTolerance = Mathf.Max(0.01f, armor.blastTolerance * k);
             armor.fireTolerance = Mathf.Max(0.01f, armor.fireTolerance * k);
-            Armor?.SetValue(part, armor);
+            part.armorProperties = armor;
         }
 
         private static void PointVolume(GameObject go, Vector3 centre, Vector3 size, PhysicMaterial surface)
@@ -486,7 +477,7 @@ namespace BoscaliSummer.Features.SeaStructures.Runtime
                 {
                     hatchPlane = true;
 
-                    if (LaunchPoints?.GetValue(launcher) is Transform[] points && points.Length > 0)
+                    if (launcher.launchTransforms is Transform[] points && points.Length > 0)
                     {
                         foreach (Transform point in points) if (point != null) low = Mathf.Min(low, point.position.y);
                     }

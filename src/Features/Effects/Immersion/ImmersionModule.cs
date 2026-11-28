@@ -45,7 +45,7 @@ namespace BoscaliSummer.Features.Immersion
             pilot.Configure(context.Settings.Immersion, context.Logger);
             context.AddClientEffect(pilot);
             var gallery = new Visuals.KneeboardGallery(context.Settings.Immersion,
-                () => { pilot.DebugRefreshKneeboard(); ImmersionManager.Live?.PageFlip(); });
+                () => { pilot.DebugRefreshKneeboard(); if (ImmersionManager.Live != null) ImmersionManager.Live.PageFlip(); });
             pilot.SetKneeboardGallery(gallery);
             context.AddService<IKneeboardGallery>(gallery);
             WorldFx world = context.AddSceneService<WorldFx>(49);

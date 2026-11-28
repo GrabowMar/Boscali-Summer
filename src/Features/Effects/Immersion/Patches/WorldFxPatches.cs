@@ -30,7 +30,8 @@ namespace BoscaliSummer.Features.Immersion.Patches
         {
             if (ImmersionManager.IsCockpitActive && ___audioSource != null)
             {
-                Camera eye = SceneSingleton<CameraStateManager>.i?.mainCamera;
+                CameraStateManager cameraState = SceneSingleton<CameraStateManager>.i;
+                Camera eye = cameraState != null ? cameraState.mainCamera : null;
                 if (eye != null) Visuals.ExplosionFlash.Report(___audioSource.transform.position, eye.transform.position);
             }
             if (!WorldFx.MuffleArmed || !ImmersionManager.IsCockpitActive || ___audioSource == null || ___filter == null) return;
@@ -44,8 +45,6 @@ namespace BoscaliSummer.Features.Immersion.Patches
         private static readonly ConditionalWeakTable<PilotParkedState, Aircraft> Owners = new ConditionalWeakTable<PilotParkedState, Aircraft>();
         private static readonly ConditionalWeakTable<Aircraft, object> Quiet = new ConditionalWeakTable<Aircraft, object>();
         internal static readonly Type NavLightType = AccessTools.Inner(typeof(NavLights), "NavLight");
-        private static readonly FieldInfo LightsField = AccessTools.Field(typeof(NavLights), "navLights");
-        private static readonly MethodInfo ToggleMethod = NavLightType != null ? AccessTools.Method(NavLightType, "Toggle") : null;
 
         internal static bool IsQuiet(Aircraft aircraft) => aircraft != null && Quiet.TryGetValue(aircraft, out _);
 
@@ -72,23 +71,21 @@ namespace BoscaliSummer.Features.Immersion.Patches
 
         private static void SetLights(Aircraft aircraft, bool on)
         {
-            if (LightsField == null || ToggleMethod == null) return;
-            var args = new object[] { on };
             foreach (NavLights lights in aircraft.GetComponentsInChildren<NavLights>(true))
-                if (LightsField.GetValue(lights) is Array array)
-                    foreach (object light in array)
+                if (lights.navLights != null)
+                    foreach (NavLights.NavLight light in lights.navLights)
                     {
                         if (light == null) continue;
 
-                        try { ToggleMethod.Invoke(light, args); }
-                        catch (TargetInvocationException) { }
+                        try { light.Toggle(on); }
+                        catch (Exception) { }
                     }
         }
 
         private static void SetCrew(Aircraft aircraft, bool visible)
         {
             Pilot[] pilots = aircraft.pilots;
-            for (int i = 0; pilots != null && i < pilots.Length; i++) pilots[i]?.TogglePilotVisibility(visible);
+            for (int i = 0; pilots != null && i < pilots.Length; i++) if (pilots[i] != null) pilots[i].TogglePilotVisibility(visible);
         }
     }
 

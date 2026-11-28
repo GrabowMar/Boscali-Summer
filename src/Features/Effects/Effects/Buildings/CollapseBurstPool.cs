@@ -155,7 +155,8 @@ namespace BoscaliSummer.Features.Effects.Buildings
 
         private static float DistanceSq(Vector3 point)
         {
-            Camera camera = SceneSingleton<CameraStateManager>.i?.mainCamera ?? Camera.main;
+            CameraStateManager cameraState = SceneSingleton<CameraStateManager>.i;
+            Camera camera = cameraState != null && cameraState.mainCamera != null ? cameraState.mainCamera : Camera.main;
             return camera != null ? (camera.transform.position - point).sqrMagnitude : 0f;
         }
 
@@ -276,7 +277,8 @@ namespace BoscaliSummer.Features.Effects.Buildings
         {
             if (dustMaterial != null) return true;
             Shader dust = DestructionAssets.Shader("Boscali/ConcreteDust");
-            Shader surface = UnityEngine.Shader.Find("Universal Render Pipeline/Lit") ?? UnityEngine.Shader.Find("Standard");
+            Shader surface = UnityEngine.Shader.Find("Universal Render Pipeline/Lit");
+            if (surface == null) surface = UnityEngine.Shader.Find("Standard");
             if (dust == null || surface == null) return false;
             const int size = 128;
             var pixels = new Color32[size * size];

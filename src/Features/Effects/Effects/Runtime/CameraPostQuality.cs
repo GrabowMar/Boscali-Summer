@@ -147,7 +147,7 @@ namespace BoscaliSummer.Features.Effects.Runtime
 
         private static bool HasDithering(PostProcessData resources)
         {
-            if (resources?.shaders == null || resources.textures == null ||
+            if (resources == null || resources.shaders == null || resources.textures == null ||
                 !Supported(resources.shaders.uberPostPS) || !Supported(resources.shaders.finalPostPassPS)) return false;
             Texture2D[] noise = resources.textures.blueNoise16LTex;
             if (noise == null || noise.Length == 0) return false;
@@ -155,7 +155,7 @@ namespace BoscaliSummer.Features.Effects.Runtime
             return true;
         }
 
-        private static bool HasSmaa(PostProcessData resources) => resources?.shaders != null && resources.textures != null &&
+        private static bool HasSmaa(PostProcessData resources) => resources != null && resources.shaders != null && resources.textures != null &&
             Supported(resources.shaders.subpixelMorphologicalAntialiasingPS) &&
             resources.shaders.subpixelMorphologicalAntialiasingPS.passCount >= 3 &&
             resources.textures.smaaAreaTex != null && resources.textures.smaaSearchTex != null;

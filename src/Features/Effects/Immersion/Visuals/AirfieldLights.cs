@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using HarmonyLib;
 using UnityEngine;
 using BoscaliSummer.Core;
 
@@ -38,7 +37,6 @@ namespace BoscaliSummer.Features.Immersion.Visuals
             public int BeaconState = -1;
         }
 
-        private static readonly AccessTools.FieldRef<Airbase, Building> Tower = TowerRef();
         private readonly List<Field> fields = new List<Field>();
         private float nextScan;
 
@@ -197,17 +195,11 @@ namespace BoscaliSummer.Features.Immersion.Visuals
 
         private static Vector3 BeaconPoint(Airbase a)
         {
-            Building building = Tower != null ? Tower(a) : null;
+            Building building = a.tower;
             Transform tower = building != null ? building.transform : null;
             Renderer body = tower != null ? tower.GetComponentInChildren<Renderer>() : null;
             if (body != null) return (body.bounds.center + Vector3.up * (body.bounds.extents.y + 3f)).ToGlobalPosition().AsVector3();
             return a.center.GlobalPosition().AsVector3() + Vector3.up * 20f;
-        }
-
-        private static AccessTools.FieldRef<Airbase, Building> TowerRef()
-        {
-            try { return AccessTools.FieldRefAccess<Airbase, Building>("tower"); }
-            catch (System.Exception) { return null; }
         }
 
         private static void Add(List<Vector3> pts, List<Color32> cols, Vector3 p, Color32 c) { pts.Add(p); cols.Add(c); }

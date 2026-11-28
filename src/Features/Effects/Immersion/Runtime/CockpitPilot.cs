@@ -1,8 +1,6 @@
 using System;
 using System.Collections.Generic;
-using System.Reflection;
 using BepInEx.Logging;
-using HarmonyLib;
 using UnityEngine;
 using UnityEngine.Rendering.Universal;
 using BoscaliSummer.Core.Contracts;
@@ -17,18 +15,7 @@ namespace BoscaliSummer.Features.Immersion.Runtime
     [DefaultExecutionOrder(200)]
     internal sealed class CockpitPilot : MonoBehaviour, ISceneService, IClientEffect
     {
-        private static readonly FieldInfo PilotRenderer = AccessTools.Field(typeof(Pilot), "skinnedMeshRenderer");
-        private static readonly FieldInfo PilotAnimator = AccessTools.Field(typeof(Pilot), "animator");
-        private static readonly FieldInfo Joysticks = AccessTools.Field(typeof(Cockpit), "joysticks");
-        private static readonly FieldInfo Throttles = AccessTools.Field(typeof(Cockpit), "throttles");
-        private static readonly Type JoystickType = AccessTools.Inner(typeof(Cockpit), "Joystick");
-        private static readonly Type ThrottleType = AccessTools.Inner(typeof(Cockpit), "Throttle");
-        private static readonly FieldInfo StickTransform = AccessTools.Field(JoystickType, "transform");
-        private static readonly FieldInfo ThrottleTransform = AccessTools.Field(ThrottleType, "transform");
-        private static readonly FieldInfo StickRange = AccessTools.Field(JoystickType, "range");
-        private static readonly FieldInfo ThrottleRange = AccessTools.Field(ThrottleType, "range");
-        private static readonly FieldInfo ThrottleRotation = AccessTools.Field(ThrottleType, "rotation");
-        private static readonly FieldInfo ThrottleMotion = AccessTools.Field(ThrottleType, "motion");
+        private struct Control { public Transform Lever; public float Range; public bool Rotation, Motion; }
         private readonly CockpitPilotRig rig = new CockpitPilotRig();
         private readonly PilotReflection reflection = new PilotReflection();
         private readonly Kneeboard kneeboard = new Kneeboard();
@@ -153,9 +140,8 @@ namespace BoscaliSummer.Features.Immersion.Runtime
         private bool Bind()
         {
             reflection.Release();
-            if (PilotRenderer == null || PilotAnimator == null) { WarnUnavailable(); return false; }
-            var source = PilotRenderer.GetValue(pilot) as SkinnedMeshRenderer;
-            var animator = PilotAnimator.GetValue(pilot) as Animator;
+            SkinnedMeshRenderer source = pilot.skinnedMeshRenderer;
+            Animator animator = pilot.animator;
             if (!rig.Bind(source, animator, PilotShaderBundle.GetBody(), camera)) { WarnUnavailable(); return false; }
             rig.SetFrame(aircraft.cockpit.transform);
 
@@ -202,8 +188,10 @@ namespace BoscaliSummer.Features.Immersion.Runtime
                 controls = aircraft.cockpit.GetComponentInChildren<Cockpit>(true);
                 rig.SetControls(null, null);
             }
-            Array sticks = controls != null ? Joysticks?.GetValue(controls) as Array : null;
-            Array throttles = controls != null ? Throttles?.GetValue(controls) as Array : null;
+            Control[] sticks = controls == null || controls.joysticks == null ? null : Array.ConvertAll(controls.joysticks,
+                j => j == null ? default : new Control { Lever = j.transform, Range = j.range, Rotation = true });
+            Control[] throttles = controls == null || controls.throttles == null ? null : Array.ConvertAll(controls.throttles,
+                t => t == null ? default : new Control { Lever = t.transform, Range = t.range, Rotation = t.rotation, Motion = t.motion });
             stickExpected = sticks != null && sticks.Length > 0;
             throttleExpected = throttles != null && throttles.Length > 0;
             rig.SetControlHandedness(!ThrottleOnRight(throttles));
@@ -211,13 +199,13 @@ namespace BoscaliSummer.Features.Immersion.Runtime
             bool stickRight = rig.StickOnRight;
             Vector3 stickGrip = Vector3.zero, throttleGrip = Vector3.zero;
             Quaternion stickRotation = Quaternion.identity, throttleRotation = Quaternion.identity;
-            Transform stick = rig.StickBound ? null : ChooseGrip(sticks, StickTransform, rig.StickHand,
+            Transform stick = rig.StickBound ? null : ChooseGrip(sticks, rig.StickHand,
                 rig.Bone(stickRight ? "upperarm_R" : "upperarm_L"), stickRight, true, out stickGrip, out stickRotation);
-            Transform throttle = rig.ThrottleBound ? null : ChooseGrip(throttles, ThrottleTransform, rig.ThrottleHand,
+            Transform throttle = rig.ThrottleBound ? null : ChooseGrip(throttles, rig.ThrottleHand,
                 rig.Bone(stickRight ? "upperarm_L" : "upperarm_R"), !stickRight, false, out throttleGrip, out throttleRotation);
             rig.AttachControls(stick, stickGrip, stickRotation, throttle, throttleGrip, throttleRotation);
-            if (stick != null) FitControlReach(sticks, StickTransform, stick, stickGrip, rig.Bone(stickRight ? "upperarm_R" : "upperarm_L"), true);
-            if (throttle != null) FitControlReach(throttles, ThrottleTransform, throttle, throttleGrip, rig.Bone(stickRight ? "upperarm_L" : "upperarm_R"), false);
+            if (stick != null) FitControlReach(sticks, stick, stickGrip, rig.Bone(stickRight ? "upperarm_R" : "upperarm_L"), true);
+            if (throttle != null) FitControlReach(throttles, throttle, throttleGrip, rig.Bone(stickRight ? "upperarm_L" : "upperarm_R"), false);
             if (stick != null || throttle != null) rig.CopySeatedPose();
             controlsBound = sticks != null && throttles != null && (stickExpected || throttleExpected) &&
                 (!stickExpected || rig.StickBound) && (!throttleExpected || rig.ThrottleBound);
@@ -231,18 +219,17 @@ namespace BoscaliSummer.Features.Immersion.Runtime
             }
         }
 
-        private static Transform ChooseGrip(Array controls, FieldInfo transformField, Transform hand, Transform shoulder,
+        private static Transform ChooseGrip(Control[] controls, Transform hand, Transform shoulder,
             bool rightHand, bool joystick, out Vector3 localGrip, out Quaternion localRotation)
         {
             localGrip = Vector3.zero;
             localRotation = Quaternion.identity;
-            if (controls == null || transformField == null || hand == null || shoulder == null) return null;
+            if (controls == null || hand == null || shoulder == null) return null;
             Transform chosen = null;
             float nearest = float.PositiveInfinity;
             for (int i = 0; i < controls.Length && i < 8; i++)
             {
-                object control = controls.GetValue(i);
-                Transform lever = control != null ? transformField.GetValue(control) as Transform : null;
+                Transform lever = controls[i].Lever;
                 if (lever == null) continue;
                 if (!CockpitPilotRig.TryFindGrip(lever, hand, shoulder, rightHand, joystick, out Vector3 grip, out Quaternion rotation, out float distance) || distance >= nearest) continue;
                 chosen = lever; localGrip = grip; localRotation = rotation; nearest = distance;
@@ -250,17 +237,16 @@ namespace BoscaliSummer.Features.Immersion.Runtime
             return chosen;
         }
 
-        private void FitControlReach(Array array, FieldInfo transformField, Transform lever, Vector3 grip, Transform shoulder, bool joystick)
+        private void FitControlReach(Control[] array, Transform lever, Vector3 grip, Transform shoulder, bool joystick)
         {
             if (array == null || shoulder == null) return;
             for (int i = 0; i < array.Length && i < 8; i++)
             {
-                object control = array.GetValue(i);
-                if (control == null || transformField.GetValue(control) as Transform != lever) continue;
-                object rangeValue = (joystick ? StickRange : ThrottleRange)?.GetValue(control);
-                if (!(rangeValue is float range) || !float.IsFinite(range)) return;
-                bool rotation = joystick || ThrottleRotation?.GetValue(control) is bool rotates && rotates;
-                bool motion = !joystick && ThrottleMotion?.GetValue(control) is bool moves && moves;
+                Control control = array[i];
+                if (control.Lever == null || control.Lever != lever) continue;
+                float range = control.Range;
+                if (!float.IsFinite(range)) return;
+                bool rotation = control.Rotation, motion = control.Motion;
                 float maximum = 0f;
                 int cases = joystick ? 9 : 2;
                 for (int sample = 0; sample < cases; sample++)
@@ -277,14 +263,13 @@ namespace BoscaliSummer.Features.Immersion.Runtime
             }
         }
 
-        private bool ThrottleOnRight(Array throttles)
+        private bool ThrottleOnRight(Control[] throttles)
         {
-            if (throttles == null || ThrottleTransform == null || rig.Chest == null || rig.Frame == null) return false;
+            if (throttles == null || rig.Chest == null || rig.Frame == null) return false;
             float nearest = float.PositiveInfinity, side = 0f;
             for (int i = 0; i < throttles.Length && i < 8; i++)
             {
-                object control = throttles.GetValue(i);
-                Transform lever = control != null ? ThrottleTransform.GetValue(control) as Transform : null;
+                Transform lever = throttles[i].Lever;
                 if (lever == null) continue;
                 MeshFilter[] meshes = lever.GetComponentsInChildren<MeshFilter>(true);
                 for (int m = 0; m < meshes.Length && m < 16; m++)

@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using HarmonyLib;
 using Mirage;
 using NuclearOption.SavedMission;
 using NuclearOption.SceneLoading;
@@ -17,11 +16,6 @@ namespace BoscaliSummer.Features.Maps.Runtime
     internal static class MapBuilder
     {
         private const int MapPrefix = 77;
-        private static readonly AccessTools.FieldRef<MapSettings, object> musicRef = AccessTools.FieldRefAccess<MapSettings, object>("factionMusic");
-        private static readonly AccessTools.FieldRef<Airbase, RoadNetwork> taxiRef = AccessTools.FieldRefAccess<Airbase, RoadNetwork>("taxiNetwork");
-        private static readonly AccessTools.FieldRef<Airbase, Transform[]> serviceRef = AccessTools.FieldRefAccess<Airbase, Transform[]>("servicePoints");
-        private static readonly AccessTools.FieldRef<Airbase, SavedAirbase> savedRef = AccessTools.FieldRefAccess<Airbase, SavedAirbase>("airbaseSettings");
-        private static readonly AccessTools.FieldRef<Airbase.Runway, float> runwayWidth = AccessTools.FieldRefAccess<Airbase.Runway, float>("width");
         private static GameObject holder;
 
         public static MapSettings Build(MapEntry entry, MapSettingsManager manager)
@@ -106,7 +100,7 @@ namespace BoscaliSummer.Features.Maps.Runtime
             probe.transform.SetParent(settings.transform, false);
             probe.transform.localPosition = new Vector3(0f, 200f, 0f);
             settings.ReflectionProbePoint = probe.transform;
-            musicRef(settings) = musicRef(donor);
+            settings.factionMusic = donor.factionMusic;
             settings.SeaLanes = SeaLanes(m);
             settings.RoadNetwork = Roads(m);
             entry.Owned.Add(settings.RoadNetwork);
@@ -211,25 +205,25 @@ namespace BoscaliSummer.Features.Maps.Runtime
                 float width = strip.width > 0f ? strip.width : originalWidth;
                 runway.Start.position = midpoint - forward * (length * .5f);
                 runway.End.position = midpoint + forward * (length * .5f);
-                runwayWidth(runway) = width;
+                runway.width = width;
                 foreach (Collider collider in copy.GetComponentsInChildren<Collider>(true)) collider.enabled = false;
                 bool native = paved && MapAirfieldPaving.TryBorrow(airbase, pad, entry, strip, length / originalLength, width / originalWidth);
                 MapAirfieldPaving.Lights(airbase, pad, length / originalLength, width / originalWidth);
                 foreach (Collider collider in pad.GetComponentsInChildren<Collider>(true)) collider.gameObject.layer = PhysicsLayers.Statics;
                 DressPaving(pad, materials, native);
 
-                taxiRef(airbase) = Network(strip.taxi);
+                airbase.taxiNetwork = Network(strip.taxi);
                 Exits(airbase, runway, strip);
                 Service(airbase, strip);
                 Pads(airbase, strip);
-                SavedAirbase saved = savedRef(airbase);
+                SavedAirbase saved = airbase.airbaseSettings;
                 if (saved != null)
                 {
                     saved.UniqueName = manifest.displayName + " Strip " + (n + 1);
                     saved.DisplayName = string.IsNullOrEmpty(strip.name) ? saved.UniqueName : strip.name;
                     saved.faction = "";
                     saved.Tower = "";
-                    saved.roads = taxiRef(airbase);
+                    saved.roads = airbase.taxiNetwork;
                     saved.ServicePoints = Points(strip.service);
                     saved.VerticalLandingPoints = Points(strip.pad);
                     if (saved.runways != null && saved.runways.Count > 0 && saved.runways[0] != null)
@@ -317,7 +311,7 @@ namespace BoscaliSummer.Features.Maps.Runtime
 
         private static void Service(Airbase airbase, MapManifest.Strip strip)
         {
-            Transform[] original = serviceRef(airbase) ?? Array.Empty<Transform>();
+            Transform[] original = airbase.servicePoints ?? Array.Empty<Transform>();
             Transform first = original.FirstOrDefault(p => p != null);
             Quaternion heading = first != null ? first.rotation : airbase.transform.rotation;
             var points = new Transform[(strip.service?.Length ?? 0) / 3];
@@ -328,7 +322,7 @@ namespace BoscaliSummer.Features.Maps.Runtime
                 point.SetPositionAndRotation(new Vector3(strip.service[i * 3], strip.service[i * 3 + 1], strip.service[i * 3 + 2]), heading);
                 points[i] = point;
             }
-            serviceRef(airbase) = points;
+            airbase.servicePoints = points;
         }
 
         private static void Pads(Airbase airbase, MapManifest.Strip strip)

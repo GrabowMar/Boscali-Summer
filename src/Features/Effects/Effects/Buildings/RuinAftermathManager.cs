@@ -95,7 +95,8 @@ namespace BoscaliSummer.Features.Effects.Buildings
             if (now < nextSelection && now < nextVisualTick) return;
             if (ruins.Count == 0) return;
 
-            Camera camera = SceneSingleton<CameraStateManager>.i?.mainCamera ?? Camera.main;
+            CameraStateManager cameraState = SceneSingleton<CameraStateManager>.i;
+            Camera camera = cameraState != null && cameraState.mainCamera != null ? cameraState.mainCamera : Camera.main;
             if (camera == null) return;
             Vector3 camPos = camera.transform.position;
             if (now >= nextSelection)
