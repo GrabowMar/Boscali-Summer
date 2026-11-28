@@ -246,7 +246,13 @@ namespace BoscaliSummer.Modules.Effects.Fire
 
         private void UpdateFires()
         {
-            Camera camera = GameManager.IsHeadless ? null : SceneSingleton<CameraStateManager>.i?.mainCamera ?? Camera.main;
+            Camera camera = null;
+            if (!GameManager.IsHeadless)
+            {
+                CameraStateManager cameras = SceneSingleton<CameraStateManager>.i;
+                if (cameras != null) camera = cameras.mainCamera;
+                if (camera == null) camera = Camera.main;
+            }
             burnScars.UpdateCulling(camera);
             if (fires.Count == 0) return;
             if (topologyDirty) RefreshForestTopology();

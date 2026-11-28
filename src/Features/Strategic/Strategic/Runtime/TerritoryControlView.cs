@@ -71,7 +71,8 @@ namespace BoscaliSummer.Modules.Strategic.Runtime
 
         public TacticalSectorGrid Read(FactionHQ hq)
         {
-            var map = NetworkSceneSingleton<LevelInfo>.i?.LoadedMapSettings;
+            LevelInfo level = NetworkSceneSingleton<LevelInfo>.i;
+            var map = level != null ? level.LoadedMapSettings : null;
             if (hq == null || map == null || FactionRegistry.airbaseLookup == null) return null;
             if (!fields.TryGetValue(hq, out Field field))
             {

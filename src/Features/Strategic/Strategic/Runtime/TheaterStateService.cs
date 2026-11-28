@@ -133,7 +133,7 @@ namespace BoscaliSummer.Modules.Strategic.Runtime
             lastCensus = TheaterCensus.Unmeasured;
             lastCensusAt = -1f;
             Morale.Reset();
-            moraleNet?.ResetScene();
+            if (moraleNet != null) moraleNet.ResetScene();
             emitterCache.Clear();
         }
 
@@ -142,7 +142,7 @@ namespace BoscaliSummer.Modules.Strategic.Runtime
             if (operationOutcomes != null) operationOutcomes.MoraleAwarded -= OnOperationMorale;
             if (activeEvents != null) activeEvents.MoraleAwarded -= OnOperationMorale;
             if (warHost != null) warHost.MoraleAwarded -= OnOperationMorale;
-            moraleNet?.ResetScene();
+            if (moraleNet != null) moraleNet.ResetScene();
         }
 
         private void TickCensus(float now)

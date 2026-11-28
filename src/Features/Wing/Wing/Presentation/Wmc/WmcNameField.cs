@@ -1,3 +1,4 @@
+using BoscaliSummer.Core.Ui;
 using NOAvionics;
 using System;
 using TMPro;
@@ -11,7 +12,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
     {
         private const float ButtonW = 92f;
         private static WmcNameField focusedField;
-        private static int typingUntilFrame = -1;
 
         private readonly TMP_Text key;
         private readonly AvField inner;
@@ -21,7 +21,7 @@ namespace BoscaliSummer.Modules.Wing.Presentation
         private string idAtFocus, shown;
         private bool focused, blurPending, committing;
 
-        public static bool Typing => focusedField != null || Time.frameCount <= typingUntilFrame;
+        public static bool Typing => focusedField != null || Time.frameCount <= MapTool.TypingUntilFrame;
 
         public WmcNameField(RectTransform parent, string keyText, int limit, Action<string, string> onCommit, string tip,
             string placeholder = "NAME", bool multiline = false, float height = AvGridTokens.Row, float keyWidth = 56f,
@@ -122,7 +122,7 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             blurPending = false;
             focused = false;
             if (ReferenceEquals(focusedField, this)) focusedField = null;
-            typingUntilFrame = Time.frameCount + 1;
+            MapTool.TypingUntilFrame = Time.frameCount + 1;
 
             PauseKeyHold.Set(KeyHold.Field, false);
         }

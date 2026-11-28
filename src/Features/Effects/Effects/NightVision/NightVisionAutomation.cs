@@ -2,10 +2,9 @@
 using System;
 using System.Collections.Generic;
 using BoscaliSummer.Core.Game;
-using BoscaliSummer.Modules.Effects.NightVision;
 using static BoscaliSummer.Core.Diagnostics.AutomationArgs;
 
-namespace BoscaliSummer.Modules.QoL.Runtime
+namespace BoscaliSummer.Modules.Effects.NightVision
 {
     public static class NightVisionAutomation
     {

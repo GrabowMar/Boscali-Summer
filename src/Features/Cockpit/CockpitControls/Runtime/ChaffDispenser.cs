@@ -99,7 +99,7 @@ namespace BoscaliSummer.Modules.CockpitControls.Runtime
         public void Configure(CockpitControlsSettings value)
         {
             settings = value;
-            if (!Supported) Plugin.Logger?.LogWarning("Autopilot: the game's chaff classes changed; the chaff dispenser is off.");
+            if (!Supported) Plugin.Logger?.LogWarning("Cockpit: the game's chaff classes changed; the chaff dispenser is off.");
         }
 
         public void Pop()

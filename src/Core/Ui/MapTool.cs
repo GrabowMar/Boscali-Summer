@@ -12,8 +12,11 @@ namespace BoscaliSummer.Core.Ui
 
         internal static bool QuickMapActive;
 
+        internal static int TypingUntilFrame = -1;
+
         internal static bool Typing()
         {
+            if (Time.frameCount <= TypingUntilFrame) return true;
             GameObject selected = EventSystem.current != null ? EventSystem.current.currentSelectedGameObject : null;
             return selected != null && selected.GetComponent<TMP_InputField>() != null;
         }

@@ -74,7 +74,22 @@ namespace BoscaliSummer.Modules.Autopilot.Runtime
 
         public bool NavActive => Session.Spec.Lateral == LateralHold.Nav;
 
-        public string Status => AutopilotText.Status(Session.Spec, Session.LateralOverride, Session.VerticalOverride, Nav.Index, Nav.Count);
+        private int statusKey = int.MinValue;
+        private string status = "";
+
+        public string Status
+        {
+            get
+            {
+                HoldSpec h = Session.Spec;
+                int key = (int)h.Lateral * 7 + (int)h.Vertical * 3 + (h.Speed ? 1 : 0) + Mathf.RoundToInt(h.HeadingDeg) * 101
+                    + Mathf.RoundToInt(h.AltitudeM) * 1009 + Mathf.RoundToInt(h.VerticalSpeedMps * 10f) * 13 + Mathf.RoundToInt(h.SpeedMps) * 17
+                    + Nav.Index * 5 + Nav.Count * 1021 + (Session.LateralOverride ? 2 : 0) + (Session.VerticalOverride ? 4 : 0);
+                if (key == statusKey) return status;
+                statusKey = key;
+                return status = AutopilotText.Status(h, Session.LateralOverride, Session.VerticalOverride, Nav.Index, Nav.Count);
+            }
+        }
 
         public bool LandingEngaged => land != null && land.IsEngaged;
 
