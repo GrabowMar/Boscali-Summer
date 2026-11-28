@@ -179,25 +179,6 @@ namespace BoscaliSummer.Core.Game
                 nvVolumeRef = null;
                 Plugin.Logger?.LogWarning("Night vision volume access unavailable: " + e.Message);
             }
-
-            try
-            {
-                FieldRef<RadialMenuMain, RadialMenuAction[]>("actionsMain");
-            }
-            catch (Exception e)
-            {
-                Plugin.Logger?.LogWarning("Native radial wheel access unavailable: " + e.Message);
-            }
-
-            try
-            {
-                foreach (string name in new[] { "actionType", "iconSprite", "backgroundSprite", "backgroundColorInactive", "backgroundColorActive", "iconImage" })
-                    RequireField(typeof(RadialMenuAction), name);
-            }
-            catch (Exception e)
-            {
-                Plugin.Logger?.LogWarning("Native radial wedge access unavailable: " + e.Message);
-            }
         }
 
         public static float GetMapBuildingHitPoints(MapBuilding building)
@@ -357,8 +338,5 @@ namespace BoscaliSummer.Core.Game
                 throw new MissingFieldException(typeof(TInstance).FullName, name);
             return AccessTools.FieldRefAccess<TInstance, TField>(field);
         }
-
-        private static FieldInfo RequireField(Type type, string name) =>
-            AccessTools.Field(type, name) ?? throw new MissingFieldException(type.FullName, name);
     }
 }
