@@ -1,5 +1,6 @@
 using UnityEngine;
 using UnityEngine.UI;
+using BoscaliSummer.Core.Math;
 
 namespace BoscaliSummer.Features.Immersion.Visuals
 {
@@ -57,19 +58,13 @@ namespace BoscaliSummer.Features.Immersion.Visuals
                     float angle = Mathf.Atan2(v - .5f, (u - .5f) * 1.78f);
                     float feather = Mathf.PerlinNoise(angle * 9f + 3f, frame * 2f) * .35f;
                     int i = y * Width + x;
-                    reach[i] = Mathf.Lerp(1f, Mathf.Clamp01(frame * .9f + noise * .25f - feather * .35f), Edge(.28f, .46f, v));
+                    reach[i] = Mathf.Lerp(1f, Mathf.Clamp01(frame * .9f + noise * .25f - feather * .35f), Scalar.SmoothStep(.28f, .46f, v));
 
                     float grain = Mathf.PerlinNoise(u * 70f + 3f, v * 40f) * .6f + Mathf.PerlinNoise(u * 160f, v * 90f + 5f) * .4f;
                     crystal[i] = (byte)(Mathf.Clamp01((grain - .3f) * 1.8f) * 255f);
                 }
             UnderHudCanvas();
             return true;
-        }
-
-        private static float Edge(float from, float to, float x)
-        {
-            float t = Mathf.Clamp01((x - from) / (to - from));
-            return t * t * (3f - 2f * t);
         }
 
         private void UnderHudCanvas()

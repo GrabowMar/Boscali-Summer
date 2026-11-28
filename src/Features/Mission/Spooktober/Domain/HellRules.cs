@@ -1,4 +1,5 @@
 using System;
+using BoscaliSummer.Core.Math;
 
 namespace BoscaliSummer.Features.Spooktober.Domain
 {
@@ -72,13 +73,7 @@ namespace BoscaliSummer.Features.Spooktober.Domain
         public static float CorruptionWeight(float distance, float height, float radius)
         {
             if (!float.IsFinite(distance) || !float.IsFinite(height) || !float.IsFinite(radius) || radius <= 0f) return 0f;
-            return (1f - Smooth((Math.Max(0f, distance) / radius - .55f) / .85f)) * (1f - Smooth((Math.Abs(height) - 250f) / 1350f));
-        }
-
-        private static float Smooth(float value)
-        {
-            value = Math.Max(0f, Math.Min(1f, value));
-            return value * value * (3f - 2f * value);
+            return (1f - Scalar.SmoothStep(0f, 1f, (Math.Max(0f, distance) / radius - .55f) / .85f)) * (1f - Scalar.SmoothStep(0f, 1f, (Math.Abs(height) - 250f) / 1350f));
         }
 
         public static float GateScale(int waves) => Math.Min(MaxGateScale, 1f + 0.12f * Math.Max(waves, 0));

@@ -401,7 +401,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             for (int i = 0; i < snow.Length; i++)
             {
                 uint seed = unchecked((uint)i * 104729u + 74074u);
-                float a = SnowHash(seed), b = SnowHash(seed + 17u), c = SnowHash(seed + 97u);
+                float a = Sa74Firestorm.Hash(seed), b = Sa74Firestorm.Hash(seed + 17u), c = Sa74Firestorm.Hash(seed + 97u);
                 bool near = i < 900;
                 float width = near ? 70f : 190f, height = near ? 55f : 110f;
                 float fall = 1.1f + c * 1.8f;
@@ -427,12 +427,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
             ash.SetParticles(snow, count);
             if (ashRenderer == null) ashRenderer = ash.GetComponent<ParticleSystemRenderer>();
             ashRenderer.bounds = new Bounds(cameraAt, Vector3.one * 240f);
-        }
-
-        private static float SnowHash(uint value)
-        {
-            unchecked { value ^= value >> 16; value *= 0x7feb352du; value ^= value >> 15; value *= 0x846ca68bu; value ^= value >> 16; }
-            return (value & 0x00ffffffu) / 16777215f;
         }
 
         private void Update() => RestoreHaze();

@@ -1,3 +1,5 @@
+using BoscaliSummer.Core.Math;
+
 namespace BoscaliSummer.Features.Squad.Domain
 {
     internal struct SnapshotRevision
@@ -24,14 +26,8 @@ namespace BoscaliSummer.Features.Squad.Domain
         {
             get
             {
-                unchecked
-                {
-                    uint h = state ^ Offset;
-                    h ^= h >> 16; h *= 0x7feb352du;
-                    h ^= h >> 15; h *= 0x846ca68bu;
-                    h ^= h >> 16;
-                    return h == 0u ? 1u : h;
-                }
+                uint h = Deterministic.Avalanche(state ^ Offset);
+                return h == 0u ? 1u : h;
             }
         }
 

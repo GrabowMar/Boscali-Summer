@@ -11,11 +11,7 @@ namespace BoscaliSummer.Core.Math
                 h = Mix(h, (uint)b);
                 h = Mix(h, (uint)c);
                 h = Mix(h, (uint)d);
-                h ^= h >> 16;
-                h *= 0x7feb352du;
-                h ^= h >> 15;
-                h *= 0x846ca68bu;
-                return h ^ (h >> 16);
+                return Avalanche(h);
             }
         }
 
@@ -30,6 +26,11 @@ namespace BoscaliSummer.Core.Math
                 }
                 return h;
             }
+        }
+
+        public static uint Avalanche(uint h)
+        {
+            unchecked { h ^= h >> 16; h *= 0x7feb352du; h ^= h >> 15; h *= 0x846ca68bu; return h ^ (h >> 16); }
         }
 
         public static float UnitFloat(uint hash) => (hash & 0x00ffffffu) / 16777216f;

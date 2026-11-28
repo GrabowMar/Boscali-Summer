@@ -4,6 +4,7 @@ using UnityEngine.Rendering;
 using BoscaliSummer.Core.Fx;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Features.Support.Runtime;
+using BoscaliSummer.Core.Math;
 
 namespace BoscaliSummer.Features.Support.Visuals
 {
@@ -234,9 +235,9 @@ namespace BoscaliSummer.Features.Support.Visuals
             Camera cam = WorldEffectCamera.Main;
             if (cam == null) return;
             Vector3 b = burst.ToLocalPosition();
-            float fade = 1f - Smooth(Life - 12f, Life, age);
+            float fade = 1f - Scalar.SmoothStep(Life - 12f, Life, age);
 
-            float white = 5f * Mathf.Exp(-age / 0.09f) + 0.6f * Mathf.Exp(-age / 0.8f), red = 0.12f * Smooth(0.5f, 6f, age) * fade * (1f - Daylight());
+            float white = 5f * Mathf.Exp(-age / 0.09f) + 0.6f * Mathf.Exp(-age / 0.8f), red = 0.12f * Scalar.SmoothStep(0.5f, 6f, age) * fade * (1f - Daylight());
             flash.transform.rotation = Quaternion.LookRotation(cam.transform.position - b);
             flash.intensity = white + red;
             flash.color = Color.Lerp(new Color(1f, 0.25f, 0.2f), new Color(0.85f, 0.9f, 1f), white / Mathf.Max(1e-4f, white + red));
@@ -259,24 +260,24 @@ namespace BoscaliSummer.Features.Support.Visuals
             float r = fireball * (0.15f + 0.85f * Mathf.Sqrt(grow)) * (1f + age * 0.012f);
             Vector3 c = b + Vector3.up * (1800f * (1f - Mathf.Exp(-age / 14f)));
             Color heat = Heat(age) * fade;
-            float stretch = Smooth(1f, 10f, age);
+            float stretch = Scalar.SmoothStep(1f, 10f, age);
             Color core = heat * 0.55f;
-            core.a = 0.92f * Smooth(0.1f, 0.6f, age) * fade;
+            core.a = 0.92f * Scalar.SmoothStep(0.1f, 0.6f, age) * fade;
             Glow(c, r * 2.4f, core, true);
             Glow(c, r * 4f, heat * Mathf.Lerp(0.5f, 0.18f, day));
             Glow(c + FieldUp * (r * (0.9f + 1.6f * stretch)), r * (2.6f + 1.4f * stretch), heat * 0.45f);
             Glow(c - FieldUp * (r * (0.9f + 1.6f * stretch)), r * (2.6f + 1.4f * stretch), heat * 0.45f);
 
-            float green = Smooth(0.2f, 1.2f, age) * Mathf.Exp(-Mathf.Max(0f, age - 1.2f) / 2.5f);
+            float green = Scalar.SmoothStep(0.2f, 1.2f, age) * Mathf.Exp(-Mathf.Max(0f, age - 1.2f) / 2.5f);
             Glow(b + Vector3.up * 12000f, radius * 2.2f, Green * (0.55f * green * airlight));
-            float glow = Smooth(1.5f, 9f, age) * fade * airlight;
+            float glow = Scalar.SmoothStep(1.5f, 9f, age) * fade * airlight;
             Glow(b + Vector3.up * 30000f, radius * 3.2f, Crimson * (0.35f * glow));
             Glow(b + Vector3.up * 55000f, radius * 5f, new Color(0.9f, 0.08f, 0.22f) * (0.22f * glow));
 
             for (int i = 0; i < Rays; i++)
             {
                 Vector4 s = rayShape[i];
-                float on = Smooth(s.z, s.z + 3f, age) * fade;
+                float on = Scalar.SmoothStep(s.z, s.z + 3f, age) * fade;
                 if (on <= 0.001f) continue;
                 float shimmer = 0.55f + 0.45f * Mathf.Sin(age * s.w + rayPhase[i]) * Mathf.Sin(age * s.w * 0.37f + rayPhase[i] * 1.7f);
                 Vector3 foot = rayFoot[i].ToLocalPosition();
@@ -374,10 +375,8 @@ namespace BoscaliSummer.Features.Support.Visuals
         private static float Daylight()
         {
             LevelInfo level = NetworkSceneSingleton<LevelInfo>.i;
-            return Smooth(-0.05f, 0.15f, level != null && level.sun != null ? -level.sun.transform.forward.y : 1f);
+            return Scalar.SmoothStep(-0.05f, 0.15f, level != null && level.sun != null ? -level.sun.transform.forward.y : 1f);
         }
-
-        private static float Smooth(float e0, float e1, float x) { float t = Mathf.Clamp01((x - e0) / (e1 - e0)); return t * t * (3f - 2f * t); }
 
         private void OnDestroy()
         {

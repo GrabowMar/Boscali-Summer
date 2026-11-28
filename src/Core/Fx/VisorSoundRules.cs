@@ -1,4 +1,5 @@
 using System;
+using BoscaliSummer.Core.Math;
 
 namespace BoscaliSummer.Core.Fx
 {
@@ -43,17 +44,11 @@ namespace BoscaliSummer.Core.Fx
         public static int NextVariant(int last, int count, uint seed)
         {
             if (count <= 1) return 0;
-            int step = 1 + (int)(Mix(seed) % (uint)(count - 1));
+            int step = 1 + (int)(Deterministic.Avalanche(seed) % (uint)(count - 1));
             return ((last < 0 ? -1 : last) + step + count) % count;
         }
 
-        public static float Pitch(uint seed) => 1f + ((Mix(seed + 0x9e3779b9u) & 0xFFFF) / 32767.5f - 1f) * PitchSpread;
-
-        private static uint Mix(uint x)
-        {
-            x ^= x >> 16; x *= 0x7feb352du; x ^= x >> 15; x *= 0x846ca68bu; x ^= x >> 16;
-            return x;
-        }
+        public static float Pitch(uint seed) => 1f + ((Deterministic.Avalanche(seed + 0x9e3779b9u) & 0xFFFF) / 32767.5f - 1f) * PitchSpread;
     }
 
     internal sealed class VisorSoundGate
