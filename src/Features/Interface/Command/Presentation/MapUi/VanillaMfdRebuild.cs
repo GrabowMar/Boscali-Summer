@@ -423,8 +423,6 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
 
             protected AvFlow CreatePage() => Console.Page(nextPage++);
 
-            protected void SetSelectedTab(int index) => Console.SetPage(index);
-
             protected void RequestRefresh()
             {
                 nextRefresh = 0f;

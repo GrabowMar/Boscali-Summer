@@ -142,22 +142,6 @@ namespace BoscaliSummer.Features.Wing.Presentation.Wmc
 
         public AvControl Action(int i) => actions[i];
 
-        public int MaxChoices => choices.Length;
-
-        public void SetChoices(IList<string> labels, int selected)
-        {
-            int n = Mathf.Min(labels.Count, choices.Length);
-            for (int i = 0; i < choices.Length; i++)
-            {
-                bool on = i < n;
-                if (choices[i].gameObject.activeSelf != on) choices[i].gameObject.SetActive(on);
-                if (!on) continue;
-                if (choices[i].Label != labels[i]) choices[i].Label = labels[i];
-                choices[i].Latched = i == selected;
-            }
-            Changed();
-        }
-
         private int Layout(float width, bool place)
         {
             int n = 0;

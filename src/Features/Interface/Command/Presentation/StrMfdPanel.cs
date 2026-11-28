@@ -98,13 +98,6 @@ namespace BoscaliSummer.Features.Command.Presentation
 
         private void OnDestroy() => OnDisable();
 
-        internal void OpenForAutomation(int page)
-        {
-            if (screen != null && !screen.isActive && installer.Bezel != null) installer.Bezel.onClick.Invoke();
-            if (console != null) console.SetPage(Mathf.Clamp(page, 0, PageCount - 1));
-            boundRevision = -1;
-        }
-
         private void Update()
         {
             if (installer.Failed || settings == null || !settings.Enabled.Value) return;

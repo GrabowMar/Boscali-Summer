@@ -126,11 +126,6 @@ namespace BoscaliSummer.Features.Wing.Runtime
             return false;
         }
 
-        public static void LogStates()
-        {
-            foreach (Entry e in fields) WingLog.Logger.LogInfo($"[Ground] state {e.Traffic.Field.Name}: {e.Traffic.Describe()}");
-        }
-
         public static List<AirbaseSample> Samples()
         {
             var samples = new List<AirbaseSample>();

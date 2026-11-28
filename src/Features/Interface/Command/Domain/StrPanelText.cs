@@ -146,36 +146,5 @@ namespace BoscaliSummer.Features.Command.Domain
         public const string Replan = "replan", HeroLocate = "hero.locate", InfoLocate = "info.locate";
         public static string InfoSide(bool enemy) => enemy ? "info.side.enemy" : "info.side.own";
         public static string InfoPost(int n) => "info.post." + n.ToString(CultureInfo.InvariantCulture);
-
-        public static bool TryItem(StrViewModel vm, string id, out StrItemId item)
-        {
-            item = StrItemId.None;
-            if (vm == null || string.IsNullOrEmpty(id)) return false;
-            if (id.StartsWith("map.tag.", StringComparison.Ordinal)) id = id.Substring(8);
-            string[] parts = id.Split('.');
-            if (parts.Length < 1 || parts.Length > 2) return false;
-            int n = 1;
-            if (parts.Length == 2 && !int.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out n)) return false;
-            int i = n - 1;
-            if (i < 0) return false;
-            switch (parts[0])
-            {
-                case "effort": if (!vm.Effort.Live || parts.Length == 2 && n != 1) return false; item = vm.Effort.Id; return true;
-                case "prop": if (parts.Length != 2 || i >= vm.ProposalCount) return false; item = vm.Proposals[i].Id; return true;
-                case "front": if (parts.Length != 2 || i >= vm.FrontCount) return false; item = vm.Fronts[i].Id; return true;
-                case "sortie": if (parts.Length != 2 || i >= vm.SortieCount) return false; item = vm.Sorties[i].Id; return true;
-                case "post": if (parts.Length != 2 || i >= vm.PostCount) return false; item = vm.Posts[i].Id; return true;
-                default: return false;
-            }
-        }
-
-        public static int RedirectLane(StrViewModel vm, int index)
-        {
-            if (vm == null || index < 1) return 0;
-            int seen = 0;
-            for (int i = 0; i < vm.FrontCount && i < StrViewModel.MaxFronts; i++)
-                if (!vm.Fronts[i].Offer.IsNone && ++seen == index) return i + 1;
-            return 0;
-        }
     }
 }

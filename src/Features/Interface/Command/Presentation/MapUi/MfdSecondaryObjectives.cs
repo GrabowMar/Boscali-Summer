@@ -63,15 +63,6 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
             return sb.ToString();
         }
 
-        public static string TimeLabel(bool complete, float secondsRemaining)
-        {
-            if (complete) return "COMPLETE";
-            if (!float.IsFinite(secondsRemaining)) return "TIME UNKNOWN";
-            if (secondsRemaining <= 0f) return "ENDED";
-            int seconds = (int)Math.Ceiling(Math.Min(86400f, secondsRemaining));
-            return "LEFT " + (seconds / 60).ToString("00") + ":" + (seconds % 60).ToString("00");
-        }
-
         public static string RangeBearing(float fromX, float fromZ, float toX, float toZ)
         {
             float dx = toX - fromX, dz = toZ - fromZ;
@@ -82,18 +73,6 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
         }
 
         public static string Countdown(float seconds) => AvNum.TMinus(seconds);
-
-        public static string ChipLabel(SecondaryObjectiveView objective)
-        {
-            if (objective == null) return "LINK LOST";
-            if (objective.IsComplete) return "PAID";
-            if (!float.IsFinite(objective.SecondsRemaining)) return "TIME UNKNOWN";
-            if (objective.SecondsRemaining > 0f)
-                return objective.IsOffered
-                    ? TimeLabel(false, objective.SecondsRemaining).Replace("LEFT", "OFFER")
-                    : Countdown(objective.SecondsRemaining);
-            return objective.IsOffered ? "OFFER ENDED" : objective.IsActive ? "TIME ENDED" : "CLOSED";
-        }
 
         public static string EmptyMessage(BoardEmptyReason reason)
         {
