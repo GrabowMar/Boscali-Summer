@@ -296,7 +296,7 @@ namespace BoscaliSummer.Features.Spooktober.Runtime
             Pilot pilot = AircraftReadout.PrimaryPilot(ace);
             if (pilot == null || pilot.AICombatState == null || pilot.currentState != pilot.AICombatState) return;
             try { pilot.AICombatState.AssessHQTargets(); }
-            catch (Exception e) { Plugin.Logger.LogWarning("[Spooktober] FALLEN ACE reassess: " + (e.InnerException ?? e).Message); }
+            catch (Exception e) { Plugin.Logger.LogWarning("[Spooktober] FALLEN ACE reassess: " + e.Message); }
         }
 
         internal static void BlinkBehind(Aircraft ace, Unit anchor, float distance)

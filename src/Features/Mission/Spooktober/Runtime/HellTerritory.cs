@@ -225,8 +225,6 @@ namespace BoscaliSummer.Features.Spooktober.Runtime
             }
         }
 
-        private static List<(VehicleDepot depot, float distance)> Depots(FactionHQ hq) => hq.depotSorted;
-
         private static HashSet<FactionHQ> DepotOwners()
         {
             var owners = new HashSet<FactionHQ>();
@@ -251,7 +249,7 @@ namespace BoscaliSummer.Features.Spooktober.Runtime
             if (!hasDepot) return;
 
             var lists = new List<List<(VehicleDepot depot, float distance)>>();
-            foreach (FactionHQ hq in DepotOwners()) lists.Add(Depots(hq));
+            foreach (FactionHQ hq in DepotOwners()) lists.Add(hq.depotSorted);
             foreach (Building building in zone.Base.buildings)
                 if (building is VehicleDepot depot && depot != null)
                 {
