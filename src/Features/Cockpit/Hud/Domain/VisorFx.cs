@@ -1,4 +1,5 @@
 using System;
+using static BoscaliSummer.Core.Math.Scalar;
 
 namespace BoscaliSummer.Features.Hud.Domain
 {
@@ -439,7 +440,6 @@ namespace BoscaliSummer.Features.Hud.Domain
             BreathLow + (1f - BreathLow) * (0.5f + 0.5f * (float)Math.Sin((time / BreathPeriodS + phase) * 2.0 * Math.PI));
 
         private static int Round(float v) => (int)Math.Round(v, MidpointRounding.AwayFromZero);
-        private static float Clamp01(float v) => v < 0f ? 0f : v > 1f ? 1f : v;
 
         public static float Hash(int n)
         {

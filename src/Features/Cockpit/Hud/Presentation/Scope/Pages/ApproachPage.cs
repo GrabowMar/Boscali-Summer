@@ -353,7 +353,7 @@ namespace BoscaliSummer.Features.Hud.Presentation.Scope.Pages
             float k = ScopeCanvas.Seg(t, rolloutAt, rolloutAt + 0.9f);
             if (k < 1f)
             {
-                g.Ring(x, yAlong, 4f + 40f * ScopeCanvas.EaseOut(k), Hi, 1f - k);
+                g.Ring(x, yAlong, 4f + 40f * CueTimeline.EaseOut(k), Hi, 1f - k);
                 g.Stamp("TOUCHDOWN", x, VpY0 + 20f, Hi, 14f, 0f, 1f - 0.6f * k);
             }
         }

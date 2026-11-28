@@ -309,7 +309,7 @@ namespace BoscaliSummer.Features.Hud.Presentation.Scope.Pages
             At(b, R + 1f, out float tx, out float ty);
             g.Line(x0, y0, x1, y1, tone, a, lockOn ? 2f : 1f, lockOn ? 0f : 5f, lockOn ? 0f : 3f, -now * 10f);
             g.Diamond(tx, ty, 4f, tone, true, a);
-            if (lockOn && e.AgeS < 0.7f) g.Ring(tx, ty, 3f + 22f * ScopeCanvas.EaseOut(e.AgeS / 0.7f), Hi, 1f - e.AgeS / 0.7f);
+            if (lockOn && e.AgeS < 0.7f) g.Ring(tx, ty, 3f + 22f * CueTimeline.EaseOut(e.AgeS / 0.7f), Hi, 1f - e.AgeS / 0.7f);
             if (!full && near >= 0) return;
             At(b, R + 1f, out float attx, out float atty);
             int own = keep.Count, k = leaderCount;
@@ -423,7 +423,7 @@ namespace BoscaliSummer.Features.Hud.Presentation.Scope.Pages
                 g.Dashed(px, py, CX, CY, Red, nearest ? 0.8f : 0.45f, 1f, -t * 14f);
                 g.Trail(trailXY, n, Red, al, nearest ? 2f : 1f, 6);
                 g.Chevron(px, py, b + 180f, nearest ? 10f : 8f, Red, true);
-                if (m.AgeS < 0.6f) g.Ring(px, py, 4f + 26f * ScopeCanvas.EaseOut(m.AgeS / 0.6f), Hi, 1f - m.AgeS / 0.6f);
+                if (m.AgeS < 0.6f) g.Ring(px, py, 4f + 26f * CueTimeline.EaseOut(m.AgeS / 0.6f), Hi, 1f - m.AgeS / 0.6f);
                 int sc = 0;
                 segs[sc++] = px; segs[sc++] = py; segs[sc++] = CX; segs[sc++] = CY;
                 for (int k = 1; k < n && sc + 4 <= segs.Length; k++) { segs[sc++] = trailXY[2 * k - 2]; segs[sc++] = trailXY[2 * k - 1]; segs[sc++] = trailXY[2 * k]; segs[sc++] = trailXY[2 * k + 1]; }

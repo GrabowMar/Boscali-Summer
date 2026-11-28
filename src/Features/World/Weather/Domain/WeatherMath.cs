@@ -5,11 +5,7 @@ namespace BoscaliSummer.Features.Weather.Domain
 {
     internal static class WeatherMath
     {
-        public static float Smoothstep(float edge0, float edge1, float x)
-        {
-            float t = Scalar.Clamp01((x - edge0) / (edge1 - edge0));
-            return t * t * (3f - 2f * t);
-        }
+        public static float Smoothstep(float edge0, float edge1, float x) => Scalar.SmoothStep(edge0, edge1, x);
 
         public static float Envelope(float x, float riseStart, float riseEnd, float fallStart, float fallEnd)
             => Smoothstep(riseStart, riseEnd, x) * (1f - Smoothstep(fallStart, fallEnd, x));
