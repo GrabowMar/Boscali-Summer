@@ -5,6 +5,7 @@ using UnityEngine;
 using BoscaliSummer.Modules.Wing.Domain;
 using BoscaliSummer.Modules.Wing.Configuration;
 using BoscaliSummer.Core.Math;
+using BoscaliSummer.Core.Flight;
 namespace BoscaliSummer.Modules.Wing.Runtime
 {
     internal sealed partial class WingService

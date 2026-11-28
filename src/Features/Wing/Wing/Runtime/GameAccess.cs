@@ -46,8 +46,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
                     "Hangar spawn unreadable (" + hangar.Message +
                     "). Hangar deliveries will wait for the unit registry.");
             }
-
-            InitialiseFlight();
         }
 
         private static AccessTools.FieldRef<TClass, TField> Field<TClass, TField>(string name)

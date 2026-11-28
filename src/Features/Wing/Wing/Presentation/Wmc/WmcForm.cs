@@ -7,6 +7,7 @@ using BoscaliSummer.Modules.Wing.Domain.Pure;
 using BoscaliSummer.Modules.Wing.Runtime;
 using BoscaliSummer.Modules.Wing.Networking;
 using BoscaliSummer.Core.Math;
+using BoscaliSummer.Core.Flight;
 namespace BoscaliSummer.Modules.Wing.Presentation
 {
     internal sealed class WmcForm : IWmcPage

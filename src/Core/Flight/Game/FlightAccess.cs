@@ -1,11 +1,12 @@
 using System;
 using System.Reflection;
 using HarmonyLib;
+using BepInEx.Logging;
 using UnityEngine;
 
-namespace BoscaliSummer.Modules.Wing.Runtime
+namespace BoscaliSummer.Core.Flight
 {
-    internal static partial class GameAccess
+    internal static class FlightAccess
     {
         private static AccessTools.FieldRef<ControlsFilter.FlyByWire, float> fbwMaxRollRef, fbwGLimitRef, fbwCornerRef;
         private static AccessTools.FieldRef<ControlsFilter, float> filterMinSpeedRef, filterMinAltRef;
@@ -22,8 +23,12 @@ namespace BoscaliSummer.Modules.Wing.Runtime
         public static bool HeloFlyByWireAvailable { get; private set; }
         public static bool HoverThrottleAvailable { get; private set; }
 
-        public static void InitialiseFlight()
+        private static bool initialised;
+
+        public static void Initialise(ManualLogSource log)
         {
+            if (initialised) return;
+            initialised = true;
             try
             {
                 fbwMaxRollRef = Field<ControlsFilter.FlyByWire, float>("maxRollAngularVel");
@@ -33,7 +38,7 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             }
             catch (Exception e)
             {
-                WingLog.Logger.LogWarning("Fly-by-wire fields unreadable (" + e.Message + "); profiles use AircraftParameters only.");
+                log.LogWarning("Fly-by-wire fields unreadable (" + e.Message + "); profiles use AircraftParameters only.");
             }
             try
             {
@@ -43,7 +48,7 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             }
             catch (Exception e)
             {
-                WingLog.Logger.LogWarning("Controls filter gate unreadable (" + e.Message + "); fly-by-wire assumed from 25 m/s and 1 m.");
+                log.LogWarning("Controls filter gate unreadable (" + e.Message + "); fly-by-wire assumed from 25 m/s and 1 m.");
             }
             try
             {
@@ -52,7 +57,7 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             }
             catch (Exception e)
             {
-                WingLog.Logger.LogWarning("Aircraft wind unreadable (" + e.Message + "); airspeed ignores wind.");
+                log.LogWarning("Aircraft wind unreadable (" + e.Message + "); airspeed ignores wind.");
             }
             try
             {
@@ -63,7 +68,7 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             }
             catch (Exception e)
             {
-                WingLog.Logger.LogWarning("Helicopter fly-by-wire unreadable (" + e.Message + "); rotary profiles use defaults.");
+                log.LogWarning("Helicopter fly-by-wire unreadable (" + e.Message + "); rotary profiles use defaults.");
             }
             try
             {
@@ -73,7 +78,7 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             }
             catch (Exception e)
             {
-                WingLog.Logger.LogWarning("Hover throttle unreadable (" + e.Message + "); rotary hover trim starts at 0.5.");
+                log.LogWarning("Hover throttle unreadable (" + e.Message + "); rotary hover trim starts at 0.5.");
             }
             try
             {
@@ -85,7 +90,7 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             }
             catch (Exception e)
             {
-                WingLog.Logger.LogWarning("Landing gear unreadable (" + e.Message + "); ground steering uses defaults.");
+                log.LogWarning("Landing gear unreadable (" + e.Message + "); ground steering uses defaults.");
             }
             try
             {
@@ -95,7 +100,7 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             }
             catch (Exception e)
             {
-                WingLog.Logger.LogWarning("Player state unreadable (" + e.Message + "); the player autopilot is disabled.");
+                log.LogWarning("Player state unreadable (" + e.Message + "); the player autopilot is disabled.");
             }
         }
 
@@ -124,7 +129,7 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             if (steer == null) return false;
             lockDeg = (float)gearLockField.GetValue(steer);
             rateDps = (float)gearRateField.GetValue(steer);
-            if (braked > 0) wheelbase = Math.Abs(a.transform.InverseTransformPoint(steer.transform.position).z - brakedZ / braked);
+            if (braked > 0) wheelbase = System.Math.Abs(a.transform.InverseTransformPoint(steer.transform.position).z - brakedZ / braked);
             return true;
         }
 
@@ -149,6 +154,9 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             hoverThrottle = (float)hoverThrottleField.GetValue(controller);
             return hoverThrottle > 0.05f && hoverThrottle < 0.95f;
         }
+
+        private static AccessTools.FieldRef<TClass, TField> Field<TClass, TField>(string name) =>
+            AccessTools.FieldRefAccess<TClass, TField>(Required(typeof(TClass), name));
 
         private static FieldInfo Required(Type type, string name, Type fieldType = null)
         {

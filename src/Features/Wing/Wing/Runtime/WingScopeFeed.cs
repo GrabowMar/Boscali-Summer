@@ -7,6 +7,7 @@ using BoscaliSummer.Modules.Wing.Domain;
 using BoscaliSummer.Modules.Wing.Domain.Pure;
 using BoscaliSummer.Modules.Wing.Networking;
 using BoscaliSummer.Modules.Wing.Presentation;
+using BoscaliSummer.Core.Flight;
 
 namespace BoscaliSummer.Modules.Wing.Runtime
 {

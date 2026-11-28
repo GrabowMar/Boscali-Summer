@@ -1,6 +1,4 @@
-using BoscaliSummer.Modules.Wing.Domain;
-using BoscaliSummer.Core.Flight;
-namespace BoscaliSummer.Modules.Wing.Runtime
+namespace BoscaliSummer.Core.Flight
 {
     internal static class ControlWriter
     {

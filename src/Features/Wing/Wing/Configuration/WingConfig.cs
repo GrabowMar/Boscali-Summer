@@ -6,6 +6,7 @@ using BoscaliSummer.Core.Chatter;
 using BoscaliSummer.Core.Config;
 using BoscaliSummer.Modules.Wing.Domain;
 using BoscaliSummer.Modules.Wing.Runtime;
+using BoscaliSummer.Core.Flight;
 using KeyCode = UnityEngine.KeyCode;
 namespace BoscaliSummer.Modules.Wing.Configuration
 {
@@ -17,7 +18,7 @@ namespace BoscaliSummer.Modules.Wing.Configuration
     {
         internal const int SchemaVersion = 1;
 
-        internal static string DataRoot => Path.Combine(Paths.ConfigPath, "WingCommand", "v1");
+        internal static string DataRoot => AirframeProfiles.DataRoot;
 
         private static bool? simRun;
 

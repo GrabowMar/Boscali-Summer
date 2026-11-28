@@ -9,7 +9,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
     internal static class WingData
     {
         public static List<FormationDefinition> Formations { get; private set; } = new List<FormationDefinition>();
-        public static ProfileLibrary Profiles { get; private set; } = new ProfileLibrary();
 
         public static void Load()
         {
@@ -28,24 +27,8 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             foreach (string e in errors) WingLog.Logger.LogWarning("[Data] formations.user.json: " + e);
             Formations = FormationCatalog.Merge(builtIns, custom);
 
-            LoadProfiles();
+            AirframeProfiles.Reload(WingLog.Logger);
             WingLog.Logger.LogInfo($"[Data] {Formations.Count} formations ({custom.Count} user); tuning and airframes from {root}");
-        }
-
-        public static void LoadProfiles()
-        {
-            string root = WingConfig.DataRoot;
-            var profiles = new ProfileLibrary();
-            Layer(profiles, "airframes.json", Embedded("WingCommand.airframes.json"));
-            Layer(profiles, "airframes.calibrated.json", ReadIfExists(Path.Combine(root, "airframes.calibrated.json")));
-            Layer(profiles, "airframes.user.json", ReadIfExists(Path.Combine(root, "airframes.user.json")));
-            Profiles = profiles;
-        }
-
-        private static void Layer(ProfileLibrary profiles, string source, string json)
-        {
-            if (json == null) return;
-            foreach (string e in profiles.AddLayer(source, json)) WingLog.Logger.LogWarning("[Data] " + e);
         }
 
         private static string Embedded(string name)

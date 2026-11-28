@@ -1,7 +1,5 @@
-using BoscaliSummer.Modules.Wing.Domain;
 using BoscaliSummer.Core.Game;
-using BoscaliSummer.Core.Flight;
-namespace BoscaliSummer.Modules.Wing.Runtime
+namespace BoscaliSummer.Core.Flight
 {
     internal static class ProfileReader
     {
@@ -90,21 +88,21 @@ namespace BoscaliSummer.Modules.Wing.Runtime
                 MaxRadius = a.maxRadius,
                 PublishedStallKmh = def != null && def.aircraftInfo != null ? def.aircraftInfo.stallSpeed : 0f,
             };
-            if (GameAccess.TryReadFlyByWire(a, out float roll, out float g, out float corner))
+            if (FlightAccess.TryReadFlyByWire(a, out float roll, out float g, out float corner))
             {
                 n.FbwMaxRollAngularVel = roll;
                 n.FbwGLimit = g;
                 n.FbwCornerSpeed = corner;
             }
-            if (GameAccess.TryReadHeloFlyByWire(a, out UnityEngine.Vector3 rates, out float heloG))
+            if (FlightAccess.TryReadHeloFlyByWire(a, out UnityEngine.Vector3 rates, out float heloG))
             {
                 n.HeloPitchRate = rates.x;
                 n.HeloYawRate = rates.y;
                 n.HeloRollRate = rates.z;
                 n.HeloGLimit = heloG;
             }
-            if (GameAccess.TryReadHoverThrottle(a, out float hover)) n.HoverCollective = hover;
-            if (GameAccess.TryReadLandingGear(a, out float steerLock, out float steerRate, out float wheelbase))
+            if (FlightAccess.TryReadHoverThrottle(a, out float hover)) n.HoverCollective = hover;
+            if (FlightAccess.TryReadLandingGear(a, out float steerLock, out float steerRate, out float wheelbase))
             {
                 n.SteerLockDeg = steerLock;
                 n.SteerRateDps = steerRate;

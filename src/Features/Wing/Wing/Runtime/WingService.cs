@@ -178,7 +178,7 @@ namespace BoscaliSummer.Modules.Wing.Runtime
                 WingToast.Show("VTOL aircraft cannot fly formation (the game gives them no AI to take over)");
                 return null;
             }
-            var m = new WingMember(a, Members.Count, WingProfiles.For(a)) { Id = nextMemberId++, Seat = Members.Count };
+            var m = new WingMember(a, Members.Count, AirframeProfiles.For(a, WingLog.Logger)) { Id = nextMemberId++, Seat = Members.Count };
             Roster.Add(a.persistentID.Id);
 
             FlyAs(m, WingPilotRoster.Assign(a, pilot));

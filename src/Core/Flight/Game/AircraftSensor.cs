@@ -1,8 +1,6 @@
 using UnityEngine;
 
-using BoscaliSummer.Modules.Wing.Domain;
-using BoscaliSummer.Core.Flight;
-namespace BoscaliSummer.Modules.Wing.Runtime
+namespace BoscaliSummer.Core.Flight
 {
     internal sealed class AircraftSensor
     {
@@ -20,7 +18,7 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             if (!ReferenceEquals(a, gateOf))
             {
                 gateOf = a;
-                hasGate = GameAccess.TryReadFbwGate(a, out gateSpeed, out gateAlt);
+                hasGate = FlightAccess.TryReadFbwGate(a, out gateSpeed, out gateAlt);
                 alwaysOn = a.GetControlsFilter() is HeloControlsFilter;
                 rotors = RotorsOf(a);
             }
@@ -68,7 +66,7 @@ namespace BoscaliSummer.Modules.Wing.Runtime
                 Up = t.up.ToVec3(),
                 Right = t.right.ToVec3(),
                 AngularVelocity = t.InverseTransformDirection(rb.angularVelocity).ToVec3(),
-                Wind = GameAccess.WindOf(a).ToVec3(),
+                Wind = FlightAccess.WindOf(a).ToVec3(),
                 AirDensity = a.airDensity,
                 RadarAlt = a.radarAlt,
                 GroundSpeed = a.speed,

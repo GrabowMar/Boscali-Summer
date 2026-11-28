@@ -8,6 +8,7 @@ using BoscaliSummer.Core.Services;
 using BoscaliSummer.Modules.Wing.Configuration;
 using BoscaliSummer.Modules.Wing.Domain;
 using UnityEngine;
+using BoscaliSummer.Core.Flight;
 
 namespace BoscaliSummer.Modules.Wing.Runtime
 {

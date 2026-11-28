@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using BoscaliSummer.Core.Math;
 using BoscaliSummer.Modules.Wing.Domain;
 using BoscaliSummer.Modules.Wing.Presentation;
+using BoscaliSummer.Core.Flight;
 using static BoscaliSummer.Core.Diagnostics.AutomationArgs;
 
 namespace BoscaliSummer.Modules.Wing.Runtime

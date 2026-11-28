@@ -112,7 +112,7 @@ namespace BoscaliSummer.Modules.Wing.Runtime
         internal void AfterAxisControls(PilotPlayerState state)
         {
             if (faulted) return;
-            Pilot pilot = GameAccess.PilotOf(state);
+            Pilot pilot = FlightAccess.PilotOf(state);
             Aircraft a = pilot != null ? pilot.aircraft : null;
             if (a == null || !Bind(a)) return;
             float dt = Time.fixedDeltaTime;
@@ -131,7 +131,7 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             var pilotInputs = new PilotInputs
             {
                 Pitch = hands.Pitch, Roll = hands.Roll, Yaw = hands.Yaw, Throttle = playerThrottle,
-                Gloc = GameAccess.PilotStrength(state) < 0.2f,
+                Gloc = FlightAccess.PilotStrength(state) < 0.2f,
                 GearDown = a.gearState != LandingGear.GearState.LockedRetracted,
             };
             AutopilotTick t = Session.Step(last, pilotInputs, profile.MinimumSpeed(1f), dt);
@@ -182,7 +182,7 @@ namespace BoscaliSummer.Modules.Wing.Runtime
         internal void AfterThrottle(PilotPlayerState state)
         {
             if (faulted) return;
-            Pilot pilot = GameAccess.PilotOf(state);
+            Pilot pilot = FlightAccess.PilotOf(state);
             Aircraft a = pilot != null ? pilot.aircraft : null;
             if (a == null || a != bound) return;
             ControlInputs inputs = a.GetInputs();
@@ -232,7 +232,7 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             bound = a;
             sensor = new AircraftSensor();
             pipeline = new FixedWingPipeline();
-            profile = WingProfiles.For(a);
+            profile = AirframeProfiles.For(a, WingLog.Logger);
             return true;
         }
 

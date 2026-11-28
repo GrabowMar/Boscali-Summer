@@ -5,6 +5,7 @@ using BoscaliSummer.Modules.Wing.Presentation;
 using BoscaliSummer.Modules.Wing.Runtime;
 using BoscaliSummer.Core.Contracts;
 using BoscaliSummer.Core.Modules;
+using BoscaliSummer.Core.Flight;
 
 namespace BoscaliSummer.Modules.Wing
 {
@@ -54,6 +55,7 @@ namespace BoscaliSummer.Modules.Wing
             WingSavedPilots.Me = context.Settings.Progression?.PilotProfile;
             WingLogExport.Start();
             GameAccess.Initialise();
+            FlightAccess.Initialise(context.Logger);
             WingNet.Init();
             WingData.Load();
 

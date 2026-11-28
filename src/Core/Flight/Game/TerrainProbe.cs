@@ -2,7 +2,7 @@ using System;
 using UnityEngine;
 
 using BoscaliSummer.Core.Math;
-namespace BoscaliSummer.Modules.Wing.Runtime
+namespace BoscaliSummer.Core.Flight
 {
     internal static class TerrainProbe
     {
@@ -13,8 +13,8 @@ namespace BoscaliSummer.Modules.Wing.Runtime
         {
             Vector3 local = at.ToLocal();
             var origin = new Vector3(local.x, local.y + CastHeight, local.z);
-            if (Physics.Raycast(origin, Vector3.down, out RaycastHit hit, 2f * CastHeight + Math.Abs(at.Y), PhysicsLayers.StaticsMask))
-                return Math.Max(0f, hit.point.GlobalY());
+            if (Physics.Raycast(origin, Vector3.down, out RaycastHit hit, 2f * CastHeight + System.Math.Abs(at.Y), PhysicsLayers.StaticsMask))
+                return System.Math.Max(0f, hit.point.GlobalY());
             return 0f;
         }
 
@@ -24,7 +24,7 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             var origin = new Vector3(local.x, local.y + CastHeight, local.z);
             groundY = 0f;
             normalY = 0f;
-            if (!Physics.Raycast(origin, Vector3.down, out RaycastHit hit, 2f * CastHeight + Math.Abs(at.Y), PhysicsLayers.StaticsMask))
+            if (!Physics.Raycast(origin, Vector3.down, out RaycastHit hit, 2f * CastHeight + System.Math.Abs(at.Y), PhysicsLayers.StaticsMask))
                 return false;
             groundY = hit.point.GlobalY();
             normalY = hit.normal.y;
@@ -40,7 +40,7 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             near = 0f;
             for (int i = 0; i < LookAheadSeconds.Length; i++)
             {
-                top = Math.Max(top, GroundY(pos + h * LookAheadSeconds[i]));
+                top = System.Math.Max(top, GroundY(pos + h * LookAheadSeconds[i]));
                 if (i == 1) near = top;
             }
             return top;
@@ -50,7 +50,7 @@ namespace BoscaliSummer.Modules.Wing.Runtime
         {
             Vec3 h = vel.Horizontal;
             float top = 0f;
-            for (int i = 0; i < FarSeconds.Length; i++) top = Math.Max(top, GroundY(pos + h * FarSeconds[i]));
+            for (int i = 0; i < FarSeconds.Length; i++) top = System.Math.Max(top, GroundY(pos + h * FarSeconds[i]));
             return top;
         }
     }
