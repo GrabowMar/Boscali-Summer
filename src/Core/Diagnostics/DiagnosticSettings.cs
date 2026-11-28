@@ -24,16 +24,7 @@ namespace BoscaliSummer.Core.Diagnostics
                 "allowing consecutive support requests without waiting. " +
                 "Host-authoritative: on a server, only the host's value decides what is allowed.");
             FootprintProfiler = config.Bind("Debug", "FootprintProfiler", false,
-                "DEVELOPER TOOL: measure what Boscali itself costs per frame, per module and per " +
-                "method (read it with `nomod bridge footprint` or the BepInEx log). Wraps every " +
-                "Boscali Update and patch while on, which itself costs a little; free when off. " +
-                "Applies live. Client-local.");
-            if (FootprintProfiler.Value) NOModKitTelemetry.StartWhenReady(deep: false);
-            FootprintProfiler.SettingChanged += (_, __) =>
-            {
-                if (FootprintProfiler.Value) Diagnostics.FootprintProfiler.Start(deep: false);
-                else Diagnostics.FootprintProfiler.Stop();
-            };
+                "Retired: no longer has any effect.");
         }
     }
 }

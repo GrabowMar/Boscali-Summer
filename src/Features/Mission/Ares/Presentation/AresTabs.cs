@@ -242,7 +242,6 @@ namespace BoscaliSummer.Features.Ares.Presentation
             AvCellGrid dev = flow.Grid(2);
             ConfigToggle(flow, dev, page, "VERBOSE LOG", settings.Diagnostics.VerboseLogging);
             ConfigToggle(flow, dev, page, "WING LOG", settings.Wing.VerboseLogging);
-            ConfigToggle(flow, dev, page, "FOOTPRINT", settings.Diagnostics.FootprintProfiler);
             ConfigToggle(flow, dev, page, "DEV TOOLS", settings.Wing.DevTools);
             ConfigEntry<bool> devTools = settings.Wing.DevTools;
             ConfigToggle(flow, dev, page, "WING OVERLAY", settings.Wing.Overlay, () => devTools.Value);
