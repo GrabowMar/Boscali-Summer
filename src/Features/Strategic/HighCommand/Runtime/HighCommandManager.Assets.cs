@@ -4,7 +4,6 @@ using NuclearOption.Networking;
 using UnityEngine;
 using BoscaliSummer.Core;
 using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Contracts.Scope;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Math;
 using BoscaliSummer.Features.HighCommand.Domain;

@@ -4,7 +4,6 @@ using System.IO;
 using UnityEngine;
 using BoscaliSummer.Core;
 using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Contracts.Scope;
 using BoscaliSummer.Core.Fx;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Lifecycle;

@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
-using BoscaliSummer.Features.Hud.Domain;
 using BoscaliSummer.Features.Hud.Domain.Scope;
 
 namespace BoscaliSummer.Features.Hud.Presentation.Scope

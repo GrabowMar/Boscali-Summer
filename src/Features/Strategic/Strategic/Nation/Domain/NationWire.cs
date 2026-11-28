@@ -2,7 +2,6 @@ using System;
 using System.IO;
 using System.Text;
 using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Contracts.Scope;
 
 namespace BoscaliSummer.Features.Strategic.Nation.Domain
 {

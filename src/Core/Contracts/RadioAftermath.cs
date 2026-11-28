@@ -1,5 +1,3 @@
-using System;
-
 namespace BoscaliSummer.Core.Contracts
 {
     internal static class RadioAftermath

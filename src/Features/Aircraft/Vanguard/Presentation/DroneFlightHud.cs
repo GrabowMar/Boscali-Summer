@@ -6,7 +6,6 @@ using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Features.Vanguard.Configuration;
 using BoscaliSummer.Features.Vanguard.Domain;
 using BoscaliSummer.Features.Vanguard.Runtime;
-using BoscaliSummer.Ui;
 using BoscaliSummer.Ui.Fui;
 using BoscaliSummer.Ui.Pure;
 

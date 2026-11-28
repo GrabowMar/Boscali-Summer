@@ -5,7 +5,6 @@ using BepInEx.Logging;
 using HarmonyLib;
 using UnityEngine;
 using UnityEngine.Rendering.Universal;
-using UnityEngine.Rendering.Universal.Internal;
 using BoscaliSummer.Features.Effects.Domain;
 
 namespace BoscaliSummer.Features.Effects.Runtime

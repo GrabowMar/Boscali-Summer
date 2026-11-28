@@ -1,5 +1,4 @@
 using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Contracts.Scope;
 
 namespace BoscaliSummer.Features.Strategic.Nation.Domain
 {

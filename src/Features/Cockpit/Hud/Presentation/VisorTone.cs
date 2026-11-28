@@ -1,7 +1,6 @@
 using UnityEngine;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Features.Hud.Domain;
-using BoscaliSummer.Features.Hud.Domain.Scope;
 
 namespace BoscaliSummer.Features.Hud.Presentation
 {

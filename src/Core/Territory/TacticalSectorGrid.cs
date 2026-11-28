@@ -4,7 +4,6 @@ using System.Runtime.CompilerServices;
 #if !NET8_0_OR_GREATER
 using UnityEngine;
 using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Contracts.Scope;
 using BoscaliSummer.Core.Math;
 #endif
 

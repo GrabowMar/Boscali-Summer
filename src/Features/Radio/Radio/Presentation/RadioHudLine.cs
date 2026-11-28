@@ -1,5 +1,4 @@
 using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Contracts.Scope;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Features.Radio.Domain;
 using BoscaliSummer.Features.Radio.Runtime;

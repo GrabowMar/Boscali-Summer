@@ -1,17 +1,9 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.UI;
 using Object = UnityEngine.Object;
-using BoscaliSummer.Core;
 using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Contracts.Scope;
-using BoscaliSummer.Core.Services;
-using BoscaliSummer.Core.Util;
 using BoscaliSummer.Features.Command.Domain;
-using BoscaliSummer.Ui;
-using BoscaliSummer.Ui.Fui;
-using BoscaliSummer.Ui.Pure;
 
 namespace BoscaliSummer.Features.Command.Presentation.MapUi
 {

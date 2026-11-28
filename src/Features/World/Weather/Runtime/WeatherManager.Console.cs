@@ -1,10 +1,7 @@
-using System.Collections.Generic;
 using UnityEngine;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Features.Weather.Configuration;
 using BoscaliSummer.Features.Weather.Domain;
-using BoscaliSummer.Features.Weather.Presentation;
-using BoscaliSummer.Features.Weather.Presentation.MetOffice;
 
 namespace BoscaliSummer.Features.Weather.Runtime
 {

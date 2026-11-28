@@ -1,4 +1,3 @@
-using System;
 using System.Collections.Generic;
 using BepInEx.Configuration;
 using Newtonsoft.Json;

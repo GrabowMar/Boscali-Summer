@@ -2,7 +2,6 @@ using System;
 using UnityEngine;
 using BoscaliSummer.Core;
 using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Contracts.Scope;
 using BoscaliSummer.Core.Math;
 using BoscaliSummer.Features.TheaterOps.Domain;
 

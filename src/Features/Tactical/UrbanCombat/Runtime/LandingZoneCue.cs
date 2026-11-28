@@ -2,7 +2,6 @@ using System.Collections.Generic;
 using System.Globalization;
 using UnityEngine;
 using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Contracts.Scope;
 using BoscaliSummer.Core.Fx;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Lifecycle;
@@ -10,7 +9,6 @@ using BoscaliSummer.Core.Services;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Features.UrbanCombat.Visuals;
 using BoscaliSummer.Ui;
-using BoscaliSummer.Ui.Fui;
 using BoscaliSummer.Ui.Pure;
 
 namespace BoscaliSummer.Features.UrbanCombat.Runtime

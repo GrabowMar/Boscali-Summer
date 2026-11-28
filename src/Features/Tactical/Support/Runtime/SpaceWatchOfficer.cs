@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using UnityEngine;
 using BoscaliSummer.Core;
 using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Contracts.Scope;
 using BoscaliSummer.Features.Support.Domain.Fronts;
 using BoscaliSummer.Features.Support.Domain.Space;
 

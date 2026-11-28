@@ -3,8 +3,6 @@ using RoadPathfinding;
 using UnityEngine;
 using UnityEngine.UI;
 using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Contracts.Scope;
-using BoscaliSummer.Core.Services;
 using BoscaliSummer.Features.Command.Presentation.MapUi;
 
 namespace BoscaliSummer.Features.Command.Presentation

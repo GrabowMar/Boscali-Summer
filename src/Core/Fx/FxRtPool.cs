@@ -1,7 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
 using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Contracts.Scope;
 
 namespace BoscaliSummer.Core.Fx
 {

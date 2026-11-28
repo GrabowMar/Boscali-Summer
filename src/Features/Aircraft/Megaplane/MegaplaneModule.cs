@@ -1,12 +1,10 @@
 using System;
-using System.Linq;
 using Cysharp.Threading.Tasks;
 using HarmonyLib;
 using NuclearOption.Networking;
 using NuclearOption.SceneLoading;
 using UnityEngine;
 using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Contracts.Scope;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Modules;
 

@@ -1,5 +1,3 @@
-using System;
-
 namespace BoscaliSummer.Features.Support.Domain.Fronts
 {
     internal sealed class SatelliteLaunchTracker

@@ -1,10 +1,6 @@
 using System;
 using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Contracts.Scope;
-using BoscaliSummer.Core.Flight.Control;
 using BoscaliSummer.Core.Flight.Game;
-using BoscaliSummer.Core.Flight.Guidance;
-using BoscaliSummer.Core.Flight.Limits;
 using BoscaliSummer.Core.Modules;
 using BoscaliSummer.Features.Autopilot.Configuration;
 using BoscaliSummer.Features.Autopilot.Patches;

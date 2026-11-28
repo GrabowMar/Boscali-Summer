@@ -1,9 +1,7 @@
-using System;
 using System.Collections.Generic;
 using HarmonyLib;
 using NuclearOption.Effects;
 using UnityEngine;
-using UnityEngine.Rendering;
 using BoscaliSummer.Features.Immersion.Domain;
 using BoscaliSummer.Core.Util;
 

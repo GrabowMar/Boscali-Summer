@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Contracts.Scope;
 using BoscaliSummer.Core.Net;
 using BoscaliSummer.Features.TheaterOps.Configuration;
 using BoscaliSummer.Features.TheaterOps.Domain;

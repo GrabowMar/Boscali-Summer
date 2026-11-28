@@ -1,4 +1,3 @@
-using System;
 using System.Globalization;
 using BoscaliSummer.Features.Support.Domain.Fronts;
 using BoscaliSummer.Features.Support.Domain.Space;

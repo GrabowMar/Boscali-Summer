@@ -3,13 +3,9 @@ using System.Collections.Generic;
 using HarmonyLib;
 using UnityEngine;
 using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Contracts.Scope;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Features.Hud.Domain;
-using BoscaliSummer.Features.Hud.Domain.Scope;
-using BoscaliSummer.Features.Hud.Presentation;
 using BoscaliSummer.Features.Hud.Presentation.Scope;
-using BoscaliSummer.Features.Hud.Presentation.Scope.Pages;
 using BoscaliSummer.Core.Util;
 
 namespace BoscaliSummer.Features.Hud.Runtime

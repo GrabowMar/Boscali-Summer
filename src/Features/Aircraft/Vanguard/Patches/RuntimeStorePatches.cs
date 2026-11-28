@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using HarmonyLib;
 using BoscaliSummer.Core.Diagnostics;
-using BoscaliSummer.Features.Vanguard.Presentation;
 using BoscaliSummer.Features.Vanguard.Runtime;
 
 namespace BoscaliSummer.Features.Vanguard.Patches

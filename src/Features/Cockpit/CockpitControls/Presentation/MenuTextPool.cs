@@ -1,10 +1,8 @@
 using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
-using BoscaliSummer.Features.CockpitControls.Domain;
 using BoscaliSummer.Features.CockpitControls.Domain.Menu;
 using BoscaliSummer.Ui;
-using BoscaliSummer.Ui.Fui;
 using BoscaliSummer.Ui.Pure;
 
 namespace BoscaliSummer.Features.CockpitControls.Presentation

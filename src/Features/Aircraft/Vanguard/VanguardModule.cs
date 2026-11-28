@@ -2,9 +2,7 @@ using System;
 using System.Linq;
 using BepInEx.Bootstrap;
 using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Contracts.Scope;
 using BoscaliSummer.Core.Modules;
-using BoscaliSummer.Features.Vanguard.Presentation;
 using BoscaliSummer.Features.Vanguard.Runtime;
 
 namespace BoscaliSummer.Features.Vanguard

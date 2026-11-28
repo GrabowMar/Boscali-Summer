@@ -2,7 +2,6 @@ using System;
 using UnityEngine;
 using Object = UnityEngine.Object;
 using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Contracts.Scope;
 using BoscaliSummer.Core.Util;
 using BoscaliSummer.Features.Immersion.Configuration;
 using BoscaliSummer.Features.Immersion.Domain;

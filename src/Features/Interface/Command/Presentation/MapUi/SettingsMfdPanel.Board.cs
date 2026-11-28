@@ -1,7 +1,5 @@
-using System;
 using System.Collections.Generic;
 using BoscaliSummer.Core.Ui;
-using BoscaliSummer.Ui;
 using BoscaliSummer.Ui.Fui;
 using BoscaliSummer.Ui.Pure;
 

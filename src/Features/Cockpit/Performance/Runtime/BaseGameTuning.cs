@@ -4,7 +4,6 @@ using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 using BoscaliSummer.Core;
-using BoscaliSummer.Core.Diagnostics;
 using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Features.Performance.Configuration;
 using BoscaliSummer.Features.Performance.Domain;

@@ -1,7 +1,6 @@
 using System;
 using System.Globalization;
 using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Contracts.Scope;
 
 namespace BoscaliSummer.Features.TheaterOps.Domain
 {

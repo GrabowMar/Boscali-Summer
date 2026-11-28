@@ -1,7 +1,6 @@
 using System.Collections.Generic;
 using HarmonyLib;
 using NuclearOption.MissionEditorScripts;
-using NuclearOption.UI;
 using UnityEngine;
 using UnityEngine.UI;
 using BoscaliSummer.Core.Game;
@@ -10,7 +9,6 @@ using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Features.Command.Configuration;
 using BoscaliSummer.Features.Command.Domain;
 using BoscaliSummer.Features.Command.Presentation;
-using BoscaliSummer.Features.Command.Presentation.Str;
 
 namespace BoscaliSummer.Features.Command.Runtime
 {

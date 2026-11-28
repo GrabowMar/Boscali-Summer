@@ -1,5 +1,4 @@
 using System;
-using UnityEngine;
 using BoscaliSummer.Core;
 using BoscaliSummer.Features.Vanguard.Domain;
 

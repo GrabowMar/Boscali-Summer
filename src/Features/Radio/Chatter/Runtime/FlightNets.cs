@@ -6,7 +6,6 @@ using NuclearOption.Networking;
 using UnityEngine;
 using BoscaliSummer.Core.Chatter;
 using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Contracts.Scope;
 using BoscaliSummer.Core.Math;
 using BoscaliSummer.Core.Services;
 

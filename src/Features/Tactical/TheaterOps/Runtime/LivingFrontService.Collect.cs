@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using NuclearOption.SavedMission;
 using UnityEngine;
 using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Contracts.Scope;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Math;
 using BoscaliSummer.Features.TheaterOps.Domain;

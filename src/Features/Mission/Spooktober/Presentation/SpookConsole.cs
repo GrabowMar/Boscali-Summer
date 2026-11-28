@@ -1,9 +1,7 @@
-using System;
 using System.Collections.Generic;
 using UnityEngine;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Features.Spooktober.Domain;
-using BoscaliSummer.Ui;
 using BoscaliSummer.Ui.Fui;
 using BoscaliSummer.Ui.Pure;
 

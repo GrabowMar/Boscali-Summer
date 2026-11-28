@@ -1,5 +1,4 @@
 using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Contracts.Scope;
 using BoscaliSummer.Features.Weather.Domain;
 
 namespace BoscaliSummer.Features.Weather.Runtime

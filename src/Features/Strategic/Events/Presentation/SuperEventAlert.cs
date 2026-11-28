@@ -4,7 +4,6 @@ using UnityEngine;
 using UnityEngine.UI;
 using BoscaliSummer.Core;
 using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Contracts.Scope;
 using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Features.Events.Configuration;
 using BoscaliSummer.Features.Events.Runtime;

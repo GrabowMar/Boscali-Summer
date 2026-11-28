@@ -5,8 +5,6 @@ using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Features.Weather.Configuration;
 using BoscaliSummer.Features.Weather.Domain;
 using BoscaliSummer.Features.Weather.Runtime;
-using BoscaliSummer.Ui;
-using BoscaliSummer.Ui.Fui;
 using BoscaliSummer.Ui.Pure;
 
 namespace BoscaliSummer.Features.Weather.Presentation

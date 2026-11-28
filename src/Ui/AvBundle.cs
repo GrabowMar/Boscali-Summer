@@ -3,8 +3,6 @@ using System.Collections.Generic;
 using System.IO;
 using TMPro;
 using UnityEngine;
-using UnityEngine.UI;
-using BoscaliSummer.Ui.Fui;
 
 namespace BoscaliSummer.Ui
 {

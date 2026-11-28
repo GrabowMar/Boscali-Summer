@@ -1,23 +1,7 @@
-using System;
-using System.Collections.Generic;
-using BepInEx.Logging;
-using NuclearOption.MissionEditorScripts;
 using UnityEngine;
-using UnityEngine.Rendering;
-using UnityEngine.Rendering.Universal;
 using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Contracts.Scope;
-using BoscaliSummer.Core.Fx;
 using BoscaliSummer.Core.Game;
-using BoscaliSummer.Core.Lifecycle;
-using BoscaliSummer.Core.Modules;
-using BoscaliSummer.Core.Services;
-using BoscaliSummer.Features.Weather.Audio;
-using BoscaliSummer.Features.Weather.Configuration;
 using BoscaliSummer.Features.Weather.Domain;
-using BoscaliSummer.Features.Weather.Networking;
-using BoscaliSummer.Features.Weather.Presentation;
-using BoscaliSummer.Features.Weather.Presentation.MetOffice;
 using BoscaliSummer.Features.Weather.Visuals;
 
 namespace BoscaliSummer.Features.Weather.Runtime

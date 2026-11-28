@@ -1,6 +1,5 @@
 using System;
 using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Contracts.Scope;
 using BoscaliSummer.Core.Modules;
 using BoscaliSummer.Features.Ares.Presentation;
 using BoscaliSummer.Features.Ares.Runtime;

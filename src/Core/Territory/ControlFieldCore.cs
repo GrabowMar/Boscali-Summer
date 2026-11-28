@@ -1,5 +1,3 @@
-using System;
-
 namespace BoscaliSummer.Core.Territory
 {
     internal enum ControlState : byte

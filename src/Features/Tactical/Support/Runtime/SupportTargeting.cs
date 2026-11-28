@@ -1,7 +1,6 @@
 using NuclearOption.Networking;
 using UnityEngine;
 using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Contracts.Scope;
 
 namespace BoscaliSummer.Features.Support.Runtime
 {

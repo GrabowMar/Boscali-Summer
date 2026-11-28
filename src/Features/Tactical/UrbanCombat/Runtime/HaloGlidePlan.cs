@@ -1,7 +1,6 @@
 using System;
 using UnityEngine;
 using BoscaliSummer.Core.Math;
-using BoscaliSummer.Features.UrbanCombat.Visuals;
 
 namespace BoscaliSummer.Features.UrbanCombat.Runtime
 {

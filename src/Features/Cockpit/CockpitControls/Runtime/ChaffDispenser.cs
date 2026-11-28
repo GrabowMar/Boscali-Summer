@@ -11,7 +11,6 @@ using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Features.CockpitControls.Configuration;
 using BoscaliSummer.Features.CockpitControls.Domain;
-using BoscaliSummer.Features.CockpitControls.Domain.Menu;
 
 namespace BoscaliSummer.Features.CockpitControls.Runtime
 {

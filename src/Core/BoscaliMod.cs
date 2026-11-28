@@ -6,7 +6,6 @@ using HarmonyLib;
 using UnityEngine;
 using BoscaliSummer.Core.Config;
 using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Contracts.Scope;
 using BoscaliSummer.Core.Diagnostics;
 using BoscaliSummer.Core.Fx;
 using BoscaliSummer.Core.Game;

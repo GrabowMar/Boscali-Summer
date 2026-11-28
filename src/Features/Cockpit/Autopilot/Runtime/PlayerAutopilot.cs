@@ -4,7 +4,6 @@ using BepInEx.Logging;
 using NuclearOption.MissionEditorScripts;
 using UnityEngine;
 using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Contracts.Scope;
 using BoscaliSummer.Core.Flight.Control;
 using BoscaliSummer.Core.Flight.Game;
 using BoscaliSummer.Core.Flight.Guidance;

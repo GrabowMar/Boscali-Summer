@@ -5,9 +5,7 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 using BoscaliSummer.Core.Game;
-using BoscaliSummer.Ui;
 using BoscaliSummer.Ui.Fui;
-using BoscaliSummer.Ui.Pure;
 
 namespace BoscaliSummer.Features.Command.Presentation.MapUi
 {

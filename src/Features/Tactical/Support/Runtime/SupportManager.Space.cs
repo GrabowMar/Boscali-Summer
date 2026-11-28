@@ -2,7 +2,6 @@ using System;
 using NuclearOption.Networking;
 using UnityEngine;
 using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Contracts.Scope;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Features.Support.Domain.Space;
 using BoscaliSummer.Features.Support.Networking;

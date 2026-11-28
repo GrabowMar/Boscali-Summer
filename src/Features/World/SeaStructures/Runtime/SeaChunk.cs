@@ -1,5 +1,4 @@
 using UnityEngine;
-using BoscaliSummer.Core.Game;
 
 namespace BoscaliSummer.Features.SeaStructures.Runtime
 {

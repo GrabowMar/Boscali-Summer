@@ -4,7 +4,6 @@ using BepInEx.Logging;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
-using BoscaliSummer.Ui;
 using BoscaliSummer.Ui.Fui;
 using BoscaliSummer.Ui.Pure;
 

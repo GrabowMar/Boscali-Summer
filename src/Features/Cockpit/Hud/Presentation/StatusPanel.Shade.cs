@@ -2,7 +2,6 @@ using Unity.Collections;
 using UnityEngine;
 using UnityEngine.UI;
 using BoscaliSummer.Core.Ui;
-using BoscaliSummer.Features.Hud.Domain;
 using BoscaliSummer.Features.Hud.Domain.Scope;
 
 namespace BoscaliSummer.Features.Hud.Presentation

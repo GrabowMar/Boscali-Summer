@@ -4,7 +4,6 @@ using UnityEngine.Rendering.Universal;
 using BoscaliSummer.Core;
 using BoscaliSummer.Core.Assets;
 using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Contracts.Scope;
 using BoscaliSummer.Core.Fx;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Math;

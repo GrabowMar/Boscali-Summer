@@ -4,7 +4,6 @@ using HarmonyLib;
 using UnityEngine;
 using BoscaliSummer.Core.Modules;
 using BoscaliSummer.Features.Vanguard.Domain;
-using BoscaliSummer.Features.Vanguard.Presentation;
 using BoscaliSummer.Core.Util;
 
 namespace BoscaliSummer.Features.Vanguard.Runtime

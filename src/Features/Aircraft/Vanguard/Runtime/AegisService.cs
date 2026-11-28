@@ -1,6 +1,5 @@
 using UnityEngine;
 using BoscaliSummer.Core.Lifecycle;
-using BoscaliSummer.Features.Vanguard.Runtime;
 
 namespace BoscaliSummer.Features.Vanguard.Runtime
 {

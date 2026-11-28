@@ -1,7 +1,6 @@
 using System.Collections.Generic;
 using Rewired;
 using UnityEngine;
-using BoscaliSummer.Features.CockpitControls.Domain;
 using BoscaliSummer.Features.CockpitControls.Domain.Menu;
 
 namespace BoscaliSummer.Features.CockpitControls.Runtime

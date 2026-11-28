@@ -1,5 +1,4 @@
 using System;
-using BoscaliSummer.Ui.Fui;
 
 namespace BoscaliSummer.Ui.Pure
 {

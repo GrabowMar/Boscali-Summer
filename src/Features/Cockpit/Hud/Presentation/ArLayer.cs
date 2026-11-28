@@ -7,11 +7,8 @@ using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Services;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Features.Hud.Domain;
-using BoscaliSummer.Features.Hud.Domain.Scope;
-using BoscaliSummer.Features.Hud.Presentation.Scope;
 using BoscaliSummer.Features.Hud.Runtime;
 using BoscaliSummer.Ui;
-using BoscaliSummer.Ui.Fui;
 using BoscaliSummer.Ui.Pure;
 using BoscaliSummer.Core.Util;
 

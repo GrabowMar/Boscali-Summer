@@ -1,10 +1,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.Audio;
 using BoscaliSummer.Ui;
-using BoscaliSummer.Ui.Fui;
-using BoscaliSummer.Ui.Pure;
 
 namespace BoscaliSummer.Core.Fx
 {

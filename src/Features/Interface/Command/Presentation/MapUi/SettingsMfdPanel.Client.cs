@@ -2,7 +2,6 @@ using System;
 using BepInEx.Configuration;
 using UnityEngine;
 using BoscaliSummer.Core.Ui;
-using BoscaliSummer.Ui;
 using BoscaliSummer.Ui.Fui;
 using BoscaliSummer.Ui.Pure;
 

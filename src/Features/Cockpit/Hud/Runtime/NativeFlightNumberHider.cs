@@ -5,7 +5,6 @@ using UnityEngine;
 using UnityEngine.UI;
 using BoscaliSummer.Core;
 using BoscaliSummer.Features.Hud.Domain;
-using BoscaliSummer.Features.Hud.Domain.Scope;
 
 namespace BoscaliSummer.Features.Hud.Runtime
 {

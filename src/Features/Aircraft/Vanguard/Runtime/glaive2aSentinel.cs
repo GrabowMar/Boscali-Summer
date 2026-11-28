@@ -5,7 +5,6 @@ using BoscaliSummer.Core;
 using BoscaliSummer.Features.Vanguard.Domain;
 using BoscaliSummer.Core.Net;
 using BoscaliSummer.Features.Vanguard.Networking;
-using BoscaliSummer.Features.Vanguard.Presentation;
 
 namespace BoscaliSummer.Features.Vanguard.Runtime
 {

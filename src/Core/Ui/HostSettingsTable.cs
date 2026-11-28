@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Globalization;
 using BepInEx.Configuration;
 using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Contracts.Scope;
 
 namespace BoscaliSummer.Core.Ui
 {

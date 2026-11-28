@@ -4,7 +4,6 @@ using UnityEngine;
 using UnityEngine.UI;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Features.Support.Presentation.Ops;
-using BoscaliSummer.Ui;
 using BoscaliSummer.Ui.Fui;
 using BoscaliSummer.Ui.Pure;
 

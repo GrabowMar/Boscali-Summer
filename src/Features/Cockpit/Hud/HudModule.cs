@@ -1,11 +1,8 @@
 using System;
 using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Contracts.Scope;
 using BoscaliSummer.Core.Modules;
 using BoscaliSummer.Features.Hud.Patches;
 using BoscaliSummer.Features.Hud.Presentation;
-using BoscaliSummer.Features.Hud.Presentation.Scope;
-using BoscaliSummer.Features.Hud.Presentation.Scope.Pages;
 
 namespace BoscaliSummer.Features.Hud
 {

@@ -5,7 +5,6 @@ using NuclearOption.SavedMission;
 using UnityEngine;
 using BoscaliSummer.Core;
 using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Contracts.Scope;
 using BoscaliSummer.Core.Math;
 using BoscaliSummer.Core.Services;
 using BoscaliSummer.Features.TheaterOps.Domain;

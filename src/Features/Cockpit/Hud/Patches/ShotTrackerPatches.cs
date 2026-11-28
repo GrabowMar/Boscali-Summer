@@ -4,7 +4,6 @@ using HarmonyLib;
 using UnityEngine;
 using BoscaliSummer.Core.Diagnostics;
 using BoscaliSummer.Features.Hud.Domain;
-using BoscaliSummer.Features.Hud.Domain.Scope;
 using BoscaliSummer.Core.Game;
 
 namespace BoscaliSummer.Features.Hud.Patches

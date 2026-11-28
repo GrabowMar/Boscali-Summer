@@ -1,4 +1,3 @@
-using System;
 using BoscaliSummer.Core.Math;
 
 namespace BoscaliSummer.Core.Flight.Control

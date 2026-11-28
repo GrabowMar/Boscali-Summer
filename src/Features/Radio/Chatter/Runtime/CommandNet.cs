@@ -1,6 +1,5 @@
 using BoscaliSummer.Core.Chatter;
 using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Contracts.Scope;
 using BoscaliSummer.Core.Services;
 
 namespace BoscaliSummer.Features.Chatter.Runtime

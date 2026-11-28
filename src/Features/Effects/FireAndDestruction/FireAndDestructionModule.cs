@@ -1,9 +1,7 @@
 using System;
 using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Contracts.Scope;
 using BoscaliSummer.Core.Modules;
 using BoscaliSummer.Core.Ui;
-using BoscaliSummer.Features.Effects.Buildings;
 using BoscaliSummer.Features.FireAndDestruction.Configuration;
 using BoscaliSummer.Features.FireAndDestruction.Networking;
 using BoscaliSummer.Features.FireAndDestruction.Patches;

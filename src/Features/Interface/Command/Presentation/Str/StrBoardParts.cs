@@ -2,7 +2,6 @@ using System;
 using TMPro;
 using UnityEngine;
 using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Contracts.Scope;
 using BoscaliSummer.Features.Command.Domain;
 using BoscaliSummer.Ui;
 using BoscaliSummer.Ui.Fui;

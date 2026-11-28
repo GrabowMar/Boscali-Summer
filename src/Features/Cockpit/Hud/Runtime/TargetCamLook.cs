@@ -2,7 +2,6 @@ using HarmonyLib;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
-using BoscaliSummer.Core.Fx;
 using BoscaliSummer.Core.Util;
 
 namespace BoscaliSummer.Features.Hud.Runtime

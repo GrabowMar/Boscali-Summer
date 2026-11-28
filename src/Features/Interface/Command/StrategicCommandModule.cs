@@ -2,7 +2,6 @@ using System;
 using BoscaliSummer.Core.Modules;
 using BoscaliSummer.Features.Command.Presentation;
 using BoscaliSummer.Features.Command.Presentation.MapUi;
-using BoscaliSummer.Features.Command.Presentation.Str;
 using BoscaliSummer.Features.Command.Runtime;
 
 namespace BoscaliSummer.Features.Command

@@ -1,8 +1,6 @@
 using UnityEngine;
 using UnityEngine.UI;
 using BoscaliSummer.Ui;
-using BoscaliSummer.Ui.Fui;
-using BoscaliSummer.Ui.Pure;
 
 namespace BoscaliSummer.Core.Ui
 {

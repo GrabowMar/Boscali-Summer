@@ -1,7 +1,6 @@
 using UnityEngine;
 using UnityEngine.Rendering;
 using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Contracts.Scope;
 using BoscaliSummer.Core.Fx;
 using BoscaliSummer.Features.Weather.Domain;
 

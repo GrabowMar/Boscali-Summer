@@ -1,4 +1,3 @@
-using System;
 using BoscaliSummer.Core.Flight.Control;
 using BoscaliSummer.Core.Flight.Guidance;
 using BoscaliSummer.Core.Math;

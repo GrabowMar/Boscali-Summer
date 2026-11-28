@@ -2,14 +2,11 @@ using System;
 using System.Collections.Generic;
 using BepInEx.Logging;
 using UnityEngine;
-using UnityEngine.EventSystems;
 using BoscaliSummer.Core.Config;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Features.Ares.Domain;
-using BoscaliSummer.Ui;
-using BoscaliSummer.Ui.Fui;
 using BoscaliSummer.Ui.Pure;
 
 namespace BoscaliSummer.Features.Ares.Runtime

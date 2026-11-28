@@ -1,4 +1,3 @@
-using System;
 using BoscaliSummer.Core.Flight.Control;
 
 namespace BoscaliSummer.Core.Flight.Guidance

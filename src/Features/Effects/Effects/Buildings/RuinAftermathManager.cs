@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using UnityEngine;
-using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Features.Effects.Configuration;
 using BoscaliSummer.Features.Effects.Fire;

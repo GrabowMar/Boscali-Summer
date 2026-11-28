@@ -1,6 +1,5 @@
 using System;
 using UnityEngine;
-using UnityEngine.UI;
 using static BoscaliSummer.Core.Contracts.Scope.ScopeTone;
 using BoscaliSummer.Core.Contracts;
 using BoscaliSummer.Core.Contracts.Scope;
@@ -10,7 +9,6 @@ using BoscaliSummer.Features.Hud.Domain.Scope;
 using BoscaliSummer.Features.Hud.Presentation.Scope;
 using BoscaliSummer.Features.Hud.Presentation.Scope.Pages;
 using BoscaliSummer.Ui;
-using BoscaliSummer.Ui.Fui;
 using BoscaliSummer.Ui.Pure;
 
 namespace BoscaliSummer.Features.Hud.Presentation

@@ -1,8 +1,6 @@
 using System;
-using System.Collections.Generic;
 using System.Globalization;
 using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Contracts.Scope;
 using static BoscaliSummer.Core.Math.Scalar;
 
 namespace BoscaliSummer.Features.Command.Domain

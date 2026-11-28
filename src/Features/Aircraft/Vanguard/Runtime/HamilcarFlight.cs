@@ -1,11 +1,9 @@
-using System.Collections.Generic;
 using UnityEngine;
 using BoscaliSummer.Core;
 using BoscaliSummer.Core.Fx;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Features.Vanguard.Domain;
-using BoscaliSummer.Features.Vanguard.Presentation;
 
 namespace BoscaliSummer.Features.Vanguard.Runtime
 {

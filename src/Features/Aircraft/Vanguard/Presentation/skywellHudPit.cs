@@ -1,7 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
 using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Contracts.Scope;
 using BoscaliSummer.Features.Vanguard.Domain;
 using BoscaliSummer.Features.Vanguard.Networking;
 using BoscaliSummer.Features.Vanguard.Runtime;

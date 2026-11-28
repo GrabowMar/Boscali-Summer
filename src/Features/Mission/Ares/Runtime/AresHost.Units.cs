@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Reflection;
 using HarmonyLib;
 using UnityEngine;
-using BoscaliSummer.Core.Game;
 
 namespace BoscaliSummer.Features.Ares.Runtime
 {

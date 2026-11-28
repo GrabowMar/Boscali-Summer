@@ -1,7 +1,6 @@
 using System;
 using UnityEngine;
 using static BoscaliSummer.Core.Contracts.Scope.ScopeTone;
-using BoscaliSummer.Core.Contracts;
 using BoscaliSummer.Core.Contracts.Scope;
 using BoscaliSummer.Core.Math;
 

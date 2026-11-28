@@ -3,9 +3,7 @@ using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.UI;
 using BoscaliSummer.Core.Fx;
-using BoscaliSummer.Ui;
 using BoscaliSummer.Ui.Fui;
-using BoscaliSummer.Ui.Pure;
 
 namespace BoscaliSummer.Features.Events.Presentation
 {

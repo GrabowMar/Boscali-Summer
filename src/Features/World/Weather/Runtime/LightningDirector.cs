@@ -2,7 +2,6 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
 using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Contracts.Scope;
 using BoscaliSummer.Features.Weather.Audio;
 using BoscaliSummer.Features.Weather.Domain;
 using BoscaliSummer.Features.Weather.Visuals;

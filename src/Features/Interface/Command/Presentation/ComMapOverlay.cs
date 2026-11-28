@@ -4,15 +4,12 @@ using UnityEngine;
 using UnityEngine.UI;
 using BoscaliSummer.Core;
 using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Contracts.Scope;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Core.Services;
 using BoscaliSummer.Core.Territory;
 using BoscaliSummer.Features.Command.Configuration;
-using BoscaliSummer.Features.Command.Patches;
 using BoscaliSummer.Features.Command.Presentation.MapUi;
-using BoscaliSummer.Features.Command.Runtime;
 
 namespace BoscaliSummer.Features.Command.Presentation
 {

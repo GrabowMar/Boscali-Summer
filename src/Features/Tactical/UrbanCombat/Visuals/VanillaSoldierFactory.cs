@@ -1,7 +1,6 @@
 using System;
 using Mirage;
 using UnityEngine;
-using BoscaliSummer.Features.UrbanCombat.Runtime;
 
 namespace BoscaliSummer.Features.UrbanCombat.Visuals
 {

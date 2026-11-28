@@ -7,7 +7,6 @@ using UnityEngine;
 using UnityEngine.Rendering;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Lifecycle;
-using BoscaliSummer.Features.Vanguard.Presentation;
 
 namespace BoscaliSummer.Features.Vanguard.Runtime
 {

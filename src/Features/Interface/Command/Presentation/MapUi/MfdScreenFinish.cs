@@ -3,7 +3,6 @@ using UnityEngine.UI;
 using Object = UnityEngine.Object;
 using BoscaliSummer.Ui;
 using BoscaliSummer.Ui.Fui;
-using BoscaliSummer.Ui.Pure;
 
 namespace BoscaliSummer.Features.Command.Presentation.MapUi
 {

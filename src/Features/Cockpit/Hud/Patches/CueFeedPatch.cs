@@ -4,10 +4,8 @@ using NuclearOption;
 using TMPro;
 using UnityEngine;
 using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Contracts.Scope;
 using BoscaliSummer.Core.Diagnostics;
 using BoscaliSummer.Features.Hud.Domain;
-using BoscaliSummer.Features.Hud.Domain.Scope;
 using BoscaliSummer.Features.Hud.Runtime;
 using BoscaliSummer.Core.Util;
 

@@ -1,6 +1,5 @@
 using UnityEngine;
 using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Contracts.Scope;
 using BoscaliSummer.Core.Services;
 using BoscaliSummer.Features.DynamicOperations.Domain;
 using BoscaliSummer.Features.DynamicOperations.Networking;

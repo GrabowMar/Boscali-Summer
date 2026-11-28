@@ -5,7 +5,6 @@ using UnityEngine;
 using UnityEngine.Rendering.Universal;
 using BoscaliSummer.Core;
 using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Contracts.Scope;
 using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Features.Performance.Configuration;
 

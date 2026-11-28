@@ -2,9 +2,7 @@ using System;
 using System.Reflection;
 using HarmonyLib;
 using UnityEngine;
-using BoscaliSummer.Core;
 using BoscaliSummer.Core.Diagnostics;
-using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Util;
 
 namespace BoscaliSummer.Features.Skylark

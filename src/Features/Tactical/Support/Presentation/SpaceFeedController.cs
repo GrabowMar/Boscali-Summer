@@ -5,7 +5,6 @@ using NuclearOption.Networking;
 using UnityEngine;
 using BoscaliSummer.Core;
 using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Contracts.Scope;
 using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Features.Support.Configuration;
 using BoscaliSummer.Features.Support.Domain.C2;
@@ -14,7 +13,6 @@ using BoscaliSummer.Features.Support.Presentation.C2;
 using BoscaliSummer.Features.Support.Runtime;
 using BoscaliSummer.Features.Support.Visuals;
 using BoscaliSummer.Ui;
-using BoscaliSummer.Ui.Fui;
 using BoscaliSummer.Ui.Pure;
 using BoscaliSummer.Core.Math;
 

@@ -3,9 +3,7 @@ using UnityEngine;
 using UnityEngine.UI;
 using BoscaliSummer.Core.Util;
 using BoscaliSummer.Features.Support.Domain.Fronts;
-using BoscaliSummer.Ui;
 using BoscaliSummer.Ui.Fui;
-using BoscaliSummer.Ui.Pure;
 
 namespace BoscaliSummer.Features.Support.Presentation.Fronts
 {

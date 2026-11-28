@@ -1,7 +1,6 @@
 using System;
 using System.Runtime.CompilerServices;
 using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Contracts.Scope;
 
 namespace BoscaliSummer.Features.Command.Domain
 {

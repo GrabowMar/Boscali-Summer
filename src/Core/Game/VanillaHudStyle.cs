@@ -4,9 +4,7 @@ using HarmonyLib;
 using NuclearOption.UIStyleSystem;
 using TMPro;
 using UnityEngine;
-using UnityEngine.UI;
 using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Contracts.Scope;
 
 namespace BoscaliSummer.Core.Game
 {

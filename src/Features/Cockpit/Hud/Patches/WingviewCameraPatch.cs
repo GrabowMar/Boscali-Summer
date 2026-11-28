@@ -2,8 +2,6 @@ using System;
 using HarmonyLib;
 using BoscaliSummer.Core.Diagnostics;
 using BoscaliSummer.Features.Hud.Presentation;
-using BoscaliSummer.Features.Hud.Presentation.Scope;
-using BoscaliSummer.Features.Hud.Presentation.Scope.Pages;
 
 namespace BoscaliSummer.Features.Hud.Patches
 {

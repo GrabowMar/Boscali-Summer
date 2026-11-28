@@ -2,7 +2,6 @@ using System;
 using System.Reflection;
 using HarmonyLib;
 using Mirage;
-using NuclearOption.Networking;
 using UnityEngine;
 using BoscaliSummer.Core.Assets;
 using BoscaliSummer.Core.Game;

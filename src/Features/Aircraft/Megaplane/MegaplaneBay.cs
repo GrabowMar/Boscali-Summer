@@ -6,7 +6,6 @@ using HarmonyLib;
 using NuclearOption.SavedMission;
 using UnityEngine;
 using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Contracts.Scope;
 
 namespace BoscaliSummer.Features.Megaplane
 {

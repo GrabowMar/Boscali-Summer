@@ -1,8 +1,6 @@
 using UnityEngine;
 using UnityEngine.UI;
-using BoscaliSummer.Features.Command.Presentation.Str;
 using BoscaliSummer.Ui;
-using BoscaliSummer.Ui.Fui;
 using BoscaliSummer.Ui.Pure;
 
 namespace BoscaliSummer.Features.Command.Presentation.MapUi

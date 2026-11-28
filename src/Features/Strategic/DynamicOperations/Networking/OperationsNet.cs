@@ -5,7 +5,6 @@ using Mirage.Serialization;
 using NuclearOption.Networking;
 using UnityEngine;
 using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Contracts.Scope;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Net;
 using BoscaliSummer.Features.DynamicOperations.Domain;

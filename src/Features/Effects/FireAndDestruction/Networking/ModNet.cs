@@ -1,4 +1,3 @@
-using System;
 using System.Collections;
 using Mirage;
 using Mirage.Serialization;
@@ -6,14 +5,11 @@ using NuclearOption.Networking;
 using UnityEngine;
 using BoscaliSummer.Core;
 using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Contracts.Scope;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Net;
 using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Core.Services;
-using BoscaliSummer.Features.Effects.Buildings;
 using BoscaliSummer.Features.FireAndDestruction.Configuration;
-using BoscaliSummer.Features.FireAndDestruction.Patches;
 using BoscaliSummer.Features.FireAndDestruction.Runtime;
 
 namespace BoscaliSummer.Features.FireAndDestruction.Networking

@@ -1,18 +1,14 @@
 using System;
 using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Contracts.Scope;
-using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Modules;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Features.Command.Configuration;
 using BoscaliSummer.Features.Command.Patches;
 using BoscaliSummer.Features.Command.Presentation;
 using BoscaliSummer.Features.Command.Presentation.MapUi;
-using BoscaliSummer.Features.Command.Presentation.Str;
 using BoscaliSummer.Features.Command.Runtime;
 using BoscaliSummer.Ui;
 using BoscaliSummer.Ui.Fui;
-using BoscaliSummer.Ui.Pure;
 
 namespace BoscaliSummer.Features.Command
 {

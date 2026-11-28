@@ -1,5 +1,4 @@
 using BoscaliSummer.Features.Hud.Domain;
-using BoscaliSummer.Features.Hud.Domain.Scope;
 using BoscaliSummer.Features.Hud.Presentation.Scope.Pages;
 
 namespace BoscaliSummer.Features.Hud.Presentation.Scope

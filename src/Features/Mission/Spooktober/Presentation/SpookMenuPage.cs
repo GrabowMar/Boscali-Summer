@@ -7,7 +7,6 @@ using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Util;
 using BoscaliSummer.Features.Spooktober.Domain;
 using BoscaliSummer.Features.Spooktober.Runtime;
-using BoscaliSummer.Ui;
 using BoscaliSummer.Ui.Fui;
 using BoscaliSummer.Ui.Pure;
 

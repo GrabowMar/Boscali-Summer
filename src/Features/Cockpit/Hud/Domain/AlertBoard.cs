@@ -1,8 +1,6 @@
 using System;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Features.Hud.Domain.Scope;
-using BoscaliSummer.Ui;
-using BoscaliSummer.Ui.Fui;
 using BoscaliSummer.Ui.Pure;
 
 namespace BoscaliSummer.Features.Hud.Domain

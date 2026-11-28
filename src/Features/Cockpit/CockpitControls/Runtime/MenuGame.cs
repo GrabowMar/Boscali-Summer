@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using BoscaliSummer.Core;
 using BoscaliSummer.Core.Services;
-using BoscaliSummer.Features.CockpitControls.Domain;
 using BoscaliSummer.Features.CockpitControls.Domain.Menu;
 
 namespace BoscaliSummer.Features.CockpitControls.Runtime

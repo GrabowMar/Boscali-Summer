@@ -1,7 +1,6 @@
 using HarmonyLib;
 using UnityEngine;
 using BoscaliSummer.Core.Fx;
-using BoscaliSummer.Core.Game;
 
 namespace BoscaliSummer.Features.SeaStructures.Runtime
 {

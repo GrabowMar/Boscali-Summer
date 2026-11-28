@@ -1,6 +1,5 @@
 using TMPro;
 using UnityEngine;
-using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Features.Command.Configuration;
 using BoscaliSummer.Features.Command.Domain;
 using BoscaliSummer.Ui;

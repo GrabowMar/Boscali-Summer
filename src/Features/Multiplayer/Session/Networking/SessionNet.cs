@@ -8,7 +8,6 @@ using UnityEngine;
 using BoscaliSummer.Core;
 using BoscaliSummer.Core.Config;
 using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Contracts.Scope;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Net;
 using BoscaliSummer.Core.Services;

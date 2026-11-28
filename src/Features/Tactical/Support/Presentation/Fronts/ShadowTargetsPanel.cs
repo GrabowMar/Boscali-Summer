@@ -3,11 +3,9 @@ using System.Globalization;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
-using BoscaliSummer.Features.Support.Domain.Cyber;
 using BoscaliSummer.Features.Support.Domain.Sof;
 using BoscaliSummer.Features.Support.Presentation.C2;
 using BoscaliSummer.Features.Support.Presentation.Ops;
-using BoscaliSummer.Ui;
 using BoscaliSummer.Ui.Fui;
 using BoscaliSummer.Ui.Pure;
 

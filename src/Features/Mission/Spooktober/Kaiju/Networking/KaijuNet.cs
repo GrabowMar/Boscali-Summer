@@ -1,7 +1,6 @@
 using System;
 using Mirage;
 using Mirage.Serialization;
-using NuclearOption.Networking;
 using UnityEngine;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Lifecycle;

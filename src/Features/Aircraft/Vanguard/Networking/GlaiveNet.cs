@@ -1,11 +1,8 @@
 using System;
 using Mirage;
 using Mirage.Serialization;
-using NuclearOption.Networking;
-using UnityEngine;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Net;
-using BoscaliSummer.Features.Vanguard.Presentation;
 using BoscaliSummer.Features.Vanguard.Runtime;
 
 namespace BoscaliSummer.Features.Vanguard.Networking

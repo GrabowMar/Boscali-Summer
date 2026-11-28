@@ -1,7 +1,5 @@
 using System;
 using System.Globalization;
-using BoscaliSummer.Ui;
-using BoscaliSummer.Ui.Fui;
 using BoscaliSummer.Ui.Pure;
 
 namespace BoscaliSummer.Features.Weather.Domain

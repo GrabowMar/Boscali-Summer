@@ -6,7 +6,6 @@ using BepInEx.Logging;
 using NuclearOption.Networking;
 using UnityEngine;
 using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Contracts.Scope;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Interop;
 using BoscaliSummer.Core.Lifecycle;
@@ -20,7 +19,7 @@ using BoscaliSummer.Features.Support.Presentation;
 
 namespace BoscaliSummer.Features.Support.Runtime
 {
-        internal sealed partial class SupportManager : MonoBehaviour, ISceneService, ISupportHost, ICameraTargetService
+    internal sealed partial class SupportManager : MonoBehaviour, ISceneService, ISupportHost, ICameraTargetService
         {
         private const int MaximumStrikeJobs = 2;
         private const int RequestsPerSecond = 2;

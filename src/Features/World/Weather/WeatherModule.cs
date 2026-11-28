@@ -1,12 +1,10 @@
 using System;
 using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Contracts.Scope;
 using BoscaliSummer.Core.Modules;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Features.Weather.Configuration;
 using BoscaliSummer.Features.Weather.Networking;
 using BoscaliSummer.Features.Weather.Presentation;
-using BoscaliSummer.Features.Weather.Presentation.MetOffice;
 using BoscaliSummer.Features.Weather.Runtime;
 using BoscaliSummer.Features.Weather.Visuals;
 

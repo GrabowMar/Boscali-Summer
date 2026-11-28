@@ -1,5 +1,3 @@
-using System;
-
 namespace BoscaliSummer.Core.Flight.Guidance
 {
     internal static class FormationClosure

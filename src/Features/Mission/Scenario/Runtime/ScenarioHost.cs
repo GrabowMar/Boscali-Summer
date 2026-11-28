@@ -11,7 +11,6 @@ using UnityEngine;
 using UnityEngine.Networking;
 using BoscaliSummer.Core.Chatter;
 using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Contracts.Scope;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Features.Scenario.Domain;
@@ -20,8 +19,6 @@ using BoscaliSummer.Core.Util;
 using BoscaliSummer.Features.Scenario.Configuration;
 using BoscaliSummer.Features.Scenario.Presentation;
 using BoscaliSummer.Ui;
-using BoscaliSummer.Ui.Fui;
-using BoscaliSummer.Ui.Pure;
 
 namespace BoscaliSummer.Features.Scenario.Runtime
 {

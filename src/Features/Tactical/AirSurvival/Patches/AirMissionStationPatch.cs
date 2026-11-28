@@ -4,7 +4,6 @@ using System.Reflection;
 using HarmonyLib;
 using NuclearOption.SavedMission;
 using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Contracts.Scope;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Math;
 using BoscaliSummer.Core.Services;

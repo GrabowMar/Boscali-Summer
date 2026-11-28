@@ -1,18 +1,12 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
-using BoscaliSummer.Features.Support.Domain.C2;
-using BoscaliSummer.Features.Support.Domain.Calls;
 using BoscaliSummer.Features.Support.Domain.Cyber;
 using BoscaliSummer.Features.Support.Domain.Fronts;
 using BoscaliSummer.Features.Support.Domain.Ops;
-using BoscaliSummer.Features.Support.Domain.Sof;
 using BoscaliSummer.Features.Support.Domain.Space;
-using BoscaliSummer.Features.Support.Presentation.C2;
 using BoscaliSummer.Features.Support.Presentation.Ops;
 using BoscaliSummer.Features.Support.Runtime;
-using BoscaliSummer.Ui;
-using BoscaliSummer.Ui.Fui;
 using BoscaliSummer.Ui.Pure;
 
 namespace BoscaliSummer.Features.Support.Presentation.Fronts

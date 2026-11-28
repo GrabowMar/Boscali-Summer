@@ -1,5 +1,3 @@
-using System;
-
 namespace BoscaliSummer.Core.Flight.Control
 {
     internal static class LiftStall

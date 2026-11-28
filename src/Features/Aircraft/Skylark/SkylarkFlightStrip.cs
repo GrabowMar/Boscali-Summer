@@ -2,7 +2,6 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.Rendering;
 using BoscaliSummer.Ui;
-using BoscaliSummer.Ui.Fui;
 using BoscaliSummer.Ui.Pure;
 
 namespace BoscaliSummer.Features.Skylark

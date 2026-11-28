@@ -10,7 +10,6 @@ using Random = UnityEngine.Random;
 using BoscaliSummer.Core;
 using BoscaliSummer.Core.Chatter;
 using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Contracts.Scope;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Services;
 using BoscaliSummer.Features.Spooktober.Configuration;

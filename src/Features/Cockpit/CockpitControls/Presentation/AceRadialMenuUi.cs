@@ -5,12 +5,9 @@ using UnityEngine.EventSystems;
 using BoscaliSummer.Core;
 using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Features.CockpitControls.Configuration;
-using BoscaliSummer.Features.CockpitControls.Domain;
 using BoscaliSummer.Features.CockpitControls.Domain.Menu;
 using BoscaliSummer.Features.CockpitControls.Runtime;
 using BoscaliSummer.Ui;
-using BoscaliSummer.Ui.Fui;
-using BoscaliSummer.Ui.Pure;
 
 namespace BoscaliSummer.Features.CockpitControls.Presentation
 {

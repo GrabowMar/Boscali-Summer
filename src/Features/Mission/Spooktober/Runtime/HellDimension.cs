@@ -6,7 +6,6 @@ using UnityEngine.Rendering;
 using Object = UnityEngine.Object;
 using BoscaliSummer.Core;
 using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Contracts.Scope;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Features.Spooktober.Domain;
 

@@ -3,10 +3,8 @@ using BepInEx.Configuration;
 using UnityEngine;
 using BoscaliSummer.Core.Config;
 using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Contracts.Scope;
 using BoscaliSummer.Features.Ares.Domain;
 using BoscaliSummer.Features.Ares.Runtime;
-using BoscaliSummer.Ui;
 using BoscaliSummer.Ui.Fui;
 using BoscaliSummer.Ui.Pure;
 
