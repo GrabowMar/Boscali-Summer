@@ -35,7 +35,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
         {
             ground = center;
             if (center.y <= Datum.LocalSeaY + 1f) return false;
-            TerrainHeightMap heightMap = Object.FindObjectOfType<TerrainHeightMap>();
+            TerrainHeightMap heightMap = SceneSingleton<TerrainHeightMap>.i;
             RaycastHit[] hits = Physics.RaycastAll(center + Vector3.up * 150f, Vector3.down, 1000f,
                 PhysicsLayers.StaticsMask, QueryTriggerInteraction.Ignore);
             float nearest = float.MaxValue;
@@ -51,7 +51,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
         internal static float GroundClearance(Vector3 center)
         {
             float surface = Datum.LocalSeaY;
-            TerrainHeightMap heightMap = Object.FindObjectOfType<TerrainHeightMap>();
+            TerrainHeightMap heightMap = SceneSingleton<TerrainHeightMap>.i;
             foreach (RaycastHit hit in Physics.RaycastAll(center + Vector3.up * 2f, Vector3.down, 20000f,
                 PhysicsLayers.StaticsMask, QueryTriggerInteraction.Ignore))
                 if (hit.point.y <= center.y + 1f && hit.point.y > surface && IsGround(hit.collider, heightMap)) surface = hit.point.y;
@@ -126,12 +126,12 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
 
         private void ExcavateMeshes(Vector3 center, float radius)
         {
-            TerrainHeightMap heightMap = Object.FindObjectOfType<TerrainHeightMap>();
+            TerrainHeightMap heightMap = SceneSingleton<TerrainHeightMap>.i;
             var classify = AccessTools.Method(typeof(TerrainHeightMap), "IsTerrain");
             var physicMaterials = new HashSet<PhysicMaterial>();
             if (GameAssets.i != null && GameAssets.i.terrainMaterial != null) physicMaterials.Add(GameAssets.i.terrainMaterial);
-            if (heightMap != null && AccessTools.Field(typeof(TerrainHeightMap), "terrainPhysicMaterials")?.GetValue(heightMap) is PhysicMaterial[] native)
-                foreach (PhysicMaterial material in native) if (material != null) physicMaterials.Add(material);
+            if (heightMap != null && heightMap.terrainPhysicMaterials != null)
+                foreach (PhysicMaterial material in heightMap.terrainPhysicMaterials) if (material != null) physicMaterials.Add(material);
             var originals = new Dictionary<(Mesh, Matrix4x4), Mesh>();
             var terrainObjects = new HashSet<GameObject>();
             int vertexBudget = 1000000;
@@ -162,7 +162,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
                 collider.sharedMesh = written;
                 meshPatches.Add(new MeshPatch { Collider = collider, Before = before, Written = written });
             }
-            if (heightMap != null && originals.Count != 0) AccessTools.Method(typeof(TerrainHeightMap), "SetDirty")?.Invoke(heightMap, null);
+            if (heightMap != null && originals.Count != 0) heightMap.SetDirty();
 
             Mesh Deform(Mesh source, Transform transform)
             {
@@ -194,7 +194,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
 
         private static void RefreshHeightMap(MeshRenderer renderer)
         {
-            TerrainHeightMap heightMap = Object.FindObjectOfType<TerrainHeightMap>();
+            TerrainHeightMap heightMap = SceneSingleton<TerrainHeightMap>.i;
             if (heightMap == null || renderer == null || !(HeightEntries.GetValue(heightMap) is List<TerrainHeightMap.Entry> entries)) return;
             TerrainHeightMap.Entry found = null;
             foreach (TerrainHeightMap.Entry entry in entries)

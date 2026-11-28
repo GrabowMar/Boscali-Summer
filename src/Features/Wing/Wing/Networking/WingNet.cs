@@ -47,7 +47,7 @@ namespace BoscaliSummer.Features.Wing.Networking
 
         private static bool hooked;
         private static NetworkManagerNuclearOption manager;
-        private static float helloClock, snapshotClock, findClock = float.MaxValue;
+        private static float helloClock, snapshotClock;
         private static uint snapshotTick;
         private static readonly SnapshotMember[] snapshotMembers = new SnapshotMember[WcSnapshot.MaxMembers];
         private static readonly byte[] buffer = new byte[Protocol.MaxMessage];
@@ -92,7 +92,7 @@ namespace BoscaliSummer.Features.Wing.Networking
         public static void Tick(float dt)
         {
             if (Disabled) return;
-            NetworkManagerNuclearOption nm = Manager(dt);
+            NetworkManagerNuclearOption nm = Manager();
             if (nm == null || nm.Server == null || nm.Client == null) return;
             if (!hooked)
             {
@@ -114,13 +114,11 @@ namespace BoscaliSummer.Features.Wing.Networking
             Greet(nm.Server, Time.unscaledTime);
         }
 
-        private static NetworkManagerNuclearOption Manager(float dt)
+        private static NetworkManagerNuclearOption Manager()
         {
             if (manager != null) return manager;
             if (hooked) Release();
-            if ((findClock += dt) < 1f) return null;
-            findClock = 0f;
-            return manager = UnityEngine.Object.FindObjectOfType<NetworkManagerNuclearOption>();
+            return manager = BoscaliSummer.Core.Game.GameAccess.NetworkManagerOrNull;
         }
 
         internal static void Release()
@@ -146,7 +144,6 @@ namespace BoscaliSummer.Features.Wing.Networking
             HostGreeted = false;
             Mirror = null;
             helloClock = snapshotClock = 0f;
-            findClock = float.MaxValue;
         }
 
         public static void Fail(Exception e)
