@@ -280,7 +280,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
         private static void Prune(string aircraft, int set, WeaponMount manta)
         {
             PrefabSets(aircraft)[set].weaponOptions.Remove(manta);
-            foreach (Aircraft live in UnityEngine.Object.FindObjectsOfType<Aircraft>())
+            foreach (Aircraft live in UnitRegistry.allAircraft)
             {
                 HardpointSet[] sets = live.definition != null && live.definition.jsonKey == aircraft && live.weaponManager != null ? live.weaponManager.hardpointSets : null;
                 if (sets != null && set < sets.Length) sets[set].weaponOptions.Remove(manta);
@@ -297,7 +297,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
                 if (index >= 0) { found = new KeyValuePair<string, int>(key, index); break; }
             }
             if (found.Value < 0)
-                foreach (Aircraft live in UnityEngine.Object.FindObjectsOfType<Aircraft>())
+                foreach (Aircraft live in UnitRegistry.allAircraft)
                 {
                     int index = live.weaponManager != null && live.definition != null && Pairs.ContainsKey(live.definition.jsonKey) ? Array.IndexOf(live.weaponManager.hardpointSets, set) : -1;
                     if (index >= 0) { found = new KeyValuePair<string, int>(live.definition.jsonKey, index); break; }

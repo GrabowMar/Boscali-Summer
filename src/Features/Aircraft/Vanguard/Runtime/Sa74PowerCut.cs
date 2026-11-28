@@ -39,7 +39,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
                 if (BuildingRenderers != null && BuildingRenderers(b) is Renderer[] r) renderers.AddRange(r);
                 if (BuildingLamps != null && BuildingLamps(b) is Light[] l) lamps.AddRange(l);
             }
-            foreach (Airbase a in Object.FindObjectsOfType<Airbase>())
+            foreach (Airbase a in FactionRegistry.airbaseLookup.Values)
                 if (RunwayLights != null && RunwayLights(a) is Renderer[] r) renderers.AddRange(r);
         }
 

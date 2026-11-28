@@ -186,7 +186,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
 
         public static void Adopt()
         {
-            foreach (Aircraft aircraft in UnityEngine.Object.FindObjectsOfType<Aircraft>()) Adopt(aircraft);
+            foreach (Aircraft aircraft in UnitRegistry.allAircraft) Adopt(aircraft);
         }
 
         public static void Adopt(Aircraft aircraft)

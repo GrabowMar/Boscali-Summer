@@ -199,7 +199,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
                 else { foreach (HardpointSet set in sets) set.weaponOptions.Remove(store); continue; }
                 Pairs[aircraft.jsonKey] = pair;
                 for (int i = 0; i < sets.Length; i++) if (i != pair.Lead) sets[i].weaponOptions.Remove(store);
-                foreach (Aircraft live in UnityEngine.Object.FindObjectsOfType<Aircraft>())
+                foreach (Aircraft live in UnitRegistry.allAircraft)
                     if (live.definition == aircraft && live.weaponManager != null)
                         for (int i = 0; i < live.weaponManager.hardpointSets.Length; i++)
                             if (i != pair.Lead) live.weaponManager.hardpointSets[i].weaponOptions.Remove(store);
@@ -220,7 +220,7 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
                     HardpointSet[] sets = d.unitPrefab.GetComponentInChildren<WeaponManager>(true)?.hardpointSets;
                     if (sets != null && pair.Partner < sets.Length && ReferenceEquals(sets[pair.Partner], set)) return true;
                 }
-                foreach (Aircraft live in UnityEngine.Object.FindObjectsOfType<Aircraft>())
+                foreach (Aircraft live in UnitRegistry.allAircraft)
                     if (live.definition?.jsonKey == entry.Key && live.weaponManager != null && pair.Partner < live.weaponManager.hardpointSets.Length &&
                         ReferenceEquals(live.weaponManager.hardpointSets[pair.Partner], set)) return true;
             }
