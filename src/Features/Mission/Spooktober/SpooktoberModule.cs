@@ -35,7 +35,6 @@ namespace BoscaliSummer.Features.Spooktober
             context.AddSceneService<HellPortalMapLayer>(77);
             context.AddSceneService<HellGateDirector>(78);
 
-            context.AddService<IFallenAce>(new SpookAce());
             context.AddService<IWeatherCameraExclusion>(new HellWeatherExclusion());
             context.AddService<ISetExtras>(new SpookSetExtras(() => ModuleServices.TryGet(out IKaijuBoss _)));
             context.Logger.LogInfo("[Spooktober] Ready.");
