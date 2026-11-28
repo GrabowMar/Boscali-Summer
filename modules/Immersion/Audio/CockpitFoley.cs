@@ -5,11 +5,6 @@ using UnityEngine.Audio;
 
 namespace BoscaliSummer.Modules.Immersion.Audio
 {
-    /// <summary>
-    /// Recorded cockpit one-shots on a single 2D voice: a hull thud when a warhead hits, a sparse ricochet over
-    /// the game's own bullet thunk, harness creaks as the load changes, and the kneeboard page flip.
-    /// Event-driven: the only per-frame work is one comparison for the creak.
-    /// </summary>
     internal sealed class CockpitFoley
     {
         private const float PingGap = .45f, ThudGap = .3f;
@@ -53,7 +48,6 @@ namespace BoscaliSummer.Modules.Immersion.Audio
 
         internal void PageFlip() => Play("page-flip", .5f);
 
-        /// <summary>Scene or cockpit change: forget the load history and look the mixer up again.</summary>
         internal void Reset() { strain = default; routed = false; }
 
         internal void Release()

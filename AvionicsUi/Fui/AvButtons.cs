@@ -2,12 +2,10 @@ using UnityEngine;
 
 namespace NOAvionics
 {
-    /// <summary>A row of equal-width controls (32 high). The only way controls enter a flow.</summary>
     public sealed class AvButtons : AvPart
     {
         public AvControl[] Controls { get; }
 
-        /// <summary>A taller row for a primary page action; 0 keeps the grid row.</summary>
         public float MinHeight;
 
         public AvButtons(RectTransform parent, AvControl.Spec[] specs)

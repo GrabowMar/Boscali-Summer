@@ -3,11 +3,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Autopilot.Presentation
 {
-    /// <summary>
-    /// Colour tokens of the interaction menu, using the same semantic roles as the avionics consoles.
-    /// Ring plates are opaque, the dock tables and bars are translucent (<see cref="Panel"/>), text colours are solid, and dimming is by colour token, never by alpha over the native HUD (alpha-blended text only
-    /// holds in Gamma space; the game runs Linear).
-    /// </summary>
     internal sealed class MenuPalette
     {
         private static MenuPalette cached, cachedDim;
@@ -23,13 +18,12 @@ namespace BoscaliSummer.Modules.Autopilot.Presentation
             InkDim = Rgb(AvInk.Muted, 1f);
             Hair = Rgb(AvInk.Hairline, 1f).WithAlpha(0.45f);
             Txt = Rgb(AvInk.Ink, dim);
-            // text on the focus fill: the dark ink, and a lighter solid secondary for state lines (the prototype blended 76% ink over the fill, i.e. 24% toward
-            // it; the 13 px regular face is thinner than the browser's, so 15% keeps it readable on the neon)
+
             OnInk = Rgb(AvInk.Ground, 1f);
             OnInk2 = new Rgba(OnInk.R + (inkHi.r - OnInk.R) * 0.15f, OnInk.G + (inkHi.g - OnInk.G) * 0.15f, OnInk.B + (inkHi.b - OnInk.B) * 0.15f);
             Line = Rgb(AvInk.Frame, dim).WithAlpha(0.70f);
             Plate = Rgb(AvInk.Surface, 1f); PlateHi = Rgb(AvInk.Raised, 1f);
-            // the dock tables, the title and the help bar let the cockpit through; the grey scrim under everything keeps their text readable
+
             Panel = Plate.WithAlpha(0.84f);
             Scrim = Rgb(AvInk.Ground, 1f).WithAlpha(0.30f);
             Amber = Rgb(warn, 1f); Red = Rgb(alert, 1f);
@@ -39,7 +33,6 @@ namespace BoscaliSummer.Modules.Autopilot.Presentation
             Flash = Rgb(AvInk.Ink, 1f);
         }
 
-        /// <summary>The live palette, read from the theme once per frame.</summary>
         public static MenuPalette Get(bool dimmed = false)
         {
             if (frame != Time.frameCount || cached == null || generation != AvStyleHost.FuiGeneration)
@@ -63,7 +56,6 @@ namespace BoscaliSummer.Modules.Autopilot.Presentation
 
         private static Color Scale(Color c, float k) => new Color(Mathf.Min(1f, c.r * k), Mathf.Min(1f, c.g * k), Mathf.Min(1f, c.b * k), 1f);
 
-        /// <summary>A colour pulled toward the plate: how the ring key-caps fade while a dock is up (opacity without alpha).</summary>
         public Rgba Fade(Rgba c, float opacity) =>
             new Rgba(Plate.R + (c.R - Plate.R) * opacity, Plate.G + (c.G - Plate.G) * opacity, Plate.B + (c.B - Plate.B) * opacity, 1f);
     }

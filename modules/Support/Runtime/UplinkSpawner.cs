@@ -7,14 +7,13 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Support.Runtime
 {
-    /// <summary>Native radar site plus a SAM and two AAA; only complete legal groups count.</summary>
     internal sealed class UplinkSpawner
     {
         private const int MaximumOwned = 64;
         internal static readonly FieldInfo CriticalPart = AccessTools.Field(typeof(UnitPart), "criticalPart");
         private readonly List<Unit> owned = new List<Unit>(MaximumOwned);
         private readonly List<Unit> pendingCleanup = new List<Unit>(MaximumOwned);
-        /// <summary>Each raised site's whole group (the site first, then its SAM and AAA), keyed by the site. A dead site's group stays here until slot reuse or scene reset removes it.</summary>
+
         private readonly Dictionary<Unit, List<Unit>> groups = new Dictionary<Unit, List<Unit>>();
         private int serial;
 
@@ -22,22 +21,17 @@ namespace BoscaliSummer.Modules.Support.Runtime
         {
             if (unit == null) return false;
             if (owned.Contains(unit)) return true;
-            foreach (List<Unit> group in groups.Values) if (group.Contains(unit)) return true; // a dead pad's guards stay ours after the cap prune
+            foreach (List<Unit> group in groups.Values) if (group.Contains(unit)) return true;
             return false;
         }
 
-        /// <summary>Removes a raised site's whole group (a rebuilt pad's wreck and guards). A unit that heads no group (a native carrier link) is never touched.</summary>
         internal void DiscardGroup(Unit site)
         {
-            if (ReferenceEquals(site, null) || !groups.TryGetValue(site, out List<Unit> group)) return; // a destroyed site is Unity-null but still keys its group
+            if (ReferenceEquals(site, null) || !groups.TryGetValue(site, out List<Unit> group)) return;
             groups.Remove(site);
             for (int i = group.Count - 1; i >= 0; i--) Remove(group[i]);
         }
 
-        /// <summary>
-        /// A site that is gone or dead stops counting against the cap: its units leave the owned list. The group entry stays (destroyed keys still look up by
-        /// instance id), so slot reuse (<see cref="DiscardGroup"/>) and scene reset still remove the wreck and any surviving guard.
-        /// </summary>
         private void PruneLost()
         {
             foreach (var pair in groups)
@@ -83,7 +77,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
             {
                 for (int i = 0; i < definitions.Length; i++)
                 {
-                    // Recheck immediately before spawn; other native spawners can occupy a planned footprint.
                     Vector3 raw = positions[i].ToLocalPosition() - rotation * definitions[i].spawnOffset;
                     if (!GroundPlacement.TryPlace(definitions[i], raw, rotation, out Vector3 point) || !Legal(point, parent))
                         throw new InvalidOperationException("Uplink footprint became occupied");
@@ -112,7 +105,7 @@ namespace BoscaliSummer.Modules.Support.Runtime
 
         public void ResetForScene()
         {
-            foreach (List<Unit> group in groups.Values) for (int i = group.Count - 1; i >= 0; i--) Remove(group[i]); // pruned dead groups are not in owned
+            foreach (List<Unit> group in groups.Values) for (int i = group.Count - 1; i >= 0; i--) Remove(group[i]);
             for (int i = owned.Count - 1; i >= 0; i--) Remove(owned[i]);
             groups.Clear();
         }
@@ -138,7 +131,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
                     }
                     finally
                     {
-                        // Native Destroy silently returns for an unregistered NetId0 identity.
                         if (unit != null) UnityEngine.Object.Destroy(unit.gameObject);
                     }
                 }
@@ -184,7 +176,7 @@ namespace BoscaliSummer.Modules.Support.Runtime
 
         private static bool TryDefinitions(out VehicleDefinition site, out VehicleDefinition sam, out VehicleDefinition aaa)
         {
-            site = Find("RadarContainer1") ?? Find("RadarSAM1"); // Free Flight disallows the container; use an honest armed radar site.
+            site = Find("RadarContainer1") ?? Find("RadarSAM1");
             sam = Find("RadarSAM1");
             aaa = Find("SPAAG1");
             return site != null && sam != null && aaa != null;
@@ -236,7 +228,7 @@ namespace BoscaliSummer.Modules.Support.Runtime
                     }
                 }
             }
-            // Native aircraft origins keep parking/spawn approaches clear, including unattached field origins.
+
             List<Unit> units = UnitRegistry.allUnits;
             if (units != null)
                 for (int i = 0; i < units.Count && i < 4096; i++)
@@ -249,7 +241,7 @@ namespace BoscaliSummer.Modules.Support.Runtime
                 foreach (FactionHQ hq in hqs)
                 {
                     if (hq == null) continue;
-                    var zones = hq.GetExclusionZones(); // Native nuclear-launch exclusion, additional to our capture/runway rules.
+                    var zones = hq.GetExclusionZones();
                     if (zones == null) continue;
                     if (zones.Count > 128) return false;
                     for (int i = 0; i < zones.Count && i < 128; i++)

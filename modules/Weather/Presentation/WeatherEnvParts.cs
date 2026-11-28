@@ -8,7 +8,6 @@ using UnityEngine.UI;
 
 namespace BoscaliSummer.Modules.Weather.Presentation
 {
-    /// <summary>Colour tokens from the live kit sheet. Never literals.</summary>
     internal static class EnvInk
     {
         public static Color Role(string role) => AvStyleHost.FuiColor(role, Color.white);
@@ -17,7 +16,6 @@ namespace BoscaliSummer.Modules.Weather.Presentation
         public static Color Track() => AvStyleHost.FuiFill("gauge-track", AvTheme.Hairline);
     }
 
-    /// <summary>Top-down drawing surface over a <see cref="VertexHelper"/>: (0,0) is the rect's top-left, y grows downward.</summary>
     internal readonly struct EnvCanvas
     {
         private readonly VertexHelper vh;
@@ -62,7 +60,6 @@ namespace BoscaliSummer.Modules.Weather.Presentation
             }
         }
 
-        /// <summary>Elliptical arc, degrees counter-clockwise from +x (90 is up). Every <paramref name="skip"/>th step is left out for a dashed look.</summary>
         public void Arc(float cx, float cy, float rx, float ry, float fromDeg, float toDeg, float width, Color c, int skip = 0)
         {
             int steps = Mathf.Clamp(Mathf.CeilToInt(Mathf.Abs(toDeg - fromDeg) / 4f), 4, 96);
@@ -99,7 +96,6 @@ namespace BoscaliSummer.Modules.Weather.Presentation
             vh.AddTriangle(i, i + 1, i + 2);
         }
 
-        /// <summary>Track plus fill, with an optional tick (<paramref name="mark01"/> below 0 hides it).</summary>
         public void Bar(float x, float y, float w, float h, float fill01, Color track, Color fill, float mark01, Color markColor)
         {
             Quad(x, y, w, h, track);
@@ -108,7 +104,6 @@ namespace BoscaliSummer.Modules.Weather.Presentation
         }
     }
 
-    /// <summary>A mesh graphic that paints itself through a callback; parts own the state it reads.</summary>
     internal sealed class EnvGraphic : MaskableGraphic
     {
         public Action<EnvCanvas> Draw;
@@ -129,15 +124,10 @@ namespace BoscaliSummer.Modules.Weather.Presentation
         }
     }
 
-    /// <summary>
-    /// Base of the ENV parts: a chamfered card frame, an optional mesh layer under the text, text
-    /// factories that remember their ink role, and one Restyle. Height is always measured from the
-    /// real content; parts call <see cref="AvPart.Changed"/> when a setter moves it.
-    /// </summary>
     internal abstract class EnvPart : AvPart
     {
         protected const float Pad = 12f;
-        private readonly AvFrame frame;   // null for a frameless part
+        private readonly AvFrame frame;
         private readonly string variant;
         private readonly List<KeyValuePair<TMP_Text, string>> tints = new List<KeyValuePair<TMP_Text, string>>(16);
         protected EnvGraphic Art;
@@ -147,7 +137,7 @@ namespace BoscaliSummer.Modules.Weather.Presentation
         {
             Rect = AvLay.Child(parent, name);
             variant = cardVariant;
-            if (cardVariant == null) return;   // frameless: the part sits inside a MetCard that owns the frame
+            if (cardVariant == null) return;
             frame = AvFrame.Add(Rect, "Frame", AvChamfer.Diagonal(8f));
             AvLay.Fill(frame.rectTransform);
             frame.Bracket = hasBrackets ? 8f : 0f;
@@ -172,7 +162,6 @@ namespace BoscaliSummer.Modules.Weather.Presentation
 
         protected void Redraw() { if (Art != null) Art.SetVerticesDirty(); }
 
-        /// <summary>Hover help on the whole part (shown in the console footer).</summary>
         public void SetHelp(string text)
         {
             if (Art == null) return;
@@ -207,7 +196,6 @@ namespace BoscaliSummer.Modules.Weather.Presentation
         }
     }
 
-    /// <summary>Everything the hero condition card shows.</summary>
     internal sealed class EnvSky
     {
         public string Code = "", Word = "", Category = "", Metar = "";
@@ -216,10 +204,6 @@ namespace BoscaliSummer.Modules.Weather.Presentation
         public AvState State = AvState.Info, CategoryState = AvState.Info;
     }
 
-    /// <summary>
-    /// METAR-style hero: the sky-cover code at display size with its pictogram and word, a cover bar
-    /// and the flight category. Base, wind, visibility and rain live in the header metrics and the rings.
-    /// </summary>
     internal sealed class EnvConditionCard : EnvPart
     {
         private readonly TMP_Text code, word, cover, catKey, catValue;
@@ -247,7 +231,7 @@ namespace BoscaliSummer.Modules.Weather.Presentation
         {
             AvText.Set(code, d.Code);
             AvText.Set(word, (d.State == AvState.Caution || d.State == AvState.Danger ? AvStates.Glyph(d.State) : "") + d.Word);
-            // The METAR line (oktas and bases of the active layers, then the weather) replaces the percent when known; the header metric keeps the percent.
+
             AvText.Set(cover, d.Metar.Length > 0 ? d.Metar : AvNum.Percent(d.Cover) + " COVER");
             AvText.Set(catValue, (d.CategoryState == AvState.Caution || d.CategoryState == AvState.Danger ? AvStates.Glyph(d.CategoryState) : "") + d.Category);
             glyph.SetKind(d.Regime);
@@ -295,7 +279,6 @@ namespace BoscaliSummer.Modules.Weather.Presentation
         protected override void OnRestyle() => Tint();
     }
 
-    /// <summary>Everything the vertical profile draws.</summary>
     internal sealed class EnvProfileData
     {
         public float Base, Top, CameraAlt;
@@ -304,10 +287,6 @@ namespace BoscaliSummer.Modules.Weather.Presentation
         public string Status = "";
     }
 
-    /// <summary>
-    /// Altitude profile: the cloud layer as a slab between base and top on a metre scale, the camera
-    /// height as a dashed level with an aircraft mark, and the three readings labelled at the right.
-    /// </summary>
     internal sealed class EnvProfile : EnvPart
     {
         private const float PlotX = 50f, LabelW = 122f, PlotTop = 14f, Height = 104f, BottomMargin = 14f;
@@ -367,10 +346,10 @@ namespace BoscaliSummer.Modules.Weather.Presentation
 
         protected override void Layout(float w, float h)
         {
-            plotBottom = Mathf.Max(PlotTop + 60f, h - BottomMargin);   // a growing profile stretches its metre scale
+            plotBottom = Mathf.Max(PlotTop + 60f, h - BottomMargin);
             AvLay.Place(status, PlotX + 6f, 0f, Mathf.Max(1f, w - PlotX - LabelW - 12f), 14f);
             for (int i = 0; i < tickCount; i++) AvLay.Place(ticks[i], 2f, Y(tickAlt[i]) - 8f, Mathf.Max(1f, PlotX - 8f), 16f);
-            // Three labels at the right, nudged apart so they never overlap; each keeps its own level.
+
             float x = w - LabelW + 10f, lw = LabelW - Pad - 6f;
             float yTop = Y(d.Top), yBase = Y(d.Base), yCam = d.HasCamera ? Y(d.CameraAlt) : -100f;
             float[] want = { yTop, yBase, yCam };
@@ -408,7 +387,7 @@ namespace BoscaliSummer.Modules.Weather.Presentation
                 c.Line(x, yTop + 3f, x, Mathf.Max(yTop + 3f, yBase - 3f), 1f, EnvInk.Alpha(cloud, 0.10f));
             c.Line(x0, yTop, x1, yTop, 1.5f, EnvInk.Alpha(cloud, 0.85f));
             c.Line(x0, yBase, x1, yBase, 1.5f, EnvInk.Alpha(cloud, 0.85f));
-            // Short leaders from the slab edges out to their labels.
+
             c.Line(x1, yTop, x1 + 6f, yTop, 1f, EnvInk.Alpha(cloud, 0.6f));
             c.Line(x1, yBase, x1 + 6f, yBase, 1f, EnvInk.Alpha(cloud, 0.6f));
 
@@ -431,7 +410,6 @@ namespace BoscaliSummer.Modules.Weather.Presentation
         protected override void OnRestyle() => Tint();
     }
 
-    /// <summary>Sun and moon readings for the sky card.</summary>
     internal sealed class EnvSun
     {
         public float Elevation, Azimuth, TimeOfDay, Sunrise, Sunset;
@@ -440,10 +418,6 @@ namespace BoscaliSummer.Modules.Weather.Presentation
         public AvState LightState = AvState.Info;
     }
 
-    /// <summary>
-    /// Daylight: a horizon-and-arc diagram with the sun marker (dimmed hollow ring below the horizon),
-    /// sunrise and sunset times, the elevation at display size and a light word.
-    /// </summary>
     internal sealed class EnvSunCard : EnvPart
     {
         private const float ArcW = 262f, DiagramH = 104f;
@@ -516,7 +490,7 @@ namespace BoscaliSummer.Modules.Weather.Presentation
         {
             Color dim = EnvInk.Alpha(EnvInk.Role("ink-muted"), 0.9f);
             float t = ((d.TimeOfDay % 24f) + 24f) % 24f;
-            // One rectangular 24-hour strip: day/night blocks and the current time cursor.
+
             float cell = ArcW / 24f;
             for (int hour = 0; hour < 24; hour++)
             {
@@ -531,7 +505,6 @@ namespace BoscaliSummer.Modules.Weather.Presentation
         }
     }
 
-    /// <summary>Moonlight readings.</summary>
     internal sealed class EnvMoon
     {
         public string Phase = "", Guidance = "";
@@ -539,7 +512,6 @@ namespace BoscaliSummer.Modules.Weather.Presentation
         public bool Waxing = true, Moonless;
     }
 
-    /// <summary>Moon phase and light levels with a labeled illumination meter.</summary>
     internal sealed class EnvMoonCard : EnvPart
     {
         private const float DiagramH = 78f;
@@ -598,7 +570,6 @@ namespace BoscaliSummer.Modules.Weather.Presentation
         }
     }
 
-    /// <summary>Wind readings.</summary>
     internal sealed class EnvWind
     {
         public float Kts, Turbulence;
@@ -607,10 +578,6 @@ namespace BoscaliSummer.Modules.Weather.Presentation
         public AvState State = AvState.Info, TurbState = AvState.Info;
     }
 
-    /// <summary>
-    /// Wind and turbulence: a compass dial whose arrow points where the air is going, the speed at
-    /// display size with FROM / TO bearings, a turbulence bar with its word, and the advisory line.
-    /// </summary>
     internal sealed class EnvWindCard : EnvPart
     {
         private const float DialR = 34f, DiagramH = 112f;
@@ -706,7 +673,6 @@ namespace BoscaliSummer.Modules.Weather.Presentation
         protected override void OnRestyle() => Tint();
     }
 
-    /// <summary>Icon-first sky state: SUN / CLOUD / RAIN / STORM / MIST cells, the ones that apply lit in the state colour.</summary>
     internal sealed class EnvStateRow : EnvPart
     {
         public const int Sun = 1, Cloud = 2, Rain = 4, Storm = 8, Mist = 16;
@@ -727,7 +693,6 @@ namespace BoscaliSummer.Modules.Weather.Presentation
             Restyle();
         }
 
-        /// <summary>Which cells a regime lights.</summary>
         public static int LitFor(WeatherRegimeType regime) => regime switch
         {
             WeatherRegimeType.Clear => Sun,
@@ -838,7 +803,6 @@ namespace BoscaliSummer.Modules.Weather.Presentation
         }
     }
 
-    /// <summary>The 60-minute outlook as one row of icon cells: time, regime pictogram, code and a rain tick.</summary>
     internal sealed class EnvOutlookStrip : EnvPart
     {
         private const float H = 76f;

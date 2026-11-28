@@ -2,13 +2,10 @@ using System;
 
 namespace BoscaliSummer.Modules.Spooktober.Kaiju.Domain
 {
-    /// <summary>What the kaiju is doing; every action but Rise has an animator state of the same name
-    /// (clips made by modules/Spooktober/Kaiju/Assets/Editor/KaijuAssetsBuilder.cs).</summary>
     internal enum KaijuAction : byte { Rise, Walk, Idle, Roar, LaserCharge, LaserFire, Spike, SwipeL, SwipeR, Flinch, Death }
 
     internal enum Weakspot : byte { Throat, Eye, Sac, Shoulder, Elbow, Wrist, Knee, Ankle, Tail, Heart }
 
-    /// <summary>What is still standing, counted by the host from the live hardpoint units.</summary>
     internal struct KaijuDamage
     {
         public bool Throat, WristL, WristR;
@@ -17,17 +14,12 @@ namespace BoscaliSummer.Modules.Spooktober.Kaiju.Domain
         public bool Raging => Total > 0 && Broken * 2 >= Total;
     }
 
-    /// <summary>The nearest live aircraft as the chest sees it.</summary>
     internal struct KaijuSense
     {
-        public float Distance; // metres, PositiveInfinity when there is none
-        public float Bearing;  // degrees off the nose, + to the right
+        public float Distance;
+        public float Bearing;
     }
 
-    /// <summary>
-    /// Host fight rules: the next attack, cooldowns, and what each lost weak spot takes away. Pure (pinned by
-    /// tests/BoscaliSummer.Tests/Features/Kaiju); distances assume the 15x model scale.
-    /// </summary>
     internal sealed class KaijuRules
     {
         public const float Scale = 15f;
@@ -69,16 +61,10 @@ namespace BoscaliSummer.Modules.Spooktober.Kaiju.Domain
             }
         }
 
-        /// <summary>Broken knees slow it to a crawl.</summary>
         public static float Speed(KaijuDamage d) => WalkSpeed * (d.Knees >= 2 ? 1f : d.Knees == 1 ? 0.7f : 0.4f);
 
-        /// <summary>
-        /// Seconds the beam aims behind its target: a jet crossing the beam outruns the lag, one flying straight
-        /// at or away from the kaiju does not. Blinded, it lags further and is easier to slip.
-        /// </summary>
         public static float LaserLag(KaijuDamage d) => d.Eyes >= 2 ? 0.9f : d.Eyes == 1 ? 1.4f : 2.2f;
 
-        /// <summary>Fastest the beam can sweep, deg/s.</summary>
         public const float LaserSweepRate = 25f;
 
         public static int SpikesPerVolley(KaijuDamage d) => d.Sacs * (d.Raging ? 2 : 1);

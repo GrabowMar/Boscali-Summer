@@ -1,13 +1,5 @@
-
 namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 {
-    /// <summary>
-    /// Stable identities for the stock map MFD surfaces Wing Command replaces.
-    ///
-    /// The game mutates the faction screens' short names during mission setup, so runtime
-    /// binding prefers their controller component. This small pure catalog is the fallback
-    /// and the common vocabulary for diagnostics, tests, and the owned panel headers.
-    /// </summary>
     internal enum VanillaMfdPanelId
     {
         Unknown,
@@ -20,7 +12,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 
     internal static class VanillaMfdPanelCatalog
     {
-
         public static string Label(VanillaMfdPanelId id)
         {
             switch (id)

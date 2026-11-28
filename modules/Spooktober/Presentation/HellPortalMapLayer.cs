@@ -9,11 +9,7 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Spooktober.Presentation
 {
-    /// <summary>
-    /// Hell's territory and breach signs on the flat and relief maps. World-sized corruption fields sit below readable,
-    /// constant-screen-size labels and animated black-hole sigils. Local and passive: no clicks.
-    /// </summary>
-    [DefaultExecutionOrder(101)] // after the map commits the displayed relief pose, like ContractMapHud
+    [DefaultExecutionOrder(101)]
     internal sealed class HellPortalMapLayer : MonoBehaviour, ISceneService
     {
         private const int MaxSigns = 4;
@@ -69,7 +65,7 @@ namespace BoscaliSummer.Modules.Spooktober.Presentation
                 rootRect.gameObject.SetActive(false);
                 return;
             }
-            float inverse = 1.4f / screenScale; // 1.4x: at 1x the sigil (about 40 px) sat under the unit stack badges
+            float inverse = 1.4f / screenScale;
             bool projected = ModuleServices.TryGet(out IMapProjection projection) && projection.IsActive;
             DrawTerritory(factor, screenScale, projected ? projection : null);
             float t = Time.unscaledTime;
@@ -103,7 +99,7 @@ namespace BoscaliSummer.Modules.Spooktober.Presentation
         {
             var root = new GameObject("Boscali Hellgate Map Layer", typeof(RectTransform));
             rootRect = (RectTransform)root.transform;
-            // AvVector's bottom-left origin and the centred signs must share map-local zero.
+
             rootRect.sizeDelta = Vector2.zero;
             rootRect.SetParent(transform, false);
             CanvasGroup group = root.AddComponent<CanvasGroup>();
@@ -172,13 +168,13 @@ namespace BoscaliSummer.Modules.Spooktober.Presentation
                 for (int i = 0; i < ZoneSegments; i++)
                 {
                     int next = (i + 1) % ZoneSegments;
-                    // A degenerate quad is a triangle fan; every edge is projected separately for the relief map.
+
                     b.Add(cx, cy, ZoneXs[i], ZoneYs[i], ZoneXs[next], ZoneYs[next], cx, cy, fill, fill, fill, fill);
                     if (zone.Controlled || i % 2 == 0)
                         AvStrokes.Line(b, ZoneXs[i], ZoneYs[i], ZoneXs[next], ZoneYs[next], 1.7f / screenScale, Outer);
                 }
                 TMP_Text label = zoneLabels[shown];
-                // The breach already has its own label. Bases carry words too, so color is never the only ownership cue.
+
                 bool showLabel = zone.Base != null;
                 label.gameObject.SetActive(showLabel);
                 if (showLabel)
@@ -202,7 +198,6 @@ namespace BoscaliSummer.Modules.Spooktober.Presentation
             return float.IsFinite(mapX) && float.IsFinite(mapY);
         }
 
-        /// <summary>A dark, fractured tear in screen pixels. Its outline breathes slowly without turning.</summary>
         private static void Draw(AvQuadBuffer b, float t)
         {
             b.Clear();

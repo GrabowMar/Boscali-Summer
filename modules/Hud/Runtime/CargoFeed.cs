@@ -6,10 +6,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Hud.Runtime
 {
-    /// <summary>
-    /// 10 Hz manifest over the native weapon stations of the local pilot's own live aircraft: every load aboard, the focused one (the selected station when it carries cargo, else the first with some
-    /// aboard) and, when that load aims at a drop zone and one is set, the zone's distance, bearing off the nose, the height above it, the ground and closing speeds and the reach of a release from here.
-    /// </summary>
     internal sealed class CargoFeed
     {
         private CargoScope cache;
@@ -50,7 +46,7 @@ namespace BoscaliSummer.Modules.Hud.Runtime
                     int k = cache.LoadCount++;
                     loads[k] = new CargoLoad { Kind = kind, Name = NameOf(k, station.WeaponInfo), Station = i + 1, Ammo = ammo, Max = max, Selected = station == current };
                 }
-                // Keep the selected load, including an empty one; otherwise prefer something still aboard.
+
                 if (focus == null || station == current || (focus != current && focusAmmo <= 0 && ammo > 0)) { focus = station; focusAmmo = ammo; focusNumber = i + 1; }
             }
             if (focus == null) return;
@@ -81,7 +77,6 @@ namespace BoscaliSummer.Modules.Hud.Runtime
             if (cache.HasReach) cache.ReachM = zones.ReachM(cache.Kind == CargoKind.Paratroopers, cache.HeightM);
         }
 
-        /// <summary>The load's short name (the WEAPONS menu's), built once per weapon in each manifest slot.</summary>
         private string NameOf(int slot, WeaponInfo info)
         {
             if (info == namedFor[slot] && names[slot] != null) return names[slot];

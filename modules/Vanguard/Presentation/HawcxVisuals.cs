@@ -5,12 +5,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Vanguard.Presentation
 {
-    /// <summary>
-    /// HAWC-X on every peer, from synced state only (age, speed, position, targetID): the Booster drops off at burnout
-    /// and tumbles away, the Sheath glows through each glow phase, the body flaps trim with the skips. The launching
-    /// pilot also gets the vg.hawcx line and a SHIFTED notice when the final dive moves onto a new designation.
-    /// Runs after the floating-origin shift.
-    /// </summary>
     [DefaultExecutionOrder(1000)]
     internal sealed class HawcxVisuals : MonoBehaviour
     {
@@ -56,7 +50,6 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
                 Debug.Log("[Vanguard] HAWC-X model has no Booster/Sheath rig - separation/glow visuals off");
         }
 
-        // Flaps hinge about the body's right axis expressed in the joint's parent frame, whatever axes the FBX baked.
         private Vector3 Hinge(Transform flapJoint, ref Quaternion rest)
         {
             if (flapJoint == null) return Vector3.right;
@@ -95,7 +88,7 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
             Vector3 velocity = missile.rb != null ? missile.rb.velocity : missile.transform.forward * missile.speed;
             booster.SetParent(Datum.origin, true);
             foreach (Renderer r in booster.GetComponentsInChildren<Renderer>(true))
-                if (r.name.EndsWith("_LOD1") || r.name.EndsWith("_LOD2")) r.enabled = false; // the glider's LODGroup no longer covers it
+                if (r.name.EndsWith("_LOD1") || r.name.EndsWith("_LOD2")) r.enabled = false;
             var body = booster.gameObject.AddComponent<Rigidbody>();
             body.mass = 400f;
             body.drag = 0.3f;
@@ -124,7 +117,7 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
         {
             if (flapL == null && flapR == null) return;
             flap = Mathf.MoveTowards(flap, wanted, FlapSlewDegPerSec * Time.deltaTime);
-            // + = trailing edge down.
+
             if (flapL != null) flapL.localRotation = Quaternion.AngleAxis(-flap, flapLAxis) * flapLRest;
             if (flapR != null) flapR.localRotation = Quaternion.AngleAxis(-flap, flapRAxis) * flapRRest;
         }

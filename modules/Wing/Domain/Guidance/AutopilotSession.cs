@@ -4,32 +4,18 @@ namespace BoscaliSummer.Modules.Wing.Domain
 {
     internal enum ApDisengage : byte { None, Gloc, GearLow, Slow, Throttle }
 
-    /// <summary>What the pilot is doing this tick, in Pure signs (pitch + nose up).</summary>
     internal struct PilotInputs
     {
         public float Pitch, Roll, Yaw, Throttle;
         public bool Gloc, GearDown;
     }
 
-    /// <summary>Which axes the autopilot writes this tick. When <see cref="Recaptured"/> is set, the caller seeds
-    /// the flight pipeline from the applied inputs first (bumpless).</summary>
     internal struct AutopilotTick
     {
         public bool WritePitch, WriteRoll, WriteYaw, WriteThrottle, Recaptured;
         public ApDisengage Disengaged;
     }
 
-    /// <summary>The player autopilot's modes, per-axis stick override and safety disengage (spec §7).
-    /// <list type="bullet">
-    /// <item>Engaging a mode captures the current value.</item>
-    /// <item>A stick deflection above <see cref="StickDeadzone"/> hands that axis to the pilot.
-    /// <see cref="RecaptureSeconds"/> after release, the axis re-captures its current value; ALT also waits
-    /// for |vs| &lt; 2 m/s.</item>
-    /// <item>Moving the throttle more than <see cref="ThrottleDisengage"/> drops SPD alone.</item>
-    /// <item>G-LOC, gear down below 20 m AGL, or equivalent airspeed under 1.1 × loaded minimum drop every
-    /// mode.</item>
-    /// <item>Any mode change asks the caller to seed the pipeline from the applied inputs on the next step.</item>
-    /// </list></summary>
     internal sealed class AutopilotSession
     {
         public static float StickDeadzone = 0.08f, RecaptureSeconds = 0.4f, AltitudeRecaptureVs = 2f;
@@ -91,7 +77,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
                 return t;
             }
 
-            // A mode change hands an axis from the pilot (or an idle loop) to the autopilot: seed first.
             t.Recaptured = reseed;
             reseed = false;
 

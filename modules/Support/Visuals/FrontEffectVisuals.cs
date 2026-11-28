@@ -6,10 +6,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Support.Visuals
 {
-    /// <summary>
-    /// Client-side cue for a finished LAUNCH SATELLITE programme. The host event is played once per kind,
-    /// from a live launch pad in the matching faction/scene mirror. Initial snapshot history stays quiet.
-    /// </summary>
     internal static class FrontEffectVisuals
     {
         private const float LaunchSeconds = 16f;
@@ -20,7 +16,7 @@ namespace BoscaliSummer.Modules.Support.Visuals
         public static void Tick(FrontMirror mirror, OpsMirror ops, float now)
         {
             if (GameManager.IsHeadless) return;
-            // Slots are stable across snapshots; avoid a random airbase or a destroyed pad.
+
             OpsSiteRow? pad = null;
             if (mirror != null && mirror.Known && ops != null && ops.Known && ops.State.Active &&
                 ops.State.Faction == mirror.State.Faction && ops.State.Epoch == mirror.State.Epoch)
@@ -33,7 +29,6 @@ namespace BoscaliSummer.Modules.Support.Visuals
                 if ((fresh & (1 << kind)) != 0) SatelliteLaunchVisuals.Play(site, LaunchSeconds);
         }
 
-        /// <summary>The owned airbase whose nearest enemy-held airbase is farthest away.</summary>
         internal static bool TryRearAirbase(FactionHQ own, out Vector3 site)
         {
             site = default;

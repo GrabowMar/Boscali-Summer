@@ -2,28 +2,18 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Vanguard.Domain
 {
-    /// <summary>
-    /// Server-side bank clock and rail heat of ONE station (all pods of a station charge, fire and heat together, so a
-    /// twin-pod volley is a single release that costs one shot's heat and recharge). Pure state; LanceServer keys it by
-    /// aircraft and station.
-    /// </summary>
     internal sealed class LanceRail
     {
         public float Heat, HeatAt, ReadyAt;
-        /// <summary>Station ammo at the previous release; a higher figure now means the pod was rearmed.</summary>
+
         public int LastAmmo = -1;
 
-        /// <summary>
-        /// A client's release of one volley at <paramref name="requested01"/> shot power. False = the bank cannot be ready yet.
-        /// Otherwise the power is bounded by the time since the bank was ready, derated by the rails' heat, and the shot's
-        /// heat and recharge are booked.
-        /// </summary>
         public bool TryRelease(float requested01, float now, float airspeed, int ammo, out float power)
         {
             power = 0f;
             if (LastAmmo >= 0 && ammo > LastAmmo)
             {
-                Heat = 0f; // rearmed: rails serviced, bank ready
+                Heat = 0f;
                 ReadyAt = 0f;
             }
             LastAmmo = ammo;

@@ -6,11 +6,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Support.Runtime
 {
-    /// <summary>
-    /// Turns the real enemy world into <see cref="NodeObservation"/>s for one viewing faction (spec §1.2). Every node is built from an actual
-    /// enemy unit or airbase; <see cref="NodeObservation.Sighted"/> is true only for a fresh native sighting in the viewer's own tracking
-    /// database (<c>FactionHQ.trackingDatabase</c>, the same fog the SPACE feed uses), never from host truth.
-    /// </summary>
     internal sealed class CyberObservations
     {
         private const int MaximumUnits = 4096, MaximumBases = 32, MaximumFresh = 512, MaximumAnchors = 16;
@@ -26,11 +21,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
         private readonly List<uint> dropped = new List<uint>(16);
         private int unitCursor, trackCursor;
 
-        /// <summary>
-        /// Fills <paramref name="into"/> with the viewer's observations. <paramref name="isAnchor"/> excludes the mod's own spawned anchors from
-        /// the generic RADAR / SAM classification; <paramref name="enemyUplinks"/> and <paramref name="enemyCenters"/> are the other
-        /// factions' SPACE uplink and data center units (they become UPLINK and DATA CENTER nodes).
-        /// </summary>
         public void Build(FactionHQ viewer, Func<FactionHQ, int> keyOf, Predicate<Unit> isAnchor, IReadOnlyList<Unit> enemyUplinks,
             IReadOnlyList<Unit> enemyCenters, List<NodeObservation> into)
         {
@@ -41,8 +31,7 @@ namespace BoscaliSummer.Modules.Support.Runtime
             CollectBases(viewer);
             List<Unit> all = UnitRegistry.allUnits;
             if (all == null) return;
-            // A mission above MaximumUnits is read one rotating slice per pass. What earlier passes found stays in `known` until that unit is seen dead, taken or an anchor,
-            // never because the slice moved on, so a partial pass cannot make a node vanish (and a held one be lost). A mission that fits is read whole every pass, as before.
+
             int count = all.Count, span = Math.Min(count, MaximumUnits), start = count > span ? unitCursor % count : 0;
             if (count > span) unitCursor = start + span; else known.Clear();
             for (int k = 0; k < span; k++)
@@ -75,13 +64,12 @@ namespace BoscaliSummer.Modules.Support.Runtime
                 if (!byId.TryGetValue(seed.Key, out Unit unit) || unit == null) continue;
                 FactionHQ owner = unit.NetworkHQ;
                 if (owner == null || owner == viewer) continue;
-                // A destroyed uplink or data center dissolves its node; a radar or SAM that dies simply stops appearing (the desk treats that as lost).
+
                 bool gone = unit.disabled || ((seed.Kind == NodeKind.Uplink || seed.Kind == NodeKind.DataCenter) && UplinkSpawner.Down(unit, owner));
                 into.Add(new NodeObservation(seed, keyOf(owner), sightedUnits.ContainsKey(unit.persistentID.Id), gone));
             }
         }
 
-        /// <summary>An enemy radar or SAM ground unit the node builder can use (also the check a remembered unit must still pass).</summary>
         private static bool Candidate(Unit unit, FactionHQ viewer, Predicate<Unit> isAnchor, out SourceClass cls)
         {
             cls = SourceClass.Other;
@@ -145,12 +133,11 @@ namespace BoscaliSummer.Modules.Support.Runtime
             return false;
         }
 
-        /// <summary>The viewer's fresh native sightings (any unit kind): the evidence that an airbase's neighbourhood is being watched.</summary>
         private void CollectFresh(FactionHQ viewer)
         {
             var db = viewer.trackingDatabase;
             if (db == null) return;
-            // Above MaximumUnits contacts the sightings are read one rotating slice per pass: a sighting missed this pass only delays a reveal, it never reveals or hides a node.
+
             int skip = db.Count > MaximumUnits ? trackCursor % db.Count : 0, at = 0;
             if (db.Count > MaximumUnits) trackCursor = skip + MaximumUnits;
             float nativeNow = Time.timeSinceLevelLoad;
@@ -177,7 +164,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
             }
         }
 
-        /// <summary>Distance to the nearest friendly airbase: the viewer's side of the map is the rear, so a node near it is near the front.</summary>
         private float FrontDistance(GlobalPosition p)
         {
             if (ownBases.Count == 0) return 0f;

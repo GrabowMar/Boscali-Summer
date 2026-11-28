@@ -4,9 +4,6 @@ using BoscaliSummer.Modules.Wing.Configuration;
 
 namespace BoscaliSummer.Modules.Wing.Presentation
 {
-    /// <summary>Applying a stance (spec 2026-10-04 §4.1): the existing SetDoctrine order for the scope; the wing-wide follow-ons
-    /// (fall back, winchester, bingo) only when the scope is the whole wing, because they are wing-wide config. Shared by
-    /// BEHAVIOUR › PROFILES and the wing-key chord, so the two cannot drift apart.</summary>
     internal static class WmcStanceActions
     {
         public static StanceBook Book => WmcStanceFiles.Book;
@@ -17,7 +14,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             WmcUi.Order(c, () => Run(c.Scope, s));
         }
 
-        /// <summary>The order itself, for callers outside the WMC (the wing-key chord): host only.</summary>
         public static OrderResult Run(WingScope scope, Stance s)
         {
             OrderResult r = WingOrders.Run(new WingOrder
@@ -35,7 +31,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             return r;
         }
 
-        /// <summary>The stance whose axes the scope flies now, or null when none matches exactly.</summary>
         public static Stance Matching(byte[] liveAxes)
         {
             foreach (Stance s in Book.All)

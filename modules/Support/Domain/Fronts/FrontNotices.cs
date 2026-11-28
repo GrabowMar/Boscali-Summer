@@ -14,11 +14,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Fronts
         public FrontNotice(FrontNoticeKind kind, string text) { Kind = kind; Text = text; }
     }
 
-    /// <summary>
-    /// The milestones of the fronts, said once in the cockpit as they happen (OPS keeps no log): a programme done (READINESS names the perks it
-    /// unlocked), a programme that failed, an asset lost. Queued / started / posture lines stay quiet: the pilot did those, or they are bookkeeping.
-    /// A lost asset outranks a failure, which outranks good news, when several land in one update.
-    /// </summary>
     internal sealed class FrontNoticeTracker : NoticeTrackerBase
     {
         private readonly float[] seen = { -1f, -1f, -1f };
@@ -34,7 +29,7 @@ namespace BoscaliSummer.Modules.Support.Domain.Fronts
                 FrontRow row = state.Fronts[f];
                 float newest = 0f;
                 foreach (FrontLogRow l in row.Log) newest = Math.Max(newest, l.Time);
-                if (seen[f] < 0f) { seen[f] = newest; continue; } // the first look takes the history as read
+                if (seen[f] < 0f) { seen[f] = newest; continue; }
                 foreach (FrontLogRow l in row.Log)
                 {
                     if (l.Time <= seen[f]) continue;

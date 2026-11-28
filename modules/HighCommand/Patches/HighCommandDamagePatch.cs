@@ -4,10 +4,6 @@ using HarmonyLib;
 
 namespace BoscaliSummer.Modules.HighCommand.Patches
 {
-    /// <summary>
-    /// Remembers the last damager of a watched VIP asset so a kill can be paid to the
-    /// hostile faction that dealt it. Only watched assets are recorded.
-    /// </summary>
     [HarmonyPatch(typeof(Unit), nameof(Unit.RecordDamage))]
     internal static class HighCommandDamagePatch
     {

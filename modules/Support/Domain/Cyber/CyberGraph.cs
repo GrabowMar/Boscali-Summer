@@ -2,7 +2,6 @@ using System.Collections.Generic;
 
 namespace BoscaliSummer.Modules.Support.Domain.Cyber
 {
-    /// <summary>A usable EW truck and its current reach (already scaled by its health).</summary>
     internal readonly struct EwSource
     {
         public readonly int Index;
@@ -10,7 +9,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Cyber
         public EwSource(int index, float x, float z, float reach) { Index = index; X = x; Z = z; Reach = reach; }
     }
 
-    /// <summary>Spec §1.2 reachability: a node is reachable from an EW truck within its reach, or from a held node within 12 km.</summary>
     internal static class CyberGraph
     {
         public const float ChainReach = 12000f;
@@ -24,10 +22,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Cyber
             return dx * dx + dz * dz <= (double)reach * reach;
         }
 
-        /// <summary>
-        /// True when <paramref name="node"/> can be hopped to. <paramref name="viaTruck"/> is the truck index of the nearest truck in reach
-        /// (-1 when only a held node reaches it); <paramref name="viaNode"/> is the nearest held node in chain reach (0 when none).
-        /// </summary>
         public static bool Reachable(in CyberNode node, IReadOnlyList<EwSource> trucks, IReadOnlyList<CyberNode> held, out int viaTruck, out int viaNode)
         {
             viaTruck = -1; viaNode = 0;
@@ -49,11 +43,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Cyber
             return viaTruck >= 0 || viaNode != 0;
         }
 
-        /// <summary>
-        /// The hops a session needs to reach each of <paramref name="nodes"/>: 1 = reachable now (<see cref="Reachable"/> from <paramref name="trucks"/> or <paramref name="held"/>),
-        /// k = through k-1 nodes on the way, each within <see cref="ChainReach"/> of the next; 0 = no route within <paramref name="maxHops"/>. A <paramref name="busy"/> node
-        /// (held or being hopped) is no stop and gets 0.
-        /// </summary>
         public static void Hops(IReadOnlyList<CyberNode> nodes, IReadOnlyList<EwSource> trucks, IReadOnlyList<CyberNode> held, bool[] busy, int maxHops, int[] into)
         {
             int n = nodes.Count;
@@ -67,7 +56,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Cyber
                 }
         }
 
-        /// <summary>Closest-to-the-front first, ties by id; every id in <paramref name="keep"/> (held nodes) survives the cap.</summary>
         public static int Select(IReadOnlyList<CyberNode> candidates, HashSet<int> keep, int cap, List<CyberNode> into)
         {
             into.Clear();

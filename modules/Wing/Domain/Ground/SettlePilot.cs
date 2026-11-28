@@ -5,23 +5,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
 {
     internal enum SettlePhase : byte { Approach, Descend, Down, LiftOff, Done }
 
-    /// <summary>Spec M4 §5.2: a helicopter lands at a ground point and waits there.
-    /// <list type="bullet">
-    /// <item>Approach — while farther than <see cref="ApproachNear"/> it keeps its height (at least the approach height)
-    /// under the caller's limits (terrain floor, the wing's collision bias: review M4c I4); near the point it comes down
-    /// to <see cref="ApproachHeight"/> over it with the floor off.</item>
-    /// <item>Descend — straight down, the sink rate easing from <see cref="DescentRate"/> to <see cref="TouchdownRate"/>
-    /// (<see cref="FlareGain"/> per metre), flown as the reference's own vertical speed at the aircraft's height (the
-    /// FlightSim touched down at 3 m/s when a sinking reference ran ahead).</item>
-    /// <item>Down — only on real contact (review M4c I1): below <see cref="ContactHeight"/>, sinking slower than
-    /// <see cref="TouchdownSpeed"/>, sliding slower than <see cref="TouchdownSlide"/>, the disc within
-    /// <see cref="MaxSlopeDeg"/> of level, for <see cref="ContactDwell"/>; then the collective ramps to 0 over
-    /// <see cref="CollectiveRampSeconds"/> and the brakes hold; lifted over <see cref="BounceHeight"/> it descends
-    /// again (a fresh descent: review M4c I2).</item>
-    /// <item>LiftOff — on <see cref="TakeOff"/>, up to <see cref="LiftOffHeight"/>, then Done.</item>
-    /// </list>
-    /// An approach longer than <see cref="ApproachSeconds"/> or a descent longer than <see cref="SettleSeconds"/> gives
-    /// up.</summary>
     internal sealed class SettlePilot
     {
         public static float ApproachHeight = 15f, ApproachReached = 3f, ApproachNear = 50f, DescentRate = 1.5f,
@@ -43,16 +26,13 @@ namespace BoscaliSummer.Modules.Wing.Domain
         }
 
         public SettlePhase Phase { get; private set; }
-        /// <summary>How long the approach may take before giving up (<see cref="ApproachSeconds"/>, or longer for a far
-        /// point: review M4c-2 I1).</summary>
+
         public float ApproachLimit = ApproachSeconds;
-        /// <summary>The reference last flown (diagnostics, tests).</summary>
+
         public Vec3 Target { get; private set; }
 
-        /// <summary>Ground under a candidate point: dry (not water, something hit) and within the slope limit.</summary>
         public static bool Landable(bool dryLand, float normalY) => dryLand && normalY >= (float)Math.Cos(MaxSlopeDeg * Math.PI / 180.0);
 
-        /// <summary>Lift off now (from down, or straight from the approach or descent).</summary>
         public void TakeOff()
         {
             if (Phase == SettlePhase.Done || Phase == SettlePhase.LiftOff) return;
@@ -60,8 +40,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             Phase = SettlePhase.LiftOff;
         }
 
-        /// <param name="approach">The limits the approach flies under while far from the point (terrain floor, collision
-        /// bias).</param>
         public ControlOutput Step(in AircraftState s, AirframeProfile p, IFlightPipeline pipeline, float time, float dt,
             WingEventRing events, int slot, in LimitContext approach)
         {
@@ -127,7 +105,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             }
         }
 
-        /// <summary>The collective ramping to 0 (no cut: review M4c I1) and the brakes on.</summary>
         private ControlOutput Held() => new ControlOutput
         {
             Throttle = rampFrom * Math.Max(0f, 1f - downFor / CollectiveRampSeconds), Brake = 1f,

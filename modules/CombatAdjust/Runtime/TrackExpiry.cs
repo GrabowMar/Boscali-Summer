@@ -8,12 +8,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.CombatAdjust.Runtime
 {
-    /// <summary>
-    /// Forgets moving contacts nobody has seen for their memory, on every peer (each runs it on its own copy, from its own report times).
-    /// Never a contact a missile or a gun is on: ARHSeeker/ARMSeeker read its track unchecked. The forget sequence:
-    /// unhook the discover-path handlers so a rediscovery does not stack
-    /// them, deregister, then drop the map icon and HUD marker, which both cache the removed TrackingInfo.
-    /// </summary>
     internal sealed class TrackExpiry
     {
         private static readonly MethodInfo ChangeFaction = AccessTools.Method(typeof(FactionHQ), "HQ_OnUnitChangeFaction", new[] { typeof(Unit) });
@@ -34,7 +28,7 @@ namespace BoscaliSummer.Modules.CombatAdjust.Runtime
             {
                 if (m == null) continue;
                 if (m.targetID.IsValid) engaged.Add(m.targetID.Id);
-                // ARH terminal mode clears targetID but its seeker still reads the old target's track (SlowChecks).
+
                 if (book.TryGet(m, out MissileBook.Entry e) && e.LastTarget.IsValid) engaged.Add(e.LastTarget.Id);
             }
             foreach (FactionHQ hq in FactionRegistry.GetAllHQs())

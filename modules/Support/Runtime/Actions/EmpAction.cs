@@ -4,11 +4,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Support.Runtime.Actions
 {
-    /// <summary>
-    /// EMP shock: a burst from high altitude that blinds radars across a wide area. The
-    /// missile is a delivery visual; the effect is a vanilla <c>Unit.Jam</c> on every hostile
-    /// unit in the radius. Friendly units keep their radars.
-    /// </summary>
     internal sealed class EmpAction : ISupportAction
     {
         private const float ReleaseAltitude = 15000f;
@@ -24,11 +19,11 @@ namespace BoscaliSummer.Modules.Support.Runtime.Actions
                 "[Support] EMP shock is unavailable: no missile definition resolved.", out Vector3 ground);
             if (gate != SupportResult.Accepted) return gate;
             float radius = Mathf.Min(context.Settings.EmpRadius.Value * context.Power, SupportEffectPolicy.MaxEmpRadius);
-            float duration = CyberService.ExploitDuration(context.Owner, SupportEffectPolicy.EmpDuration * context.Power, 60f); // EXPLOIT x1.5 while a node is held
+            float duration = CyberService.ExploitDuration(context.Owner, SupportEffectPolicy.EmpDuration * context.Power, 60f);
             context.Logger.LogInfo("[Support] EMP airburst using " + definition.jsonKey +
                                    " at " + ground.y.ToString("F0") + " m AGL-local, burst +" +
                                    SupportEffectPolicy.EmpBurstAltitude.ToString("F0") + " m");
-            // Bound to the ceiling the replicated name can carry, or peers fall back to the default visual.
+
             context.Host.Run(Discharge(context.Host, context.Player, context.Owner, definition, ground,
                 radius, duration, JamAmount * context.Power, SupportEffectPolicy.EmpName(SupportNaming.Unique("Emp", context), radius)));
             return SupportResult.Accepted;
@@ -65,9 +60,6 @@ namespace BoscaliSummer.Modules.Support.Runtime.Actions
                 yield return new WaitForSeconds(DischargeDelay);
                 target = targetGlobal.ToLocalPosition();
 
-                // The burst is an airburst over the mark, not wherever the delivery
-                // missile has wandered. The gamma-deposition band puts the prompt pulse
-                // in the 20-40 km stratosphere; the visual and the jam stay at altitude.
                 Vector3 burstPoint = target + Vector3.up * SupportEffectPolicy.EmpBurstAltitude;
 
                 if (missile != null && !missile.disabled)
@@ -76,7 +68,6 @@ namespace BoscaliSummer.Modules.Support.Runtime.Actions
                     if (missile.rb != null) missile.rb.position = burstPoint;
                     missile.Detonate(Vector3.up, false, false);
                 }
-
 
                 float radiusSquared = radius * radius;
                 float elapsed = 0f;
@@ -88,7 +79,6 @@ namespace BoscaliSummer.Modules.Support.Runtime.Actions
                     var units = UnitRegistry.allUnits;
                     if (units != null)
                     {
-                        // Fair rolling work bound: crowded missions cannot turn a support pulse into a frame spike.
                         int count = units.Count;
                         int examined = Mathf.Min(128, count);
                         for (int i = 0; i < examined; i++)
@@ -102,8 +92,7 @@ namespace BoscaliSummer.Modules.Support.Runtime.Actions
                             float dz = unit.transform.position.z - target.z;
                             if (dx * dx + dz * dz > radiusSquared) continue;
                             if (unit.transform.position.y > Datum.LocalSeaY + 25000f) continue;
-                            // Every unit is hit at the same instant; how long its radar stays blind follows the field where it stands (the weak spot just
-                            // north of ground zero lets go after about a third of the time, the strong arc south of it holds the whole duration).
+
                             float field = SupportEffectPolicy.EmpField(dx, dz, radius);
                             if (elapsed > duration * (0.35f + 0.65f * field)) continue;
 

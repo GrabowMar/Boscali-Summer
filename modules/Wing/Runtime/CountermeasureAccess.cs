@@ -5,8 +5,6 @@ using System.Reflection;
 
 namespace BoscaliSummer.Modules.Wing.Runtime
 {
-    /// <summary>Caches native countermeasure reflection at startup; disables access if the private field
-    /// changes.</summary>
     internal static class CountermeasureAccess
     {
         private static readonly Dictionary<Type, MethodInfo> firstCountermeasureMethods =
@@ -67,8 +65,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             }
         }
 
-        /// <summary>Invokes the public GetFirstCountermeasure method on its private station type; caches
-        /// the method per type.</summary>
         private static Countermeasure FirstCountermeasure(object station)
         {
             if (station == null) return null;

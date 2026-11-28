@@ -7,8 +7,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 {
     internal static partial class VanillaMfdRebuild
     {
-        /// <summary>Add <paramref name="grid"/> to <paramref name="flow"/> and let it request a relayout when its
-        /// content height changes (a grid sizes to the rows it shows).</summary>
         private static MfdPagingGrid AddGrid(AvFlow flow, MfdPagingGrid grid)
         {
             flow.Add(grid);
@@ -16,13 +14,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             return grid;
         }
 
-        /// <summary>
-        /// A bounded, pooled toggle grid built from kit v2's <see cref="MfdIconCell"/> (outline + LED + faint
-        /// select wash + mono ON/OFF word — never the v1 solid-fill accent plate). One cell is a row: state
-        /// LED, the item's own icon when it has one, the name, an optional one-line detail and a right-aligned
-        /// ON/OFF/N-A word. Everything mutates in place, so a changing mission inventory cannot create or lay
-        /// out an unbounded widget tree. An <see cref="AvFlow"/> page adds one with <see cref="AddGrid"/>.
-        /// </summary>
         private sealed class MfdPagingGrid : AvPart
         {
             private readonly MfdIconCell[] cells;
@@ -47,8 +38,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             private int lastSizeKey = -1;
             private float placedColumn;
 
-            /// <summary>Raised when the grid's measured height changes (rows shown, pager shown), so the
-            /// owning <see cref="AvFlow"/> can relayout. Wired by <see cref="AddGrid"/>.</summary>
             public Action SizeChanged;
 
             public MfdPagingGrid(RectTransform parent, int columns, int rows, bool pager = true,
@@ -81,8 +70,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 }
             }
 
-            /// <summary>The cell currently showing page-relative <paramref name="slot"/>; set
-            /// <see cref="MfdIconCell.OnRightClick"/> on it to wire a solo/clear/assign action.</summary>
             public MfdIconCell CellAt(int slot) => slot >= 0 && slot < cells.Length ? cells[slot] : null;
 
             public int CurrentIndex(int slot) => page * perPage + slot;
@@ -91,8 +78,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 
             private bool PagerShown => pagerEnabled && PageCount > 1;
 
-            /// <summary>Rows the grid occupies: one line for the empty message, a full page on every page of a
-            /// multi-page grid (so the pager stays put), and only the rows holding items on a single page.</summary>
             private int ShownRows()
             {
                 if (count == 0) return 1;
@@ -100,11 +85,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 return Mathf.Max(1, Mathf.CeilToInt(Mathf.Min(perPage, count) / (float)columns));
             }
 
-
-            /// <summary>
-            /// <paramref name="details"/> is the hover help for a cell (shown in the console footer);
-            /// when it is null the cell's own label is shown instead.
-            /// </summary>
             public void SetData(int newCount, Func<int, string> labels, Func<int, bool> isSelected,
                 Action<int> onClick, Func<int, bool> isEnabled = null, Func<int, Sprite> icons = null,
                 Func<int, string> details = null, Func<int, string> subs = null)
@@ -122,7 +102,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 Refresh();
             }
 
-            /// <summary>Tile grids: the chrome glyph for item <c>i</c> (used when the item has no sprite). Set before SetData.</summary>
             public void SetGlyphs(Func<int, AvIcon> glyphs) { glyphFn = glyphs; }
 
             public void ResetPage() { page = 0; Refresh(); }
@@ -132,7 +111,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 if (AvText.Set(empty, message ?? "") && count == 0) Changed();
             }
 
-            /// <summary>Temporarily fence controls while a native model is still initializing.</summary>
             public void SetInteractable(bool on)
             {
                 if (on) { Refresh(); return; }
@@ -174,7 +152,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                     cell.SetIcon(iconFn != null ? iconFn(index) : null);
                     if (tile) cell.SetGlyph(glyphFn != null ? glyphFn(index) : AvIcon.None);
                     cell.Interactable = canUse && !readOnly;
-                    // A fenced cell still publishes its "why" to the footer; Click() gates the action.
+
                     cell.Help = detailFn != null ? detailFn(index) : text;
                     cell.Refresh();
                 }
@@ -188,7 +166,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 if (next != null) { next.gameObject.SetActive(pager); next.Interactable = page < PageCount - 1; }
                 if (pageLabel != null) pageLabel.gameObject.SetActive(pager);
 
-                // Wrapping changes with content even when the number of rows stays the same.
                 Changed();
 
                 int sizeKey = count == 0 ? 0 : ShownRows() * 2 + (pager ? 1 : 0);

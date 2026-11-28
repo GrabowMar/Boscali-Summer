@@ -6,9 +6,6 @@ using BoscaliSummer.Modules.Wing.Domain;
 using BoscaliSummer.Modules.Wing.Runtime;
 namespace BoscaliSummer.Modules.Wing.Presentation
 {
-    // WING's ASSIGNED line (in the personnel file card): where the dossier's pilot is (the airframe it flies, is queued in or last
-    // flew, and a slot line that may wrap), AIR SAR for that pilot (not the nearest) and an affordable LOCAL SAR with its countdown. Both
-    // SAR buttons always show, disabled with their reason (0.9 critique §8.6).
     internal sealed partial class WmcWing
     {
         private WingAssignLine assign;
@@ -18,15 +15,11 @@ namespace BoscaliSummer.Modules.Wing.Presentation
         private int barKey = int.MinValue, iconFor = int.MinValue;
         private string airWhy, localWhy;
 
-        /// <summary>The ASSIGNED line, in the file card's flow (AIR SAR and LOCAL SAR are the card's action row, built with it).</summary>
         private void BuildAssignment(AvFlow f)
         {
             assign = f.Add(new WingAssignLine(f.Content));
         }
 
-        /// <summary>The bar, rebuilt only when what it says changed: the roster, the pilot, its member's duty, its launch's phase, the
-        /// helicopter going, the search's second, the ask, the funds, or whether a helicopter can go. The caller shows the card only with
-        /// a pilot.</summary>
         private void RefreshAssignment()
         {
             WingPilot p = inspected;
@@ -40,7 +33,7 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             float cost = s == PilotStatus.Downed || s == PilotStatus.Missing ? WingSearchAndRescue.LocalCost(p) : -1f;
             float funds = cost > 0f && GameManager.GetLocalPlayer(out Player player) && player != null ? player.Allocation : 0f;
             bool asking = localGate.IsArmed(p.Callsign, Time.unscaledTime);
-            // AIR SAR's own check (the helicopter, the survivor on land) moves without the roster: asked every refresh while it matters.
+
             string air = null;
             PilotDismounted survivor = s == PilotStatus.Downed ? WingSearchAndRescue.SurvivorOf(p) : null;
             bool airCan = survivor != null && wing != null && wing.CanRescue(survivor, out air);
@@ -63,12 +56,10 @@ namespace BoscaliSummer.Modules.Wing.Presentation
                 Slot(p, s, next, m, row, isInbound, launch, left, cost, airCan));
             SetIcon(current ?? LastFlown(p));
 
-            // AIR SAR: the dossier's pilot, down on land; a helicopter already going latches its number.
             int rescuer = s == PilotStatus.Rescue ? number[at] : 0;
             airWhy = SquadronWords.AirWhy(s, false) ?? (airCan ? null : "AIR SAR · " + air);
             SetSar(assignAir, SquadronWords.AirLabel(rescuer), airWhy == null, rescuer > 0, airWhy ?? SquadronWords.AirTip);
 
-            // LOCAL SAR: two presses, priced on the slot line; the countdown latches while it runs.
             string countdown = left >= 0f ? WmcText.Clock(left) : null;
             if (SquadronWords.LocalWhy(s, false) is string stateWhy) localWhy = stateWhy;
             else localWhy = WingSearchAndRescue.CanOrganizeLocalRecovery(p, out string why) ? null : why;
@@ -76,8 +67,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
                 localWhy ?? SquadronWords.LocalTip(Credits.Price(cost)));
         }
 
-        /// <summary>The slot line (wraps to two lines): the member's number, element and duty; the launch's phase and field; what a
-        /// search costs; the countdown; the loss.</summary>
         private string Slot(WingPilot p, PilotStatus s, bool next, WingMember m, int row, bool isInbound, in InboundRow launch, float left,
             float cost, bool airCan)
         {
@@ -104,7 +93,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
 
         private static string FieldName(Airbase field) => field != null ? BaseName.Short(WingRequisition.NameOf(field)).ToUpperInvariant() : null;
 
-        /// <summary>The launch carrying this pilot (queued, spawning, taxiing, departing or joining), if any.</summary>
         private bool FindLaunch(WingPilot p, out InboundRow launch)
         {
             launch = default;
@@ -119,7 +107,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             return false;
         }
 
-        /// <summary>The airframe this pilot last flew, looked up by name once when the bar changes.</summary>
         private static AircraftDefinition LastFlown(WingPilot p)
         {
             Encyclopedia enc = Encyclopedia.i;
@@ -145,7 +132,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             b.Help = tip;
         }
 
-        /// <summary>AIR SAR: a Rescue order naming this pilot's survivor (the executor answers in its own words).</summary>
         private void AirSar()
         {
             WingPilot p = inspected;
@@ -160,7 +146,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             });
         }
 
-        /// <summary>LOCAL SAR, pressed twice: the first says what it costs, the second pays and starts the search.</summary>
         private void LocalSar()
         {
             WingPilot p = inspected;

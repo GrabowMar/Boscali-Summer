@@ -6,25 +6,6 @@ using Object = UnityEngine.Object;
 
 namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 {
-    /// <summary>
-    /// Passive presentation layers for the maximised tactical map.
-    ///
-    /// <para>The game's map, clock/feed, spawn strip, MFD dock and rail remain in their
-    /// native canvases. This class deliberately does not reparent any of them: DynamicMap
-    /// owns a mask and its own coordinate/input paths, while the clock and spawn strip use
-    /// a different lower-sorting canvas. Instead it supplies two non-interactive layers
-    /// behind that live UI:</para>
-    ///
-    /// <list type="bullet">
-    /// <item><description>a lower-sorting full-canvas screen deck which visually gathers the
-    /// map controls, top feed and bottom spawn strip into one instrument surface; and</description></item>
-    /// <item><description>a darker tray immediately behind the map viewport, so its lower
-    /// fade never exposes the cockpit or terrain beneath it.</description></item>
-    /// </list>
-    ///
-    /// <para>Both roots are owned, passive and destroyed when the maximised map is restored.
-    /// That keeps the native hierarchy and input behaviour transactionally reversible.</para>
-    /// </summary>
     internal static class MfdMapDeck
     {
         private const string BackdropName = "NOAvionics.TacticalBackdrop";
@@ -50,16 +31,12 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             settings = config;
         }
 
-        /// <summary>Apply the matte instrument finish.</summary>
         public static void ApplyAppearance(CommandSettings config = null)
         {
             if (config != null) settings = config;
 
             if (!DynamicMap.mapMaximized)
             {
-                // The backdrop is a root overlay canvas, so any map-close path that skips
-                // the minimize postfix leaves it drawing over the cockpit. Own the
-                // invariant here: no maximised map, no owned decoration.
                 Restore();
                 return;
             }
@@ -71,7 +48,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 
             if (backdropBaseImage != null)
             {
-                // With frosted glass the tint is opaque (no sharp world under the blur); MFD OPACITY then sets how much blur bleeds through.
                 Color tint = AvStyleHost.FuiColor("ground", AvTheme.Ground).WithAlpha(opacity);
                 if (backdropFrost != null)
                 {
@@ -86,8 +62,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 trayBaseImage.color = AvStyleHost.FuiColor("surface-sunken", AvTheme.Ground).WithAlpha(mapTrayOpacity);
             }
 
-            // Sync DynamicMap terrain image. Map darkening is the tray behind the viewport;
-            // the map bed itself has to stay opaque enough to hide the world camera.
             var dynamicMap = SceneSingleton<DynamicMap>.i;
             if (dynamicMap != null)
             {
@@ -123,13 +97,10 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             }
         }
 
-        /// <summary>Build or update the two canvas-level passive layers.</summary>
         public static void Ensure(Canvas canvas, MfdLayout.Columns columns)
         {
             if (canvas == null) return;
 
-            // The nested map canvas can report a stale rect on the first open; the backdrop
-            // must span the real UI area, so resolve it the same way the layout does.
             Vector2 canvasSize = MfdLayout.CanvasSize(canvas);
             if (canvasSize.x <= 1f || canvasSize.y <= 1f) return;
 
@@ -141,14 +112,9 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             ConfigureTray(trayRect, columns);
             ApplyAppearance();
 
-            // The tray shares the map canvas, where sibling order is draw order. Its root is
-            // first, so DynamicMap and every other map-canvas control retain their normal
-            // placement above it. The full-screen backdrop is in its own lower-sorting canvas
-            // (configured by EnsureBackdrop), which also keeps gameplay-canvas controls above.
             trayRect.SetAsFirstSibling();
         }
 
-        /// <summary>Destroy only the roots this helper owns.</summary>
         public static void Restore()
         {
             MfdTerrainRelief.Restore();
@@ -168,21 +134,11 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             nativeBackground = null;
         }
 
-        /// <summary>Mission-end counterpart to <see cref="Restore"/>.</summary>
         public static void Reset()
         {
             Restore();
         }
 
-        /// <summary>
-        /// Make the full-screen deck a root overlay canvas below both map and gameplay UI.
-        ///
-        /// The maximised map canvas has a higher sorting order than the game UI canvas. A
-        /// full-screen Image as its child would therefore cover the native clock and spawn
-        /// controls even when it was the first sibling. A small, non-interactive root canvas
-        /// one order below the gameplay layer is the only way to keep all native surfaces
-        /// visible without reparenting their layout-controlled transforms.
-        /// </summary>
         private static RectTransform EnsureBackdrop(Canvas source)
         {
             Transform desiredParent = source.transform.parent;
@@ -194,8 +150,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 
             if (backdrop == null)
             {
-                // Older development builds placed this root inside the map canvas. Clean up
-                // only that explicitly owned legacy object before creating the safe root canvas.
                 Transform legacy = source.transform.Find(BackdropName);
                 if (legacy != null) Object.Destroy(legacy.gameObject);
 
@@ -214,10 +168,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             deckCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
             deckCanvas.overrideSorting = true;
             deckCanvas.sortingLayerID = source.sortingLayerID;
-            // The known order is GameplayUI=1, MaximizedMap=2. Stay below both; retaining
-            // this relative calculation also covers a future game build that shifts them.
-            // Nested under SceneEssentials/Canvas Unity can clear overrideSorting; set it
-            // after renderMode so the opaque deck still composites over the world camera.
+
             deckCanvas.sortingOrder = Mathf.Max(0, source.sortingOrder - 2);
             deckCanvas.overrideSorting = true;
             deckCanvas.targetDisplay = source.targetDisplay;
@@ -272,8 +223,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             backdropBaseImage.type = Image.Type.Simple;
             backdropBaseImage.raycastTarget = false;
             backdropBaseImage.enabled = true;
-            // The gradient shades the selected theme directly. A second baked ground used to
-            // cover both this tint and its opacity setting after a palette change.
+
             AvSurfaceGradient.Apply(backdropBaseImage, Color.white, new Color(.78f, .83f, .88f, 1f));
             if (backdropFrost == null || backdropFrost.Rect.parent != root)
                 backdropFrost = AvFrost.Add(root, "Frost", 0f);
@@ -302,7 +252,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
         {
             if (root != null)
             {
-                // EnsureCanvasRoot can run again before Unity drains the destroy queue.
                 root.SetActive(false);
                 root.name += ".Retired";
                 Object.Destroy(root);

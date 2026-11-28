@@ -1,7 +1,5 @@
 namespace BoscaliSummer.Core.Math
 {
-    /// <summary>Spec M7 §1.5: bearing, range, altitude and aspect of a target from a listener, as a radio call says them
-    /// ("BRA 045, 12, 8 thousand, hot"; metric "BRA 045, 22 kilometres, 2400 metres, hot").</summary>
     internal static class Bra
     {
         public static float HotDeg = 30f, FlankDeg = 70f, BeamDeg = 110f, MinAspectSpeed = 20f;
@@ -19,8 +17,6 @@ namespace BoscaliSummer.Core.Math
             return $"BRA {bearing:000}, {range}, {altitude}{(aspect.Length > 0 ? ", " + aspect : "")}";
         }
 
-        /// <summary>The target's heading against the line back to the listener: hot, flanking, beaming or cold; empty for a
-        /// target slower than <see cref="MinAspectSpeed"/>.</summary>
         public static string Aspect(Vec3 from, Vec3 target, Vec3 targetVel)
         {
             Vec3 v = targetVel.Horizontal;

@@ -5,12 +5,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Hud.Runtime
 {
-    /// <summary>
-    /// Hud's own provider of the THREAT page's feed (<see cref="ThreatScope"/>): every missile inbound on the local aircraft (and the ones that just lost it) and every radar
-    /// painting it, read from <see cref="ThreatWatch"/> once per frame at most (positions are read when asked: the page repaints every frame while it shows); the countermeasure
-    /// stations as the 10 Hz board frame has them; and, once a second, how many known radar SAM envelopes the aircraft is inside (<see cref="IThreatPicture"/>; without a picture
-    /// the page draws no SAM line, it never invents a calm sky). Live while anything is inbound, painting us, or has just lost us. Client-local: the game's own warning events.
-    /// </summary>
     internal sealed class ThreatScopeFeed
     {
         private const float SamEvery = 1f;
@@ -30,7 +24,6 @@ namespace BoscaliSummer.Modules.Hud.Runtime
 
         public ThreatScopeFeed(ThreatWatch watch) { this.watch = watch; }
 
-        /// <summary>The 10 Hz board frame's countermeasure stations and the HUD's aircraft (<c>HudBoard</c>).</summary>
         public void Update(Aircraft hud, BoardFrame frame)
         {
             aircraft = hud;
@@ -62,7 +55,6 @@ namespace BoscaliSummer.Modules.Hud.Runtime
             return true;
         }
 
-        /// <summary>How many known radar SAM envelopes cover the aircraft at its height now, from the faction's own picture, once a second.</summary>
         private void Sam(float now)
         {
             if (now < nextSam) return;

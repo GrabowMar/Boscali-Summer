@@ -6,7 +6,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Weather.Visuals
 {
-    /// <summary>Optional skybox look, using native time-of-day inputs and the existing cloud/sun/moon renderers.</summary>
     internal sealed class AtmosphereSky : IClientEffect
     {
         private static AssetBundle bundle;
@@ -37,7 +36,7 @@ namespace BoscaliSummer.Modules.Weather.Visuals
             if (material == null)
             {
                 Shader skyShader = LoadShader();
-                // Require the native sky's parameter contract; incompatible mission skies keep their renderer.
+
                 if (skyShader == null || current == null || !current.HasProperty("_SunDirection") ||
                     !current.HasProperty("_ScatterIntensity") || !current.HasProperty("_AmbientIntensity")) return;
                 material = current;

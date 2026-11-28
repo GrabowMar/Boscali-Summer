@@ -14,12 +14,11 @@ namespace BoscaliSummer.Modules.Wing.Runtime
         private static byte[] layers;
         private static bool loadAttempted;
 
-        /// <summary>Renders a semantic selection. Atlas tile IDs never escape the compositor.</summary>
         public static Sprite ForSelection(PortraitSelection selection)
         {
             selection = PilotPortraitGenerator.Normalize(selection);
             if (portraits.TryGetValue(selection, out Sprite portrait)) return portrait;
-            // Consumers borrow these sprites. At the ceiling, fail closed instead of evicting an image still displayed.
+
             if (portraits.Count >= MaxCachedPortraits || !LoadLayers()) return null;
 
             string key = $"{(int)selection.Body}_{selection.Face}_{selection.Hair}_{selection.Uniform}_{selection.Accessory}_{selection.Backdrop}";
@@ -31,7 +30,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
         private static Texture2D previewTexture;
         private static Sprite previewSprite;
 
-        /// <summary>The studio's preview (R7): one texture drawn over in place, so stepping through looks never grows the cache.</summary>
         public static Sprite Preview(PortraitSelection selection)
         {
             if (!LoadLayers()) return null;
@@ -65,7 +63,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             return ForIdentity(pilot == null ? "WingCommand" : pilot.Name + "|" + pilot.Callsign, PortraitRole.Pilot, faction);
         }
 
-        /// <summary>A service role changes clothing/equipment while the identity retains its face, body, hair and scene.</summary>
         public static Sprite ForIdentity(string identity, PortraitRole role, int faction = -1) =>
             ForSelection(PilotPortraitGenerator.Select(identity, role, faction));
 
@@ -103,7 +100,7 @@ namespace BoscaliSummer.Modules.Wing.Runtime
                     if (!ImageConversion.LoadImage(texture, bytes.ToArray(), false) ||
                         texture.width != PilotPortraitGenerator.AtlasWidth || texture.height != PilotPortraitGenerator.AtlasHeight)
                         throw new InvalidDataException("Invalid portrait atlas dimensions.");
-                    // LoadImage can change PNG storage to ARGB32; the compositor needs RGBA.
+
                     Color32[] pixels = texture.GetPixels32();
                     if (pixels.Length != PilotPortraitGenerator.AtlasWidth * PilotPortraitGenerator.AtlasHeight)
                         throw new InvalidDataException("Invalid portrait atlas pixel count.");
@@ -129,8 +126,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             return layers != null;
         }
 
-        // ---------------------------------------------------------------- the PNG portrait (Pilots/Portraits/<CALLSIGN>.png)
-
         private sealed class FilePortrait
         {
             public DateTime Stamp;
@@ -140,8 +135,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
 
         private static readonly Dictionary<string, FilePortrait> files = new Dictionary<string, FilePortrait>(StringComparer.OrdinalIgnoreCase);
 
-        /// <summary>The pilot's PNG portrait when Pilots/Portraits holds one under the callsign; it replaces the generated face
-        /// everywhere. The disk is looked at once per 2 s per callsign, so callers may ask every frame.</summary>
         public static Sprite FromFile(string callsign)
         {
             if (string.IsNullOrEmpty(callsign)) return null;
@@ -187,14 +180,11 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             return f.Sprite;
         }
 
-        /// <summary>Forget the cached file for a callsign so the next ask reads the disk now (after LOAD / CLEAR / a rename).</summary>
         public static void Recheck(string callsign)
         {
             if (!string.IsNullOrEmpty(callsign) && files.TryGetValue(callsign, out FilePortrait f)) f.CheckedAt = float.NegativeInfinity;
         }
 
-        /// <summary>An image file as a portrait PNG: centre-cropped to the portrait's 4:5 and scaled to 256x320. Null when it is not
-        /// an image Unity can read.</summary>
         public static byte[] ToPortraitPng(byte[] image)
         {
             var source = new Texture2D(2, 2, TextureFormat.RGBA32, mipChain: false);
@@ -226,7 +216,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             }
         }
 
-        /// <summary>The generated portrait of a selection as PNG bytes (SAVE PNG when no file portrait is on file).</summary>
         public static byte[] SelectionPng(PortraitSelection selection)
         {
             if (!LoadLayers()) return null;

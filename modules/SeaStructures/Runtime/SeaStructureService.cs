@@ -10,10 +10,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.SeaStructures.Runtime
 {
-    /// <summary>
-    /// Every peer keeps the two prefabs registered. The host builds the mission's structures once, a little after the
-    /// mission starts: forts close off held airbases, rigs further out, each owned by that airbase's side.
-    /// </summary>
     internal sealed class SeaStructureService : MonoBehaviour, ISceneService
     {
         public const string NamePrefix = "SEA#";
@@ -50,8 +46,7 @@ namespace BoscaliSummer.Modules.SeaStructures.Runtime
             if (seeded || settings == null || !MissionManager.IsRunning || !GameAccess.IsServer()) { if (!MissionManager.IsRunning) runningSince = -1f; return; }
             if (runningSince < 0f) runningSince = Time.time;
             if (Time.time - runningSince < SeedDelay) return;
-            // A listen host sitting in the aircraft menu has not chosen a spawn point yet. Seeding then can put
-            // a platform exactly where they later appear; wait until their first unit exists.
+
             if (!LocalPlayerReady())
             {
                 if (!waitingForPlayer) Debug.Log("[SeaStructures] waiting for the local player to spawn before seeding");
@@ -64,10 +59,8 @@ namespace BoscaliSummer.Modules.SeaStructures.Runtime
             catch (Exception error) { Debug.LogError("[SeaStructures] seeding failed: " + error); }
         }
 
-        /// <summary>A local player who is still in the menu has no unit yet; a dedicated host has none at all.</summary>
         private static bool LocalPlayerReady()
         {
-            // nomodkit scenarios drive their own owner aircraft and are not attached to the menu player.
             if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("NOMODKIT_SIM_SCENARIO"))) return true;
             if (!GameManager.GetLocalPlayer<Player>(out Player player) || player == null) return true;
             if (player.AircraftSpawnPending) return false;
@@ -102,7 +95,6 @@ namespace BoscaliSummer.Modules.SeaStructures.Runtime
             return built;
         }
 
-        /// <summary>Open water with depth under it and no shore within 300 m, in a ring round a point, clear of other sites.</summary>
         public static bool FindSite(Vector3 centre, float near, float far, List<Vector3> taken, out Vector3 site)
         {
             float start = UnityEngine.Random.Range(0f, 360f);
@@ -134,7 +126,6 @@ namespace BoscaliSummer.Modules.SeaStructures.Runtime
             return true;
         }
 
-        /// <summary>Never put a platform on top of a ship, aircraft, vehicle, airbase or the local player.</summary>
         private static bool ClearOfUnits(Vector3 p)
         {
             float minSq = UnitClearance * UnitClearance;
@@ -145,7 +136,7 @@ namespace BoscaliSummer.Modules.SeaStructures.Runtime
                 if (unit == null) continue;
                 if (TooClose(p, unit.transform.position, minSq)) return false;
             }
-            // A freshly spawned player aircraft may not be in UnitRegistry.allUnits yet (RegisterOnGridAsync).
+
             if (GameManager.GetLocalPlayer<Player>(out Player player) && player != null && player.Aircraft != null &&
                 TooClose(p, player.Aircraft.transform.position, minSq))
                 return false;
@@ -180,7 +171,6 @@ namespace BoscaliSummer.Modules.SeaStructures.Runtime
             return !(Physics.Raycast(from, Vector3.down, out RaycastHit hit, 7000f, PhysicsLayers.StaticsMask) && hit.point.y > Datum.LocalSeaY - depth);
         }
 
-        /// <summary>Host: one structure standing at sea level. Spawner.SpawnShip by hand, because the name must be set before the spawn.</summary>
         public Ship Spawn(SeaKind kind, GlobalPosition at, float heading, FactionHQ hq)
         {
             GameObject template = SeaTemplates.Of(kind);
@@ -190,8 +180,7 @@ namespace BoscaliSummer.Modules.SeaStructures.Runtime
             Vector3 local = at.ToLocalPosition();
             local.y = Datum.LocalSeaY;
             Quaternion rotation = Quaternion.Euler(0f, heading, 0f);
-            // Instantiate directly at (local, rotation) so Awake/OnEnable (notably Airbase.Awake caching
-            // SavedAirbase.Center and PhysX actor creation) never run at local (0, 0, 0) where the player is.
+
             GameObject go = Instantiate(template, local, rotation);
             Rigidbody body = go.GetComponent<Rigidbody>();
             if (body != null)

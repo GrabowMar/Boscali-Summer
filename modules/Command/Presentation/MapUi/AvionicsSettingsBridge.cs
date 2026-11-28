@@ -7,11 +7,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 {
-    /// <summary>
-    /// Applies the Avionics.* keys (theme, FX tier, blur-behind, reduced motion) to the shared kit and feeds
-    /// the EMP/jam panel glitch from the local aircraft's radar jamming. Owned by Command, which owns the SET
-    /// console and the display-glass settings. A scene service so rollback destroys it and it unsubscribes.
-    /// </summary>
     internal sealed class AvionicsSettingsBridge : MonoBehaviour, ISceneService
     {
         private CommandSettings settings;
@@ -39,7 +34,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             Apply();
         }
 
-        // The vanilla fallback face is resolved per scene (it comes from the scene's MFD label).
         public void ResetForScene() => AvType.ResetScene();
 
         private void OnChanged(object sender, EventArgs e) => Apply();
@@ -65,7 +59,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             AvConsoleLook.Changed();
         }
 
-        // Called once per frame by AvFxDriver's updater; polls the radar at 10 Hz and decays smoothly.
         private float ReadGlitch()
         {
             if (Time.unscaledTime >= nextPoll)
@@ -78,7 +71,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             return jam * 0.6f;
         }
 
-        // Idle footer column on every console: mission clock, local time of day, and which end of the link this is.
         private static string ReadStatus(int line)
         {
             switch (line)

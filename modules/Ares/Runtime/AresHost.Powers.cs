@@ -9,12 +9,11 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Ares.Runtime
 {
-    /// <summary>POWERS: strikes, weather, the clock, bosses, free OPS casts, fire and levelling.</summary>
     internal sealed partial class AresHost
     {
         public static readonly string[] Patterns = { "SINGLE", "BARRAGE", "CRUISE" };
         public static readonly string[] OpsNames = { "ROD", "EMP", "DECOY", "SALVO" };
-        private static readonly byte[] OpsIds = { 6, 7, 9, 31 }; // SupportActionId: Artillery (orbital rod), Emp, FlareMissile, Cruise
+        private static readonly byte[] OpsIds = { 6, 7, 9, 31 };
 
         private const int BarrageRounds = 8;
         private const float BarrageRadius = 250f, LevelRadius = 200f;
@@ -60,7 +59,6 @@ namespace BoscaliSummer.Modules.Ares.Runtime
         public string ArmStrike() =>
             Arm("STRIKE", "STRIKE " + MunitionName + " (" + Patterns[Pattern] + "): right-click the target.", false, (at, heading) => StrikeAt(at));
 
-        /// <summary>Drops or flies the chosen munition onto a point for the SPAWN side (its warhead, its kill credit to no one).</summary>
         public string StrikeAt(GlobalPosition at)
         {
             if (!Host(out string refusal)) return Say(refusal);
@@ -103,7 +101,6 @@ namespace BoscaliSummer.Modules.Ares.Runtime
             }
         }
 
-        /// <summary>One owner-less round, placed and aimed by hand as the OPS rod is (the spawner only moves the transform).</summary>
         private static bool Round(Spawner spawner, MissileDefinition definition, FactionHQ hq, Vector3 from, Vector3 velocity, Vector3 aim, int salt)
         {
             if (!GameAccess.IsServer()) return false;
@@ -183,7 +180,6 @@ namespace BoscaliSummer.Modules.Ares.Runtime
         public string ArmCast() =>
             Arm("CAST", "CAST " + OpsNames[OpsAction] + " FREE: right-click the target.", false, (at, heading) => CastAt(at));
 
-        /// <summary>The OPS action at a point, free: BYPASS REQS and NO OPS COOLDOWN switch on first (and stay on, shown on CHEATS).</summary>
         public string CastAt(GlobalPosition at)
         {
             if (!Host(out string refusal)) return Say(refusal);
@@ -196,7 +192,6 @@ namespace BoscaliSummer.Modules.Ares.Runtime
 
         public string ArmFire() => Arm("FIRE", "FIRE: right-click where it should burn.", false, (at, heading) => FireAt(at));
 
-        /// <summary>A fire at the point and four more around it, 40 m out.</summary>
         public string FireAt(GlobalPosition at)
         {
             if (!Host(out string refusal)) return Say(refusal);
@@ -212,7 +207,6 @@ namespace BoscaliSummer.Modules.Ares.Runtime
 
         public string ArmLevel() => Arm("LEVEL", "LEVEL: right-click the centre; every building within 200 m falls.", false, (at, heading) => LevelAt(at));
 
-        /// <summary>Every map building and network building within 200 m destroyed (one scene search per click).</summary>
         public string LevelAt(GlobalPosition at)
         {
             if (!Host(out string refusal)) return Say(refusal);

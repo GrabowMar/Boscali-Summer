@@ -2,9 +2,6 @@ using HarmonyLib;
 
 namespace BoscaliSummer.Garrisons
 {
-    // Vanilla replays Fire on the owner, the server and observers (MountedTroops.Fire ->
-    // Cmd/RpcLaunchMissile -> WeaponStation.LaunchMount) with the same target and aimpoint, so the
-    // HALO glide plan built from them matches on every peer; the controller sorts out who does what.
     [HarmonyPatch(typeof(MountedTroops), nameof(MountedTroops.Fire))]
     internal static class MountedTroopsFirePatch
     {

@@ -5,11 +5,6 @@ namespace BoscaliSummer.Modules.Gamemodes.Domain
 {
     internal enum GamemodePhase { Running, Intermission, Finished }
 
-    /// <summary>
-    /// Host-owned match rules. Team indices remain fixed across Heavyweight's role swap.
-    /// The adapter supplies real kill attribution and actual source loading/unloading events.
-    /// Positions, client claims and inventory displays alone are not delivery evidence.
-    /// </summary>
     internal sealed class GamemodeMatch
     {
         private const int CargoLedgerLimit = 65536;
@@ -49,7 +44,6 @@ namespace BoscaliSummer.Modules.Gamemodes.Domain
                 mode == GameModeKind.Heavyweight ? startTime + GamemodeRules.HeavyweightLegSeconds : double.PositiveInfinity;
         }
 
-        /// <summary>Reject invalid/backwards clocks; advance at the original deadline even when the host tick is late.</summary>
         public bool Tick(double now)
         {
             if (!Finite(now) || now < lastTime) return false;
@@ -89,7 +83,6 @@ namespace BoscaliSummer.Modules.Gamemodes.Domain
             return true;
         }
 
-        /// <summary>Register an actual source-issued load. Each genuine reload needs a fresh id including a load nonce.</summary>
         public bool TryLoadCargo(double now, string manifestId, int team, string originId, string destinationId, int quantity)
         {
             if (!Tick(now) || !CanTransport(team) || !Identity(manifestId) || !Identity(originId) || !Identity(destinationId) ||
@@ -99,7 +92,6 @@ namespace BoscaliSummer.Modules.Gamemodes.Domain
             return true;
         }
 
-        /// <summary>Credit a real partial or full unload once. Rejected callbacks do not consume a valid receipt id.</summary>
         public bool TryDeliverCargo(double now, string manifestId, string receiptId, int team, string destinationId, int quantity)
         {
             if (!Tick(now) || !CanTransport(team) || !Identity(manifestId) || !Identity(receiptId) || quantity <= 0 ||
@@ -112,7 +104,6 @@ namespace BoscaliSummer.Modules.Gamemodes.Domain
             return true;
         }
 
-        /// <summary>Destroyed, abandoned, wrongly unloaded or reassigned cargo loses eligibility without allowing load replay.</summary>
         public bool DiscardCargo(double now, string manifestId) => Tick(now) && Identity(manifestId) && cargo.Remove(manifestId);
 
         private bool CanTransport(int team) => Mode == GameModeKind.Heavyweight && Phase == GamemodePhase.Running && team == TransportingTeam;

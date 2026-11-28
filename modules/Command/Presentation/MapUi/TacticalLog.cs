@@ -10,12 +10,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 {
-    /// <summary>
-    /// The one game log (<see cref="ITacticalLog"/>): every line the game puts in its message feed, caught where they all pass
-    /// (<see cref="TacticalLogFeedPatch"/>), what the radio aired, and the wire's theater headlines. Client-local and presentation only; it
-    /// keeps the mission's last lines for EVN LOG, in flight and on the map alike. A kill's line takes its category and place from the
-    /// kill message it is written inside (<see cref="TacticalLogKillPatch"/>).
-    /// </summary>
     internal sealed class TacticalLog : ITacticalLog
     {
         private const int MaximumEntries = 120;
@@ -25,14 +19,12 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
         private static bool killPlaced;
         private static Vector3 killAt;
 
-        /// <summary>The game's own lines as it wrote them (rich text), for the news ticker's headline reader. Radio lines are not offered.</summary>
         internal static event Action<string> GameLine;
 
         public IReadOnlyList<TacticalLogEntry> Entries => entries;
         public int Revision => revision;
         public void Radio(string text) => Add(TacticalLogEntry.RadioTraffic, text);
 
-        /// <summary>One line of the game's feed.</summary>
         internal static void Game(string rich)
         {
             string plain = MfdNewsFeed.CleanTags(rich).Trim();
@@ -52,8 +44,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             revision++;
         }
 
-        /// <summary>A kill message is being written: AIR for aircraft and missiles, GROUND for the rest, and the victim's place (own side live,
-        /// another side only as this side knows it).</summary>
         internal static void BeginKill(PersistentID killedId, KillType type)
         {
             killCategory = type == KillType.Aircraft || type == KillType.Missile ? TacticalLogEntry.Air : TacticalLogEntry.Ground;
@@ -78,8 +68,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
         private static readonly string[] AirWords = { " shot down ", " intercepted ", " crashed", " was rescued by ", " was captured by " };
         private static readonly string[] GroundWords = { " destroyed", " demolished ", " sank", " collapsed" };
 
-        /// <summary>A line not written inside a kill message: "name: words" is somebody talking (RADIO); the game's kill and aircrew verbs
-        /// (KillTypeExtensions.GetVerb, the pilot capture message) are AIR or GROUND; the rest is the game's news.</summary>
         private static string Classify(string plain)
         {
             int colon = plain.IndexOf(": ", StringComparison.Ordinal);
@@ -96,8 +84,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
         }
     }
 
-    /// <summary><c>MessageFeed.Enqueue</c> is where every line of the game's feed passes (game messages, HQ messages, chat, kill lines);
-    /// read-only, the game's feed is untouched.</summary>
     [HarmonyPatch(typeof(MessageFeed), nameof(MessageFeed.Enqueue))]
     internal static class TacticalLogFeedPatch
     {
@@ -114,8 +100,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
         }
     }
 
-    /// <summary>The kill message's Mirage RPC body (<c>UserCode_RpcKillMessage_*</c>, found by prefix so a new hash suffix does not break it)
-    /// writes its line synchronously; the prefix hands that line the victim's category and place, the postfix clears them.</summary>
     [HarmonyPatch]
     internal static class TacticalLogKillPatch
     {
@@ -126,7 +110,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             return null;
         }
 
-        // After Chatter's ChatterKillPatch and Wing's kill prefixes: the scope opened here tags the next feed line, which must be the kill's.
         [HarmonyAfter("com.marci.boscalisummer.module.chatter", "com.marci.boscalisummer.module.wing")]
         private static void Prefix(PersistentID killedID, KillType killedType)
         {

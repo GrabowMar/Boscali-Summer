@@ -4,30 +4,23 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Trenches.Runtime
 {
-    // Native buildings own targeting, ammunition, damage, rewards and Mirage replication.
     internal sealed class TrenchGarrison
     {
         internal const string Prefix = "BoscaliSummer:Trench:";
         internal const int MaximumDefenders = 8;
-        // Nests stand in the ditch on their bay node, just forward of the centreline, so the
-        // weapon sits on the crest of the cut at the bay the ditch flares for it - not on the
-        // reverse slope 7.5m behind it, which is where the (now hidden) sandbag ring sat.
+
         private const float NestForwardOffset = 0.4f;
-        // One OverlapBox query per attempt is enough for a lone emplacement; a saturated
-        // buffer is treated as blocked so a crowded site is never accepted half-tested.
+
         private const int ObstacleCeiling = 16;
-        // Probe half-extent when the prefab cannot answer.
+
         private const float FootprintFallback = 1.6f;
         private static readonly string[] Keys = { "Emplacement1_MG", "Emplacement1_ATGM", "Emplacement1_MANPADS", "Emplacement1_23mm" };
-        // Four MG teams, one ATGM road-watch, one MANPADS air watch and two 23mm guns: early
-        // budgets stay MG-heavy and the heavier teams only arrive with the belt.
+
         private static readonly int[] SlotKind = { 0, 0, 0, 0, 1, 2, 3, 3 };
-        private static readonly bool[] missingReported = new bool[Keys.Length]; // Once per process
-        // The preferred bay node, then its neighbours, tried when a footprint is blocked:
-        // one bad emplacement must not cost a whole position. Steps stay inside the node
-        // array and never revisit a node.
+        private static readonly bool[] missingReported = new bool[Keys.Length];
+
         private static readonly int[] NodeSteps = { 0, 1, -1, 2, -2 };
-        // Fraction spread over the anchors, used only when the curve produced no bays.
+
         private static readonly float[] AnchorSpread = { 0f, 0.1f, -0.1f, 0.2f, -0.2f };
         private readonly float[] probeHalfExtents = new float[Keys.Length];
         private readonly Collider[] obstacles = new Collider[ObstacleCeiling];
@@ -41,11 +34,9 @@ namespace BoscaliSummer.Modules.Trenches.Runtime
         internal int Alive { get; private set; }
         internal bool Overrun { get; private set; }
         internal float SuppressedUntil { get; private set; }
-        // Why the last placement failed, from a fixed short list, so a rejected position can
-        // name the check that refused it instead of leaving the generic warning unexplained.
+
         internal string LastFailure { get; private set; } = "not attempted";
-        // Distance to the nearest road surface in metres, NaN where unknown. Set by the
-        // manager when the road index is ready; null keeps the plain fraction spread.
+
         internal Func<float, float, float> RoadDistanceAt { get; set; }
 
         internal TrenchGarrison(TrenchLine position)
@@ -69,12 +60,6 @@ namespace BoscaliSummer.Modules.Trenches.Runtime
                 Measure(definitions[kind], out probeHalfExtents[kind]);
         }
 
-        /// <summary>
-        /// The emplacement's real weapon footprint, read from its prefab's root BoxCollider.
-        /// The definition's width/length describe the sandbag ring, which is hidden on every
-        /// peer, so they are no longer used: a probe built from them spans the whole bay
-        /// (works sit 2.6m behind the line, neighbouring nests ~20m apart in the same cut).
-        /// </summary>
         private static void Measure(BuildingDefinition definition, out float halfExtent)
         {
             halfExtent = FootprintFallback;
@@ -89,8 +74,6 @@ namespace BoscaliSummer.Modules.Trenches.Runtime
         {
             try
             {
-                // One blocked nest must not cost the position: establish on the teams that
-                // actually spawned, and reject only when none did.
                 int spawned = 0;
                 for (int slot = 0; slot < 2; slot++)
                     if (Spawn(slot)) spawned++;
@@ -101,23 +84,14 @@ namespace BoscaliSummer.Modules.Trenches.Runtime
             catch { Remove(); throw; }
         }
 
-        /// <summary>
-        /// A new stage digs new ground: uncommitted slots get a fresh attempt budget so one
-        /// bad stage never starves the finished position.
-        /// </summary>
         internal void ResetAttempts()
         {
             for (int i = 0; i < attempts.Length; i++)
                 if (!committed[i]) attempts[i] = 0;
         }
 
-        private int reinforceSlot;   // where a staged Reinforce resumes
+        private int reinforceSlot;
 
-        /// <summary>
-        /// Raises the missing defenders, at most <paramref name="spawnBudget"/> spawns per call (each is a vanilla spawn
-        /// plus up to ten ground rays, and a belt can ask for six at once). False while slots are left: call again next
-        /// frame. The slot order and the three tries per slot are unchanged.
-        /// </summary>
         internal bool Reinforce(int spawnBudget = int.MaxValue)
         {
             if (Overrun) { reinforceSlot = 0; return true; }
@@ -187,10 +161,6 @@ namespace BoscaliSummer.Modules.Trenches.Runtime
             return false;
         }
 
-        /// <summary>
-        /// Validates the native emplacement footprint at one station and hands the spawn to
-        /// vanilla, which keeps targeting, damage, rewards and Mirage replication.
-        /// </summary>
         private bool TrySpawnAt(int slot, BuildingDefinition def, Vector3 anchor)
         {
             var spawner = NetworkSceneSingleton<Spawner>.i;
@@ -200,8 +170,7 @@ namespace BoscaliSummer.Modules.Trenches.Runtime
             Vector3 offset = rotation * def.spawnOffset;
             Vector3 desired = anchor + forward * NestForwardOffset + new Vector3(offset.x, 0, offset.z);
             if (!TrenchTerrain.TryGround(desired, out Vector3 ground)) { LastFailure = "no ground"; return false; }
-            // Validate the weapon's own footprint (the prefab's root BoxCollider), never
-            // def.width/length: those describe the hidden sandbag ring and would cover the bay.
+
             float halfExtent = probeHalfExtents[SlotKind[slot]];
             for (int corner = 0; corner < 4; corner++)
             {
@@ -218,18 +187,12 @@ namespace BoscaliSummer.Modules.Trenches.Runtime
                 line.OwnerHq, null, Prefix + line.Id + ":" + slot, false, null);
             if (unit == null) { LastFailure = "spawn returned null"; return false; }
             defenders[slot] = unit;
-            committed[slot] = true; // A destroyed slot never respawns or grants farmable repeat rewards.
+            committed[slot] = true;
             parts[slot] = unit.GetComponentsInChildren<UnitPart>();
             previousHealth[slot] = Health(parts[slot]);
             return true;
         }
 
-        /// <summary>
-        /// Overlap probe for the actual emplacement volume. Terrain is the ground the nest
-        /// stands on, not an obstacle: on any real slope the box clips it, so terrain colliders
-        /// are identified exactly as <see cref="TrenchTerrain.TryGround"/> does and skipped.
-        /// The buffer is a hard ceiling, and a saturated query fails closed.
-        /// </summary>
         private bool Blocked(Vector3 volume, Vector3 half, Quaternion rotation)
         {
             int count = Physics.OverlapBoxNonAlloc(volume, half, obstacles, rotation,
@@ -245,32 +208,22 @@ namespace BoscaliSummer.Modules.Trenches.Runtime
             return count >= obstacles.Length;
         }
 
-        /// <summary>
-        /// The bay node a nest occupies: the slot's fraction of the fire-curve node schedule,
-        /// then the neighbouring nodes of <see cref="NodeSteps"/> so a blocked bay still finds
-        /// ground. Falls back to the anchors with a small spread when the curve produced no
-        /// nodes, so spawning never silently stops.
-        /// </summary>
         private Vector3? FindAnchor(int slot, int budget, int attempt)
         {
             float fraction = TrenchTraceMath.NodeFraction(slot, budget);
             Vector3[] nodes = line.Nodes;
             if (nodes != null && nodes.Length > 0)
             {
-                // The anti-tank team watches the nearest road inside the watch distance, so a
-                // road crossing the position gets covered. A blocked bay still falls back to
-                // the neighbouring nodes like every other slot.
                 if (attempt == 0 && RoadDistanceAt != null && SlotKind[slot] == 1 &&
                     TryRoadWatchNode(nodes, out Vector3 watched)) return watched;
                 int baseIndex = Mathf.Clamp(Mathf.RoundToInt(fraction * (nodes.Length - 1)), 0, nodes.Length - 1);
                 int index = baseIndex + NodeSteps[attempt];
-                if (index < 0 || index >= nodes.Length) return null; // stay inside, never repeat a node
+                if (index < 0 || index >= nodes.Length) return null;
                 return nodes[index];
             }
             return Pick(line.Anchors, Mathf.Clamp01(fraction + AnchorSpread[attempt]));
         }
 
-        /// <summary>Bay node nearest a road inside the watch distance, for the ATGM team.</summary>
         private bool TryRoadWatchNode(Vector3[] nodes, out Vector3 watched)
         {
             watched = default;

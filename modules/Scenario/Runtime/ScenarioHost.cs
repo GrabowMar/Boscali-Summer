@@ -22,11 +22,6 @@ using UnityEngine.Networking;
 
 namespace BoscaliSummer.Modules.Scenario.Runtime
 {
-    /// <summary>
-    /// Runs the script of the mission being played, for this pilot. It hears the game's own objective events (which the game already sends to every multiplayer
-    /// client), watches what the local pilot is doing (joined a side, has an aircraft, took off, landed), and plays the matching beats on the stage view. Local
-    /// presentation only: the world a script changes is written into the mission itself by <see cref="MissionPatcher"/> and run by the game.
-    /// </summary>
     internal sealed class ScenarioHost : MonoBehaviour, ISceneService, IScenarioStage, IScenarioWorld
     {
         private const float StartDelaySeconds = 1.5f, SettleSeconds = 2f;
@@ -47,10 +42,10 @@ namespace BoscaliSummer.Modules.Scenario.Runtime
         private const float MusicFadeSeconds = 3.5f;
         private AudioSource music;
         private AudioClip musicClip;
-        // Recorded radio lines: one clip per line that names a voice, loaded as the mission starts.
+
         private readonly Dictionary<string, AudioClip> voiceClips = new Dictionary<string, AudioClip>(StringComparer.Ordinal);
         private AudioSource radio;
-        // Counts missions: a recording that finishes loading after its mission ended is thrown away.
+
         private int voiceRound;
         private CancellationTokenSource voiceLifetime, musicLoad;
         private float musicVolume, musicFadeFrom = -1f, musicEndsAt;
@@ -64,7 +59,6 @@ namespace BoscaliSummer.Modules.Scenario.Runtime
 
         internal static ScenarioHost Instance { get; private set; }
 
-        /// <summary>For unattended in-game tests: what the runner has done so far.</summary>
         internal Dictionary<string, object> Report()
         {
             int ready = 0;
@@ -100,10 +94,6 @@ namespace BoscaliSummer.Modules.Scenario.Runtime
             MissionProfile.Preparing += Listen;
         }
 
-        /// <summary>
-        /// A mission is about to load. Listen before it starts: the first objectives start in the same call that starts the mission, earlier than any Update here
-        /// can notice it runs. What is heard before the script is bound waits in <see cref="early"/>.
-        /// </summary>
         private void Listen()
         {
             early.Clear();
@@ -138,7 +128,6 @@ namespace BoscaliSummer.Modules.Scenario.Runtime
             float now = Time.time;
             if (!started)
             {
-                // The join screen comes up a moment after the mission starts.
                 if (now - boundAt < StartDelaySeconds || SceneSingleton<CameraStateManager>.i == null || SceneSingleton<GameplayUI>.i == null) return;
                 started = true;
                 startedAt = now;
@@ -146,7 +135,7 @@ namespace BoscaliSummer.Modules.Scenario.Runtime
             }
             Watch(now);
             if (GameAccess.IsServer()) FlightOrders().Tick(now);
-            // A script that puts the pilot on a side itself keeps the game's join screen out of the way until it has.
+
             if (ownJoin && !joined) HideGameUi();
             if (view.VideoPlaying)
             {
@@ -160,23 +149,21 @@ namespace BoscaliSummer.Modules.Scenario.Runtime
             }
             if (replying)
             {
-                // Y / 1: the paragon reply; N / 2: the renegade one; nothing in time: the paragon one.
                 if (Input.GetKeyDown(KeyCode.Y) || Input.GetKeyDown(KeyCode.Alpha1) || Input.GetKeyDown(KeyCode.Keypad1) || now >= replyUntil) Answered(true);
                 else if (Input.GetKeyDown(KeyCode.N) || Input.GetKeyDown(KeyCode.Alpha2) || Input.GetKeyDown(KeyCode.Keypad2)) Answered(false);
             }
             runner.TextSpeed = settings.TextSpeed.Value;
             runner.Tick(now - startedAt);
             if (ace != null) view.AceHealth(Health(ace));
-            // gamemusic off: the game's tracks stay silent the whole mission, whatever it starts playing.
+
             if (!script.GameMusic) QuietGameMusic();
             if (music == null || musicClip == null) return;
-            // The game's own music keeps quiet for as long as the script's track plays, and comes back when the track has run out.
+
             if (music.isPlaying) MuteGameMusic(true);
-            // Paused audio (an unfocused game) also reads as "not playing"; only the track's own length says it has run out.
+
             else if (Time.unscaledTime >= musicEndsAt) { StopMusic(); return; }
             if (musicFadeFrom < 0f)
             {
-                // A steady level: every clip was levelled as it loaded, so the voices sit over the track without it stepping back.
                 music.volume = musicVolume;
                 return;
             }
@@ -197,14 +184,14 @@ namespace BoscaliSummer.Modules.Scenario.Runtime
                         log?.LogWarning("[Scenario] the mission '" + mission.Name + "' was loaded from the group '" +
                             (mission.LoadKey.HasValue && mission.LoadKey.Value.Group != null ? mission.LoadKey.Value.Group.Name : "?") +
                             "' and is not the scripted one: start the scripted mission from its own group '" + named.Group + "'.");
-            // A mission without a script needs nothing kept.
+
             collecting = false;
             if (script == null) { early.Clear(); return; }
             ScenarioDef running = script;
             runner = new ScenarioRunner(running, this, flag => library.Progress.Has(running.Saga, flag)) { World = this };
             voiceLifetime = new CancellationTokenSource();
             foreach (KeyValuePair<TriggerKind, string> heard in early) runner.Raise(heard.Key, heard.Value);
-            // A session that never loaded through the mission-preparation seam still needs the events.
+
             Listen();
             collecting = false;
             view = ScenarioStageView.Create(transform);
@@ -222,7 +209,7 @@ namespace BoscaliSummer.Modules.Scenario.Runtime
                             recordings.Add(recording);
                         }
                 }
-            // Every recording decodes now, so the first line and a line in a firefight are both ready when they are needed.
+
             if (recordings.Count > 0) LoadVoices(recordings, voiceRound, voiceLifetime.Token).Forget();
             log?.LogInfo("[Scenario] '" + running.Id + "' is running: " + running.Beats.Count + " beat(s).");
             if (running.Contract != ScenarioSide.Any)
@@ -280,14 +267,10 @@ namespace BoscaliSummer.Modules.Scenario.Runtime
         private readonly List<AudioSource> quieted = new List<AudioSource>();
         private float nextQuiet;
 
-        /// <summary>
-        /// gamemusic off: everything on the game's music channel stays silent, the game's own tracks and the radio's alike; the script's track has
-        /// no channel and plays on.
-        /// </summary>
         private void QuietGameMusic()
         {
             if (Time.unscaledTime < nextQuiet || SoundManager.i == null) return;
-            // ponytail: a scene-wide search once a second; register music sources with the host if this ever shows in a profile.
+
             nextQuiet = Time.unscaledTime + 1f;
             UnityEngine.Audio.AudioMixerGroup channel = SoundManager.i.MusicMixer;
             foreach (AudioSource source in FindObjectsOfType<AudioSource>())
@@ -319,7 +302,7 @@ namespace BoscaliSummer.Modules.Scenario.Runtime
         private void StopMusic()
         {
             CancelAudio(ref musicLoad);
-            // With gamemusic off the game's tracks stay quiet after the script's has run out; the mission's end lets them go.
+
             if (script == null || script.GameMusic) MuteGameMusic(false);
             musicAsked++;
             musicFadeFrom = -1f;
@@ -328,7 +311,6 @@ namespace BoscaliSummer.Modules.Scenario.Runtime
             musicClip = null;
         }
 
-        /// <summary>The file beside the pilot's scripts, or a built-in track unpacked once into the BepInEx cache (Unity decodes music from a file).</summary>
         private string MusicFile(string file, int limit = MaxMusicBytes)
         {
             string own = Path.Combine(library.Folder, file);
@@ -343,7 +325,6 @@ namespace BoscaliSummer.Modules.Scenario.Runtime
             return cached;
         }
 
-        /// <summary>One recording after another, a frame apart: decoding and the gain pass are main-thread work, so they are spread out.</summary>
         private async UniTask LoadVoices(List<string> files, int round, CancellationToken token)
         {
             try
@@ -365,11 +346,11 @@ namespace BoscaliSummer.Modules.Scenario.Runtime
             {
                 clip = await LoadAudio(file, "voice", token);
                 if (clip == null) return;
-                // The mission ended while the file was loading (another may have started and asked for the same file).
+
                 if (token.IsCancellationRequested || this == null || runner == null || round != voiceRound || !voiceClips.ContainsKey(file)) return;
                 Level(clip, VoiceLevel);
                 voiceClips[file] = clip;
-                clip = null; // the mission now owns the clip
+                clip = null;
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested) { }
             catch (Exception error) { log?.LogWarning("[Scenario] voice '" + file + "' could not be loaded: " + error.Message); }
@@ -392,7 +373,6 @@ namespace BoscaliSummer.Modules.Scenario.Runtime
 #endif
                 try
                 {
-                    // UniTask aborts the request on cancellation; disposal also releases its download handler.
                     await request.SendWebRequest().WithCancellation(token);
                     AudioClip clip = DownloadHandlerAudioClip.GetContent(request);
                     if (clip == null || clip.samples <= 0)
@@ -405,7 +385,6 @@ namespace BoscaliSummer.Modules.Scenario.Runtime
                 }
                 catch (Exception) when (token.IsCancellationRequested)
                 {
-                    // Completion can win the abort: a successfully decoded clip still needs an owner to destroy it.
                     if (request.result == UnityWebRequest.Result.Success)
                     {
                         AudioClip discarded = DownloadHandlerAudioClip.GetContent(request);
@@ -427,14 +406,8 @@ namespace BoscaliSummer.Modules.Scenario.Runtime
             }
         }
 
-        /// <summary>The loudness (RMS) every clip is levelled to as it loads: voices on top, the music under them, both steady.</summary>
         private const float VoiceLevel = 0.17f, MusicLevel = 0.085f;
 
-        /// <summary>
-        /// Brings a clip to <paramref name="target"/> RMS so lines and the track keep the same balance whatever level each was made at (an
-        /// AudioSource cannot go past full volume, so quiet clips need their samples raised). Peaks above 0.8 round off through a soft knee instead of
-        /// clipping. Main-thread work, once a clip.
-        /// </summary>
         private static void Level(AudioClip clip, float target)
         {
             var samples = new float[clip.samples * clip.channels];
@@ -461,7 +434,7 @@ namespace BoscaliSummer.Modules.Scenario.Runtime
             {
                 clip = await LoadAudio(file, "music", token);
                 if (clip == null) return;
-                // Told to stop, or the mission ended, while the file was loading.
+
                 if (token.IsCancellationRequested || this == null || asked != musicAsked || runner == null) return;
                 Level(clip, MusicLevel);
                 if (music == null)
@@ -482,14 +455,13 @@ namespace BoscaliSummer.Modules.Scenario.Runtime
                 music.Play();
                 musicEndsAt = loop ? float.MaxValue : Time.unscaledTime + clip.length;
                 log?.LogInfo("[Scenario] music '" + file + "' playing, " + clip.length.ToString("0") + " s.");
-                clip = null; // the music source now owns the clip
+                clip = null;
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested) { }
             catch (Exception error) { log?.LogWarning("[Scenario] music '" + file + "' could not be loaded: " + error.Message); }
             finally { if (clip != null) Destroy(clip); }
         }
 
-        /// <summary>The local pilot's state, turned into the triggers a script can wait for.</summary>
         private void Watch(float now)
         {
             if (!joined && GameAccess.TryGetLocalFaction(out FactionHQ hq))
@@ -513,7 +485,7 @@ namespace BoscaliSummer.Modules.Scenario.Runtime
                 changedAt = now;
             }
             hadAircraft = flying;
-            // Shot down: the aircraft the pilot was flying is wrecked (a landed aircraft that is put away is not).
+
             if (flying) flown = own;
             else if (flown != null)
             {
@@ -521,15 +493,13 @@ namespace BoscaliSummer.Modules.Scenario.Runtime
                 flown = null;
             }
             if (!flying) return;
-            // Wheels have to stay off (or on) the ground for a moment: a bounce is not a take-off.
+
             if (own.IsLanded() == !airborne) { changedAt = now; return; }
             if (now - changedAt < SettleSeconds) return;
             airborne = !airborne;
             changedAt = now;
             runner.Raise(airborne ? TriggerKind.Airborne : TriggerKind.Landed);
         }
-
-        // ------------------------------------------------------------------ IScenarioStage
 
         public bool Waiting => choosing || replying || (view != null && view.VideoPlaying);
 
@@ -547,11 +517,6 @@ namespace BoscaliSummer.Modules.Scenario.Runtime
             runner.Answer(paragon);
         }
 
-        /// <summary>
-        /// Takes the pilot's aircraft out of the world, host only. The game's own way off an aircraft is the ejection sequence (it calls <c>Player.RemoveAircraft</c>, which
-        /// clears <c>Player.Aircraft</c>, after switching every pilot that is not the player's to no state); this does those two steps, then removes the airframe the way a
-        /// game master removes a unit: through the server object manager, no kill and no credit.
-        /// </summary>
         public void Leave()
         {
             if (!GameManager.GetLocalPlayer(out NuclearOption.Networking.Player player) || player.Aircraft == null) return;
@@ -601,10 +566,6 @@ namespace BoscaliSummer.Modules.Scenario.Runtime
             view.Card("Choose your contract", "Press 1 to fly for the Republic.     Press 2 to fly for PALA.", 100000f);
         }
 
-        /// <summary>
-        /// Spawns the pilot's aircraft in the air, armed with the type's first standard loadout. Only the host can spawn; anybody else picks an
-        /// aircraft the usual way.
-        /// </summary>
         public void Seat(string aircraft, float x, float y, float z, float heading, float speed)
         {
             if (!GameManager.GetLocalPlayer(out NuclearOption.Networking.Player player) || player.HQ == null || player.Aircraft != null) return;
@@ -626,7 +587,6 @@ namespace BoscaliSummer.Modules.Scenario.Runtime
             log?.LogInfo("[Scenario] the pilot is seated in a " + type.unitName + ".");
         }
 
-        /// <summary>Joins a side the way the game's join screen does, and closes that screen if it is up.</summary>
         public void Enlist(ScenarioSide side)
         {
             if (choosing) view.Card(null, null, 0.01f);
@@ -635,7 +595,6 @@ namespace BoscaliSummer.Modules.Scenario.Runtime
             FactionHQ wanted = null;
             if (side == ScenarioSide.Pmc)
             {
-                // The PMC HQ is the host's alone for now: a client cannot join it.
                 if (!GameAccess.IsServer()) { GiveBackJoin("PMC contracts are single-player for now: host this mission to fly it."); return; }
                 wanted = FactionRegistry.HqFromName(SideNames.Pmc);
             }
@@ -654,12 +613,10 @@ namespace BoscaliSummer.Modules.Scenario.Runtime
             NuclearOption.UI.LeaderboardMenu menu = FindObjectOfType<NuclearOption.UI.LeaderboardMenu>();
             if (menu != null) menu.Close();
             else if (SceneSingleton<GameplayUI>.i != null) SceneSingleton<GameplayUI>.i.CloseJoinMenu();
-            // Escape can disable controls while the join canvas is hidden.
-            // Native CloseJoinMenu does not restore them (only ResumeGame does).
+
             GameManager.flightControlsEnabled = true;
         }
 
-        /// <summary>An enlist that could not happen: the game's own join screen comes back instead of staying hidden for good.</summary>
         private void GiveBackJoin(string why)
         {
             ownJoin = false;
@@ -669,7 +626,6 @@ namespace BoscaliSummer.Modules.Scenario.Runtime
 
         public float Say(ScenarioCast cast, string text, float seconds, string recording)
         {
-            // A recorded line holds the channel (and its words stay up) to its end.
             AudioClip clip = null;
             if (recording != null && (!voiceClips.TryGetValue(recording, out clip) || clip == null))
                 log?.LogWarning("[Scenario] voice '" + recording + "' was not loaded in time; the line goes out unvoiced.");
@@ -681,7 +637,7 @@ namespace BoscaliSummer.Modules.Scenario.Runtime
                 Role = cast.Role, Event = "scenario", Text = text, Seconds = seconds, Scripted = true
             };
             ModuleServices.TryGet(out IChatter chatter);
-            // While the pilot chooses a side the flight HUD is hidden; the fallback plate speaks there.
+
             bool inComms = !Waiting && chatter != null && chatter.Scripted(line);
             if (inComms) view.HideDialogue();
             else view.Say(cast.Callsign, cast.Role, Tint(net), text, seconds);
@@ -692,17 +648,15 @@ namespace BoscaliSummer.Modules.Scenario.Runtime
             if (clip != null) Transmit(clip);
             if (inComms) return seconds;
             if (clip == null && GameAssets.i != null && GameAssets.i.radioStatic != null) SoundManager.PlayInterfaceOneShot(GameAssets.i.radioStatic);
-            // Keep the fallback in the same radio history and hold, without a second HUD readout.
+
             if (chatter?.Director != null) chatter.Director.Scripted(chatter.Now, line, present: false);
             return seconds;
         }
 
-        /// <summary>A recorded radio line: band-limited and a little overdriven, the way a voice sounds through a headset, after a squelch click.</summary>
         private void Transmit(AudioClip clip)
         {
             if (radio == null)
             {
-                // Its own object: a filter works on every source of the object it is on, and the music stays clean.
                 var holder = new GameObject("ScenarioRadio");
                 holder.transform.SetParent(transform, false);
                 radio = holder.AddComponent<AudioSource>();
@@ -724,8 +678,6 @@ namespace BoscaliSummer.Modules.Scenario.Runtime
 
         public void Hint(string text, float seconds)
         {
-            // In flight a hint is a task line on the HUD's status cues (amber, under MSN), like the game's own ARMED and DISARMED; without
-            // the HUD it is the plate at the top.
             if (!Waiting && ModuleServices.TryGet(out IHudBoard board) && board != null) board.Notice("task", HudTone.Caution, text);
             else view.Hint(text, seconds);
         }
@@ -734,7 +686,6 @@ namespace BoscaliSummer.Modules.Scenario.Runtime
 
         public void Sky(string name)
         {
-            // The weather is the host's: it reaches every player the way the weather console's does.
             if (!GameAccess.IsServer()) return;
             if (ModuleServices.TryGet(out IWeatherDirector weather))
             {
@@ -742,7 +693,7 @@ namespace BoscaliSummer.Modules.Scenario.Runtime
                 else if (!weather.Hold(name)) log?.LogInfo("[Scenario] the weather did not take the sky '" + name + "'.");
                 return;
             }
-            // Without the weather module there is only the game's one weather value.
+
             LevelInfo level = NetworkSceneSingleton<LevelInfo>.i;
             if (level == null) return;
             float mission = MissionManager.CurrentMission?.environment?.weatherIntensity ?? 0.2f;
@@ -768,7 +719,6 @@ namespace BoscaliSummer.Modules.Scenario.Runtime
 
         public void Objectives(ActionKind verb, string[] names)
         {
-            // The objectives are the host's; the game sends their changes to everybody.
             if (!GameAccess.IsServer() || MissionManager.Runner == null || MissionManager.Objectives == null) return;
             foreach (string name in names)
             {
@@ -783,7 +733,6 @@ namespace BoscaliSummer.Modules.Scenario.Runtime
             }
         }
 
-        // Internal in the game; the same call a StartObjective outcome makes.
         private static readonly MethodInfo StartObjective = AccessTools.Method(typeof(MissionRunner), "StartObjective");
 
         public void Countdown(string label, float seconds) => view.Countdown(label, Time.time + seconds);
@@ -796,18 +745,15 @@ namespace BoscaliSummer.Modules.Scenario.Runtime
             view.Ace(unit == null ? null : callsign, line);
         }
 
-        // ------------------------------------------------------------------ IScenarioWorld
-
         private readonly Dictionary<string, Unit> named = new Dictionary<string, Unit>(StringComparer.Ordinal);
         private readonly HashSet<string> seen = new HashSet<string>(StringComparer.Ordinal);
         private readonly Dictionary<string, float> fullHealth = new Dictionary<string, float>(StringComparer.Ordinal);
         private Aircraft flown;
 
-        /// <summary>The unit a script names: its mission name, or its network name for one the game made.</summary>
         private Unit Named(string name)
         {
             if (named.TryGetValue(name, out Unit unit) && unit != null) return unit;
-            // ponytail: a scan of every unit for each watched name, twice a second; index units by name if a script watches dozens.
+
             foreach (Unit candidate in UnitRegistry.allUnits)
                 if (candidate != null && (candidate.UniqueName == name || candidate.NetworkUniqueName == name))
                 {
@@ -821,7 +767,7 @@ namespace BoscaliSummer.Modules.Scenario.Runtime
         public bool Destroyed(string name)
         {
             Unit unit = Named(name);
-            // Gone from the world after it was seen in it: destroyed and cleared away.
+
             return unit != null ? unit.disabled : seen.Contains(name);
         }
 
@@ -835,7 +781,7 @@ namespace BoscaliSummer.Modules.Scenario.Runtime
             if (parts != null)
                 foreach (UnitPart part in parts)
                     if (part != null && !part.IsDetached()) hp += Mathf.Max(0f, part.hitPoints);
-            // Health is a share of what the unit had when the script first looked at it.
+
             if (!fullHealth.TryGetValue(name, out float full) || full <= 0f) fullHealth[name] = full = hp;
             return full > 0f ? Mathf.Clamp01(hp / full) : 1f;
         }
@@ -850,12 +796,6 @@ namespace BoscaliSummer.Modules.Scenario.Runtime
             return dx * dx + dz * dz <= range * range;
         }
 
-        // ------------------------------------------------------------------ helpers
-
-        /// <summary>
-        /// A script that enlists the pilot itself keeps the game's own screens out of the picture until it has. The game shows exactly one of its two canvases
-        /// at a time, so the one seen switched on is the one to give back; it is checked every frame because the join screen may come up at any moment.
-        /// </summary>
         private void HideGameUi()
         {
             GameplayUI ui = SceneSingleton<GameplayUI>.i;

@@ -7,7 +7,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Ares.Runtime
 {
-    /// <summary>UNITS: what the game master does to the map's selection.</summary>
     internal sealed partial class AresHost
     {
         private sealed class Frozen
@@ -115,7 +114,6 @@ namespace BoscaliSummer.Modules.Ares.Runtime
 
         public string MoveSelectionTo(GlobalPosition at) => ForSelection("ORDERED TO MOVE", unit => Order(unit, at));
 
-        /// <summary>The selection keeps its layout around its centre; aircraft keep their height above the ground.</summary>
         public string TeleportSelectionTo(GlobalPosition at)
         {
             List<Unit> units = Selection();
@@ -152,8 +150,7 @@ namespace BoscaliSummer.Modules.Ares.Runtime
         }
 
 #if !PUBLIC_RELEASE
-        /// <summary>FLY GROZA: your aircraft swaps for the KY-44 megaplane (Megaplane module, found by its encyclopedia key so
-        /// there is no sibling import), level on your heading at least 1.5 km above the sea, seated through the TAKE CONTROL path.</summary>
+
         public string FlyMegaplane()
         {
             if (!Host(out string refusal)) return Say(refusal);
@@ -162,7 +159,7 @@ namespace BoscaliSummer.Modules.Ares.Runtime
             if (!LocalAircraft(out Aircraft mine)) return Say("Fly an aircraft first: the KY-44 takes its place.");
             if (!GameManager.GetLocalPlayer(out NuclearOption.Networking.Player player)) return Say("No local player.");
             Spawner spawner = NetworkSceneSingleton<Spawner>.i;
-            // ponytail: sea-referenced floor, no terrain probe; raise it if a spawn over high ground ever clips
+
             Vector3 position = mine.transform.position;
             position.y = Mathf.Max(position.y + 300f, Datum.LocalSeaY + 1500f);
             Quaternion rotation = Quaternion.Euler(0f, mine.transform.eulerAngles.y, 0f);
@@ -173,8 +170,6 @@ namespace BoscaliSummer.Modules.Ares.Runtime
         }
 #endif
 
-        /// <summary>The copy comes one physics step after the original went: spawned inside it (its destroy lands at the end of the
-        /// frame), the copy's propellers struck the old airframe and both engines flamed out (seen live).</summary>
         private System.Collections.IEnumerator Seat(Spawner spawner, AircraftDefinition definition, Vector3 position, Quaternion rotation,
             Vector3 velocity, FactionHQ hq, NuclearOption.Networking.Player player, NuclearOption.SavedMission.Loadout loadout, float fuel)
         {
@@ -186,10 +181,6 @@ namespace BoscaliSummer.Modules.Ares.Runtime
             Say(mine != null ? "YOU HAVE CONTROL of the " + (definition.unitName ?? "aircraft").ToUpperInvariant() + "." : "The game refused the seat.");
         }
 
-        // ------------------------------------------------------------------ per-unit actions
-
-        /// <summary>Every attached part to full hit points, damage materials reset, fires/smoke cleared, fuel leaks stopped and
-        /// engines restored; a destroyed building comes back.</summary>
         internal static bool RepairUnit(Unit unit)
         {
             if (unit is Building building)
@@ -275,8 +266,6 @@ namespace BoscaliSummer.Modules.Ares.Runtime
 
         internal static bool RearmUnit(Unit unit) => RearmUnit(unit, true);
 
-        /// <summary>Every weapon station to full, flares and chaff too; an aircraft also refuels unless <paramref name="refuel"/> is off
-        /// (INFINITE AMMO: a refuel posts a feed line, and twice a second that is spam).</summary>
         internal static bool RearmUnit(Unit unit, bool refuel)
         {
             bool any = false;
@@ -304,7 +293,6 @@ namespace BoscaliSummer.Modules.Ares.Runtime
             return true;
         }
 
-        /// <summary>Holds a unit still: aircraft hang in the air (every body kinematic, AI off), ground units and ships hold position.</summary>
         private bool Freeze(Unit unit, bool byTimeStop)
         {
             if (unit == null || unit.disabled || frozen.ContainsKey(unit) || unit is Building) return false;
@@ -367,8 +355,6 @@ namespace BoscaliSummer.Modules.Ares.Runtime
             return false;
         }
 
-        /// <summary>Moves a unit to a point (x and z; height from the ground). An aircraft keeps its height above the ground and its
-        /// velocity, every body moved together and the finite-difference state restarted, so the jump is not read as an impact.</summary>
         internal static bool Teleport(Unit unit, Vector3 to)
         {
             if (unit == null || unit.disabled || unit is Building) return false;
@@ -434,7 +420,6 @@ namespace BoscaliSummer.Modules.Ares.Runtime
                 foreach (FuelTank t in o.GetComponentsInChildren<FuelTank>(true)) FuelPrev.SetValue(t, Vector3.zero);
         }
 
-        /// <summary>FOLLOW ME: every follower is re-ordered to the player's position (every 3 s from the cheats tick).</summary>
         private void TickFollowers()
         {
             if (followers.Count == 0 || !GameAccess.IsServer() || !LocalAircraft(out Aircraft me)) return;

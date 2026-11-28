@@ -7,7 +7,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Ares.Runtime
 {
-    /// <summary>SPAWN: the game's own catalog, placed on map clicks for a chosen side, in batches UNDO and CLEAR can take back.</summary>
     internal sealed partial class AresHost
     {
         private const int MaxBatches = 256;
@@ -35,7 +34,6 @@ namespace BoscaliSummer.Modules.Ares.Runtime
             }
         }
 
-        /// <summary>The definitions of one kind, sorted by name, allowed in this mission and with a prefab. Built once per scene.</summary>
         public List<UnitDefinition> Catalog(AresKind kind)
         {
             if (catalogs.TryGetValue(kind, out List<UnitDefinition> list)) return list;
@@ -81,7 +79,6 @@ namespace BoscaliSummer.Modules.Ares.Runtime
 
         public bool Placing => Armed && PickLabel == "PLACE";
 
-        /// <summary>PLACE: arms the map until Esc or PLACE again. Each click spawns the selection; a drag sets the heading.</summary>
         public string TogglePlace()
         {
             if (Placing)
@@ -93,7 +90,6 @@ namespace BoscaliSummer.Modules.Ares.Runtime
             return Arm("PLACE", "PLACING " + ItemName(Item) + ": right-click the map, right-drag to face.", true, (at, heading) => PlaceAt(at, heading));
         }
 
-        /// <summary>Spawns the current selection (COUNT times, or one kit) at a map point facing <paramref name="heading"/>.</summary>
         public string PlaceAt(GlobalPosition at, float heading)
         {
             if (!Host(out string refusal)) return Say(refusal);
@@ -136,7 +132,7 @@ namespace BoscaliSummer.Modules.Ares.Runtime
             if (batch.Count == 0) return Say("Nothing spawned" + (problem != null ? ": " + problem : "."));
             foreach (Unit unit in batch) TrackForLocal(unit);
             batches.Add(batch);
-            if (batches.Count > MaxBatches) batches.RemoveAt(0); // the oldest batch stays in the world, only UNDO forgets it
+            if (batches.Count > MaxBatches) batches.RemoveAt(0);
             log?.LogInfo("[Ares] spawned " + what + " for " + SideName(Side) + " (" + batch.Count + " units).");
             return Say("SPAWNED " + what + " FOR " + SideName(Side) + (problem != null ? " · " + problem : ""));
         }
@@ -161,7 +157,6 @@ namespace BoscaliSummer.Modules.Ares.Runtime
         private static bool Holds(string text, string keyword) =>
             !string.IsNullOrEmpty(text) && !string.IsNullOrEmpty(keyword) && text.IndexOf(keyword, StringComparison.OrdinalIgnoreCase) >= 0;
 
-        /// <summary>One unit at a point; null on success, else why not.</summary>
         private string SpawnOne(Spawner spawner, UnitDefinition definition, GlobalPosition at, float heading, FactionHQ hq, List<Unit> into)
         {
             Vector3 ground = Ground(at, out bool water);
@@ -194,8 +189,6 @@ namespace BoscaliSummer.Modules.Ares.Runtime
             return null;
         }
 
-        /// <summary>An aircraft flying at ALT above the ground (helicopters slow), its first standard loadout, combat AI awake. With a
-        /// <paramref name="player"/> it is that player's aircraft instead (TAKE CONTROL).</summary>
         private Aircraft SpawnAircraft(Spawner spawner, AircraftDefinition definition, Vector3 ground, Quaternion rotation, FactionHQ hq,
             string name, NuclearOption.Networking.Player player, Vector3? velocity = null, Loadout loadout = null, float fuel = -1f)
         {
@@ -224,7 +217,7 @@ namespace BoscaliSummer.Modules.Ares.Runtime
         {
             AircraftParameters p = definition.aircraftParameters;
             if (p == null) return 150f;
-            if (p.takeoffSpeed < 5f) return 25f; // a rotorcraft starts slow
+            if (p.takeoffSpeed < 5f) return 25f;
             return Mathf.Max(80f, Mathf.Clamp(p.cornerSpeed, p.takeoffSpeed * 1.5f, Mathf.Max(p.takeoffSpeed * 1.5f, p.maxSpeed * 0.75f)));
         }
 
@@ -259,8 +252,6 @@ namespace BoscaliSummer.Modules.Ares.Runtime
             return Say("CLEARED: " + n + " ARES unit(s) removed.");
         }
 
-        /// <summary>The game master sees what it made: an ARES unit of another side is a live track of yours (its map icon appears and
-        /// can be selected), refreshed every 2 s from the cheats tick so it never goes stale.</summary>
         private static void TrackForLocal(Unit unit)
         {
             if (unit == null || unit.disabled || !GameManager.GetLocalPlayer(out NuclearOption.Networking.Player player) || player.HQ == null ||
@@ -276,7 +267,6 @@ namespace BoscaliSummer.Modules.Ares.Runtime
                 foreach (Unit unit in batch) TrackForLocal(unit);
         }
 
-        /// <summary>The newest batch still in the world (the sim hook selects it).</summary>
         internal List<Unit> LastBatch() => batches.Count > 0 ? batches[batches.Count - 1] : null;
 
         internal static readonly string[] SideLabels = { "BDF", "PALA", "PMC", "PIRATES" };

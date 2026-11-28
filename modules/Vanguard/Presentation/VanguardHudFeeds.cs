@@ -5,7 +5,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Vanguard.Presentation
 {
-    /// <summary>Adapts Vanguard's remaining held-status publishers to the TAC BOARD gauge row.</summary>
     internal sealed class VanguardHudFeeds : MonoBehaviour, ISceneService
     {
         private const int Capacity = 32;
@@ -32,7 +31,6 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
             ScopeGauges.Register(id, channel.Provider);
         }
 
-        // These publishers already have dedicated typed providers; their held handles remain liveness signals.
         private static bool Dedicated(string channel) => channel == "lance" || channel == "vg.remora" || channel == "vg.skywell";
 
         public static IHudLine Acquire(IHudBoard board, string owner, string channel, string key)

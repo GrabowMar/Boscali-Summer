@@ -9,11 +9,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.CombatAdjust.Runtime
 {
-    /// <summary>
-    /// Owns the module's runtime state and its ticks. Patches read the rule switches through <see cref="Active"/>; the live settings are
-    /// re-read every call, so SET SERVER changes apply at once. With an external combat overhaul loaded the link, fog, expiry and fault rules stand down.
-    /// Outcomes (link, faults, smoke blinding, decoy seduction, EMCON) run on the host; fog, expiry and the smoke/decoy visuals on every peer.
-    /// </summary>
     internal sealed class CombatAdjustService : MonoBehaviour, ISceneService
     {
         private static readonly AccessTools.FieldRef<IRSeeker, float> FlareRejection = Ref<IRSeeker>("flareRejection");
@@ -71,7 +66,7 @@ namespace BoscaliSummer.Modules.CombatAdjust.Runtime
             float now = Time.timeSinceLevelLoad;
             if (now < lastNow) ResetForScene();
             lastNow = now;
-            // Each step is guarded on its own: one failing rule logs once (PatchGuard) and the others keep running.
+
             if (now >= nextFast)
             {
                 nextFast = now + 0.1f;
@@ -116,7 +111,7 @@ namespace BoscaliSummer.Modules.CombatAdjust.Runtime
             if (kind != Reporter.Eyes) return kind == Reporter.Networked;
             if (!UnitRegistry.TryGetUnit(id, out Unit target) || target == null) return true;
             float distance = FastMath.Distance(reporter.GlobalPosition(), target.GlobalPosition());
-            // A fresh roll every 2 s window, so a lookout that keeps seeing a contact keeps getting chances to report it.
+
             float roll = Seeded.Roll01(reporter.persistentID.Id, id.Id, (uint)Mathf.FloorToInt(Time.timeSinceLevelLoad / 2f));
             return LinkRules.Shares(kind, distance, Settings.LinkCloseRangeKm.Value * 1000f, Settings.LinkChance.Value, roll);
         }
@@ -136,7 +131,6 @@ namespace BoscaliSummer.Modules.CombatAdjust.Runtime
             book.Add(missile);
         }
 
-        /// <summary>Host, before the seeker initializes: roll the missile's fault and soften its flare/chaff/jam rejection.</summary>
         public void OnLocalStart(Missile missile)
         {
             if (!FaultsOn) return;

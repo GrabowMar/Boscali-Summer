@@ -36,7 +36,6 @@ namespace BoscaliSummer.Modules.Gamemodes.Networking
         public GamemodeStatus Status;
     }
 
-    /// <summary>Read-only polling. Client request tokens and a confirmed host mission epoch fence late replies across warm restarts.</summary>
     internal sealed class GamemodeNet : MonoBehaviour
     {
         internal const byte ProtocolVersion = 1;
@@ -138,7 +137,7 @@ namespace BoscaliSummer.Modules.Gamemodes.Networking
                 query.Mode == GameModeKind.None || query.Mode != GamemodeRuntime.Kind || sender == null ||
                 !sender.IsAuthenticated || !sender.IsConnected || !sender.TryGetPlayer<Player>(out Player player) || player == null ||
                 !replies.Allow(PlayerIdentity.Of(player), Time.unscaledTime, 0.75f)) return;
-            // Always return the live epoch; an unfamiliar one is a handshake only and cannot be displayed.
+
             sender.Send(new GamemodeReply
             {
                 Protocol = ProtocolVersion, Scene = query.Scene, Token = query.Token, Mission = hostMission,
@@ -225,7 +224,6 @@ namespace BoscaliSummer.Modules.Gamemodes.Networking
             }));
         }
 
-        // Length checked before allocation; unlike ReadString followed by clipping, oversized host data never allocates a large string.
         private static void WriteText(NetworkWriter writer, string value, int limit)
         {
             string text = NetText.Clip(value, limit);

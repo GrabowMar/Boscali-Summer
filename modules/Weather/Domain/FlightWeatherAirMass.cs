@@ -2,7 +2,6 @@ using System;
 
 namespace BoscaliSummer.Modules.Weather.Domain
 {
-    /// <summary>One flight-level evaluation for precipitation and condensation effects.</summary>
     internal readonly struct FlightWeatherAirMass
     {
         internal readonly float Rain;
@@ -14,7 +13,7 @@ namespace BoscaliSummer.Modules.Weather.Domain
         {
             Rain = rain;
             CloudMoisture = moisture;
-            // Condensation wets exposed glass; it is not falling precipitation or global haze.
+
             VisualRain = rain;
             Atmosphere = rain;
         }
@@ -31,7 +30,6 @@ namespace BoscaliSummer.Modules.Weather.Domain
 
         internal static float VerticalRain(WeatherPoint point, float altitude)
         {
-            // Rain falls from the lowest rain-bearing layer (spec 8.2): its base and top, not the low deck's.
             if (altitude <= point.RainBase) return 1f;
             if (altitude >= point.RainTop) return 0f;
             float t = (altitude - point.RainBase) /

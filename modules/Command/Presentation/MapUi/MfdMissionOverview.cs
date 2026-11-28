@@ -3,24 +3,14 @@ using System.Globalization;
 
 namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 {
-    /// <summary>
-    /// Pure escalation readout math for the MIS main tab.
-    ///
-    /// The game raises escalation to the highest faction score reached and clears
-    /// tactical / strategic employment at the mission's own thresholds. The ladder names
-    /// each rung, its threshold and its state. A zero threshold means the mission never
-    /// gated that stage.
-    /// </summary>
     internal static class MfdMissionOverview
     {
         public static int Stage(float current, float tactical, float strategic) =>
             BoscaliSummer.Core.Math.EscalationStage.Of(current, tactical, strategic);
 
-        /// <summary>The rungs in order, as the ladder names them.</summary>
         public static string StageName(int stage) =>
             stage <= 0 ? "CONVENTIONAL" : stage == 1 ? "TACTICAL NUCLEAR" : "STRATEGIC NUCLEAR";
 
-        /// <summary>One rung's threshold; an unset gate never reads as a confident zero.</summary>
         public static string Threshold(int stage, float tactical, float strategic)
         {
             if (stage <= 0) return "BASELINE — ALWAYS ACTIVE";
@@ -28,10 +18,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             return value > 0f ? "THRESHOLD " + Whole(value) : "NO THRESHOLD SET";
         }
 
-        /// <summary>
-        /// One rung's state against the current stage. The word and the rung's rail both
-        /// carry it, so a colour-blind player still reads which gate is holding.
-        /// </summary>
         public static string StageState(int stage, int currentStage, bool thresholdSet) =>
             stage == currentStage ? "CURRENT"
             : stage < currentStage ? "CLEARED"
@@ -49,8 +35,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             return "CUR " + Whole(current) + " · STR ACTIVE";
         }
 
-        // The segmented tape is a score gate, not a timer. An unset or malformed gate has no
-        // trustworthy fraction to draw.
         public static float NextGateProgress(float current, float tactical, float strategic)
         {
             if (!float.IsFinite(current) ||

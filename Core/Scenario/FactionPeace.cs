@@ -3,14 +3,8 @@ using System.Collections.Generic;
 
 namespace BoscaliSummer.Core.Scenario
 {
-    /// <summary>
-    /// The mission factions at peace with each other, by faction name. The game itself has no neutrality: every other HQ is an enemy. A scripted mission's
-    /// <c>peace</c> lines are set here before its units spawn, and the Pmc module drops every sighting between two sides at peace, so neither ever targets
-    /// the other. Empty for every other mission. Read on each sighting, so it is a flat array and allocation-free.
-    /// </summary>
     internal static class FactionPeace
     {
-        // Pairs, flat: a0, b0, a1, b1...
         private static string[] pairs = Array.Empty<string>();
 
         public static bool Any => pairs.Length > 0;
@@ -36,7 +30,6 @@ namespace BoscaliSummer.Core.Scenario
             return false;
         }
 
-        /// <summary>A script's peace as mission faction names.</summary>
         public static IEnumerable<KeyValuePair<string, string>> Of(ScenarioDef def)
         {
             if (def == null) yield break;

@@ -20,7 +20,7 @@ namespace BoscaliSummer.Modules.TheaterOps.Networking
     {
         public byte Protocol, Kind, Posture;
         public int Id, Revision, RequestId, Session, HostEpoch;
-        /// <summary>Coordinates from the retired draw command. Protocol 4 still carries them; supported intents require zero.</summary>
+
         public float StartX, StartZ, FixX, FixZ;
     }
 
@@ -46,10 +46,9 @@ namespace BoscaliSummer.Modules.TheaterOps.Networking
         public TheaterWarSnapshot Body;
     }
 
-    /// <summary>Faction-private, host-authored war picture and validated player intent.</summary>
     internal sealed class LivingFrontNet : MonoBehaviour
     {
-        internal const byte ProtocolVersion = 4;   // 4 carries four coordinate floats in the intent
+        internal const byte ProtocolVersion = 4;
         private const int MaximumRecipients = 64;
         private const int MaximumPlayers = 64;
         private const float QueryInterval = 1f;
@@ -79,12 +78,10 @@ namespace BoscaliSummer.Modules.TheaterOps.Networking
         private string pendingFaction;
         internal bool CommandPending => pendingRequestId > 0;
 
-        /// <summary>Queries sent since the last accepted snapshot (any snapshot, an empty one included).</summary>
         internal int UnansweredQueries { get; private set; }
-        /// <summary>Unscaled seconds since the first of those queries; 0 while none is unanswered.</summary>
+
         internal float SecondsSinceFirstQuery => UnansweredQueries > 0 ? Time.unscaledTime - firstQueryAt : 0f;
 
-        /// <summary>The host's last answer to this client's command; null once it is older than 6 s.</summary>
         internal TheaterCommandResult LastCommand
         {
             get
@@ -176,8 +173,6 @@ namespace BoscaliSummer.Modules.TheaterOps.Networking
                     transport != null && transport.Active && transport.IsConnected &&
                     transport.Player != null && transport.Player.IsAuthenticated)
                 {
-                    // Retry absent/stale pictures; heartbeat also keeps a paused
-                    // mission's transport current while gameplay clocks stand still.
                     nextClientQuery = now + (owner?.HasSnapshot == true &&
                         owner.SnapshotAgeSeconds <= LivingWarRules.SnapshotFreshSeconds ? 10f : 4f);
                     if (UnansweredQueries++ == 0) firstQueryAt = now;
@@ -229,7 +224,6 @@ namespace BoscaliSummer.Modules.TheaterOps.Networking
             }
         }
 
-        // The published body is shared by every recipient; only the header Session differs.
         private LivingFrontSnapshot SnapshotOf(string faction)
         {
             TheaterWarSnapshot body = owner.PublishedFor(faction);
@@ -313,7 +307,6 @@ namespace BoscaliSummer.Modules.TheaterOps.Networking
                 ? id == 0 && revision == 0 && posture <= (byte)TheaterWarPosture.Bold
                 : id > 0 && revision > 0 && posture == 0);
 
-
         private static readonly MirageSerializers Seams = new MirageSerializers(
             "[TheaterOps]", " is missing; living front cannot replicate.");
 
@@ -363,8 +356,6 @@ namespace BoscaliSummer.Modules.TheaterOps.Networking
                 (Func<NetworkReader, LivingFrontSnapshot>)ReadSnapshot);
         }
 
-        // A reader never throws into Mirage's handler: a violation, a short packet or a foreign protocol reads as default
-        // (Protocol 0), which every handler ignores.
         private static LivingFrontResult ReadResult(NetworkReader r)
         {
             try

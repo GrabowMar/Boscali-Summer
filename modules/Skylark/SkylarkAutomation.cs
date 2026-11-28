@@ -9,7 +9,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Skylark
 {
-    /// <summary>Readback hooks used by the Skylark sandbox scenarios. No deployment or scene mutation.</summary>
     public static class SkylarkAutomation
     {
         public static object Status(Dictionary<string, object> args)
@@ -60,7 +59,7 @@ namespace BoscaliSummer.Modules.Skylark
                 targetPitchRate = aircraft.GetControlsFilter().GetFlyByWire().GetTargetPitchAngVel(),
                 attitude = V(aircraft.transform.eulerAngles), velocity = V(aircraft.rb.velocity),
                 angularVelocity = V(aircraft.transform.InverseTransformDirection(aircraft.rb.angularVelocity)),
-                // degrees per second, positive = nose up / right wing down
+
                 pitchRate = -aircraft.transform.InverseTransformDirection(aircraft.rb.angularVelocity).x * Mathf.Rad2Deg,
                 rollRate = -aircraft.transform.InverseTransformDirection(aircraft.rb.angularVelocity).z * Mathf.Rad2Deg,
                 centerOfMass = V(aircraft.transform.InverseTransformPoint(SkylarkAnimation.PhysicsCenter(aircraft))),
@@ -162,7 +161,6 @@ namespace BoscaliSummer.Modules.Skylark
             return new { ok = true, mode = auto ? "native auto-hover" : "direct pilot controls" };
         }
 
-        /// <summary>Hands the aircraft back to the native player state (ends a Hold), as a pilot at the controls.</summary>
         public static object Release(Dictionary<string, object> args)
         {
             if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("NOMODKIT_SIM_SCENARIO"))) return new { ok = false };
@@ -182,7 +180,7 @@ namespace BoscaliSummer.Modules.Skylark
             if (station == 0 && aircraft.weaponStations.Count > 0) BurstStart[aircraft] = aircraft.weaponStations[0].Ammo;
             if (args.TryGetValue("targetUnit", out object target) && target is Unit targetUnit) aircraft.weaponManager.AddTargetList(targetUnit);
             float seconds = args.TryGetValue("seconds", out object duration) ? Mathf.Clamp(Convert.ToSingle(duration), 0f, 5f) : 0f;
-            if (args.TryGetValue("trigger", out object trigger) && !Convert.ToBoolean(trigger)) return Status(args); // select only
+            if (args.TryGetValue("trigger", out object trigger) && !Convert.ToBoolean(trigger)) return Status(args);
             if (seconds > 0) aircraft.StartCoroutine(Trigger(aircraft, seconds));
             else aircraft.weaponManager.Fire();
             return Status(args);
@@ -214,8 +212,6 @@ namespace BoscaliSummer.Modules.Skylark
             return new Dictionary<string, object> { ["ok"] = true, ["commandedDegrees"] = degrees };
         }
 
-
-        /// <summary>Weapon research dump: every Encyclopedia mount, plus the hardpoint and turret layout of a few donor airframes. Written to the temp folder as skylark-mounts.json.</summary>
         public static object DumpMounts(Dictionary<string, object> args)
         {
             string Path(Transform t, Transform root) => t == null ? null : t == root ? "" : (t.parent == null || t.parent == root ? t.name : Path(t.parent, root) + "/" + t.name);
@@ -259,7 +255,6 @@ namespace BoscaliSummer.Modules.Skylark
             return new { ok = true, mounts = mounts.Length, bytes = json.Length };
         }
 
-        /// <summary>Gun tuning facts: the donor and Halberd shells, and the pierce armour of every vehicle and helicopter's damage parts.</summary>
         public static object GunFacts(Dictionary<string, object> args)
         {
             object Info(WeaponInfo i) => i == null ? null : new { i.weaponName, i.shortName, i.muzzleVelocity, i.pierceDamage, i.blastDamage, i.armorTierEffectiveness, i.visibilityWhenFired, i.massPerRound, i.costPerRound, i.fireInterval };
@@ -276,7 +271,6 @@ namespace BoscaliSummer.Modules.Skylark
             };
         }
 
-        /// <summary>Drives the same entry points as the C menu:{id, vector drone|plane, drive auto|ev|hybrid, mast bool}.</summary>
         public static object Modes(Dictionary<string, object> args)
         {
             if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("NOMODKIT_SIM_SCENARIO"))) return new { ok = false };
@@ -295,7 +289,6 @@ namespace BoscaliSummer.Modules.Skylark
             return new { ok = true };
         }
 
-        /// <summary>Sim only: until the art carries the appended stations, stand-in anchors let the loadout machinery be exercised.</summary>
         internal static void AddTestAnchors(Dictionary<string, Transform> nodes, Transform model)
         {
             if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("NOMODKIT_SIM_SCENARIO"))) return;
@@ -351,7 +344,7 @@ namespace BoscaliSummer.Modules.Skylark
     {
         private readonly float throttle, pitch, roll, yaw;
         private readonly bool autoHover;
-        /// <summary>Neutral sticks by default; pitch / roll hold a fixed stick deflection (agility runs).</summary>
+
         internal SkylarkHoverHold(float throttle = .5f, bool autoHover = true, float pitch = 0f, float roll = 0f, float yaw = 0f)
         { this.throttle = throttle; this.autoHover = autoHover; this.pitch = pitch; this.roll = roll; this.yaw = yaw; }
         public override void EnterState(Pilot pilot)

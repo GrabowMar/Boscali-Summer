@@ -4,24 +4,8 @@ using UnityEngine.Rendering;
 
 namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 {
-    /// <summary>
-    /// Contacts as miniatures on the relief model: one low-poly shape per <see cref="MapGlyph"/>,
-    /// standing on the terrain, turned to its known heading and tinted with its map colour.
-    ///
-    /// <para>Built for cost first. Shapes are a handful of boxes and extruded outlines made once in
-    /// code, with the light baked into vertex shade, so the material is unlit. Every miniature on the
-    /// map is written into ONE mesh: one renderer, one draw call, no per-unit objects, and because the
-    /// mesh lives in the relief scene a pan or an orbit costs nothing at all.</para>
-    ///
-    /// <para>A rewrite fills flat arrays with no allocation. The upload then sends only what changed:
-    /// when the same contacts are drawn as last time (the usual case: someone drove a little, or the
-    /// zoom moved) it is one vertex-buffer copy, with the index buffer and the colours left alone. The
-    /// relief asks for a rewrite only when a contact, the selection or the zoom really changed
-    /// (see <c>MfdTerrainRelief.UpdateMinis</c>).</para>
-    /// </summary>
     internal static class MapMinis
     {
-        /// <summary>Hard ceiling on written vertices; contacts past it keep their flat glyph.</summary>
         internal const int MaximumVertices = 120000;
 
         private sealed class Shape
@@ -29,12 +13,12 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             internal Vector3[] Points;
             internal byte[] Shade;
             internal int[] Triangles;
-            /// <summary>Where the body ends; the dark footprint after it is skipped for airborne contacts.</summary>
+
             internal int BodyPoints, BodyTriangles;
         }
 
         private static Shape[] shapes;
-        /// <summary>One extruded silhouette per airframe icon, built on first sight (null = unreadable icon).</summary>
+
         private static readonly Dictionary<Sprite, Shape> iconShapes = new Dictionary<Sprite, Shape>();
         private static Vector3[] points = new Vector3[8192];
         private static Color32[] colours = new Color32[8192];
@@ -47,13 +31,11 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
         private static Material material;
         private static GameObject holder;
 
-        /// <summary>Uploads that had to resend the index buffer, and all uploads: the harness reads these.</summary>
         internal static int FullUploads, Uploads;
 
         private const MeshUpdateFlags Quiet = MeshUpdateFlags.DontRecalculateBounds |
             MeshUpdateFlags.DontValidateIndices | MeshUpdateFlags.DontNotifyMeshUsers;
 
-        /// <summary>Starts a rewrite; creates the single renderer under the relief scene on first use.</summary>
         internal static void Begin(Transform scene, int layer)
         {
             count = indexCount = 0;
@@ -72,8 +54,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             holder.GetComponent<MeshFilter>().sharedMesh = mesh;
             if (material == null)
             {
-                // Same choice as the relief ground: the URP particle unlit shader ships an opaque,
-                // depth-writing variant that multiplies vertex colour.
                 Shader shader = Shader.Find("Universal Render Pipeline/Particles/Unlit");
                 bool opaque = shader != null;
                 material = new Material(opaque ? shader : Shader.Find("Sprites/Default"))
@@ -94,18 +74,9 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             renderer.allowOcclusionWhenDynamic = false;
         }
 
-        /// <summary>
-        /// Writes one miniature. <paramref name="at"/> is its foot in the relief scene's local space,
-        /// <paramref name="forward"/> its unit heading on the ground plane, <paramref name="length"/>
-        /// its nose-to-tail size in the same units.
-        /// </summary>
         internal static bool Add(MapGlyph glyph, Vector3 at, Vector2 forward, float length, Color32 tint, bool grounded) =>
             Write(shapes[(int)glyph], (uint)((int)glyph * 2 + (grounded ? 1 : 0)), at, forward, length, tint, grounded);
 
-        /// <summary>
-        /// Writes a miniature extruded from the airframe's own map icon, so every type stands as its
-        /// own silhouette; falls back to <paramref name="fallback"/> when the icon cannot be read.
-        /// </summary>
         internal static bool Add(Sprite icon, MapGlyph fallback, Vector3 at, Vector2 forward, float length, Color32 tint, bool grounded)
         {
             if (icon == null) return Add(fallback, at, forward, length, tint, grounded);
@@ -128,10 +99,9 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             if (indexCount + indices > triangles.Length)
                 System.Array.Resize(ref triangles, Mathf.Max(triangles.Length * 2, indexCount + indices));
 
-            // The map tint is a UI colour, loud on a solid: pull it a fifth of the way to its own grey.
             int grey = (tint.r * 77 + tint.g * 150 + tint.b * 29) >> 8;
             int inkR = tint.r + (grey - tint.r) / 5, inkG = tint.g + (grey - tint.g) / 5, inkB = tint.b + (grey - tint.b) / 5;
-            // Right is (forward.y, -forward.x): the shape's +Z is its nose.
+
             float rx = forward.y * length, rz = -forward.x * length, fx = forward.x * length, fz = forward.y * length;
             Vector3[] source = shape.Points;
             byte[] shade = shape.Shade;
@@ -147,8 +117,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             for (int i = 0; i < indices; i++) triangles[indexCount + i] = first + order[i];
             count += vertices;
             indexCount += indices;
-            // What is drawn (which shapes, in which order) and how it is tinted, as two running hashes:
-            // the upload skips whatever did not change.
+
             layout = (layout ^ key) * 16777619u;
             tints = (tints ^ (uint)(tint.r | tint.g << 8 | tint.b << 16)) * 16777619u;
             return true;
@@ -166,7 +135,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             Uploads++;
             if (count == sentCount && layout == sentLayout)
             {
-                // Same contacts as last time: they only moved or changed size.
                 mesh.SetVertices(points, 0, count, Quiet);
                 if (tints != sentTints) mesh.SetColors(colours, 0, count, Quiet);
             }
@@ -177,7 +145,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 mesh.SetVertices(points, 0, count, Quiet);
                 mesh.SetColors(colours, 0, count, Quiet);
                 mesh.SetTriangles(triangles, 0, indexCount, 0, false);
-                // The relief camera sees the whole model; never let a stale bound cull the layer.
+
                 mesh.bounds = new Bounds(Vector3.zero, new Vector3(1e5f, 1e5f, 1e5f));
             }
             sentCount = count;
@@ -185,15 +153,11 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             sentTints = tints;
         }
 
-        /// <summary>Empties the layer; the renderer goes with the relief scene that owns it.</summary>
         internal static void Clear()
         {
             if (mesh != null && sentCount != 0) mesh.Clear();
             sentCount = 0;
         }
-
-        // ------------------------------------------------------------ shapes
-        // Unit space: nose toward +Z, up +Y, about one unit long, standing on y = 0.
 
         private sealed class Draft
         {
@@ -280,22 +244,14 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
         private static Shape Finish(Draft draft) => new Shape { Points = draft.Points.ToArray(), Shade = draft.Shade.ToArray(),
             Triangles = draft.Triangles.ToArray(), BodyPoints = draft.BodyPoints, BodyTriangles = draft.BodyTriangles };
 
-        /// <summary>Silhouette grid along the icon's longest side.</summary>
         private const int IconCells = 24, IconSamples = 4;
 
-        /// <summary>
-        /// Extrudes a map icon (top-down, nose up) into a miniature: the whole silhouette as a thin
-        /// wing slab, the cells along its centre line raised as a fuselage spine, both greedily merged
-        /// into as few boxes as the outline allows. The icon is read back once through a blit, so an
-        /// unreadable or atlas-packed texture works too.
-        /// </summary>
         private static Shape IconShape(Sprite icon)
         {
             bool[] solid;
             int w, h;
             try
             {
-                // ponytail: tight-packed or rotated atlas sprites throw/read wrong; they keep the common shape.
                 Rect rect = icon.textureRect;
                 Texture texture = icon.texture;
                 if (texture == null || rect.width < 4f || rect.height < 4f) return null;
@@ -314,7 +270,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 RenderTexture.active = active;
                 RenderTexture.ReleaseTemporary(target);
                 Object.Destroy(read);
-                // A cell is solid when a third of its samples are: thin wings survive the downsample.
+
                 solid = new bool[w * h];
                 for (int y = 0; y < h; y++)
                 for (int x = 0; x < w; x++)
@@ -354,7 +310,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             return Finish(shape);
         }
 
-        /// <summary>Greedy rectangles over a cell mask, each extruded between two heights.</summary>
         private static void Extrude(Draft shape, bool[] mask, int w, int h, float midX, float midY, float cell,
             float bottom, float top)
         {
@@ -379,8 +334,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             }
         }
 
-        /// <summary>A dark footprint separates a grounded contact from the terrain. One quad is enough:
-        /// the former base box's sides were subpixel, but cost another 16 vertices per contact.</summary>
         private static void Base(Draft shape, float width, float length)
         {
             shape.BodyPoints = shape.Points.Count;
@@ -389,7 +342,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 Vector3.forward * ((length + .08f) * .5f), Vector3.up, .1f);
         }
 
-        /// <summary>A box by centre and size, optionally pitched nose-up about its own centre.</summary>
         private static void Box(Draft shape, float cx, float cy, float cz, float sx, float sy, float sz,
             float pitch = 0f, float tone = 1f)
         {
@@ -398,7 +350,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             Vector3 x = turn * Vector3.right * (sx * .5f), y = turn * Vector3.up * (sy * .5f),
                 z = turn * Vector3.forward * (sz * .5f);
             Face(shape, centre + y, x, z, y, tone);
-            // The view always looks down: a level box never shows its underside, a raised barrel can.
+
             if (pitch != 0f) Face(shape, centre - y, x, z, -y, tone);
             Face(shape, centre + x, z, y, x, tone);
             Face(shape, centre - x, z, y, -x, tone);
@@ -406,7 +358,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             Face(shape, centre - z, x, y, -z, tone);
         }
 
-        /// <summary>A convex outline on the ground plane (x, z pairs) extruded between two heights; no underside.</summary>
         private static void Prism(Draft shape, float bottom, float top, params float[] outline)
         {
             int n = outline.Length / 2;
@@ -434,8 +385,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             }
         }
 
-        /// <summary>One flat quad: centre, two half-edges and the way it faces. Drawn two-sided, so
-        /// winding is free.</summary>
         private static void Face(Draft shape, Vector3 centre, Vector3 u, Vector3 v, Vector3 outward, float tone)
         {
             int first = shape.Points.Count;
@@ -453,7 +402,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             shape.Triangles.Add(first + 3);
         }
 
-        /// <summary>Baked light: tops full, sides stepped by which way they face, undersides dim.</summary>
         private static byte Tone(Vector3 normal, float tone)
         {
             float lit = Mathf.Abs(normal.y) > .7f ? (normal.y > 0f ? .94f : .3f)

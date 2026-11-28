@@ -3,7 +3,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 {
-    // Native CameraStateManager (order 2) finalizes its camera and floating origin first.
     [DefaultExecutionOrder(100)]
     internal sealed class MapUiManager : MonoBehaviour, ISceneService
     {
@@ -37,8 +36,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 {
                     int count = Count(MapUiAccess.GetLeftScreens(mfd)) + Count(MapUiAccess.GetRightScreens(mfd));
                     var size = MfdLayout.CanvasSize(canvas);
-                    // AppliedCanvasSize is zero in stock layout. Compare the observed
-                    // canvas instead, or a saved OFF setting tears down the finish at 10 Hz.
+
                     if (count != screenCount || size != canvasSize)
                     {
                         MfdRailPatch.OnStructureChanged(map);
@@ -51,8 +49,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                     MapUiAccess.HideNativeFeed();
                 }
             }
-            // Rail reconciliation can resize/reposition the viewport. Capture/render its
-            // final layout before projecting symbols or resolving this frame's pointer.
+
             MfdTerrainRelief.Tick();
             MfdMapInteractions.Tick(SceneSingleton<DynamicMap>.i);
             MfdNewsTicker.Tick();

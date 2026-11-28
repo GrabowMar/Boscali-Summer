@@ -13,11 +13,6 @@ using UnityEngine.UI;
 
 namespace BoscaliSummer.Modules.Command.Runtime
 {
-    /// <summary>
-    /// MAP HOLD KEY (default V): hold while flying to enlarge a translucent, decentered tactical Quick Map over the cockpit
-    /// with scroll/+- zoom, N key North-Up/Heading-Up toggle, airbases, frontline/sector overlay, range rings, and grid/RTB cues.
-    /// Runs after <c>DynamicMap.Update</c> and cleanly restores the corner minimap and camera zoom when released or when Maximize opens.
-    /// </summary>
     [DefaultExecutionOrder(120)]
     internal sealed class MapHoldKey : MonoBehaviour, ISceneService
     {
@@ -57,7 +52,6 @@ namespace BoscaliSummer.Modules.Command.Runtime
         private float cachedBaseDist = float.NaN;
         private int cachedBaseBearing;
 
-        // Dev sim automation overrides (in-memory only).
         internal bool? HoldOverride { get; set; }
         internal float? ZoomOverride { get; set; }
         internal bool? NorthUpOverride { get; set; }

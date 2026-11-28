@@ -19,10 +19,9 @@ namespace BoscaliSummer.Modules.Vanguard.Networking
         public float Yaw,Pitch,Slide;
     }
 
-    /// <summary>GLAIVE-2S server-to-client presentation only. No client can deploy, steer or fire the drone.</summary>
     internal sealed class GlaiveNet : MonoBehaviour, ISceneService
     {
-        internal const byte ProtocolVersion = 3; // 3: GLAIVE-2S SPECTRE adds the HAND-OFF slide
+        internal const byte ProtocolVersion = 3;
         private HandlerSlot slot;
         private HandlerSlot ClientHandlers => slot ??= HandlerSlot.Of<GlaiveState>(Receive);
         private float nextRegistration;

@@ -5,18 +5,13 @@ using BoscaliSummer.Modules.Support.Runtime;
 
 namespace BoscaliSummer.Modules.Support.Domain.Space
 {
-    /// <summary>
-    /// What the feed may say about a contact before the MARK verdict. Deterministic per (contact, observation) so polling cannot
-    /// average the noise away; DECOY reads exactly like a hostile so the verdict is the only thing that tells them apart.
-    /// </summary>
     internal static class SpaceProbable
     {
-        /// <param name="salt">A host-only per-mission secret: without it a client could predict the noise from ids it can see.</param>
         public static ProbableClass Of(ContactClass truth, int id, int generation, ulong salt, out byte percent, bool booked = false)
         {
             uint h = Deterministic.Hash(id, generation, unchecked((int)salt), unchecked((int)(salt >> 32)));
             int roll = (int)(h % 100u);
-            percent = (byte)(55 + (int)((h >> 8) % 36u)); // 55..90
+            percent = (byte)(55 + (int)((h >> 8) % 36u));
             bool hostile = truth == ContactClass.EnemyGround || truth == ContactClass.Decoy;
             if (booked) return hostile ? ProbableClass.Hostile : truth == ContactClass.Friendly ? ProbableClass.Friendly : ProbableClass.Neutral;
             if (hostile) return roll < 62 ? ProbableClass.Hostile : roll < 86 ? ProbableClass.Unknown : ProbableClass.Neutral;
@@ -25,7 +20,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
         }
     }
 
-    /// <summary>The faction view one subscriber holds: the host's last-sent copy, and the client's mirror. Bounded by construction.</summary>
     internal sealed class SpaceFeedState
     {
         public bool Active, Feed;
@@ -33,7 +27,7 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
         public byte UplinksLive, UplinksTotal, LiveMarks;
         public TaskedOutcome Gate;
         public int GateDetail;
-        /// <summary>The headline's newest-post summary, RADAR readiness deadline and ENEMY INTENT line (see <see cref="SpaceStateData"/>).</summary>
+
         public int NewestPost, RadarReadyAt;
         public SupportActionId NewestAction;
         public byte NewestTargets;
@@ -73,17 +67,11 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
 
     internal static class SpaceMirror
     {
-        /// <summary>Reveals refresh constantly; a row is re-sent for its deadline only once the old one is a second stale.</summary>
         public const float ExpiryTolerance = 1f;
         public static bool SameExpiry(float a, float b) => Math.Abs(a - b) < ExpiryTolerance;
-        /// <summary>The wire carries a decimetre; a smaller move is not worth a packet.</summary>
+
         public static bool SamePoint(float a, float b) => Math.Abs(a - b) < .1f;
 
-        /// <summary>
-        /// What the subscriber holds after <paramref name="sent"/>: previous rows minus removals plus upserts, never the host's
-        /// newer values for rows that were within tolerance and so not sent. Keeping the host's baseline equal to the client's
-        /// view stops small drifts from accumulating unseen.
-        /// </summary>
         public static SpaceFeedState Advance(SpaceFeedState previous, SpaceFeedState current, SpaceStateData sent)
         {
             var next = new SpaceFeedState();
@@ -104,10 +92,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
             return next;
         }
 
-        /// <summary>
-        /// Message that moves a subscriber from <paramref name="previous"/> to <paramref name="next"/>. A null previous (or
-        /// <paramref name="full"/>) yields a full snapshot. Rows are never sent to a passive member (Feed false).
-        /// </summary>
         public static SpaceStateData Diff(SpaceFeedState previous, SpaceFeedState next, byte protocol, int generation, float now, bool full)
         {
             var d = new SpaceStateData
@@ -153,10 +137,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
             to.RadarReadyAt = from.RadarReadyAt; to.Intent = from.Intent ?? "";
         }
 
-        /// <summary>
-        /// A host deadline moved onto the client's clock with clamped arithmetic: zero stays zero, the unavailable marker stays itself,
-        /// and no offset can wrap an int.
-        /// </summary>
         public static int ShiftDeadline(int deadline, float offset)
         {
             if (deadline <= 0) return 0;
@@ -165,20 +145,11 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
             return (int)Math.Clamp(shifted, 1d, SpaceWire.MaxDeadline);
         }
 
-        /// <summary>CR short for a price is a quantity; the cooldown and wallet-freeze seconds are sent as a mission-time deadline.</summary>
         public static bool GateIsDeadline(TaskedOutcome gate) => gate == TaskedOutcome.Cooldown || gate == TaskedOutcome.Frozen;
 
-        /// <summary>
-        /// The deadline for a countdown gate from the UNROUNDED seconds left: rounded to a tenth before the ceiling so float noise
-        /// at an integer deadline cannot flip it, and the same deadline is computed at every poll of one cooldown.
-        /// </summary>
         public static int GateDeadline(float now, float remaining) =>
             (int)Math.Ceiling(Math.Round((double)now + Math.Max(0f, remaining), 1));
 
-        /// <summary>
-        /// Keeps one message inside one writer buffer: when it is larger than the budget the TASKED rows move to a follow-up
-        /// delta of the same generation (the client applies a full, then that delta). The follow-up carries no headline change.
-        /// </summary>
         public static SpaceStateData Split(SpaceStateData d)
         {
             if (d == null || SpaceWire.StateSize(d) <= SpaceWire.StateBudget || (d.Posts.Count == 0 && d.RemovedPosts.Count == 0)) return d;
@@ -195,7 +166,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
             return d;
         }
 
-        /// <summary>True when a delta would tell the subscriber nothing new.</summary>
         public static bool Quiet(SpaceFeedState previous, SpaceFeedState next, SpaceStateData delta) =>
             previous != null && previous.ScalarsEqual(next) && !delta.HasRows;
 
@@ -204,49 +174,37 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
         internal static int IndexOf(List<FeedPost> list, int id) { for (int i = 0; i < list.Count; i++) if (list[i].CallId == id) return i; return -1; }
     }
 
-    /// <summary>
-    /// The client's copy of its own faction's SPACE view. It trusts nothing about order: a delta that does not belong to the
-    /// mirror's current generation is dropped and flags <see cref="NeedsFull"/>; a full that is not newer than anything seen on
-    /// this link is dropped. Times are converted to the client's own mission clock when a row arrives, so the UI never mixes
-    /// clock domains.
-    /// </summary>
     internal sealed class SpaceFeedMirror
     {
         private bool hasFull;
         public SpaceFeedState State { get; private set; } = new SpaceFeedState();
         public int Generation { get; private set; }
-        /// <summary>
-        /// The highest full generation applied on this link. A faction or scene reset keeps it, so an in-flight full of the old
-        /// faction (or scene) can never be accepted afterwards; only a new link clears it (<see cref="ResetLink"/>).
-        /// </summary>
+
         public int Floor { get; private set; }
-        /// <summary>The newest host scene epoch applied on this link (0 = none); kept by <see cref="Reset"/> like <see cref="Floor"/>, cleared by a new link.</summary>
+
         public ushort Epoch { get; private set; }
-        /// <summary>A delta arrived that the mirror cannot place: ask the host for a fresh full.</summary>
+
         public bool NeedsFull { get; private set; }
-        /// <summary>The headline (family, uplinks) has been heard from the host at least once since the last reset.</summary>
+
         public bool Known => hasFull;
 
-        /// <summary>Faction or scene change: forget the view but keep the generation floor.</summary>
         public void Reset()
         {
             State = new SpaceFeedState(); Generation = 0; hasFull = false; NeedsFull = false;
         }
 
-        /// <summary>A new connection (possibly a new host process whose generations restart): forget everything.</summary>
         public void ResetLink()
         {
             Reset(); Floor = 0; Epoch = 0;
         }
 
-        /// <param name="faction">The client's own faction on the wire (<see cref="FactionIdentity.Of"/>), resolved by the caller at the moment of the call; 0 refuses everything. A full or delta built for another faction, or for an earlier host scene, never applies; a refused full while the mirror is still empty asks for a fresh one (the host sends on change only, so it would not resend by itself).</param>
         public bool Apply(SpaceStateData d, byte protocol, float clientNow, uint faction)
         {
             if (d == null || d.Protocol != protocol || d.Generation <= 0 || !SpaceRules.MissionTime(clientNow)) return false;
             if (!LinkIdentity.Admits(d.Faction, d.Epoch, faction, Epoch)) { if (d.Full && !hasFull) NeedsFull = true; return false; }
             if (d.Full)
             {
-                if (d.Generation <= Floor) return false; // an older subscription, faction or scene can never restore state
+                if (d.Generation <= Floor) return false;
                 var fresh = new SpaceFeedState();
                 if (!Merge(fresh, d, clientNow, true)) return false;
                 State = fresh; Generation = d.Generation; Floor = d.Generation; Epoch = d.Epoch; hasFull = true; NeedsFull = false;
@@ -254,8 +212,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
             }
             if (!hasFull)
             {
-                // After a reset the host's next delta is of the generation we already applied (== Floor): the mirror is empty and the
-                // host will not resend a full by itself, so ask. Anything older than the floor is a stale packet of the old view.
                 if (d.Generation >= Floor) NeedsFull = true;
                 return false;
             }
@@ -271,7 +227,7 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
             into.Active = d.Active; into.Feed = d.Feed; into.Family = d.Family; into.UplinksLive = d.UplinksLive;
             into.UplinksTotal = d.UplinksTotal; into.LiveMarks = d.LiveMarks; into.Gate = d.Gate;
             float offset = clientNow - d.Now;
-            // A cooldown or freeze arrives as a host deadline: convert it to this clock like every other deadline.
+
             into.GateDetail = SpaceMirror.GateIsDeadline(d.Gate) ? SpaceMirror.ShiftDeadline(d.GateDetail, offset) : d.GateDetail;
             into.NewestPost = d.NewestPost; into.NewestAction = d.NewestAction; into.NewestTargets = d.NewestTargets;
             into.NewestWatchOfficer = d.NewestWatchOfficer; into.NewestOwn = d.NewestOwn; into.NewestMaker = d.NewestMaker ?? ""; into.Intent = d.Intent ?? "";
@@ -299,16 +255,10 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
                 int at = SpaceMirror.IndexOf(into.Posts, p.CallId);
                 if (at >= 0) into.Posts[at] = p; else into.Posts.Add(p);
             }
-            return into.WithinBounds(); // merged rows beyond the caps mean a corrupt stream: reject, never grow
+            return into.WithinBounds();
         }
     }
 
-    /// <summary>
-    /// Host side: one record per faction member (passive headline) with an optional feed lease (rows). Faction membership comes
-    /// from the caller each poll, never from the client, and a change of faction bumps the generation and forces a full.
-    /// Scheduling (the lease, the poll throttle) runs on wall time so time acceleration cannot flicker the feed; the message
-    /// timestamp is the separate mission time. A caller that has only one clock passes it as both.
-    /// </summary>
     internal sealed class SpaceSubscriptions
     {
         public const int MaxSubscribers = SpaceContacts.MaxPlayers;
@@ -329,10 +279,9 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
         private int generation;
 
         public SpaceSubscriptions(byte protocol) { this.protocol = protocol; }
-        /// <summary>The host's scene epoch, set by the owner before every poll; it is stamped on every message and a member's first message after it moves is a fresh full one.</summary>
+
         public ushort Epoch { get; set; } = 1;
 
-        /// <summary>Creates the member's record when absent. True only when it was newly created (a fresh join).</summary>
         public bool Ensure(ulong player)
         {
             if (player == 0 || subs.ContainsKey(player) || subs.Count >= MaxSubscribers) return false;
@@ -343,7 +292,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
         public bool IsFeeding(ulong player, float wall) =>
             subs.TryGetValue(player, out Sub s) && s.Feed && SpaceRules.MissionTime(wall) && wall < s.FeedUntil;
 
-        /// <summary>Starts or refreshes a feed lease and forces a fresh full. False when the table is full of live members.</summary>
         public bool OpenFeed(ulong player, float wall)
         {
             if (player == 0 || !SpaceRules.MissionTime(wall)) return false;
@@ -356,10 +304,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
             return true;
         }
 
-        /// <summary>
-        /// Operator input on an open feed keeps the lease. From a member with no open feed it is the client saying it lost sync
-        /// (a rejected delta): the host answers with a fresh headline full. Unknown members are untouched.
-        /// </summary>
         public void Touch(ulong player, float wall)
         {
             if (!subs.TryGetValue(player, out Sub s) || !SpaceRules.MissionTime(wall)) return;
@@ -374,7 +318,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
 
         public void Clear() { subs.Clear(); removed.Clear(); }
 
-        /// <summary>Marks the start of a poll round; anything not polled before <see cref="EndRound"/> has left the faction.</summary>
         public void BeginRound() { foreach (var pair in subs) pair.Value.Seen = false; }
 
         public void EndRound()
@@ -385,20 +328,12 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
             removed.Clear();
         }
 
-        /// <summary>This member is still in the faction this round, even if nothing is due for them yet.</summary>
         public void Keep(ulong player) { if (subs.TryGetValue(player, out Sub s)) s.Seen = true; }
 
-        /// <summary>True when this member could be sent something now (throttle or a pending full).</summary>
         public bool Due(ulong player, float wall) =>
             !subs.TryGetValue(player, out Sub s) || s.NeedFull || !SpaceRules.MissionTime(wall) || wall >= s.NextAt ||
             (s.Feed && wall >= s.FeedUntil);
 
-        /// <summary>
-        /// The message that brings this member's mirror up to <paramref name="current"/>, or null when nothing changed or the
-        /// table is full. <paramref name="current"/> must carry rows only when <see cref="IsFeeding"/>; it is copied, never kept.
-        /// A !Active current (the faction has no SPACE) still reaches the member so a stale mirror clears. A message larger than
-        /// <see cref="SpaceWire.StateBudget"/> comes back with its TASKED rows in <see cref="SpaceStateData.Follow"/>.
-        /// </summary>
         public SpaceStateData Next(ulong player, int faction, SpaceFeedState current, float now, float wall = float.NaN)
         {
             if (float.IsNaN(wall)) wall = now;
@@ -414,7 +349,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
             if (!s.NeedFull && wall < s.NextAt) return null;
             if (current.Feed && !s.Feed)
             {
-                // Rows were built for a member without a lease: they never go out, only the headline does.
                 current = current.Clone(); current.Feed = false; current.ClearRows();
             }
             s.NextAt = wall + PollSeconds;

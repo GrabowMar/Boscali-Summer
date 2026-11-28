@@ -3,7 +3,6 @@ using System.Runtime.Serialization;
 
 namespace BoscaliSummer.Modules.Cinematography.Domain
 {
-    /// <summary>An edit: shots played one after another.</summary>
     [DataContract]
     internal sealed class ShotSequence
     {

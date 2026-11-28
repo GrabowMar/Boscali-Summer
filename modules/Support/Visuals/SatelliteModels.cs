@@ -4,12 +4,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Support.Visuals
 {
-    /// <summary>
-    /// The three birds as built in code (2026-10-28; the old one was a 12 m box with two flat plates, unlit): OPTICAL a telescope tube under a foil bus,
-    /// aperture and sunshade to nadir; RADAR a foil bus over a long side-looking array tilted 25 degrees; KINETIC a hexagonal bus over a magazine of seven
-    /// rods, tips down. Metres, Y up (the sensor face looks down), wings along X. Each bird is a body mesh and a wing mesh that turns about X to face the
-    /// sun, both with four submeshes: gold foil, solar cells (cell texture, white backs), white frame, dark metal. Lit by the scene's sun.
-    /// </summary>
     internal static class SatelliteModels
     {
         internal const int Foil = 0, Cells = 1, Frame = 2, Dark = 3;
@@ -22,24 +16,24 @@ namespace BoscaliSummer.Modules.Support.Visuals
                 case BirdKind.Optical:
                     k.Box(Foil, new Vector3(0f, 2.2f, 0f), new Vector3(2.8f, 2.4f, 2.8f));
                     k.Tube(Frame, new Vector3(0f, 1f, 0f), new Vector3(0f, -5.5f, 0f), 1.45f, 20);
-                    k.Tube(Dark, new Vector3(0f, -5.5f, 0f), new Vector3(0f, -5.56f, 0f), 1.38f, 20);           // the aperture, just proud of the tube's end
-                    k.Tube(Frame, new Vector3(0f, -5.5f, 0f), new Vector3(0f, -7.2f, 0.4f), 1.6f, 20, false);   // sunshade lip, cut on a slant
-                    k.Box(Frame, new Vector3(0f, 3.6f, 0f), new Vector3(1.6f, 0.4f, 1.6f));                     // radiator plate
+                    k.Tube(Dark, new Vector3(0f, -5.5f, 0f), new Vector3(0f, -5.56f, 0f), 1.38f, 20);
+                    k.Tube(Frame, new Vector3(0f, -5.5f, 0f), new Vector3(0f, -7.2f, 0.4f), 1.6f, 20, false);
+                    k.Box(Frame, new Vector3(0f, 3.6f, 0f), new Vector3(1.6f, 0.4f, 1.6f));
                     Dish(k, new Vector3(0.9f, 3.4f, 1.6f), new Vector3(0.5f, 0.3f, 1f), 1.1f);
                     break;
                 case BirdKind.Radar:
                     k.Box(Foil, new Vector3(0f, 1.2f, 0f), new Vector3(3f, 2.6f, 3.4f));
-                    k.Box(Frame, new Vector3(0f, -0.3f, 0f), new Vector3(0.5f, 0.6f, 0.5f));                    // mast to the array
+                    k.Box(Frame, new Vector3(0f, -0.3f, 0f), new Vector3(0.5f, 0.6f, 0.5f));
                     Quaternion tilt = Quaternion.AngleAxis(25f, Vector3.forward);
-                    k.Box(Dark, new Vector3(0.4f, -0.8f, 0f), new Vector3(2.6f, 0.22f, 15f), tilt);              // the array
-                    for (int i = -3; i <= 3; i++)                                                                 // its rib frame
+                    k.Box(Dark, new Vector3(0.4f, -0.8f, 0f), new Vector3(2.6f, 0.22f, 15f), tilt);
+                    for (int i = -3; i <= 3; i++)
                         k.Box(Frame, new Vector3(0.4f, -0.66f, i * 2.1f), new Vector3(2.7f, 0.08f, 0.12f), tilt);
                     k.Box(Frame, new Vector3(0f, 2.65f, 0f), new Vector3(2.2f, 0.3f, 2.6f));
                     Dish(k, new Vector3(-0.8f, 2.9f, -1.4f), new Vector3(-0.3f, 1f, -0.4f), 0.8f);
                     break;
                 default:
-                    k.Tube(Foil, new Vector3(0f, 3.2f, 0f), new Vector3(0f, -0.6f, 0f), 1.7f, 6);              // hexagonal bus
-                    k.Tube(Frame, new Vector3(0f, -0.6f, 0f), new Vector3(0f, -1.0f, 0f), 1.5f, 6);             // magazine plate
+                    k.Tube(Foil, new Vector3(0f, 3.2f, 0f), new Vector3(0f, -0.6f, 0f), 1.7f, 6);
+                    k.Tube(Frame, new Vector3(0f, -0.6f, 0f), new Vector3(0f, -1.0f, 0f), 1.5f, 6);
                     for (int i = 0; i < 7; i++)
                     {
                         float a = i * Mathf.PI / 3f;
@@ -47,14 +41,13 @@ namespace BoscaliSummer.Modules.Support.Visuals
                         k.Tube(Dark, p + new Vector3(0f, -1f, 0f), p + new Vector3(0f, -6.4f, 0f), 0.34f, 8);
                         k.Cone(Dark, p + new Vector3(0f, -6.4f, 0f), p + new Vector3(0f, -7.4f, 0f), 0.34f, 8);
                     }
-                    k.Tube(Frame, new Vector3(0f, -3.6f, 0f), new Vector3(0f, -3.9f, 0f), 1.4f, 12);            // the band round the rods
-                    k.Cone(Dark, new Vector3(0f, 3.2f, 0f), new Vector3(0f, 4.6f, 0f), 0.75f, 12);             // thruster housing
+                    k.Tube(Frame, new Vector3(0f, -3.6f, 0f), new Vector3(0f, -3.9f, 0f), 1.4f, 12);
+                    k.Cone(Dark, new Vector3(0f, 3.2f, 0f), new Vector3(0f, 4.6f, 0f), 0.75f, 12);
                     break;
             }
             return k.Build("BoscaliBird:" + kind);
         }
 
-        /// <summary>The two wings and their yokes, pivoting about X at the origin.</summary>
         internal static Mesh Wings(BirdKind kind)
         {
             var k = new Kit();
@@ -62,7 +55,7 @@ namespace BoscaliSummer.Modules.Support.Visuals
             float root = kind == BirdKind.Kinetic ? 1.75f : 1.5f, width = kind == BirdKind.Radar ? 2.6f : 2.2f, length = 2.5f, gap = 0.12f;
             for (int side = -1; side <= 1; side += 2)
             {
-                k.Box(Frame, new Vector3(side * (root + 0.6f), 0f, 0f), new Vector3(1.2f, 0.09f, 0.09f));     // yoke
+                k.Box(Frame, new Vector3(side * (root + 0.6f), 0f, 0f), new Vector3(1.2f, 0.09f, 0.09f));
                 for (int i = 0; i < panels; i++)
                 {
                     float x = side * (root + 1.2f + gap + i * (length + gap) + length * 0.5f);
@@ -72,14 +65,12 @@ namespace BoscaliSummer.Modules.Support.Visuals
             return k.Build("BoscaliWings:" + kind);
         }
 
-        /// <summary>One material per submesh, in submesh order; the caller owns (and destroys) them and their textures.</summary>
         internal static Material[] Materials()
         {
             Shader lit = Shader.Find("Universal Render Pipeline/Lit");
             Shader unlit = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Color");
             return new[]
             {
-                // Half metallic: fully metallic foil mirrors black space and goes brown; this keeps a gold diffuse under the sun and a sheen.
                 Make(lit, unlit, "BoscaliSatFoil", new Color(1f, 0.76f, 0.34f), 0.55f, 0.55f, FoilTexture()),
                 Make(lit, unlit, "BoscaliSatCells", new Color(0.6f, 0.68f, 0.95f), 0.25f, 0.78f, CellTexture()),
                 Make(lit, unlit, "BoscaliSatFrame", new Color(0.86f, 0.87f, 0.88f), 0.05f, 0.42f, null),
@@ -101,12 +92,11 @@ namespace BoscaliSummer.Modules.Support.Visuals
         private static void Dish(Kit k, Vector3 at, Vector3 facing, float radius)
         {
             Vector3 n = facing.normalized;
-            k.Cone(Frame, at + n * 0.35f, at, radius, 16);             // the shallow bowl, rim forward
-            k.Tube(Frame, at, at - n * 0.5f, 0.08f, 6);                // its boom
-            k.Tube(Dark, at + n * 0.35f, at + n * 0.75f, 0.06f, 6);    // the feed
+            k.Cone(Frame, at + n * 0.35f, at, radius, 16);
+            k.Tube(Frame, at, at - n * 0.5f, 0.08f, 6);
+            k.Tube(Dark, at + n * 0.35f, at + n * 0.75f, 0.06f, 6);
         }
 
-        // Dark blue cells, 4 x 4 to a tile (one tile per 1.6 m), thin silver gaps and a busbar across each cell.
         private static Texture2D CellTexture()
         {
             const int res = 128, cell = 32;
@@ -126,7 +116,6 @@ namespace BoscaliSummer.Modules.Support.Visuals
             return t;
         }
 
-        // Crinkled multi-layer insulation: soft folds and sharp creases in brightness, tinted gold by the material.
         private static Texture2D FoilTexture()
         {
             const int res = 128;
@@ -146,7 +135,6 @@ namespace BoscaliSummer.Modules.Support.Visuals
             return t;
         }
 
-        /// <summary>Flat-shaded mesh builder: every face has its own vertices and normal; UVs are face-planar in metres.</summary>
         private sealed class Kit
         {
             private readonly List<Vector3> verts = new List<Vector3>();
@@ -154,7 +142,6 @@ namespace BoscaliSummer.Modules.Support.Visuals
             private readonly List<Vector2> uvs = new List<Vector2>();
             private readonly List<int>[] tris = { new List<int>(), new List<int>(), new List<int>(), new List<int>() };
 
-            /// <summary>A quad a b c d (in order round its edge) facing <paramref name="outward"/>; UVs are metres along a-b and a-d times <paramref name="uvPerMetre"/>.</summary>
             public void Quad(int sub, Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 outward, float uvPerMetre = 0.6f)
             {
                 if (Vector3.Dot(Vector3.Cross(b - a, c - a), outward) < 0f) { (b, d) = (d, b); }
@@ -192,7 +179,6 @@ namespace BoscaliSummer.Modules.Support.Visuals
                 Quad(sub, P(-1, -1, -1), P(1, -1, -1), P(1, 1, -1), P(-1, 1, -1), R(Vector3.back));
             }
 
-            /// <summary>A solar panel in the XZ plane: cells on top (+Y), the white back below, frame edges.</summary>
             public void Panel(Vector3 centre, Vector2 size, float thick)
             {
                 float hx = size.x * 0.5f, hz = size.y * 0.5f, hy = thick * 0.5f;
@@ -205,7 +191,6 @@ namespace BoscaliSummer.Modules.Support.Visuals
                 Quad(Frame, P(-1, -1, -1), P(1, -1, -1), P(1, 1, -1), P(-1, 1, -1), Vector3.back);
             }
 
-            /// <summary>A prism from <paramref name="a"/> to <paramref name="b"/> (sides = 6 gives a hexagon); end caps unless <paramref name="caps"/> is false.</summary>
             public void Tube(int sub, Vector3 a, Vector3 b, float radius, int sides, bool caps = true)
             {
                 Vector3 axis = (b - a).normalized;
@@ -222,7 +207,6 @@ namespace BoscaliSummer.Modules.Support.Visuals
                 }
             }
 
-            /// <summary>A cone from a base disc at <paramref name="baseCentre"/> to <paramref name="tip"/>, with its base capped.</summary>
             public void Cone(int sub, Vector3 baseCentre, Vector3 tip, float radius, int sides)
             {
                 Vector3 axis = (tip - baseCentre).normalized;

@@ -2,7 +2,6 @@ using System;
 
 namespace BoscaliSummer.Modules.Immersion.Domain
 {
-    // Saturating event envelopes stay separate from native CameraStateManager shake.
     internal sealed class MotionEnvelope
     {
         private bool machPrimed;
@@ -37,7 +36,6 @@ namespace BoscaliSummer.Modules.Immersion.Domain
             GearLock *= (float)Math.Exp(-12f * dt);
         }
 
-        // Native gear sounds already supply the latch; this is only a small rotational impulse.
         public bool GearTransition(int direction, bool moving, bool enabled, float dt)
         {
             if (!enabled || dt <= 0f || float.IsNaN(dt) || float.IsInfinity(dt) ||

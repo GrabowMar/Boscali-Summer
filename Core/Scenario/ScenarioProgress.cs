@@ -4,10 +4,6 @@ using System.Text;
 
 namespace BoscaliSummer.Core.Scenario
 {
-    /// <summary>
-    /// What a pilot's campaigns remember between missions: which scripts they finished and the flags a script asked to keep. Stored as text, one fact a line
-    /// (<c>done &lt;script&gt;</c>, <c>flag &lt;campaign&gt; &lt;name&gt;</c>); a line that cannot be read is dropped. Pure.
-    /// </summary>
     internal sealed class ScenarioProgress
     {
         private readonly HashSet<string> done = new HashSet<string>(StringComparer.Ordinal);
@@ -39,18 +35,12 @@ namespace BoscaliSummer.Core.Scenario
 
         public bool IsDone(string scenario) => scenario != null && done.Contains(scenario);
 
-        /// <summary>True when this was news.</summary>
         public bool MarkDone(string scenario) => ScenarioDef.IsId(scenario) && done.Add(scenario);
 
         public bool Has(string saga, string flag) => saga != null && flag != null && flags.Contains(saga + " " + flag);
 
-        /// <summary>True when this was news.</summary>
         public bool Set(string saga, string flag) => ScenarioDef.IsId(saga) && ScenarioDef.IsId(flag) && flags.Add(saga + " " + flag);
 
-        /// <summary>
-        /// Whether a pilot may start a script: one outside a campaign and a campaign's first chapter always; a later chapter once every earlier chapter of that
-        /// campaign among <paramref name="all"/> is finished.
-        /// </summary>
         public bool Unlocked(ScenarioDef script, IEnumerable<ScenarioDef> all)
         {
             if (script == null) return false;

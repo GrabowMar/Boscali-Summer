@@ -5,10 +5,6 @@ using BoscaliSummer.Modules.Wing.Runtime;
 
 namespace BoscaliSummer.Modules.Wing.Presentation
 {
-    /// <summary>
-    /// <see cref="IWingOrders"/> for the C-key menu: whole-wing orders through <see cref="WingCommands"/>, the same
-    /// path the call ladder and WMC use, so acks, networking and refusals behave identically.
-    /// </summary>
     internal sealed class WingRadialOrders : IWingOrders
     {
         private readonly List<FormationDefinition> shapes = new List<FormationDefinition>(24);

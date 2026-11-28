@@ -7,7 +7,6 @@ using UnityEngine.Rendering;
 
 namespace BoscaliSummer.Modules.Megaplane
 {
-    /// <summary>Loads the Blender-built KY-44 assembly in Unity coordinates, metres, nose +Z. The exporter lives in Artwork/.</summary>
     internal static class MegaplaneArt
     {
         private const string Resource = "BoscaliSummer.Megaplane.megaplane.mesh.gz";
@@ -24,7 +23,7 @@ namespace BoscaliSummer.Modules.Megaplane
                 if (input.ReadInt32() != 0x504D5342 || input.ReadInt32() != 2) throw new InvalidDataException("Invalid Megaplane mesh.");
                 var materials = new Material[input.ReadInt32()];
                 for (int i = 0; i < materials.Length; i++)
-                    materials[i] = Material(input.ReadString(), new Color(input.ReadSingle(), input.ReadSingle(), input.ReadSingle()).gamma,   // Blender colours are linear; SetColor takes sRGB
+                    materials[i] = Material(input.ReadString(), new Color(input.ReadSingle(), input.ReadSingle(), input.ReadSingle()).gamma,
                         input.ReadSingle(), input.ReadSingle(), input.ReadSingle(), input.ReadBoolean());
                 var nodes = new List<Transform>();
                 Transform root = null;
@@ -85,7 +84,6 @@ namespace BoscaliSummer.Modules.Megaplane
             var material = new Material(shader) { name = name, hideFlags = HideFlags.DontUnloadUnusedAsset };
             if (textured)
             {
-                // Tiling panel detail (world-scale box UVs, 16 m per repeat): albedo multiplies the paint colour.
                 if (albedo == null) albedo = Texture("BS_Megaplane_Panels", false);
                 if (normal == null) normal = Texture("BS_Megaplane_Panels_N", true);
                 if (material.HasProperty("_BaseMap")) material.SetTexture("_BaseMap", albedo);
@@ -93,22 +91,22 @@ namespace BoscaliSummer.Modules.Megaplane
                 if (material.HasProperty("_BumpMap")) { material.SetTexture("_BumpMap", normal); material.EnableKeyword("_NORMALMAP"); }
                 if (mask == null && !maskMissing) { mask = Texture("BS_Megaplane_Panels_M", true, true); maskMissing = mask == null; }
                 if (mask != null && material.HasProperty("_MetallicGlossMap"))
-                {   // R metallic, G occlusion, A smoothness (scaled by _Smoothness)
+                {
                     material.SetTexture("_MetallicGlossMap", mask); material.EnableKeyword("_METALLICSPECGLOSSMAP");
                     material.SetTexture("_OcclusionMap", mask); material.EnableKeyword("_OCCLUSIONMAP");
                 }
             }
             else if (Texture(name + "_Tex", false, true) is Texture2D own)
-            {   // a material with its own painted map (break faces: assets/.../damage_textures.py, 4 m UVs from breaks.py)
+            {
                 if (material.HasProperty("_BaseMap")) material.SetTexture("_BaseMap", own);
                 if (material.HasProperty("_MainTex")) material.SetTexture("_MainTex", own);
                 if (name.EndsWith("_Emit") && material.HasProperty("_EmissionMap"))
                     material.SetTexture("_EmissionMap", own);
-                color = new Color(1f, 1f, 1f, color.a);   // the map carries the colour
+                color = new Color(1f, 1f, 1f, color.a);
             }
-            else if (material.HasProperty("_Cull")) material.SetFloat("_Cull", 0f);   // fans, bores, glass: seen from both sides
+            else if (material.HasProperty("_Cull")) material.SetFloat("_Cull", 0f);
             if (alpha < 1f && material.HasProperty("_Surface"))
-            {   // flight-deck glass: URP transparent, alpha blended, the instrument panel shows through
+            {
                 material.SetFloat("_Surface", 1f); material.SetFloat("_Blend", 0f);
                 material.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha); material.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
                 material.SetFloat("_ZWrite", 0f);
@@ -118,7 +116,7 @@ namespace BoscaliSummer.Modules.Megaplane
                 color.a = alpha;
             }
             if (name.EndsWith("_Emit") || name.EndsWith("_Lights") || name.EndsWith("_NavRed") || name.EndsWith("_NavGreen"))
-            {   // lamps and displays glow (same rule as build_megaplane.material)
+            {
                 material.SetColor("_EmissionColor", color * 2f);
                 material.EnableKeyword("_EMISSION");
                 material.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
@@ -176,7 +174,7 @@ namespace BoscaliSummer.Modules.Megaplane
                 hideFlags = HideFlags.DontUnloadUnusedAsset
             };
             if (!ImageConversion.LoadImage(texture, bytes, false)) throw new InvalidDataException("Invalid Megaplane texture " + name + ".");
-            // Normal maps stay uncompressed: URP reads RGB normals from RGBA32 (alpha 1), DXT5 would need the AG layout.
+
             if (compress && !linear && SystemInfo.SupportsTextureFormat(TextureFormat.DXT5)) texture.Compress(true);
             texture.Apply(true, true);
             return texture;

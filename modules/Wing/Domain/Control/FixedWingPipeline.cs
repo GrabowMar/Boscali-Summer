@@ -1,11 +1,5 @@
 namespace BoscaliSummer.Modules.Wing.Domain
 {
-    /// <summary>The per-aircraft flight pipeline: accel-stage constraints → lift-vector mapping →
-    /// attitude-stage constraints → inner loops. Guidance is computed by the caller (tracking or hold).
-    /// The engine and the FlightSim run this same class. One instance per aircraft for its lifetime.
-    /// <para>It keeps its own copy of the airframe profile whose roll rate is the authority learned in flight
-    /// (<see cref="RateAuthority"/>), so the controller, the authority slew and GCAS all use what the aircraft
-    /// actually does.</para></summary>
     internal sealed class FixedWingPipeline : IFlightPipeline
     {
         public readonly FixedWingController Controller = new FixedWingController();
@@ -51,12 +45,8 @@ namespace BoscaliSummer.Modules.Wing.Domain
             lastRollStick = applied.Roll;
         }
 
-        /// <summary>Tell the roll-authority learner which roll stick was really applied after this tick's Step, when
-        /// the caller overrode the pipeline's own output (the player steering under an ALT-only autopilot).</summary>
         public void NoteAppliedRoll(float appliedRoll) => lastRollStick = appliedRoll;
 
-        /// <summary>The pipeline's copy of <paramref name="p"/>; a new profile (another airframe) re-seeds the learned
-        /// roll authority from it.</summary>
         private AirframeProfile Effective(AirframeProfile p)
         {
             if (ReferenceEquals(p, source)) return effective;

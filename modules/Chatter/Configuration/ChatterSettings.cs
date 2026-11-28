@@ -3,10 +3,6 @@ using BoscaliSummer.Core.Chatter;
 
 namespace BoscaliSummer.Modules.Chatter.Configuration
 {
-    /// <summary>
-    /// Client-local switches for which military radio channels play on the chatter net.
-    /// Changes apply immediately; scripted mission dialogue always plays.
-    /// </summary>
     internal sealed class ChatterSettings
     {
         public ConfigEntry<bool> AwacsEnabled { get; }

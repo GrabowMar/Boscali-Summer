@@ -6,13 +6,8 @@ using static BoscaliSummer.Core.Contracts.ScopeTone;
 
 namespace BoscaliSummer.Modules.Hud.Presentation
 {
-    // SYS cell R1 (bar v3 3.3): the capacitor. The jammer's glyph, the charge in kJ and the charge as a thin bar, the share a shot just emptied BRIGHT and fading, the jammer's marker riding the fill's edge.
     internal sealed partial class StoresHeader
     {
-        /// <summary>
-        /// The capacitor row on R1 of the SYS cell <paramref name="r"/>: the jammer's glyph (BRIGHT while it draws, else DIM), the charge in kJ (VALUE bold; amber when low, BRIGHT breathing while the jammer draws, else INK: Hi is a state, not a default), its unit,
-        /// then the bar to the cell's end. True while the jammer breathes or a shot's spent share fades.
-        /// </summary>
         private bool PaintPower(ScopeCanvas g, in BoardRect r)
         {
             float x = r.X, cy = r.Y + ScopeLayout.R1;
@@ -29,8 +24,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             float unitX = x + StoresLayout.CapNumX + ScopeCanvas.TextW(figure, HudType.Value) + StoresLayout.UnitGap;
             g.Text("kJ", unitX, cy, Dim, HudType.Label);
 
-            // The charge as a row of cells (2026-11-19, user: "make capacitor bar better"; the old 3 px line read as a rule): lit cells INK (amber low), the top lit cell BRIGHT while the jammer draws, empty cells a FAINT track,
-            // the cells a shot just emptied BRIGHT and fading. The cell count is fixed, so a cell is always the same share of the capacitor.
             float bx = Math.Max(x + StoresLayout.CapBarX, unitX + ScopeCanvas.TextW("kJ") + 8f), bw = x + r.W - bx, by = Mathf.Round(cy) - StoresLayout.CapBarH / 2f;
             const int cells = StoresLayout.CapCells;
             float pitch = (bw + StoresLayout.CapCellGap) / cells, cw = Mathf.Max(1f, Mathf.Floor(pitch - StoresLayout.CapCellGap));

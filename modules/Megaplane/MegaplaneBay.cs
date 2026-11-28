@@ -34,10 +34,6 @@ namespace BoscaliSummer.Modules.Megaplane
         internal static bool Railgun => Current != null && Current.BayPayload.Value == "Railgun";
     }
 
-    /// <summary>Belly fighter bay of the KY-44 (build_megaplane.py fighter_bay): two parasite fighters hang on FICON-style
-    /// trapezes. The template carries a render-only copy of the chosen fighter on each yoke; a drop opens the door pairs,
-    /// swings the trapeze down 90 deg below the belly and, on the host, spawns that fighter as a real AI aircraft of the
-    /// carrier's side at the copy's pose and the carrier's velocity, then retracts and closes.</summary>
     internal static class MegaplaneBayTemplate
     {
         internal static readonly string[] Slots = { "F", "A" };
@@ -67,7 +63,6 @@ namespace BoscaliSummer.Modules.Megaplane
             return true;
         }
 
-        /// <summary>Render-only copy of the donor's visible airframe, hung with its top-centre on the hook point.</summary>
         private static void Visual(GameObject prefab, Transform slot, string key)
         {
             var groups = prefab.GetComponentsInChildren<LODGroup>(true).Select(g => (Source: g, Levels: g.GetLODs()))
@@ -75,7 +70,7 @@ namespace BoscaliSummer.Modules.Megaplane
             var top = new HashSet<Renderer>(groups.SelectMany(g => g.Levels[0].renderers));
             var lower = new HashSet<Renderer>(groups.SelectMany(g => g.Levels.Skip(1).SelectMany(l => l.renderers)));
             var excluded = new HashSet<Renderer>();
-            // The parked copy has no running engine to turn off the donor's afterburner renderers.
+
             var afterburners = AccessTools.Field(typeof(JetNozzle), "afterburners");
             if (afterburners?.FieldType.GetElementType() is System.Type stageType)
             {
@@ -135,7 +130,6 @@ namespace BoscaliSummer.Modules.Megaplane
             (LODGroup Source, LOD[] Levels)[] groups, Dictionary<Renderer, Mesh> meshes,
             Dictionary<Renderer, MeshRenderer> copies, HashSet<Renderer> excluded)
         {
-            // A renderer can repeat within one group. Two separate groups cannot govern the same copy.
             var shared = new HashSet<Renderer>(groups.SelectMany(g => g.Levels.SelectMany(l => l.renderers).Distinct())
                 .GroupBy(r => r).Where(g => g.Count() > 1).Select(g => g.Key));
             foreach (var (source, levels) in groups)
@@ -179,8 +173,8 @@ namespace BoscaliSummer.Modules.Megaplane
     internal sealed class MegaplaneBay : MonoBehaviour
     {
         [SerializeField] internal string FighterKey;
-        private const float DoorOpen = 100f;   // degrees: the door leaves swing down and outboard
-        private const float DoorRate = 35f, ArmRate = 22f;   // deg/s: the doors lead, the arms follow
+        private const float DoorOpen = 100f;
+        private const float DoorRate = 35f, ArmRate = 22f;
         private const float DeckHoldTime = 1.25f, LaunchWait = 20f;
         private Aircraft carrier;
         private int arrivingSlot = -1;
@@ -194,10 +188,10 @@ namespace BoscaliSummer.Modules.Megaplane
         private Vector3 predictedDeckVelocity, positionCorrection, predictedTurnRate;
         private readonly List<(Transform t, Quaternion rest, float sign)> doors = new List<(Transform, Quaternion, float)>();
         private readonly Transform[] arms = new Transform[2], yokes = new Transform[2], visuals = new Transform[2];
-        private readonly float[] armL = new float[2];   // authored arm length, read from the art: the ×1.246 build scale moved it past any constant
+        private readonly float[] armL = new float[2];
         internal readonly float[] Arm = new float[2];
-        internal readonly int[] State = new int[2];   // 0 stowed, 1 dropping, 2 released (empty), 3 waiting to catch, 4 stowing a caught fighter
-        internal readonly float[] ReadyAt = new float[2];   // a recovered fighter is refuelled and rearmed before it can drop again
+        internal readonly int[] State = new int[2];
+        internal readonly float[] ReadyAt = new float[2];
         internal const float RearmSeconds = 90f;
         internal Aircraft Carrier => carrier;
         internal float Door { get; private set; }
@@ -234,7 +228,7 @@ namespace BoscaliSummer.Modules.Megaplane
         internal Vector3 DeckVelocity(Vector3 point)
         {
             Rigidbody deck = carrier.rb;
-            // A turn swings the near deck. Limit this feed-forward at marshal distances.
+
             Vector3 center = UsePredictedDeck ? DeckPosition + DeckRotation * deck.centerOfMass : deck.worldCenterOfMass;
             Vector3 offset = Vector3.ClampMagnitude(point - center, 400f);
             Vector3 velocity = UsePredictedDeck ? predictedDeckVelocity + positionCorrection : deck.velocity;
@@ -261,8 +255,6 @@ namespace BoscaliSummer.Modules.Megaplane
                 return;
             }
 
-            // Remote aircraft snapshots can jump several metres forward or back between fixed steps.
-            // Advance using replicated velocity and correct softly towards their reported pose.
             float dt = Time.fixedDeltaTime;
             predictedDeckVelocity = Vector3.Lerp(predictedDeckVelocity, deck.velocity, 1f - Mathf.Exp(-8f * dt));
             GlobalPosition next = predictedDeckPosition + predictedDeckVelocity * dt;
@@ -280,7 +272,6 @@ namespace BoscaliSummer.Modules.Megaplane
             Quaternion rotation = transform.rotation;
             if (!carrier.LocalSim && sampledDeck && dt > 0f)
             {
-                // Native aircraft snapshots fill rb.velocity but clear rb.angularVelocity for remote pilots.
                 Vector3 sample = AngularChange(lastDeckRotation, rotation, dt);
                 remoteTurnRate = Vector3.Lerp(remoteTurnRate, sample, 1f - Mathf.Exp(-8f * dt));
             }
@@ -305,7 +296,7 @@ namespace BoscaliSummer.Modules.Megaplane
             if (carrier == null || !carrier.IsServer || carrier.disabled || carrier.rb == null ||
                 State[0] == 1 || State[1] == 1 || State[slot] != 2 || !HasMount(slot)) return false;
             Aircraft fighter = Released[slot];
-            // An aircraft still clearing the bay stays with departure control until it is clear.
+
             return MegaplaneCapture.CanGuide(fighter) && fighter.NetworkHQ == carrier.NetworkHQ &&
                 !fighter.TryGetComponent(out MegaplaneCapture _);
         }
@@ -324,8 +315,7 @@ namespace BoscaliSummer.Modules.Megaplane
                 all.TryGetValue("BayFighter_" + k, out visuals[i]);
                 if (visuals[i] == null) State[i] = 2;
                 else visuals[i].gameObject.SetActive(State[i] != 2 && State[i] != 3);
-                // the authored rest pose carries the arm length (design 9 m, built 11.2 after the span pass): read it,
-                // so the yoke and its fighter always ride the arm tip exactly where the art hangs them
+
                 armL[i] = arms[i] != null && yokes[i] != null ? Vector3.Distance(yokes[i].localPosition, arms[i].localPosition) : 9f;
             }
             MegaplaneNet.Register(this);
@@ -338,7 +328,6 @@ namespace BoscaliSummer.Modules.Megaplane
             MegaplaneNet.Unregister(this);
         }
 
-        /// <summary>Host: one slot changed state — tell every peer, and let the visual follow the state.</summary>
         private void SetSlot(int slot, int value)
         {
             State[slot] = value;
@@ -347,7 +336,6 @@ namespace BoscaliSummer.Modules.Megaplane
                 MegaplaneNet.Broadcast(carrier.persistentID.Id, slot, (byte)value);
         }
 
-        /// <summary>Peer: the host's state for one slot. Drives the same door and trapeze animation locally.</summary>
         internal void RemoteState(int slot, byte value)
         {
             if (carrier != null && carrier.IsServer || slot < 0 || slot > 1 || value > 4) return;
@@ -356,7 +344,6 @@ namespace BoscaliSummer.Modules.Megaplane
             if (visuals[slot] != null) visuals[slot].gameObject.SetActive(value != 2 && value != 3);
         }
 
-        /// <summary>Host: start releasing the next stowed fighter (front first). False when none is left.</summary>
         internal bool Drop(int slot = -1)
         {
             if (carrier == null || !carrier.IsServer || !CanDrop) return false;
@@ -367,7 +354,6 @@ namespace BoscaliSummer.Modules.Megaplane
             return true;
         }
 
-        /// <summary>Host: call every released, still-flying fighter back; returns how many were called.</summary>
         internal int Recall()
         {
             int n = 0;
@@ -397,10 +383,8 @@ namespace BoscaliSummer.Modules.Megaplane
                 !departure.Departing || departure.BelowLaunchLane;
         }
 
-        /// <summary>Where the caught fighter's root sits: the hidden stowed copy rides the yoke.</summary>
         internal Vector3 HookPoint(int slot) => visuals[slot].position;
 
-        // The first fighter at its own gate gets the final approach. The other holds outboard.
         internal bool CanEnter(int slot)
         {
             if (!DeckReady || Door < DoorOpen - .5f || Arm[slot] < 89.5f) return false;
@@ -507,8 +491,6 @@ namespace BoscaliSummer.Modules.Megaplane
         }
     }
 
-    /// <summary>Host datalink control during launch and recovery. The fighter stays a live aircraft until
-    /// its position, speed and attitude settle on the hook.</summary>
     [DefaultExecutionOrder(200)]
     internal sealed class MegaplaneCapture : MonoBehaviour
     {
@@ -618,7 +600,7 @@ namespace BoscaliSummer.Modules.Megaplane
             {
                 case Marshal:
                     Vector3 aim = gate;
-                    // An aircraft leaving the near side of the carrier clears the wing before turning inboard.
+
                     if (actual.z > -145f && actual.z < 145f && Mathf.Abs(actual.x) < 180f && actual.y > -60f)
                         aim = new Vector3(Mathf.Sign(gate.x) * 190f, actual.y > 22f ? Mathf.Max(actual.y, 55f) : -76f, actual.z);
                     Guide(body, aim - actual, .12f, 105f, 15f, false);
@@ -672,7 +654,6 @@ namespace BoscaliSummer.Modules.Megaplane
 
         private void Depart(Rigidbody body, Vector3 actual)
         {
-            // Drop clear of the neighboring trapeze first, then fly forward and outboard.
             departed |= actual.y <= launchPoint.y - 22f;
             float outboard = slot == 0 ? -60f : 60f;
             Vector3 aim = launchPoint + (departed ? new Vector3(outboard, -42f, 195f) : new Vector3(0f, -30f, 12f));
@@ -693,8 +674,7 @@ namespace BoscaliSummer.Modules.Megaplane
             Vector3 command = Vector3.MoveTowards(relativeVelocity, desired, acceleration * dt);
             Quaternion heading = bay.DeckRotation;
             Vector3 worldVelocity = bay.DeckVelocity(body.position) + heading * command;
-            // Aero and engine forces still run between our fixed steps. Compensate their measured velocity
-            // change so the fighter can hold close alignment without moving the body to a prescribed position.
+
             if (hasDriveSample)
                 velocityDisturbance = Vector3.Lerp(velocityDisturbance,
                     Vector3.ClampMagnitude(body.velocity - lastDriveVelocity, 4f), Mathf.Clamp01(dt * 12f));
@@ -763,4 +743,3 @@ namespace BoscaliSummer.Modules.Megaplane
         }
     }
 }
-

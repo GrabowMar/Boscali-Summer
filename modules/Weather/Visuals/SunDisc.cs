@@ -4,7 +4,6 @@ using UnityEngine.Rendering;
 
 namespace BoscaliSummer.Modules.Weather.Visuals
 {
-    /// <summary>The native angular sun mesh, with stable unlit radiance and per-pixel cloud extinction.</summary>
     internal sealed class SunDisc
     {
         private static readonly int EmissionId = Shader.PropertyToID("_EmissionColor");
@@ -18,7 +17,6 @@ namespace BoscaliSummer.Modules.Weather.Visuals
         private Camera camera;
         private bool hooked;
 
-        /// <summary>Automation: the glow written this frame.</summary>
         internal Color Shown { get; private set; }
 
         internal void Tick(LevelInfo level, Camera view, float cloudTransmission)
@@ -45,8 +43,7 @@ namespace BoscaliSummer.Modules.Weather.Visuals
 
             float elevation = Mathf.Asin(Mathf.Clamp(-level.sun.transform.forward.y, -1f, 1f)) * Mathf.Rad2Deg;
             SunDiscMath.Transmission(elevation, view.transform.GlobalPosition().y, out float r, out float g, out float b);
-            // The CPU line is for lighting. Raising its sparse result to the eighth power made the whole disc pulse.
-            // The shader and the later cloud composite instead extinguish the sun independently at each pixel.
+
             float scale = Peak * SunDiscMath.AboveHorizon(elevation);
             if (material == null) scale *= Mathf.Pow(Mathf.Clamp01(cloudTransmission), 8f);
             Shown = new Color(r * scale, g * scale, b * scale, 1f);
@@ -57,7 +54,7 @@ namespace BoscaliSummer.Modules.Weather.Visuals
         private void OnBeginCamera(ScriptableRenderContext context, Camera rendering)
         {
             if (material == null) return;
-            // Only the world camera owns the resolved cloud view; auxiliary views must not sample its cover.
+
             material.SetFloat(CloudMaskId, rendering == camera ? 1f : 0f);
         }
 

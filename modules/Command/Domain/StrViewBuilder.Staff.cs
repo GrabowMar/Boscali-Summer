@@ -7,8 +7,6 @@ namespace BoscaliSummer.Modules.Command.Domain
     {
         private partial struct Worker
         {
-            // ---- the INFO tab: chain of command ---------------------------------------------------------------------------------
-
             private static readonly string[] TierWords = { "THEATER COMMANDER", "COMPONENT COMMANDER", "BASE COMMANDER" };
 
             private void Staff()
@@ -48,7 +46,6 @@ namespace BoscaliSummer.Modules.Command.Domain
                 Put(ref s.EnemyNote, enemyNote);
             }
 
-            // The side's officers in tree order, theater first: tier, then slot. Bounded by the host's eight posts per faction.
             private int Side(bool own, int cnt, StrOfficerRow[] rows)
             {
                 Span<int> best = stackalloc int[StrViewModel.MaxOfficers];
@@ -68,7 +65,6 @@ namespace BoscaliSummer.Modules.Command.Domain
                 return kept;
             }
 
-            // The office in one short line for a chart card: the theater, a component by its name ("AIR COMPONENT"), a base by where it stands.
             private static string Office(int tier, string role, string site)
             {
                 if (tier == 0) return "THEATER";
@@ -123,7 +119,6 @@ namespace BoscaliSummer.Modules.Command.Domain
                 Put(ref r.LocateWhy, why);
             }
 
-            // The bonus line is "ENTRY · ENTRY · ENTRY"; "NO STAFF BONUS" and an empty line are no traits.
             private int Traits(StrOfficerRow r, string bonus)
             {
                 int used = 0, start = 0;

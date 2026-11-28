@@ -7,7 +7,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Megaplane
 {
-    /// <summary>Six conformal launch cells carried by the wing damage islands.</summary>
     internal sealed class MegaplaneWingBay : MonoBehaviour
     {
         internal const string HardpointPrefix = "Hardpoint_WingBay_";
@@ -81,7 +80,7 @@ namespace BoscaliSummer.Modules.Megaplane
                     Delay.SetValue(round, RailDelay);
                     Length.SetValue(round, RailLength);
                     Speed.SetValue(round, RailSpeed);
-                    // Empty means MountedMissile opens its own Hardpoint's door instead of donor doors.
+
                     BayDoors.SetValue(round, Array.Empty<BayDoor>());
                     round.priority = i;
                     byRail.Add(round);
@@ -104,7 +103,6 @@ namespace BoscaliSummer.Modules.Megaplane
             Transform cell = Child(owner, "GrozaWingBay_" + label, Vector3.zero);
             cell.SetPositionAndRotation(aircraft.TransformPoint(position), aircraft.rotation);
 
-            // The top rim contacts the wing skin. The fore and aft skirts taper into the wing.
             foreach (int sign in new[] { -1, 1 })
             {
                 string side = sign < 0 ? "Port" : "Starboard";
@@ -117,7 +115,7 @@ namespace BoscaliSummer.Modules.Megaplane
                 Box(cell, "GuideRail_" + side, inside, new Vector3(.64f * sign, 1.18f, 0f), new Vector3(.25f, .32f, 7.2f));
                 Box(cell, "HingeBeam_" + side, inside, new Vector3(3.01f * sign, -3.03f, 0f), new Vector3(.28f, .49f, 8.8f));
             }
-            // Draw the exposed noses up to the wing with a long, chamfered slope. The door opening retains its full clearance.
+
             Volume(cell, "ForwardFairing", skin, new Vector3(-3.14f, -3.10f, 4.25f), new Vector3(3.14f, -3.10f, 4.57f),
                 new Vector3(-2.65f, fairingEnd, 4.33f), new Vector3(2.65f, fairingEnd, 7.55f));
             Volume(cell, "AftFairing", skin, new Vector3(-3.14f, -3.10f, -4.57f), new Vector3(3.14f, -3.10f, -4.25f),
@@ -186,7 +184,6 @@ namespace BoscaliSummer.Modules.Megaplane
                 new Vector3(min.x, max.y, min.z), max);
         }
 
-        // Individual face vertices keep the folded metal edges un-smoothed and give the wing skin its metre-scale UVs.
         private static MeshRenderer Volume(Transform parent, string name, Material material, Vector3 bottomMin, Vector3 bottomMax, Vector3 topMin, Vector3 topMax)
         {
             Vector3[] corners =

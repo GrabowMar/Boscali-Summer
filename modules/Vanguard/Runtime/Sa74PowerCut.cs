@@ -4,13 +4,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Vanguard.Runtime
 {
-    /// <summary>
-    /// After an SA-74N burst the map's power is gone: the game's own building lights (street lamps, windows, hangar
-    /// floods) and airfield runway lights are switched off and held off. The game turns them back on at dusk
-    /// (BuildingLights) and after a tower repair (Airbase), so the cut is re-applied every two seconds.
-    /// The mod's own city and airfield lights read the same blackout (RadioAftermath.Active) in Immersion.
-    /// ponytail: lights stay off after a reset that keeps the scene until the next dusk toggle; restore if that matters.
-    /// </summary>
     internal static class Sa74PowerCut
     {
         private static readonly AccessTools.FieldRef<BuildingLights, Renderer[]> BuildingRenderers = Ref<BuildingLights, Renderer[]>("renderers");

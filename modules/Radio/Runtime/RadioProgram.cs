@@ -8,15 +8,6 @@ using UnityEngine.Networking;
 
 namespace BoscaliSummer.Modules.Radio.Runtime
 {
-    /// <summary>
-    /// One audio output with a digital transport: two sources so a track can be crossfaded
-    /// in, one in-flight decode at a time, and a small state machine over it.
-    ///
-    /// <para>Extracted from the receiver because the music deck is a second consumer with
-    /// exactly the same problem — load a local OGG/WAV or take a soundtrack clip, blend,
-    /// pause, resume, advance. Two copies of this would drift; the caller decides <em>what</em>
-    /// plays, this decides how it gets to the mixer.</para>
-    /// </summary>
     internal sealed class RadioProgram : IDisposable
     {
         public enum Transport
@@ -44,7 +35,7 @@ namespace BoscaliSummer.Modules.Radio.Runtime
         private float volume = 1f;
         private bool muted;
         private float crossfadeSeconds = 1.5f;
-        private float currentGain = 1f, incomingGain = 1f; // loudness levelling per clip (Loudness.Gain)
+        private float currentGain = 1f, incomingGain = 1f;
 
 #if !PUBLIC_RELEASE
         internal int ActiveLoads { get; private set; }
@@ -64,9 +55,9 @@ namespace BoscaliSummer.Modules.Radio.Runtime
         public bool IsPaused => State == Transport.Paused;
         public AudioSource Source => currentSource;
         public string LastError { get; private set; }
-        /// <summary>The levelling gain on the clip on air (1 when it could not be measured).</summary>
+
         public float Gain => currentGain;
-        /// <summary>The measured RMS of the clip on air, or -1 when it could not be read (a streamed soundtrack clip).</summary>
+
         public float Rms { get; private set; } = -1f;
         private float incomingRms = -1f;
 
@@ -85,7 +76,6 @@ namespace BoscaliSummer.Modules.Radio.Runtime
             }
         }
 
-        /// <summary>True once the clip ran out on its own; the caller advances the log.</summary>
         public bool Finished =>
             State == Transport.Playing && currentClip != null && pendingRequest == null && pendingCoroutine == null &&
             currentSource != null && !currentSource.isPlaying;
@@ -97,7 +87,6 @@ namespace BoscaliSummer.Modules.Radio.Runtime
                 currentSource.volume = Level(currentGain);
         }
 
-        /// <summary>Radio damage silences every current/incoming source, including a crossfade already running.</summary>
         public void SetMuted(bool value)
         {
             muted = value;
@@ -108,20 +97,11 @@ namespace BoscaliSummer.Modules.Radio.Runtime
             }
         }
 
-        /// <summary>
-        /// Knob × levelling × the game's own Master and Music sliders. The sources sit off the game's
-        /// mixer (see <see cref="Prepare"/>), so the sliders are applied here instead.
-        /// </summary>
         private float Level(float gain) =>
             muted ? 0f : volume * gain * AudioMixerVolume.GetPref(AudioMixerVolume.Master) * AudioMixerVolume.GetPref(AudioMixerVolume.Music);
 
         public void SetCrossfade(float seconds) => crossfadeSeconds = Mathf.Max(0f, seconds);
 
-        /// <summary>
-        /// Prepare the two sources; false (the game's audio not up yet) disables playback. They play
-        /// straight to the listener, off the game's mixer: on the Music bus the radio was muffled by
-        /// the G-LOC master low-pass and sat under every effect, so the set went quiet in a fight.
-        /// </summary>
         public bool Prepare()
         {
             if (currentSource == null) currentSource = CreateSource(name + ".Current");
@@ -192,8 +172,6 @@ namespace BoscaliSummer.Modules.Radio.Runtime
             }
         }
 
-        // new Uri(path) leaves '#', '%' and '?' in file names unescaped, so Unity reads
-        // "Track #1.wav" as "Track " and the load fails. Escape each segment ourselves.
         internal static string FileUrl(string path)
         {
             string[] parts = System.IO.Path.GetFullPath(path).Replace('\\', '/').Split('/');
@@ -243,12 +221,10 @@ namespace BoscaliSummer.Modules.Radio.Runtime
         {
             try
             {
-                // Native completion timing: no additional PlayerLoop hooks or frame polling.
                 try { await operation; }
-                catch (UnityWebRequestException) { } // failure/Abort is handled below; superseded loads stay silent
+                catch (UnityWebRequestException) { }
                 if (generation != loadGeneration || request != pendingRequest)
                 {
-                    // Completion can win the abort race; that decoded clip has no owner.
                     if (request.result == UnityWebRequest.Result.Success)
                         DestroyClip(DownloadHandlerAudioClip.GetContent(request), true);
                     return;
@@ -350,7 +326,7 @@ namespace BoscaliSummer.Modules.Radio.Runtime
             {
                 UnityWebRequest request = pendingRequest;
                 pendingRequest = null;
-                // The async load owns disposal, including after an abort completes.
+
                 request.Abort();
             }
             if (pendingCoroutine != null)
@@ -375,7 +351,7 @@ namespace BoscaliSummer.Modules.Radio.Runtime
             source.playOnAwake = false;
             source.loop = false;
             source.ignoreListenerPause = true;
-            source.priority = 0; // never the voice Unity steals when engines + pilot grunts fill the real-voice budget
+            source.priority = 0;
             source.spatialBlend = 0f;
             source.volume = volume;
             return source;
@@ -387,22 +363,14 @@ namespace BoscaliSummer.Modules.Radio.Runtime
         }
     }
 
-    /// <summary>
-    /// Levels the programme so a shouted advert, a quiet host and a mastered song sit at one
-    /// loudness. RMS is sampled from 48 short windows across the clip (no full copy), once per
-    /// clip as it starts. Attenuation only: an AudioSource cannot go above 1.
-    /// </summary>
     internal static class Loudness
     {
-        // ponytail: plain RMS, not LUFS; K-weighting if speech still reads louder than music.
-        internal const float Target = 0.12f;   // about -18 dBFS RMS: trims hot ads and mastered songs, leaves speech
+        internal const float Target = 0.12f;
         private const int Windows = 48, Frames = 2048;
         private static float[] buffer = new float[0];
 
-        /// <summary>Gain that brings <paramref name="rms"/> to <see cref="Target"/>; 1 when unknown or already quieter.</summary>
         internal static float Gain(float rms) => rms > 1e-4f ? Mathf.Clamp(Target / rms, 0.2f, 1f) : 1f;
 
-        /// <summary>RMS of a decoded clip, or -1 for one Unity cannot read back (streamed or compressed).</summary>
         internal static float Rms(AudioClip clip)
         {
             if (clip == null || clip.loadType != AudioClipLoadType.DecompressOnLoad ||

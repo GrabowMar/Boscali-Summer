@@ -5,21 +5,11 @@ using BoscaliSummer.Core.Math;
 
 namespace BoscaliSummer.Modules.Comms.Domain
 {
-    /// <summary>
-    /// Every string a player can put in front of another player passes through here: map
-    /// labels and the names the host stamps on a post.
-    ///
-    /// <para>Mod labels are TextMeshPro with rich text on, so an angle bracket is markup, not a
-    /// character: "&lt;size=400&gt;" in a map label would blank the screen for everyone who
-    /// sees it. Brackets and control characters are dropped, whitespace collapses, and the
-    /// length is capped before the host ever stores the text.</para>
-    /// </summary>
     internal static class CommsText
     {
         public const int MaxLabel = 18;
         public const int MaxName = 20;
 
-        /// <summary>Upper-cased, markup-free, whitespace-collapsed and at most <paramref name="max"/> long.</summary>
         public static string Clean(string text, int max, bool upper = true)
         {
             if (string.IsNullOrEmpty(text) || max <= 0) return "";
@@ -47,24 +37,20 @@ namespace BoscaliSummer.Modules.Comms.Domain
             return builder.ToString().TrimEnd(' ');
         }
 
-        /// <summary>A display name that is never empty, so a feed line always says who.</summary>
         public static string Name(string name)
         {
             string clean = Clean(name, MaxName);
             return clean.Length > 0 ? clean : "PILOT";
         }
 
-        /// <summary>Kilometres east / north of the map centre, the grid the other OPS screens print.</summary>
         public static string Grid(float x, float z) => Km(x) + " / " + Km(z);
 
-        /// <summary>"BRG 045 · 12.4 KM": where a point lies from the reader's own aircraft.</summary>
         public static string BearingRange(float fromX, float fromZ, float toX, float toZ, bool metric)
         {
             return "BRG " + Bearing(fromX, fromZ, toX, toZ).ToString("000", CultureInfo.InvariantCulture) + " · " +
                    Distance(Scalar.Distance2D(toX, toZ, fromX, fromZ), metric);
         }
 
-        /// <summary>A distance in the unit the player flies with.</summary>
         public static string Distance(float metres, bool metric)
         {
             if (float.IsNaN(metres) || float.IsInfinity(metres)) return "—";
@@ -78,7 +64,6 @@ namespace BoscaliSummer.Modules.Comms.Domain
             return nm.ToString(nm < 100f ? "0.0" : "0", CultureInfo.InvariantCulture) + " NM";
         }
 
-        /// <summary>True bearing from one ground point to another, 0–359, north up.</summary>
         public static int Bearing(float fromX, float fromZ, float toX, float toZ)
         {
             double degrees = Math.Atan2(toX - fromX, toZ - fromZ) * 180.0 / Math.PI;

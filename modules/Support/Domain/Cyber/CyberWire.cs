@@ -8,12 +8,12 @@ namespace BoscaliSummer.Modules.Support.Domain.Cyber
     {
         public AnchorKind Kind;
         public AnchorHealth Health;
-        /// <summary>A truck folding up (protocol 44): rides the health field as value 3 on the wire only; Health reads Live.</summary>
+
         public bool Packing;
         public float X, Z;
-        /// <summary>Rebuild fund bar, 0..100 percent (0 while the anchor stands).</summary>
+
         public byte Rebuild;
-        /// <summary>Host mission second until which this truck is locked after a trace (0 = not locked).</summary>
+
         public float LockUntil;
     }
 
@@ -23,11 +23,10 @@ namespace BoscaliSummer.Modules.Support.Domain.Cyber
         public NodeKind Kind;
         public float X, Z;
         public bool Held, Hopping, Exploit;
-        /// <summary>A node this faction holds whose owner is purging it right now (protocol 42): burn it or lose it.</summary>
+
         public bool Purging;
     }
 
-    /// <summary>An enemy hold on this faction's own network (protocol 42): what kind of node and where our unit stands.</summary>
     internal struct CyberBreachRow
     {
         public NodeKind Kind;
@@ -54,15 +53,11 @@ namespace BoscaliSummer.Modules.Support.Domain.Cyber
         public bool Own;
     }
 
-    /// <summary>
-    /// One faction's CYBER state, always a full snapshot (never a delta): a lost or reordered message is healed by the next one. Sent to members of
-    /// the owning faction only. Times are host mission seconds; on the wire an expiry is the quantized seconds left from <see cref="Now"/>.
-    /// </summary>
     internal sealed class CyberStateData : FactionStateData<CyberStateData>
     {
         public bool Active, DataCenterUp;
         public byte IntrusionCap, HeldTotal;
-        /// <summary>Our running PURGE lands at (0 = none) and the next may start at (0 = now).</summary>
+
         public float PurgeEndsAt, PurgeReadyAt;
         public readonly List<CyberBreachRow> Breaches = new List<CyberBreachRow>();
         public readonly List<CyberAnchorRow> Anchors = new List<CyberAnchorRow>();
@@ -84,7 +79,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Cyber
             return c;
         }
 
-        /// <summary>The fields that decide whether anything changed since the last send (everything but Seq and Now).</summary>
         public override bool SameAs(CyberStateData o)
         {
             if (o == null || Active != o.Active || DataCenterUp != o.DataCenterUp || IntrusionCap != o.IntrusionCap || HeldTotal != o.HeldTotal ||
@@ -118,7 +112,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Cyber
         }
     }
 
-    /// <summary>Engine-free CYBER state codec (protocol 33; defence rows protocol 42). Every reader returns an inert value (Protocol 0 or the foreign byte alone) instead of throwing.</summary>
     internal static class CyberWire
     {
         public const int MaxBreaches = CyberRules.MaxBreaches, MaxAnchors = 4, MaxNodes = CyberGraph.MaxNodes, MaxIntrusions = CyberNetwork.MaxIntrusions, MaxHeld = CyberRules.MaxHeldPerIntrusion, MaxEvents = 3, MaxOperator = 16;
@@ -208,7 +201,7 @@ namespace BoscaliSummer.Modules.Support.Domain.Cyber
                 if (!r.TryReadByte(out byte bits) || (bits & ~7) != 0 || (bits & 1) > (int)AnchorKind.DataCenter || (bits >> 1) > 3 ||
                     !SpaceWire.ReadCoordinate(r, out float x) || !SpaceWire.ReadCoordinate(r, out float z) || !r.TryReadByte(out byte rebuild) || rebuild > 100 ||
                     !SpaceWire.ReadExpiry(r, now, out float lockUntil)) return Bad();
-                if (lockUntil <= now) lockUntil = 0f; // an expired or absent lock reads as none
+                if (lockUntil <= now) lockUntil = 0f;
                 s.Anchors.Add(new CyberAnchorRow { Kind = (AnchorKind)(bits & 1), Health = (bits >> 1) == 3 ? AnchorHealth.Live : (AnchorHealth)(bits >> 1), Packing = (bits >> 1) == 3, X = x, Z = z, Rebuild = rebuild, LockUntil = lockUntil });
             }
             if (!r.TryReadByte(out n) || n > MaxNodes || r.Remaining < n * MinNodeBytes) return Bad();
@@ -225,7 +218,7 @@ namespace BoscaliSummer.Modules.Support.Domain.Cyber
                     !r.TryReadByte(out byte truck) || truck >= AnchorRules.MaxTrucks || !r.TryReadByte(out byte trace) || trace > 100 ||
                     !SpaceWire.ReadInt(r, out int hopTarget) || !SpaceWire.ReadExpiry(r, now, out float hopEnds) || !r.TryReadByte(out byte hopSeconds) ||
                     !r.TryReadByte(out byte heldCount) || heldCount > MaxHeld || r.Remaining < heldCount) return Bad();
-                if (hopTarget == 0 || hopEnds <= now) hopEnds = 0f; // no hop in flight (or it lands this instant)
+                if (hopTarget == 0 || hopEnds <= now) hopEnds = 0f;
                 var held = new int[heldCount];
                 for (int k = 0; k < heldCount; k++) if (!SpaceWire.ReadInt(r, out held[k])) return Bad();
                 if (!SpaceWire.ReadText(r, MaxOperator, out string op)) return Bad();
@@ -252,7 +245,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Cyber
         private static CyberStateData Bad() => new CyberStateData();
     }
 
-    /// <summary>The client's copy of its own faction's CYBER state (see <see cref="FactionMirror{T}"/>).</summary>
     internal sealed class CyberMirror : FactionMirror<CyberStateData>
     {
         protected override bool Bounds(CyberStateData d) =>
@@ -271,7 +263,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Cyber
             return copy;
         }
 
-        /// <summary>The faction holds at least one node (the EXPLOIT chip on FLARE BARRAGE and EMP).</summary>
         public bool HoldsAnyNode
         {
             get

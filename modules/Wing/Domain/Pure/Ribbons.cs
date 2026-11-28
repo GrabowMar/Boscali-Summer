@@ -2,8 +2,6 @@ namespace BoscaliSummer.Modules.Wing.Domain.Pure
 {
     internal enum RibbonId : byte { Kills5, Kills10, Sorties5, Sorties20, Wingman, Veteran, Ace, Legend }
 
-    /// <summary>The Personnel File's ribbon rack (user ruling 2026-10-04: simple thresholds, display only). Rank is the WingRank
-    /// integer (0 Rookie … 4 Legend).</summary>
     internal static class Ribbons
     {
         public const int Max = 8;

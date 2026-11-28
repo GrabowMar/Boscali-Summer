@@ -19,7 +19,7 @@ namespace NOAvionics
             get = get01; set = set01; text = valueText;
             label = AvText.Make(Rect, "Label", AvTextRole.Label, labelText, TextAlignmentOptions.MidlineLeft, true);
             value = AvText.Make(Rect, "Value", AvTextRole.Data, "", TextAlignmentOptions.MidlineRight);
-            AvText.Fit(value, false); // long values shrink into their 40% box, never spill
+            AvText.Fit(value, false);
             var go = new GameObject("Track", typeof(RectTransform), typeof(CanvasRenderer));
             go.transform.SetParent(Rect, false);
             track = go.AddComponent<AvGaugeGraphic>();

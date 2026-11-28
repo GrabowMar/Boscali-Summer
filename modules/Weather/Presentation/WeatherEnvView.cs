@@ -7,7 +7,6 @@ using UnityEngine.UI;
 
 namespace BoscaliSummer.Modules.Weather.Presentation
 {
-    /// <summary>One outlook line, already reduced to what the row shows.</summary>
     internal sealed class EnvForecastRow
     {
         public int OffsetMinutes;
@@ -16,26 +15,21 @@ namespace BoscaliSummer.Modules.Weather.Presentation
         public float Rain;
     }
 
-    /// <summary>
-    /// A plain snapshot of the environment for the ENV console. The MFD panel fills it from the live
-    /// weather; the view turns it into words, states and pictures. No game types cross this line, so
-    /// the offline harness can drive the whole console with synthetic values.
-    /// </summary>
     internal sealed class EnvData
     {
         public bool HasMission = true;
         public string Footer = "", Next = "";
         public AvState FooterState = AvState.Info;
-        /// <summary>How far the weather is through its current step (0..1); <see cref="Next"/> is the countdown text.</summary>
+
         public float NextFrac;
 
         public WeatherRegimeType Regime;
         public string Code = "", Name = "", Briefing = "";
-        /// <summary>The tape's story and the role of the segment over the aircraft, and the next front ahead as "COLD FRONT 62 KM W" (spec 8.4); empty without a tape.</summary>
+
         public string Story = "", Role = "", NextMarker = "";
-        /// <summary>The tape does not move: the outlook says HELD instead of drawing a forecast. AtPosition: the aircraft is slow enough for a forecast at its position to mean something.</summary>
+
         public bool ForecastHeld, AtPosition;
-        /// <summary>The METAR-style line derived from the layers at the camera (WeatherMetar); empty when unknown.</summary>
+
         public string Metar = "";
         public float Cover, Deck, Top, VisibilityKm = -1f, Rain, Turbulence;
         public float WindKts;
@@ -57,11 +51,6 @@ namespace BoscaliSummer.Modules.Weather.Presentation
         public EnvForecastRow[] Forecast;
     }
 
-    /// <summary>
-    /// The ENV console, one page without a tab bar: sky now (state icons, story, condition card with the flight category),
-    /// visibility / rain / next-step rings, view air, the cloud profile against your altitude, the 60-minute outlook, then sun,
-    /// moon and wind. Pure presentation over <see cref="EnvData"/>; the panel owns the game side.
-    /// </summary>
     internal sealed class WeatherEnvView
     {
         private readonly List<AvPart> parts = new List<AvPart>(16);
@@ -79,14 +68,12 @@ namespace BoscaliSummer.Modules.Weather.Presentation
         private EnvMoonCard moon;
         private EnvWindCard wind;
 
-        // Last-written keys: a tick that changes nothing builds no string and writes nothing.
         private string briefStory, briefRole, briefMarker, tileNext;
         private bool briefHeld;
         private long viewKey = long.MinValue, tileKey = long.MinValue;
         private int cardKey, profileKey, sunKey, moonKey, windKey;
         private bool cardSeen, profileSeen, sunSeen, moonSeen, windSeen;
 
-        /// <summary>True when the hash of what a card shows moved; the first call always says yes.</summary>
         private static bool Moved(ref int last, ref bool seen, int now)
         {
             if (seen && last == now) return false;
@@ -124,7 +111,7 @@ namespace BoscaliSummer.Modules.Weather.Presentation
             stateRow = Track(p.Add(new EnvStateRow(p.Content)));
             viewAirRow = Track(p.Add(new AvRow(p.Content)));
             viewAirRow.Help = "VIEW AIR: conditions at the current camera. Cloud density follows visible cloud bodies, including clear gaps. Rain is falling precipitation; cloud moisture can wet the glass without rain. Temperature is the local weather estimate at altitude.";
-            // Storm risk is only drawn while it is real; it is not a page part so the empty state cannot re-show it.
+
             stormBar = p.Add(new AvHazardBar(p.Content, "STORM RISK"));
             stormBar.SetShown(false);
             profile = Track(p.Add(new EnvProfile(p.Content)));
@@ -145,9 +132,6 @@ namespace BoscaliSummer.Modules.Weather.Presentation
             emptyRow.SetShown(false);
         }
 
-        // ---- Apply -----------------------------------------------------------------------
-
-        /// <summary>Writes the snapshot into the console.</summary>
         public void Apply(EnvData d)
         {
             SetEmpty(!d.HasMission);
@@ -239,7 +223,6 @@ namespace BoscaliSummer.Modules.Weather.Presentation
                 nextGauge.Set(Mathf.Clamp01(d.NextFrac), d.Next, AvState.Ready);
             }
 
-            // Storm risk: only while a storm is on the field or the outlook really contains one.
             EnvForecastRow[] rows = d.Forecast;
             int stormAt = -1;
             if (rows != null)
@@ -269,7 +252,6 @@ namespace BoscaliSummer.Modules.Weather.Presentation
                     Base = d.Deck, Top = d.Top, CameraAlt = d.CameraAlt, HasCamera = d.HasCamera, State = statusState, Status = status,
                 });
 
-            // No forecast (held tape or no data): the strip simply goes; the story row already says HELD.
             bool hasForecast = rows != null && rows.Length > 0;
             outlook.SetShown(hasForecast);
             if (!hasForecast) return;

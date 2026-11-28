@@ -5,14 +5,9 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Weather.Patches
 {
-    /// <summary>
-    /// A heat-seeker cannot see through cloud: while its target aircraft is inside cloud, each native lock check
-    /// (four a second) may break the lock the same way terrain does. Radar seekers are untouched.
-    /// </summary>
     [HarmonyPatch(typeof(IRSeeker), "IRLockCheck")]
     internal static class CloudSeekerPatch
     {
-        // About 40 % per second inside cloud; a two-second dip shakes roughly two missiles in three.
         internal const float BreakChancePerCheck = 0.12f;
 
         private static readonly MethodInfo loseLock = AccessTools.Method(typeof(IRSeeker), "LoseLock");
@@ -26,7 +21,7 @@ namespace BoscaliSummer.Modules.Weather.Patches
             if (weather == null || !weather.InCloudAt(aircraft.GlobalPosition()) ||
                 Random.value >= BreakChancePerCheck) return;
             loseLock.Invoke(__instance, null);
-            __result = false;   // native Seek then drops the heat source and the missile drifts
+            __result = false;
         }
     }
 }

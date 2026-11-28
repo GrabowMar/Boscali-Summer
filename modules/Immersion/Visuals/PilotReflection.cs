@@ -7,7 +7,6 @@ using UnityEngine.Rendering;
 
 namespace BoscaliSummer.Modules.Immersion.Visuals
 {
-    // ponytail: one front-view pilot plane approximates depth; use geometry only if live parallax requires it.
     internal sealed class PilotReflection
     {
         private readonly MaterialPropertyBlock properties = new MaterialPropertyBlock();
@@ -54,7 +53,7 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
             int size = FxBus.EffectiveQuality == FxQuality.Low ? 128 : 256;
             if (target != null && target.width != size) DropTarget();
             if (!EnsureTarget(size)) return;
-            // Fresnel in the shader does the angular work; this is the pilot-tuned base, stronger in the dark where a canopy mirrors best.
+
             float strength = (.55f + (1f - Mathf.Clamp01(ambient)) * .35f) * HelmetMath.Sanitize(reflectionStrength, HelmetMath.DefaultReflection);
             if (strength != glassStrength) { glass.SetFloat(StrengthId, strength); glass.SetFloat(AmbientId, Mathf.Clamp01(ambient)); glassStrength = strength; }
             WriteSun();
@@ -150,7 +149,7 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
         private void DropTarget()
         {
             if (target != null) { FxRtPool.Disown(target); target.Release(); Object.Destroy(target); }
-            // Preserve submission time through visibility, quality and toggle changes: still at most 10 Hz.
+
             target = null; contentValid = false;
         }
 

@@ -6,8 +6,6 @@ using Object = UnityEngine.Object;
 
 namespace BoscaliSummer.Modules.Spooktober.Runtime
 {
-    /// <summary>Original alien hulls over native combat vehicles. Physics, weapons, joints and damage stay native.
-    /// Only mesh rendering is concealed; particles, muzzle flashes, trails and native damage state are preserved.</summary>
     internal static class HellVehicleLook
     {
         private sealed class Native
@@ -44,7 +42,7 @@ namespace BoscaliSummer.Modules.Spooktober.Runtime
                 Gather();
                 Bounds body = BodyBounds();
                 Bounds hull = mesh.bounds;
-                // Preserve the authored silhouette and match its horizontal area. Independent XYZ fitting flattens the furnace.
+
                 float scale = Mathf.Clamp(Mathf.Sqrt(Mathf.Max(.01f, body.size.x * body.size.z) /
                     Mathf.Max(.01f, hull.size.x * hull.size.z)), .08f, 6f);
                 model = new GameObject("Hell Alien Hull: " + key, typeof(MeshFilter), typeof(MeshRenderer));
@@ -73,7 +71,7 @@ namespace BoscaliSummer.Modules.Spooktober.Runtime
 
             internal void Refresh()
             {
-                Gather(); // new damage meshes and mass-bearing aircraft parts can appear after the spawn callback
+                Gather();
                 Conceal();
             }
 
@@ -97,7 +95,6 @@ namespace BoscaliSummer.Modules.Spooktober.Runtime
                 Matrix4x4 toUnit = Unit.transform.worldToLocalMatrix;
                 foreach (Renderer renderer in scan)
                 {
-                    // Include culled LOD geometry: the gate often spawns kilometres from the camera. Debug meshes never size the hull.
                     if (!Geometry(renderer) || Effect(renderer) || DebugGeometry(renderer.transform)) continue;
                     Mesh mesh = MeshOf(renderer);
                     if (mesh == null) continue;
@@ -139,7 +136,6 @@ namespace BoscaliSummer.Modules.Spooktober.Runtime
                     if (item.Renderer != null)
                     {
                         item.Renderer.forceRenderingOff = item.ForcedOff;
-                        // Enabled/materials never changed: keep genuine damage and LOD changes made while hidden.
                     }
                 native.Clear();
                 known.Clear();
@@ -203,7 +199,6 @@ namespace BoscaliSummer.Modules.Spooktober.Runtime
             released.Clear();
             warned = false;
             coldCore = null;
-            // HellMeshes/HellMaterials are shared with the dimension and territory. Their owner releases them after all shells.
         }
 
         private static string ModelKey(Unit unit)

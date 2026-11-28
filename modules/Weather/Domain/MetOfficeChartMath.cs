@@ -2,17 +2,12 @@ using System;
 
 namespace BoscaliSummer.Modules.Weather.Domain
 {
-
-    /// <summary>The geometry of the synoptic chart, with no engine in it: world kilometres to chart pixels, the nearest point of a front, the wind barb and the order of the next-fronts card.</summary>
     internal static class MetChartMath
     {
-        /// <summary>The chart shows ±150 km around the theater centre, north up.</summary>
         public const float RangeKm = 150f;
 
-        /// <summary>NaN and infinity become 0 (the chart centre): a non-finite coordinate must never reach a vertex or a rect transform.</summary>
         public static float Fin(float v) => float.IsNaN(v) || float.IsInfinity(v) ? 0f : v;
 
-        /// <summary>Distance in km and compass bearing from the camera to the nearest point of a front's polyline. False for a line with fewer than two points.</summary>
         public static bool Nearest(float camX, float camZ, MetFront front, out float distKm, out float bearingDeg)
         {
             distKm = float.MaxValue; bearingDeg = 0f;
@@ -33,7 +28,6 @@ namespace BoscaliSummer.Modules.Weather.Domain
             return true;
         }
 
-        /// <summary>Fills <paramref name="order"/> with the indices of the fronts, nearest first (by distance from the camera); returns how many.</summary>
         public static int NextFronts(MetOfficeModel m, int[] order, float[] distances)
         {
             int n = 0;

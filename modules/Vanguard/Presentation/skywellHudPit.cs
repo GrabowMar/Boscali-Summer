@@ -7,10 +7,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Vanguard.Presentation
 {
-    /// <summary>
-    /// SKYWELL pit-stop words (SERVICE: FUEL n%, HANDOFF STA n, SERVICE COMPLETE, ZONE LOST): the service bars and pips while a receiver is served, commit and edge notices, and the
-    /// ISkywellControl order / station-priority members the radial PIT STOP branch calls.
-    /// </summary>
     internal sealed partial class SkywellHud
     {
         private const int MaxSlots = 8;
@@ -18,20 +14,19 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
         private struct Slot
         {
             public int Index;
-            public string Label, Status, StatusFirst; // strings are built when the servable set changes, never per read
+            public string Label, Status, StatusFirst;
         }
 
         private IHudLine pitLine;
         private bool pitAvailable;
-        private byte order;                  // local standing order mirror (0 BOTH, 1 FUEL, 2 MUNITIONS)
-        private int priority = -1;           // local station served first, -1 auto (one-shot)
+        private byte order;
+        private int priority = -1;
         private readonly List<Slot> slots = new List<Slot>(MaxSlots);
-        private int slotSignature;           // aircraft + servable stations + their ammo: the cache below is rebuilt only when it changes
-        private Aircraft orderOwner;         // the aircraft the order / priority mirror belongs to
+        private int slotSignature;
+        private Aircraft orderOwner;
         private readonly Dictionary<uint, ushort> lastFlags = new Dictionary<uint, ushort>();
-        private readonly Dictionary<int, int> runMissing = new Dictionary<int, int>(); // rounds missing when a station's run began
+        private readonly Dictionary<int, int> runMissing = new Dictionary<int, int>();
 
-        // job in flight, as this HUD saw it begin
         private PitJobKind jobKind;
         private byte jobStation, jobIndex;
         private float jobStart, jobKg, fuelFrom, fuelTo;
@@ -46,7 +41,6 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
             runMissing.Clear();
         }
 
-        /// <summary>The job title, detail, bar and the pips line; a commit notice when the previous job just finished.</summary>
         private void PitJobLines(Aircraft me, SkywellView v)
         {
             if (v.Job != jobKind || v.JobStation != jobStation || v.JobIndex != jobIndex)
@@ -72,7 +66,6 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
             float left = Mathf.Max(0f, total - elapsed), bar = Mathf.Clamp01(elapsed / total);
             if (v.Job == PitJobKind.Fuel)
             {
-                // The gauge climbs through the flow (plug, flow, unplug); the real level takes over once the tanks are topped off.
                 float flow = Mathf.Clamp01((elapsed - PitPlan.FuelPlug) / Mathf.Max(0.1f, total - PitPlan.FuelPlug - PitPlan.FuelUnplug));
                 int percent = Mathf.RoundToInt(Mathf.Max(me.GetFuelLevel(), Mathf.Lerp(fuelFrom, fuelTo, flow)) * 100f);
                 Line()?.Set(HudTone.Caution, $"SKYWELL  SERVICE: FUEL {percent}%", $"+{PitCopy.Kg(jobKg)} KG  ·  {left:0.0} s", bar);
@@ -92,7 +85,6 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
             PitLine()?.Set(HudTone.Info, PitCopy.Pips(v.JobIndex, v.JobCount) + "  JOB " + Mathf.Min(v.JobIndex + 1, v.JobCount) + "/" + v.JobCount, null, 0f);
         }
 
-        /// <summary>The last job finished with no successor (the stop is Served).</summary>
         private void FinishJob(Aircraft me)
         {
             if (jobKind == PitJobKind.None) return;
@@ -107,7 +99,6 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
                 Notice($"SKYWELL  STN {jobStation + 1}  {StationName(me, jobStation)}  LOADED", HudTone.Info);
         }
 
-        /// <summary>Rising edges of the published flags become notices (hot break for the tanker; the receiver sees it on contact loss).</summary>
         private void Edges(SkywellView v, bool tanker, Aircraft me)
         {
             lastFlags.TryGetValue(v.Tanker, out ushort was);
@@ -135,7 +126,6 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
         private static string StationName(Aircraft a, int station) =>
             a.weaponStations != null && station >= 0 && station < a.weaponStations.Count ? SkywellStations.Describe(a.weaponStations[station]) : "STATION";
 
-        /// <summary>A different aircraft (respawn): the server's order for it starts at BOTH / auto, so the mirror must too.</summary>
         private void NewAircraft(Aircraft me)
         {
             orderOwner = me;
@@ -150,10 +140,6 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
             slotSignature = 0;
         }
 
-        /// <summary>
-        /// 5 Hz look at the stations a handoff can still serve (missing rounds, passes the kit's skip rules). The signature pass
-        /// allocates nothing; the list and its strings are rebuilt only when a station fills, fires or the aircraft changes.
-        /// </summary>
         private void RefreshSlots(Aircraft me)
         {
             if (!pitAvailable || me.weaponStations == null)
@@ -188,8 +174,6 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
             return -1;
         }
 
-        // ---- ISkywellControl: the radial PIT STOP branch
-
         public bool PitAvailable => pitAvailable;
 
         public byte PitMode => order;
@@ -210,7 +194,7 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
         {
             int at = SlotOf(station);
             if (at >= 0) return slots[at].Label;
-            // Already full (or not cached yet): the name still belongs to the weapon station.
+
             return Local(out Aircraft a) && a.weaponStations != null && station >= 0 && station < a.weaponStations.Count
                 ? SkywellStations.Describe(a.weaponStations[station]) : "";
         }

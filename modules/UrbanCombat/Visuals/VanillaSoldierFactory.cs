@@ -4,9 +4,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Garrisons
 {
-    /// <summary>
-    /// Copies the vanilla dismounted-pilot mesh as a visual soldier, without seats or chairs.
-    /// </summary>
     internal static class VanillaSoldierFactory
     {
         private static GameObject staging;
@@ -18,17 +15,13 @@ namespace BoscaliSummer.Garrisons
             if (GameAssets.i == null || GameAssets.i.pilotDismounted == null)
                 return null;
 
-            // Clone under an inactive parent so the networked PilotDismounted (a Unit) and its
-            // NetworkIdentity never run Awake or OnDestroy; they are stripped before the copy
-            // ever activates, leaving a purely local mesh and animator.
             if (staging == null)
             {
                 staging = new GameObject("BoscaliSummer.SoldierStaging");
                 staging.SetActive(false);
                 UnityEngine.Object.DontDestroyOnLoad(staging);
             }
-            // One strip per prefab: every jumper clones the already-cleaned template instead
-            // of paying the DestroyImmediate and component-scan strip each (16x per stick).
+
             GameObject source = GameAssets.i.pilotDismounted;
             if (template == null || templateSource != source)
             {
@@ -40,8 +33,7 @@ namespace BoscaliSummer.Garrisons
             }
             GameObject go = UnityEngine.Object.Instantiate(template, position, rotation, staging.transform);
             go.name = "BoscaliSummer.Soldier";
-            // Rigidbody.detectCollisions is runtime-only state: Instantiate copies the
-            // template's serialized fields but not this flag, so every clone re-parks it.
+
             Rigidbody cloneRb = go.GetComponent<Rigidbody>();
             if (cloneRb != null)
             {
@@ -49,16 +41,13 @@ namespace BoscaliSummer.Garrisons
                 cloneRb.detectCollisions = false;
             }
             go.transform.SetParent(parent, true);
-            // Animator parameter state is runtime state, not prefab state: every clone still
-            // gets its own standing/ready pose setup, exactly as a fresh strip did.
+
             ConfigureAnimator(go);
             return go;
         }
 
         private static void StripCopy(GameObject go)
         {
-            // 1. Remove the networked unit and transform (PilotDismounted,
-            // PilotDismountedNetworkTransform), then the identity, then the ejection seat.
             NetworkBehaviour[] behaviours = go.GetComponentsInChildren<NetworkBehaviour>(true);
             for (int i = behaviours.Length - 1; i >= 0; i--)
                 UnityEngine.Object.DestroyImmediate(behaviours[i]);
@@ -71,7 +60,6 @@ namespace BoscaliSummer.Garrisons
                 UnityEngine.Object.DestroyImmediate(seat.gameObject);
             }
 
-            // 2. Remove any remaining seat, chair, or bench GameObjects in the hierarchy
             for (int i = go.transform.childCount - 1; i >= 0; i--)
             {
                 Transform child = go.transform.GetChild(i);
@@ -82,7 +70,6 @@ namespace BoscaliSummer.Garrisons
                 }
             }
 
-            // 3. Configure physics (kinematic and non-colliding)
             Rigidbody rb = go.GetComponent<Rigidbody>();
             if (rb != null)
             {
@@ -96,7 +83,6 @@ namespace BoscaliSummer.Garrisons
                 if (cols[i] != null) cols[i].enabled = false;
             }
 
-            // 4. Ensure human body and gear renderers are enabled
             Renderer[] renderers = go.GetComponentsInChildren<Renderer>(true);
             for (int i = 0; i < renderers.Length; i++)
             {
@@ -113,11 +99,9 @@ namespace BoscaliSummer.Garrisons
                     r.enabled = true;
                     r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
 
-                    // Ensure shader is valid
                     if (r.sharedMaterial == null || r.sharedMaterial.shader == null ||
                         r.sharedMaterial.shader.name.IndexOf("InternalError", StringComparison.OrdinalIgnoreCase) >= 0)
                     {
-                        // GetSandbagMaterial already falls back to concrete.
                         r.sharedMaterial = MaterialProvider.GetSandbagMaterial();
                     }
                 }
@@ -126,7 +110,6 @@ namespace BoscaliSummer.Garrisons
 
         private static void ConfigureAnimator(GameObject go)
         {
-            // 5. Configure animator to play human standing/ready pose
             Animator anim = go.GetComponentInChildren<Animator>();
             if (anim != null)
             {

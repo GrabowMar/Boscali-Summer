@@ -1,8 +1,5 @@
 namespace BoscaliSummer.Core.Contracts
 {
-    /// <summary>True from the first SA-74N burst until the scene resets, on every peer and module.
-    /// Ordinary storm lightning is a weather phenomenon; after a strategic burst the mission's flashes
-    /// must stop, so Weather and the native Lightning patch read this instead of a module reference.</summary>
     internal static class NuclearAftermath
     {
         public static bool Active { get; private set; }

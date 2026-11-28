@@ -10,8 +10,6 @@ using Object = UnityEngine.Object;
 
 namespace BoscaliSummer.Modules.Spooktober.Runtime
 {
-    /// <summary>A temporary arena beyond the battlefield, with native damageable anchors and a way home.
-    /// Uses the current physics scene so weapons, target locks and every connected aircraft part keep working.</summary>
     internal static class HellDimension
     {
         private static readonly List<Unit> anchors = new List<Unit>(), guards = new List<Unit>();
@@ -86,7 +84,7 @@ namespace BoscaliSummer.Modules.Spooktober.Runtime
             try
             {
                 if (!Built) Build();
-                SetSuspended(false); // restore the physical floor before relocating the pilot onto it
+                SetSuspended(false);
                 sky.SetActive(true);
                 SetVisible(true);
                 Inside = true;
@@ -124,19 +122,19 @@ namespace BoscaliSummer.Modules.Spooktober.Runtime
             }
             if (HellRules.DimensionWon(Broken))
             {
-                HellGate.Close(true); // returns the pilot before destroying the arena or HQ
+                HellGate.Close(true);
                 return;
             }
             if (!Inside) return;
             if (traveller == null || traveller.disabled || !GameManager.GetLocalAircraft(out Aircraft current) || current != traveller)
             {
-                Leave(false); // a death is never a win; a new aircraft can enter again
+                Leave(false);
                 return;
             }
             if (now >= nextFeed)
             {
                 nextFeed = now + 1f;
-                HideNativeClouds(); // catch native emitters recreated or reactivated by the async weather loop
+                HideNativeClouds();
                 GameManager.GetLocalHQ(out FactionHQ mine);
                 foreach (Unit unit in anchors) Track(mine, unit);
                 foreach (Unit unit in guards) Track(mine, unit);
@@ -170,7 +168,7 @@ namespace BoscaliSummer.Modules.Spooktober.Runtime
         {
             root = new GameObject("Hell Dimension");
             if (Datum.origin != null) root.transform.SetParent(Datum.origin, false);
-            // Leave the entire arena and its sky beyond the map, away from the invasion and ordinary aircraft.
+
             float mapWidth = TheaterFrame.Resolve().x;
             Vector3 position = new GlobalPosition(mapWidth * .5f + HellRules.DimensionRadius + 20000f, 6500f, 0f).ToLocalPosition();
             position.y = Datum.LocalSeaY + 6500f;
@@ -237,7 +235,7 @@ namespace BoscaliSummer.Modules.Spooktober.Runtime
             Mesh shard = HellMeshes.Mesh("hell_spire_b");
             GameObject spire = shard != null ? new GameObject("Anchor Crown", typeof(MeshFilter), typeof(MeshRenderer))
                 : GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            if (spire.TryGetComponent(out Collider collider)) Object.Destroy(collider); // native anchor remains the damage target
+            if (spire.TryGetComponent(out Collider collider)) Object.Destroy(collider);
             spire.name = "Obsidian Spire";
             spire.transform.SetParent(beacon.transform, false);
             if (shard != null)
@@ -353,7 +351,6 @@ namespace BoscaliSummer.Modules.Spooktober.Runtime
 
         private static void Move(Aircraft aircraft, Vector3 at, Quaternion heading)
         {
-            // Complex physics can leave the aircraft root level while its actual cockpit is banked or diving.
             Transform attitude = aircraft.cockpit?.xform != null ? aircraft.cockpit.xform : aircraft.transform;
             AircraftParameters parameters = aircraft.GetAircraftParameters();
             float maximum = parameters != null && parameters.maxSpeed > 0f ? Mathf.Clamp(parameters.maxSpeed * .8f, 60f, 300f) : 300f;
@@ -415,7 +412,7 @@ namespace BoscaliSummer.Modules.Spooktober.Runtime
                     {
                         if (unit == null || suspendedUnits.ContainsKey(unit)) continue;
                         suspendedUnits.Add(unit, (unit.gameObject.activeSelf, unit.enabled));
-                        // Native ground jobs inspect enabled, not activeInHierarchy. Suppress them before removing the floor.
+
                         unit.enabled = false;
                         unit.gameObject.SetActive(false);
                     }
@@ -431,7 +428,7 @@ namespace BoscaliSummer.Modules.Spooktober.Runtime
                     Unit.UnitState state = unit.unitState;
                     unit.gameObject.SetActive(pair.Value.Active);
                     unit.enabled = pair.Value.Enabled;
-                    // Unit.OnEnable unconditionally marks a unit Active; retain its existing damage/abandonment state.
+
                     unit.NetworkunitState = state;
                 }
                 suspendedUnits.Clear();
@@ -444,8 +441,7 @@ namespace BoscaliSummer.Modules.Spooktober.Runtime
             LevelInfo level = NetworkSceneSingleton<LevelInfo>.i;
             CloudLayer layer = level != null ? CloudLayerField?.GetValue(level) as CloudLayer : null;
             if (layer == null) return;
-            // Only renderers owned by the native CloudLayer are touched. Weather simulation,
-            // cloud altitude, density, materials and the mission's conditions keep running.
+
             foreach (Renderer renderer in layer.GetComponentsInChildren<Renderer>(true)) Hide(renderer);
             Hide(CloudRendererField?.GetValue(layer) as Renderer);
             foreach (FieldInfo field in CloudParticleFields)
@@ -456,7 +452,7 @@ namespace BoscaliSummer.Modules.Spooktober.Runtime
             {
                 if (renderer == null) return;
                 if (!concealedClouds.ContainsKey(renderer)) concealedClouds.Add(renderer, renderer.forceRenderingOff);
-                // The native async loop toggles child GameObjects; forceRenderingOff survives those toggles.
+
                 renderer.forceRenderingOff = true;
             }
         }

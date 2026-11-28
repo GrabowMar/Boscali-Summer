@@ -2,11 +2,6 @@ using BepInEx.Configuration;
 
 namespace BoscaliSummer.Modules.TheaterOps.Configuration
 {
-    /// <summary>
-    /// Living Front gates. Vanilla supplies the vehicles; the optional
-    /// frontline route gives eligible depot ground AI staged destinations through its normal
-    /// objective query.
-    /// </summary>
     internal sealed class TheaterOpsSettings
     {
         public ConfigEntry<bool> Enabled { get; }

@@ -10,7 +10,7 @@ namespace BoscaliSummer.Modules.Immersion.Audio
         {
             if (!float.IsFinite(speedMps) || !float.IsFinite(gustMps) || !float.IsFinite(densityRatio) || !float.IsFinite(moisture))
                 return (0f, 1f, 0f, 3000f);
-            // Equivalent airspeed follows dynamic pressure; the same true speed is quieter aloft.
+
             float equivalent = Math.Max(0f, speedMps) * (float)Math.Sqrt(Math.Max(0f, Math.Min(1.1f, densityRatio)));
             var target = ImmersionMath.WindRush(equivalent, Math.Max(0f, gustMps) / 10f, 1f);
             float clock = float.IsFinite(time) ? time : 0f;
@@ -25,6 +25,5 @@ namespace BoscaliSummer.Modules.Immersion.Audio
             return (Math.Min(0.32f, target.volume * 0.35f * rainHeadroom * variation * (1f + roughness * 0.1f)),
                 pitch, slip * 0.25f, 1800f + pitch * 1200f + roughness * 600f);
         }
-
     }
 }

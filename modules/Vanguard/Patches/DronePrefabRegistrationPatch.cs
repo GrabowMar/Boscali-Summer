@@ -14,7 +14,6 @@ namespace BoscaliSummer.Modules.Vanguard.Patches
         private static MethodBase TargetMethod() => AccessTools.Method(typeof(ClientObjectManager), "GetSpawnHandler", new[] { typeof(int) });
         private static bool Prepare() => TargetMethod() != null;
 
-        // Blueprinter can finish its catalog after the game's one-time prefab registration pass.
         private static Exception Finalizer(ClientObjectManager __instance, int prefabHash, ref SpawnHandler __result, Exception __exception)
         {
             if (__exception is not SpawnObjectException || prefabHash == 0) return __exception;

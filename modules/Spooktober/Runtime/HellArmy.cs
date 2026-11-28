@@ -3,12 +3,8 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Spooktober.Runtime
 {
-    /// <summary>
-    /// Hell's Army membership and map ink. HQ ownership also covers captured structures and reinforcements.
-    /// </summary>
     internal static class HellArmy
     {
-        /// <summary>Violet stays distinct from ordinary red hostiles; the pale selection is readable over the corruption fill.</summary>
         internal static readonly Color MapInk = new Color(0.82f, 0.32f, 1f, 1f);
         internal static readonly Color MapInkSelected = new Color(1f, 0.86f, 1f, 1f);
 
@@ -18,15 +14,13 @@ namespace BoscaliSummer.Modules.Spooktober.Runtime
         private static readonly List<Unit> Released = new List<Unit>();
         private static float nextRefresh;
 
-        /// <summary>Hot path (every map icon colour): ownership plus the explicit membership used by preview tools.</summary>
         internal static bool IsHell(Unit unit) => unit != null &&
             (HellSide.Side.Owns(unit.NetworkHQ) || Previews.Count > 0 && Previews.Contains(unit));
 
-        /// <summary>Puts <paramref name="unit"/> in the army: the hell look on, and its map icon recoloured now.</summary>
         internal static void Enlist(Unit unit)
         {
             if (unit == null) return;
-            if (!HellSide.Side.Owns(unit.NetworkHQ)) Previews.Add(unit); // the explicit visual-preview tool does not change faction
+            if (!HellSide.Side.Owns(unit.NetworkHQ)) Previews.Add(unit);
             else Previews.Remove(unit);
             bool added = Members.Add(unit);
             Dress(unit);
@@ -37,7 +31,6 @@ namespace BoscaliSummer.Modules.Spooktober.Runtime
         internal static int ShellCount => HellVehicleLook.Count;
         internal static int HiddenRenderers => HellVehicleLook.HiddenRenderers;
 
-        /// <summary>One scan a second catches captured/reinforced vehicles, new damage meshes and ownership releases.</summary>
         internal static void Frame(float now)
         {
             if (now < nextRefresh) return;
@@ -63,7 +56,7 @@ namespace BoscaliSummer.Modules.Spooktober.Runtime
 
         private static void Dress(Unit unit)
         {
-            if (unit is Building) return; // territory owns building materials; never cover structures with a vehicle hull
+            if (unit is Building) return;
             if (HellVehicleLook.Apply(unit))
             {
                 if (Fallback.TryGetValue(unit, out RadGhostLook.Handle previous)) { previous.Remove(); Fallback.Remove(unit); }
@@ -74,7 +67,6 @@ namespace BoscaliSummer.Modules.Spooktober.Runtime
             if (handle != null) Fallback.Add(unit, handle);
         }
 
-        /// <summary>Scene reset or teardown: the army is gone (the looks come off with <see cref="RadGhostLook.RemoveAll"/>).</summary>
         internal static void Clear()
         {
             HellVehicleLook.Clear();
@@ -87,7 +79,6 @@ namespace BoscaliSummer.Modules.Spooktober.Runtime
             RecolourIcons();
         }
 
-        // ponytail: a scan of the map icons on each enlist; batch it per wave if a portal spawns dozens at once.
         internal static void RecolourIcons()
         {
             DynamicMap map = SceneSingleton<DynamicMap>.i;

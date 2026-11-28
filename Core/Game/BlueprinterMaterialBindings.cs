@@ -7,7 +7,6 @@ using UnityEngine.Rendering;
 
 namespace BoscaliSummer.Core.Game
 {
-    /// <summary>Accept the editor's material texture paths when an older Blueprinter runtime cannot apply them.</summary>
     internal static class BlueprinterMaterialBindings
     {
         private const string AssemblyName = "com.nikkorap.blueprinter";

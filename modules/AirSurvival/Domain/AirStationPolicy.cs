@@ -1,4 +1,3 @@
-
 namespace BoscaliSummer.Modules.AirSurvival.Domain
 {
     internal static class AirStationPolicy
@@ -6,7 +5,6 @@ namespace BoscaliSummer.Modules.AirSurvival.Domain
         internal const int MaximumObjectives = 12;
         private const float NearbyObjectiveRange = 25000f;
 
-        // Stable slots spread idle sorties without sending them across the theater.
         internal static int ChooseObjectiveRank(int identity, float nearest, float second, float third)
         {
             int choices = 1;
@@ -27,7 +25,6 @@ namespace BoscaliSummer.Modules.AirSurvival.Domain
             stationZ = z + (((identity & 4) == 0) ? offset : -offset);
             return float.IsFinite(stationX) && float.IsFinite(stationZ);
         }
-
     }
 
     internal static class AirFlarePolicy
@@ -36,7 +33,6 @@ namespace BoscaliSummer.Modules.AirSurvival.Domain
         internal const int MaximumMissilesPerCheck = 8;
         internal const float CheckSeconds = .2f;
 
-        // A last-second flare supplements the native pilot's warning/reaction cycle.
         internal static bool ShouldPop(float distanceMeters, float closingMetersPerSecond,
             float flareProportion, bool alreadyFiring, float secondsSinceFlare)
         {
@@ -48,6 +44,5 @@ namespace BoscaliSummer.Modules.AirSurvival.Domain
             float timeToImpact = distanceMeters / closingMetersPerSecond;
             return timeToImpact >= .15f && timeToImpact <= 3.5f;
         }
-
     }
 }

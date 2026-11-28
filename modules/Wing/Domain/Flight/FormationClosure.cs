@@ -2,7 +2,6 @@ using System;
 
 namespace BoscaliSummer.Modules.Wing.Domain
 {
-    /// <summary>Braking-distance limits, pursuit throttle, and speed-brake hysteresis.</summary>
     internal static class FormationClosure
     {
         internal readonly struct Controls

@@ -16,7 +16,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             : c == ProbableClass.Neutral ? OpsInk.Rail(AvState.Info) : OpsInk.Rail(AvState.Caution);
     }
 
-    /// <summary>A contact bracket over the DOWNLINK picture: a 36 px click target around a small outline and a label (the lock wears red).</summary>
     internal sealed class FeedBracket
     {
         private const float Hit = 36f, Box = 22f;
@@ -53,14 +52,13 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
 
         public void Hide() { if (root.gameObject.activeSelf) root.gameObject.SetActive(false); }
 
-        /// <summary><paramref name="clickable"/> false: drawn, but takes no click (another box's click area already holds its centre).</summary>
         public void Paint(in FeedBracketView b, float x, float y, float pictureW, bool clickable = true)
         {
             if (!root.gameObject.activeSelf) root.gameObject.SetActive(true);
             if (hit.Interactable != clickable) hit.Interactable = clickable;
             id = b.Id; selected = b.Selected; marked = b.Marked; cls = b.Class;
             AvLay.Place(root, x - Hit * 0.5f, y - Hit * 0.5f, Hit, Hit);
-            // The name stays centred under its bracket but slides inside the picture near an edge instead of being clipped by the mask.
+
             float lw = Hit + 60f, left = x - Hit * 0.5f;
             AvLay.Place(label.rectTransform, Mathf.Clamp(-30f, 2f - left, Mathf.Max(2f - left, pictureW - 2f - lw - left)), Hit - 6f, lw, 14f);
             AvText.Set(label, b.Label);
@@ -70,7 +68,7 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
         public void Restyle()
         {
             if (outline == null) return;
-            Color ink = selected ? OpsInk.Rail(AvState.Danger) : marked ? OpsInk.Rail(AvState.Ready) : FeedInk.Class(cls); // the lock is red
+            Color ink = selected ? OpsInk.Rail(AvState.Danger) : marked ? OpsInk.Rail(AvState.Ready) : FeedInk.Class(cls);
             outline.StrokeColor = ink;
             outline.BracketColor = ink;
             outline.Stroke = selected || marked ? 2.2f : 1.4f;

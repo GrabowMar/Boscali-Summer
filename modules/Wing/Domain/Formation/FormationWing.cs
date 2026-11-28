@@ -3,42 +3,36 @@ using System;
 using BoscaliSummer.Core.Math;
 namespace BoscaliSummer.Modules.Wing.Domain
 {
-    /// <summary>What one member contributes to the wing computation this tick.</summary>
     internal struct WingMemberInput
     {
         public AircraftState State;
         public MemberCapability Capability;
         public float Radius;
-        /// <summary>Terrain under and 2 s ahead of this member, for its GCAS.</summary>
+
         public float NearFloorY;
         public bool HasNearFloor;
-        /// <summary>Terrain along this member's own 10 s look-ahead, smoothed like the wing's floor (<see cref="FloorFor"/>).</summary>
+
         public float OwnFloorY;
         public bool HasOwnFloor;
-        /// <summary>The member's role as of its last step (the wing computes trail references for Trail members).</summary>
+
         public Role Role;
-        /// <summary>Stable for the member's life in the wing (slots renumber when a member ahead leaves); trail state is
-        /// kept by it.</summary>
+
         public int Id;
-        /// <summary>Collision rank (a higher rank yields); 0 means index + 1, the one-element rule. Elements pass seat + 1
-        /// so members of different elements yield the same way (spec WMC program §3.3).</summary>
+
         public int Rank;
-        /// <summary>Still on the ground (taxiing, lining up, rolling): never holds the stagger gate behind it and is not
-        /// part of the collision check.</summary>
+
         public bool Grounded;
-        /// <summary>Not holding its slot (fighting, going home, settled, defending, maneuvering): it holds no stagger gate
-        /// behind it (the member behind waited out the 30 s deadlock timer on every rejoin).</summary>
+
         public bool Away;
     }
 
-    /// <summary>Everything a member reads this tick, computed once per wing. Arrays are indexed by slot.</summary>
     internal sealed class WingFrame
     {
         public LeaderEstimate Leader;
         public bool LeaderLost;
         public FormationDefinition Definition;
         public float Spacing, FloorY = float.NaN, Clearance;
-        /// <summary>The whole shape's current Go High / Go Low offset (the rejoin lanes follow it).</summary>
+
         public float Stack;
         public int Count;
         public readonly SlotTarget[] Slots = new SlotTarget[FormationCatalog.MaxSlots];
@@ -50,35 +44,15 @@ namespace BoscaliSummer.Modules.Wing.Domain
         public readonly bool[] HasNearFloor = new bool[FormationCatalog.MaxSlots];
         public readonly float[] OwnFloorY = new float[FormationCatalog.MaxSlots];
         public readonly bool[] HasOwnFloor = new bool[FormationCatalog.MaxSlots];
-        /// <summary>For Trail members: their point on the anchor's route (see <see cref="FormationWing"/>), valid when
-        /// <see cref="TrailValid"/> (the wing saw the member trailing this tick).</summary>
+
         public readonly RefState[] TrailRef = new RefState[FormationCatalog.MaxSlots];
         public readonly bool[] TrailValid = new bool[FormationCatalog.MaxSlots];
     }
 
-    /// <summary>The once-per-wing half of the formation layer:
-    /// <list type="number">
-    /// <item>the leader estimate and the slots;</item>
-    /// <item>which members are established (inside 0.3 spacing for 2 s);</item>
-    /// <item>the stagger gate: a slot opens when the previous slot is established, sits on the other side, or is not
-    /// flying its slot (trail, high cover);</item>
-    /// <item>the pairwise collision bias, with the leader as rank 0;</item>
-    /// <item>the trail element: each Trail member advances along the anchor's route (<see cref="AnchorTrail"/>) at its
-    /// own speed, at least one spacing behind the Trail member ahead of it (by slot) and
-    /// <see cref="TrailGapSpacings"/> behind the anchor, staggered left/right by member id, <see cref="TrailBelow"/> m
-    /// under the anchor and above the floor. Each keeps its own place on the route, keyed by its id, so nobody's
-    /// reference jumps when a member ahead leaves the trail or the wing.</item>
-    /// </list>
-    /// Members read the resulting <see cref="WingFrame"/>, so their order does not matter.</summary>
     internal sealed class FormationWing
     {
-        /// <summary>Further than this from its slot a member flies under its own terrain look-ahead, not the wing's floor.</summary>
         public static float OwnFloorMetres = 3000f;
 
-        /// <summary>The floor member <paramref name="slot"/> flies under: the wing's (the highest terrain ahead of the anchor and
-        /// every member), or, while it is further than <see cref="OwnFloorMetres"/> from its slot, its own look-ahead only.
-        /// Day-1 sim: EW-25s just off the runway, rejoining a leader 20 km away over the hills, zoomed at 45 deg to clear the
-        /// leader's terrain at once and stalled.</summary>
         public static float FloorFor(WingFrame frame, int slot, float slotDistance) =>
             frame.HasOwnFloor[slot] && slotDistance > OwnFloorMetres ? frame.OwnFloorY[slot] : frame.FloorY;
 
@@ -106,8 +80,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             ForgetRoutes();
         }
 
-        /// <summary>The wing forms on another aircraft now (an anchor set, lost or replaced by the player). The leader stays
-        /// present across the change, so the estimate, the path history and the route restart here.</summary>
         public void ResetLeader()
         {
             Estimator.Reset();
@@ -118,15 +90,11 @@ namespace BoscaliSummer.Modules.Wing.Domain
 
         public void SetFormation(FormationDefinition definition, float spacing)
         {
-            // A crossover's mirror belongs to the shape that flew it: ECHELON RIGHT after a crossed COMBAT SPREAD flew left.
             if (!ReferenceEquals(Frame.Definition, definition)) Solver.ResetShape();
             Frame.Definition = definition;
             Frame.Spacing = definition.ClampSpacing(spacing);
         }
 
-        /// <summary>The full update: <paramref name="separateBody"/> makes <paramref name="body"/> the collision body 0 instead
-        /// of the anchor; <paramref name="others"/> are aircraft outside this wing's slots (other elements' members) that
-        /// its members also keep clear of, each with its own rank (spec WMC program §3.3).</summary>
         public WingFrame Update(in AnchorSample leader, bool separateBody, in AnchorSample body, WingMemberInput[] members,
             int count, CollisionBody[] others, int otherCount, float floorY, float clearance, float leaderRadius, float dt)
         {
@@ -136,12 +104,12 @@ namespace BoscaliSummer.Modules.Wing.Domain
             {
                 History.Clear();
                 Route.Clear();
-                // The trailers' distances along the old route too: kept, they pinned every Trail reference onto the anchor.
+
                 ForgetRoutes();
             }
             leaderWasPresent = leader.Present;
             History.Push(Frame.Leader, dt);
-            if (leader.Present) Route.Push(leader.Pos);   // where it was, not the projected estimate
+            if (leader.Present) Route.Push(leader.Pos);
             Frame.LeaderLost = !leader.Present;
             Frame.Count = count;
             Frame.FloorY = floorY;
@@ -174,7 +142,7 @@ namespace BoscaliSummer.Modules.Wing.Domain
                     Vel = leader.Present ? leader.Vel : Frame.Leader.Vel,
                     Radius = leaderRadius,
                     Rank = 0,
-                    // A lost leader is no aircraft: its last estimate pushed the members off an empty point.
+
                     Ignored = !leader.Present,
                 }
                 : new CollisionBody { Pos = body.Pos, Vel = body.Vel, Radius = leaderRadius, Rank = 0, Ignored = !body.Present };
@@ -231,7 +199,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
                 }
         }
 
-        /// <summary>The route entry of member <paramref name="id"/>, taking a free one for a newcomer; −1 when full.</summary>
         private int RouteOf(int id)
         {
             int free = -1;

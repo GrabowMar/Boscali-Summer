@@ -1,7 +1,5 @@
 namespace BoscaliSummer.Modules.Wing.Domain
 {
-    /// <summary>Removes opaque glyph backgrounds for silhouette tinting without a visible
-    /// square.</summary>
     internal static class GlyphKnockout
     {
         public const float OpaqueCornerAlpha = 0.12f;
@@ -17,8 +15,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
                 || a01 > OpaqueCornerAlpha || a11 > OpaqueCornerAlpha;
         }
 
-        /// <summary>Flood transparent alpha from connected edge colour, then map remaining coverage to
-        /// white. Leave already-transparent edges unchanged.</summary>
         public static void Apply(float[] rgba, int width, int height)
         {
             if (!NeedsKnockout(rgba, width, height)) return;

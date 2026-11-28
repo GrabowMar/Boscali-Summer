@@ -8,13 +8,11 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Immersion.Patches
 {
-    /// <summary>Near-miss crack: the step's start position is taken before the trace moves the bullet.</summary>
     [HarmonyPatch(typeof(BulletSim.Bullet), nameof(BulletSim.Bullet.TrajectoryTrace))]
     internal static class NearMissCrackPatch
     {
         private static void Prefix(BulletSim.Bullet __instance, out GlobalPosition __state) => __state = __instance.position;
 
-        // A muzzle is passed only on the spawn step, which starts at the gun: no crack there.
         private static void Postfix(BulletSim.Bullet __instance, GlobalPosition __state, Transform muzzle, WeaponInfo info, Unit owner,
             bool hasCamera, GlobalPosition cameraPos)
         {
@@ -23,10 +21,6 @@ namespace BoscaliSummer.Modules.Immersion.Patches
         }
     }
 
-    /// <summary>
-    /// Vanilla already delays explosion audio at the speed of sound and dulls it with distance; in the cockpit the canopy also
-    /// takes the top end off. Vanilla bypasses the source's effects on some explosions, so the filter is switched back on.
-    /// </summary>
     [HarmonyPatch(typeof(ExplosionAudioManager.ManagedExplosion), nameof(ExplosionAudioManager.ManagedExplosion.Play))]
     internal static class ExplosionMufflePatch
     {
@@ -34,7 +28,6 @@ namespace BoscaliSummer.Modules.Immersion.Patches
 
         private static void Postfix(AudioSource ___audioSource, AudioLowPassFilter ___filter)
         {
-            // The blast's light: the cockpit flash and the visor's auto-darkening read it (cockpit view only).
             if (ImmersionManager.IsCockpitActive && ___audioSource != null)
             {
                 Camera eye = SceneSingleton<CameraStateManager>.i?.mainCamera;
@@ -46,10 +39,6 @@ namespace BoscaliSummer.Modules.Immersion.Patches
         }
     }
 
-    /// <summary>
-    /// Parked AI (host side, where AI states run): navigation lights off and the crew out of the cockpit until the aircraft
-    /// leaves the parked state, when the crew returns and the lights follow the gear again.
-    /// </summary>
     internal static class ParkedAircraft
     {
         private static readonly ConditionalWeakTable<PilotParkedState, Aircraft> Owners = new ConditionalWeakTable<PilotParkedState, Aircraft>();
@@ -81,7 +70,6 @@ namespace BoscaliSummer.Modules.Immersion.Patches
             SetLights(aircraft, gear == LandingGear.GearState.LockedExtended || gear == LandingGear.GearState.Extending);
         }
 
-        // Event-rare (park and start-up only), so the component search and reflection calls are fine here.
         private static void SetLights(Aircraft aircraft, bool on)
         {
             if (LightsField == null || ToggleMethod == null) return;
@@ -91,8 +79,7 @@ namespace BoscaliSummer.Modules.Immersion.Patches
                     foreach (object light in array)
                     {
                         if (light == null) continue;
-                        // A light whose part was shot off (or whose airframe is being torn down on ejection) has a destroyed renderer
-                        // and the game has already unhooked it; skip it rather than throw into the ejection sequence.
+
                         try { ToggleMethod.Invoke(light, args); }
                         catch (TargetInvocationException) { }
                     }
@@ -120,7 +107,6 @@ namespace BoscaliSummer.Modules.Immersion.Patches
         private static void Postfix(PilotParkedState __instance) => ParkedAircraft.Leave(__instance);
     }
 
-    /// <summary>Gear events would switch a parked aircraft's lights back on; hold them off while it is parked.</summary>
     [HarmonyPatch]
     internal static class ParkedNavLightPatch
     {

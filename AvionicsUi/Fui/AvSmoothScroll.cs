@@ -4,17 +4,10 @@ using UnityEngine.UI;
 
 namespace NOAvionics
 {
-    /// <summary>
-    /// A <see cref="ScrollRect"/> whose wheel steps glide instead of jump. The base class still does the clamping: each notch
-    /// is applied from the pending target, the clamped result becomes the new target, and LateUpdate eases the content there.
-    /// A drag, a scrollbar pull or any code that moves the content cancels the glide.
-    /// </summary>
     public sealed class AvSmoothScroll : ScrollRect
     {
-        /// <summary>Pixels per wheel notch; one notch is roughly three rows of kit text.</summary>
         public const float Step = 56f;
 
-        // Exponential approach rate: ~90% of a step lands in 0.05 s.
         private const float Sharpness = 22f * AvFxPacking.AnimationSpeed;
 
         private Vector2 target, written;
@@ -26,7 +19,7 @@ namespace NOAvionics
             if (!IsActive() || content == null) return;
             Vector2 from = content.anchoredPosition;
             if (gliding && content == glideContent && from == written && !AvFxDriver.ReducedMotion)
-            { content.anchoredPosition = target; UpdateBounds(); }   // fast flicks stack only on unchanged content
+            { content.anchoredPosition = target; UpdateBounds(); }
             base.OnScroll(data);
             target = content.anchoredPosition;
             StopMovement();

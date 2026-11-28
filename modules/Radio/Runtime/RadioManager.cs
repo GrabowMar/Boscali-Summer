@@ -12,8 +12,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Radio.Runtime
 {
-    /// <summary>Client-local station programming and local music. Military traffic has its own receive switch;
-    /// the channel contract is the seam for future tuned communications, without simulating RF every frame.</summary>
     internal sealed class RadioManager : MonoBehaviour, ISceneService, IRadioRemote, IRadioComms
     {
         private const float HoldSweepSeconds = 0.5f;
@@ -170,7 +168,7 @@ namespace BoscaliSummer.Modules.Radio.Runtime
             ClearBreak(); cursors.Clear(); songIndex = breakIndex = 0;
             duckUntil = 0f; duckGain = 1f; restoreTime = -1f;
             programText = string.Empty; ticker = null; nextProgramRefresh = 0f;
-            // Scene-owned clips cannot be restored on the next map.
+
             interruptedVanillaClip = deferredVanillaClip = null; vanillaHeld = false;
             soundtrackCatalog = null; soundtrackMisses = 0; nextSoundtrackProbe = nextVanillaSweep = 0f;
             if (!configured || GameManager.IsHeadless) { enabled = false; return; }
@@ -222,7 +220,7 @@ namespace BoscaliSummer.Modules.Radio.Runtime
                 ? Volume * AudioMixerVolume.GetPref(AudioMixerVolume.Music) : 0f;
             float wanted = RadioAftermath.Active ? Mathf.Max(station, ReceiveMilitary ? MilitaryVolume * .45f : 0f) : 0f;
             bool silent = RadioAftermath.Silent(Time.time);
-            // In the long silence the dead carrier breathes: it swells, sinks almost to nothing and comes back.
+
             if (silent) wanted *= .32f + .26f * Mathf.Sin(Time.time * .19f) + .10f * Mathf.Sin(Time.time * .53f + 1.3f);
             if (!RadioAftermath.Active) aftermathPhase = 0;
             if (wanted <= 0f)
@@ -243,7 +241,7 @@ namespace BoscaliSummer.Modules.Radio.Runtime
             aftermathStatic.outputAudioMixerGroup = SoundManager.i.InterfaceMixer;
             aftermathStatic.volume = Mathf.MoveTowards(aftermathStatic.volume, wanted * duckGain, Time.unscaledDeltaTime * 4f);
             if (!aftermathStatic.isPlaying) aftermathStatic.Play();
-            // Cues only for a listener who was there: an aged snapshot or late join inherits the phase without replaying them.
+
             int phase = silent ? 2 : Time.time < RadioAftermath.SilenceUntil ? 1 : 3;
             if (phase != aftermathPhase)
             {
@@ -255,7 +253,6 @@ namespace BoscaliSummer.Modules.Radio.Runtime
             }
             if (silent && Time.time >= aftermathGhostAt)
             {
-                // Something is still keying up out there, but nothing gets through.
                 Cue("emp-crack", .3f);
                 aftermathGhostAt = Time.time + 45f + 40f * Mathf.Abs(Mathf.Sin(Time.time * 12.9898f));
             }
@@ -391,7 +388,6 @@ namespace BoscaliSummer.Modules.Radio.Runtime
             SyncVanillaHold();
         }
 
-        /// <summary>Both transports down, soundtrack released: the deck page's STOP ALL.</summary>
         public void StopAll()
         {
             Stop();
@@ -414,8 +410,6 @@ namespace BoscaliSummer.Modules.Radio.Runtime
             if (count == 0) return;
             DeckPlay((DeckTrackIndex - 1 + count) % count);
         }
-
-        // ------------------------------------------------------------------ remote face
 
         bool IRadioRemote.DeckAvailable => DeckTrackCount > 0;
         bool IRadioRemote.DeckPlaying => DeckPlaying;
@@ -441,8 +435,6 @@ namespace BoscaliSummer.Modules.Radio.Runtime
             RadioTrack[] tracks = localLibrary.Channels[folder].Tracks;
             return index < 0 || index >= tracks.Length ? null : tracks[index];
         }
-
-        // ------------------------------------------------------------------- registry
 
         private void ScanLibrary()
         {
@@ -473,7 +465,7 @@ namespace BoscaliSummer.Modules.Radio.Runtime
         private void ProbeSoundtrack()
         {
             if (soundtrackCatalog != null || Time.unscaledTime < nextSoundtrackProbe) return;
-            nextSoundtrackProbe = Time.unscaledTime + (soundtrackMisses < 5 ? 1f : 10f); // back off once the mission-start window has passed
+            nextSoundtrackProbe = Time.unscaledTime + (soundtrackMisses < 5 ? 1f : 10f);
             if (!VanillaSoundtrackCatalog.TryCreate(out VanillaSoundtrackCatalog catalog)) { soundtrackMisses++; return; }
             soundtrackMisses = 0;
             string selectedName = CurrentChannelName;
@@ -494,7 +486,7 @@ namespace BoscaliSummer.Modules.Radio.Runtime
             RadioChannel agrapolLocal = FindLocalChannel("Boscali Republic Radio");
             RadioChannel marisLocal = FindLocalChannel("PALA State Radio");
             RadioChannel baseLocal = FindLocalChannel("Base Broadcast");
-            // Offset the installed soundtrack by station so their rotations differ.
+
             AddBuiltInStation(result, BuiltInStationRules.AgrapolId, "BR", "Boscali Republic Radio",
                 Rotation(soundtrackCatalog?.All, soundtrackCatalog?.AgrapolSeed, 0), agrapolLocal,
                 BuiltInIcon("agrapol-fm.png"), usedFmSlots);
@@ -601,7 +593,7 @@ namespace BoscaliSummer.Modules.Radio.Runtime
             RadioStationTrack track = CurrentTrack();
             if (track == null) { status = "No playable track on this station"; return; }
             deck.Stop();
-            // Keep speech boundaries clean: ads and news must never overlap the next item.
+
             receiver.SetCrossfade(segmentTrack == null ? settings.CrossfadeSeconds.Value : 0.06f);
             bool started = track.IsLocal ? receiver.PlayFile(track.LocalPath, track.Extension, track.Title, restoreTime, false)
                 : track.VanillaClip != null && receiver.PlayClip(track.VanillaClip, false, restoreTime, false);
@@ -629,7 +621,7 @@ namespace BoscaliSummer.Modules.Radio.Runtime
         private void NextTrack(bool skipBreak)
         {
             if (RadioAftermath.Active) { PlayStaticReceiver(); return; }
-            // A single advert or news item follows each song.
+
             if (!skipBreak && breakQueue.Count == 0 && segmentTrack == null && settings.BroadcastTalk.Value)
                 foreach (RadioStationTrack segment in RadioBroadcastSegments.Break(
                     CurrentStationId, null, breakIndex++))
@@ -642,7 +634,6 @@ namespace BoscaliSummer.Modules.Radio.Runtime
             }
             segmentTrack = null;
 
-            // Every other song is the station's own (all of them when there is no soundtrack).
             RadioStation channel = CurrentChannel();
             bool noProgramme = channel == null || channel.Tracks.Length == 0;
             songTrack = (noProgramme || songIndex % 2 == 0)
@@ -660,7 +651,7 @@ namespace BoscaliSummer.Modules.Radio.Runtime
         }
 
 #if !PUBLIC_RELEASE
-        /// <summary>Sim hook: tune a built-in station by id, start it, and on later calls end the current item early.</summary>
+
         internal static Dictionary<string, object> AutomationStep(string stationId, string faction, bool advance, string action, bool? receive, float? militaryVolume, float? musicVolume)
         {
             RadioManager radio = active;
@@ -750,7 +741,7 @@ namespace BoscaliSummer.Modules.Radio.Runtime
                 restoreTime = at;
                 PlayCurrent();
             }
-            else NextTrack(skipBreak: !c.Music); // left during talk: the break is over, next song
+            else NextTrack(skipBreak: !c.Music);
             return true;
         }
 
@@ -851,11 +842,6 @@ namespace BoscaliSummer.Modules.Radio.Runtime
             }
         }
 
-        /// <summary>
-        /// The belt to the patches' braces: while the hold is up, nothing vanilla may be
-        /// heard, whatever route it took to a source. Unpatched play paths, a crossfade
-        /// already in flight, or a queued clip resuming are all silenced here.
-        /// </summary>
         private void EnforceVanillaSilence()
         {
             try

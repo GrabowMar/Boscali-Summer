@@ -5,13 +5,6 @@ using BoscaliSummer.Modules.Wing.Domain;
 using BoscaliSummer.Modules.Wing.Presentation;
 namespace BoscaliSummer.Modules.Wing.Runtime
 {
-    /// <summary>ALT/HDG/SPD/VS/LVL holds on the player's own fixed-wing aircraft (spec §7), flown by the same
-    /// pipeline as the wingmen through <see cref="HoldGuidance"/>. It runs wherever the player's state runs, so
-    /// it works on clients too.
-    /// <list type="bullet">
-    /// <item>A stick deflection hands that axis back to the pilot; release re-captures it.</item>
-    /// <item>Engaging and recapturing seed every loop from the inputs last applied, so there is no bump.</item>
-    /// </list></summary>
     internal sealed class PlayerAutopilot : IWingService
     {
         public static float Aggression = 0.3f;
@@ -20,7 +13,7 @@ namespace BoscaliSummer.Modules.Wing.Runtime
 
         public string Name => "Autopilot";
         public readonly AutopilotSession Session = new AutopilotSession();
-        /// <summary>NAV (spec WMC rebuild §ROUTE): the route the player drew, flown as a heading hold to its active point.</summary>
+
         public readonly NavFollower Nav = new NavFollower();
 
         private Aircraft bound;
@@ -32,7 +25,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
         private bool haveState, throttleActive, faulted;
         private float playerThrottle, apThrottle;
 
-        /// <summary>NAV's drawn speed floor, as a multiple of the loaded minimum (above the session's 1.1 × drop-out).</summary>
         public static float NavSpeedMargin = 1.3f;
 
         private float navFloor = float.NaN, navFloorAt = float.NegativeInfinity;
@@ -40,7 +32,7 @@ namespace BoscaliSummer.Modules.Wing.Runtime
         public PlayerAutopilot()
         {
             Instance = this;
-            PlayerAutopilotGauge.Register();      // the TAC BOARD's AUTOPILOT gauge while a hold is engaged
+            PlayerAutopilotGauge.Register();
         }
 
         internal void ReleaseInstance() { if (Instance == this) Instance = null; }
@@ -85,8 +77,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             Announce();
         }
 
-        /// <summary>NAV: fly <paramref name="points"/>; a first point that sets an altitude or a speed engages that hold too.
-        /// Refuses (with the reason) when there is nothing to fly.</summary>
         public bool EngageNav(Waypoint[] points, int count)
         {
             if (points == null || count <= 0)
@@ -97,7 +87,7 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             if (!Prepare()) return false;
             Nav.Load(points, count);
             Session.SetLateral(LateralHold.Nav, last);
-            // Review R2: a later point's altitude or speed was written into a hold that was off; engage what any point sets.
+
             bool altitude = false, speed = false;
             for (int i = 0; i < count && i < points.Length; i++)
             {
@@ -118,8 +108,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             WingToast.Show("Autopilot off");
         }
 
-        /// <summary>Postfix of <c>PilotPlayerState.PlayerAxisControls</c>: the pilot's stick is in the inputs,
-        /// the FBW filter has not run yet.</summary>
         internal void AfterAxisControls(PilotPlayerState state)
         {
             if (faulted) return;
@@ -155,11 +143,8 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             }
             if (t.Recaptured) pipeline.Track(last, lastApplied, profile);
 
-            // NAV steers the heading (and a point's altitude and speed) each tick; past the last point it leaves a heading hold.
             if (Session.Spec.Lateral == LateralHold.Nav)
             {
-                // Review R2 I3: the drawn altitude never goes below the terrain ahead plus clearance (sampled 5 times a second);
-                // a drawn speed never below 1.3 × the loaded minimum (the session drops every mode at 1.1 ×).
                 if (Time.time >= navFloorAt)
                 {
                     navFloorAt = Time.time + 0.2f;
@@ -189,12 +174,10 @@ namespace BoscaliSummer.Modules.Wing.Runtime
                 Throttle = throttleActive ? apThrottle : inputs.throttle,
                 Airbrake = throttleActive && o.Airbrake,
             };
-            // With the lateral axis the player's, the roll-authority learner must see the player's stick.
+
             pipeline.NoteAppliedRoll(lastApplied.Roll);
         }
 
-        /// <summary>Postfix of <c>PilotPlayerState.PlayerThrottleAxis1Controls</c>: the pilot's throttle is in
-        /// the inputs.</summary>
         internal void AfterThrottle(PilotPlayerState state)
         {
             if (faulted) return;
@@ -236,7 +219,7 @@ namespace BoscaliSummer.Modules.Wing.Runtime
                 playerThrottle = a.GetInputs().throttle;
                 haveState = true;
             }
-            // The session asks for a reseed on every mode change; the next postfix seeds from the applied inputs.
+
             return true;
         }
 

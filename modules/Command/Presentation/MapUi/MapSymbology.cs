@@ -4,30 +4,12 @@ using UnityEngine.UI;
 
 namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 {
-    /// <summary>
-    /// Contact symbology for the maximised tactical map.
-    ///
-    /// <para>The game draws every ground vehicle with one blob, every aircraft and ship as a bare
-    /// silhouette, and at map scale they all read as tiny tinted specks. This layer keeps the
-    /// game's icon (its observed position, tint and heading stay authoritative)
-    /// and adds two things on top of the same pipeline: an invisible plate behind each contact
-    /// that makes it easy to click, and a distinct frameless glyph (see <see cref="MapSymbolAtlas"/>)
-    /// for ground platforms that the game gives no distinguishing sprite (armour, light
-    /// vehicles, supply trucks, artillery, anti-air guns, SAMs, radars). Aircraft and ships receive
-    /// silhouettes with the same line weight; buildings use an unclassified site mark.</para>
-    ///
-    /// <para>Bounded and cached: one small state per icon (hard ceiling <see cref="MaximumSymbols"/>),
-    /// one shared plate layer, no per-frame allocation, no scene scans. Plates live in that layer
-    /// beneath every icon, so a plate never covers a neighbour's glyph. The layer is swept once a
-    /// second for destroyed icons.</para>
-    /// </summary>
     internal static class MapSymbology
     {
         internal const int MaximumSymbols = 2048;
-        /// <summary>Plate width over glyph width. The plate is invisible: it is the symbol's click
-        /// target, a little wider than the glyph.</summary>
+
         internal const float PlateRatio = 1.15f;
-        /// <summary>Plate width in reference pixels at the game's MEDIUM (80%) symbol size.</summary>
+
         internal const float MediumPlate = 24f;
         private const float SelectedGrowth = 1.16f;
         private const float SweepInterval = 1f;
@@ -52,8 +34,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
         internal static bool Enabled => DynamicMap.mapMaximized &&
             Plugin.Settings?.Command?.MapSymbology?.Value == true;
 
-        /// <summary>Postfix work for <c>UnitMapIcon.UpdateIcon</c>: keeps sprite, frame and tint current.
-        /// On the flat map it also places the plate; the relief places it while it projects.</summary>
         internal static void Apply(UnitMapIcon icon, bool relief)
         {
             if (icon == null) return;
@@ -66,7 +46,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             Sync(icon);
         }
 
-        /// <summary>Sizes the game's icon to the symbol grid. False when the icon keeps the game's sizing.</summary>
         internal static bool Fit(UnitMapIcon icon, bool selected)
         {
             if (!Enabled || icon == null || icon.iconImage == null) return false;
@@ -86,7 +65,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             return true;
         }
 
-        /// <summary>Moves the plate to wherever the icon finally landed this frame.</summary>
         internal static void Sync(UnitMapIcon icon)
         {
             if (icon == null || !symbols.TryGetValue(icon, out Symbol symbol) || symbol == NotApplicable ||
@@ -114,7 +92,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             }
         }
 
-        /// <summary>Puts the game's own icon back and hides the plate.</summary>
         internal static void Release(UnitMapIcon icon)
         {
             if (icon == null || !symbols.TryGetValue(icon, out Symbol symbol) || symbol == NotApplicable) return;
@@ -123,8 +100,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             if (image != null && symbol.GlyphSprite != null && image.sprite == symbol.GlyphSprite &&
                 symbol.Original != null) image.sprite = symbol.Original;
         }
-
-        // ------------------------------------------------------------ resolve
 
         private static Symbol Prepare(UnitMapIcon icon)
         {
@@ -151,13 +126,11 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             var symbol = new Symbol { Original = unit.definition != null ? unit.definition.mapIcon : null };
             float scale = unit.definition != null ? unit.definition.mapIconSize : 1f;
             symbol.Relative = Mathf.Clamp(scale <= 0f ? 1f : scale, .85f, 1.35f);
-            // The game already draws aircraft and ships from above, one silhouette each: keep them.
+
             if (unit is Ship || unit is Aircraft) return symbol;
-            // A building is the game's plain block stretched to its real footprint; sized as a symbol it
-            // becomes a large solid rectangle, so it keeps the game's own drawing and scale.
+
             if (!(unit is GroundVehicle)) return NotApplicable;
-            // Ground vehicles all share one capsule in the game: give each its own model's plan view,
-            // or a typical member of its class when the baked sheet does not know the model.
+
             var vehicle = unit.definition as VehicleDefinition;
             GameObject prefab = unit.definition != null ? unit.definition.unitPrefab : null;
             symbol.GlyphSprite = MapVehicleIcons.For(prefab != null ? prefab.name : null) ??
@@ -189,8 +162,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             if (!float.IsFinite(size) || size <= 0f) return 1f;
             return Mathf.Clamp(size / .8f, .75f, 1.3f);
         }
-
-        // -------------------------------------------------------------- plates
 
         private static bool EnsurePlate(Symbol symbol, UnitMapIcon icon)
         {
@@ -226,7 +197,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             return true;
         }
 
-        /// <summary>Drops state and plates whose icon the game has destroyed.</summary>
         private static void Sweep()
         {
             nextSweep = Time.unscaledTime + SweepInterval;

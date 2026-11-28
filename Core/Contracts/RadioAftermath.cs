@@ -2,7 +2,6 @@ using System;
 
 namespace BoscaliSummer.Core.Contracts
 {
-    /// <summary>Mission-clock radio sequence; snapshots inherit its timing without replaying old warnings.</summary>
     internal static class RadioAftermath
     {
         public static bool Active { get; private set; }
@@ -37,7 +36,7 @@ namespace BoscaliSummer.Core.Contracts
             if (Epoch != epoch) Reset();
             Epoch = epoch; Drop = drop; DroppedAt = now - age;
             releaseActive = !Active && age < 180f;
-            // Impact snapshots own the blackout; an older release heartbeat cannot reopen its warning.
+
             warning = age < 2f && (!Active || now >= SilenceUntil);
             Revision++;
         }
@@ -53,7 +52,7 @@ namespace BoscaliSummer.Core.Contracts
             }
             if (!Active || now - StartedAt >= PanicSeconds || now < nextPanic || panic >= 4) return false;
             stage = ++panic; EmergencyCalls++;
-            // Each call is followed by a breath of dead static before the next voice breaks through.
+
             nextPanic = now + 9f;
             return true;
         }

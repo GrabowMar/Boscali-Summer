@@ -7,11 +7,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Command.Runtime
 {
-    /// <summary>
-    /// Applies the three quick-slot target presets from the keyboard while flying. Input
-    /// only — the preset library stays scene-independent; a missing selector is a no-op,
-    /// and text entry, pause, the leaderboard and the radial wheel all own the keys first.
-    /// </summary>
     internal sealed class TargetPresetHotkeys : MonoBehaviour, ISceneService
     {
         private CommandSettings settings;
@@ -33,7 +28,7 @@ namespace BoscaliSummer.Modules.Command.Runtime
 
         private static void ApplyKey(KeyCode key, int slot)
         {
-            if (!BoscaliSummer.Core.Game.ForeignMods.KeyDown(key)) return;   // Ctrl/Alt chords belong to other mods (NoAtmoFX moved to Ctrl+F10)
+            if (!BoscaliSummer.Core.Game.ForeignMods.KeyDown(key)) return;
             string name = TargetPresetRuntime.QuickSlotName(slot);
             if (name.Length == 0) return;
             TargetPresetRuntime.TryApplyByName(SceneSingleton<TargetListSelector>.i, name);

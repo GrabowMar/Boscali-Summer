@@ -6,7 +6,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Immersion.Visuals
 {
-    /// <summary>Cell-build-only placement probes; native geometry and exclusion maps stay untouched.</summary>
     internal sealed class WorldDetailPlacement
     {
         private const float RoadClearance = 10f, BlockerPadding = 2f;
@@ -57,10 +56,8 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
             if (current == null || Datum.origin == null || terrainMaterial == null ||
                 height == null || !height.IsActive || !float.IsFinite(size) || size <= 0f ||
                 !Finite(center.AsVector3())) return false;
-            Retryable = false; // Budget rejection is terminal for this cell; availability may recover.
+            Retryable = false;
 
-            // Its CPU grid includes non-collider roads and building blockers. It exists
-            // only while the native height window is active; otherwise fail closed.
             height.GetObjectsInBounds(center, size + BlockerPadding * 2f, providers, blockers);
             if (blockers.Count > MaximumBlockers) return false;
             Vector3 origin = Datum.originPosition;
@@ -117,7 +114,7 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
             {
                 if (++tested > MaximumRoadTests) return false;
                 if (road == null || road.points == null || road.points.Count < 2) continue;
-                Bounds bounds = RoadBounds(road); // Road.UpdateBB stores global coordinates.
+                Bounds bounds = RoadBounds(road);
                 if (!Overlaps(bounds.min.x, bounds.max.x, minX, maxX) ||
                     !Overlaps(bounds.min.z, bounds.max.z, minZ, maxZ)) continue;
                 for (int i = 1; i < road.points.Count; i++)

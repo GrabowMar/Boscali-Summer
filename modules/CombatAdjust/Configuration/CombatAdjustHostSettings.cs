@@ -4,7 +4,6 @@ using BoscaliSummer.Core.Ui;
 
 namespace BoscaliSummer.Modules.CombatAdjust.Configuration
 {
-    /// <summary>The one COMBAT table on SET SERVER. Rows an external combat overhaul owns read as unavailable while it is loaded.</summary>
     internal static class CombatAdjustHostSettings
     {
         internal const string ExternalOwns = "ANOTHER MOD OWNS THIS";

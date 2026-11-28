@@ -112,7 +112,6 @@ namespace BoscaliSummer.Vanguard
             link.DescribeFeed(status);
             return status;
         }
-
     }
 }
 #endif

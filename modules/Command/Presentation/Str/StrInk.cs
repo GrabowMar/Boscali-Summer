@@ -5,10 +5,8 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Command.Presentation
 {
-    /// <summary>Panel and map ink for a role, read from the live kit sheet so both surfaces always agree and a theme change repaints through Restyle.</summary>
     internal static class StrInk
     {
-        /// <summary>Effort and Wave are the sheet's amber, Own the friendly blue, Hostile and Strike the hostile red, Offered the key cyan, Caution and Danger their state hues.</summary>
         internal static Color Of(StrInkRole role)
         {
             switch (role)
@@ -27,7 +25,6 @@ namespace BoscaliSummer.Modules.Command.Presentation
 
         internal static Rgba RgbaOf(StrInkRole role) => Of(role).ToRgba();
 
-        /// <summary>The text colour that reads best on a solid fill: the sheet's ground or its ink, whichever contrasts more.</summary>
         internal static Color On(Color fill)
         {
             Color dark = AvInk.Ground, light = AvInk.Ink;
@@ -36,7 +33,6 @@ namespace BoscaliSummer.Modules.Command.Presentation
         }
     }
 
-    /// <summary>A small solid label ("MAIN EFFORT", "STRIKE", "O1"): one fill, one word, text colour chosen for contrast. A part element, not a flow part.</summary>
     internal sealed class StrSlab
     {
         private readonly AvFrame frame;
@@ -57,7 +53,6 @@ namespace BoscaliSummer.Modules.Command.Presentation
 
         internal string Text => text.text;
 
-        /// <summary>A solid slab: the word on <paramref name="fill"/>.</summary>
         internal void Set(string value, Color fill)
         {
             AvText.Set(text, value);
@@ -65,7 +60,6 @@ namespace BoscaliSummer.Modules.Command.Presentation
             text.color = StrInk.On(fill);
         }
 
-        /// <summary>A quiet slab: the word in <paramref name="ink"/> inside a hairline of the same ink.</summary>
         internal void SetOutline(string value, Color ink)
         {
             AvText.Set(text, value);
@@ -73,7 +67,6 @@ namespace BoscaliSummer.Modules.Command.Presentation
             text.color = ink;
         }
 
-        /// <summary>A map chip: the word in <paramref name="ink"/> on dark glass, so it reads over any ground.</summary>
         internal void SetChip(string value, Color ink)
         {
             AvText.Set(text, value);
@@ -81,7 +74,6 @@ namespace BoscaliSummer.Modules.Command.Presentation
             text.color = ink;
         }
 
-        /// <summary>Width the word wants, with its side padding.</summary>
         internal float WidthFor() => Mathf.Ceil(AvText.Width(text)) + 14f;
 
         internal void Place(float x, float y, float w, float h) => AvLay.Place(Rect, x, y, w, h);

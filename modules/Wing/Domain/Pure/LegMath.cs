@@ -3,10 +3,8 @@ using System.Globalization;
 
 namespace BoscaliSummer.Modules.Wing.Domain.Pure
 {
-    /// <summary>Clock words for leg and join times (spec 2026-10-04 §4.1 LegMath).</summary>
     internal static class LegMath
     {
-        /// <summary>"m:ss"; a dash when there is no time.</summary>
         public static string Clock(float seconds)
         {
             if (float.IsNaN(seconds) || float.IsInfinity(seconds) || seconds < 0f) return "—";

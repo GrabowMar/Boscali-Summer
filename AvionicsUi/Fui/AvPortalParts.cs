@@ -4,7 +4,6 @@ using UnityEngine.UI;
 
 namespace NOAvionics
 {
-    /// <summary>Shared shape of the Portal data widgets: "// KEY" left, value right, a graphic underneath.</summary>
     public abstract class AvGraphicPart<T> : AvPart where T : MaskableGraphic
     {
         protected const float Head = 15f;
@@ -26,7 +25,6 @@ namespace NOAvionics
             Graphic.raycastTarget = false;
         }
 
-        /// <summary>Hover help shown in the console footer while the pointer is over the graphic.</summary>
         public string Help
         {
             get => tip != null ? tip.Text : null;
@@ -41,7 +39,7 @@ namespace NOAvionics
             base.Place(s);
             AvLay.Place(Key.rectTransform, 0f, 0f, s.W * 0.6f, Head);
             AvLay.Place(Value.rectTransform, s.W * 0.6f, 0f, s.W * 0.4f, Head);
-            // a growing part hands its extra height to the graphic
+
             AvLay.Place((RectTransform)Graphic.transform, 0f, Head + 3f, s.W, Mathf.Max(graphicH, s.H - Head - 3f));
         }
 
@@ -66,7 +64,6 @@ namespace NOAvionics
         protected abstract void Paint();
     }
 
-    /// <summary>Hazard-stripe progress bar: cooldowns, timers, risk. State picks the stripe colour.</summary>
     public sealed class AvHazardBar : AvGraphicPart<AvHazardGraphic>
     {
         public AvHazardBar(RectTransform parent, string keyText) : base(parent, "Hazard", keyText, 10f) { Restyle(); }

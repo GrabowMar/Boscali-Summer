@@ -10,10 +10,6 @@ namespace BoscaliSummer.Modules.Immersion.Domain
         GSuitInflate = 32, GSuitVent = 64, Heartbeat = 128
     }
 
-    /// <summary>
-    /// One frame of the pilot's body: vanilla GLOC fields when available, plus threat/hit pulses.
-    /// Blast = a warhead went off on the airframe this frame; Critical = the aircraft is badly damaged.
-    /// </summary>
     internal struct PilotVitalsSample
     {
         public float G;
@@ -24,13 +20,11 @@ namespace BoscaliSummer.Modules.Immersion.Domain
         public bool Blast, Critical;
     }
 
-    // Presentation pacing, not medicine. Vanilla GLOC owns vision, controls and blackout;
-    // this reads it and paces breath, strain, suit and heart cues on one clock.
     internal sealed class PilotPhysiology
     {
         public const float RestRate = 12f, MaxRate = 30f, InhaleShare = .4f;
         public const float AgsmHold = 2.6f, AgsmKeh = .35f, AgsmInhale = .45f;
-        public const float PanicSeconds = 6f; // how long a warhead hit holds stress at its ceiling
+        public const float PanicSeconds = 6f;
         private const float PumpRate = .28f, DrainPerG = .04f, StaminaRecovery = .18f;
 
         public float BloodPressure { get; private set; } = 1f;
@@ -46,7 +40,7 @@ namespace BoscaliSummer.Modules.Immersion.Domain
         public bool Ragged => Straining && Stamina < .25f;
         public float BreathsPerMinute => RestRate + (MaxRate - RestRate) * Exertion01;
         public float HeartRate => 110f + 50f * Math.Max(Greyout01, Stress01);
-        /// <summary>How loudly the pilot hears their own heart: greyout, a crippled aircraft, or stress near its ceiling.</summary>
+
         public float Pulse01 { get; private set; }
 
         private float phase, agsm, recovery, heart, blackout, panic;
@@ -139,7 +133,6 @@ namespace BoscaliSummer.Modules.Immersion.Domain
             return cue;
         }
 
-        // Port of vanilla GLOC.SimulateGLOC for pilots without a GLOC component.
         private void SimulateVanilla(float g, float dt)
         {
             if (!Conscious)

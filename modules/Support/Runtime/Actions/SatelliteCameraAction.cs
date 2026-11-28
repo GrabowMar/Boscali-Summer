@@ -3,12 +3,6 @@ using BoscaliSummer.Modules.Support.Domain.Fronts;
 
 namespace BoscaliSummer.Modules.Support.Runtime.Actions
 {
-    /// <summary>
-    /// SAT CAMERA: the OPTICAL bird looks at the aim. The window grows with the front's POWER and 15 % for every other own satellite that also covers the aim (<see cref="PerkPower.SatCameraRadius"/>). The host reads the sky there, refuses at night or with no sky state (RADAR
-    /// stays usable), otherwise opens an OPTICAL reveal window sized by cloud and rain. What the camera shows is the world as it
-    /// is; what it reveals (and what can be MARKed) is only what that window admits. Registered in <see cref="SupportCatalog"/> as
-    /// SAT CAMERA (<see cref="SupportActionId.SatCamera"/>, id 32); its CALLS row and feed control drive it.
-    /// </summary>
     internal sealed class SatelliteCameraAction : ISupportAction
     {
         public SupportResult Execute(in SupportContext context)

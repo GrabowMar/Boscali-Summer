@@ -2,17 +2,8 @@ using System;
 
 namespace BoscaliSummer.Modules.Progression.Runtime
 {
-    /// <summary>
-    /// Packs straight RGBA32 pixels into DXT1 (or DXT5 when alpha matters) with a full mip chain: the
-    /// formats the game ships its livery atlases in, so a painted copy costs what the original does
-    /// instead of eight times as much. Pure arithmetic, so it runs on a worker thread and under the pure
-    /// test suite. Endpoints are the block's colour box along its dominant diagonal with no inset, so a block
-    /// that came out of a DXT texture goes back in within 5:6:5 rounding: the stock livery around the marking
-    /// does not visibly degrade.
-    /// </summary>
     internal static class LiveryCodec
     {
-        /// <summary>Bytes of the whole chain for a texture of this size.</summary>
         public static int Size(int width, int height, bool alpha)
         {
             int total = 0, block = alpha ? 16 : 8;
@@ -23,7 +14,6 @@ namespace BoscaliSummer.Modules.Progression.Runtime
             }
         }
 
-        /// <summary>Every mip level, largest first, rows in the order given.</summary>
         public static byte[] Encode(byte[] rgba, int width, int height, bool alpha)
         {
             if (rgba == null || width <= 0 || height <= 0 || rgba.Length < width * height * 4)
@@ -79,7 +69,7 @@ namespace BoscaliSummer.Modules.Progression.Runtime
                 if (g[i] < minG) minG = g[i]; if (g[i] > maxG) maxG = g[i];
                 if (b[i] < minB) minB = b[i]; if (b[i] > maxB) maxB = b[i];
             }
-            // The colour box has four diagonals; red and green each run with blue or against it.
+
             int midR = (minR + maxR) >> 1, midG = (minG + maxG) >> 1, midB = (minB + maxB) >> 1, withR = 0, withG = 0;
             for (int i = 0; i < 16; i++)
             {
@@ -94,7 +84,7 @@ namespace BoscaliSummer.Modules.Progression.Runtime
             if (c0 < c1) { int t = c0; c0 = c1; c1 = t; }
             packed[o] = (byte)c0; packed[o + 1] = (byte)(c0 >> 8); packed[o + 2] = (byte)c1; packed[o + 3] = (byte)(c1 >> 8);
             uint indices = 0;
-            if (c0 != c1)                                          // equal endpoints: every texel is index 0
+            if (c0 != c1)
             {
                 int r0 = Expand5(c0 >> 11), g0 = Expand6(c0 >> 5 & 63), b0 = Expand5(c0 & 31);
                 int r1 = Expand5(c1 >> 11), g1 = Expand6(c1 >> 5 & 63), b1 = Expand5(c1 & 31);
@@ -121,7 +111,6 @@ namespace BoscaliSummer.Modules.Progression.Runtime
             if (max != min)
                 for (int i = 15; i >= 0; i--)
                 {
-                    // Eight steps from max (code 0) down to min (code 1); codes 2..7 are the six between.
                     int step = ((max - a[i]) * 7 + (max - min) / 2) / (max - min);
                     indices = indices << 3 | (uint)(step == 0 ? 0 : step == 7 ? 1 : step + 1);
                 }

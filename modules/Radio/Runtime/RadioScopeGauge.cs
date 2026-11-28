@@ -2,7 +2,6 @@ using BoscaliSummer.Core.Contracts;
 
 namespace BoscaliSummer.Modules.Radio.Runtime
 {
-    /// <summary>Playback status only. Military traffic is presented on the COMMS strip.</summary>
     internal sealed class RadioScopeGauge
     {
         private readonly RadioManager manager;

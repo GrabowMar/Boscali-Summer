@@ -18,7 +18,6 @@ namespace BoscaliSummer.Modules.Command.Runtime
 {
     public static partial class ScrollAutomation
     {
-        /// <summary>Sandbox-only auxiliary-window navigation/readback. Never applies a formation or weather order.</summary>
         public static Dictionary<string, object> Auxiliary(Dictionary<string, object> args)
         {
             if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("NOMODKIT_SIM_SCENARIO")))
@@ -35,7 +34,7 @@ namespace BoscaliSummer.Modules.Command.Runtime
             {
                 case "archive":
                     AvConsole console = VisibleConsole("EVN");
-                    // The module host is HideAndDontSave; ordinary scene searches exclude it.
+
                     EventsMfdPanel desk = Array.Find(Resources.FindObjectsOfTypeAll<EventsMfdPanel>(),
                         candidate => candidate.isActiveAndEnabled && console != null && ReferenceEquals(Field(candidate, "console"), console));
                     if (desk == null) return Failure("ScrollAutomation", "Auxiliary", "no visible events desk");
@@ -56,7 +55,6 @@ namespace BoscaliSummer.Modules.Command.Runtime
                     if (form == null) return Failure("ScrollAutomation", "Auxiliary", "open WMC FORMATION first");
                     if (action == "open")
                     {
-                        // Production's existing preview entry renders the real catalog without recruiting a wing or issuing an order.
                         var families = new List<string>(); FormationSelection.Families(WingData.Formations, families);
                         form.OpenShapeWindow(WingData.Formations, families, WingService.Instance?.Selection?.Current);
                     }

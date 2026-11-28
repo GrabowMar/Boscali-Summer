@@ -3,7 +3,6 @@ using BoscaliSummer.Modules.Intel.Domain;
 
 namespace BoscaliSummer.Modules.Intel.Runtime
 {
-    /// <summary>What Intel needs to know about one unit type, read once from the first live instance it meets.</summary>
     internal readonly struct UnitProfile
     {
         public readonly AirDefenceProfile Air;
@@ -18,10 +17,6 @@ namespace BoscaliSummer.Modules.Intel.Runtime
         }
     }
 
-    /// <summary>
-    /// Profile cache per UnitDefinition, at most 256 types. Weapon stations live on unit
-    /// instances, not on definitions, so a type is read from the first instance Intel meets.
-    /// </summary>
     internal sealed class UnitProfiles
     {
         public const int Capacity = 256;
@@ -45,7 +40,6 @@ namespace BoscaliSummer.Modules.Intel.Runtime
             return UnitClass.Other;
         }
 
-        /// <summary>The cache index of this unit's type; -1 when it has no definition or the cache is full.</summary>
         public short IndexOf(Unit unit)
         {
             UnitDefinition definition = unit != null ? unit.definition : null;
@@ -92,9 +86,7 @@ namespace BoscaliSummer.Modules.Intel.Runtime
                         info.gun, info.jammer);
                 }
             }
-            // The carrier's own radar. An R9 launcher borrows its truck's Radar through
-            // Unit.RpcAssignRadar, so the borrowed reference alone would name the launcher as
-            // the emitter; the definition says whether the type itself is a radar.
+
             bool emitter = unit.radar is Radar && definition.typeIdentity.radar > 0f;
             AirDefenceProfile air = AirDefenceProfile.Build(stations, n, emitter);
             ForceRole role = ForceRoles.Classify(definition.code, ClassOf(unit) == UnitClass.Building,

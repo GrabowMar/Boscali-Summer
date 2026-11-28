@@ -7,14 +7,10 @@ namespace NOAvionics
 {
     public enum AvTickRate { Fast, Slow }
 
-    /// <summary>
-    /// One scheduler per console (spec §8): 10 Hz live values, 2 Hz slow data, and a restyle pass when the
-    /// theme generation changes. Entries bound to a hidden page do not run. Hard ceiling of 256 entries.
-    /// </summary>
     public sealed class AvTicker : MonoBehaviour
     {
         public const int MaxEntries = 256;
-        /// <summary>The console hosted by this ticker, or null for windows and other UI surfaces.</summary>
+
         public AvConsole Console { get; internal set; }
         private static readonly ProfilerMarker TickMarker = new ProfilerMarker("NOA.UI.Tick");
         private static readonly ProfilerMarker RestyleMarker = new ProfilerMarker("NOA.UI.Restyle");
@@ -25,7 +21,7 @@ namespace NOAvionics
         private float nextFast, nextSlow;
         private int generation = -1;
         private long nextLayoutPass;
-        // Zero outside a tick. Nested flows use this only to avoid repeating a completed safety sweep.
+
         internal long LayoutPass { get; private set; }
 
         private int activePage;
@@ -40,15 +36,12 @@ namespace NOAvionics
             }
         }
 
-        /// <summary>Raised each time the console or window comes back on screen (never in an offline harness).</summary>
         public Action Shown;
 
-        /// <summary>Presentation-only animation cleanup; live data stays on its bounded tick rates.</summary>
         public Action Frame;
 
         private void OnEnable()
         {
-            // A newly shown page/window gets current data on its first frame, after its owner finishes setup.
             nextFast = nextSlow = float.NegativeInfinity;
             if (Application.isPlaying) Shown?.Invoke();
         }
@@ -81,7 +74,6 @@ namespace NOAvionics
             Run(fast, slow);
         }
 
-        /// <summary>Runs one fast (and optionally slow) tick now: offline harnesses, where time does not advance.</summary>
         public void TickNow(bool slow = true) => Run(true, slow);
 
         private void Run(bool fast, bool slow)

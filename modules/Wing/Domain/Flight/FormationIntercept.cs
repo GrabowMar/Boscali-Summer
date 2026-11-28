@@ -5,7 +5,6 @@ using BoscaliSummer.Core.Math;
 
 namespace BoscaliSummer.Modules.Wing.Domain
 {
-    /// <summary>Shared receding-horizon rendezvous for steering and speed demand.</summary>
     internal static class FormationIntercept
     {
         internal readonly struct Plan
@@ -21,7 +20,7 @@ namespace BoscaliSummer.Modules.Wing.Domain
         {
             float distance = toSlot.Length();
             float shortLead = Math.Min(6f, distance / Math.Max(50f, ownSpeed));
-            // Allow long straight-flight prediction but cap turn extrapolation at 45 degrees.
+
             float horizon = Math.Min(45f, 0.7853982f / Math.Max(0.001f, Math.Abs(turnRate)));
             float intercept = InterceptSeconds(toSlot, leaderVelocity,
                 Math.Max(ownSpeed, maximumSpeed * 0.9f), horizon);
@@ -35,8 +34,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
                 Rotate(slotVelocity, sweep), seconds);
         }
 
-        // Solve the earliest positive intercept time with stable double-precision quadratic arithmetic,
-        // including equal-speed cases.
         internal static float InterceptSeconds(Vector2 gap, Vector2 velocity, float speed, float horizon)
         {
             double a = (double)velocity.X * velocity.X + (double)velocity.Y * velocity.Y - (double)speed * speed;
@@ -60,8 +57,7 @@ namespace BoscaliSummer.Modules.Wing.Domain
                     if (t2 >= 0d) time = Math.Min(time, t2);
                 }
             }
-            // Bound prediction for unreachable faster leaders; never emit infinite or rearward
-            // extrapolation.
+
             return (float)Math.Max(0d, Math.Min(Math.Max(0f, horizon), time));
         }
 

@@ -9,16 +9,13 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.TheaterOps.Runtime
 {
-    // The deck, the pilot's commands, the operation's life and its end.
     internal sealed partial class LivingFrontService
     {
         private bool SteeringAvailable => GroundFrontService.Active?.SteeringAvailable == true;
         private readonly GroundMark[] markBuffer = new GroundMark[ForcesBuilder.MaxMarks];
 
-        /// <summary>Why the faction's ground steering runs or not, as the ground service measures it; unknown when that service is absent. Shown only after two reviews agree.</summary>
         private GroundReason RawGroundReason(FactionHQ hq) => GroundFrontService.Active?.ReasonFor(hq) ?? GroundReason.Unknown;
 
-        /// <summary>A flip of the reason (depot-fresh vehicles turning NO_VEHICLES into READY, say) must not flicker the cards: it shows after two reviews agree.</summary>
         private void Debounce(FactionWar war)
         {
             GroundReason raw = RawGroundReason(war.HQ);
@@ -26,17 +23,13 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
             war.GroundPending = raw;
         }
 
-        /// <summary>
-        /// Keeps the live deck: survivors keep their ids, free slots refill from the ranking, the live operation's front and every vetoed front stay out.
-        /// Arms the staff's pick deadline when the deck appears with nothing running. Nothing deals before the first-deal time.
-        /// </summary>
         private void Maintain(FactionWar war, float now)
         {
             if (now < war.FirstDealAt) return;
             vetoWar = war; vetoNow = now;
             war.Vetoes.Prune(now);
             LivingWarRules.Choose(war.Reads, war.Posture, new WarCapability(SteeringAvailable), isVetoed, ranked, out war.Tally, DefenceAgainst(war));
-            // An own base under attack cannot wait for a slot: cards keep their places, so a full deck gives up its weakest card that is not a base defence.
+
             int urgent = LivingWarRules.UrgentDefence(ranked, war.Deck, war.Active?.Key);
             string dropped = urgent >= 0 && war.Deck.Count >= DeckRules.Slots ? DeckRules.DropWeakest(war.Deck) : null;
             offers.Clear();
@@ -53,7 +46,6 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
             }
         }
 
-        /// <summary>The staff picks its recommended card once the deadline passes with nothing running. It never runs over an operation, so it cannot override a pilot.</summary>
         private void StaffPick(FactionWar war, float now)
         {
             if (war.Active != null || !war.DeadlineArmed || now < war.OfferDeadline || war.Deck.Count == 0) return;
@@ -61,12 +53,6 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
             PickCard(war, card.Id, card.Revision, default, true, true, now);
         }
 
-        // ---- Commands ---------------------------------------------------------------------------------------------------
-
-        /// <summary>
-        /// The one command entry, for the host's own pilot and for a client's intent alike. Guarded: a throw answers Invalid and propagates nothing, and a host
-        /// whose staff is faulting or whose mission is over refuses with NotAllowed.
-        /// </summary>
         internal IntentReply ApplyIntent(FactionHQ hq, byte kind, int id, int revision, byte posture, IntentActor actor) =>
             ApplyOrder(hq, (war, now) => Apply(war, kind, id, revision, posture, actor, now));
 
@@ -99,10 +85,6 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
             }
         }
 
-        /// <summary>
-        /// A pick, or a redirect when an operation lives. The deck's card must be current: Collect first, so the origin is on the live contour, then the front
-        /// must still be live, unvetoed and evaluate to the same kind. Other pilots are locked out for 120 s of a pilot's pick; the staff's pick locks nobody.
-        /// </summary>
         private IntentReply PickCard(FactionWar war, int id, int revision, in IntentActor actor, bool byStaff, bool collected, float now)
         {
             DeckCard card = null;
@@ -154,11 +136,6 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
             return new IntentReply(TheaterCommandCode.Accepted, "", byStaff ? 0f : LivingWarRules.PickLockSeconds);
         }
 
-        /// <summary>
-        /// A directed offensive starts on the live front within 8 km of its origin and has a fixed objective.
-        /// The ground's slots ride the front toward that fix, and the hold there decides SECURED.
-        /// The same 120 s lock as a pick; a live operation is redirected.
-        /// </summary>
         private IntentReply StartDirectedOffensive(FactionWar war, float sx, float sz, float ox, float oz, in IntentActor actor, float now)
         {
             if (!DrawnPlan.Valid(sx, sz, ox, oz)) return new IntentReply(TheaterCommandCode.Invalid, "DRAW 1.5 TO 30 KM");
@@ -216,7 +193,7 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
             TheaterCommandCode? locked = PickLock.Check(op.PickedByStaff, now, op.LockUntil, op.PickedById, actor.Id, out float left);
             if (locked.HasValue) return new IntentReply(locked.Value, op.PickedBy, Mathf.Min(left, LivingWarRules.PickLockSeconds));
             EndOperation(war, TheaterOutcome.CalledOff, TheaterWhy.None, now, actor.Callsign);
-            // Calling off is also the route to a new choice when the field changes: the called-off front is vetoed, the rest of the deck stays.
+
             Collect(war, now);
             Maintain(war, now);
             return new IntentReply(TheaterCommandCode.Accepted);
@@ -233,7 +210,6 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
             return new IntentReply(TheaterCommandCode.Accepted);
         }
 
-        /// <summary>Who the card's operation would be carried by: the ground when a carrier is in reach and steering is on, else other forces if any are near.</summary>
         private TheaterCarrier CarrierOf(in WarFrontRead read) =>
             read.Carriers > 0 && SteeringAvailable ? TheaterCarrier.Ground : read.Friendly > 0 ? TheaterCarrier.AirNaval : TheaterCarrier.None;
 
@@ -242,13 +218,10 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
             if (player == null) return default;
             string name = "";
             try { name = PlaceNames.Clip(PlaceNames.StripTags(player.GetDisplayName(PlayerNameContext.ChatOrLeaderboard)), Networking.LivingFrontWire.MaximumCallsign); }
-            catch (Exception) { /* a player torn down mid-frame has no name; the lock compares ids, not names */ }
+            catch (Exception) {  }
             return new IntentActor(PlayerIdentity.Of(player), name);
         }
 
-        // ---- The operation's life -----------------------------------------------------------------------------------------
-
-        /// <summary>Follows the front, derives the phase and progress, reads the timers and asks the pure rules whether the operation is over.</summary>
         private void AdvanceOperation(FactionWar war, float now)
         {
             Operation op = war.Active;
@@ -281,8 +254,6 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
             float clear = op.Clear.Update(live && read.Held && read.HostileNear == 0, now);
             float notLive = op.NotLive.Update(!live, now);
 
-            // The ground report is measured from the vehicles. A report that could not be established yet (the first sweep or trace copy has not finished, this peer is
-            // not the host) is no report: the phase stays Awaiting without blaming anything, the forces read as dashes and NoForces is not judged.
             GroundFrontService ground = GroundFrontService.Active;
             GroundOpReport report = default;
             bool haveReport = ground != null && ground.TryReport(war.HQ.faction.factionName, op.Key, out report) &&
@@ -291,8 +262,7 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
             if (!haveReport) report = GroundOpReport.Unavailable(GroundReason.Unknown);
             int marks = steering ? ground.CopyMarks(war.HQ.faction.factionName, op.Key, markBuffer) : 0;
             op.Forces = ForcesBuilder.Of(report, markBuffer, marks);
-            // Zero groups while forces exist: a carrier within reach, or groups of ours stalled on this key (they stop being carriers, which is how an all-stalled
-            // effort reaches this rule at all). A convoy still driving from far away is not "no forces".
+
             float noForces = op.NoForces.Update(steering && op.CarrierBased && report.Groups == 0 && (found && read.Carriers > 0 || report.Stalled > 0), now);
             TheaterPhase phase = OpPhaseRules.Derive(op.Kind, ForcesBuilder.PhaseOf(report, haveReport), out TheaterPhaseNote note);
             if (phase != op.Phase || note != op.PhaseNote)
@@ -315,10 +285,6 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
             if (end.Outcome != TheaterOutcome.None) EndOperation(war, end.Outcome, end.Why, now, "");
         }
 
-        /// <summary>
-        /// Ends the live operation once: pays a SECURED one to a faction with a human (funds and morale, never score; a key pays at most once per 300 s),
-        /// records the result, says it on the staff log and the air, vetoes the front and clears the directive. Called off and redirected operations pay and cost nothing.
-        /// </summary>
         private void EndOperation(FactionWar war, TheaterOutcome outcome, TheaterWhy why, float now, string by)
         {
             Operation op = war.Active;

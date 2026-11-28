@@ -8,11 +8,6 @@ using UnityEngine.Rendering.Universal;
 
 namespace BoscaliSummer.Fire
 {
-    /// <summary>
-    /// Pooled vanilla soot decals and Voronoi forest footprints. Client-local
-    /// cosmetic: no colliders, no networking, and the oldest mark is recycled at the ceiling
-    /// so a long campaign cannot grow the projector count without bound.
-    /// </summary>
     internal sealed class BurnScarPool
     {
         private const int MaximumScars = 64;
@@ -32,7 +27,7 @@ namespace BoscaliSummer.Fire
         {
             if (camera == null) return;
             Vector3 position = camera.transform.position;
-            // Forest meshes use the same 4 km range as the pooled native soot projectors.
+
             foreach (var mark in forestMarks.Values)
             {
                 if (mark == null) continue;
@@ -42,7 +37,6 @@ namespace BoscaliSummer.Fire
             }
         }
 
-        /// <param name="bornShaderTime">Ignition on the shader clock (Time.time); the ash glows from then and cools after <paramref name="life"/>.</param>
         public void StampForest(GlobalPosition position, FireFrontCell cell, float bornShaderTime, float life)
         {
             if (GameManager.IsHeadless || cell == null || forestMarks.ContainsKey(cell.Key)) return;
@@ -69,7 +63,7 @@ namespace BoscaliSummer.Fire
             var renderer = mark.GetComponent<MeshRenderer>();
             if (renderer == null) renderer = mark.AddComponent<MeshRenderer>();
             forestRenderers[mark] = renderer;
-            // Never rebuild a shared native mesh if the prefab happens to contain one.
+
             if (!forestMeshes.TryGetValue(mark, out Mesh mesh))
             {
                 mesh = new Mesh { name = "Voronoi burn footprint" };
@@ -79,7 +73,7 @@ namespace BoscaliSummer.Fire
             var vertices = new Vector3[cell.Count + 1];
             var uv = new Vector2[cell.Count + 1];
             var indices = new int[cell.Count * 3];
-            // Per-mesh burn clock in uv2: no property block, so the cells keep batching.
+
             var burn = new Vector2[cell.Count + 1];
             for (int i = 0; i < burn.Length; i++) burn[i] = new Vector2(bornShaderTime, life);
             Vector3 anchor = position.ToLocalPosition();
@@ -106,8 +100,7 @@ namespace BoscaliSummer.Fire
         public void Stamp(GlobalPosition position, float diameter)
         {
             if (GameManager.IsHeadless || diameter <= 0f) return;
-            // The same cached ground probe the fire front uses: one terrain cast per 24 m
-            // cell instead of one per decal lobe.
+
             if (!TerrainProbeCache.TryProbe(position, out GlobalPosition ground, out Vector3 normal)) return;
 
             GameObject mark = Acquire();
@@ -118,8 +111,6 @@ namespace BoscaliSummer.Fire
             MeshRenderer meshRenderer = mark.GetComponent<MeshRenderer>();
             if (meshRenderer != null) meshRenderer.enabled = false;
 
-            // Ground projection: the box looks along the surface normal, rolled around it so
-            // neighbouring scars never read as identical stamps.
             Vector3 forward = -normal;
             Vector3 up = Vector3.ProjectOnPlane(Vector3.up, forward);
             if (up.sqrMagnitude < 0.01f) up = Vector3.ProjectOnPlane(Vector3.forward, forward);

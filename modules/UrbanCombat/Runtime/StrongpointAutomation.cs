@@ -7,12 +7,6 @@ using static BoscaliSummer.Core.Diagnostics.AutomationArgs;
 
 namespace BoscaliSummer.Garrisons
 {
-    /// <summary>
-    /// Explicit nomodkit single-player test hook (tests/ingame/urban-strongpoint.json); inert outside a sim
-    /// run. Hits one occupied shell, its rooftop nest or an unrelated unit the way vanilla's FragTrace does
-    /// (TakeShockwave, then TakeDamage on the same target in the same frame) and reports what the strongpoint
-    /// rule made of it.
-    /// </summary>
     public static class StrongpointAutomation
     {
         private static MapBuilding shell;
@@ -33,12 +27,11 @@ namespace BoscaliSummer.Garrisons
                 blasts = 0;
             }
             if (!picked) return Failure("StrongpointAutomation", action, "no occupied shell with a live nest");
-            // Destroy() is deferred, so a levelled shell reads as Unity-null from the next call on.
+
             if (shell == null) return new Dictionary<string, object> { { "ok", true }, { "destroyed", 1 }, { "hp_drop", 0f } };
 
             float before = GameAccess.GetMapBuildingHitPoints(shell);
-            // "nest" and "unit" blast a unit part instead of the shell: the nest takes the hit itself and leaves
-            // its shell untouched, like any other unit.
+
             UnitPart part = null;
             string partName = null;
             float partBefore = 0f;
@@ -75,13 +68,11 @@ namespace BoscaliSummer.Garrisons
 
         private static void Blast(IDamageable target, float power)
         {
-            // A fresh origin per blast: the rule counts one explosion once per shell (frame + origin).
             Vector3 origin = shell.transform.position + Vector3.up * 20f + Vector3.right * (2f * blasts++);
             target.TakeShockwave(origin, 1f, power);
             target.TakeDamage(0f, 1000f, 1f, 0f, 0f, PersistentID.None);
         }
 
-        // Not the dugout when there is a choice: the manager lowers that part on purpose to carry the stage.
         private static UnitPart NestPart()
         {
             if (nest == null) return null;
@@ -94,7 +85,6 @@ namespace BoscaliSummer.Garrisons
             return dugout;
         }
 
-        // A live part outside the garrison system: a plain building when asked, otherwise a vehicle, ship or aircraft.
         private static UnitPart OrdinaryPart(bool building)
         {
             foreach (UnitPart part in UnityEngine.Object.FindObjectsOfType<UnitPart>())

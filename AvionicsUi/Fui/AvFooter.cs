@@ -4,18 +4,10 @@ using UnityEngine.UI;
 
 namespace NOAvionics
 {
-    /// <summary>
-    /// Console footer: the console's help strip, at a fixed height (a hover must never move the page above it).
-    /// Idle, a state-coloured SYS tag leads the status line; under it the page's standing orders show one at a time (SOP, with
-    /// pips; they turn over on the slow tick); a slim bottom line carries ambient status (<see cref="AvAmbient"/>).
-    /// Hovering a control with help swaps in a TIP tag, the control's own name and its help sentence, in the same layout.
-    /// Text shrinks toward the 11 px floor; an order that still cannot fit waits for a turn with more room.
-    /// A compact strip (under 36 px) keeps one line: tag and text.
-    /// </summary>
     public sealed class AvFooter : AvPart
     {
         private const float TagW = 28f, StatusH = 17f, Top = 6f, Bottom = 5f, Indent = TagW + 2f * AvGridTokens.Pad;
-        private const int Dwell = 16;   // slow ticks (0.5 s each) an order stays up
+        private const int Dwell = 16;
 
         private readonly Image back;
         private readonly AvFooterGraphic art;
@@ -40,7 +32,7 @@ namespace NOAvionics
             AvLay.Fill((RectTransform)artGo.transform);
             art = artGo.AddComponent<AvFooterGraphic>();
             art.raycastTarget = false;
-            // The badge sits in its own container so the frame is not read as the backing of the footer text beside it.
+
             badge = AvLay.Child(Rect, "TipBadge");
             tag = AvFrame.Add(badge, "TipTag", AvChamfer.Diagonal(4f)); tag.Stroke = 0f; AvLay.Fill(tag.rectTransform);
             tagText = AvText.Make(badge, "TipWord", AvTextRole.Micro, "SYS", TextAlignmentOptions.Center);
@@ -73,7 +65,6 @@ namespace NOAvionics
             Restyle();
         }
 
-        /// <summary>Hover help: <paramref name="value"/>, headed by the control's own name when given; null restores the idle strip.</summary>
         public void SetHint(string value, string controlName = null)
         {
             string next = string.IsNullOrEmpty(value) || !AvConsoleLook.HoverHelp ? null : value;
@@ -83,11 +74,10 @@ namespace NOAvionics
             AvText.Set(text, hint ?? baseText);
             AvText.Set(name, hintName);
             ShowStatus(statusAvailable);
-            Arrange();   // Help borrows the telemetry line without changing the footer's outer height.
+            Arrange();
             Restyle();
         }
 
-        /// <summary>The current page's standing orders (null = none); the strip shows them one at a time, from the first.</summary>
         public void SetOrders(string[] lines)
         {
             if (lines != null && lines.Length == 0) lines = null;
@@ -96,11 +86,10 @@ namespace NOAvionics
             Arrange();
         }
 
-        /// <summary>Refreshes the idle telemetry line and turns the standing orders over; the owning console or window calls it on its slow tick.</summary>
         public void Tick()
         {
             bool any = false, turned = false;
-            // Keep the values fresh while help temporarily borrows their space.
+
             for (int i = 0; i < status.Length; i++)
             {
                 string line = AvAmbient.Line(i);
@@ -119,11 +108,10 @@ namespace NOAvionics
             if (ShowStatus(any) | turned) Arrange();
         }
 
-        // True when the telemetry line changes the available reading height.
         private bool ShowStatus(bool on)
         {
             statusAvailable = on;
-            // Keep the reading/help column usable on compact consoles; ambient facts yield first.
+
             on &= hint == null && AvConsoleLook.Clock && width >= 300f && height >= AvGridTokens.Footer;
             if (on == statusShown) return false;
             statusShown = on;
@@ -131,7 +119,6 @@ namespace NOAvionics
             return true;
         }
 
-        /// <summary>Re-reads <see cref="AvConsoleLook"/> (telemetry line, standing orders, hover help).</summary>
         public void Relook()
         {
             if (!AvConsoleLook.HoverHelp && hint != null) SetHint(null);
@@ -150,8 +137,6 @@ namespace NOAvionics
             Arrange();
         }
 
-        // Tag, then the control's name when hovering; the text block beside the tag; the standing order under it, with its tag and
-        // pips in the gutter under the badge. Measurements are cached per text, so a re-arrange is cheap.
         private void Arrange()
         {
             bool compact = height < 36f, hovering = hint != null;
@@ -173,7 +158,6 @@ namespace NOAvionics
             if (named) { AvLay.Place(name.rectTransform, Indent, Top, colW, 14f); y = Top + 15f; }
             float room = compact ? height : Mathf.Max(0f, readingHeight - y - Bottom);
 
-            // Idle: the status takes what it needs and the order gets the rest, if one fits there.
             float textH = room;
             bool showOrder = false;
             if (!compact && !hovering && orders != null && AvConsoleLook.Orders)
@@ -191,7 +175,7 @@ namespace NOAvionics
                 {
                     textH = statusH;
                     AvLay.Place(order.rectTransform, Indent, oy, colW, oroom);
-                    float gy = Mathf.Max(oy + 1f, Top + 20f);   // under the badge even when there is no status line
+                    float gy = Mathf.Max(oy + 1f, Top + 20f);
                     AvLay.Place(sop.rectTransform, AvGridTokens.Pad, gy, TagW, 16f);
                     art.SetPips(orders.Length, orderIndex, AvGridTokens.Pad, Mathf.Min(gy + 17f, readingHeight - 3f), TagW);
                 }
@@ -204,7 +188,7 @@ namespace NOAvionics
             if (!showOrder) art.SetPips(0, 0, 0f, 0f, 0f);
             AvLay.Place(text.rectTransform, Indent, y, colW, compact ? height : textH);
             art.SetLayout(showBadge ? TagW : 0f, statusShown ? readingHeight : -1f);
-            // Without a status line the order occupies its place, so its tag belongs there too.
+
             if (orderOnly != nextOrderOnly) { orderOnly = nextOrderOnly; Restyle(); }
         }
 
@@ -220,10 +204,10 @@ namespace NOAvionics
         public override void Restyle()
         {
             AvStyle s = AvStyleHost.FuiStyle("footer " + AvStates.Class(state));
-            // Help and status are reading planes; underlying map labels must not ghost through them.
+
             back.color = AvStyleHost.Resolve(s.Background, AvTheme.SurfaceInert).WithAlpha(1f);
             text.color = AvStyleHost.Resolve(hint != null ? AvStyleHost.FuiStyle("title").Color : s.Color, AvTheme.Dim);
-            // Help reads in the info colour, the status in its state's, so a glance tells which one the strip is showing.
+
             bool tip = hint != null || orderOnly;
             Color slab = AvStyleHost.FuiFill("slab " + (tip ? "info" : state == AvState.Inert ? "ready" : AvStates.Class(state)), AvTheme.Accent);
             tag.Paint(slab.WithAlpha(.16f), Color.clear);
@@ -231,14 +215,13 @@ namespace NOAvionics
             AvText.Set(tagText, tip ? "TIP" : "SYS");
             name.color = AvStyleHost.FuiInk("title", AvTheme.TextPrimary);
             order.color = AvStyleHost.FuiInk("page-index", AvTheme.Dim);
-            sop.color = AvStyleHost.FuiInk("section-caption", AvTheme.Disabled);   // readable: it labels the line beside it
+            sop.color = AvStyleHost.FuiInk("section-caption", AvTheme.Disabled);
             art.Paint(slab, AvStyleHost.FuiFill("decor", AvTheme.Hairline), AvStyleHost.FuiFill("slab info", AvTheme.RailInfo));
             status[0].color = AvStyleHost.FuiInk("title", AvTheme.TextPrimary);
             for (int i = 1; i < status.Length; i++) status[i].color = AvStyleHost.FuiInk("page-index", AvTheme.Dim);
         }
     }
 
-    /// <summary>The footer's line art in one mesh: accent, telemetry divider and standing-order pips.</summary>
     public sealed class AvFooterGraphic : MaskableGraphic
     {
         private const float PipW = 5f, PipH = 2f, PipGap = 2f;
@@ -253,8 +236,6 @@ namespace NOAvionics
             SetVerticesDirty();
         }
 
-        /// <param name="tagWidth">Width of the tag whose accent runs along the top edge.</param>
-        /// <param name="telemetryTop">Telemetry line's top measured from the footer top; negative hides it.</param>
         public void SetLayout(float tagWidth, float telemetryTop)
         {
             if (Mathf.Approximately(tagWidth, tagW) && Mathf.Approximately(this.telemetryTop, telemetryTop)) return;
@@ -286,7 +267,7 @@ namespace NOAvionics
             if (shown < 2) return;
             float y1 = r.yMax - pipTop, y0 = y1 - PipH;
             Color off = rule;
-            off.a *= 0.4f;   // the frame hue sits close to the info hue in several schemes: brightness carries the "which one"
+            off.a *= 0.4f;
             for (int i = 0; i < shown; i++)
             {
                 float px = r.xMin + pipX + i * (PipW + PipGap);

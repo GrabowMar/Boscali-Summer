@@ -11,18 +11,6 @@ using BoscaliSummer.Core.Math;
 using BoscaliSummer.Core.Game;
 namespace BoscaliSummer.Modules.Wing.Runtime
 {
-    /// <summary>The local player's wing (M1: one wing per host, up to <see cref="WingConfig.MaxWingmen"/>
-    /// members).
-    /// <list type="bullet">
-    /// <item>Each physics tick, whichever member steps first computes the <see cref="WingFrame"/> (sensors,
-    /// leader, slots, collision pairs); every member then flies from it (spec §2.2).</item>
-    /// <item>Runtime FixedTick tracks the leader, prunes lost members, compacts slots, and probes terrain at
-    /// 5 Hz.</item>
-    /// <item>Members that lose their fly-by-wire for 1 s, or fault three times in 10 s, go to native AI once.</item>
-    /// <item>The wing forms on its anchor while one is set and alive (an aircraft from automation, or any unit it
-    /// escorts), else on the local player. A lost anchor falls back to the player; a lost escortee also says so.</item>
-    /// <item>The shape use follows the anchor: rotary shapes behind a helicopter, escort shapes while escorting.</item>
-    /// </list></summary>
     internal sealed partial class WingService : IWingService
     {
         public const int ProbeTicks = 12;
@@ -35,11 +23,11 @@ namespace BoscaliSummer.Modules.Wing.Runtime
         public WingEventRing Events { get; private set; } = new WingEventRing();
         public FormationSelection Selection { get; private set; }
         public FormationWing Wing { get; private set; }
-        /// <summary>What the wing forms on: the anchor while one is set and alive, else the player's aircraft.</summary>
+
         public Unit LeaderUnit { get; private set; }
-        /// <summary>The leader when it is an aircraft (null while escorting a vehicle or a ship).</summary>
+
         public Aircraft Leader => LeaderUnit as Aircraft;
-        /// <summary>The local player's aircraft.</summary>
+
         public Aircraft Player { get; private set; }
         public Unit Anchor { get; private set; }
         public bool Escorting { get; private set; }
@@ -54,10 +42,8 @@ namespace BoscaliSummer.Modules.Wing.Runtime
         private readonly FormationWing[] wings = new FormationWing[ElementRoster.MaxElements];
         private readonly WingPlanner[] planners = new WingPlanner[ElementRoster.MaxElements];
 
-        /// <summary>Which element each member flies in (spec WMC program §3.3).</summary>
         public ElementRoster Roster { get; private set; } = new ElementRoster();
 
-        /// <summary>An element's own shape and doctrine (spec WMC program §4); A follows the wing.</summary>
         public ElementSettings Settings { get; } = new ElementSettings();
         private readonly AircraftSensor leaderSensor = new AircraftSensor();
         private TerrainFloor floor = new TerrainFloor();
@@ -68,7 +54,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
 
         public WingService() => Instance = this;
 
-        /// <summary>The host is going away (module rollback): the static handle lets go of this deactivated service.</summary>
         internal void ReleaseInstance() { if (Instance == this) Instance = null; }
 
         public static int MaxMembers => WingSettings.Instance.MaxWingmen.Value;
@@ -80,7 +65,7 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             ResetStation();
             ResetElements();
             FieldRegistry.Clear();
-            // R7: the saved pilots join every mission as ROOKIEs (re-read, so a hand edit or another machine's save shows).
+
             WingPilotRoster.StartMission(WingSavedPilots.Load().Records);
             WingLedger.Reset();
             WingRequisition.Reset();
@@ -120,7 +105,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
 
         public void Deactivate()
         {
-            // R7: the saved pilots who flew add this mission to their service record (once; the roster is still this mission's).
             WingSavedPilots.Tally();
             WingTakeover.Reset();
             WingSquad.Reset();
@@ -144,14 +128,13 @@ namespace BoscaliSummer.Modules.Wing.Runtime
                 if (LastFrameAiMs > AiMsMax) AiMsMax = LastFrameAiMs;
             }
             LogEvents();
-            // UI and rescue: their fault must not reach the manager and stop the wing's AI with them.
+
             try { WingTakeover.Tick(); } catch (Exception e) { StepFailed(7, e); }
             try { WingSearchAndRescue.Tick(); } catch (Exception e) { StepFailed(8, e); }
         }
 
         private readonly bool[] stepFaulted = new bool[10];
 
-        /// <summary>A tick step threw: logged in full once per step and mission, then verbose (it is retried every tick).</summary>
         private void StepFailed(int step, Exception e)
         {
             if (stepFaulted[step]) WingLog.Verbose($"[Wing] tick step {step} failed again: {e.Message}");
@@ -162,8 +145,7 @@ namespace BoscaliSummer.Modules.Wing.Runtime
         public void FixedTick(float dt)
         {
             missionTime += dt;
-            // Each step on its own guard: one throw used to reach the manager, which disables the service for the mission (the clock,
-            // Prune and every supervisor stopped, members stuck in whatever phase they were in).
+
             try { TrackLeader(); } catch (Exception e) { StepFailed(0, e); }
             try { StepPlanner(dt); } catch (Exception e) { StepFailed(1, e); }
             try { SuperviseLandings(); } catch (Exception e) { StepFailed(2, e); }
@@ -183,14 +165,10 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             }
         }
 
-        /// <summary>Take over an initialised aircraft as the next member (host only; fixed-wing only in M1).</summary>
         public bool Adopt(Aircraft a) => AdoptMember(a, null) != null;
 
-        /// <summary>An air-started requisition (a jet off a carrier) with its reserved pilot: joins straight into formation.</summary>
         public bool AdoptAir(Aircraft a, WingPilot pilot) => AdoptMember(a, null, pilot) != null;
 
-        /// <summary>The new member, its ground pilot (if any) attached before its state is entered: entering reads
-        /// <see cref="WingMember.OnGround"/> to keep the gear down.</summary>
         private WingMember AdoptMember(Aircraft a, Func<WingMember, GroundPilot> ground, WingPilot pilot = null)
         {
             if (Wing == null || a == null || a.pilots == null || a.pilots.Length == 0 || Members.Count >= MaxMembers) return null;
@@ -201,7 +179,7 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             }
             var m = new WingMember(a, Members.Count, WingProfiles.For(a)) { Id = nextMemberId++, Seat = Members.Count };
             Roster.Add(a.persistentID.Id);
-            // A requisition's pilot was reserved when it was paid for (spec WMC rebuild §SUPPLY): the card's pilot flies.
+
             FlyAs(m, WingPilotRoster.Assign(a, pilot));
             m.State = new WingFlightState(m);
             if (ground != null) m.Ground = ground(m);
@@ -217,8 +195,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             return m;
         }
 
-        /// <summary>The squadron pilot in the seat sets how precisely and how hard the member flies (rank and perks,
-        /// scaled by Squadron/RankEffect; progression off flies every pilot at the base skill).</summary>
         private static void FlyAs(WingMember m, WingPilot pilot)
         {
             if (pilot == null) return;
@@ -226,7 +202,7 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             PilotSkill.For(pilot.Rank, pilot.Perks, effect, out float precision, out float aggression);
             m.Brain.Precision = precision;
             m.Brain.Aggression = aggression;
-            // Spec M5 §11: the combat perks where Wing Command flies and fires.
+
             m.Perks = effect > 0f ? PerkEffects.For(pilot.Perks) : PerkEffects.None;
             m.Brain.Clearance = System.Math.Max(MinClearance, Clearance + m.Perks.ClearanceDelta);
             m.Brain.ReactionDelta = m.Perks.ReactionDelta;
@@ -235,26 +211,21 @@ namespace BoscaliSummer.Modules.Wing.Runtime
                                   $"precision {precision:0.00}, aggression {aggression:0.00}");
         }
 
-        /// <summary>The seat is empty: back in the pool when the aircraft came home or was handed over alive; lost when
-        /// the pilot died; an ejection is settled by search and rescue.</summary>
         private static void RetirePilot(WingMember m)
         {
-            // (object): an aircraft destroyed outside the game's own flow is Unity-null but still has its id.
             if ((object)m.Aircraft == null) return;
             bool home = m.Aircraft != null && m.Aircraft.unitState == Unit.UnitState.Returned;
             PilotFate fate = PilotFates.Of(home, m.Aircraft == null || m.Aircraft.disabled, m.Pilot == null,
                 m.Pilot != null && m.Pilot.dead, Ejected(m));
-            // A sortie is flown: called and dismissed (or aborted) on the ground earned 40 XP for nothing.
+
             if (home && m.Flew) WingPilotRoster.NoteSortie(m.Aircraft);
             if (home) WingLedger.Returned(m.Aircraft);
             else WingLedger.Forget(m.Aircraft);
             WingPilotRoster.Retire(m.Aircraft.persistentID, fate != PilotFate.Down);
         }
 
-        /// <summary>Gear comes up this high on the climb-out.</summary>
         public static float GearUpHeight = 20f;
 
-        /// <summary>A frame this long after the last one restarts the sensors (their derived acceleration would be stale).</summary>
         public static float SensorGapSeconds = 0.1f;
 
         public void StepMember(WingMember m)
@@ -264,10 +235,9 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             float dt = Time.fixedDeltaTime;
             try
             {
-                // The shared frame's fault is not this member's (the first to step each tick was charged, and released after three).
                 try { FrameFor(Time.fixedTime, dt); } catch (Exception e) { StepFailed(9, e); }
                 WingFrame frame = FrameOf(m);
-                // Slots follow this tick's frames (review P2 C1); the check only guards a member that joined after them.
+
                 bool framed = frame != null && m.Brain.Slot < frame.Count;
                 if (framed && (m.Recovery != null || m.ReserveNow) && StepRecovery(m, frame, dt)) return;
                 if (m.OnGround)
@@ -294,7 +264,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             {
                 if (m.OnGround)
                 {
-                    // Native taxi ejects stuck pilots: a faulting member on the ground holds its brakes instead.
                     ControlWriter.Fly(m.Aircraft, new ControlOutput { Brake = 1f }, m.Profile.Class);
                     if (!m.Faults.Record(missionTime))
                     {
@@ -318,13 +287,10 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             }
         }
 
-        /// <summary>A launched member on the ground: its ground pilot flies it (taxi, lineup, roll, climb-out), a pending
-        /// relocation moves it, the gear comes up on the climb-out, and when it is done the formation brain takes over
-        /// bumplessly and rejoins.</summary>
         private void StepGround(WingMember m, float dt)
         {
             m.NoFbwSeconds = 0f;
-            // Night-1 sim runs: the climb-out flies under the wing's terrain floor and collision bias for this member.
+
             WingFrame f = FrameOf(m);
             int slot = m.Brain.Slot;
             if (f != null && slot >= 0 && slot < f.Count)
@@ -358,7 +324,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             AirborneAfterGround(m);
         }
 
-        /// <summary>Adopt an aircraft launched on a field: it starts on the ground under a <see cref="GroundPilot"/>.</summary>
         public bool AdoptGround(Aircraft a, FieldTraffic field, WingPose spawn, int hangarIndex, int startNode, WingPilot pilot = null, Vec3[] taxiPrefix = null)
         {
             WingMember m = AdoptMember(a, n => new GroundPilot(n.Id, field, n.Profile.Class, spawn, hangarIndex, startNode, taxiPrefix), pilot);
@@ -374,20 +339,16 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             return true;
         }
 
-        /// <summary>The eject guard skipped an ejection of <paramref name="a"/>: a member in the game's landing is taken back
-        /// at the next tick (review M3b I5: the game's helicopter landing with no field only ejects, every tick).</summary>
         public void EjectionBlocked(Aircraft a)
         {
             foreach (WingMember m in Members)
                 if (ReferenceEquals(m.Aircraft, a) && m.Recovery != null && m.Recovery.Phase == RecoveryPhase.Landing) m.EjectBlocked = true;
         }
 
-        /// <summary>The player took this member's seat (<see cref="WingTakeover"/>): it leaves the wing without a state
-        /// switch (the server destroys the AI aircraft next), its pilot goes back to the pool, and its call cost is spent.</summary>
         public bool TakenOver(WingMember m)
         {
             if (m == null || m.Released || !Members.Contains(m)) return false;
-            // The player flies again: the wing forms on the new aircraft, as a Form Up would (review M4a C2).
+
             if (Planner.Active) Order(WingTask.Form());
             m.Released = true;
             m.Ground?.Leave();
@@ -401,8 +362,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             return true;
         }
 
-        /// <summary>Whether a faction aircraft already flying can join the wing (<see cref="WingAdoption"/>), with the
-        /// reason when it cannot.</summary>
         public bool CanRecruit(Aircraft a, out string reason)
         {
             reason = null;
@@ -422,9 +381,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
 
         public static float RecruitMinHeight = 10f;
 
-        /// <summary>A faction aircraft already flying joins the wing (checked by <see cref="CanRecruit"/>). One the game
-        /// was landing leaves the runway's landing list and the pad's queue first (review M3c I3: either would close the
-        /// field to takeoffs for as long as it lived).</summary>
         public WingMember Recruit(Aircraft a)
         {
             Pilot p = AircraftReadout.PrimaryPilot(a);
@@ -436,8 +392,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             return AdoptMember(a, null);
         }
 
-        /// <summary>A member under ground supervision, or in the game's landing for us, whose aircraft is intact is never
-        /// ejected by native checks (<see cref="EjectRules.Guarded"/>: the EJ order refuses the same cases first).</summary>
         public bool ProtectsFromEjection(Aircraft a)
         {
             foreach (WingMember m in Members)
@@ -448,8 +402,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
 
         private static bool Landing(WingMember m) => m.Recovery != null && m.Recovery.Phase == RecoveryPhase.Landing;
 
-        /// <summary>EJ (design wmc-rebuild/eject.md): the pilot leaves the aircraft for search and rescue to find. Null when
-        /// the ejection started; else why not.</summary>
         public string Eject(WingMember m)
         {
             Aircraft a = m.Aircraft;
@@ -460,13 +412,12 @@ namespace BoscaliSummer.Modules.Wing.Runtime
                 PilotDead = m.Pilot == null || m.Pilot.dead, Ejected = !lost && (a.HasEjected() || (m.Pilot != null && m.Pilot.ejected)),
                 Supervised = m.OnGround, Phase = m.Ground != null ? m.Ground.Phase : GroundPhase.Done, Landing = Landing(m),
                 SettledDown = m.Settle != null && m.Settle.Phase == SettlePhase.Down,
-                // Review R3a I2: live values, as the game's own IsLanded and parking checks read them (m.Last freezes while
-                // every member flies the game's combat state).
+
                 RadarAlt = lost ? 0f : a.radarAlt, Speed = lost ? 0f : a.speed,
             };
             string why = EjectRules.Refusal(f);
             if (why != null) return why;
-            // 0.9's AbandonRefit: a refit asked for later is dropped (the recovery itself leaves in Prune).
+
             m.HasPendingRecovery = false;
             a.StartEjectionSequence();
             if (!a.HasEjected()) return "the game refused";
@@ -474,15 +425,11 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             return null;
         }
 
-        /// <summary>Hand the member to native AI (its combat state exists: air-starts went through
-        /// SetStartingAiState); a member still on the surface of a field goes back to the reserve instead, since the
-        /// native AI ejects a pilot sitting on the ground. It leaves the wing at the next prune.</summary>
         public void Release(WingMember m, string why)
         {
             if (m.Released) return;
             m.Released = true;
-            // A helicopter down in the field goes back to the reserve (review M4c I3): the game's combat AI ejects a pilot
-            // sitting still on the ground.
+
             bool settledDown = m.Settle != null && m.Last.RadarAlt < 5f;
             m.Settle = null;
             m.Job = null;
@@ -503,8 +450,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             if (combat != null && !p.dead && ReferenceEquals(p.currentState, m.State)) p.SwitchState(combat);
         }
 
-        /// <summary>The native state an airborne AI of this pilot type flies: planes get AICombatState, helicopters
-        /// and tiltwings AIHeloCombatState (the game creates only the one matching the type).</summary>
         public static PilotBaseState NativeCombatState(Pilot p) =>
             p.pilotType == Pilot.PilotType.Plane ? p.AICombatState
             : p.pilotType == Pilot.PilotType.Helo || p.pilotType == Pilot.PilotType.Tiltwing ? p.AIHeloCombatState
@@ -536,7 +481,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             ApplySelection();
         }
 
-        /// <summary>Picks a shape by id; an unknown id changes nothing and returns false.</summary>
         public bool SetShape(string id)
         {
             if (Selection == null || !Selection.Select(id)) return false;
@@ -544,7 +488,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             return true;
         }
 
-        /// <summary>Element <paramref name="element"/>'s own shape (A and below: the wing's); an unknown id changes nothing.</summary>
         public bool SetShape(string id, int element)
         {
             if (element <= 0) return SetShape(id);
@@ -556,7 +499,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             return true;
         }
 
-        /// <summary>The shape element <paramref name="e"/> flies.</summary>
         public FormationDefinition ShapeOf(int e)
         {
             if (Selection == null) return null;
@@ -564,7 +506,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
                 : Selection.Current;
         }
 
-        /// <summary>Forms the wing on <paramref name="a"/> instead of the player; null forms on the player again.</summary>
         public void SetAnchor(Aircraft a)
         {
             if (Planner.Active) Order(WingTask.Form());
@@ -576,8 +517,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             TrackLeader();
         }
 
-        /// <summary>Escorts <paramref name="u"/> (an aircraft, a vehicle or a ship) in the escort shapes; null ends the
-        /// escort and the wing forms on the player again in the shape it flew before.</summary>
         public void SetEscort(Unit u)
         {
             if (Planner.Active) Order(WingTask.Form());
@@ -588,13 +527,11 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             TrackLeader();
         }
 
-        /// <summary>The field the next call launches from (the player's pick; null: the nearest friendly one).</summary>
         public Airbase LaunchField { get; private set; }
 
         private static Airbase[] fieldCache;
         private static float fieldCacheAt;
 
-        /// <summary>Every airbase in the scene, rescanned when empty, when one died, or after 30 s (a late carrier or field).</summary>
         internal static Airbase[] AllFields()
         {
             bool stale = fieldCache == null || fieldCache.Length == 0 || UnityEngine.Time.realtimeSinceStartup - fieldCacheAt > 30f;
@@ -607,7 +544,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             return fieldCache;
         }
 
-        /// <summary>Friendly or unowned fields with a runway usable for takeoff, nearest to <paramref name="from"/> first.</summary>
         public static List<Airbase> FriendlyFields(Aircraft from)
         {
             var fields = new List<Airbase>();
@@ -626,10 +562,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             return fields;
         }
 
-        /// <summary>The picked field while it is still friendly, else the nearest friendly field. A helicopter takes any; a jet takes
-        /// the carrier <paramref name="caller"/> sits on, else the nearest land field, a carrier only when none is left (issue #37: a jet
-        /// off a carrier air-starts astern of the ship, since assault carriers have no taxi network and narrow deck runways; deck
-        /// operations are M3d's).</summary>
         public Airbase FieldFor(Aircraft caller, AircraftDefinition type = null)
         {
             List<Airbase> fields = FriendlyFields(caller);
@@ -638,8 +570,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             return fields.Find(b => OnDeck(caller, b)) ?? fields.Find(b => !b.AttachedAirbase) ?? fields[0];
         }
 
-        /// <summary>On a carrier's deck, or just over it: within its ship's radius and under <see cref="DeckHeight"/> above the
-        /// carrier. ponytail: a box test, not a deck contact check; a jet low over the bow counts as sitting on it.</summary>
         public static bool OnDeck(Aircraft a, Airbase carrier)
         {
             if (a == null || carrier == null || !carrier.AttachedAirbase) return false;
@@ -650,7 +580,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
 
         public static float DeckRadius = 150f, DeckHeight = 60f;
 
-        /// <summary>Picks the next friendly field (nearest first, wrapping); a carrier too, for any class (a jet air-starts astern).</summary>
         public Airbase NextField(Aircraft caller)
         {
             List<Airbase> fields = FriendlyFields(caller);
@@ -659,8 +588,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             return LaunchField = fields[(i + 1) % fields.Count];
         }
 
-        /// <summary>A ground anchor's collision radius is capped: a ship's bounding radius (well over 100 m) would push
-        /// close-escort slots out of reach, and the terrain floor already keeps the wing off the surface.</summary>
         public static float GroundAnchorRadiusMax = 20f;
 
         private float AnchorRadius(AnchorKind kind)
@@ -669,8 +596,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             return kind == AnchorKind.Ground ? System.Math.Min(r, GroundAnchorRadiusMax) : r;
         }
 
-        /// <summary>A wing member cannot be an anchor: it would chase a slot that moves with it.</summary>
-        /// <summary>An aircraft of ours still on the ground at <paramref name="field"/>, null when there is none.</summary>
         public Aircraft GroundAircraftOn(FieldTraffic field)
         {
             foreach (WingMember m in Members)
@@ -681,8 +606,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
         private bool afterburner = true;
         private int nextVoice;
 
-        /// <summary>Spec M5 §10.4: Gate (afterburner allowed for catch-up and rejoin) or Buster (military power only, fuel
-        /// kept), for every member and those who join later.</summary>
         public void SetAfterburner(bool allowed)
         {
             afterburner = allowed;
@@ -691,8 +614,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
 
         public bool AfterburnerAllowed => afterburner;
 
-        /// <summary>Spec M5 §10.1: Go High / Go Low / Level for the whole shape (the wing's own solver; a new wing starts
-        /// level).</summary>
         public void SetStack(float metres)
         {
             if (Wing != null) Wing.Solver.StackOffset = metres;
@@ -702,7 +623,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
 
         public float Stack => Wing != null ? Wing.Solver.StackOffset : 0f;
 
-        /// <summary>The member flying this aircraft, or null.</summary>
         public WingMember MemberOf(Aircraft a)
         {
             for (int i = 0; i < Members.Count; i++)
@@ -729,27 +649,20 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             WingToast.Show($"Formation: {Selection.Current.Name} · {Selection.Spacing} ({Selection.SpacingMetres:0} m)");
         }
 
-        /// <summary>Every element's frame, once per physics tick (spec WMC program §3.3): element A forms on the player, the
-        /// anchor or A's task lead; every other element on its own planner's lead, with the player as its collision body 0.
-        /// Each element's members also keep clear of the other elements' members (ranks by seat). Members read
-        /// <see cref="FrameOf"/>.</summary>
         private void FrameFor(float time, float dt)
         {
             if (time == frameTime) return;
-            // After a gap (every member in a native state), every sensor starts afresh (review M5a C1).
+
             if (!float.IsNaN(frameTime) && time - frameTime > SensorGapSeconds)
             {
                 leaderSensor.Restart();
                 foreach (WingMember x in Members) x.Sensor.Restart();
-                // The leader estimates too: their first frame back took the whole gap's velocity change as one tick's
-                // acceleration (a turn spiked every slot's feed-forward), and aft slots flew the pre-gap path.
+
                 Wing?.ResetLeader();
                 for (int e = 1; e < ElementRoster.MaxElements; e++) wings[e]?.ResetLeader();
             }
             frameTime = time;
-            // Before any frame is built this tick (review P2 I2, I3): an emptied element forgets its lead; an element whose
-            // task ended (done, failed, cancelled, or never given) goes back to A. Review P3 I2: however it emptied (merge,
-            // detach elsewhere, losses), a letter handed out again starts from the wing's shape and doctrine.
+
             Settings.ForgetEmpty(Roster);
             for (int e = 1; e < ElementRoster.MaxElements; e++)
             {
@@ -774,14 +687,13 @@ namespace BoscaliSummer.Modules.Wing.Runtime
                 if (!Roster.InUse(e)) continue;
                 FormationWing wing = WingOf(e);
                 if (wing == null) continue;
-                // INTERVAL scales the spacing preset per element; the same shape keeps its solver.
+
                 wing.SetFormation(wing.Frame.Definition, Selection.SpacingMetres * WingDoctrineRules.SpacingScale(DoctrineOf(e).Interval));
                 int n = 0, o = 0;
                 foreach (WingMember m in Members)
                 {
                     if (ElementOf(m) == e)
                     {
-                        // Review P2 C1: the slot is the member's index in this tick's input list, by construction.
                         m.Brain.Slot = n;
                         m.Brain.Seat = m.Seat;
                         inputs[n++] = Input(m);
@@ -792,8 +704,7 @@ namespace BoscaliSummer.Modules.Wing.Runtime
                             Pos = m.Last.Pos, Vel = m.Last.Vel, Radius = m.Profile.MaxRadius, Rank = CollisionRank(m), Ignored = m.OnGround,
                         };
                 }
-                // ponytail: one terrain floor for the wing (the highest under any member); per element if detached elements
-                // fly needlessly high over low ground.
+
                 if (e > 0)
                     wing.Update(PlannerOf(e).Sample(), true, PlayerBody(), inputs, n, others, o, floor.Value, Clearance,
                         AnchorRadius(AnchorKind.Aircraft), dt);
@@ -831,11 +742,8 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             Rank = CollisionRank(m),
         };
 
-        /// <summary>Collision rank (a higher rank yields): the seat, or -1 for an aircraft the game flies (its combat state, its
-        /// landing), which applies no bias: by seat alone a pair of it and a junior member had nobody giving way.</summary>
         private static int CollisionRank(WingMember m) => m.Engaged || Landing(m) ? -1 : m.Seat + 1;
 
-        /// <summary>The frame of the member's element (null before the wing exists).</summary>
         public WingFrame FrameOf(WingMember m) => WingOf(ElementOf(m))?.Frame ?? Wing?.Frame;
 
         public int ElementOf(WingMember m) => (object)m.Aircraft != null ? Roster.ElementOf(m.Aircraft.persistentID.Id) : 0;
@@ -853,7 +761,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             return wings[e];
         }
 
-        /// <summary>Each element's members, in seat order, fly its slots 0..k-1; the pilot's events carry the seat.</summary>
         private void AssignSlots()
         {
             for (int e = 0; e < ElementRoster.MaxElements; e++)
@@ -868,11 +775,10 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             }
         }
 
-        /// <summary>Element <paramref name="e"/> returns to A: its planner stops and its members rejoin A's shape.</summary>
         public void MergeElement(int e, TransitionReason reason = TransitionReason.Commanded)
         {
             if (e <= 0) return;
-            // Form through the planner so a running task is logged as cancelled (review P2 I7).
+
             PlannerOf(e).Apply(WingTask.Form(), Snapshot(e), missionTime, Events, reason);
             Settings.Forget(e);
             wings[e]?.SetFormation(Selection.Current, Selection.SpacingMetres);
@@ -895,12 +801,8 @@ namespace BoscaliSummer.Modules.Wing.Runtime
         private static bool Flying(Aircraft a) =>
             a != null && !a.disabled && a.pilots != null && a.pilots.Length > 0 && !a.pilots[0].dead && !a.pilots[0].ejected;
 
-        /// <summary>An aircraft that still flies, or any other unit that is not destroyed.</summary>
         private static bool Alive(Unit u) => u is Aircraft a ? Flying(a) : u != null && !u.disabled;
 
-        /// <summary>Leader = the anchor while it lives, else the local player. A lost anchor is dropped once, with a log
-        /// line (and for an escortee a toast and a WingEvent), so the wing re-forms on the player. A new leader restarts
-        /// the estimate and sets the shape use for its class.</summary>
         private void TrackLeader()
         {
             Player = GameManager.GetLocalAircraft(out Aircraft local) ? local : null;
@@ -920,8 +822,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             LeaderUnit = Anchor != null ? Anchor : Player;
             if (!ReferenceEquals(before, LeaderUnit))
             {
-                // (object) casts: a destroyed anchor is Unity-null but still a different leader to reset from.
-                // A task's lead does not change with the anchor unit (review M4a M1).
                 if ((object)before != null && (object)LeaderUnit != null && !Planner.Active) Wing?.ResetLeader();
                 leaderClass = LeaderUnit is Aircraft a ? ProfileReader.ClassOf(a) : AirframeClass.FixedWing;
             }
@@ -931,8 +831,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
         private Aircraft flyingPlayer;
         private GlobalPosition flyingPlayerAt;
 
-        /// <summary>The player's aircraft is lost — the pilot dead or ejected, or the aircraft destroyed, but not home at a
-        /// field — so the wing's aircraft are offered to fly on in (<see cref="WingTakeover"/>).</summary>
         private void WatchPlayerLoss()
         {
             if (Flying(Player))
@@ -950,8 +848,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             else WingTakeover.FinishSuppressedDefeat();
         }
 
-        /// <summary>Behind a helicopter the wing flies rotary shapes, escorting it flies escort shapes, otherwise jet
-        /// shapes; each use gets back the shape it last flew.</summary>
         private void UpdateUse()
         {
             if (Selection == null) return;
@@ -971,7 +867,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             return false;
         }
 
-        /// <summary>Where the anchor is now, without reading its sensor (that would disturb the estimate).</summary>
         private AnchorSample AnchorNow()
         {
             Unit u = LeaderUnit;
@@ -1018,7 +913,7 @@ namespace BoscaliSummer.Modules.Wing.Runtime
                 Unlist(m);
                 ReleasePad(m);
                 RetirePilot(m);
-                // Spec WMC rebuild R3: the loss is logged at the seat it flew in, before the seats compact.
+
                 Events.Push(new WingEvent
                 {
                     Time = missionTime, Member = m.Seat, Kind = WingEventKind.MemberLost, Reason = LossOf(m), Element = (byte)ElementOf(m),
@@ -1034,7 +929,7 @@ namespace BoscaliSummer.Modules.Wing.Runtime
                 WingLog.Logger.LogInfo($"[Wing] #{m.Number} left the wing: {LeaveReason(m, ours)}");
             }
             if (!changed) return;
-            // A wing that emptied starts level when it is next called (review M5f I2).
+
             if (Members.Count == 0 && Wing != null) Wing.Solver.ResetStack();
             for (int i = 0; i < Members.Count; i++)
             {
@@ -1045,7 +940,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             RosterChanged?.Invoke();
         }
 
-        /// <summary>How a member left (the LOST alert, the log and the loss calls).</summary>
         private static TransitionReason LossOf(WingMember m)
         {
             Aircraft a = m.Aircraft;
@@ -1053,12 +947,9 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             return MemberLoss.Of(m.Released, home, a != null && a.disabled, m.Pilot != null && m.Pilot.dead, Ejected(m));
         }
 
-        /// <summary>An ejection has started: the aircraft's flag is set at once, the pilot's only when the parachute spawns
-        /// (eject.md: read alone, an ordered ejection sent the pilot back to the pool instead of to search and rescue).</summary>
         private static bool Ejected(WingMember m) =>
             (m.Pilot != null && m.Pilot.ejected) || (m.Aircraft != null && m.Aircraft.HasEjected());
 
-        /// <summary>Why a member left (diagnostics).</summary>
         private static string LeaveReason(WingMember m, bool ours)
         {
             if (m.Released) return "released";
@@ -1072,10 +963,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
 
         public static float LongStopSeconds = 15f;
 
-        /// <summary>Diagnostics: a member taxiing that has stood still for <see cref="LongStopSeconds"/> is logged once
-        /// per stop with its phase, position and what holds it.</summary>
-        /// <summary>Day-1 sim (refit): a jet on its take-off roll swung 75 deg off the runway at full throttle and was lost. Once a
-        /// second while rolling: speed, heading and centreline error, and what the stick and pedals ask.</summary>
         private void TraceRoll(WingMember m)
         {
             if (m.Ground.Phase != GroundPhase.Roll || missionTime < m.RollTraceAt) return;
@@ -1110,13 +997,11 @@ namespace BoscaliSummer.Modules.Wing.Runtime
                                   StopDiagnostics(m.Aircraft));
         }
 
-        /// <summary>Night-1 refit and RTB runs: landed jets stood at 85 % throttle with 436 m to go and never moved. What the engines
-        /// give, whether the body can move, and who flies it (a native state still driving the inputs would show here).</summary>
         private static string StopDiagnostics(Aircraft a)
         {
             float thrust = 0f, max = 0f, rpm = -1f, thrustN = 0f, maxN = 0f;
             int n = 0;
-            // engineStates, not engines: turbines register in engineStates on enable (a.engines stays empty). Jets report thrust, props power.
+
             if (a.engineStates != null) foreach (IEngine e in a.engineStates)
             {
                 if (e == null) continue;
@@ -1151,8 +1036,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
         private float traceClock;
         private readonly HashSet<FieldTraffic> traced = new HashSet<FieldTraffic>();
 
-        /// <summary>Dev tools: every <see cref="GroundTraceSeconds"/>, each member on a field (phase, why it stands, where,
-        /// how fast) and each such field's traffic (<see cref="FieldTraffic.Describe"/>).</summary>
         private void TraceGround()
         {
             traced.Clear();
@@ -1164,7 +1047,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
                     RecoveryPilot r = m.Recovery;
                     if (r != null && (r.Phase == RecoveryPhase.Approach || r.Phase == RecoveryPhase.Landing))
                     {
-                        // Live values: the sensor is not read while the game's landing flies the aircraft.
                         Vec3 pos = m.Aircraft.GlobalPosition().ToVec3();
                         Vec3 point = r.ApproachPoint(m.Last);
                         WingLog.Logger.LogInfo($"[Recovery] trace t={missionTime:0} #{m.Number} {r.Phase} to {r.Field.Field.Name}: " +
@@ -1174,7 +1056,7 @@ namespace BoscaliSummer.Modules.Wing.Runtime
                                               $"{NativeLandingBridge.Mode(m.Pilot)}");
                     }
                     else if (r == null && m.Profile.Class != AirframeClass.FixedWing && (object)m.Aircraft != null)
-                        // Night-2 sim (H2): hovering wingmen sank at full collective; rotor speed against collective says why.
+
                         WingLog.Logger.LogInfo($"[Wing] rotor trace t={missionTime:0} #{m.Number} {m.Brain.Mind.Current} alt {m.Last.Pos.Y:0} radar " +
                                               $"{m.Last.RadarAlt:0} vy {m.Last.Vel.Y:0.0} tas {m.Last.Tas:0} rpm {m.Last.RotorRpm:0.000} collective " +
                                               $"{m.Aircraft.GetInputs().throttle:0.00}{Vertical(m)}");
@@ -1190,8 +1072,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             }
         }
 
-        /// <summary>A VTOL's lift in the ground trace: which stack flies, the collective trim against the hover estimate, and a
-        /// tiltwing's nacelle angle (night-2 sim: VL-49s that never climbed).</summary>
         private static string Vertical(WingMember m)
         {
             RotaryController c = m.Brain.Pipeline is TiltwingPipeline tw ? tw.Rotary.Controller
@@ -1203,7 +1083,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             return c == null ? mode + tilt : $"{mode} trim {c.Trim:0.00} hover {m.Profile.HoverCollective:0.00} ceiling {c.CollectiveCeiling:0.00}{tilt}";
         }
 
-        /// <summary>The wing number (#2…) of the member with <paramref name="id"/>, or its id when it has left.</summary>
         private string NumberOf(int id)
         {
             foreach (WingMember x in Members)
@@ -1219,8 +1098,7 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             {
                 AnchorSample l = SampleAnchor(0f);
                 raw = TerrainProbe.LookAhead(l.Pos, l.Vel);
-                // A task's lead is probed 15–30 s along its path too: it climbs at 5° and must see a ridge coming (review
-                // M4a I4).
+
                 if (Planner.Active) raw = Math.Max(raw, TerrainProbe.LookAheadFar(l.Pos, l.Vel));
                 any = true;
             }
@@ -1245,7 +1123,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
                 WingEvent e = Events[i];
                 if (e.Kind >= WingEventKind.TaskStarted && e.Kind <= WingEventKind.WaypointReached)
                 {
-                    // 1.0: the event trail is for bug reports (VerboseLogging); a failure stays in the normal log.
                     string task = string.Format(CultureInfo.InvariantCulture, "[Wing] t={0:0.0} task {1} {2} ({3})", e.Time, e.Task, e.Kind, e.Reason);
                     if (e.Kind == WingEventKind.TaskFailed) WingLog.Logger.LogInfo(task);
                     else WingLog.Verbose(task);

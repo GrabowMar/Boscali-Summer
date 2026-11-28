@@ -30,10 +30,7 @@ namespace BoscaliSummer.Modules.HighCommand
             context.AddService<IHighCommandView>(manager);
 
             HighCommandSettings settings = context.Settings.HighCommand;
-            // The three things a host decides about high command while a mission runs:
-            // whether it pays and whether commanders travel far enough to be intercepted.
-            // Payment sizes and the clocks around a killed
-            // commander are balance, and stay in the config file.
+
             context.AddHostSettings(new HostSettingsTable("HIGH COMMAND")
                 .Toggle(1, settings.EconomyEnabled, "STIPENDS AND KILL PAY",
                     "Pay the staff's survival income and the cash for killing an enemy commander through the vanilla faction account. Off keeps the page informational.")

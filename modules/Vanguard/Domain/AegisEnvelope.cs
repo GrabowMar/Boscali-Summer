@@ -8,11 +8,8 @@ namespace BoscaliSummer.Modules.Vanguard.Domain
         public const float SlewEnd = .40f;
         public const float ArmSeconds = .42f;
 
-        // Defence darts score on a near pass. In game the closest pass under native steering measured 12-23 m
-        // (sim readout aegis.defencePassDm); a body-sized contact sphere never registered one.
         public const float ProximityRadius = 40f;
 
-        // Relative swept contact catches real high-speed crossings between physics frames.
         public static bool Contact(Vector3 previous, Vector3 current, float radius)
         {
             Vector3 step=current-previous;

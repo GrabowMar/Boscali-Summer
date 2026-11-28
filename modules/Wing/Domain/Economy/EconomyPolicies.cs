@@ -2,8 +2,6 @@ using System;
 
 namespace BoscaliSummer.Modules.Wing.Domain
 {
-    /// <summary>Exclude non-squadron encyclopedia placeholders such as the April Fools UFO from Supply and
-    /// Loadout.</summary>
     internal static class AirframeCatalogPolicy
     {
         public static bool IsHiddenFromPanels(string unitName, string code = null, string jsonKey = null) =>

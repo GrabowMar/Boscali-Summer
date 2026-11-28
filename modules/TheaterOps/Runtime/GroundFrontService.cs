@@ -13,10 +13,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.TheaterOps.Runtime
 {
-    /// <summary>
-    /// Host-side destinations for uncommanded mobile AI vehicles. One writer assigns groups (AssignGroups, pure GroundTasking) to the staff's operation or the
-    /// front they stand near; the MissionPosition advance hook only reads. Vanilla owns spawning, driving, targeting and player orders.
-    /// </summary>
     internal sealed partial class GroundFrontService : MonoBehaviour, ISceneService
     {
         internal static GroundFrontService Active { get; private set; }
@@ -45,21 +41,20 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
             internal Group Group;
             internal int Lane;
             internal bool HasDestination;
-            /// <summary>True when no slot candidate could be placed and the member holds where it stood (the hook answers that point, never the enemy objective).</summary>
+
             internal bool Degraded;
             internal GlobalPosition Destination;
             internal float HoldX, HoldZ;
-            /// <summary>The SlotSearch candidate that last worked; -1 tries the staged point first.</summary>
+
             internal int SlotIndex = -1;
-            /// <summary>A frozen member tries the full candidate list again at this mission second.</summary>
+
             internal float RetryAt;
-            /// <summary>The destination is the furthest dry ground toward a staged point that had none (LandMarch); it is asked again at RetryAt.</summary>
+
             internal bool Marched;
             internal float AnsweredAt = -1000f;
             internal GlobalPosition Answer;
         }
 
-        /// <summary>One faction's front traces, copied every few seconds. Count is -1 until the first copy.</summary>
         private sealed class FrontTrace
         {
             internal readonly FrontlineTracePoint[] Points = new FrontlineTracePoint[FrontlineTraceLimits.MaximumPoints];
@@ -78,7 +73,7 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
             internal string Key;
             internal float FixX, FixZ;
             internal bool Offensive, Defending;
-            /// <summary>The only definition of "on the effort": the staff's last assignment chose this group for operation OpId.</summary>
+
             internal bool OnEffort;
             internal int OpId;
             internal bool FromDepot;
@@ -101,32 +96,27 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
             internal float AllFrozenSince;
             internal float FirstOnEffortAfter = -1f;
             internal int RekeysThisOperation;
-            /// <summary>A withdrawing group keeps its key and its place on the effort for the operation it began withdrawing under; a new assignment would re-form it on the spot.</summary>
+
             internal bool WithdrawSeen;
             internal int WithdrawOpId;
         }
 
-        /// <summary>Everything the service keeps per faction.</summary>
         private sealed class FactionState
         {
             internal FactionHQ HQ;
             internal readonly FrontTrace Trace = new FrontTrace();
             internal readonly List<Vector2> Sightings = new List<Vector2>(MaximumSightings);
             internal readonly List<GroundFront> Fronts = new List<GroundFront>(MaximumFronts);
-            /// <summary>Published at the end of each sweep; -1 until the first sweep ends.</summary>
+
             internal int Eligible = -1, Ungrouped, SupportSeen, SupportNavigating;
             internal int SweepEligible, SweepUngrouped, SweepSupportSeen, SweepSupportNavigating;
-            /// <summary>The operation the groups were last assigned against (0 none), for the per-operation counters and the carrier test.</summary>
+
             internal int OpId;
             internal string OpKey;
             internal float MaxContactDwell;
             internal int Rekeys, EffortSwaps;
         }
 
-        /// <summary>
-        /// Sim read: the groups assigned to operation opId, how many carry (x, z) as their fix, and their mean centroid and mean staged-target distance
-        /// to it (-1 with no group). Reads only.
-        /// </summary>
         internal void EffortDistances(FactionHQ hq, int opId, float x, float z, out int count, out int onFix, out float meanCentroid, out float meanTarget)
         {
             count = onFix = 0;
@@ -150,7 +140,6 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
         private readonly List<FactionHQ> factionHqs = new List<FactionHQ>(MaximumFactions);
         private readonly Dictionary<GroundVehicle, bool> supportCache = new Dictionary<GroundVehicle, bool>(256);
 
-        // Scratch for AssignGroups and Enroll, sized once: a pass allocates nothing.
         private readonly GroupFacts[] facts = new GroupFacts[MaximumGroups];
         private readonly bool[] chosen = new bool[MaximumGroups];
         private readonly Group[] mine = new Group[MaximumGroups];
@@ -158,7 +147,6 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
         private readonly Group[] openGroups = new Group[MaximumGroups];
         private readonly float[] frontX = new float[MaximumFronts], frontZ = new float[MaximumFronts];
 
-        /// <summary>Chainloader's plugin list is fixed once the game runs; looked up once.</summary>
         private static int rtsInstalled = -1;
 
         private TheaterOpsSettings settings;
@@ -201,7 +189,6 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
 
         private static int faults;
 
-        /// <summary>The patches call this instead of letting an exception reach vanilla's spawn path or its per-vehicle destination query; the first few per scene are logged.</summary>
         internal static void LogFault(string where, Exception error)
         {
             if (faults++ >= 3) return;
@@ -215,10 +202,8 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
             sweepCursor = 0;
         }
 
-        /// <summary>The settings object the proof's Tactics verb writes.</summary>
         internal TheaterOpsSettings Settings => settings;
 
-        /// <summary>The engine's GroundSteering capability: adapter on, host authority, no Ground Control RTS.</summary>
         internal bool SteeringAvailable => AdapterEnabled;
 
         private bool AdapterEnabled => settings != null && settings.Enabled.Value && settings.FrontlineTacticsEnabled.Value &&
@@ -233,10 +218,8 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
             CommandedDestination != null && (bool)NavigateObjectives.GetValue(vehicle) &&
             !(bool)CommandedDestination.GetValue(vehicle);
 
-        /// <summary>True while a player's order owns the vehicle: vanilla then never asks the destination query about it.</summary>
         internal static bool IsCommanded(GroundVehicle vehicle) => vehicle != null && CommandedDestination != null && (bool)CommandedDestination.GetValue(vehicle);
 
-        /// <summary>Artillery, rearm and repair vehicles answer the same destination query to shell or serve, so they never join a formation. Typed references: a game update that renames one breaks the build.</summary>
         private bool IsSupport(GroundVehicle vehicle)
         {
             if (vehicle == null) return false;
@@ -263,9 +246,6 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
             return installed;
         }
 
-        // ---- Enrolment ------------------------------------------------------------------------------------------------------
-
-        /// <summary>Depot-exit patch passes true, the sweep false. No distance gate: a vehicle joins the nearest forming group or starts one.</summary>
         internal void Enroll(GroundVehicle vehicle, bool fromDepot)
         {
             if (!Eligible(vehicle)) return;
@@ -287,7 +267,7 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
             {
                 Group candidate = groups[i];
                 if (candidate.HQ != hq || candidate.Stage == GroundStage.Withdraw || candidate.Members.Count == 0) continue;
-                // A vehicle that left a depot joins only the wave it belongs to: a group that still counts as a fresh wave. Joining an old group would lose the wave.
+
                 if (fromDepot && !(candidate.FromDepot && now - candidate.Born < GroundTasking.WaveSeconds)) continue;
                 GroundVehicle leader = candidate.Members[0].Vehicle;
                 if (leader == null) continue;
@@ -337,7 +317,7 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
                 if (factionHqs.Count >= MaximumFactions) break;
             }
             int allowance = MaximumGroups / Math.Max(1, factionHqs.Count);
-            // ponytail: at most 32 groups; the bounded double scan avoids another ownership index.
+
             for (int i = groups.Count - 1; i >= 0; i--)
             {
                 Group group = groups[i];
@@ -345,16 +325,12 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
                 for (int j = 0; j <= i; j++)
                     if (ReferenceEquals(groups[j].HQ, group.HQ)) owned++;
                 if (factionHqs.Contains(group.HQ) && owned <= allowance) continue;
-                // Releasing only our membership leaves native commands and navigation intact.
+
                 foreach (Member member in group.Members) members.Remove(member.Vehicle);
                 groups.RemoveAt(i);
             }
         }
 
-        /// <summary>
-        /// A cursor over the registry's unit list, 256 units a pass: a vehicle the sweep has not met yet (mission-placed, or spawned by anything but a depot) joins
-        /// a group. At the end of each sweep the per-faction tallies are published; they are -1 until the first sweep ends.
-        /// </summary>
         private void Sweep()
         {
             List<Unit> all = UnitRegistry.allUnits;
@@ -380,7 +356,7 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
             }
             if (sweepCursor < all.Count) return;
             sweepCursor = 0;
-            // A sweep that ends in the first seconds of a scene may have run before the mission put its vehicles out: a zero then is not "no vehicles" yet.
+
             bool settled = Time.timeSinceLevelLoad >= SettleSeconds;
             foreach (FactionState fs in factions.Values)
             {
@@ -391,13 +367,11 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
             }
         }
 
-        // ---- The pass ---------------------------------------------------------------------------------------------------------
-
         private void Update()
         {
             float now = Time.timeSinceLevelLoad;
-            if (passPhase != 0) StepPass();   // the rest of the last pass, a faction or a handful of groups a frame
-            if (!updateGate.Due(now, UpdateSeconds, 0.3125f, 1f)) return;   // every 2 s, at .3125 of the second (the first within a second): clear of the 1 Hz slots (table in HighCommandManager)
+            if (passPhase != 0) StepPass();
+            if (!updateGate.Due(now, UpdateSeconds, 0.3125f, 1f)) return;
             passPhase = 0;
             adapterOn = AdapterEnabled;
             if (!adapterOn)
@@ -406,7 +380,7 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
                 return;
             }
             ReconcileGroupShares();
-            ModuleServices.TryGet(out territory); // every pass: the mission prompt can switch the provider off
+            ModuleServices.TryGet(out territory);
             Sweep();
             for (int i = groups.Count - 1; i >= 0; i--)
             {
@@ -415,14 +389,13 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
                 if (group.Members.Count == 0) { groups.RemoveAt(i); continue; }
                 Locate(group);
             }
-            // The assignments and the group refreshes follow in the frames after this one (StepPass): one faction a frame, then RefreshGroupsPerFrame groups a frame.
+
             passNow = now;
             passFaction = 0;
             passPhase = 1;
             StepPass();
         }
 
-        // The pass in flight: 0 none, 1 assigning the factions' groups, 2 refreshing the groups; the clock it began on and the next faction / group.
         private int passPhase, passFaction, passGroup;
         private float passNow;
         private const int RefreshGroupsPerFrame = 8;
@@ -448,14 +421,10 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
                 if (passGroup < groups.Count) RefreshGroup(groups[passGroup], now);
             if (passGroup >= 0) return;
             passPhase = 0;
-            // Stamped when the pass has finished, not when it began: a pass that throws leaves the stamp to age, so within StaleSeconds the hook hands every vehicle back to vanilla.
+
             lastPass = now;
         }
 
-        /// <summary>
-        /// Removes members that are gone: a destroyed vehicle stays a casualty of its group, one a player or another mod took over (commanded, held, captured, slung)
-        /// leaves the formation, so it cannot make the rest withdraw.
-        /// </summary>
         private void Prune(Group group)
         {
             for (int j = group.Members.Count - 1; j >= 0; j--)
@@ -471,7 +440,6 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
             }
         }
 
-        /// <summary>The group's position is the centroid of its live members.</summary>
         private static void Locate(Group group)
         {
             float x = 0f, z = 0f;
@@ -484,7 +452,6 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
             group.CentroidZ = z / group.Members.Count;
         }
 
-        /// <summary>The side's front, re-copied at most every few seconds per faction, for every faction (a faction with no vehicles must still learn it has no front).</summary>
         private void CopyTrace(FactionState fs, float now)
         {
             FrontTrace trace = fs.Trace;
@@ -494,10 +461,6 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
                 trace.Points, trace.Lengths, trace.Pressure), 0, FrontlineTraceLimits.MaximumTraces);
         }
 
-        /// <summary>
-        /// One pass over the tracking database per faction: a hostile vehicle, or a hostile defensive building, seen within the fresh window. The database never ages,
-        /// so a sighting counts only while it is fresh. Positions only; each group tests its lead against them.
-        /// </summary>
         private static void CopySightings(FactionState fs, float now)
         {
             fs.Sightings.Clear();
@@ -517,13 +480,6 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
             }
         }
 
-        // ---- Assignment: the one writer ----------------------------------------------------------------------------------
-
-        /// <summary>
-        /// Decides, once per pass, which of the faction's groups carry the staff's operation (pure GroundTasking.Choose) and which hold the front they stand near.
-        /// Everything else reads these fields: the hook, the report, the proof. A group that is neither on the effort nor within reach of a front has no key and
-        /// reads vanilla.
-        /// </summary>
         private void AssignGroups(FactionState fs, float now)
         {
             FactionHQ hq = fs.HQ;
@@ -582,7 +538,6 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
             }
         }
 
-        /// <summary>onEffort: the group is on the effort after this assignment, or was before it. Only those key changes count toward the flapping bound: a front-holder moving to the next front is no flap.</summary>
         private static void Assign(FactionState fs, Group group, string key, float fixX, float fixZ, bool offensive, bool defending, bool onEffort, float now)
         {
             if (key != group.Key)
@@ -596,12 +551,11 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
             }
             group.FixX = fixX; group.FixZ = fixZ;
             group.Offensive = offensive; group.Defending = defending;
-            // Not on an attack any more: an assaulting group settles on the line.
+
             if (!offensive && group.Stage == GroundStage.Assault) SetStage(group, GroundStage.Line, now);
             if (!offensive && group.Stage == GroundStage.Contact && group.BeforeContact == GroundStage.Assault) group.BeforeContact = GroundStage.Line;
         }
 
-        /// <summary>A new key puts the group back in Rally, keeping its destinations until the same pass places the new ones (nothing is cleared, so nothing falls back to vanilla in between).</summary>
         private static void Rekey(FactionState fs, Group group, string key, float now)
         {
             if (group.Stage == GroundStage.Contact) EndContact(fs, group, now);

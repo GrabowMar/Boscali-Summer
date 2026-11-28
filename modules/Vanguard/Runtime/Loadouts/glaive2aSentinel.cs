@@ -6,7 +6,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Vanguard.Runtime
 {
-    // GLAIVE-2A hooks into the shared flight: the sentry flies itself; native Steering/ApplyAero still run after Seek.
     internal sealed partial class VanguardFlight
     {
         private SentinelDrone sentinel;
@@ -24,11 +23,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
         }
     }
 
-    /// <summary>
-    /// GLAIVE-2A SENTINEL. Every peer: the rig (ArmXX / RotorXX / TurretYaw > TurretPitch / Muzzle, each optional) and its
-    /// visuals. Server: station-keeping by forces over the native airframe, target choice and the gun. Clients follow
-    /// SentinelNet snapshots.
-    /// </summary>
     internal sealed partial class SentinelDrone : MonoBehaviour
     {
         private static readonly string[] ArmNames = { "ArmFL", "ArmFR", "ArmRL", "ArmRR" };
@@ -61,7 +55,7 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
         private GlobalPosition launchPos, hold, desired;
         private float groundY, dwell, hoverTime, holdRange, hoverLeft = SentinelProfile.HoverSeconds;
         private float nextPlan, nextScan, nextShot, nextSnapshot, lastShotAt = -99f, gazeYaw;
-        private float deployAt = -1f, dropAt = -1f; // Time.time on this peer
+        private float deployAt = -1f, dropAt = -1f;
         private float yawAngle, pitchAngle, desiredYaw, desiredPitch;
         private Vector3 aimDir = Vector3.forward;
 
@@ -86,7 +80,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             return drone;
         }
 
-        // Missing joints are skipped, never fatal: the model and this code ship separately.
         private void Rig(Transform visual)
         {
             Transform root = missile.transform;
@@ -116,7 +109,7 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
                 if (arms[i] == null) continue;
                 armRest[i] = arms[i].localRotation;
                 armAxis[i] = arms[i].parent.InverseTransformDirection(root.up);
-                // Swing so the arm tip ends up pointing outboard, whatever sign the rig used for the stowed pose.
+
                 bool front = ArmNames[i][3] == 'F';
                 Vector3 tip = Vector3.ProjectOnPlane(rotors[i] != null ? rotors[i].position - arms[i].position : Vector3.zero, root.up);
                 if (tip.sqrMagnitude < 1e-4f) tip = front ? -root.forward : root.forward;
@@ -179,7 +172,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             groundY = here.y - missile.radarAlt;
             if (Phase == SentinelPhase.Drop)
             {
-                // Arms fold, rotors spin down and it falls: scuttle on the way down or on the deck.
                 missile.SetThrottle(0f);
                 if (missile.radarAlt <= 8f || now - dropAt >= SentinelProfile.DropFuse) missile.Detonate(Vector3.up, false, false);
                 return;
@@ -233,10 +225,9 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
                 VanguardStats.Bump("glaive2a.dropped");
                 if (Rounds <= 0) VanguardStats.Bump("glaive2a.dry");
             }
-            nextSnapshot = 0f; // phase changes go out at once
+            nextSnapshot = 0f;
         }
 
-        // Shared by host and clients: phase plus the local clock the visuals key on.
         private void Mark(SentinelPhase next, float now)
         {
             if (next >= SentinelPhase.Brake && deployAt < 0f) deployAt = now;
@@ -244,7 +235,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             Phase = next;
         }
 
-        // Designation bus: the pilot's DESIGNATE, else an AI launcher's current target, else the launch target.
         private void Track()
         {
             Unit launcher = missile.owner;
@@ -255,13 +245,13 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
                 if (targets != null && targets.Count > 0) d = Alive(targets[0]);
             }
             if (d == null) d = Alive(launchTarget);
-            if (d == null) return; // keep the last point
+            if (d == null) return;
             if (d != designated)
             {
                 if (designated != null && Phase >= SentinelPhase.Brake) VanguardStats.Bump("glaive2a.reparks");
                 designated = d;
             }
-            desired = launchPos + SentinelProfile.ParkOffset(Known(d) - launchPos, true, Vector3.zero); // 8 km leash
+            desired = launchPos + SentinelProfile.ParkOffset(Known(d) - launchPos, true, Vector3.zero);
         }
 
         private static Unit Alive(Unit unit) => unit != null && !unit.disabled ? unit : null;
@@ -269,7 +259,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
         private GlobalPosition Known(Unit unit) =>
             missile.NetworkHQ != null && missile.NetworkHQ.TryGetKnownPosition(unit, out GlobalPosition known) ? known : unit.GlobalPosition();
 
-        // Every physics tick in Brake/Hover: slide the park point toward the designation, then force-hold 220 m over the ground.
         private void Hold(float dt)
         {
             hold += SentinelProfile.Slide(desired - hold, dt);
@@ -278,7 +267,7 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             toHold.y = groundY + SentinelProfile.HoverHeight - here.y;
             Rigidbody rb = missile.rb;
             Vector3 accel = SentinelProfile.HoldAccel(toHold, rb.velocity);
-            if (rb.useGravity) accel -= Physics.gravity; // the host keeps the donor's gravity flag; clients never simulate
+            if (rb.useGravity) accel -= Physics.gravity;
             rb.AddForce(accel, ForceMode.Acceleration);
         }
 
@@ -288,8 +277,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             missile.SetAimpoint(point, Vector3.zero);
         }
 
-        // Level aimpoint so Steering never pitches the nose: along the flight path while braking (no lift to fight the
-        // brake), then a slow sentry yaw on station.
         private void AimLevel(GlobalPosition here)
         {
             Vector3 v = missile.rb.velocity;
@@ -317,7 +304,7 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             Vector3 myVel = missile.rb.velocity;
             Unit best = null;
             float bestTti = float.MaxValue, currentTti = float.MaxValue;
-            // ponytail: O(all units) at 2 Hz per sentry; a spatial query if many sentries ever fly at once.
+
             List<Unit> units = UnitRegistry.allUnits;
             for (int i = 0; i < units.Count; i++)
             {
@@ -360,7 +347,7 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
 
         private void Aim()
         {
-            if (engaged == null || engaged.disabled) return; // hold the last bearing
+            if (engaged == null || engaged.disabled) return;
             Vector3 to = engaged.GlobalPosition() - muzzle.position.ToGlobalPosition();
             Vector3 rel = (engaged.rb != null ? engaged.rb.velocity : Vector3.zero) - missile.rb.velocity;
             aimDir = SentinelProfile.Lead(to, rel, gun != null ? gun.info.muzzleVelocity : 1100f, Physics.gravity).normalized;
@@ -403,7 +390,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
 
         private void Fire(bool sound)
         {
-            // Rotary donor: fireStart once per burst. A donor without audio sources must not break the physics tick.
             if (sound && !soundBroken)
                 try { Shot.Sound(gun); }
                 catch (System.Exception) { soundBroken = true; }
@@ -414,12 +400,11 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
                 if (renderer != null) renderer.enabled = true;
                 flash.Play();
             }
-            if (bullets == null) bullets = BulletSim.Create(missile, gun, null); // BulletSim destroys itself when idle
+            if (bullets == null) bullets = BulletSim.Create(missile, gun, null);
             bullets.AddBullet(muzzle, missile.rb.velocity + muzzle.forward * gun.info.muzzleVelocity, SentinelProfile.Spread,
                 SentinelProfile.BulletLife, true, .6f, new Color(1f, .55f, .2f), 0f, engaged);
         }
 
-        // Turret: yaw about the hull up, pitch (+ = barrel up) about the yawed right; the muzzle points exactly where we fire.
         private void Pose(float dt)
         {
             yawAngle = Mathf.MoveTowardsAngle(yawAngle, desiredYaw, SentinelProfile.YawRate * dt);
@@ -464,10 +449,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             hasSnapshot = true;
         }
 
-        /// <summary>
-        /// Sim status keys, numeric and dot-free: the sim's check paths split on '.', so "glaive2a.shots" is mirrored as
-        /// "glaive2a_shots", and each live sentry adds "&lt;launch key&gt;_sentinelPhase" etc.
-        /// </summary>
         internal static void Report(Dictionary<string, object> state, Dictionary<string, Missile> launched)
         {
             foreach (KeyValuePair<string, int> counter in VanguardStats.Counters)

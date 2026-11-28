@@ -11,17 +11,14 @@ using BoscaliSummer.Modules.Spooktober.Runtime;
 
 namespace BoscaliSummer.Modules.Spooktober
 {
-    /// <summary>SPOOKTOBER: a seasonal easter egg. A boss menu on MISC (kaiju, fallen ace, Hell's Army); the kaiju lives in Kaiju/.</summary>
     internal sealed class SpooktoberModule : IModule
     {
-        // The FALLEN ACE's hull, its gun on enemy pilots, its pilot, bail-out, phantom and target choice (host; one reference
-        // check while no ace is out).
         private static readonly Type[] Patches =
         {
             typeof(FallenAcePartDamagePatch), typeof(FallenAcePilotGunPatch), typeof(FallenAcePilotDamagePatch), typeof(FallenAceEjectionPatch),
             typeof(FallenAcePhantomPatch), typeof(FallenAceTargetPatch),
-            typeof(KaijuPrefabPatch), typeof(KaijuSelfDamagePatch), // the kaiju (when it is on)
-            typeof(HellMapColourPatch), typeof(HellAirbaseMapColourPatch), // HELL units and captured airfields have their own violet ink
+            typeof(KaijuPrefabPatch), typeof(KaijuSelfDamagePatch),
+            typeof(HellMapColourPatch), typeof(HellAirbaseMapColourPatch),
         };
 
         public ModuleMetadata Metadata { get; } = new ModuleMetadata("spooktober", "Spooktober");
@@ -32,11 +29,11 @@ namespace BoscaliSummer.Modules.Spooktober
             if (context.Settings.Kaiju.Enabled.Value) InstallKaiju(context);
             SpookStore.Init(context.Settings.Spooktober);
             context.AddSceneService<SpookBosses>(73).Configure(context.Settings.Spooktober, context.Logger);
-            context.AddSceneService<RadGhostWatcher>(74); // the rad look on the kaiju and the ace (every peer, local)
+            context.AddSceneService<RadGhostWatcher>(74);
             context.AddSceneService<FallenAceDirector>(75);
-            context.AddSceneService<HellPortalMapLayer>(77); // the HELLGATE sign on the map (every peer, local)
-            context.AddSceneService<HellGateDirector>(78);   // Hell's Army: waves, orders, tracks, fly-through (host)
-            // Last: MISC builds its SPOOKTOBER tab against this. The kaiju card reads whether the kaiju service exists.
+            context.AddSceneService<HellPortalMapLayer>(77);
+            context.AddSceneService<HellGateDirector>(78);
+
             context.AddService<IFallenAce>(new SpookAce());
             context.AddService<IWeatherCameraExclusion>(new HellWeatherExclusion());
             context.AddService<ISetExtras>(new SpookSetExtras(() => ModuleServices.TryGet(out IKaijuBoss _)));
@@ -47,9 +44,6 @@ namespace BoscaliSummer.Modules.Spooktober
             context.Logger.LogInfo("[Spooktober] Ready.");
         }
 
-        /// <summary>KAIJU: a mountain-sized creature the host summons and every aircraft fights (F1 > Kaiju, or the boss menu).
-        /// Spec: docs/superpowers/specs/2026-10-19-kaiju-design.md; art pipeline: Kaiju/Assets. Services come before the
-        /// boss menu's so it finds IKaijuBoss.</summary>
         private static void InstallKaiju(ModuleContext context)
         {
             context.AddSceneService<KaijuNet>(70);

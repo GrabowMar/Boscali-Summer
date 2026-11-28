@@ -5,18 +5,12 @@ using BoscaliSummer.Modules.Wing.Domain;
 using BoscaliSummer.Modules.Wing.Runtime;
 namespace BoscaliSummer.Modules.Wing.Presentation
 {
-    /// <summary>FIT and FOLLOW on the game's maximized map (spec bezel v2 §6; critic §14.12). A request waits for the
-    /// game's own MapControls (the patch applies it first thing), which then draws the map from the offsets in the same frame:
-    /// nothing flickers about the mouse, and the view stays where it was put — the game stops following once the offset is not
-    /// zero (the old SetMapTarget glide snapped back when it ended). With the private offsets missing (a game update), FIT does
-    /// nothing, with one warning.</summary>
     internal static class WmcMap
     {
         private static AccessTools.FieldRef<DynamicMap, Vector2> positionOffset, stationaryOffset;
         private static bool resolved, usable, pending, hasZoom, follow, warned;
         private static float atX, atZ, zoom;
 
-        /// <summary>FIT is available (the game's view fields were found).</summary>
         public static bool Usable
         {
             get
@@ -43,14 +37,12 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             }
         }
 
-        /// <summary>Frames <paramref name="box"/> (8 km at least, 15 % margin).</summary>
         public static void Fit(in MapBox box)
         {
             DynamicMap map = SceneSingleton<DynamicMap>.i;
             if (!Usable || !box.Any || map == null || map.mapBackground == null) return;
             Rect r = map.mapBackground.rectTransform.rect;
-            // ponytail: the bezel covers part of the map; three quarters of the shorter side is what shows beside it. Measure the
-            // panel's side and offset the centre if a wing lands under the bezel.
+
             float visible = Mathf.Min(r.width, r.height) * 0.75f;
             zoom = MapFit.Zoom(box.Span, visible, map.mapDisplayFactor);
             atX = box.CenterX;
@@ -60,7 +52,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             pending = true;
         }
 
-        /// <summary>The whole theatre: the game's widest zoom, centred.</summary>
         public static void All()
         {
             if (!Usable) return;
@@ -71,7 +62,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             pending = true;
         }
 
-        /// <summary>Back to following you (the game's own view).</summary>
         public static void Follow()
         {
             if (!Usable) return;
@@ -80,7 +70,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             pending = true;
         }
 
-        /// <summary>The view follows you (no offset of its own).</summary>
         public static bool Following
         {
             get
@@ -90,7 +79,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             }
         }
 
-        /// <summary>From the MapControls patch, just before the game draws the view from its offsets.</summary>
         internal static void Apply(DynamicMap map)
         {
             if (!pending || map == null) return;

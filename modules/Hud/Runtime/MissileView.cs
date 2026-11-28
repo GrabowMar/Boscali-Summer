@@ -3,12 +3,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Hud.Runtime
 {
-    /// <summary>
-    /// Missile POV camera: mounts the main camera on the nose of one of our missiles looking
-    /// forward with all HUD/map overlays hidden. Saves the previous following unit + state on
-    /// entry and restores both on exit; when the followed missile hits or is destroyed, returns
-    /// to the player's aircraft automatically. Client-local, no networking.
-    /// </summary>
     internal sealed class MissileView
     {
         private const float PovFov = 55f;
@@ -64,7 +58,7 @@ namespace BoscaliSummer.Modules.Hud.Runtime
                 returnTo = null;
                 returnState = null;
                 if (cam == null) return;
-                // Restore when we still own the camera OR vanilla's Cam_OnFollowingUnitDisabled already dropped it to null/freeState.
+
                 bool owned = was == null || cam.followingUnit == was || cam.followingUnit == null || cam.currentState == povState;
                 if (!owned) return;
                 Unit target = backUnit != null && !backUnit.disabled ? backUnit : LocalAircraft();
@@ -81,7 +75,6 @@ namespace BoscaliSummer.Modules.Hud.Runtime
             }
         }
 
-        /// <summary>Call each board tick: returns to plane if the missile ended, or releases if the pilot switched camera away.</summary>
         public void Tick(IReadOnlyList<Missile> missiles)
         {
             if (current == null) return;
@@ -103,7 +96,6 @@ namespace BoscaliSummer.Modules.Hud.Runtime
             }
             if (cam.followingUnit != current || cam.currentState != povState)
             {
-                // Pilot switched camera manually (or a cutscene did): release quietly.
                 current.onDisableUnit -= OnFollowedDisabled;
                 current = null;
                 index = -1;
@@ -111,7 +103,7 @@ namespace BoscaliSummer.Modules.Hud.Runtime
                 returnState = null;
                 return;
             }
-            index = at;   // the list can reorder or shrink under us; the index must never go stale
+            index = at;
         }
 
         private void OnFollowedDisabled(Unit unit)
@@ -153,7 +145,7 @@ namespace BoscaliSummer.Modules.Hud.Runtime
             current = m;
             index = at;
             cam.SetFollowingUnit(m);
-            // Subscribe after SetFollowingUnit so vanilla's Cam_OnFollowingUnitDisabled runs first and Exit() immediately re-attaches to the plane.
+
             m.onDisableUnit += OnFollowedDisabled;
             cam.SwitchState(povState);
             return true;

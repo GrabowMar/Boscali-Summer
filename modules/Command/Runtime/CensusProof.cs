@@ -11,16 +11,11 @@ using static BoscaliSummer.Core.Diagnostics.AutomationArgs;
 namespace BoscaliSummer.Modules.Command.Runtime
 {
 #if !PUBLIC_RELEASE
-    /// <summary>
-    /// Host-truth readback for the unattended census proof (<c>tests/ingame/str-2-war-tc.json</c>, <c>str-3-reduced-ff.json</c>): what the theater bag the news ticker reads holds,
-    /// the census it was applied from, a fresh measurement taken now, and the control field's own counts, with the cross-checks computed game-side. Read only; it refuses unless a nomodkit
-    /// scenario is running. Dev tooling, compiled out of public releases. Results are nested dictionaries without dots in key names; an unknown number is -1, never NaN.
-    /// </summary>
+
     public static class CensusProof
     {
         private static bool InSimRun => !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("NOMODKIT_SIM_SCENARIO"));
 
-        /// <summary>{faction (default: the local one)}: <c>census</c> (the applied census), <c>fresh</c> (measured now), <c>ticker</c>, <c>grid</c> and <c>check</c>.</summary>
         public static Dictionary<string, object> Read(Dictionary<string, object> args)
         {
             if (!InSimRun) return Failure("CensusProof", "Read", "requires a nomodkit scenario run");
@@ -67,20 +62,17 @@ namespace BoscaliSummer.Modules.Command.Runtime
                 {
                     "check", new Dictionary<string, object>
                     {
-                        // The census counts friendly bases with hostile presence from the same field the game-side loop reads; a stale or miswired figure shows here.
                         { "contestedBasesDelta", measured && gridBases >= 0 && fresh.BasesContested >= 0 ? Math.Abs(fresh.BasesContested - gridBases) : -1 },
                         { "sectorsDelta", measured && grid != null && fresh.SectorsContested >= 0 ? Math.Abs(fresh.SectorsContested - grid.ContestedSectorCount) : -1 },
-                        // The rule the grid adopted: a cell is contested only where both sides have ground weight (or two airbases of opposite owners share it). Strategic influence alone,
-                        // or a one-sided push, left cells contested under the old rule; on any map, this is 0 now.
+
                         { "contestedWithoutContact", contestedWithoutContact },
-                        // The ticker bag is the applied census, one writer: its level can differ from the applied threat only by a tick in flight.
+
                         { "tickerLevelDelta", command.LastCensusAt >= 0f ? Math.Abs(state.DefconLevel - applied.Threat) : -1 },
                     }
                 },
             };
         }
 
-        /// <summary>Cells where both sides' ground weight is above the presence threshold, and contested cells with no such contact (and no two-airbase anchor). Reads the grid's private arrays: dev tooling only.</summary>
         private static void CountContact(TacticalSectorGrid grid, out int contact, out int contestedWithoutContact)
         {
             const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
@@ -112,7 +104,6 @@ namespace BoscaliSummer.Modules.Command.Runtime
             { "frontMetres", c.FrontMetres }, { "threat", (int)c.Threat }, { "threatWhy", c.ThreatWhy.ToString() },
         };
 
-        // A scenario check compares numbers and the sim writes NaN as null: an unknown ratio is -1.
         private static float Finite(float value) => !float.IsFinite(value) ? -1f : value;
     }
 #endif

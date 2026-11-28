@@ -5,7 +5,6 @@ using BoscaliSummer.Modules.Support.Runtime;
 
 namespace BoscaliSummer.Modules.Support.Domain.Space
 {
-    /// <summary>Typed host verdict for SEND and CLAIM. Every value has words; clients never infer a reason.</summary>
     internal enum TaskedOutcome : byte
     {
         None = 0,
@@ -29,8 +28,8 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
                 case TaskedOutcome.NotPosted: return "NEGATIVE: NOT POSTED — MARK AGAIN OR WAIT FOR A FREE SLOT";
                 case TaskedOutcome.ClaimedByOther: return "NEGATIVE: ANOTHER PILOT HAS THIS CALL — IT REOPENS IF THEIR LAUNCH FAILS";
                 case TaskedOutcome.Busy: return CallWords.Refusal(CallRefusal.Busy);
-                case TaskedOutcome.LowCredit: return CallWords.Refusal(CallRefusal.LowCredit, need: detail); // no longer produced for a claim (free); kept for the wire ids
-                case TaskedOutcome.Frozen: return CallWords.Refusal(CallRefusal.Unavailable); // retired: the CR wallet freeze is gone; the value stays so the wire ids do not shift
+                case TaskedOutcome.LowCredit: return CallWords.Refusal(CallRefusal.LowCredit, need: detail);
+                case TaskedOutcome.Frozen: return CallWords.Refusal(CallRefusal.Unavailable);
                 case TaskedOutcome.Locked: return CallWords.Refusal(CallRefusal.Locked);
                 case TaskedOutcome.Cooldown: return CallWords.Refusal(CallRefusal.Cooldown, seconds: detail);
                 case TaskedOutcome.BirdBusy: return "NEGATIVE: BIRD BUSY — WAIT FOR THE NEXT TASK";
@@ -61,10 +60,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
         internal TaskedResult AsReplay() => new TaskedResult(Outcome, CallId, RequestId, Charged, Detail, true);
     }
 
-    /// <summary>
-    /// The fixed ground point of a post and the host's confirmed-MARK provenance. A fire-control selector
-    /// (<see cref="SpaceFireControl.TrySample"/>) consumes exactly these fields; M1 launches with the STANDARD behaviour.
-    /// </summary>
     internal readonly struct TaskedAim
     {
         public readonly float X, Z;
@@ -72,53 +67,37 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
         public TaskedAim(float x, float z, bool confirmedMark, bool sarOnly) { X = x; Z = z; ConfirmedMark = confirmedMark; SarOnly = sarOnly; }
     }
 
-    /// <summary>The exclusive physical resources reserved for one launch (the KINETIC bird). Host runtime implements it.</summary>
     internal interface ITaskedSlot
     {
-        /// <summary>Non-mutating: the resources would still accept a physical launch right now.</summary>
         bool CanCommit();
-        /// <summary>Records the physical launch (bird busy and cooldown). Called once, only after the board accepted the receipt.</summary>
+
         bool Commit();
         void Cancel();
     }
 
-    /// <summary>Everything the desk needs from the live game: clock, census, contacts and non-money host authority.</summary>
     internal interface ITaskedPorts
     {
         float Now { get; }
-        /// <summary>Connected humans of this faction (host census; the desk holds the 60 s profile hysteresis).</summary>
+
         int Humans { get; }
         SpaceContacts Contacts { get; }
-        /// <summary>
-        /// Host authority for one player and action: identity, authorisation, tier floor, request cooldown and live uplinks.
-        /// <paramref name="charge"/> is false only when the host waives all charging (the dev bypass).
-        /// <paramref name="baselinePrice"/> is the host-priced STANDARD call for this player.
-        /// </summary>
+
         TaskedOutcome Authorize(ulong player, SupportActionId action, bool claiming,
             out int baselinePrice, out bool charge, out int detail);
-        /// <summary>Reserves the physical resources, or returns null with the typed reason.</summary>
+
         ITaskedSlot Reserve(ulong player, in TaskedCall call, out TaskedOutcome refusal);
-        /// <summary>A physical launch was accepted and settled.</summary>
+
         void Fired(TaskedLaunchJob job);
-        /// <summary>
-        /// Friendly standoff: no friendly player aircraft is inside the standoff of this impact point (global coordinates).
-        /// Evaluated on every launch gate; an unreadable position must answer false.
-        /// </summary>
+
         bool ImpactClear(float x, float z);
         void Warn(string message);
     }
 
     internal interface ITaskedLauncher
     {
-        /// <summary>
-        /// Starts the physical launch. Immediately after a real native spawn the launcher must call
-        /// <see cref="TaskedLaunchJob.ReportSpawn"/> and destroy that spawn when it returns false; with no spawn it must call
-        /// <see cref="TaskedLaunchJob.ReportFailure"/>. It may do either later (delayed launches).
-        /// </summary>
         void Launch(TaskedLaunchJob job);
     }
 
-    /// <summary>One reserved claim's immutable launch work. Only the final launch receipt settles it.</summary>
     internal sealed class TaskedLaunchJob
     {
         public readonly int CallId, RequestId;
@@ -136,14 +115,12 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
         {
             Desk = desk; Slot = slot; Claim = claim; Call = call; Pilot = pilot; RequestId = requestId;
             LaunchedAt = launchedAt; CallId = call.Id; Action = call.Action;
-            // A post is a host snapshot of fixed ground points taken at SEND: the rod flies at the first one for the post's whole
-            // 600 s life, whether or not the MARK it came from has since lapsed.
+
             SpaceMark mark = call.MarkAt(0);
             Aim = new TaskedAim(mark.X, mark.Z, true, mark.Source == BirdKind.Radar);
             ImpactX = mark.X; ImpactZ = mark.Z;
         }
 
-        /// <summary>Where the rod will actually land (the sampled impact); the friendly standoff is judged here. Defaults to the aim.</summary>
         public float ImpactX { get; private set; }
         public float ImpactZ { get; private set; }
 
@@ -156,10 +133,9 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
 
         public bool Final { get; internal set; }
         public bool Spawned { get; internal set; }
-        /// <summary>The launcher is holding the rod for a prelaunch dwell and will report a receipt or a failure later.</summary>
+
         public bool Deferred { get; private set; }
 
-        /// <summary>Declares a delayed launch. False once the job is final (nothing may be held for it any more).</summary>
         public bool Defer()
         {
             if (Final) return false;
@@ -167,20 +143,15 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
             return true;
         }
 
-        /// <summary>Non-mutating preflight to run immediately before the native spawn.</summary>
         public bool CanLaunch => Desk.CanLaunch(this);
-        /// <summary>The typed reason <see cref="CanLaunch"/> is false right now (None while it is true).</summary>
+
         public TaskedOutcome WhyNot => Desk.WhyNot(this);
-        /// <summary>The native launch happened. False means the receipt was refused: delete that spawn.</summary>
+
         public bool ReportSpawn() => Desk.ReportSpawn(this);
-        /// <summary>No native launch happened: the escrow returns and the call reopens.</summary>
+
         public void ReportFailure(TaskedOutcome reason = TaskedOutcome.DeliveryFailed) => Desk.ReportFailure(this, reason);
     }
 
-    /// <summary>
-    /// One faction's host-authoritative TASKED path: SEND, atomic CLAIM, launch receipt and the bird slot.
-    /// Every request id replays its exact receipt; no client supplies a price, weight or outcome.
-    /// </summary>
     internal sealed class TaskedDesk
     {
         public const int MaxReceipts = 256;
@@ -219,14 +190,11 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
         }
 
         public TaskedBoard Board => board;
-        /// <summary>Raised once when a queued claim reaches its final verdict (winner, loser, failure or scene end).</summary>
-        public event Action<ulong, int, TaskedResult> Resolved;
 
-        // ---- SEND ------------------------------------------------------------------------------
+        public event Action<ulong, int, TaskedResult> Resolved;
 
         public TaskedResult Send(ulong player, int requestId, int[] markIds)
         {
-            // OVERLORD's identity is reserved: a human request can never post as WATCH OFFICER.
             if (player == SpaceContacts.WatchOfficerId) return new TaskedResult(TaskedOutcome.Unavailable, 0, requestId);
             return SendGuarded(player, requestId, markIds, false, SupportActionId.Artillery);
         }
@@ -235,14 +203,9 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
             player == SpaceContacts.WatchOfficerId ? new TaskedResult(TaskedOutcome.Unavailable, 0, requestId) :
                 SendGuarded(player, requestId, new[] { contactId }, false, SupportActionId.OrbitalIntel);
 
-        /// <summary>
-        /// WATCH OFFICER OVERLORD's SEND: the same builder a human uses, but the post is labelled WATCH OFFICER, carries no effort
-        /// tokens. It earns nothing.
-        /// </summary>
         public TaskedResult SendWatchOfficer(int requestId, int[] markIds) =>
             SendGuarded(SpaceContacts.WatchOfficerId, requestId, markIds, true, SupportActionId.Artillery);
 
-        /// <summary>The post capacity for the current human census (the board's own rule), for callers that must leave room.</summary>
         public int Capacity
         {
             get
@@ -289,10 +252,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
             return Remember(key, TaskedOutcome.Posted, id, 0, 0);
         }
 
-        /// <summary>
-        /// Posts a host-built package (a CYBER BURN) as one TASKED call: one fixed point, the maker as the only contributor.
-        /// Posted / NotPosted (board full, a duplicate of the same kind on that node, or a disallowed action).
-        /// </summary>
         public TaskedResult PostPackage(ulong maker, SupportActionId action, int nodeId, float x, float z, float effort)
         {
             try
@@ -320,10 +279,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
 
         public const int MaxWatchPostsPerDomain = 1, WatchReserveSlots = 2;
 
-        /// <summary>
-        /// WATCH OFFICER OVERLORD's CYBER BURN package or SOF team post: the same one-point host post a human operator makes, labelled WATCH OFFICER, with no effort tokens (it earns nothing), at
-        /// most <see cref="MaxWatchPostsPerDomain"/> live per domain and never into the last <see cref="WatchReserveSlots"/> board slots (they stay for humans). A pilot who fires it pays nothing. Posted / NotPosted (no room, the domain's post is still up, or a duplicate) / Unavailable (not a host post).
-        /// </summary>
         public TaskedResult PostWatchOfficerPackage(SupportActionId action, int nodeId, float x, float z)
         {
             try
@@ -332,7 +287,7 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
                 if (retired || nodeId <= 0 || !SpaceRules.MissionTime(now) || !TaskedKinds.IsHostPost(action)) return new TaskedResult(TaskedOutcome.Unavailable, 0, 0);
                 if (profile == null) profile = new TaskedHumanProfile(ports.Humans, now);
                 int humans = profile.Observe(ports.Humans, now);
-                // A team in trouble outranks a team doing its job: a COVER request may take the place of OVERLORD's own LASE post (never the other way round, never a human's post).
+
                 if (action == SupportActionId.SofCover && board.CountWatchOfficer(now, TaskedKinds.DomainOf(action)) >= MaxWatchPostsPerDomain) WithdrawOwnLase(now);
                 if (board.CountWatchOfficer(now, TaskedKinds.DomainOf(action)) >= MaxWatchPostsPerDomain || board.Count + 1 > TaskedBoard.CapacityFor(humans) - WatchReserveSlots)
                     return new TaskedResult(TaskedOutcome.NotPosted, 0, 0);
@@ -358,7 +313,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
                 if (info[i].Call.WatchOfficer && info[i].Call.Action == SupportActionId.SofLase && !info[i].Held) { board.Withdraw(info[i].Call.Id); return; }
         }
 
-        /// <summary>Withdraws the open post of <paramref name="action"/> whose one point has mark id <paramref name="markId"/> (a SOF team post that no longer applies). False when none was open.</summary>
         public bool WithdrawPost(SupportActionId action, int markId)
         {
             try
@@ -376,8 +330,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
             }
         }
 
-        // ---- CLAIM -----------------------------------------------------------------------------
-
         public TaskedResult Claim(ulong player, int requestId, int callId, bool favorite = false)
         {
             try { return ClaimCore(player, requestId, callId, favorite); }
@@ -394,7 +346,7 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
             var key = new Key(player, requestId, Kind.Claim);
             if (receipts.TryGetValue(key, out Receipt known)) return known.Result.AsReplay();
             if (retired) return new TaskedResult(TaskedOutcome.Unavailable, callId, requestId);
-            Advance(); // an overdue arbitration window resolves before this claim is judged
+            Advance();
             if (receipts.TryGetValue(key, out known)) return known.Result.AsReplay();
             float now = ports.Now;
             if (!SpaceRules.MissionTime(now)) return new TaskedResult(TaskedOutcome.Unavailable, callId, requestId);
@@ -416,7 +368,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
             return queued;
         }
 
-        /// <summary>The pilot currently holding a post (a claim won and not yet fired or released), for the CLAIMED BY words.</summary>
         public bool TryHolder(int callId, out ulong pilot)
         {
             pilot = 0;
@@ -435,9 +386,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
             return false;
         }
 
-        // ---- Time ------------------------------------------------------------------------------
-
-        /// <summary>Call every frame: resolves arbitration windows, starts launches and enforces the LAUNCHING deadline.</summary>
         public void Tick() => Advance();
 
         private void Advance()
@@ -481,7 +429,7 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
                     {
                         Warn("Arbitration threw: " + e.Message);
                         if (i < waiting.Count && ReferenceEquals(waiting[i], queue)) waiting.RemoveAt(i);
-                        FinishAll(queue, TaskedOutcome.Reopened); // contenders still pending; finished ones are untouched
+                        FinishAll(queue, TaskedOutcome.Reopened);
                     }
                 }
             }
@@ -496,19 +444,13 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
                 if (queue.Contenders[c].Pilot == claim.Pilot && queue.Contenders[c].RequestId == claim.RequestId) winner = queue.Contenders[c];
             if (winner == null) { board.Release(claim); FinishAll(queue, TaskedOutcome.Reopened); return; }
             bool launching = Start(winner, claim, call, now);
-            // Losers hear the truth only once the winner's outcome is known: held by a live launch, or the call reopened.
+
             TaskedOutcome verdict = launching ? TaskedOutcome.ClaimedByOther : TaskedOutcome.Reopened;
             for (int c = 0; c < queue.Contenders.Count; c++)
                 if (!ReferenceEquals(queue.Contenders[c], winner))
                     Finish(new Key(queue.Contenders[c].Pilot, queue.Contenders[c].RequestId, Kind.Claim), verdict, queue.CallId, 0, 0);
         }
 
-        // ---- Launch ----------------------------------------------------------------------------
-
-        /// <summary>
-        /// Revalidate, reserve, escrow, begin launch, start the launcher. Fail-closed: any exception undoes exactly what
-        /// was taken. Returns true when the launch started (the winner holds the call), false when it was refused first.
-        /// </summary>
         private bool Start(Contender winner, in TaskedClaim claim, TaskedCall call, float now)
         {
             var key = new Key(winner.Pilot, winner.RequestId, Kind.Claim);
@@ -516,7 +458,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
             TaskedLaunchJob job = null;
             try
             {
-                // Revalidate everything the host decides. A claim is free: nothing is taken, so nothing needs undoing but the bird and the claim.
                 TaskedOutcome refusal = Judge(winner.Pilot, call, out int detail);
                 if (refusal != TaskedOutcome.None) { board.Release(claim); Finish(key, refusal, call.Id, 0, detail); return false; }
                 slot = ports.Reserve(winner.Pilot, call, out refusal);
@@ -546,7 +487,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
             return true;
         }
 
-        /// <summary>Returns exactly what a failed start took: the bird and the claim. Each step is isolated.</summary>
         private void Undo(ITaskedSlot slot, in TaskedClaim claim)
         {
             if (slot != null) try { slot.Cancel(); } catch (Exception e) { Warn("Bird release threw: " + e.Message); }
@@ -565,7 +505,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
             return SpaceRules.MissionTime(now) && board.CanLaunch(job.Claim, now) && Clear(job) && job.Slot.CanCommit();
         }
 
-        /// <summary>Why a launch right now would be refused, for the typed receipt and words. None when it would be accepted.</summary>
         internal TaskedOutcome WhyNot(TaskedLaunchJob job)
         {
             if (job == null || retired) return TaskedOutcome.DeliveryFailed;
@@ -577,10 +516,8 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
             return job.Slot.CanCommit() ? TaskedOutcome.None : TaskedOutcome.UplinkDown;
         }
 
-        /// <summary>Friendly standoff on the sampled impact. A port fault fails closed.</summary>
         private bool Clear(TaskedLaunchJob job)
         {
-            // The friendly standoff guards an impact point; a CYBER package has none.
             if (job.Call.Domain != TaskedDomain.Space) return true;
             try { return ports.ImpactClear(job.ImpactX, job.ImpactZ); }
             catch (Exception e) { Warn("Standoff check threw: " + e.Message); return false; }
@@ -588,7 +525,7 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
 
         internal bool ReportSpawn(TaskedLaunchJob job)
         {
-            if (job == null || job.Final || !ReferenceEquals(job.Desk, this)) return false; // a replayed or stale receipt never counts
+            if (job == null || job.Final || !ReferenceEquals(job.Desk, this)) return false;
             float now = ports.Now;
             if (!CanLaunch(job))
             {
@@ -613,7 +550,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
             Fail(job, reason == TaskedOutcome.None || reason == TaskedOutcome.Fired ? TaskedOutcome.DeliveryFailed : reason);
         }
 
-        /// <summary>No physical launch: the claim releases exactly once.</summary>
         private void Fail(TaskedLaunchJob job, TaskedOutcome outcome)
         {
             if (job.Final) return;
@@ -623,15 +559,9 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
             Finish(new Key(job.Pilot, job.RequestId, Kind.Claim), outcome, job.CallId, 0, 0);
         }
 
-        // ---- Judgement -------------------------------------------------------------------------
-
-        /// <summary>Host authority (perk, readiness, cooldown, uplinks) re-judged at the moment of the claim. A claim costs nothing.</summary>
         private TaskedOutcome Judge(ulong player, TaskedCall call, out int detail) =>
             ports.Authorize(player, call.Action, true, out _, out _, out detail);
 
-        // ---- Lifecycle -------------------------------------------------------------------------
-
-        /// <summary>Scene or space teardown: in-flight launches fail once, queued claims end, every old callback is inert.</summary>
         public void Retire()
         {
             if (retired) return;
@@ -643,8 +573,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
             board.Clear();
         }
 
-        // ---- Receipts --------------------------------------------------------------------------
-
         private Waiting FindWaiting(int callId)
         {
             for (int i = 0; i < waiting.Count; i++) if (waiting[i].CallId == callId) return waiting[i];
@@ -654,9 +582,7 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
         private TaskedResult Remember(in Key key, TaskedOutcome outcome, int callId, int charged, int detail)
         {
             var result = new TaskedResult(outcome, callId, key.Request, charged, detail);
-            // Only a SEND that really posted is kept (a re-sent request must not post twice). A refusal consumed nothing and the host's
-            // per-player replay cache already replays the exact answer, so it never takes a slot in this shared 256-slot table,
-            // where one player's refused spam could otherwise evict another player's finished receipts.
+
             if (outcome == TaskedOutcome.Posted && MakeRoom()) Store(key, result, false);
             return result;
         }
@@ -667,7 +593,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
             order.Enqueue(key);
         }
 
-        /// <summary>Bounded table: evict the oldest finished receipt; pending claims are never dropped.</summary>
         private bool MakeRoom()
         {
             if (receipts.Count < MaxReceipts) return true;

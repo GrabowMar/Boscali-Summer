@@ -4,22 +4,19 @@ using NOAvionics;
 
 namespace BoscaliSummer.Modules.Support.Presentation.Ops
 {
-    /// <summary>Small shared helpers of the OPS page and the front windows.</summary>
     internal static class OpsKit
     {
-        /// <summary>The vanilla map grid square (what the map's own corner readout shows), else plain kilometres.</summary>
         public static string Grid(float x, float z)
         {
             DynamicMap map = SceneSingleton<DynamicMap>.i;
             if (map != null && map.gridLabels != null)
             {
                 try { return map.gridLabels.GetGridPosition(new GlobalPosition(x, 0f, z)).ToUpperInvariant(); }
-                catch (Exception) { /* fall back to kilometres */ }
+                catch (Exception) {  }
             }
             return FallbackGrid(x, z);
         }
 
-        /// <summary>Answers when the map has no grid labels (kilometres). The offline renders swap in a letter-and-digit grid so fixture text is as short as the game's.</summary>
         internal static Func<float, float, string> FallbackGrid = (x, z) => TheaterGrid.Kilometres(x, z);
 
         public static AvControl.Spec Spec(string label, Action click, AvButtonStyle style = AvButtonStyle.Default, AvIcon icon = AvIcon.None) =>

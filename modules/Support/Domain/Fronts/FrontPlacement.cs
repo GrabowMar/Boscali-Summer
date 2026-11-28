@@ -3,7 +3,6 @@ using System.Collections.Generic;
 
 namespace BoscaliSummer.Modules.Support.Domain.Fronts
 {
-    /// <summary>Pure placement helpers for the organic fronts (world metres). The host decides legality with these.</summary>
     internal static class FrontPlacement
     {
         internal readonly struct Base
@@ -21,7 +20,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Fronts
             return (float)Math.Sqrt(dx * dx + dz * dz);
         }
 
-        /// <summary>Index of the nearest base we hold within <paramref name="within"/> metres (a carrier only when allowed), or -1.</summary>
         public static int NearestHeld(IReadOnlyList<Base> bases, float x, float z, float within, bool allowCarrier)
         {
             int best = -1; float bestD = within;
@@ -35,7 +33,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Fronts
             return best;
         }
 
-        /// <summary>The nearest land base is ours (false when there is no land base).</summary>
         public static bool OwnGround(IReadOnlyList<Base> bases, float x, float z)
         {
             bool ours = false; float bestD = float.PositiveInfinity;
@@ -48,21 +45,12 @@ namespace BoscaliSummer.Modules.Support.Domain.Fronts
             return ours;
         }
 
-        /// <summary>Ring radii (metres) a picked camp widens to when its point does not fit (ruling R13), and the bearings per ring.</summary>
         public static readonly float[] CampRings = { 400f, 800f, 1500f };
         public const int CampBearings = 12;
 
-        /// <summary>
-        /// Where a picked camp may stand, nearest first: the point itself, then <see cref="CampRings"/> round it at <see cref="CampBearings"/> spread bearings, own ground only
-        /// (<see cref="OwnGround"/>). At most 1 + 3 x 12 = 37 spots. <paramref name="into"/> is cleared first.
-        /// </summary>
         public static void CampSpots(IReadOnlyList<Base> bases, float x, float z, List<(float X, float Z)> into) =>
             Spots(x, z, into, (cx, cz) => OwnGround(bases, cx, cz));
 
-        /// <summary>
-        /// Where a picked EW truck (DEPLOY or RELOCATE) may stand, nearest first: the point, then the camp rings round it (ruling R38), keeping only spots within
-        /// <paramref name="reach"/> of one of <paramref name="centers"/> (the 20 km data center rule). At most 37 spots. <paramref name="into"/> is cleared first.
-        /// </summary>
         public static void TruckSpots(IReadOnlyList<(float X, float Z)> centers, float x, float z, float reach, List<(float X, float Z)> into) =>
             Spots(x, z, into, (cx, cz) => WithinReach(centers, cx, cz, reach));
 
@@ -73,7 +61,7 @@ namespace BoscaliSummer.Modules.Support.Domain.Fronts
             foreach (float r in CampRings)
                 for (int step = 0; step < CampBearings; step++)
                 {
-                    double angle = step * 5 % CampBearings * 2.0 * Math.PI / CampBearings; // 5 is coprime with 12: neighbours in the list sit far apart on the ring
+                    double angle = step * 5 % CampBearings * 2.0 * Math.PI / CampBearings;
                     float cx = x + (float)(Math.Sin(angle) * r), cz = z + (float)(Math.Cos(angle) * r);
                     if (keep(cx, cz)) into.Add((cx, cz));
                 }

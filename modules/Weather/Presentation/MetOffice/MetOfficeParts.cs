@@ -7,7 +7,6 @@ using UnityEngine.UI;
 
 namespace BoscaliSummer.Modules.Weather.Presentation
 {
-    /// <summary>A grid of equal kit buttons with a chosen row height (AvButtons is fixed to wrapped-label height). Rows are 4 apart.</summary>
     internal sealed class MetControlGrid : AvPart
     {
         private readonly int columns;
@@ -38,10 +37,6 @@ namespace BoscaliSummer.Modules.Weather.Presentation
         public override void Restyle() { foreach (AvControl c in Controls) c.Restyle(); }
     }
 
-    /// <summary>
-    /// The console's card: a chamfered frame with the title in key colour, a muted caption, an optional header button on the right, an optional 3 px rail,
-    /// and a stack of fixed-height parts below. The kit's AvCard has no caption, and its nested flow pads 8 px on every side.
-    /// </summary>
     internal sealed class MetCard : AvPart
     {
         private const float PadX = 10f, TitleTop = 6f, TitleH = 14f, BodyTop = 24f, BottomPad = 6f;
@@ -56,7 +51,6 @@ namespace BoscaliSummer.Modules.Weather.Presentation
         private AvState railState;
         private bool hasRail;
 
-        /// <summary>The rect child parts are created under.</summary>
         public RectTransform Content => Rect;
 
         public MetCard(RectTransform parent, AvTicker ticker, string titleText)
@@ -75,7 +69,6 @@ namespace BoscaliSummer.Modules.Weather.Presentation
             Restyle();
         }
 
-        /// <summary>Adds a fixed-height part under the previous one.</summary>
         public T Add<T>(T part, float height, float gapBefore = MetOfficeLayout.Gap) where T : AvPart
         {
             parts.Add(part); heights.Add(height); gaps.Add(parts.Count == 1 ? 0f : gapBefore);
@@ -87,7 +80,6 @@ namespace BoscaliSummer.Modules.Weather.Presentation
 
         public void SetCaption(string text) { if (AvText.Set(caption, text) && placed) Place(lastSlot); }
 
-        /// <summary>A button in the header, right-aligned.</summary>
         public AvControl SetHeaderControl(AvControl.Spec spec, float width)
         {
             headerControl = AvControl.Make(Rect, spec);

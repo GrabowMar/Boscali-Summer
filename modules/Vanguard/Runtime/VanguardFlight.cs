@@ -5,34 +5,27 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Vanguard.Runtime
 {
-    /// <summary>
-    /// Server-side guidance for one Vanguard missile. Replaces OpticalSeekerCruiseMissile.Seek/SlowChecks
-    /// (see VanguardPatches); vanilla Steering/ApplyAero still fly the airframe toward the aimpoint we set.
-    /// Re-plans at 5 Hz; only the interceptor's proximity check runs every physics tick.
-    /// </summary>
     internal sealed partial class VanguardFlight
     {
         private const float PlanInterval = 0.2f;
         private const float EffectInterval = 0.5f;
-        // Cold launch: the dart falls clear unpowered (motor delayTimer in the bundle), slewing its nose
-        // onto the intercept point so it lights already pointed at threats from any direction.
+
         private const float DropPhase = AegisEnvelope.SlewEnd;
         private const float DropSlewDegPerSec = 1000f;
 
-        // Missile.pierceDamage is private; the interceptor scales its own warhead's pierce by closure speed.
         private static readonly AccessTools.FieldRef<Missile, float> PierceDamage = AccessTools.FieldRefAccess<Missile, float>("pierceDamage");
 
         private readonly Missile missile;
         private readonly VanguardRole role;
         private readonly Unit launcher;
-        private readonly float seed; // 0..1 per-missile variation, from the instance id
+        private readonly float seed;
         private readonly int slot;
         private readonly GlobalPosition launchPos;
         private readonly GlobalPosition fallbackAim;
         private readonly Vector3 bearing;
         private readonly float cruiseAltitude;
         private Unit target;
-        /// <summary>The launcher's landing zone, read once at release: gliders aim at it instead of their designation, and moving it later never diverts this flight.</summary>
+
         private readonly GlobalPosition? landingZone;
         private bool fins;
         private Vector3 previousInterceptRelative;
@@ -116,7 +109,7 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             if (role == VanguardRole.Gunship)
             {
                 TickGunship();
-                return; // Native Steering/ApplyAero still run after this seeker hook.
+                return;
             }
             if (role == VanguardRole.Scout)
             {
@@ -134,7 +127,7 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
                 if (missile.timeSinceSpawn >= AegisEnvelope.DropClearSeconds && missile.timeSinceSpawn < DropPhase) SlewDuringDrop();
                 CheckIntercept();
                 if (missile.disabled) return;
-                // Hit-to-kill needs sub-metre contact at ~1.5 km/s of closure: the dart re-aims every tick, not at the 5 Hz plan.
+
                 if (missile.IsServer && missile.timeSinceSpawn >= DropPhase) PlanIntercept(missile.GlobalPosition());
             }
             if (role == VanguardRole.Drone)
@@ -161,10 +154,10 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             if (missile.disabled) return;
             missile.UpdateRadarAlt();
             float age = missile.timeSinceSpawn;
-            if (!missile.IsTangible() && age > (role == VanguardRole.Scout ? KestrelProfile.ClearSeconds : role == VanguardRole.Lander ? 2.5f : 1.5f)) missile.SetTangible(true); // the gliders leave through the hold
-            if (role == VanguardRole.Scout) return; // KESTREL ends itself, quietly: station clock, hard cap, ground (KestrelDrone)
+            if (!missile.IsTangible() && age > (role == VanguardRole.Scout ? KestrelProfile.ClearSeconds : role == VanguardRole.Lander ? 2.5f : 1.5f)) missile.SetTangible(true);
+            if (role == VanguardRole.Scout) return;
             float minimumSpeed = role == VanguardRole.Sentinel ? 0f : role == VanguardRole.Lander ? HamilcarMinSpeed()
-                : VanguardKeys.IsGunDrone(role) || role == VanguardRole.Drone ? 25f : 60f; // the sentry hovers, the cargo glider lands; a 30 g REMORA bleeds speed in a hard turn and must not read it as a stall (2026-10-27)
+                : VanguardKeys.IsGunDrone(role) || role == VanguardRole.Drone ? 25f : 60f;
             if (age > Lifetime() || (age > 10f && missile.speed < minimumSpeed && role != VanguardRole.Towed && !underwater)) Detonate();
         }
 
@@ -222,7 +215,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             }
             else
             {
-                // Orbit: aim off the starboard beam so the airframe holds a constant turn.
                 Vector3 fwd = missile.transform.forward;
                 fwd.y = 0f;
                 fwd = fwd.sqrMagnitude > 1e-4f ? fwd.normalized : bearing;
@@ -231,7 +223,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             point.y = cruiseAltitude;
             missile.SetAimpoint(point, Vector3.zero);
         }
-
 
         private void Effects()
         {
@@ -242,7 +233,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             if (role == VanguardRole.Towed) SeduceTowed();
         }
 
-        // Radar-guided missiles chasing the launcher may switch onto this airframe.
         private void SeduceThreats()
         {
             if (!(launcher is Aircraft aircraft) || aircraft.disabled) return;

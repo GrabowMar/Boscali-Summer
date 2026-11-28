@@ -7,12 +7,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 {
     internal static partial class VanillaMfdRebuild
     {
-        // ------------------------------------------------------------ MIS briefing-board parts
-        //
-        // Module-local kit parts (AvPart subclasses) for the MIS console. Each one measures from its real
-        // text at the width it is given (one Lay() shared by Measure and Place, so they cannot disagree) and
-        // calls Changed() whenever a setter can alter its height.
-
         private static Color StateFill(AvState state) =>
             AvStyleHost.FuiFill("metric-fill " + AvStates.Class(state), AvTheme.Accent);
 
@@ -29,11 +23,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             return bar;
         }
 
-        /// <summary>
-        /// The escalation ladder as one horizontal track: three gates (conventional, tactical, strategic)
-        /// with a node, name, threshold and state word each. The lit track is the score's progress; every
-        /// state reads as a word as well as a colour.
-        /// </summary>
         private sealed class EscalationLadderPart : AvPart
         {
             private const float Pad = 12f, Node = 12f;
@@ -142,11 +131,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             }
         }
 
-        /// <summary>
-        /// A checklist line: a state icon (open circle, ticked circle, cross), the objective, a mono value on
-        /// the right (distance or DONE) and a thin progress bar. The icon is a real icon-font glyph; inline
-        /// glyph characters in label text do not resolve against the label font.
-        /// </summary>
         private sealed class ChecklistRow : AvPart
         {
             private const float PadX = 12f, PadY = 8f, IconW = 26f, BarH = 3f;
@@ -172,7 +156,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 Restyle();
             }
 
-            /// <summary>Hover help shown in the console footer.</summary>
             public string Help { set { frame.raycastTarget = true; AvHelpTip.Attach(frame.gameObject, value); } }
 
             public void Set(string titleText, string subText, string valueText, float fraction, bool showBar, AvIcon glyph, AvState st)

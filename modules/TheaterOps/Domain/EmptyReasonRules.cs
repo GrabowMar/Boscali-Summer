@@ -3,7 +3,6 @@ using BoscaliSummer.Core.Contracts;
 
 namespace BoscaliSummer.Modules.TheaterOps.Domain
 {
-    /// <summary>Why a front was not offered. Counted per candidate by LivingWarRules.Choose.</summary>
     internal enum WarReject : byte { None, BadFix, Gone, NoPresence, NoSteering, NoCarrier, HeldQuiet, PostureRatio, Vetoed }
 
     internal struct RejectTally { internal int BadFix, Gone, NoPresence, NoSteering, NoCarrier, HeldQuiet, PostureRatio, Vetoed, Candidates; }
@@ -12,19 +11,13 @@ namespace BoscaliSummer.Modules.TheaterOps.Domain
     {
         internal bool Healthy, HasTerritory, OperationLive, MissionHasGroundWar;
         internal float SecondsToFirstDeal;
-        internal GroundReason GroundReason;      // debounced over two reviews by the engine
+        internal GroundReason GroundReason;
         internal int DeckCount;
         internal RejectTally Tally;
     }
 
-    /// <summary>The typed reason a deck is empty, in the order a pilot can act on it (annex 01 E3, design N-17).</summary>
     internal static class EmptyReasonRules
     {
-        /// <summary>
-        /// None when the deck has a card. seconds = the countdown the reason shows (first deal, veto expiry), else 0.
-        /// Order: StaffFault, FirstReview, NoTerritoryField, NoGroundWar, NoFronts (no live candidate), then the ground reason when steering rejects dominate,
-        /// OperationLive, then the dominant reject (Vetoed, then NoCarrier and NoPresence together, then PostureRatio, then HeldQuiet; ties in that order), else NoFronts.
-        /// </summary>
         internal static TheaterEmptyReason Decide(in EmptyInputs i, float vetoSecondsLeft, out float seconds)
         {
             seconds = 0f;

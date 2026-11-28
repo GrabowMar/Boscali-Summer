@@ -3,7 +3,6 @@ using BoscaliSummer.Core.Math;
 
 namespace BoscaliSummer.Modules.Weather.Domain
 {
-    /// <summary>Where a sky may sit in a story (spec 5.1). The stories arrive in a later slice; the roles are part of each sky's definition.</summary>
     [Flags]
     internal enum Role : ushort
     {
@@ -11,7 +10,6 @@ namespace BoscaliSummer.Modules.Weather.Domain
         Clearing = 64, PostFrontal = 128, Build = 256, Cell = 512, Decay = 1024, Marine = 2048,
     }
 
-    /// <summary>The jitter allowance of one sky layer group (spec 4.1): the share of its own base it may move, the absolute cover it may gain or lose, and the ladder rungs it may move.</summary>
     internal readonly struct JitterRow
     {
         public JitterRow(float baseFrac, float cover, int rungs) { BaseFrac = baseFrac; Cover = cover; Rungs = rungs; }
@@ -24,7 +22,6 @@ namespace BoscaliSummer.Modules.Weather.Domain
         public static readonly JitterRow ThinLayers = new JitterRow(0.05f, 0.08f, 1);
     }
 
-    /// <summary>One authored sky: its nominal columns (complete and derived) plus what the rules and the jitter need to know about how it was built.</summary>
     internal sealed class SkyDef
     {
         public int Index;
@@ -32,7 +29,7 @@ namespace BoscaliSummer.Modules.Weather.Domain
         public WeatherRegimeType Class;
         public Role Roles;
         public float OpeningWeight = 1f;
-        /// <summary>Patchy: local cells over mostly open sky. Never in an opening pool.</summary>
+
         public bool Patchy;
         public bool HasLow, HasMid, HasHigh, Embedded;
         public GenusRow Genus;
@@ -42,7 +39,6 @@ namespace BoscaliSummer.Modules.Weather.Domain
         public int Number => Index + 1;
     }
 
-    /// <summary>The fluent sky builder of spec 4. A sky is archetypes plus overrides; there is no hand-written METAR string (8.4 derives it).</summary>
     internal sealed class SkyBuilder
     {
         private readonly string name;
@@ -94,7 +90,6 @@ namespace BoscaliSummer.Modules.Weather.Domain
             }
             else
             {
-                // No low layer: the Clear state's faint humilis at 2400 m with no cover of its own, so the legacy patch noise draws what a Clear sky always drew.
                 SkyArchetypes.ApplyGenus(ref sky, SkyArchetypes.Genus(LowGenus.Humilis), 2400f);
                 def.Genus = SkyArchetypes.Genus(LowGenus.Humilis);
             }
@@ -127,10 +122,6 @@ namespace BoscaliSummer.Modules.Weather.Domain
         };
     }
 
-    /// <summary>
-    /// The 47 skies of spec 4.4 (<see cref="Count"/>), authored as archetypes with overrides, plus the jittered instances
-    /// a tape or a pin makes of them. The index is the <see cref="WeatherKey.SkyPin"/> value (the sky's number minus one).
-    /// </summary>
     internal static class SkyLibrary
     {
         public const int Count = 47;
@@ -158,7 +149,6 @@ namespace BoscaliSummer.Modules.Weather.Domain
 
             SkyBuilder[] skies =
             {
-                // Clear (7)
                 Sky("Blue CAVOK", Clear).High(CiFib, 0.05f).Roles(HighPress).Weight(0.1f),
                 Sky("Cirrus streaks", Clear).High(CiFib, 0.30f).Roles(Ridge, PreWarm, HighPress),
                 Sky("Cirrus hooks and clumps", Clear).High(CiUnc, 0.50f).Roles(PreWarm, HighPress),
@@ -166,7 +156,7 @@ namespace BoscaliSummer.Modules.Weather.Domain
                 Sky("Mackerel sky", Clear).High(Cc, 0.80f).Roles(PreWarm, HighPress),
                 Sky("Summer haze", Clear).High(CiFib, 0.10f).HazeScale(2f).Weight(0.1f),
                 Sky("High altocumulus patches", Clear).Mid(AcFloc, 0.18f).High(CiFib, 0.10f).Roles(Ridge),
-                // Fair (7)
+
                 Sky("Fair-weather cumulus", Fair).Low(Hum, 1500f, cumulus: 0.15f).High(CiFib, 0.12f).Roles(Ridge, PostFrontal, HighPress),
                 Sky("Cumulus and cirrus", Fair).Low(Hum, 1700f, cumulus: 0.12f).High(CiSpi, 0.30f).Roles(Ridge),
                 Sky("Cloud streets", Fair).Low(Hum, 1400f, cumulus: 0.22f).Streets(0.8f).Roles(PostFrontal),
@@ -174,7 +164,7 @@ namespace BoscaliSummer.Modules.Weather.Domain
                 Sky("Altocumulus swarm", Fair).Low(Hum, 1800f, cumulus: 0.08f).Mid(AcFloc, 0.30f).Roles(Ridge, Build),
                 Sky("Humilis under cirrostratus", Fair).Low(Hum, 1500f, cumulus: 0.12f).High(CsNeb, 0.55f).Roles(PreWarm),
                 Sky("Post-frontal clear-air cumulus", Fair).Low(Med, 2400f, cumulus: 0.18f).Roles(PostFrontal),
-                // Scattered (7)
+
                 Sky("Cumulus mediocris", Scattered).Low(Med, 1500f, cumulus: 0.35f).High(CiFib, 0.10f).Roles(Build),
                 Sky("Towering cumulus with virga", Scattered).Low(Cng, 1400f, cumulus: 0.28f).Cells(0.15f).Roles(Build).Patchy(),
                 Sky("Isolated cumulonimbus", Scattered).Low(Cb, 1300f, cumulus: 0.20f).High(CiSpi, 0.15f).Cells(0.25f).Roles(Cell).Patchy(),
@@ -182,7 +172,7 @@ namespace BoscaliSummer.Modules.Weather.Domain
                 Sky("Stratocumulus patches", Scattered).Low(Sc, 1300f, sheet: 0.30f).Roles(Clearing, Marine),
                 Sky("Two decks", Scattered).Low(Med, 1500f, cumulus: 0.22f).Mid(AcFloc, 0.40f).High(CiFib, 0.10f).Roles(Build, Decay),
                 Sky("Post-frontal showers", Scattered).Low(Cng, 1500f, cumulus: 0.30f).Cells(0.20f).Roles(PostFrontal).Patchy(),
-                // Broken (7)
+
                 Sky("Sc lid with gaps", Broken).Low(Scl, 1100f, sheet: 0.55f).Roles(WarmSector, Marine),
                 Sky("Altostratus with holes", Broken).Low(Hum, 1600f, cumulus: 0.10f).Mid(AsTrans, 0.65f).Roles(PreWarm),
                 Sky("Three decks", Broken).Low(Sc, 1300f, sheet: 0.45f).Mid(AsTrans, 0.50f).High(CiSpi, 0.40f).Roles(PreWarm, Decay),
@@ -190,14 +180,14 @@ namespace BoscaliSummer.Modules.Weather.Domain
                 Sky("Warm-sector stratocumulus", Broken).Low(Sc, 900f, sheet: 0.60f).High(CsFib, 0.30f).Roles(WarmSector),
                 Sky("Lowering altostratus", Broken).Low(Frc, 700f, sheet: 0.15f).Mid(AsTrans, 0.80f, 3200f).High(CsNeb, 0.50f).Roles(PreWarm),
                 Sky("Broken congestus line", Broken).Low(Cng, 1300f, cumulus: 0.50f).High(CiSpi, 0.20f).Cells(0.30f).Roles(Cell),
-                // Overcast (6)
+
                 Sky("Low stratus", Overcast).Low(Str, 450f, sheet: 0.95f).Roles(WarmSector, Marine),
                 Sky("Grey sheet, altostratus above", Overcast).Low(Scl, 900f, sheet: 0.85f).Mid(AsOp, 0.90f).Roles(WarmSector),
                 Sky("Double deck", Overcast).Low(Sc, 1000f, sheet: 0.80f).Mid(AsOp, 0.80f).Roles(WarmSector, Decay),
                 Sky("Sea of cloud, clear above", Overcast).Low(Scl, 800f, sheet: 1.0f).Roles(Marine),
                 Sky("Altostratus opacus", Overcast).Mid(AsOp, 1.0f).High(CsNeb, 0.70f).Roles(PreWarm),
                 Sky("Pre-frontal nimbostratus, no rain yet", Overcast).Low(Ns, 1400f, sheet: 0.95f).Mid(AsOp, 1.0f).Embedded().Roles(WarmBody),
-                // Rain (7)
+
                 Sky("Steady rain", Rain).Low(Ns, 800f, sheet: 1.0f).Mid(AsOp, 1.0f).Embedded().Rain(4f, 800f).Roles(WarmBody),
                 Sky("Drizzle under stratus", Rain).Low(Str, 350f, sheet: 1.0f).Rain(0.8f, 350f).Roles(WarmSector, Marine),
                 Sky("Squall line", Rain).Low(Cb, 900f, cumulus: 0.50f, sheet: 0.60f).Cells(0.60f).Roles(ColdLine),
@@ -205,7 +195,7 @@ namespace BoscaliSummer.Modules.Weather.Domain
                 Sky("Warm-sector drizzle", Rain).Low(Scl, 600f, sheet: 1.0f).Rain(0.6f, 600f).Roles(WarmSector),
                 Sky("Heavy steady rain", Rain).Low(Ns, 1000f, sheet: 1.0f).Mid(AsOp, 1.0f).Embedded().Rain(5f, 1000f).Roles(WarmBody),
                 Sky("Showers from a congestus deck", Rain).Low(Cng, 1200f, cumulus: 0.40f, sheet: 0.65f).Cells(0.45f).Roles(Cell, Decay),
-                // Storm (6)
+
                 Sky("Multicell cluster", Storm).Low(Cb, 1000f, cumulus: 0.30f, sheet: 0.60f).Mid(AcFloc, 0.30f).High(CiSpi, 0.40f).Cells(0.7f, 0.6f).Roles(Cell),
                 Sky("Embedded storms in nimbostratus", Storm).Low(Ns, 700f, sheet: 1.0f).Mid(AsOp, 1.0f).Embedded().Rain(6f, 700f).Cells(0.6f, 0.7f).Roles(WarmBody),
                 Sky("Supercell day", Storm).Low(Cb, 1100f, sheet: 0.50f).High(CiSpi, 0.60f).Cells(0.8f, 1.0f).Roles(Cell),
@@ -219,7 +209,6 @@ namespace BoscaliSummer.Modules.Weather.Domain
             return defs;
         }
 
-        /// <summary>The skies of a class that may open a mission: every non-patchy one (spec 4.4).</summary>
         public static int[] OpeningPool(WeatherRegimeType cls)
         {
             var pool = new System.Collections.Generic.List<int>();
@@ -228,7 +217,6 @@ namespace BoscaliSummer.Modules.Weather.Domain
             return pool.ToArray();
         }
 
-        /// <summary>A hashed pick from a class's opening pool; Blue CAVOK and Summer haze weigh 0.1, so they are rare.</summary>
         public static int PickOpening(WeatherRegimeType cls, uint seed)
         {
             int[] pool = OpeningPool(cls);
@@ -243,13 +231,6 @@ namespace BoscaliSummer.Modules.Weather.Domain
             return pool[pool.Length - 1];
         }
 
-        // ---- instances ---------------------------------------------------------------------------
-
-        /// <summary>
-        /// The sky as a tape keyframe or a pin shows it: the nominal columns moved by their jitter row, the mission's
-        /// <paramref name="openingBase"/> (0 = none) replacing the low base inside the genus band, and the separation rule
-        /// re-applied. <paramref name="jitterScale"/> scales the base and cover amplitudes (0 = the nominal sky).
-        /// </summary>
         public static SkyParams Instance(int index, uint seed, float openingBase = 0f, float jitterScale = 1f)
         {
             SkyDef def = Defs[index];
@@ -258,10 +239,6 @@ namespace BoscaliSummer.Modules.Weather.Domain
             return Finish(def, sky, openingBase);
         }
 
-        /// <summary>
-        /// The instance an opening run uses (spec 4.4): the jitter amplitude is scaled by the largest of 1, 0.5, 0.25, 0 that
-        /// keeps <see cref="SkyMath.ClassConditions"/> inside the sky's exact class band, so the mission's class holds.
-        /// </summary>
         public static SkyParams OpeningInstance(int index, uint seed, float openingBase, out float scale)
         {
             SkyDef def = Defs[index];
@@ -282,7 +259,6 @@ namespace BoscaliSummer.Modules.Weather.Domain
             return rungs <= 0 ? 0 : u < 0.25f ? -rungs : u > 0.75f ? rungs : 0;
         }
 
-        /// <summary>direction 0 draws hashed amounts; +1 / -1 move every present cover by exactly its amplitude and touch nothing else.</summary>
         private static void Jitter(SkyDef def, ref SkyParams sky, uint seed, float scale, int direction)
         {
             if (scale <= 0f && direction == 0) return;

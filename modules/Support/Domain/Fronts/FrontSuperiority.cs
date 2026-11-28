@@ -2,22 +2,20 @@ using System;
 
 namespace BoscaliSummer.Modules.Support.Domain.Fronts
 {
-    /// <summary>The counts one side contributes to the superiority formulas (spec 3.3). A front only reads the fields it names.</summary>
     internal struct FrontSides
     {
-        /// <summary>SPACE: satellites up (0..3).</summary>
         public int BirdsUp;
-        /// <summary>SPACE: uplinks live / total.</summary>
+
         public int UplinksLive, UplinksTotal;
-        /// <summary>SPACE: this side's CYBER currently jams an opposing satellite.</summary>
+
         public bool JamsOpponent;
-        /// <summary>CYBER: opposing nodes this side holds (the enemy's value is "enemy-held own nodes").</summary>
+
         public int HeldEnemyNodes;
-        /// <summary>CYBER: anchors (data centers, trucks) live.</summary>
+
         public int AnchorsLive;
-        /// <summary>CYBER: trace against this side, 0..1 (balance = enemy trace - own trace).</summary>
+
         public float Trace;
-        /// <summary>SOF: teams afield, buildings held, camps live.</summary>
+
         public int TeamsAfield, HeldBuildings, CampsLive;
     }
 
@@ -47,7 +45,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Fronts
             return (int)Math.Round(Clamp(sum, 100f), MidpointRounding.AwayFromZero);
         }
 
-        /// <summary>The three summands of <see cref="Compute"/>, each packed in 2 bits (0 even, 1 ahead when &gt; 0.5, 2 behind when &lt; -0.5): term0 | term1 &lt;&lt; 2 | term2 &lt;&lt; 4.</summary>
         public static byte Terms(Front front, in FrontSides own, in FrontSides enemy)
         {
             float a, b, c;
@@ -74,7 +71,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Fronts
 
         private static int Term(float v) => v > 0.5f ? 1 : v < -0.5f ? 2 : 0;
 
-        /// <summary>One number for "how strong is this side on the front": the strongest enemy is the one with the most.</summary>
         public static float Strength(Front front, in FrontSides s) =>
             front == Front.Space ? s.BirdsUp * 10f + s.UplinksLive :
             front == Front.Cyber ? s.HeldEnemyNodes * 10f + s.AnchorsLive : s.TeamsAfield * 10f + s.HeldBuildings * 3f + s.CampsLive;
@@ -83,10 +79,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Fronts
 
         private static float Clamp(float v, float limit) => float.IsNaN(v) ? 0f : Math.Max(-limit, Math.Min(limit, v));
 
-        /// <summary>
-        /// Perk POWER from a front's superiority: piecewise linear through (-100, 0.6), (-40, 0.8), (0, 1.0), (40, 1.25), (100, 1.5). It scales a perk's radius, duration, strike count, damage and odds
-        /// (see <see cref="PerkPower"/>) and shortens its cooldown while above 1.
-        /// </summary>
         public static float Power(int s)
         {
             float v = Math.Clamp(s, -100, 100);
@@ -96,10 +88,8 @@ namespace BoscaliSummer.Modules.Support.Domain.Fronts
             return 1.25f + 0.25f * (v - 40f) / 60f;
         }
 
-        /// <summary>What a pilot reads: <c>POWER ×1.25 · AHEAD</c>.</summary>
         public static string PowerLine(int s) => PowerWord(s) + " · " + Word(s);
 
-        /// <summary><c>POWER ×1.25</c>.</summary>
         public static string PowerWord(int s) => "POWER ×" + Power(s).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
 
         public static string Word(int s) => s >= 60 ? "DOMINANT" : s >= 20 ? "AHEAD" : s > -20 ? "CONTESTED" : s > -60 ? "BEHIND" : "LOST";

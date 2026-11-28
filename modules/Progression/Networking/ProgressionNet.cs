@@ -10,7 +10,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Progression.Networking
 {
-    /// <summary>Client intent: a perk id, or <see cref="ProgressionNet.QueryOnly"/> for a snapshot.</summary>
     [NetworkMessage]
     internal struct ProgressionSubmit
     {
@@ -20,9 +19,6 @@ namespace BoscaliSummer.Modules.Progression.Networking
         public int Generation;
     }
 
-    /// <summary>
-    /// The server's authoritative view of one player, correlated to the requesting scene and career.
-    /// </summary>
     [NetworkMessage]
     internal struct ProgressionSnapshot
     {
@@ -61,7 +57,6 @@ namespace BoscaliSummer.Modules.Progression.Networking
         public byte Accepted;
     }
 
-    /// <summary>Client intent: the sender's own squadron crest as eight layer bytes (<see cref="EmblemLayer"/> order) and how it is painted.</summary>
     [NetworkMessage]
     internal struct CrestSubmit
     {
@@ -70,7 +65,6 @@ namespace BoscaliSummer.Modules.Progression.Networking
         public byte Paint;
     }
 
-    /// <summary>The host's relay of one player's crest. Paint Off withdraws it.</summary>
     [NetworkMessage]
     internal struct CrestState
     {
@@ -82,25 +76,14 @@ namespace BoscaliSummer.Modules.Progression.Networking
 
     internal sealed class ProgressionNet : MonoBehaviour
     {
-        /// <summary>
-        /// Version 5 adds host-approved per-aircraft engine maps. Version 6 adds host-relayed squadron crests.
-        /// Version 7 re-themes the qualification grades (same ids, new effects), so a mixed pair would pay different bonuses.
-        /// Version 8 replaces the board with the SPACE / CYBER / SOF skill lanes (ids 0..17 mean new grades).
-        /// </summary>
         internal const byte ProtocolVersion = 8;
 
-        /// <summary>Perk id meaning "send me a snapshot, change nothing".</summary>
         internal const byte QueryOnly = byte.MaxValue;
 
-        // A client polls every 2 s while a view is open and holds each pick until its reply, so
-        // these only bind a peer that floods; queries and picks are limited apart so a poll can
-        // never swallow the pick clicked right after it.
         private const float QueryInterval = 1f;
         private const float IntentInterval = 0.25f;
         private const int MaximumSenders = 64;
 
-        // A sender's crest changes are accepted once per CrestHostInterval; the publisher spaces its own sends a
-        // little wider so network jitter can never land two real changes inside the host's window.
         private const float CrestHostInterval = 2f;
         private const float CrestPublishInterval = 2.5f;
         private const int MaximumGreeted = 64;
@@ -122,10 +105,9 @@ namespace BoscaliSummer.Modules.Progression.Networking
         private readonly SenderThrottle nextQuery = new SenderThrottle(MaximumSenders);
         private readonly SenderThrottle nextIntent = new SenderThrottle(MaximumSenders);
 
-        /// <summary>The crests other players publish (and this machine's own); cleared with the scene.</summary>
         internal readonly CrestBoard Crests = new CrestBoard();
         private readonly SenderThrottle nextCrest = new SenderThrottle(MaximumSenders);
-        // Host: connections already shown the board this scene. Reference-keyed, so a reconnect is a new entry.
+
         private readonly System.Collections.Generic.HashSet<INetworkPlayer> greeted =
             new System.Collections.Generic.HashSet<INetworkPlayer>();
         private readonly System.Collections.Generic.List<System.Collections.Generic.KeyValuePair<ulong, CrestBoard.Entry>> replay =
@@ -166,7 +148,7 @@ namespace BoscaliSummer.Modules.Progression.Networking
             nextRegistration = Time.unscaledTime + 0.5f;
             NetworkManagerNuclearOption network = GameAccess.NetworkManagerOrNull;
             if (network == null) return;
-            // Unlike the other modules, a missing handler keeps the current registrations.
+
             if (network.Server != null && network.Server.Active && network.Server.MessageHandler != null)
                 ServerHandlers.Swap(network.Server.MessageHandler);
             if (network.Client?.MessageHandler != null) ClientHandlers.Swap(network.Client.MessageHandler);
@@ -237,25 +219,14 @@ namespace BoscaliSummer.Modules.Progression.Networking
                 manager.ReportTune(true, applied.AircraftId);
         }
 
-        // ---- Squadron crests ----------------------------------------------------------------------
-        // Cosmetic only: a crest never touches identity, score, skills or any host-owned number. Only the
-        // generated design crosses the wire; a local PNG stays on the machine that chose it.
-
-        /// <summary>
-        /// Tells the host (or, on the host, everyone) what this player's crest is now. Cheap to call every poll:
-        /// an unchanged pair sends nothing, a changed one at most every <see cref="CrestPublishInterval"/> seconds,
-        /// and nothing is recorded as published until it was actually handed on, so it is retried after a join.
-        /// </summary>
         internal void PublishCrest(EmblemDesign design, EmblemPaint paint)
         {
-            if (paint == EmblemPaint.Off) design = EmblemDesign.Default;   // an off crest has no design worth resending
+            if (paint == EmblemPaint.Off) design = EmblemDesign.Default;
             if (crestPublished && Time.unscaledTime < nextCrestPublish) return;
             if (!GameManager.GetLocalPlayer<Player>(out Player local) || local == null) return;
             ulong owner = PlayerIdentity.Of(local);
             if (owner == PlayerIdentity.None) return;
-            // The host relays an accepted crest back to its sender, so the board itself is the receipt: an
-            // unchanged crest is sent again, slowly, only until that echo arrives (a submit can be lost while
-            // the host is still loading).
+
             bool same = crestPublished && design == publishedDesign && paint == publishedPaint;
             if (same && (GameAccess.IsServer() || (paint == EmblemPaint.Off ? !Crests.TryGet(owner, out _)
                     : Crests.TryGet(owner, out CrestBoard.Entry echo) && echo.Design == design && echo.Paint == paint))) return;
@@ -277,7 +248,6 @@ namespace BoscaliSummer.Modules.Progression.Networking
             nextCrestPublish = Time.unscaledTime + (same ? CrestPublishInterval * 4f : CrestPublishInterval);
         }
 
-        /// <summary>Host: keeps the crest and tells every other peer. A full board refuses a new owner and says nothing.</summary>
         private void AcceptCrest(ulong owner, EmblemDesign design, EmblemPaint paint)
         {
             if (!Crests.Set(owner, design, paint)) return;
@@ -298,14 +268,14 @@ namespace BoscaliSummer.Modules.Progression.Networking
         {
             if (!GameAccess.IsServer() || submit.Protocol != ProtocolVersion || sender == null || !sender.IsAuthenticated ||
                 !sender.TryGetPlayer<Player>(out Player player) || player == null) return;
-            // The owner is the connection's own player, never an id the message names.
+
             ulong owner = PlayerIdentity.Of(player);
             if (owner == PlayerIdentity.None || !CrestBoard.TryDecode(submit.Shape, submit.Division, submit.Charge,
                     submit.Accent, submit.Field, submit.Second, submit.Ink, submit.Number, submit.Paint,
                     out EmblemDesign design, out EmblemPaint paint) ||
                 !Allow(nextCrest, owner, CrestHostInterval)) return;
             AcceptCrest(owner, design, paint);
-            // A connection's first crest means its scene is up, so that is when it is shown everyone else's.
+
             if (greeted.Count >= MaximumGreeted) greeted.Clear();
             if (!greeted.Add(sender)) return;
             Crests.CopyTo(replay);
@@ -321,10 +291,6 @@ namespace BoscaliSummer.Modules.Progression.Networking
             Crests.Set(state.Owner, design, paint);
         }
 
-        /// <summary>
-        /// Sends one intent. When this process is the server the request is resolved in-process,
-        /// so single-player and listen-host never depend on the custom-message pipe.
-        /// </summary>
         public void Submit(byte perkId)
         {
             if (!GameManager.GetLocalPlayer<Player>(out Player local) || local == null)
@@ -361,7 +327,6 @@ namespace BoscaliSummer.Modules.Progression.Networking
             sender.Send(snapshot);
         }
 
-        /// <summary>Bounded per-player throttle; stale entries are pruned so the cap never locks out a newcomer.</summary>
         private bool Allow(SenderThrottle limits, ulong id, float interval)
         {
             float now = Time.unscaledTime;
@@ -393,8 +358,7 @@ namespace BoscaliSummer.Modules.Progression.Networking
                 writer.WriteByte(value.Perk);
                 writer.WritePackedUInt32(value.Scene); writer.WritePackedUInt32(value.Token); writer.WritePackedInt32(value.Generation);
             },
-            // A foreign protocol keeps only its header: its layout may differ, and reading past the
-            // end would throw inside a Mirage handler.
+
             reader =>
             {
                 byte protocol = reader.ReadByte();

@@ -12,8 +12,6 @@ using UnityEngine.UI;
 
 namespace BoscaliSummer.Modules.Comms.Presentation
 {
-    /// <summary>COM: who is on the net and calling what (one page: brevity calls, then the stations heard). The shared plot it used to
-    /// carry is built on MAP TOOLS through <see cref="ICommsPlot"/>. All actions pass through CommsManager and remain host-authoritative.</summary>
     internal sealed partial class CommsMfdPanel : MonoBehaviour, ISceneService, ICommsPlot
     {
         private const float Width = AvTokens.PanelWidth;
@@ -21,14 +19,11 @@ namespace BoscaliSummer.Modules.Comms.Presentation
         private const float NoticeSeconds = 6f;
         private const float PlotWantedFor = 0.5f;
 
-        /// <summary>The console title; the harness builds its console with the same words.</summary>
         internal const string Title = "COMMS";
 
         private CommsSettings settings;
         private CommsManager comms;
 
-        // The six vanilla slots belong to WMC and the claimed screens; EVN hosts an extra slot on the
-        // right, so COM hosts one on the left to keep the columns even.
         private readonly MfdPanelInstaller installer =
             new MfdPanelInstaller(MfdSlots.Comms, "COM", "BoscaliComms.Screen", preferLeft: true)
             { Host = true, Wrap = true, Clamp = false };
@@ -57,7 +52,7 @@ namespace BoscaliSummer.Modules.Comms.Presentation
             viewOpen = false;
             if (comms != null) comms.PanelOpen = false;
             nextRefresh = 0f;
-            // The plot parts belong to the MAP console: they go with it, and its next build replaces them.
+
             ResetLog();
         }
 
@@ -86,12 +81,9 @@ namespace BoscaliSummer.Modules.Comms.Presentation
             if (comms != null) comms.PanelOpen = open;
             if (viewOpen == open) return;
             viewOpen = open;
-            // A text field that loses its screen must hand the keyboard back to the flight
-            // controls: deselecting it fires its own onDeselect, which releases the guard.
+
             if (!open) AvInput.Deselect();
         }
-
-        // ---- Installation ----------------------------------------------------------------
 
         private RectTransform BuildScreen(RectTransform content, float height)
         {
@@ -106,8 +98,6 @@ namespace BoscaliSummer.Modules.Comms.Presentation
             console.SetPage(0);
             return null;
         }
-
-        // ---- ICommsPlot: the plot on MAP TOOLS ---------------------------------------------------
 
         bool ICommsPlot.On => settings != null && settings.Enabled.Value;
 
@@ -124,8 +114,6 @@ namespace BoscaliSummer.Modules.Comms.Presentation
             get => settings != null && settings.ShowOnMap.Value;
             set { if (settings != null) settings.ShowOnMap.Value = value; }
         }
-
-        // ---- Refresh -----------------------------------------------------------------------
 
         private void Refresh()
         {
@@ -188,14 +176,6 @@ namespace BoscaliSummer.Modules.Comms.Presentation
             }
         }
 
-        // ---- Shared helpers ------------------------------------------------------------------
-
-        /// <summary>
-        /// Lays <paramref name="specs"/> out as full rows of <paramref name="columns"/> equal
-        /// icon buttons (a short last row stays left-aligned rather than stretching). Returns
-        /// the built controls in the same order as <paramref name="specs"/>, for latching.
-        /// <paramref name="helps"/> (optional, same order) becomes each button's hover help.
-        /// </summary>
         private static AvControl[] ButtonGrid(AvFlow page, AvControl.Spec[] specs, int columns, string[] helps = null)
         {
             var built = new AvControl[specs.Length];
@@ -215,8 +195,6 @@ namespace BoscaliSummer.Modules.Comms.Presentation
             return built;
         }
 
-        /// <summary>Hover help on a text field (the field frame raycasts; the tip bubbles up from it).</summary>
         private static void Tip(AvField field, string help) => AvHelpTip.Attach(field.Rect.gameObject, help);
-
     }
 }

@@ -4,10 +4,6 @@ using UnityEngine.UI;
 
 namespace NOAvionics
 {
-    /// <summary>
-    /// Input isolation helpers to strip controller/joystick axis steering from Selectables
-    /// and neutralize persistent EventSystem selection after clicks.
-    /// </summary>
     public static class AvInput
     {
         public static void StripNavigation(Selectable selectable)
@@ -18,10 +14,8 @@ namespace NOAvionics
             }
         }
 
-        /// <summary>Force-release Rewired keyboard after a screen reset or hide.</summary>
         public static void ReleaseKeyboardGuard() => KeyboardGuard.Reset();
 
-        /// <summary>Counted hold on Rewired's keyboard: flight keys never fire while any text field has focus.</summary>
         internal static class KeyboardGuard
         {
             private static int holds;

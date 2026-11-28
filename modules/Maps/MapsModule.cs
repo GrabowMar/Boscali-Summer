@@ -8,9 +8,6 @@ using BoscaliSummer.Modules.Maps.Runtime;
 
 namespace BoscaliSummer.Modules.Maps
 {
-    /// <summary>Custom maps: the mod's own map bundles (made by <c>nomod map gen</c> and <c>nomod map bake</c>) appear in the
-    /// game's map lists and load like vanilla maps. Always installed: every peer must be able to load the host's map.
-    /// It also serves the climate of the loaded map (<c>Core.Contracts.MapClimate</c>, null on a vanilla map) to the other modules.</summary>
     internal sealed class MapsModule : IModule
     {
         public ModuleMetadata Metadata => new ModuleMetadata("maps", "Custom maps");
@@ -33,7 +30,7 @@ namespace BoscaliSummer.Modules.Maps
                 MapEntry entry = key.HasValue ? MapCatalog.Find(key.Value.Path) : null;
                 return entry != null ? Entry(entry) : "";
             };
-            // A lookup, not a value: it follows the loaded map by itself, so nothing sets or resets it per mission.
+
             MapClimate.Current = () => MapCatalog.Loaded()?.Manifest.climate;
             MapScenery.Configure(context.Logger);
             context.OnTeardown(() =>

@@ -1,23 +1,18 @@
-
 namespace BoscaliSummer.Core.Math
 {
-    /// <summary>Two-degree-of-freedom PID with filtered derivative, output clamp and slew, and
-    /// back-calculation anti-windup (after NOAutopilot's controller). Parallel gains in output units per
-    /// error unit. <see cref="Track"/> aligns the state with an externally applied output so control can
-    /// be handed back without a bump.</summary>
     internal sealed class Pidf
     {
         public float Kp { get; set; }
         public float Ki { get; set; }
         public float Kd { get; set; }
-        /// <summary>Setpoint weight on the proportional term (1 = standard).</summary>
+
         public float B { get; set; } = 1f;
-        /// <summary>Setpoint weight on the derivative term (0 = no kick on setpoint steps).</summary>
+
         public float C { get; set; }
         public float DerivativeTau { get; set; } = 0.05f;
         public float OutMin { get; set; } = -1f;
         public float OutMax { get; set; } = 1f;
-        /// <summary>Output rate limit in output units per second; infinity disables it.</summary>
+
         public float MaxRate { get; set; } = float.PositiveInfinity;
 
         private float integral, derivative, previousDerivativeInput;
@@ -50,8 +45,6 @@ namespace BoscaliSummer.Core.Math
             return output;
         }
 
-        /// <summary>Another source applied <paramref name="applied"/>. Set the integral so the next Update
-        /// continues from it; the derivative restarts. A loop without integral action keeps none.</summary>
         public void Track(float setpoint, float measurement, float applied, float feedForward = 0f)
         {
             float p = Kp * (B * setpoint - measurement);

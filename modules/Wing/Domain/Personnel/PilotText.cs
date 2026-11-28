@@ -3,14 +3,10 @@ using System.Text;
 
 namespace BoscaliSummer.Modules.Wing.Domain
 {
-    /// <summary>What a saved pilot's text may hold (research squadron-studio §2.1; critic §5 R7 1): the MFD font shows printable ASCII,
-    /// so accented letters lose their marks (Polish ł and ß-like letters by table), whitespace collapses in single-line fields, and
-    /// everything else is dropped at the source.</summary>
     internal static class PilotText
     {
         public const int CallsignChars = 14, NameChars = 24, TagChars = 24, BioChars = 280;
 
-        /// <summary>Trimmed, upper case, letters, digits, hyphens and single spaces, at most 14; never ends in a space or hyphen.</summary>
         public static string Callsign(string s)
         {
             string ascii = Ascii(s, false).ToUpperInvariant();
@@ -27,10 +23,8 @@ namespace BoscaliSummer.Modules.Wing.Domain
 
         public static string Tag(string s) => Cap(Collapse(Ascii(s, false)).ToUpperInvariant(), TagChars).Trim();
 
-        /// <summary>Lines kept, other control characters as spaces, at most 280.</summary>
         public static string Bio(string s) => Cap(Ascii(s, true), BioChars).TrimEnd();
 
-        /// <summary>Printable ASCII (plus newlines in a bio): marks stripped, "…" as "...", tabs and other controls as spaces.</summary>
         private static string Ascii(string s, bool lines)
         {
             if (string.IsNullOrEmpty(s)) return "";
@@ -52,7 +46,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             return sb.ToString().Trim(' ');
         }
 
-        /// <summary>Letters with no decomposition: Polish ł, and a few common neighbours.</summary>
         private static string Table(char c)
         {
             switch (c)

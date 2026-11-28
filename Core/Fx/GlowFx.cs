@@ -3,17 +3,11 @@ using UnityEngine.Rendering;
 
 namespace BoscaliSummer.Core.Fx
 {
-    /// <summary>
-    /// Shared additive glow material for particle cores (flare heads, flashes, burns): a procedural
-    /// gaussian blob texture on the URP particle shader with additive blending. Lives in Core so any
-    /// feature can build hot-core effects without importing a sibling feature's visual kit.
-    /// </summary>
     internal static class GlowFx
     {
         private static Texture2D texture;
         private static Material glow;
 
-        /// <summary>Additive hot core glow. Callers copy it before tinting; never mutate the shared instance.</summary>
         public static Material Glow => glow != null ? glow : glow = Make();
 
         private static Material Make()

@@ -6,7 +6,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Skylark
 {
-    // Sandbox-only exercises call native systems. Readbacks report actual instantiated components.
     public static class SkylarkAcceptance
     {
         public static object Inspect(Dictionary<string, object> args)
@@ -59,7 +58,7 @@ namespace BoscaliSummer.Modules.Skylark
                 canopyRoof = windscreen != null ? glassBounds.max.y : -1f,
                 canopySill = windscreen != null ? glassBounds.min.y : -1f,
                 canopyUpSpeed = canopies.Where(c => c != null).Select(c => SkylarkTemplate.Get<Rigidbody>(c, "rb"))
-                    .Where(rb => rb != null).Select(rb => rb.velocity.y - aircraft.rb.velocity.y).DefaultIfEmpty(0f).Max(), // relative: the airframe may be sinking
+                    .Where(rb => rb != null).Select(rb => rb.velocity.y - aircraft.rb.velocity.y).DefaultIfEmpty(0f).Max(),
                 pilots, separatedPilots = pilots.Count(p => !p.onRail && p.separation > 3f),
                 unparentedCanopies = canopies.Count(c => c != null && c.ejectionTransform != null && c.ejectionTransform.parent == null),
                 collision = new { crossAssemblyPairs, crossAssemblyIgnored, detachedInternalPairs, detachedInternalIgnored },

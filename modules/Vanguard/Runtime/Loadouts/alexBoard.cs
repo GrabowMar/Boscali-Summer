@@ -6,25 +6,24 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Vanguard.Runtime
 {
-    /// <summary>What every peer knows about one ALE-X decoy (host: written by its flight; clients: by AlexNet).</summary>
     internal struct AlexView
     {
         public uint Decoy, Host;
         public KiteState State;
         public byte Pips;
-        public byte Captured;   // enemy missiles currently riding the kite
-        public byte Dragged;    // ... riding it when it was cut
+        public byte Captured;
+        public byte Dragged;
         public KiteCut Reason;
-        public float Line;      // fiber paid out, m
-        public float Target;    // fiber the reel is heading for, m
-        public float FreeLeft;  // seconds before a cut decoy self-destructs
-        public float Stamp;     // receive time (unscaled), for the FreeLeft countdown
+        public float Line;
+        public float Target;
+        public float FreeLeft;
+        public float Stamp;
     }
 
     internal static class AlexBoard
     {
         public static readonly Dictionary<uint, AlexView> Views = new Dictionary<uint, AlexView>();
-        public static Action<AlexView> Changed; // host -> AlexNet broadcast
+        public static Action<AlexView> Changed;
 
         public static void Publish(AlexView view)
         {
@@ -41,7 +40,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             Changed?.Invoke(view);
         }
 
-        /// <summary>The host's decoy that is still on the fiber (paying out or towed), or false.</summary>
         public static bool TowedBy(uint host, out AlexView found)
         {
             foreach (AlexView view in Views.Values)
@@ -54,7 +52,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             return false;
         }
 
-        /// <summary>The host's most recently cut decoy that is still adrift (the one with the most time left), or false.</summary>
         public static bool FreeOf(uint host, out AlexView found)
         {
             found = default;
@@ -68,13 +65,11 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             return any;
         }
 
-        /// <summary>The host's decoy: on the fiber if there is one, else the latest cut one.</summary>
         public static bool ForHost(uint host, out AlexView found) => TowedBy(host, out found) || FreeOf(host, out found);
 
         public static void Clear() => Views.Clear();
     }
 
-    /// <summary>DEFLECT: radar missiles tracking a kite host get their aimpoint pulled toward the decoy (server).</summary>
     internal static class AlexDeflect
     {
         private static readonly AccessTools.FieldRef<Missile, GlobalPosition> AimPoint = AccessTools.FieldRefAccess<Missile, GlobalPosition>("aimPoint");
@@ -87,7 +82,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
 
         public static void Clear() => Pulled.Clear();
 
-        /// <summary>Seeker.Seek postfix: seekers write their aimpoint every tick, so the pull never compounds.</summary>
         public static void Apply(Missile threat)
         {
             if (Pulled.Count == 0 || threat == null || !Pulled.TryGetValue(threat, out Missile decoy)) return;
@@ -102,13 +96,12 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
         }
     }
 
-    /// <summary>SUPPRESS: turret locks on a towing host accrue slower (server and every peer that simulates the turret).</summary>
     internal static class AlexSuppress
     {
         private struct Hold
         {
-            public int Decoys;   // decoys of this host that are on the fiber
-            public float At;     // last time a turret was slowed
+            public int Decoys;
+            public float At;
         }
 
         private static readonly Dictionary<Unit, Hold> Hosts = new Dictionary<Unit, Hold>();
@@ -126,7 +119,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
 
         public static void Remove(Unit host)
         {
-            // ReferenceEquals: a launcher destroyed before the kite ended is "== null" to Unity but is still the key.
             if (ReferenceEquals(host, null) || !Hosts.TryGetValue(host, out Hold hold)) return;
             if (--hold.Decoys <= 0) Hosts.Remove(host);
             else Hosts[host] = hold;

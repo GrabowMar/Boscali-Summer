@@ -2,11 +2,6 @@ using BepInEx.Configuration;
 
 namespace BoscaliSummer.Modules.FireAndDestruction.Configuration
 {
-    /// <summary>
-    /// High-level fire, impact scorch, and aftermath settings. Detailed effect values
-    /// remain derived and hard budgets remain bounded so old configs cannot disable the
-    /// performance model.
-    /// </summary>
     internal sealed class FireAndDestructionSettings
     {
         public const int MaximumFireSites = 32;
@@ -31,15 +26,13 @@ namespace BoscaliSummer.Modules.FireAndDestruction.Configuration
         public int MaximumRuinSmokeVisuals => 24;
         public int MaximumCollapseBursts => 4;
         public float HotRuinSeconds => 120f;
-        // Impact scorch marks are a local cosmetic. The pool ceiling and the salvo-safe
-        // drain rate are fixed derived budgets, never user config.
+
         public int MaximumImpactScorches => 64;
         public int ImpactScorchQueue => 32;
         public int ImpactScorchesPerFrame => 2;
 
         public FireAndDestructionSettings(ConfigFile config)
         {
-            // Ignition and demolition are decided by the host; scorch marks are drawn locally.
             FiresEnabled = config.Bind("Fires", "Enabled", true,
                 "Allow impacts on forests and buildings to ignite fires. " +
                 "Host-authoritative: on a server, only the host's value applies.");

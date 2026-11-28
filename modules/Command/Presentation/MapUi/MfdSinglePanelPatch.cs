@@ -4,20 +4,6 @@ using UnityEngine.UI;
 
 namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 {
-    /// <summary>
-    /// Keeps exactly one MFD panel on screen at a time.
-    ///
-    /// <para>Vanilla radio-buttons each bezel column <em>independently</em>: opening a left
-    /// screen closes the other left screens and does not touch the right column, because the
-    /// two columns render on opposite sides of the map and can happily both be open. The
-    /// three-column layout renders every mod panel into the same left dock, so a left screen
-    /// and a right screen open together would sit on top of each other — which the player
-    /// sees as WMC and RAD fighting over one rectangle.</para>
-    ///
-    /// <para>Screen presses reconcile after vanilla decides what to open, including the MAP console. Registered
-    /// in <c>CommandModule.PatchTypes</c> — an unlisted patch class is skipped in
-    /// total silence.</para>
-    /// </summary>
     [HarmonyPatch]
     internal static class MfdSinglePanelPatch
     {
@@ -32,7 +18,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             hasSelection = false;
         }
 
-        /// <summary>A screen the mod showed itself (the column fold reopening its panel) becomes the one open panel.</summary>
         public static void Adopt(MFDScreen screen)
         {
             lastOpened = screen;
@@ -43,8 +28,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
         {
             if (mfd == null || !MfdPresentation.Expanded) return;
             MfdPanelDock.DockModScreens(mfd);
-            // Native maximise restores its remembered bezel screens before the dock is built.
-            // A folded column keeps them closed until an explicit panel selection unfolds it.
+
             if (MfdColumnFold.Folded)
             {
                 MfdPanelDock.CloseOthers(mfd, null);
@@ -92,8 +76,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 
             MFDScreen pressed = ScreenFor(mfd, button, left);
 
-            // A press that closed its own screen leaves nothing to protect, and a button with
-            // no screen behind it is a spare slot.
             if (pressed == null || !MfdPanelDock.IsDocked(pressed)) return;
             if (!pressed.isActive)
             {
@@ -103,19 +85,11 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             lastOpened = pressed.isActive ? pressed : null;
             hasSelection = true;
             MfdPanelDock.CloseOthers(mfd, lastOpened);
-            // A rail key on a folded column opens it with the pressed panel.
+
             if (lastOpened != null && MfdColumnFold.Folded) MfdColumnFold.Unfold(false);
             MfdRailPatch.ReLayoutForActiveScreen(lastOpened);
         }
 
-        /// <summary>
-        /// Translates a bezel button back to the <see cref="MFDScreen"/> it opens.
-        ///
-        /// Vanilla indexes the screens list by the button's index in the buttons list without
-        /// checking its length — a short list throws inside a UI callback. This does the same
-        /// lookup with the bounds check vanilla omits, so a mod that has claimed a slot past
-        /// the end of the screens list cannot turn a button press into an exception.
-        /// </summary>
         private static MFDScreen ScreenFor(VirtualMFD mfd, Button button, bool left)
         {
             List<Button> buttons = left ? MapUiAccess.GetLeftButtons(mfd) : MapUiAccess.GetRightButtons(mfd);

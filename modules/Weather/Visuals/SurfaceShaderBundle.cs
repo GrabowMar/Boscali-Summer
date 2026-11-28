@@ -4,8 +4,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Weather.Visuals
 {
-    // Optional surface assets are separate from the weather bundle; missing/unsupported
-    // shaders leave native terrain and the previous custom ocean available.
     internal static class SurfaceShaderBundle
     {
         private static AssetBundle bundle;

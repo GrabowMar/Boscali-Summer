@@ -12,19 +12,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 {
     internal static partial class VanillaMfdRebuild
     {
-        /// <summary>
-        /// The MAP bezel: every map tool (TOOLS), which map layers and Boscali overlays are drawn
-        /// (LAYERS, with the hover readout and symbol scale). TOOLS only surfaces what the map input
-        /// already owns (<see cref="MfdMapInteractions"/>, <see cref="ReliefNavigator"/>, the MARK tools)
-        /// and COM's shared plot through <see cref="ICommsPlot"/>.
-        ///
-        /// Every control calls the authority that already owns the value — the native
-        /// <see cref="MapOptions"/> for the six stock layers, or Command's own
-        /// <see cref="ComMapOverlay"/> for the theater control tint and front line — and the
-        /// panel keeps no state of its own. Both pages are selections on the shared control
-        /// grid, so they read like the rest of the rebuilt bezel screens instead of a wall of
-        /// identical full-width boxes.
-        /// </summary>
         private sealed class MapPresenter : Presenter
         {
             private const int NativeLayerCount = 6;
@@ -63,7 +50,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 { AvIcon.Minimize, AvIcon.Circle, AvIcon.Maximize };
 
             private const int ToolsPage = 0, LayersPage = 1;
-            // In MapRightClick order: the first claim wins (rule B).
+
             private static readonly string[] RuleNames =
                 { "ARMED TOOL", "MOVE WING", "WAYPOINT", "A CARD ON THE SPOT" };
 
@@ -102,7 +89,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 
             private bool Available => options != null && SceneSingleton<DynamicMap>.i != null;
 
-            /// <summary>Resolved once and re-resolved after a rollback; never a scene scan.</summary>
             private ComMapOverlay Overlay => Late(ref overlay);
             private LogisticsMapOverlay Logistics => Late(ref logistics);
             private RoadMapOverlay Roads => Late(ref roads);
@@ -115,8 +101,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 
             protected override void BuildContent()
             {
-                // The four live readouts are console-level chrome and stay visible on both pages. The three
-                // status chips (layer count, tooltip, size) only repeated what the tiles below already show.
                 metrics = Console.Metrics(ReadoutKeys);
                 string[] metricTips =
                 {
@@ -130,7 +114,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 BuildTools(CreatePage());
                 BuildLayers(CreatePage());
 
-                // The footer shows these one at a time under the status line, most important first.
                 Console.Orders(ToolsPage,
                     "Arm a MARK or PLOT tool here, then right-click the map. ESC puts it down.");
                 Console.Orders(LayersPage,
@@ -141,8 +124,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 selectedPage = index;
                 RequestRefresh();
             }
-
-            // -------------------------------------------------------------- tools
 
             private void BuildTools(AvFlow page)
             {
@@ -157,7 +138,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 markTools[2].Help = "Copy fix: right-click the map to copy that ground's X and Z to the clipboard.";
                 markTools[3].Help = "Clear: remove your range mark and your landing zone.";
 
-                // COM's shared plot, built by Comms on this page; one dim line while Comms is off.
                 plotOff = page.Add(new AvNote(page.Content, "PLOT off: COMMS is switched off in F1."));
                 if (ModuleServices.TryGet(out plot)) plotParts = plot.Build(page);
 
@@ -183,7 +163,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 select[1].Help = "Same type: select every visible contact of the first selected one's type and side.";
                 select[2].Help = "Clear: empty the selection, and with it your target list while flying.";
 
-                // The one rule line; the footer carries the rest.
                 ruleNote = page.Add(new AvNote(page.Content, ""));
             }
 
@@ -237,8 +216,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 viewTools[4].Latched = ReliefNavigator.Flying;
             }
 
-            // ------------------------------------------------------------- layers
-
             private void BuildLayers(AvFlow page)
             {
                 page.Section(AvIcon.Filter, "GAME LAYERS", "STOCK MAP OPTIONS");
@@ -270,7 +247,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 sizes.SetGlyphs(i => SizeGlyphs[Mathf.Clamp(i, 0, SizeGlyphs.Length - 1)]);
                 AddGrid(page, sizes);
 
-                // One colour legend, then the symbol key.
                 page.Add(new LegendCard(page.Content));
                 page.Add(new SymbolKey(page.Content));
             }
@@ -319,7 +295,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 else if (index == RoadsLayer) Roads?.SetVisible(visible);
             }
 
-            /// <summary>Whether one overlay has the map and the state it needs to draw at all.</summary>
             private bool OverlayReady(int index)
             {
                 if (index < 2) return Overlay != null && Overlay.LayersAvailable;
@@ -328,7 +303,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 return false;
             }
 
-            /// <summary>Both presets state the whole set; already-satisfied layers are skipped.</summary>
             private void SetAllLayers(bool visible)
             {
                 if (!Available)
@@ -346,7 +320,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 RequestRefresh();
             }
 
-            /// <summary>The game's own defaults, not a remembered layout.</summary>
             private void ApplyDefaults()
             {
                 if (!Available)
@@ -360,25 +333,20 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 options.SetToolTipType((int)MapOptions.TooltipType.Info);
                 options.SetIconSize(2);
 
-                // The game has no road layer of its own, so DEFAULTS leaves ROADS as it is.
                 for (int i = 0; i < OverlayLayerCount; i++)
                     if (i != RoadsLayer && OverlayReady(i) && !OverlayLayer(i)) SetOverlayLayer(i, true);
 
                 RequestRefresh();
             }
 
-            /// <summary>The colour a contact side wears on the map: the tints the game gives friendly and
-            /// hostile icons, and a neutral grey. Shape carries the same distinction without colour.</summary>
             private static Color SideTint(MapSide side) =>
                 side == MapSide.Friendly ? AvTheme.RailInfo
                 : side == MapSide.Hostile ? AvTheme.RailDanger
                 : AvStyleHost.FuiColor("ink", AvTheme.TextPrimary);
 
-            /// <summary>Builds one contact symbol exactly as the map draws it: a frameless glyph.</summary>
             private static void MakeSymbol(RectTransform parent, MapSide side, MapGlyph glyph,
                 out Image plate, out Image mark)
             {
-                // The map draws no frame; the plate only keeps the tile's layout and stays hidden.
                 plate = NewSymbolImage(parent, "Plate", null, Color.clear);
                 plate.enabled = false;
                 mark = NewSymbolImage(parent, "Glyph", MapSymbolAtlas.Glyph(glyph), SideTint(side));
@@ -391,7 +359,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 Image image = go.GetComponent<Image>();
                 image.sprite = sprite;
                 image.color = tint;
-                // A spriteless Image draws a solid square; an icon the game has not loaded shows nothing.
+
                 image.enabled = sprite != null;
                 image.raycastTarget = false;
                 RectTransform rect = image.rectTransform;
@@ -409,8 +377,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 mark.rectTransform.sizeDelta = new Vector2(inner, inner);
             }
 
-            /// <summary>Key to every contact symbol: the three frames (allegiance) and the glyph per platform
-            /// class. Painted from the same sprites the map draws with.</summary>
             private sealed class SymbolKey : AvPart
             {
                 private const int Columns = 6;
@@ -450,7 +416,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 {
                     base.Place(s);
                     float cell = (s.W - Inset * 2f) / Columns;
-                    // A growing key spreads its rows over the spare height instead of leaving a blank band.
+
                     int rows = Mathf.CeilToInt(Entries.Length / (float)Columns);
                     float pitch = Mathf.Max(Pitch, (s.H - Inset * 2f) / rows);
                     for (int i = 0; i < Entries.Length; i++)
@@ -474,10 +440,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 }
             }
 
-            /// <summary>The map's own live ink (sector tints, front-line trace, threat rails) painted as
-            /// swatches: genuinely data — it must match what actually renders on the map — never a themed
-            /// fill, so this is a local AvPart built from kit primitives (AvFrame + raw <see cref="Image"/>
-            /// fills) rather than a styled AvCard.</summary>
             private sealed class LegendCard : AvPart
             {
                 private const float Pitch = 24f, BlockW = 10f, BlockH = 12f, Inset = 12f;
@@ -505,8 +467,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                     Restyle();
                 }
 
-                /// <summary>Live map ink, painted once at build: these are the map's real render
-                /// colours, not theme tokens, so they do not move with the palette switcher.</summary>
                 private void Paint()
                 {
                     Color32 friendly = TacticalSectorGrid.FriendlyTint;
@@ -551,8 +511,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                     foreach (TMP_Text t in labels) t.color = ink;
                 }
             }
-
-            // ------------------------------------------------------------- refresh
 
             protected override void RefreshContent()
             {
@@ -610,7 +568,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 metrics[1].Set(overlaysReady ? (source.HasControlData ? "LIVE" : "NO DATA") : "—", "",
                     overlaysReady ? 1f : 0f,
                     !overlaysReady ? AvState.Inert : source.HasControlData ? AvState.Ready : AvState.Caution);
-                // Counts come from the overlay's last pass, so both layers hidden reads a dash, never a stale zero.
+
                 metrics[2].Set(logisticsReady ? AvNum.Fixed(logisticsSource.SiteCount, 0) : "—",
                     logisticsReady ? AvNum.Fixed(logisticsSource.RouteCount, 0) + " TO FRONT" : "",
                     logisticsReady ? 1f : 0f, logisticsReady ? AvState.Ready : AvState.Inert);
@@ -620,7 +578,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 if (selectedPage == ToolsPage) RefreshTools();
             }
 
-            /// <summary>The whole set is only as large as the overlays that can actually draw.</summary>
             private int ShownLayerTarget()
             {
                 int total = NativeLayerCount;
@@ -629,7 +586,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 return total;
             }
 
-            /// <summary>Checked at click time, not at build time: a scene change can land between.</summary>
             private bool ToggleReady() => options != null && SceneSingleton<DynamicMap>.i != null;
 
             protected override string AmbientStatus() => !Available

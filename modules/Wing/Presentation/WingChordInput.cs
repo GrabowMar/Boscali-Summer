@@ -8,10 +8,6 @@ using BoscaliSummer.Modules.Wing.Configuration;
 
 namespace BoscaliSummer.Modules.Wing.Presentation
 {
-    /// <summary>Reads the wing key and its chords (spec 2026-10-04 §2): while the key (or its joystick button) is held, 1-6 pick a
-    /// stance, a command-card letter gives that order to the wing, and Enter opens the Call Ladder, whose digits then walk it.
-    /// Keys are read only while the wing key is held, so no key is taken from the game otherwise; text being typed in the WMC
-    /// swallows everything (<see cref="ChordResolver"/>).</summary>
     internal static class WingChordInput
     {
         private static readonly KeyCode[] letterCodes = BuildLetterCodes();
@@ -19,13 +15,10 @@ namespace BoscaliSummer.Modules.Wing.Presentation
         private static HotasBinding hotas;
         private static bool hotasBound;
 
-        /// <summary>The wing key is held now (the HUD shows the ladder in place of the strip).</summary>
         public static bool Held { get; private set; }
 
-        /// <summary>The hotkeys went off while the key was held (review fix): nothing stays shown.</summary>
         public static void Release() => Held = false;
 
-        /// <summary>Keys are text, not commands: a WMC name field, a game text field or the chat has focus (HOTAS buttons still act).</summary>
         public static bool Typing => WmcNameField.Typing || InputFieldChecker.InsideInputField || MapTool.Typing();
 
         public static void Tick(WingConfig s, bool typing)
@@ -85,7 +78,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             return false;
         }
 
-        /// <summary>The Unity key of each <see cref="ChordResolver.OrderKeys"/> character (a letter or the comma).</summary>
         private static KeyCode[] BuildLetterCodes()
         {
             string keys = ChordResolver.OrderKeys;

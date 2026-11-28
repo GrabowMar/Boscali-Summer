@@ -4,8 +4,6 @@ using System.Text;
 using BoscaliSummer.Modules.Wing.Networking;
 namespace BoscaliSummer.Modules.Wing.Domain
 {
-    /// <summary>Who the next WMC order is for (spec WMC program §4 scope bar): nothing selected is the wing; a header click
-    /// selects an element; member clicks toggle aircraft. Everyone selected is the wing again.</summary>
     internal sealed class WmcSelection
     {
         private readonly List<uint> ids = new List<uint>();
@@ -15,8 +13,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
         public bool Contains(uint id) => ids.Contains(id);
         public uint Single => ids.Count == 1 ? ids[0] : 0u;
 
-        /// <summary>An aircraft asked for by id; 0 for none. It never changes who orders go to, and any new pick ends it (review R1
-        /// I1: a card stuck on it and its RTB went to the wrong wingman). INSPECT keeps its own aircraft.</summary>
         public uint Inspected { get; private set; }
 
         public void Toggle(uint id)
@@ -26,7 +22,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             if (!ids.Remove(id)) ids.Add(id);
         }
 
-        /// <summary>Just this aircraft (a plain click on its map icon).</summary>
         public void SelectOnly(uint id)
         {
             ids.Clear();
@@ -50,8 +45,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             Inspected = 0u;
         }
 
-        /// <summary>Drops aircraft no longer in the wing; an element choice whose aircraft moved to another element (a merge,
-        /// a detach) becomes a choice of those aircraft (review P3 I1), so the scope never names an emptied letter.</summary>
         public void Prune(SnapshotMember[] rows, int count)
         {
             for (int i = ids.Count - 1; i >= 0; i--)

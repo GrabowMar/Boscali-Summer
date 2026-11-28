@@ -20,7 +20,6 @@ namespace BoscaliSummer.Modules.Vanguard.Networking
         internal int Events;
     }
 
-    /// <summary>Server-to-client aftermath snapshots, including scars for late joiners. No client detonation intent exists.</summary>
     internal sealed class Sa74Net : MonoBehaviour, ISceneService
     {
         private const byte ProtocolVersion = 2;
@@ -84,7 +83,6 @@ namespace BoscaliSummer.Modules.Vanguard.Networking
             if (state.Age < 0f || state.Age > 864000f) return;
             if (state.Kind == 1)
             {
-                // Only the server connection can send this handler; clients have no release intent.
                 if (state.Epoch != Sa74Fallout.Epoch) Sa74Fallout.ReceiveReset(state.Epoch);
                 RadioAftermath.Release(state.Epoch, state.Id, Time.time, state.Age);
                 return;

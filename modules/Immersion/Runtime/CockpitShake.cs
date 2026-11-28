@@ -3,7 +3,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Immersion.Runtime
 {
-    // Mod-owned rotational envelopes. Native positional shake remains untouched.
     internal sealed class CockpitShake
     {
         private readonly MotionEnvelope events = new MotionEnvelope();

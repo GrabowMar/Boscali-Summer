@@ -6,15 +6,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Support.Runtime
 {
-    /// <summary>
-    /// Server-side cruise strike records and the leg driver (Tier-2 tasking, §6.1). One record
-    /// per accepted cruise salvo: its live missiles, queued legs and the final target. Legs go
-    /// out one at a time through each missile's vanilla <c>UnitCommand.SetDestination</c>; the
-    /// seeker's own arrival check advances the chain, and its native half-terminal-range refusal
-    /// stays the backstop behind the mod-side pre-check. Terminal range and the dive/skim
-    /// profile are read once per strike off the live seeker; an unreadable seeker fails closed
-    /// (direct flight still works, legs are refused).
-    /// </summary>
     internal sealed class CruiseTasking
     {
         internal sealed class Strike
@@ -31,7 +22,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
             public bool Driving;
         }
 
-        /// <summary>Most strikes tracked at once; past it new strikes fly untasked.</summary>
         public const int MaxStrikes = 16;
 
         private const float LegRateSeconds = 1f;
@@ -45,13 +35,10 @@ namespace BoscaliSummer.Modules.Support.Runtime
         private static readonly FieldInfo TopAttackAmountField =
             typeof(TopAttack).GetField("Amount");
 
-        // Request ids are client-local: a job is its requester plus that id. MaxStrikes is small, so a list scan is enough.
         private readonly List<Strike> strikes = new List<Strike>(MaxStrikes);
         private readonly Action<IEnumerator> run;
         private readonly Action<Strike, SupportResult> changed;
 
-        /// <param name="run">Runs driver coroutines (the host).</param>
-        /// <param name="changed">Broadcasts the strike's legs after every event, refusals too.</param>
         public CruiseTasking(Action<IEnumerator> run, Action<Strike, SupportResult> changed)
         {
             this.run = run;
@@ -60,7 +47,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
 
         public void Clear() => strikes.Clear();
 
-        /// <summary>The requester's own job; another pilot's job with the same request id is never returned.</summary>
         public Strike Find(ulong requesterId, int requestId)
         {
             for (int i = 0; i < strikes.Count; i++)
@@ -68,14 +54,12 @@ namespace BoscaliSummer.Modules.Support.Runtime
             return null;
         }
 
-        /// <summary>Records a fresh salvo; null when the board is full of live salvos (the strike flies direct).</summary>
         public Strike Track(int requestId, ulong requesterId, FactionHQ owner, GlobalPosition target, Missile first)
         {
             if (first == null) return null;
             Strike strike = Find(requesterId, requestId);
             if (strike == null)
             {
-                // A salvo with no live missile is finished (its driver has already stopped): free the slot so the cap bounds active work.
                 strikes.RemoveAll(spent => !FirstMissile(spent, out _));
                 if (strikes.Count >= MaxStrikes) return null;
                 strike = new Strike { RequestId = requestId, RequesterId = requesterId, Owner = owner, Target = target };
@@ -94,7 +78,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
             if (!strike.Missiles.Contains(missile) && strike.Missiles.Count < 8) strike.Missiles.Add(missile);
         }
 
-        /// <summary>Queues a leg after the seeker-rule pre-check; starts the driver on accept.</summary>
         public SupportResult QueueLeg(Strike strike, GlobalPosition leg, float now, float maxRange)
         {
             SupportResult result = TryQueue(strike, leg, now, maxRange);
@@ -130,7 +113,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
             if (changed != null) changed(strike, SupportResult.Accepted);
         }
 
-        /// <summary>Live route time: missile through legs to target over the real top speed.</summary>
         public float RouteTti(Strike strike)
         {
             if (strike == null) return -1f;
@@ -154,7 +136,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
             strike.Driving = true;
             try
             {
-                // Legs sent before guidance starts are overwritten by the seeker; wait it out.
                 float settle = SupportManager.MissionNow() + 5f;
                 while (SupportManager.MissionNow() < settle)
                 {
@@ -242,7 +223,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
         }
     }
 
-    /// <summary>Client mirror of one strike's legs: confirmed legs, the live-read profile, route TTI.</summary>
     internal sealed class CruiseLegMirror
     {
         public readonly List<GlobalPosition> Legs = new List<GlobalPosition>(StrikeBallistics.MaxLegs);

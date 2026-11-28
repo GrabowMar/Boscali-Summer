@@ -7,7 +7,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Skylark
 {
-    /// <summary>Explicit host/client sandbox proof; absent from player-facing builds.</summary>
     public static class SkylarkPeerProof
     {
         private static Aircraft spawned;
@@ -76,8 +75,7 @@ namespace BoscaliSummer.Modules.Skylark
                 throw new InvalidOperationException("Observation requires a nomodkit loopback peer");
             Aircraft aircraft = UnityEngine.Object.FindObjectsOfType<Aircraft>()
                 .Single(a => a.definition != null && a.definition.jsonKey == SkylarkTemplate.Key);
-            // Observe each peer's native representation; the host simulates jointed
-            // physics and the remote client deliberately receives a simple proxy.
+
             CameraStateManager.i.SetFollowingUnit(aircraft);
             return Snapshot();
         }

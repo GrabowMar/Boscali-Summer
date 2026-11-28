@@ -1,9 +1,5 @@
 namespace BoscaliSummer.Modules.Weather.Domain
 {
-    /// <summary>
-    /// Which class the sky gallery shows, and the sky the previous / next keys set. Pure state, no clicks. The gallery follows the sky overhead until the host browses,
-    /// and jumps to a newly set sky's class once.
-    /// </summary>
     internal sealed class MetSkyPicker
     {
         private bool touched;
@@ -23,7 +19,6 @@ namespace BoscaliSummer.Modules.Weather.Domain
 
         public void Browse(WeatherRegimeType cls) { touched = true; Class = cls; }
 
-        /// <summary>The sky <paramref name="direction"/> (+1 or -1) from <paramref name="from"/> inside the class on show, wrapping; the first or last of the class when <paramref name="from"/> is not in it.</summary>
         public int Step(int from, int direction)
         {
             int first = -1, last = -1, prev = -1, next = -1;

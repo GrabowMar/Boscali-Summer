@@ -3,7 +3,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Megaplane
 {
-    /// <summary>One forward assist sponson. Its native AeroPart owns both the hitbox and the moving artwork.</summary>
     internal sealed class MegaplaneNoseFan : MonoBehaviour
     {
         [SerializeField] private AeroPart owner;
@@ -37,7 +36,7 @@ namespace BoscaliSummer.Modules.Megaplane
             bool mounted = owner != null && !owner.IsDetached();
             float health = mounted ? Mathf.Clamp01(owner.hitPoints * .01f) : 0f;
             float target = demand * health;
-            // Open before the fan spools up, and coast down before the lids meet.
+
             float lidTarget = Mathf.Clamp01(3f * Mathf.Max(target, spool));
             opening = Mathf.MoveTowards(opening, lidTarget, dt / 2f);
             spool = Mathf.MoveTowards(spool, Mathf.Min(target, opening), dt / 3f);

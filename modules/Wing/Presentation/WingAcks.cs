@@ -8,8 +8,6 @@ using BoscaliSummer.Modules.Wing.Runtime;
 
 namespace BoscaliSummer.Modules.Wing.Presentation
 {
-    /// <summary>The order results the HUD strip's ack chip shows (spec 2026-10-04 §4.1 AckFeed). Only the player's own orders: plan
-    /// steps and behaviour rules would flood the chip.</summary>
     internal static class WingAcks
     {
         public static readonly AckFeed Feed = new AckFeed();
@@ -33,6 +31,5 @@ namespace BoscaliSummer.Modules.Wing.Presentation
                     }
             return AckWords.Who((byte)s.Kind, s.Element, first, count);
         }
-
     }
 }

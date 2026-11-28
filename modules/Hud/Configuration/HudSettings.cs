@@ -4,11 +4,6 @@ using BoscaliSummer.Modules.Hud.Domain;
 
 namespace BoscaliSummer.Modules.Hud.Configuration
 {
-    /// <summary>
-    /// The TAC BOARD's pilot-facing options (config section "TacBoard"). Client-local presentation only: nothing here changes what the board is told, who is
-    /// authoritative, or anything on the wire, and every option applies live. The board reads them through <see cref="Snapshot"/> once per 10 Hz tick; other modules
-    /// change them through <see cref="ITacBoardSettings"/>. A new section, not the retired "Hud" one, so no stale value in an old config file is adopted.
-    /// </summary>
     internal sealed class HudSettings : ITacBoardSettings
     {
         public ConfigEntry<bool> Enabled { get; }
@@ -54,7 +49,7 @@ namespace BoscaliSummer.Modules.Hud.Configuration
             Scale = config.Bind(section, "Scale", d.Scale,
                 new ConfigDescription("Size multiplier for the whole board." + live,
                     new AcceptableValueRange<float>(BoardOptions.ScaleMin, BoardOptions.ScaleMax)));
-            // 0.2.5 made the board smaller by default; a file still holding the old untouched default 1 takes the new one, once.
+
             ConfigEntry<int> smallerBoard = config.Bind(section, "SmallerDefaultScale", 0,
                 new ConfigDescription("Internal marker, leave as it is: 1 once a Scale left at the old default (1) has moved to the new one.", new AcceptableValueRange<int>(0, 1)));
             if (smallerBoard.Value < 1)
@@ -66,7 +61,7 @@ namespace BoscaliSummer.Modules.Hud.Configuration
             Shade = config.Bind(section, "Shade", d.Shade,
                 new ConfigDescription("Strength of an optional dark backdrop behind every HUD block of the mod (the board, the left column, the TAC MAP, the wing strip, the centre alerts); 0 (the default) draws none and the HUD reads as glowing light on the visor." + live,
                     new AcceptableValueRange<float>(0f, 1f)));
-            // 2026-11-15 turned the backdrop off by default (the HUD's words glow instead); a file still holding the old untouched default 0.45 takes the new one, once.
+
             ConfigEntry<int> noBackdrop = config.Bind(section, "GlowDefaultShade", 0,
                 new ConfigDescription("Internal marker, leave as it is: 1 once a Shade left at the old default (0.45) has moved to the new one (0).", new AcceptableValueRange<int>(0, 1)));
             if (noBackdrop.Value < 1)
@@ -74,7 +69,7 @@ namespace BoscaliSummer.Modules.Hud.Configuration
                 if (System.Math.Abs(Shade.Value - 0.45f) < 0.001f) Shade.Value = d.Shade;
                 noBackdrop.Value = 1;
             }
-            // 2026-11-17 the frosted-glass default (0.4) was tried and cut again (user: "the shadows suck"): a file still holding that untouched 0.4 goes back to 0, once.
+
             ConfigEntry<int> frost = config.Bind(section, "ShadowOffShade", 0,
                 new ConfigDescription("Internal marker, leave as it is: 1 once a Shade left at the brief frosted default (0.4) has moved back to 0.", new AcceptableValueRange<int>(0, 1)));
             if (frost.Value < 1)
@@ -149,7 +144,6 @@ namespace BoscaliSummer.Modules.Hud.Configuration
             BoscaliSummer.Core.Game.VanillaHudStyle.SetEdge(TextEdge.Value);
         }
 
-        /// <summary>Fill <paramref name="into"/> from the config entries, kept inside their ranges. Reads fields only: it allocates nothing.</summary>
         public void Snapshot(ref BoardOptions into)
         {
             into.Enabled = Enabled.Value;
@@ -181,7 +175,6 @@ namespace BoscaliSummer.Modules.Hud.Configuration
             into.Sanitize();
         }
 
-        // ITacBoardSettings: the entries under the contract's names. Setters persist (the config file saves on every set).
         bool ITacBoardSettings.Enabled { get => Enabled.Value; set => Enabled.Value = value; }
         BoardLayout ITacBoardSettings.Layout { get => Layout.Value; set => Layout.Value = value; }
         float ITacBoardSettings.Scale { get => Scale.Value; set => Scale.Value = value; }
@@ -209,7 +202,6 @@ namespace BoscaliSummer.Modules.Hud.Configuration
         float ITacBoardSettings.VisorSound { get => VisorSound.Value; set => VisorSound.Value = value; }
         float ITacBoardSettings.TextEdge { get => TextEdge.Value; set => TextEdge.Value = value; }
 
-        /// <summary>Every entry back to the default it was bound with (the <see cref="BoardOptions.Default"/> values). The file is saved once, not once per entry.</summary>
         void ITacBoardSettings.ResetToDefaults()
         {
             ConfigEntryBase[] all =

@@ -5,10 +5,6 @@ using BoscaliSummer.Core.Modules;
 
 namespace BoscaliSummer.Modules.Intel
 {
-    /// <summary>
-    /// Each faction's fog-of-war threat picture. No hard dependencies, no Harmony patches and
-    /// no wire: it reads each faction's own vanilla tracking and publishes IThreatPicture.
-    /// </summary>
     internal sealed class IntelModule : IModule
     {
         private static readonly ModuleMetadata Module =
@@ -20,7 +16,6 @@ namespace BoscaliSummer.Modules.Intel
 
         public void Install(ModuleContext context)
         {
-            // Resets before TheaterOps (50), whose director reads the picture.
             ThreatPictureService picture = context.AddSceneService<ThreatPictureService>(49);
             picture.Configure(context.Settings.Intel);
             context.AddService<IThreatPicture>(picture);

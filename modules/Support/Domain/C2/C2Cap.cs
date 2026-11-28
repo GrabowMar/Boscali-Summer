@@ -4,12 +4,8 @@ using BoscaliSummer.Modules.Support.Domain.Calls;
 
 namespace BoscaliSummer.Modules.Support.Domain.C2
 {
-
-    /// <summary>The words of the CAP page: row state, reason chip kind, hover help and the footer line. Pure; no game types.</summary>
     internal static class C2Cap
     {
-
-        /// <summary>The state word a row shows (cooldown as a clock).</summary>
         public static string StateWord(in CallTile t)
         {
             switch (t.State)

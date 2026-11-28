@@ -9,10 +9,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Scenario.Runtime
 {
-    /// <summary>
-    /// Every mission script the game can run and what the pilot's campaigns remember. The built-in scripts are embedded; a pilot's own are text files in
-    /// <c>BepInEx/config/BoscaliSummer/scenarios/*.scenario</c>, re-read when one changes, and a file with the id of a built-in script replaces it.
-    /// </summary>
     internal sealed class ScenarioLibrary
     {
         private const string ResourcePrefix = "BoscaliSummer.Scenario.", Extension = ".scenario", ProgressFile = "progress.txt";
@@ -27,7 +23,7 @@ namespace BoscaliSummer.Modules.Scenario.Runtime
         public string Folder { get; }
         public IReadOnlyList<ScenarioDef> Scripts => scripts;
         public ScenarioProgress Progress { get; }
-        /// <summary>Moves whenever the scripts were read again: whatever was built from them is stale.</summary>
+
         public int Revision { get; private set; }
 
         public ScenarioLibrary(string folder, ManualLogSource logger)
@@ -55,7 +51,6 @@ namespace BoscaliSummer.Modules.Scenario.Runtime
             return null;
         }
 
-        /// <summary>Cheap enough for a menu to call every frame: looks at the folder every two seconds and re-reads only after a change.</summary>
         public void Refresh()
         {
             if (Time.unscaledTime < nextScan) return;
@@ -129,7 +124,6 @@ namespace BoscaliSummer.Modules.Scenario.Runtime
             catch (UnauthorizedAccessException) { return Array.Empty<string>(); }
         }
 
-        /// <summary>Names, sizes and write times of the pilot's script files: changes when any of them does.</summary>
         private string Stamp()
         {
             var text = new System.Text.StringBuilder();

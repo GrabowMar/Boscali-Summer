@@ -1,7 +1,5 @@
 namespace BoscaliSummer.Modules.Progression.Runtime
 {
-    /// <summary>One shared combat skill. Wing Command owns the effects and gates them per
-    /// tier; SQD presents the same names and badges for player, AI and enemy aces.</summary>
     internal readonly struct AceSkillDefinition
     {
         public readonly int Bit;
@@ -18,11 +16,6 @@ namespace BoscaliSummer.Modules.Progression.Runtime
         }
     }
 
-    /// <summary>
-    /// Wing Command's four ace survival skills. This catalogue is presentation metadata only:
-    /// Boscali reads the host-confirmed four-bit mask through <c>WingLink.AceAbilityMask</c>
-    /// and never grants or applies a skill itself.
-    /// </summary>
     internal static class AceSkillCatalog
     {
         public const int MaximumSkills = 4;

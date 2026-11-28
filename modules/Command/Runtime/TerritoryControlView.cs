@@ -14,8 +14,7 @@ namespace BoscaliSummer.Modules.Command.Runtime
         private sealed class Field
         {
             internal TacticalSectorGrid Grid;
-            // Evaluation history lives here: every pass advances the spare grid on a
-            // worker, then the result is copied into Grid on the main thread.
+
             internal TacticalSectorGrid Back;
             internal Task Job;
             internal float Updated = -1;
@@ -37,9 +36,6 @@ namespace BoscaliSummer.Modules.Command.Runtime
         private MissionMapCompatibilityEngine compatibility;
         private float cellSize;
 
-        // One unit scan shared by every faction's field: each Read used to walk the
-        // whole registry itself, so eight factions paid eight scans per window. Entries
-        // keep the owner's instance id, never a live reference.
         private struct SharedObservation
         {
             public float X;
@@ -79,7 +75,7 @@ namespace BoscaliSummer.Modules.Command.Runtime
             if (!fields.TryGetValue(hq, out Field field))
             {
                 if (fields.Count >= 8) return null;
-                // Aligned through the map's own grid offset: one cell is one base-grid square.
+
                 field = new Field
                 {
                     Grid = new TacticalSectorGrid(cellSize, map.MapSize.x, map.MapSize.y, map.OffsetX, map.OffsetY),
@@ -87,7 +83,7 @@ namespace BoscaliSummer.Modules.Command.Runtime
                 };
                 fields.Add(hq, field);
             }
-            // Readers keep the last complete field until the pass in flight lands.
+
             if (field.Job != null)
             {
                 if (!field.Job.IsCompleted) return field.Grid;
@@ -96,13 +92,6 @@ namespace BoscaliSummer.Modules.Command.Runtime
             float now = Time.timeSinceLevelLoad;
             if (field.Updated >= 0 && now - field.Updated < 0.5f) return field.Grid;
 
-            // Snapshot pass first: nodes plus cell-quantized ground observations. When
-            // neither moved, the previous field still describes the front, so the whole
-            // evaluation — 16k-cell smoothing, pocket sweeps, contour, cluster tree and
-            // the texture bake — is skipped. Quantizing to the grid cell is deliberate:
-            // a vehicle shifting inside its kilometre square cannot change the front.
-            // Open water takes no tint and no front once the map's baked land mask loads; until then
-            // (or on a map without one) the whole theatre counts as ground. No job is in flight here.
             if (!field.SeaMasked && MfdTerrainRelief.TryGetHeightField(out TerrainHeightField terrain))
             {
                 field.SeaMasked = true;
@@ -122,9 +111,6 @@ namespace BoscaliSummer.Modules.Command.Runtime
                 snapshot = HashObservation(snapshot, shared.X, shared.Z, hostile, field.Grid.CellSize);
             }
 
-            // COREControl elapsed policy: a 5 s cap at host cadence, and an unchanged
-            // snapshot preserves its interval instead of consuming it, re-evaluating at
-            // 1 Hz while the field is still converging.
             bool snapshotChanged = !field.Evaluated || snapshot != field.Snapshot;
             if (!ControlFieldCore.TryElapsed(now, field.Updated, field.Evaluated, snapshotChanged,
                 out float elapsed, out float consumed))
@@ -132,9 +118,7 @@ namespace BoscaliSummer.Modules.Command.Runtime
             field.Updated = consumed;
 
             field.Snapshot = snapshot;
-            // Only the node reconcile touches Unity; the rest is plain arrays, so it
-            // runs on a worker and no frame pays for the whole field. The first pass
-            // stays synchronous: its caller expects an evaluated grid.
+
             field.Back.Clear();
             compatibility.ReconcileMissionNodes(field.Back, hq);
             bool first = !field.Evaluated;
@@ -148,7 +132,6 @@ namespace BoscaliSummer.Modules.Command.Runtime
             return field.Grid;
         }
 
-        /// <summary>Worker-safe: reads the frozen observation list, writes only the spare grid.</summary>
         private static void Evaluate(Field field, float elapsed)
         {
             TacticalSectorGrid grid = field.Back;
@@ -167,7 +150,6 @@ namespace BoscaliSummer.Modules.Command.Runtime
             field.Job = null;
             if (job.IsFaulted)
             {
-                // The spare grid is half-advanced: restart its history from the published field.
                 Plugin.Logger?.LogWarning("[COM] Territory evaluation failed: " + job.Exception?.GetBaseException().Message);
                 field.Back.CopyResultFrom(field.Grid);
                 return;

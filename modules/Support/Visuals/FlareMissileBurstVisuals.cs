@@ -8,18 +8,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Support.Visuals
 {
-    /// <summary>
-    /// Executes the 15-second tactical flare barrage directly at the rocket impact point:
-    /// 1. Initiates an immediate detonation flash, acoustic airburst snap, and primary flare bloom.
-    /// 2. Continuously dispenses sequential mortar waves of authentic vanilla <c>IRFlare</c> pyrotechnics
-    ///    over the full 15-second duration, keeping a thick canopy of glowing flares in the sky.
-    /// 3. Throughout the entire 15 seconds, actively monitors and completely misguides hostile IR-seeking missiles:
-    ///    - Breaks tracking locks via <c>IRSeeker.LoseLock()</c>.
-    ///    - Injects maximum optical/IR dazzle (<c>dazzleAmount = 1500f</c>).
-    ///    - Continuously binds missile seekers onto active burning flares in the cluster.
-    ///    - Registers each flare IR signature onto nearby aircraft once at spawn (vanilla
-    ///      <c>AddIRSource</c> has no dedup).
-    /// </summary>
     internal sealed class FlareMissileBurstVisuals : MonoBehaviour
     {
         private const int DeduplicationLimit = 16;
@@ -38,7 +26,6 @@ namespace BoscaliSummer.Modules.Support.Visuals
         private static bool hasSearchedPrefab;
         private static AudioClip burstAudioClip;
 
-        // Reflection caches for IRSeeker and IRFlare internals
         private static readonly FieldInfo SeekerIrTargetField = AccessTools.Field(typeof(IRSeeker), "IRTarget");
         private static readonly FieldInfo SeekerDazzleField = AccessTools.Field(typeof(IRSeeker), "dazzleAmount");
         private static readonly MethodInfo SeekerLoseLockMethod = AccessTools.Method(typeof(IRSeeker), "LoseLock");
@@ -54,7 +41,6 @@ namespace BoscaliSummer.Modules.Support.Visuals
         {
             float now = Time.time;
 
-            // 1. Spatial/temporal deduplication guard: drop duplicate barrage triggers within 3.0s and 400m
             for (int i = RecentBarrages.Count - 1; i >= 0; i--)
             {
                 if (now - RecentBarrages[i].Time > 3.0f)
@@ -120,12 +106,11 @@ namespace BoscaliSummer.Modules.Support.Visuals
         private IEnumerator BarrageRoutine(Vector3 impactPoint, float radius, float duration, int initialFlares, FactionHQ owner)
         {
             EnsureAudio();
-            fx = FlareFx.Begin(impactPoint); // pop, sparks fan, smoke trails and the ground glow (visuals only)
+            fx = FlareFx.Begin(impactPoint);
             GameObject flarePrefab = ResolveFlarePrefab();
             float endTime = Time.time + duration;
             var activeSources = new List<IRSource>(64);
 
-            // 1. Initial Impact Flash & Lighting
             var lightObj = new GameObject("ImpactFlashLight");
             lightObj.transform.SetParent(transform, false);
             lightObj.transform.position = impactPoint + Vector3.up * 8f;
@@ -138,7 +123,6 @@ namespace BoscaliSummer.Modules.Support.Visuals
             flashLight.shadows = LightShadows.None;
             StartCoroutine(FlashDecayRoutine(flashLight));
 
-            // 2. Initial Explosion Acoustics
             if (GameAssets.i != null && GameAssets.i.sonicBoom != null)
             {
                 var snapSource = gameObject.AddComponent<AudioSource>();
@@ -172,7 +156,6 @@ namespace BoscaliSummer.Modules.Support.Visuals
                 }
             }
 
-            // Dedicated wave mortar pop audio source
             AudioSource waveAudioSource = gameObject.AddComponent<AudioSource>();
             waveAudioSource.spatialBlend = 1f;
             waveAudioSource.minDistance = 200f;
@@ -180,17 +163,14 @@ namespace BoscaliSummer.Modules.Support.Visuals
             waveAudioSource.playOnAwake = false;
             if (SoundManager.i != null) waveAudioSource.outputAudioMixerGroup = SoundManager.i.EffectsMixer;
 
-            // 3. Initial Flare Salvo directly from impact point
             Aircraft targetAircraft = FindCandidateAircraft(impactPoint);
             SpawnFlares(impactPoint, radius, flarePrefab, targetAircraft, initialFlares, 45f, 115f, activeSources);
 
             float nextWaveTime = Time.time + 1.25f;
             float nextMisguideTime = 0f;
 
-            // 4. Continuous 15-Second Barrage Loop
             while (Time.time < endTime)
             {
-                // Trigger sustained sequential mortar flare ejections
                 if (Time.time >= nextWaveTime)
                 {
                     nextWaveTime = Time.time + 1.25f;
@@ -202,12 +182,10 @@ namespace BoscaliSummer.Modules.Support.Visuals
                             waveAudioSource.PlayOneShot(burstAudioClip, 0.85f);
                     }
 
-                    // Each wave launches 4 to 6 new pyrotechnic flares high into the sky
                     int waveCount = UnityEngine.Random.Range(4, 7);
                     SpawnFlares(impactPoint, radius, flarePrefab, targetAircraft, waveCount, 55f, 95f, activeSources);
                 }
 
-                // Prune dead/destroyed flare IR sources
                 for (int s = activeSources.Count - 1; s >= 0; s--)
                 {
                     if (activeSources[s] == null || activeSources[s].transform == null)
@@ -225,7 +203,6 @@ namespace BoscaliSummer.Modules.Support.Visuals
                 yield return null;
             }
 
-            // 5. Post-barrage residual protection: flares continue to burn for another ~8 seconds
             float residualEndTime = Time.time + 8.0f;
             while (Time.time < residualEndTime)
             {
@@ -286,7 +263,6 @@ namespace BoscaliSummer.Modules.Support.Visuals
 
             for (int i = 0; i < count; i++)
             {
-                // Upward-biased fountain arc from the impact point
                 Vector3 spherical = UnityEngine.Random.onUnitSphere;
                 spherical.y = Mathf.Abs(spherical.y) * 0.85f + 0.35f;
                 Vector3 dir = spherical.normalized;
@@ -320,7 +296,6 @@ namespace BoscaliSummer.Modules.Support.Visuals
                             FlareGravityField?.SetValue(irFlare, Physics.gravity * 0.38f);
                         }
 
-                        // Extend burn time so flares persist during the barrage
                         FlareBurnTimeField?.SetValue(irFlare, UnityEngine.Random.Range(8.5f, 12.5f));
 
                         if (FlareIrField?.GetValue(irFlare) is IRSource ir && ir != null)
@@ -332,7 +307,6 @@ namespace BoscaliSummer.Modules.Support.Visuals
                 }
                 else
                 {
-                    // Procedural flare fallback
                     var flareObj = new GameObject("ProceduralFlare_" + Time.frameCount + "_" + i);
                     flareObj.transform.position = spawnPos;
                     if (originParent != null) flareObj.transform.SetParent(originParent, true);
@@ -365,10 +339,8 @@ namespace BoscaliSummer.Modules.Support.Visuals
                 Unit unit = allUnits[i];
                 if (unit == null || unit.disabled) continue;
 
-                // 1. Check for in-flight missiles
                 if (unit is Missile missile)
                 {
-                    // The barrage protects its own faction: friendly missiles fly through.
                     if (owner != null && missile.NetworkHQ == owner) continue;
                     float missileDistSq = (missile.transform.position - impactPoint).sqrMagnitude;
                     bool targetInRange = false;
@@ -424,13 +396,10 @@ namespace BoscaliSummer.Modules.Support.Visuals
             var seeker = missile.GetComponentInChildren<IRSeeker>();
             if (seeker != null)
             {
-                // Break tracking lock on the aircraft
                 SeekerLoseLockMethod?.Invoke(seeker, null);
 
-                // Inject overwhelming dazzle to defeat countermeasure rejection filters
                 SeekerDazzleField?.SetValue(seeker, 1500f);
 
-                // Re-target onto a random flare heat source in the active canopy
                 if (flareSources != null && flareSources.Count > 0)
                 {
                     IRSource decoy = flareSources[UnityEngine.Random.Range(0, flareSources.Count)];
@@ -445,7 +414,6 @@ namespace BoscaliSummer.Modules.Support.Visuals
                     }
                 }
 
-                // If no flare source available, force erratic ballistic divert
                 Vector3 spoofAim = impactPoint + Vector3.up * 150f + UnityEngine.Random.insideUnitSphere * 250f;
                 missile.SetAimpoint(spoofAim.ToGlobalPosition(), UnityEngine.Random.insideUnitSphere * 120f);
             }
@@ -484,13 +452,12 @@ namespace BoscaliSummer.Modules.Support.Visuals
         private static GameObject ResolveFlarePrefab()
         {
             if (cachedFlarePrefab != null) return cachedFlarePrefab;
-            if ((object)cachedFlarePrefab != null) { cachedFlarePrefab = null; hasSearchedPrefab = false; }   // destroyed with its scene: search again, once
+            if ((object)cachedFlarePrefab != null) { cachedFlarePrefab = null; hasSearchedPrefab = false; }
             if (hasSearchedPrefab) return null;
             hasSearchedPrefab = true;
 
             FieldInfo flarePrefabField = AccessTools.Field(typeof(FlareEjector), "flarePrefab");
 
-            // 1. Search through Encyclopedia aircraft definitions
             if (Encyclopedia.i?.aircraft != null)
             {
                 for (int i = 0; i < Encyclopedia.i.aircraft.Count; i++)
@@ -510,7 +477,6 @@ namespace BoscaliSummer.Modules.Support.Visuals
                 }
             }
 
-            // 2. Fallback: Find in all loaded resources
             var allEjectors = Resources.FindObjectsOfTypeAll<FlareEjector>();
             if (allEjectors != null)
             {
@@ -533,9 +499,6 @@ namespace BoscaliSummer.Modules.Support.Visuals
         }
     }
 
-    /// <summary>
-    /// Fallback runner for procedural flares when vanilla flare prefab cannot be resolved.
-    /// </summary>
     internal sealed class ProceduralFlareRunner : MonoBehaviour
     {
         private Vector3 velocity;

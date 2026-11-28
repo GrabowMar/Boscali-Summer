@@ -7,7 +7,6 @@ using BoscaliSummer.Modules.Wing.Domain.Pure;
 using BoscaliSummer.Modules.Wing.Runtime;
 namespace BoscaliSummer.Modules.Wing.Presentation
 {
-    // SUPPLY's crew side: INBOUND (launches on their way), ADOPT (friendly AI selected on the map) and step 1 PILOT & CREW.
     internal sealed partial class WmcSupply
     {
         private readonly InboundRow[] inbound = new InboundRow[8];
@@ -20,8 +19,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             inboundBlock.SetShown(false);
         }
 
-        /// <summary>Launches on their way (queued, spawning, taxiing, departing, joining with an ETA), the last strip "+n MORE"
-        /// beyond four; a strip's text is rebuilt only when its launch, phase or ETA second changes.</summary>
         private void RefreshInbound()
         {
             inboundCount = client || SpawnService.Instance == null ? 0 : SpawnService.Instance.Inbound(inbound);
@@ -72,8 +69,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             inboundBlock.Set(item, "INBOUND", AvState.Info, code, sub, SupplyWords.InboundProgress(r.Phase), eta, AvState.Info, state);
         }
 
-        // ---------------------------------------------------------------- ADOPT
-
         private WmcStripBlock adoptBlock;
         private AvControl adoptButton;
         private readonly List<Aircraft> recruits = new List<Aircraft>();
@@ -91,8 +86,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             adoptButton.Help = "Take command of the friendly AI selected on the map: press twice, the cost is shown.";
         }
 
-        /// <summary>Friendly AI selected on the map that can join (host only) and what they cost; the faction's others that
-        /// cannot, with the first reason. Enemies, our own members and the player are not counted at all.</summary>
         private void CountAdopt(WmcContext c)
         {
             recruits.Clear();
@@ -111,7 +104,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
                 if (recruits.Count >= room || recruits.Count >= WingOrder.MaxUnits) why = "the wing is full";
                 else if (w.CanRecruit(a, out why))
                 {
-                    // Each is checked against what the ones before it leave, not the whole allocation.
                     CallQuote q = WingAdoption.Quote(a, adoptCost);
                     if (q.Allowed)
                     {
@@ -126,7 +118,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             }
         }
 
-        /// <summary>The row shows only when something can join; a changed selection asks again (review focus 3).</summary>
         private void RefreshAdopt(WmcContext c)
         {
             CountAdopt(c);
@@ -186,7 +177,7 @@ namespace BoscaliSummer.Modules.Wing.Presentation
                     return;
                 }
                 if (!WingOrders.Run(new WingOrder { Kind = OrderKind.Recruit, Units = RecruitIds() }).Accepted) return;
-                // The adopted leave the game's selection (or the player's target list), as in 0.9.
+
                 DynamicMap map = SceneSingleton<DynamicMap>.i;
                 CombatHUD hud = SceneSingleton<CombatHUD>.i;
                 bool flying = hud != null && hud.aircraft != null && !hud.aircraft.disabled;
@@ -202,8 +193,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             });
         }
 
-        // ---------------------------------------------------------------- step 1 PILOT & CREW
-
         private const string PilotTip = "Choose who flies the next requisition: free pilots only, the most senior first.";
         private WmcHeadBar pilotHead;
         private WmcPilotCard pilotCard;
@@ -214,12 +203,11 @@ namespace BoscaliSummer.Modules.Wing.Presentation
         private void BuildPilot(AvFlow f)
         {
             pilotHead = f.Add(new WmcHeadBar(f.Content, AvIcon.User, SupplyWords.PilotTitle));
-            // The card is not a click target (0.9 critique: a dead card click); only its arrows act.
+
             pilotCard = f.Add(new WmcPilotCard(f.Content, StepPilot));
             SetStepper(true, PilotTip);
         }
 
-        /// <summary>The pilot the next launch seats (the roster's Upcoming); rebuilt only when the roster's version moves.</summary>
         private void RefreshPilot()
         {
             int v = WingPilotRoster.Version;

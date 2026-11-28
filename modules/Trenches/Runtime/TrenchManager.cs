@@ -12,14 +12,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Trenches.Runtime
 {
-    /// <summary>
-    /// Server-authoritative field positions. Command's front traces arrive as ordered
-    /// contour polylines — a beachhead ring, a diagonal front, a whole frontier — and each
-    /// becomes a natural Bezier line offset onto its owner's side, trimmed to the ground
-    /// that accepts it and matured into a belt. Placement is host-side; ditch curves
-    /// replicate to clients, who carve the same geometry locally, while native defenders
-    /// and scenery replicate through vanilla Mirage spawning.
-    /// </summary>
     internal sealed class TrenchManager : MonoBehaviour, ISceneService
     {
         public const int MaximumActiveLines = 8;
@@ -27,13 +19,10 @@ namespace BoscaliSummer.Modules.Trenches.Runtime
         private const float BuildAttemptSeconds = 2f;
         private const float SimulationSeconds = 0.75f;
         private const float RetireSeconds = 300f;
-        // Position spacing lives in TrenchTraceMath (SpacingFor): same-side lines hold
-        // 360m apart while opposing mirror pairs may close to 120m.
-        // (see the note above; the old 250m cross-faction floor is gone on purpose)
+
         private const int MaximumFactions = 8;
         private const int RefusalReportAttempts = 15;
-        // An exhausted front rescans from its hottest trace after this long: the front moves and
-        // positions retire, so a one-pass scan left the theater empty for the rest of the session.
+
         private const float RescanSeconds = 90f;
         private const float RefusalReportSeconds = 60f;
 
@@ -58,9 +47,7 @@ namespace BoscaliSummer.Modules.Trenches.Runtime
         private int traceCount;
         private int traceIndex;
         private int windowStart;
-        // One scan cursor per faction slot: every build attempt rotates to the next live
-        // front, so a long first front can never fill the theater quota before the other
-        // side digs once. factionIds re-seeds a slot whose HQ changed under the index.
+
         private readonly int[] factionTrace = new int[MaximumFactions];
         private readonly int[] factionWindow = new int[MaximumFactions];
         private readonly int[] factionLastOrdered = new int[MaximumFactions];
@@ -74,20 +61,19 @@ namespace BoscaliSummer.Modules.Trenches.Runtime
         private int nextLineId = 1;
         private float nextTraceRefresh;
         private float nextBuildAttempt;
-        // One planning attempt in flight, stepped inside PlanBudgetMs per frame.
-        private const double PlanBudgetMs = 1.0; // halved from 2.0: the plan just spans twice the frames, nothing is drawn until it lands
+
+        private const double PlanBudgetMs = 1.0;
         private TrenchPlanner.PlanJob planJob;
         private int planMaximum;
-        // One belt growth in flight, stepped the same way; never beside planJob (shared planner buffers).
+
         private TrenchPlanner.PlanJob growJob;
         private TrenchStage growBefore;
         private TrenchLine reinforceLine;
         private bool reinforceBegun;
-        // Nests raised per frame in a reinforcement (a belt can ask for six; each is a vanilla spawn plus ground rays),
-        // and works placed per simulation tick (each a scenery spawn).
+
         private const int ReinforceSpawnsPerFrame = 1;
         private const int WorksSpawnsPerTick = 2;
-        // A new position is raised over CommitStages frames (garrison, ditch chunk, works + registration); in one frame it was the 6 ms spike.
+
         private const int CommitStages = 3;
         private sealed class CommitJob
         {
@@ -110,18 +96,16 @@ namespace BoscaliSummer.Modules.Trenches.Runtime
 
         public IReadOnlyList<TrenchLine> Lines => lines;
 
-        /// <summary>Server lines on the host, replicated curves on clients: what to draw.</summary>
         internal IReadOnlyList<TrenchLine> DisplayLines => GameAccess.IsServer() ? Lines : clientLineList;
 
-        /// <summary>Client-side: a committed or grown curve arrives; carve the same ditch.</summary>
         internal void ReceiveGeometry(int id, int ownerHash, TrenchStage stage,
             Vector3[] curve, Vector3[] threat, Vector3[] support, Vector3[] redoubt,
             Vector3[][] links, Vector3[][] spurs)
         {
             if (GameAccess.IsServer() || !BoscaliMission.FortificationsAllowed) return;
             if (clientLines.TryGetValue(id, out TrenchLine held) && SameGeometry(held, stage, curve, support, redoubt, links, spurs))
-                return;   // a late-join resend of a line already carved: no rebuild
-            // Threat vectors stay unit XZ: only ditch traces snap height to local terrain.
+                return;
+
             SnapHeights(curve);
             SnapHeights(support);
             SnapHeights(redoubt);
@@ -163,7 +147,6 @@ namespace BoscaliSummer.Modules.Trenches.Runtime
                 SameXZ(held.Redoubt, redoubt) && Len(held.Links) == Len(links) && Len(held.Spurs) == Len(spurs);
         }
 
-        /// <summary>Client-side: a transition arrives; restate the line and its map marks.</summary>
         internal void ReceiveState(int id, TrenchStage stage, int defenders, bool suppressed, bool overrun)
         {
             if (GameAccess.IsServer()) return;
@@ -178,7 +161,6 @@ namespace BoscaliSummer.Modules.Trenches.Runtime
             OnLinesChanged?.Invoke();
         }
 
-        /// <summary>Client-side: a retired line leaves; its ditch fills back in.</summary>
         internal void ReceiveRemoved(int lineId)
         {
             if (GameAccess.IsServer()) return;
@@ -191,15 +173,10 @@ namespace BoscaliSummer.Modules.Trenches.Runtime
             OnLinesChanged?.Invoke();
         }
 
-        /// <summary>
-        /// Lays a plan-view trace from the wire on this peer's terrain, at any slope. A point whose probe
-        /// misses the terrain takes the height between its snapped neighbours instead of the
-        /// wire's y=0, which spiked the ditch down to sea level.
-        /// </summary>
         private static void SnapHeights(Vector3[] trace)
         {
             if (trace == null) return;
-            int last = -1;   // index of the last snapped point
+            int last = -1;
             for (int i = 0; i < trace.Length; i++)
             {
                 if (!TrenchTerrain.TryTerrain(trace[i].x, trace[i].z, out Vector3 ground)) continue;
@@ -301,7 +278,6 @@ namespace BoscaliSummer.Modules.Trenches.Runtime
             }
             else if (planJob != null)
             {
-                // The trace cursor stays frozen until the attempt in flight lands.
                 if (TrenchPlanner.StepPlan(planJob, PlanBudgetMs)) FinishBuild();
             }
             else if (growJob != null)
@@ -333,12 +309,6 @@ namespace BoscaliSummer.Modules.Trenches.Runtime
             }
         }
 
-        /// <summary>
-        /// Rebuilds the faction list without restarting the scan. Resetting the index here
-        /// (the first shape of this loop) meant only the first faction's first windows were
-        /// ever planned: every refresh sent the scan back to the start of the same front.
-        /// A slot whose HQ changed under the index gets a fresh cursor.
-        /// </summary>
         private void RebuildFactionList()
         {
             int previousIndex = factionIndex;
@@ -363,11 +333,6 @@ namespace BoscaliSummer.Modules.Trenches.Runtime
             factionIndex = factionCount > 0 ? previousIndex % factionCount : 0;
         }
 
-        /// <summary>
-        /// Saves the live cursor and rotates to the next faction whose front currently has
-        /// traces, restoring its cursor. Traceless factions are skipped without burning an
-        /// attempt; when no front has traces the scan idles on an empty one.
-        /// </summary>
         private void RotateFaction()
         {
             if (factionCount <= 0)
@@ -396,12 +361,6 @@ namespace BoscaliSummer.Modules.Trenches.Runtime
             factionWindow[factionIndex] = windowStart;
         }
 
-        /// <summary>
-        /// Restores this faction's cursor onto freshly copied traces. The saved window only
-        /// survives on the same ordered trace, or a position would be fitted to the wrong
-        /// ground after a pressure reorder; an exhausted front waits RescanSeconds, then
-        /// walks again from its hottest trace.
-        /// </summary>
         private void RestoreCursor()
         {
             if (factionIndex < 0 || factionIndex >= factionCount || traceCount <= 0)
@@ -420,7 +379,7 @@ namespace BoscaliSummer.Modules.Trenches.Runtime
                     windowStart = 0;
                     return;
                 }
-                // Held stretches refuse again on spacing; lost and moved ones dig anew.
+
                 Plugin.Logger?.LogInfo($"[TRENCHES] Front for {factions[factionIndex]?.name} walked to its end " +
                     $"{RescanSeconds:0}s ago: rescanning from its hottest trace ({lines.Count} positions standing).");
                 savedTrace = 0;
@@ -429,20 +388,12 @@ namespace BoscaliSummer.Modules.Trenches.Runtime
             }
             factionExhaustedAt[factionIndex] = -1f;
             traceIndex = Math.Max(0, savedTrace);
-            // The scan walks the traces hottest first, so the cursor can land on a different
-            // stretch of front after a refresh: the saved window only survives when it is
-            // still on the same trace, or a position would be fitted to the wrong ground.
+
             int ordered = traceOrder[traceIndex];
             windowStart = ordered == factionLastOrdered[factionIndex] ? Math.Max(0, factionWindow[factionIndex]) : 0;
             factionLastOrdered[factionIndex] = ordered;
         }
 
-        /// <summary>
-        /// Re-reads the current front on the trace refresh timer while keeping every
-        /// faction's own scan cursor, so each long front is walked window by window and
-        /// the build rotation keeps alternating sides. A faction whose front vanished
-        /// yields to the next live one.
-        /// </summary>
         private void RefreshTraces()
         {
             if (factionCount <= 0)
@@ -475,8 +426,7 @@ namespace BoscaliSummer.Modules.Trenches.Runtime
                 traceOffset[t] = offset;
                 offset += traceLengths[t];
             }
-            // A front that is reported but never planned is the one failure that used to be
-            // silent; the intake line makes that state visible in the log.
+
             int slot = factionIndex;
             if (slot < 0 || slot >= lastTraceReport.Length || lastTraceReport[slot] == traceCount) return;
             lastTraceReport[slot] = traceCount;
@@ -486,11 +436,6 @@ namespace BoscaliSummer.Modules.Trenches.Runtime
                 $"{traceCount} trace(s), {stations} stations.");
         }
 
-        /// <summary>
-        /// One planning attempt on the current faction's front, then the scan rotates to
-        /// the next live front: positions dig where the fighting is on every side, never
-        /// one faction's whole frontier first.
-        /// </summary>
         private void TryBuildOne(int maximum)
         {
             if (traceCount <= 0 || traceIndex >= traceCount)
@@ -509,8 +454,6 @@ namespace BoscaliSummer.Modules.Trenches.Runtime
                 return;
             }
 
-            // Strategic siting probes, both optional: a missing forest index or road
-            // network plans the same relief-only position as before.
             Func<float, float, bool> foliageAt = null;
             if (ModuleServices.TryGet<IFoliageCover>(out IFoliageCover foliage) && foliage.Ready)
                 foliageAt = foliage.Contains;
@@ -524,7 +467,6 @@ namespace BoscaliSummer.Modules.Trenches.Runtime
             planMaximum = maximum;
         }
 
-        /// <summary>The rest of one attempt, once its plan has finished stepping.</summary>
         private void FinishBuild()
         {
             TrenchPlanner.PlanJob job = planJob;
@@ -550,15 +492,11 @@ namespace BoscaliSummer.Modules.Trenches.Runtime
                 return;
             }
             planRefusals = 0;
-            commitJob = new CommitJob { Line = line, Maximum = maximum };   // raised from the next frame, a stage per frame
+            commitJob = new CommitJob { Line = line, Maximum = maximum };
             AdvanceWindow(next);
             RotateFaction();
         }
 
-        /// <summary>
-        /// Bounded honesty: a front that keeps refusing positions says so once a minute
-        /// instead of leaving an empty theater unexplained.
-        /// </summary>
         private void NotePlanRefusal(TrenchRefusal refusal)
         {
             planRefusals++;
@@ -618,7 +556,7 @@ namespace BoscaliSummer.Modules.Trenches.Runtime
             {
                 Vector3 p = anchors[a];
                 float cx = p.x - existing.Center.x, cz = p.z - existing.Center.z;
-                if (cx * cx + cz * cz > reach * reach) continue;   // outside the line's circle: no station can be near
+                if (cx * cx + cz * cz > reach * reach) continue;
                 for (int s = 0; s < curve.Length; s++)
                 {
                     float dx = curve[s].x - p.x, dz = curve[s].z - p.z;
@@ -628,7 +566,6 @@ namespace BoscaliSummer.Modules.Trenches.Runtime
             return TrenchTraceMath.OverlapsExisting(near, anchors.Length);
         }
 
-        /// <summary>One frame of the commit in flight; the position joins the theater when its last stage is done, or is rolled back.</summary>
         private void StepCommit()
         {
             CommitJob job = commitJob;
@@ -650,7 +587,6 @@ namespace BoscaliSummer.Modules.Trenches.Runtime
             Commit(job);
         }
 
-        /// <summary>One stage of a commit: the garrison's spawns, then the ditch chunk, then the works. False gives the position up.</summary>
         private bool BuildStage(CommitJob job)
         {
             TrenchLine line = job.Line;
@@ -714,11 +650,6 @@ namespace BoscaliSummer.Modules.Trenches.Runtime
             return chunk;
         }
 
-        /// <summary>
-        /// The map's own terrain colour along the line (the sampler vanilla's emplacement rings tint
-        /// from), as a half-strength multiplier over the earthwork palette's mean, so the spoil keeps its
-        /// turned-earth read but takes the local hue. White when the map gives no colour.
-        /// </summary>
         private static Color EarthTintFor(TrenchLine line)
         {
             LevelInfo level = NetworkSceneSingleton<LevelInfo>.i;
@@ -753,7 +684,7 @@ namespace BoscaliSummer.Modules.Trenches.Runtime
                 TrenchLine line = lines[i];
                 TrenchGarrison garrison = garrisons[line.Id];
                 bool changed = garrison.Poll(now);
-                // One works budget per tick shared by every line (8 lines used to place up to 16 scenery spawns in one frame).
+
                 if (worksLeft > 0 && works.TryGetValue(line.Id, out TrenchWorks lineWorks)) worksLeft -= lineWorks.Deploy(line.Stage, worksLeft);
                 int previousDefenders = line.DefenderCount;
                 line.DefenderCount = garrison.Alive;
@@ -762,7 +693,6 @@ namespace BoscaliSummer.Modules.Trenches.Runtime
                 changed |= line.Suppressed != suppressed;
                 line.Suppressed = suppressed;
 
-                // The field's verdict is hysteretic: one hostile sample never ends a line.
                 if (StillOwned(line))
                 {
                     line.HostileSince = -1f;
@@ -784,8 +714,6 @@ namespace BoscaliSummer.Modules.Trenches.Runtime
                 }
                 else if (!line.Overrun && TrenchTraceMath.FieldAbandons(now, line.DugAt, line.HostileSince))
                 {
-                    // Cut off, not destroyed: living nests keep fighting until they are killed,
-                    // and the earthwork retires only after the last of them.
                     line.Overrun = true;
                     line.RetireAt = now + RetireSeconds;
                     changed = true;
@@ -794,9 +722,6 @@ namespace BoscaliSummer.Modules.Trenches.Runtime
                 else if (line.Overrun && !garrison.Overrun && garrison.Alive > 0 && line.OwnedSince >= 0f &&
                     now - line.OwnedSince >= TrenchTraceMath.AbandonSeconds)
                 {
-                    // Relieved: the front swung back over a cut-off line whose nests held. It digs
-                    // and shells again; nothing respawns, the surviving slots simply carry on. A
-                    // cut-off line held its quota slot and 360m of spacing forever otherwise.
                     line.Overrun = false;
                     changed = true;
                     Plugin.Logger?.LogInfo($"[TRENCHES] '{line.Name}' relieved: the front is back over it; {line.DefenderCount} defenders resume.");
@@ -839,16 +764,12 @@ namespace BoscaliSummer.Modules.Trenches.Runtime
             if (anyChanged) OnLinesChanged?.Invoke();
         }
 
-        /// <summary>
-        /// The rest of one growth step, once its belt has finished stepping: the mesh
-        /// rebuild now, the nests a frame later, so no frame pays for all three.
-        /// </summary>
         private void FinishGrowth()
         {
             TrenchLine line = growJob.Line;
             bool grown = growJob.Planned;
             growJob = null;
-            if (!lines.Contains(line)) return; // retired while its belt was being planned
+            if (!lines.Contains(line)) return;
             if (!grown)
             {
                 if (line.Stage != TrenchStage.Saps && Time.unscaledTime >= nextGrowthWarning)
@@ -880,7 +801,7 @@ namespace BoscaliSummer.Modules.Trenches.Runtime
                 reinforceBegun = true;
                 garrison.ResetAttempts();
             }
-            if (!garrison.Reinforce(ReinforceSpawnsPerFrame)) return;   // the rest of the nests: next frame
+            if (!garrison.Reinforce(ReinforceSpawnsPerFrame)) return;
             reinforceLine = null;
             reinforceBegun = false;
             garrison.Poll(Time.time);
@@ -892,7 +813,6 @@ namespace BoscaliSummer.Modules.Trenches.Runtime
             OnLinesChanged?.Invoke();
         }
 
-        /// <summary>Name of the belt trace the stage just entered was meant to add but could not.</summary>
         private static string MissingBeltTrace(TrenchLine line, TrenchStage before)
         {
             if (line.Stage == before) return null;
@@ -902,10 +822,6 @@ namespace BoscaliSummer.Modules.Trenches.Runtime
             return null;
         }
 
-        /// <summary>
-        /// Caches every airbase centre once per trace refresh, so the planner keeps the
-        /// ditch off runways. Fields never move, but the lookup can appear late.
-        /// </summary>
         private void RefreshAirfields()
         {
             airfieldCount = 0;
@@ -924,11 +840,6 @@ namespace BoscaliSummer.Modules.Trenches.Runtime
 
         private bool StillOwned(TrenchLine line)
         {
-            // The line sits inside the contested band, where only the signed control field
-            // separates the sides. A line the enemy has pushed past is neutralized; existing
-            // defenders must not erase their own position while pressure advances the border.
-            // Read at five stations along the ditch, not the centroid: a curved line's centroid
-            // (a ring round a pocket) lies off the ditch, often inside the enemy's cells.
             if (line.OwnerHq == null) return false;
             Vector3[] curve = line.Curve;
             if (curve == null || curve.Length == 0)

@@ -56,7 +56,7 @@ namespace BoscaliSummer.Modules.Cinematography.Domain
                     float pitch=MathF.Atan2(ray.Y,ray.Z)-MathF.Atan2(aim.Y,depth);
                     rotation=Quaternion.CreateFromYawPitchRoll(yaw,pitch,0);
                 }
-                // Some target elevations require bank for this horizontal framing; preserve the exact requested pixel.
+
                 else rotation=Quaternion.Normalize(rotation*Quaternion.Inverse(Look(ray)));
             }
             float phase = (seed % 10000) * .017f;

@@ -3,16 +3,12 @@ using BoscaliSummer.Modules.Support.Domain.Cyber;
 
 namespace BoscaliSummer.Modules.Support.Runtime
 {
-    /// <summary>
-    /// The other side of CYBER (protocol 42). Every host second each faction gets the list of enemy holds on its own network (read from the holders' desks), a native HQ radio warning
-    /// the first time a hold appears, and, when its PURGE lands, every hold it still finds is cut from the holder's desk (the holder hears that too, and its trace jumps).
-    /// </summary>
     internal sealed partial class CyberService
     {
         private sealed partial class FactionCyber
         {
             public readonly List<CyberBreach> Found = new List<CyberBreach>(CyberRules.MaxBreaches);
-            /// <summary>Holds already announced to this faction: (holder key, the holder's node id).</summary>
+
             public readonly HashSet<long> Announced = new HashSet<long>();
         }
 
@@ -30,7 +26,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
             }
         }
 
-        /// <summary>Every node another faction holds whose real unit belongs to <paramref name="victim"/>.</summary>
         private void Collect(FactionCyber victim)
         {
             victim.Found.Clear();
@@ -79,21 +74,18 @@ namespace BoscaliSummer.Modules.Support.Runtime
             Plugin.Logger?.LogInfo("[Support.Cyber] " + victim.Owner.name + " PURGE landed: " + cut + " enemy hold(s) cut.");
         }
 
-        /// <summary>The faction whose key is <paramref name="victimKey"/> has a PURGE running (the holder's node row says so).</summary>
         private bool VictimPurging(int victimKey, float now)
         {
             foreach (var pair in factions) if (pair.Value.Key == victimKey) return pair.Value.Desk.PurgeEndsAt > now;
             return false;
         }
 
-        /// <summary>Another faction with a CYBER desk (the sims' enemy).</summary>
         internal FactionHQ EnemyOf(FactionHQ me)
         {
             foreach (var pair in factions) if (pair.Key != me && pair.Key != null) return pair.Key;
             return null;
         }
 
-        /// <summary>The faction's node list is rebuilt on its next host second instead of up to 10 s later (the sims' sighting step).</summary>
         internal void RefreshNodesSoon(FactionHQ owner)
         {
             if (owner != null && factions.TryGetValue(owner, out FactionCyber f)) f.NextNodeRefresh = 0f;

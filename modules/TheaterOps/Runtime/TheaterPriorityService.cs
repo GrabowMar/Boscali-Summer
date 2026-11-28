@@ -9,15 +9,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.TheaterOps.Runtime
 {
-    /// <summary>
-    /// Host-authoritative main effort. It stores at most one objective per faction, rebuilt
-    /// from the faction's own active objectives.
-    ///
-    /// <para>MissionPosition patches read this table on the host: reinforcements spawn nearer
-    /// the priority, and depot-spawned ground AI enrolled in a battle group receives staged
-    /// destinations from <see cref="GroundFrontService"/> through the advance query; nothing
-    /// else is steered. Clients receive the table read-only over <see cref="Networking.TheaterOpsNet"/>.</para>
-    /// </summary>
     internal sealed class TheaterPriorityService : MonoBehaviour, ISceneService, IEnemyIntentSource
     {
         internal static TheaterPriorityService Active { get; private set; }
@@ -61,7 +52,6 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
             authoritative = settings != null && settings.Enabled.Value && GameAccess.IsServer();
         }
 
-        /// <summary>The patch-side lookup: bounded, allocation-free and host-only.</summary>
         internal bool TryGetDirective(string faction, out PriorityDirective directive)
         {
             if (!authoritative || string.IsNullOrEmpty(faction))
@@ -72,9 +62,6 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
             return table.TryGet(faction, out directive);
         }
 
-        // ---- IEnemyIntentSource -----------------------------------------------------------
-
-        /// <summary>Host only: the name of the faction's current main-effort objective. No position leaves this method.</summary>
         public bool TryGetMainEffort(string factionName, out string objectiveLabel)
         {
             objectiveLabel = null;
@@ -83,7 +70,6 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
             return !string.IsNullOrEmpty(objectiveLabel);
         }
 
-        /// <summary>Host-selected frontline sector; its fix comes from the live territory field.</summary>
         internal bool SetDirectedFix(FactionHQ hq, string key, string label, float x, float z)
         {
             if (!authoritative || hq == null || hq.faction == null ||
@@ -106,12 +92,8 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
             return true;
         }
 
-        // ---- Replication (host truth, client read model) ----------------------------------
-
-        /// <summary>Snapshot for a querying client, bounded by the table's own ceiling.</summary>
         internal int CopyDirectives(List<KeyValuePair<string, PriorityDirective>> into) => table.CopyInto(into);
 
-        /// <summary>Applies a host broadcast on a client. Never overwrites host truth.</summary>
         internal void ApplyRemote(string faction, string key, string label, float x, float y, float z)
         {
             if (authoritative || string.IsNullOrEmpty(faction) || faction.Length > MaximumFactionLength)
@@ -119,7 +101,6 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
             table.TrySet(faction, new PriorityDirective(key, label, x, y, z));
         }
 
-        /// <summary>Applies a host clear on a client. Never overwrites host truth.</summary>
         internal void ApplyRemoteClear(string faction)
         {
             if (authoritative || string.IsNullOrEmpty(faction) || faction.Length > MaximumFactionLength)

@@ -1,9 +1,5 @@
 namespace BoscaliSummer.Core.Game
 {
-    /// <summary>
-    /// Flat custom-pilot record mirrored from the Wing feature's squad contract.
-    /// Field order matches the studio record the Wing side adapts.
-    /// </summary>
     internal struct WingPilotRecord
     {
         public string Name;

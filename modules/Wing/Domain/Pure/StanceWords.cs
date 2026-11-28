@@ -3,9 +3,6 @@ using System.Text;
 
 namespace BoscaliSummer.Modules.Wing.Domain.Pure
 {
-    /// <summary>The words of BEHAVIOUR › STANCES (spec 2026-10-04 §4.1): the plain-language summary under a stance's name, the short
-    /// words of its axes, and the stance an element is closest to. Axis order is <c>DoctrineAxis</c>: Guard, Response, Interval, Spread,
-    /// Targets, Reach, Weapons, Radar. Fall back / winchester / bingo are the stance's wing-wide follow-ons (-1 = leave as is).</summary>
     internal static class StanceWords
     {
         public const int Guard = 0, Response = 1, Interval = 2, Targets = 4, Reach = 5, Weapons = 6, Radar = 7;
@@ -19,18 +16,15 @@ namespace BoscaliSummer.Modules.Wing.Domain.Pure
         };
         private static readonly string[] FallBackWords = { "never", "1.5 : 1", "2 : 1", "3 : 1" };
 
-        /// <summary>"SILENT", "12 KM": axis <paramref name="axis"/>'s value in a chip or a row; "?" when out of range.</summary>
         public static string AxisWord(int axis, int value) =>
             axis >= 0 && axis < Short.Length && value >= 0 && value < Short[axis].Length ? Short[axis][value] : "?";
 
-        /// <summary>"AIR · 12 KM · SILENT": the three axes a stance is told apart by, for its list line.</summary>
         public static string Brief(byte[] axes)
         {
             if (axes == null || axes.Length < 8) return "";
             return AxisWord(Targets, axes[Targets]) + " · " + AxisWord(Reach, axes[Reach]) + " · " + AxisWord(Radar, axes[Radar]);
         }
 
-        /// <summary>The summary sentence: what the wing does and how it behaves, in the words a pilot would use.</summary>
         public static string Says(byte[] axes, int fallBack, int winchester, int bingo)
         {
             if (axes == null || axes.Length < 8) return "";
@@ -72,8 +66,6 @@ namespace BoscaliSummer.Modules.Wing.Domain.Pure
             return sb.ToString();
         }
 
-        /// <summary>The stance whose axes differ least from <paramref name="live"/> (the first on a tie), with the differing axes as a
-        /// <see cref="StanceDiff"/> mask; null when there are no stances.</summary>
         public static Stance Closest(IReadOnlyList<Stance> all, byte[] live, out int mask)
         {
             mask = 0;
@@ -92,7 +84,6 @@ namespace BoscaliSummer.Modules.Wing.Domain.Pure
             return best;
         }
 
-        /// <summary>"RADAR ON · SPREAD OFF": the axes of <paramref name="mask"/> as <paramref name="live"/> flies them.</summary>
         public static string ChangedWords(int mask, byte[] live)
         {
             if (live == null || live.Length < 8) return "";

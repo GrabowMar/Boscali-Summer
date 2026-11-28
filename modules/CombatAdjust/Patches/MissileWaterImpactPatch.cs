@@ -6,7 +6,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.CombatAdjust.Patches
 {
-    /// <summary>Water detonation makes a missile kinematic before the native collision code clears its velocity.</summary>
     [HarmonyPatch(typeof(Missile), "DetectCollisions")]
     internal static class MissileWaterImpactPatch
     {
@@ -32,7 +31,7 @@ namespace BoscaliSummer.Modules.CombatAdjust.Patches
                 Plugin.Logger?.LogWarning("[CombatAdjust] Missile water velocity guard not installed: expected one native call pattern, found " + matches + ".");
                 return codes;
             }
-            // Change only the call operand/opcode; retain this instruction's labels and exception blocks.
+
             codes[at].opcode = OpCodes.Call;
             codes[at].operand = AccessTools.Method(typeof(MissileWaterImpactPatch), nameof(SetWaterVelocity));
             return codes;

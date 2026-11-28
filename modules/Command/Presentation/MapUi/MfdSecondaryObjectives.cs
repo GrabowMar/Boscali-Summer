@@ -6,7 +6,6 @@ using NOAvionics;
 
 namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 {
-    /// <summary>Why a zero-count tab has nothing to show; the copy names the real reason.</summary>
     internal enum BoardEmptyReason
     {
         Ready,
@@ -14,10 +13,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
         LinkLost,
     }
 
-    /// <summary>
-    /// Pure copy rules for the MIS job board. Every label states only what the
-    /// host actually reported.
-    /// </summary>
     internal static class MfdSecondaryObjectives
     {
         public static string PlainObjective(string value)
@@ -37,7 +32,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             return text.ToString().Trim();
         }
 
-        /// <summary>Splits camelCase, PascalCase and acronym boundaries into readable words.</summary>
         public static string Humanize(string value)
         {
             if (string.IsNullOrWhiteSpace(value)) return value ?? string.Empty;
@@ -75,7 +69,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             return "LEFT " + (seconds / 60).ToString("00") + ":" + (seconds % 60).ToString("00");
         }
 
-        /// <summary>"12.4 KM 087°": range and true bearing from one global X/Z to another.</summary>
         public static string RangeBearing(float fromX, float fromZ, float toX, float toZ)
         {
             float dx = toX - fromX, dz = toZ - fromZ;
@@ -85,10 +78,8 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             return km.ToString(km < 10 ? "0.0" : "0", CultureInfo.InvariantCulture) + " KM " + bearing.ToString("000") + "°";
         }
 
-        /// <summary>The cockpit marker's own countdown rule: T-45s under a minute, T-5:00 above it.</summary>
         public static string Countdown(float seconds) => AvNum.TMinus(seconds);
 
-        /// <summary>The urgency chip: the phase is named, then the clock the host reported.</summary>
         public static string ChipLabel(SecondaryObjectiveView objective)
         {
             if (objective == null) return "LINK LOST";
@@ -101,10 +92,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             return objective.IsOffered ? "OFFER ENDED" : objective.IsActive ? "TIME ENDED" : "CLOSED";
         }
 
-        /// <summary>
-        /// The zero-count line. A missing director or a silent host is
-        /// named for what it is; the contract-cycle copy only prints when the board is serving.
-        /// </summary>
         public static string EmptyMessage(BoardEmptyReason reason)
         {
             switch (reason)

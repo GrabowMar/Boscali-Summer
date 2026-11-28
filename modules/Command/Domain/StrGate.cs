@@ -4,16 +4,10 @@ using BoscaliSummer.Core.Contracts;
 
 namespace BoscaliSummer.Modules.Command.Domain
 {
-    /// <summary>
-    /// Pure: why an action is or is not allowed, from the model alone, with the refusal in words that say what to do.
-    /// A stale feed disables only its own verbs: the war report gates pick, redirect, posture and replan; the sortie list gates accept.
-    /// Money is never a pick refusal (R4): the pool lives in the wave strip.
-    /// </summary>
     internal static class StrGate
     {
         private static readonly StrAct Allowed = new StrAct(StrWhy.None, "");
 
-        /// <summary>arg is the posture value for Posture, unused otherwise.</summary>
         public static StrAct Check(StrViewModel vm, StrActionKind kind, StrItemId id, int arg = 0)
         {
             if (vm == null) return new StrAct(StrWhy.NoBoard, "NO BOARD YET");
@@ -75,10 +69,6 @@ namespace BoscaliSummer.Modules.Command.Domain
             return Allowed;
         }
 
-        /// <summary>
-        /// BUY on the SUPPLY tab, by the rules of the game's own contribute menu: a pilot in a faction, a mission that allows it, the host's cooldown
-        /// over and the pilot's own funds covering the price. arg is the group's index in the mission's list. It needs no war report.
-        /// </summary>
         private static StrAct Buy(StrViewModel vm, int index)
         {
             StrSupplyView s = vm.Supply;
@@ -92,7 +82,6 @@ namespace BoscaliSummer.Modules.Command.Domain
             return Allowed;
         }
 
-        /// <summary>GIVE on the SUPPLY tab: arg is the share of the pilot's funds in percent. The host takes one donation a minute and drops the rest silently, so the gate says so first.</summary>
         private static StrAct Donate(StrViewModel vm, int percent)
         {
             StrSupplyView s = vm.Supply;
@@ -104,13 +93,11 @@ namespace BoscaliSummer.Modules.Command.Domain
             return Allowed;
         }
 
-        /// <summary>The convoy row at this index of the mission's list, or null.</summary>
         internal static StrSupplyRow SupplyRow(StrViewModel vm, int index) =>
             index >= 0 && index < vm.Supply.RowCount && index < vm.Supply.Rows.Length ? vm.Supply.Rows[index] : null;
 
         private static StrAct NoAccount() => new StrAct(StrWhy.NoBoard, "JOIN A FACTION TO SPEND YOUR ALLOCATION");
 
-        /// <summary>The proposal row with this id, or null: the one lookup the gate and the runner share.</summary>
         internal static StrProposalRow Proposal(StrViewModel vm, StrItemId id)
         {
             if (id.Kind != StrItemKind.Proposal) return null;
@@ -119,7 +106,6 @@ namespace BoscaliSummer.Modules.Command.Domain
             return null;
         }
 
-        /// <summary>The sortie row with this id, or null.</summary>
         internal static StrSortieRow Sortie(StrViewModel vm, StrItemId id)
         {
             if (id.Kind != StrItemKind.Sortie) return null;
@@ -135,7 +121,6 @@ namespace BoscaliSummer.Modules.Command.Domain
 
         private static StrAct SortiesStale() => new StrAct(StrWhy.Stale, "SORTIE LIST NOT CURRENT" + StrWords.Dot + "WAIT FOR THE HOST TO REFRESH");
 
-        /// <summary>The war must be current, not waiting on the host and taking orders: the first reason it is not, else allowed.</summary>
         private static StrAct WarGate(StrViewModel vm) =>
             vm.Stale ? WarStale(vm) : vm.WarPending ? Pending() : vm.CanCommand ? Allowed : NotTakingOrders();
 
@@ -149,12 +134,6 @@ namespace BoscaliSummer.Modules.Command.Domain
             posture == TheaterWarPosture.Cautious ? "CAUTIOUS" : posture == TheaterWarPosture.Bold ? "BOLD" : "STEADY";
     }
 
-    /// <summary>
-    /// The runner behind every press: gate, then verb, then a local notice. Explicit presses only (R5): nothing in the staff calls this.
-    /// It never edits the model. A refused action reaches no verb. The war verbs answer through the engine's own command result, so
-    /// only the accept and the wing answers leave a notice (six seconds on the presentation clock). A first REPLAN press only arms
-    /// (Allowed, not Sent); the second one inside four seconds, by the same test the builder uses to draw "CALLS OFF", sends.
-    /// </summary>
     internal static class StrActions
     {
         public const float ReplanWindowSeconds = 4f, NoticeSeconds = 6f;
@@ -164,7 +143,7 @@ namespace BoscaliSummer.Modules.Command.Domain
             StrAct gate = StrGate.Check(vm, kind, id, arg);
             if (!gate.Allowed)
             {
-                if (kind == StrActionKind.Replan) ui.ReplanArmedUntil = 0f;   // a board that went stale or ended between the presses does not stay armed
+                if (kind == StrActionKind.Replan) ui.ReplanArmedUntil = 0f;
                 return gate;
             }
             if (verbs == null) return Declined();
@@ -214,7 +193,6 @@ namespace BoscaliSummer.Modules.Command.Domain
 
         private static StrAct Sent(string text) => new StrAct(StrWhy.None, text, true);
 
-        /// <summary>The view would not take the order (a command not allowed right now): nothing was sent.</summary>
         private static StrAct Declined() => new StrAct(StrWhy.NoBoard, "THE STAFF DID NOT TAKE THE ORDER" + StrWords.Dot + "TRY AGAIN");
 
         private static StrAct Noted(ref StrUiState ui, StrWhy why, string text, float now, bool sent)

@@ -1,7 +1,5 @@
 namespace BoscaliSummer.Modules.Wing.Domain
 {
-    /// <summary>Persistent wing identity and command scope, independent of weapon targeting so clearing
-    /// targets leaves both intact.</summary>
     internal readonly struct WingMapPresentation
     {
         public enum OutlineKind { None, Member, Target, Downed }
@@ -19,7 +17,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             bool highlightWing, bool highlightTargets, bool tacticalActive, bool commandSelected,
             bool isDowned = false)
         {
-            // Wing membership takes precedence over stale weapon-target selection.
             OutlineKind outline = isDowned
                 ? OutlineKind.Downed
                 : isWingMember

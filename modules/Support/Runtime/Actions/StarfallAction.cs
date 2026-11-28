@@ -6,12 +6,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Support.Runtime.Actions
 {
-    /// <summary>
-    /// STARFALL (SPACE R4): the KINETIC bird walks a line of small rods across the aim. 3 to 5 of them by the front's POWER (<see cref="StarfallPlan"/>), 300 m apart along the line from the pilot's aircraft through
-    /// the aim, released 0.4 s apart, each about 35 % of an ORBITAL ROD's blast. It is ORBITAL ROD's own pipeline: the same rod shot (<see cref="ArtilleryAction.Shot"/> and <see cref="ArtilleryAction.Release"/>), the same
-    /// <see cref="Visuals.KineticRodStrikeVisuals"/> descent and the same <see cref="RodGuard"/> stand-off, which refuses the whole line when any impact point has a friendly player inside it. The first rod is the bird's physical
-    /// launch receipt; the rest follow from a short walk that holds one Strike slot until they have landed.
-    /// </summary>
     internal sealed class StarfallAction : ISupportAction
     {
         public SupportResult Execute(in SupportContext context)
@@ -37,7 +31,7 @@ namespace BoscaliSummer.Modules.Support.Runtime.Actions
             {
                 if (!SupportTargeting.TryMapPoint(new GlobalPosition(points[i].X, context.Target.y, points[i].Z), out Vector3 landing)) return SupportResult.InvalidTarget;
                 impacts[i] = landing.ToGlobalPosition();
-                // Refused before anything is spent: no friendly may be inside the standoff of any impact of the line.
+
                 if (RodGuard.FriendlyNear(context.Owner, impacts[i]))
                 {
                     context.Logger.LogInfo("[Support] STARFALL refused: a friendly player is inside the standoff of rod " + (i + 1) + ".");
@@ -59,7 +53,7 @@ namespace BoscaliSummer.Modules.Support.Runtime.Actions
                     Impact = impacts[i], Scene = scene, Guide = guide,
                     Name = SupportEffectPolicy.RodName(unique + ":f" + i, StarfallPlan.BlastScale, StarfallPlan.BlastScale)
                 };
-            SupportResult first = ArtilleryAction.Release(shots[0]); // the bird's physical launch receipt
+            SupportResult first = ArtilleryAction.Release(shots[0]);
             if (first != SupportResult.Accepted)
             {
                 context.Host.Release(context.Owner, SupportPool.Strike);
@@ -79,7 +73,6 @@ namespace BoscaliSummer.Modules.Support.Runtime.Actions
             return SupportResult.Accepted;
         }
 
-        /// <summary>Releases rods 2..N 0.4 s apart (any that finds a friendly in its stand-off ends the line), then holds the one Strike slot until every rod has landed or 30 s have passed.</summary>
         private static IEnumerator Walk(ISupportHost host, ArtilleryAction.Shot[] shots, int scene, FactionHQ owner, ManualLogSource logger)
         {
             try

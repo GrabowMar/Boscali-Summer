@@ -2,7 +2,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Core.Contracts
 {
-    /// <summary>Optional client view of Weather's last completed flight environment. Never an authority.</summary>
     internal interface IFlightEnvironmentView
     {
         bool TryGet(out FlightEnvironmentSnapshot snapshot);

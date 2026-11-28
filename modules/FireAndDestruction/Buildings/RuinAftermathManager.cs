@@ -8,11 +8,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Fire
 {
-    /// <summary>
-    /// Stores every ruin for the mission but gives particle systems only to the nearest
-    /// bounded subset. This keeps the aftermath persistent without making a destroyed city
-    /// simulate hundreds of transparent plumes at once.
-    /// </summary>
     internal sealed class RuinAftermathManager : MonoBehaviour, ISceneService
     {
         private sealed class RuinSite
@@ -33,7 +28,6 @@ namespace BoscaliSummer.Fire
         private float nextSelection;
         private float nextVisualTick;
 
-        // Set by FireAndDestructionModule.Install.
         private FireAndDestructionSettings Fire { get; set; }
 
         internal void Configure(FireAndDestructionSettings fire)
@@ -83,10 +77,6 @@ namespace BoscaliSummer.Fire
             GlobalPosition position, List<RuinDebrisPool.FacadePiece> pieces, bool nativeRubble = false) =>
             debrisPool.AttachShell(position, pieces, nativeRubble);
 
-        /// <summary>
-        /// A shot near a wreck. The slab eases over a third of a second. A blast that
-        /// lands on the wreck also kicks the collapse dust and a new hole in the facade.
-        /// </summary>
         internal void Poke(Vector3 point, float power)
         {
             if (GameManager.IsHeadless) return;

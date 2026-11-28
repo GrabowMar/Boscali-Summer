@@ -7,27 +7,12 @@ namespace BoscaliSummer.Modules.Wing.Domain
     internal struct RejoinOutput
     {
         public RefState Ref;
-        /// <summary>0 = rejoin reference, 1 = slot.</summary>
+
         public float Sigma;
         public bool FallingBehind, FallingBehindStarted, FallingBehindCleared;
         public float InterceptSeconds;
     }
 
-    /// <summary>Procedural rejoin for one member. References, in order:
-    /// <list type="number">
-    /// <item>A cutoff rendezvous with the pre-slot, predicted around the leader's turn, on the member's own
-    /// lane (one lane step per slot number below the leader, or above it for a member coming from above, so
-    /// rejoin paths cannot cross and nobody descends through the leader's altitude).</item>
-    /// <item>The pre-slot: 1 spacing aft, 20 m low.</item>
-    /// <item>The slot.</item>
-    /// </list>
-    /// σ blends them continuously. σ_pre = 1 − smoothstep(1, 2, d/spacing), falling at 0.7 s and rising at
-    /// 2.5 s; d does not count height anywhere between the member's lane and the pre-slot (a deep lane at Close
-    /// spacing would otherwise keep a member under its pre-slot forever). σ_slot follows it only once the stagger gate is clear, the member is already in its slot, or it
-    /// has waited 30 s.
-    /// Falling behind is declared when there is no intercept, or one beyond 120 s, for 10 s. The member then
-    /// pursues the slot itself (extended trail) until the intercept is under 60 s. It never gives up the
-    /// rejoin.</summary>
     internal sealed class RejoinPlanner
     {
         public static float LaneStep = 30f, LaneClearance = 5f, LaneCapture = 10f, LaneRelease = 100f, PreSlotLow = 20f;
@@ -40,8 +25,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
         private bool primed, behind, above, onLane;
         private Persistence behindTimer;
 
-        /// <summary>Vertical distance between rejoin lanes. The pilot keeps it clear of the collision-bias radius
-        /// (at least <see cref="LaneStep"/>), so members on adjacent lanes cross without tripping the bias.</summary>
         public float LaneStepM = LaneStep;
 
         public RejoinOutput Step(in AircraftState s, in SlotTarget slot, in LeaderEstimate leader, int lane,
@@ -60,17 +43,11 @@ namespace BoscaliSummer.Modules.Wing.Domain
                 behindTimer = default;
             }
 
-            // Lanes stack on the side the member comes from, so a member leaving the hold overhead never descends
-            // through the leader's altitude on its way in. Latched: above once a lane step over the leader, below
-            // again only a lane step under it.
-            // The lanes are about the slots' altitude: the leader's plus the wing's stack (review M5f I1).
             float baseY = leader.Pos.Y + stack;
             if (!above && s.Pos.Y > baseY + LaneStepM) above = true;
             else if (above && s.Pos.Y < baseY - LaneStepM) above = false;
             float laneDepth = (above ? -1f : 1f) * LaneStepM * lane;
-            // Latched: a member that reached its lane stays free to close until it is well off it again. Without the
-            // latch the hold came back with the height a turn toward the pre-slot cost, and a member kilometres abeam
-            // saw its reference jump between its own side and the pre-slot, never closing (in-game 2026-09-28).
+
             float offLane = Math.Abs(s.Pos.Y - (baseY - laneDepth));
             if (offLane < LaneCapture) onLane = true;
             else if (offLane > LaneRelease) onLane = false;
@@ -113,11 +90,7 @@ namespace BoscaliSummer.Modules.Wing.Domain
             var cutoff = new RefState(
                 new Vec3(s.Pos.X + plan.Gap.X, laneY, s.Pos.Z + plan.Gap.Y),
                 new Vec3(plan.ArrivalVelocity.X, 0f, plan.ArrivalVelocity.Y), Vec3.Zero);
-            // The lead point is used only across the track (the cutoff inside a turn): along the track the
-            // reference stays at the pre-slot, so the stopping-distance law brakes for the real gap. It only
-            // helps a member that has to catch the pre-slot up; one abeam or ahead of it waits for it instead,
-            // so the lead fades by how far the pre-slot is ahead (cosine, clipped at 0). The lane altitude stays
-            // either way: it is what keeps rejoins from different sides apart.
+
             Vec3 across = Vec3.Cross(Vec3.Up, leader.Track);
             Vec3 gap = (pre.Pos - s.Pos).Horizontal;
             float length = gap.Length;
@@ -126,17 +99,12 @@ namespace BoscaliSummer.Modules.Wing.Domain
             Vec3 pos = pre.Pos + across * Vec3.Dot(faded.Pos - pre.Pos, across);
             pos = new Vec3(pos.X, cutoff.Pos.Y, pos.Z);
 
-            // Lanes first: every member keeps its own lateral position until it is on its lane, so any crossing
-            // of another member's path happens with lane separation (blended over 10-20 m of lane error, and not at all
-            // once the member has reached its lane, until it is LaneRelease off it).
             float memberSide = Vec3.Dot(s.Pos - leader.Pos, across), refSide = Vec3.Dot(pos - leader.Pos, across);
             float hold = onLane ? 0f : Scalar.SmoothStep(LaneCapture, 2f * LaneCapture, Math.Abs(s.Pos.Y - cutoff.Pos.Y));
             pos += across * ((memberSide - refSide) * hold);
             return new RefState(pos, new Vec3(faded.Vel.X, leader.Vel.Y, faded.Vel.Z), new Vec3(faded.Acc.X, 0f, faded.Acc.Z));
         }
 
-        /// <summary>Distance to the pre-slot without the height between the member's lane and the pre-slot: the lane's
-        /// depth is deliberate, and the climb from the lane up to the pre-slot must not undo the blend that starts it.</summary>
         private static float LaneAwareDistance(Vec3 member, Vec3 pre, float laneY)
         {
             float low = Math.Min(laneY, pre.Y), high = Math.Max(laneY, pre.Y);

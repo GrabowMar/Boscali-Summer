@@ -5,15 +5,8 @@ using BepInEx.Logging;
 
 namespace BoscaliSummer.Core.Storage
 {
-    /// <summary>
-    /// Folders the player fills (radio music, event art) live under BepInEx/config/BoscaliSummer. Mod managers own
-    /// BepInEx/plugins: NOMM moves a disabled mod's folder to disabledPlugins and deletes the older of two entries
-    /// with the same name, so a folder the mod re-created there while the game ran became a second "BoscaliSummer"
-    /// that NOMM kept while it deleted the real install. Nothing here ever creates a path under plugins.
-    /// </summary>
     internal static class ModFolders
     {
-        /// <summary>BepInEx/config/BoscaliSummer/<paramref name="name"/>, after moving over what an older version kept in plugins.</summary>
         public static string UserContent(string name, ManualLogSource log)
         {
             string target = Path.Combine(Paths.ConfigPath, "BoscaliSummer", name);

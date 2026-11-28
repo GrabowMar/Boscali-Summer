@@ -8,11 +8,6 @@ using Object = UnityEngine.Object;
 
 namespace BoscaliSummer.Modules.Immersion.Visuals
 {
-    /// <summary>
-    /// The kneeboard's card gallery: the automatic mission card plus embedded picture cards, picked in SQD STUDIO.
-    /// One picture is decoded at a time, only when chosen; picture cards need no text render at all.
-    /// Pictures are drawn by tools/Build-KneeboardCards.py; a slug here is the PNG's file name.
-    /// </summary>
     internal sealed class KneeboardGallery : IKneeboardGallery
     {
         private static readonly (string Name, string Slug)[] Cards =

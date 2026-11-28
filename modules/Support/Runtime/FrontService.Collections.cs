@@ -35,7 +35,7 @@ namespace BoscaliSummer.Modules.Support.Runtime
             int index = (int)bird;
             if (index >= OrbitCollection.SensorCount || owner == null || !factions.TryGetValue(owner, out FactionFront f)) return false;
             CollectionOrder order = f.Collections[index];
-            // Reserve the next opportunity for the operator if a watch scan's cooldown would overlap it.
+
             return order != null && order.View.Status == OrbitCollection.Queued &&
                 order.View.At <= now + SpaceRules.Cooldown(CollectionTask(index)) * 1.5f;
         }

@@ -1,29 +1,19 @@
 namespace BoscaliSummer.Modules.Wing.Domain
 {
-    /// <summary>The map-order modes armed from TACTICAL's order grid (spec WMC rebuild §TACTICAL). SWEEP and CAP join with
-    /// their orders (R8).</summary>
     internal enum MapMode : byte { Off, Move, Route, Orbit, Hold, Attack, Cargo, Land, Cap, Sweep }
 
-    /// <summary>What is under the cursor on a right-click.</summary>
     internal enum MapPointer : byte { Empty, Enemy, Other }
 
-    /// <summary>What a right-click does.</summary>
     internal enum MapClick : byte { None, Move, AddPoint, Orbit, Hold, Attack, AddTarget, Cargo, NeedEnemy, Land, Cap, Sweep }
 
-    /// <summary>Right-click rules of the map layer (spec WMC program §5): an armed mode places its order for the scope; with
-    /// no mode and wingmen selected a right-click is MOVE (0.9); otherwise, or while another mod holds the map, the
-    /// right-click stays the game's.</summary>
     internal static class MapOrders
     {
         public static string Label(MapMode m) => m == MapMode.Off ? "OFF" : m.ToString().ToUpperInvariant();
 
-        /// <summary>An order mode or a PLAN tool armed, or a selection for MOVE.</summary>
         public static bool Consumes(bool armed, bool selection, bool otherOwner) => !otherOwner && (armed || selection);
 
-        /// <summary>CAP and SWEEP place an area: a right-press dragged sets its radius (spec bezel v2 §6).</summary>
         public static bool IsArea(MapMode mode) => mode == MapMode.Cap || mode == MapMode.Sweep;
 
-        /// <summary>The radius a right-drag from the press point to the release point sets, within the guard's range.</summary>
         public static float DragRadius(float pressX, float pressZ, float releaseX, float releaseZ)
         {
             float dx = releaseX - pressX, dz = releaseZ - pressZ;

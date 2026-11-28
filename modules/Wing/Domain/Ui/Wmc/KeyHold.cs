@@ -1,8 +1,5 @@
 namespace BoscaliSummer.Modules.Wing.Domain
 {
-    /// <summary>One hold on a game key shared by its owners (critic §14.6: the text field and an armed map order both hold the pause
-    /// key; two save-and-restore holders left it stuck). Held while any owner holds, and — unless released now — through the frame the
-    /// last one let go, so the Esc that ended the edit or disarmed the order never pauses the game.</summary>
     internal sealed class KeyHold
     {
         public const int Field = 0, Map = 1;
@@ -23,7 +20,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             if (owners == 0) releaseAt = now ? frame : frame + 1;
         }
 
-        /// <summary>Every holder and any pending release, gone now.</summary>
         public void Clear()
         {
             owners = 0;

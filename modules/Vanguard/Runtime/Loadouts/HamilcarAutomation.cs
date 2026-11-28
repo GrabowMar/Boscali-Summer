@@ -9,15 +9,6 @@ using static BoscaliSummer.Core.Diagnostics.AutomationArgs;
 
 namespace BoscaliSummer.Vanguard
 {
-    /// <summary>
-    /// HAMILCAR sim hook (tests/ingame/vg-hamilcar.json, vg-hamilcar-hold.json): Step {action:"hamilcar", do:...}.
-    ///   do=status              the generic status plus numeric glider telemetry under "hamilcar" (the default)
-    ///   do=tune [husk, hold]   husk lifetime in seconds; hold=1 makes an AI launcher's vehicle hold position like a player's
-    ///   do=fit                 the lead carries the hold mount alone on the first set that offers it; the stations rebuild over the next seconds
-    ///   do=fire                releases it from the hold at the `ground` target through the station's own launch path
-    ///   do=view [angle]        sim camera: chase (default) or front on the last glider, inside or ramp on the carrier, off
-    /// A direct launch is Step {action:"launch", key:"VG_Hamilcar", at:"ground"}, or at:"point" with x, z (map metres) for a bare map point.
-    /// </summary>
     public static partial class VanguardAutomation
     {
         private static Dictionary<string, object> Hamilcar(Dictionary<string, object> args, Aircraft lead)
@@ -36,7 +27,6 @@ namespace BoscaliSummer.Vanguard
             }
         }
 
-        // launch at:"point": no unit; a glider is re-aimed at the bare map point (pointAimed 1), any other missile flies its no-lock route.
         private static Dictionary<string, object> LaunchAtPoint(string key, Aircraft lead, float x, float z)
         {
             Launched.TryGetValue(key ?? "", out Missile before);
@@ -47,7 +37,6 @@ namespace BoscaliSummer.Vanguard
             return state;
         }
 
-        /// <summary>Everything HAMILCAR adds to the sim hook lives here so it cannot collide with other loadouts' partials.</summary>
         private static class HamilcarSim
         {
             private const string HoldMount = "VG_Hamilcar_AGM_heavy_single";
@@ -57,7 +46,7 @@ namespace BoscaliSummer.Vanguard
                 Dictionary<string, object> state = VanguardAutomation.Status(lead);
                 var h = new Dictionary<string, object>();
                 VanguardFlight.HamilcarReport(h, lead);
-                // The cradle Hexhound as this peer draws it: while the glider stands, its visuals answer instead of the bare hierarchy count.
+
                 Missile glider = VanguardFlight.HamilcarLast?.Missile;
                 HamilcarVisuals visuals = glider != null ? glider.GetComponent<HamilcarVisuals>() : null;
                 if (visuals != null)
@@ -82,7 +71,6 @@ namespace BoscaliSummer.Vanguard
                 return new Dictionary<string, object> { ["ok"] = true, ["set"] = set, ["setName"] = sets[set].name };
             }
 
-            // The station's own launch (MountedMissile.Fire: ramp, rail, spawn), the way Drain fires a station. fired 0 = no loaded glider station yet.
             public static Dictionary<string, object> Fire(Aircraft lead)
             {
                 if (lead == null || groundTarget == null) return Failure("VanguardAutomation", "hamilcar", "need lead and a ground target");
@@ -107,8 +95,6 @@ namespace BoscaliSummer.Vanguard
                 return Status(lead);
             }
 
-            /// <summary>Capture camera. On the glider: chase (starboard quarter) or front (low off the port bow, where the nose opens).
-            /// On the carrier: inside (its hold, looking aft) or ramp (behind the cargo ramp).</summary>
             public sealed class Cam : MonoBehaviour
             {
                 public static Transform Target;

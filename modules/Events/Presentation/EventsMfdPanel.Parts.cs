@@ -6,16 +6,8 @@ using UnityEngine.UI;
 
 namespace BoscaliSummer.Modules.Events.Presentation
 {
-    /// <summary>
-    /// The DESK drawer tile and the EVENT LOG timeline. Both are module-local kit parts: they measure from their
-    /// real content through one arrangement routine and call <see cref="AvPart.Changed"/> when text that
-    /// can move their height changes.
-    /// </summary>
     internal sealed partial class EventsMfdPanel
     {
-        /// <summary>
-        /// Field archive directory entry with its current record count and a whole-row hit target.
-        /// </summary>
         private sealed class ArchiveTilePart : AvPart
         {
             private readonly AvFrame frame;
@@ -66,7 +58,6 @@ namespace BoscaliSummer.Modules.Events.Presentation
             }
         }
 
-        /// <summary>A clear hit layer over a part that shows its help in the console footer; the returned tip's Text can change live.</summary>
         private static AvHelpTip HelpOn(AvPart part, string text)
         {
             if (part == null || part.Rect == null) return null;
@@ -76,11 +67,6 @@ namespace BoscaliSummer.Modules.Events.Presentation
             return AvHelpTip.Attach(hit.gameObject, text);
         }
 
-        /// <summary>
-        /// The event log as a timeline: a vertical rail with one square node per finished event, newest first.
-        /// Each entry is the event name, its effect in mono on the right and a tier / target / age line
-        /// underneath. An empty log is one compact note. The pool is capped at <see cref="Capacity"/>.
-        /// </summary>
         private sealed class EventTimelinePart : AvPart
         {
             internal const int Capacity = 16;
@@ -118,7 +104,6 @@ namespace BoscaliSummer.Modules.Events.Presentation
                 Restyle();
             }
 
-            /// <summary>Empty-state copy shown while there are no entries.</summary>
             public void SetNote(string text)
             {
                 if (noteText.text == text) return;
@@ -147,7 +132,7 @@ namespace BoscaliSummer.Modules.Events.Presentation
             public void Set(int i, string nameText, string metaText, string effectText, AvState tier, AvState effectState)
             {
                 if (i < 0 || i >= Capacity) return;
-                // The tier / target / age line rides on the name's hover help; the row itself stays one line.
+
                 AvHelpTip.Attach(names[i].gameObject, metaText);
                 bool grew = names[i].text != nameText || effects[i].text != effectText;
                 if (!grew && tiers[i] == tier && effectStates[i] == effectState) return;

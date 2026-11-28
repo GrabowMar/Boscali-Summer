@@ -9,17 +9,16 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.TheaterOps.Runtime
 {
-    /// <summary>What a wave would be right now: the first failing gate and the group, price and pool it would be bought at. Cost, Pool and CooldownSeconds are -1 when unknown.</summary>
     internal readonly struct WaveQuote
     {
         internal readonly WaveBlock Block;
-        internal readonly int GroupIndex;        // -1 none
+        internal readonly int GroupIndex;
         internal readonly string Name;
-        internal readonly int Cost;              // rounded; -1 unknown
-        internal readonly int Pool;              // floor; -1 unknown
-        internal readonly int CooldownSeconds;   // -1 unknown
+        internal readonly int Cost;
+        internal readonly int Pool;
+        internal readonly int CooldownSeconds;
         internal readonly bool DepotKnown;
-        internal readonly float DepotX, DepotZ;  // global metres
+        internal readonly float DepotX, DepotZ;
 
         internal WaveQuote(WaveBlock block, int groupIndex, string name, int cost, int pool, int cooldownSeconds,
             bool depotKnown, float depotX, float depotZ)
@@ -29,11 +28,6 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
         }
     }
 
-    /// <summary>
-    /// The one door for spending the faction pool on a convoy (the reinforcement desk and the Events convoy beat both come through here). Funding is the
-    /// vanilla convoy path: the pool pays the mission's own group cost, the group enters the supply queue and the game deploys it from a depot on its
-    /// next pass. This service quotes, spends and reports; it spawns nothing and orders nothing.
-    /// </summary>
     internal sealed class TheaterLogisticsService : MonoBehaviour, ISceneService, IConvoyPurchase
     {
         internal static TheaterLogisticsService Active { get; private set; }
@@ -47,7 +41,6 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
 
         private TheaterOpsSettings settings;
 
-        // What the last purchase did to the pool, taken inside Buy in one frame; the sim readback (WaveProof) compares them with constants.
         internal float LastPoolBefore = -1f, LastPoolAfter = -1f, LastCost = -1f, LastGrant, SpentTotal;
         internal int Purchases;
 #if !PUBLIC_RELEASE
@@ -73,10 +66,6 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
 
         private bool Authoritative => settings != null && settings.Enabled.Value && GameAccess.IsServer();
 
-        /// <summary>
-        /// Host only (the native cooldown read throws on a client). The first failing gate, and the group that would be bought: the first eligible one off cooldown and
-        /// affordable from the rotation point, else the first eligible one so the price can still be shown. The same numbers feed the panel before anything is spent.
-        /// </summary>
         internal WaveQuote Quote(FactionHQ hq, in OperationFocus live, bool sortiesAvailable, bool switchedOff, float poolFactor)
         {
             List<Faction.ConvoyGroup> groups = hq?.faction?.GetConvoyGroups();
@@ -104,10 +93,6 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
                 depot, depotX, depotZ);
         }
 
-        /// <summary>
-        /// Host only. Buys the quoted group: the grant (a bounded event subsidy, normally 0) is credited first, the group queued, then the cost debited; a throw from
-        /// AddConvoy takes the grant back and spends nothing. Refuses anything but a ready quote.
-        /// </summary>
         internal bool Buy(FactionHQ hq, in WaveQuote quote, float grant, string source, out string why)
         {
             why = "";
@@ -146,7 +131,6 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
             return true;
         }
 
-        /// <summary>The event beat's door (IConvoyPurchase): the cheapest ready ground group the pool plus the subsidy can pay.</summary>
         public bool TryBuyCheapest(int factionInstanceId, float subsidy, string source, out string group, out int cost, out string why)
         {
             group = ""; cost = 0; why = "";
@@ -175,7 +159,6 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
             return true;
         }
 
-        /// <summary>A group the wave may buy: ground vehicles only (AddConvoy throws for anything else), mostly combat. Cost and cooldown are the native reads; a throw makes it ineligible.</summary>
         private static GroupRead ReadGroup(FactionHQ hq, Faction.ConvoyGroup group, int index)
         {
             try
@@ -197,8 +180,7 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
                     return false;
                 total += unit.Count;
                 RoleIdentity role = unit.Type.roleIdentity;
-                // Role weights are 0..1. A token defensive gun should not make a
-                // munitions or logistics truck count as a front-line combat unit.
+
                 if (unit.Type.captureStrength > 0f ||
                     role.antiSurface >= CombatRoleThreshold ||
                     role.antiAir >= CombatRoleThreshold ||

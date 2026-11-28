@@ -6,12 +6,6 @@ using UnityEngine.Rendering.Universal;
 
 namespace BoscaliSummer.Modules.Weather.Visuals
 {
-    /// <summary>What the canopy glass refracts. The cockpit renders on a URP Overlay camera, which
-    /// has no opaque texture of its own: <c>_CameraOpaqueTexture</c> is the base camera's, taken
-    /// before clouds, in-cloud fog and smoke, so every bead showed clear blue sky inside an
-    /// overcast. This pass copies the finished world frame at the start of the overlay camera,
-    /// before the cockpit draws, into a half-size mipmapped target: beads refract what is really
-    /// behind the glass, and the mips give wet film a cheap blur (librain's smudge pass).</summary>
     internal sealed class CanopySceneCopy : ScriptableRenderPass, IDisposable
     {
         private RenderTexture target;
@@ -23,11 +17,8 @@ namespace BoscaliSummer.Modules.Weather.Visuals
 
         internal RenderTexture Texture => target;
 
-        /// <summary>The copy ran for this camera last frame, so the texture is current.</summary>
         internal bool Ready(Camera glass) => glass == camera && target != null && executedFrame >= Time.frameCount - 1;
 
-        /// <summary>Copy for <paramref name="glass"/> from the next render on. Only overlay cameras
-        /// qualify: on a base camera the frame is still empty before opaques.</summary>
         internal void Arm(Camera glass)
         {
             camera = glass;

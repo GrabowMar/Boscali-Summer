@@ -3,10 +3,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Events.Presentation
 {
-    /// <summary>
-    /// A restrained dispatch chime (Core/Fx/Sfx master-caution), flat and client-local,
-    /// rate-limited so rapid rotations cannot stack a loud alert.
-    /// </summary>
     internal sealed class EventAlertTone
     {
         private const float Interval = 8f;

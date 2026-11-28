@@ -5,27 +5,16 @@ using BoscaliSummer.Core.Contracts;
 
 namespace BoscaliSummer.Modules.Command.Domain
 {
-    /// <summary>
-    /// The one place that turns feeds into words, numbers and gates. Pure, never throws on a malformed feed. Unknown is a dash:
-    /// every wire sentinel (Observed false, 255, 65535, -1, age below 0, Census.Known false) becomes NaN or -1 in the model and a dash in text.
-    /// </summary>
     internal static partial class StrViewBuilder
     {
-        /// <summary>Tickets the board draws under the hero lane. Three keep the first ACCEPT and the wave strip above the 520 px fold of the 596 px bay (annex 05 P9); the fallback if a fixture breaks the fold gate is two, never a lower fold line.</summary>
         public const int HeroTickets = 3;
-        /// <summary>Seconds of waiting for a first report after which the host is taken not to answer.</summary>
+
         public const float NoAnswerSeconds = 30f;
 
-        /// <summary>Tickets the hero lane draws: the first few of the model's sorties. The model keeps up to MaxSorties so the map can tag them all.</summary>
         public static int TicketsDrawn(StrViewModel vm) => vm == null ? 0 : Math.Min(vm.SortieCount, HeroTickets);
 
-        /// <summary>Tied sorties the board leaves to the map ("+n MORE ON THE MAP"): the ones beyond the tickets drawn, kept or not.</summary>
         public static int MoreOnTheMap(StrViewModel vm) => vm == null ? 0 : vm.SortieMore + vm.SortieCount - TicketsDrawn(vm);
 
-        /// <summary>
-        /// Fills the model in place. True when something displayed changed (Revision bumped). The same stamp, whole second, ui and
-        /// clock-driven flags (notice shown, replan armed) build nothing and allocate nothing, so the reader must change Stamp whenever any feed changed.
-        /// </summary>
         public static bool Build(StrViewModel into, in StrFeeds feeds, in StrUiState ui, StrOrdinals platforms, StrOrdinals sorties, float nowUnscaled)
         {
             if (into == null || platforms == null || sorties == null) return false;
@@ -33,8 +22,7 @@ namespace BoscaliSummer.Modules.Command.Domain
             long second = !float.IsFinite(nowUnscaled) ? 0L : (long)Math.Floor(nowUnscaled);
             bool noticeOn = ui.Notice != null && nowUnscaled < ui.NoticeUntil;
             bool armed = nowUnscaled < ui.ReplanArmedUntil;
-            // The decaying numbers (report age, time since publication, waiting, post feed age) enter the key by whole second, so a reader that
-            // refreshes them every tick still builds once per second, not once per tick.
+
             int sinceKey = Sec(feeds.WarSincePublished), ageKey = Sec(feeds.WarAgeSeconds), waitKey = Sec(feeds.WaitSeconds), postsKey = Sec(feeds.PostsAgeSeconds), censusKey = Sec(feeds.CensusAgeSeconds);
             if (into.Built && into.BuiltStamp == feeds.Stamp && into.BuiltSecond == second && into.BuiltNotice == noticeOn &&
                 into.BuiltArmed == armed && into.BuiltSince == sinceKey && into.BuiltAge == ageKey && into.BuiltWait == waitKey &&
@@ -58,17 +46,12 @@ namespace BoscaliSummer.Modules.Command.Domain
             a.ShowSorties == b.ShowSorties && a.ReplanArmedUntil.Equals(b.ReplanArmedUntil) && a.NoticeUntil.Equals(b.NoticeUntil) &&
             string.Equals(a.Notice, b.Notice, StringComparison.Ordinal);
 
-        // ---- small shared helpers (the unknown mapping lives here) ------------------------------------------------------------
-
-        /// <summary>Whole seconds of a decaying feed number, -1 when it is unknown.</summary>
         private static int Sec(float v) => !float.IsFinite(v) || v < 0f ? -1 : (int)Math.Floor(Math.Min(v, 1e9f));
 
         private static float Fin(float v) => !float.IsFinite(v) ? float.NaN : v;
 
-        /// <summary>0..1 or NaN.</summary>
         private static float Unit(float v) => !float.IsFinite(v) ? float.NaN : v < 0f ? 0f : v > 1f ? 1f : v;
 
-        /// <summary>A byte count where 255 means unknown: -1 for unknown.</summary>
         private static int Cnt(byte b) => b == 255 ? -1 : b;
 
         private static string N(int n) => n.ToString("N0", CultureInfo.InvariantCulture);
@@ -81,7 +64,6 @@ namespace BoscaliSummer.Modules.Command.Domain
             return (seconds / 60).ToString("00", CultureInfo.InvariantCulture) + ":" + (seconds % 60).ToString("00", CultureInfo.InvariantCulture);
         }
 
-        /// <summary>"6 MIN OLD": a whole age in the largest unit that fits.</summary>
         private static string OldText(float seconds)
         {
             int s = (int)Math.Floor(Math.Max(0f, seconds));
@@ -98,7 +80,6 @@ namespace BoscaliSummer.Modules.Command.Domain
             return "STEADY";
         }
 
-        /// <summary>Splits "TITLE - detail" at the first " - "; a text without one is all title.</summary>
         private static void Split(string text, out string title, out string detail)
         {
             text = text ?? "";
@@ -109,8 +90,6 @@ namespace BoscaliSummer.Modules.Command.Domain
         }
 
         private static T Get<T>(T[] rows, int i) where T : class, new() => rows[i] ?? (rows[i] = new T());
-
-        // ---- the worker: one build, a struct on the stack, so a steady build never reaches here --------------------------------
 
         private partial struct Worker
         {
@@ -125,7 +104,7 @@ namespace BoscaliSummer.Modules.Command.Domain
             private bool stale;
             private int waveCost;
             private StrTri waveAfford;
-            /// <summary>True when any displayed value differs from the last build.</summary>
+
             public bool Changed;
 
             public Worker(StrViewModel model, in StrFeeds feeds, in StrUiState state, StrOrdinals platforms, StrOrdinals sorties,
@@ -136,7 +115,6 @@ namespace BoscaliSummer.Modules.Command.Domain
                 snap = null; mode = StrBoardMode.StaffOff; stale = false; waveCost = -1; waveAfford = StrTri.Unknown; Changed = false;
             }
 
-            /// <summary>Seconds since the report was published, 0 when the engine did not say.</summary>
             private float Since => f.WarSincePublished > 0f && !float.IsInfinity(f.WarSincePublished) ? f.WarSincePublished : 0f;
 
             private void Put<T>(ref T field, T value)
@@ -179,7 +157,6 @@ namespace BoscaliSummer.Modules.Command.Domain
                 Selection();
             }
 
-            // Rule 1. A null snapshot is Waiting however the state reads; N-16: an operation or a deck wins over Reduced.
             private StrBoardMode ResolveMode()
             {
                 if (!f.WarAvailable || f.WarState == TheaterViewState.StaffOff) return StrBoardMode.StaffOff;
@@ -195,7 +172,6 @@ namespace BoscaliSummer.Modules.Command.Domain
                 return s.Reason == TheaterEmptyReason.FirstReview ? StrBoardMode.Assessing : StrBoardMode.NoOpening;
             }
 
-            // Rule 2: the age is the engine's own; the builder has no threshold.
             private void Header(bool hasSnap)
             {
                 float age = float.IsFinite(f.WarAgeSeconds) && f.WarAgeSeconds >= 0f && hasSnap ? f.WarAgeSeconds : float.NaN;
@@ -215,7 +191,6 @@ namespace BoscaliSummer.Modules.Command.Domain
                 Put(ref m.FactionCode, f.FactionCode ?? "");
             }
 
-            // Rule 8's numbers are needed by the proposals too: one quote per faction, the same on every ticket (integration I13).
             private void WaveQuote()
             {
                 TheaterWaveView w = snap?.Wave;
@@ -223,7 +198,6 @@ namespace BoscaliSummer.Modules.Command.Domain
                 waveAfford = w != null && w.Cost >= 0 && w.Pool >= 0 ? (w.Pool >= w.Cost ? StrTri.Yes : StrTri.No) : StrTri.Unknown;
             }
 
-            // Rule 14: banner, countdown and checklist per mode.
             private void Banner()
             {
                 StrBanner b = m.Banner;
@@ -287,7 +261,6 @@ namespace BoscaliSummer.Modules.Command.Domain
                 Put(ref b.CountLabel, show ? label : "");
             }
 
-            // Whole seconds left of a countdown: counted up so it never reads 00:00 while something is still to come.
             private static int Remaining(float seconds) => float.IsNaN(seconds) || seconds <= 0f ? 0 : (int)Math.Ceiling(Math.Min(seconds, 100000f));
 
             private string RecommendedTag()
@@ -298,7 +271,6 @@ namespace BoscaliSummer.Modules.Command.Domain
                 return "O1";
             }
 
-            // Rule 13: line 1 is the mode's strip with the worst age of the feeds present, line 2 by precedence.
             private void Footer(bool hasSnap)
             {
                 float worst = float.NaN;
@@ -344,7 +316,6 @@ namespace BoscaliSummer.Modules.Command.Domain
                 Put(ref m.FooterNote, note ?? StrWords.Flavour(mode));
             }
 
-            // The rows carry their own gate result, so a part never calls a gate itself. Everything a gate reads is filled by now.
             private void Gates()
             {
                 for (int i = 0; i < m.ProposalCount; i++)
@@ -370,7 +341,6 @@ namespace BoscaliSummer.Modules.Command.Domain
                 }
             }
 
-            // Rule 15: a selection survives only while its row exists.
             private void Selection()
             {
                 bool gone = false;

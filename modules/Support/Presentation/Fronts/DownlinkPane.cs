@@ -14,16 +14,6 @@ using UnityEngine.UI;
 
 namespace BoscaliSummer.Modules.Support.Presentation.Fronts
 {
-    /// <summary>
-    /// The ORBIT room's DOWNLINK tab (spec 5.3): a sensor station around the live feed. A row of birds on station and the chosen bird's modes (EO / IR /
-    /// LOW LIGHT, SAR, STRIKE); the picture with its burn-in (bird and mode, source, frame and GSD, slant and elevation, look size and grid, sun and
-    /// shadow, cloud), a crosshair, a north arrow with the shadow's fall, the zoom scale, an inset of the look inside the footprint, the host-revealed boxes
-    /// (the lock red with a short track tail) and the packet bar with the link meter; under it the lock card (target, the held airbase it threatens, the
-    /// reveal's age), one SEND TO TASKED, MARK SPOT and RELEASE, and the link. Every bird switch, new lock or new pick plays the acquire sequence, client
-    /// only: a wide frame of the footprint with the look glowing, a slew into the look with motion streaks, then the picture resolves band by band from
-    /// coarse blocks to the link's final block while PKT n / 256 runs. Wheel zooms 1..16 (eased), a left drag pans the look, a click on a box locks it.
-    /// Two instances: one docked as the column tab, one enlarged over the map (ENLARGE / DOCK, Esc docks). Per-frame work stays in <see cref="DownlinkPane.Tick"/>.
-    /// </summary>
     internal sealed partial class OrbitRoom
     {
         private static readonly AvIcon[] KindIcon = { AvIcon.Camera, AvIcon.RadarDish, AvIcon.Target };
@@ -31,14 +21,13 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             RadarModes = { DownlinkMode.Sar }, KineticModes = { DownlinkMode.Strike };
         private static readonly string[] Points = { "N", "NE", "E", "SE", "S", "SW", "W", "NW" };
 
-        // The acquire sequence belongs to the room (the docked and the enlarged pane play the same one): when it began, and what the feed showed last frame.
         private float acqAt = -100f;
         private DownlinkMode seenMode;
         private int seenSel, seenPkt = SpaceFeedRules.ResolvePackets;
         private readonly Blocks coarse = new Blocks("BoscaliDownlinkCoarse"), fine = new Blocks("BoscaliDownlinkFine");
 
 #if !PUBLIC_RELEASE
-        /// <summary>TEST ONLY (the sim's downlink verb): every acquire step this many times longer, so a capture can land inside one.</summary>
+
         internal static float AcquireSlow = 1f;
         private static float Slow => Mathf.Clamp(AcquireSlow, 1f, 20f);
 #else
@@ -46,7 +35,7 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
 #endif
 
 #if !PUBLIC_RELEASE
-        /// <summary>TEST ONLY: main-thread milliseconds the DOWNLINK panes spend per frame (Tick) and per window paint, since the GUI check last read them.</summary>
+
         internal static class PaneCost
         {
             private static double tickSum, tickMax, paintSum, paintMax;
@@ -56,7 +45,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             public static void Tick(long t0) { double ms = Ms(t0); tickSum += ms; ticks++; if (ms > tickMax) tickMax = ms; }
             public static void Paint(long t0) { double ms = Ms(t0); paintSum += ms; paints++; if (ms > paintMax) paintMax = ms; }
 
-            /// <summary>Averages and peaks since the last read, then starts over.</summary>
             public static void Read(System.Collections.Generic.IDictionary<string, object> r)
             {
                 r["dlTickMs"] = ticks > 0 ? tickSum / ticks : 0.0; r["dlTickMax"] = tickMax; r["dlTicks"] = ticks;
@@ -66,10 +54,8 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
         }
 #endif
 
-        /// <summary>Where the acquire sequence stands (0 WIDE, 1 SLEW, 2 RESOLVE, 3 done): the GUI check reads it.</summary>
         internal int AcquirePhase => last != null && last.Feed != null ? SpaceFeedRules.AcquirePhase(Time.unscaledTime - acqAt, last.Feed.Link, Slow, out _) : 3;
 
-        /// <summary>The DOWNLINK picture on screen (the enlarged one first): its centre in screen pixels, for the GUI check's wheel and drag.</summary>
         internal bool DownlinkAt(out Vector2 at)
         {
             DownlinkPane p = enlarged.Visible ? enlarged : docked.Visible ? docked : null;
@@ -77,15 +63,10 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             return p != null;
         }
 
-        /// <summary>The window closed: the resolve's two small targets go back to the budget (made again on the next look).</summary>
         internal void ReleaseDownlink() { coarse.Release(); fine.Release(); }
 
         private static bool HasPicture(SpaceFeedView f) => f != null && f.Image != null && f.ImageKind != FeedImageKind.None && f.Refusal.Length == 0;
 
-        /// <summary>
-        /// Starts the acquire sequence when the feed changed under the pane: another bird, a new lock or a new pick (the feed restarted its resolve on its
-        /// own) replays it from the wide frame; another mode of the same bird or a release only resolves again.
-        /// </summary>
         private void WatchAcquire(SpaceFeedView f, float wall)
         {
             bool restarted = f.Packets < seenPkt;
@@ -95,14 +76,12 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             seenMode = f.Mode; seenSel = f.SelectedId; seenPkt = f.Packets;
         }
 
-        /// <summary>A bird button: the map rings it too, and the feed switches to it (its own modes: EO for OPTICAL, SAR, STRIKE).</summary>
         private void PickBird(int kind)
         {
             Select(kind);
             Do(() => Feed.SetSource((BirdKind)kind));
         }
 
-        /// <summary>The DOWNLINK look box on the map (spec 5.1): amber, where the feed points, with a glow so a 2 km look still reads on a 300 km theatre.</summary>
         private void DrawLook(FrontVector g, SpaceFeedView f, FrontMapView mv)
         {
             MapFrame fr = FrontController.Frame();
@@ -169,7 +148,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
 
         private static float TextW(string s, float size) => (s ?? "").Length * size * 0.6f;
 
-        /// <summary>mission seconds as HH:MM:SS (MET); cosmetic read-out of the mission clock, capped at 99 hours.</summary>
         private static string Met(float seconds)
         {
             int t = Mathf.Clamp(Mathf.FloorToInt(seconds), 0, 99 * 3600 + 3599);
@@ -180,7 +158,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
 
         private static Color LinkInk(int link) => link >= 4 ? Mc.Go : link == 3 ? RoomInk.Telemetry : Mc.NoGo;
 
-        /// <summary>The 8-point direction after "SHADOW " in the sun line, or -1 (sun down, unknown).</summary>
         private static int ShadowPoint(string sun)
         {
             int at = string.IsNullOrEmpty(sun) ? -1 : sun.IndexOf("SHADOW ", StringComparison.Ordinal);
@@ -190,7 +167,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             return -1;
         }
 
-        /// <summary>The held airbase nearest a point (world metres) and how far it is.</summary>
         private static bool Nearest(FrontRoomView v, float x, float z, out string name, out float km)
         {
             name = ""; km = 0f;
@@ -207,7 +183,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             return true;
         }
 
-        /// <summary>One DOWNLINK pane (docked as the column tab, or enlarged over the map with its controls on a strip at the right).</summary>
         private sealed class DownlinkPane
         {
             private const float Bar = 22f, HitHalf = 18f, Strip = 300f, Row = 28f, CardH = 240f, LinkH = 72f, WellX = 124f, BlitEvery = 0.1f, SendEvery = 0.05f,
@@ -231,7 +206,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                 lockHead, lockAge, lockWhat, lockThreat, lockStare, sendNote, words, linkVal, linkNote;
             private readonly Rect inset;
 
-            // What the layers show (Tick keeps it current every frame; Paint at the window's 5 Hz).
             private int phase = 3, shownPkt = -1, shownLink = -1, padsUp, barLink = -1, barPads = -1;
             private bool live, noBird, standbyDrawn, wasVisible, wideOk, zoomerFull = true;
             private float u0, v0, uw = 1f, vh = 1f, nextBlit, s0 = 1f;
@@ -241,12 +215,10 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             private Texture mapTex;
             private string who = "";
 
-            // Input: the eased wheel zoom and the drag pan, sent to the feed at most 20 times a second.
             private bool easing, dragging;
             private float zoomShown = 1f, zoomTarget = 1f, nextZoomSend, nextPanSend;
             private Vector2 dragLast, panAcc;
 
-            // The lock: where its box sits, and its last positions on the ground (the STARE tail).
             private readonly Vector2[] tail = new Vector2[4];
             private int tailN, tailId;
             private bool lockShown;
@@ -258,7 +230,7 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             {
                 this.room = room;
                 Box = new FrontBox(parent, room.skin, big ? "DownlinkBig" : "Downlink", 0f, 0f, w, h, "DOWNLINK · SENSOR STATION", AvIcon.Camera, FrontLook.Console).Tagged("INCO");
-                // Everything lives in one body, so the docked pane can stand down to a stub while the enlarged one has the feed (one live picture at a time).
+
                 body = AvLay.Child(Box.Rect, "Body");
                 AvLay.Place(body, 0f, 0f, w, h);
                 RectTransform b = body;
@@ -268,7 +240,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                 panel = FrontVector.Add(b, "Panel");
                 AvLay.Place(panel.rectTransform, 0f, 0f, w, h);
 
-                // Birds on station, the ENLARGE / DOCK switch, the chosen bird's modes.
                 _ = big ? Tool(b, "DOCK", AvIcon.Minimize, cx, 28f, cw, 26f, room.ToggleCamera, "Dock the DOWNLINK back in the column (Esc does the same).")
                     : Tool(b, "ENLARGE", AvIcon.Maximize, w - 8f - 130f, 28f, 130f, 26f, room.ToggleCamera, "Give the DOWNLINK the whole room over the map. DOCK or Esc brings it back.");
                 for (int k = 0; k < birds.Length; k++)
@@ -287,15 +258,12 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                 zoomWord = big ? FrontKit.Mono(b, "ZoomWord", cx + 2f, 182f, cw - 4f, 18f, 10.5f, TextAlignmentOptions.MidlineLeft)
                     : FrontKit.Mono(b, "ZoomWord", zx, 58f, w - 8f - zx, 24f, 10.5f, TextAlignmentOptions.MidlineRight);
 
-                // The picture: ground, the wide frame's map, the zoomer (the coarse and the resolved layer), the test pattern, the inset, the burn-in layer,
-                // the boxes, the per-frame effects, the packet bar (above the effects), the words. It clips everything it holds (the window's hit test does
-                // not clip: see PaintBoxes).
                 pic = AvLay.Child(b, "Picture");
                 AvLay.Place(pic, px, py, pw, ph);
                 pic.gameObject.AddComponent<RectMask2D>();
                 back = AvLay.Solid(pic, "Back", Color.clear);
                 AvLay.Fill(back.rectTransform);
-                back.raycastTarget = true; // a miss never reaches the map behind
+                back.raycastTarget = true;
                 wideMap = Raw(pic, "WideMap");
                 AvLay.Fill(wideMap.rectTransform);
                 zoomer = AvLay.Child(pic, "Zoomer");
@@ -328,7 +296,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                 pktWord = FrontKit.Mono(pic, "Packets", 8f, ph - Bar + 2f, WellX - 12f, 18f, 10.5f, TextAlignmentOptions.MidlineLeft, true);
                 linkWord = FrontKit.Mono(pic, "LinkWord", pw - 166f, ph - Bar + 2f, 160f, 18f, 10.5f, TextAlignmentOptions.MidlineRight);
 
-                // The lock card and the link, under the picture (docked) or on the strip (enlarged). Advice lines wrap to two lines rather than cut.
                 cardX = cx; cardY = big ? 206f : py + ph + 8f; cardW = cw;
                 float cy = cardY, tw = cw - 20f;
                 lockHead = FrontKit.Mono(b, "LockHead", cx + 10f, cy + 4f, cw * 0.5f, 18f, 11.5f, TextAlignmentOptions.MidlineLeft, true, 1f);
@@ -354,7 +321,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                 hint.text = big ? "WHEEL ZOOM 1–16X · DRAG PANS INSIDE THE FOOTPRINT · CLICK A BOX LOCKS · DOCK OR ESC PUTS IT BACK IN THE COLUMN"
                     : "WHEEL ZOOM · DRAG PANS · CLICK A BOX LOCKS · ENLARGE FILLS THE ROOM";
 
-                // Docked only: the stub the column shows while the enlarged pane has the feed.
                 TMP_Text stubHead = null, stubLine = null;
                 if (!big)
                 {
@@ -376,10 +342,8 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                 });
             }
 
-            /// <summary>On screen with its picture (a docked pane standing down to its stub is not: only one pane paints the feed).</summary>
             public bool Visible => Box.Rect.gameObject.activeInHierarchy && body.gameObject.activeSelf;
 
-            /// <summary>Docked pane: the stub instead of the picture while the enlarged pane has the feed.</summary>
             public void Stub(bool on)
             {
                 if (stub == null) return;
@@ -387,7 +351,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                 if (stub.gameObject.activeSelf != on) stub.gameObject.SetActive(on);
             }
 
-            /// <summary>An advice line that wraps to its box (two lines) and steps down to the 10 px floor before it would spill: never cut.</summary>
             private static TMP_Text Wrap(RectTransform p, string name, float x, float y, float w, float h, float size, TextAlignmentOptions align)
             {
                 TMP_Text t = FrontKit.Mono(p, name, x, y, w, h, size, align);
@@ -398,10 +361,8 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                 return t;
             }
 
-            /// <summary>The picture's centre in screen pixels (the in-game GUI check aims its wheel and drag there).</summary>
             public Vector2 ScreenCentre => RectTransformUtility.WorldToScreenPoint(null, pic.TransformPoint(pic.rect.center));
 
-            /// <summary>Grab hand while panning the downlink picture, crosshair over the live feed.</summary>
             public BoscaliSummer.Core.Ui.CursorShape Cursor(Vector2 mouse)
             {
                 if (dragging) return BoscaliSummer.Core.Ui.CursorShape.Grab;
@@ -454,19 +415,15 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
 
             private void Crop(SpaceFeedView f) => SpaceFeedRules.CoverCrop(pw / ph, f.ImageAspect, out u0, out v0, out uw, out vh);
 
-            /// <summary>Picture pixels per metre on the ground (the look's width over the shown part of the picture).</summary>
             private float PxPerMetre(SpaceFeedView f) => pw / Mathf.Max(1f, uw * f.LookKm * 1000f);
 
-            // ---- Per frame ------------------------------------------------------------------------------------------------
-
-            /// <summary>One frame: input over the picture and the acquire sequence's layers. It repaints nothing else (the window paints at 5 Hz).</summary>
             public void Tick(Vector2 mouse, float wall)
             {
                 if (!Visible) { wasVisible = false; dragging = false; easing = false; panAcc = Vector2.zero; return; }
                 FrontRoomView v = room.last;
                 SpaceFeedView f = v?.Feed;
                 if (f == null) return;
-                if (!wasVisible) { wasVisible = true; Paint(v); } // just shown: no stale frame for the rest of the window's paint period
+                if (!wasVisible) { wasVisible = true; Paint(v); }
                 Input(f, mouse, wall);
                 live = !noBird && HasPicture(f);
                 Animate(f, wall, false);
@@ -476,7 +433,7 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             {
                 bool inside = Local(mouse, out Vector2 p) && p.x >= 0f && p.x <= pw && p.y >= 0f && p.y <= ph - Bar;
                 ISpaceFeedActions feed = room.Feed;
-                // Wheel: an eased zoom about the look centre.
+
                 float wheel = FrontPointer.Wheel;
                 if (inside && live && f.ZoomEnabled && Mathf.Abs(wheel) > 0.01f)
                 {
@@ -493,23 +450,19 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                     if (done || wall >= nextZoomSend) { feed?.SetZoom(zoomShown); nextZoomSend = wall + SendEvery; }
                     if (done) easing = false;
                 }
-                // Left drag: the look slides inside the imaged window (the feed clamps it; a STARE lock keeps it centred).
+
                 if (FrontPointer.Down(0)) { dragging = inside && live; dragLast = p; }
                 if (dragging && FrontPointer.Held(0)) { if (Local(mouse, out Vector2 q)) { panAcc += q - dragLast; dragLast = q; } }
                 else dragging = false;
                 if (panAcc.sqrMagnitude > 0.01f && (wall >= nextPanSend || !dragging))
                 {
                     float mpp = uw * f.LookKm * 1000f / pw;
-                    if (mpp > 0f && feed != null) { feed.Pan(-panAcc.x * mpp, panAcc.y * mpp); room.actions.Touch(); } // drag the ground: right moves the look west, down moves it north
+                    if (mpp > 0f && feed != null) { feed.Pan(-panAcc.x * mpp, panAcc.y * mpp); room.actions.Touch(); }
                     panAcc = Vector2.zero;
                     nextPanSend = wall + SendEvery;
                 }
             }
 
-            /// <summary>
-            /// The picture's layers for this frame: the coarse layer and the resolved band (point-filtered blocks of the live picture, re-blitted ten times a
-            /// second), the zoomer's rectangle during the slew, the wide frame's map, the packet counter and the effects layer while the sequence runs.
-            /// </summary>
             private void Animate(SpaceFeedView f, float wall, bool force)
             {
                 Crop(f);
@@ -519,15 +472,13 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                 bool changed = phase != was;
                 if (changed && phase == 0 && room.last != null)
                 {
-                    // A new sequence frames the footprint of the bird it is about now (a bird switch must not slew from the old one's).
                     wideOk = FootView(room.last, f, pw, ph, out wideUv, out wideLook, out wideSize, out wideRadius);
                     s0 = Mathf.Clamp(wideSize.x, 0.12f, 1f);
                 }
                 Texture src = live ? f.Image : null;
                 bool blit = force || changed || wall >= nextBlit;
                 if (blit) nextBlit = wall + BlitEvery;
-                // The resolve ends in the link's final block (ResolveBands): a weak link stays blockier by design (ruling D2), it never sharpens to 1 on its own.
-                // IR and LOW LIGHT come out of the post in the link's blocks already; EO, SAR and STRIKE get them here.
+
                 Texture end = src == null || src == f.PostTexture ? src : room.fine.Of(src, SpaceFeedRules.ResolveBands(f.Link), blit);
                 Texture start = src != null && phase < 3 ? room.coarse.Of(src, Coarse, blit) : null;
                 Rect crop = new Rect(u0, v0, uw, vh);
@@ -538,7 +489,7 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                     if (baseImg.texture != t) baseImg.texture = t;
                     if (baseImg.uvRect != crop) baseImg.uvRect = crop;
                 }
-                // The resolve: whole bands from the top take the final look.
+
                 float done = phase == 2 ? Mathf.Floor(k * Bands) / Bands : 0f;
                 bool band = src != null && done > 0f;
                 Show(fineImg, band);
@@ -549,7 +500,7 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                     rt.anchorMin = new Vector2(0f, 1f - done);
                     fineImg.uvRect = new Rect(u0, v0 + vh * (1f - done), uw, vh * done);
                 }
-                // The slew: the picture grows from the look box in the wide frame to the whole pane, exponentially (a zoom, not a slide).
+
                 if (src != null && phase <= 1 && wideOk)
                 {
                     float e = phase == 0 ? 0f : k * k * (3f - 2f * k), s = s0 * Mathf.Pow(1f / s0, e);
@@ -569,23 +520,21 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                 }
                 if (changed)
                 {
-                    who = FrontViews.BirdCallsign((int)f.Source); // the sequence starts between paints, on the bird just picked
+                    who = FrontViews.BirdCallsign((int)f.Source);
                     FrontKit.Set(acqWord, phase == 0 ? "ACQUIRE · " + who + " · WIDE" : phase == 1 ? "SLEW" : phase == 2 ? "RESOLVE · LINK " + f.Link + " / 5" : "", RoomInk.Telemetry);
-                    if (room.last != null) PaintBoxes(f); // the boxes wait for the resolve
+                    if (room.last != null) PaintBoxes(f);
                 }
                 int pkt = !live || phase < 2 ? 0 : phase == 2 ? Mathf.RoundToInt(k * SpaceFeedRules.ResolvePackets) : f.Packets;
                 if (pkt != shownPkt) { shownPkt = pkt; FrontKit.Set(pktWord, PktWord(pkt, f.PacketsTotal), pkt >= f.PacketsTotal ? Mc.Go : RoomInk.Engrave); DrawBar(f); }
                 if (phase < 3 || changed) DrawFx(k);
             }
 
-            /// <summary>"PKT n / 256", built once per count (the counter runs every frame of a resolve).</summary>
             private static string PktWord(int n, int total)
             {
                 if (total != SpaceFeedRules.ResolvePackets || n < 0 || n > total) return "PKT " + n + " / " + total;
                 return PktWords[n] ??= "PKT " + n + " / " + total;
             }
 
-            /// <summary>The effects layer while the sequence runs: the wide frame, the slew's streaks or the resolve's scan line (the packet bar draws above it).</summary>
             private void DrawFx(float k)
             {
                 fx.Clear();
@@ -602,7 +551,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                 fx.Flush();
             }
 
-            /// <summary>The wide frame: the bird's whole footprint over the map, its nadir, and the look box glowing where the feed will point.</summary>
             private void Wide(float a, float k)
             {
                 if (mapTex == null)
@@ -628,7 +576,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                 fx.Frame(z.x, z.y, z.width, z.height, 2f, amber.WithAlpha(a));
             }
 
-            /// <summary>The slew's motion streaks: lines rushing out from the centre, fading as the picture arrives.</summary>
             private void Streaks(float k)
             {
                 Vector2 c = new Vector2(pw * 0.5f, ph * 0.5f);
@@ -642,13 +589,11 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                 }
             }
 
-            // ---- Paint (the window's refresh) ---------------------------------------------------------------------------
-
             public void Paint(FrontRoomView v)
             {
                 SpaceFeedView f = v.Feed;
                 if (f == null) return;
-                // The operator picks the source. Painting the feed never switches satellites.
+
                 int firstUp = -1;
                 bool sourceUp = false;
                 for (int k = 0; k < birds.Length; k++)
@@ -677,7 +622,7 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                     OpsKit.Enable(modes[i], sourceUp);
                 }
 
-                if (f.ThreatActive) Box.SetMeta(C2Words.Fit(f.Threat, 58), FrontKit.Tone(AvState.Danger)); // a cockpit warning outranks the station line
+                if (f.ThreatActive) Box.SetMeta(C2Words.Fit(f.Threat, 58), FrontKit.Tone(AvState.Danger));
                 else if (v.IncomingBird >= 0) Box.SetMeta(AsatCountdown(v), v.IncomingClear ? Mc.Go : Mc.NoGo);
                 else Box.SetMeta(f.Status, f.StatusTone == AvState.Danger || f.StatusTone == AvState.Caution ? FrontKit.Tone(f.StatusTone) : AvInk.Dim);
 
@@ -692,7 +637,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                     : "ZOOM " + SpaceFeedRules.ZoomWord(zoom) + " · LOOK " + Km(f.LookKm) + " KM" + (stare ? " · STARE" : "");
                 FrontKit.Set(zoomWord, FrontKit.Fit(zoomWord, zw, 10.5f), stare ? Mc.Go : Mc.Steel);
 
-                // The footprint around the look: the wide frame (picture-sized) and the inset (its own size) share the mapping.
                 wideOk = FootView(v, f, pw, ph, out wideUv, out wideLook, out wideSize, out wideRadius);
                 s0 = Mathf.Clamp(wideSize.x, 0.12f, 1f);
                 bool insetOk = FootView(v, f, inset.width, inset.height, out Rect iuv, out Vector2 il, out Vector2 isz, out float ir) && live;
@@ -733,10 +677,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                 : m == DownlinkMode.Sar ? "SAR: the RADAR bird's strip from its last RECON PASS, through any weather."
                 : "STRIKE: the KINETIC bird watches its rod's impact: the ellipse, the rod clock, and a hold on the hit.";
 
-            /// <summary>
-            /// The bird's footprint as a frame of <paramref name="w"/> x <paramref name="h"/> centred on its nadir (1.15 footprint radii across): the theatre
-            /// picture's crop for it, the look's centre and size in that frame (0..1, y down) and the footprint radius as a share of the width.
-            /// </summary>
             private bool FootView(FrontRoomView v, SpaceFeedView f, float w, float h, out Rect uv, out Vector2 look, out Vector2 size, out float radius)
             {
                 uv = default; look = size = default; radius = 0f;
@@ -752,10 +692,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                 return true;
             }
 
-            /// <summary>
-            /// The host-revealed boxes once the picture resolves. A box whose 36 px click area would reach past the picture (the toolbar above, the strip to the
-            /// right) is not shown: the window's hit test does not clip.
-            /// </summary>
             private void PaintBoxes(SpaceFeedView f)
             {
                 lockShown = false;
@@ -767,7 +703,7 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                         if (!SpaceFeedRules.CropPoint(b.U, b.V, u0, v0, uw, vh, out float ax, out float ay)) continue;
                         float x = ax * pw, y = (1f - ay) * ph;
                         if (x < HitHalf || x > pw - HitHalf || y < HitHalf || y > ph - Bar - 8f) continue;
-                        // A box on top of an earlier one is drawn but takes no click (it would cover that one's): zoom in and they part.
+
                         bool clear = true;
                         for (int j = 0; j < shown && clear; j++) clear = Mathf.Abs(boxAt[j].x - x) > HitHalf || Mathf.Abs(boxAt[j].y - y) > HitHalf;
                         boxAt[shown] = new Vector2(x, y);
@@ -777,7 +713,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                 for (int i = shown; i < boxes.Length; i++) boxes[i].Hide();
             }
 
-            /// <summary>One burn-in line on its dark plate; returns the plate's left edge.</summary>
             private float Burn(TMP_Text t, string s, Color ink, float x, float y, float size, bool right)
             {
                 if (string.IsNullOrEmpty(s)) { if (t.text.Length > 0) t.text = ""; return x; }
@@ -815,7 +750,7 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                 }
                 float yb = ph - Bar - 40f;
                 Burn(bl, "LOOK " + Km(f.LookKm) + " × " + Km(f.LookKm / Mathf.Max(0.1f, f.ImageAspect)) + " KM", ink, 8f, yb, 10.5f, false);
-                Burn(bl2, "GRID " + grid + (string.IsNullOrEmpty(f.LookNote) ? "" : " · " + f.LookNote), dim, 8f, yb + 18f, 10f, false); // why the look sits there when nobody pointed it
+                Burn(bl2, "GRID " + grid + (string.IsNullOrEmpty(f.LookNote) ? "" : " · " + f.LookNote), dim, 8f, yb + 18f, 10f, false);
                 Burn(br, f.Telemetry[3], ink, pw - 8f, yb, 10.5f, true);
                 Burn(br2, f.Telemetry[4], dim, pw - 8f, yb + 18f, 10f, true);
             }
@@ -837,7 +772,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                 hud.Diamond(c, 4f, dark);
             }
 
-            /// <summary>The north arrow (the picture is north-up: the imager's up is world north) and, in amber, the way shadows fall.</summary>
             private void Compass(SpaceFeedView f)
             {
                 Vector2 c = new Vector2(30f, 88f);
@@ -860,7 +794,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                 hud.Tri(tip, tip - sd * 6f + sn * 3.5f, tip - sd * 6f - sn * 3.5f, RoomInk.Telemetry);
             }
 
-            /// <summary>The zoom scale up the right edge: 1X at the foot, 16X at the top (log steps), the marker at the zoom now.</summary>
             private void ZoomScale(SpaceFeedView f, float zoom)
             {
                 float x = pw - 22f, top = 60f, bottom = inset.y - 22f;
@@ -886,7 +819,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                 FrontKit.Set(zCur, SpaceFeedRules.ZoomWord(zoom), ice);
             }
 
-            /// <summary>The lock's red glow and, under STARE, its last positions on the ground drawn relative to the box (the camera keeps the box centred).</summary>
             private void LockMarks(SpaceFeedView f)
             {
                 if (!lockShown) return;
@@ -899,14 +831,13 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                 for (int i = tailN - 2; i >= 0; i--)
                 {
                     Vector2 d = tail[i] - now, p = lockAt + new Vector2(d.x, -d.y) * ppm;
-                    if ((p - lockAt).sqrMagnitude < 4f) continue; // a stationary target leaves no tail
+                    if ((p - lockAt).sqrMagnitude < 4f) continue;
                     hud.Dashed(prev, p, 1.2f, red.WithAlpha(0.45f), 3f, 3f);
                     hud.Disc(p, 2.8f, red.WithAlpha(0.25f + 0.45f * (i + 1) / (tailN - 1)), 10);
                     prev = p;
                 }
             }
 
-            /// <summary>The STRIKE view: the rod's impact ellipse (dashed red), the rod clock, and HOLD · IMPACT after it lands.</summary>
             private void Strike(SpaceFeedView f)
             {
                 if (!live || f.Mode != DownlinkMode.Strike) { if (strikeWord.text.Length > 0) strikeWord.text = ""; return; }
@@ -926,7 +857,7 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                 float tw = TextW(word, 11.5f) + 6f, x = pw * 0.5f - tw * 0.5f;
                 hud.Rect(x - 34f, 70f, tw + 42f, 22f, RoomInk.Plate.WithAlpha(0.8f));
                 hud.Frame(x - 34f, 70f, tw + 42f, 22f, 1f, (s.Has ? red : Mc.Steel).WithAlpha(0.7f));
-                // The rod clock: a ring with a hand sweeping each second until impact.
+
                 Vector2 rc = new Vector2(x - 18f, 81f);
                 hud.Ring(rc, 8f, 1.3f, s.Has ? red : Mc.Steel, 28);
                 float ha = (s.Has && !s.Held ? s.Eta % 1f : 0f) * 2f * Mathf.PI;
@@ -935,7 +866,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                 FrontKit.Set(strikeWord, word, s.Has ? red : Mc.Steel);
             }
 
-            /// <summary>The inset: the footprint around the bird's nadir and the look box inside it, so the operator never loses where the feed points.</summary>
             private void Inset(Vector2 look, Vector2 size, float radius)
             {
                 Rect r = inset;
@@ -953,7 +883,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                 hud.Frame(lp.x - lw * 0.5f, lp.y - lh * 0.5f, lw, lh, 1.5f, amber);
             }
 
-            /// <summary>The packet bar on its own layer above the effects (the wide frame and the streaks never run over it): well, fill, link meter, words.</summary>
             private void DrawBar(SpaceFeedView f)
             {
                 float y = ph - Bar, ww = pw - WellX - 236f, sx = pw - 228f, frac = Mathf.Clamp01(Mathf.Max(0, shownPkt) / (float)Mathf.Max(1, f.PacketsTotal));
@@ -1008,7 +937,7 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                     if (f.SendCount > 0) stare = f.SendCount + (f.SendCount == 1 ? " MARK HELD" : " MARKS HELD") + " · SEND TO JOBS POSTS " + (f.SendCount == 1 ? "IT" : "THEM");
                 }
                 FrontKit.Set(lockAge, age, steel);
-                FrontKit.Set(lockWhat, what, whatInk); // advice rows wrap to two lines, never cut
+                FrontKit.Set(lockWhat, what, whatInk);
                 FrontKit.Set(lockThreat, threat, RoomInk.Telemetry);
                 FrontKit.Set(lockStare, stare, stareInk);
                 bool chain = b.Has && !b.Marked && !b.FixedPoint;
@@ -1032,7 +961,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                 FrontKit.Set(linkNote, note, Mc.Steel);
             }
 
-            /// <summary>The lock card's and the link's slabs, and the link's five segments.</summary>
             private void DrawPanel(int link)
             {
                 panel.Clear();
@@ -1048,7 +976,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                 panel.Flush();
             }
 
-            /// <summary>No picture: a dead-air test pattern. It marks no swath and no target, so it never passes for coverage; the words in the middle say why.</summary>
             private void DrawStandby(bool on)
             {
                 if (on == standbyDrawn) return;
@@ -1068,11 +995,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             }
         }
 
-        /// <summary>
-        /// A point-filtered 160x100 target that shows a picture in blocks of n post pixels (of 320 across): the resolve's coarse layer and, on a weak link, the
-        /// final look of EO / SAR / STRIKE (IR and LOW LIGHT carry their blocks from the post). Counted in <see cref="FxRtPool"/>; a refused target shows the
-        /// picture itself instead (no resolve effect, never black).
-        /// </summary>
         private sealed class Blocks
         {
             private const int W = DownlinkPost.Width / 2, H = DownlinkPost.Height / 2;
@@ -1082,7 +1004,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
 
             public Blocks(string name) { this.name = name; }
 
-            /// <summary><paramref name="src"/> in blocks of <paramref name="block"/> post pixels (1 is the picture itself), re-drawn when <paramref name="blit"/>.</summary>
             public Texture Of(Texture src, int block, bool blit)
             {
                 if (src == null || block <= 1 || !Ensure()) return src;

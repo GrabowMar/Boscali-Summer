@@ -40,14 +40,14 @@ namespace BoscaliSummer.Modules.Support.Configuration
         public ConfigEntry<KeyboardShortcut> CallKey2 { get; }
         public ConfigEntry<KeyboardShortcut> CallKey3 { get; }
         public ConfigEntry<KeyboardShortcut> CallKey4 { get; }
-        /// <summary>Host: scales every perk price in allocation (1 = the rung table: 4 / 6 / 10 / 16 / 30).</summary>
+
         public ConfigEntry<float> PerkPriceScale { get; }
-        /// <summary>Host only: the share of the faction's funds that flows into its three fronts every minute (0 .. 0.10; default 0.03).</summary>
+
         public ConfigEntry<float> FrontShare { get; }
         public ConfigEntry<float> FrontShareCap { get; }
-        /// <summary>Host only: the funds each front's budget starts a mission with (0 .. 1000, the budget cap; default 500).</summary>
+
         public ConfigEntry<float> FrontSeed { get; }
-        /// <summary>Host only: scales every front programme's cost (0.25 .. 4; default 1).</summary>
+
         public ConfigEntry<float> ProgrammeCostScale { get; }
 
         public ConfigEntry<string> ArtilleryDefinitionKey { get; }
@@ -56,8 +56,6 @@ namespace BoscaliSummer.Modules.Support.Configuration
 
         public SupportSettings(ConfigFile config)
         {
-            // Every gameplay value in this section is decided by the host; while connected, the
-            // host's values are replicated to clients, so an OPS page predicts with them too.
             Enabled = config.Bind("Support", "Enabled", true,
                 "Enable the Boscali support board. Turning this off skips the whole feature, " +
                 "including its network handlers and the SUPPORT page. " +

@@ -3,13 +3,8 @@ using BoscaliSummer.Core.Contracts;
 
 namespace BoscaliSummer.Modules.Progression.Runtime
 {
-    /// <summary>
-    /// One OPS skill: a lane (SPACE, CYBER or SOF), the grade it occupies, and what it unlocks.
-    /// Grade 1 of every lane is free; grades 2..6 hang off the grade before them.
-    /// </summary>
     internal readonly struct PerkDefinition
     {
-        /// <summary>Every node costs exactly one pick: grades pace the board, not prices.</summary>
         public const byte PickCost = 1;
 
         public readonly byte Id;
@@ -19,7 +14,6 @@ namespace BoscaliSummer.Modules.Progression.Runtime
         public readonly string Description;
         public readonly byte Cost;
 
-        /// <summary>The node's glyph, an <c>AvIcon</c> member name (kept a string so the catalogue stays engine-free).</summary>
         public readonly string Icon;
 
         public PerkDefinition(byte id, string lane, byte grade, string name, string description, string icon)
@@ -34,31 +28,18 @@ namespace BoscaliSummer.Modules.Progression.Runtime
         }
     }
 
-    /// <summary>
-    /// The career board: the three OPS systems, six grades each. Grade 1 is owned by every pilot,
-    /// grade 6 is the capstone a pilot only reaches by spending a whole life's picks in one lane.
-    /// </summary>
     internal static class PerkCatalog
     {
-        /// <summary>The one heading the SQD board draws every lane under.</summary>
         public const string Qualifications = "OPS SKILLS";
 
-        // Lane names are the SQD lane captions, the OPS system words and the lock copy.
         public const string Space = "SPACE";
         public const string Cyber = "CYBER";
         public const string Sof = "SOF";
 
         public static readonly string[] Lanes = { Space, Cyber, Sof };
 
-        /// <summary>Grades per lane; also the most picks one pilot life earns.</summary>
         public const int MaximumDepth = 6;
 
-        /// <summary>
-        /// Ordered so that <c>All[i].Id == i</c>, each lane occupies a contiguous id block starting at
-        /// its grade 1, and grades run 1..<see cref="MaximumDepth"/> without gaps. A prerequisite is
-        /// derived from that order (<see cref="PrerequisiteOf"/>), so it can never point forward or
-        /// across lanes. The OPS perk each grade unlocks is <c>CallSheet</c>'s (front, grade).
-        /// </summary>
         public static readonly PerkDefinition[] All =
         {
             new PerkDefinition(0, Space, 1, "RECON PASS", "OPTICAL: one sweep reveals your satellite's circle.", "Satellite"),
@@ -83,10 +64,6 @@ namespace BoscaliSummer.Modules.Progression.Runtime
             new PerkDefinition(17, Sof, 6, "TIER ONE", "Capstone: missions +20% odds, exposure rises at half rate.", "Territory")
         };
 
-        /// <summary>
-        /// The node a grade hangs off: the previous grade in the same lane, or
-        /// <see cref="PerkView.NoPrerequisite"/> for a lane's free grade 1.
-        /// </summary>
         public static byte PrerequisiteOf(byte id) =>
             IsDefined(id) && All[id].Grade > 1 ? (byte)(id - 1) : PerkView.NoPrerequisite;
 
@@ -99,14 +76,8 @@ namespace BoscaliSummer.Modules.Progression.Runtime
         }
     }
 
-    /// <summary>Score-derived pick budget. Pure so it is testable without the game.</summary>
     internal static class PerkPoints
     {
-        /// <summary>
-        /// One pick per paid grade. The n-th pick costs <c>n × scorePerPoint</c>, so picks get
-        /// longer as they get better: the first lands early, the sixth needs the long sortie.
-        /// Aces pay bonus picks on top of the ladder.
-        /// </summary>
         public static int Earned(int score, int scorePerPoint, int maximumPoints)
         {
             int cap = Math.Min(Math.Max(0, maximumPoints), PerkCatalog.MaximumDepth);
@@ -126,16 +97,11 @@ namespace BoscaliSummer.Modules.Progression.Runtime
 
         public static int EarnedForPilot(int score, int origin, int scorePerPoint, int maximumPoints, int bonus)
         {
-            // Normalize before subtracting or adding so extreme inputs cannot wrap into rewards.
             int pilotScore = Math.Max(0, Math.Max(0, score) - Math.Max(0, origin));
             int scorePoints = Earned(pilotScore, scorePerPoint, Math.Min(20, maximumPoints));
             return Math.Min(20, scorePoints + Math.Max(0, Math.Min(20, bonus)));
         }
 
-        /// <summary>
-        /// Score still missing for the next pick, or -1 once the ladder is exhausted (or
-        /// the dial is invalid). Pure, so the SQD hint never invents a number.
-        /// </summary>
         public static int RemainingToNext(int score, int scorePerPoint)
         {
             if (scorePerPoint <= 0) return -1;
@@ -158,7 +124,6 @@ namespace BoscaliSummer.Modules.Progression.Runtime
 
         public PerkState(uint mask = 0u) => Mask = mask;
 
-        /// <summary>Picks committed; free grades and undefined (stale) bits cost nothing.</summary>
         public int SpentPoints
         {
             get
@@ -172,11 +137,9 @@ namespace BoscaliSummer.Modules.Progression.Runtime
 
         public int AvailablePoints(int earnedPoints) => Math.Max(0, earnedPoints - SpentPoints);
 
-        /// <summary>Grade 1 of every lane is always owned; other defined grades follow the mask.</summary>
         public bool Has(byte id) =>
             PerkCatalog.IsDefined(id) && (PerkCatalog.All[id].Grade == 1 || (Mask & (1u << id)) != 0u);
 
-        /// <summary>The highest grade owned in <paramref name="lane"/>, or 0 for a lane the board does not have.</summary>
         public int GradeOf(string lane)
         {
             int grade = 0;
@@ -188,18 +151,11 @@ namespace BoscaliSummer.Modules.Progression.Runtime
             return grade;
         }
 
-        /// <summary>A lane's grade 1, or a grade whose predecessor is already committed.</summary>
         public bool PrerequisiteMet(byte id) =>
             PerkCatalog.IsDefined(id) &&
             (PerkCatalog.PrerequisiteOf(id) == PerkView.NoPrerequisite ||
              Has(PerkCatalog.PrerequisiteOf(id)));
 
-        /// <summary>
-        /// Why the host would refuse this grade, one of the <see cref="PerkView"/> block
-        /// constants. An undefined or already-owned grade reports no block: there is nothing
-        /// to refuse. <see cref="CanUnlock"/> and the SQD view both read this, so the panel
-        /// can never advertise a pick the host would turn down.
-        /// </summary>
         public byte BlockOf(byte id, int earnedPoints)
         {
             if (!PerkCatalog.IsDefined(id) || Has(id)) return PerkView.BlockNone;
@@ -221,7 +177,6 @@ namespace BoscaliSummer.Modules.Progression.Runtime
             return true;
         }
 
-        /// <summary>Debug bypass: grants a grade without picks or order.</summary>
         public bool ForceUnlock(byte id)
         {
             if (!PerkCatalog.IsDefined(id) || Has(id)) return false;

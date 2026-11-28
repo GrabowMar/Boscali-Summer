@@ -2,13 +2,6 @@ using System;
 
 namespace BoscaliSummer.Modules.Wing.Domain
 {
-    /// <summary>Splits an attack order's targets across the wing (spec M5 §1, M5b): a member keeps its target while it
-    /// lives and it could attack it within the last <see cref="KeepSeconds"/> (a target saturated with missiles in flight
-    /// or a short track dropout does not move it; review M5b I2), the nearest <see cref="PerTarget"/> holders winning a
-    /// contended target; then pairs first (review M5b I3): each target in the order's priority fills up to
-    /// <see cref="PerTarget"/> with the nearest free members that can attack it; members still free join the live target
-    /// they can attack with the fewest attackers (then the nearest). A member that can attack none is −1. No allocation:
-    /// caller arrays and a fixed scratch; <paramref name="current"/> and <paramref name="result"/> must differ.</summary>
     internal static class TargetAllocator
     {
         public const int MaxTargets = 16;
@@ -16,12 +9,9 @@ namespace BoscaliSummer.Modules.Wing.Domain
         public static float KeepSeconds = 5f;
         private static readonly int[] count = new int[MaxTargets];
 
-        /// <param name="lost">Per member, how long it has been unable to attack its current target (kept here).</param>
-        /// <param name="keepScale">Per member: TargetMaster holds its target longer (spec M5 §11); null: 1.</param>
         public static void Assign(int members, int targets, bool[] canAttack, float[] distance, bool[] alive, int[] current, float[] lost, float dt, int[] result,
             float[] keepScale = null)
         {
-            // Rows keep the caller's stride; only the loops stop at MaxTargets (review M5b minor 6).
             int n = Math.Min(targets, MaxTargets);
             for (int t = 0; t < n; t++) count[t] = 0;
             for (int m = 0; m < members; m++)

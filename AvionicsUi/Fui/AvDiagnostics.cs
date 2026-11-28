@@ -4,12 +4,6 @@ using UnityEngine;
 
 namespace NOAvionics
 {
-    /// <summary>
-    /// Live kit v2 measurement hooks for the nomodkit sim runner ("call" ops): Start builds three demo consoles
-    /// ticking in the real player loop plus one blur-behind window; Read returns per-frame averages of the kit's
-    /// profiler markers, GC allocated per frame, the UGUI canvas update and the blur probe; Stop tears it down.
-    /// Diagnostics only — nothing calls this outside automation.
-    /// </summary>
     public static class AvDiagnostics
     {
         private static GameObject root;

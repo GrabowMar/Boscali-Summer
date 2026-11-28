@@ -2,12 +2,6 @@ using System;
 
 namespace NOAvionics
 {
-    /// <summary>
-    /// A fixed-capacity buffer of textured quads (4 vertices each), the shared vertex format
-    /// every HUD stroke writes into. Allocation-free once constructed: <see cref="Add"/> never
-    /// grows the arrays, it just stops and flags <see cref="Overflowed"/> once <see cref="Count"/>
-    /// reaches <see cref="Capacity"/>. Quad <c>q</c> occupies vertices <c>[4q .. 4q+3]</c>.
-    /// </summary>
     public sealed class AvQuadBuffer
     {
         public AvQuadBuffer(int capacity)
@@ -25,14 +19,12 @@ namespace NOAvionics
 
         public bool Overflowed { get; private set; }
 
-        /// <summary>Running hash of every value <see cref="Add"/> has stored since <see cref="Clear"/>.</summary>
         public ulong ContentHash { get; private set; }
 
         public readonly float[] X;
         public readonly float[] Y;
         public readonly Rgba[] C;
 
-        /// <summary>Resets the buffer to empty without touching its arrays' capacity.</summary>
         public void Clear()
         {
             Count = 0;
@@ -40,23 +32,14 @@ namespace NOAvionics
             ContentHash = 0;
         }
 
-        /// <summary>False for a buffer redrawn every frame anyway (<c>AvVector.Commit(force: true)</c> clears it): <see cref="Add"/> stops folding into <see cref="ContentHash"/>.</summary>
         public bool Hashing { get; set; } = true;
 
-        /// <summary>
-        /// The AR glow of every <see cref="AvStrokes.Line"/> and <see cref="AvStrokes.Arc"/> into this buffer: a soft halo each side, <see cref="Glow"/> times the stroke's width wide (so a heavy
-        /// stroke glows wider than a hairline), starting at <see cref="GlowAlpha"/> of the stroke's alpha and fading to nothing. 0 is off. A glowing buffer needs three quads per stroke quad.
-        /// </summary>
         public float Glow { get; set; }
 
         public float GlowAlpha { get; set; } = 0.3f;
 
         private void Fold(float v) => ContentHash = (ContentHash ^ (uint)BitConverter.SingleToInt32Bits(v)) * 1099511628211UL;
 
-        /// <summary>
-        /// Appends one quad. At capacity it sets <see cref="Overflowed"/> and returns false
-        /// without writing anything.
-        /// </summary>
         public bool Add(float x0, float y0, float x1, float y1, float x2, float y2, float x3, float y3,
                          Rgba c0, Rgba c1, Rgba c2, Rgba c3)
         {
@@ -82,12 +65,6 @@ namespace NOAvionics
         }
     }
 
-    /// <summary>
-    /// Allocation-free stroke and fill geometry into a caller-owned <see cref="AvQuadBuffer"/>.
-    /// Canvas units, +Y up. Every call returns false once the buffer fills; a degenerate input
-    /// (NaN coordinates, a zero-length segment, a non-positive size) is not an error, it just
-    /// adds nothing and returns true.
-    /// </summary>
     public static class AvStrokes
     {
         public static bool Line(AvQuadBuffer b, float ax, float ay, float bx, float by, float width, Rgba c, float feather = 0f)
@@ -271,12 +248,6 @@ namespace NOAvionics
             return b.Add(x, y, x + w, y, x + w, y + h, x, y + h, c, c, c, c);
         }
 
-        /// <summary>
-        /// Adds one strip quad: the near edge at offset <paramref name="r0"/> along the normal
-        /// (colour <paramref name="c0"/>), the far edge at <paramref name="r1"/> (colour
-        /// <paramref name="c1"/>). A single strip with <c>r0 = -r1</c> and <c>c0 == c1</c> is a
-        /// plain stroke core; a strip fading to a transparent colour is a feather.
-        /// </summary>
         private static bool AddStrip(AvQuadBuffer b, float ax, float ay, float bx, float by, float nx, float ny,
                                       float r0, float r1, Rgba c0, Rgba c1) =>
             b.Add(ax + nx * r0, ay + ny * r0, bx + nx * r0, by + ny * r0,

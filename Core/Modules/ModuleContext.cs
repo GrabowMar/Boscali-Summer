@@ -26,10 +26,9 @@ namespace BoscaliSummer.Core.Modules
 
         public ManualLogSource Logger { get; }
         public ModConfiguration Settings { get; }
-        /// <summary>Read services here; register new ones via AddService so rollback tracks them.</summary>
+
         public ServiceRegistry Services { get; }
 
-        /// <summary>Where this module publishes host-authoritative settings for SET SERVER.</summary>
         public HostSettingsBoard HostSettings { get; }
         public ClientSettingsBoard ClientSettings { get; }
 
@@ -72,7 +71,6 @@ namespace BoscaliSummer.Core.Modules
             registeredServices.Add(typeof(T));
         }
 
-        /// <summary>Publish this module's host-authoritative settings to the SET SERVER page.</summary>
         public void AddHostSettings(IHostSettingsView view)
         {
             if (view == null) return;
@@ -80,19 +78,16 @@ namespace BoscaliSummer.Core.Modules
             registeredHostSettings.Add(view);
         }
 
-        /// <summary>Publish an immediately applied client-local toggle to SET; the section picks its SET tab.</summary>
         public ClientSettingToggle AddClientSetting(string section, string label, string help,
             BepInEx.Configuration.ConfigEntry<bool> entry, bool[] presets = null, ClientSettingToggle requires = null) =>
             entry == null ? null : Track(new ClientSettingToggle(section, label, help, entry, presets, requires));
 
-        /// <summary>Publish a client-local level to SET as a dial; <paramref name="text"/> prints it (a percentage when null).</summary>
         public void AddClientLevel(string section, string label, string help, BepInEx.Configuration.ConfigEntry<float> entry,
             float min, float max, float step, Func<float, string> text = null, ClientSettingToggle requires = null)
         {
             if (entry != null) Track(new ClientSettingLevel(section, label, help, entry, min, max, step, text, requires));
         }
 
-        /// <summary>Publish a client-local enum to SET as a segment strip; <paramref name="names"/> follow the enum's order.</summary>
         public void AddClientChoice<T>(string section, string label, string help, BepInEx.Configuration.ConfigEntry<T> entry,
             string[] names, ClientSettingToggle requires = null, T[] presets = null) where T : Enum
         {
@@ -106,18 +101,12 @@ namespace BoscaliSummer.Core.Modules
             return row;
         }
 
-        /// <summary>Publish a client-local key to SET (and, unless <paramref name="onPrompt"/> is false, the mission prompt), where the player rebinds it.</summary>
         public void AddClientKey(string label, string help, BepInEx.Configuration.ConfigEntry<KeyCode> entry, bool onPrompt = true)
         {
             if (entry == null) return;
             registeredClientKeys.Add(ClientSettings.AddKey(label, help, entry, onPrompt));
         }
 
-        /// <summary>
-        /// Opt a client-local effect into the shared resource/diagnostic bus. A rejected
-        /// registration fails only this module's installation, so the host rolls it back.
-        /// The owning module still creates, ticks and configures the effect.
-        /// </summary>
         public void AddClientEffect(IClientEffect effect)
         {
             if (!FxBus.Register(effect))
@@ -163,12 +152,10 @@ namespace BoscaliSummer.Core.Modules
             for (int i = installedComponents.Count - 1; i >= 0; i--)
                 if (installedComponents[i] is MonoBehaviour behaviour && behaviour != null)
                 {
-                    // Profile changes happen at the native mission-loading boundary. End
-                    // callbacks and network handlers now, before the next mission can spawn.
                     behaviour.enabled = false;
                     behaviour.StopAllCoroutines();
                 }
-            // Reset while sibling components still exist; managers often reset their networks.
+
             for (int i = installedComponents.Count - 1; i >= 0; i--)
                 if (installedComponents[i] != null && installedComponents[i] is ISceneService sceneService)
                 {

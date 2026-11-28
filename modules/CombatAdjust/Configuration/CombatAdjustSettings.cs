@@ -2,10 +2,6 @@ using BepInEx.Configuration;
 
 namespace BoscaliSummer.Modules.CombatAdjust.Configuration
 {
-    /// <summary>
-    /// Combat adjustments: less arcade, same rules for both sides. Every switch below except <see cref="Enabled"/> is host-authoritative
-    /// (HostAuthority) and read live; spec docs/superpowers/specs/2026-10-27-combat-adjustments-design.md.
-    /// </summary>
     internal sealed class CombatAdjustSettings
     {
         public ConfigEntry<bool> Enabled { get; }

@@ -1,11 +1,9 @@
 namespace BoscaliSummer.Core.Util
 {
-    /// <summary>PNG header validation, kept Unity-free so tests link it. Decoding to a sprite is in PngSprites.Unity.cs.</summary>
     internal static partial class PngSprites
     {
         private static readonly byte[] Signature = { 0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a };
 
-        /// <summary>True for a PNG whose IHDR width and height are each 1..<paramref name="maxDimension"/>; reads nothing past the header.</summary>
         internal static bool IsSupported(byte[] data, int maxDimension, out int width, out int height)
         {
             width = 0;
@@ -24,7 +22,6 @@ namespace BoscaliSummer.Core.Util
             return true;
         }
 
-        /// <summary>A JPEG's size from its first start-of-frame marker (baseline or progressive); walks segment headers only.</summary>
         private static bool JpegSize(byte[] data, int maxDimension, out int width, out int height)
         {
             width = height = 0;

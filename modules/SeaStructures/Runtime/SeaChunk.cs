@@ -3,11 +3,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.SeaStructures.Runtime
 {
-    /// <summary>
-    /// One physical piece torn off a platform. It keeps its real mesh, falls, burns if the fire set gives it a
-    /// flame, and stays as wreckage for minutes instead of being deleted after the hit. A global ceiling keeps a
-    /// long battle bounded; over the ceiling the mesh is discarded and nothing is drawn.
-    /// </summary>
     internal sealed class SeaChunk : MonoBehaviour
     {
         internal const int MaxLive = 240;
@@ -44,7 +39,7 @@ namespace BoscaliSummer.Modules.SeaStructures.Runtime
         private void Update()
         {
             float age = Time.time - born;
-            // Steel does not float: once it has splashed, let it go down and fade out of the fight.
+
             if (transform.position.y < Datum.LocalSeaY - 1.5f) transform.position += Vector3.down * (Time.deltaTime * 1.2f);
             if (age > life) Destroy(gameObject);
         }

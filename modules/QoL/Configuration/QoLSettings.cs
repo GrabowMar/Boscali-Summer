@@ -20,7 +20,6 @@ namespace BoscaliSummer.Modules.QoL.Configuration
                 "Capture a camera observation; ignores text entry and pause. None disables the shortcut. Also available on TGT CAMERA.");
             NightVisionLook = config.Bind("QoL", "NightVisionLook", NvgLook.Fused,
                 "How night vision looks. Vanilla: the game's own green picture. WhitePhosphor: clean mint-white phosphor, fine signal grain and protected highlights; gain adapts to the view. Fused: the same with amber thermal contours on hot units.");
-
         }
     }
 }

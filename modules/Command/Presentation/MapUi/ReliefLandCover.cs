@@ -4,18 +4,10 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 {
-    /// <summary>
-    /// Reads the game's terrain splatmaps (forest, farmland, grassland, rock) once, through
-    /// the GPU because they are not CPU-readable, and paints them into the relief's intel
-    /// texture with <see cref="LandCover"/>. Nothing is shipped: a map whose splatmaps are
-    /// not loaded keeps the plain intel look.
-    /// </summary>
     internal static class ReliefLandCover
     {
-        /// <summary>Mask texels on a side: 80 m on the 81.92 km map, finer than a relief sample.</summary>
         private const int MaskSize = 1024;
 
-        // Splatmap names per relief map: forest (lush), farmland, grassland, rock.
         private static readonly Dictionary<string, string[]> Splatmaps = new Dictionary<string, string[]>
         {
             ["terrain2_map"] = new[] { "splatmap_lush", "splatmap_fields", "splatmap_grassy", "splatmap_rocky" },
@@ -23,7 +15,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 "terrain_naval_splat_grass", "terrain_naval_splat_rock" },
         };
 
-        /// <summary>Tints a readable RGB24 or RGBA32 <paramref name="style"/> in place; false leaves it untouched.</summary>
         public static bool Paint(Texture2D style, string mapAssetName, bool[] land, int samples)
         {
             if (style == null || (style.format != TextureFormat.RGB24 && style.format != TextureFormat.RGBA32) || mapAssetName == null ||
@@ -56,7 +47,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             return true;
         }
 
-        /// <summary>One channel of a non-readable texture at <see cref="MaskSize"/>, row 0 at the bottom.</summary>
         private static byte[] ReadMask(Texture2D source)
         {
             RenderTexture previous = RenderTexture.active;

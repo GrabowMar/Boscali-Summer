@@ -2,7 +2,6 @@ namespace BoscaliSummer.Modules.Vanguard.Domain
 {
     internal enum VanguardRole { None, Decoy, Jammer, Drone, Glider, Interceptor, Torpedo, Towed, Sentinel, Gunship, Scout, Lander }
 
-    /// <summary>Unit jsonKeys baked into the mod's Blueprinter bundle by VanguardBuilder. Renaming one is a save/MP break.</summary>
     internal static class VanguardKeys
     {
         public const string MaldX = "VG_MaldX";
@@ -15,25 +14,22 @@ namespace BoscaliSummer.Modules.Vanguard.Domain
         public const string Orca = "VG_Orca";
         public const string AleX = "VG_AleX";
         public const string Kestrel = "VG_Kestrel";
-        public const string KestrelMount = "VG_Kestrel_Sled"; // KS-01 launch sled (hold mount)
+        public const string KestrelMount = "VG_Kestrel_Sled";
         public const string Hamilcar = "VG_Hamilcar";
-        public const string AegisInfo = "WI_VG_Aegis"; // WeaponInfo asset name of the AEGIS pod
-        public const string LanceInfo = "WI_VG_Lance";   // RG-12 LANCE railgun pod WeaponInfo
-        public const string SkywellInfo = "WI_VG_Skywell";   // SKYWELL kit WeaponInfo (cargo MountedMissile)
+        public const string AegisInfo = "WI_VG_Aegis";
+        public const string LanceInfo = "WI_VG_Lance";
+        public const string SkywellInfo = "WI_VG_Skywell";
         public const string SkywellMount = "VG_Skywell_Kit";
 
-        // Runtime stores (Runtime/RuntimeStores): cloned from vanilla or bundle mounts at load, no bundle content.
-        public const string TorchMount = "VG_Torch";           // SRB-2 TORCH strap-on boost rockets
-        public const string SunspearMount = "VG_Sunspear";     // HEL-60 SUNSPEAR laser pod
-        public const string StormcellMount = "VG_Stormcell";   // PCU-9 STORMCELL capacitor pod
-        public const string WatchtowerMount = "VG_Watchtower"; // ASQ-X WATCHTOWER recon pod (IRST, ESM, MAWS, relay)
-        public const string Manta = "VG_Manta";                // XQ-90 MANTA heavy escort drone (runtime missile clone of REMORA)
-        public const string MantaMount = "VG_Manta_Wing";      // MANTA on its wing station; it blocks the neighbouring station
+        public const string TorchMount = "VG_Torch";
+        public const string SunspearMount = "VG_Sunspear";
+        public const string StormcellMount = "VG_Stormcell";
+        public const string WatchtowerMount = "VG_Watchtower";
+        public const string Manta = "VG_Manta";
+        public const string MantaMount = "VG_Manta_Wing";
 
-        /// <summary>GLAIVE family (gun drones carried as missiles).</summary>
         public static bool IsGunDrone(VanguardRole role) => role == VanguardRole.Sentinel || role == VanguardRole.Gunship;
 
-        /// <summary>Aircraft stores that support a remote pilot from the tactical map.</summary>
         public static bool IsSteerable(VanguardRole role) =>
             role == VanguardRole.Decoy || role == VanguardRole.Jammer || role == VanguardRole.Drone || role == VanguardRole.Glider ||
             role == VanguardRole.Sentinel || role == VanguardRole.Gunship || role == VanguardRole.Scout || role == VanguardRole.Lander;
@@ -57,6 +53,5 @@ namespace BoscaliSummer.Modules.Vanguard.Domain
                 default: return VanguardRole.None;
             }
         }
-
     }
 }

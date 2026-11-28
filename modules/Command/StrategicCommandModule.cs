@@ -6,7 +6,6 @@ using BoscaliSummer.Modules.Command.Runtime;
 
 namespace BoscaliSummer.Modules.Command
 {
-    /// <summary>The STR workspace installed only for the dedicated Boscali Summer mission.</summary>
     internal sealed class StrategicCommandModule : IModule
     {
         private static readonly ModuleMetadata Module =

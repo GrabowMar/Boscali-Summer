@@ -2,28 +2,15 @@ using System;
 
 namespace BoscaliSummer.Modules.Weather.Domain
 {
-    /// <summary>
-    /// The noise decorrelation of a tape (spec 6): every <see cref="WeatherKey.LayoutSeed"/> gets its own rotation and offset of
-    /// the shared 64^3 noise volume, per noise layer, so two tapes never show the same clouds. A pure function of the layout seed
-    /// (Seed and LayoutSalt), never of Epoch, Offset or the sky. <see cref="TapeFrame.NoiseXZ"/> is the one helper every CPU tap
-    /// goes through; FlightCloud.shader's NoiseXZ is the twin and reads these numbers from the _NoiseXf0-5 uniforms.
-    ///
-    /// <para>Layers. Low is everything of the low volume (bodies, broad warp, edge texture, scud, carving, wisps and the
-    /// set-piece erosion); Mid and High are the isotropic taps of the two thin layers; Horizon is the horizon deck. MidAligned and
-    /// HighAligned are for the streak taps, whose stretch has to stay along the wind: they take the offset but never the
-    /// rotation.</para>
-    /// </summary>
     internal sealed class NoiseXform
     {
         public const int Low = 0, Mid = 1, High = 2, MidAligned = 4, HighAligned = 5, Layers = 6;
 
-        /// <summary>Offsets are drawn in [0, MaxOffset) metres: far more than any noise period, small enough that float32 keeps centimetres.</summary>
         public const float MaxOffset = 100000f;
 
-        /// <summary>No rotation and no offset: what a frame built without a key (tests, fixtures) uses, so their numbers do not change.</summary>
         public static readonly NoiseXform Identity = new NoiseXform();
 
-        private readonly float[] m = new float[Layers * 4]; // per layer: cos, sin, offset x, offset z
+        private readonly float[] m = new float[Layers * 4];
 
         private NoiseXform()
         {
@@ -48,7 +35,6 @@ namespace BoscaliSummer.Modules.Weather.Domain
 
         public uint LayoutSeed { get; }
 
-        /// <summary>Spacing in metres of the rows of a cloud street (spec 6: 2.5-4 km) and the phase of the first row.</summary>
         public float StreetSpacing { get; }
         public float StreetPhase { get; }
 

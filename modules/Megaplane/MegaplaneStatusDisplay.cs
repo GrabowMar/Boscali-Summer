@@ -68,8 +68,6 @@ namespace BoscaliSummer.Modules.Megaplane
         }
     }
 
-    // Stock HUD tiles subscribe on boarding and only repaint after the next hit.
-    // Show damage already present when a pilot takes this flight deck.
     [HarmonyPatch(typeof(StatusDisplay), nameof(StatusDisplay.Initialize))]
     internal static class MegaplaneStatusInitializePatch
     {

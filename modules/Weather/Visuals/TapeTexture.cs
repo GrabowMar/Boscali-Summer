@@ -3,12 +3,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Weather.Visuals
 {
-    /// <summary>
-    /// The shader's copy of a baked tape (spec 7.2): an RGBAFloat texture, one column per tape texel and 11 rows (0-2 low genus,
-    /// 3-6 middle layer, 7-10 high layer; <see cref="SkyColumns.GpuRow"/> says where each column goes), point sampled and lerped by
-    /// hand in the shader so no filter-format support is needed and rows never blend. The texture is the array's numbers, nothing
-    /// else, so the CPU's TapeSampler reads the same sky. Rebuilt only when the tape's revision changes. Unity-only.
-    /// </summary>
     internal sealed class TapeTexture
     {
         public const int Rows = 11;
@@ -18,12 +12,10 @@ namespace BoscaliSummer.Modules.Weather.Visuals
         private BakedTape source;
         private int builtRevision = -1;
 
-        /// <summary>False when the GPU cannot make float textures; the caller keeps native clouds.</summary>
         public static bool Supported => SystemInfo.SupportsTextureFormat(TextureFormat.RGBAFloat);
 
         public Texture2D Texture => texture;
 
-        /// <summary>Uploads the tape if it is new or changed. Returns false when the texture format is unsupported.</summary>
         public bool Update(BakedTape tape)
         {
             if (!Supported) return false;

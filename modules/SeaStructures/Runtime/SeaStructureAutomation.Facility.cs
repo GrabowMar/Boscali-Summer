@@ -40,7 +40,7 @@ namespace BoscaliSummer.SeaStructures
                 facilityMenu = UnityEngine.Object.FindObjectOfType<AircraftSelectionMenu>();
                 AircraftDefinition selected = facilityMenu != null ? facilityMenu.GetSelectedType() : null;
                 if (selected == null) return Failure(Source, action, "native menu did not create a compatible aircraft preview");
-                // Fixture ownership only. The actual menu button still uses RequestSpawnAtAirbase and the normal host/HQ/owned-airframe checks.
+
                 if (!player.OwnsAirframe(selected, true)) player.CreditAirframe(selected, 1, false);
                 facilityFlyPressed = false;
             }

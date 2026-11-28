@@ -6,7 +6,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Vanguard.Presentation
 {
-    /// <summary>Read-only TAC BOARD feed for the service zone, tender jobs and the tanker's fuel/magazine.</summary>
     internal sealed class SkywellScopeFeed : MonoBehaviour, ISceneService
     {
         private const float CueRange = 800f;

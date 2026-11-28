@@ -3,18 +3,11 @@ using UnityEngine.Rendering;
 
 namespace BoscaliSummer.Core.Fx
 {
-    /// <summary>
-    /// Shared soft smoke puff: one cached texture and one cached alpha-blended particle material for
-    /// every smoke-like effect (landing smoke, HALO trails). The procedural soft disc replaces the
-    /// default white square, so puffs read as smoke rather than hard quads, and all of them batch
-    /// through one material.
-    /// </summary>
     internal static class SmokeFx
     {
         private static Texture2D puff;
         private static Material material;
 
-        /// <summary>Alpha-blended, unlit, camera-facing puff material. Callers copy before tinting; never mutate the shared instance.</summary>
         public static Material Puff => material != null ? material : material = Make();
 
         private static Material Make()
@@ -55,7 +48,7 @@ namespace BoscaliSummer.Core.Fx
                     {
                         float u = (x + 0.5f) / res * 2f - 1f, v = (y + 0.5f) / res * 2f - 1f;
                         float r = Mathf.Sqrt(u * u + v * v);
-                        // Soft rim to zero alpha, with a little interior grain so puffs are not perfect discs.
+
                         float rim = 1f - Mathf.SmoothStep(0.35f, 1f, r);
                         float grain = 0.8f + 0.2f * Mathf.PerlinNoise(x * 0.31f, y * 0.31f);
                         px[y * res + x] = new Color(1f, 1f, 1f, Mathf.Clamp01(rim * rim * grain));

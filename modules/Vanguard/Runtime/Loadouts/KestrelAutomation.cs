@@ -10,17 +10,6 @@ using static BoscaliSummer.Core.Diagnostics.AutomationArgs;
 
 namespace BoscaliSummer.Vanguard
 {
-    /// <summary>
-    /// KESTREL sim hook (tests/ingame/vg-kestrel.json): Step {action:"kestrel", do:...}.
-    ///   do=status    the generic status plus numeric glider telemetry under "kestrel" (the default); the first call that finds
-    ///                the glider hands it to the scenario recorder as id "kestrel"
-    ///   do=targets   x, z (map metres), offset (600): an enemy vehicle on flat ground near the point, designated for the lead,
-    ///                and a second one `offset` metres from it
-    ///   do=fit       the lead carries the sled mount alone on the first hardpoint set that offers it; the stations rebuild over the next seconds
-    ///   do=fire      releases it through the station's own launch path (bay, rail, spawn); the designation made by `targets` is its objective
-    ///   do=view      angle hold|close|glider|beam|off: chase camera (hold: behind the lead; close: on the glider, hold until it exists)
-    ///   do=lasetest  standoff (0): a vanilla laser-seeker store at the lased unit; its miss distance lands in status
-    /// </summary>
     public static partial class VanguardAutomation
     {
         private static Dictionary<string, object> Kestrel(Dictionary<string, object> args, Aircraft lead)
@@ -42,14 +31,13 @@ namespace BoscaliSummer.Vanguard
             }
         }
 
-        /// <summary>Everything KESTREL adds to the sim hook lives here so it cannot collide with other loadouts' partials.</summary>
         private static class KestrelSim
         {
             private static readonly string[] Counters = { "launch", "orbit", "spot", "lase", "release", "depart", "lost" };
             private static Unit second;
             private static KestrelDrone glider;
             private static bool registered, lasetestFired, lasetestDone;
-            private static float lasetestMiss = 99999f; // not yet died reads as a miss
+            private static float lasetestMiss = 99999f;
             private static string lasetestKey = "";
 
             private static bool Alive(Unit unit) => unit != null && !unit.disabled;
@@ -84,11 +72,11 @@ namespace BoscaliSummer.Vanguard
                 k["carrierDetached"] = detached;
                 int rampOpen = 0;
                 if (lead != null) foreach (CargoRamp ramp in lead.GetComponentsInChildren<CargoRamp>()) if (ramp.enabled) rampOpen++;
-                k["rampOpen"] = rampOpen; // a latched ramp disables itself
+                k["rampOpen"] = rampOpen;
                 Unit first = groundTarget;
                 k["firstAlive"] = Alive(first) ? 1 : 0;
                 k["secondAlive"] = Alive(second) ? 1 : 0;
-                // known = the faction has ever had a fix on it; tracked = the last fix is under 4 s old.
+
                 k["knownFirst"] = hq != null && first != null && hq.GetTrackingData(first.persistentID) != null ? 1 : 0;
                 k["knownSecond"] = hq != null && second != null && hq.GetTrackingData(second.persistentID) != null ? 1 : 0;
                 k["trackedFirst"] = hq != null && first != null && hq.IsTargetBeingTracked(first) ? 1 : 0;
@@ -119,7 +107,7 @@ namespace BoscaliSummer.Vanguard
                     k["lasedName"] = lased != null && lased.definition != null ? lased.definition.unitName : "";
                     k["lasedIsDesignated"] = lased != null && lased == first ? 1 : 0;
                     k["lasedIsSecond"] = lased != null && lased == second ? 1 : 0;
-                    // Measured against the orbit centre: the lase can move to another unit without the orbit moving.
+
                     GlobalPosition reference = drone.Centre;
                     Vector3 radial = m.GlobalPosition() - reference;
                     k["radius"] = new Vector2(radial.x, radial.z).magnitude;
@@ -135,10 +123,9 @@ namespace BoscaliSummer.Vanguard
                 return state;
             }
 
-            // An enemy Hexhound on flat ground: the point itself, else rings of 300 m steps around it.
             private static Unit Spawn(UnitDefinition def, Vector3 desired, Quaternion facing)
             {
-                desired.y = Datum.LocalSeaY + 1400f; // DryGround probes from +500 m: start above any hill
+                desired.y = Datum.LocalSeaY + 1400f;
                 if (!GroundPlacement.TryPlace(def, desired, facing, out Vector3 point)) return null;
                 return NetworkSceneSingleton<Spawner>.i.SpawnVehicle(def.unitPrefab, point.ToGlobalPosition(), facing, Vector3.zero, enemyHq, "VG_TestTarget", 1f, true, null);
             }
@@ -164,7 +151,7 @@ namespace BoscaliSummer.Vanguard
                 }
                 if (second == null) return Failure("VanguardAutomation", "kestrel", "no flat ground " + offset + " m from the first target");
                 groundTarget = first;
-                DroneOrders.Order(lead, first); // the launcher's designation, made before the release
+                DroneOrders.Order(lead, first);
                 Vector3 toFirst = first.transform.position - lead.transform.position, toSecond = second.transform.position - lead.transform.position;
                 return new Dictionary<string, object>
                 {
@@ -186,8 +173,6 @@ namespace BoscaliSummer.Vanguard
                 return new Dictionary<string, object> { ["ok"] = true, ["set"] = set, ["setName"] = sets[set].name };
             }
 
-            // The station's own launch (MountedMissile.Fire: bay, rail, spawn), the way Drain fires a station. No target: the
-            // glider takes the designation, so that path is the one under test. fired 0 = no loaded station yet.
             public static Dictionary<string, object> Fire(Aircraft lead)
             {
                 if (lead == null) return Failure("VanguardAutomation", "kestrel", "no friendly aircraft");
@@ -200,8 +185,6 @@ namespace BoscaliSummer.Vanguard
                 return new Dictionary<string, object> { ["ok"] = true, ["fired"] = 0 };
             }
 
-            // A vanilla store with a LaserSeeker, aimed at the lased unit and given nothing else to go on: it only hits if the
-            // glider's mark stands (sensors.md section 8). standoff > 0 starts it that many metres short of the unit at the lead's height.
             public static Dictionary<string, object> LaseTest(Aircraft lead, float standoff)
             {
                 var report = new Dictionary<string, object> { ["ok"] = true, ["fired"] = 0 };
@@ -237,11 +220,6 @@ namespace BoscaliSummer.Vanguard
                 return report;
             }
 
-            /// <summary>
-            /// Sim-only chase camera. hold: aft-starboard of the lead, on the cargo ramp. close: on the glider (the hold view
-            /// until it exists), for the unfold. glider: outboard of the orbit, looking in. beam: a little down the laser line,
-            /// beside it, so the line crosses the frame.
-            /// </summary>
             [DefaultExecutionOrder(2000)]
             public sealed class Chase : MonoBehaviour
             {
@@ -254,7 +232,7 @@ namespace BoscaliSummer.Vanguard
                 {
                     CameraStateManager camera = SceneSingleton<CameraStateManager>.i;
                     if (camera == null || Mode == "off") return;
-                    // The search is a scene scan: four a second while there is no glider to follow.
+
                     if (Mode != "hold" && (watched == null || watched.GetComponent<Missile>().disabled) && Time.unscaledTime >= nextFind)
                     {
                         nextFind = Time.unscaledTime + .25f;

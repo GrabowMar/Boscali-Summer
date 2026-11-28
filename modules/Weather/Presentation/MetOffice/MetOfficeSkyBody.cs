@@ -5,13 +5,8 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Weather.Presentation
 {
-    /// <summary>
-    /// The inside of the SKY OVERHEAD card: the pictogram, class code and word, cover, the sky's name and who set it, the METAR line and the three layer tiles.
-    /// Frameless (the card owns the frame). Values arrive as a <see cref="MetOfficeModel"/>; nothing here reads the game.
-    /// </summary>
     internal sealed class MetSkyBody : EnvPart
     {
-
         private const float HeadY = 44f, MetarY = 62f, TileY = 84f, TileH = 36f, TileGap = 4f;
         private readonly TMP_Text code, word, cover, coverCap, head, metarKey, metarText;
         private readonly TMP_Text[] layerKey = new TMP_Text[3], layerBase = new TMP_Text[3], layerDetail = new TMP_Text[3];
@@ -44,7 +39,6 @@ namespace BoscaliSummer.Modules.Weather.Presentation
 
         public override float Measure(float width) => MetOfficeLayout.SkyCard - MetOfficeLayout.CardChrome;
 
-        /// <summary>The card's rail colour for the class showing.</summary>
         public AvState RailState => state;
 
         public void Set(MetOfficeModel m)

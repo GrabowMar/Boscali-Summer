@@ -7,12 +7,6 @@ namespace BoscaliSummer.Modules.HighCommand.Domain
         Disrupted = 2,
     }
 
-    /// <summary>
-    /// One fixed staff post. Slots are generated once per mission and never re-ordered:
-    /// people are promoted between slots, the slot itself owns the role, site and rank.
-    /// The destroyed post is the slot's asset, so succession is a personnel problem, not
-    /// a tree surgery problem.
-    /// </summary>
     internal sealed class CommandSlot
     {
         public int Id;
@@ -24,7 +18,6 @@ namespace BoscaliSummer.Modules.HighCommand.Domain
         public CommanderStatus Status;
         public float StatusUntil;
 
-        /// <summary>Mission time the post stops reading as under fire; 0 when never hit.</summary>
         public float AlertUntil = 0f;
 
         public CommandSlot(int id, int parentId, int tier, string role, string siteName)

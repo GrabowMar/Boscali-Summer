@@ -3,7 +3,6 @@ using HarmonyLib;
 
 namespace BoscaliSummer.Core.Game
 {
-    /// <summary>Keep embedded Boscali equipment out of ordinary mission and saved-loadout paths.</summary>
     internal static class MissionContentPatches
     {
         internal static readonly Type[] PatchTypes =
@@ -40,8 +39,6 @@ namespace BoscaliSummer.Core.Game
             [HarmonyPrefix]
             private static void Prefix(ref WeaponMount weaponMount)
             {
-                // Native saved-loadout loading bypasses IsAllowed. A null argument follows its
-                // normal RemoveMounts path and preserves native costs, stations and pylons.
                 if (weaponMount != null && Blocked(weaponMount.jsonKey)) weaponMount = null;
             }
         }

@@ -10,8 +10,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Gamemodes.Runtime
 {
-    /// <summary>Host-only native cargo fixture. Repositioning and shorter deadlines are explicit;
-    /// scoring, eligibility, receipts and match phases are never written by the probe.</summary>
     public static class GamemodePlayProbe
     {
         private static readonly FieldInfo MatchField = typeof(GamemodeRuntime).GetField("match", BindingFlags.Instance | BindingFlags.NonPublic);
@@ -128,7 +126,7 @@ namespace BoscaliSummer.Modules.Gamemodes.Runtime
             {
                 Rigidbody body = bodies[i];
                 body.velocity = Vector3.zero; body.angularVelocity = Vector3.zero;
-                // The native hinged ramp must retain physics to open and release its real cargo.
+
                 body.isKinematic = !movable.Contains(body); body.position = positions[i] + target - origin;
             }
             aircraft.velocityPrev = Vector3.zero;

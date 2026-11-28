@@ -9,7 +9,6 @@ using static BoscaliSummer.Core.Diagnostics.AutomationArgs;
 
 namespace BoscaliSummer.Modules.Weather.Runtime
 {
-    /// <summary>ponytail: temporary dev probe (pans the orbit camera, saves every frame); delete after the check.</summary>
     public sealed class CloudMotionProbe : MonoBehaviour
     {
         private static readonly FieldInfo PanField = AccessTools.Field(typeof(CameraOrbitState), "panView");
@@ -56,8 +55,6 @@ namespace BoscaliSummer.Modules.Weather.Runtime
             probe.yaw = Number(args, "yaw", 0f);
             if (probe.hold && cam != null && cam.mainCamera != null)
             {
-                // A fixed pose instead of a follow camera: a slow drift is the only way to
-                // expose the temporal checker's phase cycle without the aircraft moving the view.
                 cam.SwitchState(cam.freeState);
                 probe.heldManager = cam;
                 probe.heldCamera = cam.mainCamera;

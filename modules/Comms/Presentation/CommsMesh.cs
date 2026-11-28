@@ -4,11 +4,6 @@ using UnityEngine.UI;
 
 namespace BoscaliSummer.Modules.Comms.Presentation
 {
-    /// <summary>
-    /// Line-art primitives for the comms graphics: quads for segments, polylines with a dark
-    /// under-stroke so ink reads over any terrain, rings and <see cref="CommsGlyphs"/> glyphs.
-    /// Every size is given in the caller's local units; the caller converts pixels.
-    /// </summary>
     internal static class CommsMesh
     {
         public static readonly Color32 Under = new Color32(8, 10, 14, 170);
@@ -43,7 +38,7 @@ namespace BoscaliSummer.Modules.Comms.Presentation
             float length = delta.magnitude;
             if (length < 1e-5f) return;
             Vector2 side = new Vector2(-delta.y, delta.x) / length * halfWidth;
-            // Extend each end by half a width so consecutive segments meet without a notch.
+
             Vector2 along = delta / length * (halfWidth * 0.5f);
             Quad(vh, a - along - side, a - along + side, b + along + side, b + along - side, ink);
         }
@@ -65,7 +60,6 @@ namespace BoscaliSummer.Modules.Comms.Presentation
             vh.AddTriangle(index, index + 2, index + 3);
         }
 
-        /// <summary>A filled disc, fanned from its centre.</summary>
         public static void Disc(VertexHelper vh, Vector2 centre, float radius, Color32 ink, int segments = 12)
         {
             UIVertex vertex = UIVertex.simpleVert;
@@ -94,7 +88,6 @@ namespace BoscaliSummer.Modules.Comms.Presentation
             }
         }
 
-        /// <summary>A dashed straight line, dash and gap in local units.</summary>
         public static void Dashed(VertexHelper vh, Vector2 a, Vector2 b, float halfWidth, float dash, float gap, Color32 ink)
         {
             Vector2 delta = b - a;
@@ -106,10 +99,6 @@ namespace BoscaliSummer.Modules.Comms.Presentation
                 Segment(vh, a + unit * t, a + unit * Mathf.Min(length, t + dash), halfWidth, ink);
         }
 
-        /// <summary>
-        /// Draw a glyph centred on <paramref name="centre"/>, <paramref name="half"/> local units
-        /// from the centre to the edge of its box, with an under-stroke when one is asked for.
-        /// </summary>
         public static void Glyph(VertexHelper vh, string key, Vector2 centre, float half, float halfWidth,
             Color32 ink, bool under, float rotationDegrees = 0f)
         {
@@ -138,10 +127,6 @@ namespace BoscaliSummer.Modules.Comms.Presentation
             new Vector2(x * cos - y * sin, x * sin + y * cos);
     }
 
-    /// <summary>
-    /// One glyph in a UI rect, for the cockpit markers. Redraws only when its key, tint or
-    /// rotation changes.
-    /// </summary>
     [RequireComponent(typeof(CanvasRenderer))]
     internal sealed class CommsGlyphGraphic : MaskableGraphic
     {

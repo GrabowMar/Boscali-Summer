@@ -13,10 +13,8 @@ using UnityEngine.UI;
 
 namespace BoscaliSummer.Modules.Support.Presentation
 {
-    /// <summary>Absolute-placement helpers shared by the OPS page parts (kit text, pips and outlined tags only; colours come from <see cref="AvInk"/>).</summary>
     internal static class OpsParts
     {
-        /// <summary>A mono box that wraps (two lines at 10 to 11 px need about 30 px).</summary>
         public static TMP_Text Wrapped(RectTransform p, string name, float x, float y, float w, float h, float size, bool strong = false)
         {
             TMP_Text t = FrontKit.Mono(p, name, x, y, w, h, size, TextAlignmentOptions.TopLeft, strong);
@@ -36,7 +34,6 @@ namespace BoscaliSummer.Modules.Support.Presentation
             for (int i = 0; i < pips.Length; i++) AvLay.Place(pips[i].rectTransform, x + i * step, y, w, h);
         }
 
-        /// <summary>The first <paramref name="filled"/> pips take <paramref name="on"/>, the rest <paramref name="off"/>: a count as a shape, not a colour.</summary>
         public static void Fill(Image[] pips, int filled, Color on, Color off)
         {
             for (int i = 0; i < pips.Length; i++)
@@ -47,7 +44,6 @@ namespace BoscaliSummer.Modules.Support.Presentation
         }
     }
 
-    /// <summary>A small outlined stamp: a tinted frame with one word in it (status stamps, phase tags, brevity codes).</summary>
     internal sealed class OpsTag
     {
         private readonly AvFrame frame;
@@ -59,7 +55,6 @@ namespace BoscaliSummer.Modules.Support.Presentation
             text = FrontKit.Mono(parent, name + "Word", 0f, 0f, 10f, 10f, size, TextAlignmentOptions.Center, true, tracking);
         }
 
-        /// <summary>Frame at (x, y, w, h); the word is centred in what is left after <paramref name="inset"/> px on the left (room for a glyph).</summary>
         public void Place(float x, float y, float w, float h, float inset = 0f)
         {
             AvLay.Place(frame.rectTransform, x, y, w, h);
@@ -86,11 +81,6 @@ namespace BoscaliSummer.Modules.Support.Presentation
         }
     }
 
-    /// <summary>
-    /// One front on the OPS page: domain and room name with the codename, a status stamp and OPEN; the superiority bar with the pilot's grade;
-    /// the directive and the queue count; then one quiet line that is the blocker when there is one, else the programme in hand, else nothing.
-    /// Absolute layout, no policy.
-    /// </summary>
     internal sealed class FrontCardPart : AvPart
     {
         private const float PadX = 12f;
@@ -127,7 +117,6 @@ namespace BoscaliSummer.Modules.Support.Presentation
             back = FrontKit.Panel(Rect, "Back", 0f, 0f, width, Height, 0f, 0f);
             rail = FrontKit.Solid(Rect, "Rail", 0f, 0f, 3f, Height, Color.clear);
 
-            // Header: domain and room, codename, status stamp, OPEN.
             icon = AvIcons.Make(Rect, front == Front.Space ? AvIcon.Satellite : front == Front.Cyber ? AvIcon.Antenna : AvIcon.UsersGroup, 16f, AvInk.Ink);
             name = FrontKit.Cond(Rect, "Name", 34f, 5f, 124f, 26f, 13f, TextAlignmentOptions.MidlineLeft);
             name.characterSpacing = 2f;
@@ -140,8 +129,7 @@ namespace BoscaliSummer.Modules.Support.Presentation
             open.SingleLine();
             open.Help = "Open the " + FrontRules.Name(front) + " front window: map, rail, programmes and perks.";
 
-            // The pilot's skill grade pips with the grade, then the superiority bar with its power, word and value.
-            pips = OpsParts.Pips(Rect, "Pip", CallSheet.MaxGrade - 1); // the paid grades 2..6; grade 1 is free
+            pips = OpsParts.Pips(Rect, "Pip", CallSheet.MaxGrade - 1);
             readiness = FrontKit.Mono(Rect, "Readiness", 86f, 36f, 26f, 18f, 12f, TextAlignmentOptions.MidlineLeft, true);
             supLabel = FrontKit.Mono(Rect, "SupLabel", 114f, 36f, 70f, 18f, 10f, TextAlignmentOptions.MidlineLeft, false, 0.5f);
             supLabel.text = "SUPERIORITY";
@@ -159,7 +147,6 @@ namespace BoscaliSummer.Modules.Support.Presentation
             queuePips = OpsParts.Pips(Rect, "QueuePip", FrontRules.MaxQueue);
             queueCount = FrontKit.Mono(Rect, "QueueCount", 0f, 58f, 34f, 16f, 11f, TextAlignmentOptions.MidlineRight, true);
 
-            // The last line: the blocker or the programme, never both.
             blocker = FrontKit.Mono(Rect, "Blocker", PadX, 78f, 434f, 16f, 11f, TextAlignmentOptions.MidlineLeft, true);
             phase = new OpsTag(Rect, "Phase", 10f);
             buildName = FrontKit.Mono(Rect, "BuildName", 80f, 78f, 150f, 16f, 11.5f, TextAlignmentOptions.MidlineLeft, true);
@@ -198,7 +185,7 @@ namespace BoscaliSummer.Modules.Support.Presentation
             AvLay.Place(blocker.rectTransform, PadX, 78f, w - 2f * PadX, 16f);
             phase.Place(PadX, 78f, 62f, 16f);
             AvLay.Place(buildNote.rectTransform, w - 116f, 78f, 104f, 16f);
-            if (painted) Paint(shown); // the superiority bar depends on the width
+            if (painted) Paint(shown);
         }
 
         private void StyleStatic()
@@ -245,7 +232,7 @@ namespace BoscaliSummer.Modules.Support.Presentation
             AvLay.Place(supFill.rectTransform, barX + half + (c.Superiority >= 0 ? 0f : -len), 40f, len, 10f);
             AvLay.Place(supNeedle.rectTransform, barX + half + c.Superiority / 100f * half - 1.5f, 37f, 3f, 16f);
             supNeedle.gameObject.SetActive(c.Known);
-            FrontKit.Set(supLabel, c.Known && !string.IsNullOrEmpty(c.Power) ? c.Power : "SUPERIORITY", AvInk.Ink); // the power the bar earns: what every perk of this front is scaled by
+            FrontKit.Set(supLabel, c.Known && !string.IsNullOrEmpty(c.Power) ? c.Power : "SUPERIORITY", AvInk.Ink);
             FrontKit.Set(supWord, c.Word, tone);
             FrontKit.Set(supValue, c.Known ? FrontKit.Signed(c.Superiority) : "—", tone);
 
@@ -268,13 +255,8 @@ namespace BoscaliSummer.Modules.Support.Presentation
         }
     }
 
-    /// <summary>
-    /// One perk of the PERKS tab as a call card: brevity code, name, rung pips, price in AP and the state words. There is no button in it:
-    /// clicking the card arms the perk (the pinned strip then offers FIRE); arming spends nothing and a second click never fires.
-    /// </summary>
     internal sealed class PerkRowPart : AvPart
     {
-        /// <summary>21 px: eighteen perks (four of them protocol 41's) and three group headers still fit the 896 px page under the pinned strip without scrolling.</summary>
         public const float Height = 21f;
         private const float StateX = 314f;
         private static readonly string[] RungWords = { "", "G1", "G2", "G3", "G4", "G5", "G6" };
@@ -296,11 +278,11 @@ namespace BoscaliSummer.Modules.Support.Presentation
             badge = new OpsTag(Rect, "Code", 10f);
             badge.Place(10f, 1.5f, 36f, 18f);
             name = FrontKit.Mono(Rect, "Name", 52f, 0f, 134f, Height, 12f, TextAlignmentOptions.MidlineLeft, true);
-            pips = OpsParts.Pips(Rect, "RungPip", CallSheet.MaxGrade - 1); // the paid grades 2..6 the perk needs
+            pips = OpsParts.Pips(Rect, "RungPip", CallSheet.MaxGrade - 1);
             OpsParts.PlacePips(pips, 190f, 5.5f, 7f, 10f, 9f);
             rung = FrontKit.Mono(Rect, "Rung", 238f, 0f, 22f, Height, 10f, TextAlignmentOptions.MidlineLeft);
             price = FrontKit.Mono(Rect, "Price", 262f, 0f, 48f, Height, 11f, TextAlignmentOptions.MidlineLeft, true);
-            state = FrontKit.Mono(Rect, "State", StateX, 0f, 136f, Height, 10f, TextAlignmentOptions.MidlineLeft, true); // one line: the view compacts a long gate (OpsPageViews.RowWord), the strip above has it whole
+            state = FrontKit.Mono(Rect, "State", StateX, 0f, 136f, Height, 10f, TextAlignmentOptions.MidlineLeft, true);
             AvHit hit = AvHit.On(back);
             hit.Hover = h => { hover = h; Look(); };
             hit.Click = e => { if (e.button == PointerEventData.InputButton.Left && has) inspect?.Invoke(shown.Id); };
@@ -336,7 +318,7 @@ namespace BoscaliSummer.Modules.Support.Presentation
             float stroke = sel ? 1.4f : 0.65f;
             if (back.Stroke != stroke) { back.Stroke = stroke; back.SetVerticesDirty(); }
             back.Paint(sel ? AvInk.Raised.WithAlpha(0.85f) : AvInk.Surface.WithAlpha(hover ? 0.8f : 0.55f), sel ? AvInk.Select : hover ? AvInk.Frame : AvInk.Hairline);
-            // Selected = a filled code plate; the outline alone would be colour only.
+
             badge.Set(has ? shown.Code : "", sel ? C2Kit.SlabInk : AvInk.Dim, sel ? AvInk.Select : AvInk.Ground.WithAlpha(0.6f), sel ? AvInk.Select : AvInk.Frame.WithAlpha(0.8f));
         }
 
@@ -354,11 +336,6 @@ namespace BoscaliSummer.Modules.Support.Presentation
         }
     }
 
-    /// <summary>
-    /// The pinned order strip, docked under the tabs outside the page scroller: the inspected (or armed) perk with its code, stamp,
-    /// effect or targets, price, and the exact gate or aim, and the ARM / FIRE and DISARM buttons that act on it. It is not part of a flow;
-    /// the page leaves a spacer of <see cref="Height"/> under it so scrolled content passes beneath its opaque face.
-    /// </summary>
     internal sealed class OrderStrip : AvPart
     {
         public const float Height = 92f;
@@ -375,13 +352,12 @@ namespace BoscaliSummer.Modules.Support.Presentation
         private bool has, coded = true;
         private float width = 458f;
 
-        /// <param name="press">Called with (fire, id) when the primary button is pressed: ARM when fire is false, FIRE when true.</param>
         public OrderStrip(RectTransform parent, Action<bool, int> press, Action disarmClick)
         {
             this.press = press;
             Rect = AvLay.Child(parent, "OrderStrip");
             under = FrontKit.Solid(Rect, "Under", 0f, 0f, width, Height, Color.clear);
-            under.raycastTarget = true; // clicks and wheel never reach the rows scrolled beneath
+            under.raycastTarget = true;
             back = FrontKit.Panel(Rect, "Back", 0f, 0f, width, Height, 6f, 7f);
             rail = FrontKit.Solid(Rect, "Rail", 0f, 0f, 3f, Height, Color.clear);
             badge = new OpsTag(Rect, "Code", 10f);
@@ -402,7 +378,6 @@ namespace BoscaliSummer.Modules.Support.Presentation
             Restyle();
         }
 
-        /// <summary>Seats the strip at <paramref name="top"/> px under the console's header block, <paramref name="w"/> wide.</summary>
         public void Dock(float x, float w, float top)
         {
             width = w;
@@ -459,10 +434,6 @@ namespace BoscaliSummer.Modules.Support.Presentation
         }
     }
 
-    /// <summary>
-    /// The TASKED page's cruise block, shown only while the pilot's cruise strike is in flight: its confirmed route as grids with the leg pips,
-    /// and three distinct intents: ADD LEG (then a map right-click places it), CANCEL PICK (drops the pick, keeps the route) and CLEAR ROUTE.
-    /// </summary>
     internal sealed class CruisePart : AvPart
     {
         public const float Height = 78f;

@@ -8,12 +8,6 @@ using static BoscaliSummer.Core.Diagnostics.AutomationArgs;
 
 namespace BoscaliSummer.Modules.Autopilot.Runtime
 {
-    /// <summary>
-    /// The ACE radial menu's half of the nomodkit single-player test hook
-    /// (tests/ingame/missile-hud.json); inert outside a sim run. Reports the C-menu
-    /// missile entries exactly as the menu publishes them. It lives here, not beside
-    /// HudAutomation, because the catalog it reads belongs to this module.
-    /// </summary>
     public static class AutopilotAutomation
     {
         private static bool Guard(out Dictionary<string, object> failure)
@@ -25,7 +19,6 @@ namespace BoscaliSummer.Modules.Autopilot.Runtime
             return failure == null;
         }
 
-        /// <summary>Engage (default) or cancel the autoland, as the C-menu AUTOLAND row does: {engage bool}.</summary>
         public static Dictionary<string, object> Autoland(Dictionary<string, object> args)
         {
             if (!Guard(out Dictionary<string, object> failure)) return failure;
@@ -36,19 +29,18 @@ namespace BoscaliSummer.Modules.Autopilot.Runtime
             return new Dictionary<string, object> { { "ok", true }, { "engaged", land.IsEngaged } };
         }
 
-        /// <summary>C-menu missile entries: visibility/enabled/status of the four VIEW leaves.</summary>
         public static Dictionary<string, object> Menu(Dictionary<string, object> args)
         {
             if (!Guard(out Dictionary<string, object> failure)) return failure;
             MenuModel model;
             try { model = MenuGame.Build(); }
             catch (Exception e) { return Failure("AutopilotAutomation", "Menu", "catalog threw: " + e.Message); }
-            // Defaults: the VIEW missile leaves; {category, prefix} reads any other rows the same way.
+
             string category = args.TryGetValue("category", out object c) && c is string cs ? cs : "view";
             string prefix = args.TryGetValue("prefix", out object p) && p is string ps ? ps : "view/msl";
             MenuCategory view = model.Category(category);
             var entries = new List<object>();
-            var rows = new Dictionary<string, object>(); // the same entries by id (sim paths cannot index lists)
+            var rows = new Dictionary<string, object>();
             if (view != null)
                 foreach (MenuRow leaf in view.Rows)
                 {

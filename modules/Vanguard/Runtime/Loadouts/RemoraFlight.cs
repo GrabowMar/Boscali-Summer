@@ -6,24 +6,21 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Vanguard.Runtime
 {
-    /// <summary>What every peer knows about one REMORA or MANTA: rounds gone (bit per round, L R L R), phase, flares left.</summary>
     internal struct RemoraView
     {
         public uint Drone, Launcher;
         public byte Fired;
         public RemoraPhase Phase;
         public byte Flares;
-        public byte Jams;     // REMORA ECM bursts left (0 on a MANTA)
-        public byte Shots;    // REMORA gun rounds fired, wrapping: clients replay the difference as tracers
+        public byte Jams;
+        public byte Shots;
     }
 
-    /// <summary>Host writes, RemoraNet mirrors to clients; RemoraVisuals and RemoraHud read. Pruned by RemoraHud.</summary>
     internal static class RemoraBoard
     {
         public static readonly Dictionary<uint, RemoraView> Views = new Dictionary<uint, RemoraView>();
-        public static Action<RemoraView> Changed; // host -> RemoraNet broadcast
+        public static Action<RemoraView> Changed;
 
-        /// <summary>The drone is an XQ-90 MANTA rather than a REMORA.</summary>
         public static bool IsManta(Missile drone) => drone != null && drone.definition != null && drone.definition.jsonKey == VanguardKeys.Manta;
 
         public static bool IsManta(uint drone) => UnitRegistry.TryGetUnit(new PersistentID { Id = drone }, out Unit unit) && unit is Missile m && IsManta(m);
@@ -39,27 +36,20 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
         }
     }
 
-    /// <summary>
-    /// The REMORA / MANTA pair (role Drone), host only. Both share this pipeline: a 2 Hz target scan, a pick that spreads rounds
-    /// over targets (shoot-look-shoot), rounds spawned off the two rails (owner = drone, kill credit passes to the launcher),
-    /// the airframe ram, flares, radar seduction and a passive sensor. The REMORA hunts the air with AAM-29s.
-    /// The MANTA strikes the ground with AGMs (MantaFlight). Idle, they hold the escort slot.
-    /// </summary>
     internal sealed partial class VanguardFlight
     {
-        // AAM-29 Scythe: the slim active-radar AAM (ARHSeeker on prefab AAM2, checked in resources.assets 2026-10-09).
         private const string ArcherRoundKey = "AAM2";
         private static MissileDefinition archerRound;
 
         private struct DroneTarget
         {
             public Unit Unit;
-            public byte Cue;      // AirCue for a REMORA, GroundCue for a MANTA: lower is better
+            public byte Cue;
             public float Range;
             public bool Designated;
         }
 
-        private readonly bool manta; // XQ-90 MANTA: same pipeline, MantaFlight's scan and round, its own counters ("manta.*")
+        private readonly bool manta;
         private readonly string statKey;
         private int archerFired;
         private float archerLastShot = -99f;
@@ -76,11 +66,11 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
         private float lastJam = -99f;
         private readonly List<DroneTarget> droneScan = new List<DroneTarget>();
         private readonly List<Unit> droneGrid = new List<Unit>();
-        private readonly List<Missile> droneRounds = new List<Missile>();   // rounds still flying, with their target and launch time
+        private readonly List<Missile> droneRounds = new List<Missile>();
         private readonly List<Unit> droneAimed = new List<Unit>();
         private readonly List<float> droneShotAt = new List<float>();
         private float nextDroneScan, nextSense;
-        // REMORA nose gun (host): the bundle's 20 mm on the Muzzle joint, fired through BulletSim like the SENTINEL's.
+
         private Gun gun;
         private bool gunLooked;
         private BulletSim gunBullets;
@@ -94,7 +84,7 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
         {
             if (launcher == null || launcher.disabled)
             {
-                PlanDecoy(pos); // orphaned drones fly on as decoys until they burn out
+                PlanDecoy(pos);
                 return;
             }
             if (Recover(pos)) return;
@@ -103,15 +93,13 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             Vector3 leadVel = launcher.rb != null ? launcher.rb.velocity : lt.forward * 200f;
             GlobalPosition slotPos = launcher.GlobalPosition() +
                 FormationSlot.World(Vector3.zero, lt.forward, lt.right, lt.up, slot, manta, launcher.definition != null ? launcher.definition.width : 0f);
-            // Throttle on along-track error: ahead of the slot -> ease off, behind -> push (up to the boost, so it keeps up in afterburner).
+
             float along = Vector3.Dot(slotPos - pos, lt.forward);
             missile.SetThrottle(Mathf.Clamp(0.55f + along / 300f, 0f, RemoraArcher.Boost));
-            // Chase a point 1.5 s ahead of the slot so the drone flies alongside, not into it.
+
             missile.SetAimpoint(slotPos + leadVel * 1.5f, leadVel);
         }
 
-        // Behind the drag curve (RemoraArcher.RecoverSpeed): wings level along the current track, nose down (level near the
-        // ground), at the boost, until the speed is back. True while recovering: nothing else flies the drone.
         private bool recovering;
         private bool Recover(GlobalPosition pos)
         {
@@ -123,7 +111,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             return true;
         }
 
-        /// <summary>Scan, pick and fly at a target. False lets the drone rejoin its escort slot.</summary>
         private bool DroneEngage(GlobalPosition pos)
         {
             if (launcher == null || launcher.disabled) return false;
@@ -134,7 +121,7 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
                 if (manta) ScanGround(pos); else ScanAir(pos);
             }
             int left = manta ? MantaRules.Left(archerFired) : RemoraArcher.Left(archerFired);
-            bool ram = !manta && DroneOrders.RamMode(launcher);   // RAM MODE: every REMORA of this launcher rams, AAMs held
+            bool ram = !manta && DroneOrders.RamMode(launcher);
             bool found = PickDrone(pos, left, ram, out DroneTarget pick, out int cue);
             bool gunReady = found && GunUsable && pick.Unit is Aircraft;
             RemoraPhase phase = manta
@@ -148,14 +135,13 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             if (phase == RemoraPhase.Ram) missile.SetTarget(target);
             GlobalPosition aim = TargetPosition(out Vector3 vel);
             missile.SetThrottle(RemoraArcher.Boost);
-            // Inside gun range the REMORA points its nose at the lead point, so the fixed gun bears.
+
             if (phase == RemoraPhase.Engage && gunReady && FastMath.InRange(aim, pos, RemoraArcher.GunRange * 1.3f)) aim = GunLead(aim, vel, pos);
             if (!ramHoming) missile.SetAimpoint(aim, vel);
             if (phase == RemoraPhase.Engage && left > 0) TryDroneShot(target, aim - pos);
             return true;
         }
 
-        // 2 Hz air picture: hostile missiles homing on the launcher and hostile aircraft locking it or flying nearby.
         private void ScanAir(GlobalPosition pos)
         {
             droneScan.Clear();
@@ -182,11 +168,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
 
         private static bool Hostile(Unit unit, FactionHQ mine) => unit != null && !unit.disabled && unit.NetworkHQ != null && unit.NetworkHQ != mine;
 
-        // The best usable target: the scan plus the pilot's live designation (only of this drone's kind: air for the REMORA, ground
-        // for the MANTA). First pass skips targets a round is already flying at, so rounds spread; the second takes them anyway
-        // (then shoot-look-shoot paces the next round). Empty, only the designation is left (the ram). The first pass also skips
-        // targets another drone has claimed (DroneOrders.Claim), so several REMORAs do not all fire at one inbound missile; the pilot's
-        // designation is exempt (ATTACK MY TARGET sends them all). In RAM MODE rounds do not matter.
         private bool PickDrone(GlobalPosition pos, int left, bool ram, out DroneTarget best, out int cue)
         {
             best = default;
@@ -194,7 +175,7 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             Unit cued = DroneOrders.StrikeTarget(launcher, out cue);
             bool air = cued is Aircraft || cued is Missile;
             if (cued != null && manta == air) cued = null;
-            // AI launchers lend their own target only when it is near them.
+
             if (cued != null && cue == 0 && FastMath.Distance(launcher.GlobalPosition(), cued.GlobalPosition()) > (manta ? MantaRules.AiLeash : RemoraArcher.AiLeash)) cued = null;
             byte designated = manta ? (byte)GroundCue.Designated : (byte)AirCue.Designated;
             float now = Time.timeSinceLevelLoad;
@@ -210,14 +191,13 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
                     else c = droneScan[i];
                     if (c.Unit == null || c.Unit.disabled || (!ram && left <= 0 && !c.Designated && !(GunUsable && c.Unit is Aircraft))) continue;
                     bool claimed = !c.Designated && DroneOrders.Claimed(c.Unit, missile, droneRounds);
-                    if (claimed && c.Unit is Missile) continue;   // one shooter per inbound missile, never a pile-on
+                    if (claimed && c.Unit is Missile) continue;
                     if (pass == 0 && (claimed || (!ram && SinceRound(c.Unit, now) < float.MaxValue))) continue;
                     if (!found || c.Cue < best.Cue || (c.Cue == best.Cue && c.Range < best.Range)) { best = c; found = true; }
                 }
             return found;
         }
 
-        // Seconds since the newest round still flying at this unit left; float.MaxValue when none is. Dead rounds leave the lists here.
         private float SinceRound(Unit unit, float now)
         {
             float since = float.MaxValue;
@@ -244,17 +224,17 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
                 if (cued != null && cued != ramWatched)
                 {
                     ramWatched = cued;
-                    // A kill only counts when this drone was already gone: its blast (or hull) is what ended the target.
+
                     cued.onDisableUnit += _ =>
                     {
                         if (missile == null || missile.disabled) VanguardStats.Bump(statKey + "ramKills");
                     };
                 }
-                missile.Arm(); // the replaced cruise seeker never arms it; unarmed it would only fizzle
+                missile.Arm();
                 if (!ramDeathWatched)
                 {
                     ramDeathWatched = true;
-                    // A hull-to-hull collision ends the drone before the fuse radius (centre to centre) is reached: a hit too.
+
                     missile.onDisableUnit += _ =>
                     {
                         if (!ramFused && archerPhase == RemoraPhase.Ram && target != null &&
@@ -275,16 +255,16 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             bool tracked = missile.NetworkHQ != null && missile.NetworkHQ.TryGetKnownPosition(target, out _);
             float now = Time.timeSinceLevelLoad;
             float range = toTarget.magnitude, offNose = Vector3.Angle(missile.transform.forward, toTarget);
-            // Sim diagnostic: the drone is in range and cone but the faction has no track on the target yet.
+
             if (manta ? MantaRules.HoldsForTrack(range, offNose, left, tracked) : RemoraArcher.HoldsForTrack(range, offNose, left, tracked))
                 VanguardStats.Bump(statKey + "holdNoTrack");
-            // Defence shots at inbound missiles leave on the wide cone: the round turns onto the intercept itself.
+
             bool canFire = manta
                 ? MantaRules.CanFire(range, offNose, now - archerLastShot, left, tracked)
                 : RemoraArcher.CanFire(range, offNose, now - archerLastShot, left, tracked, target is Missile ? RemoraArcher.DefenceCone : RemoraArcher.FireCone);
             if (!canFire || (!manual && (launcher == null || launcher.disabled))) return;
             float since = SinceRound(target, now);
-            // Shoot, look, then shoot; never at an inbound missile, which will not wait.
+
             if (!(target is Missile) && DroneRounds.HoldForResult(since < float.MaxValue, since, manta ? MantaRules.LookSeconds : RemoraArcher.LookSeconds)) return;
             int round = DroneRounds.Next(archerFired, rounds);
             MissileDefinition def = manta ? StrikeRound() : ArcherRound();
@@ -294,14 +274,13 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             float scale = manta ? MantaRules.Scale : 1f;
             Transform t = missile.transform;
             Transform rail = RemoraVisuals.Pylon(missile, pylon);
-            // Drop the round half a metre clear of its rail (no rail child: under the wing, 1.2 m out).
+
             Vector3 from = (rail != null ? rail.position : t.position + t.right * (pylon == 0 ? -1.2f : 1.2f) * scale) - t.up * (0.5f * scale);
-            // Turn the round part-way onto the target so it does not leave a 60 deg off-nose shot pointing away.
+
             Quaternion launchRot = toTarget.sqrMagnitude > 1f
                 ? Quaternion.RotateTowards(t.rotation, Quaternion.LookRotation(toTarget, t.up), RemoraArcher.LaunchTurn)
                 : t.rotation;
-            // owner = the drone: every peer places the round at drone + offset (exact). Vanilla StartMissile hands
-            // ownerID on to the drone's owner (the launcher) after one physics tick, which keeps the kill credit.
+
             Missile shot = spawner.SpawnMissile(def, from, launchRot, missile.rb.velocity, target, missile);
             archerFired |= 1 << round;
             archerLastShot = now;
@@ -317,7 +296,7 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
                 droneRounds.Add(shot);
                 droneAimed.Add(aimed);
                 droneShotAt.Add(now);
-                // A round in flight holds its own claim, so an emptied drone going back to escort does not free the target for the next one.
+
                 DroneOrders.Claim(shot, aimed);
                 shot.onDisableUnit += _ =>
                 {
@@ -349,14 +328,12 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             }
         }
 
-        // Lead point for the 20 mm: where the target will be when a round fired now arrives.
         private GlobalPosition GunLead(GlobalPosition aim, Vector3 targetVel, GlobalPosition pos)
         {
             float speed = (gun != null ? gun.info.muzzleVelocity : 1100f) + (missile.rb != null ? missile.rb.velocity.magnitude : 0f);
             return aim + targetVel * (FastMath.Distance(aim, pos) / Mathf.Max(speed, 1f));
         }
 
-        // Every physics tick while engaging an aircraft: the 5 Hz plan cannot pace 20 rounds a second.
         private void GunTick()
         {
             if (manta || archerPhase != RemoraPhase.Engage || !(target is Aircraft) || target.disabled || !GunUsable) return;
@@ -379,7 +356,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             if (now - lastShotPublish >= 0.2f || gunAmmo == 0) { lastShotPublish = now; PublishArcher(); }
         }
 
-        /// <summary>One 20 mm round out of <paramref name="aim"/> (every peer: the host's rounds hit, clients replay tracers).</summary>
         internal static void FireGun(Gun gun, ref BulletSim bullets, Transform aim, Missile shooter, Unit target, bool sound)
         {
             if (sound)
@@ -391,13 +367,11 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
                 flash.transform.SetPositionAndRotation(aim.position, aim.rotation);
                 flash.Play();
             }
-            if (bullets == null) bullets = BulletSim.Create(shooter, gun, null); // BulletSim destroys itself when idle
+            if (bullets == null) bullets = BulletSim.Create(shooter, gun, null);
             bullets.AddBullet(aim, shooter.rb.velocity + aim.forward * gun.info.muzzleVelocity, RemoraArcher.GunSpread, 3f, true, .6f,
                 new Color(1f, .55f, .2f), 0f, target);
         }
 
-        // Passive sensor: hostile units of the drone's kind (aircraft for the REMORA, vehicles and ships for the MANTA) in line of
-        // sight are revealed to the drone's faction every 2 s.
         private void DroneSense()
         {
             float now = Time.timeSinceLevelLoad;
@@ -418,8 +392,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             }
         }
 
-        // Flares: an IR missile closing on the drone or its launcher inside the basket spends one burst; each
-        // missile in the basket then rolls to drop its lock and fly on unguided (SeekerCapture.Drop).
         private void PopFlares()
         {
             if (flareBursts <= 0) return;
@@ -434,8 +406,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             PublishArcher();
         }
 
-        // ECM burst (REMORA only): a radar missile closing on the drone or its launcher spends a burst; each radar missile inside
-        // JamRange of the drone then rolls to lose its lock (SeekerCapture.Drop), the radar twin of the flares.
         private void PopJam()
         {
             if (manta || jamBursts <= 0) return;
@@ -459,7 +429,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             PublishArcher();
         }
 
-        // How fast <paramref name="threat"/> closes on this drone (m/s, negative = opening) and the range between them.
         private float ClosingOn(Missile threat, out float range)
         {
             Vector3 to = missile.GlobalPosition() - threat.GlobalPosition();
@@ -509,7 +478,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             }
         }
 
-        // Every physics tick while ramming: the 5 Hz plan would step straight past a vehicle-sized target.
         private void RamFuse()
         {
             ramHoming = false;
@@ -519,11 +487,10 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             Vector3 targetVel = target.rb != null ? target.rb.velocity : Vector3.zero;
             Vector3 rel = missile.rb.velocity - targetVel;
             float closing = dist > 0.01f ? Vector3.Dot(rel, to / dist) : 0f;
-            // Terminal homing: the faction track and the 5 Hz plan are metres stale at a 500 m/s head-on closure (the
-            // pass used to miss by ~14 m), so close in the drone flies a collision course on the target itself.
+
             ramHoming = dist < RemoraArcher.RamHoming && closing > 1f;
             if (ramHoming) missile.SetAimpoint(target.GlobalPosition() + targetVel * (dist / closing), targetVel);
-            // Sim readout: closest approach of the bomb in metres (a miss by 20 m and one by 2 km read the same otherwise).
+
             if (!VanguardStats.Counters.TryGetValue(statKey + "ramMin", out int best) || dist < best) VanguardStats.Counters[statKey + "ramMin"] = (int)dist;
             if (dist > RemoraArcher.FuseRadius(closing, Time.fixedDeltaTime)) return;
             ramFused = true;
@@ -551,7 +518,7 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             if (archerRound != null) return archerRound;
             if (Encyclopedia.Lookup != null && Encyclopedia.Lookup.TryGetValue(ArcherRoundKey, out UnitDefinition def) &&
                 def is MissileDefinition scythe) return archerRound = scythe;
-            // Fallback: any vanilla radar AAM.
+
             Encyclopedia e = Encyclopedia.i;
             if (e == null) return null;
             foreach (MissileDefinition m in e.missiles)

@@ -1,10 +1,5 @@
 namespace BoscaliSummer.Modules.HighCommand.Domain
 {
-    /// <summary>
-    /// Deterministic xorshift stream for generated identities. Every draw comes from the
-    /// seed alone, so a synced seed reproduces the same name, traits, portrait and bio on
-    /// every machine without shipping any text over the wire.
-    /// </summary>
     internal sealed class SeedStream
     {
         private uint state;

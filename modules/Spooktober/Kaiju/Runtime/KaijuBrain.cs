@@ -7,14 +7,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Spooktober.Kaiju.Runtime
 {
-    /// <summary>
-    /// Host-only fight logic for one kaiju: rises out of the ground or sea, marches on the nearest airbase and turns on
-    /// any aircraft that comes close. Spikes are IR missiles fired from the spine sacs, the beam is a sphere cast that
-    /// aims at where its target was <see cref="KaijuRules.LaserLag"/> seconds ago, the claws kill what the forearm
-    /// sweeps through, and every footfall crushes what it lands on. All damage goes through the game's own
-    /// <c>TakeDamage</c>, so it replicates. Losing weak spots takes attacks away (<see cref="KaijuRules"/>); the heart
-    /// only exists as a target once <see cref="KaijuRules.HeartGuard"/> of them are gone, and killing it ends the fight.
-    /// </summary>
     internal sealed class KaijuBrain
     {
         private const float RiseDepth = 700f, RiseSpeed = 55f, GoalRadius = 800f, SinkAfter = 90f, SinkSeconds = 40f;
@@ -30,7 +22,7 @@ namespace BoscaliSummer.Modules.Spooktober.Kaiju.Runtime
         private readonly KaijuSettings settings;
         private readonly FactionHQ hq;
         private readonly byte gen;
-        private readonly Vector3 goal; // global
+        private readonly Vector3 goal;
         private readonly Queue<(float time, Vector3 global)> trail = new Queue<(float, Vector3)>();
         private float ground, nextGround, nextThink, actionEnd, nextBeamTick, nextReveal, deathAt = -1f;
         private bool fired, heartOpen, throatSeen = true;
@@ -130,7 +122,6 @@ namespace BoscaliSummer.Modules.Spooktober.Kaiju.Runtime
             Move(now, dt, d, sense);
         }
 
-        /// <summary>Remove the hardpoints from the game (the body is the director's to destroy).</summary>
         public void Despawn()
         {
             Spawner spawner = NetworkSceneSingleton<Spawner>.i;
@@ -139,7 +130,6 @@ namespace BoscaliSummer.Modules.Spooktober.Kaiju.Runtime
                 if (node != null) spawner.ServerObjectManager.Destroy(node.gameObject);
         }
 
-        /// <summary>Test seam: start an action now, skipping cooldowns.</summary>
         public void Force(KaijuAction action) => Start(action, Time.time, Damage());
 
         private void Start(KaijuAction action, float now, KaijuDamage d)
@@ -215,7 +205,7 @@ namespace BoscaliSummer.Modules.Spooktober.Kaiju.Runtime
             Spawner spawner = NetworkSceneSingleton<Spawner>.i;
             KaijuRig.Spot spot = KaijuRig.Spots[i];
             if (spawner == null) return;
-            // Spawner.SpawnBuilding by hand: the kill feed copies the unit name at spawn, so name it first.
+
             GlobalPosition at = Body.SpotWorld(i).ToGlobalPosition();
             GameObject go = UnityEngine.Object.Instantiate(KaijuAssets.Node);
             go.transform.SetPositionAndRotation(at.ToLocalPosition(), Quaternion.identity);
@@ -226,7 +216,7 @@ namespace BoscaliSummer.Modules.Spooktober.Kaiju.Runtime
             node.NetworkstartRotation = Quaternion.identity;
             node.NetworkunitName = "KAIJU " + spot.Name;
             spawner.ServerObjectManager.Spawn(go.GetComponent<Mirage.NetworkIdentity>());
-            // One knob on top of the donor building's armour, measured with the game's own weapons in tests/ingame/kaiju-tune.json.
+
             float k = settings.Toughness.Value * (spot.Kind == Weakspot.Heart ? 3f : 1f);
             foreach (UnitPart part in node.GetComponentsInChildren<UnitPart>(true))
             {
@@ -248,7 +238,7 @@ namespace BoscaliSummer.Modules.Spooktober.Kaiju.Runtime
             {
                 if (a == null || a.disabled) continue;
                 float distance = Vector3.Distance(a.transform.position, chest);
-                float score = a.radarAlt < 20f ? distance * 3f : distance; // airborne first; parked jets are an afterthought
+                float score = a.radarAlt < 20f ? distance * 3f : distance;
                 if (score >= bestScore) continue;
                 bestScore = score;
                 best = a;
@@ -262,7 +252,6 @@ namespace BoscaliSummer.Modules.Spooktober.Kaiju.Runtime
             return best;
         }
 
-        /// <summary>Where the target has been over the last few seconds, for the beam's lag.</summary>
         private void Track(float now)
         {
             if (target == null)
@@ -317,7 +306,6 @@ namespace BoscaliSummer.Modules.Spooktober.Kaiju.Runtime
                 if (KaijuRig.Spots[i].Kind == Weakspot.Sac && Body.Alive(i)) sacs.Add(i);
             if (targets.Count == 0 || sacs.Count == 0) return;
 
-            // An IR seeker drops its target at launch unless the launching side tracks it: the kaiju sees everything.
             foreach (Aircraft a in targets) hq?.RpcUpdateTrackingInfo(a.persistentID);
             var ids = new List<uint>();
             int count = KaijuRules.SpikesPerVolley(d);
@@ -349,7 +337,6 @@ namespace BoscaliSummer.Modules.Spooktober.Kaiju.Runtime
             }
         }
 
-        /// <summary>Area damage to everything but the kaiju (beam splash, footfalls).</summary>
         private void Burn(Vector3 at, float radius, float impact, PersistentID dealer)
         {
             int n = Physics.OverlapSphereNonAlloc(at, radius, Overlap, ~0, QueryTriggerInteraction.Ignore);
@@ -365,7 +352,6 @@ namespace BoscaliSummer.Modules.Spooktober.Kaiju.Runtime
             Array.Clear(Overlap, 0, n);
         }
 
-        /// <summary>A mountain needs no spotting: every other side tracks the live weak spots, so HUDs can designate them.</summary>
         private void Reveal()
         {
             foreach (FactionHQ other in FactionRegistry.GetAllHQs())
@@ -415,7 +401,6 @@ namespace BoscaliSummer.Modules.Spooktober.Kaiju.Runtime
             return Vector3.Distance(p, a + ab * t);
         }
 
-        /// <summary>Global ground height under a point: terrain, or a wading depth below the sea.</summary>
         private static float Ground(Vector3 global)
         {
             Vector3 top = new GlobalPosition(global.x, 8000f, global.z).ToLocalPosition();

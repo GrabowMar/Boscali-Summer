@@ -1,7 +1,5 @@
 namespace BoscaliSummer.Modules.Wing.Domain
 {
-    /// <summary>Skips optional polish for a couple of frames after a hitch. Survival, formation
-    /// physics, and HUD never consult this gate.</summary>
     internal static class WingFrameGate
     {
         public const float HitchSeconds = 0.0335f;

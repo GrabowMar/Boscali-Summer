@@ -3,12 +3,6 @@ using BoscaliSummer.Modules.Intel.Domain;
 
 namespace BoscaliSummer.Modules.Intel.Runtime
 {
-    /// <summary>
-    /// The one pre-war pass (see PreWarRules): every live, mission-placed, static air-defence
-    /// installation of a non-neutral faction goes to every OTHER faction's picture not yet
-    /// seeded. Mission-placed means linked to a SavedUnit (host) or carrying the mission's
-    /// unique name (a replicated SyncVar, so a client can tell too). At most 4096 units.
-    /// </summary>
     internal static class PreWarSeeder
     {
         public const int MaximumUnitScan = 4096;

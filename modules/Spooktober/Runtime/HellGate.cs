@@ -7,16 +7,6 @@ using Random = UnityEngine.Random;
 
 namespace BoscaliSummer.Modules.Spooktober.Runtime
 {
-    /// <summary>
-    /// Hell's Army, the third boss (host only, single player like GHOST). A ground rift tears open ahead of the host's aircraft
-    /// (dark throat and disturbed ash) with a ring of AA wardens held round it, then themed waves (<see cref="HellRules"/>: scouts,
-    /// iron, skyfire, horde, bigger each lap) pour out of it one unit at a time: ground vehicles that drive on the nearest enemy
-    /// airbase, and from the second wave hellish gunships and jets. The gate grows with every wave. Everything is on the HELL side,
-    /// hostile to all; every listed side is fed its tracks (HELL is unlisted, so radars never see it) and HELL is fed what stands
-    /// near its units. Ground superiority captures and corrupts bases, strengthening reinforcements. Diving into the rift calls
-    /// <see cref="Enter"/>: the pocket dimension holds three damageable anchors. Broken anchors suppress the invasion across
-    /// retreats and re-entry; breaking all three shuts the gate and restores occupied territory.
-    /// </summary>
     internal static class HellGate
     {
         internal const string Name = "HELL'S ARMY";
@@ -33,28 +23,24 @@ namespace BoscaliSummer.Modules.Spooktober.Runtime
         private static bool haveAlong, faltered;
         private static int serial;
 
-        /// <summary>Raised on the host when the gate is shut by the player (not on a dismiss).</summary>
         internal static event Action Defeated;
 
         public static int Waves, Spawned, SpawnedAir, Entered, Falters;
         internal static float OpenedAt { get; private set; }
         public static bool WasDefeated;
 
-        /// <summary>The last wave's theme (sim readout).</summary>
         public static HellTheme LastTheme;
 
         public static bool Alive => portal != null && portal.Alive;
 
         public static HellPortal Portal => Alive ? portal : null;
 
-        /// <summary>The ground attackers on the field.</summary>
         public static IReadOnlyList<Unit> Units => Army;
 
         public static IReadOnlyList<Unit> Aircraft => Air;
 
         public static IReadOnlyList<Unit> Guards => Wardens;
 
-        // Keep object references after the HQ is forgotten: ownership checks alone cannot detect an orphan then.
         public static int CleanupRequested => CleanupUnits.Count;
         public static int CleanupRemaining
         {
@@ -67,18 +53,16 @@ namespace BoscaliSummer.Modules.Spooktober.Runtime
             }
         }
 
-        /// <summary>Why the gate cannot open now, or null.</summary>
         public static string CannotSpawn()
         {
             if (!GameAccess.IsServer()) return "HOST ONLY";
             if (GhostSide.RemoteClients()) return Name + ": SINGLE PLAYER ONLY FOR NOW";
             if (!GameManager.GetLocalAircraft(out global::Aircraft host) || host == null || host.disabled) return Name + ": GET AIRBORNE FIRST";
             if (Roll(HellTheme.Horde, false).Count == 0) return Name + ": NO VEHICLES";
-            // Probed here too, so the menu never sends the boss on the field away for a gate that then finds no ground.
+
             return Site(host, out _, out _) ? null : Name + ": NO LAND IN REACH";
         }
 
-        /// <summary>Host: tears the gate open on dry land 5-13 km from the host's aircraft (ahead first), facing it. The menu line.</summary>
         public static string Spawn()
         {
             string why = CannotSpawn();
@@ -96,7 +80,7 @@ namespace BoscaliSummer.Modules.Spooktober.Runtime
             WasDefeated = haveAlong = faltered = false;
             CleanupUnits.Clear();
             Pending.Clear();
-            nextWave = Time.time + HellRules.FirstWaveSeconds; // the gate opens first, the army a breath later
+            nextWave = Time.time + HellRules.FirstWaveSeconds;
             nextStream = nextOrders = nextFeed = 0f;
             PostWardens(ground, toward);
             FallenAce.Announce("THE GATE IS OPEN");
@@ -106,7 +90,6 @@ namespace BoscaliSummer.Modules.Spooktober.Runtime
             return Name + ": THE GATE IS OPEN";
         }
 
-        /// <summary>Host: shuts the gate without a defeat (the menu's DISMISS).</summary>
         public static string Dismiss()
         {
             if (!Alive) return "NO BOSS";
@@ -114,9 +97,6 @@ namespace BoscaliSummer.Modules.Spooktober.Runtime
             return Name + " DISMISSED";
         }
 
-        /// <summary>
-        /// The player dives into the rift. Entering is the start of the anchor battle, never a defeat by itself.
-        /// </summary>
         public static void Enter()
         {
             if (!Alive || HellDimension.Inside) return;
@@ -128,14 +108,12 @@ namespace BoscaliSummer.Modules.Spooktober.Runtime
             }
         }
 
-        /// <summary>Host: the army burns away, the portal collapses and HELL is forgotten; a defeat credits the chain.</summary>
         internal static void Close(bool defeated)
         {
             HellDimension.Clear(true);
             HellAtmosphere.Clear();
             HellTerritory.Clear();
-            // Restore native base buildings first; never destroy a scene facility after a partial restoration failure.
-            // Native reinforcements are outside the wave lists, while recent wave spawns may not have registered yet.
+
             var departing = new HashSet<Unit>();
             if (UnitRegistry.allUnits != null)
                 foreach (Unit unit in UnitRegistry.allUnits)
@@ -176,7 +154,6 @@ namespace BoscaliSummer.Modules.Spooktober.Runtime
             Defeated?.Invoke();
         }
 
-        /// <summary>Scene reset: the scene took the portal and the army with it.</summary>
         internal static void Forget()
         {
             HellDimension.Clear(false);
@@ -192,7 +169,6 @@ namespace BoscaliSummer.Modules.Spooktober.Runtime
             CleanupUnits.Clear();
         }
 
-        /// <summary>Host, every frame while the gate is open: waves, the stream out of the gate, orders, tracks and the fly-through.</summary>
         internal static void Frame(float now)
         {
             if (!Alive) return;
@@ -206,7 +182,6 @@ namespace BoscaliSummer.Modules.Spooktober.Runtime
             Wardens.RemoveAll(u => u == null || u.disabled || !HellSide.Side.Owns(u.NetworkHQ));
             if (Waves > 0 && Army.Count == 0 && Air.Count == 0 && Pending.Count == 0 && !faltered)
             {
-                // The player wiped out everything that came through: the gate falters and the next wave is late.
                 faltered = true;
                 Falters++;
                 nextWave += HellRules.FalterSeconds;
@@ -235,7 +210,6 @@ namespace BoscaliSummer.Modules.Spooktober.Runtime
             if (!HellDimension.Inside) FlyThrough();
         }
 
-        /// <summary>Queues the wave (ground first, aircraft last, so the jets break out over the column), announces it and grows the gate.</summary>
         private static void Wave()
         {
             HellTheme theme = HellRules.Theme(Waves);
@@ -257,7 +231,6 @@ namespace BoscaliSummer.Modules.Spooktober.Runtime
             portal.Shockwave();
         }
 
-        /// <summary>One unit through the gate: a vehicle rolls out in front of it, an aircraft flies out of the disc.</summary>
         private static void Emit(UnitDefinition definition)
         {
             FactionHQ hell = HellSide.Side.HQ;
@@ -306,7 +279,6 @@ namespace BoscaliSummer.Modules.Spooktober.Runtime
             Burst(unit.transform.position + Vector3.up * 3f);
         }
 
-        /// <summary>The gate's AA ring: <see cref="HellRules.Wardens"/> air-defence vehicles held in place round its foot.</summary>
         private static void PostWardens(Vector3 ground, Vector3 toward)
         {
             FactionHQ hell = HellSide.Side.HQ;
@@ -333,8 +305,6 @@ namespace BoscaliSummer.Modules.Spooktober.Runtime
             }
         }
 
-        /// <summary>On to the nearest enemy-held airbase within 45 km (the invasion's goal), else the nearest enemy vehicle, ship or
-        /// building within 30 km, else the host's aircraft's ground point. Units shoot what they meet on the way.</summary>
         private static void March(Unit unit)
         {
             if (!(unit is GroundVehicle vehicle) || vehicle.disabled || vehicle.UnitCommand == null) return;
@@ -374,9 +344,6 @@ namespace BoscaliSummer.Modules.Spooktober.Runtime
             vehicle.UnitCommand.SetDestination(goal, true);
         }
 
-        /// <summary>HELL is unlisted: every listed side gets the tracks of everything on HELL (so the player sees and locks it, and
-        /// the AI fights it), and HELL gets what stands within 6 km of its ground units or 15 km of its aircraft (the game's AI only
-        /// shoots at a fresh track).</summary>
         private static void Feed()
         {
             FactionHQ hell = HellSide.Side.HQ;
@@ -412,8 +379,6 @@ namespace BoscaliSummer.Modules.Spooktober.Runtime
 
         private static bool Enemy(Unit unit) => unit != null && !unit.disabled && HellSide.IsHostile(unit.NetworkHQ);
 
-        /// <summary>The host descending through the horizontal rift's entry height between frames
-        /// (<see cref="HellRules.EnteredRift"/>, at the gate's grown size), before reaching the ground.</summary>
         private static void FlyThrough()
         {
             if (!GameManager.GetLocalAircraft(out global::Aircraft host) || host == null || host.disabled) { haveAlong = false; return; }
@@ -427,8 +392,6 @@ namespace BoscaliSummer.Modules.Spooktober.Runtime
             if (crossed) Enter();
         }
 
-        /// <summary>The definitions this build has for <paramref name="theme"/>'s ground or air roster (lookups cached per scene; a
-        /// duplicate key weights the pick). Reuses one list: the caller picks from it before the next call.</summary>
         private static List<UnitDefinition> Roll(HellTheme theme, bool air)
         {
             Encyclopedia book = Encyclopedia.i;
@@ -454,14 +417,13 @@ namespace BoscaliSummer.Modules.Spooktober.Runtime
                             found = definition;
                             break;
                         }
-                    Flyers[word] = found; // a miss is cached as null too
+                    Flyers[word] = found;
                 }
                 if (found != null) Pool.Add(found);
             }
             return Pool;
         }
 
-        /// <summary>The airframe's first standard loadout (null flies it clean).</summary>
         private static NuclearOption.SavedMission.Loadout Loadout(AircraftDefinition definition)
         {
             StandardLoadout[] standard = definition.aircraftParameters != null ? definition.aircraftParameters.StandardLoadouts : null;
@@ -471,7 +433,6 @@ namespace BoscaliSummer.Modules.Spooktober.Runtime
             return null;
         }
 
-        /// <summary>A rotorcraft starts slow; a jet at about its corner speed (ARES's rule).</summary>
         private static float CruiseSpeed(AircraftDefinition definition)
         {
             AircraftParameters p = definition.aircraftParameters;
@@ -488,7 +449,6 @@ namespace BoscaliSummer.Modules.Spooktober.Runtime
             else if (pilot.AIHeloCombatState != null) pilot.SwitchState(pilot.AIHeloCombatState);
         }
 
-        /// <summary>Dry, near-level land 5-13 km from the host (ahead first, then fanning out and behind); the gate faces the host.</summary>
         private static bool Site(global::Aircraft host, out Vector3 ground, out Vector3 toward)
         {
             Vector3 from = host.transform.position;
@@ -505,7 +465,6 @@ namespace BoscaliSummer.Modules.Spooktober.Runtime
             return false;
         }
 
-        /// <summary>The terrain (or sea) point under <paramref name="at"/>, whatever its height.</summary>
         private static Vector3 Ground(Vector3 at)
         {
             var origin = new Vector3(at.x, Datum.LocalSeaY + 9000f, at.z);
@@ -531,8 +490,6 @@ namespace BoscaliSummer.Modules.Spooktober.Runtime
         }
     }
 
-    /// <summary>Host: runs <see cref="HellGate.Frame"/> while the gate is open, and shuts it (no defeat) the frame a remote player
-    /// connects, like the FALLEN ACE: HELL cannot exist on a client (R15).</summary>
     internal sealed class HellGateDirector : MonoBehaviour, Core.Lifecycle.ISceneService
     {
         public void ResetForScene() => HellGate.Forget();
@@ -552,7 +509,6 @@ namespace BoscaliSummer.Modules.Spooktober.Runtime
             try { HellGate.Frame(Time.time); }
             catch (Exception e)
             {
-                // A broken gate would stand there forever making nothing: close it (not a defeat) and say so, once per gate.
                 Plugin.Logger.LogError("[Spooktober] HELL'S ARMY director: " + e);
                 HellGate.Close(false);
                 FallenAce.Announce("THE GATE COLLAPSED");

@@ -5,18 +5,16 @@ using BoscaliSummer.Core.Contracts;
 
 namespace BoscaliSummer.Modules.Command.Domain
 {
-    /// <summary>One line of PRODUCTION RETURN: a stock row with the plants on it, or a LOW row nobody produces.</summary>
     internal sealed class StrLineRow
     {
         public string Name = "", Time = "";
         public bool Aircraft, Pinned, Low, NoPlant;
         public int Row, Plants, Count, Target;
-        /// <summary>0..1 toward the next unit; 0 with no plant or while resting.</summary>
+
         public float Progress;
         public bool Resting;
     }
 
-    /// <summary>Pure: the NATION view as the STR rows, tiles and ticker words (annex: nation desk section 4). No clock, no service.</summary>
     internal static class StrNationView
     {
         public const int MaxLines = 2;
@@ -36,11 +34,6 @@ namespace BoscaliSummer.Modules.Command.Domain
 
         public static bool IsLow(StockView s) => s.Target > 0 && s.Count * 2 < s.Target;
 
-        /// <summary>
-        /// Fills <paramref name="rows"/> (pooled, length MaxLines) with the two arms, AIR FORCE then GROUND FORCES: every aircraft
-        /// (vehicle) stock row summed, each counted up to its target. An arm the faction has no stock rows for is left out. Returns the count.
-        /// <c>Row</c> is the PRIORITY policy that favours the arm and <c>Pinned</c> says it is the favoured one.
-        /// </summary>
         public static int Lines(NationView v, StrLineRow[] rows)
         {
             int n = 0;
@@ -83,7 +76,6 @@ namespace BoscaliSummer.Modules.Command.Domain
 
         private static readonly StrLineRow[] arms = new StrLineRow[MaxLines];
 
-        /// <summary>Line 1 of the BOARD ticker, always present: when each arm gets its next delivery.</summary>
         public static string NextLine(NationView v)
         {
             int n = Lines(v, arms);
@@ -100,7 +92,6 @@ namespace BoscaliSummer.Modules.Command.Domain
             return t;
         }
 
-        /// <summary>Line 2: the arm under half strength, or "".</summary>
         public static string LowLine(NationView v)
         {
             int n = Lines(v, arms);

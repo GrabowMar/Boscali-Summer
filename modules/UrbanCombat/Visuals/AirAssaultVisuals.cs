@@ -7,10 +7,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Garrisons
 {
-    /// <summary>
-    /// HALO paratrooper stick and Ibis fast-rope visuals. Client-local and cosmetic:
-    /// the server resolves the drop's outcome in AirAssaultController on its own clock.
-    /// </summary>
     internal static class AirAssaultVisuals
     {
         internal readonly struct HaloStickSnapshot
@@ -80,7 +76,6 @@ namespace BoscaliSummer.Garrisons
             return true;
         }
 
-        /// <summary>Jumper and canopy templates riding inactive inside the bundled mount prefab.</summary>
         private static bool TryHaloTemplates(out GameObject jumper, out GameObject canopy)
         {
             jumper = canopy = null;
@@ -106,28 +101,19 @@ namespace BoscaliSummer.Garrisons
             go.AddComponent<HaloDropOperation>().Initialize(plan, startDelay, jumper, canopy, aircraft);
         }
 
-        /// <summary>
-        /// Draws a HALO stick by sampling its <see cref="HaloGlidePlan"/> every frame: no physics,
-        /// so every peer shows the same flight. When the carrier aircraft is present, each pair
-        /// runs down the open cargo bay ramp, leaps off the lip and smoothly blends into the plan's
-        /// wingsuit formation so the drop stays anchored to the aircraft even while manoeuvring.
-        /// The plan is in global coordinates; samples become local positions after the floating-origin
-        /// shift (CameraStateManager.LateUpdate, order 2), hence the late LateUpdate.
-        /// </summary>
         [DefaultExecutionOrder(1000)]
         private sealed class HaloDropOperation : MonoBehaviour
         {
-            /// <summary>Seconds between smoke puffs; at ~48 m/s glide speed (~0.75 m spacing) overlapping puffs form a seamless volumetric ribbon.</summary>
             private const float PuffInterval = 0.016f;
-            /// <summary>Longest stretch a single frame catches up after a hitch; beyond it the trail skips rather than bursts.</summary>
+
             private const float MaximumCatchUp = 0.35f;
-            /// <summary>Live puffs for a full stick: 16 jumpers x (6.5 s life / 0.016 s) ~ 6500, with headroom.</summary>
+
             private const int MaximumTrailPuffs = 8192;
-            /// <summary>Time spent running down the open cargo bay ramp before leaping off the lip.</summary>
+
             private const float RampRunSeconds = 0.85f;
-            /// <summary>Seconds over which a live-ramp exit Hermite-blends onto the deterministic glide plan.</summary>
+
             private const float ExitBlendSeconds = 5.5f;
-            /// <summary>Time after leaving the lip to rotate from the aft-facing dive into the plan heading.</summary>
+
             private const float ExitTurnSeconds = 1.15f;
             private static readonly string[] BodyShapes = { "Track", "Exit", "Hang", "SteerL", "SteerR", "Flare", "Land" };
 
@@ -298,7 +284,7 @@ namespace BoscaliSummer.Garrisons
                     if (rampLatch != null)
                     {
                         Vector3 lipBase = rampLatch.position;
-                        // If the ramp hasn't swung down yet (e.g. instant automation drop), drop slightly below the closed latch.
+
                         bool stillClosed = fuselageLatch != null && (lipBase - fuselageLatch.position).sqrMagnitude < 0.35f;
                         rampLip = lipBase + rampUp * (stillClosed ? -0.45f : HaloGlidePlan.PelvisHeight * 0.9f) - acForward * 0.25f;
                         bayInside = rampLip + acForward * 4.2f + acUp * 0.45f;
@@ -325,11 +311,6 @@ namespace BoscaliSummer.Garrisons
                 return true;
             }
 
-            /// <summary>
-            /// One emitter for the whole stick, silent on its own: <see cref="EmitNozzleTrail"/> places puffs
-            /// directly along each burning ankle nozzle's path. Local to the drop, so the trail rides the
-            /// floating origin with the rest of the stick.
-            /// </summary>
             private ParticleSystem CreateTrail()
             {
                 var go = new GameObject("HALO smoke trail");
@@ -355,7 +336,6 @@ namespace BoscaliSummer.Garrisons
                 var shape = particles.shape;
                 shape.enabled = false;
 
-                // Overlapping plume right off the ankle canister that billows smoothly into a wide ribbon.
                 var size = particles.sizeOverLifetime;
                 size.enabled = true;
                 size.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(
@@ -364,7 +344,6 @@ namespace BoscaliSummer.Garrisons
                     new Keyframe(0.38f, 2.55f),
                     new Keyframe(1f, 4.4f)));
 
-                // Flare-lit orange at the nozzle -> vivid crimson tactical HALO smoke -> dusky rose-grey as it thins.
                 var fade = particles.colorOverLifetime;
                 fade.enabled = true;
                 var gradient = new Gradient();
@@ -384,18 +363,15 @@ namespace BoscaliSummer.Garrisons
                     });
                 fade.color = gradient;
 
-                // Slow billowing roll so puffs read as volumetric smoke rather than static stamps.
                 var rot = particles.rotationOverLifetime;
                 rot.enabled = true;
                 rot.z = new ParticleSystem.MinMaxCurve(-0.55f, 0.55f);
 
-                // Exhaust velocity bursts off the canister then decelerates smoothly into the ambient air.
                 var drag = particles.limitVelocityOverLifetime;
                 drag.enabled = true;
                 drag.limit = 1.4f;
                 drag.dampen = 0.22f;
 
-                // Gentle high-altitude curling and eddies so the ribbon breaks up organically.
                 var noise = particles.noise;
                 noise.enabled = true;
                 noise.strength = 0.7f;
@@ -470,7 +446,6 @@ namespace BoscaliSummer.Garrisons
             private void Draw(int index, Jumper j, float t, float dt, bool hasRamp,
                 Vector3 bayInside, Vector3 rampLip, Vector3 rampUp, Vector3 acForward, Vector3 acRight, Vector3 acVelocity)
             {
-                // Pre-exit ramp run: paratroopers step out of the cargo bay in pairs and sprint off the open ramp lip.
                 if (hasRamp && t < j.ExitAt && t >= j.ExitAt - RampRunSeconds)
                 {
                     if (!j.Body.gameObject.activeSelf) j.Body.gameObject.SetActive(true);
@@ -489,9 +464,9 @@ namespace BoscaliSummer.Garrisons
 
                     Array.Clear(weights, 0, weights.Length);
                     float dive = Scalar.SmoothStep(0.35f, 1f, u);
-                    weights[1] = dive;                 // Exit
-                    weights[6] = (1f - dive) * 0.55f;  // Land (crouched athletic run)
-                    weights[5] = (1f - dive) * 0.45f;  // Flare (arms braced)
+                    weights[1] = dive;
+                    weights[6] = (1f - dive) * 0.55f;
+                    weights[5] = (1f - dive) * 0.45f;
                     if (j.BodyMesh != null)
                         for (int k = 0; k < weights.Length; k++)
                             if (j.Shapes[k] >= 0) j.BodyMesh.SetBlendShapeWeight(j.Shapes[k], weights[k] * 100f);
@@ -513,8 +488,6 @@ namespace BoscaliSummer.Garrisons
                     return;
                 }
 
-                // Capture the exact live ramp lip position & velocity the moment this jumper steps off,
-                // then C1-Hermite blend onto the deterministic glide plan over ExitBlendSeconds.
                 if (!j.LiveExitCaptured && hasRamp && t >= j.ExitAt && t < j.ExitAt + ExitBlendSeconds)
                 {
                     j.LiveExitCaptured = true;
@@ -595,7 +568,7 @@ namespace BoscaliSummer.Garrisons
                 if ((index % HaloGlidePlan.TeamSize) == 0 &&
                     (s.Phase == HaloPhase.Deploy || s.Phase == HaloPhase.Canopy || s.Phase == HaloPhase.Landed))
                     flares.DrawStrobe(localPos + Vector3.up * 0.85f, t + index * 0.37f, s.Phase == HaloPhase.Landed);
-                // Pitch tips the head forward into the belly-down glide; toggles bank the canopy turn.
+
                 Quaternion planRot = Quaternion.LookRotation(s.Heading, Vector3.up) * Quaternion.Euler(s.Pitch, 0f, -s.Steer * 14f);
                 if (j.LiveExitCaptured && t - j.ExitAt < ExitTurnSeconds)
                 {
@@ -612,7 +585,6 @@ namespace BoscaliSummer.Garrisons
                     for (int k = 0; k < weights.Length; k++)
                         if (j.Shapes[k] >= 0) j.BodyMesh.SetBlendShapeWeight(j.Shapes[k], weights[k] * 100f);
 
-                // Smooth flare ignition flash & burnout envelope.
                 bool ignitionBurst = s.Smoke && !j.WasBurning;
                 if (ignitionBurst) j.IgnitionFlash = 1f;
                 j.WasBurning = s.Smoke;
@@ -640,7 +612,6 @@ namespace BoscaliSummer.Garrisons
                 if (j.Canopy.gameObject.activeSelf != chute) j.Canopy.gameObject.SetActive(chute);
                 if (chute && j.CanopyMesh != null)
                 {
-                    // Packed -> snivel (slider holds it narrow) -> open.
                     float packed = Mathf.Clamp01(1f - s.Canopy * 2f);
                     float snivel = s.Canopy < 0.5f ? s.Canopy * 2f : 2f - s.Canopy * 2f;
                     if (j.Packed >= 0) j.CanopyMesh.SetBlendShapeWeight(j.Packed, packed * 100f);
@@ -648,7 +619,6 @@ namespace BoscaliSummer.Garrisons
                 }
             }
 
-            /// <summary>Crossfade weights over the baked poses; they always sum to one.</summary>
             private void Pose(HaloSample s)
             {
                 Array.Clear(weights, 0, weights.Length);
@@ -656,7 +626,7 @@ namespace BoscaliSummer.Garrisons
                 switch (s.Phase)
                 {
                     case HaloPhase.Exit:
-                        // Arch out of the tumble into the track as the body levels.
+
                         float level = Mathf.Clamp01((s.Pitch - 10f) / 70f);
                         weights[exit] = 1f - level;
                         weights[plan.LowDrop ? hang : track] += level;
@@ -681,10 +651,6 @@ namespace BoscaliSummer.Garrisons
                 }
             }
 
-            /// <summary>
-            /// Emits dense, continuous smoke puffs directly along each burning ankle nozzle's frame path,
-            /// alternating left and right boots so dual jets merge into a billowing sky-ribbon.
-            /// </summary>
             private void EmitNozzleTrail(Jumper j, Vector3 leftWorld, Vector3 rightWorld, Vector3 velocity, float dt, bool active)
             {
                 Vector3 curLeft = trail.transform.InverseTransformPoint(leftWorld);
@@ -774,12 +740,6 @@ namespace BoscaliSummer.Garrisons
             go.AddComponent<RopeOperation>().Extraction(aircraft, site, count, height);
         }
 
-        /// <summary>
-        /// Ibis rope work drawn from a <see cref="FastRopePlan"/>: two ropes off the side doors,
-        /// troopers posed from the plan's phases, insertion ropes cut away to fall once the squad is
-        /// down, extraction ropes reeled in with the riders. Plan points are global; the doors are
-        /// read from the live helicopter every frame after the floating-origin shift.
-        /// </summary>
         [DefaultExecutionOrder(1000)]
         private sealed class RopeOperation : MonoBehaviour
         {
@@ -845,7 +805,7 @@ namespace BoscaliSummer.Garrisons
             {
                 Aircraft = aircraft;
                 startAt = Time.time;
-                // The troop bench sits in the cabin; the side doors are either side of it.
+
                 MountedTroops bench = aircraft.GetComponentInChildren<MountedTroops>();
                 Vector3 cabin = bench != null ? bench.transform.position : aircraft.transform.position;
                 cabinLocal = aircraft.transform.InverseTransformPoint(cabin);
@@ -889,10 +849,6 @@ namespace BoscaliSummer.Garrisons
                 Physics.Raycast(point + Vector3.up * 6f, Vector3.down, out RaycastHit hit, 30f, PhysicsLayers.StaticsMask, QueryTriggerInteraction.Ignore)
                     ? hit.point : point;
 
-            /// <summary>
-            /// On a roof: overwatch along its edges. Beside a building: stack up on the nearest wall
-            /// and go in. In the open: a kneeling perimeter.
-            /// </summary>
             private static Vector3[] Destinations(Vector3 landing, GameObject shell, int count, out bool enter)
             {
                 enter = false;
@@ -933,7 +889,7 @@ namespace BoscaliSummer.Garrisons
                     inward.y = 0f;
                     inward.Normalize();
                     Vector3 side = Vector3.Cross(Vector3.up, inward);
-                    // A file along the wall, point man at the corner of the entry.
+
                     for (int k = 0; k < count; k++)
                         d[k] = Ground(entry - inward * 0.8f + side * ((k % 2 == 0 ? 1f : -1f) * (0.6f + (k / 2) * 1.1f)));
                     enter = true;
@@ -973,7 +929,6 @@ namespace BoscaliSummer.Garrisons
                 if (s.Phase == RopePhase.Landing && lastPhase[i] == RopePhase.Sliding) SpawnDust(Local(s.Position));
                 lastPhase[i] = s.Phase;
 
-                // Plan points are where the boots are; the model pivots at the pelvis. Riders hang under the clip.
                 float lift = s.Phase == RopePhase.Riding ? -0.2f : HaloGlidePlan.PelvisHeight;
                 body.position = Local(s.Position) + Vector3.up * lift;
                 body.rotation = Quaternion.LookRotation(s.Heading, Vector3.up);
@@ -1011,7 +966,6 @@ namespace BoscaliSummer.Garrisons
                     Vector3 top;
                     if (cut)
                     {
-                        // Released at the door: the free end falls and the rope piles at its foot.
                         float fall = t - cutAt;
                         if (fall > 6f)
                         {

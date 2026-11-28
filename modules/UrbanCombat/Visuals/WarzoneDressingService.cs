@@ -7,13 +7,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Garrisons
 {
-    /// <summary>
-    /// Client-local street dressing around garrisoned zones: sandbag arcs, concrete
-    /// chicanes and burnt-car husks derived deterministically from replicated defense
-    /// names, so every peer builds the same warzone with no network traffic. One mesh
-    /// per material for the whole scene, rebuilt at most every 30 s when membership
-    /// changes. No colliders, no lights.
-    /// </summary>
     internal sealed class WarzoneDressingService : MonoBehaviour, ISceneService
     {
         private const float RebuildInterval = 30f;
@@ -29,7 +22,6 @@ namespace BoscaliSummer.Garrisons
         private static Material charMaterial;
         private UrbanCombatSettings urban;
 
-        /// <summary>Set by UrbanCombatModule.Install; unset, the dressing stays off.</summary>
         internal void Configure(UrbanCombatSettings settings) => urban = settings;
 
         public void ResetForScene()
@@ -94,8 +86,7 @@ namespace BoscaliSummer.Garrisons
                 else
                     EmitBarricade(ground, yaw, sand, concrete);
             }
-            // Vertices are baked in world space: parent under Datum.origin keeping that world
-            // position so floating-origin shifts carry the dressing with the garrisons.
+
             root = new GameObject("BoscaliSummer.WarzoneDressing");
             root.transform.SetParent(Datum.origin, true);
             EmitMesh(sand, MaterialProvider.GetSandbagMaterial(), "Sand", root.transform);

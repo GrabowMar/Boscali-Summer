@@ -4,10 +4,6 @@ using static BoscaliSummer.Core.Contracts.ScopeTone;
 
 namespace BoscaliSummer.Modules.Hud.Presentation
 {
-    /// <summary>
-    /// The glyph of a <see cref="GaugeSpec"/> on the gauge line (LAYOUT.md 3.6; the prototype's <c>gaugeGlyph</c>): a shape of radius <c>r</c> (6) about (cx, cy), strokes 2 units, the track FAINT at 1 unit and the value in INK or
-    /// BRIGHT (the gauge's own tone when it is a caution or a warning). arc: 270 degrees; ring: a full turn (with TickCount segments: a phase dial); needle: a bearing; bars: signal in quarters; bar: a 3 unit bar (notches at Ticks); mode: a dashed line with a chevron riding it.
-    /// </summary>
     internal static class GaugePainter
     {
         public static void Glyph(ScopeCanvas g, in GaugeSpec s, float cx, float cy, float r, float alpha = 1f)
@@ -21,7 +17,7 @@ namespace BoscaliSummer.Modules.Hud.Presentation
                     if (v > 0.005f) g.Arc(cx, cy, r, 225f, 225f + 270f * v, fig, alpha, 2f);
                     break;
                 case GaugeKind.Ring when s.TickCount > 1:
-                    // a phase dial: TickCount equal segments from the top, clockwise, lit up to Value (the last lit one BRIGHT), the rest DIM
+
                     int segs = s.TickCount, litSeg = (int)System.Math.Round(v * segs);
                     for (int i = 0; i < segs; i++)
                     {
@@ -50,7 +46,7 @@ namespace BoscaliSummer.Modules.Hud.Presentation
                     break;
                 case GaugeKind.Bar:
                     g.Bar(cx - r, cy - 1f, r * 2f, 3f, v, tone);
-                    for (int i = 0; i < s.TickCount && s.Ticks != null && i < s.Ticks.Length; i++)      // notches: segment gaps / thresholds
+                    for (int i = 0; i < s.TickCount && s.Ticks != null && i < s.Ticks.Length; i++)
                         g.Fill((float)System.Math.Round(cx - r + r * 2f * Scalar.Clamp01(s.Ticks[i])), cy - 1f, 1f, 3f, s.TickTone, alpha);
                     break;
                 default:

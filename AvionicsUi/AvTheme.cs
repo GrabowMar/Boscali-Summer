@@ -3,13 +3,8 @@ using UnityEngine;
 
 namespace NOAvionics
 {
-    /// <summary>
-    /// Live game theme accessor and color/string conversion helpers shared across mods.
-    /// Bridges safely to ThemeManager.Active with fixed fallbacks.
-    /// </summary>
     public static class AvTheme
     {
-        // The live game theme, or a fixed colour when the theme is not up yet.
         private static Color Live(System.Func<ColorTheme, Color> read, float r, float g, float b)
         {
             try { return read(ThemeManager.Active.ColorTheme); }

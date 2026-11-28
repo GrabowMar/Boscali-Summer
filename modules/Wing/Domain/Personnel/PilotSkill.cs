@@ -4,10 +4,6 @@ using BoscaliSummer.Core.Math;
 
 namespace BoscaliSummer.Modules.Wing.Domain
 {
-    /// <summary>How a squadron pilot flies (parent plan M3: the per-pilot profile from rank and perks): rank raises the
-    /// flight pipeline's precision (tighter guidance) and aggression (a wider bank ceiling), scaled by the rank-effect
-    /// setting (0 turns progression off); Wingman Instinct adds precision, Energy Fighter and Apex Hunter add
-    /// aggression; both are capped.</summary>
     internal static class PilotSkill
     {
         public static float BasePrecision = 0.9f, PrecisionPerRank = 0.06f, MaxPrecision = 1.2f, InstinctPrecision = 0.05f;

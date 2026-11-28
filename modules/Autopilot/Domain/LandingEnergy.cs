@@ -3,10 +3,6 @@ using BoscaliSummer.Core.Math;
 
 namespace BoscaliSummer.Modules.Autopilot.Domain
 {
-    /// <summary>
-    /// Approach energy: stall floor, hot bleed, flare cap, rollout brakes, damage scale.
-    /// Pure so the test runner links it; the controller only feeds speeds and altitudes.
-    /// </summary>
     internal static class LandingEnergy
     {
         public readonly struct Result
@@ -46,10 +42,8 @@ namespace BoscaliSummer.Modules.Autopilot.Domain
             return new Result(throttle, brake);
         }
 
-        /// <summary>Damaged airframes fly a slower final so there is less energy to kill.</summary>
         public static float SpeedScale(float severity) => 1f - 0.15f * Clamp01(severity);
 
-        /// <summary>Bank the native AutoAim is allowed, reduced as parts come off.</summary>
         public static float BankLimit(float baseBank, float severity) =>
             baseBank * (1f - 0.4f * Clamp01(severity));
 

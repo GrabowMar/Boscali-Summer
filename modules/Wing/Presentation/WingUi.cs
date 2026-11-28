@@ -7,16 +7,12 @@ using UnityEngine.UI;
 
 namespace BoscaliSummer.Modules.Wing.Presentation
 {
-    /// <summary>The wing's own canvases (the takeover offer, the flight HUD strip) drawn from kit v2 primitives. Rects are top-left with
-    /// y growing down as a negative anchored y, as every WC builder.</summary>
     internal static class WingUi
     {
-        /// <summary>The game HUD's own font when a HUD panel has found one; null keeps the kit's face.</summary>
         public static TMP_FontAsset Font { get; set; }
 
         public static Color TextPrimary => AvTheme.Unity(AvTokens.TextPrimary);
 
-        /// <summary>The panel's ground: the kit's dark fill and edge behind everything, taking clicks.</summary>
         public static AvFrame Backdrop(RectTransform panel)
         {
             AvFrame f = AvFrame.Add(panel, "Backdrop", default);
@@ -41,7 +37,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             return label;
         }
 
-        /// <summary>A chamfered fill.</summary>
         public static AvFrame Panel(RectTransform parent, Rect rect, Color color)
         {
             AvFrame f = AvFrame.Add(parent, "Panel", AvChamfer.Diagonal(4f));
@@ -50,7 +45,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             return f;
         }
 
-        /// <summary>A thin filled line.</summary>
         public static Image Rule(RectTransform parent, Rect rect, Color color)
         {
             Image img = AvLay.Solid(parent, "Rule", color);
@@ -58,7 +52,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             return img;
         }
 
-        /// <summary>A transparent click target over <paramref name="rect"/>.</summary>
         public static Image HitButton(RectTransform parent, Rect rect, Action onClick)
         {
             Image hit = AvLay.Solid(parent, "HitTarget", Color.clear);

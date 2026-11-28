@@ -7,12 +7,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Chatter.Runtime
 {
-    /// <summary>
-    /// The radio's YES/NO askers for systems with no speaker of their own (2026-11-15): COMMAND offers each new contract (YES accepts it and puts it on the HUD),
-    /// OPS each perk that comes off its cooldown (YES arms it, then OPS asks to fire it at the pilot's aim), VANGUARD the drones when the pilot locks a new target
-    /// (YES sends them). Each answer reads its service again before it acts: what was asked about may be gone. The first look at each system is a baseline, so
-    /// joining a mission asks nothing; only airborne pilots are asked. Ticked every two seconds while the player flies.
-    /// </summary>
     internal sealed class RadioAsks
     {
         private const float ContractGap = 150f, PerkGap = 60f, DroneGap = 60f, AirborneAlt = 30f;
@@ -43,8 +37,6 @@ namespace BoscaliSummer.Modules.Chatter.Runtime
             Drones(radio, airborne);
         }
 
-        // ------------------------------------------------------------------ contracts
-
         private void Contracts(IChatter radio, bool airborne)
         {
             if (!ModuleServices.TryGet<ISecondaryObjectivesView>(out var board) || !board.IsFresh) return;
@@ -56,7 +48,7 @@ namespace BoscaliSummer.Modules.Chatter.Runtime
             {
                 if (o == null) continue;
                 if (o.IsActive) { seen.Add(o.Id); activeCount++; }
-                // A contract the faction held is done: Command says so.
+
                 if (o.IsComplete && active.Contains(o.Id) && contractsBaseline)
                     radio.Raise("command.contractdone", command, "contractdone:" + o.Id, ("title", o.Title ?? "the contract"));
                 if (o.IsOffered && !known.Contains(o.Id) && (offer == null || o.Id < offer.Id)) offer = o;
@@ -96,8 +88,6 @@ namespace BoscaliSummer.Modules.Chatter.Runtime
             radio.Raise("command.contractyes", radio.Station(ChatterNet.Command, "COMMAND"), "contractyes:" + id);
         }
 
-        // ------------------------------------------------------------------ OPS perks
-
         private void Perks(IChatter radio, bool airborne)
         {
             if (!ModuleServices.TryGet<IOpsPerks>(out var perks)) return;
@@ -109,12 +99,12 @@ namespace BoscaliSummer.Modules.Chatter.Runtime
                 if (string.IsNullOrEmpty(label)) continue;
                 listed.Add(label);
                 bool now = perks.PerkCooldown(i) <= 0 && !perks.PerkArmed(i);
-                // Newly ready: it came off its cooldown, or it joined the list ready.
+
                 bool was = ready.TryGetValue(label, out bool before) && before;
                 if (now && !was && perksBaseline && candidate == null) candidate = label;
                 ready[label] = now;
             }
-            // A perk that left the list starts over: next time it shows up ready, it is news.
+
             if (ready.Count > listed.Count)
             {
                 var gone = new List<string>();
@@ -140,7 +130,7 @@ namespace BoscaliSummer.Modules.Chatter.Runtime
             if (!ModuleServices.TryGet<IOpsPerks>(out var perks)) return;
             int i = PerkIndex(perks, perk);
             if (i < 0 || perks.PerkCooldown(i) > 0) return;
-            // The same press as the OPS page ARM button: the first press arms.
+
             if (!perks.PerkArmed(i)) perks.PerkPress(i);
             if (!perks.PerkArmed(i)) return;
             ChatterSpeaker ops = radio.Station(ChatterNet.Command, "OPS");
@@ -153,12 +143,10 @@ namespace BoscaliSummer.Modules.Chatter.Runtime
             if (!ModuleServices.TryGet<IOpsPerks>(out var perks)) return;
             int i = PerkIndex(perks, perk);
             if (i < 0 || !perks.PerkArmed(i)) return;
-            // The second press fires at the pilot's aim.
+
             perks.PerkPress(i);
             radio.Raise("command.fireyes", radio.Station(ChatterNet.Command, "OPS"), "fireyes:" + perk);
         }
-
-        // ------------------------------------------------------------------ VANGUARD drones
 
         private void Drones(IChatter radio, bool airborne)
         {

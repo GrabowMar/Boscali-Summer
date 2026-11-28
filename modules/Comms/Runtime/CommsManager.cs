@@ -14,7 +14,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Comms.Runtime
 {
-    /// <summary>What a left click on the open map does while COM owns it.</summary>
     internal enum CommsTool : byte
     {
         None = 0,
@@ -29,17 +28,6 @@ namespace BoscaliSummer.Modules.Comms.Runtime
         Measure,
     }
 
-    /// <summary>
-    /// The live half of COMMS. On the host it runs the <see cref="CommsAuthority"/> and hands
-    /// its routed messages to the transport and to its own player's view; on every peer it
-    /// keeps the <see cref="CommsClientState"/>, turns map gestures into requests, asks for a
-    /// snapshot whenever the player's side changes, and raises HUD notices for what arrives.
-    ///
-    /// <para>Map input borrows the shared <c>MapPicker</c> while a tool is armed, so a Wing
-    /// Command point order or an OPS call-in and a COMMS pen never fight over one click.
-    /// The two quick paths — hold-to-draw and the quick-ping key — are momentary and stand
-    /// down whenever another owner holds the map.</para>
-    /// </summary>
     internal sealed class CommsManager : MonoBehaviour, ISceneService, IMapBoxInput, IQuickCalls
     {
         public const string PickerOwner = "boscali.comms";
@@ -51,7 +39,6 @@ namespace BoscaliSummer.Modules.Comms.Runtime
         private const int MaxRawPenPoints = 4096;
         private const float SyncRetrySeconds = 5f;
 
-        /// <summary>A little over the host's own snapshot gate, so a side change right after a join is not turned away.</summary>
         private const float SyncGapSeconds = CommsAuthority.SyncGapSeconds + 0.5f;
         private const float SilentHostSeconds = 8f;
         private const float HighlightSeconds = 3.5f;
@@ -62,12 +49,10 @@ namespace BoscaliSummer.Modules.Comms.Runtime
         private CommsNet net;
         private ManualLogSource logger;
 
-        // The hold key counts only while COM is up (UpdateInput clears it otherwise), so Shift-drag boxes elsewhere.
         bool IMapBoxInput.BlocksBoxSelection => CommsInput.Typing() ||
             CommsInput.GestureActive ||
             (CommsInput.DrawHoldKey != KeyCode.None && Input.GetKey(CommsInput.DrawHoldKey));
 
-        /// <summary>Set by the COM panel: the screen is up over the big map. Map marks are made only then.</summary>
         public bool PanelOpen;
 
         private readonly CommsAuthority authority = new CommsAuthority();
@@ -76,27 +61,23 @@ namespace BoscaliSummer.Modules.Comms.Runtime
         private readonly List<CommsArrival> arrivals = new List<CommsArrival>(8);
         private readonly List<float> penPoints = new List<float>(512);
 
-        // ---- local choices --------------------------------------------------------------------
         public CommsTool Tool { get; private set; }
         public int PingKind;
         public int PenInk = 1;
         public int PenWidth = 1;
 
-        /// <summary>Who the next post reaches. ALL holds for one post, then falls back to TEAM.</summary>
         public CommsChannel Channel { get; private set; }
         public string LabelText = "";
 
-        // ---- gesture ------------------------------------------------------------------------
         private bool pressTracked;
         private Vector2 pressScreen;
         private bool gesture;
-        /// <summary>The button the stroke under way follows: right for an armed tool, left for hold-to-draw.</summary>
+
         private int gestureButton;
         private CommsTool gestureTool;
         private Vector2 lastPenScreen;
         private float anchorX, anchorZ, currentX, currentZ;
 
-        // ---- sync ---------------------------------------------------------------------------
         private int lastFaction = int.MinValue;
         private bool syncWanted = true;
         private bool awaitingSnapshot;
@@ -114,7 +95,6 @@ namespace BoscaliSummer.Modules.Comms.Runtime
         public bool IsHost => GameAccess.IsServer();
         public bool Online => GameAccess.IsServer() || (net != null && net.ClientActive);
 
-        /// <summary>A peer asked for a snapshot and heard nothing: the host probably lacks the mod.</summary>
         public bool HostSilent { get; private set; }
 
         public bool HasMeasure { get; private set; }
@@ -127,7 +107,6 @@ namespace BoscaliSummer.Modules.Comms.Runtime
         public float HighlightZ { get; private set; }
         public float HighlightUntil { get; private set; }
 
-        /// <summary>The stroke or shape being dragged right now, for the map layer's preview.</summary>
         public bool PreviewActive => gesture;
         public CommsTool PreviewTool => gestureTool;
         public IReadOnlyList<float> PreviewPen => penPoints;
@@ -173,7 +152,6 @@ namespace BoscaliSummer.Modules.Comms.Runtime
             CommsInput.DrawHoldKey = KeyCode.None;
         }
 
-        /// <summary>The transport re-registered: a new connection needs a fresh snapshot.</summary>
         public void OnTransportChanged()
         {
             syncWanted = true;
@@ -210,11 +188,6 @@ namespace BoscaliSummer.Modules.Comms.Runtime
             UpdateInput(now);
         }
 
-        /// <summary>
-        /// A brevity call's ping rides on its caller: every peer moves its own display copy onto the
-        /// caller's aircraft, so SPIKE marks where they are now, not where they keyed the radio. A
-        /// caller who flies nothing any more leaves it where it last was.
-        /// </summary>
         private void FollowCallers(float now)
         {
             if (now < nextFollow) return;
@@ -225,21 +198,17 @@ namespace BoscaliSummer.Modules.Comms.Runtime
                 CommsItem item = items[i];
                 if (!item.IsCall || !CommsIdentity.TryAircraft(item.Author, out Aircraft aircraft)) continue;
                 GlobalPosition at = aircraft.transform.position.ToGlobalPosition();
-                // A fresh array: on the host this copy shares its points with the authority's record.
+
                 item.Points = StrokeCodec.Point(at.x, at.z);
                 item.Height = (float)at.y;
             }
         }
 
-        // ---- Requests --------------------------------------------------------------------------
-
-        /// <summary>Send a request: resolved in-process on the host, sent up from a peer.</summary>
         public bool Submit(CommsIntent intent)
         {
             if (settings == null || !settings.Enabled.Value) return false;
             float now = Time.unscaledTime;
-            // Pings, marks and calls are made on the map or from the cockpit, often with COM
-            // closed: their refusals go to the HUD as well as the status strip.
+
             bool cockpit = intent.Op == CommsOp.Place || intent.Op == CommsOp.Call;
             if (cockpit) client.WatchRefusal(now);
             if (GameAccess.IsServer())
@@ -256,7 +225,6 @@ namespace BoscaliSummer.Modules.Comms.Runtime
             return false;
         }
 
-        /// <summary>Host: a peer's request, with the identity the host resolved for it.</summary>
         public void HandleRemote(Player player, CommsIntent intent)
         {
             if (settings == null || !settings.Enabled.Value || player == null) return;
@@ -266,7 +234,6 @@ namespace BoscaliSummer.Modules.Comms.Runtime
             Dispatch();
         }
 
-        /// <summary>Peer: a message from the host.</summary>
         public void ApplyRemote(CommsEnvelope envelope)
         {
             if (settings == null || !settings.Enabled.Value) return;
@@ -275,10 +242,6 @@ namespace BoscaliSummer.Modules.Comms.Runtime
             client.Apply(envelope, now);
         }
 
-        /// <summary>
-        /// Anything from the host proves it runs COMMS. A snapshot ends the wait; a retry means
-        /// the host served this player moments ago, so ask again once its gate has passed.
-        /// </summary>
         private void Heard(CommsEnvelope envelope, float now)
         {
             heardAt = now;
@@ -330,11 +293,6 @@ namespace BoscaliSummer.Modules.Comms.Runtime
             AllowDrawing = settings.AllowDrawing.Value,
         };
 
-        /// <summary>
-        /// Track who and which side this player is. A side change — including the first one,
-        /// when a joining player picks a faction — asks the host for everything that side may
-        /// see, and the old side's drawings go with the reset.
-        /// </summary>
         private void UpdateIdentity(float now)
         {
             if (awaitingSnapshot && now - syncSentAt > SilentHostSeconds)
@@ -343,7 +301,6 @@ namespace BoscaliSummer.Modules.Comms.Runtime
                 syncWanted = true;
                 if (heardAt >= syncSentAt)
                 {
-                    // The host is talking, just not to this request: ask again, quietly.
                     nextSync = now;
                 }
                 else
@@ -360,7 +317,6 @@ namespace BoscaliSummer.Modules.Comms.Runtime
             LocalFaction = CommsIdentity.Faction(local);
             if (LocalFaction != lastFaction)
             {
-                // The old side's marks go now, not when the new snapshot lands.
                 if (lastFaction != int.MinValue) client.ForgetSide();
                 lastFaction = LocalFaction;
                 client.LocalFaction = LocalFaction;
@@ -372,8 +328,7 @@ namespace BoscaliSummer.Modules.Comms.Runtime
 
             bool host = GameAccess.IsServer();
             if (!host && (net == null || !net.ClientActive)) return;
-            // Cleared before the request: on the host the answer (a snapshot, or a retry that
-            // asks again) arrives inside Submit itself.
+
             lastSyncSent = now;
             syncWanted = false;
             if (!Submit(new CommsIntent { Op = CommsOp.Sync }))
@@ -389,8 +344,6 @@ namespace BoscaliSummer.Modules.Comms.Runtime
             awaitingSnapshot = true;
             syncSentAt = now;
         }
-
-        // ---- Notices ---------------------------------------------------------------------------
 
         private void Announce(float now)
         {
@@ -408,7 +361,6 @@ namespace BoscaliSummer.Modules.Comms.Runtime
                 CommsArrival arrival = arrivals[i];
                 if (board != null)
                 {
-                    // Where it is from here, not where it is on a grid nobody has open.
                     string detail = !arrival.HasPosition ? arrival.Detail
                         : fromAircraft ? CommsText.BearingRange(self.x, self.z, arrival.X, arrival.Z, VanillaHudStyle.Metric)
                         : CommsText.Grid(arrival.X, arrival.Z);
@@ -433,12 +385,10 @@ namespace BoscaliSummer.Modules.Comms.Runtime
             }
         }
 
-        // ---- Map input -------------------------------------------------------------------------
-
         private void UpdateInput(float now)
         {
             DynamicMap map = SceneSingleton<DynamicMap>.i;
-            // Clicks on the map while another screen is up belong to that screen, not to a COM tool.
+
             bool open = map != null && map.mapImage != null && DynamicMap.mapMaximized && PanelOpen;
             CommsInput.DrawHoldKey = open ? settings.DrawHoldKey.Value : KeyCode.None;
             if (!open)
@@ -449,7 +399,6 @@ namespace BoscaliSummer.Modules.Comms.Runtime
                 return;
             }
 
-            // Another owner may have taken the map picker from under an armed tool.
             if (Tool != CommsTool.None && !MapPicker.IsOwner(PickerOwner)) Tool = CommsTool.None;
 
             if (CommsInput.Typing())
@@ -473,7 +422,6 @@ namespace BoscaliSummer.Modules.Comms.Runtime
                 return;
             }
 
-            // Hold-to-draw: the hold key and a left drag is a pen stroke with no draw tool armed (the left drag otherwise pans).
             KeyCode hold = settings.DrawHoldKey.Value;
             if (Input.GetMouseButtonDown(0) && !IsDrawTool(Tool) && hold != KeyCode.None && Input.GetKey(hold) && !PickerHeldByOther() &&
                 TryCursor(map, out float hx, out float hz))
@@ -485,7 +433,6 @@ namespace BoscaliSummer.Modules.Comms.Runtime
                 return;
             }
 
-            // An armed tool takes the right button, like every armed map tool (rule B): a click places, a drag draws.
             if (Input.GetMouseButtonDown(MapTool.Button) && Tool != CommsTool.None)
             {
                 pressTracked = false;
@@ -507,7 +454,6 @@ namespace BoscaliSummer.Modules.Comms.Runtime
 
         private void BeginGesture(CommsTool tool, float x, float z)
         {
-            // While connected the host's rules are this peer's settings too, so say no up front.
             if (tool != CommsTool.Measure && !settings.AllowDrawing.Value)
             {
                 client.SetNotice("DRAWING IS OFF ON THIS SERVER", true, Time.unscaledTime, hud: true);
@@ -526,7 +472,6 @@ namespace BoscaliSummer.Modules.Comms.Runtime
 
         private void ContinueGesture(DynamicMap map)
         {
-            // Off the map the stroke simply waits: over a panel it neither extends nor ends.
             if (!TryCursor(map, out float x, out float z)) return;
             currentX = x;
             currentZ = z;
@@ -566,7 +511,7 @@ namespace BoscaliSummer.Modules.Comms.Runtime
                 case CommsTool.Box:
                     if (!moved) return;
                     float[][] shape = CommsShapes.Build(ShapeOf(tool), anchorX, anchorZ, currentX, currentZ);
-                    CommsChannel channel = TakeChannel(); // an arrow's head goes where its shaft went
+                    CommsChannel channel = TakeChannel();
                     for (int i = 0; i < shape.Length; i++) SubmitStroke(map, shape[i], channel);
                     break;
             }
@@ -615,7 +560,6 @@ namespace BoscaliSummer.Modules.Comms.Runtime
                     }
                     Submit(new CommsIntent { Op = CommsOp.Erase, Target = hit.Id });
                     break;
-
             }
         }
 
@@ -655,7 +599,6 @@ namespace BoscaliSummer.Modules.Comms.Runtime
             return !float.IsNaN(x) && !float.IsNaN(z) && !float.IsInfinity(x) && !float.IsInfinity(z);
         }
 
-        /// <summary>World metres under one screen pixel at the current zoom.</summary>
         public static float MetresPerPixel(DynamicMap map)
         {
             if (map == null || map.mapImage == null) return 50f;
@@ -682,9 +625,6 @@ namespace BoscaliSummer.Modules.Comms.Runtime
             }
         }
 
-        // ---- Panel verbs -----------------------------------------------------------------------
-
-        /// <summary>Arm a tool, or disarm it when it is already the armed one.</summary>
         public void ToggleTool(CommsTool tool) => SetTool(Tool == tool ? CommsTool.None : tool);
 
         public void SetTool(CommsTool tool)
@@ -705,7 +645,6 @@ namespace BoscaliSummer.Modules.Comms.Runtime
             if (tool != CommsTool.Measure) HasMeasure = false;
         }
 
-        /// <summary>What the status strip says while a tool is armed.</summary>
         public string Prompt(CommsTool tool)
         {
             switch (tool)
@@ -723,7 +662,6 @@ namespace BoscaliSummer.Modules.Comms.Runtime
             }
         }
 
-        /// <summary>A brevity call. Always to the team: a call is for the people flying with you.</summary>
         public void Call(int call)
         {
             if (!CommsCatalog.ValidCall(call)) return;
@@ -763,7 +701,6 @@ namespace BoscaliSummer.Modules.Comms.Runtime
 
         public void ClearAll() => Submit(new CommsIntent { Op = CommsOp.ClearAll });
 
-        /// <summary>Arm ALL for the next post, or take it back. The host's rule is checked here too.</summary>
         public void ToggleChannel()
         {
             if (Channel == CommsChannel.Team && !settings.AllowAllChannel.Value)
@@ -774,7 +711,6 @@ namespace BoscaliSummer.Modules.Comms.Runtime
             Channel = Channel == CommsChannel.Team ? CommsChannel.All : CommsChannel.Team;
         }
 
-        /// <summary>The audience for this post: ALL once when armed, then back to TEAM.</summary>
         private CommsChannel TakeChannel()
         {
             CommsChannel channel = Channel;
@@ -782,7 +718,6 @@ namespace BoscaliSummer.Modules.Comms.Runtime
             return channel;
         }
 
-        /// <summary>Flash a ring on the map at a logged position so the reader can find it.</summary>
         public void Highlight(float x, float z)
         {
             HighlightX = x;

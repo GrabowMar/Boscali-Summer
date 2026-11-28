@@ -2,11 +2,6 @@ using System;
 
 namespace BoscaliSummer.Modules.Hud.Domain
 {
-    /// <summary>
-    /// A fixed ring of samples (<c>width</c> floats each) that keeps the newest <c>capacity</c> and hands them back oldest first: a missile's
-    /// trail. Samples are taken at most every <c>step</c> seconds however often <see cref="Add"/> is called, so a 10 Hz reader and a 60 Hz
-    /// reader leave the same trail. Pure; allocates once.
-    /// </summary>
     internal sealed class TrailRing
     {
         private readonly float[] data;
@@ -25,7 +20,6 @@ namespace BoscaliSummer.Modules.Hud.Domain
 
         public int Count => count;
 
-        /// <summary>Take a sample if <paramref name="step"/> has passed since the last one (the first is always taken).</summary>
         public bool Add(float now, float a, float b = 0f, float c = 0f)
         {
             if (now - last < step) return false;
@@ -39,10 +33,8 @@ namespace BoscaliSummer.Modules.Hud.Domain
             return true;
         }
 
-        /// <summary>Component <paramref name="k"/> of sample <paramref name="i"/> (0 = oldest).</summary>
         public float Get(int i, int k) => data[((head + i) % capacity) * width + k];
 
-        /// <summary>Copy the samples oldest first into <paramref name="into"/> (<c>width</c> floats each); returns the count.</summary>
         public int CopyTo(float[] into)
         {
             int n = Math.Min(count, into.Length / width);
@@ -52,11 +44,6 @@ namespace BoscaliSummer.Modules.Hud.Domain
         }
     }
 
-    /// <summary>
-    /// Where one missile has been, in GLOBAL positions (the floating origin shifts local ones): a short fine trail for the plan view and a long coarse
-    /// path from the launch for the side profile. The long path thins itself (every other sample goes, the sampling step doubles) whenever it fills,
-    /// so a cruise missile that flies for minutes still keeps its launch and its whole arc in a fixed buffer. Pure.
-    /// </summary>
     internal sealed class MissilePath
     {
         public const int RecentSamples = 36, LongSamples = 96;
@@ -70,7 +57,6 @@ namespace BoscaliSummer.Modules.Hud.Domain
         public int RecentCount => recent.Count;
         public int LongCount => longCount;
 
-        /// <summary>Record the missile's global position at <paramref name="now"/> (cheap to call every tick).</summary>
         public void Add(float now, float x, float y, float z)
         {
             recent.Add(now, x, y, z);
@@ -87,13 +73,11 @@ namespace BoscaliSummer.Modules.Hud.Domain
             longCount++;
         }
 
-        /// <summary>Sample <paramref name="i"/> of the fine trail (0 = oldest).</summary>
         public void Recent(int i, out float x, out float y, out float z)
         {
             x = recent.Get(i, 0); y = recent.Get(i, 1); z = recent.Get(i, 2);
         }
 
-        /// <summary>Sample <paramref name="i"/> of the whole path (0 = the launch).</summary>
         public void Long(int i, out float x, out float y, out float z)
         {
             x = lx[i]; y = ly[i]; z = lz[i];

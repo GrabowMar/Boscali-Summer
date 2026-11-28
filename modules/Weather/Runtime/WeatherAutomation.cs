@@ -7,22 +7,12 @@ using static BoscaliSummer.Core.Diagnostics.AutomationArgs;
 
 namespace BoscaliSummer.Modules.Weather.Runtime
 {
-    /// <summary>Hooks for unattended in-game weather checks: nomodkit's <c>nomod sim run</c> calls them by name
-    /// (<c>{"op": "call", "method": "BoscaliSummer.Modules.Weather.Runtime.WeatherAutomation.ForceWeather", "args": {...}}</c>).
-    /// <list type="bullet">
-    /// <item>Each takes and returns a <c>Dictionary&lt;string, object&gt;</c>. Numbers may arrive as doubles; a string
-    /// arg naming a scenario unit also arrives as the unit itself under <c>&lt;key&gt;Unit</c>.</item>
-    /// <item>A failure returns <c>{"ok": false, "error": ...}</c> and changes nothing. Overrides are host-only and
-    /// go through the same manual-override path as the debug hotkeys, so clients receive them too.</item>
-    /// <item>Dev tooling: nothing here runs unless called, and every call is logged.</item>
-    /// </list></summary>
     public static class WeatherAutomation
     {
         private static bool captureProfile;
         private static int originalWidth, originalHeight;
         private static FullScreenMode originalScreenMode;
 
-        /// <summary>Bounded visual-test profile. RestoreCapture returns the previous display mode.</summary>
         public static Dictionary<string, object> PrepareCapture(Dictionary<string, object> args)
         {
             if (Application.isBatchMode) return Fail("PrepareCapture", "requires a rendered game window");
@@ -46,7 +36,6 @@ namespace BoscaliSummer.Modules.Weather.Runtime
             captureProfile = false;
         }
 
-        /// <summary>Temporary visual-test toggle; does not write configuration and clears with the capture/scene.</summary>
         public static Dictionary<string, object> SetRainVisuals(Dictionary<string, object> args)
         {
             WeatherManager manager = Find();
@@ -57,7 +46,6 @@ namespace BoscaliSummer.Modules.Weather.Runtime
             return Readout(manager);
         }
 
-        /// <summary>Temporary A/B toggle for dark nights (<c>enabled</c>, or null to follow the setting); does not write configuration.</summary>
         public static Dictionary<string, object> SetDarkNights(Dictionary<string, object> args)
         {
             WeatherManager manager = Find();
@@ -67,9 +55,6 @@ namespace BoscaliSummer.Modules.Weather.Runtime
             return Readout(manager);
         }
 
-        /// <summary>Snap the weather to <c>conditions</c> (default 0.92), <c>cloudHeight</c> metres (default 4500)
-        /// and optional forced <c>rain</c>. Without rain, the model controls precipitation.
-        /// Optionally follows the scenario unit named by <c>follow</c>.</summary>
         public static Dictionary<string, object> ForceWeather(Dictionary<string, object> args)
         {
             WeatherManager manager = Find();
@@ -96,7 +81,6 @@ namespace BoscaliSummer.Modules.Weather.Runtime
             return Readout(manager);
         }
 
-        /// <summary>Sims: a held tape at a pinned place. Args: seed (1), story (255), pin (255), offsetKm (0), dynamic (false).</summary>
         public static Dictionary<string, object> SetFixtureTape(Dictionary<string, object> args)
         {
             WeatherManager manager = Find();
@@ -110,8 +94,6 @@ namespace BoscaliSummer.Modules.Weather.Runtime
             return Readout(manager);
         }
 
-        /// <summary>Pin the whole sky to one of the 47 library skies: <c>sky</c> is 1-47, or 0 to unpin and resume the changing
-        /// weather. Host only; it goes through the same key path as the console, so clients receive the pin.</summary>
         public static Dictionary<string, object> PinSky(Dictionary<string, object> args)
         {
             WeatherManager manager = Find();
@@ -126,7 +108,6 @@ namespace BoscaliSummer.Modules.Weather.Runtime
             return Readout(manager);
         }
 
-        /// <summary>Apply an existing console preset through its native host-authoritative path.</summary>
         public static Dictionary<string, object> ApplyScenario(Dictionary<string, object> args)
         {
             WeatherManager manager = Find();
@@ -141,8 +122,6 @@ namespace BoscaliSummer.Modules.Weather.Runtime
             return Readout(manager);
         }
 
-        /// <summary>Drive the Met Office (the weather console) without a mouse: <c>action</c> is <c>open</c>, <c>close</c>, <c>press</c> (with <c>control</c>, a MetControl name: SkyNext, SkyPrev, Auto or Reroll), <c>read</c> (the input state too, with no window yet) or <c>settle</c> (tape running at the default pace, so a run starts from a known state).
-        /// Host only. A press goes through the same rules and the same one-request path as a click or a key, so a disabled control is refused and reads <c>pressed</c> 0.</summary>
         public static Dictionary<string, object> Console(Dictionary<string, object> args)
         {
             WeatherManager manager = Find();
@@ -163,8 +142,6 @@ namespace BoscaliSummer.Modules.Weather.Runtime
             return result;
         }
 
-        /// <summary>Switch the camera: <c>view</c> is <c>orbit</c> (default), <c>cockpit</c> or <c>free</c>;
-        /// <c>follow</c> optionally names the scenario unit to follow first.</summary>
         public static Dictionary<string, object> View(Dictionary<string, object> args)
         {
             WeatherManager manager = Find();
@@ -194,7 +171,6 @@ namespace BoscaliSummer.Modules.Weather.Runtime
             return Readout(manager);
         }
 
-        /// <summary>Live rain state: audio routing, canopy, atmosphere and ground wetness.</summary>
         public static Dictionary<string, object> Readout(Dictionary<string, object> args)
         {
             WeatherManager manager = Find();
@@ -207,7 +183,6 @@ namespace BoscaliSummer.Modules.Weather.Runtime
             return state;
         }
 
-        /// <summary>Lightning policy probe: strikes, flashes and whether native storm lightning is still enabled.</summary>
         public static Dictionary<string, object> NuclearLightning(Dictionary<string, object> args)
         {
             WeatherManager manager = Find();
@@ -229,7 +204,6 @@ namespace BoscaliSummer.Modules.Weather.Runtime
             return result;
         }
 
-        /// <summary>Read-only bounded search for an interior in the currently displayed cloud maps.</summary>
         public static Dictionary<string, object> CloudProbe(Dictionary<string, object> args)
         {
             WeatherManager manager = Find();

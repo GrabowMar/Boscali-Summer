@@ -10,19 +10,13 @@ using Object = UnityEngine.Object;
 
 namespace BoscaliSummer.Modules.Immersion.Visuals
 {
-    /// <summary>
-    /// Thigh kneeboard: a small strapped clipboard on the thigh away from the stick. Its mission card is drawn once per aircraft
-    /// (and again on rearm / loadout change) straight into a 512 px texture: one text mesh, one immediate draw,
-    /// no camera and no canvas (a temporary URP camera cost 23 ms in game). Steady state is two draw calls (card, board)
-    /// and a bool check. If a warm redraw ever exceeds 2 ms, later cards keep the last one.
-    /// </summary>
     internal sealed class Kneeboard
     {
         private const int Size = 512;
         private const float ThighAlong = .62f, ThighLift = .10961551f, ThighPitch = 5.154955f;
-        // Lit by the cockpit sun: mid-grey paper and near-black bold ink keep contrast without blowing out.
+
         private static readonly Color Paper = new Color(.4f, .39f, .34f), Ink = new Color(.02f, .022f, .02f);
-        // Worn paper tint also tames the brighter gallery pictures.
+
         private static readonly Color PaperTint = new Color(.8f, .78f, .7f);
         private static readonly int BaseMapId = Shader.PropertyToID("_BaseMap"), LightId = Shader.PropertyToID("_LightLevel");
         private readonly List<KeyValuePair<string, int>> loadout = new List<KeyValuePair<string, int>>(12);
@@ -35,7 +29,7 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
         private Texture2D plain, hardwarePalette;
         private Aircraft aircraft;
         private bool cardValid, warned;
-        /// <summary>Picked in SQD STUDIO: picture cards replace the written mission card (and need no text render).</summary>
+
         internal IKneeboardGallery Gallery;
 
         internal Kneeboard() { markDirty = () => schedule.MarkDirty(); }
@@ -50,15 +44,12 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
         internal string Side { get; private set; } = "none";
         internal bool RightThigh { get; private set; }
 
-        /// <summary>True once per cockpit entry: a failed bind is not retried every frame.</summary>
         internal bool TryBeginBind() => schedule.BeginBind();
 
-        /// <summary>Places the card on the thigh in its current (seated) pose; parenting keeps it there as the rig moves.
-        /// The same aircraft keeps its rendered card across cockpit re-entries.</summary>
         internal void Bind(Transform thigh, Transform knee, Vector3 up, bool rightThigh, Aircraft owner, Shader shader)
         {
             Detach();
-            schedule.BeginBind(); // Internal cleanup must not re-arm a failed bind every frame.
+            schedule.BeginBind();
             if (thigh == null || knee == null || owner == null || shader == null || !shader.isSupported) return;
             Vector3 along = knee.position - thigh.position;
             if (along.sqrMagnitude < .01f) return;
@@ -76,8 +67,8 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
             schedule.Bound(owner.GetInstanceID());
             Side = rightThigh ? "right" : "left";
             RightThigh = rightThigh;
-            quad = new GameObject("Boscali.Kneeboard") { layer = 3 }; // PhysicsLayers.Cockpit, like the body
-            // Origin is the board's underside resting on the thigh; local -z points up out of the leg, +y toward the knee.
+            quad = new GameObject("Boscali.Kneeboard") { layer = 3 };
+
             quad.transform.SetPositionAndRotation(thigh.position + along * ThighAlong + top * ThighLift,
                 Quaternion.LookRotation(-top, forward) * Quaternion.Euler(ThighPitch, 0, 0));
             quad.transform.SetParent(thigh, true);
@@ -96,14 +87,14 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
                 hardwarePalette = new Texture2D(8, 1, TextureFormat.RGBA32, false)
                     { name = "Boscali.KneeboardHardware", filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
                 hardwarePalette.SetPixels(new[] {
-                    new Color(.075f, .085f, .073f), // olive composite shell
-                    new Color(.035f, .041f, .035f), // elastic and padded saddle
-                    new Color(.27f, .29f, .27f),    // brushed clip / buckles
-                    new Color(.46f, .44f, .37f),    // exposed paper edges
-                    new Color(.28f, .19f, .07f),    // ochre grease pencil
-                    new Color(.10f, .11f, .095f),   // stitched edging
-                    new Color(.018f, .021f, .018f), // pencil tip / clip grip
-                    new Color(.36f, .34f, .25f) }); // stitch thread
+                    new Color(.075f, .085f, .073f),
+                    new Color(.035f, .041f, .035f),
+                    new Color(.27f, .29f, .27f),
+                    new Color(.46f, .44f, .37f),
+                    new Color(.28f, .19f, .07f),
+                    new Color(.10f, .11f, .095f),
+                    new Color(.018f, .021f, .018f),
+                    new Color(.36f, .34f, .25f) });
                 hardwarePalette.Apply(false, true);
                 hardware.SetTexture(BaseMapId, hardwarePalette);
                 if (PilotShaderBundle.GetKneeboardTextures(out Texture2D albedo, out Texture2D normalMap, out Texture2D mask))
@@ -127,7 +118,6 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
             return true;
         }
 
-        /// <summary>Cheap per-frame check; the card is re-rendered only for a new aircraft, a rearm or a loadout change.</summary>
         internal void Tick()
         {
             if (quad == null || !schedule.TakeRender()) return;
@@ -151,8 +141,6 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
             return made;
         }
 
-        /// <summary>One mesh / two draws: the card and a palette-mapped flight kneeboard. The saddle and two complete
-        /// elastic bands follow the thigh cross-section; the shell, paper edges, clip and pencil share the hardware draw.</summary>
         private static Mesh BoardMesh(bool rightThigh)
         {
             var vertices = new List<Vector3>(1800);
@@ -187,7 +175,7 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
             {
                 Vector3 center = (min + max) * .5f, half = (max - min) * .5f;
                 float bevel = Mathf.Min(.0006f, Mathf.Min(half.x, Mathf.Min(half.y, half.z)) * .35f);
-                // A real highlight-bearing edge on the clip, keepers and paper stack.
+
                 for (int axis = 0; axis < 3; axis++)
                 {
                     int u = (axis + 1) % 3, v = (axis + 2) % 3;
@@ -218,7 +206,7 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
                         center + new Vector3(x * (half.x - bevel), y * half.y, z * (half.z - bevel)),
                         center + new Vector3(x * (half.x - bevel), y * (half.y - bevel), z * half.z), new Vector3(x, y, z).normalized, swatch);
             }
-            // Chamfered shell: the bevel catches the cockpit light without a blocky square silhouette.
+
             var rim = new[] { new Vector2(-.068f, -.100f), new Vector2(.068f, -.100f), new Vector2(.076f, -.092f),
                 new Vector2(.076f, .092f), new Vector2(.068f, .100f), new Vector2(-.068f, .100f),
                 new Vector2(-.076f, .092f), new Vector2(-.076f, -.092f) };
@@ -234,8 +222,7 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
                 Face(board, new Vector3(a.x, a.y, 0), new Vector3(b.x, b.y, 0), pb, pa, side);
                 Triangle(Vector3.zero, new Vector3(b.x, b.y, 0), new Vector3(a.x, a.y, 0), Vector3.forward, 0);
             }
-            // Measured original mesh, including mixed thigh/knee weights. Left/right cloth folds differ.
-            // The writing surface follows the original thigh taper. Rows run toward the knee.
+
             float[] contactX = { -.055f, -.040f, -.020f, 0, .020f, .040f, .055f };
             float[,] skin = rightThigh ? new float[,] {
                 { .04921f, .04054f, .01243f, .00642f, .01346f, .02095f, .02656f },
@@ -264,7 +251,7 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
                 return Mathf.Lerp(Mathf.Lerp(skin[r, col], skin[r, col + 1], tx),
                     Mathf.Lerp(skin[r + 1, col], skin[r + 1, col + 1], tx), row - r);
             }
-            // A smaller foam cradle leaves a normal shell overhang instead of a deep block at the leg edges.
+
             const int saddleSteps = 12, saddleRows = 6;
             for (int row = 0; row < saddleRows; row++) for (int i = 0; i < saddleSteps; i++)
             {
@@ -278,7 +265,7 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
                 if (i == 0) Face(board, new Vector3(x0, y0, 0), a, d, new Vector3(x0, y1, 0), Vector3.left, 1);
                 if (i == saddleSteps - 1) Face(board, new Vector3(x1, y0, 0), new Vector3(x1, y1, 0), c, b, Vector3.right, 1);
             }
-            // Four measured taut contours surround the original thigh across each complete band width.
+
             float[] wrap = rightThigh ? new[] {
                 -0.00324338f, 0.00372354f, -0.00294933f, 0.00375250f, 0.05936663f, 0.02265584f, 0.07997687f, 0.03367224f,
                 0.08079601f, 0.03434449f, 0.08238103f, 0.03627585f, 0.09007677f, 0.05067355f, 0.09110542f, 0.05406457f,
@@ -314,7 +301,7 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
                 -0.08911021f, 0.07328996f, -0.08694199f, 0.05127561f, -0.08685622f, 0.05099286f, -0.08216632f, 0.04221868f,
                 -0.07485393f, 0.03330851f, -0.07462552f, 0.03312106f, -0.05843062f, 0.02446471f, 0.00758482f, 0.00443914f,
             };
-            // Broad elastic straps go all the way around the thigh. Their upper runs sit beneath the shell.
+
             for (int band = -1; band <= 1; band += 2)
             {
                 float y0 = band * .058f - .013f, y1 = y0 + .026f;
@@ -341,7 +328,7 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
                     Face(board, Ring(a, y0, 0), Ring(b, y0, 0), Ring(b, y0, .0015f), Ring(a, y0, .0015f), Vector3.down, 5);
                     Face(board, Ring(a, y1, 0), Ring(a, y1, .0015f), Ring(b, y1, .0015f), Ring(b, y1, 0), Vector3.up, 5);
                 }
-                // Flush keepers at the board edge visually tie the elastic into the shell.
+
                 for (int side = -1; side <= 1; side += 2)
                 {
                     float joinZ = float.MaxValue, joinX = side * .078f;
@@ -357,17 +344,17 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
                         new Vector3(side * .073f + .003f, y1 + .002f, -.002f), 2);
                 }
             }
-            // A paper block, thin exposed lower leaves, and a recessed printed sheet retain the existing card UVs.
+
             Box(new Vector3(-.0658f, -.086f, -.0085f), new Vector3(.0658f, .080f, -.0062f), 3);
             const float cardX = .065f, cardLow = -.085f, cardHigh = .079f, cardZ = -.009f;
             Face(card, new Vector3(-cardX, cardLow, cardZ), new Vector3(cardX, cardLow, cardZ), new Vector3(cardX, cardHigh, cardZ),
                 new Vector3(-cardX, cardHigh, cardZ), Vector3.back, mapped: true);
-            // Spring clip: a narrow bridge, raised hinge and two jaws, leaving the mission heading exposed.
+
             Box(new Vector3(-.024f, .079f, -.0115f), new Vector3(.024f, .092f, -.007f), 2);
             Box(new Vector3(-.024f, .081f, -.015f), new Vector3(-.019f, .091f, -.011f), 6);
             Box(new Vector3(.019f, .081f, -.015f), new Vector3(.024f, .091f, -.011f), 6);
             Box(new Vector3(-.018f, .089f, -.016f), new Vector3(.018f, .094f, -.0115f), 2);
-            // Secured grease pencil on the outer rail, with a dark point and metal pocket clip.
+
             void Pencil(float low, float high, float radius, int swatch)
             {
                 const int sides = 8;
@@ -401,7 +388,6 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
             return built;
         }
 
-        /// <summary>Leaving the cockpit view: drop the quad, keep the aircraft's rendered card and its rearm subscription.</summary>
         internal void Detach()
         {
             if (quad != null) Object.Destroy(quad);
@@ -428,7 +414,6 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
 
         private void Unsubscribe()
         {
-            // A destroyed aircraft still holds the managed delegate list; detach regardless of Unity's null.
             if ((object)aircraft == null) return;
             aircraft.OnRearmUnit -= markDirty;
             aircraft.onLoadoutChanged -= markDirty;
@@ -453,7 +438,7 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
                     Plugin.Logger?.LogWarning($"[Immersion] Kneeboard card took {LastRenderMs:0.0} ms; later cards keep the last one.");
                 }
             }
-            // Over budget: keep the last rendered card (stale after a rearm) rather than blanking it.
+
             material.SetTexture(BaseMapId, cardValid ? (Texture)card : PlainCard());
         }
 
@@ -472,12 +457,11 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
             bool pushed = false;
             try
             {
-                // A 3D text object only to lay the mesh out; it is destroyed before any camera can see it.
                 holder = new GameObject("Boscali.KneeboardText");
                 holder.transform.position = new Vector3(0f, -50000f, 0f);
                 var text = holder.AddComponent<TextMeshPro>();
                 text.font = font;
-                text.isOrthographic = true; // one font point = one pixel of the card
+                text.isOrthographic = true;
                 text.fontSize = 26f;
                 text.enableAutoSizing = true;
                 text.fontSizeMin = 18f;

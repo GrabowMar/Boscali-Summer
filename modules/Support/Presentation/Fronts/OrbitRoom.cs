@@ -43,7 +43,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
         private Vector2 pressAt, pressCenter;
         private float pressZoom;
 
-        // DOWNLINK can take over the OPERATE column or enlarge over the map.
         private DownlinkPane docked, enlarged, shown;
         private ColumnTab[] columnTabs = Array.Empty<ColumnTab>();
         private int wantTab = -1;
@@ -634,9 +633,9 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             PaneCost.Tick(t0);
 #endif
             FrontMapView map = plate.View;
-            Vector2 center = map.Center;   // the view as the press found it: a press on the inset overview moves it, and that is no click on the map
+            Vector2 center = map.Center;
             float zoom = map.Zoom;
-            if (Enlarged) { pressed = false; return false; } // the camera covers the map: no pan, zoom or placement under it
+            if (Enlarged) { pressed = false; return false; }
             bool changed = plate.Tick(mouse, Picking);
             if (last == null) { pressed = false; return false; }
             if (Picking && plate.RightClick(mouse, out Vector2 right)) { PickPoint(right); return true; }
@@ -646,7 +645,7 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                 pressCenter = center;
                 pressZoom = zoom;
             }
-            if (pressed && (plate.DraggedLeft || FrontPointer.Held(1) || FrontPointer.Held(2))) pressed = false;   // a pan gesture is no click
+            if (pressed && (plate.DraggedLeft || FrontPointer.Held(1) || FrontPointer.Held(2))) pressed = false;
             if (pressed && FrontPointer.Up(0))
             {
                 pressed = false;

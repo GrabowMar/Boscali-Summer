@@ -78,8 +78,7 @@ namespace BoscaliSummer.Fire
 
         private const int MaximumScorchQueue = 128;
         private const int MaximumImpacts = 256;
-        // Bound on candidate probes per 4 Hz simulation tick: with 32 sites due at once the
-        // unbudgeted scan ran six forest-index lookups and snaps each in a single frame.
+
         private const int MaximumSpreadProbesPerTick = 24;
 
         private readonly Queue<ImpactEvent> impacts = new Queue<ImpactEvent>(MaximumImpacts);
@@ -110,9 +109,7 @@ namespace BoscaliSummer.Fire
         private readonly Dictionary<long, int> activeForestCells = new Dictionary<long, int>(FireAndDestructionSettings.MaximumFireSites);
         private readonly Dictionary<long, float> forestCooldowns = new Dictionary<long, float>(256);
         private const int MaximumForestHistory = 4096;
-        // Burnt-out cells drop exactly the tree clumps whose centres lie inside them. Each
-        // queued AddBlast makes vanilla re-bake terrain height and grass, so clears are
-        // flushed together once a second and land in one DetailRenderer pass.
+
         private const int MaximumPendingTreeClears = 256;
         private const float TreeClumpClearRadius = 4f;
         private readonly List<GlobalPosition> pendingTreeClears = new List<GlobalPosition>(64);
@@ -120,9 +117,6 @@ namespace BoscaliSummer.Fire
         private float nextTreeClearFlush;
         private readonly FireVisualPool.Visual[] litVisuals = new FireVisualPool.Visual[3];
 
-        // Set by FireAndDestructionModule.Install. The Plugin.Settings fallback (archmap R3 baseline) is only for a
-        // manager that was never configured: nomodkit's ForestManagerUnityCheck adds this component to a bare
-        // GameObject against the built DLL and hands it settings through Plugin.Settings alone.
         private FireAndDestructionSettings injectedFire;
         private DiagnosticSettings injectedDiagnostics;
         private FireAndDestructionSettings Fire => injectedFire ?? Plugin.Settings.FireAndDestruction;
@@ -193,8 +187,6 @@ namespace BoscaliSummer.Fire
             });
         }
 
-        /// <summary>ARES's FIRE: a site at the ground under <paramref name="at"/>, no ignition roll and no cell cooldown. A building
-        /// there burns as that building (fire on its roof), forest as a fire front, open ground as a plain site.</summary>
         bool IFireStarter.Ignite(GlobalPosition at)
         {
             if (!Fire.FiresEnabled.Value || !GameAccess.IsServer() || fires.Count >= Fire.MaxActiveFires) return false;
@@ -249,23 +241,19 @@ namespace BoscaliSummer.Fire
 
         private void Update()
         {
-            // One idle flame visual built per second until four wait: the first fires of a fight take one from the pool instead of building it in their frame.
             if (!GameManager.IsHeadless && Datum.origin != null && Time.unscaledTime >= nextVisualWarm)
             {
                 nextVisualWarm = Time.unscaledTime + 1f;
                 if (!visualPool.Warm(4) && Fire.FiresEnabled.Value) fuelDepotSmokePool.Warm();
             }
-            // Burn sites are the expensive path: each one paints the vanilla blast map,
-            // queues at most one small tree-clearing blast and stamps a pooled soot decal.
-            // One or two per frame bounds spikes from a spreading front. Every burn mark
-            // drawn this frame shares one command buffer execution.
+
             int scorchBudget = scorches.Count > 8 ? 2 : 1;
             bool burnMarks = false;
             while (scorchBudget-- > 0 && scorches.Count > 0)
             {
                 ScorchMark scorch = scorches.Dequeue();
                 burnMarks |= QueueBurnMark(scorch);
-                // Shaders run on Time.time; the site clock is time since level load.
+
                 if (scorch.Cell != null) burnScars.StampForest(scorch.Position, scorch.Cell,
                     scorch.Born + Time.time - Time.timeSinceLevelLoad, scorch.Life);
                 else if (scorch.ScarDiameter > 0f)
@@ -273,16 +261,13 @@ namespace BoscaliSummer.Fire
             }
             if (burnMarks) FlushBurnMarks();
             if (pendingTreeClears.Count > 0 && Time.unscaledTime >= nextTreeClearFlush) FlushTreeClears();
-            // Per-frame flicker for the three lit sites; the 4 Hz tick alone stepped visibly.
+
             for (int i = 0; i < litVisuals.Length; i++)
                 if (litVisuals[i] != null && litVisuals[i].Active && !litVisuals[i].Sleeping) litVisuals[i].SetLight(true);
 
             int budget = 8;
             while (budget-- > 0 && impacts.Count > 0) ProcessImpact(impacts.Dequeue());
 
-            // Vehicle losses are much rarer than projectile traces, but can arrive in
-            // salvos. Drain at most one spatial query per frame to avoid a destruction
-            // cascade turning into a physics spike.
             if (vehicleExplosions.Count > 0) ProcessVehicleExplosion(vehicleExplosions.Dequeue());
             else DrainScheduledCookoff();
 
@@ -292,13 +277,8 @@ namespace BoscaliSummer.Fire
             UpdateFires();
         }
 
-        /// <summary>Records the burn mark into the shared buffer. Returns true when something was drawn.</summary>
         private bool QueueBurnMark(ScorchMark scorch)
         {
-            // The gray ash bed is drawn straight into the vanilla blast map. DrawBlast paints
-            // the persistent texture only; it never touches procedural trees. Tree removal
-            // is a separate, deliberately small AddBlast, so a campfire no longer flattens a
-            // 90 m stand around every stamp.
             BlastManager blast = SceneSingleton<BlastManager>.i;
             if (GameManager.IsHeadless || blast == null || blast.Texture == null || scorch.MarkRadius <= 0f) return false;
             float radius = Mathf.Max(scorch.MarkRadius, blast.worldSizeToResolution * 0.5f);
@@ -310,7 +290,6 @@ namespace BoscaliSummer.Fire
             return true;
         }
 
-        /// <summary>Queues the clumps whose centres fall inside a burnt-out forest cell.</summary>
         private void QueueCellTreeClear(FireSite site)
         {
             if (GameManager.IsHeadless || site.Cell == null) return;
@@ -328,7 +307,7 @@ namespace BoscaliSummer.Fire
         private void FlushTreeClears()
         {
             BlastManager blast = SceneSingleton<BlastManager>.i;
-            // AddBlast doubles the radius and ClearTrees halves it: the clump goes, its neighbours stay.
+
             if (blast != null)
             {
                 for (int i = 0; i < pendingTreeClears.Count; i++) blast.AddBlast(pendingTreeClears[i], TreeClumpClearRadius);
@@ -337,7 +316,6 @@ namespace BoscaliSummer.Fire
             pendingTreeClears.Clear();
         }
 
-        // Sim hook reads (ForestFireAutomation).
         internal ForestIndex Forest => forestIndex;
         internal int ClearedClumps { get; private set; }
         internal int ActiveForestSites { get { int n = 0; for (int i = 0; i < fires.Count; i++) if (fires[i].Forest) n++; return n; } }
@@ -354,8 +332,6 @@ namespace BoscaliSummer.Fire
             Vector3 local = impact.Position.ToLocalPosition();
             if (local.y < Datum.LocalSeaY + 0.5f) return;
 
-            // Cooldown first: it is a dictionary lookup, the building query is physics. Same outcome, and
-            // impactSequence (below) still only advances for eligible, off-cooldown impacts.
             long cell = Deterministic.CellKey(impact.Position.x, impact.Position.z, 24f);
             float now = Time.timeSinceLevelLoad;
             if (cellCooldowns.TryGetValue(cell, out float retryAt) && now < retryAt) return;
@@ -373,9 +349,7 @@ namespace BoscaliSummer.Fire
             uint hash = Deterministic.Hash(x, y, z,
                 impact.Salt ^ (impact.Explosive ? 0x51f15e : 0x18b7) ^ impactSequence++);
             if (Deterministic.UnitFloat(hash) >= chance) return;
-            // An aircraft hit, an air-to-air interception or a proximity airburst reports its
-            // impact point in the sky. The forest test is two-dimensional, so without a ground
-            // anchor check the flame column and its plume spawn mid-air.
+
             bool forest = mapBuilding == null && networkBuilding == null;
             GlobalPosition anchor;
             if (forest)
@@ -449,9 +423,6 @@ namespace BoscaliSummer.Fire
             GlobalPosition forestAnchor = explosion.Position;
             if (nearestNetwork == null && nearestMap == null)
             {
-                // A vehicle can burn out just outside the tree renderer's 18 m hit
-                // radius. Probe a small deterministic ring so roadside/tree-line losses
-                // still start a fire without doing another physics query.
                 uint forestSeed = Deterministic.Hash(
                     Mathf.RoundToInt(explosion.Position.x * 0.25f),
                     Mathf.RoundToInt(explosion.Position.z * 0.25f),
@@ -504,7 +475,7 @@ namespace BoscaliSummer.Fire
         }
 
         private static Vector3 ClosestBuildingPoint(Collider collider, Vector3 position) =>
-            // Native map buildings can use non-convex meshes; Unity rejects ClosestPoint on those and terrain.
+
             collider is BoxCollider || collider is SphereCollider || collider is CapsuleCollider ||
             (collider is MeshCollider mesh && mesh.convex)
                 ? collider.ClosestPoint(position) : collider.bounds.ClosestPoint(position);
@@ -528,8 +499,7 @@ namespace BoscaliSummer.Fire
                 for (int i = 0; i < fires.Count; i++)
                 {
                     if (fires[i].Forest != forest) continue;
-                    // Keep distinct buildings as distinct sites so each one receives its
-                    // own burnout/ruin transition instead of being lost in a merged fire.
+
                     if (burningBuilding != null && fires[i].BurningBuilding != null &&
                         fires[i].BurningBuilding != burningBuilding) continue;
                     if (burningMapBuilding != null && fires[i].BurningMapBuilding != null &&
@@ -539,8 +509,6 @@ namespace BoscaliSummer.Fire
                         fires[i].Expires = Mathf.Max(fires[i].Expires, now + Fire.FireLifetime * 0.65f);
                         if (forest)
                         {
-                            // Refresh this cell only: impacts in adjacent cells start a real
-                            // new section instead of inflating a distant point emitter.
                             forestCooldowns[forestKey] = fires[i].Expires + Fire.FireLifetime;
                             ModNet.BroadcastFire(
                                 fires[i].Position, fires[i].Expires - now, true, fires[i].ClusterScale);
@@ -579,7 +547,7 @@ namespace BoscaliSummer.Fire
                 Position = position,
                 Born = now,
                 Expires = now + Fire.FireLifetime,
-                // Let the first flame phase establish itself before the large plume starts.
+
                 NextSmoke = now + 1.75f,
                 NextSpread = now + Fire.FireSpreadInterval * spreadJitter,
                 Generation = generation,
@@ -591,12 +559,7 @@ namespace BoscaliSummer.Fire
                 Visual = GameManager.IsHeadless ? null : visualPool.Acquire(position, forest),
                 BuildingSmoke = null
             };
-            // Late-join clients receive only position/lifetime. Resolve the local shell so
-            // their plume uses the same narrow building profile as the host. Do not replace
-            // a server-side target already supplied by ProcessImpact: overlap queries can
-            // miss a shell when its colliders are still settling after a scene load.
-            // Forest sites are not buildings, so they skip the query entirely — spread
-            // creates most sites and every one of them used to run a wasted overlap.
+
             if (!forest && (site.BurningBuilding == null || site.BurningMapBuilding == null))
             {
                 Vector3 local = position.ToLocalPosition();
@@ -644,8 +607,7 @@ namespace BoscaliSummer.Fire
                 fires[i].BuildingSmoke?.SetForestClusterScale(fires[i].ClusterScale);
                 return;
             }
-            // A late join can receive fire snapshots before the host setting handshake.
-            // Accept every site the host can legally own, even if this client's saved cap is lower.
+
             if (fires.Count >= FireAndDestructionSettings.MaximumFireSites) return;
             var site = new FireSite
             {
@@ -711,8 +673,7 @@ namespace BoscaliSummer.Fire
                     topologyDirty = true;
                     continue;
                 }
-                // The trees go while the crown flare (peak at 30% life left) still covers them:
-                // cleared at burnout they stood green over dying embers and then popped out.
+
                 if (site.Forest && !site.TreesCleared && site.Expires - now <= Fire.FireLifetime * 0.27f)
                 {
                     site.TreesCleared = true;
@@ -722,7 +683,7 @@ namespace BoscaliSummer.Fire
                 float distToCamSq = camera != null
                     ? (camPos - site.Position.ToLocalPosition()).sqrMagnitude
                     : 0f;
-                // Flames are metres tall and under a pixel long before the plume is: they stop at 9 km, the smoke at 15 km.
+
                 bool flameSleep = camera != null && distToCamSq >
                     (site.Visual?.Sleeping == true ? FlameWakeDistanceSq : FlameCullDistanceSq);
                 bool shouldSleep = camera != null && distToCamSq >
@@ -755,9 +716,6 @@ namespace BoscaliSummer.Fire
                 }
                 if (site.SmokeOwner && now >= site.NextSmoke)
                 {
-                    // A network client can receive an ignition before the building's
-                    // colliders finish loading. Retry the association lazily so it still
-                    // gets the narrow tall building plume instead of the forest profile.
                     if (!site.Forest && site.BurningBuilding == null && site.BurningMapBuilding == null)
                     {
                         Vector3 local = site.Position.ToLocalPosition();
@@ -766,9 +724,6 @@ namespace BoscaliSummer.Fire
                     bool buildingFire = site.BurningBuilding != null || site.BurningMapBuilding != null;
                     if (site.BuildingSmoke == null && !GameManager.IsHeadless && smokeAcquireBudget > 0 && !shouldSleep)
                     {
-                        // Both urban and forest sites now use smoke-only copies of the actual
-                        // Fuel Depot destruction prefab. Forest fires get a wider, windier
-                        // three-source profile rather than the legacy ContactSmoke catalogue.
                         Vector2 halfExtents = buildingFire
                             ? GetBuildingHalfExtents(site.BurningBuilding, site.BurningMapBuilding)
                             : site.SmokeExtents;
@@ -778,7 +733,7 @@ namespace BoscaliSummer.Fire
                                 ? FuelDepotSmokePool.SmokeProfile.Forest
                                 : FuelDepotSmokePool.SmokeProfile.Building);
                         if (site.BuildingSmoke != null) smokeAcquireBudget--;
-                        if (buildingFire && site.BuildingSmoke != null) // the ignition flare-up a burning building gets once
+                        if (buildingFire && site.BuildingSmoke != null)
                             BoscaliSummer.Core.Fx.ParticleFx.Spawn("fx-fuel-fireball", site.Position.ToLocalPosition(), Quaternion.identity, Mathf.Clamp(halfExtents.magnitude / 30f, 0.5f, 2.5f));
                         site.BuildingSmoke?.SetForestClusterScale(site.ClusterScale);
                     }
@@ -800,15 +755,13 @@ namespace BoscaliSummer.Fire
                 else if (d < distC) { distC = d; nearestC = site.Visual; }
             }
 
-            // Held as visuals, not indices: the loop above removes expired sites as it walks down.
             litVisuals[0] = nearestA; litVisuals[1] = nearestB; litVisuals[2] = nearestC;
             for (int i = 0; i < fires.Count; i++)
             {
                 FireVisualPool.Visual visual = fires[i].Visual;
                 visual?.SetLight(visual == litVisuals[0] || visual == litVisuals[1] || visual == litVisuals[2]);
             }
-            // Round-robin keeps newly added/high-index sites from monopolising the probe
-            // budget. Only sites present at tick start may spread in this tick.
+
             int count = fires.Count;
             if (count > 0)
             {
@@ -841,8 +794,7 @@ namespace BoscaliSummer.Fire
                     int a = ComponentRoot(i), b = ComponentRoot(j);
                     if (a != b) componentRoots[Mathf.Max(a, b)] = Mathf.Min(a, b);
                 }
-                // A burnt-out neighbour leaves consumed ground, not a new fuel boundary.
-                // Remember observed joins so the fire does not turn back into its ashes.
+
                 site.JoinedEdges |= mask;
                 site.Visual?.SetFrontEdges(site.JoinedEdges);
             }
@@ -892,13 +844,6 @@ namespace BoscaliSummer.Fire
                 fires.Count >= Fire.MaxActiveFires || source.Generation >= Fire.FireSpreadGenerations ||
                 source.SpreadAttempts >= 3 || now < source.NextSpread || spreadBudget <= 0) return;
 
-            // Definitive verdicts retire an edge for good: fuel only ever burns away,
-            // so a gap never closes mid-mission, and burnt ground is never re-entered.
-            // The mask bounds every cell to one probe per retired edge; no six-point
-            // retry spiral per tick. Transient failures (terrain not streamed in yet,
-            // a momentarily full site cap) keep their edge instead: they reschedule
-            // for a normal spread interval rather than burning through every edge at
-            // 4 Hz in the first second.
             for (int option = 0; option < source.Cell.Count && spreadBudget > 0; option++)
             {
                 int best = -1; float score = float.MinValue;
@@ -916,8 +861,7 @@ namespace BoscaliSummer.Fire
                     continue;
                 }
                 spreadBudget--;
-                // Require fuel on the crossing as well as in the destination. This makes
-                // gaps, shorelines and cleared strips stop the front instead of being jumped.
+
                 if (!ForestSpreadPolicy.HasCrossingFuel(forestIndex, source.Cell, best))
                 {
                     source.TriedEdges |= 1 << best;
@@ -949,15 +893,12 @@ namespace BoscaliSummer.Fire
                 source.NextSpread = now + Fire.FireSpreadInterval * Mathf.Clamp(1f - score * 0.22f - uphill * 0.3f, 0.55f, 1.5f);
                 return;
             }
-            // If budget ran out, preserve the still-untried edges for the next fair tick.
+
             if (spreadBudget > 0) source.NextSpread = now + Fire.FireSpreadInterval;
         }
 
         private void PruneCellCooldowns(float now)
         {
-            // Successful ignitions are sparse, so prune only when the dictionary becomes
-            // material. This bounds memory in multi-hour missions without adding a timer or
-            // a per-frame dictionary walk.
             if (cellCooldowns.Count < 256) return;
             expiredCooldownCells.Clear();
             foreach (KeyValuePair<long, float> entry in cellCooldowns)
@@ -982,9 +923,7 @@ namespace BoscaliSummer.Fire
         private void QueueForestScorch(FireSite site)
         {
             if (scorches.Count >= MaximumScorchQueue || site.Cell == null) return;
-            // Only the shared-edge ash polygon. The native blast map resolves 160 m per texel,
-            // so its ash bed blackened every tree in a ~500 m circle round a 28 m cell; trees
-            // in the cell itself are cleared at burnout (QueueCellTreeClear).
+
             scorches.Enqueue(new ScorchMark { Position = site.Position, Cell = site.Cell, Born = site.Born, Life = site.Expires - site.Born });
         }
 
@@ -1014,10 +953,6 @@ namespace BoscaliSummer.Fire
             }
         }
 
-        // A reported impact on a slope, canopy or vehicle sits within a couple of metres of
-        // the surface. Anything farther below is an air burst that must simply not start a
-        // ground fire. Forest spread reuses the same probe with one spread step of slack, so
-        // the front can still walk down a steep valley side.
         private const float ImpactGroundSnapDrop = 30f;
 
         private static bool TrySnapForestFireToGround(
@@ -1025,10 +960,7 @@ namespace BoscaliSummer.Fire
         {
             grounded = position;
             Vector3 local = position.ToLocalPosition();
-            // Probe from well above the reported point: the fixed 260 m ray used to miss the
-            // ground under high air bursts and returned the air position unchanged, which is
-            // how a flame column ended up hanging in the sky. Failing closed is the fix.
-            // The shared cache means repeated candidates and decal stamps reuse one cast.
+
             if (!TerrainProbeCache.TryProbe(position, out GlobalPosition point, out _))
                 return false;
             if (!FireGroundSnapPolicy.CanAnchor(
@@ -1053,10 +985,7 @@ namespace BoscaliSummer.Fire
             float insetZ = Mathf.Min(3f, bounds.extents.z * 0.28f);
             local.x = Mathf.Clamp(local.x, bounds.min.x + insetX, bounds.max.x - insetX);
             local.z = Mathf.Clamp(local.z, bounds.min.z + insetZ, bounds.max.z - insetZ);
-            // Renderer bounds often include tall hidden LOD or destruction geometry. Cast
-            // through the selected x/z and accept only colliders belonging to this building,
-            // so a fire on a lower annex sits on that annex instead of floating at the
-            // tallest aggregate bound.
+
             float roofY = float.NegativeInfinity;
             Vector3 origin = new Vector3(local.x, bounds.max.y + 8f, local.z);
             int hitCount = Physics.RaycastNonAlloc(
@@ -1125,9 +1054,6 @@ namespace BoscaliSummer.Fire
             Building building = site.BurningBuilding;
             if (building != null && !building.disabled)
             {
-                // NetworkHQ is the game's occupancy/ownership state. A building with a
-                // faction owner is left standing so an enemy-held structure is not silently
-                // converted into a ruin while its garrison is still active.
                 if (building.NetworkHQ != null)
                 {
                     if (Diagnostics.VerboseLogging.Value)
@@ -1149,8 +1075,6 @@ namespace BoscaliSummer.Fire
                 occupancy.IsOccupied(mapBuilding.gameObject);
             if (mapBuilding != null && mapBuilding.gameObject && !occupied)
             {
-                // MapBuildingSet.DestroyBuilding is reached through TakeDamage, which keeps
-                // the vanilla synchronized ruin path instead of destroying only the host copy.
                 mapBuilding.TakeDamage(0f, 0f, 0f, 0f, 100000f, PersistentID.None);
                 demolished = true;
                 if (Diagnostics.VerboseLogging.Value)

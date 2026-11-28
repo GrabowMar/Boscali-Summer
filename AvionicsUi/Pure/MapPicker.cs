@@ -2,15 +2,8 @@ using System;
 
 namespace NOAvionics
 {
-    /// <summary>
-    /// Exclusive owner of an armed map gesture. Wing Command point-orders and Boscali
-    /// support call-ins both want the same right-click; only one may be armed.
-    ///
-    /// Stored as BCL values in the AppDomain so two compiled copies of this type agree.
-    /// </summary>
     public static class MapPicker
     {
-
         public const int GestureLeft = 0;
         public const int GestureRight = 1;
 
@@ -46,10 +39,6 @@ namespace NOAvionics
             lock (LockKey) return string.Equals(Owner(), owner, StringComparison.Ordinal);
         }
 
-        /// <summary>
-        /// Arm this owner. Fails if another owner already holds the map. Re-arming the
-        /// same owner replaces the prompt and gesture.
-        /// </summary>
         public static bool TryArm(string owner, int gesture, string prompt)
         {
             if (string.IsNullOrEmpty(owner)) return false;

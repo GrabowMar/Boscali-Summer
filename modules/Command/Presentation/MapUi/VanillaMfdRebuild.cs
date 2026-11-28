@@ -7,40 +7,21 @@ using UnityEngine.UI;
 
 namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 {
-    /// <summary>
-    /// Owned presentation hosts for the game's controller-backed stock map-MFD pages.
-    ///
-    /// The game controls an <see cref="MFDScreen"/> by toggling only its
-    /// <c>displayPanel</c>. Repainting children in that panel made this feature depend on
-    /// every stock prefab's layout groups, delayed instantiation, and naming conventions.
-    /// Instead, each host keeps the native screen and controller alive, hides the old view
-    /// behind a non-interactive <see cref="CanvasGroup"/>, and swaps displayPanel to a
-    /// fixed, fully owned avionics surface. Native state and actions therefore remain the
-    /// authority, while no native layout participates in the rendered panel.
-    ///
-    /// Mission surfaces attach when first shown, so their card trees cost nothing
-    /// while the player stays on other pages.
-    /// </summary>
     internal static partial class VanillaMfdRebuild
     {
         private const float RefreshInterval = 0.15f;
 
         private static readonly Dictionary<MFDScreen, Binding> bindings =
             new Dictionary<MFDScreen, Binding>();
-        // Consoles kept, hidden, between map opens: building them was most of the open hitch.
+
         private static readonly Dictionary<MFDScreen, Binding> parked =
             new Dictionary<MFDScreen, Binding>();
 
-        /// <summary>
-        /// Attach an owned surface to a supported stock controller. Unknown and
-        /// third-party screens are left untouched.
-        /// </summary>
         public static bool TryApply(MFDScreen screen)
         {
             if (screen == null || bindings.ContainsKey(screen)) return false;
             if (screen.displayPanel == null) return false;
 
-            // Reopening the map: re-hide the native view and show the console built last time.
             if (parked.TryGetValue(screen, out Binding old))
             {
                 parked.Remove(screen);
@@ -62,8 +43,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             {
                 binding = new Binding(screen);
                 RectTransform view = BuildViewRoot(screen.transform, presenter.Id);
-                // Attach before building so the rollback path owns (and can destroy) the
-                // partial tree if a stylesheet or game API changes mid-construction.
+
                 binding.Attach(view.gameObject, presenter);
                 presenter.Build(view);
                 bindings.Add(screen, binding);
@@ -78,14 +58,12 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             }
         }
 
-        /// <summary>Refresh the newly visible surface after VirtualMFD has set isActive.</summary>
         public static void OnShown(MFDScreen screen)
         {
             if (screen != null && bindings.TryGetValue(screen, out Binding binding))
                 binding.Presenter.Refresh(force: true);
         }
 
-        /// <summary>Visible-only refresh; no layout rebuilds or prefab traversal.</summary>
         public static void Tick()
         {
             float now = Time.unscaledTime;
@@ -100,7 +78,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             screen != null && bindings.ContainsKey(screen);
 
 #if !PUBLIC_RELEASE
-        /// <summary>Dev tooling: the live console of a rebuilt stock screen, or null while it is not bound.</summary>
+
         internal static AvConsole ConsoleForAutomation(VanillaMfdPanelId id)
         {
             foreach (Binding binding in bindings.Values)
@@ -108,7 +86,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             return null;
         }
 
-        /// <summary>Dev tooling: clicks the MIS JOBS card at this index (the click path), or its act button with <paramref name="act"/>; false when there is nothing to click.</summary>
         internal static bool JobCardForAutomation(int index, bool act)
         {
             foreach (Binding binding in bindings.Values)
@@ -117,7 +94,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
         }
 #endif
 
-        /// <summary>Restore every native screen exactly before its dock is dismantled.</summary>
         public static void Restore()
         {
             foreach (Binding binding in bindings.Values)
@@ -128,7 +104,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             bindings.Clear();
         }
 
-        /// <summary>Scene cleanup restores the native screens and frees the parked consoles.</summary>
         public static void Reset()
         {
             Restore();
@@ -139,8 +114,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 
         private static Presenter CreatePresenter(MFDScreen screen)
         {
-            // Controller type is the contract. The faction short names are changed by the
-            // game after mission setup, so they are not a safe primary key.
             InfoPanel_Faction faction = screen.GetComponent<InfoPanel_Faction>();
             if (faction != null)
             {
@@ -153,14 +126,12 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             MapOptions map = screen.GetComponent<MapOptions>();
             if (map != null) return new MapPresenter(screen, map);
 
-            // HUD keeps its native view: it has no rail key (its priority lists are TGT FILTER sections) and MfdBezel measures it.
             TargetListSelector target = screen.GetComponent<TargetListSelector>();
             if (target != null) return new TargetPresenter(screen, target);
 
             ObjectiveInfoList mission = screen.GetComponent<ObjectiveInfoList>();
             if (mission != null) return screen.isActive ? new MissionPresenter(screen) : null;
 
-            // An unfamiliar stock controller keeps its native view.
             return null;
         }
 
@@ -175,12 +146,9 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             rt.sizeDelta = new Vector2(AvTokens.PanelWidth, height);
             rt.localScale = Vector3.one;
             rt.SetAsLastSibling();
-            // AvConsole draws its own frame/ground fill; the view root itself stays a bare
-            // layout anchor so kit v2 chrome is the only thing that paints.
+
             return rt;
         }
-
-        // ---------------------------------------------------------------- lifecycle
 
         private sealed class Binding
         {
@@ -203,8 +171,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             public GameObject View;
             public Presenter Presenter;
 
-            // ownView: a parked console being re-attached. It sits beside the native panel, so the chrome mute
-            // below would otherwise blank its text and lock its controls.
             public Binding(MFDScreen screen, Transform ownView = null)
             {
                 Screen = screen;
@@ -225,8 +191,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                     groupIgnoreParentGroups = originalGroup.ignoreParentGroups;
                 }
 
-                // The source remains active. Native controller components can keep their
-                // lists and text fields current, but it can neither draw nor eat map input.
                 originalDisplay.SetActive(true);
                 originalGroup.alpha = 0f;
                 originalGroup.interactable = false;
@@ -237,16 +201,14 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 {
                     rootImageColor = rootImage.color;
                     rootImageRaycast = rootImage.raycastTarget;
-                    // MfdScreenChromePatch later enables this Graphic on ShowScreen, so it
-                    // must be transparent rather than merely disabled.
+
                     rootImage.color = Color.clear;
                     rootImage.raycastTarget = false;
                 }
 
                 CaptureAndDisable(screen.GetComponents<ContentSizeFitter>());
                 CaptureAndDisable(screen.GetComponents<AspectRatioFitter>());
-                // A future stock prefab may replace the faction screen's fitter with a
-                // layout group. Neither is allowed to reposition the direct owned host.
+
                 CaptureAndDisable(screen.GetComponents<LayoutGroup>());
                 CaptureAndMuteExternalChrome(screen);
             }
@@ -263,18 +225,13 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             {
                 if (Screen != null)
                 {
-                    // Put the pointer back before destroying the owned object: a late stock
-                    // CloseScreen/ShowScreen callback must always see a live native panel.
                     if (Screen.displayPanel == View) Screen.displayPanel = originalDisplay;
 
                     if (rootImage != null)
                     {
                         rootImage.color = rootImageColor;
                         rootImage.raycastTarget = rootImageRaycast;
-                        // Match the live screen state, not the prefab snapshot. A closed
-                        // screen can be restored before its final CloseScreen callback; using
-                        // the original enabled flag here would flash or strand its border.
-                        // MfdScreenChromePatch re-enables it on the next ShowScreen call.
+
                         rootImage.enabled = Screen.isActive;
                     }
 
@@ -284,8 +241,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 
                     if (originalGroup != null)
                     {
-                        // Parking resets the added group to neutral rather than destroying it: Destroy lands at frame
-                        // end, and a reopen in the same frame would bind (and hide behind) the dying component.
                         if (addedGroup && !keepView)
                         {
                             UnityEngine.Object.Destroy(originalGroup);
@@ -409,13 +364,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             }
         }
 
-        /// <summary>
-        /// Kit v2 base for a stock-screen presenter. Owns one <see cref="AvConsole"/>: its
-        /// chamfered chrome, id plate, chips, metrics, icon tab bar and paged, scrolling
-        /// <see cref="AvFlow"/> bodies. A derived presenter declares its pages up front
-        /// (<see cref="TabItems"/>) and fills each one once from <see cref="BuildContent"/>;
-        /// <see cref="RefreshContent"/> only ever mutates already-built parts.
-        /// </summary>
         private abstract class Presenter
         {
             private float nextRefresh;
@@ -433,14 +381,8 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             protected AvTabBar TabBar { get; private set; }
             internal AvConsole ConsoleForAutomation => Console;
 
-            /// <summary>
-            /// One (icon, label) per page, in <see cref="CreatePage"/> order. An empty or
-            /// single-entry array means no tab bar and exactly one page — the old
-            /// <c>TabCount &lt;= 0</c> shape.
-            /// </summary>
             protected abstract (AvIcon Icon, string Label)[] TabItems { get; }
 
-            /// <summary>Optional hover tip per tab, in tab order (what the page shows and what it lets you do).</summary>
             protected virtual string[] TabTips => null;
 
             public void Build(RectTransform root)
@@ -492,10 +434,8 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             protected abstract void RefreshContent();
             protected abstract string AmbientStatus();
 
-            /// <summary>Fires on every page change, programmatic or clicked (spec: tabs latch through AvTabBar).</summary>
             protected virtual void OnPageChanged(int index) { }
 
-            /// <summary>The next page's flow, in the same order <see cref="TabItems"/> declares them.</summary>
             protected AvFlow CreatePage() => Console.Page(nextPage++);
 
             protected void SetSelectedTab(int index) => Console.SetPage(index);
@@ -506,11 +446,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 Refresh(force: true);
             }
 
-            /// <summary>
-            /// Footer priority: an armed map-gesture prompt outranks ordinary telemetry, same
-            /// order the v1 status strip used (hover-tooltip priority has no kit v2 seam yet —
-            /// AvControl carries no hovered-tooltip registry; logged as a kit gap).
-            /// </summary>
             protected void UpdateStatus(string ambient)
             {
                 string prompt = MapPicker.Prompt;

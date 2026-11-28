@@ -4,11 +4,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Squad.Runtime
 {
-    /// <summary>
-    /// The ACE HUNT needle of the TAC BOARD's gauge row (HUD v8): the bearing to the ace leading the wing hunting the local pilot, relative to the nose, with its callsign
-    /// and the range under it (caution inside eight kilometres). It outranks every idle gauge while a hunt is on. The hunts and their aircraft live on the host, so the needle
-    /// shows on the host and in solo only; a client is told of the hunt (the ticker, the SQD page) but has no position to point at.
-    /// </summary>
     internal sealed class AceScopeGauge
     {
         private const float CautionM = 8000f;

@@ -11,7 +11,6 @@ namespace BoscaliSummer.Modules.Megaplane
             if (!foreExposed && !aftExposed) return;
             if (fractures == null)
             {
-                // The catalogue's disabled prefab owns these source meshes for its entire lifetime.
                 Transform prefab = MegaplaneTemplate.Definition.unitPrefab.transform;
                 fractures = MegaplaneArt.BuildWreck(prefab.parent);
                 fractures.gameObject.SetActive(false);

@@ -3,17 +3,13 @@ using BoscaliSummer.Core.Math;
 
 namespace BoscaliSummer.Modules.Immersion.Domain
 {
-    /// <summary>Uniform math for the helmet visor overlay.</summary>
     internal static class VisorMath
     {
-        /// <summary>Below this every visor layer is invisible and the overlay quad is disabled.</summary>
         public const float Idle = .003f;
 
-        /// <summary>Smoked sun visor by day: clear below -2 deg sun elevation, fully down from 10 deg.</summary>
         public static float SunVisor(float sunElevationDeg) =>
             Scalar.IsFinite(sunElevationDeg) ? Scalar.Clamp01((sunElevationDeg + 2f) / 12f) : 0f;
 
-        /// <summary>Helmet brow shadow as the helmet slides down: none to 6 G, full at 9 G.</summary>
         public static float Brow(float loadG) => Scalar.IsFinite(loadG) ? Scalar.Clamp01((loadG - 6f) / 3f) : 0f;
 
         public static float Ease(float current, float target, float dt, float seconds)
@@ -27,12 +23,6 @@ namespace BoscaliSummer.Modules.Immersion.Domain
             exertion01 > .5f || (temperatureKnown && temperatureC < -10f);
     }
 
-    /// <summary>
-    /// The visor's soft layer image, built once off the main thread (RGBA, row 0 = bottom):
-    /// G = breath-fog mask (lower edge), B = helmet brow (top edge). R and A are unused. Scratches and
-    /// the shell frame are drawn by the shader at screen resolution, never baked: a low-res
-    /// mask stretched across the screen reads as blobs.
-    /// </summary>
     internal static class VisorMask
     {
         public static byte[] Build(int width, int height, int seed = 7319)
@@ -59,7 +49,6 @@ namespace BoscaliSummer.Modules.Immersion.Domain
 
         private static float Smooth(float edge0, float edge1, float x) => Scalar.SmoothStep(edge0, edge1, x);
 
-        // Smooth value noise on a 16 px lattice.
         private static float Noise(int x, int y, int seed)
         {
             float fx = x / 16f, fy = y / 16f;
@@ -81,7 +70,6 @@ namespace BoscaliSummer.Modules.Immersion.Domain
         }
     }
 
-    /// <summary>Breath fog at the visor's lower edge: blooms in 0.25 s on an exhale, clears in about 1.7 s.</summary>
     internal struct FogPulse
     {
         public float Value;

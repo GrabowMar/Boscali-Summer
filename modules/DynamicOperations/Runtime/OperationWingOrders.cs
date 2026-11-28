@@ -8,7 +8,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.DynamicOperations.Runtime
 {
-    // SEND WING (spec 04 W4): the host's order for a card, and the two hooks the wing's tasking has on the contract tick. The staff never sends the wing; only a press does.
     internal sealed partial class OperationsManager
     {
         private static IWingSortieOrders Wing => ModuleServices.TryGet(out IWingSortieOrders found) ? found : null;
@@ -36,16 +35,13 @@ namespace BoscaliSummer.Modules.DynamicOperations.Runtime
             return false;
         }
 
-        /// <summary>Hold credit (Defend, Patrol only): the pilot's press has the wing on station. Recon kinds still need the pilot.</summary>
         private bool WingOnStation(Operation op) =>
             (op.Kind == OperationKind.Defend || op.Kind == OperationKind.Patrol) && Wing != null &&
             Wing.TryGetStatus(op.Id, out WingSortieStatus s) && s.State == WingSortieState.OnStation;
 
-        /// <summary>The pilot's press had the wing on this card when it finished (tasked, on station, or its target down).</summary>
         private bool WingTasked(int id) => Wing != null && Wing.TryGetStatus(id, out WingSortieStatus s) &&
             (s.State == WingSortieState.Tasked || s.State == WingSortieState.OnStation || s.State == WingSortieState.Done);
 
-        // Never lets the wing break the contract tick.
         private void ReleaseWing(int id)
         {
             try { Wing?.Release(id); }

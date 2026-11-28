@@ -3,12 +3,10 @@ using System.Collections.Generic;
 
 namespace BoscaliSummer.Core.Chatter
 {
-    /// <summary>One line of a pack: who may say it, under which conditions, and the words with their tokens.</summary>
     internal sealed class ChatterLineDef
     {
-        /// <summary>Stable id (event, who and text hashed): the name of its recorded clip.</summary>
         public string Id;
-        /// <summary>A persona, "*" for anybody, or "@name" for one character. Lower case.</summary>
+
         public string Who;
         public string Text;
         public string[] Need = Array.Empty<string>(), Forbid = Array.Empty<string>(), Tokens = Array.Empty<string>();
@@ -21,7 +19,6 @@ namespace BoscaliSummer.Core.Chatter
         public readonly List<ChatterLineDef> Lines = new List<ChatterLineDef>();
     }
 
-    /// <summary>A scripted conversation: <see cref="RoleWho"/> says who may take each role, <see cref="Steps"/> are the lines in order.</summary>
     internal sealed class ChatterExchangeDef
     {
         public const int MaxRoles = 4;
@@ -38,11 +35,6 @@ namespace BoscaliSummer.Core.Chatter
         public string[] Tokens;
     }
 
-    /// <summary>
-    /// Everything the packs say (docs/CHATTER_PACKS.md): events with their lines, token lists and exchanges. Packs load in order; a later pack adds to an event's lines,
-    /// or drops the earlier ones with <c>!replace</c>; an exchange of the same id is replaced. A statement that cannot be read is skipped and named in <see cref="Errors"/>:
-    /// one bad line never costs the rest of a pack. Pure.
-    /// </summary>
     internal sealed class ChatterLibrary
     {
         public readonly Dictionary<string, ChatterEventDef> Events = new Dictionary<string, ChatterEventDef>(StringComparer.Ordinal);
@@ -60,7 +52,6 @@ namespace BoscaliSummer.Core.Chatter
             Errors.Clear();
         }
 
-        /// <summary>Read one pack. <paramref name="source"/> names it in the errors.</summary>
         public void Load(string source, string text)
         {
             if (string.IsNullOrEmpty(text)) return;
@@ -98,7 +89,7 @@ namespace BoscaliSummer.Core.Chatter
                 }
                 if (error != null) Errors.Add(source + ":" + (n + 1) + ": " + error);
             }
-            // An exchange nobody speaks in is a header that lost its lines.
+
             for (int i = Exchanges.Count - 1; i >= 0; i--)
                 if (Exchanges[i].Steps.Count == 0) { Errors.Add(source + ": exchange '" + Exchanges[i].Id + "' has no lines"); Exchanges.RemoveAt(i); }
         }
@@ -180,7 +171,6 @@ namespace BoscaliSummer.Core.Chatter
             return null;
         }
 
-        /// <summary>The names inside the line's <c>&lt;tokens&gt;</c>, lower case; false when a bracket is left open.</summary>
         private static bool ReadTokens(string text, out string[] tokens)
         {
             tokens = Array.Empty<string>();
@@ -206,7 +196,6 @@ namespace BoscaliSummer.Core.Chatter
             return true;
         }
 
-        /// <summary>One line of plain words: control characters become spaces, runs of spaces collapse, the length is capped.</summary>
         public static string Clean(string text)
         {
             if (string.IsNullOrWhiteSpace(text)) return "";
@@ -223,7 +212,6 @@ namespace BoscaliSummer.Core.Chatter
             return sb.ToString();
         }
 
-        /// <summary>FNV-1a, eight hex digits: the same on every machine and runtime (string.GetHashCode is not).</summary>
         private static string Hash(string value) => BoscaliSummer.Core.Math.Deterministic.HashString(value).ToString("x8");
     }
 }

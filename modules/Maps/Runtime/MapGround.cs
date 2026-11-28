@@ -14,28 +14,18 @@ using Object = UnityEngine.Object;
 
 namespace BoscaliSummer.Modules.Maps.Runtime
 {
-    /// <summary>
-    /// Makes a mod map's ground look like the game's own: the vanilla terrain material (its detail textures, normals
-    /// and blending) fed with this map's whole-map colour, normal, occlusion, ground-cover weights and ground skins, and
-    /// the vanilla grass, tree and blast-scar systems copied from a shipped map and pointed at this one. The method is
-    /// NOCustomMaps' (MIT, (c) 2026 BatongMaster). Everything is taken from the running game, so the map follows the
-    /// game's look as it changes; a shader property the game no longer has is reported once and skipped.
-    /// </summary>
     internal static class MapGround
     {
         private const string Sample = "_SampleTexture2D_", SampleEnd = "_Texture_1_Texture2D";
         private const string BreakupTerrain = "Vector1_8215e5f818784b058d0f93c84222a604", BreakupNormal = "_normalBreakup",
             BreakupSplat = "Vector1_1d51f5d8cc7b4687b932a5b404890ae6", FieldsAngle = "3bd9a1d970ff4fbc9888fa54a498dd5f";
 
-        /// <summary>Whole-map texture slots: the bundle texture, the shader property, and what stands in when the bundle
-        /// lacks it (the game material's own texture belongs to another map and must not show through).</summary>
         private static readonly (string texture, string property, int fallback)[] Layers =
         {
             ("macro_normal", "_macro_normal", 2), ("macro_ao", "_macro_ao", 1), ("splat_grass", "_splat_grass", 0),
             ("splat_rock", "_splat_rock", 0), ("splat_lush", "_splat_lush", 0), ("splat_extra", "_splat_fields", 0),
         };
 
-        /// <summary>The detail textures of the game's terrain shader graph per skin slot: albedo ids, then normal ids.</summary>
         private static readonly Dictionary<string, (string[] albedo, string[] normal)> SkinSlots = new Dictionary<string, (string[], string[])>
         {
             ["sand"] = (new[] { "8fd7ac9820c240c383887165ff5b5476" }, new[] { "aea52007ac564f6fbe5b78277e135f0b" }),
@@ -51,8 +41,6 @@ namespace BoscaliSummer.Modules.Maps.Runtime
         private static bool listed;
         private static ConfigEntry<bool> customTrees;
 
-        /// <summary>[Maps] CustomTreeMeshes: off makes every forest use the game's own tree mesh (the way out if a kit tree
-        /// mesh breaks in the game's instanced tree shader). Bound on first use, when the plugin's config file exists.</summary>
         private static bool CustomTreeMeshes
         {
             get
@@ -64,7 +52,6 @@ namespace BoscaliSummer.Modules.Maps.Runtime
             }
         }
 
-        /// <summary>When the template is built: swap the bake's fallback material for a copy of the game's terrain material.</summary>
         public static bool Dress(Transform terrain, MapEntry entry, MapSettingsManager manager)
         {
             MapManifest manifest = entry.Manifest;
@@ -123,14 +110,13 @@ namespace BoscaliSummer.Modules.Maps.Runtime
                 }
             foreach (MeshRenderer renderer in terrain.GetComponentsInChildren<MeshRenderer>(true))
             {
-                if (renderer.name == "ice" || renderer.name == "ice_lod") continue; // overlay layers keep their baked ice shader
+                if (renderer.name == "ice" || renderer.name == "ice_lod") continue;
                 renderer.sharedMaterial = material;
-                renderer.renderingLayerMask |= 3; // the layers scorch marks and craters are drawn on
+                renderer.renderingLayerMask |= 3;
             }
             return true;
         }
 
-        /// <summary>One ground skin: the bundle's <c>skin_&lt;name&gt;_b/_n</c> into the slot's detail albedo and normal.</summary>
         private static void Skin(Material material, MapEntry entry, string slot, string name)
         {
             if (string.IsNullOrEmpty(name)) return;
@@ -150,7 +136,7 @@ namespace BoscaliSummer.Modules.Maps.Runtime
                 if (Has(material, Sample + id + SampleEnd)) material.SetTexture(Sample + id + SampleEnd, albedo);
             foreach (string id in ids.normal)
                 if (Has(material, Sample + id + SampleEnd)) material.SetTexture(Sample + id + SampleEnd, normal != null ? normal : Texture2D.normalTexture);
-            // The fields layer turns its texture by a map-wide angle picture made for the vanilla farmland: flatten it.
+
             if (slot == "fields" && Has(material, Sample + FieldsAngle + SampleEnd)) material.SetTexture(Sample + FieldsAngle + SampleEnd, Texture2D.grayTexture);
         }
 
@@ -162,7 +148,6 @@ namespace BoscaliSummer.Modules.Maps.Runtime
         private static string Float(Material material, string property) =>
             material.HasProperty(property) ? material.GetFloat(property).ToString("0.######", System.Globalization.CultureInfo.InvariantCulture) : "none";
 
-        /// <summary>True when the material has the property; a missing one is logged once for the whole session.</summary>
         private static bool Has(Material material, string property)
         {
             if (material.HasProperty(property)) return true;
@@ -187,14 +172,8 @@ namespace BoscaliSummer.Modules.Maps.Runtime
             return null;
         }
 
-        /// <summary>True for a template of one of the mod's maps: never a donor of vanilla parts.</summary>
         internal static bool IsOurs(MapSettings prefab) => MapCatalog.All.Any(e => e.Template == prefab);
 
-        /// <summary>
-        /// When the map has been put in the scene: copy the shipped map's grass, tree, height-bake, blast and shader-global
-        /// objects onto it. They are copied inactive and rewired before they wake, because they are scene singletons that
-        /// register against whatever map they point at when they start.
-        /// </summary>
         public static void Attach(MapSettings instance)
         {
             if (instance == null) return;
@@ -203,7 +182,7 @@ namespace BoscaliSummer.Modules.Maps.Runtime
             if (entry == null) return;
             entry.Live = instance;
             MapSettingsManager manager = SceneSingleton<MapSettingsManager>.i;
-            MapCatalog.CloseOthers(entry, manager); // the map this one replaced has left the scene by now
+            MapCatalog.CloseOthers(entry, manager);
             MapScenery.AttachInstances(entry, instance.transform);
             if (instance.GetComponentInChildren<TerrainHeightMap>(true) != null) return;
             MapManifest manifest = entry.Manifest;
@@ -219,7 +198,7 @@ namespace BoscaliSummer.Modules.Maps.Runtime
                 .Concat(donor.GetComponentsInChildren<DetailRenderer>(true)).Concat(donor.GetComponentsInChildren<BlastManager>(true))
                 .Concat(donor.GetComponentsInChildren<ShaderGlobalManager>(true)))
                 if (!hosts.Contains(part.gameObject)) hosts.Add(part.gameObject);
-            hosts.RemoveAll(h => hosts.Any(other => other != h && h.transform.IsChildOf(other.transform))); // a host inside another is copied with it
+            hosts.RemoveAll(h => hosts.Any(other => other != h && h.transform.IsChildOf(other.transform)));
 
             var holder = new GameObject("BoscaliMapSystems");
             holder.SetActive(false);
@@ -254,7 +233,7 @@ namespace BoscaliSummer.Modules.Maps.Runtime
                 Set(grass, "detailRenderer", detail);
                 Set(grass, "terrainHeightMap", heights);
                 if (mask != null && Get(grass, "lushMaps") is Texture2D[] maps) Set(grass, "lushMaps", maps.Select(_ => mask).ToArray());
-                GrassRenderer.GrassConfig[] blades = grass.config ?? new GrassRenderer.GrassConfig[0]; // this copy's own array
+                GrassRenderer.GrassConfig[] blades = grass.config ?? new GrassRenderer.GrassConfig[0];
                 for (int i = 0; i < blades.Length; i++)
                 {
                     blades[i].LushMultiplier *= Mathf.Max(0f, cover.density);
@@ -268,11 +247,6 @@ namespace BoscaliSummer.Modules.Maps.Runtime
             Plugin.Logger?.LogInfo("[Maps] " + manifest.displayName + " has the game's grass and " + planted + " forest trees of " + species + " species.");
         }
 
-        /// <summary>
-        /// One tree renderer per forest of the manifest: the shipped map's first, copied for the others, each with its
-        /// own positions, colours and (when the forest names one) the kit's tree mesh. A forest with no trees gets no
-        /// renderer, because a tree renderer without positions throws every frame and takes the grass down with it.
-        /// </summary>
         private static int Forests(MapEntry entry, DetailRenderer detail, out int species)
         {
             TreeRenderer[] donors = Get(detail, "treeRenderers") as TreeRenderer[] ?? new TreeRenderer[0];
@@ -295,8 +269,7 @@ namespace BoscaliSummer.Modules.Maps.Runtime
                     if (bytes < 12 || bytes % 12 != 0 || donorMaterial == null) continue;
                     TreeRenderer tree = kept.Count == 0 ? first : Copy(first);
                     tree.PositionData = positions;
-                    // The game keeps room for a tenth of a forest on screen, enough on its own wide maps. A whole island
-                    // is in view at once here; past the room the draw reads beyond the buffer and trees flicker.
+
                     tree.VisibleBufferSizePercent = 1f;
                     if (lush != null) tree.LushMap = lush;
                     tree.AltitudeRange = new MinMax(forest.altitudeMin, forest.altitudeMax);
@@ -308,7 +281,7 @@ namespace BoscaliSummer.Modules.Maps.Runtime
                     if (mesh == null && custom && !string.IsNullOrEmpty(forest.mesh) && reported.Add("tree " + forest.mesh))
                         Plugin.Logger?.LogWarning("[Maps] The scenery kit has no tree mesh '" + forest.mesh + "'; that forest uses the game's own tree.");
                     Set(tree, "mesh", mesh != null ? mesh : donorMesh);
-                    // The kit radius is at scale 1; the shader scales each tree up to scaleMax, and culling must cover that.
+
                     Set(tree, "meshRadius", mesh != null ? (object)(kind.radius * Mathf.Max(1f, forest.scaleMax)) : donorRadius);
                     Set(tree, "material", TreeMaterial(entry, i, forest, donorMaterial, mesh != null));
                     kept.Add(tree);
@@ -322,7 +295,6 @@ namespace BoscaliSummer.Modules.Maps.Runtime
             return planted;
         }
 
-        /// <summary>A forest's own copy of the game's tree material; made once per map build and reused on every load.</summary>
         private static Material TreeMaterial(MapEntry entry, int index, MapManifest.Forest forest, Material donor, bool custom)
         {
             int key = index * 2 + (custom ? 1 : 0);
@@ -346,8 +318,6 @@ namespace BoscaliSummer.Modules.Maps.Runtime
             return made;
         }
 
-        /// <summary>A second tree renderer next to the first, with every setting of the first (they are plain fields; the
-        /// GPU buffers are made later, when the detail renderer starts).</summary>
         private static TreeRenderer Copy(TreeRenderer first)
         {
             TreeRenderer copy = first.gameObject.AddComponent<TreeRenderer>();

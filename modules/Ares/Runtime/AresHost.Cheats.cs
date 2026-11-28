@@ -5,12 +5,10 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Ares.Runtime
 {
-    /// <summary>The cheat switches, for this session only (never saved). The damage, fuel and blackout ones are read by the patches.</summary>
     internal static class AresCheats
     {
         public static bool God, Fuel, Ammo, Flares, NoBlackout, OneHit, Boost, LowGravity, Reveal, TimeStop, BulletTime;
 
-        /// <summary>True when ARES keeps this unit from harm: GOD MODE on the local aircraft, or INVULN on the unit.</summary>
         public static bool Protects(Unit unit)
         {
             if (unit == null) return false;
@@ -56,7 +54,6 @@ namespace BoscaliSummer.Modules.Ares.Runtime
             return Say(on ? "BULLET TIME." : "Time runs at speed again.");
         }
 
-        /// <summary>TIME STOP: every unit but your aircraft frozen in place; off thaws exactly those.</summary>
         public string SetTimeStop(bool on)
         {
             if (!Host(out string refusal)) return Say(refusal);
@@ -121,7 +118,6 @@ namespace BoscaliSummer.Modules.Ares.Runtime
             SpeedIndex = 2;
         }
 
-        /// <summary>2 Hz: refill ammo and flares; every 2 s refresh REVEAL ALL; every 3 s re-order FOLLOW ME.</summary>
         private void TickCheats()
         {
             float now = Time.unscaledTime;
@@ -146,7 +142,6 @@ namespace BoscaliSummer.Modules.Ares.Runtime
             }
         }
 
-        /// <summary>Every enemy unit tracked by your side: new ones added (map icons appear), known ones refreshed so they never go stale.</summary>
         private static void RevealAll()
         {
             if (!GameManager.GetLocalPlayer(out NuclearOption.Networking.Player player) || player.HQ == null) return;
@@ -161,11 +156,10 @@ namespace BoscaliSummer.Modules.Ares.Runtime
             }
         }
 
-        /// <summary>BOOST: as much thrust again as the engines make now, along the nose.</summary>
         private void FixedCheats()
         {
             if (!AresCheats.Boost || !LocalAircraft(out Aircraft me) || me.disabled) return;
-            // The aircraft's own engine list: under complex physics the engine parts are unparented, so a child search finds none.
+
             Rigidbody body = me.CockpitRB();
             if (body == null) return;
             float thrust = 0f, rpm = 0f;
@@ -177,15 +171,11 @@ namespace BoscaliSummer.Modules.Ares.Runtime
                     rpm += engine.GetRPMRatio();
                     engines++;
                 }
-            // A turboprop reports no thrust (its propeller makes it): push with a third of the aircraft's weight at full RPM instead.
+
             if (thrust <= 0f && engines > 0) thrust = me.rb != null ? me.rb.mass * 9.81f * 0.35f * (rpm / engines) : 0f;
             if (thrust > 0f) body.AddForce(me.transform.forward * thrust, ForceMode.Force);
         }
     }
-
-    // ---------------------------------------------------------------------- patches
-    //
-    // Every prefix reads a static switch first, so with the cheats off they cost one branch per call.
 
     [HarmonyPatch(typeof(Unit), nameof(Unit.RpcDamage))]
     internal static class AresUnitDamagePatch
@@ -199,14 +189,11 @@ namespace BoscaliSummer.Modules.Ares.Runtime
         private static bool Prefix(Aircraft __instance) => !AresCheats.Protects(__instance);
     }
 
-    /// <summary>The server's critical-part check runs here before RpcDamage, so a protected unit is stopped here too. ONE-HIT KILLS
-    /// multiplies what the local aircraft deals.</summary>
     [HarmonyPatch(typeof(UnitPart), nameof(UnitPart.TakeDamage))]
     internal static class AresPartDamagePatch
     {
         private const float OneHit = 50f;
 
-        // After Spooktober's FallenAcePartDamagePatch: the ace's lives see unmultiplied damage, then ONE-HIT KILLS scales what remains.
         [HarmonyAfter("com.marci.boscalisummer.module.spooktober")]
         private static bool Prefix(UnitPart __instance, ref float pierceDamage, ref float blastDamage, ref float fireDamage, ref float impactDamage,
             PersistentID dealerID)
@@ -223,8 +210,6 @@ namespace BoscaliSummer.Modules.Ares.Runtime
         }
     }
 
-    /// <summary>A blast's push snaps wing joints with no damage at all (AeroPart.CheckAttachment then detaches the part), so a
-    /// protected unit takes no shockwave. AeroPart overrides without calling base, hence two targets.</summary>
     [HarmonyPatch]
     internal static class AresShockwavePatch
     {

@@ -6,22 +6,17 @@ using BoscaliSummer.Modules.Support.Domain.Space;
 
 namespace BoscaliSummer.Modules.Support.Domain.Cyber
 {
-    /// <summary>What OVERLORD needs from the live game that the CYBER desk does not know. The runtime implements it over the real players and board; the offline sims over scripted ones.</summary>
     internal interface ICyberWatchWorld
     {
-        /// <summary>Connected humans of the faction.</summary>
         int Humans { get; }
 
-        /// <summary>Metres from the point to the nearest airborne human pilot of the faction; +infinity when there is none.</summary>
         float NearestPilotMeters(float x, float z);
 
-        /// <summary>A BURN package can ride the TASKED board right now: someone can fly it (a human is in the faction), the SPACE desk is up, the board has room above its reserve and no OVERLORD CYBER post is live.</summary>
         bool PackageRoom { get; }
     }
 
     internal enum CyberWatchAction : byte { None = 0, Hop = 1, Burn = 2, Drop = 3, Purge = 4 }
 
-    /// <summary>Why OVERLORD did nothing on a think (the transcript and the log name it). None when it acted.</summary>
     internal enum CyberWatchWhy : byte { None, NotDue, Paced, Suspended, NoAnchors, NoSlot, NoNode, Holding, Resting, Failed }
 
     internal readonly struct CyberWatchPlan
@@ -38,19 +33,11 @@ namespace BoscaliSummer.Modules.Support.Domain.Cyber
             CyberOutcome outcome = CyberOutcome.None)
         { Action = action; Why = why; NodeId = nodeId; Kind = kind; Code = code; A = a; B = b; Outcome = outcome; }
 
-        /// <summary>The reason string every action carries.</summary>
         public string Reason => WatchWords.Reason(Code, A, B);
 
         internal static CyberWatchPlan Idle(CyberWatchWhy why) => new CyberWatchPlan(CyberWatchAction.None, why);
     }
 
-    /// <summary>
-    /// WATCH OFFICER OVERLORD for CYBER (spec section 4), one faction. It works the same <see cref="CyberDesk"/> a human operator does, as the reserved identity: it hops toward the most valuable
-    /// reachable revealed node (SAM C2, RADAR, UPLINK, RELAY, DATA CENTER), goes deeper when a more valuable node is in chain reach, BURNs a node into a package when the trace passes 70 % or a
-    /// pilot is near the front, and DROPs before the trace can fill. It sees only <see cref="CyberDesk.Visible"/> (the nodes the faction has really sighted), so it can never name a node the faction
-    /// has not revealed. It has no wallet: its starts and upkeep are free, its packages go to the board labelled WATCH OFFICER and their fee goes to HQ FUND. Bounded by the pacer (one action every 10 s
-    /// in this domain, every 30 s for a faction with no humans).
-    /// </summary>
     internal sealed class CyberWatchBrain : WatchBrainBase
     {
         public const float ThinkSeconds = 2f, BurnTrace = 70f, SafeTrace = 96f, HopBudgetTrace = 92f, PilotBurnMeters = 40000f, PilotBurnMinHoldSeconds = 45f,
@@ -64,7 +51,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Cyber
         private readonly List<int> scratch = new List<int>(MaxBackoffs);
         private float restUntil, burnBackoffUntil, clock, lastBurnAt = float.NegativeInfinity;
 
-        /// <summary>The CYBER front's directive and focus pin (the host sets it every tick; neutral = BALANCED, the rule as it always was).</summary>
         public DirectorBias Bias = DirectorBias.Neutral(Front.Cyber);
 
         public int Hops, Deepers, Burns, Drops, Purges, Failures, Thinks;
@@ -78,9 +64,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Cyber
             Last = default;
         }
 
-        // ---- Trace arithmetic ------------------------------------------------------------------
-
-        /// <summary>The trace the intrusion will have after <paramref name="window"/> seconds if nothing is done: the running hop adds 1.5 %/s, every held node 0.5 %/s, all scaled by <paramref name="factor"/>.</summary>
         public static float Projected(CyberIntrusion x, float factor, float now, float window)
         {
             float remain = x.HopTarget != 0 ? Math.Max(0f, x.HopEndsAt - now) : 0f;
@@ -91,12 +74,10 @@ namespace BoscaliSummer.Modules.Support.Domain.Cyber
             return trace;
         }
 
-        /// <summary>The trace a new hop to <paramref name="kind"/> would leave on arrival plus one pacing window of holding it.</summary>
         public static float AfterHop(float trace, int heldNow, NodeKind kind, bool exploit, float factor, float window) =>
             trace + (CyberRules.HopTraceRate + CyberRules.HeldTraceRate * heldNow) * factor * CyberRules.HopSeconds(kind, exploit) +
             CyberRules.HeldTraceRate * (heldNow + 1) * factor * window;
 
-        /// <summary>SAM C2 over RADAR over UPLINK over RELAY over DATA CENTER (spec section 4).</summary>
         public static int Priority(NodeKind kind)
         {
             switch (kind)
@@ -109,9 +90,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Cyber
             }
         }
 
-        // ---- The think -------------------------------------------------------------------------
-
-        /// <summary>One step: decide, and when the pacer allows, act through the desk. Returns what happened (or why nothing did).</summary>
         public CyberWatchPlan Step(CyberDesk desk, ICyberWatchWorld world, WatchPacer pacer, bool aiFaction, float now)
         {
             if (!SpaceRules.MissionTime(now) || now < nextThinkAt) return CyberWatchPlan.Idle(CyberWatchWhy.NotDue);
@@ -127,30 +105,30 @@ namespace BoscaliSummer.Modules.Support.Domain.Cyber
 
         private CyberWatchPlan Decide(CyberDesk desk, ICyberWatchWorld world, WatchPacer pacer, bool aiFaction, float now)
         {
-            pacer.SetUrgent(WatchDomain.Cyber, false); // refreshed below only while an intrusion could be traced inside one AI gap
+            pacer.SetUrgent(WatchDomain.Cyber, false);
             CyberWatchPlan purge = PurgePlan(desk, now);
             if (purge.Action != CyberWatchAction.None) return purge;
             if (desk.Anchors.Count(AnchorKind.EwTruck) == 0) return CyberWatchPlan.Idle(CyberWatchWhy.NoAnchors);
             Prune(now);
             int humans = world.Humans;
             float factor = desk.TraceFactor(now);
-            // How long a trace can run before OVERLORD may act again: the think cadence, plus the pacer's wait now; a hop planned now arrives later, so it assumes the worst wait the pacer can impose (the shared 30 s of an AI faction).
+
             float margin = ThinkSeconds + 1f;
             float window = margin + pacer.WaitSeconds(WatchDomain.Cyber, aiFaction, now);
             float planned = margin + (aiFaction ? WatchPacer.AiGap() : 0f);
             CyberIntrusion mine = desk.Network.Of(Me);
-            // An AI faction shares one limiter between both domains: while this intrusion could be traced inside one full AI gap, SOF may not take the limiter (and a SOF team in danger gets it first).
+
             pacer.SetUrgent(WatchDomain.Cyber, aiFaction && mine != null && Projected(mine, factor, now, margin + WatchPacer.AiGap()) >= SafeTrace);
             if (mine != null)
             {
                 CollectHeld(desk, mine);
-                // Safety first: leave before the trace can fill in the time it takes OVERLORD to act again.
+
                 float projected = Projected(mine, factor, now, window);
                 if (projected >= SafeTrace) return new CyberWatchPlan(CyberWatchAction.Drop, CyberWatchWhy.None, 0, NodeKind.Radar, WatchCode.CyberDropTrace, 0, Pct(mine.Trace));
                 if (mine.HopTarget != 0) return CyberWatchPlan.Idle(CyberWatchWhy.Holding);
                 CyberWatchPlan burn = BurnPlan(desk, world, mine, now);
                 if (burn.Action != CyberWatchAction.None) return burn;
-                // A faction with no humans has nobody to fly a package: it lets the node go at the same 70 % a BURN would, so its holds are short bursts rather than a standing blackout.
+
                 if (aiFaction && mine.HopTarget == 0 && mine.HeldCount > 0 && mine.Trace >= BurnTrace)
                     return new CyberWatchPlan(CyberWatchAction.Drop, CyberWatchWhy.None, 0, NodeKind.Radar, WatchCode.CyberDropTrace, 0, Pct(mine.Trace));
                 return DeeperPlan(desk, mine, factor, planned);
@@ -159,10 +137,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Cyber
             return StartPlan(desk, humans, factor, planned, now);
         }
 
-        /// <summary>
-        /// Defence before offence: an enemy hold on our network is purged when a PURGE can run. DEFEND purges at once; otherwise OVERLORD lets the oldest hold age
-        /// <see cref="PurgeAfterSeconds"/> first (the intruder's window; an operator can always purge sooner).
-        /// </summary>
         private CyberWatchPlan PurgePlan(CyberDesk desk, float now)
         {
             IReadOnlyList<CyberBreach> b = desk.Breaches;
@@ -176,11 +150,10 @@ namespace BoscaliSummer.Modules.Support.Domain.Cyber
 
         private CyberWatchPlan BurnPlan(CyberDesk desk, ICyberWatchWorld world, CyberIntrusion mine, float now)
         {
-            // About one package per 8 minutes (core 8.2: AI staff posts roughly that often), and only with room on the board.
             if (mine.HopTarget != 0 || mine.HeldCount == 0 || !world.PackageRoom || now < burnBackoffUntil || now - lastBurnAt < BurnSpacingSeconds) return CyberWatchPlan.Idle(CyberWatchWhy.Holding);
             if (mine.Trace >= BurnTrace && BestHeld(desk, mine, out CyberNode top))
                 return new CyberWatchPlan(CyberWatchAction.Burn, CyberWatchWhy.None, top.Id, top.Kind, WatchCode.CyberBurnTrace, (int)top.Kind, Pct(mine.Trace));
-            // A package helps the pilots when one is within reach of the node (a bird jam helps nobody who flies).
+
             CyberNode best = default; float bestMeters = float.PositiveInfinity; bool found = false;
             foreach (HeldNode h in mine.Held)
             {
@@ -211,7 +184,7 @@ namespace BoscaliSummer.Modules.Support.Domain.Cyber
 
         private CyberWatchPlan StartPlan(CyberDesk desk, int humans, float factor, float window, float now)
         {
-            if (humans > 0 && desk.Network.Active.Count >= CyberRules.IntrusionCap(humans) - 1) return CyberWatchPlan.Idle(CyberWatchWhy.NoSlot); // one intrusion always stays free for a human
+            if (humans > 0 && desk.Network.Active.Count >= CyberRules.IntrusionCap(humans) - 1) return CyberWatchPlan.Idle(CyberWatchWhy.NoSlot);
             desk.Anchors.CopyTrucks(trucks);
             if (trucks.Count == 0) return CyberWatchPlan.Idle(CyberWatchWhy.NoAnchors);
             CyberNode pick = default; bool found = false;
@@ -253,22 +226,19 @@ namespace BoscaliSummer.Modules.Support.Domain.Cyber
                 case CyberWatchAction.Purge: Purges++; return new CyberWatchPlan(plan.Action, CyberWatchWhy.None, plan.NodeId, plan.Kind, plan.Code, plan.A, plan.B, r.Outcome);
                 default: Drops++; break;
             }
-            // A burned or dropped intrusion rests before the next one: effects come in bursts, not as a permanent state.
+
             if (plan.Action != CyberWatchAction.Hop && desk.Network.Of(Me) == null) restUntil = now + (aiFaction ? AiRestSeconds : RestSeconds) * Bias.RestScale;
             return new CyberWatchPlan(plan.Action, CyberWatchWhy.None, plan.NodeId, plan.Kind, plan.Code, plan.A, plan.B, r.Outcome);
         }
 
-        // ---- Helpers ---------------------------------------------------------------------------
-
         private static int Pct(float trace) => (int)Math.Clamp(Math.Round(trace), 0, 100);
 
-        /// <summary>Higher priority first; closer to the front next; the lower id last (a stable choice).</summary>
         private bool Better(in CyberNode a, in CyberNode b)
         {
             int pa = Bias.NodePriority(a.Kind), pb = Bias.NodePriority(b.Kind);
             if (pa != pb) return pa > pb;
             bool na = Bias.Near(a.X, a.Z), nb = Bias.Near(b.X, b.Z);
-            if (na != nb) return na; // the focus pin breaks a tie between nodes of one kind
+            if (na != nb) return na;
             if (a.FrontDistance != b.FrontDistance) return a.FrontDistance < b.FrontDistance;
             return a.Id < b.Id;
         }

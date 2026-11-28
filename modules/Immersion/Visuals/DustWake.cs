@@ -5,13 +5,6 @@ using UnityEngine.Rendering;
 
 namespace BoscaliSummer.Modules.Immersion.Visuals
 {
-    /// <summary>
-    /// Dust wake (2026-10-27): an aircraft fast and very low over land throws a rolling dust cloud up behind it. The land twin
-    /// of Weather's <c>SeaSpray</c>, with the same over-land test (radar altitude well under the height above the sea), so the
-    /// two never both fire. One shared billboard system in Datum space on the shared smoke puff, at most
-    /// <see cref="MaxParticles"/> alive, emitted by hand per aircraft; no collisions, lights or shadows.
-    /// ponytail: one sandy tint everywhere; sample the terrain splat if snow or grass should throw different colours.
-    /// </summary>
     internal sealed class DustWake
     {
         private const int MaxParticles = 900;
@@ -38,7 +31,7 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
                     float speed = plane.speed, agl = plane.radarAlt, radius = plane.maxRadius;
                     if (speed < MinSpeed || agl > 10f + radius * 2f) continue;
                     Vector3 at = plane.transform.position;
-                    if (agl > at.y - seaY - 3f) continue; // over the sea: SeaSpray's job
+                    if (agl > at.y - seaY - 3f) continue;
                     if ((at - eye).sqrMagnitude > Reach * Reach) continue;
                     float wake = Mathf.Clamp01((speed - MinSpeed) / 120f) * Mathf.Clamp01(1f - agl / (10f + radius * 2f));
                     if (wake > .02f) Emit(plane, at, agl, radius, wake, light, dt);
@@ -65,7 +58,6 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
             Transform datum = Datum.origin;
             for (int n = 0; n < count; n++)
             {
-                // Lifted just behind the aircraft across its span, curling outward and upward, then hanging as it spreads.
                 float side = Next(-1f, 1f);
                 Vector3 point = new Vector3(at.x - flat.x * Next(.05f, .25f), groundY + .5f, at.z - flat.z * Next(.05f, .25f)) + right * side * radius * .8f;
                 Vector3 kick = Vector3.up * Next(2f, 7f) * (.5f + wake) + flat * Next(.05f, .18f) + right * side * Next(3f, 9f);
@@ -104,12 +96,12 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
             main.simulationSpace = ParticleSystemSimulationSpace.Custom;
             main.customSimulationSpace = Datum.origin;
             main.startSpeed = 0f;
-            main.gravityModifier = -.02f; // warm dust lifts a little as it slows
+            main.gravityModifier = -.02f;
             var emission = system.emission;
             emission.rateOverTime = 0f;
             var shape = system.shape;
             shape.enabled = false;
-            // Gentle drag only: SeaSpray found a strong damp kills the kick within a few frames.
+
             var drag = system.limitVelocityOverLifetime;
             drag.enabled = true;
             drag.drag = .3f;

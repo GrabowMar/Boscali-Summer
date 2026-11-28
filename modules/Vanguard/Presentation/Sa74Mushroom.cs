@@ -14,7 +14,6 @@ using UnityEngine.Rendering.Universal;
 
 namespace BoscaliSummer.Modules.Vanguard.Presentation
 {
-    /// <summary>A real density volume: rising stem, turbulent cap and rolling torus. Shared weather noise, bounded half-size march.</summary>
     internal sealed class Sa74Mushroom : MonoBehaviour, ISceneService
     {
         private const string Resource = "BoscaliSummer.Vanguard.sa74-mushroom.bundle";
@@ -51,7 +50,7 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
         internal static int NativeSuppressedRenderers { get; private set; }
         internal static int DispersedSites { get; private set; }
         internal static float RemainingSeconds { get; private set; }
-        /// <summary>Live wind at the newest rendered site, and the cap drift it accumulates (Domain/Sa74MushroomShape.CapDrift).</summary>
+
         internal static float WindMeters { get; private set; }
         internal static float DriftMeters { get; private set; }
         internal static bool CompositedAfterWeather { get; private set; }
@@ -77,7 +76,6 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
             RenderPipelineManager.beginCameraRendering += BeginCamera;
         }
 
-        /// <summary>The bundle's shader; pass 2 rewrites the terrain colour map for the burned land.</summary>
         internal static Shader BlastShader() { LoadShader(); return shader; }
         private static void LoadShader()
         {
@@ -135,11 +133,10 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
             int count = 0;
             Vector4 groundClearance = Vector4.zero, wet = Vector4.zero;
             DispersedSites = 0; RemainingSeconds = 0f;
-            // One wind sample per frame: LevelInfo's wind is global, and the shader shears it by height per site.
+
             LevelInfo level = NetworkSceneSingleton<LevelInfo>.i;
             Vector3 wind = level != null ? level.GetWind() : Vector3.zero;
-            // ponytail: two newest concurrent volumes bound fragment work; a third burst inside 40 minutes drops the oldest cloud
-            // (its native fallback is long gone by then). Raise the shader's site arrays if that ever matters.
+
             for (int i = Sa74Fallout.Sites.Count - 1; i >= 0; i--)
             {
                 Sa74Fallout.Site site = Sa74Fallout.Sites[i];
@@ -150,12 +147,11 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
                 if ((at - camera.transform.position).sqrMagnitude > 250000f * 250000f) continue;
                 siteIds[count] = site.Id;
                 groundClearance[count] = site.GroundClearance;
-                // A burst whose surface is the sea lofts spray and mist, not dirt.
+
                 wet[count] = at.y - site.GroundClearance <= Datum.LocalSeaY + 1f ? 1f : 0f;
                 winds[count] = new Vector4(wind.x, 0f, wind.z, 0f);
                 if (count == 0)
                 {
-                    // The newest site's drift, for review metrics: constant-wind integration, paired with the shader.
                     WindMeters = Mathf.Sqrt(wind.x * wind.x + wind.z * wind.z);
                     DriftMeters = Sa74MushroomShape.CapDrift(age, WindMeters);
                 }
@@ -258,7 +254,6 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
             internal readonly ScriptableRenderPass DeferredComposite;
             internal MushroomPass()
             {
-                // Native transparents stay in front if Weather is disabled, full-size or unavailable.
                 renderPassEvent = (RenderPassEvent)((int)RenderPassEvent.BeforeRenderingTransparents - 1);
                 ConfigureInput(ScriptableRenderPassInput.Depth);
                 DeferredComposite = new CompositePass(this);
@@ -319,7 +314,7 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
             {
                 ScriptableRenderer renderer = renderingData.cameraData.renderer;
                 cmd.SetRenderTarget(renderer.cameraColorTargetHandle, renderer.cameraDepthTargetHandle);
-                // pixelRect is in display pixels; URP's intermediate may be scaled (DLSS/renderScale).
+
                 RenderTextureDescriptor descriptor = renderingData.cameraData.cameraTargetDescriptor;
                 cmd.SetViewport(new Rect(0f, 0f, descriptor.width, descriptor.height));
             }

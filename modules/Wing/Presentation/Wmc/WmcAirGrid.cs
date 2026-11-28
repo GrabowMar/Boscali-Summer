@@ -6,11 +6,6 @@ using UnityEngine.UI;
 
 namespace BoscaliSummer.Modules.Wing.Presentation
 {
-    /// <summary>The airframe grid SUPPLY and LOADOUT share (remade 2026-11-05; replaces the paged one-line rows and LOADOUT's ◂ ▸ row):
-    /// every listed airframe as a tile, one to three across by width — silhouette, code, name, and a foot line (left: price or what it carries;
-    /// right: a status word in its level colour). The picked tile is lit and bracketed. Tiles are pooled and rebound only when their key
-    /// changes; one inert line says why when nothing is listed. ponytail: a fixed pool (<see cref="Capacity"/>); a longer list shows its
-    /// first tiles only — grow the pool if the game ever lists more airframes.</summary>
     internal sealed class WmcAirGrid : AvPart
     {
         public const int Capacity = 30;
@@ -60,7 +55,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             return t;
         }
 
-        /// <summary>Whether tile <paramref name="slot"/> must be bound again (its key moved, or it is hidden).</summary>
         public bool NeedsBind(int slot, int key)
         {
             Tile t = tiles[slot];
@@ -69,7 +63,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             return true;
         }
 
-        /// <summary><paramref name="level"/> colours the status word ("ok", "warn", "bad", "" dim); <paramref name="railClass"/> the rail.</summary>
         public void Bind(int slot, Sprite icon, string code, string name, string foot, string status, string level, string railClass,
             bool selected, bool enabled, string tip)
         {
@@ -107,7 +100,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             Changed();
         }
 
-        /// <summary>One inert line saying why nothing is listed; null hides it.</summary>
         public void ShowEmpty(string text)
         {
             bool on = text != null;
@@ -161,7 +153,7 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             AvLay.Place(t.Code.rectTransform, textX, 4f, textW, 18f);
             AvText.Set(t.Name, t.NameFull);
             AvLay.Place(t.Name.rectTransform, textX, 21f, textW, 15f);
-            // The status word takes what it needs (at most 60 %), the foot (price, ON SUPPLY) the rest: neither is cut short.
+
             float inner = Mathf.Max(0f, w - 12f);
             AvText.Set(t.Status, t.StatusFull);
             float sw = Mathf.Min(inner * 0.55f, AvText.Width(t.Status) + 2f);

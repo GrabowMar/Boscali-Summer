@@ -8,10 +8,6 @@ using static BoscaliSummer.Core.Diagnostics.AutomationArgs;
 
 namespace BoscaliSummer.Modules.Support.Runtime
 {
-    /// <summary>
-    /// Hooks for the two-sided OPS check (<c>tests/ingame/ops-defence.json</c>, protocol 42). The enemy acts through its own host desks as its WATCH OFFICER identity (a real hop on one of our
-    /// nodes, a real team walking at our camp); we answer through the same <see cref="SupportManager"/> calls the PURGE and SWEEP buttons send. Dev tooling: nothing here runs unless called.
-    /// </summary>
     public static class DefenceAutomation
     {
         private const ulong Enemy = SpaceContacts.WatchOfficerId;
@@ -21,10 +17,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
         private static FactionHQ observedFor;
         private static readonly List<Unit> scratch = new List<Unit>(MaxStamps);
 
-        /// <summary>
-        /// One step: <c>ai_off</c> (AI FACTIONS off, so the enemy director neither drops our hold nor recalls the raid), <c>expose</c> (the enemy sees our ground units within 40 km of its EW trucks),
-        /// <c>breach</c> (the enemy hops our most valuable node in reach), <c>purge</c> (our PURGE), <c>raid</c> (an enemy team 2 km from our camp, walking in), <c>sweep</c> (our SWEEP).
-        /// </summary>
         public static Dictionary<string, object> Step(Dictionary<string, object> args)
         {
             SupportManager m = SupportManager.Active;
@@ -68,7 +60,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
             return r;
         }
 
-        /// <summary>What both sides know right now: host desks, our mirrors, and every HQ radio line sent since the scene began.</summary>
         public static Dictionary<string, object> Read(Dictionary<string, object> args)
         {
             SupportManager m = SupportManager.Active;
@@ -122,7 +113,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
             return r;
         }
 
-        /// <summary>1 when a line containing <paramref name="words"/> went to <paramref name="hq"/> (delivered; or only attempted when <paramref name="attemptOk"/>: an AI faction has nobody to hear it).</summary>
         private static int Told(FactionHQ hq, string words, bool attemptOk = false)
         {
             if (hq == null) return 0;
@@ -131,7 +121,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
             return 0;
         }
 
-        /// <summary>A real sighting of our ground units within 40 km of the enemy's EW trucks, then an early node refresh, so its desk can list our radars and SAM nets as it would after a real scan.</summary>
         private static int Expose(SupportManager m, FactionHQ us, FactionHQ them)
         {
             if (!m.Cyber.TryDesk(them, out CyberDesk theirs)) return 0;
@@ -156,7 +145,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
             return scratch.Count;
         }
 
-        /// <summary>The enemy hops the most valuable of our nodes it can see and reach (SAM C2, RADAR, UPLINK, RELAY, DATA CENTER). 0 when none is in reach.</summary>
         private static int Breach(SupportManager m, FactionHQ us, FactionHQ them, out string kind)
         {
             kind = "";
@@ -177,7 +165,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
             return 0;
         }
 
-        /// <summary>An enemy team raised at once, standing 2 km east of our best camp (else our first airbase) and walking in. Its slot, or -1.</summary>
         private static int Raid(SupportManager m, FactionHQ us, FactionHQ them, out string why)
         {
             why = "";

@@ -3,10 +3,8 @@ using System;
 using BoscaliSummer.Core.Util;
 namespace BoscaliSummer.Modules.Wing.Networking
 {
-    /// <summary>The first byte of every wire message (spec M6 §2.2). Command, Ack and Event are reserved numbers: nothing sends them yet.</summary>
     internal enum MessageKind : byte { None, Hello, HelloReply, Command, Ack, Snapshot, Event }
 
-    /// <summary>Header, reader window and trailing-byte check shared by the messages.</summary>
     internal static class WireCodec
     {
         public static void Header(ByteWriter w, MessageKind kind)
@@ -15,8 +13,6 @@ namespace BoscaliSummer.Modules.Wing.Networking
             w.U8(Protocol.Version);
         }
 
-        /// <summary>A reader after the header of the message in <paramref name="b"/>; <paramref name="kind"/> is None when the
-        /// header is missing, of an unknown kind, or of another protocol version.</summary>
         public static ByteReader Open(byte[] b, int offset, int count, out MessageKind kind)
         {
             var r = new ByteReader(b, offset, count);
@@ -27,11 +23,9 @@ namespace BoscaliSummer.Modules.Wing.Networking
             return r;
         }
 
-        /// <summary>A whole message: every read succeeded and nothing is left over.</summary>
         internal static bool Done(ByteReader r) => !r.Failed && r.Remaining == 0;
     }
 
-    /// <summary>Host → client: the host greets first (spec M6 §2.2).</summary>
     internal struct WcHello
     {
         public string ModVersion;
@@ -52,7 +46,6 @@ namespace BoscaliSummer.Modules.Wing.Networking
         }
     }
 
-    /// <summary>Client → host, only after a hello.</summary>
     internal struct WcHelloReply
     {
         public string ModVersion;
@@ -70,18 +63,15 @@ namespace BoscaliSummer.Modules.Wing.Networking
         }
     }
 
-    /// <summary>One member in a snapshot (14 bytes): no kinematics — the game syncs the aircraft. Slot is the member's seat
-    /// (its #n is seat + 2); Element is the element it flies in (0 = A, spec WMC program §3.3).</summary>
     internal struct SnapshotMember
     {
         public uint Id;
         public byte Slot, Behaviour, Duty, Fuel, Ammo, Flags, Element;
-        /// <summary>Station Board (spec 2026-10-04): slot error in 10 m steps and a StationPhase; closure in m/s (+ = nearing).</summary>
+
         public byte Err10, Phase;
         public sbyte Closure;
     }
 
-    /// <summary>Host → client, twice a second: the sender's wing as its HUD and menus show it.</summary>
     internal struct WcSnapshot
     {
         public const int MaxMembers = 8;

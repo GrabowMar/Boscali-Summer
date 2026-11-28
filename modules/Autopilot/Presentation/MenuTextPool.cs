@@ -6,10 +6,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Autopilot.Presentation
 {
-    /// <summary>
-    /// Every text of the menu: a pool of TMP labels on the kit's mono face (reused frame to frame, a property is only written when it
-    /// changed) and the measuring the layout needs (<see cref="IMenuMetrics"/>). Rects are menu pixels, origin top-left; the pool flips y.
-    /// </summary>
     internal sealed class MenuTextPool : IMenuMetrics
     {
         public enum Align : byte { Left, Center, Right }
@@ -24,7 +20,6 @@ namespace BoscaliSummer.Modules.Autopilot.Presentation
             public bool Strong;
         }
 
-        /// <summary>Plates, rows, headers, title and hint carry the kit's bold mono (the prototype's face reads heavier than the regular cut); state lines, badges and group headings stay regular.</summary>
         private static bool Strong(MenuFont f) => f != MenuFont.Badge && f != MenuFont.State && f != MenuFont.Group;
 
         private readonly RectTransform parent;
@@ -36,16 +31,15 @@ namespace BoscaliSummer.Modules.Autopilot.Presentation
 
         public MenuTextPool(RectTransform parent) { this.parent = parent; }
 
-        // ---- measuring ---------------------------------------------------------------------------------------------------
         public float Width(string text, MenuFont font)
         {
             if (string.IsNullOrEmpty(text)) return 0f;
             if (widths.TryGetValue((font, text), out float cached)) return cached;
             Probe(font);
-            // TMP drops leading and trailing blanks from a preferred width (a lone space measures 0), so a blank-edged text is bracketed
+
             bool blank = text[0] == ' ' || text[text.Length - 1] == ' ';
             float raw = blank ? probe.GetPreferredValues("|" + text + "|", 0f, 0f).x - probe.GetPreferredValues("||", 0f, 0f).x : probe.GetPreferredValues(text, 0f, 0f).x;
-            // 2% of slack: TMP lays the real label out with its own rounding, and a plate sized to the exact width would truncate it
+
             float w = raw * 1.02f;
             widths[(font, text)] = w;
             return w;
@@ -73,7 +67,6 @@ namespace BoscaliSummer.Modules.Autopilot.Presentation
         private readonly Dictionary<MenuFont, float> naturalLines = new Dictionary<MenuFont, float>(8);
         private readonly Dictionary<MenuFont, float> lineSpacings = new Dictionary<MenuFont, float>(8);
 
-        /// <summary>The face's own line pitch as a multiple of the font size (before <see cref="MenuFonts.LinePitch"/> is forced).</summary>
         private float NaturalLine(MenuFont font)
         {
             if (naturalLines.TryGetValue(font, out float cached)) return cached;
@@ -84,7 +77,6 @@ namespace BoscaliSummer.Modules.Autopilot.Presentation
             return pitch;
         }
 
-        /// <summary>TMP lineSpacing (font units) that brings the face's line pitch to <see cref="MenuFonts.LinePitch"/>; measured once, not assumed.</summary>
         private float LineSpacing(MenuFont font)
         {
             if (lineSpacings.TryGetValue(font, out float cached)) return cached;
@@ -102,15 +94,12 @@ namespace BoscaliSummer.Modules.Autopilot.Presentation
             return spacing;
         }
 
-        // ---- drawing -----------------------------------------------------------------------------------------------------
         public void Begin(float screenH) { used = 0; screenHeight = screenH; }
 
-        /// <summary>Sets one label. <paramref name="size"/> is in pixels already scaled.</summary>
         public void Draw(string text, MenuFont font, float size, MenuRect r, Align align, Color color, bool top = false)
         {
             if (string.IsNullOrEmpty(text)) return;
-            // TMP flags a label as truncated when its rect is shorter than its lines: give every label its real line pitch times its lines
-            // (and a little air), grown around its centre (or downward for top-aligned blocks)
+
             int lineCount = 1;
             for (int i = 0; i < text.Length; i++) if (text[i] == '\n') lineCount++;
             float minH = size * (NaturalLine(font) + MenuFonts.LinePitch * (lineCount - 1) + 0.1f);
@@ -154,7 +143,6 @@ namespace BoscaliSummer.Modules.Autopilot.Presentation
                 if (slots[i].Text.gameObject.activeSelf) slots[i].Text.gameObject.SetActive(false);
         }
 
-        /// <summary>Builds <paramref name="count"/> hidden labels up front, so opening the menu does not create them.</summary>
         public void Prewarm(int count)
         {
             while (slots.Count < count)
@@ -165,7 +153,6 @@ namespace BoscaliSummer.Modules.Autopilot.Presentation
             }
         }
 
-        // ---- construction ---------------------------------------------------------------------------------------------------
         private TMP_Text NewLabel(string name)
         {
             var go = new GameObject(name, typeof(RectTransform), typeof(TextMeshProUGUI));

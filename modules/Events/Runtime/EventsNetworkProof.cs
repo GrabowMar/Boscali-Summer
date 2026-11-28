@@ -15,7 +15,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Events.Runtime
 {
-    /// <summary>Real-peer regression levers. Never available in player builds or outside the kit's loopback peers.</summary>
     public static class EventsNetworkProof
     {
         private const BindingFlags Fields = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
@@ -33,7 +32,7 @@ namespace BoscaliSummer.Modules.Events.Runtime
             if (action == "reset_client")
             {
                 if (GameAccess.IsServer()) throw new InvalidOperationException("Reset the remote client's mirror only.");
-                settings.Enabled.Value = false; // Presentation off must still mirror host prices.
+                settings.Enabled.Value = false;
                 manager.ResetForScene();
             }
             else if (action == "publish_host")
@@ -45,7 +44,7 @@ namespace BoscaliSummer.Modules.Events.Runtime
                 if (index < 0) throw new InvalidOperationException("A global minor price event is required.");
                 float end = now + 120f;
                 manager.ApplyRemote((sbyte)index, 0, now, end, settings.EffectStrength.Value);
-                // This is one broadcast, not a heartbeat recovery. Leave the ordinary 15 s heartbeat in the future.
+
                 typeof(EventsManager).GetField("nextHeartbeat", Fields).SetValue(manager, now + 15f);
                 network.Broadcast((sbyte)index, 0, now, end, settings.EffectStrength.Value);
             }

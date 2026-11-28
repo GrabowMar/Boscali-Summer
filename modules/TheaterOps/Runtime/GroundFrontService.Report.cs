@@ -8,19 +8,12 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.TheaterOps.Runtime
 {
-    // What the rest of the mod and the proof read: the hook's answer, the reason steering runs or not, and the measured report. Nothing here assigns.
     internal sealed partial class GroundFrontService
     {
-        /// <summary>A vehicle counts as steered while the hook answered it this recently, seconds.</summary>
         private const float SteeredSeconds = 8f;
-        /// <summary>A vehicle is on its slot within this of its staged point, metres.</summary>
+
         private const float OnSlotMeters = 300f;
 
-        /// <summary>
-        /// Patch-side read inside vanilla's per-vehicle destination poll: one dictionary lookup against what the last pass decided. Never assigns or enrols.
-        /// False hands vanilla's own answer back: not a member, a stale pass (more than 6 s old), a group with no key, or a group with no line to stage behind.
-        /// A member whose slot failed answers its frozen hold point, never false.
-        /// </summary>
         internal bool TryGetDestination(GroundVehicle vehicle, out GlobalPosition destination)
         {
             destination = default;
@@ -39,7 +32,6 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
             return true;
         }
 
-        /// <summary>Eligible, not support, not slung, and not in a group stalled on the faction's current operation key (it cannot carry the order, so the staff does not count it).</summary>
         internal bool CanCarry(GroundVehicle vehicle)
         {
             if (!Eligible(vehicle)) return false;
@@ -49,23 +41,19 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
                      factions.TryGetValue(group.HQ, out FactionState fs) && fs.OpKey == group.StalledKey);
         }
 
-        /// <summary>Raw per-pass reason a faction's steering runs or not; Pending for an unknown HQ. The engine debounces it over two reviews.</summary>
         internal GroundReason ReasonFor(FactionHQ hq)
         {
             if (hq == null) return GroundReason.Pending;
-            // A faction the passes have not met yet (or any faction while the switch is off, when no pass runs) has no counts: the causes that need none still answer.
+
             bool known = factions.TryGetValue(hq, out FactionState fs);
             return GroundReasonRule.Decide(GameAccess.IsServer(), NavigateObjectives != null && CommandedDestination != null,
                 settings != null && settings.FrontlineTacticsEnabled.Value, HasRtsCommander(), known ? fs.Eligible : -1, known ? fs.Trace.Count : -1);
         }
 
-        /// <summary>Eligible vehicles seen in the last finished sweep; -1 until the first sweep ends.</summary>
         internal int EligibleCount(FactionHQ hq) => hq != null && factions.TryGetValue(hq, out FactionState fs) ? fs.Eligible : -1;
 
-        /// <summary>Traces copied for the faction; -1 until the first copy.</summary>
         internal int TraceCount(FactionHQ hq) => hq != null && factions.TryGetValue(hq, out FactionState fs) ? fs.Trace.Count : -1;
 
-        /// <summary>The registry's HQ of that faction name (the passes may not have met it yet, or may not run at all while the switch is off).</summary>
         private static FactionHQ HqByName(string faction)
         {
             if (string.IsNullOrEmpty(faction)) return null;
@@ -74,11 +62,6 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
             return null;
         }
 
-        /// <summary>
-        /// The effort's ground report, measured from the vehicles: the groups on the effort for this key, how many vehicles they hold, which stage they are in, which
-        /// are closing, how many vehicles the hook answered lately and how many stand on their slot. True with Reason != Ready and every number -1 when steering is not
-        /// running, so the engine can say why; false for an unknown faction.
-        /// </summary>
         internal bool TryReport(string faction, string key, out GroundOpReport report)
         {
             report = default;
@@ -119,7 +102,6 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
             return true;
         }
 
-        /// <summary>Up to 8 groups on the effort for this key, nearest the fix first; returns the count.</summary>
         internal int CopyMarks(string faction, string key, GroundMark[] into)
         {
             FactionHQ hq = HqByName(faction);
@@ -141,8 +123,6 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
             }
             return count;
         }
-
-        // ---- Proof and report reads: they clear into and append ---------------------------------------------------------
 
         internal int CopyGroups(FactionHQ hq, List<GroundGroupReport> into)
         {
@@ -179,7 +159,6 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
             return into.Count;
         }
 
-        /// <summary>The faction's maxima and tallies; a Contact stay still running counts at its length so far.</summary>
         internal GroundFactionStats StatsOf(FactionHQ hq)
         {
             var stats = new GroundFactionStats();

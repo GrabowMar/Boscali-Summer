@@ -3,35 +3,31 @@ using System;
 using BoscaliSummer.Core.Math;
 namespace BoscaliSummer.Modules.Wing.Domain
 {
-    /// <summary>What the wing forms on: the player, another aircraft, or a unit on the ground or at sea (escort).</summary>
     internal enum AnchorKind : byte { Player, Aircraft, Ground }
 
-    /// <summary>What the wing can observe about its anchor (its leader) this tick.</summary>
     internal struct AnchorSample
     {
         public AnchorKind Kind;
         public Vec3 Pos, Vel;
         public float BankDeg;
-        /// <summary>False when the leader is gone (dead, ejected, despawned); the last estimate is kept.</summary>
+
         public bool Present;
         public bool Airborne;
-        /// <summary>A player leader gets the faster filters (0.12 s, 360°/s).</summary>
+
         public bool IsPlayer;
-        /// <summary>The leader's nose (unit, world; zero = unknown): the wing's frame below
-        /// <see cref="LeaderEstimator.TrackHoldSpeed"/>, where the velocity no longer says which way it faces.</summary>
+
         public Vec3 Fwd;
-        /// <summary>A helicopter leader flies at any speed, hovering included.</summary>
+
         public bool CanHover;
     }
 
-    /// <summary>The wing's smoothed, one-tick-projected view of its leader, shared by every member.</summary>
     internal struct LeaderEstimate
     {
         public Vec3 Pos, Vel, Acc;
-        /// <summary>Unit horizontal heading; keeps its last valid value in vertical flight.</summary>
+
         public Vec3 Track;
         public float BankDeg, BankRateDps;
-        /// <summary>Horizontal turn rate, rad/s, positive right (heading increasing).</summary>
+
         public float TurnRate;
         public float TurnAccel;
         public bool Flying;
@@ -39,16 +35,11 @@ namespace BoscaliSummer.Modules.Wing.Domain
         public float Speed => Vel.Length;
     }
 
-    /// <summary>Filters the leader once per wing per tick. Acceleration passes a first-order filter
-    /// (τ 0.25 s, 0.12 s for a player) and a 40 m/s³ jerk limit. Bank is rate-limited to 180°/s (360°/s for
-    /// a player). Position and velocity are projected one tick (plus any latency) ahead to cover the
-    /// control latency.</summary>
     internal sealed class LeaderEstimator
     {
         public static float AccelTau = 0.25f, PlayerAccelTau = 0.12f, JerkLimit = 40f;
         public static float BankRateLimit = 180f, PlayerBankRateLimit = 360f, MinFlyingSpeed = 25f;
-        /// <summary>Below TrackHoldSpeed the track is the leader's nose, not its (drifting) velocity; up to
-        /// TrackBlendSpeed it blends toward the velocity, so the wing's frame never snaps.</summary>
+
         public static float TrackHoldSpeed = 5f, TrackBlendSpeed = 15f;
 
         private Vec3 lastVel, filtered, acc, track = Vec3.Forward;
@@ -57,8 +48,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
 
         public LeaderEstimate Estimate;
 
-        /// <summary>Forget the previous leader: the next sample starts a fresh estimate (no acceleration from the jump
-        /// between two aircraft).</summary>
         public void Reset() => primed = false;
 
         public LeaderEstimate Update(in AnchorSample s, float dt, float latency = 0f)
@@ -113,8 +102,7 @@ namespace BoscaliSummer.Modules.Wing.Domain
             Estimate.Track = track;
             Estimate.BankDeg = bank;
             Estimate.TurnRate = turnRate;
-            // "Flying" = the wing should form on it: an escorted ground unit always, an aircraft in the air at flying speed
-            // (a helicopter at any speed).
+
             Estimate.Flying = s.Kind == AnchorKind.Ground || s.Airborne && (s.CanHover || s.Vel.Length >= MinFlyingSpeed);
             return Estimate;
         }

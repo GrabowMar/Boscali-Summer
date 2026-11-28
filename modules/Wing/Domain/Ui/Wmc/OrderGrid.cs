@@ -3,11 +3,10 @@ namespace BoscaliSummer.Modules.Wing.Domain
     internal enum GridOrder : byte
     {
         Attack, Splash, Engage, Sweep, Scout, Move, Orbit, Cap, Hold, Break, FormUp, Ecm, Detach, Rtb, Refit, Land, Cargo, TakeOff, Rescue, Maneuver,
-        // Spec FUI §TACTICAL: orders the wing always had, now on the grid.
+
         MyTarget, ClearSix, Patrol, Escort, Call, Bogey, Dismiss,
     }
 
-    /// <summary>What an order needs before it can go: nothing, a map point, an enemy, or an area.</summary>
     internal enum GridInput : byte { Now, Point, Target, Area }
 
     internal readonly struct GridCell
@@ -16,7 +15,7 @@ namespace BoscaliSummer.Modules.Wing.Domain
         public readonly string Id, Label, Tip, Pending;
         public readonly GridInput Input;
         public readonly MapMode Map;
-        /// <summary>A maneuver's number (the <c>OrderKind.Maneuver</c> order's Number); 0 for the rest.</summary>
+
         public readonly int Number;
 
         public GridCell(GridOrder order, string key, string label, GridInput input, MapMode map, string tip, string pending = null,
@@ -35,24 +34,17 @@ namespace BoscaliSummer.Modules.Wing.Domain
         public bool Built => Pending == null;
     }
 
-    /// <summary>TACTICAL's order grid (spec FUI §TACTICAL): six labelled rows with a category rail; an order
-    /// that needs a point or an enemy latches and arms the map, the rest act at once (the scope's, or the wing's for CLEAR 6, ESCORT,
-    /// CALL, BOGEY and DISMISS). With only helicopters in scope SUPPORT becomes TAKE OFF · RESCUE · LAND · CARGO; a mixed scope keeps
-    /// RTB · REFIT, and LAND and CARGO wait for a helicopter in scope. Under it the REACT row flies the five maneuvers; BREAK therefore
-    /// reads DISENGAGE.</summary>
     internal static class OrderGrid
     {
         public const int Rows = 6, Columns = 4;
         public static readonly string[] RowLabels = { "OFFENSE", "DEFENSE", "MOVE", "AREA", "SUPPORT", "WING" };
-        /// <summary>The command card's row gutter: <see cref="RowLabels"/> cut to fit it.</summary>
+
         public static readonly string[] RowTags = { "ATK", "DEF", "MOVE", "AREA", "SUP", "WING" };
         private static readonly string[] rowRails = { "danger", "warn", "info", "info", "live", "inert" };
         public const string ReactLabel = "REACT", ReactRail = "armed";
 
-        /// <summary>The rail class of grid row <paramref name="row"/>; the row's word key says the same.</summary>
         public static string RowRail(int row) => row >= 0 && row < rowRails.Length ? rowRails[row] : "info";
 
-        /// <summary>BRK L · BRK R · PULL UP · SPLIT · BEAM: flown through the pipeline, then back to the slot.</summary>
         public static readonly GridCell[] React =
         {
             new GridCell(GridOrder.Maneuver, "brkl", "BRK L", GridInput.Now, MapMode.Off, "Hard turn 90° left, then back to the slot.", null, "tac.react.", 0),
@@ -118,7 +110,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
         private static readonly GridCell Scout = new GridCell(GridOrder.Scout, "scout", "SCOUT", GridInput.Now, MapMode.Off,
             "A low route 20 km ahead, reporting contacts.");
 
-        // Spec FUI §TACTICAL: OFFENSE · DEFENSE · MOVE · AREA · SUPPORT · WING, most urgent first.
         private static readonly GridCell[] Jets =
         {
             Attack, MyTarget, Splash, Engage,
@@ -141,8 +132,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
 
         public static GridCell At(int row, int column, bool helos) => (helos ? Helos : Jets)[row * Columns + column];
 
-        /// <summary>Why the cell cannot be pressed now, or null. <paramref name="helos"/>: a helicopter is in scope (LAND and CARGO
-        /// need one); a caller that cannot tell leaves it true.</summary>
         public static string Why(in GridCell cell, bool canOrder, int members, bool scoped, bool helos = true)
         {
             if (!cell.Built) return cell.Pending;

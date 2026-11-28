@@ -5,10 +5,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Progression.Presentation
 {
-    /// <summary>
-    /// The player's own insignia for another module's card: their PNG when one is set, otherwise the generated
-    /// design on one reusable canvas. The stored text is parsed only when it changes, so a read is two string compares.
-    /// </summary>
     internal sealed class SquadronInsignia : ISquadronInsignia
     {
         private readonly ProgressionSettings settings;

@@ -6,7 +6,6 @@ using NuclearOption.SceneLoading;
 
 namespace BoscaliSummer.Core.Game
 {
-    /// <summary>Native map loading, with hooks for map setup and client readiness.</summary>
     [HarmonyPatch]
     internal static class MapLoadPatch
     {
@@ -26,7 +25,6 @@ namespace BoscaliSummer.Core.Game
         }
     }
 
-    /// <summary>The sandbox witness observes attempts. Gameplay consumers see the completed native report.</summary>
     [HarmonyPatch]
     internal static class UnitReportKilledPatch
     {

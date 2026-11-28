@@ -3,8 +3,6 @@ using UnityEngine;
 using BoscaliSummer.Modules.Wing.Domain;
 namespace BoscaliSummer.Modules.Wing.Runtime
 {
-    /// <summary>Reads one aircraft into <see cref="AircraftState"/> through the Pure <see cref="AircraftSensorCore"/>.
-    /// One instance per aircraft; read it once per physics tick.</summary>
     internal sealed class AircraftSensor
     {
         private readonly AircraftSensorCore core = new AircraftSensorCore();
@@ -13,7 +11,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
         private float gateSpeed, gateAlt;
         private RotorShaft[] rotors;
 
-        /// <summary>The next read primes afresh (after a native state flew the aircraft).</summary>
         public void Restart() => core.Restart();
 
         public AircraftState Read(Aircraft a, float dt)
@@ -21,10 +18,9 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             RawAircraftSample r = Sample(a);
             if (!ReferenceEquals(a, gateOf))
             {
-                // The fly-by-wire gate is per airframe; the leader's sensor is reused when the player respawns.
                 gateOf = a;
                 hasGate = GameAccess.TryReadFbwGate(a, out gateSpeed, out gateAlt);
-                alwaysOn = a.GetControlsFilter() is HeloControlsFilter;   // no speed or height gate (native C4)
+                alwaysOn = a.GetControlsFilter() is HeloControlsFilter;
                 rotors = RotorsOf(a);
             }
             r.RotorRpm = RotorRpm(rotors);
@@ -35,9 +31,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             return core.Read(r, dt);
         }
 
-        /// <summary>The aircraft's rotor shafts: each registers itself in <c>Aircraft.engines</c> (the game finds them through
-        /// its parts; they are not all under the aircraft's transform, so GetComponentsInChildren found none and the rotor
-        /// speed read 0 — the collective governor never acted, in game 2026-09-24).</summary>
         private static RotorShaft[] RotorsOf(Aircraft a)
         {
             var found = new System.Collections.Generic.List<RotorShaft>();
@@ -48,7 +41,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             return found.ToArray();
         }
 
-        /// <summary>The mean rotor speed over nominal of the aircraft's rotor shafts (0 without any).</summary>
         private static float RotorRpm(RotorShaft[] shafts)
         {
             if (shafts == null || shafts.Length == 0) return 0f;

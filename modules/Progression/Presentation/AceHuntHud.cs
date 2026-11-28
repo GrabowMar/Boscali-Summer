@@ -13,22 +13,10 @@ using UnityEngine.UI;
 
 namespace BoscaliSummer.Modules.Progression.Presentation
 {
-    /// <summary>
-    /// Passive local threat display for an ace hunt; all encounter state comes from the squad host. It lives in the top-centre slot (<see cref="TopCentre"/>) under the native HUD canvas, in the HUD's own face and the
-    /// standard's sizes and colours, in the grammar of the WARNING line it yields to (2026-11-16, concept A).
-    /// <list type="bullet">
-    /// <item>Card (the slot, for <see cref="CardS"/> when the hunt starts, only while no warning line is up): two rows on an amber wash (0.05) with a 3 px amber class bar, the same chrome as the WARNING line
-    /// (no brackets). Row 1: "ENEMY ACE" (LABEL, bold, CAUTION amber, three onset blinks), the callsign (EMPHASIS, bold, INK-HI, typed on) and its skill at the right (LABEL, bold, INK). Row 2 (BODY): who flies with
-    /// it and its range ("TALON 01 · 3/4 · 12KM"). The ace's portrait stands at the left, 40 px high.</item>
-    /// <item>The rest of the hunt is the ACE mark on the heading tape (Hud's <c>TapeHud</c>), the pointer when the ace is off the screen; there is no strip and no edge marker.</item>
-    /// <item>Marker on the ace's aircraft while it is on the screen (host and solo; a client has no position for it): a diamond with its callsign and range.</item>
-    /// </list>
-    /// </summary>
     internal sealed class AceHuntHud : MonoBehaviour, ISceneService
     {
         private const float CardS = 7f, CloseM = 8000f, PortraitSize = 40f, PortraitGap = 8f;
 
-        /// <summary>A graphic and the palette tone it is painted in; <see cref="Recolor"/> repaints every one from the HUD theme.</summary>
         private enum Tone : byte { Ink, Bright, Caution, Warning }
         private struct Tinted { public Graphic Graphic; public Tone Tone; }
         private readonly System.Collections.Generic.List<Tinted> tinted = new System.Collections.Generic.List<Tinted>(16);
@@ -41,7 +29,7 @@ namespace BoscaliSummer.Modules.Progression.Presentation
         private TMP_Text header, callsign, skillText, lineText, markerLabel;
         private Image portrait;
         private AvVector cardLines, markerLines;
-        /// <summary>The card's words' widths (set when the text changes) and the widest its content has been this hunt (the box never shrinks and jitters with a digit).</summary>
+
         private float headerW, callsignW, skillW, lineW, stickyContent, lastK;
         private bool aceHave;
         private int lineKey = int.MinValue;
@@ -81,11 +69,10 @@ namespace BoscaliSummer.Modules.Progression.Presentation
                 lastK = k;
             }
             screenWidth = canvasRoot.rect.width / k;
-            Track(screenWidth);      // first: the card's second row reads what it found
+            Track(screenWidth);
             Animate(now);
         }
 
-        /// <summary>Four times a second: whether a hunt is showing at all, and its words when they changed.</summary>
         private void Refresh(float now)
         {
             Canvas map = SceneSingleton<DynamicMap>.i?.maximizedMapCanvas;
@@ -120,13 +107,13 @@ namespace BoscaliSummer.Modules.Progression.Presentation
             callsignW = callsign.GetPreferredValues(callsign.text).x;
             skillW = skillText.text.Length > 0 ? skillText.GetPreferredValues(skillText.text).x : 0f;
             flight = AceHuntHudCopy.Flight(wing.WingName, wing.MembersAlive, wing.MemberCount);
-            lineKey = int.MinValue;      // the second row is written again with the new flight
+            lineKey = int.MinValue;
             int faction = PortraitFactions.OpposingLocal;
             string key = ace + "|" + faction;
             if (portraitKey != key)
             {
                 portraitKey = key;
-                // Borrow the same identity-based portrait as Wing Command; never own/destroy it.
+
                 portrait.sprite = WingLink.PersonnelPortrait(name, separator < 0 ? "" : handle, PortraitRole.Pilot, faction);
                 portrait.enabled = portrait.sprite != null;
             }
@@ -138,14 +125,13 @@ namespace BoscaliSummer.Modules.Progression.Presentation
             a.Symbol == b.Symbol && a.WingName == b.WingName && a.AceName == b.AceName &&
             a.Skill == b.Skill && a.Status == b.Status;
 
-        /// <summary>Build once per HUD canvas (the native canvas, found as the board finds it); false while there is none.</summary>
         private bool Ensure()
         {
             bool layer = HudLayer.Enabled && HudLayer.Ensure();
             if (root != null)
             {
                 if (layer == inLayer) return true;
-                ResetForScene();      // the A/B switch moved: rebuild on the other parent
+                ResetForScene();
             }
             inLayer = layer;
             CombatHUD hud = SceneSingleton<CombatHUD>.i;
@@ -154,14 +140,13 @@ namespace BoscaliSummer.Modules.Progression.Presentation
             canvasRoot = (RectTransform)canvas.transform;
             VanillaHudStyle.TryHudFont(out font, out fontMaterial);
             tinted.Clear();
-            root = Holder(layer ? HudLayer.Motion : canvasRoot, "Boscali Ace Hunt", 0f, 0f, 0f, 0f);      // the HUD layer's Motion root: the marker is placed at the late point
+            root = Holder(layer ? HudLayer.Motion : canvasRoot, "Boscali Ace Hunt", 0f, 0f, 0f, 0f);
             lastK = 0f;
-            // A rebuilt card writes everything again (the old canvas took the texts and pictures with it).
+
             shown = false;
             portraitKey = null;
             distanceKey = markerKey = lineKey = int.MinValue;
 
-            // Card: a holder the size of the box (placed and sized every frame), the ticks' mesh in a zero-size child so its strokes' origin is the card's centre, the portrait and the five words.
             card = Holder(root, "Ace Card", 0f, 0f, TopCentre.Width, TopCentre.CardHeight);
             cardGroup = card.gameObject.AddComponent<CanvasGroup>();
             cardGroup.blocksRaycasts = false;
@@ -174,9 +159,8 @@ namespace BoscaliSummer.Modules.Progression.Presentation
             lineText = Label(card, "", TopCentre.DetailPt, HudStep.Body, Tone.Ink, false);
             lineText.overflowMode = TextOverflowModes.Ellipsis;
 
-            // Marker: drawn in the root's own space (screen centre origin), so it is not placed by the slot.
             marker = Holder(root, "Ace Marker", 0f, 0f, 0f, 0f);
-            markerLines = AvVector.Create(marker, "Lines", 24, BoscaliSummer.Core.Contracts.HudGlow.Stroke, BoscaliSummer.Core.Contracts.HudGlow.Alpha);      // the marker holder is zero-size: its strokes' origin is the screen centre
+            markerLines = AvVector.Create(marker, "Lines", 24, BoscaliSummer.Core.Contracts.HudGlow.Stroke, BoscaliSummer.Core.Contracts.HudGlow.Alpha);
             markerLabel = MarkerLabel(marker);
             marker.gameObject.SetActive(false);
 
@@ -184,26 +168,21 @@ namespace BoscaliSummer.Modules.Progression.Presentation
             return true;
         }
 
-        /// <summary>
-        /// The encounter's timeline, every frame: the card comes in (three blinks of "ENEMY ACE", the callsign typed on), holds until <see cref="CardS"/>, and goes out faster than it came. It is placed and sized every frame from
-        /// its words: on the reticle's axis unless its own width would reach the TAC BOARD (then it steps aside, never up or down).
-        /// </summary>
         private void Animate(float now)
         {
             if (TopCentre.LineUp && now - introducedAt < CardS) introducedAt += Time.unscaledDeltaTime;
             float t = now - introducedAt;
             float enter = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t / TopCentre.EnterS));
             float exit = Mathf.Clamp01((t - CardS) / TopCentre.ExitS);
-            bool cardUp = exit < 1f && !TopCentre.LineUp;      // the warning line wins the slot
+            bool cardUp = exit < 1f && !TopCentre.LineUp;
             if (card.gameObject.activeSelf != cardUp) card.gameObject.SetActive(cardUp);
             TopCentre.CardUp = cardUp;
             if (!cardUp) return;
             cardGroup.alpha = enter * (1f - exit);
-            bool calm = AvFxDriver.ReducedMotion;      // the kit's REDUCED MOTION: no blink or type-on
+            bool calm = AvFxDriver.ReducedMotion;
             header.alpha = calm || TopCentre.Lit(t, TopCentre.UrgentHz) || t >= TopCentre.OnsetS ? 1f : 0.15f;
             callsign.maxVisibleCharacters = calm ? 999 : Mathf.Clamp((int)(t / TopCentre.TypeS), 0, 999);
 
-            // The box: the portrait, then the wider of the two rows; it never shrinks while the hunt lasts.
             float portraitW = portrait.enabled ? PortraitSize + PortraitGap : 0f;
             float row1 = headerW + TopCentre.WordGap + callsignW + (skillW > 0f ? TopCentre.CallGap + skillW : 0f);
             float content = portraitW + Mathf.Max(row1, lineW);
@@ -239,7 +218,6 @@ namespace BoscaliSummer.Modules.Progression.Presentation
             if (rect.sizeDelta != s) rect.sizeDelta = s;
         }
 
-        /// <summary>Every frame while a hunt shows: the ace's marker, from the hunt on the host (solo too; a client has no position for it, and shows none).</summary>
         private void Track(float screenW)
         {
             CameraStateManager state = SceneSingleton<CameraStateManager>.i;
@@ -262,9 +240,9 @@ namespace BoscaliSummer.Modules.Progression.Presentation
                 distanceKey = key;
                 distance = new string(scratch, 0, AvUnitTable.DistanceReading(scratch, 0, metres, units)).ToUpperInvariant();
             }
-            WriteLine(true);      // the card's second row: the flight and the range
+            WriteLine(true);
             aceUnit = ace; aceHandle = handle; aceMetres = metres;
-            // Layer on: the marker is placed in OnPaint on the rendered pose; off: the old Update-phase projection.
+
             if (!inLayer || !HudLayer.Enabled) Paint(cam, default, false);
         }
 
@@ -274,7 +252,6 @@ namespace BoscaliSummer.Modules.Progression.Presentation
             Paint(view.Cam, view, true);
         }
 
-        /// <summary>The card's second row, written only when the flight or the range changed (<paramref name="known"/> false: the ace's position is not known, so no range).</summary>
         private void WriteLine(bool known)
         {
             int key = known ? distanceKey : -1;
@@ -285,7 +262,6 @@ namespace BoscaliSummer.Modules.Progression.Presentation
             lineW = text.Length > 0 ? lineText.GetPreferredValues(text).x : 0f;
         }
 
-        /// <summary>The marker in the root's units (1080 high, centre origin): a breathing diamond on the ace with its words while it is on the screen; off the screen nothing (the tape's ACE mark points the way).</summary>
         private void Paint(Camera cam, HudView view, bool layer)
         {
             if (aceUnit == null) return;
@@ -297,7 +273,7 @@ namespace BoscaliSummer.Modules.Progression.Presentation
             if (layer)
             {
                 front = view.Project(world, out Vector2 c);
-                x = c.x / lastK; y = c.y / lastK;      // canvas units to the root's 1080-high units
+                x = c.x / lastK; y = c.y / lastK;
             }
             else
             {
@@ -310,14 +286,14 @@ namespace BoscaliSummer.Modules.Progression.Presentation
             if (marker.gameObject.activeSelf != onScreen) marker.gameObject.SetActive(onScreen);
             if (!onScreen) return;
             var white = new Rgba(1f, 1f, 1f, 1f);
-            // Range ink: the marker desaturates and dims with the ace's distance (the ink's own colour, 16 steps, so a write lands only on a step change).
+
             Rgba ranged = HudInk.Range(markerBase.ToRgba(), aceMetres);
             Color ink = AvTheme.Unity(ranged);
             if (markerLines.color != ink) markerLines.color = ink;
             if (markerLabel.color != ink) markerLabel.color = ink;
             AvQuadBuffer b = markerLines.Buffer;
             b.Clear();
-            float r = AvFxDriver.ReducedMotion ? 16f : 16f * (1f + 0.1f * Mathf.Sin(Time.unscaledTime * 2f * Mathf.PI));      // a slow 1 Hz breath, not a blink
+            float r = AvFxDriver.ReducedMotion ? 16f : 16f * (1f + 0.1f * Mathf.Sin(Time.unscaledTime * 2f * Mathf.PI));
             AvStrokes.Diamond(b, x, y, r, TopCentre.Stroke, white);
             AvStrokes.Diamond(b, x, y, r + 6f, TopCentre.Stroke, white.WithAlpha(close ? HudInk.LineMid : HudInk.LineLow));
             RectTransform label = markerLabel.rectTransform;
@@ -327,7 +303,6 @@ namespace BoscaliSummer.Modules.Progression.Presentation
             markerLines.Commit();
         }
 
-        /// <summary>The marker's words ("ACE  FLINT  4.2KM"), built and written only when the range shown or the hunt changed.</summary>
         private void Words(string handle)
         {
             int key = distanceKey + shownHuntId * 7919;
@@ -335,8 +310,6 @@ namespace BoscaliSummer.Modules.Progression.Presentation
             markerKey = key;
             markerLabel.text = "ACE  " + (handle ?? "").ToUpperInvariant() + "  " + distance;
         }
-
-        // ---- Building blocks: everything centre-anchored in its parent, y up, in the slot's reference pixels ----
 
         private static RectTransform Holder(RectTransform parent, string name, float x, float y, float w, float h)
         {
@@ -348,7 +321,6 @@ namespace BoscaliSummer.Modules.Progression.Presentation
             return rect;
         }
 
-        /// <summary>A word of the card: its step's size and tracking, bold from VALUE up (or when <paramref name="bold"/>), anchored at its left edge (or its right, <paramref name="rightAligned"/>); the card places it every frame.</summary>
         private TMP_Text Label(RectTransform parent, string text, float size, HudStep step, Tone tone, bool rightAligned, bool bold = false)
         {
             TextMeshProUGUI label = HudText.Make(parent, "Label", font, fontMaterial, rightAligned ? TextAlignmentOptions.MidlineRight : TextAlignmentOptions.MidlineLeft, size, TextOverflowModes.Ellipsis);
@@ -374,7 +346,7 @@ namespace BoscaliSummer.Modules.Progression.Presentation
             label.richText = false;
             label.characterSpacing = HudType.Tracking(HudStep.Label);
             label.fontStyle |= FontStyles.Bold;
-            return label;      // its colour is the range ramp's (Paint); Recolor keeps only the halo material and the base
+            return label;
         }
 
         private static Image ImageBox(RectTransform parent, float x, float y, float size)
@@ -393,14 +365,13 @@ namespace BoscaliSummer.Modules.Progression.Presentation
 
         private void Tint(Graphic graphic, Tone tone) => tinted.Add(new Tinted { Graphic = graphic, Tone = tone });
 
-        /// <summary>Repaint every tinted graphic in the HUD theme's colours (a colour is written only when it changed), words through the shared glow material.</summary>
         private void Recolor()
         {
             VanillaHudStyle.Palette palette = VanillaHudStyle.Colours;
             if (markerLabel != null)
             {
                 markerBase = palette.Warning;
-                Material markerGlow = VanillaHudStyle.Glow(fontMaterial, markerBase);      // keyed by the tone, never by the ramped colour
+                Material markerGlow = VanillaHudStyle.Glow(fontMaterial, markerBase);
                 if (markerGlow != null && markerLabel.fontSharedMaterial != markerGlow) markerLabel.fontSharedMaterial = markerGlow;
             }
             for (int i = 0; i < tinted.Count; i++)

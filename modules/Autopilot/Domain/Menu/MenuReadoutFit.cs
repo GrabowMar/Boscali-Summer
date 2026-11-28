@@ -2,11 +2,8 @@ using System.Collections.Generic;
 
 namespace BoscaliSummer.Modules.Autopilot.Domain
 {
-    /// <summary>Greedy word wrap by measured width; a hyphenated token (AAM-4) never splits.</summary>
     internal static class MenuReadoutFit
     {
-
-        /// <summary>The words of the greedy wrap, one string per line (the view sets them with explicit breaks so TMP never re-wraps differently).</summary>
         public static List<string> Wrap(string text, float width, IMenuMetrics m, MenuFont font, float t)
         {
             var lines = new List<string>(3);

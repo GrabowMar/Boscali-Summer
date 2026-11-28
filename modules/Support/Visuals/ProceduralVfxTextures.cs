@@ -2,19 +2,10 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Support.Visuals
 {
-    /// <summary>
-    /// Procedurally synthesizes and caches high-fidelity volumetric particle textures.
-    /// Eliminates hard-edged square quad rendering in Unity URP when particle materials
-    /// do not have pre-authored textures assigned.
-    /// </summary>
     internal static class ProceduralVfxTextures
     {
         private static Texture2D softPuffTexture;
 
-        /// <summary>
-        /// A 64x64 RGBA32 texture with a smooth radial cosine-bell alpha curve.
-        /// Turns flat particle billboard quads into soft, organic smoke/dust puffs.
-        /// </summary>
         public static Texture2D SoftPuffTexture
         {
             get
@@ -40,11 +31,10 @@ namespace BoscaliSummer.Modules.Support.Visuals
                             float dist = Vector2.Distance(new Vector2(x, y), new Vector2(center, center));
                             float norm = Mathf.Clamp01(dist / maxDist);
 
-                            // Smooth cosine / smoothstep bell-curve falloff with zero-alpha boundary
                             float alpha = norm >= 1f ? 0f : Mathf.Clamp01(0.5f * (1f + Mathf.Cos(norm * Mathf.PI)));
                             float noise = 0.55f + 0.3f * Mathf.PerlinNoise(x * 0.07f, y * 0.07f)
                                 + 0.15f * Mathf.PerlinNoise(x * 0.19f + 7f, y * 0.19f);
-                            alpha = alpha * alpha * noise; // Zero-alpha edges, irregular interior.
+                            alpha = alpha * alpha * noise;
 
                             pixels[y * res + x] = new Color(1f, 1f, 1f, alpha);
                         }

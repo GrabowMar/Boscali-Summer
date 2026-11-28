@@ -45,13 +45,6 @@ namespace BoscaliSummer.Modules.Trenches.Networking
         public int LineId;
     }
 
-    /// <summary>
-    /// Carries committed trench curves to clients, who carve the same ditches locally.
-    /// Geometry crosses on commit, growth and late join only; per-tick state (defenders,
-    /// suppression, overrun) rides a tiny state message on transitions. Serializers are
-    /// installed explicitly because a runtime BepInEx assembly is not processed by
-    /// Mirage's compile-time weaver.
-    /// </summary>
     internal sealed class TrenchNet : MonoBehaviour, ISceneService
     {
         internal const byte ProtocolVersion = TrenchWire.ProtocolVersion;
@@ -153,10 +146,6 @@ namespace BoscaliSummer.Modules.Trenches.Networking
 
         private IEnumerator SendLateJoinSnapshot(INetworkPlayer player)
         {
-            // Authentication normally precedes the client's mission scene, and the client drops
-            // geometry until its mission runs. Bounded resends out to 45s cover a slow load
-            // (positions live all session, so a missed snapshot was a missing line for good);
-            // a client that already holds a line ignores the repeat.
             yield return new WaitForSecondsRealtime(3f);
             SendSnapshot(player);
             yield return new WaitForSecondsRealtime(6f);
@@ -274,7 +263,6 @@ namespace BoscaliSummer.Modules.Trenches.Networking
             writer.WritePackedInt32(count);
             for (int i = 0; i < count; i++)
             {
-                // Plan-view only: every consumer re-snaps height to its own terrain.
                 writer.WriteSingle(trace[i].x);
                 writer.WriteSingle(trace[i].z);
             }

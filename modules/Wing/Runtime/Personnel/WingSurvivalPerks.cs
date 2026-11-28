@@ -15,10 +15,9 @@ namespace BoscaliSummer.Modules.Wing.Runtime
         {
             public readonly Dictionary<WingPilot, Vector3> Offsets = new Dictionary<WingPilot, Vector3>();
         }
-        // Weak keys let destroyed native missiles leave memory without a scene-wide scan.
+
         private static ConditionalWeakTable<Missile, MissileRolls> rolls = new ConditionalWeakTable<Missile, MissileRolls>();
 
-        // Separate from the recruitable roster: hostile pilots must never enter the player pool.
         private static readonly Dictionary<Aircraft, WingPilot> aces = new Dictionary<Aircraft, WingPilot>();
         private static readonly PilotPerk[] acePerks = {
             PilotPerk.Toughness, PilotPerk.Countermeasures, PilotPerk.NotchExpert, PilotPerk.Ghost };
@@ -37,8 +36,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
 
         internal static void ClearAces() => aces.Clear();
 
-        /// <summary>Active ace perks: bit 0 toughness, 1 countermeasures, 2 notch expert, 3 ghost.
-        /// Reads the same authority/settings gate as the actual perk hooks.</summary>
         internal static int AceAbilityMask(Aircraft aircraft)
         {
             if (aircraft == null || !aces.ContainsKey(aircraft)) return 0;
@@ -112,8 +109,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             WingSurvivalPerks.BiasGuidance(__instance, ref aimPoint);
     }
 
-    // Temporarily change instance tuning for the native synchronous call; finalizers restore it even
-    // if another mod or native code throws. Native delayed ejection and ammo bookkeeping stay intact.
     [HarmonyPatch(typeof(FlareEjector), nameof(FlareEjector.Fire))]
     internal static class WingFlareReflexPatch
     {

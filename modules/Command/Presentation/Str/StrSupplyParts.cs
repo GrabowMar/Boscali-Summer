@@ -5,10 +5,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Command.Presentation
 {
-    /// <summary>
-    /// The pilot's allocation and four shares of it to give to the faction's funds (FAC ECONOMY). A press is the game's own donation; the host takes
-    /// one a minute, which the gate says before it is pressed.
-    /// </summary>
     internal sealed class StrDonateRow : StrPart
     {
         private static readonly int[] Shares = { 10, 25, 50, 100 };
@@ -71,7 +67,6 @@ namespace BoscaliSummer.Modules.Command.Presentation
         }
     }
 
-    /// <summary>One group of the mission's own convoy list: name, what is in it, price, whether it can be bought now, and BUY (the game's own purchase).</summary>
     internal sealed class StrConvoyRow : StrLaidPart
     {
         private const float Pad = 8f, ButtonW = 88f, CostW = 64f;

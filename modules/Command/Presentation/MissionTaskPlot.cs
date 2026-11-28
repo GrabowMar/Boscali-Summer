@@ -8,10 +8,6 @@ using UnityEngine.UI;
 
 namespace BoscaliSummer.Modules.Command.Presentation
 {
-    /// <summary>
-    /// A passive local chart of the host-permitted task location. Native terrain and theater
-    /// extents share one flat projection; the ownship line is a bearing, never a planned route.
-    /// </summary>
     internal sealed class MissionTaskPlot : AvPart
     {
         private readonly AvFrame frame;
@@ -87,8 +83,7 @@ namespace BoscaliSummer.Modules.Command.Presentation
             {
                 var grid = overlay.Grid;
                 var settings = NetworkSceneSingleton<LevelInfo>.i?.LoadedMapSettings;
-                // ComMapOverlay starts with a default grid before the mission frame arrives.
-                // An unverified default span must not place contacts over a real terrain sprite.
+
                 if (grid != null && settings != null && ValidSpan(settings.MapSize.x) && ValidSpan(settings.MapSize.y) &&
                     Mathf.Abs(grid.WorldSizeX-settings.MapSize.x) < 1f && Mathf.Abs(grid.WorldSizeY-settings.MapSize.y) < 1f)
                 {
@@ -178,7 +173,7 @@ namespace BoscaliSummer.Modules.Command.Presentation
             if (plotted)
             {
                 float radius = float.IsFinite(entry.Radius) && entry.Radius > 0f ? entry.Radius*w/cropWidth : 0f;
-                // Clip the actual operating area through the viewport; never clamp its physical radius.
+
                 if (radius > 1f && radius < Mathf.Max(w, h)*2f)
                 {
                     if (lastKnown) AvStrokes.DashedRing(vectors.Buffer, contact.x, contact.y, radius, 24, .45f, .8f,
@@ -194,7 +189,7 @@ namespace BoscaliSummer.Modules.Command.Presentation
                         (lastKnown ? MissionTaskGraphics.Dim : MissionTaskGraphics.Key).WithAlpha(.75f).ToRgba());
                     HasBearing = true;
                 }
-                // Separate the two identity plates away from their common bearing.
+
                 bool right = !selfVisible || contact.x >= self.x;
                 bool above = selfVisible && contact.y >= self.y;
                 targetBox = LabelBox(right ? contact.x+22f : contact.x-148f,
@@ -282,14 +277,10 @@ namespace BoscaliSummer.Modules.Command.Presentation
             cropHeight = cropWidth/aspect;
             if (contact)
             {
-                // Keep a local, metric-correct crop on small maps. Exceeding one dimension
-                // does not turn the chart into a thin whole-theater strip.
                 cropWidth = Mathf.Min(cropWidth, Mathf.Min(worldX, worldZ*aspect));
                 cropHeight = cropWidth/aspect;
                 if (ownship && (Mathf.Abs(entry.X-selfX)*1.15f > cropWidth || Mathf.Abs(entry.Z-selfZ)*1.15f > cropHeight))
                 {
-                    // When both points cannot fit, retain the task fix and report ownship
-                    // outside this plot rather than misclassifying the contact as lost.
                     cx = entry.X;
                     cz = entry.Z;
                 }
@@ -316,7 +307,7 @@ namespace BoscaliSummer.Modules.Command.Presentation
         private void DrawGrid(float w, float h)
         {
             Rgba color = MissionTaskGraphics.Key.WithAlpha(.18f).ToRgba();
-            // World-aligned kilometre multiples, coarsened to at most eight lines per axis.
+
             float step = Mathf.Pow(10f, Mathf.Floor(Mathf.Log10(Mathf.Max(cropWidth, cropHeight)/5f)));
             if (Mathf.Max(cropWidth, cropHeight)/step > 8f) step *= 2f;
             if (Mathf.Max(cropWidth, cropHeight)/step > 8f) step *= 2.5f;

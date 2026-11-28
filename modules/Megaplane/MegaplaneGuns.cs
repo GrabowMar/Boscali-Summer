@@ -8,19 +8,11 @@ using Object = UnityEngine.Object;
 
 namespace BoscaliSummer.Modules.Megaplane
 {
-    /// <summary>The carrier models no gun heads: it carries the game's own turrets (BOTE does the same with whole ships).
-    /// "GunMount_Side_*" art empties (flank fairings) get the VL-49 Tarantula's side-door 76 mm mount, scaled up into the
-    /// BL-155 BASTION gunship howitzer (left battery points -X, right +X at rest; the empty marks its base plate).
-    /// CIWS turrets guard the hull and both upper and lower wing sectors. The dorsal silos carry paired NL-98 and R9 batteries. With the
-    /// railgun payload, the heaviest ship gun becomes the RG-240 TRIDENT under "Railgun_Pitch" (see MegaplaneRailgun).
-    /// Native Turret/Gun do aiming, firing and replication: an unselected station engages on its own, the selected one is
-    /// under pilot control (aims where the cockpit camera looks, or at the locked target). The clones' ship-hull parts are
-    /// stripped so the carrier's own damage islands carry them.</summary>
     internal static class MegaplaneGuns
     {
         internal const string Prefix = "BS_Gun_";
         internal const string SideDonor = "turret_76mm_SideMount";
-        internal const float SideScale = 3.2f;   // scale the Tarantula's 76 mm donor to fit the Groza's flank fairings
+        internal const float SideScale = 3.2f;
         private static readonly FieldInfo Stations = AccessTools.Field(typeof(Turret), "weaponStations");
         private static readonly FieldInfo Parts = AccessTools.Field(typeof(Turret), "criticalParts");
         private static readonly FieldInfo Unit = AccessTools.Field(typeof(Turret), "attachedUnit");
@@ -54,12 +46,11 @@ namespace BoscaliSummer.Modules.Megaplane
                 foreach (Turret turret in prefab.GetComponentsInChildren<Turret>(true))
                 {
                     if (!(Stations.GetValue(turret) is WeaponStation[] st) || st.Length == 0 || st[0].Weapons == null || st[0].Weapons.Count == 0) continue;
-                    Transform root = turret.transform;   // the mount: turret plus whatever sits between it and its hull part
+                    Transform root = turret.transform;
                     while (root.parent != null && root.parent.GetComponent<UnitPart>() == null) root = root.parent;
                     if (root.parent == null || !st.All(s => s.Weapons.All(w => w != null && w.transform.IsChildOf(root)))) continue;
                     if (st[0].Weapons[0] is MissileLauncher ml && ml.info != null)
                     {
-                        // The inactive prefab has serialized ammo. Its per-launcher maxAmmo is populated on enable.
                         silos.Add(new Donor { Root = root, Info = ml.info, Rate = st.Sum(s => s.Weapons.Sum(w => w.ammo)), Ship = def.jsonKey });
                         continue;
                     }
@@ -115,7 +106,7 @@ namespace BoscaliSummer.Modules.Megaplane
             if (!nodes.TryGetValue(wingName, out Transform wing)) return;
             AeroPart host = wing.GetComponentInParent<AeroPart>(true);
             if (host == null) return;
-            // The shaped pedestal enters the wing skin and shares the surrounding damage part.
+
             string pedestalName = down ? "VentralBarbette_2" : "DorsalBarbette_0";
             if (nodes.TryGetValue(pedestalName, out Transform pedestal) && pedestal.GetComponent<MeshFilter>() is MeshFilter mesh && pedestal.GetComponent<MeshRenderer>() is MeshRenderer renderer)
             {
@@ -133,7 +124,6 @@ namespace BoscaliSummer.Modules.Megaplane
             Transform parent = host.transform;
             if (down)
             {
-                // Stock CIWS can aim on the clone root itself. Keep the fixed belly roll above that traverse transform.
                 parent = new GameObject(Prefix + name) { layer = host.gameObject.layer }.transform;
                 parent.SetParent(host.transform, false);
                 parent.SetPositionAndRotation(position, aircraft.transform.rotation * Quaternion.AngleAxis(180f, Vector3.forward));
@@ -146,7 +136,6 @@ namespace BoscaliSummer.Modules.Megaplane
             {
                 if (donor.Info.gun)
                 {
-                    // The firing hemisphere follows the deck and cant of the mount.
                     var sector = new GameObject(name + "_Sector").transform;
                     sector.SetParent(host.transform, false);
                     sector.position = position;
@@ -173,11 +162,10 @@ namespace BoscaliSummer.Modules.Megaplane
             foreach (Joint j in clone.GetComponentsInChildren<Joint>(true)) Object.DestroyImmediate(j);
             foreach (Rigidbody rb in clone.GetComponentsInChildren<Rigidbody>(true)) Object.DestroyImmediate(rb);
             foreach (UnitPart part in clone.GetComponentsInChildren<UnitPart>(true)) Object.DestroyImmediate(part);
-            foreach (Collider c in clone.GetComponentsInChildren<Collider>(true)) c.enabled = false;   // hits land on the carrier's hitboxes
+            foreach (Collider c in clone.GetComponentsInChildren<Collider>(true)) c.enabled = false;
             return clone;
         }
 
-        /// <summary>Hand the clone's turrets to the carrier (template refs are remapped to each spawned copy).</summary>
         private static void Arm(Aircraft aircraft, GameObject clone, string mode)
         {
             var mount = clone.AddComponent<MegaplaneBatteryMount>();
@@ -185,19 +173,18 @@ namespace BoscaliSummer.Modules.Megaplane
             foreach (Turret turret in clone.GetComponentsInChildren<Turret>(true))
             {
                 Unit.SetValue(turret, aircraft);
-                // The island it sits on: destroyed or shot off, the gun goes quiet (Turret_OnPartDamage / OnDetachedFromUnit).
+
                 AeroPart island = turret.GetComponentInParent<AeroPart>(true);
                 Parts.SetValue(turret, island != null && island.gameObject != aircraft.gameObject ? new UnitPart[] { island } : new UnitPart[0]);
                 FireCtl.SetValue(turret, null);
                 Detectors.SetValue(turret, new List<TargetDetector>());
-                Mode.SetValue(turret, System.Enum.Parse(Mode.FieldType, mode));   // private enum
+                Mode.SetValue(turret, System.Enum.Parse(Mode.FieldType, mode));
                 Gun gun = turret.GetComponentInChildren<Gun>(true);
                 if (gun != null && gun.info != Trident) Set(turret, "aimSafetyWeapon", gun);
             }
             foreach (Weapon weapon in clone.GetComponentsInChildren<Weapon>(true)) weapon.AttachToUnit(aircraft);
         }
 
-        /// <summary>A hardpoint mount carries no station of its own (the hardpoint system makes one): give its turret one.</summary>
         private static void Station(Aircraft aircraft, Turret turret, Gun gun)
         {
             if (Stations.GetValue(turret) is WeaponStation[] st && st.Length > 0) return;
@@ -207,8 +194,6 @@ namespace BoscaliSummer.Modules.Megaplane
             Stations.SetValue(turret, new[] { station });
         }
 
-        // BL-155 BASTION: the Tarantula's side-door 76 mm grown to an AC-130 style 155 mm howitzer. Hit damage scales with
-        // pierce and blast, so the shell keeps the donor's armour behaviour and hits like a field gun; 30 rounds a minute.
         private const float BastionInterval = 2f, BastionPierce = 2.5f, BastionBlast = 5f, BastionMass = 7f;
         private const int BastionRounds = 60;
 
@@ -217,11 +202,11 @@ namespace BoscaliSummer.Modules.Megaplane
             GameObject clone = Clone(side.prefab, host.transform, Prefix + key.Substring("GunMount_".Length));
             Transform t = clone.transform;
             t.localScale = Vector3.one * SideScale;
-            t.rotation = aircraft.transform.rotation * Quaternion.Euler(0f, key.EndsWith("_R") ? 180f : 0f, 0f);   // donor sits on a left door
+            t.rotation = aircraft.transform.rotation * Quaternion.Euler(0f, key.EndsWith("_R") ? 180f : 0f, 0f);
             Transform plate = clone.GetComponentsInChildren<Transform>(true).FirstOrDefault(x => x.name == "angleOffset") ?? t;
-            t.position += mount.position - plate.position;   // the art empty marks the base plate
+            t.position += mount.position - plate.position;
             foreach (Renderer r in clone.GetComponentsInChildren<Renderer>(true))
-                if (r.name.IndexOf("ammoRack", System.StringComparison.OrdinalIgnoreCase) >= 0) r.enabled = false;   // inside the Tarantula's cabin
+                if (r.name.IndexOf("ammoRack", System.StringComparison.OrdinalIgnoreCase) >= 0) r.enabled = false;
             if (Bastion == null)
             {
                 WeaponInfo d = side.info;
@@ -239,8 +224,7 @@ namespace BoscaliSummer.Modules.Megaplane
             foreach (Gun gun in clone.GetComponentsInChildren<Gun>(true))
             {
                 gun.info = Bastion;
-                // The Tarantula mount fires guided shells, which the game spawns as missiles (interceptable, own damage):
-                // the howitzer fires plain shells that carry the Bastion's pierce and blast.
+
                 Set(gun, "guidedProjectile", null);
                 Set(gun, "fireRate", 60f / BastionInterval);
                 Set(gun, "fireInterval", BastionInterval);
@@ -257,8 +241,6 @@ namespace BoscaliSummer.Modules.Megaplane
             clone.layer = host.gameObject.layer;
         }
 
-        // RG-240 TRIDENT: 64 MJ class rail. A 3 km/s slug through anything but heavy armour, a small burst on impact, one
-        // round in twelve seconds while the capacitors recharge; 40 slugs in the bay magazine.
         private const float RailVelocity = 3000f;
         internal const float RailInterval = 12f;
         private const int RailRounds = 40;
@@ -266,7 +248,7 @@ namespace BoscaliSummer.Modules.Megaplane
         private static void Rail(Aircraft aircraft, Donor heavy, Dictionary<string, Transform> nodes, Transform pitch)
         {
             Transform elevator = nodes.TryGetValue("Railgun_Elevator", out Transform e) ? e : pitch.parent;
-            // Native Turret writes its own local rotation every tick. Keep the belly roll on a fixed parent above it.
+
             var frame = new GameObject("RailgunTraverseFrame").transform;
             frame.SetParent(elevator, false);
             frame.rotation = aircraft.transform.rotation * Quaternion.Euler(0f, 0f, 180f);
@@ -275,16 +257,15 @@ namespace BoscaliSummer.Modules.Megaplane
             Turret turret = clone.GetComponentInChildren<Turret>(true);
             Gun gun = clone.GetComponentInChildren<Gun>(true);
             Transform elevation = (Transform)AccessTools.Field(typeof(Turret), "elevationTransform").GetValue(turret) ?? gun.transform;
-            // The ship's trunnion is ahead of its traverse axis. Groza's cradle is coaxial, so move the hidden
-            // trunnion to the traverse axis before aligning it. Otherwise the native muzzle orbits the visible bore.
+
             if (elevation != turret.transform && elevation.IsChildOf(turret.transform))
             {
                 float height = turret.transform.InverseTransformPoint(elevation.position).y;
                 elevation.position = turret.transform.TransformPoint(Vector3.up * height);
             }
-            clone.transform.position += pitch.position - elevation.position;   // native trunnion on the art's
-            foreach (Renderer r in clone.GetComponentsInChildren<Renderer>(true)) r.enabled = false;   // the art is the gun
-            foreach (Gun other in clone.GetComponentsInChildren<Gun>(true).Where(g => g != gun))   // one rail, not a twin mount
+            clone.transform.position += pitch.position - elevation.position;
+            foreach (Renderer r in clone.GetComponentsInChildren<Renderer>(true)) r.enabled = false;
+            foreach (Gun other in clone.GetComponentsInChildren<Gun>(true).Where(g => g != gun))
             {
                 if (Stations.GetValue(turret) is WeaponStation[] st) foreach (WeaponStation s in st) s.Weapons.Remove(other);
                 Object.DestroyImmediate(other);
@@ -303,7 +284,7 @@ namespace BoscaliSummer.Modules.Megaplane
                 Trident.blastDamage = d.blastDamage * .6f;
                 Trident.fireInterval = RailInterval;
                 Trident.visibilityWhenFired = d.visibilityWhenFired * 3f;
-                Trident.gravMult = .5f;   // flat trajectory over the engagement ranges the game draws
+                Trident.gravMult = .5f;
             }
             gun.info = Trident;
             Set(gun, "muzzleVelocity", RailVelocity);
@@ -319,8 +300,7 @@ namespace BoscaliSummer.Modules.Megaplane
             Set(gun, "proximityTimer", false);
             Set(gun, "guidedProjectile", null);
             Set(gun, "ejectionTransform", null);
-            // Native Fire and RemoteSingleFire both signal a discharge through their recoil accumulator.
-            // The art controller moves its cradle and muzzle together from that signal.
+
             var recoil = new GameObject("RailRecoil").transform;
             recoil.SetParent(elevation, false);
             Set(gun, "recoilTransform", recoil);
@@ -329,11 +309,11 @@ namespace BoscaliSummer.Modules.Megaplane
             Set(turret, "traverseRange", 150f);
             Set(turret, "traverseRate", 32f);
             Set(turret, "elevationRate", 19f);
-            Set(turret, "minElevation", 1.5f);   // belly mount: positive elevation points below the doors
+            Set(turret, "minElevation", 1.5f);
             Set(turret, "maxElevation", 65f);
             Set(turret, "maxRange", 30000f);
             Set(turret, "stowed", true);
-            // Replace the ship's firing limits with a direction fixed to Groza's deck, outside the traversing head.
+
             var sector = new GameObject("RailgunGroundSector").transform;
             sector.SetParent(frame, false);
             sector.rotation = Quaternion.LookRotation(-aircraft.transform.up, aircraft.transform.forward);
@@ -361,10 +341,6 @@ namespace BoscaliSummer.Modules.Megaplane
             rail.Bind(nodes, turret, gun, elevation, muzzle);
         }
 
-        /// <summary>Weapon reloads clear every station; put the guns back before the manager numbers them (same order on every
-        /// peer: hierarchy order of the shared prefab). One station per weapon type groups the four Bastions, eleven CIWS and
-        /// the two VLS pairs by their own ammunition and role, keeping the selection list short.
-        /// Each turret still picks its own target; selected, the station aims them all where the pilot looks.</summary>
         internal static void Register(Aircraft aircraft)
         {
             var battery = new Dictionary<WeaponInfo, WeaponStation>();
@@ -374,7 +350,7 @@ namespace BoscaliSummer.Modules.Megaplane
                 if (turret == null) continue;
                 if (!(Stations.GetValue(turret) is WeaponStation[] st) || st.Length == 0) continue;
                 WeaponStation station = st[0];
-                // a station without weapons would throw out of this Harmony prefix and break the manager's pass
+
                 if (station.Weapons == null || station.Weapons.Count == 0 || station.Weapons[0] == null) continue;
                 WeaponInfo info = station.Weapons[0].info;
                 turret.SetManual(false);
@@ -390,7 +366,7 @@ namespace BoscaliSummer.Modules.Megaplane
                     Stations.SetValue(turret, new[] { into });
                     Set(turret, "currentWeaponStation", into);
                     Set(turret, "turretIndex", into.AssignTurret(turret));
-                    into.FullAmmo = 0;   // re-totalled below
+                    into.FullAmmo = 0;
                 }
             }
             foreach (WeaponStation into in battery.Values)

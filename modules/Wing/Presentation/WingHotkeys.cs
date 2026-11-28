@@ -6,8 +6,6 @@ using BoscaliSummer.Modules.Wing.Runtime;
 using BoscaliSummer.Modules.Wing.Configuration;
 namespace BoscaliSummer.Modules.Wing.Presentation
 {
-    /// <summary>Keyboard shortcuts for every wing command (all unbound by default) and joystick buttons for the commands
-    /// used in flight (spec M7 §4, through the game's Rewired joysticks).</summary>
     internal sealed class WingHotkeys : IWingService
     {
         public string Name => "Hotkeys";
@@ -34,12 +32,12 @@ namespace BoscaliSummer.Modules.Wing.Presentation
         public void Tick(float dt)
         {
             WingConfig s = WingSettings.Instance;
-            // The pause menu takes every key and button; a game text field (the chat) takes the keys.
+
             bool paused = GameplayUI.GameIsPaused;
             bool typing = WingChordInput.Typing;
             WingChordInput.Tick(s, typing || paused);
             if (paused) return;
-            // R5: keys typed into a WMC text field are text, never commands (HOTAS buttons still act).
+
             if (typing)
             {
                 TickHotas(s);
@@ -50,7 +48,7 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             if (Down(s.KeyNextShape)) WingCommands.NextShape();
             if (Down(s.KeyNextSpacing)) WingCommands.CycleSpacing();
             if (Down(s.KeyDismiss)) WingCommands.Dismiss();
-            // The radial's former leaves with no other way in (review fix: the slim slice dropped them).
+
             if (Down(s.KeyBuddyAttack)) WingCommands.BuddyAttack();
             if (Down(s.KeyNextField)) WingCommands.NextField();
             if (Down(s.KeyMoveAhead)) WingCommands.MoveAhead();
@@ -67,7 +65,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
         private static bool Down(ConfigEntry<KeyboardShortcut> key) =>
             key.Value.MainKey != UnityEngine.KeyCode.None && key.Value.IsDown();
 
-        /// <summary>Spec M7 §4: each bound command on its button's press; the logger when asked.</summary>
         private void TickHotas(WingConfig s)
         {
             Parse(s);
@@ -91,7 +88,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             }
         }
 
-        /// <summary>Parses a binding again only when its text changed; a malformed one is logged once and ignored.</summary>
         private void Parse(WingConfig s)
         {
             int n = s.Hotas.Length;

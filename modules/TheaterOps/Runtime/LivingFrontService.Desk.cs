@@ -5,7 +5,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.TheaterOps.Runtime
 {
-    // The staff's side of the reinforcement desk: the sortie-finished handler and the review hook. The desk owns the money and the bank.
     internal sealed partial class LivingFrontService
     {
         private readonly ReinforcementDesk desk = new ReinforcementDesk();
@@ -20,7 +19,6 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
             return op == null ? default : new OperationFocus(op.Id, LivingWarRules.RoleOf(op.Kind), op.Key, op.Name, op.X, op.Z, LivingWarRules.RadiusOf(op.Kind));
         }
 
-        /// <summary>Late, never at install: the sortie source registers after this module. Unsubscribe before subscribe, so a repeat never doubles.</summary>
         private void BindSorties()
         {
             ModuleServices.TryGet(out ISortieOutcomeSource source);

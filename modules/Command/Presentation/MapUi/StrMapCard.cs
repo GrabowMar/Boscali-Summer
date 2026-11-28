@@ -5,12 +5,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 {
-    /// <summary>
-    /// The click card of the selected item (annex 05 P10): a header row (chip, title, close), the item's words, and a button row only when the item has
-    /// something to commit (pick or redirect, accept, send wing). Built once under the map viewport and registered with the pointer guard, so wheel, drag and clicks stop at it.
-    /// It lifts itself to the top of the viewport once each time it opens (never per frame): the map's stack counts and later-built layers painted over it.
-    /// Every press goes through the hub, the same command path the panel uses, and a refused button shows its reason on the footer line.
-    /// </summary>
     internal sealed class StrMapCardMarker : MonoBehaviour { }
 
     internal sealed class StrMapCard
@@ -66,7 +60,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
         internal RectTransform Root => root;
         internal bool Visible => root.gameObject.activeSelf;
 
-        // The one command path: the hub runs the gate again at press time, so a model that changed since the card was built cannot be pressed past its gate.
         private StrAct Run(in StrCardButton b)
         {
             IStrHub hub = owner.Hub;
@@ -79,7 +72,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             }
         }
 
-        /// <summary>Hides the card and forgets its buttons: no id is left that a sim press could poke.</summary>
         internal void Hide()
         {
             if (!root.gameObject.activeSelf) return;
@@ -91,10 +83,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             at = new Vector2(float.NaN, float.NaN);
         }
 
-        /// <summary>
-        /// Shows the card for the plan beside the tag's rectangle, all in the viewport's local units (Y up), clamped inside the viewport. The content is
-        /// rebound when the plan's item changed or <paramref name="rebind"/> says the model did; the card moves only when the tag moved a pixel or more.
-        /// </summary>
         internal void Show(Rect tag, Rect viewport, float bottomReserve, bool rebind)
         {
             if (!root.gameObject.activeSelf) { root.gameObject.SetActive(true); root.SetAsLastSibling(); rebind = true; }
@@ -103,7 +91,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             float x = tag.xMax + Gap;
             if (x + Width > viewport.xMax - Margin) x = tag.xMin - Gap - Width;
             x = Mathf.Clamp(x, viewport.xMin + Margin, Mathf.Max(viewport.xMin + Margin, viewport.xMax - Margin - Width));
-            // The card keeps clear of the legend strip along the bottom edge.
+
             float floor = viewport.yMin + Mathf.Max(Margin, bottomReserve) + height;
             float top = Mathf.Clamp(tag.yMax, floor, Mathf.Max(floor, viewport.yMax - Margin));
             var next = new Vector2(Mathf.Round(x), Mathf.Round(top));
@@ -121,7 +109,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             string head = plan.Tag.Length > 0 ? plan.Tag + " " + plan.Title : plan.Title;
             AvText.Set(title, head);
 
-            // Header: chip, title, and the close in the corner, so the close never costs a row of its own.
             float inner = Width - 2f * Pad, y = Pad;
             float chipW = hasChip ? chip.WidthFor() : 0f, titleX = Pad + (hasChip ? chipW + 4f : 0f);
             if (hasChip) chip.Place(Pad, y + 1f, chipW, HeadH - 2f);
@@ -135,7 +122,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 lines[i].gameObject.SetActive(on);
                 if (!on) continue;
                 AvText.Set(lines[i], plan.Lines[i]);
-                lines[i].color = i == 0 ? ink : AvInk.Dim;   // the first line is the item's state, in the item's own ink
+                lines[i].color = i == 0 ? ink : AvInk.Dim;
                 float h = AvText.Height(lines[i], inner);
                 AvLay.Place(lines[i].rectTransform, Pad, y, inner, h);
                 y += h + 2f;
@@ -151,7 +138,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 y += h + 4f;
             }
 
-            // Buttons: none when there is nothing to commit; one verb gets the whole row, two split it 60/40.
             bool one = plan.Primary.Act != StrCardAct.None, two = one && plan.Secondary.Act != StrCardAct.None;
             primary.SetActive(one);
             secondary.SetActive(two);
@@ -178,7 +164,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             frame.BracketColor = ink;
             frame.Bracket = 4f;
             frame.SetVerticesDirty();
-            at = new Vector2(float.NaN, float.NaN);   // the size changed, so the clamp must run again
+            at = new Vector2(float.NaN, float.NaN);
         }
 
         private static string Help(StrCardAct act)

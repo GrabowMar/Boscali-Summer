@@ -15,7 +15,7 @@ namespace BoscaliSummer.Modules.Vanguard.Networking
     internal struct AlexIntent
     {
         public byte Protocol;
-        public byte Action; // AlexNet.Cut
+        public byte Action;
     }
 
     [NetworkMessage]
@@ -27,16 +27,12 @@ namespace BoscaliSummer.Modules.Vanguard.Networking
         public float Line, Target, FreeLeft;
     }
 
-    /// <summary>
-    /// ALE-X wire: the owner's CUT intent (the host resolves the aircraft from the sender, never from the message)
-    /// and the host's per-decoy view for every peer's cable, pod animation and HUD.
-    /// </summary>
     internal sealed class AlexNet : MonoBehaviour, ISceneService
     {
         internal const byte ProtocolVersion = 1;
         internal const byte Cut = 0;
         private const float IntentInterval = 0.5f;
-        private const float ResendInterval = 5f; // late joiners
+        private const float ResendInterval = 5f;
         private const float PruneInterval = 2f;
 
         private readonly SenderThrottle throttle = new SenderThrottle();
@@ -99,7 +95,6 @@ namespace BoscaliSummer.Modules.Vanguard.Networking
 
         public void ResetForScene() => throttle.Clear();
 
-        /// <summary>Owner peer: the fire press became a cut of its own aircraft's decoy.</summary>
         public static void RequestCut()
         {
             NetworkClient client = GameAccess.NetworkManagerOrNull?.Client;
@@ -123,7 +118,6 @@ namespace BoscaliSummer.Modules.Vanguard.Networking
             if (NetFeed.Poll(ServerHandlers, ClientHandlers, ref nextRegistration)) throttle.Prune(now);
         }
 
-        // A client misses a Gone message on a bad link; a view whose decoy no longer exists is dead.
         private void Prune()
         {
             stale.Clear();

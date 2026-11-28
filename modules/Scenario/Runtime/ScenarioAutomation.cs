@@ -4,10 +4,6 @@ using System.Collections.Generic;
 
 namespace BoscaliSummer.Modules.Scenario.Runtime
 {
-    /// <summary>
-    /// A hook for unattended in-game tests (nomodkit's <c>call</c> op, tests/ingame/scenario-boscali-summer.json): reads back what the script runner is doing.
-    /// Nothing here runs unless a nomodkit scenario calls it.
-    /// </summary>
     public static class ScenarioAutomation
     {
         public static Dictionary<string, object> State(Dictionary<string, object> args)
@@ -18,7 +14,6 @@ namespace BoscaliSummer.Modules.Scenario.Runtime
             return host.Report();
         }
 
-        /// <summary>Sim-only audio lifetime check: cancel a fresh embedded track through the real disable seam, then resume the host.</summary>
         public static Dictionary<string, object> Audio(Dictionary<string, object> args)
         {
             ScenarioHost host = ScenarioHost.Instance;
@@ -30,16 +25,12 @@ namespace BoscaliSummer.Modules.Scenario.Runtime
                 return new Dictionary<string, object> { ["ok"] = false, ["error"] = "use cancel on an enabled host, or resume" };
             host.Music("synthetic-warfront.mp3", 0.7f, false);
             object pending = host.Report()["audio_requests"];
-            host.enabled = false; // OnDisable must cancel requests and release every mission clip.
+            host.enabled = false;
             Dictionary<string, object> report = host.Report();
             report["requests_before_cancel"] = pending;
             return report;
         }
 
-        /// <summary>
-        /// The scripted world as the game sees it: each named unit (args <c>units</c>, comma-separated) as "x z" or "down" or "absent"; the local
-        /// pilot's aircraft; and for every side, how many units of each other side its HQ is tracking (peace means zero).
-        /// </summary>
         public static Dictionary<string, object> World(Dictionary<string, object> args)
         {
             var report = new Dictionary<string, object> { ["ok"] = true, ["peace"] = Core.Scenario.FactionPeace.Any ? 1 : 0 };
@@ -62,7 +53,6 @@ namespace BoscaliSummer.Modules.Scenario.Runtime
             hqs.RemoveAll(hq => hq == null || hq.faction == null);
             foreach (FactionHQ hq in hqs)
             {
-                // Every pair is written, zeros included, so a test can assert that a side at peace tracks nobody of the other.
                 var counts = new Dictionary<string, int>(StringComparer.Ordinal);
                 foreach (FactionHQ other in hqs) counts[other.faction.factionName] = 0;
                 foreach (KeyValuePair<PersistentID, TrackingInfo> tracked in hq.trackingDatabase)
@@ -72,7 +62,7 @@ namespace BoscaliSummer.Modules.Scenario.Runtime
                     counts[side] = counts.TryGetValue(side, out int n) ? n + 1 : 1;
                 }
                 foreach (KeyValuePair<string, int> count in counts) report["tracks_" + hq.faction.factionName + "_" + count.Key] = count.Value;
-                // A track between two sides at peace is a leak: name it, with its type, so the next run shows where it came from.
+
                 var leaks = new List<string>();
                 foreach (KeyValuePair<PersistentID, TrackingInfo> tracked in hq.trackingDatabase)
                     if (UnitRegistry.TryGetUnit(tracked.Key, out Unit unit) && unit.NetworkHQ != null && unit.NetworkHQ.faction != null &&
@@ -85,20 +75,18 @@ namespace BoscaliSummer.Modules.Scenario.Runtime
 
         private static readonly HashSet<string> completed = new HashSet<string>();
 
-        /// <summary>Sim-only: completes the named objectives (args <c>objectives</c>, comma-separated) through the host's own seam, as a story beat's <c>complete</c> does.</summary>
         public static Dictionary<string, object> Complete(Dictionary<string, object> args)
         {
             ScenarioHost host = ScenarioHost.Instance;
             string names = args != null && args.TryGetValue("objectives", out object list) ? list as string : null;
             if (host == null || string.IsNullOrEmpty(names)) return new Dictionary<string, object> { ["ok"] = false, ["error"] = "needs the host and args.objectives" };
-            // args.present: a unit that must already exist; each objective list is completed once; so a test can call this on a timer until the story is ready for it.
+
             if (args.TryGetValue("present", out object unitName) && !UnitRegistry.customIDLookup.ContainsKey((string)unitName)) return new Dictionary<string, object> { ["ok"] = true, ["skipped"] = 1 };
             if (!completed.Add(names)) return new Dictionary<string, object> { ["ok"] = true, ["skipped"] = 1 };
             host.Objectives(Core.Scenario.ActionKind.Complete, names.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries));
             return new Dictionary<string, object> { ["ok"] = true, ["skipped"] = 0 };
         }
 
-        /// <summary>Knocks out the named units (args <c>units</c>, comma-separated), as if shot down or sunk: lets a test walk a script's story.</summary>
         public static Dictionary<string, object> Disable(Dictionary<string, object> args)
         {
             int done = 0;
@@ -107,7 +95,6 @@ namespace BoscaliSummer.Modules.Scenario.Runtime
             foreach (string name in (names ?? "").Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries))
                 if (UnitRegistry.customIDLookup.TryGetValue(name.Trim(), out Unit unit) && unit != null && !unit.disabled)
                 {
-                    // A handler of the game's that throws is a finding, not the end of the test: the unit is down either way.
                     try { unit.DisableUnit(); }
                     catch (Exception e)
                     {
@@ -119,10 +106,6 @@ namespace BoscaliSummer.Modules.Scenario.Runtime
             return new Dictionary<string, object> { ["ok"] = true, ["disabled"] = done, ["threw"] = string.Join(",", failed) };
         }
 
-        /// <summary>
-        /// For writing a script: where the map's airbases are, and the ground under a grid of points (args x, z, step, count; or airbase = a name to centre on).
-        /// Each grid cell reads as the height in metres, with a trailing b where something built stands on it.
-        /// </summary>
         public static Dictionary<string, object> Survey(Dictionary<string, object> args)
         {
             var report = new Dictionary<string, object> { ["ok"] = true };

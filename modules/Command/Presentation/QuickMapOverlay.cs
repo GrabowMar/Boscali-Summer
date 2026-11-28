@@ -11,12 +11,6 @@ using UnityEngine.UI;
 
 namespace BoscaliSummer.Modules.Command.Presentation
 {
-    /// <summary>
-    /// Tactical HUD overlay rendered inside the held Quick Map square (<c>MapHoldKey</c>):
-    /// corner brackets, dashed concentric range rings centered on ownship, forward heading reference line,
-    /// rotating North perimeter marker, and compact top/bottom telemetry strips (mode, ring scale, grid, zoom, HDG, RTB).
-    /// Drawn in live HUD ink so it matches the cockpit visor theme.
-    /// </summary>
     internal sealed class QuickMapOverlay
     {
         private const int VectorCapacity = 600;
@@ -70,8 +64,7 @@ namespace BoscaliSummer.Modules.Command.Presentation
             var maskRect = (RectTransform)maskGo.transform;
             maskRect.SetParent(root, false);
             Stretch(maskRect);
-            // Zero-size centered anchors: AvVector coordinates have (0, 0) at the parent's lower-left, so centering
-            // these holders aligns AvStrokes 1:1 with the map square center (-half..+half) and TMP labels.
+
             RectTransform ringsCenter = CenterOrigin(maskRect, "RingsCenter");
             ringsVector = AvVector.Create(ringsCenter, "Rings", VectorCapacity, HudGlow.Stroke, HudGlow.Alpha);
 
@@ -178,7 +171,7 @@ namespace BoscaliSummer.Modules.Command.Presentation
 
             AvQuadBuffer cb = chromeVector.Buffer;
             cb.Clear();
-            // Frame: perimeter hairline + corner L-brackets.
+
             float x0 = -half, y0 = -half, w = half * 2f, h = half * 2f;
             AvStrokes.Line(cb, x0, y0, x0 + w, y0, HudStroke.Hairline, low);
             AvStrokes.Line(cb, x0, y0 + h, x0 + w, y0 + h, HudStroke.Hairline, low);
@@ -192,7 +185,7 @@ namespace BoscaliSummer.Modules.Command.Presentation
 
             AvQuadBuffer rb = ringsVector.Buffer;
             rb.Clear();
-            // Ownship reticle ring + forward course vector inside masked ring buffer.
+
             AvStrokes.Ring(rb, 0f, ownY, 10f, 20, HudStroke.Standard, mid);
             float fwdRad = (northUp ? headingDeg : 0f) * Mathf.Deg2Rad;
             float fx = Mathf.Sin(fwdRad), fy = Mathf.Cos(fwdRad);
@@ -215,7 +208,6 @@ namespace BoscaliSummer.Modules.Command.Presentation
             float ownY = northUp ? 0f : -sidePx * QuickMapMath.DecenterShare;
             northLabel.color = inkHi;
 
-            // Put range numeral along 45 deg upper-right of each ring when inside the frame with safe margin.
             const float cos45 = 0.70710678f;
             float stepUnit = imperial ? ringStepM / 1852f : ringStepM / 1000f;
             string suffix = imperial ? " NM" : " KM";

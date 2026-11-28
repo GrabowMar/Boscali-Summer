@@ -3,12 +3,8 @@ using System;
 using BoscaliSummer.Core.Math;
 namespace BoscaliSummer.Modules.Wing.Domain
 {
-    /// <summary>The helicopter flight pipeline: rotary guidance → acceleration-stage constraints (the wing's collision
-    /// bias, the terrain floor) → <see cref="RotaryController"/>. No stall, loaded-minimum or bank-ceiling logic: the
-    /// tilt limit is the controller's.</summary>
     internal sealed class RotaryPipeline : IFlightPipeline
     {
-        /// <summary>Seconds to close the height margin under the floor + clearance; above it, the sink allowed.</summary>
         public static float FloorTau = 3f;
 
         public readonly RotaryController Controller = new RotaryController();
@@ -16,7 +12,7 @@ namespace BoscaliSummer.Modules.Wing.Domain
 
         public BindingReport Report => report;
         public AttitudeCommand LastAttitude { get; private set; }
-        public bool GcasActive => false;   // ponytail: rotary GCAS arrives with the terrain-hugging roles (M4)
+        public bool GcasActive => false;
 
         public GuidanceCommand Guide(in FlightIntent intent, in AircraftState s, AirframeProfile p) =>
             RotaryGuidance.Evaluate(intent, s, p);

@@ -8,11 +8,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Support.Runtime
 {
-    /// <summary>
-    /// The player-helicopter lift (spec 2.2), the cover kills and the claims of the SOF posts. A lift needs a real player helicopter (an aircraft carrying
-    /// a <c>RotorShaft</c>) that is landed (<c>Aircraft.IsLanded()</c>, or at rest on the ground by <c>Unit.radarAlt</c> and <c>Unit.speed</c>); the pure desk owns the
-    /// 150 m / 300 m circles, the 10 s dwell, the ride and the pay. AI never lifts: only human players' aircraft are sampled.
-    /// </summary>
     internal sealed partial class SofService
     {
         private readonly Dictionary<int, bool> heliCache = new Dictionary<int, bool>(16);
@@ -26,7 +21,7 @@ namespace BoscaliSummer.Modules.Support.Runtime
             List<Player> players = f.Owner.GetPlayers(false);
             if (players == null) return;
             playerScratch.Clear();
-            for (int i = 0; i < players.Count && playerScratch.Count < 16; i++) playerScratch.Add(players[i]); // GetPlayers hands out a shared list
+            for (int i = 0; i < players.Count && playerScratch.Count < 16; i++) playerScratch.Add(players[i]);
             f.Desk.BeginHeliPass();
             foreach (Player player in playerScratch)
             {
@@ -54,7 +49,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
 
         private static bool Landed(Aircraft aircraft) => aircraft.IsLanded() || (aircraft.radarAlt < 3f && Mathf.Abs(aircraft.speed) < 1.5f);
 
-        /// <summary>An enemy ground unit died: every faction's pinned team within 2 km of it is relieved and its lost-timer extended (answering a COVER post is killing what is on the team).</summary>
         internal void NoteKill(Unit target)
         {
             if (!GameAccess.IsServer() || factions.Count == 0 || target == null || target.NetworkHQ == null || !(target is GroundVehicle)) return;
@@ -67,7 +61,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
             }
         }
 
-        /// <summary>A claimed SOF post fires: COVER extends the pinned team's lost-timer and pays the pilot when the team breaks free; LASE acknowledges a team that is still lasing.</summary>
         internal bool FirePost(FactionHQ owner, TaskedLaunchJob job)
         {
             if (!factions.TryGetValue(owner, out FactionSof f) || job.Call.MarkCount == 0) return false;

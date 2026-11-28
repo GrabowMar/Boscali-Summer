@@ -3,12 +3,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Hud.Runtime
 {
-    /// <summary>
-    /// Hud's own provider of the MISSILE CAM page's feed (<see cref="MissileCamScope"/>): for the missile the orbit camera rides (<see cref="MissileCam.IsOwnMissileView"/>), else for
-    /// our newest one in the air (the pilot picked the page and watches from the cockpit), the missile's seeker state, where its target stands off the boresight (the last known place while it is blind), the range
-    /// to go with its closure and time, its attitude, the marks of the range tape and the path since launch (<see cref="ShotBook"/>). When the last of our missiles ends (impact,
-    /// burnt out, shot down) it holds the last reading for <see cref="MissileCamMath.LostSeconds"/> as a lost feed with the result of the shot. Once per frame at most; allocation-free in steady state. Client-local.
-    /// </summary>
     internal sealed class MissileCamScopeFeed
     {
         private readonly MissileTracker tracker;
@@ -60,7 +54,6 @@ namespace BoscaliSummer.Modules.Hud.Runtime
             }
             if (riding)
             {
-                // The missile is gone and no other of ours flies: one that ended leaves a lost feed, one the pilot stepped off does not.
                 riding = false;
                 lost = ridden == null || ridden.disabled;
                 ridden = null;
@@ -78,7 +71,6 @@ namespace BoscaliSummer.Modules.Hud.Runtime
             return true;
         }
 
-        /// <summary>Our newest weapon still in the air (the tracker's list is launch order), or null.</summary>
         private Missile Newest()
         {
             var list = tracker.Missiles;
@@ -87,7 +79,6 @@ namespace BoscaliSummer.Modules.Hud.Runtime
             return null;
         }
 
-        /// <summary>Read <paramref name="m"/> into the cache: the one the camera rides (<paramref name="view"/>), or the newest in the air while the pilot watches from the cockpit.</summary>
         private void Ride(Missile m, ShotRec rec, float now, bool view)
         {
             var list = tracker.Missiles;
@@ -121,7 +112,7 @@ namespace BoscaliSummer.Modules.Hud.Runtime
                 closure = range > 1f ? -Vector3.Dot(theirs - own, los / range) : float.NaN;
                 tti = ShotMath.TimeToGo(range, closure);
             }
-            // Where the target stands against the boresight: now, or the last place it was seen while the seeker has nothing.
+
             float ex = 0f, ey = 0f;
             if (haveLastTarget)
             {
@@ -130,7 +121,6 @@ namespace BoscaliSummer.Modules.Hud.Runtime
             }
             bool locked = ShotBook.Locked(rec, m, hasTarget);
 
-            // The path since the launch, as ground distance from it and altitude.
             int n = 0;
             for (; n < rec.Path.LongCount; n++)
             {
@@ -138,7 +128,7 @@ namespace BoscaliSummer.Modules.Hud.Runtime
                 pathD[n] = Flat(x - rec.Launch.X, z - rec.Launch.Z);
                 pathA[n] = y;
             }
-            // The missile the view steps to next (the tracker's list is launch order); only a ride steps.
+
             ShotRec next = view && list.Count > 1 && at >= 0 && list[(at + 1) % list.Count] != null ? book.Ensure(list[(at + 1) % list.Count], now) : null;
             cache = new MissileCamScope
             {

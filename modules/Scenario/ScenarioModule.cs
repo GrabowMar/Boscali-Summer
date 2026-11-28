@@ -10,10 +10,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Scenario
 {
-    /// <summary>
-    /// Mission scripts (docs/SCENARIOS.md): the scripted missions in the game's mission picker, their dialogue and hints, and campaigns that unlock
-    /// chapter by chapter. Always installed: a script is what puts its mission in the picker, and a mission without one costs this module nothing.
-    /// </summary>
     internal sealed class ScenarioModule : IModule
     {
         private static readonly ModuleMetadata Module = new ModuleMetadata("scenario", "Mission scripts, dialogue and campaigns");
@@ -37,7 +33,7 @@ namespace BoscaliSummer.Modules.Scenario
                 BoscaliMission.ScriptedPeace = null;
                 LaunchMissionPatch.Resolve = null;
             });
-            // A dedicated server builds and hosts the scripted mission; the story is each player's own screen.
+
             if (Application.isBatchMode) return;
             context.AddSceneService<ScenarioHost>(95).Configure(library, missions.ScriptOf, context.Settings.Scenario, context.Logger);
         }

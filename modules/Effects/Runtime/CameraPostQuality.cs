@@ -10,7 +10,6 @@ using UnityEngine.Rendering.Universal.Internal;
 
 namespace BoscaliSummer.Modules.Effects.Runtime
 {
-    /// <summary>Reversible stack-level dithering and SMAA, using only retained native post-process resources.</summary>
     internal sealed class CameraPostQuality : IDisposable
     {
         internal static CameraPostQuality Live { get; private set; }
@@ -64,8 +63,6 @@ namespace BoscaliSummer.Modules.Effects.Runtime
             postOwner = owner;
             Live = this;
 
-            // URP14 copies these fields from the base camera into every overlay's CameraData.
-            // Changing the final post-processing overlay's component would have no effect.
             if (enableDithering)
             {
                 if (!ownsDithering) { savedDithering = data.dithering; ownsDithering = true; }
@@ -86,7 +83,6 @@ namespace BoscaliSummer.Modules.Effects.Runtime
             else RestoreSmaa();
         }
 
-        // Nuclear Option grades world and cockpit on the last active post-processing overlay.
         internal static Camera PostCamera(Camera camera)
         {
             if (camera == null || !camera.TryGetComponent(out UniversalAdditionalCameraData data) || data.renderType != CameraRenderType.Base)

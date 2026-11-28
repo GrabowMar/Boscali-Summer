@@ -8,16 +8,10 @@ using static BoscaliSummer.Core.Diagnostics.AutomationArgs;
 
 namespace BoscaliSummer.Modules.Wing.Runtime
 {
-    /// <summary>
-    /// Levers and host-truth readback for the wing AI scenarios (<c>tests/ingame/wing-ai-*.json</c>): air-start a wing on a scenario
-    /// aircraft, give it the player's orders (WingOrders.Run, the production path), run a plan, read what each member does. Compiled out
-    /// of public releases; refuses outside a sim run.
-    /// </summary>
     public static class WingAiProof
     {
         private static bool InSimRun => !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("NOMODKIT_SIM_SCENARIO"));
 
-        /// <summary>{lead, count, shape?}: the wing forms on <c>lead</c> and <c>count</c> wingmen air-start round it.</summary>
         public static Dictionary<string, object> Call(Dictionary<string, object> args)
         {
             WingService w = WingService.Instance;
@@ -31,9 +25,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             return new Dictionary<string, object> { { "ok", n > 0 }, { "spawned", n }, { "toast", Presentation.WingToast.Last ?? "" }, { "error", n > 0 ? null : Presentation.WingToast.Last } };
         }
 
-        /// <summary>{verb: move|engage|rtb|formup|shape|call, numbers?: [wingman numbers], element?, x?, z?, alt?, shape?, confirm?, lead?}: one
-        /// player order; <c>call</c> is the bare call (one wingman, SUPPLY's draft and base rules); <c>lead</c> anchors the wing on that aircraft
-        /// first (it calls in place of a player); <c>confirm</c> presses ENGAGE a second time when the first is refused as outnumbered.</summary>
         public static Dictionary<string, object> Order(Dictionary<string, object> args)
         {
             WingService w = WingService.Instance;
@@ -85,8 +76,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             };
         }
 
-        /// <summary>{field?: "carrier" or a field name}: presses the radial's NEXT FIELD (as the player's own aircraft, the anchor standing in)
-        /// until the launch field is that one; answers its name and how many land fields are friendly and ON, or fails having gone round once.</summary>
         public static Dictionary<string, object> Pick(Dictionary<string, object> args)
         {
             WingService w = WingService.Instance;
@@ -106,7 +95,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             return Failure("WingAiProof", "Pick", $"NEXT FIELD never reached '{want}'");
         }
 
-        /// <summary>{steps: [{lane, kind, x?, z?, radius?, end?, seconds?}]}: loads and executes a plan (kind and end by PlanKind / PlanEnd name).</summary>
         public static Dictionary<string, object> Plan(Dictionary<string, object> args)
         {
             if (!InSimRun) return Failure("WingAiProof", "Plan", "requires a nomodkit scenario run");
@@ -131,8 +119,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             return new Dictionary<string, object> { { "ok", errors == null }, { "errors", errors == null ? "" : string.Join("; ", errors) } };
         }
 
-        /// <summary>{bingoReserve?, planTick?}: the bingo reserve fraction (the tanks kept beyond the flight home) and the plan runner's
-        /// tick (a slow tick lets the element's planner fail its task before the plan sees the end rule: the race CAP-until-BINGO lost).</summary>
         public static Dictionary<string, object> Tune(Dictionary<string, object> args)
         {
             if (!InSimRun) return Failure("WingAiProof", "Tune", "requires a nomodkit scenario run");
@@ -149,8 +135,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
         private static long seen;
         private static WingEventRing seenRing;
 
-        /// <summary>Every member (element, engaged, recovery, mind, fuel, place round the lead, its slot's lateral), the take-backs by reason
-        /// since the first read, and the plan's steps.</summary>
         public static Dictionary<string, object> Read(Dictionary<string, object> args)
         {
             WingService w = WingService.Instance;
@@ -218,7 +202,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             return result;
         }
 
-        /// <summary>Disengaged events by reason, from where the last read stopped (the ring holds the last 256 events).</summary>
         private static void CountTakeBacks(WingService w)
         {
             WingEventRing ring = w.Events;

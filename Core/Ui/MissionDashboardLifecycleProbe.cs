@@ -14,7 +14,6 @@ using UnityEngine.SceneManagement;
 
 namespace BoscaliSummer.Core.Ui
 {
-    /// <summary>Sandbox-only observations of real match preservation and native menu/rehost teardown.</summary>
     internal static class MissionDashboardLifecycleProbe
     {
         private static IMissionDashboardView checkpointRuntime;
@@ -119,7 +118,6 @@ namespace BoscaliSummer.Core.Ui
         {
             try
             {
-                // Let native HandleStopAsync finish after activating its main-menu scene.
                 await UniTask.Yield();
                 if (!MissionSaveLoad.TryLoad(missionKey.Value, out Mission mission, out string error))
                     throw new InvalidOperationException("Reload failed: " + error);

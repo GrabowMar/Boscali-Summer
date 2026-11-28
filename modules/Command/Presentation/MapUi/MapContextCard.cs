@@ -10,16 +10,10 @@ using Object = UnityEngine.Object;
 
 namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 {
-    /// <summary>
-    /// The map's right-click card (rule B: it opens on a right click that no armed tool or commanding selection claims). Built once per
-    /// canvas and refilled on every open: a fill only changes text, icons and visibility, so a right click creates no objects (the old
-    /// card built about forty per click, the hitch on open). Head (title, kind, the holder's tone on the rail), facts in two columns,
-    /// then the actions under their group labels; two neighbouring Half actions share a line. Hidden on map close, destroyed on reset.
-    /// </summary>
     internal static class MapContextCard
     {
         private const float Width = 276f, HeadH = 36f, CellH = 25f, RowH = 24f, GroupH = 15f, Gap = 2f, Inner = Width - 16f;
-        /// <summary>The longest value that still reads in half the card's width at the data size.</summary>
+
         private const int HalfChars = 17;
 
         private sealed class Row
@@ -40,7 +34,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 
         internal static bool Visible => root != null && root.gameObject.activeSelf;
 
-        /// <summary>Read-back for the automation hook: action lines and facts in the last fill, and the card's height.</summary>
         internal static int ShownActions { get; private set; }
         internal static int ShownFacts { get; private set; }
         internal static float ShownHeight => root != null ? root.sizeDelta.y : 0f;
@@ -60,7 +53,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             kind.color = tone;
             rail.color = tone;
 
-            // Two columns; a value too long for half the card takes a whole line (it spilled into its neighbour, 2026-10-29 capture).
             float column = (Inner - 8f) * .5f, row = HeadH;
             int col = 0;
             for (int i = 0; i < facts.Count; i++)
@@ -120,7 +112,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             root.SetAsLastSibling();
         }
 
-        /// <summary>Cheap when already hidden: the map asks every frame while a tool is armed.</summary>
         internal static void Hide()
         {
             if (root == null || !root.gameObject.activeSelf) return;
@@ -128,7 +119,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             for (int i = 0; i < rows.Count; i++) rows[i].Invoke = null;
         }
 
-        /// <summary>Scene reset: the pool goes with its canvas.</summary>
         internal static void Destroy()
         {
             if (root != null) Object.Destroy(root.gameObject);

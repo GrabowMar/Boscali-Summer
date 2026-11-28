@@ -20,14 +20,13 @@ namespace NOAvionics
             var go = new GameObject("Dial", typeof(RectTransform), typeof(CanvasRenderer));
             go.transform.SetParent(Rect, false);
             dial = go.AddComponent<AvGaugeGraphic>();
-            // All cockpit meters share a rectangular ladder.
+
             dial.Shape = AvGaugeShape.Segments; dial.Segments = 10; dial.SegmentGap = 1.5f; dial.raycastTarget = false;
             value = AvText.Make(Rect, "Value", AvTextRole.DataStrong, "");
             AvText.Fit(value, false);
             Restyle();
         }
 
-        /// <summary>Hover help shown while the pointer is anywhere over the instrument.</summary>
         public string Help
         {
             get => tip != null ? tip.Text : null;

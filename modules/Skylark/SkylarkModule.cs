@@ -18,11 +18,11 @@ namespace BoscaliSummer.Modules.Skylark
             context.AddService<ISkylarkControl>(context.AddSceneService<SkylarkControl>(80));
             context.AddSceneService<SkylarkNet>(81);
             ScopeGauges.Register("drive", SkylarkDrive.ReadGauge);
-            // A Skylark is a command platform while, and only while, its C2 mast is out (the mast costs radar signature).
+
             Func<Aircraft, bool> platform = a => a.definition != null && a.definition.jsonKey == SkylarkTemplate.Key && !a.disabled
                 && a.TryGetComponent(out SkylarkMast mast) && mast.Deployed;
             CommandPlatform.Provider = platform;
-            // Both are Core statics outside the context: give them back when the mission profile switches Skylark off.
+
             context.OnTeardown(() =>
             {
                 ScopeGauges.Unregister("drive", SkylarkDrive.ReadGauge);
@@ -31,7 +31,6 @@ namespace BoscaliSummer.Modules.Skylark
         }
     }
 
-    // Register against the exact pack Blueprinter accepted, on the same call that establishes its network indices.
     [HarmonyPatch]
     internal static class SkylarkBlueprinterPatch
     {
@@ -52,7 +51,6 @@ namespace BoscaliSummer.Modules.Skylark
         }
     }
 
-    // Rebuilding the native catalogue must retain every vanilla network index. Append our definition only afterwards.
     [HarmonyPatch(typeof(Encyclopedia), "AfterLoad", new Type[] { })]
     internal static class SkylarkEncyclopediaPatch
     {
@@ -61,7 +59,7 @@ namespace BoscaliSummer.Modules.Skylark
             __instance.aircraft.RemoveAll(d => d != null && d.jsonKey == SkylarkTemplate.Key);
             __instance.weaponMounts.RemoveAll(m => m != null && m.jsonKey == SkylarkWeapons.TurretKey);
         }
-        // After SeaStructures' SeaEncyclopediaPatch (Megaplane's runs after this): each appends to IndexLookup, whose order is the wire index.
+
         [HarmonyAfter("com.marci.boscalisummer.module.sea-content")]
         private static void Postfix(Encyclopedia __instance)
         {

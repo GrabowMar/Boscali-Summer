@@ -14,11 +14,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Vanguard.Runtime
 {
-    /// <summary>
-    /// XQ-90 MANTA, built at runtime from the bundle's REMORA (no bundle rebuild): its own MissileDefinition and flight prefab at
-    /// 2.3x (<see cref="MantaRules"/>), a WeaponInfo, and a wing mount that hangs on the ARM pylon and also claims the neighbouring
-    /// station (<see cref="MantaPartners"/>). The flight is VanguardFlight's REMORA pipeline with MantaFlight's brain.
-    /// </summary>
     internal static class MantaStore
     {
         private const string DonorMount = "VG_Remora_ARM1_single";
@@ -45,7 +40,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             context.AddSceneService<MantaPartners>(60);
         }
 
-        // The flight prefab and its definition, once the bundle's REMORA is in the Encyclopedia. Runs once; a failure stops the recipe.
         private static bool BuildMissile()
         {
             if (definition != null) return true;
@@ -55,7 +49,7 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             try
             {
                 prefab = RuntimeStores.Template(remora.unitPrefab, VanguardKeys.Manta);
-                if (!UseArt(prefab.transform, folded: false)) prefab.transform.localScale *= MantaRules.Scale; // no bundle: the big REMORA
+                if (!UseArt(prefab.transform, folded: false)) prefab.transform.localScale *= MantaRules.Scale;
                 Missile missile = prefab.GetComponent<Missile>();
                 float area = MantaRules.Scale * MantaRules.Scale;
 
@@ -85,14 +79,14 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
                 missile.definition = definition;
                 SetField(missile, "info", info);
                 SetField(missile, "mass", MantaRules.Mass);
-                SetField(missile, "finArea", (float)GetField(missile, "finArea") * area); // lift and drag follow the frontal area
+                SetField(missile, "finArea", (float)GetField(missile, "finArea") * area);
                 SetField(missile, "gLimit", MantaRules.GLimit);
                 SetField(missile, "maxTurnRate", MantaRules.TurnRate);
                 SetField(missile, "blastYield", MantaRules.BlastYield);
                 SetField(missile, "pierceDamage", MantaRules.PierceDamage);
                 foreach (object motor in (Array)Motors.GetValue(missile))
                 {
-                    SetField(motor, "thrust", MantaRules.Thrust); // the throttle above 1 (RemoraArcher.Boost) still multiplies it
+                    SetField(motor, "thrust", MantaRules.Thrust);
                     SetField(motor, "burnTime", MantaRules.BurnTime);
                     SetField(motor, "fuelMass", MantaRules.Mass * MantaRules.FuelFraction);
                 }
@@ -110,7 +104,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             }
         }
 
-        // The wing mount: the REMORA's rack firing the MANTA, its stowed model at the same scale, the seat between two stations.
         private static void BuildMount(WeaponMount mount)
         {
             mount.info = info;
@@ -127,8 +120,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             mount.prefab.AddComponent<MantaSeat>();
         }
 
-        /// <summary>Registers the flight prefab with this client when the game's own pass (<c>RegisterPrefabs</c>, at client start) already ran
-        /// without it. <paramref name="byGame"/>: the game's pass just ran and covers it if the definition was in the Encyclopedia.</summary>
         internal static void EnsureRegistered(bool byGame)
         {
             NetworkManagerNuclearOption manager = GameAccess.NetworkManagerOrNull;
@@ -144,11 +135,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             objects.RegisterPrefab(prefab.GetComponent<NetworkIdentity>());
         }
 
-        /// <summary>
-        /// Puts the baked MANTA in place of the REMORA model ("VanguardVisual", the name RemoraVisuals and WeaponArticulation bind
-        /// to): in flight at the missile's origin with the colliders grown to its size, on the rack seated top to top where the
-        /// stowed REMORA hung, outer panels folded 180 deg down under the belly. False (nothing touched) without the bundle.
-        /// </summary>
         private static bool UseArt(Transform parent, bool folded)
         {
             if (StoreArt.Prefab(StoreArt.Manta) == null) return false;
@@ -177,7 +163,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
         private static object GetField(object target, string name) => AccessTools.Field(target.GetType(), name).GetValue(target);
     }
 
-    /// <summary>The game registers every Encyclopedia missile's prefab with Mirage at client start; this notes that it covered the MANTA.</summary>
     [HarmonyPatch(typeof(NetworkManagerNuclearOption), "RegisterPrefabs")]
     internal static class MantaPrefabsPatch
     {
@@ -188,7 +173,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
         }
     }
 
-    /// <summary>The loadout rule: a MANTA on its station blocks the partner station, in the loadout screen and in the server's vetting alike.</summary>
     [HarmonyPatch(typeof(HardpointSet), nameof(HardpointSet.BlockedByOtherHardpoint))]
     internal static class MantaBlockedPatch
     {
@@ -200,11 +184,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
         }
     }
 
-    /// <summary>
-    /// Which station a MANTA's lead station drags in. Resolved once, when the store has been placed: each aircraft's lead sets pair
-    /// with the nearest free wing station (<see cref="MantaRules.Partner"/>), the partner loses the MANTA option, and a lead with
-    /// no partner loses it too, so the loadout can never hold a MANTA that did not claim a second station.
-    /// </summary>
     internal sealed class MantaPartners : MonoBehaviour, ISceneService
     {
         private static readonly Dictionary<string, Dictionary<int, int>> Pairs = new Dictionary<string, Dictionary<int, int>>();
@@ -213,13 +192,12 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
 
         public void ResetForScene()
         {
-            Owners.Clear(); // live aircraft sets from the last scene would keep their whole hardpoint graphs alive
+            Owners.Clear();
             Resolve();
         }
 
         private void Update() => Resolve();
 
-        /// <summary>Partner set index of a lead set, -1 when the set is not a MANTA lead.</summary>
         public static int PartnerOf(string aircraft, int set)
         {
             Resolve();
@@ -238,7 +216,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             return false;
         }
 
-        /// <summary>Stores were placed on an airframe registered late: pair its MANTA stations on the next Resolve.</summary>
         public static void Invalidate() => resolved = false;
 
         public static void Resolve()
@@ -256,8 +233,8 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             }
             foreach (KeyValuePair<string, List<int>> entry in leads)
             {
-                if (Pairs.ContainsKey(entry.Key)) continue; // paired on an earlier pass
-                if (entry.Key == "BS_Megaplane") continue;  // KY-44 stores beams: a MANTA fits one rack, no partner station
+                if (Pairs.ContainsKey(entry.Key)) continue;
+                if (entry.Key == "BS_Megaplane") continue;
                 HardpointSet[] sets = PrefabSets(entry.Key);
                 if (sets == null) continue;
                 Vector3[][] points = Points(entry.Key, sets);
@@ -285,7 +262,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             return manager != null ? manager.hardpointSets : null;
         }
 
-        // Each set's hardpoints in aircraft-local metres (x = right).
         private static Vector3[][] Points(string aircraft, HardpointSet[] sets)
         {
             Transform root = ((AircraftDefinition)Encyclopedia.Lookup[aircraft]).unitPrefab.transform;
@@ -300,7 +276,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             return points;
         }
 
-        // Takes the option off the prefab and off every aircraft already in the scene.
         private static void Prune(string aircraft, int set, WeaponMount manta)
         {
             PrefabSets(aircraft)[set].weaponOptions.Remove(manta);
@@ -311,7 +286,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             }
         }
 
-        // A set instance (prefab or live aircraft) back to its aircraft key and index; found once, remembered (index -1: not an aircraft set).
         private static KeyValuePair<string, int> OwnerOf(HardpointSet set)
         {
             if (Owners.TryGetValue(set, out KeyValuePair<string, int> known)) return known;
@@ -332,10 +306,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
         }
     }
 
-    /// <summary>
-    /// On the mount prefab: when the mount is spawned on a hardpoint, the stowed MANTA moves to the midpoint between that hardpoint
-    /// and its partner station. Awake runs before the weapon registers, so the launch point and the rearm position are the seat.
-    /// </summary>
     internal sealed class MantaSeat : MonoBehaviour
     {
         private void Awake()

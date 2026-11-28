@@ -1,7 +1,5 @@
-
 namespace BoscaliSummer.Core.Math
 {
-    /// <summary>Float helpers shared by guidance and control (System.Math works in doubles).</summary>
     internal static class Scalar
     {
         public const float G = 9.81f;
@@ -13,7 +11,6 @@ namespace BoscaliSummer.Core.Math
         public static float Lerp(float a, float b, float t) => a + (b - a) * t;
         public static bool IsFinite(float v) => !float.IsNaN(v) && !float.IsInfinity(v);
 
-        /// <summary>Ground-plane distance between two points (x, z), as float as the inline sqrt it replaces.</summary>
         public static float Distance2D(float ax, float az, float bx, float bz)
         {
             float dx = ax - bx, dz = az - bz;
@@ -33,7 +30,6 @@ namespace BoscaliSummer.Core.Math
             return t * t * (3f - 2f * t);
         }
 
-        /// <summary>Wrap degrees into (-180, 180].</summary>
         public static float Wrap180(float degrees)
         {
             degrees %= 360f;

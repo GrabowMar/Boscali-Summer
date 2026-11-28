@@ -6,11 +6,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 {
-    /// <summary>
-    /// Selection controls for the map drawer: count, FRAME / SAME TYPE / CLEAR, and the persistent CLICK / DRAG / BOX modes.
-    /// The drawer owns their frame, folding and feedback line. Stock layout retains the compact floating console, including
-    /// its relief view row and fold, so disabling the expanded layout does not remove map actions.
-    /// </summary>
     internal static class MapSelectionDeck
     {
         internal const float Width = 396f, HeadH = 30f, ViewRowH = 24f;
@@ -30,27 +25,18 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             root != null && root.gameObject.activeInHierarchy &&
             MapUiPointer.Contains(embedded ? MfdMapControls.Root : root, screen);
 
-        /// <summary>The console's feedback line, where the view row shows its hover help too.</summary>
         internal static AvFooter Footer => embedded ? MfdMapControls.Footer : line;
 
-        /// <summary>Where the relief's view row goes; inactive while the relief does not draw or the console is folded.</summary>
         internal static RectTransform ViewSlot => MfdMapControls.Shown ? MfdMapControls.ViewSlot : viewSlot;
 
-        /// <summary>Folded to its header (client-local, kept until the game closes).</summary>
         internal static bool Folded => embedded ? MfdMapControls.Folded : folded;
 
-        /// <summary>Read-back for the automation hook.</summary>
         internal static bool Shown => root != null && root.gameObject.activeInHierarchy;
         internal static string CountText => count != null ? count.text : null;
         internal static string StatusLine => Line();
 
         private const string ChromeName = "NOAvionics.MapChrome";
 
-        /// <summary>
-        /// The one layer the map's standing chrome lives in (2026-11-15): the STR plate and legend, the field log and this console. It fills
-        /// the viewport, draws nothing itself and stays above the map's own layers (contact counts, overlays filed later), so no piece needs its
-        /// own lift and they never shuffle each other; a card that opens lifts itself above it.
-        /// </summary>
         internal static RectTransform ChromeLayer(RectTransform viewport)
         {
             if (chromeLayer != null && chromeLayer.parent == viewport) return chromeLayer;
@@ -73,11 +59,11 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             {
                 bool visible = root.gameObject.activeInHierarchy;
                 if (visible && Mathf.Abs(contentWidth - host.rect.width) >= .5f) LayoutEmbedded(host.rect.width);
-                // The relief's tick does not run while disabled; keep its drawer controls visibly unavailable in that state.
+
                 if (visible && !MfdTerrainRelief.IsDrawing) MfdMapOrbitControls.Tick(map);
                 if (Time.unscaledTime < nextRead) return;
                 nextRead = Time.unscaledTime + .1f;
-                // The passive STR legend still belongs above map imagery, even though controls now live outside the viewport.
+
                 if (mapChrome.GetSiblingIndex() < viewport.childCount - 2) mapChrome.SetAsLastSibling();
                 Counts(map);
                 if (!visible) return;
@@ -88,10 +74,10 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             if (view != viewShown) { viewShown = view; Apply(); }
             if (Time.unscaledTime < nextRead) return;
             nextRead = Time.unscaledTime + .1f;
-            // The chrome layer above the map layers, one card or banner allowed over it (no per-frame reorder: that rebuilds the canvas).
+
             Transform layer = root.parent;
             if (layer.GetSiblingIndex() < viewport.childCount - 2) layer.SetAsLastSibling();
-            // The console stays the layer's top piece (the STR plate and legend may be built after it).
+
             if (root.GetSiblingIndex() != layer.childCount - 1) root.SetAsLastSibling();
             Counts(map);
             if (folded) return;
@@ -149,7 +135,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 return MfdTerrainRelief.HoveredStackCount + " TRACKS STACKED  ·  RIGHT CLICK FOR THE STACK";
             if (MfdTerrainRelief.IsDrawing && MfdTerrainRelief.TryInspectCursor(out GlobalPosition point, out float elevation))
             {
-                // A dropped range mark turns the line into a ruler; the context card still carries the elevation.
                 string leg = MfdMapInteractions.FromMark(point);
                 return "X " + AvNum.Signed(point.x / 1000f, 1) + "  Z " + AvNum.Signed(point.z / 1000f, 1) +
                     " KM  ·  " + (leg != null ? "MARK " + leg : "TERRAIN ~" + AvNum.Fixed(elevation, 0) + " M");
@@ -172,7 +157,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                     AvStyleHost.FuiColor("frame", AvTheme.Frame).WithAlpha(.9f), AvChamfer.Diagonal(5f));
             Color muted = AvStyleHost.FuiColor("muted", AvTheme.Dim);
 
-            // Header: always shown, folded or not. The count reads first; the split says whose.
             count = Text(root, "Count", AvTextRole.DataStrong, "", new Rect(Pad + 2f, -5f, 100f, 20f), muted);
             split = Text(root, "Split", AvTextRole.DataSmall, "", new Rect(Pad + 106f, -6f, Width - Pad - 106f - 34f, 18f), muted);
             split.richText = true;
@@ -197,7 +181,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             clearButton = Tool("CLEAR", AvIcon.Trash, MfdMapInteractions.ClearSelectionTool, Pad + 2f * (third + Gap), y, third,
                 "Empty the selection (while you fly, your target list too). A click on bare map leaves it.");
 
-            // The choices flow as segmented switches and wrap when the next group does not fit.
             float x = Pad;
             y -= RowH + Gap + 2f;
             clickKey = Group(click, "CLICK", new[] { "ADDS", "ONLY" }, SetClick, ref x, ref y,
@@ -240,7 +223,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             nextRead = 0f;
         }
 
-        /// <summary>Height and the line's place follow the fold and whether the view row shows.</summary>
         private static void Apply()
         {
             if (root == null) return;
@@ -254,14 +236,13 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             fold.SetIcon(folded ? AvIcon.ChevronDown : AvIcon.ChevronUp);
         }
 
-        // The drawer owns the frame, fold and feedback line. Reflow these controls only when its slot changes width.
         private static void LayoutEmbedded(float width)
         {
             contentWidth = width;
             float usable = Mathf.Max(1f, width), actionX = 94f;
             float third = Mathf.Max(1f, (usable - actionX - Gap * 2f) / 3f);
             MfdChromeLay.Place(count.rectTransform, new Rect(0f, 0f, actionX - Gap, MfdMapControls.RowHeight));
-            // The drawer header already carries selection status; actions share the count's row.
+
             split.gameObject.SetActive(false);
             MfdChromeLay.Place(frameButton.Rect, new Rect(actionX, 0f, third, MfdMapControls.RowHeight));
             MfdChromeLay.Place(typeButton.Rect, new Rect(actionX + third + Gap, 0f, third, MfdMapControls.RowHeight));
@@ -314,7 +295,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             return control;
         }
 
-        /// <summary>One segmented switch: its key, then its options packed 2 px apart; wraps to a new row when it does not fit.</summary>
         private static TMP_Text Group(AvControl[] slots, string key, string[] names, System.Action<int> set, ref float x, ref float y, string help)
         {
             TMP_Text label = Text(body, key, AvTextRole.Micro, key, new Rect(0f, 0f, 40f, SegH), AvStyleHost.FuiColor("key", AvTheme.RailInfo));
@@ -347,13 +327,11 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 
         private static void SetSide(int i) { var e = CommandSettingsScope.Current?.MapBoxSide; if (e != null) e.Value = (MapBoxSide)i; }
 
-        /// <summary>Map closed: the viewport goes back into the cockpit's small map, so the console must not ride along (kept for the next open).</summary>
         internal static void Hide()
         {
             if (root != null && root.gameObject.activeSelf) root.gameObject.SetActive(false);
         }
 
-        /// <summary>Scene reset, or a viewport change: the console is rebuilt on the next tick (the fold is kept).</summary>
         internal static void Reset()
         {
             if (root != null) { root.gameObject.SetActive(false); Object.Destroy(root.gameObject); }

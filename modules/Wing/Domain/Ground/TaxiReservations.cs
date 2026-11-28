@@ -5,30 +5,13 @@ namespace BoscaliSummer.Modules.Wing.Domain
 {
     internal enum TaxiPriority : byte { TaxiIn = 0, Departing = 1, Landing = 2 }
 
-    /// <summary>Who may be where on one field's taxi graph (spec M3 §2.1), shared by every Wing Command aircraft there.
-    /// <list type="bullet">
-    /// <item>Nodes (junctions, hold-shorts, thresholds) are exclusive: one owner at a time.</item>
-    /// <item>Edges are directional: owners travelling the same way share an edge in physical travel order (a
-    /// convoy; each keeps its distance to <see cref="Ahead"/>), and nobody enters against that direction.</item>
-    /// <item>An owner claims along its route item by item (edge, far node, next edge, ...) and stops at the first item
-    /// it cannot have; what stopped it is remembered for <see cref="FindDeadlock"/>. It releases each node and edge
-    /// once past it. The sole owner of an edge may turn back on it (its direction flips); a convoy may not. Only the
-    /// head of a convoy may claim the node at its far end (entry order is the fallback without position samples). The route's first node is claimed
-    /// only when asked (<c>claimStart</c>: not by an owner already past it).</item>
-    /// <item>A blocked edge (a wreck, native traffic) is never granted.</item>
-    /// <item>A deadlock's victim is an owner waiting to enter an edge (it stands at a node it holds and can take another
-    /// way there) before one waiting for a node (it would have to turn back), then the lowest priority, then the highest
-    /// id; an owner that found no other way (<see cref="NoDetour"/>) is passed over until it next advances. An owner
-    /// stopped behind another's aircraft (<see cref="WaitForMember"/>) waits for it too: two stopped nose to nose are
-    /// a deadlock.</item>
-    /// </list></summary>
     internal sealed class TaxiReservations
     {
         private readonly TaxiGraph graph;
         private readonly IReadOnlyDictionary<int, Vec3> positions;
         private readonly int[] nodeOwner;
         private readonly List<int>[] edgeUsers;
-        private readonly int[] edgeDirection;   // +1 from→to, −1 to→from, 0 free
+        private readonly int[] edgeDirection;
         private readonly bool[] blocked;
         private readonly Dictionary<int, int> waitingFor = new Dictionary<int, int>();
         private readonly Dictionary<int, int> memberWaits = new Dictionary<int, int>();
@@ -52,14 +35,11 @@ namespace BoscaliSummer.Modules.Wing.Domain
 
         public bool Blocked(int edge) => blocked[edge];
 
-        /// <summary>The owner <paramref name="owner"/> last found holding what it asked for (−1: none).</summary>
         public int WaitingFor(int owner) => waitingFor.TryGetValue(owner, out int holder) ? holder : -1;
 
-        /// <summary>Whom the owner waits for: a holder of what it asked for, else the aircraft it is stopped behind.</summary>
         public int WaitingForAny(int owner) =>
             waitingFor.TryGetValue(owner, out int holder) ? holder : memberWaits.TryGetValue(owner, out int other) ? other : -1;
 
-        /// <summary>The owner is stopped behind <paramref name="other"/>'s aircraft (−1: it is not).</summary>
         public void WaitForMember(int owner, int other)
         {
             if (other < 0) memberWaits.Remove(owner);
@@ -68,25 +48,17 @@ namespace BoscaliSummer.Modules.Wing.Domain
 
         public void Block(int edge, bool isBlocked) => blocked[edge] = isBlocked;
 
-        /// <summary>Someone is on <paramref name="edge"/> travelling towards <paramref name="fromNode"/>.</summary>
         public bool Against(int edge, int fromNode) =>
             edgeUsers[edge].Count > 0 && edgeDirection[edge] != (graph.EdgeFrom(edge) == fromNode ? 1 : -1);
 
-        /// <summary>Nobody but <paramref name="owner"/> is on the edge.</summary>
         public bool SoleUser(int owner, int edge) =>
             edgeUsers[edge].Count == 0 || (edgeUsers[edge].Count == 1 && edgeUsers[edge][0] == owner);
 
-        /// <summary>Claims one edge for travel from <paramref name="fromNode"/> (a turn back on it).</summary>
         public bool TryClaimEdge(int owner, int edge, int fromNode) =>
             ClaimEdge(owner, edge, graph.EdgeFrom(edge) == fromNode ? 1 : -1);
 
-        /// <summary>The owner, a deadlock's victim, found no other way: pick another until it next advances.</summary>
         public void NoDetour(int owner) => noDetour.Add(owner);
 
-        /// <summary>Claims along the route from step <paramref name="from"/> for up to <paramref name="steps"/> steps (a
-        /// step is edge k then node k+1; the route's first node is claimed too when <paramref name="from"/> is 0 and
-        /// <paramref name="claimStart"/>; the last step's far node only when <paramref name="lastNode"/>).
-        /// Returns how many items it holds from there (0..2·steps); stops at the first item it cannot have.</summary>
         public int TryAdvance(int owner, TaxiPriority priority, IReadOnlyList<int> nodes, IReadOnlyList<int> edges, int from, int steps,
             bool claimStart = true, bool lastNode = true)
         {
@@ -105,7 +77,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
                 int head = ConvoyHead(e);
                 if (head != owner)
                 {
-                    // Behind others on the edge: its far node is theirs to take first.
                     waitingFor[owner] = head;
                     waitingOnEdge.Remove(owner);
                     return granted;
@@ -139,8 +110,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             priorities.Remove(owner);
         }
 
-        /// <summary>A cycle of owners each waiting for the next. The victim (the one to back off and reroute) has the
-        /// lowest priority, then the highest id.</summary>
         public bool FindDeadlock(out int victim)
         {
             victim = -1;
@@ -180,7 +149,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             return victim;
         }
 
-        /// <summary><paramref name="a"/> backs off before <paramref name="b"/>.</summary>
         private bool Before(int a, int b)
         {
             bool edgeA = waitingOnEdge.Contains(a), edgeB = waitingOnEdge.Contains(b);

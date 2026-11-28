@@ -4,7 +4,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Megaplane
 {
-    /// <summary>Smoke is shed into the moving air from two surviving wounds, then outlives the falling airframe.</summary>
     internal sealed class MegaplaneFlightSmoke : MonoBehaviour
     {
         private sealed class Vent
@@ -63,8 +62,7 @@ namespace BoscaliSummer.Modules.Megaplane
                     if (vent.Owner == null || vent.Skin == null || vent.Owner.IsDetached()) continue;
                     float loss = Mathf.Clamp01(1f - vent.Owner.hitPoints * .01f);
                     if (!aircraft.disabled && loss < .50f) continue;
-                    // The first smoke comes from the wounded section. A disabled aircraft
-                    // with missing fires vents from a remaining powerplant and upper hull.
+
                     float score = loss + (vent.Skin.name == "Fuselage_Center" || vent.Skin.name == "Pod_L1" ? .04f : 0f);
                     if (vent.Engine && score > bestEngine) { nextEngine = vent; bestEngine = score; }
                     if (!vent.Engine && score > bestHull) { nextHull = vent; bestHull = score; }
@@ -102,7 +100,7 @@ namespace BoscaliSummer.Modules.Megaplane
             bool disabled = aircraft.disabled;
             float spacing = disabled ? 8f : 12f;
             if (distance < spacing && source.HasSample && Time.time - source.LastTime < (disabled ? .13f : .23f)) return;
-            // This also drops a stale trail point after a teleport or long suspended frame.
+
             if (distance > 170f) { previous = global; distance = 0f; }
             int count = Mathf.Clamp(Mathf.CeilToInt(distance / spacing), 1, 6);
             float density = disabled ? 1f : Mathf.InverseLerp(55f, 0f, source.Owner.hitPoints) * .67f + .18f;

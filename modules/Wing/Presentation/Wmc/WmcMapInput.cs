@@ -7,15 +7,11 @@ using UnityEngine;
 using BoscaliSummer.Modules.Wing.Domain;
 using BoscaliSummer.Modules.Wing.Runtime;
 using BoscaliSummer.Core.Math;
-// Harmony calls prefixes by reflection.
+
 #pragma warning disable IDE0051
 
 namespace BoscaliSummer.Modules.Wing.Presentation
 {
-    /// <summary>Right-click orders on the maximized map (spec WMC program §5, rule B 2026-10-29): an armed mode claims the map through
-    /// <see cref="MapPicker"/> and places its order for the WMC scope; with no mode and wingmen selected a right-click is
-    /// MOVE. A selection holds no picker (another panel's tool may still arm and then comes first); the map's card stays shut
-    /// through <see cref="TakesRightClick"/>. Every order goes through <see cref="WingOrders.Run"/>.</summary>
     internal sealed class WmcMapInput
     {
         private static WmcMapInput active;
@@ -24,12 +20,11 @@ namespace BoscaliSummer.Modules.Wing.Presentation
         private bool pressed, pressOnMap, canOrder;
         private GlobalPosition pressAt;
         private int selected;
-        // The scope the map's banner names: a new scope while armed re-arms with the new words.
+
         private string armedScope;
 
         public MapMode Mode { get; private set; }
 
-        /// <summary>A CAP or SWEEP right-drag under way: its centre and radius (the overlay's live ring).</summary>
         public bool Dragging { get; private set; }
         public float DragX { get; private set; }
         public float DragZ { get; private set; }
@@ -38,7 +33,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
         private bool Armed => Mode != MapMode.Off;
         private bool Area => MapOrders.IsArea(Mode);
 
-        /// <summary>An accepted order was placed at a point (the overlay pings it).</summary>
         public event Action<GlobalPosition> Placed;
 
         public WmcMapInput() => active = this;
@@ -47,7 +41,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
 
         public string Prompt(string scope) => MapOrders.Prompt(Mode, scope);
 
-        /// <summary>Arms a mode for the next right-clicks; says why when it cannot.</summary>
         public bool Arm(WmcContext c, MapMode mode)
         {
             if (mode == MapMode.Off)
@@ -90,15 +83,11 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             Publish();
         }
 
-        /// <summary>The pause key: held while an order is armed (Esc disarms it instead of
-        /// pausing; spec bezel v2 §6). Gesture arbitration itself is the shared MapPicker.</summary>
         private void Publish()
         {
             PauseKeyHold.Set(KeyHold.Map, Armed);
         }
 
-        /// <summary>With nothing armed and wingmen selected on a COMMAND tab, a right-click is WMC's MOVE (spec bezel v2 §6): the map's
-        /// right-click card stays shut and the relief does not orbit on it. Another panel's armed tool comes first.</summary>
         public static bool TakesRightClick
         {
             get
@@ -109,15 +98,12 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             }
         }
 
-        /// <summary>Every frame while the panel is installed: follow the right button and place a click.</summary>
         public void Update(WmcContext c, bool visible)
         {
-            // Spec bezel v2 §6: with nothing armed, a right-click MOVE for the selection is TACTICAL's and FORM's only (the tabs with
-            // the COMMAND scope row); elsewhere the right-click stays the game's.
             bool command = WmcPanel.Instance != null && WmcPanel.Instance.CommandShowing;
             selected = c != null && command ? c.Selection.Count : 0;
             canOrder = c != null && c.CanOrder;
-            // The panel gone or the map closed: an armed tool ends with it (every map tool does, rule B).
+
             if (!visible || (Armed && !DynamicMap.mapMaximized))
             {
                 if (Armed) Disarm();
@@ -130,13 +116,13 @@ namespace BoscaliSummer.Modules.Wing.Presentation
                 WingToast.Show("Map tool cancelled");
                 return;
             }
-            // The order goes to the scope picked now (a table row after arming), so the map's banner names it too.
+
             if (Armed && c != null && !string.Equals(armedScope, c.ScopeLabel, StringComparison.Ordinal))
             {
                 armedScope = c.ScopeLabel;
                 MapPicker.TryArm(MapPicker.WingPoint, MapPicker.GestureRight, MapOrders.Prompt(Mode, armedScope));
             }
-            // A selection claims the right button only where it can order (a client's could not, and the card must then open).
+
             if (!MapOrders.Consumes(Armed, selected > 0 && canOrder, OtherOwner()))
             {
                 pressed = false;
@@ -152,8 +138,7 @@ namespace BoscaliSummer.Modules.Wing.Presentation
                 pressOnMap = WmcMapPointer.TryGet(map, out pressAt, out _, out _);
                 return;
             }
-            // CAP and SWEEP: the press is the centre, the drag the radius, drawn live.
-            // Review (plans): Moved, not ReleasedAsClick, which consumed the press every held frame (a click became a 2 km area).
+
             if (pressed && Area && pressOnMap && (Dragging || gesture.Moved(mouse.x, mouse.y))
                 && WmcMapPointer.TryGet(map, out GlobalPosition now, out _, out _))
             {
@@ -176,8 +161,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             Place(c, point, unit, shift);
         }
 
-        /// <summary>Places what the current mode (or a plain MOVE for a selection) does at <paramref name="point"/>;
-        /// <paramref name="radius"/> is a CAP or SWEEP's (0: the order's default).</summary>
         public void Place(WmcContext c, GlobalPosition point, Unit unit, bool shift, float radius = 0f)
         {
             MapPointer pointer = unit == null || unit.disabled ? MapPointer.Empty
@@ -236,8 +219,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             }
         }
 
-        /// <summary>Where the scope is now and how fast it goes: its element's task lead when one flies, else the selected (or
-        /// all) members' mean, else the player. Used for a HOLD's heading and the draft's first leg.</summary>
         public static Vec3 From(WmcContext c, out float speed)
         {
             speed = 0f;
@@ -273,7 +254,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
 
         private static bool OtherOwner() => MapPicker.IsBusy && !MapPicker.IsOwner(MapPicker.WingPoint);
 
-        /// <summary>Whether this right-press is WMC's (the game's map controls skip it).</summary>
         public static bool ConsumesNow()
         {
             WmcMapInput m = active;
@@ -283,14 +263,9 @@ namespace BoscaliSummer.Modules.Wing.Presentation
         }
     }
 
-    /// <summary>While WMC owns the right-click (spec WMC program §5), the game's map controls skip that press (the 0.9 rule).
-    /// ponytail: the whole MapControls call is skipped for the frames of a WMC right-press, so zoom and pan pause for that
-    /// press; a transpiler that removes only the waypoint branch if that ever matters.</summary>
     [HarmonyPatch(typeof(DynamicMap), "MapControls")]
     internal static class WmcMapControlsPatch
     {
-        // A CENTER or FIT waiting for the map goes in first, so the game draws the view from the new offsets this frame
-        // (critic §14.12).
         [HarmonyPrefix]
         private static bool Prefix(DynamicMap __instance)
         {

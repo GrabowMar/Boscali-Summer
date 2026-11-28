@@ -5,7 +5,6 @@ using BoscaliSummer.Modules.Wing.Domain;
 using BoscaliSummer.Modules.Wing.Configuration;
 namespace BoscaliSummer.Modules.Wing.Runtime
 {
-    /// <summary>Dev tools behind <c>Debug/DevTools</c>: the overlay and the bridge snapshot (2 Hz).</summary>
     internal sealed class DevService : IWingService
     {
         public string Name => "Dev";

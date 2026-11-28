@@ -10,12 +10,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 {
-    /// <summary>
-    /// The STR layer inside the maximised map (annex 05 P10, frame C): an ink mesh for the shapes, a small pulse mesh for the marching axis, pooled tags, the click
-    /// card, the layer plate and the legend. It reads the hub's model through <see cref="StrOverlayPlan"/> and nothing else, draws world positions through
-    /// <see cref="IMapProjection"/> (the relief) or the flat sheet's own scale, and keeps every tag 20 px clear of the icon it names. It runs after the relief's
-    /// pose of the frame (execution order 101), and does nothing while the map is closed.
-    /// </summary>
     [DefaultExecutionOrder(101)]
     internal sealed class StrMapOverlay : MonoBehaviour, ISceneService
     {
@@ -23,23 +17,21 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
         private const float PoseSeconds = 0.066f, PulseSeconds = 1f / 15f, WindowSeconds = 5f, LeaderClear = 14f, ViewMargin = 6f;
         private const int RingSegments = 48;
 
-        /// <summary>The scene's overlay, for the automation hooks and the harness.</summary>
         internal static StrMapOverlay Active { get; private set; }
 
         internal IStrHub Hub => StrViewHub.Active;
 
         internal StrOverlayPlan Plan { get; } = new StrOverlayPlan();
         internal StrCardPlan CardPlan { get; } = new StrCardPlan();
-        /// <summary>The layer toggles and the card's buttons by control id (layer.*, map.card.*).</summary>
+
         internal StrControls Controls { get; } = new StrControls();
 
-        /// <summary>Counters for the sim read-back and the harness: rebuilds, quads written, overflow, the last rebuild's cost and the cost per second over a 5 s window.</summary>
         internal int Rebuilds, InkQuads, PulseQuads;
         internal bool Overflowed, Visible, Relief;
         internal float LastRebuildMs, MsPerSecond, RebuildsPerSecond;
 
         private readonly RebuildGate gate = new RebuildGate(PoseSeconds);
-        // The relief commits a pose only when it renders the terrain, so its revision is already rate-limited: follow every one, or the layer trails the ground.
+
         private readonly RebuildGate reliefGate = new RebuildGate(0f);
         private readonly System.Collections.Generic.List<StrMapTag> tags = new System.Collections.Generic.List<StrMapTag>(StrOverlayPlan.MaxTags);
         private readonly float[] ax = new float[StrOverlayPlan.MaxTags], ay = new float[StrOverlayPlan.MaxTags], tw = new float[StrOverlayPlan.MaxTags], th = new float[StrOverlayPlan.MaxTags];
@@ -48,7 +40,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
         private readonly float[] ringX = new float[RingSegments], ringY = new float[RingSegments];
         private readonly bool[] ringOk = new bool[RingSegments];
         private readonly Vector3[] corners = new Vector3[4];
-        // The marching offensive, its centre line kept projected so the pulse mesh can redraw at 15 Hz without projecting again.
+
         private const int MaxPulse = 2;
         private readonly float[][] pulseCurveX = { new float[StrStrokes.MaxCurve], new float[StrStrokes.MaxCurve] };
         private readonly float[][] pulseCurveY = { new float[StrStrokes.MaxCurve], new float[StrStrokes.MaxCurve] };
@@ -57,11 +49,11 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
         private int pulseCount;
         private float pulsePx = 1f, nextPulse;
         private readonly float[] curveX = new float[StrStrokes.MaxCurve], curveY = new float[StrStrokes.MaxCurve];
-        // Who holds the ground, for where an offensive jumps off: the local faction's sector field, read once per plan.
+
         private TacticalSectorGrid startGrid;
         private StrStartFinder startFinder;
         private System.Func<float, float, int> sideOf;
-        // Own ground vehicles, for the garrison an offensive jumps off from.
+
         private const int MaxGarrisonUnits = 256;
         private readonly float[] garrisonX = new float[MaxGarrisonUnits], garrisonZ = new float[MaxGarrisonUnits];
         private int garrisonCount;
@@ -75,7 +67,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
         private StrLayers planLayers = StrLayers.None;
         private StrItemId planSelected, planHover;
         private bool cardDirty, warnedShape;
-        // A tag's words and size change only with the plan or the map's scale; a pan or an orbit just moves it. Refilling every tag on every pose was most of a rebuild.
+
         private bool tagsStale = true;
         private float tagsPx;
         private float windowStart = -1f, windowMs;
@@ -103,17 +95,15 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             }
         }
 
-        /// <summary>Brings the overlay up to date now: the sim presses and the harness call this so a press never meets a stale card.</summary>
         internal void RefreshNow() => Tick(Time.unscaledTime);
 
-        /// <summary>One frame of the overlay. Cheap when nothing changed: it compares the model's revision, the layers and the map's pose and builds only on a difference.</summary>
         internal void Tick(float now)
         {
             if (!MissionProfile.AllowsModule("strategic-command")) { Hide(); return; }
             DynamicMap map = SceneSingleton<DynamicMap>.i;
             IStrHub hub = Hub;
             if (hub == null || map == null || map.mapImage == null || map.mapBackground == null || !DynamicMap.mapMaximized) { Hide(); return; }
-            // A replaced maximized canvas can retire the drawer before the world overlay receives its scene reset.
+
             if (root != null && chrome != null && chrome.Plate == null) Teardown();
             if (root == null && !Build(map)) return;
 
@@ -153,7 +143,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 pulse.Commit();
                 PulseQuads = pulse.Buffer.Count;
             }
-            if (!rebuilt && (planChanged || cardDirty)) UpdateCard(map, planChanged);   // a rebuild places the card itself, between the tags and the ink
+            if (!rebuilt && (planChanged || cardDirty)) UpdateCard(map, planChanged);
             if (planChanged || rebuilt) Account(now, (Stopwatch.GetTimestamp() - t0) * 1000f / Stopwatch.Frequency, rebuilt);
             else if (windowStart < 0f) windowStart = now;
             if (windowStart >= 0f && now - windowStart >= WindowSeconds)
@@ -181,14 +171,12 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 Transform t = map.mapImage.transform;
                 Vector3 at = t.position, scale = t.lossyScale;
                 int h = projection != null ? projection.Revision * 31 + 1 : 0;
-                // A flat map that follows the aircraft slides every frame; the tags ride on the image, so only a slide of a few pixels needs a new placement.
+
                 h = h * 31 + Mathf.RoundToInt(at.x / 12f);
                 h = h * 31 + Mathf.RoundToInt(at.y / 12f);
                 return h * 31 + Mathf.RoundToInt(scale.x * 100f);
             }
         }
-
-        // ---- lifecycle ------------------------------------------------------------------------------------------------------
 
         private bool Build(DynamicMap map)
         {
@@ -217,7 +205,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             return rect;
         }
 
-        // A stretched graphic's vertices are written relative to its pivot, so the pivot is the map image's: then they are in map-local units.
         private static void Pivot(RectTransform rect, Vector2 pivot)
         {
             rect.anchorMin = Vector2.zero; rect.anchorMax = Vector2.one;
@@ -236,7 +223,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             card?.Hide();
         }
 
-        // The scene unload may have destroyed the pieces already (Unity's null check says so): then there is nothing to remove or unregister.
         private static void Remove(Component part)
         {
             if (part == null) return;
@@ -245,8 +231,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             if (Application.isPlaying) Destroy(part.gameObject); else DestroyImmediate(part.gameObject);
         }
 
-        // No Hide() first: on a scene reset the unload has already destroyed the chrome and card, and Hide touches them without Unity's null check.
-        // Remove hides each living piece itself, and Controls.Clear drops the card's buttons.
         private void Teardown()
         {
             Remove(root);
@@ -265,8 +249,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             windowStart = -1f; windowMs = 0f; windowRebuilds = 0;
         }
 
-        // ---- the rebuild ----------------------------------------------------------------------------------------------------
-
         private bool Rebuild(DynamicMap map, IMapProjection projection, float now, bool rebind)
         {
             float factor = map.mapDisplayFactor, zoom = Mathf.Abs(map.mapImage.transform.localScale.x);
@@ -275,13 +257,12 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             Camera camera = CameraOf(map);
             RectTransform viewport = map.mapBackground.rectTransform;
             Rect screen = ScreenRect(viewport, camera);
-            // Tags stay clear of the legend strip along the bottom edge, which would hide them.
+
             float reserve = chrome.BottomReserve;
             screen = Rect.MinMaxRect(screen.xMin, screen.yMin + reserve, screen.xMax, screen.yMax);
             var view = new RectF(screen.x + ViewMargin, screen.y + ViewMargin, screen.width - 2f * ViewMargin, screen.height - 2f * ViewMargin);
             var image = (RectTransform)map.mapImage.transform;
 
-            // Tags first: their sizes and places decide the leaders in the ink.
             int n = Plan.TagCount;
             bool fill = tagsStale || !Mathf.Approximately(px, tagsPx);
             tagsStale = false; tagsPx = px;
@@ -298,7 +279,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 else if (!tag.gameObject.activeSelf) tag.gameObject.SetActive(true);
                 tag.AnchorLocal = anchorLocal[i];
                 ax[i] = inside ? sp.x : float.NaN; ay[i] = inside ? sp.y : float.NaN;
-                // Every plate is placed at its resting size; the hovered one keeps the size it had before it opened.
+
                 if (fill || fresh || !s.Hot) { Rect size = tag.ScreenBounds(camera); tw[i] = size.width; th[i] = size.height; }
                 if ((fill || fresh) && s.Hot) tag.Show(in s, px, true);
             }
@@ -308,7 +289,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 if (float.IsNaN(ax[i])) { tags[i].Hide(); continue; }
                 if (Plan.Tags[i].Hot)
                 {
-                    // The hovered plate opens where it rests, from its top-left corner and over its neighbours, so it never slides out from under the cursor.
                     Rect open = tags[i].ScreenBounds(camera);
                     placed[i] = new RectF(Mathf.Max(view.X, Mathf.Min(placed[i].X, view.X + view.W - open.width)), Mathf.Max(view.Y, placed[i].Y + placed[i].H - open.height), open.width, open.height);
                     tags[i].Root.SetAsLastSibling();
@@ -317,7 +297,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             }
             for (int i = n; i < tags.Count; i++) tags[i].Hide();
 
-            // The card owns the ground it covers: a plate left there draws through its words, so it rests until the card closes.
             UpdateCard(map, rebind);
             if (card.Visible)
             {
@@ -330,7 +309,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 }
             }
 
-            // The ink: shapes in plan order, then one leader per visible tag.
             AvQuadBuffer b = ink.Buffer, pb = pulse.Buffer;
             b.Clear(); pb.Clear();
             pulseCount = 0; pulsePx = px;
@@ -406,8 +384,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             }
         }
 
-        // A ring is a world polygon projected per vertex, so it stays true under the relief's tilt: solid draws every chord, dashed every second one. A ring
-        // without a world radius (the highlight of a point-like item) is a fixed screen size.
         private void Ring(AvQuadBuffer b, in StrPrim p, IMapProjection projection, float factor, float cx, float cy, float px, Rgba c)
         {
             float w = (p.Selected ? 1.9f : 1.5f) * px;
@@ -427,7 +403,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             }
         }
 
-        // Arrows and lines are dashed at a pitch that keeps the line inside its quad budget however far it runs.
         private static void Line(AvQuadBuffer b, StrShape shape, float x, float y, float x2, float y2, float phase, float px, Rgba c)
         {
             float len = Mathf.Sqrt((x2 - x) * (x2 - x) + (y2 - y) * (y2 - y)), cycle = Mathf.Max(13f * px, len / 36f), width = 1.6f * px;
@@ -439,12 +414,8 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             }
         }
 
-        // A HOI4 battle plan: a fat arrow bowed to one side, its centre line projected point by point so it lies true on the relief's tilt.
-        // A proposal nobody points at is hollow (lighter fill and rim); the live operation is filled, and its chevrons march while it advances.
         private void Offensive(AvQuadBuffer b, in StrPrim p, IMapProjection projection, float factor, float px, Rgba c)
         {
-            // Only the two ends sit on the ground; the bow is laid in screen space, so the arrow is one clean sweep instead of a rope
-            // draped over every ridge between them.
             if (!Project(projection, factor, p.X, p.Z, out float sx, out float sy) || !Project(projection, factor, p.X2, p.Z2, out float ex, out float ey)) return;
             float dx = ex - sx, dy = ey - sy, run = Mathf.Sqrt(dx * dx + dy * dy);
             if (!(run > 2f * px)) return;
@@ -457,8 +428,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 curveX[k] = u * u * sx + 2f * u * t * cx + t * t * ex;
                 curveY[k] = u * u * sy + 2f * u * t * cy + t * t * ey;
             }
-            // HOI4 look: a fat body swelling from a slim tail to a broad neck, a wide head, a firm dark rim to lift it off the relief;
-            // the fill fades in from the tail (StrStrokes) so the push reads as a direction.
+
             float neck = Mathf.Clamp(run * 0.028f, 4f * px, 9f * px), tail = neck * 0.4f, head = neck * 2f;
             float fillA = p.Hollow ? 0.9f : 1f;
             var fill = new Rgba(c.R, c.G, c.B, Mathf.Min(1f, c.A * 1.2f) * fillA);
@@ -471,7 +441,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             pulseSize[pulseCount++] = neck * 0.8f;
         }
 
-        // The marching offensive: chevrons slide toward the fix inside the arrow, and stand still under reduced motion.
         private void DrawPulse(float now)
         {
             AvQuadBuffer pb = pulse.Buffer;
@@ -484,15 +453,12 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             }
         }
 
-        // ---- where an offensive jumps off ------------------------------------------------------------------------------------
-
         private static TacticalSectorGrid OwnGrid(DynamicMap map)
         {
             FactionHQ hq = map != null ? map.HQ : null;
             return hq != null && ModuleServices.TryGet(out ITerritoryIngress t) && t is TerritoryControlView view ? view.Read(hq) : null;
         }
 
-        // Own ground vehicles on the map, where the garrisons stand; read once per plan.
         private int OwnGround(DynamicMap map)
         {
             int n = 0;
@@ -509,7 +475,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             return n;
         }
 
-        // The garrison the push comes from; else a start on own ground behind the line from the sector field.
         private bool FindStart(float fx, float fz, out float sx, out float sz)
         {
             System.Func<float, float, int> side = startGrid != null ? sideOf ?? (sideOf = SideOf) : null;
@@ -525,8 +490,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             SectorControl s = g.GetSectorControl(col, row);
             return s == SectorControl.Friendly ? 1 : s == SectorControl.Hostile ? -1 : 0;
         }
-
-        // ---- the card -------------------------------------------------------------------------------------------------------
 
         private void UpdateCard(DynamicMap map, bool rebind)
         {
@@ -545,12 +508,10 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             card.Show(Rect.MinMaxRect(min.x, min.y, max.x, max.y), viewport.rect, chrome.BottomReserve, rebind);
         }
 
-        /// <summary>A shown tag's plate is under the screen point: the map pointer test counts it as a control, so a right click on a
-        /// tag never opens the ground card or drops a pick behind it.</summary>
         internal bool ContainsTag(Vector2 screen)
         {
             if (!Visible) return false;
-            // Asked on every map pointer test: the tags share one canvas, so its camera is resolved once per ask, not per tag.
+
             Camera camera = null;
             bool resolved = false;
             for (int i = 0; i < tags.Count; i++)
@@ -573,12 +534,10 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             return null;
         }
 
-        // ---- geometry helpers -----------------------------------------------------------------------------------------------
-
         private Camera CameraOf(DynamicMap map)
         {
             Canvas canvas = map.mapImage.GetComponentInParent<Canvas>();
-            if (canvas != null) canvas = canvas.rootCanvas;   // a nested canvas has no render mode of its own
+            if (canvas != null) canvas = canvas.rootCanvas;
             return MapUiPointer.UiCamera(canvas);
         }
 
@@ -596,9 +555,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             return Rect.MinMaxRect(min.x, min.y, max.x, max.y);
         }
 
-        // ---- read-back for the sim hooks and the harness --------------------------------------------------------------------
-
-        /// <summary>How many tags of a kind are shown now.</summary>
         internal int TagCount(StrTagKind kind)
         {
             int n = 0;
@@ -607,7 +563,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             return n;
         }
 
-        /// <summary>Screen position of a tag's centre, for Probe and the harness. False when the item has no tag on screen.</summary>
         internal bool TryGetTagScreenPoint(StrItemId id, out Vector2 screenPoint)
         {
             screenPoint = default;

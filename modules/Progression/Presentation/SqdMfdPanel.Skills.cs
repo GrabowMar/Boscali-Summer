@@ -11,10 +11,6 @@ namespace BoscaliSummer.Modules.Progression.Presentation
 {
     internal sealed partial class SqdMfdPanel
     {
-        // The board is a tech tree: one column per OPS lane, one aligned tier row per
-        // grade. All three lanes fit side by side, so picking compares classes instead of
-        // scrolling a list. Geometry lives in SkillBoardLayout (which a test pins); SkillBoard
-        // draws it and SkillNode is one grade.
         private const string SkillIdleTitle = "NO GRADE SELECTED";
         private const string SkillHint = "Tap an open grade to read what it buys. One pick, no undo.";
 
@@ -48,9 +44,6 @@ namespace BoscaliSummer.Modules.Progression.Presentation
 
         private void CancelSkillConfirmation() => skillAwaitingConfirmation = null;
 
-        // ---- SKILLS page -----------------------------------------------------------------
-
-        /// <summary>One OPS lane: its grades in catalogue order, grade 1 first.</summary>
         private sealed class SkillLane
         {
             public string Name;
@@ -71,13 +64,10 @@ namespace BoscaliSummer.Modules.Progression.Presentation
             for (int i = 0; i < perks.Length; i++)
                 LaneOf(lanes, perks[i].Branch).Nodes.Add(perks[i]);
 
-            // The budget rings are on PILOT's PICK LEDGER; the idle detail card says the picks in hand. The board takes the height.
             skillBoard = p.Add(new SkillBoard(p.Content, console.Ticker, lanes, SelectSkill), 1f);
             skillRows.AddRange(skillBoard.Rows);
             skillBranches.AddRange(skillBoard.Branches);
 
-            // Every line always holds one line of text and the prose two, so the card keeps one height
-            // whatever is selected: a card that grew on a click squeezed the board above it.
             AvCard detail = new AvCard(p.Content, console.Ticker, p.Inner, null, true, "raised");
             skillStripTitle = detail.Flow.Add(new AvNote(detail.Flow.Content, AvTextRole.Head) { MinHeight = 14f, StretchText = true });
             skillStripEffect = detail.Flow.Add(new AvNote(detail.Flow.Content, AvTextRole.DataStrong) { MinHeight = 14f, StretchText = true });
@@ -99,7 +89,6 @@ namespace BoscaliSummer.Modules.Progression.Presentation
             return lane;
         }
 
-        /// <summary>A node reads its skill's name. One name per node, ever.</summary>
         private static string CellName(PerkView view, PerkDefinition definition) => view.Name.ToUpperInvariant();
 
         private void CommitSelected()
@@ -163,8 +152,6 @@ namespace BoscaliSummer.Modules.Progression.Presentation
             return false;
         }
 
-        // ---- SKILLS refresh --------------------------------------------------------------
-
         private void RefreshSkillsPage()
         {
             if (skillStripTitle == null || progression == null) return;
@@ -174,7 +161,7 @@ namespace BoscaliSummer.Modules.Progression.Presentation
             if (requestPending) skillAwaitingConfirmation = null;
 
             PerkView[] perks = view.GetPerks();
-            // Repaint only when a grade, the selection or the picks in hand moved.
+
             int sig = Mix(Mix(Mix(17, view.AvailablePoints), skillAwaitingConfirmation ?? -1), (requestPending ? 1 : 0) | (progression.BypassRequirements ? 2 : 0));
             for (int i = 0; i < perks.Length; i++) sig = Mix(sig, (perks[i].Unlocked ? 1 : 0) | (perks[i].Affordable ? 2 : 0) | (perks[i].Block << 2));
             if (skillSigSet && sig == skillSig) return;
@@ -225,7 +212,6 @@ namespace BoscaliSummer.Modules.Progression.Presentation
             }
         }
 
-        /// <summary>Glyph and word for anyone the colour misses; the node carries one name only.</summary>
         private void PaintSkill(SkillRow row, PerkView[] perks)
         {
             if (!TryFind(perks, row.Id, out PerkView perk)) return;
@@ -237,7 +223,7 @@ namespace BoscaliSummer.Modules.Progression.Presentation
                 : SkillNodeState.Locked;
 
             PerkDefinition definition = PerkDefinitionOf(perk);
-            // A shut node answers "why not" on hover instead of only after a click.
+
             string help = perk.Unlocked ? perk.Name + " — held. " + perk.Description
                 : perk.Affordable || armed ? perk.Name + " — " + perk.Description
                 : perk.Name + " — " + BlockReason(perk);
@@ -251,18 +237,12 @@ namespace BoscaliSummer.Modules.Progression.Presentation
             for (int n = 0; n < lane.Ids.Count; n++)
                 if (IsUnlocked(perks, lane.Ids[n])) taken++;
 
-            // Grade 1 is free, so every lane is open; a lane with all six grades reads MAXED.
             bool full = taken >= lane.Ids.Count;
             lane.Paint(taken, lane.Ids.Count, full ? "MAXED" : "OPEN", full ? AvState.Ready : AvState.Info);
         }
 
-        /// <summary>How a node reads: colour, glyph and hover help all follow from this.</summary>
         internal enum SkillNodeState : byte { Locked, Open, Held, Selected }
 
-        /// <summary>
-        /// One grade of one lane: a state glyph and exactly one name (wrapping to two lines, sized
-        /// to fit). Clicking an open node selects it; the detail card below says what it buys.
-        /// </summary>
         internal sealed class SkillNode : AvPart
         {
             private readonly AvFrame frame;
@@ -274,7 +254,6 @@ namespace BoscaliSummer.Modules.Progression.Presentation
             private bool hover;
             private string lastHelp;
 
-            /// <summary>The connector line hanging below this node; owned and placed by the board.</summary>
             public Image Connector;
 
             public SkillNode(RectTransform parent, byte perkId, Action<byte> select)
@@ -284,11 +263,11 @@ namespace BoscaliSummer.Modules.Progression.Presentation
                 Rect = AvLay.Child(parent, "Node " + perkId);
                 frame = AvFrame.Add(Rect, "Frame", AvChamfer.Diagonal(5f)); AvLay.Fill(frame.rectTransform);
                 rail = AvLay.Solid(Rect, "Rail", Color.clear);
-                // The grade's own picture leads the node; the state glyph moves to the top-right corner.
+
                 icon = AvIcons.Make(Rect, IconOf(perkId), AvGridTokens.IconHead, Color.white);
                 glyph = AvIcons.Make(Rect, AvIcon.Lock, AvGridTokens.IconInline, Color.white);
                 label = AvText.Make(Rect, "Name", AvTextRole.Label, "", TextAlignmentOptions.TopLeft, true);
-                label.characterSpacing = 1f; // a long word (SURVEILLANCE) must fit the node without breaking mid-word
+                label.characterSpacing = 1f;
                 AvText.Fit(label, true);
                 effect = AvText.Make(Rect, "Effect", AvTextRole.Micro, "", TextAlignmentOptions.BottomLeft);
                 AvText.Fit(effect, false);
@@ -298,19 +277,16 @@ namespace BoscaliSummer.Modules.Progression.Presentation
                 Restyle();
             }
 
-            /// <summary>What the grade buys, shown on the node's last line once the board has the height for it.</summary>
             public void SetEffect(string text)
             {
                 string t = text ?? "";
                 if (effect.text != t) effect.text = t;
             }
 
-            /// <summary>A node needs this much height for two name lines plus the effect line.</summary>
             public const float EffectHeight = 70f;
 
             public void Paint(string name, SkillNodeState next, string help)
             {
-                // Repainted on every refresh tick: do nothing unless something the eye can see changed.
                 if (next == state && glyph.text.Length > 0 && label.text == (name ?? "") && help == lastHelp) return;
                 label.text = name ?? "";
                 if (help != lastHelp) { lastHelp = help; AvHelpTip.Attach(frame.gameObject, help); }
@@ -342,7 +318,7 @@ namespace BoscaliSummer.Modules.Progression.Presentation
                 AvLay.Place(rail.rectTransform, 0f, 0f, 2f, s.H);
                 AvLay.Place(icon.rectTransform, 8f, 4f, 16f, 16f);
                 AvLay.Place(glyph.rectTransform, s.W - 19f, 5f, 14f, 14f);
-                bool tall = s.H >= EffectHeight && effect.text.Length > 0 && AvText.Width(effect) <= s.W - 11f;   // a long effect waits for the detail card
+                bool tall = s.H >= EffectHeight && effect.text.Length > 0 && AvText.Width(effect) <= s.W - 11f;
                 AvLay.Place(label.rectTransform, 8f, 21f, s.W - 11f, tall ? 32f : s.H - 24f);
                 effect.gameObject.SetActive(tall);
                 AvLay.Place(effect.rectTransform, 8f, s.H - 17f, s.W - 11f, 14f);
@@ -386,12 +362,6 @@ namespace BoscaliSummer.Modules.Progression.Presentation
             }
         }
 
-        /// <summary>
-        /// The OPS skill tree. Built once from the catalogue's fixed shape and repainted
-        /// (never rebuilt) as grades unlock: a legend row of glyph+word chips, four lane headers
-        /// (name, held count, progress bar, state word) and one aligned row of nodes per tier,
-        /// joined by connector lines. Placed on explicit rects by <see cref="SkillBoardLayout"/>.
-        /// </summary>
         private sealed class SkillBoard : AvPart
         {
             private readonly List<SkillLane> lanes;
@@ -444,7 +414,6 @@ namespace BoscaliSummer.Modules.Progression.Presentation
 
             public override float Measure(float width) => SkillBoardLayout.ContentHeight(grades);
 
-            /// <summary>Leftover page height becomes taller nodes (up to this much each), which is what lets a node print what it buys.</summary>
             private const float MaxNodeGrowth = 24f;
 
             public override void Place(AvSlot s)

@@ -1,8 +1,5 @@
 namespace BoscaliSummer.Modules.Wing.Domain
 {
-    /// <summary>Counts faults (exceptions in a member's flight step). <see cref="Record"/> returns true when the
-    /// <see cref="Limit"/>th fault falls within <see cref="WindowSeconds"/> of the first of them: the caller then
-    /// hands the aircraft to native AI once and logs once (spec §8).</summary>
     internal sealed class FaultGuard
     {
         public static int Limit = 3;

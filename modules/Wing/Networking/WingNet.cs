@@ -9,14 +9,12 @@ using BoscaliSummer.Modules.Wing.Runtime;
 using BoscaliSummer.Core.Util;
 namespace BoscaliSummer.Modules.Wing.Networking
 {
-    /// <summary>Host → client: the bytes of one M6a message (spec M6 §7).</summary>
     public struct WcToClient
     {
         public byte[] Payload;
         public int Count;
     }
 
-    /// <summary>Client → host: the bytes of one M6a message.</summary>
     public struct WcToHost
     {
         public byte[] Payload;
@@ -26,16 +24,10 @@ namespace BoscaliSummer.Modules.Wing.Networking
 
 namespace BoscaliSummer.Modules.Wing.Networking
 {
-
-    /// <summary>Wing Command's Mirage transport (spec M6 §7): two byte-payload message types with hand-set serializers,
-    /// handlers registered every session, and the server-first handshake — the host greets each authenticated player once
-    /// a second until it is greeted (its own local player too: single-player is a loopback), a client answers the hello
-    /// and sends nothing before it, and a player silent for <see cref="SilentSeconds"/> after its hello is logged once.
-    /// Commands and snapshots are M6c's.</summary>
     internal static class WingNet
     {
         public static float HelloSeconds = 1f, SilentSeconds = 10f, SnapshotSeconds = 0.5f;
-        /// <summary>The owner id of the host's own wing (per-player wings and their ids are M6c-2).</summary>
+
         public const uint HostWing = 1u;
 
         public static int Greeted { get; private set; }
@@ -43,14 +35,13 @@ namespace BoscaliSummer.Modules.Wing.Networking
         public static int In { get; private set; }
         public static int Out { get; private set; }
         public static int DecodeFailures { get; private set; }
-        /// <summary>The host greeted this client (a client may send only then).</summary>
+
         public static bool HostGreeted { get; private set; }
         public static bool Disabled { get; private set; }
         public static int SnapshotsIn { get; private set; }
-        /// <summary>This client's copy of its wing (null until the first snapshot).</summary>
+
         public static WingMirror Mirror { get; private set; }
 
-        /// <summary>This game is a client of someone else's server (review M7b-1 I3); false until the manager is found.</summary>
         public static bool ClientOnly => manager != null && manager.Client != null && manager.Client.Active &&
             !(manager.Server != null && manager.Server.Active);
 
@@ -66,7 +57,6 @@ namespace BoscaliSummer.Modules.Wing.Networking
 
         private static string Version => WingLog.FullVersion;
 
-        /// <summary>Once, at plugin start: the serializers, and the ids checked against the game's own messages.</summary>
         public static void Init()
         {
             Release();
@@ -99,7 +89,6 @@ namespace BoscaliSummer.Modules.Wing.Networking
         private static bool Taken(int id, Type ours) =>
             MessagePacker.MessageTypes.TryGetValue(id, out Type other) && other != ours;
 
-        /// <summary>Every frame, in or out of a mission: hook the network manager once it exists, greet players.</summary>
         public static void Tick(float dt)
         {
             if (Disabled) return;
@@ -108,7 +97,7 @@ namespace BoscaliSummer.Modules.Wing.Networking
             if (!hooked)
             {
                 hooked = true;
-                // Mirage replays Started to listeners added after the event fired.
+
                 nm.Server.Started.AddListener(OnServerStarted);
                 nm.Server.Stopped.AddListener(ClearPlayers);
                 nm.Server.Disconnected.AddListener(Forget);
@@ -125,12 +114,10 @@ namespace BoscaliSummer.Modules.Wing.Networking
             Greet(nm.Server, Time.unscaledTime);
         }
 
-        /// <summary>The game's manager, looked up once a second until found (review M6c I1: its <c>i</c> getter logs an
-        /// error on every call before the main menu preloads it).</summary>
         private static NetworkManagerNuclearOption Manager(float dt)
         {
             if (manager != null) return manager;
-            if (hooked) Release(); // a destroyed manager must not suppress the next manager's hooks
+            if (hooked) Release();
             if ((findClock += dt) < 1f) return null;
             findClock = 0f;
             return manager = UnityEngine.Object.FindObjectOfType<NetworkManagerNuclearOption>();
@@ -162,14 +149,12 @@ namespace BoscaliSummer.Modules.Wing.Networking
             findClock = float.MaxValue;
         }
 
-        /// <summary>A fault in the transport turns Wing Command networking off (review M6c I2): the AI keeps ticking.</summary>
         public static void Fail(Exception e)
         {
             Disabled = true;
             WingLog.Logger.LogError($"[Net] Wing Command networking failed and is off until restart: {e}");
         }
 
-        /// <summary>A player gone from the server is forgotten (review M6c I4: the tables grew for the whole session).</summary>
         private static void Forget(INetworkPlayer p)
         {
             hellos.Remove(p);
@@ -187,7 +172,7 @@ namespace BoscaliSummer.Modules.Wing.Networking
         private static void OnServerStarted()
         {
             ClearPlayers();
-            // the hooked manager, not NetworkManagerNuclearOption.i: Mirage late events fire inside AddListener, before .i is set
+
             manager?.Server?.MessageHandler?.RegisterHandler<WcToHost>(FromClient, false);
             WingLog.Logger.LogInfo("[Net] host handlers registered");
         }
@@ -196,7 +181,7 @@ namespace BoscaliSummer.Modules.Wing.Networking
         {
             HostGreeted = false;
             Mirror = null;
-            // Only the host sends to a client; the client's connection to it is its only player.
+
             manager?.Client?.MessageHandler?.RegisterHandler<WcToClient>(FromHost, true);
             WingLog.Logger.LogInfo("[Net] client handlers registered");
         }
@@ -233,12 +218,10 @@ namespace BoscaliSummer.Modules.Wing.Networking
                 }
                 return;
             }
-            // Commands arrive in M6c; anything else (or a message before the reply) is refused.
+
             DecodeFailures++;
         }
 
-        /// <summary>The host's own wing to its own local player, twice a second, unreliable (a snapshot supersedes the last).
-        /// Remote players get nothing until their own wings exist (M6c-2) rather than the host's wing.</summary>
         private static void SendSnapshots()
         {
             WingService wing = WingService.Instance;

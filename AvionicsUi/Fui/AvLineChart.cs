@@ -79,8 +79,7 @@ namespace NOAvionics
             float x = p.x + r.width, y = -p.y + (1f - ys[count - 1]) * r.height;
             cursor.enabled = true;
             AvLay.Place(cursor.rectTransform, x - 3f, y - 3f, 6f, 6f);
-            // A trace that ends at its maximum would push the label above the part and into the
-            // line above; clamp it to the plot instead.
+
             float ly = spark ? y - 8f : Mathf.Clamp(y - 20f, 2f, Mathf.Max(2f, lastSlot.H - 18f));
             AvLay.Place(last.rectTransform, spark ? x + 6f : x - 90f, ly, spark ? 58f : 86f, 16f);
         }
@@ -97,7 +96,6 @@ namespace NOAvionics
             last.color = AvStyleHost.FuiInk("readout", AvTheme.TextPrimary);
         }
 
-        /// <summary>Four hairlines across the plot. UILineRenderer-class mesh, one draw, no hit target.</summary>
         private sealed class ChartGrid : MaskableGraphic
         {
             protected override void OnPopulateMesh(VertexHelper vh)
@@ -115,7 +113,7 @@ namespace NOAvionics
                 for (int i = 0; i <= 8; i++)
                 {
                     float x = Mathf.Min(r.xMax - 0.65f, r.xMin + r.width * i / 8f);
-                    // Broken rules leave the trace readable at the smallest MFD size.
+
                     for (float y = r.yMin; y < r.yMax; y += 7f)
                         AvMesh.Quad(vh, x, y, x + 0.65f, Mathf.Min(y + 2f, r.yMax), minor);
                 }

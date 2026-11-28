@@ -5,12 +5,6 @@ using UnityEngine.Audio;
 
 namespace BoscaliSummer.Modules.Immersion.Audio
 {
-    /// <summary>
-    /// Oxygen-mask breathing, anti-G straining grunts, G-suit hiss and heartbeat, paced by
-    /// <see cref="PilotPhysiology"/> cues. Three pooled 2D voices on the effects mixer, so vanilla's
-    /// G-LOC master low-pass muffles them for free. Shared recordings are loaded once;
-    /// the per-frame path only reads cue flags and follows the existing breath clock.
-    /// </summary>
     internal sealed class PilotBreathingAudio : MonoBehaviour
     {
         private const int SoundCount = (int)BreathSound.Heart + 1;
@@ -28,7 +22,7 @@ namespace BoscaliSummer.Modules.Immersion.Audio
         private bool ready, routed, silent = true;
 
         internal int Played { get; private set; }
-        /// <summary>How many shared recordings are available (automation readout).</summary>
+
         internal int RecordedVoices { get; private set; }
         internal string LastClipId { get; private set; } = "";
         internal bool EffectsRouted => breath != null && SoundManager.i != null && SoundManager.i.EffectsMixer != null &&
@@ -48,7 +42,7 @@ namespace BoscaliSummer.Modules.Immersion.Audio
             if (!routed || cues == PilotCue.None) return;
             if ((cues & PilotCue.LostConsciousness) != 0) { breath.Stop(); effort.Stop(); }
             float e = p.Exertion01;
-            float breathVolume = Mathf.Lerp(.07f, .45f, e); // cruise sits under the engine
+            float breathVolume = Mathf.Lerp(.07f, .45f, e);
             if ((cues & PilotCue.Inhale) != 0)
                 Play(breath, p.Straining ? BreathSound.PressureInhale : Pick(BreathSound.Inhale0, 3), breathVolume, p.SegmentSeconds);
             if ((cues & PilotCue.Exhale) != 0) Play(breath, Pick(BreathSound.Exhale0, 3), breathVolume * .9f, p.SegmentSeconds);
@@ -70,7 +64,6 @@ namespace BoscaliSummer.Modules.Immersion.Audio
             routed = true;
         }
 
-        /// <summary>Stop all voices once; <paramref name="unroute"/> on scene reset, when the mixer may change.</summary>
         public void Silence(bool unroute = false)
         {
             if (unroute) routed = false;
@@ -89,7 +82,7 @@ namespace BoscaliSummer.Modules.Immersion.Audio
             if (effort != null) Destroy(effort);
             if (body != null) Destroy(body);
             breath = effort = body = null;
-            for (int i = 0; i < clips.Length; i++) clips[i] = null; // Shared clips remain cached.
+            for (int i = 0; i < clips.Length; i++) clips[i] = null;
             ready = false;
         }
 
@@ -97,9 +90,9 @@ namespace BoscaliSummer.Modules.Immersion.Audio
         {
             AudioClip clip = clips[(int)sound];
             if (clip == null || volume <= .001f) return;
-            // Fit a breath into its clock segment so the sound and the chest move together.
+
             float fitted = fitSeconds > 0f ? Mathf.Clamp(clip.length / fitSeconds, .85f, 1.3f) : pitch;
-            // A refused voice must not re-pitch the clip already playing on this source.
+
             if (!FxVoiceBus.TryOneShot(clip.length / fitted)) return;
             source.pitch = fitted;
             source.PlayOneShot(clip, volume);

@@ -5,7 +5,6 @@ namespace NOAvionics
 {
     public enum AvGaugeShape { Bar, Segments }
 
-    /// <summary>Bar / segmented bar gauge in one mesh (UICircle-class, own code).</summary>
     public sealed class AvGaugeGraphic : MaskableGraphic
     {
         public AvGaugeShape Shape;

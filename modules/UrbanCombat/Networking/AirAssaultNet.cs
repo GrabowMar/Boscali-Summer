@@ -16,7 +16,6 @@ namespace BoscaliSummer.Garrisons
         public byte Protocol;
     }
 
-    /// <summary>The host extracted a squad: every peer refills that helicopter's bench and shows the ride.</summary>
     [NetworkMessage]
     internal struct RopeExfilEvent
     {
@@ -27,11 +26,6 @@ namespace BoscaliSummer.Garrisons
         public float Height;
     }
 
-    /// <summary>
-    /// SPIES exfil transport. Vanilla never syncs weapon ammo (each peer replays fires), so a
-    /// refill needs this one broadcast. The host resolves the helicopter from the sender's own
-    /// aircraft, never from the message, and validates hover, bench room and the position below.
-    /// </summary>
     internal sealed class AirAssaultNet : MonoBehaviour, ISceneService, IAirAssaultOrders
     {
         internal const byte ProtocolVersion = 1;

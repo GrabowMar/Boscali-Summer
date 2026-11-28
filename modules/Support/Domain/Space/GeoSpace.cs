@@ -3,15 +3,13 @@ using BoscaliSummer.Core.Math;
 
 namespace BoscaliSummer.Modules.Support.Domain.Space
 {
-    /// <summary>Orbital commands and maps shared by the host and the ORBIT view.</summary>
     internal static class GeoSpace
     {
-        /// <summary>Footprint radius per bird (OPTICAL, RADAR, KINETIC) as a share of the theatre width (optical / radar swath, kinetic strike reach).</summary>
         public static readonly float[] Reach = { 0.14f, 0.20f, 0.10f };
         public static readonly string[] Names = { "OPTICAL", "RADAR", "KINETIC" };
-        /// <summary>The bird must have this much fuel (percent) for the SPACE director to start a burn.</summary>
+
         public const float DirectorMinFuel = 30f;
-        /// <summary>Quiet time between two director burns of one bird (mission seconds).</summary>
+
         public const float DirectorGap = 180f;
         private const int Grid = 16383;
 
@@ -34,7 +32,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
         public static float U(float x, float width) => Scalar.Clamp01(x / Math.Max(1000f, width) + 0.5f);
         public static float V(float z, float height) => Scalar.Clamp01(0.5f - z / Math.Max(1000f, height));
 
-        /// <summary>Wire form of a map point: two 14-bit cells in one non-negative int.</summary>
         public static int Pack(float u, float v) => (int)Math.Round(Scalar.Clamp01(u) * Grid) | ((int)Math.Round(Scalar.Clamp01(v) * Grid) << 14);
 
         public static bool TryUnpack(int packed, out float u, out float v)
@@ -45,7 +42,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
             return true;
         }
 
-        /// <summary>Why a burn was refused, or None when it started.</summary>
         public enum Refusal : byte { None, Dead, Moving, NoMove, NoFuel }
 
         public static Refusal Check(in GeoBird bird, bool alive, float now, float u, float v) =>
@@ -95,9 +91,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
             new GeoBird(bird.ToU, bird.ToV, u, v, now, bird.Fuel - cost, bird.Bus, bird.Payload, bird.EpochAt, epoch, arrival,
                 bird.OrbitRevision == int.MaxValue ? 1 : bird.OrbitRevision + 1);
 
-        /// <summary>
-        /// The director spends on an uncovered sector only if the bird's established track has no pass there.
-        /// </summary>
         public static int PickBird(SpaceState state, float now, float[] restUntil, float u, float v)
         {
             int best = -1; float bestCost = float.MaxValue;
@@ -113,12 +106,11 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
             return best;
         }
 
-        /// <summary>Parked points over the faction's side of the front: from the own airbase centroid toward the enemy's, a different share per bird.</summary>
         public static void Defaults(float ownU, float ownV, float foeU, float foeV, float[] u, float[] v)
         {
             float[] share = { 0.40f, 0.30f, 0.50f };
             float du = foeU - ownU, dv = foeV - ownV, len = (float)Math.Sqrt(du * du + dv * dv);
-            float pu = len > 0.001f ? -dv / len : 0f, pv = len > 0.001f ? du / len : 0f; // spread across the front, never stacked
+            float pu = len > 0.001f ? -dv / len : 0f, pv = len > 0.001f ? du / len : 0f;
             float[] side = { -0.08f, 0.08f, 0f };
             for (int i = 0; i < 3; i++)
             {

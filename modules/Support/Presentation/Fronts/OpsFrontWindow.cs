@@ -10,19 +10,11 @@ using UnityEngine.UI;
 
 namespace BoscaliSummer.Modules.Support.Presentation.Fronts
 {
-    /// <summary>
-    /// The shared root of the three front windows (R3): a near-full-screen popup over a dimmed backdrop with the classification
-    /// strip, the ORBIT / NETWORK / SHADOW switch in the title bar, one room on the left (the hero) and its column of tabs on the right, the last one the room's
-    /// read-only <see cref="FrontInfoPanel"/>. Input follows the SPACE feed: the window owns the pointer only (the game's cursor
-    /// flag frees the cursor, the Rewired mouse is off so a click cannot fire a weapon, the window hit-tests its own
-    /// controls); keyboard and joysticks stay live; Esc or the X closes. Every press is a
-    /// request to <see cref="IFrontActions"/>; nothing here decides or sends.
-    /// </summary>
     internal sealed class OpsFrontWindow : MonoBehaviour
     {
-        public const float WindowWidth = 1880f, WindowHeight = 1040f; // AvWindow caps at 1040: the shared footer is taller than the 30 this window used to force
+        public const float WindowWidth = 1880f, WindowHeight = 1040f;
         private const int SortOrder = 30006;
-        private const float TitleH = 30f, StripH = 18f, Pad = 10f, FooterH = AvGridTokens.Footer, Gap = 8f, HeroW = 1240f; // the room (maps) takes every pixel the 572 px rail leaves
+        private const float TitleH = 30f, StripH = 18f, Pad = 10f, FooterH = AvGridTokens.Footer, Gap = 8f, HeroW = 1240f;
 
         private IFrontActions actions;
         private AvWindow window;
@@ -30,7 +22,7 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
         private readonly FrontSkin skin = new FrontSkin();
         private readonly IFrontRoom[] rooms = new IFrontRoom[FrontRules.FrontCount];
         private readonly RectTransform[] roomRoots = new RectTransform[FrontRules.FrontCount];
-        // The management column right of the map: each room's panels are tabs, the read-only FRONT panel is the last one.
+
         private readonly RectTransform[] columnRoots = new RectTransform[FrontRules.FrontCount];
         private readonly AvTabBar[] bars = new AvTabBar[FrontRules.FrontCount];
         private readonly int[] tabOf = new int[FrontRules.FrontCount];
@@ -47,11 +39,9 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
         public bool IsOpen => window != null && window.Visible;
         public event Action Closed;
 
-        /// <summary>The runtime window (no window in batch mode, like the SPACE feed).</summary>
         internal static OpsFrontWindow Create(Transform parent, IFrontActions actions) =>
             Application.isBatchMode ? null : Make(parent, actions);
 
-        /// <summary>The offline harness builds the very same window (batch mode included).</summary>
         internal static OpsFrontWindow Make(Transform parent, IFrontActions actions)
         {
             var go = new GameObject("BoscaliOpsFront", typeof(RectTransform));
@@ -74,26 +64,23 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             window.Footer.Set("Keyboard and joystick stay live; the mouse drives this window. It closes with Esc.", AvState.Inert);
             titleText = window.Root.Find("Title").GetComponent<TMP_Text>();
             RectTransform r = window.Root;
-            // The compartment's command emblem left of the title, in its banner colour (Mark).
+
             emblem = FrontArt.Fill(r, FrontArt.Emblem(Front.Space), AvGridTokens.Pad, 4f, 22f, 22f, Color.white);
             if (emblem != null) AvLay.Place(titleText.rectTransform, AvGridTokens.Pad + 28f, 0f, WindowWidth - 2f * AvGridTokens.Pad - 64f, TitleH);
 
-            // The body is opaque: the CAP panel behind the popup must not ghost through the gaps between the plates.
             FrontKit.Solid(r, "Body", 0f, TitleH, WindowWidth, WindowHeight - TitleH - FooterH, AvInk.Ground.WithAlpha(0.98f)).transform.SetAsFirstSibling();
 
-            // Classification strip.
             float sy = TitleH + 2f;
             stripBack = FrontKit.Solid(r, "StripBack", Pad, sy, WindowWidth - 2f * Pad, StripH, Color.clear);
             stripLeft = FrontKit.Mono(r, "StripLeft", Pad + 8f, sy, 420f, StripH, 11f, TextAlignmentOptions.MidlineLeft, true, 1.5f);
             stripMid = FrontKit.Mono(r, "StripMid", WindowWidth * 0.5f - 400f, sy, 800f, StripH, 11.5f, TextAlignmentOptions.Midline, true, 4f);
             stripRight = FrontKit.Mono(r, "StripRight", WindowWidth - Pad - 428f, sy, 420f, StripH, 11f, TextAlignmentOptions.MidlineRight, true, 1.5f);
 
-            // Front switch in the title bar: the domain and its room, so the two names stay connected.
             string[] names = { "SPACE · ORBIT", "CYBER · NETWORK", "SOF · SHADOW" };
             string[] help = { "The SPACE front's room: satellites, ground tracks and the live camera.",
                 "The CYBER front's room: your data centers and EW trucks, the enemy node graph and the nodes you hop.", "The SOF front's room: teams, camps and the infiltration map." };
             float tw = 150f, tabX = (WindowWidth - (3f * tw + 12f)) * 0.5f, tabEnd = tabX + 3f * tw + 12f;
-            // The front's callsign header sits right of the switch: net callsign, readiness rung and superiority band.
+
             headRight = FrontKit.Mono(r, "HeadRight", tabEnd + 16f, 0f, WindowWidth - 44f - tabEnd - 16f, TitleH, 11f, TextAlignmentOptions.MidlineRight, true, 1f);
             for (int i = 0; i < 3; i++)
             {
@@ -105,7 +92,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                 tabs[i] = c;
             }
 
-            // Map on the left, one management column on the right (spec 6): a tab bar, then the chosen panel under it.
             float my = TitleH + 2f + StripH + Gap, mh = WindowHeight - my - FooterH - Gap;
             float cx = Pad + HeroW + Gap, cw = WindowWidth - Pad - cx, ty = my + AvGridTokens.Tab + 6f, ch = mh - (ty - my);
             RectTransform hero = AvLay.Child(r, "Hero");
@@ -122,7 +108,7 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                 rooms[i].Build(roomRoots[i], HeroW, mh, columnRoots[i], cw, ch);
                 IReadOnlyList<ColumnTab> panels = rooms[i].Column;
                 infos[i] = new FrontInfoPanel(columnRoots[i], skin, (Front)i, cw, ch, panels.Count > 0 ? panels[0].Label : "THE FIRST TAB");
-                // Every panel sits on its room's painted ground: ORBIT's orbit-chart glass, NETWORK's glass over circuit, SHADOW's olive map-table canvas.
+
                 string ground = i == (int)Front.Space ? "ops_bg_orbit" : i == (int)Front.Cyber ? "ops_bg_network" : "ops_bg_shadow";
                 for (int k = 0; k < panels.Count; k++) FrontArt.Ground(panels[k].ArtTarget, ground, GroundTint);
                 FrontArt.Ground(infos[i].Rect, ground, GroundTint);
@@ -152,7 +138,7 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
         private GameObject Backdrop(Transform uiRoot)
         {
             var go = new GameObject("BoscaliOpsFrontBackdrop", typeof(RectTransform));
-            go.transform.SetParent(uiRoot.GetComponentInParent<Canvas>().rootCanvas.transform, false); // full screen, not the zero-size host
+            go.transform.SetParent(uiRoot.GetComponentInParent<Canvas>().rootCanvas.transform, false);
             var rt = (RectTransform)go.transform;
             rt.anchorMin = Vector2.zero; rt.anchorMax = Vector2.one; rt.offsetMin = rt.offsetMax = Vector2.zero;
             var canvas = go.AddComponent<Canvas>();
@@ -160,7 +146,7 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             go.AddComponent<GraphicRaycaster>();
             Image dim = go.AddComponent<Image>();
             dim.color = AvInk.Ground.WithAlpha(0.7f);
-            dim.raycastTarget = true; // a click outside the window never reaches the map behind
+            dim.raycastTarget = true;
             go.SetActive(false);
             return go;
         }
@@ -173,7 +159,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             Mark(lastView != null ? lastView.Front : Front.Space);
         }
 
-        /// <summary>Each compartment flies its own banner colour: ORBIT top secret orange, NETWORK TS/SCI yellow, SHADOW secret red.</summary>
         private void Mark(Front f)
         {
             stripBack.color = f == Front.Space ? RoomInk.Rgb(0xFF8C1A) : f == Front.Cyber ? RoomInk.Rgb(0xFFD21F) : RoomInk.Rgb(0xC8102E);
@@ -183,8 +168,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
         }
 
         private static string Caveat(Front f) => f == Front.Space ? "TOP SECRET // SI-TK" : f == Front.Cyber ? "TOP SECRET // SCI" : "SECRET // NOFORN";
-
-        // ---- Paint / open / close ------------------------------------------------------------------------------------
 
         public void Paint(FrontRoomView v)
         {
@@ -206,14 +189,13 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                 columnRoots[i].gameObject.SetActive(i == front);
                 bars[i].Rect.gameObject.SetActive(i == front);
             }
-            if (shownFront != front) { Orbit?.CloseOperateDownlink(); shownFront = front; EndPicks(); ShowTab(front, tabOf[front]); } // a map pick never waits behind another room
+            if (shownFront != front) { Orbit?.CloseOperateDownlink(); shownFront = front; EndPicks(); ShowTab(front, tabOf[front]); }
             infos[front].Paint(v);
             rooms[front]?.Paint(v);
             int want = rooms[front] != null ? rooms[front].TakeTab() : -1;
             if (want >= 0 && want != tabOf[front]) ShowTab(front, want);
         }
 
-        /// <summary>Shows column tab <paramref name="tab"/> of a room: one of its panels, or its read-only FRONT panel after them.</summary>
         private void ShowTab(int room, int tab)
         {
             IReadOnlyList<ColumnTab> panels = rooms[room].Column;
@@ -221,10 +203,9 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             for (int k = 0; k < panels.Count; k++) panels[k].Panel.gameObject.SetActive(k == tabOf[room]);
             infos[room].Rect.gameObject.SetActive(tabOf[room] == panels.Count);
             bars[room].Select(tabOf[room], false);
-            skin.Apply(); // a box first shown now lays its header out now (TMP measures nothing while it is inactive)
+            skin.Apply();
         }
 
-        /// <summary>The one-line state of the front for the title bar: the pilot's skill grade and the superiority band, or words before the host speaks.</summary>
         private static string Headline(FrontRoomView v)
         {
             FrontRow r = v.Row;
@@ -236,10 +217,8 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
 
         private static string Room(Front f) => f == Front.Space ? "ORBIT" : f == Front.Cyber ? "NETWORK" : "SHADOW";
 
-        /// <summary>How long ago the host's last front snapshot arrived. Snapshots are change-only, so this is an age, never a staleness verdict.</summary>
         private static string Feed(float age) => age < 0f ? "NO HOST FEED YET" : age < 1f ? "HOST UPDATE NOW" : "HOST UPDATE " + FrontKit.Clock(age) + " AGO";
 
-        /// <summary>Opens the window and takes the pointer. False when it could not.</summary>
         internal bool Open(FrontRoomView view)
         {
             if (window == null) return false;
@@ -260,7 +239,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             }
         }
 
-        /// <summary>Shows the window without touching input (the offline harness).</summary>
         internal void ShowFrame()
         {
             if (backdrop != null) backdrop.SetActive(true);
@@ -272,13 +250,13 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
         {
             if (!IsOpen || closing) return;
             closing = true;
-            window.Hide(); // raises Closed -> OnWindowClosed hands the input back
+            window.Hide();
         }
 
         private OrbitRoom Orbit => rooms[(int)Front.Space] as OrbitRoom;
 
         internal bool OrbitWatchShown => IsOpen && shownFront == (int)Front.Space && tabOf[shownFront] == OrbitRoom.OperateTab;
-        /// <summary>Render the downlink only while its picture is on screen.</summary>
+
         internal bool DownlinkShown => OrbitWatchShown && Orbit != null && Orbit.OperateDownlinkShown;
 
 #if !PUBLIC_RELEASE
@@ -290,7 +268,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
         }
 #endif
 
-        /// <summary>A hand click on a room's later tab: an armed map pick of its first tab ends (it would wait off screen) and the map drops its rings now.</summary>
         private void LeaveFirstTab(int room)
         {
             rooms[room].EndPicks();
@@ -301,7 +278,7 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
 
         private void OnWindowClosed()
         {
-            EndPicks(); // a reopened window starts with no pick armed
+            EndPicks();
             Orbit?.CloseWatch();
             (rooms[(int)Front.Cyber] as NetworkRoom)?.ForgetPick();
             if (backdrop != null) backdrop.SetActive(false);
@@ -314,7 +291,7 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
         private void Abort()
         {
             try { if (window != null && window.Visible) window.Hide(); }
-            catch (Exception) { /* the guard below must run whatever the window did */ }
+            catch (Exception) {  }
             input.Force();
         }
 
@@ -340,20 +317,18 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                 if (FrontPointer.Escape)
                 {
                     IFrontRoom active = lastView != null ? rooms[(int)lastView.Front] : null;
-                    if (active != null && active.CancelMode()) { active.Paint(lastView); return; } // a relocation proposal ends first
+                    if (active != null && active.CancelMode()) { active.Paint(lastView); return; }
                     Close();
                     return;
                 }
                 Vector2 mouse = FrontPointer.Position;
-                // No idle close: a pilot flying on the stick (Rewired, not Input) touches nothing for minutes; only Esc, X, death or a faction change closes.
 
-                // With the Rewired mouse off (by us, or already) the event system hears nothing: hit-test our own controls.
                 input.Keep();
                 input.Pointer(window.Root, mouse, FrontPointer.Down(0));
                 IFrontRoom room = lastView != null ? rooms[(int)lastView.Front] : null;
                 if (room != null && room.Tick(mouse)) room.Paint(lastView);
                 ClaimCursor(room, mouse);
-                int want = room != null ? room.TakeTab() : -1; // a map pick opens its tab this frame, not at the next refresh
+                int want = room != null ? room.TakeTab() : -1;
                 if (want >= 0 && want != tabOf[shownFront]) ShowTab(shownFront, want);
             }
             catch (Exception e)
@@ -363,16 +338,12 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             }
         }
 
-        /// <summary>
-        /// The window's cursor (MapCursor leaves a window that holds the mouse alone unless it claims a shape): a control under the pointer gets the arrow, a map
-        /// marker the select brackets, the room's map its own glyph (placing reticle while a pick is armed, grab hand on a pan, crosshair).
-        /// </summary>
         private void ClaimCursor(IFrontRoom room, Vector2 mouse)
         {
             AvHit hovered = input.Hovered;
             CursorShape shape = hovered != null ? (lastView != null && hovered.transform.IsChildOf(roomRoots[(int)lastView.Front]) ? CursorShape.Select : CursorShape.None)
                 : room != null ? room.Cursor(mouse) : CursorShape.None;
-            if (ModCursor.Base == CursorShape.None) shape = CursorShape.None; // the themed cursor is switched off: the OS arrow everywhere
+            if (ModCursor.Base == CursorShape.None) shape = CursorShape.None;
             ModCursor.Window = shape;
             ModCursor.Set(shape != CursorShape.None ? shape : ModCursor.Base);
         }

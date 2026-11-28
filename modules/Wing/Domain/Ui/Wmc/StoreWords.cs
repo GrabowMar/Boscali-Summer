@@ -2,12 +2,8 @@ using static BoscaliSummer.Modules.Wing.Domain.WmcText;
 
 namespace BoscaliSummer.Modules.Wing.Domain
 {
-    /// <summary>A store's verdict in words (research loadout-rules §5): the popup's right-hand detail (≤ 15, 96 px at 10 px), the word a
-    /// fitted row adds after its store when it will not fly ("Mk 82 ×4 · NOT YET"), the tooltip sentence, and the blocked station's
-    /// line.</summary>
     internal static class StoreWords
     {
-
         public static string Detail(StoreVerdict v, StoreKind kind, int ammo, int rank)
         {
             if (v != StoreVerdict.Ok) return Short(v, rank);
@@ -47,7 +43,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             }
         }
 
-        /// <summary>A fitted row's store: its name, and the verdict after it when it will not fly.</summary>
         public static string Row(string label, StoreVerdict v, int rank)
         {
             if (string.IsNullOrEmpty(label)) return "UNKNOWN STORE";

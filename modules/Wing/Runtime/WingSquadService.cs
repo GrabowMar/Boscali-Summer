@@ -6,12 +6,8 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Wing.Runtime
 {
-    /// <summary>IWingSquad over the in-tree squadron: pilot generation, portraits, the
-    /// saved-pilot lookup, the squadron page PILOT STUDIO hosts, adversary flights and survivor tracking. Survivors, portraits and adversary flights live in
-    /// WingSquad; the pilot generator and the saved-pilot view are built here.</summary>
     internal sealed class WingSquadService : IWingSquad
     {
-        /// <summary>Name, callsign, background and persona of a pilot drawn from <paramref name="seed"/>. No roster recruitment.</summary>
         public bool TryCreatePilot(int seed, out string name, out string callsign,
             out string background, out int persona)
         {
@@ -84,14 +80,13 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             return names;
         }
 
-        // ponytail: one hosted squadron (the latest PILOT build); the console it lived on takes the old one with it.
         private WmcWing squadron;
 
         public void BuildSquadron(int page, AvFlow flow, AvConsole console)
         {
             var s = squadron = new WmcWing();
             s.Build(flow, flow.Ticker, page);
-            // The WMC's context (rows, wing, client) is filled bezel or not; the page refreshes at the ticker's rate while it shows.
+
             flow.Ticker.Add(page, AvTickRate.Fast, () =>
             {
                 WmcPanel panel = WmcPanel.Instance;
@@ -99,7 +94,7 @@ namespace BoscaliSummer.Modules.Wing.Runtime
                 panel.FillContext();
                 s.Refresh(panel.Context);
             });
-            // As the WMC did on a tab change: a studio field lets go of the keyboard and a pick list closes.
+
             console.PageChanged += _ => { WmcNameField.BlurAny(); AvPopup.CloseAny(); };
         }
 

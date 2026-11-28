@@ -1,10 +1,5 @@
 namespace BoscaliSummer.Core.Contracts
 {
-    /// <summary>
-    /// Narrow seam for the camera surface mark: its state and the three actions a target
-    /// screen may offer. Support owns the delivery into an armed support action; QoL owns
-    /// the camera/HUD behaviour behind <see cref="IObservationSource"/>.
-    /// </summary>
     internal interface ICameraTargetService
     {
         bool Available { get; }

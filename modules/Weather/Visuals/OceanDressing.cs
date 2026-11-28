@@ -11,26 +11,13 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Weather.Visuals
 {
-    /// <summary>
-    /// The sea (2026-10-19). Swaps the shader of the game's own water material (<c>WaterMat</c> on <c>LevelInfo.ocean</c>) for
-    /// <c>Boscali/Ocean</c> and feeds it every frame: sixteen Gerstner waves from <see cref="SeaState"/>, which follow the mission wind or the
-    /// local storm (cover and rain from <see cref="IWeatherView"/>) and build over ~45 s; ships keep a calm ring so hulls do not cut through
-    /// crests; low aircraft leave a wash (<see cref="SeaSpray"/>). The swap is in place, so LevelInfo keeps writing the map textures and the
-    /// floating-origin offset; releasing restores the vanilla shader and the underlay plane. Wave phases and texture offsets are kept in
-    /// doubles relative to an anchor on a 2 km grid near the camera, carried across anchor moves, so nothing slides or loses precision far
-    /// from the map centre. Client-local and cosmetic: the game's physics and splashes still use the flat sea.
-    /// </summary>
-    // After WeatherManager (100): the sea copies RenderSettings fog and ambient into its material, and LevelInfo rewrites them with vanilla's
-    // values once a second before RainAtmosphere puts the overcast back; read earlier, the sea flashed blue and unfogged for one frame each
-    // second (2026-10-19).
     [DefaultExecutionOrder(101)]
     internal sealed class OceanDressing : MonoBehaviour, ISceneService, IClientEffect
     {
-        // Live-tunable through the bridge while a look pass runs (static on purpose).
         internal static float ForcedWind = -1f;
         internal static float ReflectionGain = 1f, ScatterGain = 0.6f, GustContrast = 0.45f;
         internal static float DisplaceStart = 900f, DisplaceEnd = 2200f;
-        // Linear. Deep sea is dark blue (0.01, 0.16, 0.27 drew a swimming-pool cyan from altitude, live check 2026-10-19).
+
         internal static Color CalmDeep = new Color(0.0045f, 0.052f, 0.130f), StormDeep = new Color(0.03f, 0.065f, 0.08f);
         internal static Color ScatterColour = new Color(0.1f, 0.55f, 0.48f), FoamTint = new Color(0.93f, 0.96f, 0.98f);
 
@@ -57,10 +44,6 @@ namespace BoscaliSummer.Modules.Weather.Visuals
             CalmId = Shader.PropertyToID("_OceanCalm"), WashId = Shader.PropertyToID("_OceanWash"), WashDirId = Shader.PropertyToID("_OceanWashDir"),
             SkyId = Shader.PropertyToID("_OceanSky");
 
-        // Texture layers, each a tile size (m), a strength and a drift speed (m/s) along the wind turned by an angle (rad): ripples A and B,
-        // foam cells, streaks (sampled 5x longer along the wind), gust patches (drifting with the wind itself), and coarse ripples C that keep
-        // the sea textured from 0.5 to 5 km (the fine two mip flat there; live check 2026-10-19).
-        // Ripples and streaks use wind-aligned coordinates; foam and gusts use global xz.
         private static readonly int[] LayerIds =
         {
             Shader.PropertyToID("_RippleA"), Shader.PropertyToID("_RippleB"), Shader.PropertyToID("_FoamUV"),
@@ -159,7 +142,7 @@ namespace BoscaliSummer.Modules.Weather.Visuals
                 return;
             }
             float dt = Time.deltaTime;
-            renderTime = (renderTime + dt) % 1000f; // render-only
+            renderTime = (renderTime + dt) % 1000f;
             spray.Tick(camera, Datum.LocalSeaY, WaveHeight, settings.SeaSprayEnabled.Value, dt);
             if (!settings.OceanWavesEnabled.Value || !Attach(level))
             {
@@ -183,7 +166,7 @@ namespace BoscaliSummer.Modules.Weather.Visuals
             MeshRenderer renderer = level.ocean != null ? level.ocean.GetComponent<MeshRenderer>() : null;
             if (renderer == null || renderer.sharedMaterial == null) return false;
             water = renderer.sharedMaterial;
-            // Borrow the game's own water textures by name before the swap hides the Shader Graph's slots.
+
             Texture ripple = null, foam = null, streak = null, gust = null;
             foreach (string name in water.GetTexturePropertyNames())
             {
@@ -241,7 +224,6 @@ namespace BoscaliSummer.Modules.Weather.Visuals
                 : SeaState.SeaWindFromConditions(windSpeed, level.conditions);
             seaWind = ForcedWind >= 0f ? target : SeaState.Ease(seaWind, target, dt);
 
-            // Waves turn toward the wind slowly (12 degrees a minute) about the anchor; the swell keeps the heading it opened with.
             float windDeg = windSpeed > 0.3f ? Mathf.Atan2(wind.x, wind.z) * Mathf.Rad2Deg : baseDeg;
             if (!headed)
             {
@@ -273,7 +255,7 @@ namespace BoscaliSummer.Modules.Weather.Visuals
                 leanSum += steep * (float)k * amplitude[i];
                 crest += amplitude[i];
             }
-            // Never let the train fold over: the summed lean stays under 0.95.
+
             float q = leanSum > 0.95f ? steep * 0.95f / leanSum : steep;
             for (int i = 0; i < Waves; i++)
             {
@@ -326,7 +308,6 @@ namespace BoscaliSummer.Modules.Weather.Visuals
             Upload(level, crest, cover, rain, snow, overcastShade, gustBoost, stormCore);
         }
 
-        /// <summary>Re-anchors on the 2 km grid and carries every phase and offset across, so the sea does not jump.</summary>
         private void MoveAnchor(GlobalPosition eye)
         {
             double ax = Math.Round(eye.x / Anchor) * Anchor, az = Math.Round(eye.z / Anchor) * Anchor;
@@ -363,7 +344,6 @@ namespace BoscaliSummer.Modules.Weather.Visuals
             return new Vector2(Mathf.Sin(rad), Mathf.Cos(rad));
         }
 
-        /// <summary>Scrolls each texture layer downwind: ripples and foam with the surface drift, gust patches with the wind itself.</summary>
         private void DriftTextures(float dt)
         {
             for (int t = 0; t < Tile.Length; t++)
@@ -377,7 +357,6 @@ namespace BoscaliSummer.Modules.Weather.Visuals
             }
         }
 
-        /// <summary>The eight nearest ships within 4 km keep a calm ring: flat inside 0.9 of their radius, full waves by 1.9.</summary>
         private void FindShips(Camera camera)
         {
             calmCount = 0;
@@ -406,7 +385,6 @@ namespace BoscaliSummer.Modules.Weather.Visuals
             }
         }
 
-        // Share the existing four interaction slots with aircraft: no extra shader loop, particles or texture reads.
         private void AddShipWakes(int firstSlot)
         {
             for (int i = 0; i < calmCount && firstSlot < wash.Length; i++)
@@ -421,7 +399,7 @@ namespace BoscaliSummer.Modules.Weather.Visuals
                 heading /= speed;
                 float radius = Mathf.Max(ship.maxRadius, 4f);
                 GlobalPosition g = ship.transform.position.ToGlobalPosition();
-                // Begin at the stern rather than drawing a white wedge through the hull.
+
                 wash[firstSlot] = new Vector4((float)(g.x - anchorX) - heading.x * radius * 0.9f,
                     (float)(g.z - anchorZ) - heading.y * radius * 0.9f, Mathf.Clamp(radius * 0.14f, 3f, 22f), strength);
                 washDir[firstSlot] = new Vector4(heading.x, heading.y, SeaState.ShipWakeLength(speed, radius), 1f);
@@ -461,7 +439,7 @@ namespace BoscaliSummer.Modules.Weather.Visuals
             water.SetVector(AnchorId, new Vector4((float)anchorX, (float)anchorZ, 0f, 0f));
             water.SetVector(DispId, new Vector4(DisplaceStart, DisplaceEnd, renderTime, Interactions ? 1f : 0f));
             water.SetVector(WindId, new Vector4(windDir.x, windDir.y, SeaState.Ripples(seaWind), GustContrast));
-            // Breaking cores are a fifth of the whitecap coverage (Monahan's stage A); the rest is the foam lace they leave.
+
             water.SetVector(SeaId, new Vector4(SeaState.Roughness(seaWind), SeaState.WhitecapSigma(coverage * 0.2f), SeaState.WhitecapSigma(coverage), coverage));
             water.SetVector(Sea2Id, new Vector4(SeaState.Streaks(seaWind), Mathf.Lerp(0.25f, 1f, storm), probeMips, ReflectionGain));
             for (int t = 0; t < Tile.Length; t++)
@@ -476,8 +454,7 @@ namespace BoscaliSummer.Modules.Weather.Visuals
             water.SetColor(ScatterId, new Color(ScatterColour.r, ScatterColour.g, ScatterColour.b, ScatterGain * scatterScale));
             water.SetColor(FoamTintId, FoamTint);
             water.SetVector(AmbientId, new Vector4(skyIrradiance[0].r, skyIrradiance[0].g, skyIrradiance[0].b, 1f));
-            // The shader works in linear light: the raw sRGB fog colour fogged the far sea paler and greyer than the terrain beside it,
-            // a grey band along the horizon (live check 2026-10-19).
+
             water.SetColor(FogColourId, RenderSettings.fogColor.linear);
             water.SetVector(FogId, new Vector4(RenderSettings.fogDensity, RenderSettings.fogMode == FogMode.ExponentialSquared ? 1f : 0f,
                 RenderSettings.fog ? 1f : 0f, main != null && main.cookie != null ? 1f : 0f));
@@ -508,7 +485,7 @@ namespace BoscaliSummer.Modules.Weather.Visuals
             {
                 water.SetFloat(WeatherSpanId, 0f);
             }
-            // The opaque underlay sits 2 m under the sea; sink it under the deepest trough or it cuts the troughs off.
+
             if (underlay != null) underlay.localPosition = underlayHome + Vector3.down * Mathf.Min(crest + 0.5f, 10f);
         }
     }

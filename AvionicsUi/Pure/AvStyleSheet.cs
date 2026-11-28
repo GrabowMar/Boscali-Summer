@@ -4,48 +4,31 @@ using System.Globalization;
 
 namespace NOAvionics
 {
-    /// <summary>Where a colour comes from once the game's live theme is known.</summary>
     public enum AvColorRef
     {
-        /// <summary>Nothing was declared; the widget keeps whatever it had.</summary>
         None,
 
-        /// <summary>A literal from the sheet.</summary>
         Fixed,
 
-        /// <summary>The mission theme's "all clear" accent, whatever the player has chosen.</summary>
         Accent,
 
-        /// <summary>The theme's friendly-symbology colour.</summary>
         Friendly,
 
         Warning,
         Alert,
 
-        /// <summary>The theme's hostile-symbology colour.</summary>
         Hostile,
 
-        /// <summary>The theme's neutral-symbology colour.</summary>
         Neutral,
 
-        /// <summary>The theme's selected-unit colour.</summary>
         Selected,
     }
 
-    /// <summary>
-    /// A colour as the stylesheet knows it: either a literal, or a reference to a live
-    /// theme colour that only exists at paint time, optionally scaled in alpha.
-    ///
-    /// Rails must stay literal so a status colour cannot vanish when a mission theme
-    /// shifts; interactive chrome should reference <see cref="AvColorRef.Accent"/> so the
-    /// panels follow the player's chosen theme. The sheet is where that choice is made.
-    /// </summary>
     public readonly struct AvPaint
     {
         public readonly AvColorRef Kind;
         public readonly Rgba Value;
 
-        /// <summary>Alpha applied to a theme reference. Ignored for a literal.</summary>
         public readonly float Alpha;
 
         public AvPaint(Rgba value)
@@ -67,10 +50,6 @@ namespace NOAvionics
         public static AvPaint None => default(AvPaint);
     }
 
-    /// <summary>
-    /// Everything one class-set resolves to. Nullable-by-flag rather than by
-    /// <c>Nullable&lt;T&gt;</c> so the struct stays cheap to copy in a build loop.
-    /// </summary>
     public struct AvStyle
     {
         public AvPaint Background;
@@ -102,7 +81,6 @@ namespace NOAvionics
         public float Glow;
         public bool HasGlow;
 
-        /// <summary>Overlay <paramref name="over"/> onto this style; declared properties win.</summary>
         public AvStyle Merge(AvStyle over)
         {
             AvStyle r = this;
@@ -121,27 +99,12 @@ namespace NOAvionics
         }
     }
 
-    /// <summary>
-    /// A parsed <c>.avss</c> stylesheet: the panels' look as data rather than as literals
-    /// scattered through the build code.
-    ///
-    /// The point is the edit loop. Every visual value used to be a number inside a
-    /// <c>new Rect(...)</c> or a <c>Color</c> constructor, so changing the look meant a
-    /// rebuild, a deploy and a relaunch. Here it is a text file both mods read, which the
-    /// running game can be told to re-read.
-    ///
-    /// The grammar is deliberately small — class selectors, one optional state, and a flat
-    /// property list. There are no descendant combinators, so the cascade is "every rule
-    /// whose classes are a subset of the queried classes, in source order". That is
-    /// predictable enough to debug from the file alone, and it keeps the parser short
-    /// enough to be worth trusting.
-    /// </summary>
     public sealed class AvStyleSheet
     {
         private sealed class Rule
         {
             public string[] Classes;
-            public string State;      // null for the base rule
+            public string State;
             public AvStyle Style;
             public int Order;
         }
@@ -153,23 +116,17 @@ namespace NOAvionics
 
         private readonly Dictionary<string, AvStyle> cache =
             new Dictionary<string, AvStyle>(StringComparer.Ordinal);
-        // One class cache per state, so a stateful lookup (every hover, press and row rebind) builds no "classes|state" key.
+
         private readonly Dictionary<string, Dictionary<string, AvStyle>> stateCache =
             new Dictionary<string, Dictionary<string, AvStyle>>(StringComparer.Ordinal);
 
         private readonly Dictionary<string, AvPaint> paints =
             new Dictionary<string, AvPaint>(StringComparer.OrdinalIgnoreCase);
 
-        /// <summary>Problems found while parsing, as "line N: message". Never throws.</summary>
         public List<string> Errors { get; } = new List<string>();
 
         public int RuleCount => rules.Count;
 
-        /// <summary>
-        /// Parse a sheet. A malformed sheet still returns — with whatever rules were
-        /// readable and the rest listed in <see cref="Errors"/> — because the caller's
-        /// fallback is "keep the last good sheet", not "show the player nothing".
-        /// </summary>
         public static AvStyleSheet Parse(string text)
         {
             var sheet = new AvStyleSheet();
@@ -183,7 +140,6 @@ namespace NOAvionics
 
             while (i < stripped.Length)
             {
-                // Count lines as we skip whitespace so error messages can name one.
                 while (i < stripped.Length && char.IsWhiteSpace(stripped[i]))
                 {
                     if (stripped[i] == '\n') line++;
@@ -233,7 +189,7 @@ namespace NOAvionics
                         sheet.Errors.Add("unterminated comment");
                         break;
                     }
-                    // Keep the newlines so line numbers in errors stay honest.
+
                     for (int k = i; k < end; k++) if (text[k] == '\n') sb.Append('\n');
                     i = end + 2;
                     continue;
@@ -253,7 +209,6 @@ namespace NOAvionics
                 return;
             }
 
-            // A selector may list several comma-separated targets.
             foreach (string one in selector.Split(','))
             {
                 string sel = one.Trim();
@@ -322,7 +277,7 @@ namespace NOAvionics
                     case "color": style.Color = ParsePaint(parts, 0, line); break;
 
                     case "border":
-                        // "border: <width> <colour>", or just a colour at 1px.
+
                         if (parts.Length >= 2 && TryNumber(parts[0], out float bw))
                         {
                             style.BorderWidth = bw;
@@ -350,7 +305,7 @@ namespace NOAvionics
 
                     case "height":
                         if (TryNumber(parts[0], out float h)) { style.Height = h; style.HasHeight = true; }
-                        // "height: auto" is the default, so it needs no flag.
+
                         break;
 
                     case "width":
@@ -404,7 +359,6 @@ namespace NOAvionics
             return style;
         }
 
-        /// <summary>Substitute <c>:root</c> variables, one level deep plus chained aliases.</summary>
         private string Resolve(string value)
         {
             string current = value;
@@ -423,7 +377,6 @@ namespace NOAvionics
             string token = Resolve(parts[from]).Trim();
             string[] expanded = token.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
 
-            // A variable can carry a live theme reference plus alpha just like a literal.
             AvColorRef kind = ThemeRef(expanded[0]);
             if (kind != AvColorRef.None && kind != AvColorRef.Fixed)
             {
@@ -433,7 +386,6 @@ namespace NOAvionics
                 return new AvPaint(kind, alpha);
             }
 
-            // Re-split, because a variable may itself expand to "#RRGGBB aa".
             string hex = expanded[0];
 
             if (!TryHex(hex, out Rgba rgb))
@@ -442,7 +394,6 @@ namespace NOAvionics
                 return AvPaint.None;
             }
 
-            // Alpha may be the rest of the variable's own value, or the next token here.
             if (expanded.Length > 1 && TryAlpha(expanded[1], out float ea))
                 return new AvPaint(rgb.WithAlpha(ea));
 
@@ -492,7 +443,6 @@ namespace NOAvionics
             return true;
         }
 
-        /// <summary>Alpha is two hex digits ("f2"), matching how the colours are written.</summary>
         private static bool TryAlpha(string token, out float alpha)
         {
             alpha = 1f;
@@ -509,15 +459,6 @@ namespace NOAvionics
         private static bool TryNumber(string token, out float value) =>
             float.TryParse(token, NumberStyles.Float, CultureInfo.InvariantCulture, out value);
 
-        // ------------------------------------------------------------------ resolution
-
-        /// <summary>
-        /// The style for a set of classes in a given state.
-        ///
-        /// Every rule whose classes are a subset of <paramref name="classes"/> applies, in
-        /// source order; state rules apply after the stateless ones, so <c>.card:hover</c>
-        /// always wins over <c>.card</c> regardless of where they sit in the file.
-        /// </summary>
         public AvStyle Resolve(string classes, string state = null)
         {
             if (string.IsNullOrEmpty(classes)) return default(AvStyle);
@@ -531,7 +472,6 @@ namespace NOAvionics
 
             var style = new AvStyle();
 
-            // Base rules first, then state rules, each in source order.
             for (int pass = 0; pass < 2; pass++)
             {
                 for (int i = 0; i < rules.Count; i++)
@@ -569,7 +509,6 @@ namespace NOAvionics
             return true;
         }
 
-        /// <summary>A <c>:root</c> variable as a colour.</summary>
         public AvPaint Paint(string name, Rgba fallback)
         {
             if (paints.TryGetValue(name, out AvPaint cached)) return cached;
@@ -577,7 +516,7 @@ namespace NOAvionics
             string[] parts = raw.Trim().Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
             if (parts.Length == 0) return new AvPaint(fallback);
             AvPaint parsed = ParsePaint(parts, 0, 0);
-            // Store the declaration, so live theme references still resolve at paint time.
+
             if (parsed.HasValue) paints[name] = parsed;
             return parsed.HasValue ? parsed : new AvPaint(fallback);
         }

@@ -2,7 +2,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Core.Contracts
 {
-    // Optional read-only view of verified native glass. The consumer owns the bounded output buffer.
     internal interface ICanopyGlassView
     {
         int Resolve(Transform cockpit, Vector3 eye, int layerMask, CanopyPane[] output);

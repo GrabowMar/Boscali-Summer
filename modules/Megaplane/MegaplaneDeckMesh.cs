@@ -5,7 +5,6 @@ using UnityEngine.Rendering;
 
 namespace BoscaliSummer.Modules.Megaplane
 {
-    /// <summary>Share material draws among fixed cockpit fittings in the same local frame.</summary>
     internal static class MegaplaneDeckMesh
     {
         internal static void Batch(Dictionary<string, Transform> nodes, List<Renderer> near)
@@ -27,7 +26,7 @@ namespace BoscaliSummer.Modules.Megaplane
             foreach (string nodeName in names)
             {
                 if (!nodes.TryGetValue(nodeName, out Transform node)) continue;
-                // Installed far renderers and attached fittings are children of their source node.
+
                 if (node.parent != cockpit || node.childCount != 0 ||
                     !node.gameObject.activeSelf || !node.TryGetComponent(out MeshFilter filter) || filter.sharedMesh == null ||
                     !node.TryGetComponent(out MeshRenderer renderer) || !near.Contains(renderer) ||
@@ -84,7 +83,7 @@ namespace BoscaliSummer.Modules.Megaplane
             {
                 Mesh mesh = source.Filter.sharedMesh;
                 near.Remove(source.Renderer);
-                // Keep the authored node and discard its dedicated render data after copying it.
+
                 Object.DestroyImmediate(source.Renderer);
                 Object.DestroyImmediate(source.Filter);
                 if (!nodes.Values.Any(t => t.TryGetComponent(out MeshFilter other) && other.sharedMesh == mesh))

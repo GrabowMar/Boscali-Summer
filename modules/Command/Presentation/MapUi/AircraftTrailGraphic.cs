@@ -4,11 +4,6 @@ using UnityEngine.UI;
 
 namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 {
-    /// <summary>
-    /// One input-transparent vector layer for observed aircraft history. The newest stroke is glued to
-    /// the icon's own transform every frame, so the trail never lags or detaches from the plane; the
-    /// older samples are projected once per view change and reused.
-    /// </summary>
     [RequireComponent(typeof(CanvasRenderer))]
     internal sealed class AircraftTrailGraphic : MaskableGraphic
     {
@@ -16,9 +11,9 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
         private const int Samples = 12;
         private const float SampleInterval = .45f;
         private const float TrailSeconds = 5.4f;
-        // Model units per second; the relief is 900 units per 81.92 km, so this is about 3.6 km/s.
+
         private const float MaximumModelSpeed = 40f;
-        // The head redraws only when an icon moved this far (squared pixels).
+
         private const float HeadMoveSqr = .36f;
 
         private sealed class Track
@@ -42,7 +37,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
         private float now;
         private float nextRefresh;
         private int lastViewRevision = -1;
-        // Bumped whenever cached screen points stop matching the view; 0 marks "never projected".
+
         private int projection = 1;
         private int projectedView = -1;
         private Rect projectedRect;
@@ -74,7 +69,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             track.Ink = ink;
             if (track.Count > 0 && now - track.LastSample < SampleInterval) return;
             int previous = (track.Next + Samples - 1) % Samples;
-            // A spawn or respawn moves the icon across the map in one step: that is not a flown path.
+
             if (track.Count > 0 && (modelPoint - track.Points[previous]).magnitude >
                 MaximumModelSpeed * (now - track.LastSample)) track.Count = 0;
             if (track.Count > 0 && (modelPoint - track.Points[previous]).sqrMagnitude < .04f)
@@ -117,7 +112,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             SetVerticesDirty();
         }
 
-        /// <summary>Every frame: pin each trail's head to where its icon is drawn right now.</summary>
         internal void Follow()
         {
             bool moved = false;
@@ -181,10 +175,10 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                     if (age > TrailSeconds) continue;
                     if (!Project(track, ai, rect, out Vector2 from) || !Project(track, bi, rect, out Vector2 to)) continue;
                     core.a = (byte)(165f * Mathf.Clamp01(1f - age / TrailSeconds) * track.Ink.a / 255f);
-                    // One stroke: the wide feather is the halo, and it keeps the layer in budget.
+
                     MapStroke.Segment(mesh, from, to, 1.4f, 2.4f, core);
                 }
-                // The live stroke from the last sample to the icon itself; a respawn jump is not drawn.
+
                 int newest = (track.Next + Samples - 1) % Samples;
                 if (!track.HasHead || !Project(track, newest, rect, out Vector2 tail) ||
                     (track.Head - tail).sqrMagnitude > maximumHead * maximumHead) continue;

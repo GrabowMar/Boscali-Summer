@@ -8,7 +8,6 @@ using static BoscaliSummer.Core.Diagnostics.AutomationArgs;
 
 namespace BoscaliSummer.Modules.Radio.Runtime
 {
-    /// <summary>Exercises file loading on a silent, isolated programme using only generated fixtures.</summary>
     public static class RadioLoadProbe
     {
         private sealed class Fixture : IDisposable

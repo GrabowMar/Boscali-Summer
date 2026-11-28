@@ -5,11 +5,6 @@ using BoscaliSummer.Core.Ui;
 
 namespace BoscaliSummer.Modules.Radio.Presentation
 {
-    /// <summary>
-    /// What the radio is playing as one cockpit line: the station or deck, the track, and its
-    /// progress. A read-only mirror of the RAD screen's own state while the pilot is flying
-    /// with the map closed; it tunes, starts and stops nothing.
-    /// </summary>
     internal sealed class RadioHudLine : HudLineWidget
     {
         private const string WidgetOwner = "radio-now-playing";

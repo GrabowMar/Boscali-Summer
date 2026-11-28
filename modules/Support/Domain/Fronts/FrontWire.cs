@@ -8,7 +8,7 @@ namespace BoscaliSummer.Modules.Support.Domain.Fronts
     {
         public ProgrammeId Id;
         public byte Percent;
-        /// <summary>Seconds left of the build (the full build time while the bar is still filling).</summary>
+
         public ushort BuildLeft;
         public ushort Row;
         public byte Kind, Owner;
@@ -21,21 +21,21 @@ namespace BoscaliSummer.Modules.Support.Domain.Fronts
     {
         public byte Code;
         public short A, B;
-        /// <summary>Host mission second the line was written.</summary>
+
         public float Time;
     }
 
     internal sealed class FrontRow
     {
         public sbyte Superiority;
-        /// <summary>Superiority terms, 2 bits each (0 even, 1 ahead, 2 behind).</summary>
+
         public byte Terms;
         public ushort Budget;
         public FrontDirective Directive;
         public byte PriorityPct;
         public bool HasFocus;
         public float FocusX, FocusZ;
-        /// <summary>Host mission second the directive lock ends (0 = free) and who holds it.</summary>
+
         public float DirectiveLockUntil;
         public string DirectiveBy = "";
         public readonly List<FrontQueueRow> Queue = new List<FrontQueueRow>();
@@ -58,7 +58,7 @@ namespace BoscaliSummer.Modules.Support.Domain.Fronts
                 HasFocus != o.HasFocus || !SpaceMirror.SamePoint(FocusX, o.FocusX) || !SpaceMirror.SamePoint(FocusZ, o.FocusZ) ||
                 !SpaceMirror.SameExpiry(DirectiveLockUntil, o.DirectiveLockUntil) || (DirectiveBy ?? "") != (o.DirectiveBy ?? "") ||
                 Queue.Count != o.Queue.Count || Log.Count != o.Log.Count) return false;
-            // BuildLeft is not compared: it only counts down, and the client counts with it
+
             for (int i = 0; i < Queue.Count; i++)
             {
                 FrontQueueRow a = Queue[i], b = o.Queue[i];
@@ -70,7 +70,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Fronts
         }
     }
 
-    /// <summary>One faction's front state, always a full snapshot to that faction only. Times are host mission seconds; on the wire an expiry is the seconds left from <see cref="FactionStateData{T}.Now"/>.</summary>
     internal sealed class FrontStateData : FactionStateData<FrontStateData>
     {
         public readonly FrontRow[] Fronts = { new FrontRow(), new FrontRow(), new FrontRow() };
@@ -92,7 +91,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Fronts
         }
     }
 
-    /// <summary>Engine-free front state codec. Every reader returns an inert value (Protocol 0 or the foreign byte alone) instead of throwing.</summary>
     internal static class FrontWire
     {
         public const int MaxQueue = FrontRules.MaxQueue, MaxLog = FrontRules.LogCapacity, MaxName = 16;

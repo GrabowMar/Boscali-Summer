@@ -45,7 +45,7 @@ namespace BoscaliSummer.Modules.Wing.Runtime
                         var output = new List<string> { "Wing Command " + WingLog.FullVersion };
                         output.Add("Build=" + typeof(Plugin).Assembly.ManifestModule.ModuleVersionId);
                         var settings = WingSettings.Instance;
-                        // Explicit numeric/boolean/enum fields only. Never dump the config file.
+
                         output.Add($"AI: configuredMode={settings.Mode.Value}, activeMode={WingFidelity.Mode}");
                         output.Add($"Debug: verbose={settings.VerboseLogging.Value}, devTools={settings.DevTools.Value}");
                         output.AddRange(lines);
@@ -55,7 +55,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
                 }
                 catch (Exception)
                 {
-                    // Exception messages can disclose local paths or account names.
                     status = "Export failed. Check the plugin folder is writable and retry.";
                 }
             }

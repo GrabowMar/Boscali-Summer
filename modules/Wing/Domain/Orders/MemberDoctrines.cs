@@ -1,8 +1,5 @@
 namespace BoscaliSummer.Modules.Wing.Domain
 {
-    /// <summary>Doctrine one aircraft flies when it differs from its element's (spec WMC rebuild R3; R12's member level): a
-    /// base profile of its own, or sparse overrides of the per-aircraft axes (targets, reach, weapons, radar) on top of the
-    /// element's. Keyed by persistent aircraft id, at most <see cref="Max"/> aircraft.</summary>
     internal sealed class MemberDoctrines
     {
         public const int Max = 8;
@@ -21,7 +18,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
         public static bool PerAircraft(DoctrineAxis axis) =>
             axis == DoctrineAxis.Targets || axis == DoctrineAxis.Reach || axis == DoctrineAxis.Weapons || axis == DoctrineAxis.Radar;
 
-        /// <summary>What aircraft <paramref name="id"/> flies inside an element flying <paramref name="element"/>.</summary>
         public WingDoctrine Resolve(uint id, WingDoctrine element)
         {
             int i = Find(id);
@@ -33,15 +29,12 @@ namespace BoscaliSummer.Modules.Wing.Domain
             return d;
         }
 
-        /// <summary>Whether aircraft <paramref name="id"/> keeps its own value of <paramref name="axis"/> when its element's
-        /// changes (an override, or a profile of its own).</summary>
         public bool Has(uint id, DoctrineAxis axis)
         {
             int i = Find(id);
             return i >= 0 && (slots[i].HasBase || (slots[i].Mask & (1 << (int)axis)) != 0);
         }
 
-        /// <summary>False for an element-wide axis, id 0, or a ninth aircraft.</summary>
         public bool SetOverride(uint id, DoctrineAxis axis, byte value)
         {
             if (!PerAircraft(axis)) return false;
@@ -52,7 +45,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             return true;
         }
 
-        /// <summary>A profile of its own; its overrides go.</summary>
         public bool SetBase(uint id, WingDoctrine d)
         {
             int i = Claim(id);
@@ -63,10 +55,8 @@ namespace BoscaliSummer.Modules.Wing.Domain
             return true;
         }
 
-        /// <summary>Whether aircraft <paramref name="id"/> flies anything of its own (a profile, or any override).</summary>
         public bool Has(uint id) => Find(id) >= 0;
 
-        /// <summary>Aircraft <paramref name="id"/> flies its element's doctrine again; false when it had nothing of its own.</summary>
         public bool Forget(uint id)
         {
             int i = Find(id);

@@ -5,7 +5,6 @@ using BoscaliSummer.Modules.Support.Runtime;
 
 namespace BoscaliSummer.Modules.Support.Domain.Space
 {
-    /// <summary>The OPS domain a TASKED post belongs to. Wire values (2 bits on a post row); never renumber.</summary>
     internal enum TaskedDomain : byte { Space = 0, Cyber = 1, Sof = 2 }
 
     internal readonly struct TaskedKind
@@ -18,10 +17,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
         { Action = action; Domain = domain; Label = label; }
     }
 
-    /// <summary>
-    /// Everything that may ride the TASKED board: the CALL sheet's actions (SPACE rod and friends) and the CYBER BURN packages, which
-    /// are never CALL rows. One lookup for validity, label and domain, so the board and the wire agree.
-    /// </summary>
     internal static class TaskedKinds
     {
         public static bool TryGet(SupportActionId action, out TaskedKind kind)
@@ -51,14 +46,12 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
             return false;
         }
 
-        /// <summary>A host-built post (a CYBER package or a SOF team post): one fixed point, the maker the only contributor, never a SPACE rod.</summary>
         public static bool IsHostPost(SupportActionId action) => SofPosts.IsPost(action) || CyberPackages.TryOfAction(action, out _);
 
         public static TaskedDomain DomainOf(SupportActionId action) => TryGet(action, out TaskedKind kind) ? kind.Domain : TaskedDomain.Space;
 
         public static string Label(SupportActionId action) => TryGet(action, out TaskedKind kind) ? kind.Label : "TASKED";
 
-        /// <summary>The 3-letter domain slab of a board row.</summary>
         public static string Slab(TaskedDomain domain) => domain == TaskedDomain.Cyber ? "CYB" : domain == TaskedDomain.Sof ? "SOF" : "SPC";
     }
 }

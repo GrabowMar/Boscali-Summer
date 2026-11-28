@@ -10,7 +10,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Squad.Networking
 {
-    /// <summary>Revision is the last full snapshot the client applied; zero asks for a full one.</summary>
     [NetworkMessage]
     internal struct SquadQuery { public byte Protocol; public uint Scene, Token, Revision; }
 
@@ -21,20 +20,19 @@ namespace BoscaliSummer.Modules.Squad.Networking
         public uint Scene, Token, Event;
         public PilotView Pilot;
         public bool Hunt;
-        /// <summary>Enemy heat on the pilot, percent of the threshold; <see cref="NoHeat"/> while hunts are off.</summary>
+
         public byte Heat;
         public const byte NoHeat = 255;
         public int Bonus, Origin, ActiveIndex, HuntId;
         public string Status, Speaker, Chatter;
         public EnemyWingView[] Wings;
         public uint Revision;
-        /// <summary>The host's board still matches <see cref="Revision"/>; only the header travels.</summary>
+
         public bool Unchanged;
     }
 
     internal sealed class SquadNet : MonoBehaviour
     {
-        /// <summary>Version 3 adds the content revision and the header-only unchanged reply; 4 adds the heat byte.</summary>
         internal const byte ProtocolVersion = 4;
         private const float FastPoll = 1f, IdlePoll = 5f;
         private SquadManager manager;
@@ -50,7 +48,6 @@ namespace BoscaliSummer.Modules.Squad.Networking
         internal void Configure(SquadManager owner) { manager = owner; InstallSerializers(); }
         internal void ResetScene() { ResetClient(); nextReply.Clear(); }
 
-        // Client correlation only. A listen host changing faction must keep the server's reply limits.
         private void ResetClient() { scene++; pending = false; requestedHq = null; lastQuery = -10f; }
 
         private void Update()
@@ -68,10 +65,6 @@ namespace BoscaliSummer.Modules.Squad.Networking
             nextReply.Prune(now);
         }
 
-        /// <summary>
-        /// Polls once a second while a hunt is on or the board is being read, otherwise every
-        /// five; an unchanged board is answered with a header only.
-        /// </summary>
         internal void Request(bool fast)
         {
             if (!GameManager.GetLocalPlayer<Player>(out Player player) || player == null || player.HQ == null)
@@ -82,7 +75,7 @@ namespace BoscaliSummer.Modules.Squad.Networking
                 client.Player == null || !client.Player.IsAuthenticated))
             { manager.ClearLocal("Squad host link unavailable."); return; }
             if (requestedHq != player.HQ) { ResetClient(); requestedHq = player.HQ; manager.ClearLocal("Receiving squad intelligence."); }
-            // The host reads its own board in-process, so it keeps the fast cadence for free.
+
             if (pending || Time.unscaledTime - lastQuery < (fast || server ? FastPoll : IdlePoll)) return;
             lastQuery = Time.unscaledTime;
             if (server)
@@ -112,8 +105,7 @@ namespace BoscaliSummer.Modules.Squad.Networking
             if (GameAccess.IsServer() || !pending || snapshot.Protocol != ProtocolVersion || snapshot.Scene != scene ||
                 snapshot.Token != token || !GameManager.GetLocalPlayer<Player>(out Player local) || local == null || local.HQ != requestedHq) return;
             pending = false;
-            // An unchanged reply confirms the board already shown; ClearLocal zeroes the revision, so a
-            // cleared board is never "confirmed" and the next query asks for a full snapshot.
+
             if (!snapshot.Unchanged) manager.Apply(snapshot, PlayerIdentity.Of(local));
         }
 
@@ -129,11 +121,6 @@ namespace BoscaliSummer.Modules.Squad.Networking
             return value;
         }
 
-        /// <summary>
-        /// Readers never throw: a throw inside a Mirage handler can drop the connection. A foreign
-        /// protocol keeps only its header; data outside its bounds reads as protocol 0, which every
-        /// handler ignores.
-        /// </summary>
         private static void InstallSerializers()
         {
             MirageSerializers.Strict.Install<SquadQuery>((Action<NetworkWriter, SquadQuery>)((w, v) =>

@@ -8,11 +8,6 @@ using BoscaliSummer.Modules.Wing.Networking;
 using BoscaliSummer.Core.Math;
 namespace BoscaliSummer.Modules.Wing.Presentation
 {
-    /// <summary>TACTICAL › ORDERS (spec 2026-10-04 §4.2; mockup board/orders.html #p1) on kit v2: the cue line while a map order is armed
-    /// (HERE and CANCEL), the command card — 24 keys with the wing-key letter, a group rail, an input mark and an LED
-    /// for what each element flies — then REACT and the queue lane. A point or area
-    /// order latches its key and arms the map; a shift-click adds it to the scope's element lane instead. The
-    /// console body scrolls.</summary>
     internal sealed partial class WmcTactical
     {
         private AvRow cueRow;
@@ -42,10 +37,8 @@ namespace BoscaliSummer.Modules.Wing.Presentation
 
         private void BuildOrders(AvFlow f)
         {
-            // Who the orders go to, said once and pickable here (the same bar BEHAVIOUR shows as APPLY TO); table clicks still set it.
             scopeBar = f.Add(new WmcScopeBar(f.Content, "ORDERS TO"));
 
-            // The cue line: the armed order (HERE last-but-one, CANCEL at the right edge); hidden while nothing is armed.
             cueRow = f.Add(new AvRow(f.Content));
             here = cueRow.AddTrailing(new AvControl.Spec("HERE", Here));
             here.Help = "Orbit or hold where the scope is now.";
@@ -53,7 +46,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             cancel.Help = "Disarm the map order (Esc does too).";
             cueRow.Rect.gameObject.SetActive(false);
 
-            // The order keys come straight under the table and say who they go to; the profile slots live on BEHAVIOUR.
             referenceToggle = f.Buttons(new AvControl.Spec("SHOW COMMAND REFERENCE", ToggleReference, AvButtonStyle.Quiet, AvIcon.ChevronDown));
             referenceToggle.Controls[0].Cue = AvUiCue.Navigate;
             orderSection = f.Section(AvIcon.Flag, "ORDERS", "WING KEY + LETTER");
@@ -77,7 +69,7 @@ namespace BoscaliSummer.Modules.Wing.Presentation
                 react[i] = reactRow.Controls[i];
                 react[i].Help = OrderGrid.React[i].Tip;
             }
-            // The queue lane shows only while a step is queued (shift + a map order adds one).
+
             queue = f.Add(new WmcQueueLane(f.Content, RunQueue, ClearQueue));
             queue.SetHint("SHIFT + MAP ORDER ADDS");
             queue.Rect.gameObject.SetActive(false);
@@ -86,8 +78,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             UpdateReference(true);
         }
 
-        /// <summary>The grid's cells for jets or, with helicopters in scope, the helo swap (SUPPORT → TAKE OFF · RESCUE · LAND ·
-        /// CARGO). The key letter stays with the position.</summary>
         private void SetGrid(bool helos)
         {
             if (gridBuilt && helos == helosShown) return;
@@ -114,7 +104,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             WmcMotion.Punch(grid[k]);
             if (cell.Map != MapMode.Off)
             {
-                // The latched order again disarms it (the cue's CANCEL does too).
                 if (last.Map.Mode == cell.Map) last.Map.Disarm();
                 else last.Map.Arm(last, cell.Map);
                 return;
@@ -139,7 +128,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             });
         }
 
-        /// <summary>A maneuver is a one-shot order: flown through the pipeline, then back to the slot.</summary>
         private void PressReact(int i)
         {
             WmcMotion.Punch(react[i]);
@@ -150,7 +138,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             });
         }
 
-        /// <summary>The selected wingmen orbit the point they are over now, as their own element.</summary>
         private void Detach()
         {
             if (last.Scope.Kind == ScopeKind.Wing)
@@ -164,7 +151,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             WingOrders.Run(WingOrder.Tasked(WingTask.Orbit(at), last.Scope));
         }
 
-        /// <summary>HERE: the armed ORBIT or HOLD, at the scope's own position rather than a clicked point.</summary>
         private void Here()
         {
             if (last == null) return;
@@ -184,7 +170,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             });
         }
 
-        /// <summary>The scope's members' mean position and velocity (host).</summary>
         private bool Centroid(out Vec3 pos, out Vec3 vel)
         {
             pos = vel = Vec3.Zero;
@@ -220,7 +205,7 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             for (int k = 0; k < grid.Length; k++)
             {
                 GridCell cell = shownCells[k];
-                // LAND and CARGO are helicopter orders: a wing without one leaves their places empty instead of two dead keys.
+
                 bool availableType = heloInWing || allHelo || (cell.Order != GridOrder.Land && cell.Order != GridOrder.Cargo);
                 card.SetShown(k, availableType && (c.Count > 0 || cell.Order != GridOrder.Call));
                 string why = OrderGrid.Why(cell, c.CanOrder, c.Count, scoped, anyHelo);
@@ -283,8 +268,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             }
         }
 
-        /// <summary>Which elements fly each order now, as bits per <see cref="GridOrder"/>: the element's task (a form task is FORM UP, a
-        /// path MOVE, a held point HOLD, a guarded area CAP or SWEEP) and what its members are doing (RTB while recovering, ENGAGE).</summary>
         private void ComputeLeds(WmcContext c)
         {
             System.Array.Clear(ledBits, 0, ledBits.Length);
@@ -354,7 +337,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             }
         }
 
-        /// <summary>The queue: what each element flies now and the plan steps queued behind it (host); the toggle, RUN and CLEAR.</summary>
         private void RefreshQueue(WmcContext c)
         {
             WingPlans plans = c.CanOrder ? WingPlans.Instance : null;
@@ -372,7 +354,7 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             queue.Clear.Interactable = steps > 0;
             int key = steps * 131 + (c.CanOrder ? 2 : 0) + (plans != null && plans.Running ? 4 : 0) + (plans != null && plans.Completed ? 8 : 0)
                       + c.ScopeElement * 8191;
-            // An aborted plan keeps its runner, but its states are not shown (RUN flies every step again).
+
             PlanRunner runner = plans != null && (plans.Running || plans.Completed) ? plans.Runner : null;
             int lanes = 0;
             for (int e = 0; e < ElementRoster.MaxElements; e++)
@@ -381,7 +363,7 @@ namespace BoscaliSummer.Modules.Wing.Presentation
                 lanes++;
                 WingPlanner p = c.Wing != null && !c.Client && c.Wing.Roster.InUse(e) ? c.Wing.PlannerOf(e) : null;
                 key = key * 31 + (p != null && p.Active ? (int)p.Current.Kind + 1 : 0) + (plan != null ? plan.Steps[e].Count * 17 : 0);
-                // Each step's kind too: SORTIE's ▲/▼ reorders the steps without changing their count.
+
                 if (plan != null)
                     for (int s = 0; s < plan.Steps[e].Count; s++)
                         key = (key * 31 + (int)plan.Steps[e][s].Kind) * 7 + (runner != null ? (int)runner.State(e, s) : 0);
@@ -409,7 +391,7 @@ namespace BoscaliSummer.Modules.Wing.Presentation
                 : TaskCard.Short(p.Current, p.Leg, p.Lead != null ? p.Lead.Position : Vec3.Zero, p.Lead != null ? p.Lead.Speed : 0f));
             if (plans == null) return lineText.ToString();
             int shown = 0, hidden = 0;
-            PlanRunner runner = plans.Running || plans.Completed ? plans.Runner : null;   // after ABORT the old states are not the plan's
+            PlanRunner runner = plans.Running || plans.Completed ? plans.Runner : null;
             for (int s = 0; s < plans.Plan.Steps[e].Count; s++)
             {
                 StepState st = runner != null ? runner.State(e, s) : StepState.Pending;
@@ -445,7 +427,7 @@ namespace BoscaliSummer.Modules.Wing.Presentation
         {
             WingPlans plans = WingPlans.Instance;
             if (plans == null || last == null || !last.CanOrder) return;
-            // CLEAR also aborts a running plan: asked twice, as BEHAVIOUR › SORTIE's ABORT is.
+
             if (plans.Running && !queueGate.Press("clear", Time.unscaledTime))
             {
                 WingToast.Show("CLEAR again to stop the running plan and drop it");
@@ -455,7 +437,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             queueKey = int.MinValue;
         }
 
-        /// <summary>A member in scope jams now (ECM stays lit while one does); no allocation.</summary>
         private static bool JammingInScope(WmcContext c)
         {
             if (c.Wing == null || c.Client) return false;
@@ -468,9 +449,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             return false;
         }
 
-        /// <summary>Whether any scoped member is a helicopter or tiltwing, whether every one is, and whether the wing has one at all
-        /// (host; a client's rows carry no airframe class). Only an all-helicopter scope swaps SUPPORT for the helo keys: a mixed one
-        /// keeps RTB and REFIT; LAND and CARGO show while the wing has a helicopter.</summary>
         private static void HelosInScope(WmcContext c, out bool any, out bool all, out bool inWing)
         {
             any = all = inWing = false;

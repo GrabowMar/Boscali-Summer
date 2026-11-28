@@ -5,7 +5,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Core.Diagnostics
 {
-    /// <summary>One explicit sandbox inventory; never replaces or modifies game assets.</summary>
     public static class AssetBindingProbe
     {
         public static Dictionary<string, object> Read(Dictionary<string, object> args)

@@ -6,12 +6,8 @@ using HarmonyLib;
 using BoscaliSummer.Modules.Wing.Runtime;
 namespace BoscaliSummer.Modules.Wing.Patches
 {
-    /// <summary>The game methods the Wing patch classes (<c>WingModule.Patches</c>) must patch. Harmony skips
-    /// a class without a class-level [HarmonyPatch] silently, so startup compares what was patched with
-    /// what is expected and warns on every gap.</summary>
     internal static class PatchManifest
     {
-        /// <summary>"DeclaringType.Method" names that must be patched once <c>WingModule.Patches</c> is applied.</summary>
         internal static readonly string[] Expected =
         {
             "PilotPlayerState.PlayerAxisControls",
@@ -41,13 +37,10 @@ namespace BoscaliSummer.Modules.Wing.Patches
             "HUDUnitMarker.UpdateColor",
         };
 
-        /// <summary>The gap-check after BoscaliMod applies <c>WingModule.Patches</c>: read back what the Wing Harmony id patched and warn on every gap.
-        /// Only warns; a failed inventory check never disables the wing.</summary>
         internal static void Verify()
         {
             try
             {
-                // Same id BoscaliMod builds for this module ("wing" is WingModule's id).
                 var harmony = new Harmony(Plugin.PluginGuid + ".module.wing");
                 var names = new List<string>();
                 foreach (MethodBase m in harmony.GetPatchedMethods())

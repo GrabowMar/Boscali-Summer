@@ -52,7 +52,6 @@ namespace BoscaliSummer.Modules.Immersion
             world.Configure(context.Settings.Immersion);
             context.AddClientEffect(world);
 
-            // SET > COCKPIT is built from these rows (WORLD FX lands on SET > WORLD). Every row waits on the master.
             var s = context.Settings.Immersion;
             const string Motion = "COCKPIT MOTION", Look = "COCKPIT VISUALS", Sound = "COCKPIT AUDIO", World = "WORLD FX";
             ClientSettingToggle master = context.AddClientSetting("IMMERSION", "IMMERSION MASTER",

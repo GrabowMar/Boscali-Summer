@@ -3,17 +3,10 @@ using NOAvionics;
 
 namespace BoscaliSummer.Modules.Hud.Domain
 {
-    /// <summary>
-    /// The scope's colour tokens, pure. Ink, caution (amber) and warning (red) are the player's HUD theme; hi and dim are
-    /// derived from the ink (hi = ink toward white, dim = the ink 0.22 toward the edge colour, opaque, furniture only), so a
-    /// different HUD theme recolours the whole board. Faint is dim (LAYOUT.md 1: there is no fourth ink level; the name stays for the painters that still say it).
-    /// Plate and bg are near-black: there is no plate to draw them on, so only text that sits on a chip and the shade use them.
-    /// </summary>
     internal readonly struct ScopePalette
     {
         public static readonly Rgba PlateColor = new Rgba(0.043f, 0.110f, 0.157f), BgColor = new Rgba(0.020f, 0.051f, 0.078f);
 
-        /// <summary>How far toward white BRIGHT is lifted from the ink (LAYOUT.md 1: about 0.8 of the way: INK 97,255,153 to BRIGHT 223,255,235): a lit word reads a clear step above data.</summary>
         public const float HiLift = HudInk.HiLift;
 
         private readonly Rgba ink, hi, dim, amber, red;
@@ -27,7 +20,6 @@ namespace BoscaliSummer.Modules.Hud.Domain
             dim = HudInk.Dim(this.ink);
         }
 
-        /// <summary>The token's colour at <paramref name="alpha"/> (every token is opaque).</summary>
         public Rgba Of(ScopeTone tone, float alpha = 1f)
         {
             Rgba c;
@@ -40,11 +32,10 @@ namespace BoscaliSummer.Modules.Hud.Domain
                 case ScopeTone.Red: c = red; break;
                 case ScopeTone.Plate: c = PlateColor; break;
                 case ScopeTone.Bg: c = BgColor; break;
-                case ScopeTone.White: c = new Rgba(1f, 1f, 1f); break;      // not a board tone: the one-tone-brighter flash of a new CUE (CueTimeline.Raise)
+                case ScopeTone.White: c = new Rgba(1f, 1f, 1f); break;
                 default: c = ink; break;
             }
             return alpha >= 1f ? c : c.WithAlpha(c.A * (alpha < 0f ? 0f : alpha));
         }
-
     }
 }

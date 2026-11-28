@@ -4,7 +4,7 @@ using System.Collections.Generic;
 namespace BoscaliSummer.Modules.Support.Domain.Space
 {
     internal enum ContactClass : byte { EnemyGround, Neutral, Friendly, Decoy, PlayerAircraft }
-    // Capacity is retained for id stability but Mark never returns it: it would reveal that an id is admitted.
+
     internal enum MarkVerdict : byte { NoContact, Confirmed, Neutral, Friendly, Decoy, RateLimited, Capacity }
 
     internal readonly struct SpaceMark
@@ -20,7 +20,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
         }
     }
 
-    /// <summary>Host-only truth; the faction mirror must derive its probable classification separately.</summary>
     internal readonly struct SpaceContact
     {
         public readonly int Id, TypeId, ObservationGeneration;
@@ -52,15 +51,11 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
         }
     }
 
-    /// <summary>One faction's admitted observations and immutable confirmed ground points.</summary>
     internal sealed class SpaceContacts
     {
         public const int MaxReveals = 48, MaxMarks = 12, MaxPlayers = 128, AttemptsPerMinute = 6;
-        /// <summary>
-        /// The reserved identity WATCH OFFICER OVERLORD marks and posts under. It can never equal a real player identity
-        /// (a Steam id, or bit 63 plus a 32-bit index), so no human can post or claim as OVERLORD.
-        /// </summary>
-        public const ulong WatchOfficerId = ulong.MaxValue; // keep equal to Core PlayerIdentity.Reserved, which refuses it for every player
+
+        public const ulong WatchOfficerId = ulong.MaxValue;
         public const float RevealSeconds = 20f, BookedRevealSeconds = 45f, MovingMarkSeconds = 180f, StaticMarkSeconds = 480f, AttemptWindowSeconds = 60f;
 
         private readonly struct MarkRecord
@@ -158,7 +153,7 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
             if (retired || player == 0 || !SpaceRules.MissionTime(now)) return MarkVerdict.NoContact;
             Prune(now);
             bool admitted = reveals.TryGetValue(id, out SpaceContact contact) && now >= contact.ObservedAt;
-            // No verdict before the quota check may depend on whether the id is admitted, or probing leaks live ids.
+
             if (!players.TryGetValue(player, out PlayerRecord record))
             {
                 if (players.Count >= MaxPlayers) return MarkVerdict.NoContact;
@@ -179,8 +174,7 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
             }
             if (confirmed.TryGetValue(id, out int generation) && generation == contact.ObservationGeneration)
                 return marks.ContainsKey(id) ? MarkVerdict.Confirmed : MarkVerdict.NoContact;
-            // A full table answers NO CONTACT: Capacity here would confirm the id is a live enemy contact. The
-            // faction's live MARK count is public state the feed shows without any per-id verdict.
+
             if (marks.Count >= MaxMarks && !marks.ContainsKey(id)) return MarkVerdict.NoContact;
             float lifetime = contact.Moving ? MovingMarkSeconds : StaticMarkSeconds;
             if (!Deadline(now, lifetime, out float expiresAt)) return MarkVerdict.NoContact;
@@ -209,7 +203,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
             return true;
         }
 
-        /// <summary>Live reveals, host truth included: the caller derives the probable class for a client, never the verdict.</summary>
         public int CopyReveals(float now, List<SpaceContact> into)
         {
             into.Clear();
@@ -245,7 +238,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
             reveals.Clear(); confirmed.Clear(); marks.Clear(); players.Clear(); expired.Clear();
             if (stateGeneration == int.MaxValue) retired = true;
             else stateGeneration++;
-            // Observation ids never restart inside this object; old immutable provenance cannot match a new observation.
         }
 
         private bool TryRecord(int id, float now, out MarkRecord record)

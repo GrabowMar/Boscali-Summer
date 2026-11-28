@@ -5,7 +5,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Weather.Presentation
 {
-    /// <summary>The figures a sky is drawn with on its tile: cover and base of the high (0), mid (1) and low (2) layer.</summary>
     internal static class MetSkyFacts
     {
         public static float Cover(SkyDef d, int layer) => layer switch
@@ -17,7 +16,6 @@ namespace BoscaliSummer.Modules.Weather.Presentation
 
         public static float Base(SkyDef d, int layer) => layer == 0 ? d.Nominal.High.Base : layer == 1 ? d.Nominal.Mid.Base : d.Nominal.CloudBase;
 
-        /// <summary>The METAR-style group of the lowest layer that has cloud, or SKC.</summary>
         public static string Code(SkyDef d)
         {
             for (int layer = 2; layer >= 0; layer--)
@@ -35,10 +33,6 @@ namespace BoscaliSummer.Modules.Weather.Presentation
         }
     }
 
-    /// <summary>
-    /// The sky gallery: the skies of one class as tiles (cover bars for high, mid and low over a button with the number, name and code) and the AUTO tile in the last slot.
-    /// A tile click sets its sky; the sky the host set is latched and outlined.
-    /// </summary>
     internal sealed class MetSkyGallery : AvPart
     {
         public const int Columns = 4, TileCount = 7;
@@ -89,7 +83,6 @@ namespace BoscaliSummer.Modules.Weather.Presentation
             }
         }
 
-        /// <summary>A long sky name on two lines, broken at the space nearest its middle, so it never runs to the edge of its tile.</summary>
         private static string TwoLines(string name)
         {
             if (name.Length <= 16) return name;

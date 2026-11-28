@@ -3,10 +3,6 @@ using UnityEngine;
 
 namespace NOAvionics
 {
-    /// <summary>
-    /// Owns the effect globals (_NOA_Now, _NOA_Glitch, _NOA_FxTier) and the shared materials. One hidden
-    /// updater sets three floats per frame; no effected Graphic has an Update of its own.
-    /// </summary>
     public static class AvFxDriver
     {
         private static readonly int NowId = Shader.PropertyToID("_NOA_Now");
@@ -39,7 +35,7 @@ namespace NOAvionics
             get
             {
                 if (Tier == AvFxTier.Off) return null;
-                if (fx != null && !Usable(fx.shader)) fx = null; // bundle unloaded (tests): Unity hands back its error shader, not null
+                if (fx != null && !Usable(fx.shader)) fx = null;
                 if (fx == null)
                 {
                     Shader s = AvBundle.Shader("NOA/UI/Fx");
@@ -60,7 +56,6 @@ namespace NOAvionics
                 if (glass != null && !Usable(glass.shader)) glass = null;
                 if (glass == null)
                 {
-                    // Glass2 (avionics-fx.bundle) adds the live signal; the first-generation finish stays the fallback.
                     Shader s = AvBundle.Shader("NOA/UI/Glass2");
                     if (s == null) s = AvBundle.Shader("NOA/UI/Glass");
                     if (s == null) return null;
@@ -73,7 +68,6 @@ namespace NOAvionics
 
         private static float kick;
 
-        /// <summary>A one-off break-up of every display (the airframe took a hit): full at once, gone in half a second.</summary>
         public static void Kick(float strength)
         {
             kick = Mathf.Max(kick, Mathf.Clamp01(strength));
@@ -84,7 +78,7 @@ namespace NOAvionics
         {
             if (updater != null) return;
             var go = new GameObject("NOA Fx Driver") { hideFlags = HideFlags.HideAndDontSave };
-            if (Application.isPlaying) UnityEngine.Object.DontDestroyOnLoad(go); // throws outside play mode (offline checks)
+            if (Application.isPlaying) UnityEngine.Object.DontDestroyOnLoad(go);
             updater = go.AddComponent<Updater>();
             Shader.SetGlobalFloat(TierId, (float)Tier);
         }

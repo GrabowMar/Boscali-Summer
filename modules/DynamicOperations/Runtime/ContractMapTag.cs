@@ -6,8 +6,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.DynamicOperations.Runtime
 {
-    /// <summary>Offers use open corners, accepted tasks a diamond. Both use host-permitted
-    /// fixes and project their operating areas through the map's current ground projection.</summary>
     internal sealed class ContractMapTag
     {
         private readonly RectTransform root;
@@ -57,8 +55,7 @@ namespace BoscaliSummer.Modules.DynamicOperations.Runtime
             labelId = next.Id; title = next.Title; phase = next.PhaseTitle;
             offered = next.IsOffered; lastKnown = next.LastKnown; returning = next.Returning; labelTint = tint; labelLift = lift;
             areaId = -1;
-            // Offers read quieter: dim tint, faded ink, number only. The bracket says "offer", and the title is on the STR
-            // sortie tag and the MIS board; printing it here too doubled every offer on the map.
+
             label.color = next.IsOffered ? tint.WithAlpha(.7f) : tint;
             string text = next.IsOffered ? "#" + next.Id : "#" + next.Id + " " + next.Title + "\n" +
                 (next.LastKnown ? "LAST KNOWN" : next.Returning ? "RTB" : next.PhaseTitle);
@@ -92,7 +89,7 @@ namespace BoscaliSummer.Modules.DynamicOperations.Runtime
             var ink = new Rgba(tint.r, tint.g, tint.b, next.IsOffered ? .3f : .5f);
             Vector2 previous = default;
             bool hadPrevious = false;
-            // One ground circle at 128 stations; relief must never use a screen-space circle.
+
             for (int i = 0; i <= 128; i++)
             {
                 float angle = i * (Mathf.PI * 2f / 128f);

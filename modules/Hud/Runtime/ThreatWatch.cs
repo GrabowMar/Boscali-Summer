@@ -4,25 +4,11 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Hud.Runtime
 {
-    /// <summary>
-    /// Reads the threat picture for the board from the game's own warning systems, the same ones the vanilla RWR uses: <c>Aircraft.onRadarWarning</c>
-    /// (a lock when <c>isTarget</c>, else a search spike; missiles' own seekers are skipped) and the aircraft's <c>MissileWarning</c>, through its
-    /// <c>onMissileWarning</c> / <c>offMissileWarning</c> events (no polling of <c>knownMissiles</c>). Two readings:
-    /// <list type="bullet">
-    /// <item><see cref="Read"/> (10 Hz, <c>HudBoard</c>): the lamps' <see cref="ThreatPicture"/> and, in the caller's <see cref="BoardFrame"/>, the ranked
-    /// <see cref="ThreatContact"/> rows (range, closure, time to impact, seeker) and the seeker mask of everything inbound; the board's missile and lock notices come from them.</item>
-    /// <item><see cref="Fill"/> (every frame while the THREAT page shows, <c>ThreatScopeFeed</c>): every missile inbound on us with a number it keeps (M1, M2), its bearing off the nose,
-    /// range, time to impact, the beam side it is being steered to and a short trail of where it has been on the scope; a missile that lost us (the game raises
-    /// <c>offMissileWarning</c> while it is still flying: a flare, chaff, a notch) stays 2.6 s as a ghost; every radar painting us from a per-emitter table (a lock or a spike).</item>
-    /// </list>
-    /// One set of subscriptions, moved when the native HUD's aircraft changes and dropped on <see cref="Release"/>. Client-local, read-only.
-    /// </summary>
     internal sealed class ThreatWatch
     {
         private const int MaxKnown = 16, MaxEmitters = 8, TrailSamples = 10;
         private const float TrailStepS = 0.22f;
 
-        /// <summary>One missile the warning system has told us about: its number, the beam side kept for it, its trail on the scope, and, once it lost us, when.</summary>
         private sealed class Inbound
         {
             public Missile Ref;
@@ -35,7 +21,6 @@ namespace BoscaliSummer.Modules.Hud.Runtime
             public bool Defeated => !float.IsNaN(DefeatedAt);
         }
 
-        /// <summary>One radar that painted us: when it last locked us and last searched us, and the state it is in now.</summary>
         private struct EmitterRec
         {
             public Unit Unit;
@@ -53,7 +38,6 @@ namespace BoscaliSummer.Modules.Hud.Runtime
         private float lastLock = float.NegativeInfinity, lastSpike = float.NegativeInfinity;
         private float lockSince, spikeSince;
 
-        /// <summary>How long the THREAT page keeps a radar after its newest warning. The LOCK and SPKE lamps keep their own shorter holds.</summary>
         public const float Hold = HudThreats.ContactHoldS;
 
         public ThreatPicture Read(Aircraft aircraft, BoardFrame frame)
@@ -99,7 +83,6 @@ namespace BoscaliSummer.Modules.Hud.Runtime
             return t;
         }
 
-        /// <summary>Drop the tracks whose missile is gone and the ghosts that have faded.</summary>
         private void Prune(float now)
         {
             for (int i = tracks.Count - 1; i >= 0; i--)
@@ -109,10 +92,6 @@ namespace BoscaliSummer.Modules.Hud.Runtime
             }
         }
 
-        /// <summary>
-        /// Fill the THREAT page's missiles and emitters for this frame: positions are read now, bearings are against the nose on the horizontal plane (a banked aircraft keeps a
-        /// level scope), the trail samples every 0.22 s however often this is called. Both arrays belong to the caller; the counts are returned.
-        /// </summary>
         public void Fill(Aircraft aircraft, float now, ThreatMissile[] missiles, out int missileCount, ThreatEmitter[] into, out int emitterOut)
         {
             missileCount = emitterOut = 0;
@@ -144,7 +123,7 @@ namespace BoscaliSummer.Modules.Hud.Runtime
             for (int i = emitterCount - 1; i >= 0; i--)
             {
                 ref EmitterRec e = ref emitters[i];
-                // A radar stays until Hold seconds after its newest warning; once its lock has run out it reads as the search form, and without a fresh warning in that form it is Held.
+
                 bool locked = now - e.LockAt < HudThreats.LockHold, spiked = now - e.SpikeAt < HudThreats.SpikeHold;
                 if (e.Unit == null || e.Unit.disabled || !HudThreats.Retained(now, e.LockAt, e.SpikeAt, Hold)) { emitters[i] = emitters[--emitterCount]; emitters[emitterCount] = default; continue; }
                 if (!e.Active || e.IsLock != locked) { e.Since = now; e.Active = true; e.IsLock = locked; }
@@ -158,7 +137,6 @@ namespace BoscaliSummer.Modules.Hud.Runtime
             }
         }
 
-        /// <summary>The live inbound missiles (not the ghosts) and the number each keeps (M1, M2): the centre THREAT RING's, every frame. Returns how many.</summary>
         public int LiveMissiles(Missile[] into, int[] numbers)
         {
             int n = 0;
@@ -172,7 +150,6 @@ namespace BoscaliSummer.Modules.Hud.Runtime
             return n;
         }
 
-        /// <summary>The radar locking us now (its lock within <see cref="HudThreats.LockHold"/>) and its name.</summary>
         public bool TryLock(float now, out Unit emitter, out string name)
         {
             emitter = now - lastLock < HudThreats.LockHold && lockEmitter != null && !lockEmitter.disabled ? lockEmitter : null;
@@ -180,7 +157,6 @@ namespace BoscaliSummer.Modules.Hud.Runtime
             return emitter != null;
         }
 
-        /// <summary>Compass degrees off the nose, 0..360 clockwise, on the horizontal plane.</summary>
         private static float Bearing(Transform own, Vector3 rel)
         {
             Vector3 f = own.forward;
@@ -188,10 +164,6 @@ namespace BoscaliSummer.Modules.Hud.Runtime
             return ThreatMath.Norm360((Mathf.Atan2(rel.x, rel.z) - heading) * Mathf.Rad2Deg);
         }
 
-        /// <summary>
-        /// Seconds to impact: range over the closing speed along the line of sight while it is closing, else (a missile being beamed closes slowly while it still turns in on us)
-        /// range over its own speed, the time it would take flying straight at us. Never NaN: a missile with no speed left reads a long time, not nothing.
-        /// </summary>
         internal static float Tti(float range, float closure, float speed)
         {
             float t = ThreatRank.Tti(range, closure);
@@ -202,7 +174,7 @@ namespace BoscaliSummer.Modules.Hud.Runtime
         {
             Vector3 rel = m.transform.position - ownPos;
             float range = rel.magnitude;
-            // Closing speed along the line of sight: positive while the range shrinks.
+
             float closure = range > 1f && m.rb != null ? -Vector3.Dot(m.rb.velocity - ownVelocity, rel / range) : float.NaN;
             string seeker;
             try { seeker = m.GetSeekerType() ?? ""; } catch { seeker = ""; }
@@ -267,7 +239,7 @@ namespace BoscaliSummer.Modules.Hud.Runtime
             if (warning == null) return;
             warning.onMissileWarning += OnMissileKnown;
             warning.offMissileWarning += OnMissileGone;
-            // Missiles already known when we start watching (a respawn into a live threat).
+
             List<Missile> existing = warning.knownMissiles;
             for (int i = 0; existing != null && i < existing.Count; i++) AddKnown(existing[i], Time.unscaledTime);
         }
@@ -275,7 +247,7 @@ namespace BoscaliSummer.Modules.Hud.Runtime
         private void AddKnown(Missile missile, float now)
         {
             if (missile == null || tracks.Count >= MaxKnown) return;
-            // A missile that lost us and has us again (a radar that broke lock for a moment, a seeker that looked past the flare) is live again.
+
             for (int i = 0; i < tracks.Count; i++) if (ReferenceEquals(tracks[i].Ref, missile)) { tracks[i].DefeatedAt = float.NaN; return; }
             string seeker;
             try { seeker = missile.GetSeekerType() ?? ""; } catch { seeker = ""; }
@@ -284,11 +256,6 @@ namespace BoscaliSummer.Modules.Hud.Runtime
 
         private void OnMissileKnown(MissileWarning.OnMissileWarning e) => AddKnown(e.missile, Time.unscaledTime);
 
-        /// <summary>
-        /// The warning system lets go of a missile when it is gone (disabled: it hit, ran out or was shot down) or when it no longer guides on us (<c>targetID</c> changed: a flare, chaff, a
-        /// notch took it). The second raises this event with the missile still flying: it stays on the scope as a ghost, hollow, for a moment (and comes back live if the game warns of
-        /// it again). The first just leaves.
-        /// </summary>
         private void OnMissileGone(MissileWarning.OffMissileWarning e)
         {
             for (int i = 0; i < tracks.Count; i++)
@@ -319,7 +286,6 @@ namespace BoscaliSummer.Modules.Hud.Runtime
             Note(e.emitter, e.isTarget, now);
         }
 
-        /// <summary>The per-emitter table: this radar painted us just now (a lock or a search).</summary>
         private void Note(Unit unit, bool locked, float now)
         {
             int at = -1;
@@ -328,7 +294,7 @@ namespace BoscaliSummer.Modules.Hud.Runtime
             {
                 if (emitterCount == MaxEmitters)
                 {
-                    at = 0;      // full: the radar that has been quiet longest makes room
+                    at = 0;
                     for (int i = 1; i < emitterCount; i++) if (System.Math.Max(emitters[i].LockAt, emitters[i].SpikeAt) < System.Math.Max(emitters[at].LockAt, emitters[at].SpikeAt)) at = i;
                 }
                 else at = emitterCount++;

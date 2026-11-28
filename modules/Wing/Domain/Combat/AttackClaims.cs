@@ -3,9 +3,6 @@ using System.Collections.Generic;
 
 namespace BoscaliSummer.Modules.Wing.Domain
 {
-    /// <summary>Who each attack order has (spec WMC rebuild §AI R8, A3: attack sets per element): up to <see cref="MaxSets"/> orders at
-    /// once, each claiming the members it engaged. The newest claim on a member wins — it leaves any older set — and a set left with
-    /// nobody ends. With every set in use, a new claim takes the oldest set's place. No allocation after construction.</summary>
     internal sealed class AttackClaims
     {
         public const int MaxSets = WingScope.MaxElements, MaxMembers = 32;
@@ -16,7 +13,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
 
         public bool Active(int set) => set >= 0 && set < MaxSets && count[set] > 0;
 
-        /// <summary>The set that has member <paramref name="id"/>, or -1.</summary>
         public int SetOf(uint id)
         {
             for (int s = 0; s < MaxSets; s++)
@@ -25,7 +21,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             return -1;
         }
 
-        /// <summary>A new order's members (they leave any older set): its set, or -1 for nobody.</summary>
         public int Claim(IReadOnlyList<uint> ids)
         {
             if (ids == null || ids.Count == 0) return -1;
@@ -46,7 +41,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             return set;
         }
 
-        /// <summary>These members are in no set any more (they fight on their own choices, or were taken back).</summary>
         public void Release(IReadOnlyList<uint> ids)
         {
             if (ids == null) return;

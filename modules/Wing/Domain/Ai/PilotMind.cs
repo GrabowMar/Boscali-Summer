@@ -1,28 +1,14 @@
 using BoscaliSummer.Core.Math;
 namespace BoscaliSummer.Modules.Wing.Domain
 {
-    /// <summary>What the member's mind looks at when choosing a behaviour.</summary>
     internal struct MindInput
     {
         public float Sigma, SlotError, Spacing;
-        /// <summary>The member's role from <see cref="RolePolicy"/>, which owns the leader-speed persistence.</summary>
+
         public Role Role;
         public bool LeaderFlying, LeaderLost;
     }
 
-    /// <summary>Chooses the member's behaviour at 5 Hz. Every change has hysteresis and a 2 s minimum dwell,
-    /// except leader loss, which switches immediately.
-    /// <list type="bullet">
-    /// <item>Rejoin → StationKeep: σ has been 1 for 3 s.</item>
-    /// <item>StationKeep → Rejoin: slot error above 2.5 spacings for 2 s.</item>
-    /// <item>Either → HoldOverhead: the leader is not flying, or the role is HighCover.</item>
-    /// <item>Either → Trail: the role is Trail (the leader is too fast to hold a slot on).</item>
-    /// <item>Any → HoldOverhead: the leader is lost (immediate).</item>
-    /// <item>HoldOverhead or Trail → Rejoin: the leader flies and the role is Slot again.</item>
-    /// <item>HoldOverhead → Trail: the leader flies again and the role is still Trail.</item>
-    /// <item>Defend (spec M5 §7) is entered and left only by the member's missile defence (Survive pre-empts the rest).</item>
-    /// </list>
-    /// Persistence timers run every tick; decisions are taken every 0.2 s.</summary>
     internal sealed class PilotMind
     {
         public static float DecisionPeriod = 0.2f, MinDwell = 2f;
@@ -44,7 +30,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             bool isCaptured = captured.Update(m.Sigma >= CaptureSigma, CaptureSeconds, dt);
             bool isLost = lostSlot.Update(m.SlotError > LostSlotSpacings * m.Spacing, LostSlotSeconds, dt);
 
-            // Defend and a reaction maneuver are the brain's own: entered and left only by Force.
             if (Current == BehaviourId.Defend || Current == BehaviourId.React) return false;
             if (m.LeaderLost)
                 return Current != BehaviourId.HoldOverhead && Switch(BehaviourId.HoldOverhead, TransitionReason.LeaderLost, out reason);
@@ -74,9 +59,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             }
         }
 
-        /// <summary>Switch now, ignoring dwell (a player command, a missile, a maneuver's end). Returns false when already there.
-        /// Rejoin is the brain's way back, not a choice: the next decision may leave it at once (after a missile, a member holding
-        /// over a landing leader or trailing a jet flew 2 s toward a slot it could not hold).</summary>
         public bool Force(BehaviourId to)
         {
             if (Current == to) return false;

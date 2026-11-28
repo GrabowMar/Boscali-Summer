@@ -3,24 +3,17 @@ using BoscaliSummer.Core.Math;
 
 namespace BoscaliSummer.Modules.Weather.Domain
 {
-    /// <summary>
-    /// The handful of numeric helpers the weather field is built from. Pure and allocation-free,
-    /// so the host, every client and the tests evaluate exactly the same sky.
-    /// </summary>
     internal static class WeatherMath
     {
-        /// <summary>Hermite smoothstep between two edges; the only easing the field uses.</summary>
         public static float Smoothstep(float edge0, float edge1, float x)
         {
             float t = Scalar.Clamp01((x - edge0) / (edge1 - edge0));
             return t * t * (3f - 2f * t);
         }
 
-        /// <summary>1 inside [0, rise-end], easing in over the rise and out over the fall.</summary>
         public static float Envelope(float x, float riseStart, float riseEnd, float fallStart, float fallEnd)
             => Smoothstep(riseStart, riseEnd, x) * (1f - Smoothstep(fallStart, fallEnd, x));
 
-        /// <summary>exp(-(x / width)^2): the bell the front beads and storm cells fall off with.</summary>
         public static float Gauss(float x, float width)
         {
             float u = x / width;
@@ -33,7 +26,6 @@ namespace BoscaliSummer.Modules.Weather.Domain
         public static float HashRange(uint seed, int a, int b, int c, float min, float max)
             => Scalar.Lerp(min, max, Hash01(seed, a, b, c));
 
-        /// <summary>Downwind heading in degrees to a unit vector on the (x east, z north) plane.</summary>
         public static void HeadingToVector(float headingDeg, out float x, out float z)
         {
             float r = headingDeg * Scalar.Deg2Rad;
@@ -53,11 +45,6 @@ namespace BoscaliSummer.Modules.Weather.Domain
             return deg < 0f ? deg + 360f : deg;
         }
 
-        /// <summary>
-        /// Smooth 2-D value noise in [0, 1] with a quintic fade, lattice spacing 1. Deterministic
-        /// per seed; continuous in both coordinates, which is what keeps rain patches from
-        /// popping as they drift.
-        /// </summary>
         public static float ValueNoise(uint seed, float x, float y)
         {
             double fx = Math.Floor(x);
@@ -76,7 +63,6 @@ namespace BoscaliSummer.Modules.Weather.Domain
             return Scalar.Lerp(Scalar.Lerp(a, b, ux), Scalar.Lerp(c, d, ux), uy);
         }
 
-        /// <summary>Three octaves of <see cref="ValueNoise"/>, renormalised to [0, 1].</summary>
         public static float Fbm(uint seed, float x, float y)
         {
             float n = ValueNoise(seed, x, y) * 0.57f

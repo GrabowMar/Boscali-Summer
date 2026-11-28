@@ -7,7 +7,6 @@ using NuclearOption.Networking;
 
 namespace BoscaliSummer.Modules.DynamicOperations.Runtime
 {
-    // Sim readback and levers for SortieAutomation. Nothing here changes a rule; Complete only drives the real chain (accept, the board's own observation, pay, Finished).
     internal sealed partial class OperationsManager
     {
         private int proofCompleted;
@@ -63,10 +62,6 @@ namespace BoscaliSummer.Modules.DynamicOperations.Runtime
             return GameManager.GetLocalPlayer<Player>(out player) && player?.HQ != null && boards.TryGetValue(player.HQ, out board);
         }
 
-        /// <summary>
-        /// The production SEND WING path for the first tied strike card: accept it if it is offered, take the host's order for it from the source, ask for the refusal, and send.
-        /// Reports the refusal text (so a missing wing is read as the pilot would read it) and the answer.
-        /// </summary>
         internal Dictionary<string, object> ProofSendWing()
         {
             ProofSubscribe();
@@ -92,7 +87,6 @@ namespace BoscaliSummer.Modules.DynamicOperations.Runtime
             return reply;
         }
 
-        // The panel presses the wing button, not this class: the card is the first accepted tied strike card the first time it is asked for.
         private void ProofResolveCard(FactionBoard board)
         {
             if (proofWingCard >= 0) return;
@@ -100,7 +94,6 @@ namespace BoscaliSummer.Modules.DynamicOperations.Runtime
                 if (target.Mission.FocusId > 0 && target.Mission.State == OperationState.Active && target.Mission.IsStrike && target.Unit != null) { proofWingCard = target.Mission.Id; return; }
         }
 
-        /// <summary>The card the last SendWing named: its state, whether its target stands, the wing's status for it and what the last paid sortie said about the wing.</summary>
         internal Dictionary<string, object> ProofWingRead()
         {
             ProofSubscribe();
@@ -118,12 +111,11 @@ namespace BoscaliSummer.Modules.DynamicOperations.Runtime
             return reply;
         }
 
-        /// <summary>Takes the SendWing card's target down as the seat's aircraft (the fallback when the wing has not killed it by itself). killedBefore: it was already down.</summary>
         internal Dictionary<string, object> ProofKillTarget()
         {
             var reply = new Dictionary<string, object> { { "ok", true }, { "killedBefore", 0 }, { "killed", 0 } };
             if (!ProofSeat(out Player player, out FactionBoard board)) { reply["ok"] = false; reply["error"] = "no board"; return reply; }
-            reply["dealer"] = player.Aircraft != null ? 1 : 0;       // 0: the seat's aircraft is gone, the kill has no recorded dealer
+            reply["dealer"] = player.Aircraft != null ? 1 : 0;
             ProofResolveCard(board);
             foreach (Target target in board.Targets)
             {
@@ -136,10 +128,6 @@ namespace BoscaliSummer.Modules.DynamicOperations.Runtime
             return reply;
         }
 
-        /// <summary>
-        /// Offers the STRIKE COMMAND POST card through the production generator (Generate with that one kind), making room first by withdrawing an offered card of another
-        /// kind when the board is full. Reports the card, its subject and whether the operation covers it, and whether the subject is a row of the staff board's feed.
-        /// </summary>
         internal Dictionary<string, object> ProofOfferPost()
         {
             ProofSubscribe();
@@ -183,12 +171,6 @@ namespace BoscaliSummer.Modules.DynamicOperations.Runtime
             return false;
         }
 
-        /// <summary>
-        /// Accepts (through the real Act) and completes one sortie tied to the live operation, by the board's own rules: a strike target is neutralised, a base is owned or a hold is
-        /// observed to its required seconds. Pay and the Finished event then run on the next board tick. Does nothing once <paramref name="limit"/> have been completed this way, and
-        /// answers ok with done 0 when no tied sortie can be taken now (two accepted ones still open, none offered): the scenario simply asks again.
-        /// A card tied to an operation that has since ended still counts as tied; whether it earns a credit is the desk's decision (the 120 s window).
-        /// </summary>
         internal Dictionary<string, object> ProofComplete(int limit)
         {
             var reply = new Dictionary<string, object> { { "ok", true }, { "done", 0 }, { "completedByHook", proofCompleted } };

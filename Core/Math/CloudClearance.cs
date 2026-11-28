@@ -3,7 +3,6 @@ using System.Threading;
 
 namespace BoscaliSummer.Core.Math
 {
-    /// <summary>Global-metre cloud displacement, shared by the GPU march and its immutable CPU shadow/view snapshot.</summary>
     internal readonly struct CloudClearanceSphere
     {
         public readonly float X, Y, Z, Radius, Strength, Edge;
@@ -22,7 +21,6 @@ namespace BoscaliSummer.Core.Math
         }
     }
 
-    /// <summary>The effects owner replaces the array; cloud workers retain that frame's read-only value.</summary>
     internal static class CloudClearance
     {
         private static CloudClearanceSphere[] current = Array.Empty<CloudClearanceSphere>();

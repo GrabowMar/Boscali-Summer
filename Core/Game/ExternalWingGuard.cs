@@ -6,12 +6,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Core.Game
 {
-    /// <summary>
-    /// Boscali Summer carries the wing in-tree (the Wing module). The retired stand-alone Wing Command plugin must
-    /// not run beside it: two wing AIs, two radial menus and the same Harmony targets twice. Owner ruling
-    /// 2026-10-05: the built-in wing wins. When WingCommand.dll loads (the chainloader loads it after this plugin),
-    /// its plugin's Awake is skipped and the component removed, with one warning naming why.
-    /// </summary>
     internal static class ExternalWingGuard
     {
         private const string AssemblyName = "WingCommand";

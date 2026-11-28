@@ -3,25 +3,18 @@ using System.Numerics;
 
 namespace BoscaliSummer.Modules.Cinematography.Domain
 {
-    /// <summary>The ready-made camera moves. Positions are global (sea-level) metres, or metres from the actor when the shot has one.</summary>
     internal static class ShotRigs
     {
-        /// <summary>Rides with the actor at <paramref name="offset"/> (right, up, ahead) and looks at it.</summary>
         internal static ShotPlan Follow(string actor,Vector3 offset,float duration) =>
             new ShotPlan { anchorId=actor,duration=duration,
                 options=new ShotOptions { lookAtTarget=true }, keys=new[] { Key(offset,Quaternion.Identity,0) } };
 
-        /// <summary>Stands at a fixed global vantage and pans with the actor.</summary>
         internal static ShotPlan Track(string actor,ShotPose vantage,float duration) =>
             new ShotPlan { anchorId=actor,duration=duration,
                 options=new ShotOptions { lookAtTarget=true,worldSpacePath=true },
                 keys=new[] { new ShotKey { x=vantage.Position.X,y=vantage.Position.Y,z=vantage.Position.Z,
                     qX=vantage.Rotation.X,qY=vantage.Rotation.Y,qZ=vantage.Rotation.Z,qW=vantage.Rotation.W,fov=vantage.Fov } } };
 
-        /// <summary>
-        /// Stands at <paramref name="offset"/> in the actor's heading frame and pans as the actor passes. Where that is gets worked out when the clip
-        /// starts (<see cref="Place"/>), so a flyby late in an edit still stands ahead of where the actor then is.
-        /// </summary>
         internal static ShotPlan Flyby(string actor,Vector3 offset,float duration)
         {
             var shot=Follow(actor,offset,duration);
@@ -29,7 +22,6 @@ namespace BoscaliSummer.Modules.Cinematography.Domain
             return shot;
         }
 
-        /// <summary>Turns a flyby's offset into its fixed global vantage, from where the actor is now.</summary>
         internal static void Place(ShotPlan shot,ShotPose subject)
         {
             ShotPose vantage=shot.SamplePresentation(0,subject);
@@ -39,7 +31,6 @@ namespace BoscaliSummer.Modules.Cinematography.Domain
             shot.options.headingOnlyAnchor=false;shot.options.worldSpacePath=true;shot.placeAtStart=false;
         }
 
-        /// <summary>Circles <paramref name="center"/> between two compass bearings.</summary>
         internal static ShotPlan Orbit(Vector3 center,float radius,float height,float duration,float from,float to)
         {
             var shot = new ShotPlan { duration=duration,spline=true,
@@ -53,7 +44,6 @@ namespace BoscaliSummer.Modules.Cinematography.Domain
             return shot;
         }
 
-        /// <summary>Travels in a line from one point to another, looking at a third.</summary>
         internal static ShotPlan Fly(Vector3 from,Vector3 to,Vector3 look,float duration) =>
             new ShotPlan { duration=duration,smooth=true,
                 options=new ShotOptions { lookAtTarget=true,targetX=look.X,targetY=look.Y,targetZ=look.Z },
@@ -64,7 +54,6 @@ namespace BoscaliSummer.Modules.Cinematography.Domain
 
         internal static Vector3 Curve(Vector3 p0,Vector3 p1,Vector3 p2,Vector3 p3,float t)
         {
-            // Centripetal Catmull–Rom; repeated points receive finite knot spacing.
             float t0=0,t1=Knot(p0,p1),t2=t1+Knot(p1,p2),t3=t2+Knot(p2,p3);
             float at=t1+(t2-t1)*t;
             Vector3 a1=Blend(p0,p1,t0,t1,at),a2=Blend(p1,p2,t1,t2,at),a3=Blend(p2,p3,t2,t3,at);

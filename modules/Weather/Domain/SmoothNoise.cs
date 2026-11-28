@@ -2,21 +2,13 @@ using System;
 
 namespace BoscaliSummer.Modules.Weather.Domain
 {
-    /// <summary>
-    /// A smooth two-channel value noise computed from an integer hash, with no texture: the warps of the look pass need a field whose slope is
-    /// bounded, and the shipped noise volume carries octaves down to two texels whose slope folded every warped coordinate (the cell bend folded
-    /// 38 % of the plane, the lobe warp 32 %: the concentric arcs of cirrocumulus and the straight-edged facets of the low cumulus).
-    /// A cell of the lattice has corner values in [0,1] and a quintic fade, so the slope never exceeds 1.875 per cell times the corner spread.
-    /// FlightCloud.shader's SmoothNoise2 is the twin (an integer hash, so the two agree to float rounding). Change both together.
-    /// </summary>
     internal static class SmoothNoise
     {
         public const uint SaltBend = 0x1B3Du, SaltCurl = 0x2C57u, SaltMeander = 0x3E91u, SaltLobeA = 0x4A05u, SaltLobeB = 0x5D73u;
-        /// <summary>Look pass round 5: the three cell octaves and their size field, the two streak octaves with the width field and the segment mask, the ripple wavelength field.</summary>
+
         public const uint SaltCellA = 0x6A11u, SaltCellB = 0x6A22u, SaltCellC = 0x6A33u, SaltCellSize = 0x6A44u,
             SaltStreakWidth = 0x7A10u, SaltStreakA = 0x7A21u, SaltStreakB = 0x7A32u, SaltStreakSeg = 0x7A43u, SaltRows = 0x8B15u, SaltMeso = 0x9D41u;
 
-        /// <summary>The hash of one lattice corner: a murmur3-style finaliser over the corner and the salt.</summary>
         public static uint Hash(int x, int z, uint salt)
         {
             unchecked
@@ -31,7 +23,6 @@ namespace BoscaliSummer.Modules.Weather.Domain
 
         private static float Fade(float t) => t * t * t * (t * (t * 6f - 15f) + 10f);
 
-        /// <summary>Both channels (each in [0,1], mean 0.5) of the noise at lattice coordinates (u, v).</summary>
         public static void Vec2(float u, float v, uint salt, out float a, out float b)
         {
             float fu = (float)Math.Floor(u), fv = (float)Math.Floor(v);

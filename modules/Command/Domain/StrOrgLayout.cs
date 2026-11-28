@@ -2,25 +2,17 @@ using System;
 
 namespace BoscaliSummer.Modules.Command.Domain
 {
-    /// <summary>One card of the org chart. <see cref="Row"/> is the officer row it shows, or -1 for an empty card (an office nobody holds). Top-left origin, +Y down.</summary>
     internal struct StrOrgCard
     {
         public int Row, Parent, Tier;
         public float X, Y, W, H;
     }
 
-    /// <summary>One connector line: a one unit thick rectangle.</summary>
     internal struct StrOrgSeg
     {
         public float X, Y, W, H;
     }
 
-    /// <summary>
-    /// The chain of command as a top-down chart: the theater commander centred on top, each office under the one it answers to, every card the same size.
-    /// Each office gets a stretch of the width in proportion to the bases under it and stands centred over that stretch; the connectors are a drop from the
-    /// parent, a bus across its children and a drop into each child. An office no card holds is drawn empty in its place; an officer whose parent is
-    /// not on the board hangs under the theater commander. Fixed buffers, nothing allocates while building.
-    /// </summary>
     internal sealed class StrOrgPlan
     {
         public const int MaxCards = 12, MaxSegs = 4 * MaxCards, NoCard = int.MinValue;
@@ -48,7 +40,7 @@ namespace BoscaliSummer.Modules.Command.Domain
             }
             CardCount = n;
             if (root < 0) root = Vacant(NoCard, 0);
-            if (root < 0) root = 0;   // the buffer is full of officers and none is a theater commander: the first stands on top
+            if (root < 0) root = 0;
 
             for (int i = 0; i < n; i++)
             {
@@ -60,7 +52,6 @@ namespace BoscaliSummer.Modules.Command.Domain
             for (int i = CardCount - 1; i >= n; i--) Cards[i].Parent = Cards[i].Tier == 0 ? -1 : root;
             Cards[root].Parent = -1;
 
-            // A parent chain that loops or runs into another dead end is cut: the officer hangs under the root instead.
             for (int i = 0; i < CardCount; i++)
             {
                 int cur = i, hops = 0;
@@ -77,7 +68,6 @@ namespace BoscaliSummer.Modules.Command.Domain
                 deepest = Math.Max(deepest, d);
             }
 
-            // Leaves under each office, deepest first; a childless office is one leaf.
             for (int i = 0; i < CardCount; i++) leaves[i] = 0;
             for (int d = deepest; d >= 0; d--)
                 for (int i = 0; i < CardCount; i++)
@@ -86,7 +76,7 @@ namespace BoscaliSummer.Modules.Command.Domain
                     if (leaves[i] == 0) leaves[i] = 1;
                     if (i != root) leaves[Cards[i].Parent] += leaves[i];
                 }
-            // Each office's first leaf, shallowest first: the children of one office stand left to right inside its stretch, in row order.
+
             start[root] = 0;
             for (int d = 0; d < deepest; d++)
                 for (int i = 0; i < CardCount; i++)
@@ -136,7 +126,6 @@ namespace BoscaliSummer.Modules.Command.Domain
             return -1;
         }
 
-        // The empty card for an office nobody holds, or the card already standing for it. Past the buffer the officer hangs under the root instead (-1).
         private int Vacant(int officeId, int tier)
         {
             int at = Find(officeId);

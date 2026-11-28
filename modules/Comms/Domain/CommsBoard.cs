@@ -3,7 +3,6 @@ using System.Collections.Generic;
 
 namespace BoscaliSummer.Modules.Comms.Domain
 {
-    /// <summary>What a map item is. Values are wire bytes; append only.</summary>
     internal enum CommsItemKind : byte
     {
         Ping = 0,
@@ -12,11 +11,6 @@ namespace BoscaliSummer.Modules.Comms.Domain
         Label = 3,
     }
 
-    /// <summary>
-    /// One thing on the shared map: a ping, a text label or a stroke. The same
-    /// record is the host's authority copy and a peer's display copy; only the clock the
-    /// expiry is measured on differs, which is why expiry travels as time-to-live.
-    /// </summary>
     internal sealed class CommsItem
     {
         public uint Id;
@@ -26,28 +20,19 @@ namespace BoscaliSummer.Modules.Comms.Domain
         public int Faction;
         public CommsChannel Channel;
 
-        /// <summary>Ping kind or pen ink, by <see cref="Kind"/>.</summary>
         public byte Style;
 
-        /// <summary>Stroke width index; <see cref="CallMark"/> on a ping a brevity call dropped.</summary>
         public byte Size;
 
-        /// <summary>Quantised interleaved points: one pair for a point item, 2+ for a stroke.</summary>
         public int[] Points;
 
-        /// <summary>A label's words, or the call that dropped a call ping. Empty for every other kind.</summary>
         public string Text;
 
         public float Created;
         public float Expires;
 
-        /// <summary>
-        /// Altitude (global metres) a cockpit marker sits at: the caller's own for a call ping,
-        /// the ground under it once a peer has looked; NaN until known.
-        /// </summary>
         public float Height = float.NaN;
 
-        /// <summary><see cref="Size"/> of a ping dropped by a brevity call at the caller's aircraft.</summary>
         public const byte CallMark = 1;
 
         public bool IsCall => Kind == CommsItemKind.Ping && Size == CallMark;
@@ -55,25 +40,16 @@ namespace BoscaliSummer.Modules.Comms.Domain
         public float X => Points != null && Points.Length >= 2 ? StrokeCodec.Restore(Points[0]) : 0f;
         public float Z => Points != null && Points.Length >= 2 ? StrokeCodec.Restore(Points[1]) : 0f;
 
-        /// <summary>Whether two posts reach the same players: the same side's TEAM, or ALL.</summary>
         public bool SameAudience(CommsItem other) =>
             other != null && Channel == other.Channel && (Channel == CommsChannel.All || Faction == other.Faction);
     }
 
-    /// <summary>
-    /// The shared map's items, their per-author budgets and their lifetimes. Pure: the host
-    /// feeds it validated posts and its own clock, a peer feeds it what the host routed to it
-    /// and the peer's clock. <see cref="Revision"/> moves on every change so the map layer
-    /// rebuilds its mesh only when there is something new to draw.
-    /// </summary>
     internal sealed class CommsBoard
     {
-        /// <summary>Most items one author may hold, by kind. A new one retires that author's oldest.</summary>
         public static int AuthorBudget(CommsItemKind kind, bool call = false)
         {
             switch (kind)
             {
-                // A call's own marker has its own slot, so SPIKE never retires a SAM mark.
                 case CommsItemKind.Ping: return call ? 1 : 3;
                 case CommsItemKind.Sticker: return 12;
                 case CommsItemKind.Label: return 8;
@@ -81,10 +57,6 @@ namespace BoscaliSummer.Modules.Comms.Domain
             }
         }
 
-        /// <summary>
-        /// Hard ceiling per audience (one side's TEAM, or ALL), so a crowded side never evicts
-        /// the other side's marks.
-        /// </summary>
         public const int MaxPerAudience = 240;
 
         private readonly List<CommsItem> items = new List<CommsItem>(64);
@@ -102,12 +74,6 @@ namespace BoscaliSummer.Modules.Comms.Domain
             return null;
         }
 
-        /// <summary>
-        /// Store an item, replacing one with the same id. When <paramref name="enforceBudget"/>
-        /// is set (the host), the author's oldest item of the same kind and then its audience's
-        /// oldest item are retired to make room, and reported so the host can tell whoever
-        /// could see them.
-        /// </summary>
         public void Add(CommsItem item, bool enforceBudget, List<CommsItem> retired)
         {
             if (item == null) return;
@@ -143,7 +109,6 @@ namespace BoscaliSummer.Modules.Comms.Domain
             return true;
         }
 
-        /// <summary>Remove every item <paramref name="match"/> accepts; report them.</summary>
         public int RemoveWhere(Func<CommsItem, bool> match, List<CommsItem> removed)
         {
             int count = 0;
@@ -158,7 +123,6 @@ namespace BoscaliSummer.Modules.Comms.Domain
             return count;
         }
 
-        /// <summary>Drop what has outlived its time-to-live on this clock.</summary>
         public int Expire(float now, List<uint> removed)
         {
             int count = 0;
@@ -180,7 +144,6 @@ namespace BoscaliSummer.Modules.Comms.Domain
             Revision++;
         }
 
-        /// <summary>The author's most recent item, optionally of one kind: what UNDO takes back.</summary>
         public CommsItem LatestBy(ulong author, CommsItemKind? kind = null)
         {
             for (int i = items.Count - 1; i >= 0; i--)
@@ -199,10 +162,6 @@ namespace BoscaliSummer.Modules.Comms.Domain
             return count;
         }
 
-        /// <summary>
-        /// The item nearest a ground point within <paramref name="radius"/> metres, optionally
-        /// only one author's: the eraser's pick. Strokes measure to their nearest segment.
-        /// </summary>
         public CommsItem Nearest(float x, float z, float radius, ulong? author)
         {
             CommsItem best = null;
@@ -219,7 +178,6 @@ namespace BoscaliSummer.Modules.Comms.Domain
             return best;
         }
 
-        /// <summary>Whether a viewer on <paramref name="viewerFaction"/> may see a post.</summary>
         public static bool Visible(CommsChannel channel, int postFaction, int viewerFaction) =>
             channel == CommsChannel.All || postFaction == viewerFaction;
 

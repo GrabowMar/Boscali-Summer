@@ -1,10 +1,5 @@
 namespace BoscaliSummer.Modules.DynamicOperations.Domain
 {
-    /// <summary>
-    /// Which contracts the vicinity card lists, and in what order: the area you are already
-    /// inside first, then the closest marked contracts, then anything whose contact the host
-    /// lost (it still has to be visible — that is news the pilot needs). Pure.
-    /// </summary>
     internal static class ContractSelection
     {
         public static int Select(
@@ -27,7 +22,6 @@ namespace BoscaliSummer.Modules.DynamicOperations.Domain
                     : float.NaN;
                 if (card.Id != selectedId && !Visible(card, distance)) continue;
 
-                // A full list still takes a better candidate: the worst row makes way.
                 if (used == limit)
                 {
                     if (!ComesFirst(card, distance, selected[used - 1], distances[used - 1], selectedId)) continue;
@@ -55,7 +49,6 @@ namespace BoscaliSummer.Modules.DynamicOperations.Domain
             return distance <= OperationMarkerCopy.VicinityBand(card.Radius);
         }
 
-        /// <summary>Does the candidate outrank the item already in the row?</summary>
         public static bool ComesFirst(ContractCard candidate, float candidateDistance, ContractCard current, float currentDistance, int selectedId = 0)
         {
             if (selectedId > 0 && (candidate.Id == selectedId) != (current.Id == selectedId)) return candidate.Id == selectedId;

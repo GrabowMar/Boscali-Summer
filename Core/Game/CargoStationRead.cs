@@ -6,7 +6,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Core.Game
 {
-    /// <summary>Read-only cargo identity and passenger counts from the actual fitted weapons, including mounts outside the airframe hierarchy.</summary>
     internal static class CargoStationRead
     {
         private static readonly FieldInfo MountField = AccessTools.Field(typeof(Weapon), "mount");
@@ -33,7 +32,6 @@ namespace BoscaliSummer.Core.Game
             return kind;
         }
 
-        /// <summary>KESTREL follows its designation; HALO, HAMILCAR and HAWC-X read the standing zone once at release.</summary>
         public static bool UsesLandingZone(WeaponStation station)
         {
             if (station == null) return false;
@@ -52,7 +50,6 @@ namespace BoscaliSummer.Core.Game
             return false;
         }
 
-        /// <summary>Native troop GetFullAmmo returns one bench and GetAmmoTotal reads host capture strength. The local replayed passenger ammo and mount capacity are the display counts.</summary>
         public static void ReadAmmo(WeaponStation station, out int ammo, out int max)
         {
             ammo = station != null ? Mathf.Max(0, station.Ammo) : 0;

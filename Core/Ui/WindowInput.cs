@@ -6,12 +6,6 @@ using UnityEngine.EventSystems;
 
 namespace BoscaliSummer.Core.Ui
 {
-    /// <summary>
-    /// Input hold for full-screen windows: the game's SelectionMenu
-    /// cursor flag frees the cursor, the Rewired mouse goes off so a click cannot fire a weapon and comes back only once its buttons
-    /// are up, Esc stops opening the pause menu. Keyboard and joysticks stay live: the pilot keeps flying. With the Rewired mouse off
-    /// the event system hears nothing, so <see cref="Pointer"/> hit-tests the window's own kit controls.
-    /// </summary>
     internal sealed class WindowInput
     {
         private readonly List<AvHit> hits = new List<AvHit>(160);
@@ -23,20 +17,17 @@ namespace BoscaliSummer.Core.Ui
 
         public void Take()
         {
-            restoreWhenReleased = false; // Reopening while a mouse button is held keeps our input ownership.
+            restoreWhenReleased = false;
             Keep();
             if (!pauseTouched)
             {
                 pauseTouched = true;
                 pauseWas = GameplayUI.AllowPauseKeybind;
-                GameplayUI.AllowPauseKeybind = false; // Esc closes the window instead of opening the pause menu
+                GameplayUI.AllowPauseKeybind = false;
             }
             nextHits = 0f;
         }
 
-        /// <summary>
-        /// Reacquire the cursor and mouse after an overlay beneath this window releases them.
-        /// </summary>
         public void Keep()
         {
             if (!CursorManager.GetFlag(CursorFlags.SelectionMenu))
@@ -63,13 +54,11 @@ namespace BoscaliSummer.Core.Ui
             WindowPointer.Hover(ref hovered, null);
         }
 
-        /// <summary>Every frame, open or not: a mouse still held at close is handed back the moment its buttons are up.</summary>
         public void Tick()
         {
             if (restoreWhenReleased && !ButtonsDown()) RestoreMouse();
         }
 
-        /// <summary>Teardown or fault: everything back now, buttons or not.</summary>
         public void Force()
         {
             if (mouseDisabledByUs) RestoreMouse();
@@ -77,7 +66,6 @@ namespace BoscaliSummer.Core.Ui
             WindowPointer.Hover(ref hovered, null);
         }
 
-        /// <summary>Hover and left-click for the controls under <paramref name="root"/> while the event system is deaf (the Rewired mouse is off).</summary>
         public void Pointer(RectTransform root, Vector2 mouse, bool clicked)
         {
             Mouse device = TryMouse();
@@ -89,7 +77,7 @@ namespace BoscaliSummer.Core.Ui
                 root.GetComponentsInChildren(false, hits);
             }
             AvHit under = null;
-            for (int i = hits.Count - 1; i >= 0; i--) // later children draw on top
+            for (int i = hits.Count - 1; i >= 0; i--)
             {
                 AvHit h = hits[i];
                 if (h != null && h.isActiveAndEnabled && h.Interactable &&
@@ -99,7 +87,7 @@ namespace BoscaliSummer.Core.Ui
             if (under != null && clicked)
             {
                 ((IPointerClickHandler)under).OnPointerClick(WindowPointer.Data());
-                nextHits = 0f; // A click can reveal new controls before the next periodic refresh.
+                nextHits = 0f;
             }
         }
 

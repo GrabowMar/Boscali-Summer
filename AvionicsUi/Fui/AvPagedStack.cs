@@ -4,26 +4,17 @@ using UnityEngine;
 
 namespace NOAvionics
 {
-    /// <summary>
-    /// A paged stack of pooled parts with the kit pager line ("PREV  1–5 OF 23  NEXT"). The pool is fixed at the page
-    /// size and rebound as the page or the item count changes; <see cref="AvList"/> is the pooled-row case.
-    /// </summary>
     public class AvPagedStack<T> : AvPart where T : AvPart
     {
         private readonly float gap, pagerLead;
         private readonly bool trailingGap;
-        private readonly T[] rows;   // the pooled parts (the offline harness reads this field by name)
+        private readonly T[] rows;
         private readonly Action<int, T> bind;
         private readonly AvControl prev, next;
         private readonly TMP_Text range;
         private int count, rangeFirst = -1, rangeCount = -1;
         private float arrangedWidth = -1f;
 
-        /// <param name="gap">Space between rows.</param>
-        /// <param name="factory">Builds pool slot <c>i</c> under the stack's rect.</param>
-        /// <param name="pagerLead">Extra space between the last item and the pager line.</param>
-        /// <param name="startHidden">Hide every pool slot until the first <see cref="SetCount"/> binds the page.</param>
-        /// <param name="trailingGap">Keep space after the final row even when there is no pager.</param>
         public AvPagedStack(RectTransform parent, AvTicker ticker, int pageSize, float gap,
             Func<RectTransform, int, T> factory, Action<int, T> binder,
             string name = "PagedStack", int maxPageSize = 12, float pagerLead = 0f, bool startHidden = true,
@@ -52,7 +43,6 @@ namespace NOAvionics
         private int Pages => Mathf.Max(1, (count + rows.Length - 1) / rows.Length);
         private bool Paged => Pages > 1;
 
-        /// <summary>Jump to the page holding <paramref name="item"/>.</summary>
         public void Reveal(int item) => Go(item / rows.Length);
 
         public void SetCount(int n) { count = Mathf.Max(0, n); Go(Page); }
@@ -77,8 +67,7 @@ namespace NOAvionics
             prev.Interactable = Page > 0;
             next.Interactable = Page < Pages - 1;
             prev.gameObject.SetActive(Paged); next.gameObject.SetActive(Paged); range.gameObject.SetActive(Paged);
-            // Two rows can exchange heights while the stack keeps exactly the same total height.
-            // The outer flow only sees that total, so position the rebound rows here as well.
+
             if (arrangedWidth > 0f) ArrangeRows(arrangedWidth, changedPage);
             Changed();
         }
@@ -113,7 +102,6 @@ namespace NOAvionics
             if (Paged) PagerHeight(width, y + pagerLead, true);
         }
 
-        // The range stays between the buttons when the three labels fit. Narrow columns put it on its own line.
         private float PagerHeight(float width, float top, bool place)
         {
             const float space = 4f;

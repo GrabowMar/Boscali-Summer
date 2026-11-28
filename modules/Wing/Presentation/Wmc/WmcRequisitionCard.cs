@@ -6,7 +6,6 @@ using UnityEngine.UI;
 
 namespace BoscaliSummer.Modules.Wing.Presentation
 {
-    /// <summary>The empty roster shows the current requisition and the actions available to this pilot.</summary>
     internal sealed class WmcRequisitionCard : AvPart
     {
         private const float Padding = 14f, Gap = 8f, IconSize = 50f, ButtonHeight = 42f;

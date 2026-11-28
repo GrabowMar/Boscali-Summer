@@ -2,7 +2,6 @@ using System;
 
 namespace BoscaliSummer.Core.Game
 {
-    /// <summary>Cosmetic faction identity from native tags/names, independent of registry order.</summary>
     internal static class PortraitFactions
     {
         public static int Of(FactionHQ hq) => hq != null ? Of(hq.faction) : -1;
@@ -22,7 +21,6 @@ namespace BoscaliSummer.Core.Game
 
         public static int Local => GameAccess.TryGetLocalFaction(out FactionHQ hq) ? Of(hq) : -1;
 
-        /// <summary>Existing enemy snapshots omit HQ identity. Resolve only an unambiguous opposing faction.</summary>
         public static int OpposingLocal
         {
             get

@@ -6,7 +6,6 @@ using System.Reflection;
 using BoscaliSummer.Modules.Wing.Runtime;
 namespace BoscaliSummer.Modules.Wing.Domain
 {
-    /// <summary>Stores only code metadata, never log payloads or player/environment data.</summary>
     internal sealed class WingLogBuffer
     {
         internal const int Capacity = 4096;
@@ -26,7 +25,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
         {
             if (!ReferenceEquals(source, logSource)) return;
 
-            // No file names, line numbers, exception stacks, or message.ToString().
             string location = "WingCommand";
             foreach (var frame in new StackTrace(false).GetFrames() ?? Array.Empty<StackFrame>())
             {

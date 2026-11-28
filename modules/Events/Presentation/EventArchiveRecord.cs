@@ -7,10 +7,6 @@ using UnityEngine.UI;
 
 namespace BoscaliSummer.Modules.Events.Presentation
 {
-    /// <summary>
-    /// The head of every record: the boxed designation, the title, one line of filing detail and, where the
-    /// pane is wide enough, the kind of record and its place in the drawer. A widget its record part places.
-    /// </summary>
     internal sealed class RecordHead
     {
         private const float BoxH = 44f;
@@ -46,7 +42,6 @@ namespace BoscaliSummer.Modules.Events.Presentation
             Restyle();
         }
 
-        /// <summary>Lays the head out from <paramref name="y"/> and returns the height it took, its rule included.</summary>
         public float Arrange(float y, float w, bool place)
         {
             bool side = w >= 520f && stamp.text.Length > 0;
@@ -89,11 +84,6 @@ namespace BoscaliSummer.Modules.Events.Presentation
         }
     }
 
-    /// <summary>
-    /// A block of comparative figures: label, value (mono, right-aligned), unit, and under them a bar scaled
-    /// against the largest value on the same shelf with the card's rank beside it. A figure the definition does
-    /// not establish prints a dash and draws an empty track, never a zero-length reading.
-    /// </summary>
     internal sealed class FigureBlock
     {
         internal const int Max = 8;
@@ -132,7 +122,6 @@ namespace BoscaliSummer.Modules.Events.Presentation
             hint.text = hintText;
         }
 
-        /// <param name="fraction">The bar, 0..1; negative when the figure is not established.</param>
         public void Add(string label, string value, string unit, string rank, float fraction)
         {
             if (count >= Max) return;
@@ -196,7 +185,7 @@ namespace BoscaliSummer.Modules.Events.Presentation
         {
             Color track = AvInk.Hairline, ink = AvInk.State(fill);
             bars.Begin();
-            // The caption's rule runs from the caption to the hint; the bars sit on their own tracks.
+
             for (int i = 0; i < count; i++)
             {
                 bars.Add(barX[i], barY[i], barW, 5f, track);
@@ -220,10 +209,6 @@ namespace BoscaliSummer.Modules.Events.Presentation
         }
     }
 
-    /// <summary>
-    /// A record's cross-references: boxed designation and name of other records worth pulling, as clickable
-    /// chips in whole rows. The record part decides how many rows its spare height can carry.
-    /// </summary>
     internal sealed class RefStrip
     {
         internal const int Max = 12;
@@ -244,7 +229,6 @@ namespace BoscaliSummer.Modules.Events.Presentation
         private readonly Chip[] chips = new Chip[Max];
         private int count;
 
-        /// <summary>The record a clicked chip points at.</summary>
         public Action<int> Picked;
 
         public RefStrip(RectTransform parent)
@@ -292,7 +276,6 @@ namespace BoscaliSummer.Modules.Events.Presentation
 
         public static float Height(int rows) => rows <= 0 ? 0f : CaptionH + rows * ChipH + (rows - 1) * Gap;
 
-        /// <summary>Shows the first <paramref name="rows"/> rows from <paramref name="y"/>; zero rows hides the strip.</summary>
         public void Place(float y, float w, int rows)
         {
             int cols = Columns(w), shown = Mathf.Min(count, rows * cols);
@@ -327,13 +310,6 @@ namespace BoscaliSummer.Modules.Events.Presentation
         }
     }
 
-    /// <summary>
-    /// A unit's recognition card. The hero is the recognition plate: the model drawn orthographically inside
-    /// corner brackets, with a scale bar measured off the render, the LEN / SPAN / HGT the definition files,
-    /// the unit's map symbol and four standard views. Under it sit the comparative figures, the role
-    /// weighting, the analyst's notes, cross-references and the file line. One arrangement routine serves
-    /// Measure and Place; spare pane height goes to the plate, then to more cross-reference rows.
-    /// </summary>
     internal sealed class UnitCardPart : AvPart
     {
         private const float ToolbarH = 24f, DimsW = 112f, DimsH = 51f;
@@ -367,13 +343,10 @@ namespace BoscaliSummer.Modules.Events.Presentation
         private AvSlot last;
         private float plateW, plateH;
 
-        /// <summary>The record a cross-reference chip asks for.</summary>
         public Action<int> OpenRecord { set => refs.Picked = value; }
 
-        /// <summary>The height of the pane the card sits in: a short pane keeps the plate low enough to show the figures under it.</summary>
         public float ViewHeight = 2000f;
 
-        /// <summary>Where the model viewer draws.</summary>
         public RawImage ModelView => modelView;
 
         public UnitCardPart(RectTransform parent)
@@ -442,7 +415,6 @@ namespace BoscaliSummer.Modules.Events.Presentation
             }
             figures.End();
 
-            // The weighting is the definition's own; a card that files none (a truck, a hangar) carries no block.
             roles.Begin("ROLE WEIGHTING", "AS THE DEFINITION FILES IT, 0 TO 1");
             if (card.Role >= 0)
                 for (int i = 0; i < card.Weights.Length; i++)
@@ -470,7 +442,6 @@ namespace BoscaliSummer.Modules.Events.Presentation
             Rebind();
         }
 
-        /// <summary>Hands the card its model viewer once the record's prefab has (or has not) loaded.</summary>
         public void SetPreview(EventAircraftPreview viewer, bool available)
         {
             preview = viewer;
@@ -516,7 +487,6 @@ namespace BoscaliSummer.Modules.Events.Presentation
             turnRight.Help = hasModel ? "Turn the model 30 degrees to starboard." : "No model is held for this card.";
         }
 
-        /// <summary>Re-arranges inside the current slot at once, then lets the flow re-measure (the height may not have moved).</summary>
         private void Rebind()
         {
             Restyle();
@@ -547,7 +517,6 @@ namespace BoscaliSummer.Modules.Events.Presentation
                 (allRows > 0 ? RefStrip.Height(1) + 12f : 0f) + fileH;
             if (!place) return natural;
 
-            // Spare height: the plate first (to half its width), then whole cross-reference rows, then the plate again.
             float extra = Mathf.Max(0f, slotHeight - natural);
             float grown = Mathf.Min(extra, Mathf.Max(0f, Mathf.Round(w * 0.5f) - plateMin));
             extra -= grown;
@@ -610,7 +579,6 @@ namespace BoscaliSummer.Modules.Events.Presentation
             return natural;
         }
 
-        /// <summary>The plate's line work: corner brackets, the backing under its readouts and the scale bar off the last render.</summary>
         private void PaintMarks()
         {
             if (!placed) return;

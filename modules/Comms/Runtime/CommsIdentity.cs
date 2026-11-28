@@ -6,15 +6,6 @@ using NuclearOption.Networking;
 
 namespace BoscaliSummer.Modules.Comms.Runtime
 {
-    /// <summary>
-    /// Who a player is, for COMMS: a stable id, a display name and a side. The host resolves
-    /// all three from its own <see cref="Player"/> object, never from what a peer claims.
-    ///
-    /// <para>The game's player-name API has moved between releases (a <c>PlayerName</c>
-    /// member, then <c>GetNameOrCensored()</c>, then <c>GetDisplayName(PlayerNameContext)</c>),
-    /// so it is found by reflection once and cached. A build that has none of them still
-    /// works: posts are signed "PILOT" instead of failing.</para>
-    /// </summary>
     internal static class CommsIdentity
     {
         private static bool resolved;
@@ -24,7 +15,6 @@ namespace BoscaliSummer.Modules.Comms.Runtime
         private static PropertyInfo nameProperty;
         private static FieldInfo nameField;
 
-        /// <summary>The side as the faction-name hash the rest of Boscali uses; 0 while unassigned.</summary>
         public static int Faction(Player player)
         {
             string name = player != null && player.HQ != null && player.HQ.faction != null
@@ -56,7 +46,6 @@ namespace BoscaliSummer.Modules.Comms.Runtime
             }
             catch (Exception)
             {
-                // A name is decoration; a failure here must never cost the post itself.
             }
             return "";
         }
@@ -64,7 +53,6 @@ namespace BoscaliSummer.Modules.Comms.Runtime
         public static bool TryLocal(out Player player) =>
             GameManager.GetLocalPlayer<Player>(out player) && player != null;
 
-        /// <summary>The aircraft a player with this id flies now; false while they fly nothing.</summary>
         public static bool TryAircraft(ulong id, out Aircraft aircraft)
         {
             aircraft = null;

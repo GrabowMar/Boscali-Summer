@@ -6,19 +6,6 @@ using UnityEngine.UI;
 
 namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 {
-    /// <summary>
-    /// The ordered instrument strip below the maximised map.
-    ///
-    /// <para>Vanilla draws the clock/speed/altitude/attitude group above the map and the
-    /// airport, spectator controls, or unit telemetry on a separate lower canvas. The layout
-    /// reserves a bottom strip for those controls; this class temporarily hosts the native
-    /// objects side by side on wide screens and in two rows where width is scarce.</para>
-    ///
-    /// <para>The native objects remain authoritative. Their scripts keep updating their text,
-    /// active state and button actions. Parent, geometry, font and material are snapshotted;
-    /// neutral readouts use shared ink while warning colours remain native. Minimise restores
-    /// presentation and the latest native colour, including changes while expanded.</para>
-    /// </summary>
     internal static class MfdMapFooter
     {
         private const string FooterName = "NOAvionics.MapFooter";
@@ -77,7 +64,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                     if (entry.Text == null) continue;
                     if (entry.Text.color != entry.AppliedColor) entry.NativeColor = entry.Text.color;
                     Color native = entry.NativeColor;
-                    // Neutral native readouts are white or phosphor green. Preserve warning and team colours.
+
                     bool neutral = Mathf.Abs(native.r - native.g) < .04f && Mathf.Abs(native.g - native.b) < .04f;
                     bool phosphor = native.g > .5f && native.g > native.r * 1.35f && native.g > native.b * 1.35f;
                     entry.AppliedColor = neutral || phosphor ? AvInk.Ink.WithAlpha(native.a) : native;
@@ -140,7 +127,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                     Image img = images[i];
                     if (img == null || !img.enabled) continue;
 
-                    // Preserve interactive button visuals (e.g. Select Aircraft button)
                     if (img.GetComponent<Button>() != null || img.GetComponentInParent<Button>() != null)
                         continue;
 
@@ -224,10 +210,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
         private static RectSnapshot unitDebug;
         private static float nextUnitProbe;
 
-        /// <summary>
-        /// Miss backoff for the UnitDebug adoption probe: a scene-wide type scan every
-        /// second forever is rude when the panel never arrives. Doubles per miss to 30 s.
-        /// </summary>
         private const float UnitProbeInitialSeconds = 1f;
         private const float UnitProbeMaxSeconds = 30f;
         private static float unitProbeInterval = UnitProbeInitialSeconds;
@@ -247,9 +229,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             PlaceSlots(footerArea.size);
             AdoptNativeSurfaces(mfd);
 
-            // This panel contains live native buttons, so it belongs above the passive deck,
-            // map tray and map viewport. Its rectangle is entirely inside BottomReserve and
-            // cannot intercept map gestures.
             footer.SetAsLastSibling();
         }
 
@@ -261,7 +240,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             spectator?.StyleText();
             unitDebug?.StyleText();
 
-            // Late adoption if UnitDebug was instantiated or activated after initial layout
             if ((unitDebug == null || unitDebug.Target == null) && Time.unscaledTime >= nextUnitProbe)
             {
                 nextUnitProbe = Time.unscaledTime + unitProbeInterval;
@@ -283,7 +261,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 CanvasGroup cg = unitDebug.EnsureCanvasGroup();
                 if (cg != null)
                 {
-                    // Prioritize airbase and spectator contextual menus over ambient unit telemetry
                     bool shouldShow = !airbaseActive && !spectatorActive;
                     float targetAlpha = shouldShow ? 1f : 0f;
                     if (!Mathf.Approximately(cg.alpha, targetAlpha))
@@ -309,7 +286,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 
         public static void Restore()
         {
-            // Restore children before destroying their temporary slots.
             unitDebug?.Restore();
             spectator?.Restore();
             airbase?.Restore();
@@ -322,8 +298,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 
             if (footer != null)
             {
-                // Destroy lands at frame end: a same-frame re-open must not find this one by name and
-                // adopt the game's own readouts into it, or they die with it (VirtualMFD.Update NRE spam).
                 footer.gameObject.SetActive(false);
                 footer.name = FooterName + ".Retired";
                 Object.Destroy(footer.gameObject);
@@ -407,7 +381,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             outline.Bracket = 8f;
             outline.BracketColor = select.WithAlpha(0.8f);
             MfdChromeLay.Rule(chrome, "FooterRule", new Rect(1f, 0f, size.x - 2f, 2f), select.WithAlpha(0.30f));
-            // A small segmented uplink trace ties the footer to the wire and index rail.
+
             if (size.x >= 300f)
                 for (int i = 0; i < 7; i++)
                     MfdChromeLay.Rule(chrome, "Uplink " + i, new Rect(size.x - 59f + i * 7f, -1f, 4f, 2f),
@@ -470,7 +444,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
         private static void AdoptNativeSurfaces(VirtualMFD mfd)
         {
             RectTransform top = MapUiAccess.GetMfdTopInstruments(mfd);
-            // Scene-wide finds only when the cached object was destroyed (a layout rebuild runs often).
+
             if (gameplayUi == null) gameplayUi = Object.FindObjectOfType<GameplayUI>(true) ?? Object.FindObjectOfType<GameplayUI>();
             if (unitDebugUi == null) unitDebugUi = Object.FindObjectOfType<UnitDebug>(true);
             GameplayUI gameplay = gameplayUi;

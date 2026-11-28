@@ -2,8 +2,6 @@ using System.Globalization;
 
 namespace BoscaliSummer.Modules.Wing.Domain
 {
-    /// <summary>The dossier's rank and XP bar (spec WMC rebuild §WING): five equal fifths, one per rank, each filled by the progress through
-    /// that rank; the rank line names the next rank and its threshold.</summary>
     internal static class PilotXp
     {
         public static float Fill(int xp)

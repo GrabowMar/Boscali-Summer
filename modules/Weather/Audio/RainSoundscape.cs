@@ -3,7 +3,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Weather.Audio
 {
-    /// <summary>One audible loop per view: exterior rush or cockpit glass patter.</summary>
     internal sealed class RainSoundscape : MonoBehaviour
     {
         private const string VoiceId = "weather-rain";
@@ -56,9 +55,7 @@ namespace BoscaliSummer.Modules.Weather.Audio
                 patter.outputAudioMixerGroup = mixer;
             }
             if (!enabled || mixer == null) { Stop(); return; }
-            // Rain and cloud are unexposed incoming water; shelter is applied here so a
-            // hangar retains the quiet surrounding rain without canopy patter. Residual
-            // glass wetness is silent: only striking droplets make sound.
+
             _ = glassMoisture;
             var target = EnvironmentAudioMath.Rain(rain, cockpit, airspeedMps,
                 heightAboveGroundM, exposure01, Time.unscaledTime, cloud);
@@ -66,8 +63,7 @@ namespace BoscaliSummer.Modules.Weather.Audio
             AudioSource selected = cockpit ? patter : rush;
             AudioLowPassFilter selectedFilter = cockpit ? patterFilter : rushFilter;
             selectedFilter.cutoffFrequency = Mathf.MoveTowards(selectedFilter.cutoffFrequency, target.cutoff, dt * 6000f);
-            // A view change fades the outgoing loop before starting the incoming loop.
-            // This preserves the one-voice reservation instead of crossfading two voices.
+
             if (playing && active != null && active != selected)
             {
                 active.volume = Mathf.MoveTowards(active.volume, 0f, dt * 0.8f);

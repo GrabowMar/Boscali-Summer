@@ -4,16 +4,10 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Support.Runtime.Actions
 {
-    /// <summary>
-    /// Reinforces the garrison of a controlled zone. Crosses into Urban Combat only through
-    /// <see cref="IZoneFortificationService"/>, which reports false or zero unless it placed
-    /// defenders, so the player is never charged for a fortification that silently did nothing.
-    /// </summary>
     internal sealed class FortifyAction : ISupportAction
     {
         private const float MinimumZoneRadius = 650f;
 
-        /// <summary>Resolved live: Urban Combat can be switched off or install after Support.</summary>
         internal static bool Available() => ModuleServices.TryGet(out IZoneFortificationService _);
 
         public SupportResult Execute(in SupportContext context)
@@ -28,7 +22,6 @@ namespace BoscaliSummer.Modules.Support.Runtime.Actions
                     ? SupportResult.Accepted
                     : SupportResult.SpawnFailed;
 
-            // Outside owned ground there is nothing to fortify.
             return SupportResult.InvalidTarget;
         }
     }

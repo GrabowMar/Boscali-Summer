@@ -20,7 +20,6 @@ namespace BoscaliSummer.Modules.Progression.Presentation
         private const string NoBackground = "No service background on file. One can be written in the Wing Command pilot studio.";
         private AvStatTile tileNext, tileAce, tilePicks;
 
-        // Last values painted, so a 5 Hz tick with nothing new builds no strings and touches no text.
         private int idSig;
         private bool idSigSet, ledgerSigSet;
         private int ledgerSig;
@@ -46,7 +45,6 @@ namespace BoscaliSummer.Modules.Progression.Presentation
             lastClock = -1;
         }
 
-        /// <summary>The cached text of an int: rebuilt only when the number changes.</summary>
         private static string Num(int value, ref int last, ref string text)
         {
             if (text == null || value != last) { last = value; text = AvNum.Thousands(value); }
@@ -77,7 +75,6 @@ namespace BoscaliSummer.Modules.Progression.Presentation
             sortieMission = sortieGrid.Add("MISSION SCORE");
             sortieGrid.Help = "This sortie: the airframe you fly, its condition, whether you respawn or have one life, and the mission score the pick ladder is built from.";
 
-            // One ladder, one row: score to the next pick, the ace bonus, and the picks in hand. They are spent on SKILLS.
             p.Section(AvIcon.Star, "PICK LEDGER", "MISSION SCORE TO PICKS");
             tileNext = new AvStatTile(p.Content, "NEXT PICK");
             tileAce = new AvStatTile(p.Content, "ACE BONUS");
@@ -86,8 +83,6 @@ namespace BoscaliSummer.Modules.Progression.Presentation
 
             BuildAceWatch(p);
         }
-
-        // ---- PILOT refresh ---------------------------------------------------------------
 
         private void RefreshPilotPage(bool bypass, int pilotScore, int bonus)
         {
@@ -176,7 +171,6 @@ namespace BoscaliSummer.Modules.Progression.Presentation
                 pilot.Respawns ? AvState.Info : AvState.Caution);
             sortieGrid.Set(sortieMission, Num(view.Score, ref lastMissionScore, ref missionScoreText));
 
-            // The host's ramp (grade n costs n × the interval), never a score modulo; -1 once the ladder is spent.
             int toNext = PerkPoints.RemainingToNext(pilotScore, view.ScorePerPoint);
             int earned = view.EarnedPoints;
             int available = view.AvailablePoints;
@@ -196,13 +190,6 @@ namespace BoscaliSummer.Modules.Progression.Presentation
             RefreshAceWatch();
         }
 
-        /// <summary>
-        /// The pilot's ID card: portrait at left, callsign in display type, name, rank insignia with
-        /// its title, generation, a status line with its glyph, and the squadron emblem at right.
-        /// Absolute-positioned (not a vertical <see cref="AvFlow"/>) because its columns (photo / text /
-        /// emblem) have unrelated natural widths; every text has a fixed slot so none can run into
-        /// another.
-        /// </summary>
         private sealed class PilotIdCard : AvPart
         {
             private static Sprite equipmentArt;

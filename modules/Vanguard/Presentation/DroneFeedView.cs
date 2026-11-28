@@ -8,9 +8,6 @@ using UnityEngine.UI;
 
 namespace BoscaliSummer.Modules.Vanguard.Presentation
 {
-    /// <summary>
-    /// The linked drone's HUD feed with sensor symbology, live telemetry and shader signal-loss effects.
-    /// </summary>
     internal sealed class DroneFeedView : AvPart
     {
         private const float BurstSeconds = 0.6f, LockSnap = 0.5f, BigWidth = 600f, PaintInterval = 0.1f;
@@ -33,7 +30,6 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
         private bool lastPaintedLost, lastPaintedTracking;
         private string lastLookWord, lastZoomWord;
 
-        /// <param name="textSize">Point size of the overlay text (the terminal's hero uses a larger one than the cards).</param>
         public DroneFeedView(RectTransform parent, string name, float textSize)
         {
             type = textSize;
@@ -83,10 +79,9 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
 
         public override float Measure(float width) => Mathf.Round(width * 9f / 16f);
 
-        /// <summary>The overlay's ink; null = the avionics white. The HUD card sets the HUD theme's colour so it reads like the rest of the HUD.</summary>
         public Color? Ink;
 
-        private float TapeRow => big ? pad + line * 2f + 2f : pad;     // the card has no corner words over its tape
+        private float TapeRow => big ? pad + line * 2f + 2f : pad;
 
         public void Dispose() => effect.Dispose();
 
@@ -115,7 +110,6 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
             AvLay.Place(centre, 0f, h * 0.5f + h * 0.12f, w, line * 1.6f);
         }
 
-        /// <summary>Every frame the view is on screen: asks for the feed, updates the lightweight shader params, and repaints symbology at 10 Hz or on state changes.</summary>
         public void Paint(DroneLinkService link)
         {
             link.Want();
@@ -178,7 +172,7 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
             string second = link.Stores(out RemoraView stores)
                 ? "AAM " + RemoraBoard.Left(stores) + "/" + RemoraBoard.Capacity(stores.Drone) + " · FLR " + stores.Flares + " · " + Phase(stores.Phase)
                 : "SYS " + (v.Occupied ? "REMOTE PILOT" : "ON TASK");
-            // The card's header already names the drone and its order: the small view keeps its corners empty.
+
             AvText.Set(topLeft, big ? "REC  " + v.Callsign + " · " + v.Job + "\n" + second : "");
             AvText.Set(topRight, !big ? "" : v.FlightState + " · " + link.LensWord + "\n" +
                 (big ? "FRM " + (link.FrameNumber % 1000000).ToString("000000") + " · " : "") + "T+" + DroneLink.Clock(v.Age));
@@ -205,12 +199,10 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
 
         private static string Phase(RemoraPhase phase) => phase == RemoraPhase.Engage ? "ENGAGE" : phase == RemoraPhase.Ram ? "RAM" : "ESCORT";
 
-        /// <summary>A course or bearing as three digits (007, 359).</summary>
         internal static string Three(float deg) => AvNum.Fixed(Mathf.Repeat(deg, 360f), 0).PadLeft(3, '0');
 
         private static string Signed(float deg) => (deg < -0.5f ? "-" : "+") + AvNum.Fixed(Mathf.Abs(deg), 0).PadLeft(3, '0');
 
-        // A light stroke over a wider dark one, a little longer at both ends: the symbology reads on bright haze as on dark sea.
         private static void Outlined(AvQuadBuffer b, float ax, float ay, float bx, float by, float width, Rgba c)
         {
             float dx = bx - ax, dy = by - ay, len = Mathf.Sqrt(dx * dx + dy * dy), e = len > 1e-3f ? HaloPx * 0.5f / len : 0f;
@@ -218,20 +210,19 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
             AvStrokes.Line(b, ax, ay, bx, by, width, c);
         }
 
-        // Symbology in the view's own pixels, y up from the bottom (AvVector's frame).
         private void Draw(DroneLinkService link, DroneView v, float quality, float now, Color ink0, Color dim, Color tone)
         {
             AvQuadBuffer b = ink.Buffer;
             b.Clear();
-            // Scrims under the text bands (they draw below the words): white symbology stays legible over a bright cloud deck.
-            Rgba shade = new Rgba(0f, 0f, 0f, 0.58f);      // 0.4 washed out over a bright sky in game (2026-10-20)
+
+            Rgba shade = new Rgba(0f, 0f, 0f, 0.58f);
             AvStrokes.Fill(b, 0f, h - topBand, w, topBand, shade);
             AvStrokes.Fill(b, 0f, 0f, w, bottomBand, shade);
-            // SIGNAL LOST / NO SIGNAL on a dark band: red words over static were unreadable (in game 2026-10-20).
+
             if (!string.IsNullOrEmpty(centre.text)) AvStrokes.Fill(b, 0f, h * 0.38f - line * 1.6f, w, line * 1.6f, new Rgba(0f, 0f, 0f, 0.7f));
             Rgba a = ink0.WithAlpha(0.85f).ToRgba(), faint = dim.WithAlpha(0.6f).ToRgba();
             float cx = w * 0.5f, cy = h * 0.5f, lw = Mathf.Max(1f, h / 240f), corner = h * 0.07f;
-            if (big) // the card's own frame (FeedCorner) has the corners
+            if (big)
             {
                 AvStrokes.Bracket(b, 3f, 3f, w - 6f, h - 6f, corner, lw + HaloPx, Halo);
                 AvStrokes.Bracket(b, 3f, 3f, w - 6f, h - 6f, corner, lw, faint);
@@ -240,7 +231,7 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
             {
                 Reticle(b, cx, cy, lw, a);
                 HeadingTape(v.HeadingDeg, lw, a, faint);
-                // The card keeps the readings and drops the ladders and the gimbal box: a small picture with a big one's furniture was clutter.
+
                 Tape(b, true, v.AltM, 1000f, 100f, 5, lw, a, faint);
                 Tape(b, false, v.SpeedMs * 1.944f, 120f, 10f, 5, lw, a, faint);
                 Horizon(b, link, lw, a);
@@ -252,7 +243,7 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
                 foreach (TMP_Text n in numerals) Hide(n);
                 Hide(markName); Hide(markRange); Hide(ownLabel);
             }
-            // Link bars beside the bottom-left words.
+
             int bars = v != null ? DroneLink.Bars(quality) : 0;
             float bx = pad, by = pad * 0.5f + 2f, bw = Mathf.Max(2f, type * 0.28f);
             Rgba lit = tone.ToRgba(), off = dim.WithAlpha(0.35f).ToRgba();
@@ -272,8 +263,6 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
             AvStrokes.Fill(b, cx - lw, cy - lw, 2f * lw, 2f * lw, a);
         }
 
-        // A tick every 10 degrees within 40 either side, numerals on the 30s (N E S W on the cardinals) clear of the boxed heading,
-        // a caret under the box.
         private void HeadingTape(float headingDeg, float lw, Rgba a, Rgba faint)
         {
             AvQuadBuffer b = ink.Buffer;
@@ -307,8 +296,6 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
             if (t.gameObject.activeSelf) t.gameObject.SetActive(false);
         }
 
-        // A scrolling ladder on one side (left = ALT in metres, right = SPD in knots) beside the boxed reading: a tick every
-        // <paramref name="minor"/>, a long one every <paramref name="majorEvery"/> ticks, <paramref name="window"/> units over the tape.
         private void Tape(AvQuadBuffer b, bool left, float value, float window, float minor, int majorEvery, float lw, Rgba a, Rgba faint)
         {
             float tapeH = h * 0.4f, cy = h * 0.5f, perUnit = tapeH / window;
@@ -320,14 +307,13 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
                 bool major = Mathf.RoundToInt(k) % majorEvery == 0;
                 Outlined(b, edge, y, edge + dir * (major ? type * 0.9f : type * 0.45f), y, lw, major ? a : faint);
             }
-            // The reading's box, with a pointer into the tape.
+
             float bw = boxW + type * 0.4f, bh = line * 2f + 4f, by = cy - line - 2f, bx = left ? pad + type * 1.1f : w - pad - type * 1.1f - bw;
             AvStrokes.Fill(b, bx, by, bw, bh, new Rgba(0f, 0f, 0f, 0.45f));
             AvStrokes.Bracket(b, bx, by, bw, bh, type * 0.6f, lw, a);
             Outlined(b, left ? bx : bx + bw, cy, left ? bx - type * 0.5f : bx + bw + type * 0.5f, cy, lw * 1.4f, a);
         }
 
-        // Where the stabilised lens puts the horizon: two bars at the sides, clear of the tapes, when it is in the picture.
         private void Horizon(AvQuadBuffer b, DroneLinkService link, float lw, Rgba a)
         {
             float y = h * 0.5f + DroneLink.HorizonLift(link.LensElevation, link.FieldOfView) * h * 0.5f;
@@ -339,8 +325,6 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
             Outlined(b, w - inner - len, y, w - inner - len, y - drop, lw * 1.2f, a);
         }
 
-        // The gimbal box: the ball's field of regard (azimuth -180..180 across, elevation 0 at the top to -90 at the bottom), the nose
-        // tick and the lens cross.
         private void Gimbal(AvQuadBuffer b, DroneLinkService link, float lw, Rgba faint, Rgba a)
         {
             float gw = type * 5f, gh = type * 2.4f, gx = w * 0.5f - gw * 0.5f, gy = bottomBand + type * 0.7f;
@@ -352,7 +336,6 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
             AvStrokes.Cross(b, px, py, type * 0.35f, lw * 1.3f, a);
         }
 
-        // The designation through the lens and the local aircraft when visible.
         private void Marks(AvQuadBuffer b, DroneLinkService link, float now, float lw, Rgba a)
         {
             if (link.MarkInView(out Vector2 vp, out string name, out float rangeM))
@@ -381,13 +364,10 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
                 Label(b, ownLabel, "OWN", x + type * 0.7f, y - line * 0.5f, type * 3f, AvInk.Friendly);
             }
             else Hide(ownLabel);
-
         }
 
         private bool Inside(Vector2 vp) => vp.x > 0.02f && vp.x < 0.98f && vp.y * h > bottomBand && vp.y * h < h - topBand;
 
-        // A one-line label with its box's bottom-left corner at (x, y) in the ink frame (y up), kept inside the picture, on a dark
-        // scrim the width of its words (over a bright cloud deck the bare words vanished, in-game 2026-10-20).
         private void Label(AvQuadBuffer b, TMP_Text t, string text, float x, float y, float width, Color colour)
         {
             if (!t.gameObject.activeSelf) t.gameObject.SetActive(true);

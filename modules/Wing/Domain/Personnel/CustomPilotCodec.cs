@@ -5,7 +5,6 @@ using System.Text;
 using BoscaliSummer.Core.Util;
 namespace BoscaliSummer.Modules.Wing.Domain
 {
-    /// <summary>Decoded custom-pilot data.</summary>
     internal sealed class CustomPilotRecord
     {
         public string Name { get; set; } = "UNKNOWN";
@@ -16,7 +15,7 @@ namespace BoscaliSummer.Modules.Wing.Domain
         public int Xp { get; set; }
         public int Kills { get; set; }
         public int Sorties { get; set; }
-        /// <summary>Missions flown by a saved pilot (R7's service record; xp is then the best XP of one mission).</summary>
+
         public int Missions { get; set; }
         public int PortraitVersion { get; set; } = 3;
         public PortraitBody Body { get; set; } = PortraitBody.Male;
@@ -28,7 +27,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
 
         public bool HasCustomPortrait => Face >= 0;
 
-        /// <summary>Canonical selection. This is safe to persist and pass through live roster state.</summary>
         public PortraitSelection Selection => PilotPortraitGenerator.Normalize(
             new PortraitSelection(Body, Face, Hair, Uniform, Accessory, Backdrop));
 
@@ -71,14 +69,11 @@ namespace BoscaliSummer.Modules.Wing.Domain
         }
     }
 
-    /// <summary>Pilots decoded from one file.</summary>
     internal sealed class CustomPilotPayload
     {
         public List<CustomPilotRecord> Pilots { get; } = new List<CustomPilotRecord>();
     }
 
-    /// <summary>Dependency-free custom-pilot JSON decoder accepting comments, optional fields, and case
-    /// variations; malformed input is ignored.</summary>
     internal static class CustomPilotCodec
     {
         public static CustomPilotPayload Decode(string json)

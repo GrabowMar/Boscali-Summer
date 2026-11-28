@@ -1,6 +1,5 @@
 namespace BoscaliSummer.Core.Fx
 {
-    /// <summary>Client-effects quality tier, mapped from the game's own quality level.</summary>
     internal enum FxQuality
     {
         Low,
@@ -8,7 +7,6 @@ namespace BoscaliSummer.Core.Fx
         High
     }
 
-    /// <summary>Multipliers one tier applies to scalable budgets (1 = full).</summary>
     internal readonly struct FxScales
     {
         public float RenderTargets { get; }
@@ -25,10 +23,6 @@ namespace BoscaliSummer.Core.Fx
         }
     }
 
-    /// <summary>
-    /// Pure mapping from the vanilla quality level to the effects tier. No new setting: the
-    /// player already picks Low/Medium/High for the game, and effects follow it.
-    /// </summary>
     internal static class FxQualityMapper
     {
         public static FxQuality Map(int qualityLevel, int levelCount)

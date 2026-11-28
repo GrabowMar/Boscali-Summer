@@ -11,7 +11,6 @@ namespace BoscaliSummer.Garrisons
 
         private static void Postfix(Airbase __instance, FactionHQ newHQ)
         {
-            // Always schedule: with garrisons off, the capture still clears the previous owner's record.
             ZoneGarrisonManager.Instance?.ScheduleCapture(__instance, newHQ);
         }
     }

@@ -2,10 +2,6 @@ using System;
 
 namespace BoscaliSummer.Modules.Support.Runtime.Actions
 {
-    /// <summary>
-    /// SABOTAGE STRIKE: the SOF SABOTAGE effect on the nearest enemy anchor within 1 km of the aim. It needs a live camp. The team's odds are 70 % x the front's POWER, +5 % per live own camp (at most +15 %), 20 % .. 95 %;
-    /// the reply's contact count says how the roll went (1 = the anchor is down).
-    /// </summary>
     internal sealed class SabotageStrikeAction : ISupportAction
     {
         public SupportResult Execute(in SupportContext context)

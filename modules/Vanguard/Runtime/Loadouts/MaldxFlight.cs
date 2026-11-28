@@ -4,11 +4,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Vanguard.Runtime
 {
-    /// <summary>
-    /// MALD-X BAIT flight (server): a loud 230 m/s weaving decoy at max(launch alt, 1500 m) that heads for the
-    /// designated / locked target and loiters over it, seeding a chaff cloud every 300 m flown.
-    /// What the clouds do, and emitter exposure, run in MaldxService.
-    /// </summary>
     internal sealed partial class VanguardFlight
     {
         private bool baitAnnounced;
@@ -38,7 +33,7 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
                     ? known : lure.GlobalPosition();
                 toLure = lurePos - pos;
                 toLure.y = 0f;
-                int range = (int)toLure.magnitude; // sim gauge: closest approach to a lure this scene
+                int range = (int)toLure.magnitude;
                 if (!VanguardStats.Counters.TryGetValue("maldx.lureMin", out int best) || range < best) VanguardStats.Counters["maldx.lureMin"] = range;
             }
             if (lure != null && toLure.magnitude <= MaldxRules.OrbitEnter)
@@ -56,7 +51,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             missile.SetAimpoint(point, Vector3.zero);
         }
 
-        // Designation (radial order), else an AI launcher's current target, else what was locked at launch.
         private Unit BaitLure()
         {
             Unit lure = DroneOrders.StrikeTarget(launcher);
@@ -68,7 +62,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             return lure != null && !lure.disabled && lure != missile ? lure : null;
         }
 
-        // Every distinct missile chasing the bait itself counts as drawn (sim gauge); a closing radar missile makes it shed a decoy.
         private void CountDrawn()
         {
             ThreatScan.Inbound(missile, inbound);
@@ -80,8 +73,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
         private int shedCharges = MaldxRules.ShedCharges;
         private float lastShed = -99f;
 
-        // Shed decoy: a chaff burst on the bait (MaldxService.Seed, every peer draws it) and each radar missile homing on the bait
-        // inside ShedRange rolls to lose its lock (SeekerCapture.Drop), so the bait survives the SAM it is luring.
         private void ShedDecoy()
         {
             float now = Time.timeSinceLevelLoad;

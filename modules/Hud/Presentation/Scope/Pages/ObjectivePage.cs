@@ -6,14 +6,6 @@ using static BoscaliSummer.Core.Contracts.ScopeTone;
 
 namespace BoscaliSummer.Modules.Hud.Presentation
 {
-    /// <summary>
-    /// OBJECTIVE (prototype: <c>pages/objective.js</c>): the pilot's selected contract as a plot: the zone ring (the hold arc runs around it), the known
-    /// air-defence rings with the altitude-limited reach that shrinks as he descends, himself with his trail and a line to the zone; beside it the
-    /// deadline, the zone's range and bearing, the hold gates (RNG ALT LOS TRK), the payout and the cone of the nearest radar SAM seen from the side
-    /// (or, with none known, the host's next instruction); under it the objective pips. Fed by <see cref="ObjectiveScope"/> (DynamicOperations'
-    /// provider over <see cref="ISecondaryObjectivesView"/> and <see cref="IThreatPicture"/>). Live while the selected contract is accepted, marked
-    /// and in its vicinity. Entering an air-defence envelope is announced once on the ticker.
-    /// </summary>
     internal sealed partial class ObjectivePage : ScopePageBase
     {
         private const int TrailPoints = 13;
@@ -27,7 +19,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
         private float doneAt = float.NegativeInfinity, strikeDoneAt = float.NegativeInfinity, samAt = float.NegativeInfinity;
         private string doneWord;
 
-        // cached words (rebuilt when what they say changes, never per frame)
         private string subText, lineText, moneyText, xpText, multText, totalText, zoneText, headlineText;
         private readonly string[] nextLines = new string[3], lostLines = new string[5];
         private string lostSource;
@@ -54,8 +45,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
 
         public override bool HasStrip => strip;
 
-        // ------------------------------------------------------------------------------------------------ poll
-
         public override bool Poll(in ScopeEnv env)
         {
             now = env.Now;
@@ -73,7 +62,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             return true;
         }
 
-        /// <summary>Inside a radar SAM's envelope the SPKE lamp lights amber and flashes (the prototype's objective page); a real spike keeps its own state.</summary>
         public override bool Lamp(string legend, out LampState state, out bool flash, out string text)
         {
             state = LampState.Caution;
@@ -105,7 +93,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             wasInEnvelope = false;
         }
 
-        /// <summary>One more point of the pilot's trail (global coordinates: a floating-origin shift cannot bend it).</summary>
         private void Sample()
         {
             if (trailN == TrailPoints)
@@ -120,7 +107,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             trailAt = now;
         }
 
-        /// <summary>Is the pilot inside the reach of a known radar SAM, of a gun or an IR SAM; the first time, say so.</summary>
         private void ReadAir(in ScopeEnv env)
         {
             bool sam = false, gun = false;
@@ -146,7 +132,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             inGun = gun;
         }
 
-        /// <summary>A phase finished: say so on the tab for a moment, and remember when the STRIKE of an assessment fell (the target's cross).</summary>
         private void Phases()
         {
             if (d.Current != lastCurrent)
@@ -163,9 +148,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
 
         private bool StrikeDone => d.Phases != null && d.PhaseCount > 1 && d.Phases[0].Status == ObjectivePhaseStatus.Done && d.Phases[0].Title == "STRIKE";
 
-        // ------------------------------------------------------------------------------------------------ headline
-
-        /// <summary>The tab's figure: an air-defence envelope, what keeps the hold from counting, a finished phase, the hold's progress, else the way to the zone.</summary>
         private void ReadHeadline(AvUnits units)
         {
             ObjectiveLine line = ObjectiveMath.Line(d);
@@ -184,7 +166,7 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             else if (now < doneAt + DoneSeconds) { key = 7; text = doneWord; }
             else
             {
-                key = 300000 + d.Current * 1024 + d.PhaseCount;      // the ROUTE card's status (refit 5.4): the phase, built on a key change only
+                key = 300000 + d.Current * 1024 + d.PhaseCount;
                 text = key == headlineKey ? headlineText : d.PhaseCount > 0 ? "PH " + (d.Current + 1) + "/" + d.PhaseCount : null;
                 tone = Dim;
             }
@@ -196,9 +178,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
 
         public override ScopeHeadline Headline() => live ? new ScopeHeadline { Text = headlineText, Tone = headlineTone, Flash = headlineFlash } : default;
 
-        // ------------------------------------------------------------------------------------------------ gauges
-
-        /// <summary>The phase, the nearest radar SAM as a needle and the height above ground against the height that masks it; the AUTOPILOT gauge is the registered one.</summary>
         public override int Gauges(GaugeSpec[] into)
         {
             if (!live) return 0;
@@ -242,7 +221,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             return n;
         }
 
-        /// <summary>The AGL bar's whole scale in metres.</summary>
         private const float AglFull = 2000f;
 
         private string Reading(float metres, AvUnits units)

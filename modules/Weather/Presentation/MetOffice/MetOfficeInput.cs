@@ -2,12 +2,10 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Weather.Presentation
 {
-    /// <summary>The window's own input contract (modules/Weather/AGENTS.md): cursor flag, pause key, Rewired mouse and keyboard off while open, restored exactly as found, the mouse only once both buttons are up.</summary>
     internal sealed class MetOfficeInput
     {
         private bool taken, ownsCursorFlag, mouseTouched, mouseWas, keyboardTouched, keyboardWas, pauseWas, releasePending;
 
-        /// <summary>True while the Rewired mouse is ours (off), so the window must hit-test by itself.</summary>
         public bool MouseIsOurs => mouseTouched;
 
         public void Take()
@@ -35,7 +33,7 @@ namespace BoscaliSummer.Modules.Weather.Presentation
 
         public void Give()
         {
-            if (!taken) return;   // never taken (the offline harness): nothing to hand back
+            if (!taken) return;
             taken = false;
             if (ownsCursorFlag) CursorManager.SetFlag(CursorFlags.SelectionMenu, false);
             ownsCursorFlag = false;
@@ -43,18 +41,16 @@ namespace BoscaliSummer.Modules.Weather.Presentation
             if (keyboardTouched && Rewired.ReInput.isReady && Rewired.ReInput.controllers?.Keyboard != null)
                 Rewired.ReInput.controllers.Keyboard.enabled = keyboardWas;
             keyboardTouched = false;
-            // Hand the mouse back only once its buttons are up, or the closing click fires.
+
             if (mouseTouched) releasePending = true;
             if (releasePending && !Input.GetMouseButton(0) && !Input.GetMouseButton(1)) Restore();
         }
 
-        /// <summary>Call every frame: a mouse still held at close is handed back the moment its buttons are up.</summary>
         public void Tick()
         {
             if (releasePending && !Input.GetMouseButton(0) && !Input.GetMouseButton(1)) Restore();
         }
 
-        /// <summary>Teardown: a mouse still held is handed back at once.</summary>
         public void Teardown()
         {
             if (releasePending) Restore();

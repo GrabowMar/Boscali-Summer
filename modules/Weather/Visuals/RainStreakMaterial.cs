@@ -3,16 +3,10 @@ using UnityEngine.Rendering;
 
 namespace BoscaliSummer.Modules.Weather.Visuals
 {
-    /// <summary>
-    /// Shared procedural rain-streak sprite: one 8x32 gradient texture plus a transparent
-    /// particle material with URP camera fading. Instances are owned by the caller, which
-    /// must destroy them. Used by both the falling-rain and canopy-droplet emitters.
-    /// </summary>
     internal static class RainStreakMaterial
     {
         internal static Texture2D CreateTexture()
         {
-            // Transparent borders prevent a bright rectangular edge on stretched billboards.
             const int width = 8, height = 32;
             var tex = new Texture2D(width, height, TextureFormat.RGBA32, true)
             {
@@ -54,7 +48,6 @@ namespace BoscaliSummer.Modules.Weather.Visuals
             mat.SetOverrideTag("RenderType", "Transparent");
             mat.renderQueue = (int)RenderQueue.Transparent;
 
-            // URP transparent setup
             if (mat.HasProperty("_Surface")) mat.SetFloat("_Surface", 1);
             if (mat.HasProperty("_Blend")) mat.SetFloat("_Blend", 0);
             if (mat.HasProperty("_SrcBlend")) mat.SetInt("_SrcBlend", (int)BlendMode.SrcAlpha);
@@ -64,15 +57,11 @@ namespace BoscaliSummer.Modules.Weather.Visuals
             if (mat.HasProperty("_Cull")) mat.SetInt("_Cull", (int)CullMode.Off);
 
             mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
-            // Runtime-created materials do not run Unity's particle material inspector.
-            // The built-in fallback needs its alpha variant as well as the blend factors.
+
             if (shader.name == "Particles/Standard Unlit") mat.EnableKeyword("_ALPHABLEND_ON");
             if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", Color.white);
             if (mat.HasProperty("_Color")) mat.SetColor("_Color", Color.white);
 
-            // URP particle camera fading: drops dissolve as they approach the near plane instead of
-            // rendering as giant soft disks on the lens. Camera fade uses particle eye depth;
-            // it does not require a scene-depth texture or an extra screen-space pass.
             if (mat.HasProperty("_CameraFadingEnabled")) mat.SetFloat("_CameraFadingEnabled", cameraFade ? 1f : 0f);
             if (mat.HasProperty("_CameraNearFadeDistance")) mat.SetFloat("_CameraNearFadeDistance", 0.7f);
             if (mat.HasProperty("_CameraFarFadeDistance")) mat.SetFloat("_CameraFarFadeDistance", 2.5f);

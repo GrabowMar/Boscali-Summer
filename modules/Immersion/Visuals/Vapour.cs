@@ -5,12 +5,6 @@ using UnityEngine.Rendering;
 
 namespace BoscaliSummer.Modules.Immersion.Visuals
 {
-    /// <summary>
-    /// Condensation on the airframe (2026-11-06; neither Kelly's pack nor NoAtmoFX has it): a transonic vapour cone
-    /// that blooms around an aircraft between Mach 0.93 and 1.06, and white vapour ribbons off both wingtips above
-    /// about 3 G. Both need humid air (<c>humidity</c>, 0..1 from the dewpoint spread) and thin out with altitude.
-    /// Client-local and cosmetic, for at most <see cref="MaxTracked"/> aircraft within <see cref="Reach"/>.
-    /// </summary>
     internal sealed class Vapour
     {
         private const float Reach = 3500f, ConeLife = .09f, TipLife = 1.1f;
@@ -19,10 +13,10 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
         private sealed class Craft
         {
             public ParticleSystem Cone;
-            /// <summary>One ribbon system per wingtip: a shared system with ribbonCount 2 splits by buffer slot, and slots reshuffle as particles die, so ribbons jumped between wings.</summary>
+
             public ParticleSystem[] Tips = new ParticleSystem[2];
             public int Seen;
-            /// <summary>Left and right wingtip as a point in the owning wing part's space (follows sweep, flex and break-off).</summary>
+
             public Transform[] TipPart = new Transform[2];
             public Vector3[] TipLocal = new Vector3[2];
         }
@@ -32,15 +26,13 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
         private int frame;
 
         internal int Tracked => crafts.Count;
-        /// <summary>Strongest cone and wingtip vapour this frame, after humidity (diagnostics).</summary>
+
         internal float PeakCone { get; private set; }
         internal float PeakTip { get; private set; }
 
-        /// <summary>Mach bell for the cone: 0 below 0.93 and above 1.06, full near 0.99.</summary>
         internal static float ConeStrength(float mach) =>
             mach < .93f || mach > 1.06f ? 0f : Mathf.Sin(Mathf.PI * (mach - .93f) / .13f);
 
-        /// <summary>Wingtip vapour from felt G: none under 3 G, full at 6 G.</summary>
         internal static float TipStrength(float g) => Mathf.InverseLerp(3f, 6f, g);
 
         internal void Tick(Vector3 eye, bool enabled, float humidity, float light)
@@ -59,7 +51,7 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
                     float sound = LevelInfo.GetSpeedOfSound(altitude);
                     float cone = sound > 1f ? ConeStrength(a.speed / sound) : 0f;
                     Pilot pilot = a.pilots != null && a.pilots.Length > 0 ? a.pilots[0] : null;
-                    // Pilot.gForce is the kinematic acceleration along the jet's up axis (0 in level flight); add gravity's share for felt G.
+
                     float g = pilot != null ? pilot.gForce + a.transform.up.y : 1f;
                     float tips = TipStrength(g) * Mathf.InverseLerp(60f, 120f, a.speed);
                     float wet = humidity * Mathf.Lerp(.35f, 1f, thin);
@@ -96,7 +88,7 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
             float half = a.definition != null && a.definition.width > 2f ? a.definition.width * .5f : a.maxRadius * .8f;
             Transform t = a.transform, datum = Datum.origin;
             var colour = new Color(light, light, light, .85f * Mathf.Clamp01(tips * 2f));
-            // Both sides always emit (a lost wing falls back to the guess).
+
             for (int i = 0; i < 2; i++)
             {
                 Transform part = c.TipPart[i];
@@ -111,11 +103,6 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
             }
         }
 
-        /// <summary>
-        /// Finds each wingtip once per aircraft: the outermost mesh point of the lifting parts (AeroPart with wing area),
-        /// taken at the tip's trailing edge where the vortex leaves. Stores (part, point in part space).
-        /// Readable meshes give the true vertex; others fall back to the mesh bounds' outer corners.
-        /// </summary>
         private static void FindTips(Aircraft a, Craft c)
         {
             Transform root = a.transform;
@@ -140,7 +127,6 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
             }
         }
 
-        /// <summary>Outermost point of a mesh on one side (aircraft space x * side): the aft-most point within 25 cm of the tip, in mesh space.</summary>
         private static bool Outer(Mesh mesh, Transform mt, Transform root, float side, out Vector3 tip, out float reach)
         {
             tip = Vector3.zero;
@@ -176,7 +162,6 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
             if (puff == null || Datum.origin == null) return null;
             float r = Mathf.Max(3f, a.maxRadius * .55f);
 
-            // Cone: a shell blown back from a ring around the fuselage, in the aircraft's own space.
             var coneGo = new GameObject("BoscaliVapourCone") { hideFlags = HideFlags.DontSave };
             coneGo.transform.SetParent(a.transform, false);
             coneGo.transform.localRotation = Quaternion.LookRotation(Vector3.back);
@@ -211,7 +196,6 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
             return craft;
         }
 
-        /// <summary>One wingtip ribbon in Datum space, so it stays where it was laid.</summary>
         private static ParticleSystem Tip(Material puff)
         {
             var tipGo = new GameObject("BoscaliWingtipVapour") { hideFlags = HideFlags.DontSave };
@@ -230,7 +214,7 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
             ts.enabled = false;
             var grow = tips.sizeOverLifetime;
             grow.enabled = true;
-            // Tight at the tip, opening slowly as the vortex core spreads.
+
             grow.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(new Keyframe(0f, 1f), new Keyframe(.3f, 1.8f), new Keyframe(1f, 4f)));
             var tf = tips.colorOverLifetime;
             tf.enabled = true;

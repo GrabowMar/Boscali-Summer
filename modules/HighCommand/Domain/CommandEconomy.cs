@@ -3,10 +3,6 @@ using BoscaliSummer.Core.Math;
 
 namespace BoscaliSummer.Modules.HighCommand.Domain
 {
-    /// <summary>
-    /// Pure pay-out rules: what a living staff earns its faction and what killing one of its
-    /// commanders is worth. All of it is funds and score only; nothing here touches units.
-    /// </summary>
     internal static class CommandEconomy
     {
         public static int BountyFunds(int tier, int baseFunds, int componentFunds, int theaterFunds,

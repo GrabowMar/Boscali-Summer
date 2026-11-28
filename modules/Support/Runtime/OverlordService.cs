@@ -12,19 +12,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Support.Runtime
 {
-    /// <summary>
-    /// WATCH OFFICER OVERLORD for CYBER and SOF, and the AI-controlled factions (spec section 4), the host adapter. It runs only on the host and does nothing a human could not: it works the
-    /// same <see cref="CyberDesk"/> and <see cref="SofDesk"/> a player does, as the reserved WATCH OFFICER identity. It spends nothing (no allocation, no faction funds): the fronts are funded only through programmes. All
-    /// decisions live in the pure brains (<see cref="CyberWatchBrain"/>, <see cref="SofWatchBrain"/>); this class gathers the few facts the desks do not hold (the
-    /// humans, the pilots, the board room, the census) and carries the plans out. Fog of war holds: the brains see only the desks' own lists, which are real sightings.
-    /// <list type="bullet">
-    /// <item>OPS FRONTS S2: a faction with humans is directed always, at the normal pace and only when WATCH OFFICER is on. Its choices follow the front's directive and focus pin (<c>DirectorBias</c>); a human's live intrusion or team is never fought (an engaged node, a team another raised, one slot kept free).</item>
-    /// <item>A faction with no humans is run by the same brains at one domain action every 30 s (one limiter for both domains) when AI FACTIONS is on; the FrontService queues its programmes. CYBER and SOF are
-    /// staffed for it, SPACE is not (an AI-only faction is never staffed, see <c>SpaceWatchOfficer.Tick</c>): a SPACE scan stamps the AI faction's native tracking with the human side's bases, a CYBER hop or a SOF
-    /// mission does not (a held node is an effect, a sabotage destroys an anchor the faction has revealed), and the one SOF path that does stamp it, RECON, is off for it.</item>
-    /// <item>Every action it takes is logged with its reason string and kept in a three-row ring that reaches the faction's own console through the OPERATIONS mirror.</item>
-    /// </list>
-    /// </summary>
     internal sealed class OverlordService : MonoBehaviour, ISceneService
     {
         private const int MaximumFactions = 8, MaximumPilots = 32;
@@ -40,7 +27,7 @@ namespace BoscaliSummer.Modules.Support.Runtime
 
         public void Configure(SupportManager support, SpaceService spaceService, CyberService cyberService, SofService sofService)
         {
-            manager = support; space = spaceService; cyber = cyberService; sof = sofService; // OPS FRONTS S1b: the programmes pay for operations, so OVERLORD no longer plans or funds them
+            manager = support; space = spaceService; cyber = cyberService; sof = sofService;
         }
 
         public void ResetForScene()
@@ -52,16 +39,11 @@ namespace BoscaliSummer.Modules.Support.Runtime
 
         private void OnDestroy() => ResetForScene();
 
-        // ---- Reads for the mirror and the verbs ------------------------------------------------------
-
-        /// <summary>The last OVERLORD actions of the faction (newest last), for its own console. Nothing about any other faction.</summary>
         internal int CopyLog(FactionHQ owner, List<WatchLogRow> into)
         {
             into.Clear();
             return owner != null && runs.TryGetValue(owner, out FactionWatch run) ? run.Log.CopyTo(into) : 0;
         }
-
-        // ---- Host tick -----------------------------------------------------------------------------
 
         private void Update()
         {
@@ -73,7 +55,7 @@ namespace BoscaliSummer.Modules.Support.Runtime
             }
             if (!GameAccess.IsServer() || (GameManager.gameState != GameState.SinglePlayer && GameManager.gameState != GameState.Multiplayer)) return;
             float now = SupportManager.MissionNow();
-            if (!tickGate.Due(now, TickSeconds, 0.0625f)) return;   // 2 Hz: fires at .0625 and .5625, between the 1 Hz slots (table in HighCommandManager)
+            if (!tickGate.Due(now, TickSeconds, 0.0625f)) return;
             var hqs = FactionRegistry.GetAllHQs();
             if (hqs == null) return;
             foreach (FactionHQ hq in hqs)
@@ -84,7 +66,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
                 try { Tick(run, s, now); }
                 catch (Exception e)
                 {
-                    // One faction's fault never stops another's; the log says so at most every ten seconds.
                     if (Time.unscaledTime >= nextWarning) { nextWarning = Time.unscaledTime + 10f; Plugin.Logger?.LogWarning("[Support.Overlord] " + hq.name + " step failed: " + e.Message); }
                 }
             }
@@ -111,7 +92,7 @@ namespace BoscaliSummer.Modules.Support.Runtime
             {
                 run.Pacer.SetUrgent(WatchDomain.Cyber, false); run.Pacer.SetUrgent(WatchDomain.Sof, false);
                 run.LastSeed = now;
-                Release(run); // WATCH OFFICER or AI FACTIONS switched off mid-mission: what OVERLORD holds goes, once per transition
+                Release(run);
                 return;
             }
             run.Released = false;
@@ -120,7 +101,7 @@ namespace BoscaliSummer.Modules.Support.Runtime
             FrontService fronts = manager.Fronts;
             if (s.Cyber && cyber != null && cyber.TryDesk(owner, out CyberDesk cyberDesk))
             {
-                if (fronts != null) run.Cyber.Bias = fronts.BiasFor(owner, Domain.Fronts.Front.Cyber); // the CYBER directive and focus pin steer the director
+                if (fronts != null) run.Cyber.Bias = fronts.BiasFor(owner, Domain.Fronts.Front.Cyber);
                 CyberWatchPlan p = run.Cyber.Step(cyberDesk, run.CyberWorld, run.Pacer, ai, now);
                 if (p.Action != CyberWatchAction.None) Note(run, WatchDomain.Cyber, p.Code, p.A, p.B, p.Reason);
                 else if (p.Why == CyberWatchWhy.Failed) Plugin.Logger?.LogDebug("[Support.Overlord] " + owner.name + " CYBER " + p.Reason + " refused: " + p.Outcome + ".");
@@ -134,11 +115,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
             }
         }
 
-        /// <summary>
-        /// OVERLORD stops: its intrusion is dropped and every team it still commands is ordered home, so nothing keeps running (and tracing, and walking into fire) with nobody at the controls.
-        /// A team an operator has tasked (its Raiser is theirs) is not touched.
-        /// Once per transition (the flag clears when the faction is staffed again); a refused order (a pinned team) is simply left to the desk's own rules.
-        /// </summary>
         private void Release(FactionWatch run)
         {
             if (run.Released) return;
@@ -167,12 +143,10 @@ namespace BoscaliSummer.Modules.Support.Runtime
             if (runs.TryGetValue(owner, out FactionWatch run)) return run;
             if (runs.Count >= MaximumFactions) return null;
             run = new FactionWatch(this, owner);
-            run.LastSeed = SupportManager.MissionNow(); // a run created mid-mission seeds from now, never from time zero
+            run.LastSeed = SupportManager.MissionNow();
             runs.Add(owner, run);
             return run;
         }
-
-        // ---- One faction -----------------------------------------------------------------------------
 
         private sealed class FactionWatch
         {
@@ -201,7 +175,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
             }
         }
 
-        /// <summary>The humans, the pilots and the board as OVERLORD's CYBER reads them.</summary>
         private sealed class CyberWorld : ICyberWatchWorld
         {
             private readonly OverlordService service;
@@ -224,7 +197,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
             }
         }
 
-        /// <summary>The humans, the recon rule and the weight of a revealed contact as OVERLORD's SOF reads them.</summary>
         private sealed class SofWorld : ISofWatchWorld
         {
             private readonly OverlordService service;
@@ -233,7 +205,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
 
             public int Humans => service.manager.HumanCount(run.Owner);
 
-            /// <summary>RECON reveals ground units through <c>RpcUpdateTrackingInfo</c>, a native sighting like a SPACE scan: a faction with no humans may not run it.</summary>
             public bool AllowRecon => Humans > 0;
 
             public bool TryGround(in SofTarget target, out float value, out WatchKind kind)
@@ -245,7 +216,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
             public bool CyberNear(float x, float z) => service.cyber != null && service.cyber.HoldsNodeNear(run.Owner, x, z, SofRules.RingBoostMetres);
         }
 
-        /// <summary>Metres to the nearest airborne human pilot of the faction, from positions refreshed every two wall seconds (never a per-call scan of the players).</summary>
         private float NearestPilot(FactionWatch run, float x, float z)
         {
             float wall = Time.unscaledTime;
@@ -259,7 +229,7 @@ namespace BoscaliSummer.Modules.Support.Runtime
                     Player player = players[i];
                     if (player == null || PlayerIdentity.Of(player) == PlayerIdentity.None) continue;
                     Aircraft aircraft = player.Aircraft;
-                    // The same "airborne" test the credit trickle uses: radar altitude over the 0.2 m vanilla threshold.
+
                     if (aircraft == null || aircraft.disabled || float.IsNaN(aircraft.radarAlt) || aircraft.radarAlt <= 0.2f) continue;
                     GlobalPosition p = aircraft.transform.position.ToGlobalPosition();
                     run.Pilots.Add(new Vector2((float)p.x, (float)p.z));

@@ -10,8 +10,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Progression.Presentation
 {
-    /// <summary>MY AIRCRAFT (was PILOT's PLANE tab; the 2026-11-14 panels fold moved it onto WMC SUPPLY): the aircraft you fly, live.
-    /// The section's caption is the crew chief's call. Wing builds it through <see cref="IMyAircraft"/>; the latest build owns it.</summary>
     internal sealed class PlaneDossier : IMyAircraft
     {
         private readonly ProgressionManager progression;
@@ -62,7 +60,7 @@ namespace BoscaliSummer.Modules.Progression.Presentation
             planeSystems = null;
             planeStoresSection = planeFaultSection = null;
             planeStorePager = null;
-            planeDamage = null; // its view died with the console it was built on
+            planeDamage = null;
             planeTuneName = null;
             planeTuneSegmented = null;
             planeTuneState = null;
@@ -81,10 +79,6 @@ namespace BoscaliSummer.Modules.Progression.Presentation
 
         private T Live<T>(T part) where T : AvPart { planeLiveParts.Add(part); return part; }
 
-        /// <summary>
-        /// Without an aircraft the page is one compact card, not a wall of empty readouts: every live part
-        /// collapses out of the flow and the empty card takes its place, and back again on entering one.
-        /// </summary>
         private void SetPlaneLive(bool live)
         {
             if (planeEmpty == null || (live == planeLive && planeEmpty.Shown == !live)) return;
@@ -95,7 +89,6 @@ namespace BoscaliSummer.Modules.Progression.Presentation
 
         private void BuildPlanePage(AvFlow p)
         {
-            // Without an aircraft the section is this one card.
             planeEmpty = p.Add(new SqdEmptyCard(p.Content, AvIcon.Plane, "NO AIRCRAFT ASSIGNED",
                 "Take an aircraft and this card opens its status: damage, engine map, flight data and stores."));
             planeIdentity = p.Add(Live(new PlaneHero(p.Content)));
@@ -118,7 +111,6 @@ namespace BoscaliSummer.Modules.Progression.Presentation
             planeTuneState.Set("Enter an aircraft to select an engine map.");
             p.Row(planeDamage, engineCard);
 
-            // Flight data and systems share one block: two rows of three readouts, then the four systems in a line.
             string[] flightKeys = { "TRUE AIRSPEED", "GROUND SPEED", "ALTITUDE MSL", "VERTICAL SPEED", "HEADING", "G LOAD" };
             for (int i = 0; i < planeFlight.Length; i++) planeFlight[i] = Live(new AvStatTile(p.Content, flightKeys[i]));
             p.Row(planeFlight[0], planeFlight[1], planeFlight[2]);
@@ -158,7 +150,6 @@ namespace BoscaliSummer.Modules.Progression.Presentation
             p.Row(planeFaults[0], planeFaults[1]);
             p.Row(planeFaults[2], planeFaults[3]);
 
-            // Start on the empty card: there is no aircraft until the first refresh proves otherwise.
             planeLive = true;
             SetPlaneLive(false);
         }
@@ -348,10 +339,6 @@ namespace BoscaliSummer.Modules.Progression.Presentation
             progression.RequestTune(aircraft, planeTuneMode);
         }
 
-        /// <summary>
-        /// The aircraft dossier hero: airframe name in title type, a state chip, and fuel / throttle
-        /// bars with their mono readouts. Every text has a fixed slot.
-        /// </summary>
         private sealed class PlaneHero : AvPart
         {
             private const float CardH = 100f, Pad = 12f;
@@ -427,11 +414,6 @@ namespace BoscaliSummer.Modules.Progression.Presentation
             }
         }
 
-        /// <summary>
-        /// Hosts the aircraft's own HUD damage art (<see cref="PlaneNativeDamageView"/>, kept as
-        /// data/art per the P2 brief) inside a kit v2 frame. The wrapped view needs its final
-        /// pixel area at construction time, so it is built lazily on the first <see cref="Place"/>.
-        /// </summary>
         private sealed class PlaneDamagePart : AvPart
         {
             private readonly AvFrame frame;
@@ -471,8 +453,6 @@ namespace BoscaliSummer.Modules.Progression.Presentation
                 if (view == null) view = new PlaneNativeDamageView(host, new Rect(0f, 0f, s.W - 8f, hostH));
             }
 
-            // The height never changes, so the flow does not place the part again when the art comes or goes: the line moves itself
-            // (under the art, or centred on an empty card).
             private void PlaceState()
             {
                 var r = Rect.rect;

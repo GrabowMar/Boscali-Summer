@@ -2,11 +2,6 @@
 
 namespace BoscaliSummer.Core.Game
 {
-    /// <summary>
-    /// The one world span every theater-map overlay draws against: the extent the vanilla
-    /// map image represents. Resolving this in more than one place is how a frontline
-    /// overlay and its trench traces end up in different reference frames.
-    /// </summary>
     internal static class TheaterFrame
     {
         private static readonly Vector2 Default = new Vector2(163840f, 81920f);
@@ -40,7 +35,6 @@ namespace BoscaliSummer.Core.Game
                     RectTransform rect = dynamicMap.mapImage.GetComponent<RectTransform>();
                     if (rect != null && rect.sizeDelta.x > 100f && rect.sizeDelta.y > 100f)
                     {
-                        // DynamicMap sets sizeDelta = MapSize / 81920f * 900f.
                         float szX = (rect.sizeDelta.x / 900f) * 81920f;
                         float szY = (rect.sizeDelta.y / 900f) * 81920f;
                         if (szX > 1000f && szY > 1000f)

@@ -11,10 +11,6 @@ using NuclearOption.SavedMission;
 
 namespace BoscaliSummer.Modules.Pmc.Patches
 {
-    /// <summary>
-    /// What the game needs to treat the extra HQs (PMC, Pirates) as sides, and to let sides be at peace. Each patch is a no-op for a mission without
-    /// an extra side or a <c>peace</c> line.
-    /// </summary>
     internal static class PmcPatches
     {
         internal static readonly Type[] All =
@@ -26,11 +22,9 @@ namespace BoscaliSummer.Modules.Pmc.Patches
             typeof(DetectTargetPatch), typeof(TrackingPatch), typeof(RadarCheckPatch), typeof(RadarReturnPatch), typeof(RequestRearmPatch), typeof(RearmerPatch), typeof(ForgetAtPeacePatch)
         };
 
-        /// <summary>Two different sides a script put at peace.</summary>
         private static bool AtPeace(FactionHQ a, FactionHQ b) =>
             a != null && b != null && a != b && a.faction != null && b.faction != null && FactionPeace.Between(a.faction.factionName, b.faction.factionName);
 
-        /// <summary>After Mirage spawns the scene objects: the extra HQs are made then, so they get a real net id.</summary>
         [HarmonyPatch(typeof(ServerObjectManager), "SpawnSceneObjects")]
         internal static class SpawnSceneObjectsPatch
         {
@@ -47,7 +41,6 @@ namespace BoscaliSummer.Modules.Pmc.Patches
             }
         }
 
-        /// <summary>A mission that does not name a side must not inherit it from the last one.</summary>
         [HarmonyPatch(typeof(MissionManager), "SetMission")]
         internal static class SetMissionPatch
         {
@@ -78,7 +71,6 @@ namespace BoscaliSummer.Modules.Pmc.Patches
             }
         }
 
-        /// <summary>The editor offers PMC in every mission: it joins the faction list before the editor reads it.</summary>
         [HarmonyPatch(typeof(Spawner), "SpawnFromMissionInEditor")]
         internal static class EditorSpawnPatch
         {
@@ -109,7 +101,6 @@ namespace BoscaliSummer.Modules.Pmc.Patches
             }
         }
 
-        /// <summary>The extra sides are not in HQLookup, so a lookup by name would throw; they answer here.</summary>
         [HarmonyPatch(typeof(FactionRegistry), nameof(FactionRegistry.HqFromName))]
         internal static class HqFromNamePatch
         {
@@ -136,7 +127,6 @@ namespace BoscaliSummer.Modules.Pmc.Patches
             }
         }
 
-        /// <summary>An extra HQ registers itself on server start; it is taken back out so the two-slot join screen never sees it.</summary>
         [HarmonyPatch(typeof(FactionRegistry), nameof(FactionRegistry.RegisterFaction))]
         internal static class RegisterFactionPatch
         {
@@ -147,7 +137,6 @@ namespace BoscaliSummer.Modules.Pmc.Patches
             }
         }
 
-        /// <summary>Between being made and its server setup, an extra HQ has no threat tracker yet; its update waits for it.</summary>
         [HarmonyPatch(typeof(FactionHQ), "Update")]
         internal static class HqUpdatePatch
         {
@@ -157,7 +146,6 @@ namespace BoscaliSummer.Modules.Pmc.Patches
             private static bool Before(FactionHQ __instance) => ExtraSides.Of(__instance) == null || Tracker?.GetValue(__instance) != null;
         }
 
-        /// <summary>An extra HQ must not hand the BDF and PALA airbases around when it starts.</summary>
         [HarmonyPatch(typeof(FactionHQ), "SetupAirbaseFactions")]
         internal static class SetupAirbaseFactionsPatch
         {
@@ -175,7 +163,7 @@ namespace BoscaliSummer.Modules.Pmc.Patches
                 if (side == null || unit == null) return true;
                 side.UnitIds.Add(unit.GetInstanceID());
                 side.UnitPids.Add(unit.persistentID);
-                // As vanilla does for a synced unit: only a friendly or spectating map shows it.
+
                 try { __instance.DisplayFactionUnit(unit.persistentID); }
                 catch (Exception e) { PatchGuard.Report("PmcRegisterUnit", e); }
                 return false;
@@ -196,10 +184,6 @@ namespace BoscaliSummer.Modules.Pmc.Patches
             }
         }
 
-        /// <summary>
-        /// An extra HQ has no rearm controller: a unit of its side asks for rearming after every shot it fires (ships, vehicles, a player's aircraft), and
-        /// the game's request would throw each time. The extra sides do without rearming.
-        /// </summary>
         [HarmonyPatch(typeof(Unit), nameof(Unit.RequestRearm))]
         internal static class RequestRearmPatch
         {
@@ -207,10 +191,6 @@ namespace BoscaliSummer.Modules.Pmc.Patches
             private static bool Before(Unit __instance) => ExtraSides.Of(__instance.NetworkHQ) == null;
         }
 
-        /// <summary>
-        /// The same missing controller for a unit that carries a rearmer (a corvette's deck): it registers as it starts, leaves as it is sunk and moves when it
-        /// changes sides, and each would throw for an extra side.
-        /// </summary>
         [HarmonyPatch]
         internal static class RearmerPatch
         {
@@ -227,7 +207,6 @@ namespace BoscaliSummer.Modules.Pmc.Patches
             private static bool Before(Rearmer __instance) => __instance == null || __instance.Unit == null || ExtraSides.Of(__instance.Unit.NetworkHQ) == null;
         }
 
-        /// <summary>An extra stats tracker's dictionary is not set up; costing one of its rounds would throw in Gun.SpawnBullet.</summary>
         [HarmonyPatch(typeof(MissionStatsTracker), "MunitionCost")]
         internal static class MunitionCostPatch
         {
@@ -235,7 +214,6 @@ namespace BoscaliSummer.Modules.Pmc.Patches
             private static bool Before(Unit unit) => unit == null || !ExtraSides.Holds(unit.GetInstanceID());
         }
 
-        /// <summary>Extra-side units are not in an HQ's synced unit list, so the map is told about the ones this side tracks.</summary>
         [HarmonyPatch(typeof(DynamicMap), "GenerateMap")]
         internal static class GenerateMapPatch
         {
@@ -245,7 +223,6 @@ namespace BoscaliSummer.Modules.Pmc.Patches
                 if (HQ == null) return;
                 try
                 {
-                    // A pilot's map shows the side's own units; anybody else's only the ones it has found.
                     foreach (ExtraSide side in ExtraSides.All)
                         if (side.Hq != null)
                             foreach (PersistentID id in side.UnitPids)
@@ -255,7 +232,6 @@ namespace BoscaliSummer.Modules.Pmc.Patches
             }
         }
 
-        /// <summary>An extra-side unit saved from the editor keeps its faction name.</summary>
         [HarmonyPatch(typeof(SavedUnit), "AfterCreate")]
         internal static class SavedUnitPatch
         {
@@ -268,7 +244,6 @@ namespace BoscaliSummer.Modules.Pmc.Patches
             }
         }
 
-        /// <summary>The editor colours a unit by its faction; for an extra side it finds none without this.</summary>
         [HarmonyPatch]
         internal static class EditorUnitColorPatch
         {
@@ -287,10 +262,6 @@ namespace BoscaliSummer.Modules.Pmc.Patches
             }
         }
 
-        /// <summary>
-        /// Peace, part one. Every radar and eye of a unit reports what it sees here: into its own list (turrets and fire control pick from it) and into
-        /// its HQ's tracking database. A sighting between two sides at peace never happens.
-        /// </summary>
         [HarmonyPatch(typeof(TargetDetector), nameof(TargetDetector.DetectTarget))]
         internal static class DetectTargetPatch
         {
@@ -303,10 +274,6 @@ namespace BoscaliSummer.Modules.Pmc.Patches
             }
         }
 
-        /// <summary>
-        /// Peace, part two. Everything else that tells an HQ where a unit is (laser spots, missile warnings, radar warning receivers, submunitions) goes
-        /// through this RPC, and AI aircraft, ships and strategy all pick their targets from the database it fills.
-        /// </summary>
         [HarmonyPatch(typeof(FactionHQ), nameof(FactionHQ.RpcUpdateTrackingInfo))]
         internal static class TrackingPatch
         {
@@ -315,10 +282,6 @@ namespace BoscaliSummer.Modules.Pmc.Patches
                 !FactionPeace.Any || !(UnitRegistry.TryGetUnit(id, out Unit unit) && AtPeace(__instance, unit.NetworkHQ));
         }
 
-        /// <summary>
-        /// Peace, part four. A unit can be sighted before it has a side (a fresh spawn, an ejected pilot) and keep the track once it joins one: the game forgets
-        /// a track only when the unit comes over to the tracking side. A side at peace with the one it joined forgets it the same way.
-        /// </summary>
         [HarmonyPatch(typeof(FactionHQ), "HQ_OnUnitChangeFaction")]
         internal static class ForgetAtPeacePatch
         {
@@ -329,10 +292,6 @@ namespace BoscaliSummer.Modules.Pmc.Patches
             }
         }
 
-        /// <summary>
-        /// A radar sweeps only the HQs in HQLookup, which the extra sides are kept out of: without this nobody's radar ever sees a PMC or pirate unit,
-        /// and a pilot cannot lock one. The same sweep for their units; peace is decided where it reports, in <see cref="DetectTargetPatch"/>.
-        /// </summary>
         [HarmonyPatch(typeof(Radar), "RadarCheck")]
         internal static class RadarCheckPatch
         {
@@ -364,10 +323,6 @@ namespace BoscaliSummer.Modules.Pmc.Patches
             }
         }
 
-        /// <summary>
-        /// Peace, part three. A radar that paints an aircraft sets off its warning receiver before the sighting is ever reported, so a pilot at peace with
-        /// a SAM site would still hear it lock on. A side at peace never sees the other's radar return at all.
-        /// </summary>
         [HarmonyPatch(typeof(Radar), nameof(Radar.CanSeeRadarReturn))]
         internal static class RadarReturnPatch
         {

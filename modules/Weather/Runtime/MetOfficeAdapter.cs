@@ -3,10 +3,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Weather.Runtime
 {
-    /// <summary>
-    /// The weather console's only contact with the world: the sky over the camera, the mission wind, the nearest fronts and the tape's segments along the wind (MetOfficeTapeFill).
-    /// Commands go through the manager's console API.
-    /// </summary>
     internal sealed class MetOfficeAdapter : IWeatherChartSource, IMetOfficeCommands
     {
         private const float KmPerMetre = 0.001f;
@@ -24,7 +20,6 @@ namespace BoscaliSummer.Modules.Weather.Runtime
             m.Captured = true;
             m.MissionSeconds = now;
 
-            // Sky overhead.
             WeatherPoint p = w.LocalWeather;
             WeatherTape tape = field.TapeSource;
             float camX = w.FieldPosition.x, camZ = w.FieldPosition.y;
@@ -33,7 +28,7 @@ namespace BoscaliSummer.Modules.Weather.Runtime
             m.Class = SkyMath.ClassOf(field.RowAt(camX, camZ));
             m.Cover = p.SkyCover;
             m.PinnedSky = key.SkyPin < SkyLibrary.Count ? key.SkyPin : -1;
-            // A mission script can force set-pieces, a story, an anchor or rain (IWeatherDirector): AUTO clears those too.
+
             m.Forced = key.Sets != 0 || key.Story < WeatherStories.Count || key.HasAnchor || w.ForcedRainIntensity.HasValue;
             m.SkyNumber = skyHere + 1;
             m.SkyName = skyHere >= 0 ? SkyLibrary.Get(skyHere).Name : RegimeSnapshot.FromType(m.Class).Name;
@@ -47,7 +42,6 @@ namespace BoscaliSummer.Modules.Weather.Runtime
             m.WindFromDeg = from;
             m.WindMps = kts / 1.943844f;
 
-            // Fronts and the strip are measured from the camera.
             Camera camera = SceneSingleton<CameraStateManager>.i?.mainCamera;
             if (camera != null)
             {

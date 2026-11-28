@@ -3,10 +3,6 @@ using System.Collections.Generic;
 
 namespace BoscaliSummer.Modules.Comms.Domain
 {
-    /// <summary>
-    /// A per-sender token bucket. Every post costs tokens and the bucket refills at a steady
-    /// rate, so a burst of pings in a fight is fine and a macro spamming the map is not.
-    /// </summary>
     internal sealed class TokenBucket
     {
         private struct Bucket

@@ -14,13 +14,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Compatibility.Runtime
 {
-    /// <summary>
-    /// Shares the game with NoAtmoFX and Kelly's Client Effects (2026-11-06). Twice a second: finds the plugins
-    /// (they may load after us), sets the <see cref="ForeignMods"/> yields our own effects read, and - only when the
-    /// picture changes (a mod appears, a SET choice moves) - writes the other side's switches so an effect is never
-    /// drawn twice. Every five seconds it drives NoAtmoFX's weather from ours. Their config entries are written
-    /// through their own BepInEx files, by key name: a renamed key is skipped with a log line, never an error.
-    /// </summary>
     internal sealed class CompatBridge : MonoBehaviour, ISceneService
     {
         private CompatibilitySettings settings;
@@ -42,7 +35,6 @@ namespace BoscaliSummer.Modules.Compatibility.Runtime
             ForeignMods.Find(ForeignMods.KellyKrop) != null || ForeignMods.Find(ForeignMods.KellyAirfield) != null ||
             ForeignMods.Find(ForeignMods.KellyMissileBoom) != null || ForeignMods.Find(ForeignMods.KellyControls) != null;
 
-        /// <summary>NoAtmoFX's 0 (fair) .. 1 (storm) conditions from our sky cover and rain at a point.</summary>
         internal static float Conditions(float cover01, float rain01) => Mathf.Clamp01(cover01 * .72f + rain01 * .4f);
 
         private void Update()
@@ -89,7 +81,6 @@ namespace BoscaliSummer.Modules.Compatibility.Runtime
         {
             if (noAtmo != null)
             {
-                // 2 = never / the other source (Nuclear Rain, not installed): its glass keeps cloud mist and frost only.
                 int rain = settings.Rain.Value == RainOwner.Boscali ? 2 : 0;
                 Set(noAtmo, "Atmosphere", "NearRain", rain);
                 Set(noAtmo, "Glass", "RainSource", rain);
@@ -102,7 +93,6 @@ namespace BoscaliSummer.Modules.Compatibility.Runtime
             Set(boom, "Audio", "Missile sonic boom", kellyDraws);
         }
 
-        /// <summary>A plain NoAtmoFX key on one of ours moves to Ctrl+key (Alt+F8: Kelly's panel owns Ctrl+F8).</summary>
         private void MoveKeys(BaseUnityPlugin plugin)
         {
             var ours = new HashSet<KeyCode>();
@@ -118,12 +108,6 @@ namespace BoscaliSummer.Modules.Compatibility.Runtime
             }
         }
 
-        /// <summary>
-        /// Every 5 s feeds NoAtmoFX (1.3+) our sky at the camera through its integration API (NoAtmoFX.NoAtmoFXApi,
-        /// reflection, no DLL reference). The API input is a target its clouds glide to, ranks below the player's own
-        /// F11 override and is sent from host to clients - the old ConditionsOverride cfg write sat in the player's
-        /// menu slot and beat host sync. Older NoAtmoFX has no API and simply keeps the mission weather.
-        /// </summary>
         private void Link(BaseUnityPlugin noAtmo)
         {
             if (Time.unscaledTime < nextLink) return;
@@ -173,7 +157,6 @@ namespace BoscaliSummer.Modules.Compatibility.Runtime
             }
         }
 
-        /// <summary>Hands NoAtmoFX back the mission's own weather if we were driving it (its clouds glide back).</summary>
         private void Unlink()
         {
             if (!linkWritten) return;

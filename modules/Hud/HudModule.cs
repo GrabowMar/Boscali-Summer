@@ -6,16 +6,6 @@ using BoscaliSummer.Core.Modules;
 
 namespace BoscaliSummer.Modules.Hud
 {
-    /// <summary>The shared cockpit status item and the Wingview third-person camera/HUD: module
-    /// status lines and notices drawn as a small panel parented directly under the native weapons
-    /// panel; a screen-fixed flight cluster and target card in third person; and one Harmony
-    /// postfix that adjusts the resting pose of the vanilla orbit camera
-    /// (docs/superpowers/specs/2026-09-28-wingview-third-person-design.md). The status panel
-    /// itself is native's own child and never touches a native object; the other native
-    /// visibility changes are <c>Runtime.ExternalHudEnabler</c> (forcing the vanilla HUD open in
-    /// orbit/chase), <c>Runtime.NativeFlightNumberHider</c> (hiding specific leaf graphics, third
-    /// person only) and <c>Runtime.ThirdPersonHudCenter</c> (levelling <c>FlightHud.HUDCenter</c>
-    /// and the velocity vector, third person only).</summary>
     internal sealed class HudModule : IModule
     {
         private static readonly ModuleMetadata Module =
@@ -36,7 +26,7 @@ namespace BoscaliSummer.Modules.Hud
         {
             HudBoard board = context.AddSceneService<HudBoard>(80);
             board.Configure(context.Settings.TacBoard);
-            board.ReducedFlashes = () => context.Settings.Weather.ReducedFlashes.Value;      // the mod's one photosensitivity option also calms the visor's glitch (no fast flicker, no full dropouts)
+            board.ReducedFlashes = () => context.Settings.Weather.ReducedFlashes.Value;
             context.AddService<IHudBoard>(board);
             context.AddService<IMissileView>(board);
             context.AddService<ITacBoardSettings>(context.Settings.TacBoard);

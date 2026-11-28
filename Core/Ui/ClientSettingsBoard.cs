@@ -6,30 +6,19 @@ using UnityEngine;
 
 namespace BoscaliSummer.Core.Ui
 {
-    /// <summary>
-    /// What a toggle is set to by each SET PERF preset, in the order of <see cref="Names"/>.
-    /// The owning feature picks one; a toggle without one (sound, comfort, masters, the frame
-    /// limit) is never touched by a preset.
-    /// </summary>
     internal static class ClientPreset
     {
         public static readonly string[] Names = { "QUALITY", "BALANCED", "FAST" };
 
-        /// <summary>A cheap cosmetic: dropped only by FAST.</summary>
         public static readonly bool[] Light = { true, true, false };
-        /// <summary>A cosmetic with real render cost: kept only by QUALITY.</summary>
+
         public static readonly bool[] Heavy = { true, false, false };
-        /// <summary>A saving that is hard to see: on from BALANCED down.</summary>
+
         public static readonly bool[] Saver = { false, true, true };
-        /// <summary>A saving that visibly cuts the game's own picture: FAST only.</summary>
+
         public static readonly bool[] LastResort = { false, false, true };
     }
 
-    /// <summary>
-    /// One client-local SET control. The owning feature keeps its config entry; the section names
-    /// the group, and SET picks the tab from it. A row that waits on a switch (<see cref="Requires"/>)
-    /// is locked, with the reason, while that switch or one it waits on is off.
-    /// </summary>
     internal abstract class ClientSetting
     {
         protected ClientSetting(string section, string label, string help, ConfigEntryBase entry, ClientSettingToggle requires)
@@ -46,7 +35,7 @@ namespace BoscaliSummer.Core.Ui
         public string Help { get; }
         public ConfigEntryBase Entry { get; }
         public ClientSettingToggle Requires { get; }
-        /// <summary>Optional lock that does not live in a config entry (the other mod is not installed): a reason locks the row, null leaves it free.</summary>
+
         public Func<string> Gate { get; set; }
         public bool Available => Gate?.Invoke() == null && (Requires == null || Requires.Value && Requires.Available);
         public string Reason => Gate?.Invoke() ?? (Requires == null ? Help : !Requires.Available ? Requires.Reason : "Turn on " + Requires.Label + " first.");
@@ -69,7 +58,6 @@ namespace BoscaliSummer.Core.Ui
         public void Set(bool value) => entry.Value = value;
     }
 
-    /// <summary>A level dial: <see cref="Step"/> per click inside <see cref="Min"/>..<see cref="Max"/>, printed by <see cref="Text"/> (a percentage unless given).</summary>
     internal sealed class ClientSettingLevel : ClientSetting
     {
         private readonly ConfigEntry<float> entry;
@@ -94,7 +82,6 @@ namespace BoscaliSummer.Core.Ui
         public void Nudge(int d) => entry.Value = Mathf.Clamp(Mathf.Round((entry.Value + d * Step) * 100f) / 100f, Min, Max);
     }
 
-    /// <summary>One of an enum's values, as a segment strip; <see cref="Names"/> are in the enum's declared order.</summary>
     internal sealed class ClientSettingChoice : ClientSetting
     {
         private readonly Array values;
@@ -108,13 +95,12 @@ namespace BoscaliSummer.Core.Ui
         }
 
         public string[] Names { get; }
-        /// <summary>The value each SET PERF preset (QUALITY, BALANCED, FAST) picks; null when presets leave it alone.</summary>
+
         public object[] Presets { get; }
         public int Index => Array.IndexOf(values, Entry.BoxedValue);
         public void Select(int i) => Entry.BoxedValue = values.GetValue(i);
     }
 
-    /// <summary>A client-local key the owning feature reads live; SET and the mission prompt rebind it in place.</summary>
     internal sealed class ClientKeySetting
     {
         internal ClientKeySetting(string label, string help, ConfigEntry<KeyCode> entry, bool onPrompt)
@@ -128,7 +114,7 @@ namespace BoscaliSummer.Core.Ui
         public string Label { get; }
         public string Help { get; }
         public ConfigEntry<KeyCode> Entry { get; }
-        /// <summary>Also offered on the mission prompt's CONTROLS card; every key is on SET.</summary>
+
         public bool OnPrompt { get; }
     }
 
@@ -137,7 +123,6 @@ namespace BoscaliSummer.Core.Ui
         private readonly List<ClientSetting> rows = new List<ClientSetting>();
         private readonly List<ClientKeySetting> keys = new List<ClientKeySetting>();
 
-        /// <summary>The mod's one board, for sim automation (<see cref="Diagnostics.ClientPresetAutomation"/>).</summary>
         internal static ClientSettingsBoard Live { get; private set; }
         internal ClientSettingsBoard() => Live = this;
 

@@ -8,10 +8,6 @@ using UnityEngine.UI;
 
 namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 {
-    /// <summary>
-    /// One switch as a thin full-width bar: a stripe that lights with the setting, the name, the state word and a
-    /// slide track at the right edge. Click anywhere on the bar to flip it; the sentence lives on hover.
-    /// </summary>
     internal sealed class SetToggleBar : AvPart
     {
         private const float H = 24f, Pad = 10f, Stripe = 2f, TrackW = 24f, TrackH = 8f, KnobW = 10f, StateW = 30f;
@@ -99,14 +95,9 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
         }
     }
 
-    /// <summary>
-    /// A compact level setting: title, numeric value, adjacent step keys and a rectangular ladder.
-    /// The row carries the same accessibility a stepper row had: the title text
-    /// is named "Title" under a "Cell ..." root, and the - / + buttons are ordinary <see cref="AvControl"/>s.
-    /// </summary>
     internal sealed class SetRingCell : AvPart
     {
-        private const float Pad = 10f, H = 30f, BtnW = 26f, BtnH = 24f, Ladder = 2f;   // keys are 24 px at least: a pointer target, not a speck
+        private const float Pad = 10f, H = 30f, BtnW = 26f, BtnH = 24f, Ladder = 2f;
         private readonly AvFrame frame;
         private readonly TMP_Text title, value;
         private readonly AvGaugeGraphic dial;
@@ -135,7 +126,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             Restyle();
         }
 
-        /// <summary>Refresh the level and its compact numeric label.</summary>
         public void Bind(string ringText, float level01, bool isAvailable, bool canMinus, bool canPlus,
             string help, string minusHelp, string plusHelp)
         {
@@ -157,7 +147,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 
         public override float Measure(float width) => H;
 
-        // One thin line: name at the left, value then - / + at the right, the level ladder as a hairline underneath.
         public override void Place(AvSlot s)
         {
             base.Place(s);
@@ -189,11 +178,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
         }
     }
 
-    /// <summary>
-    /// Step cells wrap when their labels and values need more width. Hidden cells collapse and the rest
-    /// share each line's width, so a row of dials never has a hole in the middle. The flow re-lays a line only when
-    /// its height moves, so a caller that shows or hides a cell calls <see cref="Reflow"/>.
-    /// </summary>
     internal sealed class SetRingRow : AvPart
     {
         private const float Gap = AvGridTokens.Gap;
@@ -241,7 +225,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
         }
 
         private static int Columns(float width, int count) =>
-            Mathf.Clamp(Mathf.FloorToInt((width + Gap) / (320f + Gap)), 1, count);   // thin bars: one per line on an MFD
+            Mathf.Clamp(Mathf.FloorToInt((width + Gap) / (320f + Gap)), 1, count);
 
         public override void Place(AvSlot s)
         {
@@ -264,10 +248,9 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             }
         }
 
-        /// <summary>Re-place the cells inside the row's current slot after one of them was shown or hidden.</summary>
         public void Reflow()
         {
-            SetShown(ShownCount() > 0);   // a row with no dial left collapses, gap included
+            SetShown(ShownCount() > 0);
             if (placed && Shown) Place(lastSlot);
             Changed();
         }

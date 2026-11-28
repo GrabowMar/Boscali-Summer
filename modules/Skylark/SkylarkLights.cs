@@ -7,11 +7,10 @@ using Object = UnityEngine.Object;
 
 namespace BoscaliSummer.Modules.Skylark
 {
-    /// <summary>Native gear/nav-light switching on separate Skylark lenses.</summary>
     internal static class SkylarkLights
     {
         private static Mesh lensMesh;
-        /// <summary>The native gear lamp's lit material (white emissive), for glows tinted elsewhere.</summary>
+
         internal static Material WhiteLit { get; private set; }
 
         internal static void Refit(Aircraft aircraft, Dictionary<string, Transform> nodes)
@@ -58,7 +57,6 @@ namespace BoscaliSummer.Modules.Skylark
             Renderer[] strobes = new[] { "Strobe_Top", "Strobe_Bottom" }.Where(nodes.ContainsKey).Select(n => nodes[n].GetComponent<Renderer>()).Where(r => r != null).ToArray();
             if (strobes.Length > 0)
             {
-                // Red anti-collision beacons: the native red nav lamp's lit material and a short pulsed glow, gated by the nav-light switch.
                 SkylarkStrobe strobe = aircraft.gameObject.AddComponent<SkylarkStrobe>();
                 strobe.strobes = strobes;
                 strobe.lit = SkylarkTemplate.Get<Material>(left, "litMaterial");
@@ -114,7 +112,7 @@ namespace BoscaliSummer.Modules.Skylark
                     effect.transform.SetParent(anchor, false);
                     effect.transform.localPosition = Vector3.zero;
                     effect.transform.rotation = aircraft.transform.rotation;
-                    // Only native light effects are restored, never bulk donor airframe meshes.
+
                     foreach (Renderer renderer in effect.GetComponentsInChildren<Renderer>(true)) renderer.enabled = true;
                     foreach (Light light in effect.GetComponentsInChildren<Light>(true))
                     {
@@ -173,10 +171,6 @@ namespace BoscaliSummer.Modules.Skylark
         }
     }
 
-    /// <summary>
-    /// Double-flash anti-collision strobes (optional Strobe_Top / Strobe_Bottom lamps): the lens swaps to the native lit lamp material and a
-    /// short point light pulses with it, while the aircraft is alive and its nav lights are on (gear out, or switched on; GO DARK turns them off).
-    /// </summary>
     internal sealed class SkylarkStrobe : MonoBehaviour
     {
         private const float Period = 1.2f, Flash = .06f, Gap = .1f;
@@ -187,7 +181,6 @@ namespace BoscaliSummer.Modules.Skylark
         private Aircraft aircraft;
         private bool shown;
 
-        /// <summary>Times the strobe has lit since spawn, and when it last lit (sim readback).</summary>
         internal int Flashes { get; private set; }
         internal float LastFlash { get; private set; } = -100f;
 
@@ -196,7 +189,7 @@ namespace BoscaliSummer.Modules.Skylark
         private void LateUpdate()
         {
             float t = Time.time % Period;
-            // NavLights puts its lit material straight on the lens renderer when on (no copy), so a reference test is exact.
+
             bool on = !aircraft.disabled && navLens != null && navLens.sharedMaterial == lit && (t < Flash || t > Flash + Gap && t < 2f * Flash + Gap);
             if (on == shown) return;
             shown = on;
@@ -206,8 +199,6 @@ namespace BoscaliSummer.Modules.Skylark
         }
     }
 
-    // NavLights.Initialize instances the off material. Retain that exact instance
-    // across later native material swaps and release it with this lamp/debris.
     [DefaultExecutionOrder(100)]
     internal sealed class SkylarkLampMaterial : MonoBehaviour
     {

@@ -5,11 +5,6 @@ using BoscaliSummer.Modules.Wing.Domain;
 using BoscaliSummer.Modules.Wing.Runtime;
 namespace BoscaliSummer.Modules.Wing.Presentation
 {
-    /// <summary>TACTICAL › ROUTE · AP, the Flight Plan (spec 2026-10-04 §4.2; mockup board/route.html panel 4): a leg table (#, ALT, SPD,
-    /// AT POINT) whose rows select a point for the altitude and speed steppers and ACTION, ONCE · LOOP · PING-PONG and SEND TO WING;
-    /// DRAW, UNDO and CLEAR above the table (the route itself is drawn on the maximized map). While the draft is empty the table shows
-    /// the scope's own route read-only (its leg marked). Then MY AUTOPILOT as one annunciator row coupled to the route (NAV, AP OFF).
-    /// The scope is the wing table's.</summary>
     internal sealed class WmcRoute : IWmcPage
     {
         private const string EmptyLegs = "NO POINTS · PRESS DRAW, THEN RIGHT-CLICK THE MAP";
@@ -36,7 +31,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             flow = pageFlow;
             legsSection = flow.Section(AvIcon.MapPin, "ROUTE", EmptyLegs);
 
-            // In the order a route is made: draw it, set its points, fly it.
             AvControl[] tools = flow.Buttons(
                 new AvControl.Spec("DRAW", ToggleDraw, AvButtonStyle.Default, AvIcon.MapPin),
                 new AvControl.Spec("UNDO", () => EditDraft(d => d.Undo())),
@@ -98,7 +92,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             last.Map.Arm(last, last.Map.Mode == MapMode.Route ? MapMode.Off : MapMode.Route);
         }
 
-        /// <summary>A draft edit: local, allowed on a client too; only SEND is an order.</summary>
         private void EditDraft(System.Action<RouteDraft> edit)
         {
             if (last != null) edit(last.Draft);
@@ -137,7 +130,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             else WingCommands.Autopilot(ApCommand.Off);
         }
 
-        /// <summary>NAV flies the draft; with no draft, the scope's own route (what the element is flying now).</summary>
         private void PressNav()
         {
             PlayerAutopilot ap = PlayerAutopilot.Instance;
@@ -160,8 +152,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             ap.EngageNav(path ? task.Points : null, path ? task.Points.Length : 0);
         }
 
-        /// <summary>The route as <see cref="RouteData"/>: the draft's points while it has any (editable), else the scope's own path task
-        /// (read-only, its leg marked).</summary>
         private void Collect(WmcContext c, WingPlanner p)
         {
             data.Reset();
@@ -206,7 +196,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             RefreshAutopilot();
         }
 
-        /// <summary>Lists <see cref="data"/> and syncs the section caption and the steppers with the draft <paramref name="d"/>.</summary>
         private void Show(RouteDraft d)
         {
             legs.Show(data);
@@ -238,7 +227,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             }
         }
 
-        /// <summary>Enabled, or disabled with the reason as its help (0.9 critique §2.14: nothing disables silently).</summary>
         private static void Gate(AvControl b, bool on, string why, string tip)
         {
             b.Interactable = on;

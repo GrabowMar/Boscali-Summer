@@ -1,11 +1,7 @@
 namespace BoscaliSummer.Modules.Wing.Domain
 {
-    /// <summary>Shared manoeuvre labels and entry-safety gates, independent of the engine.</summary>
     internal static class ManeuverCatalog
     {
-
-        /// <summary>Minimum entry altitude in metres AGL, allowing room for each manoeuvre's
-        /// descent.</summary>
         public static float MinEntryAltitudeAgl(ManeuverKind kind)
         {
             switch (kind)
@@ -24,7 +20,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             }
         }
 
-        /// <summary>Minimum fraction of maximum airspeed needed to enter safely.</summary>
         public static float MinEntrySpeedFraction(ManeuverKind kind)
         {
             switch (kind)

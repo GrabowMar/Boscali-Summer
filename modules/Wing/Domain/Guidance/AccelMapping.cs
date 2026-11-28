@@ -3,14 +3,8 @@ using System;
 using BoscaliSummer.Core.Math;
 namespace BoscaliSummer.Modules.Wing.Domain
 {
-    /// <summary>Converts a commanded acceleration into bank, load factor and an energy-rate demand. Lift
-    /// must supply the part of (a + g·up) normal to the velocity; its magnitude is the load factor and
-    /// its angle about the velocity axis is the bank. One law for lateral and vertical manoeuvres.
-    /// The lift vector never points below the horizon of the velocity frame: a descent demand beyond
-    /// −1 g saturates at a zero-g push-over with the wings where they are, never an inverted pull.</summary>
     internal static class AccelMapping
     {
-        /// <summary>Below this lift (in g) bank direction is meaningless; the previous bank is held.</summary>
         public static float MinLiftForBank = 0.2f;
 
         public static AttitudeCommand Map(in GuidanceCommand cmd, Vec3 velocity, float previousBankDeg)

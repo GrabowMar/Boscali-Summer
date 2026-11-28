@@ -1,7 +1,6 @@
 using BoscaliSummer.Modules.Wing.Networking;
 namespace BoscaliSummer.Modules.Wing.Domain
 {
-    /// <summary>What TACTICAL's situation area warns about, most urgent first.</summary>
     internal enum AlertKind : byte { Missile, Lost, Damaged, Bingo, Winchester, Joker, Behind }
 
     internal struct Alert
@@ -9,13 +8,10 @@ namespace BoscaliSummer.Modules.Wing.Domain
         public AlertKind Kind;
         public uint Id;
         public int Slot;
-        /// <summary>How a LOST member was lost (Killed, Ejected, Gone).</summary>
+
         public TransitionReason Why;
     }
 
-    /// <summary>TACTICAL's clickable alerts (spec WMC rebuild §TACTICAL) from the wing's snapshot rows — a missile being
-    /// defended, damage, bingo (or joker), winchester, falling behind — and, on the host, the members lost in the last
-    /// <see cref="LostSeconds"/> from the wing's event ring. When more than <see cref="Max"/> hold, the most severe are kept.</summary>
     internal static class AlertList
     {
         public const int Max = 8;
@@ -41,14 +37,13 @@ namespace BoscaliSummer.Modules.Wing.Domain
                     WingEvent e = events[i];
                     if (e.Time < now - LostSeconds) break;
                     if (e.Kind != WingEventKind.MemberLost || !MemberLoss.IsLoss(e.Reason)) continue;
-                    // Back in the wing (a re-adopted aircraft): not lost.
+
                     if (e.Id != 0u && WingRows.IndexOf(rows, count, e.Id) >= 0) continue;
                     Insert(into, ref n, AlertKind.Lost, e.Id, e.Member, e.Reason);
                 }
             return n;
         }
 
-        /// <summary>A sorted insert by severity, then seat; when full the least severe drops (never a missile for a joker).</summary>
         private static void Insert(Alert[] into, ref int n, AlertKind kind, uint id, int slot, TransitionReason why)
         {
             int cap = into.Length < Max ? into.Length : Max;
@@ -91,7 +86,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
 
         public static string Detail(in Alert a) => a.Kind == AlertKind.Lost ? LossWords(a.Why) : Detail(a.Kind);
 
-        /// <summary>A loss in words (the alert and the log share them).</summary>
         public static string LossWords(TransitionReason why)
         {
             switch (why)

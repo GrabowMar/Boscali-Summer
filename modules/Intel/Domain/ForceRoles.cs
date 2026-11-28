@@ -13,11 +13,6 @@ namespace BoscaliSummer.Modules.Intel.Domain
         Emplacement
     }
 
-    /// <summary>
-    /// Ground power per unit role for area intel, keyed by the unit definition's short code
-    /// (MBT, IFV, SAM IR, …) with the role identity as the fallback. Moves to Core in S5, when
-    /// TheaterOps' staff becomes its second consumer.
-    /// </summary>
     internal static class ForceRoles
     {
         public static ForceRole Classify(string code, bool building, float antiSurface, float antiAir)
@@ -53,7 +48,6 @@ namespace BoscaliSummer.Modules.Intel.Domain
             return ForceRole.Other;
         }
 
-        /// <summary>MBT 1.2, IFV 1.0, APC 0.6, AT 1.0, AD 0.8 (ground weight only), artillery 0.5, truck 0.1, emplacement 0.5; other 0.3.</summary>
         public static float GroundWeight(ForceRole role)
         {
             switch (role)

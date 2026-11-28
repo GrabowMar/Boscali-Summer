@@ -3,9 +3,6 @@ using System;
 using BoscaliSummer.Core.Math;
 namespace BoscaliSummer.Modules.Wing.Domain
 {
-    /// <summary>The leader's recent estimates, one per tick (about 8.5 s at 60 Hz), so slots hang off where the
-    /// leader actually was instead of its current turn extrapolated backwards. Queries interpolate between
-    /// ticks; beyond the oldest sample they extrapolate that sample's arc. Push never allocates.</summary>
     internal sealed class LeaderHistory
     {
         public const int Capacity = 512;
@@ -19,7 +16,7 @@ namespace BoscaliSummer.Modules.Wing.Domain
         {
             if (count > 0 && dt <= 0f)
             {
-                items[newest] = e;   // same instant: replace
+                items[newest] = e;
                 return;
             }
             clock += Math.Max(0f, dt);
@@ -29,7 +26,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             if (count < Capacity) count++;
         }
 
-        /// <summary>Forget the past (the leader reappeared, possibly somewhere else).</summary>
         public void Clear()
         {
             count = 0;
@@ -37,7 +33,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             clock = 0f;
         }
 
-        /// <summary>The leader <paramref name="seconds"/> ago.</summary>
         public LeaderEstimate At(float seconds)
         {
             if (count == 0) return default;
@@ -46,7 +41,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             int oldest = Index(0);
             if (target <= times[oldest]) return TurnFrame.Delayed(items[oldest], times[oldest] - target);
 
-            // Binary search over the ring (oldest = 0) for the last sample at or before the target time.
             int lo = 0, hi = count - 1;
             while (hi - lo > 1)
             {
@@ -61,7 +55,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
 
         private int Index(int fromOldest) => (newest - count + 1 + fromOldest + Capacity) % Capacity;
 
-        /// <summary>Estimate between <paramref name="a"/> (t = 0) and <paramref name="b"/> (t = 1).</summary>
         public static LeaderEstimate Blend(in LeaderEstimate a, in LeaderEstimate b, float t)
         {
             Vec3 track = Vec3.Lerp(a.Track, b.Track, t).Normalized;

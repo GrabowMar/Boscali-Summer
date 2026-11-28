@@ -9,11 +9,6 @@ using UnityEngine.UI;
 
 namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 {
-    /// <summary>
-    /// FAC POLITICS while the nation layer runs: WAR SUPPORT (the track with its 25 and 75 marks, and why it moved), DOCTRINE (the emblem
-    /// and the rank track that runs itself), DECISIONS (cost in war support, the first press wins) and the cabinet MINUTES with the other
-    /// cabinet. Every number is the host's; a press is a request. The parts join the page's nation list so the page hides them when off.
-    /// </summary>
     internal sealed class FacPolitics
     {
         private const int MoveRows = 4;
@@ -33,7 +28,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             parts.Add(page.Section(AvIcon.Flag, "WAR SUPPORT", "THE COUNTRY BEHIND YOUR SORTIES · WHY IT MOVED"));
             track = page.Add(new SupportTrackPart(page.Content));
             parts.Add(track);
-            // The rows show and hide with their content (Set), so they stay off the page's on/off list; they follow the track off instead.
+
             for (int i = 0; i < moves.Length; i++)
             {
                 moves[i] = page.Add(new AvRow(page.Content));
@@ -57,7 +52,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             Follow();
         }
 
-        /// <summary>The page hid the politics (the layer is off, or OPPOSITION is shown): the rows go with it.</summary>
         private void Follow()
         {
             if (track.Shown) return;
@@ -106,7 +100,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
         }
     }
 
-    /// <summary>The war support track: the fill, the 25 and 75 marks with what they do, and the number.</summary>
     internal sealed class SupportTrackPart : AvPart
     {
         private const float H = 34f, BarH = 12f, ValueW = 52f;
@@ -138,7 +131,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             AvLay.Place(back.rectTransform, 0f, 3f, barW, BarH);
             AvLay.Place(low.rectTransform, barW * 0.25f - 1f, 0f, 2f, BarH + 6f);
             AvLay.Place(high.rectTransform, barW * 0.75f - 1f, 0f, 2f, BarH + 6f);
-            // Each word starts at its own mark and stops short of the next one, so the two never meet.
+
             AvLay.Place(lowWord, barW * 0.25f + 4f, BarH + 7f, barW * 0.5f - 10f, 12f);
             AvLay.Place(highWord, barW * 0.75f + 4f, BarH + 7f, s.W - barW * 0.75f - 4f, 12f);
             AvLay.Place(value, s.W - ValueW, 0f, ValueW, BarH + 8f);
@@ -165,7 +158,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
         }
     }
 
-    /// <summary>The doctrine card: emblem, name, who chose it and when, and the three ranks with the decision each opens.</summary>
     internal sealed class DoctrineCardPart : AvPart
     {
         private const float H = 106f, Pad = 8f, Emblem = 72f;

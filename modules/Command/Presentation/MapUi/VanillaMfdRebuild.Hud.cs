@@ -6,13 +6,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 {
     internal static partial class VanillaMfdRebuild
     {
-        // --------------------------------------------------------- HUD priority
-
-        /// <summary>
-        /// The HUD's own priority lists (the game's HUDOptions, once the HUD rail key) as TGT FILTER's last sections: the mode
-        /// whose set you edit, the six contact gates, and the ground and structure types that get a full-size HUD marker. Every
-        /// press goes to HUDOptions and is saved with that mode's set. The HUD screen itself stays: MfdBezel lays mod screens on it.
-        /// </summary>
         private sealed class HudPriority
         {
             private static readonly string[] ModeNotes =
@@ -71,12 +64,11 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             private readonly MfdPagingGrid modes, gates, vehicles, buildings;
             private readonly AvControl vehAll, vehClear, bldAll, bldClear;
 
-            /// <param name="changed">Called after every press, so the host refreshes at once.</param>
             public HudPriority(AvFlow page, Action changed)
             {
                 this.changed = changed;
                 modeSection = page.Section(AvIcon.Focus2, "HUD MODE", "THE SET YOU EDIT");
-                // Six to a row leaves no room for an ON word beside the glyph: lit is the state, as on the filter's own grids.
+
                 modes = AddGrid(page, new MfdPagingGrid(page.Content, 6, 1, pager: false, rowHeight: 56f, tile: true, words: false));
                 modes.SetGlyphs(i => i >= 0 && i < ModeGlyphs.Length ? ModeGlyphs[i] : AvIcon.Focus2);
 

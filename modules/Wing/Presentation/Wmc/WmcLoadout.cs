@@ -11,12 +11,6 @@ using BoscaliSummer.Modules.Wing.Domain;
 using BoscaliSummer.Modules.Wing.Runtime;
 namespace BoscaliSummer.Modules.Wing.Presentation
 {
-    /// <summary>SUPPLY's loadout editor (was the LOADOUT tab; folded into SUPPLY 2026-11-15 so the airframe grid is built once): for the
-    /// airframe SUPPLY has picked, a build card that says it is the airframe's saved custom loadout (SUPPLY's FIT flies it as CUSTOM),
-    /// HARDPOINTS as a small station map beside the station table with the store picker kept open below, and a LIVERY row. The parts
-    /// are folded away until SUPPLY's EDIT LOADOUT is on. The airframe's standard stores show until the first change, which saves them
-    /// as its one custom loadout. Loadouts and liveries live in this machine's config and only the host's launch the wing, so a client
-    /// looks. <see cref="BuildMine"/> adds MY AIRCRAFT (was PILOT's PLANE tab), which Progression builds through <see cref="IMyAircraft"/>.</summary>
     internal sealed partial class WmcLoadout
     {
         private AvFlow flow;
@@ -24,11 +18,9 @@ namespace BoscaliSummer.Modules.Wing.Presentation
         private bool client;
         private bool open;
 
-        /// <summary>The editor is on show (SUPPLY's EDIT LOADOUT is latched).</summary>
         public bool IsOpen => open;
         private readonly List<WmcCollapsible> folds = new List<WmcCollapsible>(8);
 
-        // What is edited: SUPPLY's selected airframe, and its custom loadout (null until the first change).
         private AircraftDefinition airframe;
         private StationLayout layout;
         private LoadoutTemplateRecord current;
@@ -41,10 +33,8 @@ namespace BoscaliSummer.Modules.Wing.Presentation
         private int pageKey = int.MinValue;
         private string alert;
 
-        /// <summary>The footer's alert while the editor is open: what the launch will empty.</summary>
         public string Alert => open ? alert : null;
 
-        /// <summary>Adds a part to the flow inside a fold: hidden (no room) until the editor is open.</summary>
         private T Fold<T>(AvFlow f, T part) where T : AvPart
         {
             var fold = f.Add(new WmcCollapsible(part));
@@ -61,13 +51,11 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             BuildLivery(flow);
         }
 
-        /// <summary>MY AIRCRAFT, built by Progression into SUPPLY's flow; it refreshes on the flow's ticker while SUPPLY shows.</summary>
         public static void BuildMine(AvFlow f, int pageIndex)
         {
             if (ModuleServices.TryGet(out IMyAircraft mine)) mine.Build(pageIndex, f);
         }
 
-        /// <summary>Opens or folds the editor; true when that changed it (the caller relayouts and refreshes).</summary>
         public bool SetOpen(bool on)
         {
             if (on == open) return false;
@@ -82,7 +70,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             return true;
         }
 
-        /// <summary>The player's faction and rank: the liveries and the mission rules the table reads.</summary>
         private void ReadFaction()
         {
             GameManager.GetLocalPlayer(out Player player);
@@ -91,11 +78,8 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             mission = WingLoadoutCatalog.Mission(player != null ? player.PlayerRank : 0);
         }
 
-        /// <summary>Editing is the host's (a client's loadouts are never used) and needs readable hardpoints.</summary>
         private bool Editable => !client && layout != null && airframe != null && !string.IsNullOrEmpty(airframe.jsonKey);
 
-        /// <summary>The airframe's custom loadout (or, before the first change, its standard stores), its keys, each set's store and the
-        /// summary — only when the loadout, its revision or the airframe moved. A different airframe starts the hardpoint view over.</summary>
         private void Resolve()
         {
             layout = airframe != null ? WingLoadoutCatalog.Layout(airframe) : null;
@@ -132,7 +116,7 @@ namespace BoscaliSummer.Modules.Wing.Presentation
                 setFacts[s] = f;
             }
             summary = layout != null ? LoadoutSummary.Of(layout, setFacts) : default;
-            // What the launch's own check will empty (a store another fitted store blocks), once per change.
+
             if (fittedSets.Length != sets)
             {
                 fittedSets = new bool[sets];
@@ -146,20 +130,17 @@ namespace BoscaliSummer.Modules.Wing.Presentation
         private WingLoadoutCatalog.StoreOption[] setOptions = new WingLoadoutCatalog.StoreOption[0];
         private bool[] fittedSets = new bool[0], clearedSets = new bool[0];
 
-        /// <summary>The rank a nuclear store needs here (strategic or tactical).</summary>
         private int RankFor(in WingLoadoutCatalog.StoreOption o) => (int)(o.Strategic ? mission.StrategicMinRank : mission.TacticalMinRank);
         private int resolvedRevision = -1, resolvedRank = -1;
         private bool resolvedTactical, resolvedStrategic;
         private AircraftDefinition resolvedAirframe;
 
-
-        /// <summary>One refresh while the editor is open, for SUPPLY's selected airframe (lists and the pick are SUPPLY's).</summary>
         public void Refresh(WmcContext c, AircraftDefinition selected)
         {
             if (!open) return;
             client = c.Client;
             airframe = selected;
-            // Escalation and rank move mid-mission: the rules are read every refresh (a struct, nothing allocated).
+
             ReadFaction();
             Resolve();
             string fit = WingRequisition.FitOf(airframe);
@@ -187,8 +168,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             }
         }
 
-        // ---------------------------------------------------------------- the build card
-
         private WmcBuildCard card;
 
         private void BuildCard(AvFlow f) => card = Fold(f, new WmcBuildCard(f.Content));
@@ -204,8 +183,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             card.Set(airframe != null ? LoadoutWords.Title(code, current != null) : "NO AIRFRAME", chain, word, state, state, icon,
                 summary.Stations > 0 ? (float)summary.Fitted / summary.Stations : 0f);
         }
-
-        // ---------------------------------------------------------------- the LIVERY row
 
         private WmcPickRow liveryRow;
         private readonly List<WingLoadoutTemplates.LiveryOption> liveries = new List<WingLoadoutTemplates.LiveryOption>();
@@ -247,8 +224,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
         }
     }
 
-    /// <summary>LOADOUT's build card: the airframe's icon, the loadout it shows and its state chip, the build summary, and a tape of
-    /// how many stations are fitted. Not a click target.</summary>
     internal sealed class WmcBuildCard : AvPart
     {
         private const float Pad = 8f, ChipW = 96f, TopH = 22f, TapeH = 6f;
@@ -276,10 +251,8 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             Restyle();
         }
 
-        /// <summary>The title and chain as shown (automation reads them).</summary>
         public string Title => title.text;
 
-        /// <summary><paramref name="stateClass"/> colours the chip and the tape, <paramref name="railClass"/> the rail.</summary>
         public void Set(string titleText, string chainText, string word, string stateClass, string railClass, Sprite sprite, float tapeFraction)
         {
             if (title.text != (titleText ?? "")) title.text = titleText ?? "";
@@ -295,7 +268,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             PlaceTape();
         }
 
-        // The text starts at the pad when there is no airframe icon to stand beside.
         private float TextX => icon.enabled ? Pad + 44f : Pad + 4f;
 
         private float ChainW(float width) => Mathf.Max(1f, width - TextX - Pad);

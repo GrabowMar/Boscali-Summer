@@ -3,11 +3,6 @@ using BoscaliSummer.Modules.Support.Domain.Fronts;
 
 namespace BoscaliSummer.Modules.Support.Runtime.Actions
 {
-    /// <summary>
-    /// OVERWATCH (SPACE R2): the RADAR bird finds the moving enemy ground units nearest the aim within 3 km x the front's POWER and follows up to round(4 x power) of them on the faction's map for
-    /// 60 s x power. The host keeps refreshing their sighting as they move through the same observation path RECON PASS uses (<see cref="SpaceObservations.Follow"/>). No mover near the aim refuses,
-    /// and the price goes back with every refusal.
-    /// </summary>
     internal sealed class OverwatchAction : ISupportAction
     {
         public SupportResult Execute(in SupportContext context)

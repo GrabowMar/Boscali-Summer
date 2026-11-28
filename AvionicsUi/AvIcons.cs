@@ -3,7 +3,6 @@ using UnityEngine;
 
 namespace NOAvionics
 {
-    /// <summary>Chrome icons as glyphs of the bundled NOA Icons SDF font: crisp at any size, tinted by vertex colour, batched with text.</summary>
     public static class AvIcons
     {
         public static bool Available => AvType.Face(AvFace.Icons) != null && AvBundle.Font(AvTypeScale.AssetName(AvFace.Icons)) != null;
@@ -28,7 +27,6 @@ namespace NOAvionics
             return t;
         }
 
-        /// <summary>Without the icon font, show a neutral bullet rather than a tofu box (spec §7.4 fallback).</summary>
         public static void Set(TMP_Text text, AvIcon icon, float size)
         {
             if (text == null) return;

@@ -18,7 +18,7 @@ namespace NOAvionics
             read = valueText;
             label = AvText.Make(Rect, "Label", AvTextRole.Label, labelText, TextAlignmentOptions.MidlineLeft, true);
             value = AvText.Make(Rect, "Value", AvTextRole.Data, "", TextAlignmentOptions.Center);
-            AvText.Fit(value, true); // long values shrink, then wrap to two lines within the row
+            AvText.Fit(value, true);
             minus = AvControl.Make(Rect, new AvControl.Spec("", () => { onMinus?.Invoke(); Refresh(); }, AvButtonStyle.Quiet, AvIcon.Minus));
             plus = AvControl.Make(Rect, new AvControl.Spec("", () => { onPlus?.Invoke(); Refresh(); }, AvButtonStyle.Quiet, AvIcon.Plus));
             Refresh();
@@ -29,7 +29,6 @@ namespace NOAvionics
 
         private bool Stacked(float width) => label.text.Length > 0 && AvText.Width(label) + ValueMax + 76f > width;
 
-        /// <summary>The widest the value may be before it wraps (90 by default; a stepper through long names sets more).</summary>
         public float ValueMax = 90f;
 
         private float ValueWidth(float width) => Mathf.Min(ValueMax, Mathf.Max(1f, width - 68f));

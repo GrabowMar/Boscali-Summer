@@ -1,12 +1,8 @@
 using BoscaliSummer.Core.Math;
 namespace BoscaliSummer.Modules.Wing.Domain
 {
-    /// <summary>The ORDERS tab's task line (spec M7b §3): kind, leg, distance and ETA from the task lead, and what
-    /// follows. Horizontal distance; no ETA below 1 m/s.</summary>
     internal static class TaskCard
     {
-        /// <summary>The task in an element header's width (spec WMC rebuild §TACTICAL): kind, leg of a multi-point path, ETA;
-        /// "ON STATION" for a held point inside the arrive radius.</summary>
         public static string Short(WingTask task, int leg, Vec3 lead, float leadSpeed)
         {
             if (task == null || task.Kind == TaskKind.Form) return "FORM";

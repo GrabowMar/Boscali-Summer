@@ -9,12 +9,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 {
     internal static partial class VanillaMfdRebuild
     {
-        /// <summary>
-        /// A row of equal-width latched buttons choosing one of a few named views. Kit v2's
-        /// <see cref="AvSegmented"/> caps its group at 62% of the width, which wraps or clips
-        /// four long labels ("MANPOWER", "BUILDINGS") mid-word; equal columns across the whole
-        /// row keep every label whole, so 3-4 way pickers use this instead.
-        /// </summary>
         private sealed class ChoiceRow
         {
             private readonly AvControl[] controls;
@@ -33,7 +27,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 Refresh();
             }
 
-            /// <summary>The <paramref name="index"/>th choice button (for hover help).</summary>
             public AvControl this[int index] => controls[index];
 
             public void Refresh()
@@ -43,15 +36,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             }
         }
 
-        /// <summary>
-        /// A toggle cell that carries a leading platform/unit sprite (a NATO/vehicle-class icon — data, not
-        /// chrome, so it stays a plain <see cref="Image"/> rather than an <see cref="AvIcon"/>). Otherwise the
-        /// same visual language as kit v2's <see cref="AvCell"/> (outline + LED + faint select wash + mono
-        /// ON/OFF word): AvCell itself has no icon slot, so this is a local fork built from the same kit
-        /// primitives (AvFrame, AvText, AvLay, AvHit, AvFx) per the brief's "build it locally" allowance.
-        /// Title and sub are mutable after construction so a bounded cell pool (<see cref="MfdPagingGrid"/>)
-        /// can rebind the same instances to different rows as the page changes.
-        /// </summary>
         private sealed class MfdIconCell : AvPart
         {
             private const float PadX = 10f, PadY = 7f, Led = 6f, StateW = 34f, IconSize = 20f, IconGap = 6f, TileIcon = 22f;
@@ -67,13 +51,8 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 
             public Action OnRightClick;
 
-            /// <summary>Hover help shown in the console footer (null/empty clears it).</summary>
             public string Help { set => AvHelpTip.Attach(frame.gameObject, value); }
 
-            /// <summary>
-            /// <paramref name="tile"/> gives the icon-first compact cell: LED, big glyph (or sprite) and the state word
-            /// on one line, a short single-line title under them. The second line and its detail live in the tip.
-            /// </summary>
             public static MfdIconCell Toggle(RectTransform parent, Func<bool> get, Action<bool> set,
                 string onWord = "ON", string offWord = "OFF", bool tile = false)
             {
@@ -117,7 +96,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 sub.text = subText ?? "";
             }
 
-            /// <summary>Tile cells only: the chrome glyph shown when the item has no sprite of its own.</summary>
             public void SetGlyph(AvIcon icon)
             {
                 if (glyph == null) return;
@@ -158,8 +136,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 float th = AvText.Height(title, textW);
                 bool hasSub = sub.text.Length > 0;
                 float sh = hasSub ? AvText.Height(sub, textW) : 0f;
-                // A cell with a sub-line keeps the MAP layout (text block pinned to the top pad); a title-only
-                // cell centres its single line instead of leaving the bottom half of the frame empty.
+
                 float y0 = hasSub ? PadY : Mathf.Max(PadY - 2f, (s.H - th) * 0.5f);
                 AvLay.Place(led.rectTransform, PadX, y0 + 4f, Led, Led);
                 if (hasIcon) AvLay.Place(icon.rectTransform, PadX + Led + 6f, (s.H - IconSize) * 0.5f, IconSize, IconSize);
@@ -170,7 +147,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 
             private void PlaceTile(AvSlot s)
             {
-                // Top line: LED, glyph or sprite, state word. Bottom line: the short title, full width.
                 AvLay.Place(led.rectTransform, PadX, 12f, Led, Led);
                 float gx = PadX + Led + 8f;
                 if (hasIcon) AvLay.Place(icon.rectTransform, gx, 6f, TileIcon, TileIcon);
@@ -196,8 +172,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             }
         }
 
-        // Chrome glyphs for the stock target and HUD pages. The live label wins; the index is the
-        // game's fixed order, which is all the atlas has when the native selector is absent.
         private static readonly string[] VehicleFallback =
             { "TRUCK", "UGV", "LCV", "AFV", "MBT", "ART", "AAA", "IR SAM", "R SAM", "RADAR" };
 

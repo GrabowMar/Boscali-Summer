@@ -71,7 +71,7 @@ namespace BoscaliSummer.Modules.Comms.Presentation
             if (roster == null) return;
             CommsClientState state = comms.State;
             int others = state.Seen.Count - (state.Seen.ContainsKey(comms.LocalId) ? 1 : 0);
-            // A callsign can arrive on a packet that does not advance the log revision.
+
             if (rosterOwner == comms.LocalId && rosterRevision == state.Revision && seenStations.Count == others)
             {
                 bool unchanged = true;

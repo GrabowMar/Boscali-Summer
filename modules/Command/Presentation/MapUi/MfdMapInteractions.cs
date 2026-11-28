@@ -12,14 +12,6 @@ using Object = UnityEngine.Object;
 
 namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 {
-    /// <summary>
-    /// The big map's own gestures, rule B (2026-10-29). The left button selects and pans, armed tool or not: a click adds or drops
-    /// a contact, empty ground does nothing (issue #34), Shift-drag box-adds and Ctrl-drag box-drops. The right button goes to the
-    /// first claim: an armed tool places, a WMC wingman selection moves, a friendly commandable selection takes the game's own
-    /// waypoint, and only then the context card opens. While any tool but WMC's is armed this class holds the pause key (Esc
-    /// cancels the tool) and shows the one armed banner. Native DynamicMap still owns contacts and selection; this surface never
-    /// builds a unit order of its own or reads an unobserved unit position.
-    /// </summary>
     internal static class MfdMapInteractions
     {
         private const float ContactRadius = 18f;
@@ -32,9 +24,9 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
         private static readonly List<MapMenuRow> rows = new List<MapMenuRow>(12), wingRows = new List<MapMenuRow>(4);
 
         private static RectTransform box;
-        /// <summary>The dropped range mark: a map close keeps it, a scene reset forgets it.</summary>
+
         private static GlobalPosition? mark;
-        /// <summary>The last ground the pointer crossed on the map (MAP TOOLS' AT THE CURSOR reads it).</summary>
+
         private static GlobalPosition? cursor;
         private static RectTransform markGlyph;
         private static RectTransform banner;
@@ -53,22 +45,18 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
         private static bool pauseHeld;
         private static string feedback;
         private static float feedbackUntil;
-        /// <summary>The card group the next <see cref="Add"/> files its action under.</summary>
+
         private static string group;
 
         internal static string Feedback => Time.unscaledTime < feedbackUntil ? feedback : null;
 
         internal static bool ContainsMenu(Vector2 screen) => MapContextCard.Contains(screen);
 
-        /// <summary>Another map control (an STR tag or card) took this click: the context menu goes.</summary>
         internal static void ConsumeClick() => HideMenu();
 
-        /// <summary>Who this frame's right click belongs to (rule B).</summary>
         internal static MapRightClick RightRule(DynamicMap map) => MapClickRules.RightClick(MapPicker.IsBusy,
             ModuleServices.TryGet(out IMapWingMenu wing) && wing.TakesRightClick, NativeCommands(map));
 
-        /// <summary>The game's own right-click waypoint condition (DynamicMap.MapControls): the first selected icon is a friendly unit
-        /// that takes orders, outside the editor.</summary>
         private static bool NativeCommands(DynamicMap map)
         {
             if (map == null || map.selectedIcons == null || map.selectedIcons.Count == 0 || GameManager.gameState == GameState.Editor)
@@ -77,8 +65,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 DynamicMap.GetFactionMode(icon.unit.NetworkHQ, false) == FactionMode.Friendly;
         }
 
-        /// <summary>Lets the native right-click waypoint through only for a commandable selection (rule B); suppresses the native
-        /// Ctrl-drag pan under a selection box.</summary>
         internal static bool BlockNativeControls(DynamicMap map)
         {
             if (map == null || !DynamicMap.mapMaximized || map.mapBackground == null) return false;
@@ -92,7 +78,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
         internal static bool BlockIconClick() => DynamicMap.mapMaximized &&
             ((boxPress && (boxDragged || !MapTool.IsClick(boxStart, Input.mousePosition))) || boxReleaseFrame == Time.frameCount);
 
-        /// <summary>Use the native map's additive selection without its single-contact camera follow.</summary>
         internal static bool HandleUnitClick(UnitMapIcon icon, bool pointerEvent = false)
         {
             if (!DynamicMap.mapMaximized || (!pointerEvent && !Input.GetMouseButtonUp(0)))
@@ -106,8 +91,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             if (GameManager.GetLocalAircraft(out Aircraft localAircraft) && icon.unit == localAircraft)
                 return true;
             ConsumeClick();
-            // CLICK ADDS builds the selection: a click adds the contact, or drops it if already in.
-            // CLICK REPLACES makes it the only one; Shift or Ctrl still adds. Empty ground does nothing, as in vanilla (issue #34).
+
             bool selected = map.selectedIcons.Contains(icon);
             if (Plugin.Settings?.Command?.MapClickAdds?.Value != false || ShiftHeld() || ControlHeld())
             {
@@ -158,7 +142,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             MapCursorCue.Tick(map);
             if (!MapUiPointer.OverControls() && map.TryGetCursorCoordinates(out GlobalPosition pointer)) cursor = pointer;
             TickMarkTool(map);
-            // An armed tool owns the right button: the card goes and no right press is latched for it.
+
             if (MapPicker.IsBusy)
             {
                 HideMenu();
@@ -178,7 +162,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 bool onMenu = ContainsMenu(Input.mousePosition);
                 if (!onMenu) HideMenu();
                 rightStart = Input.mousePosition;
-                // Latch the claim on press: an armed tool can disarm during its own release Update.
+
                 rightPress = !onMenu && RightRule(map) == MapRightClick.Card &&
                     !MapUiPointer.OverControls() &&
                     MapUiPointer.Contains(map.mapBackground.rectTransform, rightStart);
@@ -270,19 +254,13 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             Echo(mode == MapBoxMode.Drop ? changed + " TRACKS DROPPED" : changed + " TRACKS ADDED");
         }
 
-        // ---- the context card (rule B: a right click nobody claims) ----
-
-        /// <summary>Test seam (MapInputAutomation): the card a right click at this screen point over this ground would open.</summary>
         internal static void OpenCardForTest(DynamicMap map, Vector2 screen, GlobalPosition ground) => ShowMenu(map, ground, screen);
 
-        /// <summary>Read-back for the automation hook: what the map's input surface shows now.</summary>
         internal static bool BannerShown => banner != null && banner.gameObject.activeInHierarchy;
         internal static bool PauseHeld => pauseHeld;
 
-        /// <summary>The selection box being dragged now, if any (the cursor follows it).</summary>
         internal static MapBoxMode BoxDragging => boxPress && boxDragged ? boxMode : MapBoxMode.None;
 
-        /// <summary>Current screen-space selection box rect while dragging.</summary>
         internal static Rect CurrentBoxScreenRect
         {
             get
@@ -294,7 +272,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             }
         }
 
-        /// <summary>How many contacts a selection box over <paramref name="region"/> would add or drop (allocation-free).</summary>
         internal static int PreviewBoxCount(DynamicMap map, Rect region, MapBoxMode mode)
         {
             if (map == null || map.mapIcons == null || mode == MapBoxMode.None) return 0;
@@ -313,10 +290,8 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             return count;
         }
 
-        /// <summary>The pickable contact under this screen point, as a click would take it.</summary>
         internal static UnitMapIcon HoverContact(DynamicMap map, Vector2 screen) => ContactAt(map, screen);
 
-        /// <summary>The airbase icon under this screen point, as a click would take it.</summary>
         internal static AirbaseMapIcon HoverAirbase(DynamicMap map, Vector2 screen) => AirbaseAt(map, screen);
 
         private static void ShowMenu(DynamicMap map, GlobalPosition ground, Vector2 click)
@@ -347,7 +322,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 Unit unit = contact.unit;
                 group = "SELECT";
                 Add("SELECT ONLY THIS", AvIcon.Target, () => SelectTrack(map, unit, false));
-                // The line says what the click will do, not both things it might.
+
                 bool held = selected > 0 && IsSelected(map, unit);
                 Add(held ? "DROP FROM SELECTION" : "ADD TO SELECTION", held ? AvIcon.Minus : AvIcon.Plus,
                     () => SelectTrack(map, unit, true));
@@ -370,7 +345,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             }
             else
             {
-                // Bare ground: where the wing should go is the likeliest question, so it leads.
                 if (hasWing) FillWing(null, ground);
                 group = "SELECT";
                 if (nearby > 0) Add("NEARBY TRACKS  ·  " + nearby, AvIcon.Stack2, () => SelectNearby(map, click));
@@ -394,13 +368,12 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 Add("CENTER", AvIcon.CurrentLocation, () => Focus(ground, false), true);
                 Add("ZOOM IN", AvIcon.Maximize, () => Focus(ground, true), true);
             }
-            // The world camera is the player's only while they fly nothing (the vanilla icon-click rule).
+
             if (!GameManager.GetLocalAircraft(out Aircraft flown) || flown == null || flown.disabled)
             {
                 Unit goTo = contact != null ? contact.unit : null;
                 Add(goTo != null ? "GO TO UNIT" : "GO TO PLACE", AvIcon.Camera, () => GoTo(goTo, ground), true);
             }
-            // RANGE MARK, LANDING ZONE and COPY FIX are MAP TOOLS' MARK tools now: arm one there, then right-click.
 
             Color tone = MapContextRead.Fill(map, ground, mark, rows);
             string title, kind;
@@ -429,12 +402,11 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 title = "GROUND FIX";
                 kind = TakeRow("FIX") ?? "";
             }
-            // A wingman's own rows lead the facts: that is what the click was about.
+
             rows.InsertRange(0, wingRows);
             MapContextCard.Show(parent, click, title, kind, tone, rows, actions);
         }
 
-        /// <summary>Files an action under the current <see cref="group"/>; pressing it closes the card first.</summary>
         private static void Add(string label, AvIcon icon, Action invoke, bool half = false) =>
             actions.Add(new MapMenuAction { Label = label, Group = group, Icon = icon, Invoke = Closing(invoke), Half = half });
 
@@ -454,7 +426,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             });
         }
 
-        /// <summary>The wing's orders for this click: Wing owns and runs them, the card only presses.</summary>
         private static void FillWing(Unit clicked, GlobalPosition ground)
         {
             if (!ModuleServices.TryGet(out IMapWingMenu wing)) return;
@@ -469,7 +440,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             }
         }
 
-        /// <summary>Removes the row with this key and returns its value (the ground fix goes in the card's head instead).</summary>
         private static string TakeRow(string key)
         {
             for (int i = 0; i < rows.Count; i++)
@@ -482,33 +452,26 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             return null;
         }
 
-        /// <summary>"274° / 38.2 KM": compass bearing and flat range from one map point to another.</summary>
         internal static string LegText(GlobalPosition from, GlobalPosition to) =>
             AvNum.Fixed(MapFix.Bearing(from.x, from.z, to.x, to.z), 0).PadLeft(3, '0') + "° / " +
             AvNum.Fixed(MapFix.Range(from.x, from.z, to.x, to.z) / 1000f, 1) + " KM";
 
-        /// <summary>Bearing and range from the dropped range mark, or null while none is set.</summary>
         internal static string FromMark(GlobalPosition to) => mark.HasValue ? LegText(mark.Value, to) : null;
-
-        // ---- MARK tools (MAP TOOLS): armed from the MAP console, placed with a right click like every tool (rule B) ----
 
         internal const string MarkOwner = "boscali.map.mark";
         internal enum MarkTool { None, Range, Zone, Fix }
         private static MarkTool markTool;
         private static bool markPress;
 
-        /// <summary>The MARK tool holding the map's right button, None while another or none does.</summary>
         internal static MarkTool ArmedMark => MapPicker.IsOwner(MarkOwner) ? markTool : MarkTool.None;
 
         internal static GlobalPosition? Mark => mark;
         internal static GlobalPosition? Cursor => cursor;
 
-        /// <summary>The landing zone takes this pilot's HALO sticks and gliders (Urban Combat owns it): offered while flying with the service up.</summary>
         internal static bool ZoneOffered => ModuleServices.TryGet(out ILandingZone _) && GameManager.GetLocalAircraft(out Aircraft _);
 
         internal static bool Zoned => TryZone(out _);
 
-        /// <summary>Arms a MARK tool, or puts it down when it is the armed one.</summary>
         internal static void ArmMark(MarkTool tool)
         {
             if (ArmedMark == tool || tool == MarkTool.None) { MapPicker.Disarm(MarkOwner); return; }
@@ -519,7 +482,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             markPress = false;
         }
 
-        /// <summary>MARK's CLEAR: the range mark and the landing zone go.</summary>
         internal static void ClearMarks()
         {
             mark = null;
@@ -603,10 +565,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             return float.IsFinite(point.x) && float.IsFinite(point.y);
         }
 
-        // ---- armed tools: the one banner and the pause key ----
-
-        /// <summary>Esc cancels an armed tool or closes the card and must not also pause the game: the key is held while either is
-        /// up (WMC holds it for its own tools) through Core's shared <see cref="PauseKey"/>, which gives it back as it was found.</summary>
         private static void HoldPause()
         {
             pauseHeld = !Application.isBatchMode &&
@@ -620,7 +578,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             PauseKey.Hold(PauseOwner, false);
         }
 
-        /// <summary>Whatever panel armed it, an armed tool reads the same at the top of the map: what it places, then how.</summary>
         private static void DrawBanner(DynamicMap map)
         {
             string prompt = MapPicker.IsBusy ? MapPicker.Prompt : null;
@@ -631,13 +588,13 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 return;
             }
             if (banner == null || banner.parent != viewport) BuildBanner(viewport);
-            // On top when it appears, not every frame: the deck and the view bar keep their own places beside it.
+
             if (!banner.gameObject.activeSelf)
             {
                 banner.gameObject.SetActive(true);
                 banner.SetAsLastSibling();
             }
-            // Bottom centre: the top edge belongs to the STR plate and the selection deck (2026-10-29 sim capture).
+
             banner.anchoredPosition = new Vector2(Mathf.Max(8f, (viewport.rect.width - BannerWidth) * .5f), 14f + BannerHeight);
             if (prompt == bannerPrompt) return;
             bannerPrompt = prompt;
@@ -672,16 +629,12 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             bannerPrompt = null;
         }
 
-        // ---- the actions ----
-
         private static void Focus(GlobalPosition ground, bool zoom)
         {
             ReliefNavigator.Focus(ground, zoom);
             Echo(zoom ? "AREA FRAMED" : "VIEW CENTERED");
         }
 
-        /// <summary>Sends the world camera to follow the unit, or to look down on the clicked ground. An enemy
-        /// whose fix is not accurate gets the ground point: the camera must not reveal where it really is.</summary>
         private static void GoTo(Unit unit, GlobalPosition ground)
         {
             CameraStateManager cameras = SceneSingleton<CameraStateManager>.i;
@@ -696,7 +649,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             Vector3 point = ground.ToLocalPosition();
             if (Physics.Raycast(new Vector3(point.x, 12000f, point.z), Vector3.down, out RaycastHit hit, 24000f))
                 point.y = hit.point.y;
-            // Keep the heading, look 30 degrees down from 400 m back.
+
             Quaternion look = Quaternion.Euler(30f, cameras.transform.eulerAngles.y, 0f);
             cameras.FocusPosition(point, look, 400f);
             Echo("CAMERA MOVED");
@@ -715,7 +668,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             Echo($"{map.selectedIcons?.Count ?? 0} TRACKS SELECTED");
         }
 
-        /// <summary>The selection deck's FRAME: centres the view on what is selected, at the positions the local faction knows.</summary>
         internal static void FrameSelection()
         {
             DynamicMap map = SceneSingleton<DynamicMap>.i;
@@ -737,7 +689,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             Echo(n == 1 ? "VIEW ON THE TRACK" : "VIEW ON " + n + " TRACKS");
         }
 
-        /// <summary>The selection deck's SAME TYPE: every visible contact of the first selected one's type and side.</summary>
         internal static void SelectSameType()
         {
             DynamicMap map = SceneSingleton<DynamicMap>.i;
@@ -854,7 +805,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             return nearest;
         }
 
-        /// <summary>A contact the pointer may act on: a live unit other than the player's aircraft whose icon is drawn (or hidden only by a stack) and not filtered out of the target list.</summary>
         private static bool Pickable(MapIcon mapIcon, Aircraft localAircraft, out UnitMapIcon icon)
         {
             icon = mapIcon as UnitMapIcon;
@@ -891,7 +841,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 frame.Chamfer = AvChamfer.All(0f);
                 frame.Stroke = 1.5f;
                 frame.raycastTarget = false;
-                // A dropping box wears the caution ink, so the drag says which way it works before the release.
+
                 if (mode == MapBoxMode.Drop)
                     frame.Paint(AvStyleHost.FuiColor("caution", AvTheme.Warning).WithAlpha(.1f), AvStyleHost.FuiColor("caution", AvTheme.Warning));
                 else
@@ -924,14 +874,10 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             return text.Substring(0, Mathf.Min(end, 31));
         }
 
-        /// <summary>What this left drag does: the one answer for the box, the relief grab and the native pan guard.</summary>
         internal static MapBoxMode BoxModeNow() => MapClickRules.BoxMode(ControlHeld(), ShiftHeld(),
             Plugin.Settings?.Command?.MapLeftDragBox?.Value == true);
 
-        /// <summary>A left drag draws a selection box instead of panning.</summary>
         internal static bool BoxDrag() => BoxModeNow() != MapBoxMode.None;
-
-        // ---- selection: the one door every map gesture goes through ----
 
         private static bool Flying(out CombatHUD hud)
         {
@@ -946,11 +892,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             return false;
         }
 
-        /// <summary>
-        /// Selects a contact the way the game does. While the player flies, a selected contact IS a
-        /// weapon target: it has to go through the HUD, which adds it to the aircraft's target list and
-        /// lights the icon. Writing the icon alone made contacts look selected that were never targets.
-        /// </summary>
         private static void Select(DynamicMap map, Unit unit)
         {
             if (unit == null || Excluded(unit) || IsSelected(map, unit)) return;
@@ -965,7 +906,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             else map.DeselectIcon(unit);
         }
 
-        /// <summary>Empties the selection, and with it the target list while flying.</summary>
         internal static void ClearSelection(DynamicMap map)
         {
             if (map == null) return;
@@ -973,7 +913,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             map.UnselectAll();
         }
 
-        /// <summary>The deck's CLEAR.</summary>
         internal static void ClearSelectionTool()
         {
             DynamicMap map = SceneSingleton<DynamicMap>.i;
@@ -987,7 +926,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
         internal static bool ShiftHeld() => Input.GetKey(KeyCode.LeftShift) ||
             Input.GetKey(KeyCode.RightShift);
 
-        /// <summary>A panel's own left-drag (COM hold-to-draw) has the left button: no box, no icon click.</summary>
         private static bool BoxBlocked() => ModuleServices.TryGet(out IMapBoxInput input) && input.BlocksBoxSelection;
 
         internal static void Echo(string value)
@@ -1008,7 +946,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 
         private static void HideMenu() => MapContextCard.Hide();
 
-        /// <summary>Scene reset: everything <see cref="Restore"/> drops, the pooled card and the banner, and the range mark.</summary>
         internal static void Reset()
         {
             Restore();
@@ -1026,12 +963,11 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             cursor = null;
         }
 
-        /// <summary>Map closed: gestures end, the card hides (kept for the next open), the pause key goes back.</summary>
         internal static void Restore()
         {
             CancelBox();
             HideMenu();
-            MapPicker.Disarm(MarkOwner);   // a closed map disarms
+            MapPicker.Disarm(MarkOwner);
             ReleasePause();
             MapSelectionDeck.Hide();
             MfdFieldLog.Hide();
@@ -1053,7 +989,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
         }
     }
 
-    /// <summary>The runway marker owns its larger click target without changing the native icon.</summary>
     internal sealed class AirbaseHitTarget : MonoBehaviour, IPointerClickHandler,
         IPointerEnterHandler, IPointerExitHandler
     {
@@ -1070,7 +1005,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             SceneSingleton<DynamicMap>.i?.HideTooltip();
     }
 
-    /// <summary>The symbol plate widens the native glyph's click target.</summary>
     internal sealed class UnitHitTarget : MonoBehaviour, IPointerClickHandler,
         IPointerEnterHandler, IPointerExitHandler
     {

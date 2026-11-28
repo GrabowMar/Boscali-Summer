@@ -7,11 +7,6 @@ using NuclearOption.Networking;
 
 namespace BoscaliSummer.Modules.Command.Runtime
 {
-    /// <summary>
-    /// The real IStrVerbs: the war view and the sortie view, each resolved when it is used. Explicit presses only (R5): the
-    /// gate in StrActions has already refused whatever the model says is not allowed, so a service that is missing here answers false or
-    /// says why, and nothing is sent twice.
-    /// </summary>
     internal sealed class StrVerbs : IStrVerbs
     {
         private readonly StrViewHub hub;
@@ -29,8 +24,6 @@ namespace BoscaliSummer.Modules.Command.Runtime
             if (ModuleServices.TryGet(out ISecondaryObjectivesView sorties)) sorties.RequestAccept(contractId);
         }
 
-        // The game's own two commands, as its contribute menu sends them: the host checks the pilot's funds, queues the group at a depot or credits the
-        // pool, and tells the faction. The cooldown is noted here at once, so a second press cannot land before the host's next answer.
         public bool BuyConvoy(int index)
         {
             if (!GameManager.GetLocalPlayer<Player>(out Player player) || player == null || player.HQ == null || player.HQ.faction == null ||

@@ -5,10 +5,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Skylark
 {
-    /// <summary>
-    /// The Skylark's page of the C menu (ISkylarkControl): reads the local player's own Skylark and routes drive choices through
-    /// SkylarkNet; fan tilt is set on the owner peer directly (it replicates as the aircraft's inputs). Inactive for any other aircraft.
-    /// </summary>
     internal sealed class SkylarkControl : MonoBehaviour, ISkylarkControl, ISceneService
     {
         private Aircraft cached;
@@ -49,7 +45,7 @@ namespace BoscaliSummer.Modules.Skylark
             get
             {
                 if (!Local()) return "";
-                // One cached line per (charge, warning) pair: BAT 78%, plus HEAVY (turbine alone cannot lift), BOOST or DRY.
+
                 int percent = Mathf.RoundToInt(drive.Charge * 100f), flag = drive.Dry ? 3 : drive.Boost ? 2 : drive.Heavy ? 1 : 0, key = percent * 4 + flag;
                 if (key != battery) { battery = key; batteryText = "BAT " + percent + "%" + Flags[flag]; }
                 return batteryText;
@@ -67,7 +63,7 @@ namespace BoscaliSummer.Modules.Skylark
         }
 
         public bool AutopilotOwnsFans { get => FansHeld; set => FansHeld = value; }
-        /// <summary>The autopilot is landing the local aircraft (read by SkylarkFlightMode on the owner peer).</summary>
+
         internal static bool FansHeld;
 
         public void ToggleMast()
@@ -75,7 +71,6 @@ namespace BoscaliSummer.Modules.Skylark
             if (Local() && mast != null) mast.Request(!mast.Deployed);
         }
 
-        /// <summary>A short line on the pilot's action feed.</summary>
         internal static void Say(string text) => SceneSingleton<AircraftActionsReport>.i?.ReportText(text, 3f);
     }
 }

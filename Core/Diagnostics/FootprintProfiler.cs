@@ -12,15 +12,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Core.Diagnostics
 {
-    /// <summary>
-    /// On-demand measurement of what Boscali itself costs per frame. Off by default and free
-    /// when off: nothing is patched until <see cref="Start"/>. While on, every Boscali
-    /// Update/LateUpdate/FixedUpdate and every Boscali Harmony prefix/postfix/finalizer is
-    /// wrapped in a timing prefix + finalizer, and the time is attributed per module and per
-    /// method. Totals count only outermost scopes, so a Boscali patch that runs inside a
-    /// Boscali Update is not counted twice. Results survive <see cref="Stop"/> so a tool can
-    /// stop first and read afterwards.
-    /// </summary>
     internal static class FootprintProfiler
     {
         private const string HarmonyId = Plugin.PluginGuid + ".footprint";
@@ -48,7 +39,6 @@ namespace BoscaliSummer.Core.Diagnostics
             public bool Touched;
         }
 
-        // Keyed by method handle: reflection objects for one method need not compare equal.
         private static readonly Dictionary<IntPtr, Slot> slots = new Dictionary<IntPtr, Slot>();
         private static readonly List<Slot> touched = new List<Slot>(64);
         private static readonly long[] frameRing = new long[RingSize];
@@ -79,14 +69,8 @@ namespace BoscaliSummer.Core.Diagnostics
 
         public static bool Running { get; private set; }
 
-        /// <summary>
-        /// Extra Boscali methods to wrap on the next <see cref="Start"/>: "Type.Method" (every
-        /// overload) or "Type.*" (every declared method), separated by ';' or ','. Type is the
-        /// simple or nested name, matched in the Boscali assembly only.
-        /// </summary>
         public static string Watch { get; set; } = "";
 
-        /// <summary>"updates" wraps Unity callbacks and patches; "deep" also wraps Tick methods.</summary>
         public static string Start(bool deep)
         {
             if (Running) Stop();
@@ -146,7 +130,6 @@ namespace BoscaliSummer.Core.Diagnostics
             LogSummary();
         }
 
-        /// <summary>A few log lines so the measurement is readable without the bridge.</summary>
         private static void LogSummary()
         {
             if (log == null) return;
@@ -176,7 +159,6 @@ namespace BoscaliSummer.Core.Diagnostics
                     " ms  " + methods[i].Name);
         }
 
-        /// <summary>Zeroes the counters without re-patching (a fresh window).</summary>
         public static void ResetWindow()
         {
             foreach (var slot in slots.Values)
@@ -309,7 +291,6 @@ namespace BoscaliSummer.Core.Diagnostics
                 }
                 catch (Exception)
                 {
-                    // A type that references an absent optional assembly cannot be inspected; skip it.
                 }
             }
             AddWatched(found, assembly);
@@ -352,7 +333,6 @@ namespace BoscaliSummer.Core.Diagnostics
                     }
                     catch (Exception)
                     {
-                        // Uninspectable type: nothing to watch.
                     }
                 }
             }
@@ -376,7 +356,6 @@ namespace BoscaliSummer.Core.Diagnostics
         private static Slot NewSlot(Type type, string name, string kind) =>
             new Slot { Name = name, Module = ModuleOf(type), Kind = kind };
 
-        /// <summary>A module namespace (…Modules.Weather.Runtime) → "weather"; BoscaliSummer.Core.* → "core".</summary>
         internal static string ModuleOf(Type type)
         {
             string ns = type?.Namespace ?? "";
@@ -392,7 +371,6 @@ namespace BoscaliSummer.Core.Diagnostics
             catch (ReflectionTypeLoadException ex) { return ex.Types; }
         }
 
-        /// <summary>The measurement as one JSON object (schema 1, documented in docs/PERFORMANCE.md).</summary>
         public static string SnapshotJson()
         {
             int frames = System.Math.Max(0, (Running ? Time.frameCount : stopFrame) - startFrame);
@@ -452,7 +430,7 @@ namespace BoscaliSummer.Core.Diagnostics
                 sb.Append('}');
             }
             sb.Append("],\"methods\":[");
-            // Top by average cost, plus the worst single frames: a rare hitch has a small average.
+
             var listed = new List<Slot>(methods.GetRange(0, System.Math.Min(TopMethods, methods.Count)));
             var bySpike = new List<Slot>(methods);
             bySpike.Sort((a, b) => b.MaxFrameTicks.CompareTo(a.MaxFrameTicks));

@@ -3,11 +3,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Fire
 {
-    /// <summary>
-    /// Cosmetic, client-local fires in breaches and collapse stubs. Reuses the module's flame
-    /// pool and vanilla fuel-depot smoke copies; only the nearest few sites get visuals, only
-    /// the nearest two flicker a light. Never touches native fire, HP or the wire.
-    /// </summary>
     internal sealed class BuildingFires
     {
         private sealed class Site
@@ -18,7 +13,6 @@ namespace BoscaliSummer.Fire
             internal FuelDepotSmokePool.Visual Smoke;
         }
 
-        // ponytail: 16 remembered sites, 5 drawn; raise only if dense city fights demand it.
         private const int MaxSites = 16, MaxDrawn = 5;
         private readonly List<Site> sites = new List<Site>(MaxSites);
         private readonly FireVisualPool flames = new FireVisualPool();
@@ -28,7 +22,6 @@ namespace BoscaliSummer.Fire
         internal int Count => sites.Count;
         internal int Drawn { get { int n = 0; foreach (Site s in sites) if (s.Flame != null) n++; return n; } }
 
-        /// <summary>Size 0..1 scales flame lifetime, smoke volume and burn time.</summary>
         internal void Ignite(GlobalPosition position, float size)
         {
             foreach (Site s in sites)

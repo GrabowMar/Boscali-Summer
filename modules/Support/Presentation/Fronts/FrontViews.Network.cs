@@ -15,32 +15,25 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Support.Presentation.Fronts
 {
-    // The NETWORK room mapping (cyber front). Inputs, the rail and the ORBIT room are in FrontViews.cs.
     internal static partial class FrontViews
     {
-        // ---- NETWORK --------------------------------------------------------------------------------------------------
-
         private static readonly IFormatProvider NetFmt = System.Globalization.CultureInfo.InvariantCulture;
-        private const int StaleAfterSeconds = 20; // a running session's trace moves in 2 % steps, so the host sends at least every few seconds while it climbs
+        private const int StaleAfterSeconds = 20;
 
-        // Fixed flavour words for the hostname-like handles; the word is picked by the node id, so it never changes and never claims anything.
         private static readonly string[] HostWords = { "vesper", "cobalt", "nova", "tundra", "ember", "quartz", "sable", "harbor", "falcon", "onyx", "lumen", "basalt", "cinder", "mistral", "zenith", "argon" };
 
         private static string NodeTag(NodeKind kind, int id) => CyberNetWords.Code(kind) + "-" + id.ToString("00", NetFmt);
 
         private static string NodeLabel(in CyberNodeRow n) => NodeTag(n.Kind, n.Id);
 
-        /// <summary>The hostname-like handle of a node: "rdr-04.vesper".</summary>
         private static string NodeHandle(NodeKind kind, int id) => NodeTag(kind, id).ToLowerInvariant() + "." + HostWords[(id & int.MaxValue) % HostWords.Length];
 
         private static string TruckTag(int ordinal) => "EW-" + (ordinal + 1);
 
         private static string Km(float metres) => (metres / 1000f).ToString("0.#", NetFmt);
 
-        /// <summary>The build that gives the room its reach: a data center first, then an EW truck within 20 km of it.</summary>
         private static string NoTruck(bool dataCenter) => dataCenter ? "DEPLOY AN EW TRUCK ON INFRASTRUCTURE" : "BUILD A DATA CENTER, THEN DEPLOY AN EW TRUCK";
 
-        /// <summary>The SHADOW room's meta and warning with no camp standing (the room keys its hint on it).</summary>
         public const string NoCamp = "BUILD A CAMP";
 
         private static float Dist(float ax, float az, float bx, float bz)
@@ -51,7 +44,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
 
         private static string Who(string owner) => owner == "ALLY" ? "AN ALLY" : owner + " (ALLY)";
 
-        /// <summary>What holding a node does, read from the table the host applies (<see cref="CyberPackages.Hold"/>).</summary>
         private static string HoldWords(NodeKind kind)
         {
             CyberEffect e = CyberPackages.Hold(new CyberNode(0, kind, 0f, 0f, 0u, 0f, 0), 0);
@@ -65,14 +57,12 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             }
         }
 
-        /// <summary>BURN in words: the package the host posts (label and payoff from <see cref="CyberPackages"/>) and what happens to the session.</summary>
         private static string BurnWords(NodeKind kind, bool exploit, bool lastNode)
         {
             if (!CyberPackages.TryOf(kind, out PackageDef def)) return "NO STRIKE PACKAGE FOR THIS NODE";
             return "POSTS " + def.Label + " · " + def.Payoff(exploit) + " · " + (lastNode ? "ENDS YOUR SESSION" : "RELEASES THE NODE");
         }
 
-        /// <summary>The HOP quote the host charges: starting an intrusion costs <see cref="CyberRules.StartCostOf"/>, going deeper is free; the hop time is <see cref="CyberRules.HopSeconds"/>.</summary>
         private static string HopWords(NodeKind kind, bool starts, bool exploit, int heldNow, bool dataCenterUp, out int cost)
         {
             cost = starts ? CyberRules.StartCostOf(exploit) : 0;
@@ -80,7 +70,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             return (starts ? "START " + cost + " AP" : "DEEPER · FREE") + " · " + CyberRules.HopSeconds(kind, exploit).ToString("0.#", NetFmt) + " S HOP · TRACE ~+" + rate.ToString("0.#", NetFmt) + " %/S" + (exploit ? " · EXPLOIT" : "");
         }
 
-        /// <summary>The nearest source the operator can hop from (own truck, or own held node once a session runs), its distance and its range, in metres.</summary>
         private static bool Nearest(List<EwSource> trucks, List<CyberNode> mineNodes, bool have, float x, float z, int skipId, out string src, out float dist, out float range)
         {
             src = ""; dist = float.MaxValue; range = 0f;
@@ -104,7 +93,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             return src.Length > 0;
         }
 
-        /// <summary>The intrusion that holds or is hopping a node, with the node it came in from: the previous node of its chain, or its truck.</summary>
         private static bool Chain(CyberStateData s, int nodeId, out CyberIntrusionRow row, out int fromNode, out int truck)
         {
             row = default; fromNode = -1; truck = -1;
@@ -120,7 +108,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             return false;
         }
 
-        /// <summary>The route of a chain up to a node: "EW-1 &gt; RDR-01 &gt; SAM-02".</summary>
         private static string PathOf(CyberStateData s, in CyberIntrusionRow x, int nodeId)
         {
             string p = TruckTag(x.Truck);
@@ -140,7 +127,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             return 0;
         }
 
-        /// <summary>The operator whose intrusion is hopping the node, upper-case ("YOU" for the local one, "" when nobody).</summary>
         private static string HopperOf(CyberStateData s, int nodeId)
         {
             foreach (CyberIntrusionRow x in s.Intrusions)
@@ -148,7 +134,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             return "";
         }
 
-        /// <summary>The NETWORK room from the CYBER mirror (<paramref name="s"/>, null or unknown before the host speaks) and the CYBER front row in <paramref name="v"/>.</summary>
         public static void Network(FrontRoomView v, in FrontInputs c, CyberStateData s, bool known, int selected)
         {
             NetworkRoomView n = v.Network;
@@ -177,15 +162,15 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             }
             n.AgeSeconds = Math.Max(0, (int)(now - s.Now));
             var trucks = new List<EwSource>(4);
-            var lockUntil = new List<float>(4); // by truck ordinal
+            var lockUntil = new List<float>(4);
             int truckOrdinal = 0, centers = 0;
             bool locked = false, anyDown = false, anyTruck = false, packing = false;
             foreach (CyberAnchorRow a in s.Anchors)
             {
                 bool truck = a.Kind == AnchorKind.EwTruck;
-                int ordinal = truck ? truckOrdinal++ : centers++; // the host sends its slots in (kind, index) order: the ordinal of a kind is its slot
+                int ordinal = truck ? truckOrdinal++ : centers++;
                 float reach = truck ? AnchorRules.Reach(a.Health) : 0f;
-                if (truck && a.Health != AnchorHealth.Down && !a.Packing) trucks.Add(new EwSource(ordinal, a.X, a.Z, reach)); // a packing truck is offline (the host's rule)
+                if (truck && a.Health != AnchorHealth.Down && !a.Packing) trucks.Add(new EwSource(ordinal, a.X, a.Z, reach));
                 if (truck) { lockUntil.Add(a.LockUntil); anyTruck = true; packing |= a.Packing; }
                 bool lockedNow = a.LockUntil > now;
                 locked |= lockedNow; anyDown |= a.Health == AnchorHealth.Down;
@@ -207,11 +192,10 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             n.YourHeld = myHeld;
             n.Hopping = have && mine.Phase == IntrusionPhase.Hopping;
             if (have) n.Operator = string.IsNullOrEmpty(mine.Operator) ? "" : mine.Operator.ToUpperInvariant();
-            var mineNodes = new List<CyberNode>(4); // the operator's own chain: the only thing a deeper hop starts from
+            var mineNodes = new List<CyberNode>(4);
             for (int i = 0; i < myHeld; i++)
                 if (TryNode(s, mine.Held[i], out CyberNodeRow chainRow)) mineNodes.Add(new CyberNode(chainRow.Id, chainRow.Kind, chainRow.X, chainRow.Z, 0u, 0f, 0));
 
-            // How many hops each node is away, by the host's reach rule (a running session hops on from its own held nodes only).
             int nodeCount = s.Nodes.Count;
             var graph = new List<CyberNode>(nodeCount);
             var busy = new bool[nodeCount];
@@ -225,7 +209,7 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                 CyberNodeRow r = s.Nodes[ni];
                 CyberNode cn = graph[ni];
                 int viaTruck = -1, viaNode = 0;
-                // Same rule as the host: a running session hops on from its own held nodes only; with none, from a truck in reach.
+
                 bool reach = have ? CyberGraph.Reachable(cn, null, mineNodes, out viaTruck, out viaNode) : CyberGraph.Reachable(cn, trucks, null, out viaTruck, out viaNode);
                 NetNodeState st = r.Held ? NetNodeState.Held : r.Hopping ? NetNodeState.Hopping : reach ? NetNodeState.InReach : NetNodeState.OutOfReach;
                 if (st == NetNodeState.InReach) inReachCount++;
@@ -242,8 +226,7 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                     Reach = src ? srcTag + " · " + Km(srcDist) + " KM" : "", SourceKm = src ? srcDist / 1000f : -1f, Place = PlaceOf(r.X, r.Z, c), Hops = hops[ni]
                 });
             }
-            // Our own anchors as nodes after the enemy's: negative ids the room picks locally. The node vocabulary (a wire enum) has no truck: an EW truck reads as
-            // the relay it is to the network, a data center as a data center; Anchors[AnchorAt].Kind says which anchor it is.
+
             for (int i = 0; i < n.Anchors.Count; i++)
             {
                 NetAnchorView a = n.Anchors[i];
@@ -256,11 +239,9 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                 });
             }
 
-            // The pick: kept while the node stays in the net; a vanished one is cleared (never swapped for another). The first pick is the room's (it knows its filter).
             if (selected > 0 && !s.Nodes.Exists(q => q.Id == selected)) selected = Gone;
             n.SelectedId = selected;
 
-            // YOUR trace, the hop in flight and the estimate (rules only: no counter-pressure is mirrored).
             float maxRange = 0f;
             int freeTrucks = 0, lockedTrucks = 0, lockedLeft = 0;
             string lockedTag = "";
@@ -282,7 +263,7 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             }
             n.ThreatWord = locked ? "TRACED" : anyDown ? "DEGRADED" : "CALM";
             n.ThreatNote = locked ? "AN EW TRUCK WAS TRACED AND IS LOCKED OUT" : anyDown ? "AN EW ASSET IS DOWN · BUILD ANOTHER ON INFRASTRUCTURE" : "NO LOSS ON OUR EW NET";
-            // The other side: enemy holds on our own network and our PURGE (protocol 42).
+
             int breached = s.Breaches.Count;
             bool purging = s.PurgeEndsAt > now, cooling = !purging && s.PurgeReadyAt > now;
             int purgeLeft = purging ? (int)Math.Ceiling(s.PurgeEndsAt - now) : 0;
@@ -292,12 +273,11 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             if (breached > 0 || purging)
             {
                 n.ThreatWord = purging ? "PURGING" : "BREACHED";
-                // The PURGE button beside it carries the countdown, so the note only counts the holds.
+
                 n.ThreatNote = breached == 0 ? "PURGE UNDER WAY" : breached + " ENEMY HOLD" + (breached == 1 ? "" : "S") + " ON OUR NET";
             }
             n.Meta = s.Nodes.Count + " NODES MAPPED · " + s.HeldTotal + " HELD";
 
-            // The one next step for the session (or why nothing can start).
             if (n.Stale) { n.Next = "STALE · NO HOST UPDATE FOR " + n.AgeSeconds + " S · HOP IS BLOCKED UNTIL ONE ARRIVES"; n.NextTone = AvState.Danger; }
             else if (have && mine.Trace >= 85) { n.Next = "TRACE " + mine.Trace + " % · BURN OR DROP NOW"; n.NextTone = AvState.Danger; }
             else if (n.Hopping) { n.Next = "HOP UNDER WAY · LANDS IN " + n.HopLeft + " S, THEN HOP DEEPER OR BURN"; n.NextTone = AvState.Info; }
@@ -313,12 +293,11 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             else if (inReachCount == 0) { n.Next = "NO NODE WITHIN " + Km(maxRange) + " KM OF A TRUCK · MORE NODES SHOW AS THEY ARE FOUND"; n.NextTone = AvState.Caution; }
             else { n.Next = (others > 0 ? others + " ALLY SESSION · " : "") + "SELECT AN IN-REACH NODE AND HOP TO OPEN YOUR SESSION"; n.NextTone = AvState.Ready; }
 
-            // Inspector and actions for the selected node.
             if (selected > 0 && TryNode(s, selected, out CyberNodeRow sel))
             {
                 NetNodeView view = n.Nodes.Find(q => q.Id == selected);
                 bool isHeld = sel.Held, exploit = CyberRules.Exploit(sel.Kind);
-                // BURN and DROP act on the operator's own session only (the host refuses any other node): a node an ally holds shows who does.
+
                 bool mineSel = have && mine.Held != null && Array.IndexOf(mine.Held, selected) >= 0;
                 bool last = mineSel && myHeld == 1 && !n.Hopping;
                 string quote = HopWords(sel.Kind, !have, exploit, myHeld, s.DataCenterUp, out int cost);
@@ -331,7 +310,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                         ? (view.State == NetNodeState.InReach ? "IN REACH · " : "OUT OF REACH · NEAREST ") + nearTag + " · " + Km(nearDist) + " / " + Km(nearRange) + " KM"
                         : "NO REACH SOURCE STANDING";
 
-                // The host's own order of refusals, so the line and the button agree with what a press would do.
                 int viaT = -1;
                 if (!have && view.State == NetNodeState.InReach) CyberGraph.Reachable(new CyberNode(sel.Id, sel.Kind, sel.X, sel.Z, 0u, 0f, 0), trucks, null, out viaT, out int _);
                 float lockLeft = !have && viaT >= 0 && viaT < lockUntil.Count && lockUntil[viaT] > now ? lockUntil[viaT] - now : 0f;

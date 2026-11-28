@@ -3,11 +3,6 @@ using BoscaliSummer.Modules.Support.Domain.Fronts;
 
 namespace BoscaliSummer.Modules.Support.Runtime.Actions
 {
-    /// <summary>
-    /// RADAR BLIND and SAM NET DOWN: the CYBER package effect (JAM RADAR / SAM NET DOWN) started at the aim for the pilot's faction
-    /// against every other faction. Radius and duration follow the CYBER front's POWER and a jam deepens with it; SAM NET DOWN also lasts 15 % longer for every enemy node the faction holds (at most x1.6).
-    /// Needs the faction's CYBER desk.
-    /// </summary>
     internal sealed class CyberPerkAction : ISupportAction
     {
         private readonly SupportActionId package;

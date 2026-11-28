@@ -9,15 +9,6 @@ using Random = UnityEngine.Random;
 
 namespace BoscaliSummer.Modules.Spooktober.Runtime
 {
-    /// <summary>
-    /// Host: flies the FALLEN ACE's moods on top of the game's own combat AI four times a second (spec §4 "Advanced AI"), and every
-    /// frame turns a lethal hit into a rebirth or the defeat (<see cref="FallenAce.Frame"/>). Hunt and Strike keep it in combat on
-    /// the director's target (aircraft first, the host's twice as dear, else the nearest ground unit within 15 km), with a fresh
-    /// track: GHOST has no radar picture of its own. Stalk breaks off and drops it off every track database, then blinks it onto
-    /// the target's six; Feint blinks it sideways once per missile scare. Outside Stalk its contact still drops for 1.5 s every
-    /// 6-10 s, and the rest of the time the host's side is fed its track: radars only scan listed HQs and GHOST is not one, so this
-    /// feed is how the player sees and locks it. Bottomless gun and flares, slow self repair. It also hands the rad look its aircraft.
-    /// </summary>
     internal sealed class FallenAceDirector : MonoBehaviour, ISceneService
     {
         private const float Step = 0.25f, FeintRearm = 10f, FlickerSeconds = 1.5f, StalkBlink = 1500f, FeintBlink = 1500f;
@@ -28,7 +19,7 @@ namespace BoscaliSummer.Modules.Spooktober.Runtime
             AccessTools.FieldRefAccess<Unit, Dictionary<PersistentID, float>>("damageCredit");
         private static readonly AccessTools.FieldRef<Pilot, float> PilotHitPoints = AccessTools.FieldRefAccess<Pilot, float>("hitPoints");
 
-        private AceRules rules; // the spawn the timers below belong to
+        private AceRules rules;
         private float nextStep, nextSecond, flickerUntil, nextFlicker, feintAt;
         private bool failed;
 
@@ -51,9 +42,6 @@ namespace BoscaliSummer.Modules.Spooktober.Runtime
 
         private void Update()
         {
-            // R15 / review fix 1: GHOST cannot exist on a client. A player connecting is seen on the frame it connects, long before
-            // Mirage sends it any spawned object (only once it has a character and its scene is ready), so the ace and the HQ are
-            // gone before it could receive them.
             if (GhostSide.Made && GameAccess.IsServer() && GhostSide.RemoteClients()) Evict();
             if (!FallenAce.Alive || !GameAccess.IsServer()) return;
             try
@@ -75,7 +63,6 @@ namespace BoscaliSummer.Modules.Spooktober.Runtime
         {
             if (FallenAce.Rules != rules)
             {
-                // A fresh spawn: its first mood timer starts now (AceRules anchors on its first Tick).
                 rules = FallenAce.Rules;
                 failed = false;
                 nextSecond = 0f;
@@ -97,7 +84,7 @@ namespace BoscaliSummer.Modules.Spooktober.Runtime
                 TargetDistance = target != null ? Vector3.Distance(target.transform.position, ace.transform.position) : 0f,
                 HullLostInWindow = FallenAce.HullLost(now, rules.Tuning.BlinkWindow),
                 SinceHit = now - FallenAce.LastHitAt,
-                // Debounced: a missile still coming after a feint does not start the next one for FeintRearm seconds.
+
                 MissileInbound = now - FallenAce.MissileAt < 3f && now - feintAt > FeintRearm,
             };
             AceMood was = rules.Mood;
@@ -105,7 +92,6 @@ namespace BoscaliSummer.Modules.Spooktober.Runtime
             if (mood != was) Enter(ace, was, mood, target, now);
             if (rules.WantsBlink(sense))
             {
-                // A solid hit: away in embers, usually onto the target's six.
                 Unit anchor = FallenAce.Anchor();
                 if (anchor != null) FallenAce.BlinkBehind(ace, anchor, Random.Range(rules.Tuning.BlinkMin, rules.Tuning.BlinkMax));
                 else FallenAce.BlinkSideways(ace, Random.Range(rules.Tuning.BlinkMin, rules.Tuning.BlinkMax));
@@ -133,13 +119,10 @@ namespace BoscaliSummer.Modules.Spooktober.Runtime
                 FallenAce.BlinkSideways(ace, FeintBlink);
             }
             else if (was == AceMood.Stalk && target != null && !target.disabled)
-                FallenAce.BlinkBehind(ace, target, StalkBlink); // re-emerges on its six
-            FallenAce.Reassess(ace); // a Stalk breaks off at once (the target patch answers none), the rest re-engage
+                FallenAce.BlinkBehind(ace, target, StalkBlink);
+            FallenAce.Reassess(ace);
         }
 
-        /// <summary>Aircraft within 25 km first (1/distance, the host's own twice), else the nearest ground vehicle within 15 km,
-        /// else the nearest aircraft anywhere: it never runs out of prey (without a target the AI heads home, and GHOST has none).
-        /// A target that went down to the ace's guns is a kill taunt.</summary>
         private static void Retarget(Aircraft ace)
         {
             Unit was = FallenAce.Target;
@@ -147,7 +130,7 @@ namespace BoscaliSummer.Modules.Spooktober.Runtime
             if (was == pick) return;
             if (was != null && was.disabled) KillCheck(was);
             FallenAce.Target = pick;
-            // A fresh track first: the AI only takes a target whose position is accurate (review fix 4: the first pass lagged ~5 s).
+
             if (pick != null && !pick.disabled && ace.NetworkHQ != null) Feed(ace.NetworkHQ, pick);
             FallenAce.Reassess(ace);
         }
@@ -161,7 +144,7 @@ namespace BoscaliSummer.Modules.Spooktober.Runtime
             float score = 0f, farthest = float.MaxValue;
             foreach (Aircraft a in UnitRegistry.allAircraft)
             {
-                if (!Hostile(a, own) || a.HasEjected() || a.speed < 30f) continue; // parked and taxiing aircraft are not a fight
+                if (!Hostile(a, own) || a.HasEjected() || a.speed < 30f) continue;
                 float distance = Vector3.Distance(a.transform.position, at);
                 if (distance > AirRange)
                 {
@@ -188,7 +171,6 @@ namespace BoscaliSummer.Modules.Spooktober.Runtime
 
         private static bool Hostile(Unit u, FactionHQ own) => u != null && !u.disabled && u.NetworkHQ != null && u.NetworkHQ != own;
 
-        /// <summary>The ace's lives together dealt the most damage to <paramref name="victim"/>: the game credits the kill to it.</summary>
         private static void KillCheck(Unit victim)
         {
             Dictionary<PersistentID, float> credit = Credit(victim);
@@ -206,9 +188,6 @@ namespace BoscaliSummer.Modules.Spooktober.Runtime
             else FallenAce.Taunt("kill2", "THEY NEVER CHECK THEIR SIX.");
         }
 
-        /// <summary>The GHOST side tracks the target (the AI only guns a track seen in the last 4 s); the others lose the ace while it
-        /// is hidden, unless a missile of theirs is homing on it, and the host's side is fed its track otherwise. Both through the
-        /// game's own sighting and forget (a bare dictionary edit made the next sighting throw, Task 8).</summary>
         private static void Tracks(Aircraft ace, bool hidden)
         {
             FactionHQ own = ace.NetworkHQ;
@@ -218,8 +197,7 @@ namespace BoscaliSummer.Modules.Spooktober.Runtime
             foreach (FactionHQ hq in FactionRegistry.GetAllHQs())
             {
                 if (hq == null || hq == own) continue;
-                // A side with a missile homing on the ace keeps (and gets) its track: ARHSeeker.SlowChecks reads it unchecked (runs 3
-                // and 5: NREs), and a missile fired in a flicker would otherwise fly on without one.
+
                 if (FallenAce.Homing(hq, Time.time) || (!hidden && hq == mine)) Feed(hq, ace);
                 else if (hidden) hq.DeregisterTrackedUnit(ace);
             }
@@ -232,7 +210,6 @@ namespace BoscaliSummer.Modules.Spooktober.Runtime
             else track.UpdateInfo(unit.GlobalPosition());
         }
 
-        /// <summary>Once a second: the gun topped up to its full load and the flares refilled.</summary>
         private static void Bottomless(Aircraft ace)
         {
             foreach (WeaponStation station in ace.weaponStations)
@@ -247,7 +224,6 @@ namespace BoscaliSummer.Modules.Spooktober.Runtime
                 countermeasures.Rearm(new RearmEventArgs { Rearmer = ace });
         }
 
-        /// <summary>Gives every attached part and every living pilot <paramref name="fraction"/> of its hit points back (both run 0-100).</summary>
         private static void Repair(Aircraft ace, float fraction)
         {
             if (!(fraction > 0f)) return;
@@ -261,11 +237,10 @@ namespace BoscaliSummer.Modules.Spooktober.Runtime
                         PilotHitPoints(pilot) = Mathf.Min(100f, PilotHitPoints(pilot) + fraction * 100f);
         }
 
-        /// <summary>A remote player joined: the ace leaves (no kill, no defeat) and GHOST with it, announced once.</summary>
         private static void Evict()
         {
             bool flying = FallenAce.Alive;
-            if (flying) FallenAce.Dismiss(); // takes GHOST with it
+            if (flying) FallenAce.Dismiss();
             else FallenAce.Retire();
             Plugin.Logger.LogWarning("[Spooktober] FALLEN ACE left: a remote player joined (GHOST is single player only for now).");
             if (flying) FallenAce.Announce("FALLEN ACE LEFT: A PLAYER JOINED");

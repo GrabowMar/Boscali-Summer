@@ -11,25 +11,12 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Immersion.Runtime
 {
-    /// <summary>
-    /// Manager for client-side cockpit immersion effects:
-    /// - Rotational head inertia and breathing under G-loads
-    /// - Dynamic vibrations for gunfire, touchdowns, runway roll, and transonic Mach buffet
-    /// - Procedural airframe stress audio and high-G auditory filter
-    /// - Canopy aerodynamic wind rush / slipstream audio
-    /// - Pilot AGSM high-G straining breathing audio
-    /// - Physiological G-vignette (greyout / redout / tunnel vision)
-    /// - Data-driven sun lens glare with occlusion
-    /// - Verified MFD night glow and supported cockpit damage cues
-    /// </summary>
     internal sealed class ImmersionManager : MonoBehaviour, ISceneService, IClientEffect
     {
         public static ImmersionManager Live { get; private set; }
 
-        /// <summary>Ultra-fast static check for Harmony patches: true only when actively in cockpit view.</summary>
         public static bool IsCockpitActive { get; private set; }
 
-        /// <summary>Ultra-fast static reference to the currently followed unit for patch filtering.</summary>
         public static Unit FollowingUnit { get; private set; }
 
         private ImmersionSettings settings;
@@ -98,15 +85,14 @@ namespace BoscaliSummer.Modules.Immersion.Runtime
         internal void OnPlayerHit(float pierceDamage, float blastDamage)
         {
             vitals.AddHit(blastDamage);
-            // Every display loses its picture for a moment; a blast shakes it harder than a round going through.
+
             NOAvionics.AvFxDriver.Kick(blastDamage > pierceDamage ? 0.9f : 0.6f);
             cockpitLights.Kick(blastDamage > pierceDamage ? 0.6f : 0.3f);
             if (settings.AirframeAudioEnabled.Value) foley?.Hit(pierceDamage, blastDamage);
-            if (GameManager.GetLocalAircraft(out Aircraft hit) && hit != null) // sparks ride with the jet, not left in the air behind it
+            if (GameManager.GetLocalAircraft(out Aircraft hit) && hit != null)
                 ParticleFx.Spawn("fx-hit-sparks", hit.transform.position, hit.transform.rotation, 1f, hit.transform);
         }
 
-        /// <summary>The kneeboard card changed (SQD STUDIO): paper noise, in or out of the cockpit view.</summary>
         internal void PageFlip()
         {
             if (settings == null || !settings.Enabled.Value || Application.isBatchMode) return;
@@ -114,7 +100,6 @@ namespace BoscaliSummer.Modules.Immersion.Runtime
             foley.PageFlip();
         }
 
-        /// <summary>Automation only: hold an extra cockpit look (degrees) for captures; the visor may ignore the hidden sim HUD.</summary>
         internal void DebugLook(float pitch, float yaw, float seconds)
         {
             debugLook = Quaternion.Euler(pitch, yaw, 0f);
@@ -122,7 +107,6 @@ namespace BoscaliSummer.Modules.Immersion.Runtime
         }
         internal void DebugVisorIgnoresHud(bool value) => visor.IgnoreHud = value;
 
-        /// <summary>Automation only: drive pilot cues from a fixed G through the vanilla-equation fallback.</summary>
         internal void InjectG(float g, float seconds)
         {
             debugG = g;
@@ -191,7 +175,7 @@ namespace BoscaliSummer.Modules.Immersion.Runtime
             Aircraft aircraft = cameras != null ? cameras.followingUnit as Aircraft : null;
             Camera camera = cameras != null ? cameras.mainCamera : null;
             bool cockpit = cameras != null && CameraStateManager.cameraMode == CameraMode.cockpit && cameras.currentState == cameras.cockpitState;
-            // Voice warnings follow the player's own aircraft in every view; the canopy and gear foley only in the cockpit.
+
             if (!Application.isBatchMode && GameManager.GetLocalAircraft(out Aircraft own))
             {
                 if (warnings == null) { warnings = new CockpitWarnings(); warnings.Initialize(gameObject); }
@@ -274,19 +258,19 @@ namespace BoscaliSummer.Modules.Immersion.Runtime
                     level != null ? 1f - Mathf.Clamp01(level.GetCloudOcclusion(camera.transform.position)) : 1f);
             float ambient = level != null ? level.GetAmbientLight() : 1f;
             if (environmentValid) ambient *= 1f - environment.CloudShade01 * 0.35f;
-            // Scratches catch light only when looking toward a visible sun (60 deg off-axis -> none, ~18 deg -> full).
+
             Light sunLight = level != null ? level.sun : null;
             float facing = sunLight != null ? Mathf.Clamp01((Vector3.Dot(camera.transform.forward, -sunLight.transform.forward) - .5f) / .45f) : 0f;
             Vector3 sunViewport = sunLight != null ? camera.WorldToViewportPoint(camera.transform.position - sunLight.transform.forward) : new Vector3(.5f, .5f, -1f);
             visor.Tick(Cues, physiology, glare.Visibility * facing * facing, ambient,
                 environmentValid ? environment.TemperatureC : 15f, environmentValid, settings.HelmetVisorEnabled.Value, dt,
                 sunViewport, facing, settings.HelmetCurvature.Value, settings.HelmetReflection.Value);
-            // Rime needs the weather's air: without a cockpit snapshot it neither builds nor shows.
+
             frost.Tick(settings.CanopyFrostEnabled.Value && !BoscaliSummer.Core.Game.ForeignMods.FrostYielded, environmentValid,
                 environmentValid ? environment.TemperatureC : 15f,
                 environmentValid ? Mathf.Max(environment.CloudDensity01, environment.Precipitation01) : 0f, Mathf.Clamp01(ambient + .2f), dt);
             mfdGlow.Tick(aircraft, true, ambient, settings.MfdGlowEnabled.Value);
-            // The night cockpit lights ride on the MFD GLOW switch ("instruments glow at dusk and night").
+
             cockpitLights.Tick(aircraft, camera, sunLight != null ? -sunLight.transform.forward.y : 1f, settings.MfdGlowEnabled.Value, dt);
             surface.Tick(aircraft, true, settings.SurfaceImmersionEnabled.Value);
             EnsureAudioComponents();

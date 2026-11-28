@@ -8,7 +8,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Support.Presentation
 {
-    /// <summary>The C-key menu's view of the OPS perks (<see cref="IOpsPerks"/>): the ready, armed and cooling ones, pressed through <see cref="CallsController.Press"/>.</summary>
     internal sealed class OpsPerkFan : IOpsPerks
     {
         private readonly SupportManager manager;
@@ -33,7 +32,7 @@ namespace BoscaliSummer.Modules.Support.Presentation
                 CallTile t = CallsView.Tile(row, manager.Quote(row.Id), manager.LockReason(row.Id), manager.LocalAllocation,
                     cooldown, calls.Armed == row.Id, false, !manager.Online);
                 if (t.State != CallState.Ready && t.State != CallState.Armed && t.State != CallState.Cooldown) continue;
-                ready.Add(t); fronts.Add(row.FrontWord); cooldowns.Add(t.State == CallState.Cooldown ? (int)Math.Ceiling(cooldown) : 0); totals.Add(PerkPower.Cooldown(CallSheet.Cooldown(row.Tier), manager.FrontMirror.Power(row.Front))); // the length the host applies: shortened while the front is ahead
+                ready.Add(t); fronts.Add(row.FrontWord); cooldowns.Add(t.State == CallState.Cooldown ? (int)Math.Ceiling(cooldown) : 0); totals.Add(PerkPower.Cooldown(CallSheet.Cooldown(row.Tier), manager.FrontMirror.Power(row.Front)));
             }
             while (ready.Count > IOpsPerks.MaxPerks)
             {
@@ -59,7 +58,6 @@ namespace BoscaliSummer.Modules.Support.Presentation
 
         public int PerkCooldown(int index) => index >= 0 && index < Ready().Count ? cooldowns[index] : 0;
 
-        /// <summary>The whole cooldown of the perk in seconds (its rung's, divided by the front's power while it is ahead: the perk ring's denominator on the TAC BOARD).</summary>
         public float PerkTotal(int index) => index >= 0 && index < Ready().Count ? totals[index] : 0f;
 
         public void PerkPress(int index)

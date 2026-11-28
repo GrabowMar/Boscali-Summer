@@ -15,12 +15,8 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Support.Presentation.Fronts
 {
-    // The NETWORK room's INFRASTRUCTURE tab mapping. Inputs, the rail and the ORBIT room are in FrontViews.cs.
     internal static partial class FrontViews
     {
-        // ---- INFRASTRUCTURE tab -----------------------------------------------------------------------------------------
-
-        /// <summary>A breach on our network lies this close to a data center of ours: it is that center (the wire carries the kind and our unit's spot, no owner id).</summary>
         private const float BreachMatchMetres = 1500f;
 
         private static bool Breached(CyberStateData s, float x, float z)
@@ -29,12 +25,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             return false;
         }
 
-        /// <summary>
-        /// The INFRASTRUCTURE tab: the three CYBER offers; data centers and EW trucks by host slot (standing, packing or lost from the CYBER mirror, building from the
-        /// CYBER queue in the slot the host will build into, which takes over a lost card there); a map ghost for every queued center or truck with a point. A truck
-        /// card counts the enemy nodes its reach covers and the trace of the sessions it sources; a center card names the truck it runs (each standing truck takes
-        /// the nearest free standing center: the wire carries no pairing).
-        /// </summary>
         private static void Infrastructure(FrontRoomView v, in FrontInputs c, CyberStateData s)
         {
             NetworkRoomView n = v.Network;
@@ -110,7 +100,7 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             }
             n.Centers.Sort((a, b) => a.Slot.CompareTo(b.Slot));
             n.Trucks.Sort((a, b) => a.Ordinal.CompareTo(b.Ordinal));
-            // Each standing truck runs off the nearest standing center not yet taken; the counts for the section heads.
+
             n.CentersUp = n.TrucksUp = 0;
             int pairedMask = 0;
             for (int t = 0; t < n.Trucks.Count; t++)
@@ -147,7 +137,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             return -1;
         }
 
-        /// <summary>The operator whose intrusion holds the node, upper-case ("" when the mirror does not say).</summary>
         private static string HolderOf(CyberStateData s, int nodeId)
         {
             foreach (CyberIntrusionRow x in s.Intrusions)

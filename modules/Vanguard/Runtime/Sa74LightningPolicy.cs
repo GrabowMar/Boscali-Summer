@@ -5,9 +5,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Vanguard.Runtime
 {
-    /// <summary>The real nuclear-induced lightning belongs to the fireball, not the winter sky. Ordinary
-    /// storm Lightning would keep striking every few seconds once the darkened sky makes it visible, so it
-    /// stays silent for the rest of the mission even when the Weather module is disabled.</summary>
     [HarmonyPatch(typeof(Lightning), "Update")]
     internal static class Sa74LightningPatch
     {

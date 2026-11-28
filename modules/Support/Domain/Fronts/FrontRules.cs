@@ -4,22 +4,19 @@ namespace BoscaliSummer.Modules.Support.Domain.Fronts
 {
     internal enum Front : byte { Space = 0, Cyber = 1, Sof = 2 }
 
-    /// <summary>One enum for every front's posture; <see cref="FrontRules.IsValid"/> says which belong to which front.</summary>
     internal enum FrontDirective : byte { Recon = 0, Strike = 1, Defend = 2, Balanced = 3, Attack = 4, Sabotage = 5, Hold = 6 }
 
-    /// <summary>Front programmes; <c>Readiness</c> (0) is retired with OPS M1 (skills replaced it): never queued, the value stays reserved.</summary>
     internal enum ProgrammeId : byte
     {
         Readiness = 0, LaunchSatellite = 1, UplinkSite = 2, Asat = 3, DataCenter = 4, EwTruck = 5, ZeroDay = 6, TrainTeam = 7, Camp = 8, Fob = 9
     }
 
-    /// <summary>The ladder tier of a programme: infrastructure is built first, assets need it, operations need neither.</summary>
     internal enum BuildClass : byte { Infrastructure, Asset, Operation }
 
     internal readonly struct FrontProgramme
     {
         public readonly ProgrammeId Id;
-        /// <summary>The one front the programme belongs to, or null for READINESS (every front has its own ladder).</summary>
+
         public readonly Front? Front;
         public readonly string Name;
         public readonly float Cost;
@@ -36,12 +33,11 @@ namespace BoscaliSummer.Modules.Support.Domain.Fronts
         public const float SeedFunds = 500f, BudgetCap = 1000f, MaxSeed = BudgetCap, QuartermasterIdleSeconds = 180f,
             TruckReachMetres = 20000f, TruckPackSeconds = 45f, PadPickMetres = 8000f, FobPickMetres = 1000f;
         public const float DefaultShare = 0.03f, DefaultShareCap = 250f, MaxShareCap = 5000f,
-            /// <summary>Programme funds one donated allocation point buys (a sortie's ~40 allocation then buys about half a minute of the faction's whole trickle).</summary>
+
             DonateRate = 3f, MaxShare = 0.10f, ShareIntervalSeconds = 60f, LockSeconds = 60f;
 
         public static float ClampShare(float share) => float.IsNaN(share) ? DefaultShare : Math.Clamp(share, 0f, MaxShare);
 
-        /// <summary>The table of spec 3.5, indexed by <see cref="ProgrammeId"/>. Row 0 (READINESS) is retired with OPS M1 and only keeps the index aligned: it belongs to no front.</summary>
         public static readonly FrontProgramme[] Programmes =
         {
             new FrontProgramme(ProgrammeId.Readiness, null, "READINESS", 0f, 0f, "RETIRED"),
@@ -60,19 +56,15 @@ namespace BoscaliSummer.Modules.Support.Domain.Fronts
             id == ProgrammeId.UplinkSite || id == ProgrammeId.DataCenter || id == ProgrammeId.Camp || id == ProgrammeId.Fob ? BuildClass.Infrastructure :
             id == ProgrammeId.LaunchSatellite || id == ProgrammeId.EwTruck || id == ProgrammeId.TrainTeam ? BuildClass.Asset : BuildClass.Operation;
 
-        /// <summary>On the ladder: infrastructure or asset, the FOB excepted (it is a one-off the ladder never walks to).</summary>
-
         public static FrontProgramme Info(ProgrammeId id) => Programmes[(int)id];
 
         public static bool BelongsTo(Front front, ProgrammeId id) =>
             (int)id < Programmes.Length && id != ProgrammeId.Readiness && Programmes[(int)id].Front == front;
 
-        /// <summary>Config-scaled cost of a programme.</summary>
         public static float Cost(ProgrammeId id, float scale) => Math.Max(1f, (float)Math.Round(Info(id).Cost * Sane(scale)));
 
         public static float BuildSeconds(ProgrammeId id) => Info(id).BuildSeconds;
 
-        /// <summary>A scale or factor from config or the wire: itself when finite and above 0, else 1.</summary>
         internal static float Sane(float scale) =>float.IsFinite(scale) && scale > 0f ? scale : 1f;
 
         public static bool IsValid(Front front, FrontDirective d)
@@ -92,7 +84,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Fronts
 
         public static string Name(FrontDirective d) => d.ToString().ToUpperInvariant();
 
-        /// <summary>m:ss, rounded up, as the lock reason shows it.</summary>
         public static string Clock(float seconds)
         {
             if (!float.IsFinite(seconds)) return "0:00";

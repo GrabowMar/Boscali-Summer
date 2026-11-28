@@ -4,26 +4,12 @@ namespace BoscaliSummer.Modules.Wing.Domain
 {
     internal enum TiltwingMode : byte { Plane, Rotary }
 
-    /// <summary>The tiltwing flight pipeline (spec M2 §4.4): the fixed-wing pipeline in plane mode, the rotary one in
-    /// rotary mode, each with its own guidance law. The game's auto-tilt moves the nacelles with speed; this only
-    /// chooses which stack flies.
-    /// <list type="bullet">
-    /// <item>Plane above ConversionHigh, rotary below ConversionLow (1.4 / 1.1 × the plane-mode stall), and at most one
-    /// conversion per <see cref="MinDwell"/>. The first mode is a guess from the first speed seen, so it may convert
-    /// at once.</item>
-    /// <item>On a conversion the incoming pipeline tracks the aircraft and the output just produced (bumpless); the
-    /// outgoing one idles.</item>
-    /// <item>A reference inside the conversion band never drives a conversion: in rotary mode the speed is capped at
-    /// <see cref="RotaryCapFactor"/> × ConversionHigh unless the reference itself is faster than ConversionHigh (then
-    /// the reference + <see cref="RotaryCatchUp"/>), and in plane mode it is floored at
-    /// <see cref="PlaneFloorFactor"/> × ConversionLow unless the reference is slower than ConversionLow.</item>
-    /// </list></summary>
     internal sealed class TiltwingPipeline : IFlightPipeline
     {
         public static float MinDwell = 3f, RotaryCapFactor = 0.9f, RotaryCatchUp = 10f, PlaneFloorFactor = 1.05f;
-        /// <summary>Asked to slow below the band on its wings, it converts once under ConversionHigh with its bank within this (deg).</summary>
+
         public static float ConvertBankDeg = 30f;
-        // The reference speed the last guidance asked for (unknown until then: no early conversion).
+
         private float lastReference = float.PositiveInfinity;
 
         public readonly FixedWingPipeline Plane = new FixedWingPipeline();
@@ -47,8 +33,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             FlightIntent limited = intent;
             if (Mode == TiltwingMode.Plane)
             {
-                // In-game 2026-09-28: on its wings it never asks for less than its floor, whatever the reference — slowing further is
-                // the rotary stack's job, after a conversion (Step converts early when the reference is below the band).
                 limited.Limits = new SpeedLimits(Math.Max(intent.Limits.Min, PlaneFloorFactor * p.ConversionLow), intent.Limits.Max,
                     intent.Limits.AfterburnerAllowed, intent.Limits.AirbrakeAllowed);
                 return Plane.Guide(limited, s, p);

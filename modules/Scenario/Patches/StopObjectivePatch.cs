@@ -5,11 +5,6 @@ using NuclearOption.SavedMission;
 
 namespace BoscaliSummer.Modules.Scenario.Patches
 {
-    /// <summary>
-    /// <c>MissionRunner.StopObjective</c> and <c>CompleteObjective</c> end with <c>activeByFaction[obj.FactionHQ].Remove(obj)</c>, which throws KeyNotFoundException
-    /// when the objective's faction has never had a running objective: a script's <c>then stop X</c> (or the <c>cancel</c> beat action) for an objective that has not
-    /// started, as the prologue's cargo_escaped / force_down pair can. The objective is still marked complete by the game before the throw; this only makes the removal safe.
-    /// </summary>
     [HarmonyPatch(typeof(MissionRunner), "RemoveActiveObjective")]
     internal static class StopObjectivePatch
     {

@@ -7,9 +7,6 @@ using UnityEngine.UI;
 using BoscaliSummer.Modules.Wing.Domain;
 namespace BoscaliSummer.Modules.Wing.Presentation
 {
-    /// <summary>What the Flight Plan lists at one refresh (spec 2026-10-04 §4.2): each route point's altitude, speed and arrival action as
-    /// words, the point being flown and the one selected. The draft is the source while it has points, else the scope's own path task
-    /// (read-only).</summary>
     internal sealed class RouteData
     {
         public const int Max = RouteDraft.MaxPoints;
@@ -25,8 +22,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
         }
     }
 
-    /// <summary>The Flight Plan's leg table (mockup .leg): # · ALT · SPD · AT POINT for every point, the one being flown marked, flown
-    /// legs dimmed, the selected point lit; a click selects a point (the steppers then edit it).</summary>
     internal sealed class WmcLegTable : AvPart
     {
         private const float RowH = 21f, HeadH = 18f, Gap = 1f, Pad = 8f;
@@ -110,7 +105,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             }
         }
 
-        /// <summary>The table shows <paramref name="d"/>'s rows.</summary>
         public void Show(RouteData d)
         {
             int n = d != null ? d.Count : 0;

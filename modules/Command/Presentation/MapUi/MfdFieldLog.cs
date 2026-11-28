@@ -8,11 +8,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 {
-    /// <summary>
-    /// FIELD LOG above the left MFD panel, sharing the column's width and layout authority. The newest lines of
-    /// <see cref="ITacticalLog"/> use <see cref="LogLine"/>; the chevron returns the body's height to the panel.
-    /// Folding the column hides the log too, leaving the whole map clear. Read only and client-local; text redraws on a log or width change.
-    /// </summary>
     internal static class MfdFieldLog
     {
         private const float HeadH = 32f, BodyH = 120f, Pad = 8f;
@@ -27,14 +22,11 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
         private static float width = -1f;
         private static readonly StringBuilder text = new StringBuilder(1024);
 
-        /// <summary>Known before construction, so the log and dock reserve the same space on first open.</summary>
         internal static float Height => folded ? HeadH : HeadH + BodyH;
 
-        /// <summary>Read-back for the sims.</summary>
         internal static bool Shown => root != null && root.gameObject.activeInHierarchy;
         internal static string BodyText => body != null ? body.text : null;
 
-        /// <summary>The dock places both parts of the left bay in one layout pass.</summary>
         internal static void Ensure(Canvas canvas, MfdLayout.Columns columns)
         {
             if (canvas == null || columns.Log.width <= 0f) { Hide(); return; }
@@ -42,7 +34,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             root.anchoredPosition = MfdLayout.TopLeftOf(columns.Log);
             if (!root.gameObject.activeSelf) root.gameObject.SetActive(true);
             float w = columns.Log.width;
-            if (Mathf.Abs(w - width) > 0.5f) { width = w; Apply(); revision = int.MinValue; }   // a new width refits the lines
+            if (Mathf.Abs(w - width) > 0.5f) { width = w; Apply(); revision = int.MinValue; }
         }
 
         internal static void Tick(DynamicMap map)
@@ -67,7 +59,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 int mark = text.Length;
                 if (i > 0) text.Append('\n');
                 text.Append(LogLine.Rich(log.Entries[i]));
-                // Whole lines only: the first one that would run past the box goes (TMP's truncate cuts mid-word).
+
                 if (i > 0 && body.GetPreferredValues(text.ToString(), fitW, 0f).y > fitH) { text.Length = mark; break; }
             }
             if (total == 0)
@@ -86,7 +78,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             back = MfdChromeLay.Panel(root, "Back", new Rect(0f, 0f, AvTokens.PanelWidth, Height),
                 AvStyleHost.FuiColor("ground", AvTheme.Ground).WithAlpha(.92f),
                 AvStyleHost.FuiColor("frame", AvTheme.Frame).WithAlpha(.9f), AvChamfer.Diagonal(5f));
-            back.raycastTarget = true;   // the pointer guard keeps wheel and drag off the map behind it
+            back.raycastTarget = true;
 
             Color key = AvStyleHost.FuiColor("key", AvTheme.RailInfo);
             TMP_Text icon = AvIcons.Make(root, AvIcon.ListDetails, AvGridTokens.IconHead, key);
@@ -103,7 +95,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             body.richText = true;
             body.raycastTarget = false;
             body.paragraphSpacing = 3f;
-            body.overflowMode = TextOverflowModes.Masking;   // Fill keeps whole lines; this only guards a font swap mid-session
+            body.overflowMode = TextOverflowModes.Masking;
 
             MapUiPointer.Register(root);
             revision = int.MinValue;
@@ -119,7 +111,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             return t;
         }
 
-        /// <summary>Places everything for the current width and fold.</summary>
         private static void Apply()
         {
             if (root == null) return;
@@ -144,13 +135,11 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             MfdRailPatch.ReLayoutNow();
         }
 
-        /// <summary>Map closed: the viewport goes back into the cockpit's small map; the box hides and is kept for the next open.</summary>
         internal static void Hide()
         {
             if (root != null && root.gameObject.activeSelf) root.gameObject.SetActive(false);
         }
 
-        /// <summary>Scene reset: the box goes (the fold is kept until the game closes).</summary>
         internal static void Reset()
         {
             if (root != null)

@@ -12,15 +12,6 @@ using UnityEngine.UI;
 
 namespace BoscaliSummer.Modules.Support.Presentation.Fronts
 {
-    /// <summary>
-    /// The SOF front's room (R5, spec 7), laid out as an operations board of paper. The map is the presence / infiltration view as an acetate overlay (grease-pencil
-    /// routes, china-marker target circles, hatched exposure areas, push-pin camps; queued camps and FOB as ghosts with their timers, held buildings, revealed
-    /// targets, enemy teams and the area RECON point). The column: TEAMS &amp; BASES (camps, FOB, a personnel jacket per team with its live verbs, TRAIN, standing
-    /// orders: ShadowBasesPanel.cs) and TARGETS (the field strip, filters, one list of index cards whose aim opens in place as its SEND card, HOSTILES NEAR US with
-    /// SWEEP: ShadowTargetsPanel.cs). Two local map picks, one at a time: BUILD CAMP (ground we hold) and PLACE FOB (a held building); a miss says why and stays
-    /// armed, Esc ends it, and no marker takes a click meanwhile. Open ground clicked with no pick armed is an area RECON point. Paints from
-    /// <see cref="ShadowRoomView"/> only. Everything drawn in paper, stamps, pins and pencil is cosmetic flavour of existing fields: it adds no reading and no input.
-    /// </summary>
     internal sealed partial class ShadowRoom : IFrontRoom
     {
         private const float TopH = 480f, FootX = 560f, FootRight = 190f;
@@ -50,20 +41,19 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
         private readonly int[] hitSlots = new int[MaxTeams], hitTargets = new int[MaxTargets];
         private readonly Image[] targetHits = new Image[MaxTargets];
         private readonly Vector2[] hitAt = new Vector2[MaxTargets];
-        // Each team's drawn point this paint (stepped aside off a marker already there); TeamStep clears a 34 px team hit beside a 30 px target or team hit.
+
         private readonly Vector2[] teamAt = new Vector2[MaxTeams];
         private const float TeamStep = 36f;
 
-        // The team jackets on TEAMS & BASES.
         private readonly Card[] cards = new Card[MaxTeams];
 
         private ShadowRoomView lastView;
         private FrontRoomView last;
-        // A map click is a press and a release that stay together: a pan, a zoom or a drag in between does nothing.
+
         private bool pressed;
         private Vector2 pressAt, pressCenter;
         private float pressZoom;
-        private const float MarkerClear = 22f; // 22 covers the corners of the 34x26 team and 30x30 target hit boxes, so one click never selects a marker and sets a point
+        private const float MarkerClear = 22f;
 
         public ShadowRoom(IFrontActions actions, FrontSkin skin)
         {
@@ -75,10 +65,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
 
         private void Do(Action a) { actions.Touch(); a(); }
 
-        /// <summary>
-        /// Picks a team (local, never an order: the one SEND sends) and drops the note of an earlier cleared pick. From the map or a jacket it opens TEAMS &amp; BASES,
-        /// where its jacket is; while TARGETS shows, the column stays there (ruling D-R5) and the team becomes the SEND card's.
-        /// </summary>
         private void PickTeam(int slot)
         {
             if (lastView != null) lastView.Reason = "";
@@ -86,7 +72,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             actions.SelectTeam(slot);
         }
 
-        /// <summary>Picks a target by id, from the map or the list: the same call, and it replaces any RECON point. A map click opens TARGETS, where its card is.</summary>
         private void PickTarget(int id)
         {
             if (lastView != null) { lastView.HasPoint = false; lastView.Reason = ""; }
@@ -94,15 +79,13 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             actions.SelectTarget(id);
         }
 
-        /// <summary>The room's column panels in tab order; the window adds the FRONT tab after them.</summary>
         public IReadOnlyList<ColumnTab> Column => columnTabs;
-        /// <summary>The column tab a map pick asked for since the last call, or -1.</summary>
+
         public int TakeTab() { int t = wantTab; wantTab = -1; return t; }
         private ColumnTab[] columnTabs = new ColumnTab[0];
         private int wantTab = -1;
         private float mapH = TopH;
 
-        /// <summary>The TARGETS column tab's index (TEAMS &amp; BASES is 0).</summary>
         private const int TargetsTab = 1;
 
         public void Build(RectTransform hero, float w, float h, RectTransform column, float cw, float ch)
@@ -114,7 +97,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             columnTabs = new[] { new ColumnTab("TEAMS & BASES", AvIcon.UsersGroup, bases.Rect), new ColumnTab("TARGETS", AvIcon.Crosshair, targets.Rect) };
         }
 
-        /// <summary>A map pick armed or ended: the map and TEAMS &amp; BASES show it now.</summary>
         private void Repaint()
         {
             if (last == null) return;
@@ -122,12 +104,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             PaintBases(last);
         }
 
-        // ---- Paper, ink and pencil -----------------------------------------------------------------------------------------
-
-        /// <summary>
-        /// The room's paper and inks: fixed hues (this is a desk, whatever the pilot's scheme). Every ink that sits on paper holds 4.5:1 against it,
-        /// so the stamp and tab pairings below are the only ones to use there.
-        /// </summary>
         private static class Paper
         {
             public static readonly Color Folder = RoomInk.Rgb(0xC9B684), FolderHi = RoomInk.Rgb(0xDBCB99), FolderEdge = RoomInk.Rgb(0x8A7B52),
@@ -140,11 +116,9 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                 GaugeOk = RoomInk.Rgb(0x9DB84A), GaugeWarn = RoomInk.Rgb(0xE8A93A), GaugeAmmo = RoomInk.Rgb(0x6FA3B8),
                 Shadow = RoomInk.Rgba(0f, 0f, 0f, 0.4f), Well = RoomInk.Rgb(0x1B160D, 0.92f);
 
-            /// <summary>Text ink of a state on paper.</summary>
             public static Color Of(AvState s) =>
                 s == AvState.Ready ? Olive : s == AvState.Caution ? Amber : s == AvState.Danger ? Red : s == AvState.Info ? Blue : PenDim;
 
-            /// <summary>The folder tab of a state (read with <see cref="TabInk"/>).</summary>
             public static Color TabFill(AvState s) =>
                 s == AvState.Ready ? RoomInk.Rgb(0x86A03C) : s == AvState.Caution ? RoomInk.Rgb(0xE0A030) : s == AvState.Danger ? RoomInk.Rgb(0xC23327) : s == AvState.Info ? RoomInk.Rgb(0x6FA3B8) : TabIdle;
 
@@ -155,10 +129,8 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             public static Color ExposureBar(float pct) => pct < 40f ? GaugeOk : pct < 70f ? GaugeWarn : Grease;
         }
 
-        /// <summary>Hand-drawn marks: grease pencil, china marker, pins, clips, photos. Deterministic (a seed fixes every wobble), allocation-free.</summary>
         private static class Hand
         {
-            /// <summary>Smooth noise in -1..1: three sines with seed-shifted phases.</summary>
             public static float Noise(int seed, float t)
             {
                 float a = seed * 12.9898f;
@@ -171,7 +143,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                 return s - Mathf.Floor(s);
             }
 
-            /// <summary>A pencil stroke from a to b: sideways wobble fixed by the seed, pinned at both ends.</summary>
             public static void Stroke(FrontVector g, Vector2 a, Vector2 b, float w, Color k, int seed, float amp = 1.6f)
             {
                 Vector2 d = b - a;
@@ -189,7 +160,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                 }
             }
 
-            /// <summary>A china-marker circle: a little over one turn, the radius drifting out so the end overshoots the start.</summary>
             public static void Circle(FrontVector g, Vector2 c, float r, float w, Color k, int seed)
             {
                 int steps = Mathf.Clamp(Mathf.CeilToInt(r * 1.1f), 18, 96);
@@ -206,7 +176,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                 }
             }
 
-            /// <summary>Diagonal hatching clipped to a circle (one chord per step).</summary>
             public static void Hatch(FrontVector g, Vector2 c, float r, float gap, float w, Color k, bool mirror = false)
             {
                 Vector2 n = mirror ? new Vector2(0.7071f, -0.7071f) : new Vector2(0.7071f, 0.7071f), t = mirror ? new Vector2(0.7071f, 0.7071f) : new Vector2(0.7071f, -0.7071f);
@@ -225,7 +194,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                 g.Dashed(new Vector2(x, y + h), new Vector2(x, y), t, k, dash, gap);
             }
 
-            /// <summary>A push-pin seen from above: cast shadow, rim, head and a highlight.</summary>
             public static void Pin(FrontVector g, Vector2 p, float r, Color head)
             {
                 g.Disc(p + new Vector2(r * 0.5f, r * 0.7f), r, RoomInk.Rgba(0f, 0f, 0f, 0.42f), 14);
@@ -234,14 +202,12 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                 g.Disc(p + new Vector2(-r * 0.32f, -r * 0.36f), r * 0.34f, RoomInk.Rgba(1f, 1f, 1f, 0.8f), 8);
             }
 
-            /// <summary>A punched hole: the dark board shows through.</summary>
             public static void Hole(FrontVector g, float x, float y, float r = 2.6f)
             {
                 g.Disc(new Vector2(x, y), r + 0.9f, RoomInk.Rgba(0f, 0f, 0f, 0.3f), 12);
                 g.Disc(new Vector2(x, y), r, Paper.Hole, 12);
             }
 
-            /// <summary>A steel paper clip standing out of a top edge: (x, y) is the middle of its lower end, it rises 19 px.</summary>
             public static void Clip(FrontVector g, float x, float y)
             {
                 Color k = Paper.Steel, sh = RoomInk.Rgba(0f, 0f, 0f, 0.4f);
@@ -285,7 +251,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                 }
             }
 
-            /// <summary>A folder tab: a trapezoid with slanted shoulders and a thin edge.</summary>
             public static void Tab(FrontVector g, float x, float y, float w, float h, Color fill, Color edge)
             {
                 const float sl = 5f;
@@ -295,7 +260,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                 g.Line(new Vector2(x + w - sl, y), new Vector2(x + w, y + h), 1f, edge);
             }
 
-            /// <summary>An ID photograph: paper border, studio backdrop, head-and-shoulders silhouette in one of four headgears; a head bandage when wounded, a grease cross when lost.</summary>
             public static void Bust(FrontVector g, Rect r, int variant, bool wounded, bool lost)
             {
                 g.Rect(r.x - 2f, r.y - 2f, r.width + 4f, r.height + 4f, Paper.PhotoPaper);
@@ -316,10 +280,10 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                 Color gear = Paper.Gear;
                 switch (variant & 3)
                 {
-                    case 0: HalfDisc(g, head + new Vector2(0f, -0.6f), 7.2f, gear); g.Rect(head.x - 1f, head.y - 2.6f, 9.5f, 1.8f, gear); break;   // patrol cap and brim
-                    case 1: HalfDisc(g, head + new Vector2(1.2f, -1.4f), 8f, gear); g.Disc(head + new Vector2(1.2f, -9f), 1f, gear, 6); break;    // beret
-                    case 2: HalfDisc(g, head + new Vector2(0f, -0.4f), 8.4f, gear); g.Rect(head.x - 9f, head.y - 1.8f, 18f, 1.8f, gear); break;   // helmet and rim
-                    default: HalfDisc(g, head + new Vector2(0f, -1.2f), 6.4f, gear); g.Rect(head.x - 10f, head.y - 2.6f, 20f, 2f, gear); break;   // boonie, wide brim
+                    case 0: HalfDisc(g, head + new Vector2(0f, -0.6f), 7.2f, gear); g.Rect(head.x - 1f, head.y - 2.6f, 9.5f, 1.8f, gear); break;
+                    case 1: HalfDisc(g, head + new Vector2(1.2f, -1.4f), 8f, gear); g.Disc(head + new Vector2(1.2f, -9f), 1f, gear, 6); break;
+                    case 2: HalfDisc(g, head + new Vector2(0f, -0.4f), 8.4f, gear); g.Rect(head.x - 9f, head.y - 1.8f, 18f, 1.8f, gear); break;
+                    default: HalfDisc(g, head + new Vector2(0f, -1.2f), 6.4f, gear); g.Rect(head.x - 10f, head.y - 2.6f, 20f, 2f, gear); break;
                 }
                 if (wounded)
                 {
@@ -333,7 +297,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                 }
             }
 
-            /// <summary>An empty photo slot: dashed frame, a dashed head and shoulders.</summary>
             public static void BustGhost(FrontVector g, Rect r, Color k)
             {
                 DashRect(g, r.x, r.y, r.width, r.height, 1f, k);
@@ -349,7 +312,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                 g.Ring(new Vector2(cx, bottom - ry - 8f), 6f, 1f, k, 14, 1f, 1f);
             }
 
-            /// <summary>A segmented gauge on a dark well (twelve cells, the last one part-filled).</summary>
             public static void Gauge(FrontVector g, float x, float y, float w, float h, float frac, Color ink)
             {
                 g.Rect(x, y, w, h, Paper.Well);
@@ -365,10 +327,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                 g.Frame(x, y, w, h, 1f, Paper.Pen);
             }
 
-            /// <summary>
-            /// A reconnaissance photograph: night-vision ground with seeded building blocks and tracks, a crosshair and the target marked in china marker.
-            /// <paramref name="printed"/>: a real print lies under these marks, so only its paper border and the marks are drawn.
-            /// </summary>
             public static void Recon(FrontVector g, Rect r, int seed, TargetKind kind, bool live, bool printed = false)
             {
                 if (printed) g.Frame(r.x - 2f, r.y - 2f, r.width + 4f, r.height + 4f, 2f, Paper.PhotoPaper);
@@ -452,7 +410,7 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                 hit.gameObject.SetActive(false);
                 targetHits[i] = hit;
             }
-            // The foot of the plate, right of the cursor readout: what the armed pick wants, or why the last click missed.
+
             footLabel = FrontKit.Mono(b, "FootLabel", plate.X + FootX, plate.Y + plate.H - 20f, plate.W - FootX - FootRight, 16f, 10.5f, TextAlignmentOptions.MidlineLeft, true);
             footLabel.gameObject.SetActive(false);
 
@@ -466,9 +424,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             return t;
         }
 
-        // ---- Kit ------------------------------------------------------------------------------------------------------
-
-        /// <summary>Places a rect by its centre and tilts it (a stamp turns about its middle).</summary>
         private static void Centered(RectTransform rt, float x, float y, float w, float h, float degrees)
         {
             AvLay.Place(rt, x, y, w, h);
@@ -477,10 +432,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             rt.localRotation = Quaternion.Euler(0f, 0f, degrees);
         }
 
-        /// <summary>
-        /// The dark plate a button on paper sits on (the kit's tints wash out on a folder): solid under a live one; under a dark one only a faint well in a dashed
-        /// edge, so a refused button never reads as one to press.
-        /// </summary>
         private static void HolePlate(FrontVector g, float x, float y, float w, float h, bool live)
         {
             if (live) { g.Rect(x - 1f, y - 1f, w + 2f, h + 2f, Paper.Hole); return; }
@@ -498,14 +449,12 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             return c;
         }
 
-        // ---- Paint -----------------------------------------------------------------------------------------------------
-
         public void Paint(FrontRoomView v)
         {
             ShadowRoomView s = v.Shadow;
             last = v;
             lastView = s;
-            Why(v); // a refusal that comes up while a pick is armed is said at its click (PickAt); a refresh never drops the pick
+            Why(v);
             PaintSituation(v, s);
             PaintBases(v);
             PaintTargets(v);
@@ -513,19 +462,14 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
 
         private Vector2 P(float x, float y) => plate.P(x, y);
 
-        /// <summary>
-        /// One frame of input. A pan, zoom or inset move repaints only the map, a wheel over the target list only the list; both return false (the column does not
-        /// depend on the view). True for a click that stayed put on an unmoved map: the armed pick's (anywhere on the plate), else on open ground a RECON point.
-        /// Markers take their clicks through their own hits.
-        /// </summary>
         public bool Tick(Vector2 mouse)
         {
             if (last == null) { pressed = false; return false; }
             FrontMapView mv = plate.View;
-            Vector2 center = mv.Center;   // the view as the press found it: a press on the inset overview moves it, and that is no click on the map
+            Vector2 center = mv.Center;
             float zoomStep = mv.Zoom;
             bool changed = plate.Tick(mouse, pick != PickMode.None);
-            if (plate.RightClick(mouse, out Vector2 ruv) && pick != PickMode.None) { PickAt(ruv); return true; } // an armed pick places with either button
+            if (plate.RightClick(mouse, out Vector2 ruv) && pick != PickMode.None) { PickAt(ruv); return true; }
             float wheel = FrontPointer.Wheel;
             if (Mathf.Abs(wheel) > 0.01f && targets.Rect.gameObject.activeInHierarchy && RectTransformUtility.RectangleContainsScreenPoint(targets.Rect, mouse, null))
             {
@@ -533,7 +477,7 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                 if (to != listScroll && (wheel > 0f || listBelow)) { listScroll = to; PaintTargets(last); }
             }
             if (FrontPointer.Down(0)) { pressed = ToBox(mouse, out pressAt); pressCenter = center; pressZoom = zoomStep; }
-            if (pressed && (plate.DraggedLeft || FrontPointer.Held(1) || FrontPointer.Held(2))) pressed = false;   // a pan gesture is no click
+            if (pressed && (plate.DraggedLeft || FrontPointer.Held(1) || FrontPointer.Held(2))) pressed = false;
             if (!pressed || !FrontPointer.Up(0)) return MapOnly(changed);
             pressed = false;
             if (!ToBox(mouse, out Vector2 p) || (p - pressAt).sqrMagnitude > FrontMapPlate.ClickSlop * FrontMapPlate.ClickSlop || Mathf.Abs(mv.Zoom - pressZoom) > 1e-4f || (mv.Center - pressCenter).sqrMagnitude > 1e-8f)
@@ -549,7 +493,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             return true;
         }
 
-        /// <summary>The view moved: the map repaints now, the window repaints nothing else.</summary>
         private bool MapOnly(bool changed)
         {
             if (changed) PaintSituation(last, last.Shadow);
@@ -569,7 +512,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
 
         private bool Near(Vector2 p, float u, float v) => (P(u, v) - p).sqrMagnitude < MarkerClear * MarkerClear;
 
-        /// <summary>Inside the plate, clear of the overlay cards and of every marker.</summary>
         private bool OnGround(Vector2 p)
         {
             ShadowRoomView s = lastView;
@@ -582,7 +524,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             return true;
         }
 
-        /// <summary>Open ground clicked: the aim becomes an area RECON point there (spec 7.1), on TARGETS. It replaces a picked target (one aim at a time).</summary>
         private void SetPoint(Vector2 p)
         {
             Vector2 uv = plate.View.UV(p);
@@ -592,7 +533,7 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             lastView.PointId = FrontViews.PointId(frame.X(u), frame.Z(v));
             wantTab = TargetsTab;
             actions.Touch();
-            actions.SelectTarget(0); // the explicit way to drop a target (ruling D-R5); the view is rebuilt for the point at once
+            actions.SelectTarget(0);
         }
 
         private static Color Tone(AvState s) =>
@@ -600,7 +541,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
 
         private static Color ExposureInk(float pct) => pct < 40f ? Own : pct < 70f ? AvInk.State(AvState.Caution) : AvInk.State(AvState.Danger);
 
-        /// <summary>A label plate on the map: a strip of dark label tape with a bright edge and a tick in the marker's colour.</summary>
         private static void Tape(FrontVector g, Rect r, Color accent)
         {
             g.Rect(r.x - 3f, r.y - 1f, r.width + 6f, r.height + 2f, AvInk.Ground.WithAlpha(0.8f));
@@ -613,7 +553,7 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             FrontMapView mv = plate.View;
             Vector2 sum = Vector2.zero;
             int na = 0;
-            // Centre on our camps and teams, else on our airbases (where the first camp goes); a pan or zoom takes over.
+
             for (int i = 0; i < s.Camps.Count; i++) if (s.Camps[i].X >= 0f) { sum += new Vector2(s.Camps[i].X, s.Camps[i].Y); na++; }
             for (int i = 0; i < s.Teams.Count; i++) if (s.Teams[i].Present) { sum += new Vector2(s.Teams[i].X, s.Teams[i].Y); na++; }
             if (na == 0) for (int i = 0; i < v.Airbases.Count; i++) if (v.Airbases[i].Side == AirbaseSide.Own) { sum += new Vector2(v.Airbases[i].U, v.Airbases[i].V); na++; }
@@ -623,12 +563,11 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             FrontLabels labels = plate.Labels;
             Color own = Own, amber = AvInk.State(AvState.Caution), danger = AvInk.State(AvState.Danger), key = AvInk.Key, dim = AvInk.Dim, foe = AvInk.Hostile;
             Color grease = Paper.Grease;
-            bool hits = pick == PickMode.None; // an armed pick owns the click: no marker takes one
-            if (!hits) labels.Take(new Rect(plate.X + FootX, plate.Y + plate.H - 24f, plate.W - FootX - FootRight, 24f)); // the foot words
+            bool hits = pick == PickMode.None;
+            if (!hits) labels.Take(new Rect(plate.X + FootX, plate.Y + plate.H - 24f, plate.W - FootX - FootRight, 24f));
             FrontMap.AirbaseLayer.Glyphs(g, v.Airbases, P);
             PaintPickRings(g, v);
 
-            // Camps: push-pins (a queued one is a ghost below).
             for (int i = 0; i < s.Camps.Count; i++)
             {
                 SofCampView c = s.Camps[i];
@@ -639,7 +578,7 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                 if (c.Health == AnchorHealth.Down) FrontKit.Cross(g, p, 9f, danger);
                 labels.Take(new Rect(p.x - 14f, p.y - 14f, 28f, 28f));
             }
-            // Queued camps and a queued FOB with a point: a dashed pin with its timer (words below, where there is room).
+
             for (int i = 0; i < s.Ghosts.Count; i++)
             {
                 Vector2 p = P(s.Ghosts[i].U, s.Ghosts[i].V);
@@ -649,10 +588,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                 labels.Take(new Rect(p.x - 12f, p.y - 12f, 24f, 24f));
             }
 
-            // Revealed targets: one hit region each (the list beside the map reaches every one, even when a cluster stacks them here),
-            // each ringed twice in china marker (a resisted one in faded ink, an exploit one with an amber third ring).
-            // One hit per spot, the picked target's first: in a cluster (the buildings of an airbase) only one takes the map's click, the list reaches the rest
-            // and a zoom pulls them apart.
             int placed = 0;
             for (int pass = 0; pass < 2; pass++)
                 for (int i = 0; i < MaxTargets; i++)
@@ -683,12 +618,11 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                 if (t.Selected)
                 {
                     FrontKit.Brackets(g, p, 19f, AvInk.Select);
-                    g.Ring(p, 27f, 1.2f, AvInk.Select.WithAlpha(0.7f), 36, 1f, 1f); // locate ring: the list pick shows where it is
+                    g.Ring(p, 27f, 1.2f, AvInk.Select.WithAlpha(0.7f), 36, 1f, 1f);
                 }
                 labels.Take(new Rect(p.x - 18f, p.y - 18f, 36f, 36f));
             }
 
-            // The area RECON point the operator clicked.
             if (s.HasPoint)
             {
                 Vector2 p = P(s.PointU, s.PointV);
@@ -696,7 +630,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                 FrontKit.Cross(g, p, 6f, AvInk.Select);
             }
 
-            // Revealed enemy teams.
             for (int i = 0; i < MaxEnemies; i++)
             {
                 if (i >= s.Enemies.Count) { enemyMarks[i].gameObject.SetActive(false); continue; }
@@ -709,7 +642,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                 labels.Take(new Rect(p.x - 13f, p.y - 13f, 26f, 26f));
             }
 
-            // Held buildings.
             for (int i = 0; i < MaxHeld; i++)
             {
                 if (i >= s.Held.Count) { heldLabels[i].gameObject.SetActive(false); continue; }
@@ -722,8 +654,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                 labels.Take(new Rect(p.x - 14f, p.y - 15f, 28f, 28f));
             }
 
-            // Where each team's glyph and click sit: its point, stepped aside while an earlier team or a target marker is already there (two teams at one camp,
-            // a team on its target), so every marker keeps its own glyph and click; a tick runs back to where it really stands.
             for (int i = 0; i < s.Teams.Count && i < MaxTeams; i++)
             {
                 if (!s.Teams[i].Present) continue;
@@ -731,7 +661,7 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                 for (int step = 0; step < MaxTeams + 1 && Taken(s, i, p); step++) p.x += TeamStep;
                 teamAt[i] = p;
             }
-            // Teams: exposure areas (hatched), routes in pencil, then glyphs.
+
             for (int i = 0; i < s.Teams.Count && i < MaxTeams; i++)
             {
                 SofTeamView t = s.Teams[i];
@@ -741,11 +671,10 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                 Color ek = ExposureInk(t.Exposure);
                 g.Ring(p, 70f, 1f, ek.WithAlpha(0.18f), 56, 1f, 1f);
                 Hand.Hatch(g, p, er, 5f, 1.1f, ek.WithAlpha(0.45f));
-                if (t.Exposure >= 70) Hand.Hatch(g, p, er, 5f, 1f, ek.WithAlpha(0.3f), true);   // heavier cross-hatching once a team is close to pinned
+                if (t.Exposure >= 70) Hand.Hatch(g, p, er, 5f, 1f, ek.WithAlpha(0.3f), true);
                 g.Ring(p, er, 1.6f, ek.WithAlpha(0.9f), 56);
                 if (t.HasDest)
                 {
-                    // A grease-pencil route: the picked team's in grease red, the others' in black pencil with a pale halo so it reads on dark ground.
                     Vector2 d = P(t.DestX, t.DestY), u = (d - p).normalized, nrm = new Vector2(-u.y, u.x);
                     int seed = 17 + t.Slot * 29;
                     Vector2 a0 = p + u * 12f, a1 = d - u * 3f;
@@ -792,7 +721,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                 AvLay.Place(hit.rectTransform, p.x - 17f, p.y - 13f, 34f, 26f);
             }
 
-            // Labels last, once every glyph has claimed its space.
             for (int i = 0; i < MaxTeams; i++)
             {
                 if (i >= s.Teams.Count || !s.Teams[i].Present) continue;
@@ -817,7 +745,7 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                 Tape(g, labels.Place(lt, P(c.X, c.Y), 14f, false), k);
             }
             for (int i = cl; i < MaxCamps; i++) campLabels[i].gameObject.SetActive(false);
-            // Ghost words: "CAMP-2 · ASHWOOD · 0:51" where there is room (their own pool: a camp label never doubles as one).
+
             int gl = 0;
             for (int i = 0; i < s.Ghosts.Count && gl < MaxGhosts; i++)
             {
@@ -851,13 +779,12 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                 lt.gameObject.SetActive(true);
                 lt.text = C2Kit.Tint("<b>" + t.Name + "</b>" + (t.Exploit ? " · EXPLOIT" : t.Resisted ? " · RESISTED" : ""), t.Resisted ? dim : t.Exploit ? amber : foe);
                 lt.color = AvInk.Ink;
-                // Only the picked target must be named on the map; the rest take a clear spot or stay unlabelled (the list beside the map names every one, a cluster of twenty included).
+
                 Rect spot = labels.Place(lt, P(t.X, t.Y), 17f, true, !t.Selected);
                 if (spot.width <= 0f) lt.gameObject.SetActive(false); else Tape(g, spot, t.Resisted ? dim : t.Exploit ? amber : foe);
             }
             airbases.Names(g, v.Airbases, P, mv, (t, a) => labels.Place(t, a, 9f, true, true));
 
-            // The foot: what the armed pick wants, or why the last click missed.
             if (footLabel.gameObject.activeSelf == hits) footLabel.gameObject.SetActive(!hits);
             if (!hits) FrontKit.Set(footLabel, FrontKit.Fit(footLabel, PickWords(true), 10.5f), pickMiss.Length > 0 ? danger : amber);
 
@@ -871,7 +798,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             situation.SetMeta(s.Active ? up + " TEAMS OUT · " + s.Targets.Count + " TARGETS REVEALED · " + s.Enemies.Count + " ENEMY TEAMS" : s.Meta, s.Enemies.Count > 0 ? FrontKit.Tone(AvState.Danger) : dim);
         }
 
-        /// <summary>A team drawn at <paramref name="p"/> would sit on a target marker or on an earlier team's drawn point (their hits would overlap).</summary>
         private bool Taken(ShadowRoomView s, int team, Vector2 p)
         {
             for (int j = 0; j < team; j++) if (s.Teams[j].Present && Mathf.Abs(teamAt[j].x - p.x) < TeamStep && Mathf.Abs(teamAt[j].y - p.y) < 28f) return true;
@@ -900,9 +826,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             }
         }
 
-        // ---- Cards and stamps -----------------------------------------------------------------------------------------------
-
-        /// <summary>A rubber stamp: a double border with cut corners and a tracked word in a tone, tilted a few degrees about its middle. Built once; Set only changes the word and the ink.</summary>
         private sealed class Stamp
         {
             private readonly RectTransform root;
@@ -936,13 +859,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             }
         }
 
-        /// <summary>
-        /// One team card on TEAMS &amp; BASES. A team on the roster is a personnel jacket: a folder tab in the state's colour (staggered by slot), an ID photograph with a
-        /// head-and-shoulders silhouette, the callsign large with its codename and controller, the mission (with its odds while afield) and clock, exposure and ammo as
-        /// gauges, the state as a rubber stamp, and a verb row: its home (ruling D-R4), PUSH / HOLD / EXFIL / LIFT on dark plates, lit as the host would take them, and
-        /// what they mean now (LIFT is the helicopter insertion, ruling D-R2). A queued TRAIN is an empty jacket in training with its bar and CHIP IN. A click on a
-        /// jacket picks the team (the TARGETS missions send it); it sends no order.
-        /// </summary>
         private sealed class Card
         {
             public const float TabH = 13f, BodyH = 88f, FullH = TabH + BodyH;
@@ -956,7 +872,7 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             private readonly Stamp stamp;
             private readonly float x, w;
             private bool shown;
-            private int mode = -1; // 1 = a team's jacket, 2 = a queued TRAIN in training
+            private int mode = -1;
             private int slot;
             private ushort row;
 
@@ -996,7 +912,7 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                     "Optional: speed the training up with your allocation. Front funds pay for it anyway.");
                 float nx = VerbX + 4f * (VerbW + VerbGap) + 2f;
                 note = FrontKit.Mono(root, "Note", nx, VerbY, w - nx - 8f, 22f, 10.5f, TextAlignmentOptions.MidlineLeft);
-                root.gameObject.SetActive(false); // a card with no team or training row to show stays off until a paint needs it
+                root.gameObject.SetActive(false);
             }
 
             private void Layout(int m, float y)
@@ -1013,14 +929,12 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                 if (team && chip.Rect.gameObject.activeSelf) chip.Rect.gameObject.SetActive(false);
             }
 
-            /// <summary>Takes the card out of the stack; returns the y the next card starts at.</summary>
             public float Hide(float y)
             {
                 if (shown) { root.gameObject.SetActive(false); shown = false; mode = -1; }
                 return y;
             }
 
-            // Cosmetic flavour: a typed margin note per stamp word, beside the folder tab (it carries no reading of its own).
             private static string Remark(string stampWord)
             {
                 switch (stampWord)
@@ -1038,7 +952,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                 }
             }
 
-            /// <summary>Paints <paramref name="t"/> at <paramref name="y"/> and returns the y below it.</summary>
             public float Paint(FrontRoomView fv, in SofTeamView t, float y)
             {
                 FrontVector g = gfx;
@@ -1051,11 +964,10 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                 AvText.Set(code, t.Codename);
                 if (t.Training)
                 {
-                    // A team on its way: an empty jacket (dashed), its bar, CHIP IN on a dark plate while the funding bar fills.
                     Layout(2, y);
                     row = t.Row;
                     Color ghost = Paper.Khaki.WithAlpha(0.55f);
-                    g.Rect(0f, TabH, w - 2f, BodyH, Paper.Khaki.WithAlpha(0.09f));   // a tint (alpha under 0.2), not a ground
+                    g.Rect(0f, TabH, w - 2f, BodyH, Paper.Khaki.WithAlpha(0.09f));
                     Hand.DashRect(g, 0.5f, TabH + 0.5f, w - 2f, BodyH - 1f, 1f, ghost);
                     g.Line(new Vector2(tabX, TabH), new Vector2(tabX + 5f, 0.5f), 1f, ghost);
                     g.Dashed(new Vector2(tabX + 5f, 0.5f), new Vector2(tabX + TabW - 5f, 0.5f), 1f, ghost, 4f, 3f);
@@ -1087,14 +999,14 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                 g.Rect(2f, TabH + 2f, w - 2f, BodyH, Paper.Shadow);
                 g.Rect(0f, TabH, w - 2f, BodyH, paper);
                 g.Frame(0f, TabH, w - 2f, BodyH, sel ? 2f : 1f, sel ? Paper.Pen : Paper.FolderEdge);
-                g.Rect(sel ? 2f : 1f, TabH + (sel ? 2f : 1f), 4f, BodyH - (sel ? 4f : 2f), fill);   // the state's colour runs down the spine
+                g.Rect(sel ? 2f : 1f, TabH + (sel ? 2f : 1f), 4f, BodyH - (sel ? 4f : 2f), fill);
                 Hand.Tab(g, tabX, 0f, TabW, TabH + 1f, fill, Paper.FolderEdge);
                 var photo = new Rect(11f, TabH + 5f, 42f, 38f);
                 Hand.Bust(g, photo, slot, t.Wounded, t.Stamp == "LOST");
                 Hand.Gauge(g, 118f, TabH + 39f, 84f, 7f, t.Exposure / 100f, Paper.ExposureBar(t.Exposure));
                 Hand.Gauge(g, 118f, TabH + 52.5f, 84f, 7f, t.Ammo / 100f, t.Ammo < SofDesk.AmmoPerMission ? Paper.Grease : Paper.GaugeAmmo);
-                if (sel) Hand.Clip(g, 49f, TabH + 19f);   // the picked jacket has its photograph clipped on
-                // The verbs: dark plates under the switches (the kit's translucent tints would wash out on a folder), lit as the host would take them.
+                if (sel) Hand.Clip(g, 49f, TabH + 19f);
+
                 for (int i = 0; i < verbs.Length; i++)
                 {
                     bool on = (t.VerbOn & (1 << i)) != 0;
@@ -1108,7 +1020,7 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                 call.color = Paper.Pen; code.color = Paper.PenDim;
                 FrontKit.Set(remark, Remark(t.Stamp), Paper.BoardInk);
                 FrontKit.Set(caption, t.Helicopter ? "HELO" : "GROUND", Paper.PenDim);
-                // Flags read "GROUND · PUSH · WIA": the first word is the caption under the photo, the rest sit beside the codename.
+
                 int cut = t.Flags.IndexOf(" · ", StringComparison.Ordinal);
                 FrontKit.Set(flags, cut > 0 ? C2Kit.FitTo(flags, t.Flags.Substring(cut + 3), w - InfoX - 92f - 8f - 84f) : "", Paper.PenDim);
                 FrontKit.Set(control, C2Kit.FitTo(control, t.Control, 84f), t.Locked ? Paper.Amber : t.Control == "AUTO" ? Paper.PenDim : Paper.Olive);

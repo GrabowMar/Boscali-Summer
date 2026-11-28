@@ -4,7 +4,6 @@ using BoscaliSummer.Modules.Vanguard.Domain;
 
 namespace BoscaliSummer.Modules.Vanguard.Presentation
 {
-    /// <summary>GLAIVE-2S launcher HUD: one held line per drone on vg.glaive2s; it goes stale when the drone dies.</summary>
     internal static class Glaive2sHud
     {
         private const string Owner = "vanguard.glaive2s";

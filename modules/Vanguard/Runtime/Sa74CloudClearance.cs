@@ -6,7 +6,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Vanguard.Runtime
 {
-    /// <summary>The shock front opens a spherical hole through every ambient cloud layer; displaced weather returns slowly.</summary>
     internal sealed class Sa74CloudClearance : MonoBehaviour, ISceneService
     {
         private const int Maximum = 4;
@@ -32,7 +31,7 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
                 return;
             }
             newestStarted = started; observedEvents = Sa74Fallout.Events; observedEpoch = Sa74Fallout.Epoch;
-            nextPublish = Time.time + .1f; // Immutable worker snapshots at 10 Hz; the soft edge is at least 600 metres.
+            nextPublish = Time.time + .1f;
             int count = 0, stamp = 17, shadowStamp = 17;
             bool moving = false;
             float maximumRadius = Sa74Fallout.ShockRadius;
@@ -49,7 +48,7 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
                 centers[count] = new Vector4(global.x, global.y, global.z, radius);
                 shapes[count] = new Vector4(strength, edge, 0f, 0f);
                 unchecked { stamp = stamp * 31 + (int)site.Id; stamp = stamp * 31 + (int)(radius / 10f); stamp = stamp * 31 + (int)(strength * 100f); }
-                // Shadow cookies blend over seconds: invalidate their CPU worker only per kilometre / 5% refill.
+
                 unchecked { shadowStamp = shadowStamp * 31 + (int)site.Id; shadowStamp = shadowStamp * 31 + (int)(radius / 1000f); shadowStamp = shadowStamp * 31 + (int)(strength * 20f); }
                 moving |= radius < maximumRadius || strength < .999f;
                 count++;

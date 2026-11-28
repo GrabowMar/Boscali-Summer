@@ -1,8 +1,5 @@
-
 namespace BoscaliSummer.Core.Math
 {
-    /// <summary>International Standard Atmosphere density (troposphere lapse, isothermal stratosphere),
-    /// used for dynamic-pressure gain scheduling and the flight-sim plant.</summary>
     internal static class Isa
     {
         public const float SeaLevelDensity = 1.225f;

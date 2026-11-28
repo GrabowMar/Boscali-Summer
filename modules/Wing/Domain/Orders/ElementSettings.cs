@@ -1,10 +1,7 @@
 namespace BoscaliSummer.Modules.Wing.Domain
 {
-    /// <summary>Shape and doctrine an element flies when it differs from the wing's (spec WMC program §4). Element A always
-    /// follows the wing; a merge forgets the element's own settings.</summary>
     internal sealed class ElementSettings
     {
-        /// <summary>Each aircraft's own doctrine within its element (spec WMC rebuild R3).</summary>
         public readonly MemberDoctrines Members = new MemberDoctrines();
 
         private readonly string[] shapes = new string[ElementRoster.MaxElements];
@@ -14,7 +11,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
 
         public WingDoctrine DoctrineOf(int e, WingDoctrine wing) => e > 0 && doctrines[e].HasValue ? doctrines[e].Value : wing;
 
-        /// <summary>Element <paramref name="e"/> (B-D) flies a doctrine of its own.</summary>
         public bool HasDoctrine(int e) => e > 0 && e < doctrines.Length && doctrines[e].HasValue;
 
         public void SetShape(int e, string id)
@@ -27,7 +23,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             if (e > 0) doctrines[e] = d;
         }
 
-        /// <summary>Element <paramref name="to"/> (B-D) starts with <paramref name="from"/>'s shape and doctrine (A: the wing's).</summary>
         public void Copy(int from, int to)
         {
             if (to <= 0) return;
@@ -42,8 +37,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             doctrines[e] = null;
         }
 
-        /// <summary>Forgets every element B-D with nobody in it (review P3 I2): a letter handed out again starts from the
-        /// wing's settings however it emptied (merge, detach elsewhere, losses).</summary>
         public void ForgetEmpty(ElementRoster roster)
         {
             for (int e = 1; e < ElementRoster.MaxElements; e++)

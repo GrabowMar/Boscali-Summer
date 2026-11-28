@@ -5,10 +5,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Command.Presentation
 {
-    /// <summary>
-    /// Split-flap digits for a countdown (lock, auto-pick, first review, wait): four framed digit cells around a colon. It shows what the model says
-    /// and counts nothing itself; no digits at all stands for an unknown time. A part element, not a flow part.
-    /// </summary>
     internal sealed class StrFlap
     {
         internal const float Width = 84f, Height = 22f;
@@ -35,7 +31,6 @@ namespace BoscaliSummer.Modules.Command.Presentation
             Restyle();
         }
 
-        /// <summary>The four digits "mmss" (StrPanelText.Flap); "" shows nothing.</summary>
         internal void Set(string mmss)
         {
             mmss = mmss ?? "";

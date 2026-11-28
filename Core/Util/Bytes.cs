@@ -3,20 +3,15 @@ using System.Text;
 
 namespace BoscaliSummer.Core.Util
 {
-    /// <summary>Wire protocol constants (spec M6 §2).</summary>
     internal static class Protocol
     {
         public const byte Version = 2;
         public const int MaxString = 64, MaxMessage = 1024;
 
-        /// <summary>Reading is strict (invalid UTF-8 fails the read); writing is lenient (a lone surrogate becomes U+FFFD
-        /// instead of an exception: review M6a I1).</summary>
         internal static readonly UTF8Encoding Utf8 = new UTF8Encoding(false, true);
         internal static readonly UTF8Encoding Utf8Write = new UTF8Encoding(false, false);
     }
 
-    /// <summary>Little-endian writer into a caller's buffer (spec M6 §2.1): no allocation for numbers; past the end it
-    /// latches <see cref="Overflow"/> and writes nothing more.</summary>
     internal sealed class ByteWriter
     {
         private readonly byte[] buffer;
@@ -47,13 +42,10 @@ namespace BoscaliSummer.Core.Util
             buffer[Length++] = (byte)(v >> 24);
         }
 
-        /// <summary>UTF-8 with a one-byte length, at most <see cref="Protocol.MaxString"/> bytes (cut at a character
-        /// boundary); null writes as empty.</summary>
         public void String(string s)
         {
             s = s ?? "";
-            // One pass over the characters: the longest whole-character prefix within MaxString bytes (a surrogate pair
-            // is 4 bytes and never split; a lone surrogate is written as the 3-byte replacement character).
+
             int bytes = 0, chars = 0;
             while (chars < s.Length)
             {
@@ -70,8 +62,6 @@ namespace BoscaliSummer.Core.Util
         }
     }
 
-    /// <summary>Bounds-checked little-endian reader over a window of a buffer (spec M6 §2.1): past the end, or on a bad
-    /// string, it latches <see cref="Failed"/> and returns zeros; it never throws.</summary>
     internal sealed class ByteReader
     {
         private readonly byte[] buffer;

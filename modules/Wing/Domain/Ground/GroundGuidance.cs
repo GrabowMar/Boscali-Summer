@@ -3,26 +3,12 @@ using System;
 using BoscaliSummer.Core.Math;
 namespace BoscaliSummer.Modules.Wing.Domain
 {
-    /// <summary>What ground guidance asks of the controller: a path curvature (1/m, + is a right turn), a speed, or a stop.</summary>
     internal struct GroundCommand
     {
         public float Curvature, Speed;
         public bool Stop;
     }
 
-    /// <summary>Regulated pure pursuit along a taxi path (spec M3 §2.1).
-    /// <list type="bullet">
-    /// <item>Progress: the path segment the aircraft is on — the nearest of the next <see cref="ProgressWindow"/>
-    /// segments within <see cref="Lookahead"/> (past a hairpin the aircraft still projects inside the segment it left);
-    /// it only moves forward.</item>
-    /// <item>Curvature to the point one lookahead (max(<see cref="Lookahead"/>, 1.5 s of travel)) along the path:
-    /// κ = 2·y/d², y the point's offset to the right of the nose, d its distance. A point behind the nose (a route that
-    /// doubles back) turns the aircraft around at the tightest radius, <see cref="MinTurnRadius"/>, at walking pace.</item>
-    /// <item>Speed: <see cref="TaxiSpeed"/>, cut for the curvature (√(TurnAccel/κ)), for each corner ahead within braking
-    /// distance (a corner turning θ is flown at √(TurnAccel·lookahead/θ), reached by braking at
-    /// <see cref="BrakeDecel"/>), and for the stop point (√(2·BrakeDecel·d)). Under a metre from the stop point it
-    /// stops.</item>
-    /// </list></summary>
     internal static class GroundGuidance
     {
         public static float Lookahead = 12f, LookaheadTime = 1.5f, TaxiSpeed = 12f, TurnAccel = 1.5f, BrakeDecel = 1.5f, StopRadius = 1f;
@@ -37,7 +23,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             Vec3 right = Vec3.Cross(Vec3.Up, fwd);
             float speed = Math.Max(0f, Vec3.Dot(s.Vel, fwd));
 
-            // Advance past segments whose end the aircraft has reached, and to a later segment that is nearer.
             while (progress < path.Length - 2 && Along(path[progress].Horizontal, path[progress + 1].Horizontal, pos) >= 1f) progress++;
             float nearest = SegmentDistance(path, progress, pos);
             int searchEnd = Math.Min(progress + ProgressWindow, path.Length - 2);
@@ -67,7 +52,7 @@ namespace BoscaliSummer.Modules.Wing.Domain
 
             float limit = Math.Min(TaxiSpeed, (float)Math.Sqrt(2f * BrakeDecel * stopDistance));
             if (Math.Abs(curvature) > 1e-4f) limit = Math.Min(limit, (float)Math.Sqrt(TurnAccel / Math.Abs(curvature)));
-            // Corners ahead within braking distance of the taxi speed.
+
             float reach = TaxiSpeed * TaxiSpeed / (2f * BrakeDecel) + lookahead;
             float distance = (b - (a + (b - a) * t)).Length;
             for (int k = progress + 1; k < path.Length - 1 && distance <= reach; k++)
@@ -112,20 +97,12 @@ namespace BoscaliSummer.Modules.Wing.Domain
                 distance -= leg;
                 at = next;
             }
-            // The endpoint is the taxi goal; extrapolating it drives an overshot aircraft away from its stand.
-            // A takeoff roll keeps the runway heading even if it passes the end before becoming airborne.
+
             Vec3 last = (path[path.Length - 1] - path[path.Length - 2]).Horizontal.Normalized;
             return extendEnd ? at + last * distance : at;
         }
     }
 
-    /// <summary>Ground stick, throttle and brake (spec M3 §2.1): the nose wheel from the bicycle model
-    /// (yaw = atan(κ·wheelbase) / steering lock, the lock's sign included), taxi speed by a PI on throttle (up to
-    /// <see cref="ThrottleMax"/>), and brakes with the throttle closed when over speed by more than
-    /// <see cref="OverspeedBand"/> or told to stop. Breakaway: an aircraft asked to move that stays under
-    /// <see cref="StuckSpeed"/> for <see cref="BreakawaySeconds"/> gets a throttle limit rising at
-    /// <see cref="BreakawayRate"/> per second up to <see cref="BreakawayMax"/>, back to the taxi limit once it moves (grass,
-    /// slopes, a heavy load).</summary>
     internal sealed class GroundController
     {
         public static float SpeedKp = 0.15f, SpeedKi = 0.05f, BrakeGain = 0.3f, ThrottleMax = 0.6f, OverspeedBand = 1f;
@@ -139,9 +116,7 @@ namespace BoscaliSummer.Modules.Wing.Domain
             float yaw = Scalar.Clamp((float)Math.Atan(c.Curvature * p.WheelbaseM) * Scalar.Rad2Deg / lock_, -1f, 1f);
             Vec3 fwd = s.Fwd.Horizontal.SqrLength > 1e-4f ? s.Fwd.Horizontal.Normalized : Vec3.Forward;
             float speed = Vec3.Dot(s.Vel, fwd);
-            // No pivoting in place: full nosewheel lock from a standstill on pavement twists the mains off and kills the
-            // engine on the tail slam (wing-taxi sims: bricked jets with 1 gear left, RPM 0, full fuel). Steering needs
-            // rolling (native steers above 3 m/s); a quarter authority when slow keeps tight lineup turns possible.
+
             yaw *= 0.25f + 0.75f * Scalar.Clamp01((speed - 0.5f) / 3.5f);
             if (c.Stop)
             {

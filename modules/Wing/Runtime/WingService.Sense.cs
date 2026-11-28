@@ -1,11 +1,8 @@
 using BoscaliSummer.Modules.Wing.Domain;
 namespace BoscaliSummer.Modules.Wing.Runtime
 {
-    /// <summary>The members' own state the fight and the orders do not report (spec WMC rebuild R3): the hull from the parts'
-    /// hit points (DAMAGED) and running out of weapons in formation (Winchester), sampled once a second.</summary>
     internal sealed partial class WingService
     {
-        /// <summary>Seconds between samples.</summary>
         public static float SampleSeconds = 1f;
 
         private float sampleClock;
@@ -28,7 +25,7 @@ namespace BoscaliSummer.Modules.Wing.Runtime
                         UnitPart p = parts[i];
                         if (p == null) continue;
                         n++;
-                        // ponytail: hit points are 100 a part (UnitPart.Awake/Repair); a game change to that scale misreads the hull.
+
                         if (p.IsDetached()) off = true;
                         else sum += UnityEngine.Mathf.Clamp01(p.hitPoints / 100f);
                     }

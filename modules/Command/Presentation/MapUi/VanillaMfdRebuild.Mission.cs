@@ -11,15 +11,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 {
     internal static partial class VanillaMfdRebuild
     {
-        // ----------------------------------------------------------- mission panel
-
-        /// <summary>
-        /// The MIS bezel, home of every paid task. JOBS lists the pilot's own job (on the HUD, or an armed package) and then the open jobs of every
-        /// <see cref="IJobSource"/> (contracts and staff sorties from DynamicOperations, strike packages from Support), nearest first, each with
-        /// LOCATE and its source's own act. BRIEF introduces the mission and its lead objective. TASKS keeps the checklist directly
-        /// accessible even with a long briefing. GAMEMODE keeps the host's match report.
-        /// Reads happen in <see cref="Gather"/> into one reusable <see cref="BoardModel"/>; <see cref="Render"/> only writes it to built parts.
-        /// </summary>
         private sealed class MissionPresenter : Presenter
         {
             private const int ObjectivePageSize = 6;
@@ -31,12 +22,11 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 public string Title, Kind, Source;
                 public AvIcon Icon;
                 public float Fraction;
-                /// <summary>Metres to the nearest fix; negative means unknown, hidden or not positioned.</summary>
+
                 public float DistanceM;
                 public MissionPhase Phase;
             }
 
-            /// <summary>Everything the pages show, read once per refresh.</summary>
             private sealed class BoardModel
             {
                 public string MissionName = "NO MISSION LOADED", Brief = "STANDING BY FOR MISSION CONTROLLER", Mode = "", Clock = "—";
@@ -47,7 +37,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 public readonly List<ObjectiveLine> Objectives = new List<ObjectiveLine>(24);
                 public int ObjectivesDone, ObjectivesActive;
                 public string ObjectiveSummary = "";
-                /// <summary>The host's contract cards, for the detail of an open contract or sortie row.</summary>
+
                 public readonly List<SecondaryObjectiveView> Contracts = new List<SecondaryObjectiveView>(8);
                 public readonly List<JobRow> Jobs = new List<JobRow>(16);
                 public bool Installed, Sources;
@@ -64,7 +54,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 
             private int selectedPage;
 
-            // JOBS page.
             private AvSection hudSection, openSection;
             private AvPagedStack<JobCard> hudJobs, openJobs;
 #if !PUBLIC_RELEASE
@@ -73,7 +62,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             private AvRow openEmpty;
             private MissionTaskPlot taskPlot;
             private MissionTaskActions taskActions;
-            private int openSlipId = -2;   // -2 = not chosen yet: the next render opens this pilot's own contract
+            private int openSlipId = -2;
             private int hudShown, openShown;
             private bool secondaryFresh, actionPending;
             private string actionResult = "";
@@ -81,7 +70,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             private bool hasSelf;
             private Comparison<JobRow> jobOrder;
 
-            // BRIEF page.
             private AvNote missionName, briefText, missionMeta;
             private AvRow leadObjective;
             private AvMetric scoreTile, taskTile;
@@ -91,7 +79,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             private AvPagedStack<ChecklistRow> checklist;
             private AvRow objectivesEmpty;
 
-            // GAMEMODE page, supplied by the mission owner through the shared report.
             private AvSection modeObjectiveSection, modeRouteSection, modeDetailSection;
             private AvRow modePhase, modeScore, modeTimer;
             private AvNote modeObjective, modeRoute, modeDetail, modeEmpty;
@@ -146,8 +133,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 RequestRefresh();
             }
 
-            // -------------------------------------------------------------- JOBS page
-
             private void BuildJobsPage(AvFlow page)
             {
                 hudSection = page.Section(AvIcon.Bookmark, "YOUR JOBS", "ON HUD");
@@ -157,7 +142,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 openJobs = page.Add(new AvPagedStack<JobCard>(page.Content, page.Ticker, OpenPageSize, 6f,
                     (parent, slot) => BuildJob(parent, slot, false), (index, card) => BindJob(hudShown + index, card)));
                 openEmpty = page.Add(new AvRow(page.Content));
-                // One plot and one action bar, handed to whichever contract is open.
+
                 taskPlot = new MissionTaskPlot(page.Content); taskPlot.Rect.gameObject.SetActive(false);
                 taskActions = new MissionTaskActions(page.Content, RequestRefresh); Console.Ticker.Register(taskActions);
                 taskActions.Rect.gameObject.SetActive(false);
@@ -194,7 +179,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             }
 
 #if !PUBLIC_RELEASE
-            /// <summary>Clicks the job card at this index (HUD cards first, then the open list), or its live act button; false when there is nothing to click.</summary>
+
             internal bool PickForAutomation(int index, bool act)
             {
                 if (selectedPage != PageJobs || index < 0 || index >= hudShown + openShown) return false;
@@ -209,7 +194,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             }
 #endif
 
-            /// <summary>LOCATE: the open map flies to the job's ground point (maximised first when it is not).</summary>
             private static void Locate(JobCard card)
             {
                 JobRow job = card.Row;
@@ -231,7 +215,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             private void RenderJobs()
             {
                 List<JobRow> jobs = model.Jobs;
-                // The open contract left the board (taken, lapsed or replaced): pick again rather than leave a stale one open.
+
                 if (openSlipId >= 0 && !jobs.Exists(j => j.Kind != JobKind.StrikePackage && j.Id == openSlipId)) openSlipId = -2;
                 if (openSlipId == -2)
                 {
@@ -264,7 +248,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             private string Range(in JobRow job) =>
                 hasSelf && job.HasSite ? MfdSecondaryObjectives.RangeBearing(selfX, selfZ, job.X, job.Z) : "";
 
-            /// <summary>The pilot's own jobs first, then nearest first (an unknown distance last), then by source and id.</summary>
             private int CompareJobs(JobRow a, JobRow b)
             {
                 if (a.Mine != b.Mine) return a.Mine ? -1 : 1;
@@ -279,8 +262,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 float dx = job.X - selfX, dz = job.Z - selfZ, d = dx * dx + dz * dz;
                 return float.IsFinite(d) ? d : float.MaxValue;
             }
-
-            // ------------------------------------------------------------- BRIEF page
 
             private void RenderObjectives()
             {
@@ -402,7 +383,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 
             private void RenderLadder()
             {
-                // No escalation feed: say nothing rather than draw an empty ladder.
                 ladderSection.SetShown(model.HasEscalation);
                 ladder.SetShown(model.HasEscalation);
                 if (!model.HasEscalation) return;
@@ -421,8 +401,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 }
                 ladder.SetFill(MfdMissionBoard.LadderFill(stage, MfdMissionOverview.NextGateProgress(current, tactical, strategic)));
             }
-
-            // ---------------------------------------------------------------- render
 
             private void BuildModePage(AvFlow page)
             {
@@ -471,8 +449,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 else RenderMode();
             }
 
-            // ---------------------------------------------------------------- gather
-
             private void Gather()
             {
                 Mission mission = MissionManager.CurrentMission;
@@ -513,7 +489,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                     model.ModeReport = default;
                     model.HasModeReport = ModuleServices.TryGet(out IMissionDashboardView view) && view.TryRead(out model.ModeReport);
                 }
-                // Only while JOBS is up: reading the strike packages holds the SPACE feed open.
+
                 if (selectedPage == PageJobs) GatherJobs();
             }
 
@@ -555,7 +531,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                     }
                 }
 
-                // The summary only depends on the type multiset in order: rebuild it when that changes.
                 int signature = objectiveTypes.Count;
                 unchecked
                 {
@@ -592,7 +567,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 else model.ObjectivesActive++;
             }
 
-            /// <summary>Every source's jobs, sorted, plus the host's contract cards behind them (for the open card's detail).</summary>
             private void GatherJobs()
             {
                 model.Contracts.Clear();
@@ -623,8 +597,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 model.Jobs.Sort(jobOrder ??= CompareJobs);
             }
 
-            // ------------------------------------------------------------- helpers
-
             private static string ModeLabel(Mission mission)
             {
                 if (mission == null || mission.missionSettings == null) return "";
@@ -639,7 +611,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             private static string MissionClock(MissionManager manager) =>
                 manager == null || !MissionTimeSource.TryNow(out float time) ? "—" : AvNum.Clock(Mathf.Max(0, Mathf.FloorToInt(time)));
 
-            /// <summary>Objective-type icon: chrome (a real AvIcon), driven by the vanilla ObjectiveType.</summary>
             private static AvIcon ObjectiveIcon(string typeName)
             {
                 switch (typeName)
@@ -656,7 +627,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                     default: return AvIcon.Flag;
                 }
             }
-
         }
     }
 }

@@ -3,12 +3,8 @@ using System.Globalization;
 
 namespace BoscaliSummer.Modules.Wing.Domain
 {
-    /// <summary>Spec M7 §4: a joystick button bound to a wing command, written <c>device:button</c> — any fragment of the
-    /// joystick's name (case-insensitive) or <c>any</c>, and the button counted from 1. A colon inside the name is kept
-    /// (the button is after the last one).</summary>
     internal struct HotasBinding
     {
-        /// <summary>The name fragment to match, or null for any device.</summary>
         public string Device;
         public int Button;
 

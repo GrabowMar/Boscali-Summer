@@ -7,7 +7,6 @@ using UnityEngine.UI;
 
 namespace BoscaliSummer.Modules.Progression.Presentation
 {
-    /// <summary>State colours for the local parts: rail hue, value ink, and the selection accent.</summary>
     internal static class SqdTone
     {
         public static Color Rail(AvState state)
@@ -32,7 +31,6 @@ namespace BoscaliSummer.Modules.Progression.Presentation
         public static Color Select =>
             AvStyleHost.FuiBorder("cell", AvTheme.Selected, "on");
 
-        /// <summary>Tabler glyph that says the state without colour.</summary>
         public static AvIcon Glyph(AvState state)
         {
             switch (state)
@@ -45,13 +43,6 @@ namespace BoscaliSummer.Modules.Progression.Presentation
         }
     }
 
-    /// <summary>
-    /// Small local kit v2 parts (built from <c>AvPart</c>/<c>AvFrame</c>/<c>AvText</c>/<c>AvLay</c>)
-    /// that the SQD console's pages share. Every one of them reports <see cref="AvPart.Changed"/>
-    /// when its text can change its height, so a value that arrives after the first layout never
-    /// spills into the part below it.
-    /// </summary>
-    /// <summary>A small read-only stat: caption over a mono value. Used for compact tile rows.</summary>
     internal sealed class AvStatTile : AvPart
     {
         private readonly AvFrame frame;
@@ -93,7 +84,6 @@ namespace BoscaliSummer.Modules.Progression.Presentation
         }
     }
 
-    /// <summary>A framed portrait box: an <see cref="Image"/> with a NO VISUAL fallback word.</summary>
     internal sealed class AvPortrait : AvPart
     {
         private readonly AvFrame frame;
@@ -120,7 +110,6 @@ namespace BoscaliSummer.Modules.Progression.Presentation
 
         private Vector2 area;
 
-        /// <summary>Hover help shown in the console footer while the pointer is over the frame.</summary>
         public string Help { set { frame.raycastTarget = true; AvHelpTip.Attach(frame.gameObject, value); } }
 
         public void Set(Sprite sprite)
@@ -131,7 +120,6 @@ namespace BoscaliSummer.Modules.Progression.Presentation
             PlaceImage();
         }
 
-        /// <summary>The sprite is fitted inside the frame and centred (a corner-pivoted image would hug the top-left).</summary>
         private void PlaceImage()
         {
             float w = area.x, h = area.y;
@@ -162,7 +150,6 @@ namespace BoscaliSummer.Modules.Progression.Presentation
         }
     }
 
-    /// <summary>A thin progress bar drawn from two solid images; placed by its owning part.</summary>
     internal sealed class SqdBar
     {
         private readonly Image track, fill;
@@ -199,11 +186,6 @@ namespace BoscaliSummer.Modules.Progression.Presentation
         public void Restyle() => track.color = AvTheme.Hairline;
     }
 
-    /// <summary>
-    /// A prose block set as a quotation: a rail at the left and the text measured at the
-    /// width it will really be drawn at. Used for the pilot's service note and the paint shop's
-    /// note. An optional stencil caption heads the text; <see cref="Tone"/> repaints the rail.
-    /// </summary>
     internal sealed class SqdQuote : AvPart
     {
         private const float PadLeft = 16f, PadRight = 8f, PadY = 8f, CaptionH = 14f;
@@ -226,7 +208,6 @@ namespace BoscaliSummer.Modules.Progression.Presentation
 
         private float Head => caption.gameObject.activeSelf ? CaptionH + 2f : 0f;
 
-        /// <summary>The rail's colour; null returns it to the info hue.</summary>
         public Color? Tone
         {
             set { tone = value; bar.color = tone ?? AvTheme.RailInfo; }
@@ -261,10 +242,6 @@ namespace BoscaliSummer.Modules.Progression.Presentation
         }
     }
 
-    /// <summary>
-    /// One compact card for "nothing here yet": an icon, what is missing, what to do, and
-    /// optionally the button that does it. Replaces empty section bodies and stray captions.
-    /// </summary>
     internal sealed class SqdEmptyCard : AvPart
     {
         private const float PadX = 12f, PadY = 10f, IconW = 20f, ActionH = 26f;
@@ -328,10 +305,6 @@ namespace BoscaliSummer.Modules.Progression.Presentation
         }
     }
 
-    /// <summary>
-    /// A compact two-column readout grid inside one frame: a small caps label over a mono
-    /// value in every cell, with hairline dividers. Replaces long label/value tables.
-    /// </summary>
     internal sealed class SqdStatGrid : AvPart
     {
         private const float CellH = 40f, PadX = 12f;
@@ -343,7 +316,6 @@ namespace BoscaliSummer.Modules.Progression.Presentation
         private readonly System.Collections.Generic.List<Image> rules = new System.Collections.Generic.List<Image>(8);
         private readonly System.Collections.Generic.List<Image> dividers = new System.Collections.Generic.List<Image>(3);
 
-        /// <summary>Hover help for the whole grid (a grid is one frame, so one tip covers every cell).</summary>
         public string Help { set { frame.raycastTarget = true; AvHelpTip.Attach(frame.gameObject, value); } }
 
         public SqdStatGrid(RectTransform parent, int columns = 2)
@@ -408,12 +380,6 @@ namespace BoscaliSummer.Modules.Progression.Presentation
         }
     }
 
-    /// <summary>
-    /// One roster line: state rail, optional portrait thumb, a name, a wrapped sub line, and a
-    /// right-hand value with its own sub word. Every text is placed at construction-independent
-    /// slots on each layout, so a value that arrives late can never float unplaced. Replaces
-    /// AvRow where the right column is filled in after the first layout.
-    /// </summary>
     internal sealed class SqdRosterRow : AvPart
     {
         private const float PadX = 10f, PadY = 6f, ThumbW = 34f, ThumbH = 44f, MaxRight = 150f;
@@ -447,12 +413,10 @@ namespace BoscaliSummer.Modules.Progression.Presentation
             Restyle();
         }
 
-        /// <summary>Hover help shown in the console footer.</summary>
         public string Help { set { frame.raycastTarget = true; AvHelpTip.Attach(frame.gameObject, value); } }
 
         public void SetThumb(Sprite sprite) => thumb?.Set(sprite);
 
-        /// <summary>A thin condition bar along the bottom edge; null hides it.</summary>
         public void SetMeter(float? fraction, Color color)
         {
             bool show = fraction.HasValue;
@@ -525,10 +489,6 @@ namespace BoscaliSummer.Modules.Progression.Presentation
         }
     }
 
-    /// <summary>
-    /// A sheet of emblem proofs side by side: each a framed sprite that reports its index when
-    /// tapped. The frame, not the picture, takes the pointer, so a proof is one hit target.
-    /// </summary>
     internal sealed class SqdProofStrip : AvPart
     {
         private const float Height = 92f, Inset = 6f;

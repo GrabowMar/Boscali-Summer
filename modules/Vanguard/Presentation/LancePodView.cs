@@ -7,12 +7,6 @@ using UnityEngine.Audio;
 
 namespace BoscaliSummer.Modules.Vanguard.Presentation
 {
-    /// <summary>
-    /// Every peer with a screen: drives the LANCE model's contract joints from the pod's LanceLook. Barrel slams back at
-    /// release and eases home; Charge0..Charge6 glow strips light aft to fore with the bank, pulse when full, flash on
-    /// release and shade toward orange as the rails heat; a muzzle flash light, and a charge whine. Joints are found by
-    /// name and any that are missing are skipped. Glow materials are shared assets: only MaterialPropertyBlocks are written.
-    /// </summary>
     internal sealed class LancePodView : MonoBehaviour
     {
         private const float ViewRange = 1500f;
@@ -47,7 +41,7 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
             view.pod = pod;
             view.mount = visual.parent;
             view.Find(visual);
-            view.BuildFlash(); // a disabled light now, so the first shot does not pay for URP light setup
+            view.BuildFlash();
             return view;
         }
 
@@ -92,12 +86,11 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
             return found.ToArray();
         }
 
-        /// <summary>Muzzle flash light for a shot of this power (owner at release, others from RemoteSingleFire).</summary>
         public void PlayShot(float power)
         {
             flashAt = Time.time;
             flashPower = power;
-            if (flash == null) BuildFlash(); // the view was built without one (never expected)
+            if (flash == null) BuildFlash();
             Vector3 forward = mount != null ? mount.forward : transform.forward;
             flash.transform.position = (muzzle != null ? muzzle.position : transform.position + forward * 3f) + forward;
         }
@@ -143,12 +136,11 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
         {
             block ??= new MaterialPropertyBlock();
             float blend = LancePose.HeatBlend(look.Heat);
-            // Compared with the blend LAST PUSHED (not last frame's): the rails cool a hair per frame, so a frame-to-frame test never trips.
+
             bool blendMoved = Mathf.Abs(blend - pushedBlend) >= 0.02f;
             Color tint = Color.Lerp(Cyan, Orange, blend);
             for (int i = 0; i < strips.Length; i++)
             {
-                // A powered but unlit strip keeps a dim floor so the bank never reads as dead hardware.
                 float value = Mathf.Max(LancePose.StripIntensity(i, look.Charge, look.Charging, now, look.SinceShot, look.LastPower, look.Recharge01), 0.3f);
                 if (Mathf.Abs(value - pushed[i]) < 0.02f && !blendMoved) continue;
                 pushed[i] = value;
@@ -202,7 +194,7 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
                 whine.minDistance = 20f;
                 whine.maxDistance = WhineRange;
                 whine.rolloffMode = AudioRolloffMode.Linear;
-                // The game's volume sliders live on its mixer groups: use the group of the gun's own sound source.
+
                 weaponAudio = pod.Gun.GetComponent<AudioSource>();
             }
             AudioMixerGroup group = weaponAudio != null ? weaponAudio.outputAudioMixerGroup : null;
@@ -219,7 +211,6 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
             }
         }
 
-        // Strips back to the material's own dim glow, barrel home, light and whine off.
         private void Rest()
         {
             idle = true;

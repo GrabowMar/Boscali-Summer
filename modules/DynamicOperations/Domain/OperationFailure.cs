@@ -1,12 +1,5 @@
-
 namespace BoscaliSummer.Modules.DynamicOperations.Domain
 {
-    /// <summary>
-    /// What a deliberate dismissal costs. Aborting a contract the faction already accepted is
-    /// a real failure and costs the faction morale; dismissing an offer or letting it expire
-    /// never punishes a player who never took the job. The host applies the consequence
-    /// through the existing local MoraleAwarded event; nothing here is networked.
-    /// </summary>
     internal static class OperationFailure
     {
         internal const float AbortMoralePenalty = -1f;

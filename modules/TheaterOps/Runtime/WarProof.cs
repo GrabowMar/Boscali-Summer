@@ -9,15 +9,9 @@ using static BoscaliSummer.Core.Diagnostics.AutomationArgs;
 namespace BoscaliSummer.Modules.TheaterOps.Runtime
 {
 #if !PUBLIC_RELEASE
-    /// <summary>
-    /// Host-truth readback and levers for the unattended STR engine proof (<c>tests/ingame/str-2-war-*.json</c>, <c>str-3-reduced-*.json</c>): per faction what the staff
-    /// decided and when, and a few game-side cross-checks a scenario can compare with a constant. <c>Command</c>, <c>Track</c> and <c>Freeze</c> change state, so every verb
-    /// refuses unless a nomodkit scenario is running. Dev tooling, compiled out of public releases. Results are nested dictionaries without dots in key names; an unknown
-    /// number is -1, never NaN.
-    /// </summary>
+
     public static class WarProof
     {
-        // The contact Track keeps planted: vanilla rewrites the position of a unit it can see, so the plant is renewed right before every contact scan.
         private static FactionHQ plantHq;
         private static Unit plantUnit;
         private static float plantX, plantZ, plantUntil;
@@ -60,7 +54,7 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
             }
             TheaterResultView last = w.LastResult;
             bool ended = last != null && (last.Outcome == TheaterOutcome.Secured || last.Outcome == TheaterOutcome.Repulsed || last.Outcome == TheaterOutcome.Stalled);
-            // Secured pays the table or nothing (inside the cooldown); every other outcome pays nothing.
+
             int mismatch = last == null ? 0 : last.Outcome == TheaterOutcome.Secured
                 ? (last.Funds == 0 || last.Funds == OutcomeRewards.For(last.Kind, TheaterOutcome.Secured, true).Funds ? 0 : 1) : last.Funds != 0 ? 1 : 0;
             TheaterForcesView forces = snapshot?.Operation?.Forces;
@@ -79,7 +73,6 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
                 { "groundReason", snapshot != null ? snapshot.GroundReason.ToString() : "" },
                 { "deckCount", w.Deck.Count }, { "deckIds", string.Join(",", ids) },
                 {
-                    // Why the last ranking rejected what it did, and what it had to rank: the first thing to read when a card is missing.
                     "tally", new Dictionary<string, object>
                     {
                         { "candidates", w.Tally.Candidates }, { "badFix", w.Tally.BadFix }, { "gone", w.Tally.Gone }, { "noPresence", w.Tally.NoPresence },
@@ -112,7 +105,6 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
                 {
                     "check", new Dictionary<string, object>
                     {
-                        // -1 = not measurable (no ground report yet), so a check pairs it with result_above min 0.
                         { "stageTallyDelta", stageDelta }, { "rewardMismatch", mismatch },
                         { "rewardLedgerDelta", Math.Abs(w.RewardPaidTotal - w.ResultFunds) },
                         { "focusKeyMatchesOp", focusMatches }, { "trendWrites", w.TrendWrites },
@@ -121,7 +113,6 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
             };
         }
 
-        /// <summary>Called by the contact scan just before it reads the tracking database (see Track).</summary>
         internal static void BeforeScan(FactionHQ hq, float now)
         {
             if (plantUnit == null || !ReferenceEquals(hq, plantHq) || !(now < plantUntil) || plantUnit.disabled) return;
@@ -145,15 +136,9 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
             return count;
         }
 
-        /// <summary>A front name that is a key or a grid label rather than a place: an underscore, the old FRONT gx/gz label or an S: key.</summary>
         private static bool IdLike(string name) =>
             string.IsNullOrEmpty(name) || name.IndexOf('_') >= 0 || name.StartsWith("FRONT ", StringComparison.Ordinal) || name.StartsWith("S:", StringComparison.Ordinal);
 
-        /// <summary>
-        /// {faction (default: the seat's), verb: pick|calloff|posture, card: 0-based index into the published deck, posture: 0-2, actor: a player id}. Without an actor the seat
-        /// acts through the same path its panel uses (so the typed reply, its expiry and the lock all show); with an actor the host runs the command as that other player,
-        /// which is how a single-seat sim exercises the lock.
-        /// </summary>
         public static Dictionary<string, object> Command(Dictionary<string, object> args)
         {
             if (!InSimRun) return Failure("WarProof", "Command", "requires a nomodkit scenario run");
@@ -204,10 +189,6 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
             };
         }
 
-        /// <summary>
-        /// {faction, seconds (default 30)}: for that long, before every contact scan of the faction, plants a fresh track at the centre of an owned airbase on an existing hostile
-        /// ground vehicle (the best-hidden one), so the review counts a hostile at an owned base without a spawn. The tracked fix is what the engine reads; the unit stays where it is.
-        /// </summary>
         public static Dictionary<string, object> Track(Dictionary<string, object> args)
         {
             if (!InSimRun) return Failure("WarProof", "Track", "requires a nomodkit scenario run");
@@ -220,7 +201,7 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
             foreach (Place place in war.Places)
                 if (place.Owned && (!havePost || string.CompareOrdinal(place.Id, post.Id) < 0)) { post = place; havePost = true; }
             if (!havePost) return Failure("WarProof", "Track", faction + " holds no airbase");
-            // Any hostile ground vehicle will do; one nobody of ours tracks is best, since vanilla rewrites the position of a unit it sees.
+
             Unit pick = null;
             foreach (Unit unit in UnitRegistry.allUnits)
             {
@@ -240,7 +221,6 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
             };
         }
 
-        /// <summary>{seconds, faction (default: all)}: stalls the review, as a faulting staff would. The published picture stays and its age keeps growing; commands still work.</summary>
         public static Dictionary<string, object> Freeze(Dictionary<string, object> args)
         {
             if (!InSimRun) return Failure("WarProof", "Freeze", "requires a nomodkit scenario run");
@@ -272,7 +252,6 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
             return false;
         }
 
-        // 1 or 0: a scenario check compares numbers, and a bool is not one.
         private static int Flag(bool value) => value ? 1 : 0;
 
         private static string Key(string faction) =>

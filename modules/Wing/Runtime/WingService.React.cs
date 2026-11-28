@@ -4,23 +4,17 @@ using BoscaliSummer.Modules.Wing.Domain;
 using BoscaliSummer.Core.Math;
 namespace BoscaliSummer.Modules.Wing.Runtime
 {
-    /// <summary>TACTICAL › FORMATION's MANEUVER row (spec WMC rebuild R3; design wmc-rebuild/maneuver.md): each member in scope
-    /// flying with the wing reacts through its own brain and pipeline, then rejoins its slot on its element's task.</summary>
     internal sealed partial class WingService
     {
-        /// <summary>BEAM turns across an air threat tracked within this range.</summary>
         public static float BeamRangeMetres = 60000f;
 
         private readonly Vec3[] splitSum = new Vec3[ElementRoster.MaxElements];
         private readonly int[] splitCount = new int[ElementRoster.MaxElements];
 
-        /// <summary>Begins <paramref name="kind"/> for the members in <paramref name="who"/> (null: everyone). Returns how many
-        /// began; <paramref name="refusal"/> names each member that could not and why (null when none).</summary>
         public int React(ReactionKind kind, Func<WingMember, bool> who, out string refusal)
         {
             refusal = null;
-            // First pass: the middle of those that can fly one, per element (SPLIT turns each element's pair apart across its
-            // own lead's track; review R3b: one centroid over a split wing turned both of a pair the same way).
+
             for (int e = 0; e < splitSum.Length; e++)
             {
                 splitSum[e] = Vec3.Zero;
@@ -65,7 +59,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
 
         private static bool InScope(WingMember m, Func<WingMember, bool> who) => !m.Released && m.Alive && (who == null || who(m));
 
-        /// <summary>Why a member cannot maneuver now (null: it can): only one flying with the wing in our own state does.</summary>
         private static string CannotReact(WingMember m)
         {
             if (m.OnGround) return "on the ground";

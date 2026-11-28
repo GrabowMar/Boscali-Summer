@@ -4,7 +4,6 @@ using UnityEngine;
 
 namespace NOAvionics
 {
-    /// <summary>Text input: navigation stripped, Rewired keyboard held while focused (flight keys never fire).</summary>
     public sealed class AvField : AvPart
     {
         private readonly AvFrame frame;

@@ -2,8 +2,6 @@ using BoscaliSummer.Modules.Wing.Domain;
 using BoscaliSummer.Modules.Wing.Runtime;
 namespace BoscaliSummer.Modules.Wing.Presentation
 {
-    /// <summary>A squadron pilot's status as WING and the room's SQUADRON read it (PilotStatuses.Of over the roster, the wing and search
-    /// and rescue), and the number it reads with: the member it flies, or the helicopter going for it.</summary>
     internal static class WmcPilots
     {
         public static PilotStatus StatusOf(WingPilot p, WingService wing, out int number)
@@ -19,7 +17,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             return s;
         }
 
-        /// <summary>The wing member this pilot flies, or null.</summary>
         public static WingMember MemberOf(WingPilot p, WingService wing)
         {
             if (wing == null || p == null) return null;

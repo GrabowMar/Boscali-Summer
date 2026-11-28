@@ -82,8 +82,7 @@ namespace BoscaliSummer.Core.Ui
             {
                 if (control.Label != label || !control.Interactable) continue;
                 Canvas.ForceUpdateCanvases();
-                // nomodkit disables native event processing to isolate the sandbox from desktop input.
-                // Its scene EventSystem can still raycast synchronously without enabling that input.
+
                 var events = EventSystem.current != null ? EventSystem.current : FindObjectOfType<EventSystem>(true);
                 if (events == null) throw new System.InvalidOperationException("No scene EventSystem for dashboard click.");
                 var corners = new Vector3[4];

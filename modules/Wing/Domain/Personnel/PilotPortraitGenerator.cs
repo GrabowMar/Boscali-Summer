@@ -2,17 +2,12 @@ using System;
 using BoscaliSummer.Core.Contracts;
 namespace BoscaliSummer.Modules.Wing.Domain
 {
-    /// <summary>Body-specific portrait asset pool. The source art and outfit proportions differ by body.</summary>
     internal enum PortraitBody
     {
         Male = 0,
         Female = 1,
     }
 
-    /// <summary>
-    /// Persisted, editor-facing portrait choices. Values are semantic selectors, never atlas tile IDs.
-    /// Hair zero means bald; accessory zero means no equipment.
-    /// </summary>
     internal readonly struct PortraitSelection : IEquatable<PortraitSelection>
     {
         public PortraitBody Body { get; }
@@ -55,7 +50,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
         public static bool operator !=(PortraitSelection left, PortraitSelection right) => !left.Equals(right);
     }
 
-    /// <summary>Renderer-only atlas layer addresses resolved from a <see cref="PortraitSelection"/>.</summary>
     internal readonly struct ResolvedPortraitParts
     {
         public int FaceTile { get; }
@@ -76,7 +70,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
         }
     }
 
-    /// <summary>Registered paper doll: backdrop, body, face, hair, front collar and equipment. RGBA rows run bottom-up, like Unity.</summary>
     internal static class PilotPortraitGenerator
     {
         public const int Width = 256;
@@ -88,9 +81,9 @@ namespace BoscaliSummer.Modules.Wing.Domain
         public const int AtlasTileCount = AtlasColumns * AtlasRows;
 
         public const int FacesPerBody = 8;
-        public const int HairCount = 9;       // 0 is bald, 1-8 are hair layers.
+        public const int HairCount = 9;
         public const int UniformCount = 14;
-        public const int AccessoryCount = 8;  // 0 is none, 1-7 are faction-specific equipment layers.
+        public const int AccessoryCount = 8;
         public const int BackdropCount = 8;
 
         private const int MaleFaceStart = 0;
@@ -201,10 +194,8 @@ namespace BoscaliSummer.Modules.Wing.Domain
             }
         }
 
-        /// <summary>Identity owns body, face, hair and scene; changing service changes clothing/equipment. Faction 0 is BDF, 1 is PALA.</summary>
         public static PortraitSelection Select(string identity, PortraitRole role, int faction = -1)
         {
-            // String.GetHashCode is process-dependent; an identity must keep its look across launches.
             uint hash = 2166136261;
             foreach (char c in identity ?? "WingCommand") hash = unchecked((hash ^ c) * 16777619);
             var random = new Random(unchecked((int)hash));
@@ -214,7 +205,7 @@ namespace BoscaliSummer.Modules.Wing.Domain
             int backdrop = random.Next(BackdropCount);
             int identityFaction = random.Next(2);
             int service = faction == 0 || faction == 1 ? faction : identityFaction;
-            // Clothing gets its own draw so adding outfits never rerolls anatomy, scenes or equipment.
+
             int variation = new Random(unchecked((int)(hash ^ 0x6D2B79F5u))).Next(role == PortraitRole.Commander ? 2 : 3);
             return new PortraitSelection(body, face, hair, UniformFor(role, service, variation), AccessoryFor(role, random.Next(4)), backdrop);
         }
@@ -244,7 +235,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
         public static byte[] Compose(PortraitSelection selection, byte[] atlas) =>
             FinishDisplay(ComposeLayers(selection, atlas));
 
-        // Unfinished pixels keep anatomical/layer checks independent of the display treatment.
         internal static byte[] ComposeLayers(PortraitSelection selection, byte[] atlas)
         {
             if (atlas == null || atlas.Length != AtlasWidth * AtlasHeight * 4)
@@ -275,7 +265,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             var finished = new byte[pixels.Length];
             for (int y = 0; y < Height; y++)
             {
-                // Static scanlines use portrait coordinates, independent of Unity's bottom-up storage.
                 int shade = (Height - 1 - y) % 4 == 2 ? 220 : 256;
                 int lower = Math.Max(0, y - 1) * Width * 4;
                 int upper = Math.Min(Height - 1, y + 1) * Width * 4;
@@ -286,7 +275,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
                     int right = (y * Width + Math.Min(Width - 1, x + 1)) * 4;
                     for (int c = 0; c < 3; c++)
                     {
-                        // Half-pixel soft focus: retain the center and blend only its immediate neighbors.
                         int soft = (pixels[p + c] * 8 + 2 * (pixels[left + c] + pixels[right + c] +
                             pixels[lower + x * 4 + c] + pixels[upper + x * 4 + c]) + 8) / 16;
                         finished[p + c] = (byte)((soft * shade + 128) / 256);
@@ -330,12 +318,12 @@ namespace BoscaliSummer.Modules.Wing.Domain
                     if (atlas[((bottom + Height - 1 - top) * AtlasWidth + left + x) * 4 + 3] >= 230) underside = top;
                 minimumTop[x] = underside < 0 ? -1 : Math.Max(0, underside - 2);
             }
-            // Empty edge columns follow the nearest actual brim, including a tilted cap's lower side.
+
             int[] supported = (int[])minimumTop.Clone();
             for (int x = 0; x < Width; x++)
             {
                 if (supported[x] >= 0) continue;
-                minimumTop[x] = 0; // An empty equipment layer must leave hair visible.
+                minimumTop[x] = 0;
                 for (int distance = 1; distance < Width; distance++)
                 {
                     int nearest = x - distance >= 0 && supported[x - distance] >= 0 ? x - distance :
@@ -362,7 +350,7 @@ namespace BoscaliSummer.Modules.Wing.Domain
                     int source = ((bottom + sourceY) * AtlasWidth + left + x) * 4;
                     int target = (y * Width + x) * 4;
                     int alpha = atlas[source + 3];
-                    // Empty pixels are skipped; only edges need alpha blending.
+
                     if (alpha == 0) continue;
                     if (alpha == 255)
                     {

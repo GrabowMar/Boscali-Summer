@@ -5,10 +5,6 @@ using BoscaliSummer.Core.Contracts;
 
 namespace BoscaliSummer.Modules.Nation.Domain
 {
-    /// <summary>
-    /// The faction snapshot as bytes: what a client needs to draw the nation and its politics, nothing it could act on. Timers travel as
-    /// seconds left (clocks differ between peers); the client ages them locally. Layout version <see cref="Version"/>; bump it with any change.
-    /// </summary>
     internal static class NationWire
     {
         public const byte Version = 2;
@@ -43,7 +39,6 @@ namespace BoscaliSummer.Modules.Nation.Domain
                     Text(w, s.Name); Text(w, s.Code); w.Write(s.Aircraft); w.Write((short)s.Count); w.Write((short)s.Target);
                 }
 
-                // Politics.
                 w.Write(v.WarSupport);
                 int moves = Math.Min(v.Moves.Count, PoliticsRules.MaxMoves);
                 w.Write((byte)moves);
@@ -61,7 +56,6 @@ namespace BoscaliSummer.Modules.Nation.Domain
             }
         }
 
-        /// <summary>False (and <paramref name="v"/>'s lists left cleared) on a wrong version, a short or oversized buffer or any out-of-range value.</summary>
         public static bool TryUnpack(byte[] data, int count, NationView v)
         {
             v.Plants.Clear();
@@ -123,7 +117,6 @@ namespace BoscaliSummer.Modules.Nation.Domain
 
         private static bool Finite(float f) => !float.IsNaN(f) && !float.IsInfinity(f);
 
-        /// <summary>A clock as whole seconds left, 0..65535.</summary>
         private static ushort Seconds(float s) => s <= 0f || float.IsNaN(s) ? (ushort)0 : s >= 65535f ? ushort.MaxValue : (ushort)Math.Ceiling(s);
 
         private static void Text(BinaryWriter w, string text)

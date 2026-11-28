@@ -43,7 +43,7 @@ namespace BoscaliSummer.Modules.Megaplane
                 MegaplaneBatteryMount mount = __instance.GetComponentInParent<MegaplaneBatteryMount>();
                 if (mount == null) return true;
                 if (firingUnit.disabled || !mount.Available) return false;
-                // Native remote continuous-fire replays carry no target. The turret aim is synchronized separately.
+
                 if (weaponStation.TurretCount() > 1 && (!mount.Turret.IsOnTarget() || firingUnit.LocalSim && !mount.AimsAt(target))) return false;
                 foreach (Transform muzzle in Muzzles(__instance))
                 {
@@ -78,7 +78,7 @@ namespace BoscaliSummer.Modules.Megaplane
             try
             {
                 if (__instance.GetComponentInParent<MegaplaneBatteryMount>() == null) return;
-                // Native SetTarget uses Weapons[0] as the origin, which in a battery belongs to a different mount.
+
                 Solver(__instance).SetTarget(owner, __instance.GetTarget(), Elevation(__instance), __instance.GetWeaponStation().WeaponInfo);
             }
             catch (Exception e) { PatchGuard.Report("Megaplane.BatteryAim", e); }
@@ -106,14 +106,13 @@ namespace BoscaliSummer.Modules.Megaplane
         {
             if (launcher.ammo <= 0 || Time.timeSinceLevelLoad - LastLaunch(launcher) < LaunchInterval(launcher)) return false;
             MegaplaneBatteryMount mount = launcher.GetComponentInParent<MegaplaneBatteryMount>();
-            // A remote owner's launch command has passed native aircraft authority. A dedicated server can receive it
-            // without consuming its own ClientRpc for that player's selected station.
+
             return mount != null && mount.Available && (!aircraft.LocalSim || mount.AimsAt(target) || aircraft.weaponManager.currentWeaponStation == station);
         }
     }
 
     [HarmonyPatch]
-    // CYBER checks the launch before the silo dispatch handles this battery.
+
     [HarmonyAfter("com.marci.boscalisummer.module.support")]
     internal static class MegaplaneSiloSelectPatch
     {
@@ -165,7 +164,6 @@ namespace BoscaliSummer.Modules.Megaplane
                     !MegaplaneSiloBattery.CanUse(aircraft, target, weaponStation, __instance)) return false;
                 if (!aircraft.IsServer && aircraft.LocalSim)
                 {
-                    // The vanilla ship launcher spawns on LocalSim, which on a client is the wrong peer.
                     if (!aircraft.HasAuthority) return false;
                     aircraft.CmdLaunchMissile(weaponStation.Number, target, aimpoint);
                     weaponStation.LastFiredTime = Time.timeSinceLevelLoad;
@@ -186,14 +184,12 @@ namespace BoscaliSummer.Modules.Megaplane
                 MegaplaneSiloBattery.NextCell(weaponStation) = (weaponStation.Weapons.IndexOf(__instance) + 1) % weaponStation.Weapons.Count;
                 if (!aircraft.IsServer)
                 {
-                    // Cosmetic replay after the server's authoritative ammo update.
                     weaponStation.Ammo = __state.Value.StationAmmo;
                     weaponStation.Updated();
                     return;
                 }
                 if (!aircraft.LocalSim)
                 {
-                    // Native Fire has updated the selected cell and emitted effects. Remote pilots still need a host spawn.
                     Transform cell = LaunchTransform(__instance);
                     Vector3 velocity = inheritedVelocity + cell.TransformDirection(Ejection(__instance));
                     NetworkSceneSingleton<Spawner>.i.SpawnMissile(__instance.missile, cell.position, cell.rotation, velocity, target, aircraft);

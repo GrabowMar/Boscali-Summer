@@ -1,4 +1,3 @@
-
 namespace BoscaliSummer.Modules.TheaterOps.Domain
 {
     internal enum NavalRole { Patrol, Screen, CoastalSupport, Withdraw }
@@ -7,7 +6,6 @@ namespace BoscaliSummer.Modules.TheaterOps.Domain
     {
         internal const float AssignmentRadius = 12000f;
 
-        // Separate ships along and across the objective instead of sending a fleet to one point.
         internal static void Position(NavalRole role, float x, float z, int shipId, int leg,
             out float destinationX, out float destinationZ)
         {

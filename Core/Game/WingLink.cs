@@ -7,11 +7,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Core.Game
 {
-    /// <summary>
-    /// In-tree Wing API adapter. Presence and map gestures retain the shared protocol;
-    /// squad features resolve the Wing feature's contract and fail closed while it is
-    /// missing. Same surface the external-plugin adapter had, so call sites are untouched.
-    /// </summary>
     internal static class WingLink
     {
         private const string WingNotInstalled = "The Wing feature is not installed.";
@@ -48,7 +43,6 @@ namespace BoscaliSummer.Core.Game
             catch (Exception error) { FailSquad(error); return false; }
         }
 
-        /// <summary>Borrowed Wing-owned portrait with role-specific clothing and equipment.</summary>
         public static Sprite PersonnelPortrait(string name, string callsign, PortraitRole role, int faction = -1)
         {
             if (!ResolveSquad()) return null;
@@ -85,7 +79,6 @@ namespace BoscaliSummer.Core.Game
 
         public static void ReleaseAceWing(Aircraft[] wing, bool destroy)
         {
-            // Preserve cleanup even if another API operation faulted after a successful spawn.
             ResolveSquad();
             if (squad == null) return;
             try { squad.ReleaseWing(wing, destroy); }
@@ -113,9 +106,6 @@ namespace BoscaliSummer.Core.Game
             catch (Exception error) { FailSquad(error); return false; }
         }
 
-        // ---- Saved pilots ------------------------------------------------------------
-
-        /// <summary>Borrow a Wing-owned portrait; preview is updated in place. Never destroy the sprite.</summary>
         public static Sprite PilotPortraitForSelection(
             int body, int face, int hair, int uniform, int accessory, int backdrop, bool preview = false)
         {
@@ -145,7 +135,6 @@ namespace BoscaliSummer.Core.Game
             catch (Exception error) { FailSquad(error); return false; }
         }
 
-        /// <summary>The saved pilots' callsigns (empty when Wing is off).</summary>
         public static string[] SavedPilotCallsigns()
         {
             if (!ResolveSquad()) return Array.Empty<string>();
@@ -155,12 +144,9 @@ namespace BoscaliSummer.Core.Game
 
         public static bool IsWingMember(int persistentIdHash)
         {
-            // The in-tree wing publishes its roster on the presence board on every
-            // roster change; an empty board means no wing, with no fallback to call.
             return WingApiVersions.IsWingMember(WingMemberIdsThisFrame(), null, persistentIdHash);
         }
 
-        /// <summary>Returns false when the wing's membership source is unavailable.</summary>
         public static bool TryIsWingMember(int persistentIdHash, out bool member)
         {
             member = false;
@@ -183,8 +169,6 @@ namespace BoscaliSummer.Core.Game
 
         public static int WingCount => PresenceBoard.GetInts(PresenceBoard.WingMemberIds).Length;
 
-        /// <summary>Live friendly wingmen in published wing order; a null entry is a slot no
-        /// longer in the scene. The destination list is reused by the caller.</summary>
         public static void ResolveWingAircraft(List<Aircraft> destination)
         {
             if (destination == null) return;
@@ -207,7 +191,6 @@ namespace BoscaliSummer.Core.Game
 
         public static bool WingMapGestureArmed => MapPicker.IsOwner(MapPicker.WingPoint);
 
-        // Every call: the mission prompt can switch Wing off or back on, and a new provider clears an old failure.
         private static bool ResolveSquad()
         {
             ModuleServices.TryGet(out IWingSquad service);

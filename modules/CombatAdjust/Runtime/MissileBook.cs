@@ -4,20 +4,16 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.CombatAdjust.Runtime
 {
-    /// <summary>
-    /// Every missile alive on this peer and what the module decided about it. The aim offsets (seeker failure, smoke, decoy) are summed
-    /// here; <see cref="TryOffset"/> is O(1) and allocation-free while no missile carries one.
-    /// </summary>
     internal sealed class MissileBook
     {
         internal sealed class Entry
         {
             public SeekerKind Kind;
-            /// <summary>The seeker sets a proximity fuse (ARH, SARH, ARM, IR, OpticalSeeker); others cannot have a dud fuse.</summary>
+
             public bool Fusable;
-            /// <summary>The last valid target. Vanilla clears targetID (ARH terminal mode, ARM on a dark radar) while the seeker keeps homing.</summary>
+
             public PersistentID LastTarget;
-            /// <summary>The radar this anti-radiation missile made go dark; it stays hunted for the missile's life, whatever its targetID says.</summary>
+
             public uint EmconRadar;
             public bool Dud;
             public float FailAt = -1f;
@@ -72,7 +68,6 @@ namespace BoscaliSummer.Modules.CombatAdjust.Runtime
             }
         }
 
-        /// <summary>Call after changing an entry's offsets.</summary>
         public void Touch(Missile m, Entry e)
         {
             if (e.Fault != Vector3.zero || e.Smoke != Vector3.zero || e.Decoy != Vector3.zero) offset.Add(m);
@@ -94,7 +89,6 @@ namespace BoscaliSummer.Modules.CombatAdjust.Runtime
             offset.Clear();
         }
 
-        /// <summary>The id every peer seeds with (instance id only if the persistent id is not assigned yet).</summary>
         public static uint Id(Missile m) => m.persistentID.Id != 0 ? m.persistentID.Id : unchecked((uint)m.GetInstanceID());
 
         public static MissileSeeker SeekerOf(Missile m)

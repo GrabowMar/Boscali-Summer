@@ -6,21 +6,16 @@ using static BoscaliSummer.Modules.Wing.Domain.WmcText;
 
 namespace BoscaliSummer.Modules.Wing.Domain
 {
-    /// <summary>One PERKS card on the dossier.</summary>
     internal struct PerkCard
     {
         public string Title, Line, Tip;
         public bool Owned, Locked;
     }
 
-    /// <summary>The dossier's PERKS 2×2 (spec WMC rebuild §WING; critique §8.5): owned perks in order with a short line (the full description
-    /// in the tooltip), locked slots naming the rank and XP that earn them (slot n opens at rank n, or at
-    /// once with Talented), and a fourth card that lists the rest by name when a pilot has more than four.</summary>
     internal static class PerkCards
     {
         public const int LineChars = 64, Slots = 4;
 
-        /// <summary>The description's first sentence, cut at a word to fit two card lines.</summary>
         public static string Short(PilotPerk p)
         {
             string d = PilotPerks.Description(p);
@@ -30,8 +25,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             return WmcText.Cut(first, LineChars);
         }
 
-        /// <summary>A badge's line: the text whole when it fits <paramref name="max"/>, else up to its last clause break (; , .) inside it,
-        /// else cut at a word. No ellipsis.</summary>
         public static string Badge(string line, int max)
         {
             if (string.IsNullOrEmpty(line) || line.Length <= max) return line ?? "";

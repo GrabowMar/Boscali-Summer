@@ -2,11 +2,8 @@ using System;
 
 namespace BoscaliSummer.Modules.Ares.Domain
 {
-    /// <summary>What the SPAWN list shows.</summary>
     internal enum AresKind { Air, Ground, Naval, Structure, Kit }
 
-    /// <summary>One member of a kit: a unit found by its preferred game key, else the first whose key or name holds the keyword,
-    /// at an offset from the click (x right, z forward of the placement heading, metres). A key "#n" is the n-th ship in the catalog.</summary>
     internal readonly struct AresKitMember
     {
         public AresKitMember(string key, string keyword, float x, float z)
@@ -36,7 +33,6 @@ namespace BoscaliSummer.Modules.Ares.Domain
         public readonly AresKitMember[] Members;
     }
 
-    /// <summary>Pure geometry and data for ARES: where a group stands, which way a drag points, where a barrage falls, what a kit holds.</summary>
     internal static class AresMath
     {
         public static readonly AresKit[] Kits =
@@ -74,8 +70,6 @@ namespace BoscaliSummer.Modules.Ares.Domain
                 new AresKitMember("#2", "", 420f, -320f))
         };
 
-        /// <summary>Offset (right, forward) of unit <paramref name="index"/> of <paramref name="count"/>: rows of up to four, centred on
-        /// the click, each row <paramref name="spacing"/> behind the one before.</summary>
         public static void Slot(int index, int count, float spacing, out float right, out float forward)
         {
             int perRow = Math.Clamp(count, 1, 4);
@@ -85,7 +79,6 @@ namespace BoscaliSummer.Modules.Ares.Domain
             forward = -row * spacing;
         }
 
-        /// <summary>A local (right, forward) offset turned to the world (x east, z north) for a heading in degrees from north.</summary>
         public static void Rotate(float right, float forward, float headingDeg, out float x, out float z)
         {
             double h = headingDeg * Math.PI / 180.0;
@@ -94,7 +87,6 @@ namespace BoscaliSummer.Modules.Ares.Domain
             z = (float)(-right * s + forward * c);
         }
 
-        /// <summary>The heading (degrees from north, 0..360) a press-drag-release points; <paramref name="fallback"/> under 5 m of drag.</summary>
         public static float HeadingFromDrag(float dx, float dz, float fallback)
         {
             if (dx * dx + dz * dz < 25f) return fallback;
@@ -102,7 +94,6 @@ namespace BoscaliSummer.Modules.Ares.Domain
             return (float)((deg + 360.0) % 360.0);
         }
 
-        /// <summary>Barrage impact <paramref name="index"/>: a deterministic point spread evenly over a disk of <paramref name="radius"/>.</summary>
         public static void Barrage(int seed, int index, float radius, out float x, out float z)
         {
             uint h = Hash((uint)seed * 2654435761u ^ (uint)index * 40503u);
@@ -112,7 +103,6 @@ namespace BoscaliSummer.Modules.Ares.Domain
             z = (float)(Math.Sin(angle) * r);
         }
 
-        /// <summary>"07:00" for an hour of the day; wraps past 24.</summary>
         public static string Hour(float hour)
         {
             float h = ((hour % 24f) + 24f) % 24f;

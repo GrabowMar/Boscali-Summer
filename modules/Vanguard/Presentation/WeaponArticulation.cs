@@ -3,7 +3,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Vanguard.Presentation
 {
-    /// <summary>Every peer: visual wing deployment from the missile's age; never changes aero or colliders.</summary>
     internal sealed class WeaponArticulation : MonoBehaviour
     {
         private const float DeployStart = 0.3f;
@@ -16,13 +15,13 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
         private Vector3 leftAxis;
         private Vector3 rightAxis;
         private float swing;
-        private float sign = 1f; // MANTA: -1, its panels fold about forward the other way round (down and under)
+        private float sign = 1f;
         private const float MantaFold = 180f;
 
         public static void Attach(Missile missile)
         {
             VanguardRole role = VanguardKeys.RoleOf(missile.definition.jsonKey);
-            // MALD-J (Jammer) is animated by MaldjEmitter; REMORA (Drone) folds its wings here.
+
             if (role != VanguardRole.Decoy && role != VanguardRole.Torpedo && role != VanguardRole.Drone) return;
             if (missile.GetComponent<WeaponArticulation>() != null) return;
             Transform visual = missile.transform.Find("VanguardVisual");
@@ -38,16 +37,12 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
             animation.missile = missile;
             animation.left = left;
             animation.right = right;
-            // FBX bakes its axes and the visual root adds +90X. Use the weapon's physical up in each
-            // parent frame, preserving imported joint rotations. LOD wing meshes are children of these joints.
+
             animation.leftAxis = left.parent.InverseTransformDirection(missile.transform.up);
             animation.rightAxis = right.parent.InverseTransformDirection(missile.transform.up);
-            // The MALD-X FBX holds the flight pose. ORCA and REMORA hold the stowed pose (MECHANICS.md part contract), so
-            // their deployed rotation is the rest pose swung open by the model's fold angle: Orca.py 90, Remora.py STOW_DEG 68.
+
             if (missile.definition.jsonKey == VanguardKeys.Manta && Runtime.StoreArt.Prefab(Runtime.StoreArt.Manta) != null)
             {
-                // XQ-90 MANTA (baked model, deployed rest pose): the outer panels unfold from 180 deg down-and-under about their
-                // crank hinge (the airframe's forward axis), away from the carrier's wing. Port turns +, starboard - about forward.
                 animation.leftAxis = left.parent.InverseTransformDirection(missile.transform.forward);
                 animation.rightAxis = right.parent.InverseTransformDirection(missile.transform.forward);
                 animation.swing = MantaFold;
@@ -77,15 +72,13 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
         private void Apply()
         {
             float deployment = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(DeployStart, DeployEnd, missile.timeSinceSpawn));
-            // Port (-X) and starboard (+X) fold aft around Unity up; source Blender Z rotations reverse handedness.
+
             float fold = swing * (1f - deployment);
             left.localRotation = Quaternion.AngleAxis(-fold * sign, leftAxis) * leftDeployed;
             right.localRotation = Quaternion.AngleAxis(fold * sign, rightAxis) * rightDeployed;
             if (deployment >= 1f) enabled = false;
         }
 
-        /// <summary>The MANTA's carriage fold: both outer panels (WingL/WingR of the baked model under <paramref name="model"/>)
-        /// turned <paramref name="degrees"/> down about <paramref name="frame"/>'s forward axis, from the model's deployed rest pose.</summary>
         public static void FoldManta(Transform model, Transform frame, float degrees)
         {
             foreach (Transform joint in model.GetComponentsInChildren<Transform>(true))
@@ -97,10 +90,6 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
         }
     }
 
-    /// <summary>
-    /// One hinged part of a baked model (HAMILCAR, KESTREL). Only localRotation is ever written, about a missile axis taken into
-    /// the joint's parent frame at rest: the FBX joints carry their own baked axes and a 100x scale, and neither may change.
-    /// </summary>
     internal struct RigJoint
     {
         public Transform Part;

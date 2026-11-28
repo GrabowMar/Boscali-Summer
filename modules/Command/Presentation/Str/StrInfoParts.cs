@@ -6,11 +6,6 @@ using UnityEngine.UI;
 
 namespace BoscaliSummer.Modules.Command.Presentation
 {
-    /// <summary>
-    /// The STATUS tab's chain of command: an OWN / ENEMY switch, the side's officers as a top-down org chart (theater on top, components under it, bases under their own component), and the dossier of the
-    /// selected officer. Read only: the one action is LOCATE on an enemy officer whose post is on the strike list. The selection and the side are the
-    /// panel's own state; every word comes from the model. When there is no staff board the part shows the one stated reason instead.
-    /// </summary>
     internal sealed class StrChainPart : StrPart
     {
         private const float Pad = 8f, CardH = 84f, CardGap = 8f, CardVGap = 26f, CardMaxW = 180f, ButtonW = 74f, ButtonH = 26f, PortraitSize = 56f, TraitH = 20f, DossierPad = 10f;
@@ -104,7 +99,7 @@ namespace BoscaliSummer.Modules.Command.Presentation
         private StrAct ChooseSide(bool toEnemy)
         {
             if (enemySide != toEnemy) { enemySide = toEnemy; selected = -1; }
-            if (Vm != null) Bind(Vm);   // Bind, not Apply: a placed part places its children again, or the rows that appeared would sit unplaced
+            if (Vm != null) Bind(Vm);
             return Allowed;
         }
 
@@ -136,7 +131,6 @@ namespace BoscaliSummer.Modules.Command.Presentation
             for (int i = 0; i < shown; i++) if (list[i].Id == selected) selectedRow = i;
             if (selectedRow < 0 && shown > 0) { selectedRow = 0; selected = list[0].Id; }
 
-            // With no board there is nothing to switch: the buttons go, rather than stay as controls that do nothing.
             own.SetActive(roster);
             enemy.SetActive(roster);
             if (roster)
@@ -152,7 +146,6 @@ namespace BoscaliSummer.Modules.Command.Presentation
             string noteText = !roster ? "" : enemySide ? s.EnemyNote : s.OwnNote;
             AvText.Set(note, noteText);
 
-            // The cards stand where the chart puts them: Lay shows the ones the side needs, so a side with no officers shows none.
             for (int i = 0; i < cards.Length; i++) cards[i].Frame.gameObject.SetActive(false);
             lines.gameObject.SetActive(false);
             for (int i = 0; i < shown; i++)
@@ -256,7 +249,6 @@ namespace BoscaliSummer.Modules.Command.Presentation
             return y + 2f;
         }
 
-        // The cards and the connector lines the plan laid out; an empty card (an office nobody holds) is a dashed outline.
         private void PlaceChart(float top, float width)
         {
             lines.gameObject.SetActive(true);
@@ -278,7 +270,7 @@ namespace BoscaliSummer.Modules.Command.Presentation
                 AvLay.Place(c.Top.rectTransform, 0f, 0f, g.W, 2f);
                 AvLay.Place(c.PortraitFrame.rectTransform, 7f, 8f, 36f, 36f);
                 AvLay.Place(c.Icon.rectTransform, 7f, 8f, 36f, 36f);
-                AvLay.Place(c.Rank.rectTransform, 49f, 5f, text, 16f);   // a Micro line needs 16 high or the ellipsis swallows it
+                AvLay.Place(c.Rank.rectTransform, 49f, 5f, text, 16f);
                 AvLay.Place(c.Name.rectTransform, vacant ? 7f : 49f, vacant ? 22f : 21f, vacant ? inner : text, 18f);
                 AvLay.Place(c.Office.rectTransform, 7f, vacant ? 44f : 48f, inner, 16f);
                 AvLay.Place(c.Light.rectTransform, 7f, 70f, 6f, 6f);
@@ -307,7 +299,6 @@ namespace BoscaliSummer.Modules.Command.Presentation
             for (float d = 0f; d < h; d += 9f) { float len = Mathf.Min(5f, h - d); lines.Add(x, y + d, 1f, len); lines.Add(x + w - 1f, y + d, 1f, len); }
         }
 
-        // The cards' colours: the selected one is raised, framed and capped in the selection colour; an empty one is faint.
         private void PaintCards()
         {
             lines.color = AvInk.Frame.WithAlpha(0.75f);
@@ -339,7 +330,6 @@ namespace BoscaliSummer.Modules.Command.Presentation
             }
         }
 
-        // The dossier card of the selected officer; returns its height.
         private float Dossier(float width, float top, StrOfficerRow o, bool place)
         {
             float textX = DossierPad + PortraitSize + 12f, textW = width - textX - DossierPad;

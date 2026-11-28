@@ -11,18 +11,10 @@ using static BoscaliSummer.Core.Diagnostics.AutomationArgs;
 
 namespace BoscaliSummer.Vanguard
 {
-    /// <summary>
-    /// SKYWELL pit-stop sim hooks (tests/ingame/vg-skywell.json). Inert outside a nomodkit scenario, like the rest of Step.
-    /// A receiver is named with <c>"rx": "&lt;registered id&gt;"</c> (the runner passes the live aircraft as <c>rxUnit</c>), so a
-    /// scenario can queue several receivers on one tanker and read each one's own tally afterwards, with no timing guesses.
-    /// A hook that names an <c>rx</c> never falls back to the global <c>receiver</c>: only a call without <c>rx</c> (the
-    /// vg-skywell-hold.json and vg-skywell-chimera.json path) does.
-    /// </summary>
     public static partial class VanguardAutomation
     {
         private static Aircraft Rx(Dictionary<string, object> args) => Has(args, "rx") ? Arg(args, "rxUnit") as Aircraft : receiver;
 
-        /// <summary>Use a scenario's aircraft as-is when it already carries the native kit.</summary>
         private static Dictionary<string, object> SkywellBind(Dictionary<string, object> args)
         {
             Aircraft candidate = Arg(args, "idUnit") as Aircraft;
@@ -34,14 +26,12 @@ namespace BoscaliSummer.Vanguard
                 ["receiverBound"] = receiver != null, ["kit"] = 1 };
         }
 
-        /// <summary>The seated local aircraft; with an <c>rx</c> named, that must be it.</summary>
         private static Aircraft SeatedRx(Dictionary<string, object> args)
         {
             if (!GameManager.GetLocalAircraft(out Aircraft me) || me == null) return null;
             return Has(args, "rx") && !ReferenceEquals(Arg(args, "rxUnit"), me) ? null : me;
         }
 
-        /// <summary>The first standard loadout that actually carries weapons (a default AI spawn may be bare).</summary>
         private static NuclearOption.SavedMission.Loadout ArmedLoadout(Aircraft a)
         {
             foreach (StandardLoadout sl in a.definition.aircraftParameters.StandardLoadouts ?? Array.Empty<StandardLoadout>())
@@ -49,13 +39,6 @@ namespace BoscaliSummer.Vanguard
             return null;
         }
 
-        /// <summary>
-        /// Give an addon aircraft's prefab (<c>type</c>: unit-name substring) a network prefab hash when it has none, before a scenario
-        /// spawns it. The Aryx MC-260 Chimera ships with hash 0 and Blueprinter assigns one while it loads, in the menu. Under the sim's
-        /// -autoHost the mission scene loads before Blueprinter is done: the prefab, not referenced by the encyclopedia yet, is unloaded
-        /// with the menu and comes back from its bundle with hash 0, and the spawner throws "Empty prefabHash and sceneId". Blueprinter's
-        /// own rule: the lowest free positive hash. Host only (a client would need the same hash registered), which is all a scenario is.
-        /// </summary>
         private static Dictionary<string, object> NetPrefab(string type)
         {
             AircraftDefinition def = type == null ? null : Encyclopedia.i.aircraft.Find(d =>
@@ -77,10 +60,6 @@ namespace BoscaliSummer.Vanguard
                 ["hashBefore"] = before, ["hash"] = identities.Length > 0 ? identities[0].PrefabHash : 0, ["assigned"] = assigned };
         }
 
-        /// <summary>
-        /// Arm the named receiver; give the weapons a moment to spawn before draining it. A seated player pays for rounds, so
-        /// <c>funds</c> tops its allocation up (AI receivers are free).
-        /// </summary>
         private static Dictionary<string, object> SkywellArm(Dictionary<string, object> args)
         {
             Aircraft rx = Rx(args);
@@ -93,11 +72,6 @@ namespace BoscaliSummer.Vanguard
             return new Dictionary<string, object> { ["ok"] = true, ["armed"] = armed != null ? 1 : 0, ["allocation"] = player != null ? player.Allocation : -1f };
         }
 
-        /// <summary>
-        /// Set the receiver's standing pit order and priority station (order both/fuel/munitions, station n | -1 | "last").
-        /// <c>"via": "radial"</c> goes through the SEATED aircraft's radial contract (ISkywellControl: HUD mirror, order intent,
-        /// host SetPrefs) instead of straight into the service.
-        /// </summary>
         private static Dictionary<string, object> SkywellPit(Dictionary<string, object> args)
         {
             bool radial = Text(args, "via") == "radial";
@@ -106,7 +80,7 @@ namespace BoscaliSummer.Vanguard
             string word = Text(args, "order") ?? "both";
             PitOrder order = word == "fuel" ? PitOrder.Fuel : word == "munitions" ? PitOrder.Munitions : PitOrder.Both;
             int station = (int)Number(args, "station", -1f);
-            if (Text(args, "station") == "last") // the highest station that is missing rounds
+            if (Text(args, "station") == "last")
             {
                 station = -1;
                 for (int i = rx.weaponStations.Count - 1; i >= 0 && station < 0; i--)
@@ -128,11 +102,6 @@ namespace BoscaliSummer.Vanguard
             return new Dictionary<string, object> { ["ok"] = true, ["pitOrder"] = (int)order, ["pitPriority"] = station, ["pitAccepted"] = accepted ? 1 : 0 };
         }
 
-        /// <summary>
-        /// The SEATED jet flies itself to the zone's hold slot and holds it (<c>on</c> 1, default) through the same flight hold the AI receivers
-        /// use, or lets go (<c>on</c> 0). A scenario cannot press keys or fly the seated jet, so this is the sim's pilot; it writes controls
-        /// only, never the airframe's body.
-        /// </summary>
         private static Dictionary<string, object> SkywellFly(Dictionary<string, object> args)
         {
             if (SeatedRx(args) == null || tanker == null) return Failure("VanguardAutomation", "seatfly", "needs the seated local aircraft and equip first");
@@ -141,11 +110,6 @@ namespace BoscaliSummer.Vanguard
             return new Dictionary<string, object> { ["ok"] = true, ["flying"] = on ? 1 : 0 };
         }
 
-        /// <summary>
-        /// One-shot: <c>delay</c> seconds after the named receiver next enters Transfer, spawn the usual threat on it (hot-break check; the delay
-        /// lets the stop commit a job first). An IR threat only tracks when the bandit's side has a track on the receiver (the seeker drops its
-        /// target at launch otherwise, and nothing is "inbound"); a radar threat launched inside 7 km finds it by itself.
-        /// </summary>
         private static Dictionary<string, object> SkywellThreatWhen(Aircraft bandit, Dictionary<string, object> args)
         {
             Aircraft victim = Rx(args);
@@ -158,7 +122,7 @@ namespace BoscaliSummer.Vanguard
                 if (r != victim) return;
                 SkywellService.TransferStarted -= arm;
                 if (delay <= 0f) Threat(bandit, victim, range, seeker, climb);
-                else t.StartCoroutine(After(delay, () => Threat(bandit, victim, range, seeker, climb))); // the tanker hosts the timer
+                else t.StartCoroutine(After(delay, () => Threat(bandit, victim, range, seeker, climb)));
             };
             SkywellService.TransferStarted += arm;
             return new Dictionary<string, object> { ["ok"] = true };
@@ -170,16 +134,11 @@ namespace BoscaliSummer.Vanguard
             action();
         }
 
-        /// <summary>
-        /// The named receiver's own numbers: health, fuel, rounds missing and what the kit has done for it so far. A receiver the
-        /// hot-break threat has killed (even destroyed) reports rxAlive 0 and its tally, never a failure: only an id that was
-        /// never registered fails the run.
-        /// </summary>
         private static Dictionary<string, object> SkywellRxStatus(Dictionary<string, object> args)
         {
             Aircraft rx = Rx(args);
             if (ReferenceEquals(rx, null)) return Failure("VanguardAutomation", "rxstatus", "rx must be a registered aircraft id");
-            bool exists = rx != null; // Unity null: false once the wreck is destroyed
+            bool exists = rx != null;
             int leaks = 0;
             if (exists)
                 foreach (FuelTank tank in rx.GetFuelTanks())
@@ -218,7 +177,6 @@ namespace BoscaliSummer.Vanguard
             return status;
         }
 
-        /// <summary>Numeric mirrors of the pit-stop state (the sim checker has no string equality, and dotted counter keys do not resolve).</summary>
         private static void SkywellStatus(Dictionary<string, object> state)
         {
             state["pitStops"] = VanguardStats.Get("skywell.stops");
@@ -231,15 +189,14 @@ namespace BoscaliSummer.Vanguard
             state["pitTimeouts"] = VanguardStats.Get("skywell.timeout");
             state["pitAutoReel"] = VanguardStats.Get("skywell.autoReel");
             state["pitRestocks"] = VanguardStats.Get("skywell.restock");
-            // What the last hot-break victim held when it was released (the victim itself may be dead by the time anyone asks).
+
             state["pitBreakHandoffs"] = VanguardStats.Get("skywell.breakHandoffs");
             state["pitBreakFuelJobs"] = VanguardStats.Get("skywell.breakFuelJobs");
             state["pitBreakJobIndex"] = VanguardStats.Get("skywell.breakJobIndex");
             state["holdProbe"] = SkywellVisuals.HoldProbe;
             state["rigProbe"] = SkywellVisuals.Probe;
             state["rigJoints"] = SkywellVisuals.ProbeJoints;
-            // What the player would see wrong, as numbers (SkywellVisuals probes): the tender root's distance to the receiver's airframe bounds
-            // while the host serves it, the joints really driven, and how close two friendly aircraft ever came.
+
             state["serveGapMax"] = SkywellVisuals.ServeGapMax;
             state["serveGapMin"] = SkywellVisuals.ServeGapMin;
             state["serveGapSamples"] = SkywellVisuals.ServeGapSamples;

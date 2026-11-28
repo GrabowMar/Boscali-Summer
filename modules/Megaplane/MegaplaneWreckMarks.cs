@@ -3,7 +3,6 @@ using UnityEngine.Rendering;
 
 namespace BoscaliSummer.Modules.Megaplane
 {
-    /// <summary>Ground scours under the heaviest sliding pieces. All coordinates and lifetimes belong to the wreck field.</summary>
     internal sealed class MegaplaneWreckMarks : MonoBehaviour
     {
         private static readonly float[] Across = { -1f, -.72f, -.40f, 0f, .39f, .72f, 1f };

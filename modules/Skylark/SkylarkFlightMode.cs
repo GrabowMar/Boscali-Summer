@@ -9,10 +9,6 @@ namespace BoscaliSummer.Modules.Skylark
 {
     internal enum VectorMode : byte { Drone, Plane }
 
-    /// <summary>
-    /// Drone mode flies a velocity command through bank, pitch and fan collective. Plane mode flies the native airframe
-    /// with short-field lift and pull-up vectoring. The owner commands the fan angle through the replicated customAxis1.
-    /// </summary>
     [DefaultExecutionOrder(-100)]
     internal sealed class SkylarkFlightMode : MonoBehaviour
     {
@@ -23,7 +19,7 @@ namespace BoscaliSummer.Modules.Skylark
         private const float DroneStickDeadzone = .055f, DroneThrottleDeadband = .045f;
         private const float DroneClimbSpeed = 15f, DroneDescentSpeed = 10f, DroneVertGain = 2.2f, DroneHorizGain = 1.35f;
         private const float DroneHoverReserve = .96f, DroneMinHorizontalAccel = 1.5f;
-        // Self-setting-up gear in DRONE: down when slow, low and settling; up once climbing away. PLANE leaves it to the pilot.
+
         private const float GearDownAlt = 10f, GearDownSpeed = 25f, GearUpAlt = 15f, GearSettle = 1f, GearRest = 4f;
         private static readonly string[] Names = { "DRONE", "PLANE" };
         private static readonly FieldInfo ModeField = AccessTools.Field(typeof(DuctedThrustSystem), "mode");
@@ -63,7 +59,6 @@ namespace BoscaliSummer.Modules.Skylark
             foreach (LandingGear gear in GetComponentsInChildren<LandingGear>(true)) gear.onGearBreak += Broke;
         }
 
-        // A broken wheel is destroyed by the game and takes the gear state machine with it: say why, once per wheel.
         private void Broke(LandingGear gear)
         {
             Collider contact = SkylarkTemplate.Get<Collider>(gear, "contactCollider");
@@ -73,7 +68,6 @@ namespace BoscaliSummer.Modules.Skylark
                 + ", hinge " + SkylarkTemplate.Get<Transform>(gear, "gearHinge").localEulerAngles.x.ToString("0") + ", alt " + aircraft.radarAlt.ToString("0.0") + ", state " + aircraft.gearState);
         }
 
-        /// <summary>Owner peer only. Switches between DRONE (FPV UAV) and PLANE.</summary>
         internal void Set(VectorMode mode, bool announce = true)
         {
 #if !PUBLIC_RELEASE
@@ -91,7 +85,7 @@ namespace BoscaliSummer.Modules.Skylark
         }
 
 #if !PUBLIC_RELEASE
-        /// <summary>Sim hook only: holds a fixed fan angle for automated wind-tunnel / transition checks.</summary>
+
         internal void SetSimAngle(float degrees)
         {
             seeded = true;
@@ -100,8 +94,6 @@ namespace BoscaliSummer.Modules.Skylark
         }
 #endif
 
-        // The direct control law reads the pilot's commands before native trim and damping. Read the player's throttle setting
-        // because the previous physics tick may have left a managed collective in the replicated input slot.
         internal void CaptureCommand(Vector3 rawAxes)
         {
             if (aircraft.pilots.Length == 0) return;
@@ -139,11 +131,10 @@ namespace BoscaliSummer.Modules.Skylark
 #endif
             if (SkylarkControl.FansHeld)
             {
-                // Autoland lands the Skylark the way it lands the native VTOLs: native auto-vectoring sets the fans and the autopilot owns the touchdown hover.
                 if (ModeField.GetValue(propulsion).Equals(manual)) ModeField.SetValue(propulsion, forward);
                 return;
             }
-            // Keep native DuctedThrustSystem in Manual so it never overrides our DRONE / PLANE fan angle.
+
             if (!ModeField.GetValue(propulsion).Equals(manual)) ModeField.SetValue(propulsion, manual);
             ControlsFilter filter = aircraft.GetControlsFilter();
             float altitude = aircraft.radarAlt;
@@ -196,14 +187,13 @@ namespace BoscaliSummer.Modules.Skylark
                 + right * (desiredVelocity.x * DroneSideSpeed);
             Vector3 planarError = desiredVelocity - Vector3.ProjectOnPlane(relativeVelocity, Vector3.up);
             float maxTilt = Mathf.Lerp(12f, DroneMaxTilt, Mathf.InverseLerp(.35f, 5f, altitude));
-            // Reserve lift for altitude while braking. A short boost cannot be counted on throughout the maneuver.
+
             float reservedAccel = nominalThrust * Mathf.Min(1f, driveScale) * DroneHoverReserve / mass;
             float horizontalBudget = Mathf.Sqrt(Mathf.Max(0f, reservedAccel * reservedAccel - g * g));
             float maxHorizontalAccel = Mathf.Min(Mathf.Tan(maxTilt * Mathf.Deg2Rad) * g, Mathf.Max(DroneMinHorizontalAccel, horizontalBudget));
             Vector3 horizontalAccel = Vector3.ClampMagnitude(planarError * DroneHorizGain, maxHorizontalAccel);
             Vector3 desiredThrust = (Vector3.up * g + horizontalAccel).normalized;
 
-            // Swing the fans into a commanded translation while limiting the attitude change needed for steady flight.
             float forwardAccel = airborne ? Vector3.Dot(heading, horizontalAccel) : 0f;
             float vector = Mathf.Clamp(forwardAccel * 1.7f + Mathf.Abs(stick.y) * 4f, 0f, 15f);
             CommandAngle(90f - vector);
@@ -217,15 +207,14 @@ namespace BoscaliSummer.Modules.Skylark
             {
                 Vector3 tiltOmega = body.angularVelocity - up * currentYaw;
                 Vector3 tiltError = Vector3.Cross(up, desiredUp);
-                // The cross product vanishes upside down; select a recovery axis through the roll limit.
+
                 if (Vector3.Dot(up, desiredUp) < 0f && tiltError.sqrMagnitude < .05f) tiltError = transform.forward;
                 Vector3 tiltAccel = Vector3.ClampMagnitude(tiltError * DroneAttitudeP - tiltOmega * DroneAttitudeD, DroneMaxTiltAccel);
                 float yawAccel = Mathf.Clamp((stick.y * DroneYawRate - currentYaw) * DroneYawGain, -DroneMaxYawAccel, DroneMaxYawAccel);
                 float thrustAuthority = Mathf.InverseLerp(.06f, .55f, engine.GetThrustRatio());
-                // The same inputs move the native control surfaces. As they gain authority, command less differential.
+
                 float differential = Mathf.Lerp(.14f, .07f, Mathf.InverseLerp(8f, 36f, aircraft.speed));
-                // Sustained airflow can oppose the requested hover attitude even with zero angular velocity.
-                // Let a bounded trim carry that load, then let it fade as the aircraft slows toward a hover.
+
                 float trimAuthority = Mathf.InverseLerp(10f, 30f, aircraft.speed) * thrustAuthority;
                 Vector2 trimError = new Vector2(Vector3.Dot(tiltError, transform.right), -Vector3.Dot(tiltError, transform.forward));
                 attitudeTrim = Vector2.ClampMagnitude(Vector2.Lerp(attitudeTrim, trimError * 1.2f, .65f * Time.fixedDeltaTime), .32f);
@@ -236,7 +225,6 @@ namespace BoscaliSummer.Modules.Skylark
             }
             else attitudeTrim = Vector2.zero;
 
-            // Command the native collective from vertical speed. The fans can saturate, spool down, or run out of power.
             float descent = Mathf.Lerp(.85f, DroneDescentSpeed, Mathf.InverseLerp(.4f, 19f, altitude));
             float climbStick = Shape((pilotThrottle - .5f) * 2f, DroneThrottleDeadband * 2f);
             float targetVertical = climbStick * (climbStick >= 0f ? DroneClimbSpeed : descent);
@@ -254,7 +242,6 @@ namespace BoscaliSummer.Modules.Skylark
             ApplyDroneMix();
         }
 
-        // The native input filter may run before or after this component, depending on the simulation step.
         internal void ApplyDroneMix()
         {
             if (mixAuthority <= 0f || aircraft.disabled || SkylarkControl.FansHeld || aircraft.IsAutoHoverEnabled()
@@ -285,7 +272,6 @@ namespace BoscaliSummer.Modules.Skylark
             inputs.customAxis1 = 1f - degrees / 90f;
         }
 
-        // The wings take over with airspeed. With gear down the fans help short rolling takeoffs and approaches.
         private float PlaneAngle()
         {
             float wingLift = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(30f, 103f, aircraft.speed));
@@ -294,13 +280,11 @@ namespace BoscaliSummer.Modules.Skylark
             float lowSpeedAngle = transitionAngle * (1f - wingLift);
             if (aircraft.radarAlt < .35f) lowSpeedAngle *= Mathf.InverseLerp(.45f, .9f, inputs.throttle);
             float pull = Mathf.Clamp01(-inputs.pitch);
-            // Normal trim stays wing-borne. A deliberate full pull can still call on the full vector assist.
+
             float pullAssist = pull * Mathf.Lerp(30f, 45f, Mathf.InverseLerp(.75f, 1f, pull));
             return Mathf.Max(lowSpeedAngle, pullAssist);
         }
 
-        // DRONE owns the gear: down for the landing, up for the climb-out (the gun is safed with the gear out).
-        // A wish must hold for a second, and after a move the gear is left alone for a few seconds, so a hover near the thresholds never cycles it.
         private void AutoGear(float altitude, float climb)
         {
             if (aircraft.gearState != LandingGear.GearState.LockedExtended && aircraft.gearState != LandingGear.GearState.LockedRetracted) return;
@@ -316,8 +300,6 @@ namespace BoscaliSummer.Modules.Skylark
             gearIdle = 0f;
         }
 
-        // A ground spawn lifts off like a drone with the fans already down; one that starts fast in the air is a plane.
-        // The loadout sets the drive up: SILENT starts on the battery.
         private void Seed()
         {
             bool fast = aircraft.speed > PlaneSeedSpeed && aircraft.radarAlt > HoverAlt;
@@ -355,9 +337,6 @@ namespace BoscaliSummer.Modules.Skylark
 
 namespace BoscaliSummer.Modules.Skylark
 {
-    // The native wheel breaks when its ground line meets anything while the strut is swung more than 10 degrees. On the Skylark the folding
-    // strut's line sweeps through its own airframe's hitboxes, which destroyed the wheel (and froze the gear state) on every retraction.
-    // A wheel never breaks against its own aircraft; real ground contact still breaks it.
     [HarmonyLib.HarmonyPatch(typeof(LandingGear), "BreakWheel")]
     internal static class SkylarkGearSelfContactPatch
     {

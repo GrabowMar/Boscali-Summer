@@ -7,39 +7,32 @@ namespace BoscaliSummer.Modules.Wing.Domain
 {
     internal enum AirframeClass { FixedWing, Rotary, Tiltwing }
 
-    /// <summary>Native numbers the engine reads to derive a profile: AircraftParameters, the airframe's
-    /// published stall speed and its fly-by-wire fields. Zero means unknown.</summary>
     internal struct ProfileInputs
     {
         public string UnitName;
         public AirframeClass Class;
         public float GLimit, PidReferenceAirspeed, MaxSpeed, CornerSpeed, TakeoffSpeed, LandingSpeed;
         public float PublishedStallKmh, CruiseThrottle, MaxRadius;
-        /// <summary>FBW fields: rad/s, g, m/s.</summary>
+
         public float FbwMaxRollAngularVel, FbwGLimit, FbwCornerSpeed;
-        /// <summary>Helicopter FBW rate limits (rad/s) and g limit, and the collective its own autopilot hovers at.</summary>
+
         public float HeloPitchRate, HeloYawRate, HeloRollRate, HeloGLimit, HoverCollective;
-        /// <summary>Landing gear: the steering leg's lock (degrees, signed: its sign reverses the wheel) and slew rate,
-        /// the wheelbase (steering leg to braked legs), and the wingspan.</summary>
+
         public float SteerLockDeg, SteerRateDps, WheelbaseM, SpanM, LengthM;
-        /// <summary>The 1-g stall speed (m/s EAS) its wings give at its weight (<see cref="LiftStall"/>); 0 unknown.</summary>
+
         public float LiftStallSpeed;
     }
 
-    /// <summary>Per-airframe constants for guidance and control. Derived from native numbers, then
-    /// overridden field by field from shipped, calibrated and user JSON.</summary>
     internal sealed class AirframeProfile
     {
         public string Id = "generic";
         public AirframeClass Class = AirframeClass.FixedWing;
         public float StallSpeed = 55f, CornerSpeed = 170f, MaxSpeed = 300f, MilSpeed = 255f, RefAirspeed = 200f;
-        /// <summary>How far the wings' stall speed may raise the published one.</summary>
+
         public static float LiftStallCap = 2f;
         public float CruiseThrottle = 0.6f;
         public float GLimit = 9f, NegativeGLimit = 3f;
-        /// <summary>Seed for the in-flight roll authority (<see cref="RateAuthority"/>) and its upper bound: the FBW
-        /// commands 0.5·maxRollAngularVel, capped at <see cref="RollSeedCapDps"/>. Each pipeline replaces it with
-        /// the learned full-stick roll rate.</summary>
+
         public float RollRateMaxDps = 120f;
         public static float RollSeedCapDps = 120f;
         public float ClimbRateMax = 80f;
@@ -49,38 +42,27 @@ namespace BoscaliSummer.Modules.Wing.Domain
         public float MaxRadius = 8f;
         public float TauAlong = 6f, TauCross = 4f, TauVert = 5f, TauVel = 1.5f;
         public float RollGain = 2.5f;
-        /// <summary>Formation cruise speed: what a member sustains (rotary 0.8·max, fixed-wing the reference airspeed).</summary>
+
         public float CruiseSpeed = 200f;
-        /// <summary>Rotary: disc tilt limit (deg), collective that hovers, vertical acceleration limit (m/s²), and the
-        /// FBW rate authorities that seed the learners (deg/s, native maxAngularVel (1, 2, 2) rad/s). 30° of tilt: drag
-        /// at 60 m/s already takes ~15°, and a 20° bank turn another 20°.</summary>
+
         public float MaxTiltDeg = 30f, HoverCollective = 0.5f, VerticalAccelMax = 3f;
         public float PitchRateMaxDps = 57f, YawRateMaxDps = 115f;
-        /// <summary>Tiltwing: plane mode above ConversionHigh, rotary below ConversionLow (1.4 / 1.1 × the plane-mode stall).</summary>
+
         public float ConversionLow = 50f, ConversionHigh = 65f;
         public static float ConversionLowFactor = 1.1f, ConversionHighFactor = 1.4f;
         public static float RotaryClimbRateMax = 8f;
-        /// <summary>Ground: nose-wheel lock (deg, signed) and slew rate, wheelbase and span (m), and the speed the takeoff
-        /// roll rotates at (the published takeoff speed, else 1.2 × stall).</summary>
+
         public float SteerLockDeg = 45f, SteerRateDps = 60f, WheelbaseM = 6f, SpanM = 12f, LengthM = 15f, TakeoffSpeed = 66f;
         public static float WheelbaseMin = 2f;
-        
 
-        /// <summary>Loaded minimum speed: 1 g stall speed scaled by √n with a 20% margin. A helicopter or a tiltwing can
-        /// hover, so it has none and the loaded-minimum logic (leader slow, speed floors) never fires for it (a tiltwing
-        /// converts to rotary flight before its plane-mode stall).</summary>
         public float MinimumSpeed(float loadFactor) => Class != AirframeClass.FixedWing
             ? 0f
             : StallSpeed * 1.2f * (float)Math.Sqrt(Math.Max(1f, loadFactor));
 
-        /// <summary>The loaded minimum speed on the wings: a tiltwing's too (its <see cref="MinimumSpeed"/> is 0 because it can hover,
-        /// but on its wings it stalls like a plane — in-game 2026-09-28 a VT-7 stalled in a 70 deg bank after lift-off); 0 for a
-        /// helicopter. The constraint chain, which only flies wing-borne aircraft, protects this.</summary>
         public float WingMinimumSpeed(float loadFactor) => Class == AirframeClass.Rotary
             ? 0f
             : StallSpeed * 1.2f * (float)Math.Sqrt(Math.Max(1f, loadFactor));
 
-        /// <summary>Load factor the wing can generate at this airspeed (n = 1 at StallSpeed).</summary>
         public float LiftLimitedG(float airspeed)
         {
             float r = airspeed / Math.Max(1f, StallSpeed);
@@ -99,7 +81,7 @@ namespace BoscaliSummer.Modules.Wing.Domain
             if (n.PublishedStallKmh > 0f) p.StallSpeed = n.PublishedStallKmh / 3.6f;
             else if (n.LandingSpeed > 0f) p.StallSpeed = n.LandingSpeed / 1.3f;
             else if (n.TakeoffSpeed > 0f) p.StallSpeed = n.TakeoffSpeed / 1.15f;
-            // The wings' own stall speed wins over a lower published one (at most twice it: a bad lift read never grounds a jet).
+
             if (n.LiftStallSpeed > 0f && n.Class != AirframeClass.Rotary)
                 p.StallSpeed = Math.Max(p.StallSpeed, Math.Min(n.LiftStallSpeed, LiftStallCap * p.StallSpeed));
             float corner = n.FbwCornerSpeed > 0f ? n.FbwCornerSpeed : n.CornerSpeed;
@@ -134,13 +116,8 @@ namespace BoscaliSummer.Modules.Wing.Domain
             return p;
         }
 
-        /// <summary>Fraction of the published maximum a helicopter cruises at: the native helicopter autopilot reaches its
-        /// cruise collective at half the maximum speed (its collective blends by smoothstep(speed / max) × 2), and the
-        /// UH-90 could not hold its height at 0.8·max in game.</summary>
         public static float RotaryCruiseFraction = 0.5f;
 
-        /// <summary>Helicopter numbers: cruise at <see cref="RotaryCruiseFraction"/>·max, no afterburner, a gentle climb
-        /// rate, quicker position loops than a jet (it can stop), and the helo FBW's default rate authorities.</summary>
         private static void DeriveRotary(AirframeProfile p, in ProfileInputs n)
         {
             p.CruiseSpeed = RotaryCruiseFraction * p.MaxSpeed;
@@ -159,8 +136,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             if (n.HoverCollective > 0f) p.HoverCollective = n.HoverCollective;
         }
 
-        /// <summary>Overwrite public fields named by the keys (case-insensitive). Returns the keys that
-        /// name no field or carry a value of the wrong type, in input order, for a load warning.</summary>
         public List<string> ApplyOverrides(Dictionary<string, object> values)
         {
             var rejected = new List<string>();

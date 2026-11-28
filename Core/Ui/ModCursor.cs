@@ -4,14 +4,8 @@ using UnityEngine;
 
 namespace BoscaliSummer.Core.Ui
 {
-    /// <summary>The mod's cursor glyphs. <see cref="None"/> is the OS arrow; <see cref="Blank"/> an empty image (a pad-driven menu).</summary>
     internal enum CursorShape { None, Blank, Arrow, Ground, Select, Drop, BoxAdd, BoxDrop, Grab, Orbit, Place, Move, Stack }
 
-    /// <summary>
-    /// The one writer of <c>Cursor.SetCursor</c>: every glyph is painted in code (outlined, theme-tinted, sized for the screen),
-    /// cached, and written only when the shape changes. <see cref="Base"/> is what the cursor goes back to when a surface lets
-    /// go of it: the themed arrow, or the OS arrow while the setting is off.
-    /// </summary>
     internal static class ModCursor
     {
         private const float Unit = 32f;
@@ -19,7 +13,7 @@ namespace BoscaliSummer.Core.Ui
         private static int cacheSize, cacheTheme = -1;
 
         internal static CursorShape Base = CursorShape.None;
-        /// <summary>The shape a big window that holds the mouse claims (the OPS front window's placing reticle); None leaves the cursor to the map.</summary>
+
         internal static CursorShape Window = CursorShape.None;
         internal static CursorShape Current { get; private set; } = CursorShape.None;
 
@@ -46,8 +40,6 @@ namespace BoscaliSummer.Core.Ui
             cacheSize = size;
             cacheTheme = AvStyleHost.FuiGeneration;
         }
-
-        // ---- painting: strokes and one filled polygon in a 32-unit box, y down, signed distance with a dark outline ----
 
         private struct Seg { public Vector2 A, B; public float W; }
 
@@ -135,7 +127,7 @@ namespace BoscaliSummer.Core.Ui
                     if (a <= 0f) continue;
                     Color col = Color.Lerp(edge, ink, inkA);
                     col.a = a;
-                    pixels[(size - 1 - y) * size + x] = col; // texture rows run bottom-up
+                    pixels[(size - 1 - y) * size + x] = col;
                 }
             }
             texture.SetPixels32(pixels);
@@ -143,7 +135,6 @@ namespace BoscaliSummer.Core.Ui
             return texture;
         }
 
-        /// <summary>Signed distance to the ink: negative inside a stroke or the polygon.</summary>
         private static float Distance(Vector2 p, List<Seg> segs, Vector2[] poly)
         {
             float d = float.MaxValue;

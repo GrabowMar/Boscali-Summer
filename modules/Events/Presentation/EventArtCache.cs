@@ -9,17 +9,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Events.Presentation
 {
-    /// <summary>
-    /// Event art, loaded first from loose PNGs a player drops into
-    /// <c>BepInEx/config/BoscaliSummer/Events/</c>, then from a distinct bundled image for each event.
-    /// Everything still renders without art
-    /// (the vector glyph is the fallback), so this is decoration, never a dependency: a
-    /// missing file, an oversized poster or a bad header just means the glyph shows.
-    ///
-    /// <para>Bounded and cached like the radio icon cache: PNG signature plus header
-    /// dimensions checked before decode, one texture and sprite per key, hard byte and
-    /// pixel ceilings, cleared on scene reset. Bundled images are loaded on demand.</para>
-    /// </summary>
     internal static class EventArtCache
     {
         internal const int MaximumFileBytes = 2 * 1024 * 1024;
@@ -45,11 +34,6 @@ namespace BoscaliSummer.Modules.Events.Presentation
         internal static bool PicturesEnabled => settings?.PicturesEnabled.Value != false;
         internal static void Configure(EventsSettings config) => settings = config;
 
-        /// <summary>
-        /// The poster for the first key that has one, falling back to <c>default.png</c>.
-        /// Returns null when neither an override nor bundled art loads, and then the caller draws the
-        /// vector mark instead.
-        /// </summary>
         public static Sprite Get(string artKey, string fallbackKey)
         {
             if (!PicturesEnabled) return null;
@@ -59,11 +43,6 @@ namespace BoscaliSummer.Modules.Events.Presentation
             return sprite != null ? sprite : Load("default");
         }
 
-        /// <summary>
-        /// A small square, centre-cropped copy of the poster for <see cref="Get"/>, for row badges
-        /// Null when there is no art
-        /// or the GPU copy is unavailable; bounded and cleared with the rest of the cache.
-        /// </summary>
         public static Texture Thumb(string artKey, string fallbackKey)
         {
             if (!PicturesEnabled) return null;
@@ -151,7 +130,7 @@ namespace BoscaliSummer.Modules.Events.Presentation
                         }
                     }
                 }
-                catch { /* An unreadable override must not hide bundled art. */ }
+                catch {  }
 
                 byte[] data = EmbeddedResources.ReadAll(
                     typeof(EventArtCache).Assembly, "BoscaliSummer.EventsArt." + key + ".jpg", MaximumFileBytes);
@@ -187,7 +166,6 @@ namespace BoscaliSummer.Modules.Events.Presentation
             }
             catch
             {
-                // A read-only config folder still renders glyphs; nothing to report.
             }
         }
     }

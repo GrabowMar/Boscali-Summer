@@ -14,18 +14,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 {
     internal static partial class VanillaMfdRebuild
     {
-        // The faction, target and mission presenters use the same host and paging primitive
-        // below; keeping the controller-specific code here makes a future game API change a
-        // local adapter edit instead of another prefab traversal.
-
-        // ----------------------------------------------------------- faction panels
-
-        /// <summary>
-        /// The two faction controllers share a single data adapter. The selected source
-        /// tells us whose HQ to read; this avoids treating the mutable bezel
-        /// short-name as a gameplay identifier and deliberately does not call the stock
-        /// airbase switch (which currently switches to players internally).
-        /// </summary>
         private sealed class FactionPresenter : Presenter
         {
             private enum ForcesView { Live, Reserves, Losses, Value, Manpower }
@@ -45,8 +33,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             private readonly List<string> infoRows = new List<string>();
             private readonly List<string> infoSubs = new List<string>();
             private readonly List<Sprite> infoIcons = new List<Sprite>();
-            // The OWN / OPPOSITION source switch is console-wide; kit v2 has no chrome slot
-            // outside the page flows for a control, so every page carries its own copy.
+
             private readonly List<AvControl> ownFactionButtons = new List<AvControl>(4);
             private readonly List<AvControl> otherFactionButtons = new List<AvControl>(4);
             private readonly float[] chartPrimary = new float[4];
@@ -69,7 +56,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             private AvNote mandateHeadline;
             private AvNote mandateEffect;
             private AvSection historySection;
-            // NATION layer: shown instead of the morale mandate while the service reports Active (see RefreshNation).
+
             private FacPolitics politics;
             private FacStockPart stockPart;
             private FacPlantsPart plantsPart;
@@ -121,8 +108,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 
             protected override void BuildContent()
             {
-                // The country strip, as on STR, MIS, OPS and EVN. Warheads, manpower and morale of the selected side are
-                // on the TREASURY RETURNS chart (ECONOMY) and the mandate bar (POLITICS).
                 BoscaliSummer.Core.Ui.CountryStrip.Mount(Console);
                 BuildResourcesPage(CreatePage());
                 BuildForcesPage(CreatePage());
@@ -189,7 +174,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 RefreshSegments();
             }
 
-            /// <summary>No faction HQ yet: every page shows its empty state once, not on every tick.</summary>
             private void ApplyNoHq()
             {
                 emptyApplied = true;
@@ -224,8 +208,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                     default: return nationOn ? "POLITICS · WAR SUPPORT AND THE CABINET" : "THE MANDATE · MORALE 0-100";
                 }
             }
-
-            // ---------------------------------------------------------- source switch
 
             private void BuildFactionSelector(AvFlow page)
             {
@@ -277,10 +259,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 infoTabs.Refresh();
             }
 
-            // ---------------------------------------------------------- ECONOMY page
-
-            // What STR SUPPLY held (panels fold phase 3): the STR hub's own parts, bound here from the hub's model with FAC's own control ids.
-            // The nation rows hide with the layer (one dim line instead); DONATE and BUY hide only while STR is off. The opposition shows none.
             private readonly List<StrPart> supplyParts = new List<StrPart>(12), nationSupplyParts = new List<StrPart>(6);
             private readonly StrControls supplyControls = new StrControls();
             private IStrHub supplyHub;
@@ -302,7 +280,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 BuildFactionSelector(page);
                 supplyHub = Runtime.StrViewHub.Active;
 
-                // NATION blocks sit above the treasury chart and stay out of the flow until the layer is Active.
                 nationEconomyParts.Add(page.Section(AvIcon.Coins, "FUNDS", "WHAT THE COUNTRY HAS TO SPEND"));
                 moneyNote = page.Add(new AvNote(page.Content, AvTextRole.DataSmall, true));
                 nationEconomyParts.Add(moneyNote);
@@ -344,7 +321,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 RefreshSupply(hq);
             }
 
-            /// <summary>Binds the folded STR parts when the hub built something new, the nation moved or the layer turned; the same key STR uses.</summary>
             private void RefreshSupply(FactionHQ hq)
             {
                 Runtime.StrViewHub live = Runtime.StrViewHub.Active;
@@ -352,7 +328,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 bool str = own && live != null && ReferenceEquals(live, supplyHub) && live.Current.Built;
                 int key = StrNation.Refresh();
                 bool nation = str && IsLocalFaction(hq) && StrNation.Active;
-                // One line for whichever layer is off (the opposition shows none).
+
                 bool off = own && (!str || !StrNation.Active);
                 offNote.SetShown(off);
                 if (off) offNote.Set(!str ? "STRATEGIC COMMAND OFF" : "NATION OFF");
@@ -375,7 +351,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 if (nation) foreach (StrPart p in nationSupplyParts) { p.SetShown(true); p.Bind(vm); }
             }
 
-            /// <summary>Each resource gets its own scale and trailing finite run; gaps never bridge.</summary>
             private void RefreshResourceChart()
             {
                 int count = resourceHistory != null ? resourceHistory.Count : 0;
@@ -415,8 +390,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                     default: return AvNum.Fixed(value, 0);
                 }
             }
-
-            // ----------------------------------------------------------- FORCES page
 
             private void BuildForcesPage(AvFlow page)
             {
@@ -467,7 +440,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 RequestRefresh();
             }
 
-            /// <summary>LIVE shows the class tabs and roster; every other view shows the four class gauges and the bar chart.</summary>
             private void ApplyView()
             {
                 bool live = view == ForcesView.Live;
@@ -491,7 +463,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 }
             }
 
-            /// <summary>Types with something live or lost, busiest first; rebuilt only when a count moved.</summary>
             private void RefreshDefinitionGrid(FactionHQ hq)
             {
                 if (!definitionsLoaded) PopulateDefinitions();
@@ -535,10 +506,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 return string.Compare(a.unitName ?? a.code, b.unitName ?? b.code, StringComparison.OrdinalIgnoreCase);
             }
 
-            /// <summary>
-            /// The unit's own code, never cut: the readout's figures live on the second
-            /// line so a long designation cannot push a count off the edge.
-            /// </summary>
             private static string DefinitionLabel(UnitDefinition definition)
             {
                 if (definition == null) return "UNKNOWN";
@@ -584,14 +551,10 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 definitionsLoaded = true;
             }
 
-            /// <summary>The encyclopedia's list for one class, in <c>ClassLabels</c> order (BUILDINGS, VEHICLES, SHIPS, AIRCRAFT).</summary>
             private static IReadOnlyList<UnitDefinition> ClassGroup(Encyclopedia encyclopedia, int group) =>
                 group == 0 ? encyclopedia.buildings : group == 1 ? encyclopedia.vehicles : group == 2 ? encyclopedia.ships :
                 (IReadOnlyList<UnitDefinition>)encyclopedia.aircraft;
 
-            // ------------------------------------------------- FORCES page: the other views
-
-            /// <summary>Gauges and chart for the chosen view; written only when a figure moved.</summary>
             private void RefreshLedger(FactionHQ hq)
             {
                 if (ledgerRows == null) return;
@@ -671,16 +634,10 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 
             private static int SupportedSupply(FactionHQ hq, UnitDefinition definition)
             {
-                // FactionHQ stores reserve supply only for mobile definitions. The
-                // encyclopedia also exposes buildings through UnitDefinition, but passing
-                // one to GetUnitSupply throws in current game builds. Keep the adapter
-                // tolerant of mixed/future category lists by filtering on the API contract.
                 if (hq == null || definition == null) return 0;
                 if (!(definition is AircraftDefinition) && !(definition is VehicleDefinition)) return 0;
                 return Mathf.Max(0, hq.GetUnitSupply(definition));
             }
-
-            // --------------------------------------------------------- POLITICS page
 
             private void BuildStatusPage(AvFlow page)
             {
@@ -705,7 +662,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 directorySummary = page.Add(new AvNote(page.Content, AvTextRole.DataSmall));
                 infoGrid = new MfdPagingGrid(page.Content, 1, 12, readOnly: true, rowHeight: 40f);
                 AddGrid(page, infoGrid);
-
             }
 
             private static readonly string[] BandNames = { "MOBILIZED HOME FRONT", "STEADFAST MANDATE", "WAR WEARY", "CABINET IN CRISIS" };
@@ -714,8 +670,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 
             private void SelectInfo(int selected)
             {
-                // Keep this local. InfoPanel_Faction.SetDisplayAirbases currently selects
-                // Players in stock code, exactly the bug this owned view avoids inheriting.
                 infoMode = selected == 0 ? InfoMode.Airbases : InfoMode.Players;
                 infoNext = 0f;
                 infoGrid.ResetPage();
@@ -738,8 +692,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 mandateStrip.Changed();
             }
 
-            // The NATION layer takes the ECONOMY and POLITICS pages for the player's own faction while it runs; otherwise both read as before.
-            // Nation installs after Command, so the service is looked up on every refresh rather than cached at build.
             private void RefreshNation(FactionHQ hq)
             {
                 INationView nation = null;
@@ -780,7 +732,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                         string sub = MfdAirbaseFormatter.OperationalTelemetry(airbase);
                         Sprite icon = null;
 
-                        // Check if airbase has attached unit with an icon (e.g. Carrier)
                         if (airbase.TryGetAttachedUnit(out Unit unit) && unit != null && unit.definition != null)
                         {
                             icon = unit.definition.mapIcon;
@@ -834,11 +785,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 hq != null && GameManager.GetLocalPlayer<Player>(out Player local) &&
                 local != null && local.HQ == hq;
 
-            // ------------------------------------------------------------ local parts
-
-            /// <summary>
-            /// Bordered strip with Portal corner brackets; derived strips lay their own children out from the slot.
-            /// </summary>
             private abstract class FramedPart : AvPart
             {
                 protected const float Inset = 10f;
@@ -861,10 +807,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 }
             }
 
-            /// <summary>
-            /// Bounded, paged unit table; spare height reveals more named records, never anonymous tiles. Lines
-            /// the records do not fill stay as empty ruled rows, and a total line closes the table.
-            /// </summary>
             private sealed class UnitRosterPart : FramedPart
             {
                 private const int Capacity = 20;
@@ -887,7 +829,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 {
                     title = AvText.Make(Rect, "Title", AvTextRole.Label);
                     summary = AvText.Make(Rect, "Summary", AvTextRole.Micro);
-                    // Numeric headings get their own aligned cells below; this line labels the name column only.
+
                     columns = AvText.Make(Rect, "Columns", AvTextRole.Micro, "TYPE / DESIGNATION");
                     for (int i = 0; i < Capacity; i++)
                     {
@@ -953,7 +895,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                         rows[row].gameObject.SetActive(shown);
                         if (!shown)
                         {
-                            // An unfilled line of the form: the rule only, nothing that could pass for a record.
                             names[row].text = live[row].text = lost[row].text = extra[row].text = "";
                             icons[row].enabled = false;
                             bars[row].SetProgress(0, 1);
@@ -979,7 +920,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                     pageText.text = "PAGE " + (page + 1) + "/" + pages + " · " + count + " TYPES";
                 }
 
-                // Sums over every record of the form, not just the page on show; a type with no figure adds nothing.
                 private void RenderTotals()
                 {
                     int sumLive = 0, sumLost = 0, sumReserve = 0, known = 0, reserveKnown = 0;
@@ -1001,7 +941,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                     totalExtra.gameObject.SetActive(shownTotals);
                 }
 
-                // As tall as its records (four lines at least): no page of empty rules under a short list.
                 public override float Measure(float width) => HeaderHeight + Mathf.Clamp(count, 4, Capacity) * RowHeight + TotalHeight + FooterHeight;
 
                 public override void Place(AvSlot slot)
@@ -1010,11 +949,11 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                     float w = slot.W - 2f * Inset;
                     float room = slot.H - HeaderHeight - TotalHeight - FooterHeight;
                     visible = Mathf.Clamp(Mathf.FloorToInt(room / RowHeight), 4, Capacity);
-                    float pitch = Mathf.Clamp(room / visible, RowHeight, RowHeight * 1.4f);   // the remainder is spread, not left as a gap
+                    float pitch = Mathf.Clamp(room / visible, RowHeight, RowHeight * 1.4f);
                     AvLay.Place(title.rectTransform, Inset, 7f, w, 18f);
                     AvLay.Place(summary.rectTransform, Inset, 25f, w, 14f);
                     AvLay.Place(columns.rectTransform, Inset, 41f, w * .58f, 14f);
-                    // Keep headings aligned with the numeric columns at every panel width.
+
                     EnsureHeadings(w);
                     for (int i = 0; i < Capacity; i++)
                     {
@@ -1074,11 +1013,10 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                         bars[i].Paint(AvTheme.Warning, AvTheme.Hairline.WithAlpha(.4f));
                     }
                     previous.Restyle(); next.Restyle();
-                    Render();   // Reapply the value-dependent loss colours after a theme change.
+                    Render();
                 }
             }
 
-            /// <summary>Four simultaneous plots with bounded height; each retains its own units and scale.</summary>
             private sealed class HistoryCard : AvPart
             {
                 private const float Gap = 6f;
@@ -1116,7 +1054,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 {
                     base.Place(slot);
                     float w = (slot.W - Gap) * .5f, y = 0f;
-                    float spare = Mathf.Max(0f, slot.H - Measure(slot.W)) * .5f;   // the page's leftover height deepens both rows
+                    float spare = Mathf.Max(0f, slot.H - Measure(slot.W)) * .5f;
                     for (int row = 0; row < 2; row++)
                     {
                         float h = Mathf.Max(Tiles[row * 2].Measure(w), Tiles[row * 2 + 1].Measure(w)) + spare;
@@ -1186,7 +1124,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 }
             }
 
-            /// <summary>Roundel, mandate name and effect on one line, the morale bar under them.</summary>
             private sealed class MandateStrip : FramedPart
             {
                 private const float FlagSize = 40f;
@@ -1207,7 +1144,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 private AvSlot lastSlot;
                 private bool placed;
 
-                /// <summary>The faction roundel; no roundel, no blank column. Its arrival moves the text, so the strip re-places itself.</summary>
                 public void SetSeal(Sprite sprite)
                 {
                     bool on = sprite != null;
@@ -1247,7 +1183,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 }
             }
 
-            /// <summary>The faction's own colour roundel (mission data, not chrome), centred.</summary>
             private sealed class ImageTile : AvPart
             {
                 private readonly float size;
@@ -1272,10 +1207,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 }
             }
 
-            /// <summary>
-            /// The identity block: faction roundel, name (the screen's identity; it wraps
-            /// rather than cuts) and extended name.
-            /// </summary>
             private sealed class FactionHeaderPart : AvPart
             {
                 private const float LogoSize = 26f, TextX = 34f;
@@ -1298,7 +1229,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 private AvSlot lastSlot;
                 private bool placed;
 
-                /// <summary>The faction roundel; its arrival or loss moves the text, which the flow would not notice by height alone.</summary>
                 public void SetLogo(Sprite sprite)
                 {
                     bool on = sprite != null;
@@ -1343,16 +1273,10 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 }
             }
 
-            /// <summary>
-            /// Hosts the reserves-vs-losses bar comparison (<see cref="MfdLedgerChart"/>, data
-            /// viz that lays out its own children top-left, y down) at a fixed size in a flow.
-            /// </summary>
             private sealed class LedgerChartPart : AvPart
             {
                 private const float ChartHeight = 178f;
 
-                // The chart insets itself by its own side margin, so handing it the flow's inner
-                // width keeps its bars and value labels clear of the scroll gutter.
                 public LedgerChartPart(RectTransform parent, float width)
                 {
                     Rect = AvLay.Child(parent, "Ledger");

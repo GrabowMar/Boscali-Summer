@@ -22,7 +22,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
         public static List<MFDScreen> GetRightScreens(VirtualMFD mfd) => GameAccess.GetRightMfdScreens(mfd);
         public static RectTransform GetMfdTopInstruments(VirtualMFD mfd) =>
             (Speed?.GetValue(mfd) as TMP_Text)?.transform.parent as RectTransform;
-        /// <summary>Own side: the live position. Others: only what the local faction knows.</summary>
+
         public static bool TryPosition(Unit unit, FactionHQ hq, out Vector3 position, FactionHQ owner = null)
         {
             GlobalPosition? at = hq == null || (owner ?? unit.NetworkHQ) == hq ? unit.GlobalPosition() : hq.GetKnownPosition(unit);
@@ -30,7 +30,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             return at.HasValue && float.IsFinite(position.x) && float.IsFinite(position.z);
         }
 
-        /// <summary>Stretches a vector-ink overlay over the map image: above the territory tint, below the native contacts.</summary>
         public static void AttachInk(RectTransform rect, DynamicMap map)
         {
             Transform image = map.mapImage.transform;
@@ -47,8 +46,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
         private static TextMeshProUGUI feedMessage, feedKill;
         private static bool feedHidden, messageWas, killWas;
 
-        /// <summary>The game's kill and message feed paints in the top-left, over the news ticker and the panel column; its lines are on
-        /// EVN LOG, so while the map is open its two texts are off. The game keeps writing them; only the two renderers are disabled.</summary>
         public static void HideNativeFeed()
         {
             MessageUI ui = SceneSingleton<MessageUI>.i;
@@ -66,7 +63,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             if (kill != null) kill.enabled = false;
         }
 
-        /// <summary>Map closed or scene reset: the feed's texts back as they were.</summary>
         public static void RestoreNativeFeed()
         {
             if (!feedHidden) return;

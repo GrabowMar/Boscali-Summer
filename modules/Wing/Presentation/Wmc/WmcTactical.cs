@@ -2,10 +2,6 @@ using NOAvionics;
 using BoscaliSummer.Modules.Wing.Runtime;
 namespace BoscaliSummer.Modules.Wing.Presentation
 {
-    /// <summary>ROSTER (was TACTICAL; spec 2026-10-04 §4.2, mockups board/orders.html, formation.html, route.html), the page the player spends most of the
-    /// WMC on, as a kit v2 flow: the sub-tabs, the dense wing table that is also the scope (who orders go to), then ORDERS (the command card, REACT and the queue),
-    /// FORMATION (the Station Board) and ROUTE · AP (the Flight Plan). The wing table is
-    /// full on ORDERS and one summary line on the others (a tap expands it). The console body scrolls, so nothing pages or clips.</summary>
     internal sealed partial class WmcTactical : IWmcPage
     {
         public const int SubOrders = 0, SubFormation = 1, SubRoute = 2;
@@ -61,7 +57,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             ShowSub(SubOrders);
         }
 
-        /// <summary>A sub-page by its number (the sub-tabs, automation).</summary>
         public void ShowSub(int k)
         {
             if (subPages == null || k < 0 || k >= SubLabels.Length) return;
@@ -79,7 +74,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             flow.RequestRelayout();
         }
 
-        /// <summary>The page left the screen (another tab, the panel hid) or the panel reset: its floating windows go with it.</summary>
         public void CloseWindows(bool drop = false) => form.CloseShapes(drop);
 
         public void Shown(WmcContext c)
@@ -94,7 +88,7 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             LaunchRequest draft = default;
             if (sub == SubOrders || c.Count == 0)
                 callBlocker = c.CanOrder ? OrderExecutor.CallBlocker(c.Wing, out draft) : WmcPostureActions.Cannot(c);
-            // The alerts first: the table's summary line, the strip and the footer read this refresh's.
+
             RefreshAlertList(c);
             table.FlashUntil = flashUntil;
             table.SetMode(c.Count > 0, !tableOpen[sub]);

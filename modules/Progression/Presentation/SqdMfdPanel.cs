@@ -13,14 +13,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Progression.Presentation
 {
-    /// <summary>
-    /// "PILOT" (registry id SQD) — pilot status with the enemy ace watch, the shared OPS skill board (SPACE, CYBER, SOF),
-    /// and STUDIO: the squadron (roster and pilot studio, built by Wing through <see cref="IWingSquad"/>) above the
-    /// emblem paint shop. Reads encounter snapshots only; Wing owns aircraft orders, custom-pilot files and pilot
-    /// generation. Emblems and the local pilot profile are client-local cosmetics.
-    /// Built entirely from kit v2 (spec 2026-09-28-fui-panel-polish-design.md): one
-    /// <see cref="AvConsole"/> with three icon tabs over a paged <see cref="AvFlow"/> body.
-    /// </summary>
     internal sealed partial class SqdMfdPanel : MonoBehaviour, ISceneService
     {
         private const float Width = AvTokens.PanelWidth;
@@ -35,14 +27,11 @@ namespace BoscaliSummer.Modules.Progression.Presentation
         private ProgressionSettings settings;
         private ISquadView squad;
 
-        // The registry owns SQD; the cockpit-facing screen name is PILOT.
         private readonly MfdPanelInstaller installer =
             new MfdPanelInstaller(MfdSlots.Sqd, "SQD", "BoscaliSquadron.Screen", preferLeft: true)
             { Wrap = true, Plate = true, ShortName = "PILOT" };
         private MFDScreen screen => installer.Screen;
         private AvConsole console;
-
-        // ---- Cockpit cosmetics (client-local) ---------------------------------------------
 
         private EmblemDesign emblem = EmblemDesign.Default;
         private string squadronName = string.Empty;
@@ -128,13 +117,11 @@ namespace BoscaliSummer.Modules.Progression.Presentation
 
         private IProgressionView Progress => progression;
 
-        // ---- Installation ----------------------------------------------------------------
-
         private RectTransform BuildScreen(RectTransform content, float height)
         {
             console = AvConsole.Build(content, "PILOT", "PILOT", 3, Width, height);
             console.PageChanged += OnTabChanged;
-            // No header tiles: SCORE, RANK and PICKS are on the PILOT page (ID card, PICK LEDGER) and SKILLS says the picks in hand.
+
             AvTabBar tabBar = console.Tabs(
                 (AvIcon.User, "PILOT"),
                 (AvIcon.Star, "SKILLS"),
@@ -149,7 +136,6 @@ namespace BoscaliSummer.Modules.Progression.Presentation
             return null;
         }
 
-        /// <summary>Each page's standing orders, shown one at a time in the console footer: usage doctrine, most important first.</summary>
         private void SetStandingOrders()
         {
             console.Orders(TabPilot, "Free picks are spent on SKILLS. Tier sets an ace wing's threat; its badges say what it can do to you.");
@@ -157,7 +143,6 @@ namespace BoscaliSummer.Modules.Progression.Presentation
             console.Orders(TabStudio, "Roll fresh proofs and tap one to adopt it; FLY AS picks which saved pilot the dossier shows.");
         }
 
-        /// <summary>Every tab carries the hover sentence the pre-kit-v2 console gave it.</summary>
         private static void AttachTabHelp(AvTabBar bar)
         {
             string[] hints =
@@ -185,8 +170,6 @@ namespace BoscaliSummer.Modules.Progression.Presentation
                 studioArtDirty = true;
             }
         }
-
-        // ---- Refresh ---------------------------------------------------------------------
 
         private void Refresh()
         {
@@ -222,7 +205,7 @@ namespace BoscaliSummer.Modules.Progression.Presentation
             string baseLine = console.CurrentPage == TabStudio ? StudioStatusLine()
                 : progression.BypassRequirements ? "DEBUG BYPASS — EVERY GRADE OPEN"
                 : progression.LastResult;
-            // A running ace hunt is the one alert every tab must carry; it used to live in a header chip.
+
             bool hunted = squad != null && squad.HuntActive;
             if (hunted && (!ReferenceEquals(baseLine, huntBase) || huntLine == null))
             {
@@ -236,8 +219,6 @@ namespace BoscaliSummer.Modules.Progression.Presentation
                     : studioMessageTone == StudioTone.Bad ? AvState.Danger : state;
             console.Footer.Set(hunted ? huntLine : baseLine, state);
         }
-
-        // ---- Local cosmetics -------------------------------------------------------------
 
         private void RefreshCosmetics()
         {
@@ -286,7 +267,6 @@ namespace BoscaliSummer.Modules.Progression.Presentation
                     ?? emblemCanvas.Draw(emblem);
             }
 
-            // Read every refresh: the WMC studio edits (and renames) the profile pilot while this panel is open.
             string profileKey = settings?.PilotProfile?.Value ?? string.Empty;
             if (!string.Equals(localProfileKey, profileKey, StringComparison.OrdinalIgnoreCase))
             {
@@ -313,8 +293,7 @@ namespace BoscaliSummer.Modules.Progression.Presentation
                 }
                 if (profilePortrait != null) return profilePortrait;
             }
-            // The identity portrait goes through the same cache: Wing Command's companion API
-            // is a reflection seam, and a refresh must not re-enter it for an unchanged face.
+
             int faction = PortraitFactions.Local;
             string identityKey = "i|" + name + "|" + callsign + "|" + faction;
             if (profilePortraitKey != identityKey)
@@ -325,18 +304,12 @@ namespace BoscaliSummer.Modules.Progression.Presentation
             return profilePortrait;
         }
 
-        // ---- Board rows ------------------------------------------------------------------
-
         private sealed class SkillRow
         {
             public byte Id;
             public SkillNode Node;
         }
 
-        /// <summary>
-        /// One lane's header: its name, a held-count bar and state word ("HELD", "OPEN",
-        /// "CLOSED"), repainted as grades are taken. Every text owns a fixed slot.
-        /// </summary>
         private sealed class SkillBranchRow
         {
             private const float HeaderName = 18f, BarY = 21f, StatusY = 27f;

@@ -7,7 +7,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Calls
         None, LowCredit, Cooldown, Locked, FriendliesClose, OutOfRange, NoAim, Offline, Busy, Timeout, Unavailable
     }
 
-    /// <summary>Every refusal says what fixes it.</summary>
     internal static class CallWords
     {
         public static string Refusal(CallRefusal r, int need = 0, int seconds = 0, string unlock = null)

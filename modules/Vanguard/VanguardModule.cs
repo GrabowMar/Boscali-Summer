@@ -7,10 +7,6 @@ using BoscaliSummer.Modules.Vanguard.Runtime;
 
 namespace BoscaliSummer.Modules.Vanguard
 {
-    /// <summary>
-    /// VANGUARD near-future aircraft weapons. Content ships as an embedded Blueprinter bundle
-    /// (assets/BoscaliSummer.nobp); without Blueprinter the weapons do not exist, so the module stays out.
-    /// </summary>
     internal sealed class VanguardModule : IModule
     {
         public const string BlueprinterGuid = "com.nikkorap.blueprinter";
@@ -62,13 +58,12 @@ namespace BoscaliSummer.Modules.Vanguard
 
         public void Install(ModuleContext context)
         {
-            // Runtime stores. Registration order is the network index order on every peer: append, never reorder.
-            TorchBoost.Register(context);      // SRB-2 TORCH strap-on boost rockets
-            SunspearPod.Register(context);     // HEL-60 SUNSPEAR laser pod
-            StormcellPod.Register(context);    // PCU-9 STORMCELL capacitor pod
-            WatchtowerPod.Register(context);   // ASQ-X WATCHTOWER recon pod
-            MantaStore.Register(context);      // XQ-90 MANTA heavy escort drone (needs the bundle's REMORA, so it runs last)
-            Sa74Store.Register(context);       // SA-74N strategic gravity bomb, both native cargo slots
+            TorchBoost.Register(context);
+            SunspearPod.Register(context);
+            StormcellPod.Register(context);
+            WatchtowerPod.Register(context);
+            MantaStore.Register(context);
+            Sa74Store.Register(context);
             context.AddSceneService<RuntimeStoreService>(55);
             context.AddSceneService<VanguardPricing>(60);
             context.AddSceneService<Presentation.VanguardHudFeeds>(60);
@@ -86,7 +81,7 @@ namespace BoscaliSummer.Modules.Vanguard
             context.AddSceneService<LanceEngineDraw>(60);
             context.AddSceneService<Presentation.TowCable>(60);
             context.AddSceneService<Presentation.MaldjHud>(60);
-            context.AddService<ISkywellTenderView>(context.AddSceneService<SkywellService>(60));   // the megaplane sim hooks read the tender through it
+            context.AddService<ISkywellTenderView>(context.AddSceneService<SkywellService>(60));
             context.AddSceneService<Networking.SkywellNet>(60);
             context.AddSceneService<Presentation.SkywellVisuals>(60);
             context.AddService<ISkywellControl>(context.AddSceneService<Presentation.SkywellHud>(60));
@@ -105,9 +100,9 @@ namespace BoscaliSummer.Modules.Vanguard
             Presentation.DroneLinkService drones = context.AddSceneService<Presentation.DroneLinkService>(60);
             drones.Configure(net);
             context.AddService<IDroneCommand>(drones);
-            context.AddSceneService<Presentation.DroneFeedHud>(60).Configure(drones);       // the HUD feed card
+            context.AddSceneService<Presentation.DroneFeedHud>(60).Configure(drones);
             var scopeGauges = new VanguardScopeGauges(drones);
-            scopeGauges.Register();      // the TAC BOARD's LANCE, AEGIS and REMORA gauges
+            scopeGauges.Register();
             context.OnTeardown(scopeGauges.Unregister);
             context.AddSceneService<HamilcarService>(60);
         }

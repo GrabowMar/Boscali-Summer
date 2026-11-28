@@ -17,7 +17,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
         }
     }
 
-    /// <summary>One faction's actual uplinks and three persistent birds; all times are mission time.</summary>
     internal sealed class SpaceState
     {
         private struct BirdSlot
@@ -40,7 +39,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
         private int nextToken, nextInstance;
         private bool retired;
 
-        /// <summary>Every pad slot starts absent and every bird not launched: nothing is on station until built.</summary>
         public SpaceState(int padSlots = 2)
         {
             if (padSlots < 0 || padSlots > 2) throw new ArgumentOutOfRangeException(nameof(padSlots));
@@ -54,13 +52,13 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
             get { int n = 0; for (int i = 0; i < present.Length; i++) if (present[i]) n++; return n; }
         }
         public bool PadPresent(int i) => i >= 0 && i < present.Length && present[i];
-        /// <summary>A pad was built in this slot: present, full health, up.</summary>
+
         public void PlacePad(int i)
         {
             if (i < 0 || i >= present.Length) return;
             present[i] = true; health[i] = 1f; down[i] = false; allDownAt = float.PositiveInfinity;
         }
-        /// <summary>The host's last reading of one uplink site: destroyed, absent (or out of range of the list).</summary>
+
         public bool UplinkDown(int index) => index < 0 || index >= down.Length || !present[index] || down[index];
         public int Generation { get; private set; } = 1;
         public int LiveUplinkCount
@@ -72,7 +70,7 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
                 return count;
             }
         }
-        /// <summary>CYBER BIRD JAM: the host sets the multiplier an enemy intrusion puts on this faction's task cooldowns (1 = none).</summary>
+
         public float JamFactor { get; set; } = 1f;
 
         public float CooldownFactor
@@ -86,21 +84,17 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
             }
         }
 
-        /// <summary>The bird is up: it was launched and an ASAT strike has not killed it (a dead bird stays dead until a LAUNCH build relaunches it).</summary>
         public bool HasBird(BirdKind bird) => (byte)bird < SpaceRules.BirdCount && !dead[(byte)bird];
 
-        /// <summary>Identity of the satellite currently in the slot. A replacement never inherits the identity of a lost bird.</summary>
         public int BirdInstance(BirdKind bird) => HasBird(bird) ? instances[(int)bird] : 0;
 
         public bool BirdDown(BirdKind bird) => (byte)bird < SpaceRules.BirdCount && dead[(byte)bird];
 
-        /// <summary>Bit i set (OPTICAL, RADAR, KINETIC) has been launched at least once (a killed bird stays launched: LOST).</summary>
         public byte LaunchedMask
         {
             get { byte m = 0; for (int i = 0; i < launched.Length; i++) if (launched[i]) m |= (byte)(1 << i); return m; }
         }
 
-        /// <summary>Commission a satellite into a passing orbit over the selected or default ground-track node.</summary>
         public bool Launch(BirdKind bird, SatelliteBus bus = SatelliteBus.Balanced, bool hasStation = false, float u = 0f, float v = 0f, float now = 0f)
         {
             if ((byte)bird >= SpaceRules.BirdCount || !dead[(byte)bird] || bus > SatelliteBus.Wideband || nextInstance == int.MaxValue ||
@@ -112,10 +106,8 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
             return true;
         }
 
-        /// <summary>The bird's current and planned orbit and its remaining reserve.</summary>
         public GeoBird Geo(BirdKind bird) => geo[(byte)bird < SpaceRules.BirdCount ? (byte)bird : 0];
 
-        /// <summary>Default ground-track nodes for later launches.</summary>
         public void SetHomes(float[] u, float[] v)
         {
             for (int i = 0; i < SpaceRules.BirdCount && i < u.Length && i < v.Length; i++)
@@ -125,7 +117,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
             }
         }
 
-        /// <summary>Starts a burn of one bird to map point (u,v). Fuel is spent up front; nothing changes when it is refused.</summary>
         public GeoSpace.Refusal Relocate(BirdKind bird, float now, float u, float v)
         {
             if (!HasBird(bird)) return GeoSpace.Refusal.Dead;
@@ -144,16 +135,13 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
             return why;
         }
 
-        /// <summary>The bird is alive and its footprint covers the map point: the gate for a perk that needs a satellite over its target.</summary>
         public bool Covers(BirdKind bird, float now, float u, float v) => HasBird(bird) && geo[(int)bird].Covers(now, u, v, GeoSpace.Footprint(bird, geo[(int)bird].Bus));
 
-        /// <summary>Bit i set (OPTICAL, RADAR, KINETIC) is dead.</summary>
         public byte DownMask
         {
             get { byte m = 0; for (int i = 0; i < dead.Length; i++) if (dead[i]) m |= (byte)(1 << i); return m; }
         }
 
-        /// <summary>An ASAT strike hit this bird. Its tasks stop (an in-flight reservation is voided) until a LAUNCH build relaunches it. False when it was already dead.</summary>
         public bool KillBird(BirdKind bird, float now)
         {
             if ((byte)bird >= SpaceRules.BirdCount || dead[(byte)bird] || !SpaceRules.MissionTime(now)) return false;
@@ -179,7 +167,7 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
         {
             if (!SpaceRules.MissionTime(now)) return SpaceFamilyState.Dark;
             int live = LiveUplinkCount;
-            if (live == UplinkCount) return SpaceFamilyState.Normal; // also true with no pad at all: no surcharge before the first build
+            if (live == UplinkCount) return SpaceFamilyState.Normal;
             if (live > 0 || now - allDownAt < SpaceRules.DarkGraceSeconds) return SpaceFamilyState.Degraded;
             return SpaceFamilyState.Dark;
         }
@@ -192,17 +180,13 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
             return slot.Token == 0 && now >= slot.BusyUntil && now >= cooldownUntil[(int)task];
         }
 
-        /// <summary>
-        /// Mission seconds until this task could start: its cooldown and the bird's own busy time, zero when it is ready now,
-        /// positive infinity without a live uplink. The feed and OVERLORD read it; the host still decides through <see cref="CanStart"/>.
-        /// </summary>
         public float ReadyIn(BirdTask task, float now)
         {
             if (retired || !SpaceRules.MissionTime(now) || LiveUplinkCount == 0 || !SpaceRules.TryBird(task, out BirdKind bird) || dead[(int)bird])
                 return float.PositiveInfinity;
             BirdSlot slot = birds[(int)bird];
             float wait = Math.Max(cooldownUntil[(int)task] - now, slot.BusyUntil - now);
-            if (slot.Token != 0) wait = Math.Max(wait, 1f); // reserved by a task that is mid-launch
+            if (slot.Token != 0) wait = Math.Max(wait, 1f);
             return Math.Max(0f, wait);
         }
 
@@ -242,7 +226,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
             return true;
         }
 
-        /// <summary>Invalidates delayed receipts without repairing anchors or restarting all-down grace.</summary>
         public void Clear()
         {
             Array.Clear(birds, 0, birds.Length);

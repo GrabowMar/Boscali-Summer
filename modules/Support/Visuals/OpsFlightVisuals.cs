@@ -4,11 +4,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Support.Visuals
 {
-    /// <summary>
-    /// The ASAT ascent every client sees: when the OPERATIONS mirror lists a flight that this client has not played yet, the existing cosmetic launch streak
-    /// (<see cref="SatelliteLaunchVisuals"/>: a bright trail and a rising light on a gravity-turn arc) starts at the launch point for the seconds the flight has left.
-    /// Nothing here is a vanilla missile and nothing is replicated beyond the flight row; a flight id is played once per scene.
-    /// </summary>
     internal static class OpsFlightVisuals
     {
         private static int lastPlayed;

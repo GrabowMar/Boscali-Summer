@@ -7,28 +7,19 @@ using UnityEngine.UI;
 using BoscaliSummer.Modules.Wing.Domain;
 namespace BoscaliSummer.Modules.Wing.Presentation
 {
-    /// <summary>A bezel tab (kit v2, phase B): built once into its console page flow, refreshed at the panel's rate while it shows.
-    /// The panel hands each tab its <see cref="AvConsole.Page"/> flow, the console's <see cref="AvTicker"/> (register per-frame or
-    /// slow work with <c>ticker.Add(pageIndex, rate, action)</c>) and its page index. A tab that changes the height of anything in its
-    /// flow calls <see cref="AvFlow.RequestRelayout"/> (cheap; the flow relayouts on the next fast tick).</summary>
     internal interface IWmcPage
     {
         void Build(AvFlow flow, AvTicker ticker, int pageIndex);
 
         void Refresh(WmcContext c);
 
-        /// <summary>The footer's ambient line while the page shows.</summary>
         string Hint { get; }
 
-        /// <summary>The footer's alert line, or null.</summary>
         string Alert { get; }
 
-        /// <summary>The page came on screen (its tab was picked, or the panel opened on it): per-show work, before the first
-        /// refresh.</summary>
         void Shown(WmcContext c);
     }
 
-    /// <summary>The WMC's state classes (live, warn, armed, danger, info, inert, locked, ready) as kit v2 states and colours.</summary>
     internal static class WmcState
     {
         public static AvState Of(string cls)
@@ -49,8 +40,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
         public static Color Color(string cls) => WmcDraw.RailColor(cls);
     }
 
-    /// <summary>Several sub-pages that share one flow line (TACTICAL's ORDERS · FORMATION · ROUTE·AP): each has a nested flow that
-    /// lays out exactly as a page's; only the current one takes space, so the hidden ones cost no height.</summary>
     internal sealed class WmcSubPages : AvPart
     {
         private readonly AvFlow outer;
@@ -73,7 +62,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             }
         }
 
-        /// <summary>The sub-tab strip a tabbed page opens with: one button per label, pressing one calls <paramref name="show"/>.</summary>
         public static AvControl[] Tabs(AvFlow flow, string[] labels, AvIcon[] icons, Action<int> show)
         {
             var specs = new AvControl.Spec[labels.Length];
@@ -119,7 +107,7 @@ namespace BoscaliSummer.Modules.Wing.Presentation
                 rects[k].gameObject.SetActive(k == i);
                 if (tabs != null) tabs[k].Latched = k == i;
             }
-            // A newly visible page needs its own geometry before the next rendered frame.
+
             if (switching && outer.Content.gameObject.activeInHierarchy) outer.Relayout();
             else outer.RequestRelayout();
         }
@@ -140,8 +128,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
         }
     }
 
-    /// <summary>A grid of buttons of which only the first <see cref="Shown"/> take space (FORMATION's families and shapes: their
-    /// number follows the wing). Labels, latches and help are set on <see cref="this[int]"/>.</summary>
     internal sealed class WmcButtonGrid : AvPart
     {
         private readonly AvControl[] cells;
@@ -162,7 +148,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
 
         public AvControl this[int i] => cells[i];
 
-        /// <summary>The first <paramref name="n"/> cells show. Returns true when that changed (the caller relayouts).</summary>
         public bool SetShownCount(int n)
         {
             n = Mathf.Clamp(n, 0, cells.Length);
@@ -199,8 +184,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
         }
     }
 
-    /// <summary>A key with a state rail on the left and a row of buttons (TACTICAL's order grid: OFFENSE · DEFENSE · … each with its
-    /// four orders). <see cref="AvButtons"/> has no key column; this is the same equal-width row with one.</summary>
     internal sealed class WmcLabeledButtons : AvPart
     {
         private const float KeyW = 76f;
@@ -246,8 +229,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
         }
     }
 
-    /// <summary>A few wrapped lines of text (FLIGHT POOL's stations, a note under a control): kit v2 type roles, no ellipsis; an
-    /// empty line takes no room.</summary>
     internal sealed class WmcLines : AvPart
     {
         private readonly TMP_Text[] lines;
@@ -264,7 +245,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             Restyle();
         }
 
-        /// <summary>Sets line <paramref name="i"/>; true when the text changed (the caller relayouts).</summary>
         public bool Set(int i, string text)
         {
             if (i < 0 || i >= lines.Length) return false;
@@ -302,12 +282,8 @@ namespace BoscaliSummer.Modules.Wing.Presentation
         }
     }
 
-    /// <summary>Where a popup for a control goes inside a tab's page (the popup is a child of the page content, which scrolls in the
-    /// console body): below the control when it fits the visible body, else above, else pinned inside the visible body.</summary>
     internal static class WmcPopup
     {
-        /// <summary>The area in <see cref="AvPopup"/> terms (top-left, negative y down) inside <paramref name="content"/>;
-        /// <paramref name="width"/> 0 keeps the control's width.</summary>
         public static Rect Area(RectTransform content, RectTransform anchor, int entries, float width = 0f)
         {
             Rect r = WmcKit.RectIn(content, anchor);

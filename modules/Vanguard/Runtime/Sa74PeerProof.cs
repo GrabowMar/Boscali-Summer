@@ -9,7 +9,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Vanguard.Runtime
 {
-    /// <summary>Read-only peer observations and explicit sandbox fixtures for the actual SA-74N network messages.</summary>
     public static class Sa74PeerProof
     {
         private const string BuildingName = "SA74PeerDestructionFixture";
@@ -87,7 +86,7 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
         public static string Trigger()
         {
             RequireHost();
-            // Keep the pressure front outside either peer's transport fixtures even on larger theaters.
+
             Sa74Fallout.Detonate(TriggerPosition().ToLocalPosition(), null);
             return Snapshot();
         }
@@ -123,7 +122,7 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
                 buildingSeen = true;
                 buildingId = building.persistentID.Id;
                 buildingNetId = building.Identity.NetId;
-                // Some native prefabs despawn at the end of collapse; retain the native disable event after that.
+
                 building.onDisableUnit += ObserveBuildingDisabled;
             }
             if (building != null) buildingDisabled |= building.disabled;
@@ -145,7 +144,7 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             if (Server) throw new InvalidOperationException("Run the building authority probe on the remote client");
             Building building = FindBuilding() ?? throw new InvalidOperationException("Prepare and observe the native building first");
             if (building.disabled) throw new InvalidOperationException("Probe the building before detonating");
-            building.DisableUnit(); // A non-owning remote has no native disable command authority.
+            building.DisableUnit();
             return BuildingSnapshot();
         }
 

@@ -4,7 +4,6 @@ using UnityEngine.UI;
 
 namespace NOAvionics
 {
-    /// <summary>Section header: icon + TITLE ···· caption over a hairline. The caption drops to a second line rather than clip.</summary>
     public sealed class AvSection : AvPart
     {
         private const float Line = 22f;
@@ -30,7 +29,7 @@ namespace NOAvionics
         public void SetCaption(string c)
         {
             if (!AvText.Set(caption, c)) return;
-            // The flow only re-places parts whose height changes; inline captions also change their column width.
+
             if (placed) { Measure(lastSlot.W); Place(lastSlot); }
             Changed();
         }

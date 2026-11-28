@@ -6,7 +6,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Megaplane
 {
-    /// <summary>Native camera LOD selection. Each damage island keeps its own renderers after separation.</summary>
     internal static class MegaplaneLod
     {
         private const string Resource = "BoscaliSummer.Megaplane.megaplane.lod.gz";
@@ -28,7 +27,7 @@ namespace BoscaliSummer.Modules.Megaplane
             {
                 if (!node.Value.TryGetComponent(out MeshRenderer renderer)) continue;
                 foreach (Material material in renderer.sharedMaterials) materials[material.name] = material;
-                // Strobes and nav lights remain visible when viewed from outside the formation.
+
                 if (MegaplaneLights.IsFixture(node.Key) || node.Key.StartsWith("LiftGlow_")) continue;
                 AeroPart owner = node.Value.GetComponentInParent<AeroPart>(true);
                 if (owner == null) continue;
@@ -57,8 +56,6 @@ namespace BoscaliSummer.Modules.Megaplane
             if (originals.TryGetValue("Fuselage_Cockpit", out Levels cockpit)) MegaplaneDeckMesh.Batch(nodes, cockpit.Near);
             foreach (KeyValuePair<AeroPart, Levels> island in islands)
             {
-                // References cross the island's animated pivots but never its detachable neighbours.
-                // The same reference size across groups gives contiguous sections a common transition distance.
                 Transform pivot = island.Key.transform;
                 var group = pivot.gameObject.AddComponent<LODGroup>();
                 var levels = island.Value;

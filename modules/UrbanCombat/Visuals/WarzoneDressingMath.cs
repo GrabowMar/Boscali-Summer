@@ -3,11 +3,6 @@ using BoscaliSummer.Core.Math;
 
 namespace BoscaliSummer.Garrisons
 {
-    /// <summary>
-    /// Pure layout for deterministic warzone dressing: every peer derives the same street
-    /// cluster (angle, radius, variant) from a replicated defense's network name, so
-    /// barricades match everywhere with no network traffic.
-    /// </summary>
     internal static class WarzoneDressingMath
     {
         public const int MaxClusters = 48;

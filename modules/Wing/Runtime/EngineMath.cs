@@ -3,8 +3,6 @@ using UnityEngine;
 using BoscaliSummer.Core.Math;
 namespace BoscaliSummer.Modules.Wing.Runtime
 {
-    /// <summary>Conversions between game types and Pure types. Pure works in global positions (floating-origin
-    /// safe); only physics queries and rendering use local positions.</summary>
     internal static class EngineMath
     {
         public static Vec3 ToVec3(this Vector3 v) => new Vec3(v.x, v.y, v.z);

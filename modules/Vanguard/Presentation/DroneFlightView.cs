@@ -6,7 +6,6 @@ using UnityEngine.Rendering.Universal;
 
 namespace BoscaliSummer.Modules.Vanguard.Presentation
 {
-    // The game's camera completes its own frame first. The drone lens uses the resulting local world.
     [DefaultExecutionOrder(50)]
     internal sealed class DroneFlightView : MonoBehaviour, ISceneService
     {
@@ -69,7 +68,7 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
             }
 
             Position(pilot, drone);
-            // Other views can ask for the cockpit HUD while we render. Give it back once this lens closes.
+
             if (stockHud != null && stockHud.enabled)
             {
                 stockHudEnabled = true;
@@ -188,7 +187,6 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
                 cameras.followingUnit == aircraft || cameras.currentState == null || NetworkSceneSingleton<LevelInfo>.i == null ||
                 !GameManager.GetLocalAircraft(out Aircraft local) || local != aircraft) return;
 
-            // A unit selected on the map can move the stock camera while the drone lens is parked.
             bool wasOpen = DynamicMap.mapMaximized;
             try
             {

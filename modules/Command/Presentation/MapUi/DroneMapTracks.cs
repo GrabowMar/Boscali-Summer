@@ -7,7 +7,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 {
-    /// <summary>Uses native contacts where the map draws them, and plots roster-visible drones without an icon.</summary>
     internal static class DroneMapTracks
     {
         private static readonly List<(Unit Track, Vector2 Screen, float Offset)> contacts = new List<(Unit, Vector2, float)>();

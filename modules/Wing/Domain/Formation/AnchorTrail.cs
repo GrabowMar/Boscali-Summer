@@ -3,10 +3,6 @@ using System;
 using BoscaliSummer.Core.Math;
 namespace BoscaliSummer.Modules.Wing.Domain
 {
-    /// <summary>The anchor's route as breadcrumbs, one per <see cref="CrumbSpacing"/> metres flown (512 crumbs, about
-    /// 77 km), so members too slow to hold a slot can fly where the anchor went, minutes behind it (spec M2 §5.2).
-    /// Positions along the route are arc lengths of the distance actually flown; between crumbs the route is the
-    /// straight line. Push never allocates.</summary>
     internal sealed class AnchorTrail
     {
         public const int Capacity = 512;
@@ -17,7 +13,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
         private int newest = -1, count;
         private Vec3 current;
 
-        /// <summary>Arc length of the anchor's latest position.</summary>
         public float Head { get; private set; }
 
         public void Clear()
@@ -41,8 +36,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             if (Head - arcs[newest] >= CrumbSpacing) Add(anchor, Head);
         }
 
-        /// <summary>The route point at arc length <paramref name="s"/> (clamped to what was recorded) and the horizontal
-        /// direction of travel there.</summary>
         public Vec3 PointAt(float s, out Vec3 direction)
         {
             direction = Vec3.Forward;
@@ -55,7 +48,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             }
             if (s >= arcs[newest])
             {
-                // Past the newest crumb: the stretch to where the anchor is now.
                 float span = Head - arcs[newest];
                 if (span <= 1e-3f)
                 {
@@ -77,7 +69,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             return Vec3.Lerp(points[a], points[b], (s - arcs[a]) / Math.Max(1e-3f, arcs[b] - arcs[a]));
         }
 
-        /// <summary>Arc length of the route point nearest to <paramref name="p"/> (horizontally).</summary>
         public float Nearest(Vec3 p)
         {
             if (count == 0) return 0f;

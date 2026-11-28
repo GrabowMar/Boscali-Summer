@@ -6,17 +6,14 @@ using static BoscaliSummer.Core.Contracts.ScopeTone;
 
 namespace BoscaliSummer.Modules.Hud.Presentation
 {
-    /// <summary>A rectangle in design units (what <see cref="ScopeCanvas.PlateTag"/> returns, so a line can start at its edge).</summary>
     internal readonly struct ScopeRect
     {
         public readonly float X, Y, W, H;
         public ScopeRect(float x, float y, float w, float h) { X = x; Y = y; W = w; H = h; }
     }
 
-    // The prototype's markers and widgets on top of the primitives: chevron, diamond, brackets, tag, stamp, bar, dot grid, grid.
     internal sealed partial class ScopeCanvas
     {
-        /// <summary>An arrowhead marker (a missile, a contact) with its tip <paramref name="size"/> from (x, y) toward compass <paramref name="hdg"/>.</summary>
         public void Chevron(float x, float y, float hdg, float size, ScopeTone tone = Ink, bool fill = false, float alpha = 1f, float w = 1f)
         {
             int n = Load(ScopeShapes.Chevron, 4, x, y, size, hdg);
@@ -24,7 +21,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             Path(n, tone, alpha, w);
         }
 
-        /// <summary>A target or waypoint diamond.</summary>
         public void Diamond(float x, float y, float r, ScopeTone tone = Ink, bool fill = false, float alpha = 1f, float w = 1f)
         {
             int n = Load(ScopeShapes.Diamond, 4, x, y, r);
@@ -32,7 +28,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             Path(n, tone, alpha, w);
         }
 
-        /// <summary>A solid triangle pointing at compass <paramref name="dirDeg"/>.</summary>
         public void Tri(float x, float y, float dirDeg, float size, ScopeTone tone = Ink, bool fill = true, float alpha = 1f, float w = 1f)
         {
             int n = Load(ScopeShapes.Triangle, 3, x, y, size, dirDeg);
@@ -40,7 +35,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             Path(n, tone, alpha, w);
         }
 
-        /// <summary>The airframe outline, nose toward compass <paramref name="hdg"/>, <paramref name="halfLength"/> from centre to nose.</summary>
         public void Jet(float x, float y, float hdg, float halfLength, ScopeTone tone = Ink, bool fill = false, float fillAlpha = 1f, float alpha = 1f, float w = 1f)
         {
             int n = Load(ScopeShapes.Jet, ScopeShapes.JetPoints, x, y, halfLength, hdg);
@@ -48,7 +42,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             Path(n, tone, alpha, w);
         }
 
-        /// <summary>Four corner brackets (target boxes). The far arms sit one line in (LAYOUT.md 0), so the rectangle keeps its outer size <paramref name="w"/> x <paramref name="h"/>.</summary>
         public void Brackets(float x, float y, float w, float h, float len = 8f, ScopeTone tone = Ink, float alpha = 1f, float lw = 1f)
         {
             float r = x + w - lw, b = y + h - lw;
@@ -58,7 +51,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             Line(r, b, r - len, b, tone, alpha, lw); Line(r, b, r, b - len, tone, alpha, lw);
         }
 
-        /// <summary>The scope's outline with an ink tick on each corner (the prototype's <c>HUD.frame</c>): the stores header's cells wear it too.</summary>
         public void Frame(float x, float y, float w, float h)
         {
             Box(x, y, w, h, Dim, 0.75f);
@@ -68,39 +60,33 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             Line(x + 0.5f, y + h - 0.5f, x + 7.5f, y + h - 0.5f, Ink); Line(x + 0.5f, y + h - 0.5f, x + 0.5f, y + h - 7.5f, Ink);
         }
 
-        /// <summary>A drawn tick (the fonts lack one).</summary>
         public void Check(float x, float y, float size, ScopeTone tone = Ink, float alpha = 1f, float w = 1f)
         {
             Line(x - size * 0.5f, y, x - size * 0.15f, y + size * 0.4f, tone, alpha, w);
             Line(x - size * 0.15f, y + size * 0.4f, x + size * 0.55f, y - size * 0.45f, tone, alpha, w);
         }
 
-        /// <summary>A drawn cross.</summary>
         public void Cross(float x, float y, float size, ScopeTone tone = Ink, float alpha = 1f, float w = 1f)
         {
             Line(x - size / 2f, y - size / 2f, x + size / 2f, y + size / 2f, tone, alpha, w);
             Line(x - size / 2f, y + size / 2f, x + size / 2f, y - size / 2f, tone, alpha, w);
         }
 
-        /// <summary>A tag in <paramref name="tone"/>: an open tag (LAYOUT.md 9 rule 4), the plate is gone; (x, y) anchors the tag's vertical middle. Returns the tag's rectangle.</summary>
         public ScopeRect PlateTag(ReadOnlySpan<char> s, float x, float y, ScopeTone tone = Ink, float size = 12f, ScopeAlign align = ScopeAlign.Left, float pad = 3f, float alpha = 1f) =>
             OpenTag(s, x, y, tone, size, align, pad, alpha);
 
-        /// <summary>The box of a tag around <paramref name="s"/>, whole units, anchored by <paramref name="align"/> at (x, y = its vertical middle).</summary>
         private static ScopeRect TagBox(ReadOnlySpan<char> s, float x, float y, float size, ScopeAlign align, float pad)
         {
             float w = Mathf.Round(TextW(s, size) + pad * 2f), h = size + 5f;
             return new ScopeRect(Mathf.Round(align == ScopeAlign.Right ? x - w : align == ScopeAlign.Center ? x - w / 2f : x), Mathf.Round(y - h / 2f), w, h);
         }
 
-        /// <summary>A result stamp (HIT / MISS / DEFEATED), centred on (x, y): the bold word alone (no corner brackets: user 2026-11-17). Never turned: <paramref name="angle"/> is no longer used.</summary>
         public void Stamp(ReadOnlySpan<char> s, float x, float y, ScopeTone tone = Ink, float size = 14f, float angle = 0f, float alpha = 1f)
         {
             float w = Mathf.Round(TextW(s, size) + 14f), h = size + 8f;
             Text(s, x, y + 1f, tone, size, ScopeAlign.Center, true, alpha);
         }
 
-        /// <summary>The one bar token: no outline, a FAINT track with <paramref name="frac"/> filled in <paramref name="tone"/> (or lit in <paramref name="segs"/> segments). On a row middle m it sits at y = round(m) - 1, h 3. Add marks with <see cref="BarTick"/>.</summary>
         public void Bar(float x, float y, float w, float h, float frac, ScopeTone tone = Ink, int segs = 0)
         {
             frac = Scalar.Clamp01(frac);
@@ -115,7 +101,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             if (fw > 0f) Fill(x, y, fw, h, tone);
         }
 
-        /// <summary>A threshold tick across a <see cref="Bar"/> at 0..1 <paramref name="at"/>, optionally labelled above or below.</summary>
         public void BarTick(float x, float y, float w, float h, float at, ScopeTone tone = Amber, ReadOnlySpan<char> label = default, bool up = false, ScopeAlign align = ScopeAlign.Center)
         {
             float tx = Mathf.Round(x + w * Scalar.Clamp01(at));

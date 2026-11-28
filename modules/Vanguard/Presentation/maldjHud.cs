@@ -8,11 +8,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Vanguard.Presentation
 {
-    /// <summary>
-    /// MALD-J cockpit lines for the local pilot: "IN SHADOW", "BURN-THROUGH 8.7 km", "SHADOW LOST" for any friendly
-    /// pilot, "SHADOW ACTIVE / n RADARS BLIND" for the launcher. Same geometry as the radar filter, evaluated from
-    /// synced positions, so it works on clients without a message.
-    /// </summary>
     internal sealed class MaldjHud : MonoBehaviour, ISceneService
     {
         private const string Owner = "vanguard.maldj";
@@ -29,7 +24,7 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
         private ShadowState state;
         private float burnRange;
         private bool launcher;
-        // Draw() runs every frame; these are rebuilt in Evaluate() only when the number they show changes.
+
         private string burnDetail = "";
         private string blindDetail = "";
         private int burnTenths = -1;
@@ -81,8 +76,7 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
                 if (radar == null || !radar.IsOperational()) continue;
                 GlobalPosition at = MaldjField.ScanPosition(radar);
                 ShadowState s = MaldjField.Check(at, me, out float range);
-                // Close-in noise blinds a radar outright (RpcJam runs Radar_OnJam on every peer), so a jammed radar
-                // cannot burn through however close the aircraft is.
+
                 if (s == ShadowState.BurnThrough && radar.IsJammed()) s = ShadowState.Shadowed;
                 if (s == ShadowState.Shadowed) shadowed++;
                 else if (s == ShadowState.BurnThrough) nearest = Mathf.Min(nearest, range);
@@ -100,8 +94,8 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
                 blindShown = lobe;
                 blindDetail = lobe + (lobe == 1 ? " RADAR BLIND" : " RADARS BLIND");
             }
-            if (launcher) VanguardStats.Set("maldj.lobeRadars", lobe); // gauge for the sim
-            // Any radar burning through outranks the radars still blinded: that one can see you.
+            if (launcher) VanguardStats.Set("maldj.lobeRadars", lobe);
+
             Enter(nearest < float.MaxValue ? ShadowState.BurnThrough : shadowed > 0 ? ShadowState.Shadowed : ShadowState.None);
         }
 
@@ -118,7 +112,6 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
             state = next;
         }
 
-        // Every enemy unit carrying a radar (SAM sites, ships, fighters), de-duplicated: launchers share their site radar.
         private void ListEnemyRadars(FactionHQ mine)
         {
             radars.Clear();

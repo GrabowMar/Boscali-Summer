@@ -5,23 +5,12 @@ using BoscaliSummer.Core.Fx;
 
 namespace BoscaliSummer.Modules.Weather.Visuals
 {
-    /// <summary>The reduced-resolution cloud targets and the commands that fill them, shared by
-    /// the URP pass and the offline bench. The sky is kept at half resolution. With temporal
-    /// update on, each frame marches one texel of every 2x2 block (a quarter-resolution march)
-    /// and the resolve reprojects the other three from last frame along the cloud's own
-    /// distance, clamped to the fresh neighbours so nothing ghosts. Off, the whole half-size
-    /// target is marched every frame. Either way the composite then upsamples the half-size
-    /// colour against the half-size visible cloud or scene depth.
-    /// The composite cube is a renderer draw, and URP binds its material before this pass
-    /// executes: a texture swapped here reaches it one frame late, so the sky lagged the
-    /// camera and the aircraft's hole trailed it. Its bindings therefore never change; the
-    /// shown targets are fixed and history is a GPU copy of them.</summary>
     internal sealed class CloudLowRes : IDisposable
     {
         private const int MarchPass = 1;
         private const int ResolvePass = 1;
         private static readonly int ColourId = Shader.PropertyToID("_CloudLowResColour");
-        /// <summary>The colour target as a global: its alpha is the cloud cover over the sky (SunShaftsPass).</summary>
+
         internal static readonly int CoverId = Shader.PropertyToID("_BoscaliCloudCover");
         internal static readonly int CoverFrameId = Shader.PropertyToID("_BoscaliCloudCoverFrame");
         internal static readonly int LayerDepthId = Shader.PropertyToID("_BoscaliCloudLayerDepth");
@@ -47,7 +36,7 @@ namespace BoscaliSummer.Modules.Weather.Visuals
 
         internal int Width { get; private set; }
         internal int Height { get; private set; }
-        /// <summary>False until a resolve has written history this target size can reuse.</summary>
+
         internal bool HistoryValid { get; private set; }
 
         internal bool Ensure(int fullWidth, int fullHeight)
@@ -56,8 +45,7 @@ namespace BoscaliSummer.Modules.Weather.Visuals
             bool sameRequest = requestedWidth == fullWidth && requestedHeight == fullHeight && requestedScale == quality;
             if (colour != null && sameRequest && colour.IsCreated() && history.IsCreated() &&
                 depth.IsCreated() && historyDepth.IsCreated() && quarterColour.IsCreated() && quarterData.IsCreated()) return true;
-            // A refused set would otherwise allocate/free fifteen targets every rendered frame.
-            // Pool changes recover immediately; an unchanged refusal retries twice per second.
+
             if (allocationRefused && sameRequest && refusedPoolBytes == FxRtPool.UsedBytes && Time.unscaledTime < retryAt)
                 return false;
             Release();
@@ -70,8 +58,7 @@ namespace BoscaliSummer.Modules.Weather.Visuals
                 Width = w; Height = h;
                 colour = Target(w, h, RenderTextureFormat.ARGBHalf, FilterMode.Bilinear, "Boscali Clouds");
                 history = Target(w, h, RenderTextureFormat.ARGBHalf, FilterMode.Bilinear, "Boscali Clouds History");
-                // R retains the silhouette/scene depth used for rejection; G retains the actual cloud
-                // eye distance, including thin cloud, so other volumes can compose behind it.
+
                 depth = Target(w, h, RenderTextureFormat.RGFloat, FilterMode.Point, "Boscali Clouds Depth");
                 historyDepth = Target(w, h, RenderTextureFormat.RGFloat, FilterMode.Point, "Boscali Clouds History Depth");
                 quarterColour = Target((w + 1) / 2, (h + 1) / 2, RenderTextureFormat.ARGBHalf, FilterMode.Bilinear, "Boscali Clouds Quarter");
@@ -87,8 +74,6 @@ namespace BoscaliSummer.Modules.Weather.Visuals
             return false;
         }
 
-        /// <summary>Records the march (and the resolve) into <paramref name="cmd"/> and points the
-        /// composite at the result. The caller restores its own render targets afterwards.</summary>
         internal void Record(CommandBuffer cmd, Material march, Material composite, bool temporal)
         {
             cmd.SetGlobalFloat(CoverFrameId, 1f);
@@ -100,7 +85,7 @@ namespace BoscaliSummer.Modules.Weather.Visuals
             march.SetFloat(CheckerOnId, temporal ? 1f : 0f);
             composite.SetTexture(ColourId, colour);
             composite.SetTexture(DepthId, depth);
-            // The sun shafts read the cloud cover (alpha) from here; a destroyed target reads as "no clouds".
+
             cmd.SetGlobalTexture(CoverId, colour);
             cmd.SetGlobalTexture(LayerDepthId, depth);
             targets[0] = colour;

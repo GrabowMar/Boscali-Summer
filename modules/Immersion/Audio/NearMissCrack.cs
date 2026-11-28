@@ -5,12 +5,6 @@ using UnityEngine.Audio;
 
 namespace BoscaliSummer.Modules.Immersion.Audio
 {
-    /// <summary>
-    /// The snap of a supersonic round going past (2026-10-27): vanilla is silent until a round hits something. A bullet
-    /// cracks once, in the trace step where it passes abeam the camera (closest point strictly inside the step), when it is
-    /// still faster than sound and misses by under <see cref="Radius"/>. The clips are recorded snaps (Core/Fx/Sfx near-crack-*,
-    /// ElevenLabs); heavy rounds play them lower and jolt the view. Three 3D voices round-robin.
-    /// </summary>
     internal sealed class NearMissCrack
     {
         internal const float Radius = 40f;
@@ -40,7 +34,6 @@ namespace BoscaliSummer.Modules.Immersion.Audio
             }
         }
 
-        /// <summary>Hot path, once per bullet per physics step: plain math until a round really passes close.</summary>
         internal static void Consider(GlobalPosition from, GlobalPosition to, Vector3 velocity, WeaponInfo info, Unit owner, GlobalPosition ear)
         {
             if (velocity.sqrMagnitude < SpeedOfSound * SpeedOfSound) return;
@@ -70,7 +63,7 @@ namespace BoscaliSummer.Modules.Immersion.Audio
                 AudioMixerGroup group = SoundManager.i != null ? SoundManager.i.EffectsMixer : null;
                 if (group != null) { for (int i = 0; i < voices.Length; i++) if (voices[i] != null) voices[i].outputAudioMixerGroup = group; routed = true; }
             }
-            // 10 g rifle rounds high and light, 1 kg cannon shells low and heavy; no mass data plays neutral.
+
             float heavy = massPerRound > 0f ? Mathf.InverseLerp(Mathf.Log(.01f), Mathf.Log(1f), Mathf.Log(massPerRound)) : .4f;
             s.transform.position = at;
             s.pitch = Mathf.Lerp(1.15f, .7f, heavy) * Random.Range(.92f, 1.08f);

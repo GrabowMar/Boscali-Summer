@@ -5,12 +5,6 @@ using BoscaliSummer.Core.Math;
 
 namespace BoscaliSummer.Modules.Trenches.Runtime
 {
-    /// <summary>
-    /// One front position: a natural Bezier curve fitted to a stretch of Command's front
-    /// trace and offset onto the owning side, plus the support and redoubt traces,
-    /// communication links and forward saps it matures into. Nodes and edges are gone;
-    /// every consumer anchors to the curve stations.
-    /// </summary>
     internal sealed class TrenchLine
     {
         public const int MaximumCurvePoints = TrenchTraceMath.MaximumStations;
@@ -18,7 +12,7 @@ namespace BoscaliSummer.Modules.Trenches.Runtime
         public int Id { get; }
         public string Name { get; set; }
         public FactionHQ OwnerHq { get; set; }
-        /// <summary>Faction identity on the wire; clients tint the map from it.</summary>
+
         public int OwnerHash { get; set; }
         public TrenchStage Stage { get; set; }
         public float Pressure { get; }
@@ -29,31 +23,29 @@ namespace BoscaliSummer.Modules.Trenches.Runtime
         public bool Overrun { get; set; }
         public float RetireAt { get; set; }
         public int DefenderCount { get; set; }
-        /// <summary>Scene time the position was committed; the dig-in grace runs from here.</summary>
+
         public float DugAt { get; set; }
-        /// <summary>Scene time the centre first read deep enemy ground, or -1 while it reads own side.</summary>
+
         public float HostileSince { get; set; } = -1f;
-        /// <summary>Scene time the line last started reading its own side again, or -1 while it reads hostile.</summary>
+
         public float OwnedSince { get; set; } = -1f;
-        /// <summary>Consecutive refusals of the belt trace the current stage adds.</summary>
+
         public int BeltRefusals { get; set; }
 
-        /// <summary>Trace stations on the contour; y is unused, offsets are lateral.</summary>
         public Vector3[] Base { get; }
-        /// <summary>Owned-side unit direction per station, away from the enemy.</summary>
+
         public Vector3[] Inward { get; }
-        /// <summary>Chosen ground-seeking offset behind the trace, per station.</summary>
+
         public float[] Offset { get; }
-        /// <summary>Metres between curve stations, for run-length and anchor maths.</summary>
+
         public float StationSpacing { get; }
 
-        /// <summary>Fire-trench curve: ground-snapped stations every ~10m.</summary>
         public Vector3[] Curve { get; set; }
-        /// <summary>Enemy direction per fire-curve station; the parapet faces it.</summary>
+
         public Vector3[] Threat { get; set; }
-        /// <summary>Anchors for works and defenders, roughly every 60m of ditch.</summary>
+
         public Vector3[] Anchors { get; set; }
-        /// <summary>Fire-bay schedule: nests and map marks anchor here, ~20m apart.</summary>
+
         public Vector3[] Nodes { get; private set; }
 
         public Vector3[] Support { get; set; }
@@ -62,7 +54,6 @@ namespace BoscaliSummer.Modules.Trenches.Runtime
         public Vector3[][] Links { get; set; }
         public Vector3[][] Spurs { get; set; }
 
-        /// <summary>Corridor, ownership and buildable-ground check for nested footprints.</summary>
         public Func<Vector3, bool> Validator { get; set; }
 
         public TrenchLine(int id, string name, FactionHQ owner, float pressure, float stationSpacing,
@@ -82,8 +73,6 @@ namespace BoscaliSummer.Modules.Trenches.Runtime
             Validate();
         }
 
-        /// <summary>Centre, bounding radius and bay nodes of the fire curve, for LOD,
-        /// spacing and placement tests. A too-short or empty curve leaves Nodes null.</summary>
         public void Validate()
         {
             Nodes = null;
@@ -116,10 +105,6 @@ namespace BoscaliSummer.Modules.Trenches.Runtime
         public bool Contains(Vector3 position)
             => Validator == null || Validator(position);
 
-        /// <summary>
-        /// Client-side line from a geometry message: curves only, anchors and nodes derived
-        /// locally, planning inputs left empty. Never plans, never spawns.
-        /// </summary>
         public static TrenchLine FromNetwork(int id, int ownerHash, TrenchStage stage,
             Vector3[] curve, Vector3[] threat, Vector3[] support, Vector3[] redoubt,
             Vector3[][] links, Vector3[][] spurs)
@@ -138,7 +123,6 @@ namespace BoscaliSummer.Modules.Trenches.Runtime
             return line;
         }
 
-        /// <summary>Enemy direction at the curve station nearest a position.</summary>
         public Vector3 ThreatAt(Vector3 position)
         {
             if (Threat == null || Threat.Length == 0) return Vector3.forward;

@@ -35,7 +35,6 @@ namespace BoscaliSummer.Modules.HighCommand.Networking
         public CommanderLogWire[] HostileLog;
     }
 
-    /// <summary>Flat staff log row. Text is clamped before it is written, not after it is read.</summary>
     internal struct CommanderLogWire
     {
         public int TargetId;
@@ -44,7 +43,6 @@ namespace BoscaliSummer.Modules.HighCommand.Networking
         public float Age;
     }
 
-    /// <summary>Flat staff-post row. Text is clamped before it is written, not after it is read.</summary>
     internal struct CommanderWire
     {
         public const byte Friendly = 1;
@@ -99,7 +97,6 @@ namespace BoscaliSummer.Modules.HighCommand.Networking
             nextReply.Clear();
         }
 
-        // Client correlation only. A listen host changing faction must keep the server's reply limits.
         private void ResetClient()
         {
             scene++; pending = false; requestedHq = null; lastQuery = -10f;
@@ -123,10 +120,6 @@ namespace BoscaliSummer.Modules.HighCommand.Networking
             nextReply.Prune(now);
         }
 
-        /// <summary>
-        /// Ask for the board. The module is read-only by design: the staff lives, moves and
-        /// dies on the host, and a client can only look at it.
-        /// </summary>
         public void Request()
         {
             if (!GameManager.GetLocalPlayer<Player>(out Player player) || player == null || player.HQ == null)
@@ -192,11 +185,6 @@ namespace BoscaliSummer.Modules.HighCommand.Networking
             ResetScene();
         }
 
-        /// <summary>
-        /// Readers never throw: a throw inside a Mirage handler can drop the connection. A foreign
-        /// protocol keeps only its header; a board that fails validation reads as protocol 0,
-        /// which the handler ignores.
-        /// </summary>
         private static void InstallSerializers()
         {
             MirageSerializers.Strict.Install<HighCommandQuery>((Action<NetworkWriter, HighCommandQuery>)((w, v) =>
@@ -246,7 +234,6 @@ namespace BoscaliSummer.Modules.HighCommand.Networking
                 if (!ReadLog(r, out snapshot.Log) || !ReadLog(r, out snapshot.HostileLog)) return default;
                 return snapshot;
             }));
-
         }
 
         private static void WriteNode(NetworkWriter w, CommanderWire node)
@@ -301,7 +288,6 @@ namespace BoscaliSummer.Modules.HighCommand.Networking
             rows = new CommanderLogWire[count];
             for (int i = 0; i < count; i++)
             {
-                // Raw text: the bound rejects a row, it never clips one into looking valid.
                 var row = new CommanderLogWire
                 {
                     TargetId = r.ReadPackedInt32(),

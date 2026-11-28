@@ -78,14 +78,12 @@ namespace BoscaliSummer.Modules.Squad.Runtime
         private static readonly string[] Symbols = { "<>", "[+]", "/\\", "[X]", "><", "||" };
         private static readonly string[] Wings = { "LANCE", "CROWN", "TALON", "WRAITH", "VIPER", "REVENANT" };
 
-        // Only the SQD pilot and wing pages read Pilot and Status, so a recent read means the
-        // board is on screen and worth the fast poll.
         public PilotView Pilot { get { lastBoardRead = Time.unscaledTime; return pilot; } }
         public string Status { get { lastBoardRead = Time.unscaledTime; return status; } }
         public bool HuntActive { get; private set; }
-        /// <summary>Enemy heat on the local pilot, 0..1; NaN while ace hunts are off or unavailable.</summary>
+
         public float Heat { get; private set; } = float.NaN;
-        /// <summary>Revision of the snapshot on display; zero after <see cref="ClearLocal"/>.</summary>
+
         internal uint AppliedRevision { get; private set; }
         public string LastChatter { get; private set; } = string.Empty;
         public int EnemyWingCount => enemies.Length;
@@ -104,7 +102,7 @@ namespace BoscaliSummer.Modules.Squad.Runtime
             }
             return false;
         }
-        /// <summary>Hunts hold aircraft on the host only, so a remote client appends nothing.</summary>
+
         public void CopyAceAircraft(List<KeyValuePair<string, Aircraft>> destination)
         {
             if (destination == null) return;
@@ -117,10 +115,7 @@ namespace BoscaliSummer.Modules.Squad.Runtime
                     if (wing[j] != null && !wing[j].disabled) destination.Add(new KeyValuePair<string, Aircraft>(identity, wing[j]));
             }
         }
-        /// <summary>
-        /// The ace leading the hunt on the local pilot, for the TAC BOARD's ACE HUNT needle: the first aircraft of the wing still flying and its callsign. The hunts live on the host, so
-        /// this answers on the host and in solo only; a client has no position to point at.
-        /// </summary>
+
         public bool TryAce(out Aircraft ace, out string callsign)
         {
             ace = null;
@@ -209,7 +204,7 @@ namespace BoscaliSummer.Modules.Squad.Runtime
             if (otherOwned >= AceCareer.MaximumWings) return "Four wings are already deployed. Wait for capacity.";
             ClearDebugWings(career, mission.MissionTime);
             GatherPlayers();
-            TickCareer(career, mission.MissionTime, allowSpawn: false); // Synchronize the seat without spawning a natural hunt.
+            TickCareer(career, mission.MissionTime, allowSpawn: false);
             if (career.Rules.Hunting || career.Rules.ReplacementPending) return "Wait for the current pilot/hunt transition.";
             career.ProvokedHq = enemy;
             bool spawned = Spawn(career, player.Aircraft, Time.unscaledTime, tier);
@@ -273,7 +268,7 @@ namespace BoscaliSummer.Modules.Squad.Runtime
                 for (int i = 0; i < hunts.Count; i++) TickHunt(hunts[i], now);
                 foreach (Career career in careers.Values) TickCareer(career, now);
             }
-            // Encounter notices/music must arrive even with every MFD closed.
+
             network.Request(HuntActive || Time.unscaledTime - lastBoardRead < 2f);
         }
 
@@ -302,7 +297,6 @@ namespace BoscaliSummer.Modules.Squad.Runtime
             {
                 if (player.SteamID == 0 && !ReferenceEquals(career.Player, player))
                 {
-                    // Non-Steam player indices can be reused by unrelated connections.
                     for (int i = 0; i < hunts.Count; i++)
                         if (hunts[i].Owner == career && hunts[i].Outcome == HuntOutcome.Hunting)
                             End(hunts[i], HuntOutcome.TargetLost, lastTime, false);
@@ -343,7 +337,7 @@ namespace BoscaliSummer.Modules.Squad.Runtime
                 career.Seat = seat;
                 career.SeatId = aircraft.persistentID; career.SeatInstanceId = seat.GetInstanceID();
                 career.SeatDeathObserved = career.Rules.HasObservedDeath(career.SeatInstanceId);
-                WingLink.SurvivorStatus(career.SeatId); // Enrol before a native ejection event.
+                WingLink.SurvivorStatus(career.SeatId);
             }
             if (seat != null && seat.dead) RecordPilotDeath(player, seat);
             if (career.Hq != player.HQ) { career.Hq = player.HQ; career.ProvokedHq = null; }
@@ -378,7 +372,6 @@ namespace BoscaliSummer.Modules.Squad.Runtime
             if (!UnitRegistry.TryGetPersistentUnit(dealer, out PersistentUnit source)) return;
             Player player = source.player;
 
-            // No hidden damage reduction: an ace's only advantages are its visible perks.
             if (aceHunt != null && player != null && aceHunt.Owner != null && player == aceHunt.Owner.Player)
                 aceHunt.PlayerHitAce = true;
 
@@ -408,10 +401,6 @@ namespace BoscaliSummer.Modules.Squad.Runtime
             if (GameAccess.IsServer() && MissionManager.IsRunning && settings.EnemyAceHunts.Value && !(victim is Missile)) AddKillHeat(victim);
         }
 
-        /// <summary>
-        /// Heat for a kill is the vanilla kill score (sqrt of the unit's value times each player's share of its damage credit, Unit.ReportKilled),
-        /// so the enemy hates a pilot exactly as much as the war rewards them for hurting it.
-        /// </summary>
         private void AddKillHeat(Unit victim)
         {
             Dictionary<PersistentID, float> credit = DamageCredit(victim);
@@ -501,7 +490,7 @@ namespace BoscaliSummer.Modules.Squad.Runtime
                 if (r.EnemyHq == career.ProvokedHq && Survived(r.AceId))
                     candidates.Add(r);
             }
-            // 30% chance to reuse a previously met surviving ace, or randomly generate
+
             if (candidates.Count > 0 && UnityEngine.Random.value < 0.30f)
             {
                 chosenRival = candidates[UnityEngine.Random.Range(0, candidates.Count)];
@@ -569,8 +558,7 @@ namespace BoscaliSummer.Modules.Squad.Runtime
             hunt.Alive = 0;
             for (int i = 0; i < hunt.Aircraft.Length; i++) if (Flyable(hunt.Aircraft[i])) hunt.Alive++;
             Aircraft leader = hunt.Aircraft[0];
-            // A wing released to ordinary combat is still an ace encounter. Its later confirmed
-            // defeat may pay, without ending a different hunt this pilot has since attracted.
+
             if (hunt.KillReported && hunt.Outcome != HuntOutcome.Defeated)
             {
                 bool credit = hunt.PlayerHitAce && hunt.Generation == hunt.Owner.Rules.Generation;
@@ -642,7 +630,7 @@ namespace BoscaliSummer.Modules.Squad.Runtime
             {
                 survivingRivals.RemoveAll(r => r.Seed == hunt.Seed || r.AceId == hunt.AceId);
             }
-            // Native ejection is asynchronous; leave a downed airframe long enough to spawn its survivor.
+
             if ((hunt.Alive == 0 && hunt.Outcome != HuntOutcome.Hunting && now - hunt.Ended >= 30f) ||
                 now - hunt.Began >= AceCareer.LifetimeSeconds)
             {
@@ -689,7 +677,7 @@ namespace BoscaliSummer.Modules.Squad.Runtime
                 ? "Enemy ace hunts disabled by host." : career.Notice;
             result.Event = career.Event; result.Speaker = career.Speaker; result.Chatter = career.Chatter;
             rows.Clear();
-            // Active local hunt is always first, even when other players fill recent history.
+
             for (int pass = 0; pass < 2; pass++)
             for (int i = hunts.Count - 1; i >= 0 && rows.Count < 8; i--)
             {
@@ -709,7 +697,6 @@ namespace BoscaliSummer.Modules.Squad.Runtime
             result.Wings = rows.ToArray(); result.Revision = Revision(result); return result;
         }
 
-        /// <summary>Every field the wire carries, so an "unchanged" reply can never hide an update.</summary>
         private static uint Revision(SquadSnapshot s)
         {
             var revision = new SnapshotRevision();

@@ -6,11 +6,6 @@ using UnityEngine.UI;
 
 namespace BoscaliSummer.Modules.Events.Presentation
 {
-    /// <summary>
-    /// A framed, independently scrolling pane hosting its own <see cref="AvFlow"/>. The archive window's body
-    /// is one flow; the two panes are how it shows an index and a record side by side without either one
-    /// making the whole window taller than the screen.
-    /// </summary>
     internal sealed class ScrollPane
     {
         private readonly AvFrame frame;
@@ -26,7 +21,7 @@ namespace BoscaliSummer.Modules.Events.Presentation
             Root = AvLay.Child(parent, "Pane");
             frame = AvFrame.Add(Root, "Frame", AvChamfer.Diagonal(6f));
             AvLay.Fill(frame.rectTransform);
-            frame.raycastTarget = true;   // wheel input anywhere over the pane reaches its scroll rect
+            frame.raycastTarget = true;
             scrollView = new AvScrollView(Root, true);
             Content = scrollView.Content;
             Flow = new AvFlow(Content, ticker, width);
@@ -38,12 +33,11 @@ namespace BoscaliSummer.Modules.Events.Presentation
             AvLay.Place(Root, x, y, w, h);
             scrollView.Place(w, h);
             viewHeight = h;
-            Flow.ViewportHeight = h;   // a growing part (the card's plate) takes the pane's spare height
+            Flow.ViewportHeight = h;
         }
 
         public void ScrollToTop() => scrollView.Scroll.verticalNormalizedPosition = 1f;
 
-        /// <summary>Brings content offset <paramref name="y"/> to the top of the pane, as far as the content allows.</summary>
         public void ScrollTo(float y)
         {
             float travel = Flow.ContentHeight - viewHeight;
@@ -57,7 +51,6 @@ namespace BoscaliSummer.Modules.Events.Presentation
         }
     }
 
-    /// <summary>The index pane and the record pane beside it, at a fixed height.</summary>
     internal sealed class ArchivePanesPart : AvPart
     {
         private const float PaneGap = 8f;
@@ -70,7 +63,7 @@ namespace BoscaliSummer.Modules.Events.Presentation
         {
             Rect = AvLay.Child(parent, "Panes");
             height = paneHeight;
-            // The index's pager line (two buttons and the record range) needs about 280 px inside its padding.
+
             leftWidth = Mathf.Clamp(Mathf.Floor(innerWidth * 0.27f), 304f, 372f);
             rightWidth = innerWidth - leftWidth - PaneGap;
             Left = new ScrollPane(Rect, ticker, leftWidth);
@@ -99,7 +92,6 @@ namespace BoscaliSummer.Modules.Events.Presentation
         }
     }
 
-    /// <summary>Small builders the archive's parts share.</summary>
     internal static class ArchiveUi
     {
         public static AvQuadGraphic Quads(RectTransform parent, string name)
@@ -111,7 +103,6 @@ namespace BoscaliSummer.Modules.Events.Presentation
             return quads;
         }
 
-        /// <summary>Four corner brackets just inside a w x h plate, the way a printed plate is registered.</summary>
         public static void Brackets(AvQuadGraphic quads, float w, float h, Color c)
         {
             const float t = 2f, inset = 6f, arm = 16f;
@@ -125,11 +116,6 @@ namespace BoscaliSummer.Modules.Events.Presentation
         public static string Two(int n) => AvNum.Fixed(n, 0).PadLeft(2, '0');
     }
 
-    /// <summary>
-    /// The library's header band: the issuing section's block, the title, who issued it and under which
-    /// reference, how many records the shelves hold, and a classification strip along the bottom edge. All of it
-    /// is fixed text in the section's voice except the holdings count, which is the real number of records.
-    /// </summary>
     internal sealed class LibraryHeaderPart : AvPart
     {
         private const string Notice = "RESTRICTED  ·  AIRCREW REFERENCE  ·  THIS COPY IS HELD AT YOUR STATION; NOTHING ON ITS SHELVES IS TRANSMITTED";
@@ -164,7 +150,6 @@ namespace BoscaliSummer.Modules.Events.Presentation
             Restyle();
         }
 
-        /// <summary>The real number of records on the shelves; a dash until any are held.</summary>
         public void SetHoldings(int records, int shelves) =>
             holdings.text = "HOLDINGS  " + (records > 0 ? AvNum.Thousands(records) : "—") + " RECORDS  ·  " +
                 AvNum.Fixed(shelves, 0) + " SHELVES";
@@ -213,10 +198,6 @@ namespace BoscaliSummer.Modules.Events.Presentation
         }
     }
 
-    /// <summary>
-    /// The shelves as index tabs: a drawer number, the shelf name and how many records it holds. The open shelf
-    /// stands proud of the rest. Counts are real; an empty shelf reads a dash.
-    /// </summary>
     internal sealed class ShelfTabsPart : AvPart
     {
         private const float Gap = 4f;
@@ -236,7 +217,6 @@ namespace BoscaliSummer.Modules.Events.Presentation
         private readonly bool compact;
         private int selected = -1;
 
-        /// <summary>The shelf the pilot clicked.</summary>
         public Action<int> Picked;
 
         public ShelfTabsPart(RectTransform parent, bool compact)
@@ -328,7 +308,6 @@ namespace BoscaliSummer.Modules.Events.Presentation
         }
     }
 
-    /// <summary>The index pane's heading: which drawer is open, how it is filed, and the three column captions.</summary>
     internal sealed class IndexHeadPart : AvPart
     {
         private readonly TMP_Text drawer, count, colCode, colName, colTag;
@@ -379,11 +358,6 @@ namespace BoscaliSummer.Modules.Events.Presentation
         }
     }
 
-    /// <summary>
-    /// One line of the index: the boxed designation, the record's name and its class or tier tag, and (while
-    /// the drawer is short enough to afford it) a second line of filing detail. The open record is armed
-    /// (accent fill, edge and rail); the name wraps instead of being cut.
-    /// </summary>
     internal sealed class ArchiveIndexRow : AvPart
     {
         internal const float BoxX = 8f, BoxW = 64f, NameX = BoxX + BoxW + 8f, TagW = 62f;
@@ -395,7 +369,6 @@ namespace BoscaliSummer.Modules.Events.Presentation
         private AvState state = AvState.Inert;
         private bool hover, chosen;
 
-        /// <summary>The record this pooled row currently shows.</summary>
         public int Item;
 
         public ArchiveIndexRow(RectTransform parent, Action<int> onClick)
@@ -463,11 +436,6 @@ namespace BoscaliSummer.Modules.Events.Presentation
         }
     }
 
-    /// <summary>
-    /// What the index pane carries under its list: the drawer's standing figures (on a unit shelf, the card that
-    /// leads the shelf in each figure; in the event catalog, how the dossiers divide) and, seated on the pane's
-    /// bottom edge, a note of what the drawer holds. Every row is counted or read from the shelf itself.
-    /// </summary>
     internal sealed class IndexFootPart : AvPart
     {
         internal const int MaxRows = 8;
@@ -488,7 +456,6 @@ namespace BoscaliSummer.Modules.Events.Presentation
         private readonly Row[] rows = new Row[MaxRows];
         private int count;
 
-        /// <summary>The record a clicked leader row points at.</summary>
         public Action<int> Picked;
 
         public IndexFootPart(RectTransform parent)
@@ -524,7 +491,6 @@ namespace BoscaliSummer.Modules.Events.Presentation
             note.text = noteText;
         }
 
-        /// <param name="item">The record the row opens, or -1 for a row that only states a count.</param>
         public void Add(string label, string code, string value, int item, string help)
         {
             if (count >= MaxRows) return;
@@ -562,7 +528,7 @@ namespace BoscaliSummer.Modules.Events.Presentation
                 AvLay.Place(row.Code.rectTransform, 100f, 1f, 64f, 18f);
                 AvLay.Place(row.Value.rectTransform, 166f, 1f, s.W - 172f, 18f);
             }
-            // The drawer note sits on the pane's bottom edge, the way a label plate sits on a drawer front.
+
             float noteH = AvText.Height(note, s.W - 4f);
             AvLay.Place(noteRule.rectTransform, 0f, s.H - noteH - 9f, s.W, 1f);
             AvLay.Place(note.rectTransform, 2f, s.H - noteH - 2f, s.W - 4f, noteH);

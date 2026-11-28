@@ -4,11 +4,10 @@ using System.Collections.Generic;
 using BoscaliSummer.Core.Util;
 namespace BoscaliSummer.Modules.Wing.Domain
 {
-    /// <summary>One pilot's part in a mission, for the service tally.</summary>
     internal struct MissionLine
     {
         public string Callsign;
-        /// <summary>Sat in an aircraft at least once this mission.</summary>
+
         public bool Seated;
         public int Sorties, Kills, Xp;
 
@@ -16,10 +15,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             new MissionLine { Callsign = callsign, Seated = seated, Sorties = sorties, Kills = kills, Xp = xp };
     }
 
-    /// <summary>The saved pilots (research squadron-studio §2.1, lifecycle §6.7; the 2026-09-25 decision): identity, look, radio and bio
-    /// persist; XP never does — a saved pilot joins every mission a ROOKIE. The service record (missions, sorties, kills, the best XP of
-    /// one mission) grows once per mission and the studio never edits it. At most 24; callsigns unique ignoring case; a rename happens in
-    /// place. The store keeps its own copies: a draft saved is a draft copied.</summary>
     internal sealed class SavedPilotStore
     {
         public const int Max = 24;
@@ -28,11 +23,8 @@ namespace BoscaliSummer.Modules.Wing.Domain
 
         public IReadOnlyList<CustomPilotRecord> Records => records;
 
-        /// <summary>Moves on every change (the studio's list and the roster rebuild on it).</summary>
         public int Version { get; private set; }
 
-        /// <summary>A file with text the reader cannot parse (review R7: it is kept aside before anything writes over it; a missing or
-        /// blank file is simply an empty squadron).</summary>
         public static bool Unreadable(string json) => !string.IsNullOrWhiteSpace(json) && !MiniJson.TryParse(json, out _);
 
         public static SavedPilotStore FromJson(string json, List<string> problems)
@@ -70,9 +62,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             return null;
         }
 
-        /// <summary>Saves a draft: a new pilot when <paramref name="original"/> is null (or not saved), else the record saved under
-        /// <paramref name="original"/>, renamed in place. Identity and look only; the stored service record stays. Refused: no usable
-        /// callsign, one another saved pilot has, one a live unsaved pilot uses (<paramref name="liveTaken"/>), a full store.</summary>
         public bool Save(CustomPilotRecord draft, string original, Func<string, bool> liveTaken, out string why)
         {
             why = null;
@@ -115,7 +104,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             return true;
         }
 
-        /// <summary>"HATCH-2" (the first free suffix; a long stem is cut to fit 14).</summary>
         public string CloneName(string callsign, Func<string, bool> liveTaken)
         {
             string stem = PilotText.Callsign(callsign);
@@ -129,7 +117,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             return stem;
         }
 
-        /// <summary>Adds the pilots whose callsigns are not saved yet, up to <see cref="Max"/>, each with an empty service record.</summary>
         public void Import(IEnumerable<CustomPilotRecord> incoming, Func<string, bool> liveTaken, out int added, out int skipped)
         {
             added = skipped = 0;
@@ -149,8 +136,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             if (added > 0) Version++;
         }
 
-        /// <summary>The mission's end: every saved pilot who sat in an aircraft counts a mission, adds its sorties and kills and keeps its
-        /// best XP. True when something changed (the caller writes once).</summary>
         public bool Tally(IReadOnlyList<MissionLine> lines)
         {
             bool changed = false;
@@ -170,7 +155,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             return changed;
         }
 
-        /// <summary>A clean copy: text through <see cref="PilotText"/>, the look frozen, the service record kept or emptied.</summary>
         private static CustomPilotRecord Clean(CustomPilotRecord raw, bool keepRecord)
         {
             string callsign = PilotText.Callsign(raw.Callsign);

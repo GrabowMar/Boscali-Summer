@@ -3,13 +3,6 @@ using System;
 using BoscaliSummer.Core.Math;
 namespace BoscaliSummer.Modules.Wing.Domain
 {
-    /// <summary>Position → velocity → acceleration cascade toward a moving reference. One law at every
-    /// distance: per-axis saturation turns a far error into pursuit at catch-up speed and a near error into
-    /// a linear PD with the reference acceleration as feedforward. The along-track closure also respects a
-    /// stopping-distance law, so arrival does not overshoot. The acceleration is clamped to what the
-    /// airframe can do: normal part to (Nz_max − 1)·g, tangential part to thrust and drag. A velocity
-    /// command far off the current track becomes a maximum turn toward the side it lies on that holds the
-    /// commanded speed (blended in from ~45°, continuous through 90° and beyond).</summary>
     internal static class TrackingGuidance
     {
         public static float CatchUpMargin = 5f;
@@ -55,8 +48,7 @@ namespace BoscaliSummer.Modules.Wing.Domain
 
             float sideMax = Math.Max(refSpeed, 1f) * (float)Math.Tan(CrossTrackMaxDeg * Scalar.Deg2Rad);
             float vSide = Scalar.Clamp(side * precision / p.TauCross, -sideMax, sideMax);
-            // At most a 30° climb on the aircraft's OWN speed (night-2 sim: capped on the leader's, a 75 m/s EW-25 was allowed 80 m/s up
-            // and stalled climbing to a fast leader far above).
+
             float climbMax = Math.Min(p.ClimbRateMax, 0.5f * s.Tas);
             float vUp = Scalar.Clamp(e.Y * precision / p.TauVert, -climbMax, climbMax);
 
@@ -66,11 +58,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             else if (intent.Limits.Min > 0f && magnitude > 1f && magnitude < intent.Limits.Min)
                 velCmd *= intent.Limits.Min / magnitude;
 
-            // Large heading changes: the plain vector difference would brake whenever the command's along-track
-            // part is below the current speed, i.e. throughout any big turn. Past ~45° the along-track target
-            // blends up to the full commanded speed (reached at 60°), and past 90° the sideways part stays at full
-            // strength toward the side the command lies on, so the demand is a maximum turn that holds speed,
-            // continuous in the angle. Small angles keep the plain law.
             Vec3 steer = velCmd;
             Vec3 heading = s.Vel.Horizontal, command = velCmd.Horizontal;
             float speedCmd = command.Length;

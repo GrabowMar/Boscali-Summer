@@ -2,10 +2,6 @@ namespace BoscaliSummer.Modules.HighCommand.Domain
 {
     using BoscaliSummer.Core.Contracts;
 
-    /// <summary>
-    /// Bounds shared by the runtime snapshot builder and the wire reader. A malformed row
-    /// is rejected, never clamped into looking valid.
-    /// </summary>
     internal static class CommandSnapshotRules
     {
         public const int MaximumNodes = 32;
@@ -42,6 +38,5 @@ namespace BoscaliSummer.Modules.HighCommand.Domain
             tone <= (byte)CommanderLogTone.Alert &&
             text != null && text.Length <= MaximumLogText &&
             float.IsFinite(age) && age >= 0f && age <= MaximumLogAge;
-
     }
 }

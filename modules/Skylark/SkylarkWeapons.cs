@@ -7,12 +7,6 @@ using Object = UnityEngine.Object;
 
 namespace BoscaliSummer.Modules.Skylark
 {
-    /// <summary>
-    /// Stations and loadouts. The order is the mission/network loadout contract: chin turret, L1, R1, L2 (tip), R2, then the appended L3, R3
-    /// (mid) and C (belly), each only when the art has its anchor. The chin gun is a native turret (the vanilla 30 mm rotary mount, retuned);
-    /// every other store is a vanilla mount. Several options are Vanguard carrier keys (AGM_heavy_single, ARM1_single, ECMPod1), so the
-    /// runtime stores (TORCH, MANTA, SUNSPEAR, STORMCELL, WATCHTOWER) are offered here too.
-    /// </summary>
     internal static class SkylarkWeapons
     {
         internal const string TurretKey = "BS_Skylark_Turret";
@@ -25,7 +19,7 @@ namespace BoscaliSummer.Modules.Skylark
         private static readonly string[] Mid = { "AGM1_single", "AGM1_double", "AGM1_triple", "RocketPod1_single", "Rocket2_4Pod", "bomb_125_double", "bomb_250_glide_single", "IRMS1_double", "AAM2_single", "ARM1_single", "ECMPod1" };
         private static readonly string[] Belly = { "gunpod_20mm", "ECMPod1", "JammingPod1", "ARM1_single", "AGM_heavy_single", "bomb_250_glide_single" };
         private static readonly string[][] Options = { null, Inner, Inner, Tip, Tip, Mid, Mid, Belly };
-        // Stores per station in the order above (the first slot is always the turret). Keeps external stores under about 1.7 t.
+
         private static readonly (string Name, float Fuel, string[] Stores)[] Loadouts =
         {
             ("STRIKE", .7f, new[] { null, "AGM1_triple", "AGM1_triple", "AAM1_single", "AAM1_single", "AGM1_double", "AGM1_double", null }),
@@ -41,7 +35,6 @@ namespace BoscaliSummer.Modules.Skylark
 
         internal const string SilentLoadout = "SILENT";
 
-        /// <summary>The standard loadout the aircraft carries (by stores, so a reloaded copy matches too), or null for a hand-built one.</summary>
         internal static string LoadoutName(Aircraft aircraft)
         {
             Loadout carried = aircraft.loadout;
@@ -52,10 +45,8 @@ namespace BoscaliSummer.Modules.Skylark
             return null;
         }
 
-        /// <summary>The chin turret's mount; registered in the Encyclopedia with the aircraft.</summary>
         internal static WeaponMount TurretMount { get; private set; }
 
-        /// <summary>The aircraft's chin turret. Damage parts leave the root's hierarchy at spawn, so it is found through its weapon station.</summary>
         internal static Turret FindTurret(Aircraft aircraft) =>
             aircraft.weaponStations.Count > 0 && aircraft.weaponStations[0].Weapons.Count > 0 ? aircraft.weaponStations[0].Weapons[0].GetComponentInParent<Turret>(true) : null;
 
@@ -98,11 +89,8 @@ namespace BoscaliSummer.Modules.Skylark
             parameters.StandardLoadouts = Loadouts.Select((l, k) => new StandardLoadout { Name = l.Name, loadout = loadouts[k], FuelRatio = l.Fuel }).ToArray();
         }
 
-        /// <summary>The EMC-3 Halberd's shell: a clone of the donor 30 mm's, retuned (the donor asset is never edited).</summary>
         internal static WeaponInfo Halberd { get; private set; }
 
-        // Halberd ballistics. Hit damage is (pierce * (v / muzzle)^2 - armour) / tolerance, so 340 at the muzzle kills trucks (armour 50),
-        // light armour (100-175) and helicopters (60-120) but stays under every tank part (350 and up); blast is a token spark.
         private const float Muzzle = 1600f, Pierce = 340f, Blast = .02f, Visibility = 600f, Spread = .04f;
         internal const int Rounds = 300;
 
@@ -112,7 +100,7 @@ namespace BoscaliSummer.Modules.Skylark
             WeaponMount mount = Object.Instantiate(donor);
             mount.name = TurretKey;
             mount.jsonKey = TurretKey;
-            // The donor is vehicle or event content: a clone inheriting that is refused by every HQ and loadout check.
+
             SkylarkTemplate.Set(mount, "disabled", false);
             SkylarkTemplate.Set(mount, "isEventContent", false);
             Halberd = Object.Instantiate(mount.info);
@@ -131,7 +119,7 @@ namespace BoscaliSummer.Modules.Skylark
             mount.prefab.transform.localPosition = Vector3.zero;
             mount.prefab.transform.localRotation = Quaternion.identity;
             foreach (MeshRenderer renderer in mount.prefab.GetComponentsInChildren<MeshRenderer>(true)) renderer.enabled = false;
-            // The donor's collision hulls would sit inside the airframe and tear the nose off at spawn.
+
             foreach (Collider collider in mount.prefab.GetComponentsInChildren<Collider>(true)) collider.enabled = false;
             Gun cannon = mount.prefab.GetComponentInChildren<Gun>(true);
             Turret turret = mount.prefab.GetComponentInChildren<Turret>(true);
@@ -145,12 +133,12 @@ namespace BoscaliSummer.Modules.Skylark
             SkylarkTemplate.Set(cannon, "tracerColor", SkylarkTurret.Tracer);
             SkylarkTemplate.Set(cannon, "spinRate", 0f);
             SkylarkTemplate.Set(cannon, "pitch", 1.3f);
-            // The donor's barrel heat would reset the drive-scheduled rate every frame (Heat.Update restores its own base rate).
+
             SkylarkTemplate.Set(cannon, "heatEnabled", false);
-            // No propellant, no smoke: only the donor's flash plays (tinted cyan by SkylarkTurret).
+
             SkylarkTemplate.Set(cannon, "muzzleParticles", (SkylarkTemplate.Get<ParticleSystem[]>(cannon, "muzzleParticles") ?? Array.Empty<ParticleSystem>())
                 .Where(p => p != null && p.name.IndexOf("smoke", StringComparison.OrdinalIgnoreCase) < 0).ToArray());
-            // Traverse +-110 degrees, elevation 60 down to 15 up; the donor's 120 degrees at 40 deg/s is a helicopter's.
+
             SkylarkTemplate.Set(turret, "traverseRange", 110f);
             SkylarkTemplate.Set(turret, "traverseRate", 70f);
             SkylarkTemplate.Set(turret, "elevationRate", 45f);
@@ -163,7 +151,7 @@ namespace BoscaliSummer.Modules.Skylark
                 {
                     turret.transform.position = origin + yaw.position;
                     Transform elevation = SkylarkTemplate.Get<Transform>(turret, "elevationTransform");
-                    // The donor leaves its elevation pivot unset and Turret.Awake uses the gun transform.
+
                     if (elevation == null)
                     {
                         elevation = cannon.transform;
@@ -186,12 +174,6 @@ namespace BoscaliSummer.Modules.Skylark
         }
     }
 
-    /// <summary>
-    /// The EMC-3 Halberd on every peer, with no wire of its own. It copies the native turret's traverse and elevation onto the authored
-    /// GunTurret_Yaw / GunTurret_Pitch nodes, folded flush and centred while another weapon is selected; it sets the fire rate from the
-    /// replicated drive (EV 300 rpm, quiet and dim; HYBRID 550 rpm, the turbine feeding the coils); and on every round, read from the
-    /// gun's own ammo count, it kicks the optional GunBarrel back, ripples the GunCoil0..5 collars breech to muzzle and flashes GunGlow.
-    /// </summary>
     internal sealed class SkylarkTurret : MonoBehaviour
     {
         internal const float EvRate = 300f, HybridRate = 550f;
@@ -225,7 +207,6 @@ namespace BoscaliSummer.Modules.Skylark
         private int lastAmmo = -1, armedState = -1;
         private bool electric, tuned, glowOn;
 
-        /// <summary>Rounds seen leaving the muzzle, coil ripples started, the current rate (rpm) and the fold (0 stowed, 1 deployed); sim readback.</summary>
         internal int Shots { get; private set; }
         internal int Ripples { get; private set; }
         internal float Rate { get; private set; }
@@ -259,7 +240,6 @@ namespace BoscaliSummer.Modules.Skylark
             if (coils.Length > 0 || glow != null) CoilMaterial();
         }
 
-        // The native gear lamp's lit material, tinted cyan: an emissive the game already draws, shared by every Skylark (never destroyed).
         private static void CoilMaterial()
         {
             if (coilLit != null || SkylarkLights.WhiteLit == null) return;
@@ -297,7 +277,7 @@ namespace BoscaliSummer.Modules.Skylark
             }
             if (barrel == null) return;
             barrelPosition = barrel.localPosition;
-            // Authored at rest: the barrel's length runs along the aircraft's nose axis; it recoils straight back along it.
+
             barrelAxis = barrel.parent.InverseTransformDirection(transform.forward).normalized;
         }
 
@@ -318,7 +298,6 @@ namespace BoscaliSummer.Modules.Skylark
             return true;
         }
 
-        // The coils' rate follows the drive every peer sees: on the battery alone they cycle slower, quieter and dimmer.
         private void Tune()
         {
             bool ev = drive != null && drive.Electric;
@@ -355,12 +334,11 @@ namespace BoscaliSummer.Modules.Skylark
             lastAmmo = ammo;
             float dt = Time.deltaTime;
             float yawAngle = Mathf.DeltaAngle(0f, turret.transform.localEulerAngles.y), pitchAngle = Mathf.DeltaAngle(0f, elevation.localEulerAngles.x);
-            // Aircraft.SetActiveStation already replicates selection to observers. Native aim can remain off-axis
-            // after deselection. If it fires during the fold, put the barrel on the firing axis for the flash.
+
             bool selected = !aircraft.disabled && aircraft.weaponStations.Count > 0
                 && aircraft.weaponManager.currentWeaponStation == aircraft.weaponStations[0];
             deploy = fired ? 1f : Mathf.MoveTowards(deploy, selected ? 1f : 0f, dt / DeploySeconds);
-            // The bare gimbal begins its spring return at once. Blister doors on older bundles open first.
+
             float fold = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(hasDoors ? (deploy - .2f) / .8f : deploy));
             yaw.localRotation = Quaternion.AngleAxis(yawAngle * fold, yawAxis) * yawRest;
             pitch.localRotation = Quaternion.AngleAxis(Mathf.Lerp(stowPitch, pitchAngle, fold), pitchAxis) * pitchRest;
@@ -416,12 +394,11 @@ namespace BoscaliSummer.Modules.Skylark
         }
     }
 
-    // Owner peer: the coils fire from the traction battery. Below the floor the trigger does nothing and the pilot is told why.
     [HarmonyLib.HarmonyPatch(typeof(Gun), nameof(Gun.Fire))]
     internal static class SkylarkCoilsDryPatch
     {
         private static float nextSay;
-        /// <summary>Trigger pulls refused for a flat battery (sim readback).</summary>
+
         internal static int Refused { get; private set; }
 
         private static bool Prefix(Gun __instance)

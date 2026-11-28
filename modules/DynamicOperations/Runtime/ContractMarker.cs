@@ -8,24 +8,13 @@ using UnityEngine.UI;
 
 namespace BoscaliSummer.Modules.DynamicOperations.Runtime
 {
-    /// <summary>
-    /// One contract's cockpit marker in the visor's own ink: corner brackets on the point (a
-    /// double chevron along the bearing while the target is off screen), a dashed area ring
-    /// sized and faded with vanilla's formulas, and a 45 degree stub up to a hairline shelf
-    /// that carries the title above and the detail below; the shelf thickens from its root as
-    /// the hold progresses. Everything is vector strokes and text over a feathered shade: no
-    /// plate and no sprite of the game's (its objective sprites are white on opaque black and
-    /// paint a black square without the game's additive material). The label glides and nudges
-    /// aside when it would overlap a neighbour. One instance per pool slot, fixed for the
-    /// scene: contracts rotate through slots, never the other way.
-    /// </summary>
     internal sealed class ContractMarker
     {
         private const float LabelOffsetX = 28f;
         private const float LabelOffsetY = 22f;
         private const float LabelWidth = 620f;
         private const float DetailSizeFactor = 0.66f;
-        /// <summary>Clear space between the two lines, as a share of the text size: the shelf runs through its middle.</summary>
+
         private const float GapFactor = 0.16f;
         private const float HeightFactor = 1f + DetailSizeFactor + GapFactor;
         private const float DetailShare = (DetailSizeFactor + GapFactor * 0.5f) / HeightFactor;
@@ -93,10 +82,8 @@ namespace BoscaliSummer.Modules.DynamicOperations.Runtime
             SetVisible(false);
         }
 
-        /// <summary>Is this slot currently drawing a contract?</summary>
         internal bool Visible => root.gameObject.activeSelf;
 
-        /// <summary>The label's resting point: vanilla's anti-overlap tests these, not the drifting points.</summary>
         internal Vector2 LabelAnchor => root.anchoredPosition + new Vector2(targetX, targetY);
 
         internal void SetVisible(bool visible)
@@ -109,25 +96,14 @@ namespace BoscaliSummer.Modules.DynamicOperations.Runtime
             nudgeY = 0f;
         }
 
-        /// <summary>The projected point, in canvas space: the brackets stay glued here.</summary>
         internal void Place(float x, float y) => root.anchoredPosition = new Vector2(x, y);
 
-        /// <summary>
-        /// Brackets on a point inside the frame; a chevron along the bearing from the screen
-        /// centre to the (pre-clamp) point while the marker is pinned to the frame edge.
-        /// </summary>
         internal void SetPointer(float bearingDegrees, bool clamped)
         {
             bearing = bearingDegrees;
             offScreen = clamped;
         }
 
-        /// <summary>
-        /// The area ring: full diameter from the angular scale, vanilla's fade, and roll-locked
-        /// to the camera so the dashes hold still against the world. The ring is dropped while
-        /// the marker is clamped to the frame edge. Its strokes are rebuilt only when its size
-        /// moves by half a unit; the fade is a tint.
-        /// </summary>
         internal void SetRing(float radius, float range, float canvasHeight, Camera camera, bool clamped, Color ink)
         {
             float alpha = clamped ? 0f : OperationMarkerCopy.RingAlpha(radius, range);
@@ -154,12 +130,6 @@ namespace BoscaliSummer.Modules.DynamicOperations.Runtime
             ring.localRotation = Quaternion.Euler(0f, 0f, -camera.transform.eulerAngles.z);
         }
 
-        /// <summary>
-        /// Title and detail, cached until they change. The label hangs up and to the right of
-        /// the point and flips left when it would leave the frame. Text size is the player's
-        /// vanilla overlay size; the title is the theme's ink, the strokes and the detail line
-        /// take the contract's tone.
-        /// </summary>
         internal void SetLabel(ContractCard card, float distance, bool metric, float x, float halfWidth,
             bool clamped, Color ink, Color tone)
         {
@@ -173,9 +143,6 @@ namespace BoscaliSummer.Modules.DynamicOperations.Runtime
                 changed = true;
             }
 
-            // The detail line carries a live distance and clock, so it is rebuilt only when one
-            // of its inputs actually moved: a step of the displayed range, a second of clock, a
-            // new tone or a new contract.
             int metres = OperationMarkerCopy.DistanceStep(distance, metric);
             bool inside = card.Inside(distance);
             int seconds = Mathf.CeilToInt(card.Seconds);
@@ -216,18 +183,15 @@ namespace BoscaliSummer.Modules.DynamicOperations.Runtime
             targetY = LabelOffsetY;
         }
 
-        /// <summary>One anti-overlap step against another label: dx,dy = other − this.</summary>
         internal void Nudge(float dx, float dy, float deltaTime) =>
             ContractMarkerLook.Step(ref nudgeX, ref nudgeY, dx, dy, deltaTime);
 
-        /// <summary>The vanilla nudge decay, for a frame with no near neighbour to push against.</summary>
         internal void DecayNudge()
         {
             nudgeX *= ContractMarkerLook.NudgeDecay;
             nudgeY *= ContractMarkerLook.NudgeDecay;
         }
 
-        /// <summary>Glide the label a fifth of the way toward its anchor plus nudge, and draw the strokes that tie it to the point.</summary>
         internal void GlideLabel()
         {
             if (snap)
@@ -245,10 +209,6 @@ namespace BoscaliSummer.Modules.DynamicOperations.Runtime
             Draw();
         }
 
-        /// <summary>
-        /// The point's mark, the stub and the shelf, in the root's own units from the point (y up).
-        /// The buffer's hash makes a frame with nothing moved a no-op.
-        /// </summary>
         private void Draw()
         {
             AvQuadBuffer b = strokes.Buffer;
@@ -275,7 +235,6 @@ namespace BoscaliSummer.Modules.DynamicOperations.Runtime
             strokes.Commit();
         }
 
-        /// <summary>The player changed the overlay text size: follow it live.</summary>
         internal void SetTextSize(float size)
         {
             if (size <= 0f || Mathf.Approximately(size, textSize)) return;

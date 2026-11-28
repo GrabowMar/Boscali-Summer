@@ -19,10 +19,9 @@ namespace BoscaliSummer.Modules.Vanguard.Networking
         public byte Fired, Phase, Flares, Jams, Shots;
     }
 
-    /// <summary>Server-to-client REMORA presentation (empty rails, flares, launcher HUD). Sent on change, resent every 2 s.</summary>
     internal sealed class RemoraNet : MonoBehaviour, ISceneService
     {
-        internal const byte ProtocolVersion = 4; // 3: ECM bursts left (Jams); 4: gun rounds fired (Shots)
+        internal const byte ProtocolVersion = 4;
         private const float ResendInterval = 2f;
         private HandlerSlot slot;
         private HandlerSlot ClientHandlers => slot ??= HandlerSlot.Of<RemoraState>(Receive);
@@ -79,7 +78,6 @@ namespace BoscaliSummer.Modules.Vanguard.Networking
 
         private void Receive(INetworkPlayer sender, RemoraState state)
         {
-            // Fired is a 2-bit mask for a REMORA and a 4-bit one for a MANTA (Domain/DroneRounds).
             if (state.Protocol != ProtocolVersion || GameAccess.IsServer() || state.Fired > 15 || state.Phase > (byte)RemoraPhase.Ram ||
                 state.Flares > MantaRules.FlareBursts || state.Jams > RemoraArcher.JamBursts) return;
             RemoraBoard.Views[state.Drone] = new RemoraView

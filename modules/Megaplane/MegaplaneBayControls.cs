@@ -9,7 +9,6 @@ namespace BoscaliSummer.Modules.Megaplane
         Empty, Ready, Servicing, Launching, Airborne, Marshal, LineUp, Final, SoftCapture, Clearing, Stowing,
     }
 
-    /// <summary>Host-derived operation states for the menu and HUD, independent of the bay's animation states.</summary>
     internal sealed class MegaplaneBayOperations : MonoBehaviour
     {
         private readonly byte[] phases = { byte.MaxValue, byte.MaxValue };

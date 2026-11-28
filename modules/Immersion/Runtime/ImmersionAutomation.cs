@@ -8,7 +8,6 @@ using static BoscaliSummer.Core.Diagnostics.AutomationArgs;
 
 namespace BoscaliSummer.Modules.Immersion.Runtime
 {
-    /// <summary>Explicit client-local hooks for nomodkit cockpit acceptance scenarios.</summary>
     public static class ImmersionAutomation
     {
         public static Dictionary<string, object> PilotSnapshot(Dictionary<string, object> args)
@@ -25,7 +24,6 @@ namespace BoscaliSummer.Modules.Immersion.Runtime
             return state;
         }
 
-        /// <summary>World effects (airfield and city lights, vapour, missile boom) and the Compatibility yields.</summary>
         public static Dictionary<string, object> WorldReadout(Dictionary<string, object> args)
         {
             WorldFx world = WorldFx.Live;
@@ -50,7 +48,6 @@ namespace BoscaliSummer.Modules.Immersion.Runtime
             return Readout(manager);
         }
 
-        /// <summary>Hold an extra cockpit look for captures (args: pitch down-positive, yaw, seconds; degrees).</summary>
         public static Dictionary<string, object> Look(Dictionary<string, object> args)
         {
             ImmersionManager manager = ImmersionManager.Live;
@@ -67,7 +64,6 @@ namespace BoscaliSummer.Modules.Immersion.Runtime
             return Readout(manager);
         }
 
-        /// <summary>Per-feature A/B switches (args: body, reflection, visor, breathing - each optional bool).</summary>
         public static Dictionary<string, object> Configure(Dictionary<string, object> args)
         {
             ImmersionManager manager = ImmersionManager.Live;
@@ -92,7 +88,7 @@ namespace BoscaliSummer.Modules.Immersion.Runtime
                 int index;
                 try { index = System.Math.Max(0, System.Convert.ToInt32(card, System.Globalization.CultureInfo.InvariantCulture)); }
                 catch (System.Exception) { return Failure("ImmersionAutomation", "Configure", "kneeboardCard must be a number"); }
-                // Through the gallery, as SQD STUDIO does, so the card refresh and the page flip both run.
+
                 if (BoscaliSummer.Core.Services.ModuleServices.TryGet(out BoscaliSummer.Core.Contracts.IKneeboardGallery gallery)) gallery.Selected = index;
                 else { manager.Settings.KneeboardCard.Value = index; CockpitPilot.Live?.DebugRefreshKneeboard(); }
             }
@@ -101,7 +97,6 @@ namespace BoscaliSummer.Modules.Immersion.Runtime
             return Readout(manager);
         }
 
-        /// <summary>Every playing AudioSource (args: mod = also idle ones holding a clip): clip, time, volume, mixer and owner path.</summary>
         public static Dictionary<string, object> AudioCensus(Dictionary<string, object> args)
         {
             var lines = new List<string>();
@@ -120,7 +115,6 @@ namespace BoscaliSummer.Modules.Immersion.Runtime
             return new Dictionary<string, object> { ["playing"] = lines.Count, ["sources"] = lines };
         }
 
-        /// <summary>Drive pilot cues from a fixed G (args: g -5..12, seconds 0..30) through the vanilla-equation fallback.</summary>
         public static Dictionary<string, object> InjectG(Dictionary<string, object> args)
         {
             ImmersionManager manager = ImmersionManager.Live;
@@ -139,10 +133,6 @@ namespace BoscaliSummer.Modules.Immersion.Runtime
             return Readout(manager);
         }
 
-        /// <summary>
-        /// Deal real damage to the followed aircraft (args: blast and pierce per part, parts counted from the end of its
-        /// part list) so the hit hook, the warhead test and the crippled check run end to end. Host only; it does break the aircraft.
-        /// </summary>
         public static Dictionary<string, object> InjectHit(Dictionary<string, object> args)
         {
             ImmersionManager manager = ImmersionManager.Live;
@@ -184,7 +174,6 @@ namespace BoscaliSummer.Modules.Immersion.Runtime
             return state;
         }
 
-        // Expensive discovery is explicit automation work; no update/render callback calls this.
         private static void DescribeMaterials(Dictionary<string, object> state)
         {
             const int maxSlots = 32;

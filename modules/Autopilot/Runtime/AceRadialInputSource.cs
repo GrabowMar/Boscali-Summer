@@ -5,18 +5,11 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Autopilot.Runtime
 {
-    /// <summary>
-    /// One frame of menu input: keyboard and mouse from UnityEngine.Input (the Rewired keyboard and mouse are switched off while the menu is open,
-    /// see <see cref="AceRadialInputGuard"/>), and the controller from the vanilla Rewired actions the native wheel uses: the "Radial Menu" button
-    /// opens and confirms, "Radial Menu Horizontal" / "Radial Menu Vertical" steer. They follow the game's own Radial Control setting: a stick
-    /// (x = Horizontal, and Vertical already reads negative for stick-up, which is "up" in menu pixels) or, in button mode, four hat steps.
-    /// Because the Rewired keyboard is off, a keyboard or mouse binding of "Radial Menu" is read raw from its key code. Step repeat is 350 ms then 100 ms.
-    /// </summary>
     internal sealed class AceRadialInputSource
     {
         public const string PadHorizontal = "Radial Menu Horizontal", PadVertical = "Radial Menu Vertical", PadPress = "Radial Menu", PadCancel = "Cancel";
         private const float RepeatDelay = 0.35f, RepeatEvery = 0.1f;
-        private const int ButtonMode = 2; // PlayerSettings.radialControl: 0 stick, 1 mouse, 2 buttons
+        private const int ButtonMode = 2;
 
         private sealed class Repeater
         {
@@ -41,7 +34,6 @@ namespace BoscaliSummer.Modules.Autopilot.Runtime
         private readonly List<int> radialMouse = new List<int>(1);
         private Vector2 lastMouse;
 
-        /// <summary>Call on the frame the menu opens.</summary>
         public void Prime()
         {
             lastMouse = Input.mousePosition;
@@ -49,7 +41,6 @@ namespace BoscaliSummer.Modules.Autopilot.Runtime
             hatLeft.Reset(); hatRight.Reset(); hatUp.Reset(); hatDown.Reset();
         }
 
-        /// <summary>Reads which keys and mouse buttons the player bound to "Radial Menu"; call when that button goes down (bindings can change in the pause menu).</summary>
         public void ResolveRadialBinding()
         {
             radialKeys.Clear(); radialMouse.Clear();
@@ -58,7 +49,7 @@ namespace BoscaliSummer.Modules.Autopilot.Runtime
             foreach (ActionElementMap map in pad.controllers.maps.ButtonMapsWithAction(ControllerType.Keyboard, PadPress, true))
                 if (map.keyCode != KeyCode.None) radialKeys.Add(map.keyCode);
             foreach (ActionElementMap map in pad.controllers.maps.ButtonMapsWithAction(ControllerType.Mouse, PadPress, true))
-                if (map.elementIdentifierId >= 3) radialMouse.Add(map.elementIdentifierId - 3); // Rewired mouse: 0-2 are the axes, 3 is the left button
+                if (map.elementIdentifierId >= 3) radialMouse.Add(map.elementIdentifierId - 3);
         }
 
         private bool RadialRawHeld()
@@ -68,7 +59,6 @@ namespace BoscaliSummer.Modules.Autopilot.Runtime
             return false;
         }
 
-        /// <summary>The "Radial Menu" button is down on any device, whether or not the Rewired keyboard is switched off.</summary>
         public bool RadialHeld()
         {
             Player pad = GameManager.playerInput;
@@ -91,7 +81,7 @@ namespace BoscaliSummer.Modules.Autopilot.Runtime
 
             for (int n = 0; n <= 9; n++)
             {
-                KeyCode key = KeyCode.Alpha0 + n, numpad = KeyCode.Keypad0 + n; // the numpad counts too
+                KeyCode key = KeyCode.Alpha0 + n, numpad = KeyCode.Keypad0 + n;
                 if (Input.GetKeyDown(key) || Input.GetKeyDown(numpad)) i.Digit = n;
                 if (Input.GetKey(key) || Input.GetKey(numpad)) i.DigitHeld = n;
             }
@@ -118,17 +108,14 @@ namespace BoscaliSummer.Modules.Autopilot.Runtime
             bool padHeld = false;
             if (pad != null && radial)
             {
-                // a keyboard or mouse binding also reads through Rewired until the guard takes those devices: only a button with no raw key behind it is a controller
                 padHeld = !rawHeld && pad.GetButton(PadPress);
-                // the Rewired keyboard and mouse are off while the menu is open, so a Cancel press read here is the pad's (or HOTAS) own button
-                // until the guard takes the keyboard, Backspace (also bound to Cancel) reads here too: it already backs out as i.Back
+
                 i.PadBack = canOpen && pad.GetButtonDown(PadCancel) && !Input.GetKey(KeyCode.Backspace);
                 if (i.PadBack) Patches.MenuCancelSwallowPatch.Swallow();
                 i.PadAHeld = padHeld;
                 if (padHeld && pad.GetButtonDown(PadPress)) { i.Press = true; i.PressSource = PressSource.Pad; i.FromPad = true; }
                 if (PlayerSettings.radialControl >= ButtonMode)
                 {
-                    // the wheel's own button mode: positive Vertical is up, positive Horizontal is right
                     bool l = hatLeft.Step(pad.GetNegativeButton(PadHorizontal), now), r = hatRight.Step(pad.GetButton(PadHorizontal), now);
                     bool u = hatUp.Step(pad.GetButton(PadVertical), now), d = hatDown.Step(pad.GetNegativeButton(PadVertical), now);
                     if (l || r || u || d) { i.Left |= l; i.Right |= r; i.Up |= u; i.Down |= d; i.FromPad = true; }
@@ -140,7 +127,6 @@ namespace BoscaliSummer.Modules.Autopilot.Runtime
             return i;
         }
 
-        /// <summary>True while any key or button the menu consumes is still down: the Rewired keyboard and mouse are only handed back after that, or the release would read as a fresh press.</summary>
         public bool AnyMenuInputHeld(KeyCode openKey, bool radial)
         {
             if (Input.GetMouseButton(0) || Input.GetMouseButton(1)) return true;

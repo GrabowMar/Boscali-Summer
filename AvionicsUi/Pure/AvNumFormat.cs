@@ -2,25 +2,14 @@ using System;
 
 namespace NOAvionics
 {
-    /// <summary>Metric vs imperial unit choice. Ordinals match the game's PlayerSettings.UnitSystem.</summary>
     public enum AvUnits
     {
         Metric = 0,
         Imperial = 1,
     }
 
-    /// <summary>
-    /// Allocation-free number formatting into caller-owned char buffers. HUD readouts run every
-    /// frame, so this never builds a string or touches LINQ; it only ever writes into
-    /// the caller's buffer and returns the index after the last char it wrote.
-    /// </summary>
     public static class AvNumFormat
     {
-        /// <summary>
-        /// Copies <paramref name="s"/> into <paramref name="buf"/> starting at
-        /// <paramref name="at"/>, stopping at the buffer's end. A null <paramref name="s"/>
-        /// leaves <paramref name="at"/> unchanged.
-        /// </summary>
         public static int Append(char[] buf, int at, string s)
         {
             if (buf == null || s == null) return at;
@@ -34,16 +23,8 @@ namespace NOAvionics
             return at;
         }
 
-        /// <summary>Writes the two-character "no data" marker.</summary>
         public static int Unknown(char[] buf, int at) => Append(buf, at, "--");
 
-        /// <summary>
-        /// Writes <paramref name="value"/> with <paramref name="decimals"/> fractional digits
-        /// (clamped to 0..3), rounding the magnitude away from zero. NaN and infinities print
-        /// the no-data marker instead. A sign is written only when the rounded magnitude is
-        /// non-zero: a negative value keeps its '-', and <paramref name="plusSign"/> adds a '+'
-        /// to a positive one. Never writes past <paramref name="buf"/>'s end.
-        /// </summary>
         public static int Write(char[] buf, int at, double value, int decimals, bool plusSign = false)
         {
             if (buf == null) return at;
@@ -76,7 +57,6 @@ namespace NOAvionics
             return at;
         }
 
-        /// <summary>Writes one char, clamping the returned index to <paramref name="buf"/>'s length rather than ever exceeding it.</summary>
         private static int Put(char[] buf, int at, char c)
         {
             if (at < buf.Length)
@@ -87,12 +67,6 @@ namespace NOAvionics
             return buf.Length;
         }
 
-        /// <summary>
-        /// Writes the non-negative <paramref name="v"/> as decimal digits, zero-padded to at
-        /// least <paramref name="minDigits"/>, most significant digit first. No intermediate
-        /// string or array: the digit count is measured first, then each digit is pulled out
-        /// with a shrinking power-of-ten divisor.
-        /// </summary>
         private static int Digits(char[] buf, int at, long v, int minDigits)
         {
             int count = 1;
@@ -113,10 +87,6 @@ namespace NOAvionics
         }
     }
 
-    /// <summary>
-    /// Unit conversion and ready-made HUD readings, mirroring the game's own
-    /// <c>UnitConverter</c> factors and breakpoints exactly.
-    /// </summary>
     public static class AvUnitTable
     {
         public static float Speed(float mps, AvUnits u) => u == AvUnits.Imperial ? mps * 1.94384f : mps * 3.6f;

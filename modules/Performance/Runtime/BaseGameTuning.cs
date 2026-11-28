@@ -10,16 +10,6 @@ using UnityEngine.Rendering.Universal;
 
 namespace BoscaliSummer.Modules.Performance.Runtime
 {
-    /// <summary>
-    /// Explicit opt-in Unity-level tunings: LOD floor, shadow cap, render scale cap, and a
-    /// scene-transition cleanup, log trace cost, mip streaming and upload buffer size.
-    /// Unlike the adaptive cosmetic budget, these touch the
-    /// game's own render settings — but only while the toggle is on, only in the cheaper
-    /// direction, and only client-locally. Each knob captures the game's value on first
-    /// apply and restores it exactly on disable, scene reset keeps enabled knobs applied
-    /// (the game may reset quality on load), and teardown always restores everything.
-    /// Headless servers and batch mode never apply anything.
-    /// </summary>
     internal sealed class BaseGameTuning : MonoBehaviour, ISceneService
     {
         private PerformanceSettings settings;
@@ -29,7 +19,7 @@ namespace BoscaliSummer.Modules.Performance.Runtime
         private bool shadowApplied;
         private float shadowOriginal;
         private float shadowCap = ClientTuningMath.ShadowDistanceCapMeters;
-        // The game renders with URP, which ignores QualitySettings.shadowDistance.
+
         private UniversalRenderPipelineAsset shadowAsset;
         private bool scaleApplied;
         private float scaleOriginal = 1f;
@@ -55,8 +45,6 @@ namespace BoscaliSummer.Modules.Performance.Runtime
 
         public void ResetForScene()
         {
-            // Undo values we still own before re-capturing. Otherwise a scene that
-            // preserves quality would replace the originals with our capped values.
             RestoreAll();
             ApplyWanted();
             if (settings != null && settings.CleanupOnSceneChange.Value && Usable)
@@ -76,7 +64,7 @@ namespace BoscaliSummer.Modules.Performance.Runtime
             if (settings == null) return;
             bool usable = Usable;
             SyncLod(usable && settings.LodBiasFloor.Value);
-            // NO SHADOWS is the shadow cap at 0 m; a cap change hands the game value back first, then caps again
+
             float wantCap = settings.NoShadows.Value ? 0f : ClientTuningMath.ShadowDistanceCapMeters;
             if (shadowApplied && wantCap != shadowCap) SyncShadow(false);
             shadowCap = wantCap;
@@ -141,7 +129,6 @@ namespace BoscaliSummer.Modules.Performance.Runtime
                 }
                 else
                 {
-                    // Restore the asset we changed, even if a new quality preset swapped the active one.
                     shadowApplied = false;
                     if (shadowAsset == null) return;
                     shadowAsset.shadowDistance = ClientTuningMath.RestoreShadowDistance(shadowOriginal, shadowAsset.shadowDistance, shadowCap);
@@ -156,8 +143,6 @@ namespace BoscaliSummer.Modules.Performance.Runtime
             }
         }
 
-        // The game writes its own shadow distance back after a mission loads (seen live:
-        // 1000 m became 2000 m again), so the cap is held, not set once.
         private void HoldShadowCap()
         {
             if (!shadowApplied || shadowAsset == null) return;
@@ -175,7 +160,7 @@ namespace BoscaliSummer.Modules.Performance.Runtime
         private void SyncScale(bool want)
         {
             float cap = want ? ClientTuningMath.ClampRenderScale(settings.RenderScale.Value) : scaleCap;
-            // A new share from the config: hand the game value back, then cap again.
+
             if (want && scaleApplied && cap != scaleCap) SyncScale(false);
             if (want == scaleApplied) return;
             try
@@ -208,7 +193,6 @@ namespace BoscaliSummer.Modules.Performance.Runtime
             }
         }
 
-        // Held like the shadow cap: a graphics change or mission load may write the asset back.
         private void HoldScaleCap()
         {
             if (!scaleApplied || scaleAsset == null) return;
@@ -223,18 +207,12 @@ namespace BoscaliSummer.Modules.Performance.Runtime
             scaleAsset.renderScale = scaleCap;
         }
 
-        /// <summary>
-        /// MSAA cap: <paramref name="cap"/> samples at most (0 = no cap). The game's sample count is captured when the cap
-        /// takes over, re-captured when the game writes a higher value (its graphics menu, a mission load), and handed back
-        /// only while the asset still holds our cap. Checked every frame like the other caps: one int compare.
-        /// </summary>
         private void SyncMsaa(int cap)
         {
             var asset = cap != 0 ? GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset : null;
-            // A new cap, or the game swapped its pipeline asset: hand the game's value back first.
+
             if (msaaAsset != null && (cap != msaaCap || !ReferenceEquals(asset, msaaAsset)))
             {
-                // Only while the asset still holds our cap: a lower value the player picked meanwhile stays.
                 if (msaaAsset.msaaSampleCount == msaaCap) msaaAsset.msaaSampleCount = msaaOriginal;
                 Plugin.Logger?.LogInfo("Performance: MSAA restored to " + msaaAsset.msaaSampleCount + "x.");
                 msaaAsset = null;
@@ -243,10 +221,10 @@ namespace BoscaliSummer.Modules.Performance.Runtime
             int current = asset.msaaSampleCount;
             if (msaaAsset != null)
             {
-                if (current > cap) { msaaOriginal = current; asset.msaaSampleCount = cap; }   // the game wrote it back up
+                if (current > cap) { msaaOriginal = current; asset.msaaSampleCount = cap; }
                 return;
             }
-            if (current <= cap) return;   // already at or under the cap: nothing to own
+            if (current <= cap) return;
             msaaAsset = asset;
             msaaOriginal = current;
             msaaCap = cap;
@@ -254,7 +232,6 @@ namespace BoscaliSummer.Modules.Performance.Runtime
             Plugin.Logger?.LogInfo("Performance: MSAA cap on (game " + msaaOriginal + "x -> " + cap + "x).");
         }
 
-        // The game's DetailSettings setters write PlayerPrefs; the backing fields keep the cap out of the saved settings.
         private static readonly AccessTools.FieldRef<NuclearOption.Effects.DetailSettings, bool> GrassField =
             Field<bool>("_grassEnabled");
         private static readonly AccessTools.FieldRef<NuclearOption.Effects.DetailSettings, float> TreeField =
@@ -264,8 +241,6 @@ namespace BoscaliSummer.Modules.Performance.Runtime
         private bool grassOriginal;
         private float treeOriginal;
 
-        /// <summary>DETAIL CAP: grass off and trees at half range, held each frame (the game's menu may write them),
-        /// handed back on release. The game's DetailRenderer re-reads both every LateUpdate.</summary>
         private void SyncDetail(bool want)
         {
             if ((!want && detailOwner == null) || GrassField == null || TreeField == null) return;
@@ -298,7 +273,6 @@ namespace BoscaliSummer.Modules.Performance.Runtime
 
         private void RunCleanup()
         {
-            // A mission load fires several scene resets in a row; one cleanup covers them.
             if (Time.realtimeSinceStartup - lastCleanup < CleanupSpacingSeconds) return;
             lastCleanup = Time.realtimeSinceStartup;
             try
@@ -313,7 +287,6 @@ namespace BoscaliSummer.Modules.Performance.Runtime
             }
         }
 
-        // Independent implementations using Unity's public API. No REPOPerformanceKit code or binary.
         private void SyncLogTraces(bool want)
         {
             if (want == tracesApplied) return;
@@ -351,7 +324,7 @@ namespace BoscaliSummer.Modules.Performance.Runtime
                 streamingBudgetApplied = budget;
                 streamingApplied = true;
                 QualitySettings.streamingMipmapsMemoryBudget = budget;
-                // Include cockpit and sensor feeds as well as the main view.
+
                 QualitySettings.streamingMipmapsAddAllCameras = true;
                 QualitySettings.streamingMipmapsActive = true;
                 Plugin.Logger?.LogInfo("Performance: texture streaming on; " + Texture.streamingTextureCount +

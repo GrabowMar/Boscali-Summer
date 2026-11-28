@@ -6,7 +6,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Core.Diagnostics
 {
-    /// <summary>Explicit nomodkit acceptance of the shipped clip bank, cache and native mixer. Never runs by itself.</summary>
     public static class AudioAutomation
     {
         private const string LoopId = "audio-acceptance-loop";

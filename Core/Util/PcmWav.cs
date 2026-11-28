@@ -1,9 +1,5 @@
 namespace BoscaliSummer.Core.Util
 {
-    /// <summary>
-    /// Reads a mono 16-bit PCM WAV into floats. That is the offline audio catalogue's runtime shape;
-    /// any other channel count, depth or rate, or a damaged file, decodes to null.
-    /// </summary>
     internal static class PcmWav
     {
         public static float[] Decode(byte[] wav, int rate)
@@ -24,7 +20,7 @@ namespace BoscaliSummer.Core.Util
                     for (int i = 0; i < samples.Length; i++) samples[i] = (short)U16(wav, body + i * 2L) / 32768f;
                     return samples;
                 }
-                at = body + size + (size & 1); // chunks are padded to an even size
+                at = body + size + (size & 1);
             }
             return null;
         }

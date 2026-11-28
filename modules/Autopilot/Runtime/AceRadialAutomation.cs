@@ -7,13 +7,8 @@ using static BoscaliSummer.Core.Diagnostics.AutomationArgs;
 
 namespace BoscaliSummer.Modules.Autopilot.Runtime
 {
-    /// <summary>
-    /// Explicit nomodkit single-player test hook for the C-key menu (called from tests/ingame/cmenu-v7.json and missile-hud.json); inert outside a sim run.
-    /// Reports one category's rows exactly as the menu builds them from the live game right now.
-    /// </summary>
     public static class AceRadialAutomation
     {
-        /// <summary>Args: <c>category</c> (default <c>view</c>). Returns ok, category_found, available, badge, count, categories (in the whole menu) and one entry per row.</summary>
         public static Dictionary<string, object> Menu(Dictionary<string, object> args)
         {
             if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("NOMODKIT_SIM_SCENARIO")))
@@ -52,15 +47,6 @@ namespace BoscaliSummer.Modules.Autopilot.Runtime
         private static float threatMiss = -1f;
         private static bool listening;
 
-        /// <summary>
-        /// The chaff dispenser on the seated player (tests/ingame/chaff.json). Args: <c>action</c> = <c>status</c> (default), <c>pop</c> (one salvo), or
-        /// <c>threat</c> (an enemy radar missile fired from <c>range</c> metres on the player's beam; needs one hostile aircraft in the mission),
-        /// <c>press</c> / <c>release</c> / <c>next</c> (the Countermeasures and Next Countermeasure buttons) or <c>flares</c> (POP FLARES).
-        /// Also returns selected / active / trigger (the selection and the game's trigger), flares and flareMin (live flares, their screen-size floor)
-        /// and blooms (live chaff cloud particles).
-        /// Returns fitted, ammo, max, bundles (chaff bundles alive in the scene), heard / dazzled (times a seeker reported a bundle, and reported itself
-        /// jammed by one: the game's own log line), threatsGone and miss (metres between the last threat and the player when it ended).
-        /// </summary>
         public static Dictionary<string, object> Chaff(Dictionary<string, object> args)
         {
             if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("NOMODKIT_SIM_SCENARIO")))
@@ -70,7 +56,7 @@ namespace BoscaliSummer.Modules.Autopilot.Runtime
             if (!listening)
             {
                 listening = true;
-                // both radar seekers log every bundle they weigh: "Target chaff angle: .. success True"
+
                 Application.logMessageReceived += (text, _, __) =>
                 {
                     if (text == null || !text.StartsWith("Target chaff angle", StringComparison.Ordinal)) return;
@@ -82,7 +68,7 @@ namespace BoscaliSummer.Modules.Autopilot.Runtime
             if (action == "pop") chaff.Pop();
             GameManager.GetLocalAircraft(out Aircraft own);
             CountermeasureManager cm = own != null ? own.countermeasureManager : null;
-            // what PilotPlayerState does for the Countermeasures / Next Countermeasure buttons
+
             if (cm != null && action == "press") { ammoAtPress = chaff.Ammo; own.Countermeasures(true, cm.activeIndex); }
             for (int i = 0; cm != null && action == "chaffsel" && !chaff.Selected && i < 8; i++) cm.NextCountermeasure();
             if (cm != null && action == "release") own.Countermeasures(false, cm.activeIndex);
@@ -138,7 +124,7 @@ namespace BoscaliSummer.Modules.Autopilot.Runtime
                 if (m != null && m.unitPrefab != null && m.jsonKey != null && m.jsonKey.StartsWith("AAM", StringComparison.Ordinal) && m.unitPrefab.GetComponent<ARHSeeker>() != null) { radar = m; break; }
             if (radar == null) return "no radar air-to-air missile";
             Transform t = player.transform;
-            Vector3 from = t.position + t.right * range + Vector3.up * 100f;      // on the beam: where chaff counts
+            Vector3 from = t.position + t.right * range + Vector3.up * 100f;
             Missile shot = NetworkSceneSingleton<Spawner>.i.SpawnMissile(radar, from, Quaternion.LookRotation(t.position - from), (t.position - from).normalized * 600f, player, bandit);
             shot.onDisableUnit += _ =>
             {

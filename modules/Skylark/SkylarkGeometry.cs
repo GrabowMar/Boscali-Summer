@@ -9,7 +9,6 @@ namespace BoscaliSummer.Modules.Skylark
     {
         internal static void Refit(Aircraft aircraft, Dictionary<string, Transform> nodes)
         {
-            // Main collision skins follow their own visible mesh, without a box spanning an entire wing/fan assembly.
             string[] solidPrefixes = { "Fuselage_", "Wing_", "LERX_", "Sidepod_", "Intake_", "Canard_", "Arm_", "Fin_", "Ruddervator_", "Elevon_", "Flap_", "Endplate_" };
             foreach (Transform t in nodes.Values)
             {
@@ -18,8 +17,7 @@ namespace BoscaliSummer.Modules.Skylark
                 AeroPart owner = t.GetComponentInParent<AeroPart>(true);
                 if (mesh == null || owner == null) continue;
                 MeshCollider collider = t.gameObject.AddComponent<MeshCollider>();
-                // The cockpit render bevels exceed PhysX's convex polygon budget. Its authored
-                // identity-frame LOD is a validated 56-triangle collision surrogate (bounds within 2.3 cm).
+
                 collider.sharedMesh = t.name == "Fuselage_Cockpit" ? nodes["Fuselage_Cockpit_LOD"].GetComponent<MeshFilter>().sharedMesh : mesh.sharedMesh;
                 collider.convex = true;
                 t.gameObject.layer = owner.gameObject.layer;
@@ -73,7 +71,7 @@ namespace BoscaliSummer.Modules.Skylark
                 float sizeRatio = Mathf.Max(.001f, lod.size / (10.116f * SkylarkTemplate.Scale));
                 lod.SetLODs(new[] { new LOD(.04f * sizeRatio, near), new LOD(.001f * sizeRatio, distant) });
             }
-            // Interior structural hardware does not need to draw once its openings are sub-pixel.
+
             foreach (Transform t in nodes.Values.Where(t => t.name.StartsWith("Internal_")))
             {
                 Renderer renderer = t.GetComponent<Renderer>();
@@ -85,8 +83,6 @@ namespace BoscaliSummer.Modules.Skylark
         }
     }
 
-    // Native FixedJoint.enableCollision excludes only directly connected bodies. The compact quad-fan
-    // shell also overlaps other structural islands, so exclude contacts within this intact airframe.
     internal sealed class SkylarkCollisionFilter : MonoBehaviour
     {
         [SerializeField] private Aircraft aircraft;
@@ -123,7 +119,6 @@ namespace BoscaliSummer.Modules.Skylark
 
         private System.Collections.IEnumerator RestoreDebrisContacts()
         {
-            // Allow a torn island to clear its original interlocking seams before it can hit the airframe again.
             yield return new WaitForSeconds(1f);
             UnitPart[] assemblies = owners.Select(AssemblyRoot).ToArray();
             for (int i = 0; i < colliders.Length; i++)
@@ -154,7 +149,6 @@ namespace BoscaliSummer.Modules.Skylark
         }
     }
 
-    /// <summary>Native bullets resolve IDamageable on the hit collider itself. Forward to the owning native damage island.</summary>
     internal sealed class SkylarkHitbox : MonoBehaviour, IDamageable
     {
         [SerializeField] internal AeroPart Owner;
@@ -174,7 +168,6 @@ namespace BoscaliSummer.Modules.Skylark
         public Transform GetTransform() => Owner.GetTransform();
     }
 
-    // A compound hitbox still represents one native damage island, not sixteen independent full-mass blast targets.
     internal sealed class SkylarkDamageGroup : MonoBehaviour
     {
         private int lastFrame = -1;

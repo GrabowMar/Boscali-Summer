@@ -13,14 +13,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Maps.Runtime
 {
-    /// <summary>
-    /// One empty mission per map in the game's mission list ("Boscali Summer Maps"), made from the game's own default
-    /// mission with the map swapped and the map's own weather (cloud cover, cloud base, wind) written in. It gives a new
-    /// map something to fly on before anyone has authored a mission for it, and gives <c>-mission "Korvath Range"</c>
-    /// (dedicated servers, sims) something to host. A mission somebody authors on the map keeps its own weather.
-    /// A map's game modes ("Marisol Islands - Naval War") are further missions of the same group: the same mission with
-    /// the mode's fleets, garrisons, airbase owners and objectives laid over it.
-    /// </summary>
     internal sealed class MapMissions
     {
         private readonly Group group;
@@ -34,7 +26,6 @@ namespace BoscaliSummer.Modules.Maps.Runtime
 
         internal IReadOnlyList<MissionGroup> Groups() => MapCatalog.All.Count > 0 ? groups : Array.Empty<MissionGroup>();
 
-        /// <summary>The map's mission by its display name, or null when the name is not one of the mod's maps.</summary>
         internal Mission Launch(string name)
         {
             if (!Find(name, out _, out _)) return null;
@@ -44,14 +35,12 @@ namespace BoscaliSummer.Modules.Maps.Runtime
             return null;
         }
 
-        /// <summary>The picker label of one of this group's missions: its mode (or FREE FLIGHT), then the map.</summary>
         internal string Label(MissionKey key) =>
             ReferenceEquals(key.Group, group) && Find(key.Key, out MapEntry entry, out MapMode mode)
                 ? (mode != null ? mode.name.ToUpperInvariant() : "FREE FLIGHT") + " / " + entry.Manifest.displayName : null;
 
         private static string Title(MapEntry entry, MapMode mode) => entry.Manifest.displayName + " - " + mode.name;
 
-        /// <summary>The map of a mission name, and its mode when the name is one of the map's modes.</summary>
         private static bool Find(string name, out MapEntry entry, out MapMode mode)
         {
             entry = null;
@@ -84,12 +73,12 @@ namespace BoscaliSummer.Modules.Maps.Runtime
                     using (var reader = new JsonTextReader(new StringReader(MissionGroup.Default.ReadFirst() ?? "")) { DateParseHandling = DateParseHandling.None })
                         root = JObject.Load(reader);
                     if (!(root["MapKey"] is JObject map)) root["MapKey"] = map = new JObject();
-                    map["Type"] = 1; // GameWorldPrefab
+                    map["Type"] = 1;
                     map["Path"] = entry.Manifest.prefabName;
                     if (root["missionSettings"] is JObject settings)
                         settings["description"] = string.IsNullOrEmpty(entry.Manifest.description)
                             ? entry.Manifest.displayName + ". An empty mission; build your own in the mission editor." : entry.Manifest.description;
-                    // The map's own weather: these three saved fields become LevelInfo.conditions, cloudHeight and windSpeed.
+
                     MapManifest.MissionWeather weather = entry.Manifest.mission;
                     if (weather != null)
                     {
@@ -98,11 +87,10 @@ namespace BoscaliSummer.Modules.Maps.Runtime
                         environment["cloudAltitude"] = weather.cloudBaseM;
                         environment["windSpeed"] = ((float?)environment["windSpeed"] ?? 0f) * weather.windScale;
                     }
-                    // A map with no sea: the default mission's fleets would sit under the sand.
+
                     if (entry.Manifest.stats != null && entry.Manifest.stats.landPercent >= 99.9f) root["ships"] = new JArray();
                     if (mode != null)
                     {
-                        // The mode's lists replace the default mission's; with BOTE (player-sailed ships) its extras are added.
                         if (mode.mission != null) root.Merge(mode.mission, new JsonMergeSettings { MergeArrayHandling = MergeArrayHandling.Replace });
                         if (mode.bote != null && Chainloader.PluginInfos.ContainsKey("com.minec.bote"))
                             root.Merge(mode.bote, new JsonMergeSettings { MergeArrayHandling = MergeArrayHandling.Concat });
@@ -119,9 +107,6 @@ namespace BoscaliSummer.Modules.Maps.Runtime
                 }
             }
 
-            /// <summary>The map's own strips, held by the side the generator dealt them to. An unheld strip would
-            /// spawn aircraft of no headquarters, and the game's own weapon picker dereferences a null HQ — its free
-            /// flight fields get away with it only because they stand no hangars. Ours do.</summary>
             private static void Own(JObject root, MapManifest manifest)
             {
                 if (!(root["airbases"] is JArray airbases)) root["airbases"] = airbases = new JArray();
@@ -136,8 +121,6 @@ namespace BoscaliSummer.Modules.Maps.Runtime
                 }
             }
 
-            /// <summary>The map's own structures as the mission's buildings and scenery: red is Primeva's, blue Boscali's,
-            /// the rest stand neutral; an airfield's buildings are tied to its strip. A mode says who owns red and blue in it.</summary>
             private static void Stand(JObject root, MapManifest manifest, Dictionary<string, string> sides)
             {
                 if (manifest.structures == null || manifest.structures.Length == 0) return;
@@ -149,7 +132,7 @@ namespace BoscaliSummer.Modules.Maps.Runtime
                     if (s == null || string.IsNullOrEmpty(s.type)) continue;
                     Quaternion turn = Quaternion.Euler(0f, s.yaw, 0f);
                     Vector3 position = StructurePosition(manifest, s);
-                    // "loose": the owner of everything that belongs to no airfield (a mode with no ground war stands its guns down)
+
                     string owner = sides != null && s.airbase < 0 && sides.TryGetValue("loose", out string free) ? free :
                         sides != null && sides.TryGetValue(s.side ?? "", out string named) ? named : s.side == "red" ? "Primeva" : s.side == "blue" ? "Boscali" : "";
                     var unit = new JObject
@@ -171,7 +154,7 @@ namespace BoscaliSummer.Modules.Maps.Runtime
                     unit["capturable"] = false;
                     string field = s.airbase >= 0 && s.airbase < manifest.strips.Length ? manifest.displayName + " Strip " + (s.airbase + 1) : "";
                     unit["Airbase"] = field;
-                    // An airfield's buildings are whoever's the mission says the airfield is.
+
                     JToken strip = field == "" ? null : (root["airbases"] as JArray)?.FirstOrDefault(a => (string)a["UniqueName"] == field);
                     if (strip != null) unit["faction"] = (string)strip["faction"] == "None" || string.IsNullOrEmpty((string)strip["faction"]) ? "Neutral" : (string)strip["faction"];
                     unit["factoryOptions"] = new JObject { ["productionType"] = "", ["productionTime"] = 900f };
@@ -179,7 +162,6 @@ namespace BoscaliSummer.Modules.Maps.Runtime
                 }
             }
 
-            /// <summary>Give depot walls and vehicle exits clearance from the parallel taxiway in older layouts.</summary>
             private static Vector3 StructurePosition(MapManifest manifest, MapManifest.Structure structure)
             {
                 var position = new Vector3(structure.x, structure.y, structure.z);

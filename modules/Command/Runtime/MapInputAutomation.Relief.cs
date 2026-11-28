@@ -18,7 +18,6 @@ namespace BoscaliSummer.Modules.Command.Runtime
         private static float FixFloat(object fix, string name) => (float)fix.GetType().GetField(name, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic).GetValue(fix);
         private static bool FixAirborne(object fix) => (bool)fix.GetType().GetField("Airborne", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic).GetValue(fix);
 
-        /// <summary>Sandbox-only comparison of displayed ground, contact anchors and actual batched miniature feet.</summary>
         public static Dictionary<string, object> Grounding(Dictionary<string, object> args)
         {
             if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("NOMODKIT_SIM_SCENARIO")) ||
@@ -76,7 +75,6 @@ namespace BoscaliSummer.Modules.Command.Runtime
                 return new Vector2(screen.x, screen.y);
             }
 
-            // Find a real saddle in the displayed bake; compare both triangle interiors against the collider, not another interpolation formula.
             float[] heights = (float[])ReliefField("heights");
             int side = (int)ReliefField("Samples"), saddleX = -1, saddleZ = -1;
             float twist = 0f;
@@ -130,7 +128,7 @@ namespace BoscaliSummer.Modules.Command.Runtime
                 Vector3 rendered = icon.iconImage.transform.position;
                 groundError = Mathf.Max(groundError, Vector2.Distance(expected, new Vector2(rendered.x, rendered.y)));
                 float mx = x / settings.MapSize.x * spanX, mz = z / settings.MapSize.y * spanZ, low = float.PositiveInfinity;
-                // Every footprint is a horizontal quad centered on the contact; choose its lowest matching plane directly from the uploaded mesh.
+
                 for (int i = 0; i + 3 < vertices.Length; i++)
                 {
                     Vector3 a = vertices[i], b = vertices[i + 1], c = vertices[i + 2], d = vertices[i + 3];

@@ -15,13 +15,6 @@ using UnityEngine.Rendering.Universal;
 
 namespace BoscaliSummer.Modules.Effects.Runtime
 {
-    /// <summary>
-    /// The client's display grade: one global volume just
-    /// above the game's own (<c>LevelInfo.PostProcessing</c>, priority 0.5) and below its night
-    /// vision (1), plus RCAS sharpening. The game keeps what it owns: <c>ExposureController</c>
-    /// drives postExposure and <c>GLOC</c> drives ColorAdjustments.saturation on the game's
-    /// profile, so saturation here goes through the channel mixer instead of overriding that.
-    /// </summary>
     internal sealed class DisplayGrade : MonoBehaviour, ISceneService, IClientEffect
     {
         private const float Priority = 0.75f;
@@ -88,7 +81,6 @@ namespace BoscaliSummer.Modules.Effects.Runtime
 
         private void Update()
         {
-            // Display LUTs and channel mixing must not recolour a calibrated phosphor/thermal picture.
             bool nightVision = GameAccess.TryGetNightVisionState(out _, out bool active) && active;
             if (holder != null) holder.SetActive(!nightVision);
             if (nightVision) sharpening.Restore();
@@ -133,7 +125,6 @@ namespace BoscaliSummer.Modules.Effects.Runtime
             adjustments.contrast.Override(Mathf.Clamp(settings.Contrast.Value, -100f, 100f));
             balance.temperature.Override(Mathf.Clamp(settings.Temperature.Value, -100f, 100f));
 
-            // out = luma * (1 - s) + colour * s, written as mixer percentages.
             float s = 1f + Mathf.Clamp(settings.Saturation.Value, -100f, 100f) / 100f;
             float grey = (1f - s) * 100f, own = s * 100f;
             mixer.redOutRedIn.Override(LumaR * grey + own);
@@ -156,7 +147,7 @@ namespace BoscaliSummer.Modules.Effects.Runtime
             if (holder != null) return;
             holder = new GameObject("BoscaliSummer.DisplayGrade");
             holder.transform.SetParent(transform, false);
-            // Cameras only blend volumes on layers in their volume mask: share the game's.
+
             holder.layer = level.PostProcessing.gameObject.layer;
 
             profile = ScriptableObject.CreateInstance<VolumeProfile>();
@@ -171,7 +162,6 @@ namespace BoscaliSummer.Modules.Effects.Runtime
             volume.sharedProfile = profile;
         }
 
-        /// <summary>The configured .cube as a strip of the pipeline's LUT size; reloads when the name, size or file changes.</summary>
         private Texture2D LoadLut()
         {
             string name = Path.GetFileName(settings.Lut.Value ?? "");
@@ -198,7 +188,7 @@ namespace BoscaliSummer.Modules.Effects.Runtime
                     logger?.LogWarning("[Effects] No readable 3D .cube LUT at " + path);
                     return null;
                 }
-                // Linear format: URP indexes the user LUT with sRGB-encoded colour and wants the stored values raw.
+
                 lut = new Texture2D(size * size, size, TextureFormat.RGBA32, false, true)
                 {
                     name = "BoscaliSummer.Lut",

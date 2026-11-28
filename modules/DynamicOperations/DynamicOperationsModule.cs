@@ -28,7 +28,7 @@ namespace BoscaliSummer.Modules.DynamicOperations
             context.AddSceneService<ContractMapHud>(53).Configure(manager);
             context.AddSceneService<OperationZoneHud>(54).Configure(manager);
             var scopeFeed = new ObjectiveScopeFeed(manager);
-            scopeFeed.Register();      // the TAC BOARD's OBJECTIVE page
+            scopeFeed.Register();
             context.OnTeardown(scopeFeed.Unregister);
             context.AddHostSettings(new HostSettingsTable("DYNAMIC OPERATIONS")
                 .Number(1, context.Settings.DynamicOperations.RewardMultiplier, "REWARD SCALE",

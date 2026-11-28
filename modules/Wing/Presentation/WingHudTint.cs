@@ -5,19 +5,16 @@ using UnityEngine;
 
 using BoscaliSummer.Modules.Wing.Runtime;
 using BoscaliSummer.Modules.Wing.Configuration;
-// Harmony calls postfixes by reflection.
+
 #pragma warning disable IDE0051
 
 namespace BoscaliSummer.Modules.Wing.Presentation
 {
-    /// <summary>Wing marks on the game's HUD markers (spec WMC program §5): members in their element's colour, the wing's
-    /// targets and downed pilots; the player's own selected target keeps the game's colour and brackets.</summary>
     internal static class WingHudTint
     {
         private static MethodInfo updateColor;
         private static bool resolved;
 
-        /// <summary>The game's colour back (then the current mark, if any).</summary>
         public static void Restore(Unit unit)
         {
             if (!TryMarker(unit, out HUDUnitMarker marker)) return;
@@ -33,11 +30,9 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             }
             catch (Exception)
             {
-                // A marker torn down between the poll and the repaint.
             }
         }
 
-        /// <summary>The mark again: the game recolours markers on creation, fades and stale tracks.</summary>
         public static void Reassert(Unit unit)
         {
             if (TryMarker(unit, out HUDUnitMarker marker)) Apply(marker);
@@ -55,7 +50,7 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             if (BoscaliSummer.Core.Game.ForeignMods.HudOverlaysYielded || marker.image == null || marker.selected || WingSettings.Instance.MapMarkers.Value == HighlightMode.Off) return;
             WingMarkers.Role role = WingMarkers.RoleOf(marker.unit, out int element, out _);
             if (role == WingMarkers.Role.None) return;
-            // The game's alpha carries range, stale tracks and jamming.
+
             Color tint = WingMarkers.ColorOf(role, element);
             marker.image.color = new Color(tint.r, tint.g, tint.b, marker.image.color.a);
         }

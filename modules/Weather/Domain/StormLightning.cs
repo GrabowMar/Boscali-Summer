@@ -5,34 +5,25 @@ namespace BoscaliSummer.Modules.Weather.Domain
     internal struct LightningEvent
     {
         internal float X, Y, Z, BottomY, Time;
-        /// <summary>The storm's cloud top (m): tall storms throw sprites and jets at night.</summary>
+
         internal float Top;
-        /// <summary>The storm's cloud base (m): only the channel below it is drawn (BottomY below Base is a ground strike).</summary>
+
         internal float Base;
         internal uint Seed;
     }
 
-    /// <summary>
-    /// Cosmetic source events derived from lattice cells and mission-time slots. An event is a pure function of the source (a cell's
-    /// seed, or a set-piece's layout seed and bit) and the slot, never of an observer: the observer only selects which events this peer
-    /// renders (<see cref="StormLattice.Enumerate"/>).
-    /// </summary>
     internal static class StormLightning
     {
         internal const float SlotSeconds = 2f;
 
-        /// <summary>Strikes per minute over the cell's own rate (2026-10-18, user: storms need more thunder): every peer runs the same pure
-        /// rule, so they still see the same strikes.</summary>
         internal const float StrikeBoost = 2f;
 
-        /// <summary>The strike of a storm cell in a 2 s slot, in world metres (the cell lives in the tape frame).</summary>
         internal static bool TryCell(in StormCell cell, in TapeFrame frame, int slot, out LightningEvent strike)
         {
             frame.FromTape(cell.X, cell.Z, out float x, out float z);
             return TryEvent(x, z, cell.Radius, cell.Top, cell.Base, cell.LightningRate, cell.Seed, slot, out strike);
         }
 
-        /// <summary>The strike of a set-piece storm in a slot. Seeds derive from the layout seed and the console bit (spec 6.1).</summary>
         internal static bool TryHero(in Superstructure s, uint layoutSeed, int slot, out LightningEvent strike)
         {
             strike = default;

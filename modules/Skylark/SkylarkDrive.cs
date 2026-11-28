@@ -8,27 +8,17 @@ namespace BoscaliSummer.Modules.Skylark
 {
     internal enum DriveMode : byte { Auto, Ev, Hybrid }
 
-    /// <summary>
-    /// The hybrid drive. The fans are electric; a turbogenerator feeds them and a traction battery can carry them alone.
-    /// AUTO picks its own mode: at low power with charge in hand the turbine shuts down (EV: no fuel burn, a fifth of the
-    /// heat, under half the noise, 92 % thrust, and heat seekers find nothing to lock), otherwise the turbine runs and recharges the pack.
-    /// EV holds the stealth mode until the pack is nearly empty or a hover at full throttle sinks (EV LIMIT), HYBRID keeps the turbine on.
-    /// With the tanks dry the drive is EV whatever was chosen: the battery flies the aircraft home. At full throttle below 100 m/s with
-    /// the turbine on, BOOST adds the pack to the turbine for 15 % more thrust (heavy lift, hard climbs) until the charge runs low.
-    /// The mode follows the replicated engine state and the owner's choice (SkylarkNet), so the host's seekers and each client's sound agree.
-    /// </summary>
     internal sealed class SkylarkDrive : MonoBehaviour
     {
         private const float EnterBelow = .55f, LeaveAbove = .62f, EnterCharge = .25f;
-        /// <summary>The pack's reserve: EV falls back to HYBRID here, and the Halberd's coils stop firing below it.</summary>
+
         internal const float Floor = .05f;
-        /// <summary>Charge one Halberd round takes from the pack.</summary>
+
         internal const float ShotCharge = .001f;
         private const float Heat = .2f, FanNoise = .45f, TurbineNoise = .15f, EvThrust = .92f;
         private const float BoostGain = .15f, BoostIn = .35f, BoostOut = .1f, BoostDrain = .02f, BoostMaxSpeed = 100f;
         private const float LimitSink = -1f, LimitSeconds = 2f, HeavyRatio = 1.05f;
-        // Intake doors and exhaust shutters swing about the lateral axis when the turbine is off; signs to be set by eye against the art.
-        // Vertical hinges, authored open (art contract: Blender +37.5/+72 about Z on the right side; Unity flips the sign). Index 0 = left.
+
         private const float IntakeClosed = 37.5f, ShutterClosed = 72f, DoorSeconds = 1f;
         private static readonly HashSet<Unit> Silent = new HashSet<Unit>();
         private static readonly string[] Percent = new string[101], Words = { "AUTO EV", "AUTO HYB", "EV", "HYBRID", "CHARGING", "BOOST", "DRY EV", "HEAVY" };
@@ -54,23 +44,22 @@ namespace BoscaliSummer.Modules.Skylark
         private float nextGun;
         private bool heavyTold, dryTold;
 
-        /// <summary>Traction battery, 0..1. A full pack gives about three minutes of hover on the fans alone.</summary>
         internal float Charge { get; private set; } = 1f;
         internal bool Electric { get; private set; }
         internal bool Boost { get; private set; }
         internal float FanThrustScale => Electric ? EvThrust : Boost ? 1f + BoostGain : 1f;
-        /// <summary>The tanks are empty: the battery alone drives the fans.</summary>
+
         internal bool Dry { get; private set; }
-        /// <summary>Thrust to weight on the turbine alone is under 1.05: a vertical lift needs BOOST (owner peer, sampled each second).</summary>
+
         internal bool Heavy { get; private set; }
         internal float ThrustToWeight { get; private set; } = 2f;
         internal DriveMode Mode { get; private set; }
-        /// <summary>Host: Halberd rounds charged to the pack and the charge they took (sim readback).</summary>
+
         internal int GunShots { get; private set; }
         internal float GunDrain { get; private set; }
 
         internal static bool IsSilent(Unit unit) => Silent.Contains(unit);
-        /// <summary>Every live Skylark drive on this peer (the host resends their state to late joiners).</summary>
+
         internal static readonly List<SkylarkDrive> All = new List<SkylarkDrive>();
 
         internal void Configure(Dictionary<string, Transform> nodes)
@@ -117,7 +106,6 @@ namespace BoscaliSummer.Modules.Skylark
             hinges = list.ToArray();
         }
 
-        /// <summary>Any peer: the drive mode its pilot chose (the host sends it on, see SkylarkNet).</summary>
         internal void SetMode(DriveMode mode)
         {
             if (mode == Mode) return;
@@ -133,10 +121,9 @@ namespace BoscaliSummer.Modules.Skylark
             bool running = aircraft.Ignition && !aircraft.disabled;
             if (Mode == DriveMode.Ev && running && !Dry && GameAccess.IsServer())
             {
-                // EV LIMIT: full throttle near the hover and still sinking means the battery cannot lift this weight.
                 bool limit = Electric && inputs.throttle > .95f && aircraft.speed < 30f && aircraft.rb.velocity.y < LimitSink;
                 sinking = limit ? sinking + Time.deltaTime : 0f;
-                // Host decides and tells everyone (clients wait for the state, so no peer flips back and forth).
+
                 if (Charge <= Floor || sinking > LimitSeconds)
                 {
                     Mode = DriveMode.Hybrid;
@@ -156,7 +143,6 @@ namespace BoscaliSummer.Modules.Skylark
             if (local) Warn();
         }
 
-        // Host, ten times a second: every Halberd round that left since the last look takes its share of the pack (a rearm only resets the count).
         private void CountShots()
         {
             nextGun = Time.time + .1f;
@@ -173,7 +159,6 @@ namespace BoscaliSummer.Modules.Skylark
             gunAmmo = ammo;
         }
 
-        // Once a second: the fuel state and, on the owner, the lift margin on the turbine alone.
         private void Sample(bool local)
         {
             nextSlow = Time.time + 1f;
@@ -183,7 +168,7 @@ namespace BoscaliSummer.Modules.Skylark
                 Dry = dry;
                 if (dry && local && !dryTold) { dryTold = true; SkylarkControl.Say("FUEL OUT: BATTERY ONLY, " + Mathf.RoundToInt(Charge * 100f) + "%"); }
             }
-            // Spawn-frame masses are stale (the loadout lands a moment later): judge the lift margin once things settle.
+
             if (!local || Time.time < born + 3f) return;
             ThrustToWeight = SkylarkTemplate.MaxThrust / (aircraft.GetMass() * 9.81f);
             Heavy = ThrustToWeight < HeavyRatio;
@@ -194,7 +179,6 @@ namespace BoscaliSummer.Modules.Skylark
             }
         }
 
-        // Owner peer: one line as the pack passes 25 % and 10 % on the way down.
         private void Warn()
         {
             if (Charge > .3f) { warned = 0; return; }
@@ -204,11 +188,10 @@ namespace BoscaliSummer.Modules.Skylark
             if (Electric || Boost) SkylarkControl.Say(level == 2 ? "BATTERY 10%" : "BATTERY 25%");
         }
 
-        /// <summary>Client: the host's charge (sent with the drive state), so AUTO picks the same side everywhere.</summary>
         internal void SyncCharge(float charge) => Charge = Mathf.Clamp01(charge);
 
 #if !PUBLIC_RELEASE
-        /// <summary>Sim only: put the pack at a given charge (and tell the clients).</summary>
+
         internal void ForceCharge(float charge)
         {
             Charge = Mathf.Clamp01(charge);
@@ -235,8 +218,6 @@ namespace BoscaliSummer.Modules.Skylark
             }
         }
 
-        // The native nozzles and engine recompute heat, sound and fuel flow every step from these limits,
-        // so the mode is applied to the limits once per change, never to the per-step results.
         private void Apply(bool electric, bool boost)
         {
             Electric = electric;
@@ -251,8 +232,7 @@ namespace BoscaliSummer.Modules.Skylark
             }
             SkylarkTemplate.Set(engine, "fuelConsumptionMin", electric ? 0f : fuelMin);
             SkylarkTemplate.Set(engine, "fuelConsumptionMax", electric ? 0f : fuelMax);
-            // The fans read thrust as a ratio of staticThrust, so the EV cap is a parasitic loss: ratio = dynamic factor - (1 - EvThrust).
-            // BOOST is the same lever the other way: a negative loss, and the native duct does not clamp the ratio (ratio = dynamic + BoostGain).
+
             SkylarkTemplate.Set(engine, "staticThrust", electric ? thrust * EvThrust : thrust);
             SkylarkTemplate.Set(engine, "parasiticThrustLoss", electric ? loss + thrust * EvThrust * (1f - EvThrust) : boost ? loss - thrust * BoostGain : loss);
             if (turbine != null) turbine.volume = turbineVolume * (electric ? TurbineNoise : 1f);
@@ -271,7 +251,6 @@ namespace BoscaliSummer.Modules.Skylark
             return gaugeDrive;
         }
 
-        /// <summary>The one SKYLARK TAC BOARD gauge: the battery as a bar (ticks at the AUTO entry and the fallback floor), the drive state and C2 as the figure.</summary>
         internal static bool ReadGauge(out GaugeSpec gauge)
         {
             gauge = default;
@@ -295,8 +274,6 @@ namespace BoscaliSummer.Modules.Skylark
         }
     }
 
-    // Vanilla seekers and the combat AI only ask whether a unit has a heat signature at all; intensity alone
-    // changes nothing but flare rejection. On the battery the Skylark has none to offer a seeker at launch.
     [HarmonyPatch(typeof(Unit), nameof(Unit.HasIRSignature))]
     internal static class SkylarkSilentRunningPatch
     {
@@ -306,12 +283,9 @@ namespace BoscaliSummer.Modules.Skylark
         }
     }
 
-    // The native turbofan only spins while Aircraft.UseFuel says the tanks hold fuel, even for a draw of nothing. On the battery the
-    // Skylark draws nothing, so the fans keep turning with dry tanks (and the out-of-fuel warning stays quiet): EV flies it home.
     [HarmonyPatch(typeof(Aircraft), nameof(Aircraft.UseFuel))]
     internal static class SkylarkBatteryFuelPatch
     {
-        // After Ares' AresFuelPatch: its fuel cheat zeroes fuelDrawn, which this prefix reads (tools/arch/harmony-shared.json).
         [HarmonyAfter("com.marci.boscalisummer.module.ares")]
         private static bool Prefix(Aircraft __instance, float fuelDrawn, ref bool __result)
         {

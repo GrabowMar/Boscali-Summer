@@ -10,10 +10,6 @@ namespace BoscaliSummer.Modules.Immersion.Configuration
         NightOps
     }
 
-    /// <summary>
-    /// Client-side cockpit feel and immersion configuration.
-    /// Values can be adjusted mid-flight via configuration manager or MFD settings.
-    /// </summary>
     internal sealed class ImmersionSettings
     {
         public ConfigEntry<bool> Enabled { get; }

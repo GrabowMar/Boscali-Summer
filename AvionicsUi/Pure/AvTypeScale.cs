@@ -2,7 +2,6 @@ namespace NOAvionics
 {
     public enum AvFace { Cond, CondStrong, Mono, MonoStrong, Icons }
 
-    /// <summary>What a piece of text is, not how big it is. Spec §5.2.</summary>
     public enum AvTextRole { Display, Title, Head, Label, Micro, Prose, ProseSmall, Data, DataSmall, DataStrong, Headline }
 
     public readonly struct AvTypeSpec
@@ -10,7 +9,7 @@ namespace NOAvionics
         public readonly AvFace Face;
         public readonly float Size;
         public readonly bool Upper;
-        /// <summary>TMP characterSpacing units (1/100 em).</summary>
+
         public readonly float Tracking;
 
         public AvTypeSpec(AvFace face, float size, bool upper, float tracking)
@@ -19,7 +18,6 @@ namespace NOAvionics
 
     public static class AvTypeScale
     {
-        /// <summary>Nothing on a console is set smaller. Caps track 3 up to 13 px and 2 above; mixed case and mono track 0.</summary>
         public const float Floor = 11f;
 
         public static AvTypeSpec Of(AvTextRole role)

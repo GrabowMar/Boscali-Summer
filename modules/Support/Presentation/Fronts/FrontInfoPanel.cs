@@ -6,18 +6,11 @@ using UnityEngine.UI;
 
 namespace BoscaliSummer.Modules.Support.Presentation.Fronts
 {
-    /// <summary>
-    /// A room's FRONT tab (spec 8), read only and in the room's own look (ORBIT console, NETWORK terminal, SHADOW field tablet), top to bottom: SUPERIORITY (value,
-    /// word, POWER, the bar, the three terms that make it with our own count and the host's lean, what +40 does); MONEY (budget against the cap, income, the build
-    /// in work, the queue); the STANDING ORDER and its lock; the PERKS of this front (grade, READY or what each needs, AP). Nothing here takes a click: every
-    /// line the pilot can change says which tab changes it. Fog: own counts and the term leans only, never an enemy count.
-    /// </summary>
     internal sealed class FrontInfoPanel
     {
         private const float SecX = 12f, InX = 24f, SupY = 30f, SupH = 192f, MonY = 228f, MonH = 118f, OrdY = 352f, OrdH = 100f, PerkY = 458f, RowH = 18f;
-        private const int Rungs = 8; // SPACE has 7 perks, the others fewer
+        private const int Rungs = 8;
 
-        /// <summary>One room's inks: its section glass, edge and rail, the heading, body and quiet words, the standing-order accent, the bar's well.</summary>
         private readonly struct Ink
         {
             public readonly Color Slab, Edge, Rail, Head, Text, Dim, Order, Well;
@@ -74,7 +67,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                 slabs.Flush();
             });
 
-            // ---- SUPERIORITY ----
             Head(b, SupY, "SUPERIORITY", ink.Head);
             supValue = Right(b, SupY, secW, 11.5f, true);
             power = Line(b, SupY + 26f, inW, 10.5f);
@@ -100,7 +92,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             }
             counter = Line(b, SupY + 162f, inW, 10.5f);
 
-            // ---- MONEY ----
             Head(b, MonY, "MONEY", ink.Head);
             monMeta = Right(b, MonY, secW, 11.5f, true);
             var keys = new TMP_Text[3];
@@ -117,7 +108,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             TMP_Text monFoot = Line(b, MonY + 94f, inW, 10.5f);
             monFoot.text = "› QUEUE AND CHIP IN ON " + firstTab;
 
-            // ---- STANDING ORDER ----
             Head(b, OrdY, "STANDING ORDER", ink.Order);
             order = Right(b, OrdY, secW, 11.5f, true);
             orderLine = Line(b, OrdY + 28f, inW, 10.5f);
@@ -125,7 +115,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             TMP_Text ordFoot = Line(b, OrdY + 74f, inW, 10.5f);
             ordFoot.text = "› SET ON " + firstTab;
 
-            // ---- PERKS ----
             Head(b, PerkY, "PERKS · " + FrontRules.Name(front), ink.Head);
             perkMeta = Right(b, PerkY, secW, 10.5f, false);
             for (int i = 0; i < Rungs; i++) perkRows[i] = new PerkRow(b, InX, inW);
@@ -142,7 +131,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             });
         }
 
-        /// <summary>A section in the room's own glass and edge with a 3 px rail, as the room's first tab draws its sections.</summary>
         private void Slab(FrontVector g, float x, float y, float sw, float sh, Color rail)
         {
             g.Rect(x, y, sw, sh, ink.Slab);
@@ -166,14 +154,11 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
 
         private static Color Lean(int lean, Color even) => lean == 1 ? FrontKit.Tone(AvState.Ready) : lean == 2 ? FrontKit.Tone(AvState.Danger) : even;
 
-        // ---- Paint -----------------------------------------------------------------------------------------------------
-
         public void Paint(FrontRoomView v)
         {
             FrontRow r = v.Row;
-            bool wait = FrontViews.IsWaiting(r); // the host has not told us this front yet: every host figure is a dash, never a made-up zero
+            bool wait = FrontViews.IsWaiting(r);
 
-            // Superiority: the band, POWER, the bar, then why (each term's own count and lean), then what +40 does to the enemy.
             int sup = wait ? 0 : r.Superiority;
             AvState tone = sup >= 20 ? AvState.Ready : sup > -20 ? AvState.Info : sup > -60 ? AvState.Caution : AvState.Danger;
             Color supInk = wait ? ink.Dim : tone == AvState.Info ? ink.Text : FrontKit.Tone(tone);
@@ -190,14 +175,13 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             {
                 int lean = wait ? 0 : FrontViews.Lean(r, i);
                 Color k = wait ? ink.Dim : Lean(lean, ink.Dim);
-                termRail[i].color = wait || lean == 0 ? ink.Edge : AvInk.State(lean == 1 ? AvState.Ready : AvState.Danger); // a lamp in the state colour, the word in the scheme's
+                termRail[i].color = wait || lean == 0 ? ink.Edge : AvInk.State(lean == 1 ? AvState.Ready : AvState.Danger);
                 FrontKit.Set(terms[i], FrontKit.Fit(terms[i], wait ? "—" : v.Terms[i], 10.5f), wait ? ink.Dim : ink.Text);
                 FrontKit.Set(leans[i], wait ? "—" : lean == 1 ? "AHEAD" : lean == 2 ? "BEHIND" : "EVEN", k);
             }
             bool on = !wait && FrontSuperiority.CounterActive(sup);
             FrontKit.Set(counter, FrontKit.Fit(counter, (on ? "COUNTER ON · " : "AT +40 THE COUNTER HITS · ") + FrontWords.CounterEffect(front), 10.5f), on ? FrontKit.Tone(AvState.Ready) : ink.Dim);
 
-            // Money: the budget against its cap, the local income estimate (the first tab's funds line), the build in work, the queue.
             int cap = (int)FrontRules.BudgetCap;
             FrontKit.Set(monMeta, wait ? "FUNDS —" : "FUNDS " + r.Budget + " / " + cap, wait ? ink.Dim : ink.Text);
             FrontKit.Set(income, wait ? "—" : "+" + v.FundsRate + " / MIN" + (r.Budget >= cap ? " · AT THE CAP" : ""), wait ? ink.Dim : ink.Text);
@@ -212,7 +196,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             FrontKit.Set(building, FrontKit.Fit(building, wait ? "—" : work, 10.5f), workInk);
             FrontKit.Set(queue, wait ? "—" : v.Queue.Count + " OF " + FrontRules.MaxQueue, wait ? ink.Dim : ink.Text);
 
-            // The standing order and its lock (who changed it last, and for how long).
             float left = r.DirectiveLockUntil - v.Now;
             bool locked = !wait && left > 0f;
             FrontKit.Set(order, wait ? "—" : FrontRules.Name(r.Directive), wait ? ink.Dim : ink.Text);
@@ -220,7 +203,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             FrontKit.Set(lockLine, FrontKit.Fit(lockLine, locked ? FrontPanels.LockWord(FrontPanels.SameName(r.DirectiveBy, v.Callsign), r.DirectiveBy, left)
                 : "FREE · THE DIRECTORS FOLLOW IT WHEN NOBODY IS DRIVING · ANY PILOT MAY CHANGE IT", 10.5f), locked ? FrontKit.Tone(AvState.Caution) : ink.Dim);
 
-            // Perks: what each needs, read only.
             int ready = 0, count = Mathf.Min(Rungs, v.Perks.Count);
             LayoutPerks(count);
             for (int i = 0; i < count; i++)
@@ -232,7 +214,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             FrontKit.Set(perkMeta, ready + " OF " + v.Perks.Count + " READY · YOUR SKILL " + Mathf.Clamp(v.Grade, 1, 6) + "/6", ink.Dim);
         }
 
-        /// <summary>The perk rows share the section: a 40 px card each while they fit (fewer rows, same pitch), a tighter pitch otherwise; spare rows hide.</summary>
         private void LayoutPerks(int count)
         {
             if (count == perkShown) return;
@@ -248,7 +229,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             cards.Flush();
         }
 
-        /// <summary>One perk: its grade and name, READY with the price or the price it will cost, and under them what it does or what it still needs.</summary>
         private sealed class PerkRow
         {
             private readonly TMP_Text grade, name, state, line;
@@ -267,7 +247,7 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             {
                 foreach (TMP_Text t in new[] { grade, name, state, line }) t.gameObject.SetActive(shown);
                 if (!shown) return;
-                bool two = pitch >= 34f; // a tight pitch drops the second line
+                bool two = pitch >= 34f;
                 AvLay.Place(grade.rectTransform, x + 4f, y + 2f, 28f, 18f);
                 AvLay.Place(name.rectTransform, x + 34f, y + 2f, rw - 34f - 170f, 18f);
                 AvLay.Place(state.rectTransform, x + rw - 170f, y + 2f, 166f, 18f);

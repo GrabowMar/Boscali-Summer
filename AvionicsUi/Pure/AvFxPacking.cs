@@ -1,17 +1,11 @@
 namespace NOAvionics
 {
-    /// <summary>Effect ids — the shader contract of NOA/UI/Fx (P0). Do not renumber.</summary>
     public enum AvFxKind { None = 0, Shine = 1, Glow = 2, Dissolve = 3, Scan = 4, Pulse = 5 }
 
     public enum AvFxTier { Off = 0, Lite = 1, Full = 2 }
 
-    /// <summary>
-    /// Settings-to-vertex rules for effects, engine-free. UIEffect's technique: parameters ride in
-    /// vertex UVs so every effected Graphic shares one material and still batches.
-    /// </summary>
     public static class AvFxPacking
     {
-        // The shader keeps its authored durations; its clock and start times advance together.
         public const float AnimationSpeed = 2f;
 
         public static float DurationOf(AvFxKind k)

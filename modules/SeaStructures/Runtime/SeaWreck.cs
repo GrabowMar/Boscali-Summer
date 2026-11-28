@@ -3,11 +3,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.SeaStructures.Runtime
 {
-    /// <summary>
-    /// The burned skeleton left when a platform's last required point goes. Every peer builds it from the same
-    /// model: the sections' core pieces, charred, with a few fires. It lists, settles and sinks over four minutes,
-    /// taking its fire with it, then is removed. Debris chunks live on their own timer.
-    /// </summary>
     internal sealed class SeaWreck : MonoBehaviour
     {
         private Mesh mesh;
@@ -21,14 +16,12 @@ namespace BoscaliSummer.Modules.SeaStructures.Runtime
             this.seconds = Mathf.Max(1f, seconds);
             this.depth = depth;
             this.tilt = tilt;
-            // Seat the skeleton in the water: the section cores start at the deck/pontoon tops, and a wreck
-            // that hovers above the surface reads as a bug. Lowering it also hides the missing underwater hull.
+
             transform.localPosition += Vector3.down * 8f;
             from = transform.localPosition;
             rotation = transform.localRotation;
             born = Time.time;
 
-            // A few fires on the remains: every fourth section's core, so the hulk reads as burning, not uniform.
             SeaLayout layout = owner != null ? owner.Layout : null;
             if (layout == null || fire == null) return;
             for (int s = 0; s < layout.Sections.Length; s += 4)

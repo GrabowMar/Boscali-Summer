@@ -11,13 +11,6 @@ using UnityEngine.UI;
 
 namespace BoscaliSummer.Modules.Support.Presentation.Fronts
 {
-    /// <summary>
-    /// The SHADOW room's TARGETS tab (spec 7.3: the old TARGETS and ORDERS as one flow), top to bottom: IN THE FIELD, each team out with its mission, state and
-    /// exposure; filter chips ALL / SITES / BUILDINGS / NETWORK / GROUND (ruling D-R1); one list of index cards, one per revealed target, where the aim (the picked
-    /// target, or the area RECON point clicked on open map ground) opens in place as its dossier: the recon print and file, the missions it takes lit (the rest
-    /// greyed with what they need), the teams (the nearest that can go pre-picked, any other a click away), how it goes in, odds and cost, and one SEND that sends at
-    /// once or says why it cannot; CLEAR is the only way to drop the aim (ruling D-R5). HOSTILES NEAR US with SWEEP at the foot. Every press is a request.
-    /// </summary>
     internal sealed partial class ShadowRoom
     {
         private const float FieldTop = 28f, FieldRowH = 16f, CardH = 30f, CardGap = 3f, BodyH = 250f, HostH = 66f, PlateH = 22f, KeyW = 58f;
@@ -31,10 +24,9 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
         private readonly TMP_Text[] fieldL = new TMP_Text[MaxTeams], fieldR = new TMP_Text[MaxTeams];
         private readonly AvControl[] filterChips = new AvControl[5];
         private readonly int[] filterCount = new int[5];
-        private int targetFilter; // 0 ALL, else SofAim.Sites .. SofAim.Ground
+        private int targetFilter;
         private AvControl sweep;
 
-        // The index cards: vis[k] is a target's index in the view, or -1 for the RECON point's card (always first).
         private readonly Image[] rowHit = new Image[MaxTargets];
         private readonly RawImage[] rowThumb = new RawImage[MaxTargets];
         private readonly TMP_Text[] rowName = new TMP_Text[MaxTargets], rowGrid = new TMP_Text[MaxTargets], rowTag = new TMP_Text[MaxTargets];
@@ -42,7 +34,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
         private int listScroll, listCount, followAim;
         private bool listBelow;
 
-        // The open card: the dossier, the missions, the teams, how it goes in, SEND.
         private RawImage filePaper, filePhoto;
         private TMP_Text fileTab, fileA, fileB, fileC, fileD, fileNote, missionKey, missionNote, teamKey, crewNote, goKey, goIn, helo, sendNote;
         private Stamp fileStamp;
@@ -53,7 +44,7 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
         private readonly int[] crewSlot = new int[MaxTeams];
         private readonly string[] crewHelp = new string[MaxTeams];
         private AvControl send, clear;
-        // The mission SEND sends, picked for the aim sendFor (a new aim opens on its best mission); whether SEND is live now.
+
         private MissionKind sendKind;
         private int sendFor;
         private bool canSend;
@@ -63,7 +54,7 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             targets = new FrontBox(column, skin, "Targets", 0f, 0f, cw, ch, "TARGETS", AvIcon.Crosshair, FrontLook.Folder).Tagged("FILE 07-T");
             RectTransform b = targets.Rect;
             float secW = cw - 2f * SecX, cardW = cw - 2f * CardX;
-            // Draw order: the slabs and card stock, the prints, the dossier sheet and its print, the marks and plates over them, then words and controls.
+
             listG = FrontVector.Add(b, "ListGfx");
             AvLay.Place(listG.rectTransform, 0f, 0f, cw, ch);
             for (int i = 0; i < MaxTargets; i++) rowThumb[i] = FrontArt.Fill(b, "ops_recon_ground", 0f, 0f, 1f, 1f, PrintTint);
@@ -94,7 +85,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                 filterChips[i] = Button(b, FilterWord[i], SecX + i * (fw + 6f), 0f, fw, 24f, AvButtonStyle.Default, () => { actions.Touch(); SetFilter(f); }, filterHelp[i]);
             }
 
-            // Controls before the row hits: a press by words finds a button before a card that happens to say the same word.
             for (int i = 0; i < Missions; i++)
             {
                 int slot = i;
@@ -168,7 +158,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             return t;
         }
 
-        /// <summary>A filter chip. The picked target stays on the list whatever the filter (only CLEAR drops a pick, ruling D-R5).</summary>
         private void SetFilter(int f)
         {
             targetFilter = f;
@@ -176,7 +165,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             if (last != null) PaintTargets(last);
         }
 
-        /// <summary>A mission plate: the mission SEND will send (local; the view already priced every one).</summary>
         private void PickMission(int i)
         {
             if (lastView == null || i >= lastView.Missions.Count || !lastView.Missions[i].Valid) return;
@@ -184,7 +172,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             PaintTargets(last);
         }
 
-        /// <summary>SEND: the picked team on the picked mission at the aim, at once; nothing is kept back to send later (bug 4).</summary>
         private void SendNow()
         {
             ShadowRoomView s = lastView;
@@ -195,7 +182,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             actions.TeamMission(s.SelectedSlot, (int)sendKind, aim);
         }
 
-        /// <summary>CLEAR, the only way to drop the aim (ruling D-R5): the target pick or the RECON point goes, nothing is sent.</summary>
         private void ClearAim()
         {
             if (lastView == null) return;
@@ -204,12 +190,9 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             actions.SelectTarget(0);
         }
 
-        /// <summary>The aim the card sends at: the picked target's id, else the RECON point's (negative) id, else 0.</summary>
         private static int Aim(ShadowRoomView s) => s.SelectedTargetId != 0 ? s.SelectedTargetId : s.HasPoint ? s.PointId : 0;
 
         private bool Shows(ShadowRoomView s, int i) => targetFilter == 0 || s.Targets[i].Filter == targetFilter || s.Targets[i].Selected;
-
-        // ---- Paint ------------------------------------------------------------------------------------------------------
 
         private void PaintTargets(FrontRoomView v)
         {
@@ -222,7 +205,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
 
             float y = PaintField(s, g, FieldTop, secW) + 6f;
 
-            // Filter chips with their counts.
             for (int f = 0; f < filterCount.Length; f++) filterCount[f] = 0;
             foreach (SofTargetView t in s.Targets) { filterCount[0]++; filterCount[t.Filter]++; }
             float fw = (secW - 4f * 6f) / 5f;
@@ -235,14 +217,12 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             }
             y += 30f;
 
-            // The aim this view was built for: a point clicked a frame ago waits one rebuild for its words, so its card never opens half empty.
             int aim = Aim(s);
             bool open = aim != 0 && s.AimSeen == aim && s.Missions.Count > 0;
             listCount = 0;
             if (open && s.SelectedTargetId == 0) vis[listCount++] = -1;
             for (int i = 0; i < s.Targets.Count && i < MaxTargets; i++) if (Shows(s, i)) vis[listCount++] = i;
 
-            // The well from here to HOSTILES at the foot; the cards that fit, the open one whole (a new aim is brought into view).
             float hostY = targets.Height - 8f - HostH, bottom = hostY - 6f, top = y + 6f;
             bool notes = s.Reason.Length > 0 && aim == 0;
             if (notes) top += 22f;
@@ -250,7 +230,7 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             int openAt = -1;
             for (int k = 0; k < listCount; k++) if (IsOpen(s, vis[k], open)) openAt = k;
             int openAim = open ? aim : 0;
-            bool follow = openAim != followAim; // a newly opened card is brought into view whole (the wheel may take it out again)
+            bool follow = openAim != followAim;
             followAim = openAim;
             listScroll = Mathf.Clamp(listScroll, 0, Math.Max(0, listCount - 1));
             int shown = Measure(s, open, listScroll, top, bottom - 24f, out listBelow);
@@ -286,7 +266,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             }
             if (!cardShown) HideCard();
 
-            // Under the cards: rows hidden above or below, why the list is empty, and the area RECON hint.
             bool more = listScroll > 0 || listBelow;
             Show(listMore, more);
             if (more)
@@ -302,11 +281,10 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             Show(emptyHead, empty);
             if (empty)
             {
-                // An empty card tray: three dashed slots and a label slip pinned over them, what fills it under the slip.
                 for (int i = 0; i < 3; i++)
                 {
                     float sy = ry + i * (CardH + CardGap);
-                    g.Rect(CardX, sy, cardW, CardH, Paper.Khaki.WithAlpha(0.08f)); // a tint (alpha under 0.2), not a ground
+                    g.Rect(CardX, sy, cardW, CardH, Paper.Khaki.WithAlpha(0.08f));
                     Hand.DashRect(g, CardX + 0.5f, sy + 0.5f, cardW - 1f, CardH - 1f, 1f, Paper.Khaki.WithAlpha(0.5f));
                 }
                 const float sw = 300f;
@@ -329,7 +307,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                 ry += 20f;
             }
 
-            // How a mission goes, in the room the list leaves at the foot of the well.
             float guideY = bottom - GuideH - 4f;
             bool guide = s.Active && !open && ry + 8f <= guideY;
             Show(guideHead, guide); Show(guideText, guide);
@@ -347,7 +324,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
 
         private static bool IsOpen(ShadowRoomView s, int ti, bool open) => open && (ti < 0 || s.Targets[ti].Selected);
 
-        /// <summary>How many cards from <paramref name="from"/> fit between <paramref name="top"/> and <paramref name="bottom"/> (the first always does), and whether more follow.</summary>
         private int Measure(ShadowRoomView s, bool open, int from, float top, float bottom, out bool below)
         {
             float ry = top;
@@ -363,7 +339,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             return n;
         }
 
-        /// <summary>IN THE FIELD: every team out of camp, its mission, state and exposure; the strip says who is ready when none is out. Returns its bottom.</summary>
         private float PaintField(ShadowRoomView s, FrontVector g, float y, float secW)
         {
             int n = Math.Min(s.Field.Count, MaxTeams), lines = Math.Max(1, n);
@@ -393,7 +368,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             return y + h;
         }
 
-        /// <summary>One index card: shadow, cream stock, a red margin, a punched hole, the recon print (or the kind circled in china marker), name, grid and the tag.</summary>
         private void Row(ShadowRoomView s, int ti, int slot, float y, float w, bool isOpen, FrontVector g, FrontVector m)
         {
             float x = CardX;
@@ -406,9 +380,9 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             float h = CardH + (isOpen ? BodyH : 0f);
             g.Rect(x + 1.5f, y + 2f, w, h, Paper.Shadow);
             g.Rect(x, y, w, CardH, Paper.Card);
-            g.Rect(x + 3f, y + 15f, w - 6f, 1f, RoomInk.Rgba(0.35f, 0.5f, 0.68f, 0.17f)); // ruling: a tint (alpha under 0.2), not a ground
+            g.Rect(x + 3f, y + 15f, w - 6f, 1f, RoomInk.Rgba(0.35f, 0.5f, 0.68f, 0.17f));
             g.Rect(x + 48f, y + 1f, 1f, CardH - 2f, RoomInk.Rgba(0.78f, 0.25f, 0.2f, 0.3f));
-            if (isOpen) g.Rect(x, y + CardH, w, BodyH, Paper.Folder); // under the dossier sheet
+            if (isOpen) g.Rect(x, y + CardH, w, BodyH, Paper.Folder);
             g.Frame(x, y, w, h, isOpen ? 2f : 1f, isOpen ? Paper.Pen : Paper.CardEdge);
             Hand.Hole(g, x + 6.5f, y + 6.5f, 2.3f);
 
@@ -451,10 +425,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             FrontKit.Set(tag, C2Kit.FitTo(tag, point ? "AREA RECON" : t.Tag, tagW), tk);
         }
 
-        /// <summary>
-        /// The open card's body under its header at <paramref name="by"/>: the dossier (print, file lines, a stamp on an exploit or resisted print, CLEAR), the missions,
-        /// the teams, how it goes in, then SEND with the reason it is dark or what one press does.
-        /// </summary>
         private void PaintCard(FrontRoomView v, ShadowRoomView s, float by, float w, FrontVector m)
         {
             float x = CardX;
@@ -465,14 +435,13 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             if (filePaper != null) FrontArt.Place(filePaper, x + 1f, by, w - 2f, BodyH - 1f);
             m.Rect(x + 1f, by, w - 2f, 1f, Paper.FolderEdge);
 
-            // The dossier.
             var photo = new Rect(x + 10f, by + 8f, 112f, 78f);
             Texture2D print = have ? FrontArt.Get(PrintOf(pick)) : null;
             bool printed = print != null && filePhoto != null;
             Show(filePhoto, printed);
             if (printed) { filePhoto.texture = print; filePhoto.color = pick.Resisted ? PrintTint.WithAlpha(0.45f) : PrintTint; FrontArt.Place(filePhoto, photo.x, photo.y, photo.width, photo.height); }
             Hand.Recon(m, photo, have ? pick.Id : 3, have ? pick.Kind : TargetKind.Ground, have, printed);
-            if (!have) Hand.Circle(m, photo.center, 18f, 1.8f, Paper.Grease, 5); // a bare ground point: the mark on a blank print
+            if (!have) Hand.Circle(m, photo.center, 18f, 1.8f, Paper.Grease, 5);
             Show(fileTab, true);
             Put(fileTab.rectTransform, photo.x, photo.yMax + 3f, photo.width, 13f);
             FrontKit.Set(fileTab, s.FileTab, Paper.PenDim);
@@ -492,7 +461,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             }
             else fileStamp.Set("", Paper.Pen);
 
-            // The missions: the ones the aim takes lit, the chosen one latched; a new aim opens on its best one.
             int aim = Aim(s);
             if (aim != sendFor) { sendFor = aim; sendKind = MissionKind.None; }
             int chosen = -1;
@@ -524,7 +492,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             Line(missionNote, px, y + PlateH + 4f, w - 20f - KeyW, 15f,
                 chosen >= 0 ? pickM.Name + " · " + pickM.Note + " · " + pickM.Odds + " · " + pickM.Ap + " AP" + (pickM.Exploit ? " (EXPLOIT)" : "") : "NO MISSION TAKES THIS AIM", Paper.Pen);
 
-            // The teams the card can send: the picked one latched (a new aim pre-picked the nearest that can go).
             y += PlateH + 24f;
             Show(teamKey, true);
             Put(teamKey.rectTransform, x + 10f, y, KeyW, PlateH);
@@ -548,7 +515,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             Show(crewNote, s.Crew.Count == 0);
             if (s.Crew.Count == 0) Line(crewNote, px, y, w - 20f - KeyW, PlateH, "NO TEAM ON THE ROSTER", Paper.PenDim);
 
-            // How it goes in (ruling D-R2: GROUND is the insertion you pick; a helicopter is the LIFT verb, a pilot's to fly).
             y += PlateH + 8f;
             Show(goKey, true);
             Put(goKey.rectTransform, x + 10f, y - 3f, KeyW, PlateH);
@@ -556,7 +522,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             Line(goIn, px, y, w - 20f - KeyW, 15f, s.GoIn.Length > 0 ? s.GoIn : "NO TEAM PICKED", Paper.Pen);
             Line(helo, px, y + 16f, w - 20f - KeyW, 15f, s.Helo, Paper.PenDim);
 
-            // SEND: lit only when the picked team can go now and the pilot can pay; dark with the reason otherwise.
             y += 40f;
             string call = s.SelectedSlot >= 0 ? SofRules.Callsign(s.SelectedSlot) : "";
             int ap = chosen >= 0 ? pickM.Ap : 0;
@@ -576,14 +541,12 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
 
         private static void Show(Component c, bool on) { if (c != null && c.gameObject.activeSelf != on) c.gameObject.SetActive(on); }
 
-        /// <summary>Places a rect only when it moved (a repaint lays out few things).</summary>
         private static void Put(RectTransform t, float x, float y, float w, float h)
         {
             Vector2 p = t.anchoredPosition, s = t.sizeDelta;
             if (p.x != x || p.y != -y || s.x != w || s.y != h) AvLay.Place(t, x, y, w, h);
         }
 
-        /// <summary>A typed line of the open card, cut to its width.</summary>
         private static void Line(TMP_Text t, float x, float y, float w, float h, string s, Color ink)
         {
             Show(t, true);
@@ -601,7 +564,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             canSend = false;
         }
 
-        /// <summary>HOSTILES NEAR US: how many enemy teams our sites detect, what the QRF does, and SWEEP (its label carries the countdown or the refit).</summary>
         private void PaintHostiles(ShadowRoomView s, FrontVector g, float y, float secW)
         {
             Slab(g, SecX, y, secW, HostH);
@@ -615,7 +577,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             OpsKit.Enable(sweep, s.CanSweep);
         }
 
-        /// <summary>Cosmetic flavour: an analyst's line per target kind (no reading of its own).</summary>
         private static string AnalystNote(TargetKind kind, bool exploit, bool resisted)
         {
             string note = kind == TargetKind.Ground ? "PATROL ROUTE UNCONFIRMED · LASE FROM A RIDGE"
@@ -625,9 +586,8 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             return resisted ? "SPACE BEATS SOF HERE · LEAVE IT TO THE SATELLITES" : exploit ? note + " · SOFT TARGET" : note;
         }
 
-        private static readonly Color PrintTint = RoomInk.Rgb(0xFFF7E6); // a warm photographic print, not a screen
+        private static readonly Color PrintTint = RoomInk.Rgb(0xFFF7E6);
 
-        /// <summary>The recon print for a target: by kind, an anchor by its sub-kind (cosmetic only).</summary>
         private static string PrintOf(SofTargetView t)
         {
             AnchorSub sub = t.Sub;

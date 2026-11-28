@@ -5,11 +5,11 @@ namespace BoscaliSummer.Modules.Support.Domain.Calls
 {
     internal readonly struct PriceInputs
     {
-        public readonly bool Degraded;          // a family anchor is down (+40 %)
-        public readonly string DegradedReason;  // chip words, e.g. "UPLINK DOWN"
-        public readonly bool Exploit;           // counter-triangle advantage (-25 %)
-        public readonly float EventMultiplier;  // Events module cost factor, 1 = none
-        public readonly float Scale;            // PerkPriceScale, 1 = spec prices, never a chip
+        public readonly bool Degraded;
+        public readonly string DegradedReason;
+        public readonly bool Exploit;
+        public readonly float EventMultiplier;
+        public readonly float Scale;
 
         public PriceInputs(bool degraded, string degradedReason, bool exploit, float eventMultiplier, float scale)
         {
@@ -23,8 +23,8 @@ namespace BoscaliSummer.Modules.Support.Domain.Calls
 
     internal readonly struct CallQuote
     {
-        public readonly int Cost;      // allocation
-        public readonly string Reason; // "" or one chip naming the largest visible modifier
+        public readonly int Cost;
+        public readonly string Reason;
 
         public CallQuote(int cost, string reason)
         {
@@ -33,7 +33,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Calls
         }
     }
 
-    /// <summary>Perk price in allocation: rung base price x degraded x exploit x event x perk x PerkPriceScale, one reason chip.</summary>
     internal static class CallPricing
     {
         public const float DegradedFactor = 0.40f, ExploitFactor = -0.25f;

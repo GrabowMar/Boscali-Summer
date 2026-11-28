@@ -7,12 +7,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Vanguard.Presentation
 {
-    /// <summary>
-    /// ALE-X KITE on the common HUD element (channel vg.alex): a held line "KITE  SUP DEF SED / LINE 150 m" for the
-    /// decoy on the fiber whose pips light as each layer works, the count of missiles riding the kite and (with the
-    /// pod selected) the fire-to-cut cue; a second line counts down a cut decoy that is still adrift, also while the
-    /// next one is towed; and one notice for deploy, cut ("KITE CUT - 2 MISSILES DRAGGED"), snap or loss.
-    /// </summary>
     internal sealed class AlexHud : MonoBehaviour, ISceneService
     {
         private const string Owner = "vanguard.alex";
@@ -22,7 +16,7 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
         private IHudBoard board;
         private IHudLine line, adrift;
         private float next;
-        private uint lastHost, lastDecoy; // lastDecoy: the decoy on the fiber when the HUD last looked
+        private uint lastHost, lastDecoy;
 
         public void ResetForScene()
         {
@@ -46,7 +40,7 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
             uint host = me.persistentID.Id;
             if (host != lastHost)
             {
-                lastHost = host; // a new aircraft starts with a clean slate
+                lastHost = host;
                 lastDecoy = 0;
             }
             bool towing = AlexBoard.TowedBy(host, out AlexView on);
@@ -67,7 +61,6 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
             else Release(ref adrift);
         }
 
-        // The decoy that was on the fiber is no longer: cut loose (its view stays, Free) or gone (shot down, host hit).
         private void Ended(uint decoy)
         {
             if (AlexBoard.Views.TryGetValue(decoy, out AlexView cut) && cut.State == KiteState.Free)
@@ -79,7 +72,7 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
         private void ShowTowed(AlexView view, Aircraft me)
         {
             line ??= VanguardHudFeeds.Acquire(board, Owner, Channel, "status");
-            // The fire press only cuts with the pod selected, so only then is it offered.
+
             bool podSelected = AlexFire.IsPod(me.weaponManager != null ? me.weaponManager.currentWeaponStation : null);
             int severity = AlexKite.Severity(view.Pips, view.Captured);
             line?.Set(severity == 2 ? HudTone.Warning : severity == 1 ? HudTone.Caution : HudTone.Info,

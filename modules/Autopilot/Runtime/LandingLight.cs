@@ -5,13 +5,6 @@ namespace BoscaliSummer.Modules.Autopilot.Runtime
 {
     internal enum LandingLightMode : byte { Off, On, Auto }
 
-    /// <summary>
-    /// A switchable nose landing light on the local player's own aircraft: one forward-down
-    /// spotlight parented to the airframe, so it rides floating-origin shifts with it. Purely
-    /// local presentation (lights are never networked): other players do not see it. Off,
-    /// ON, or AUTO (lit while the gear is down). At most one light exists; it is rebuilt when
-    /// the local aircraft changes and dropped on scene reset.
-    /// </summary>
     internal sealed class LandingLight : MonoBehaviour, ISceneService
     {
         private const float Range = 1400f;
@@ -28,7 +21,6 @@ namespace BoscaliSummer.Modules.Autopilot.Runtime
 
         public LandingLightMode Mode { get; private set; }
 
-        /// <summary>The menu's one 3-state row: OFF, ON, AUTO, back to OFF.</summary>
         public void Cycle() => Mode = (LandingLightMode)(((int)Mode + 1) % 3);
 
         public void SwitchOff() => Mode = LandingLightMode.Off;

@@ -9,12 +9,6 @@ using BoscaliSummer.Core.Ui;
 
 namespace BoscaliSummer.Modules.Comms
 {
-    /// <summary>
-    /// COMMS: the multiplayer talk layer on its own COM bezel screen. Shared map pings,
-    /// labels and drawings, brevity calls and activity logs, relayed by the host
-    /// and kept inside each team unless a player posts to ALL. Installs independently; its one
-    /// patch holds the map still while the pen is down.
-    /// </summary>
     internal sealed class CommsModule : IModule
     {
         private static readonly ModuleMetadata Module =
@@ -41,7 +35,7 @@ namespace BoscaliSummer.Modules.Comms
 
             CommsMfdPanel panel = context.AddSceneService<CommsMfdPanel>(73);
             panel.Configure(context.Settings.Comms, manager, context.Logger);
-            context.AddService<ICommsPlot>(panel);   // the plot is built on MAP TOOLS
+            context.AddService<ICommsPlot>(panel);
 
             var comms = context.Settings.Comms;
             context.AddClientSetting("COMMS", "MAP INK", "Show pings, markers and drawings on the map.", comms.ShowOnMap);

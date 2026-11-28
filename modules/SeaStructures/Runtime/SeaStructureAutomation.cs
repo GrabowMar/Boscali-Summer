@@ -11,7 +11,6 @@ using static BoscaliSummer.Core.Diagnostics.AutomationArgs;
 
 namespace BoscaliSummer.SeaStructures
 {
-    /// <summary>nomodkit single-player test hook (tests/ingame/sea-structures.json); inert outside a sim run.</summary>
     public static partial class SeaStructureAutomation
     {
         private const string Source = "SeaStructureAutomation";
@@ -26,7 +25,7 @@ namespace BoscaliSummer.SeaStructures
             SeaStructureService service = SeaStructureService.Active;
             if (service == null) return Failure(Source, "Step", "Sea structures module not installed");
             string action = Text(args, "action") ?? "status";
-            int index = (int)Number(args, "index", -1f); // default: the newest structure
+            int index = (int)Number(args, "index", -1f);
             if (index < 0) index = SeaStructure.All.Count - 1;
             SeaStructure target = index >= 0 && index < SeaStructure.All.Count ? SeaStructure.All[index] : null;
             switch (action)
@@ -37,7 +36,6 @@ namespace BoscaliSummer.SeaStructures
                     return FacilityAction(action, target);
                 case "spawn":
                 {
-                    // "kind": rig | fort, in open water near map point "x","z", owned by "faction".
                     SeaKind kind = (Text(args, "kind") ?? "fort") == "rig" ? SeaKind.OilRig : SeaKind.SeaFort;
                     FactionHQ hq = FactionRegistry.HqFromName(Text(args, "faction") ?? "Primeva");
                     Vector3 near = new GlobalPosition(Number(args, "x", 30000f), 0f, Number(args, "z", -30000f)).ToLocalPosition();
@@ -51,8 +49,6 @@ namespace BoscaliSummer.SeaStructures
                 }
                 case "hit":
                 {
-                    // The game's own TakeDamage on one point ("point"), all points of a section ("section"),
-                    // or every point ("impact" only). "section" also accepts an exact point name.
                     if (target == null) return Failure(Source, action, "no structure at that index");
                     string pointName = Text(args, "point");
                     string section = Text(args, "section");
@@ -85,7 +81,6 @@ namespace BoscaliSummer.SeaStructures
                 }
                 case "look":
                 {
-                    // After a scenario "camera" op: sit "distance" m out on "bearing", "height" m up, looking at the structure "lift" m above the sea.
                     if (target == null || SceneSingleton<CameraStateManager>.i == null) return Failure(Source, action, "no structure or camera");
                     Vector3 aim = target.transform.TransformPoint(new Vector3(Number(args, "aimX", 0f), Number(args, "lift", 25f), Number(args, "aimZ", 0f)));
                     Vector3 eye = target.transform.position + Quaternion.Euler(0f, Number(args, "bearing", 30f), 0f) * Vector3.forward *
@@ -102,7 +97,7 @@ namespace BoscaliSummer.SeaStructures
                         if (renderer.name == SeaTemplates.MeshPrefix + "0") { material = renderer.sharedMaterial; break; }
                     if (material == null || !material.HasProperty("_DetailAlbedoMapScale") || !material.HasProperty("_DetailNormalMapScale"))
                         return Failure(Source, action, "the structure has no native URP detail material");
-                    // Keep the compiled detail keyword active: an A/B image proves the shipped shader executes its detail path.
+
                     bool enabled = Number(args, "enabled", 1f) != 0f;
                     material.SetFloat("_DetailAlbedoMapScale", enabled ? 0.30f : 0f);
                     material.SetFloat("_DetailNormalMapScale", enabled ? 0.45f : 0f);
@@ -185,7 +180,7 @@ namespace BoscaliSummer.SeaStructures
             ReadFacility(target, result);
             if (target.Layout.Kind == SeaKind.SeaFort) CheckFlightDeck(target, result);
             CheckTextures(target, result);
-            // What is drawn that is not ours: donor renderers left visible, with where they sit.
+
             var donor = new List<string>();
             foreach (Renderer r in target.GetComponentsInChildren<Renderer>())
             {
@@ -244,7 +239,6 @@ namespace BoscaliSummer.SeaStructures
 
         private static void CheckTextures(SeaStructure target, Dictionary<string, object> result)
         {
-            // Read the material actually drawn by every authored section; creating a new material here could hide a binding bug.
             Material material = null;
             int sections = 0, tangentMeshes = 0;
             bool sameMaterial = true;
@@ -338,7 +332,7 @@ namespace BoscaliSummer.SeaStructures
                 if (string.Equals(part.Key, "FLIGHT DECK HULL", StringComparison.OrdinalIgnoreCase)) deck = part.Value;
             Physics.SyncTransforms();
             int supported = 0, obstacles = 0;
-            // The same layer exclusion as native LandingGear.FixedUpdate: this proves real colliders, not render bounds.
+
             int mask = ~((int)PhysicsLayers.ExclusionZonesMask | (int)PhysicsLayers.IgnoreCollisionsMask);
             foreach (float x in new[] { -89f, -80f, -70f, -60f, -51f })
                 foreach (float z in new[] { -8f, 0f, 8f })
@@ -351,7 +345,7 @@ namespace BoscaliSummer.SeaStructures
                         hit.collider.sharedMaterial != null && hit.collider.sharedMaterial != GameAssets.i.terrainMaterial)
                         supported++;
                 }
-            // Check the compact VTOL deck above its painted surface, including donor weapon and magazine colliders.
+
             var clear = new Bounds(new Vector3(-70f, 32.5f, 0f), new Vector3(46f, 11.8f, 22f));
             foreach (Collider collider in target.GetComponentsInChildren<Collider>())
             {

@@ -5,7 +5,6 @@ using UnityEngine.UI;
 
 namespace BoscaliSummer.Modules.Progression.Presentation
 {
-    /// <summary>Displays the aircraft's own HUD damage art without starting its audio or subscriptions.</summary>
     internal sealed class PlaneNativeDamageView
     {
         private static readonly System.Reflection.FieldInfo PartsField = AccessTools.Field(typeof(StatusDisplay), "statusDisplays");

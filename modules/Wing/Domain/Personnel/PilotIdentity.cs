@@ -183,7 +183,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             },
         };
 
-        // The sentences above are in the order they were written; a persona picks its own set (Veteran, Rookie, Hothead, Ice, Joker, Book).
         private static readonly int[] HabitOf = { 2, 4, 1, 5, 3, 0 };
     }
 }

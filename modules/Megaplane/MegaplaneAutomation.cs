@@ -10,7 +10,6 @@ using UnityEngine.Rendering;
 
 namespace BoscaliSummer.Modules.Megaplane
 {
-    /// <summary>Readback and damage hooks for the megaplane sandbox scenarios (tests/ingame/megaplane-*.json).</summary>
     public static class MegaplaneAutomation
     {
         public static object Status(Dictionary<string, object> args)
@@ -46,7 +45,6 @@ namespace BoscaliSummer.Modules.Megaplane
             };
         }
 
-        /// <summary>Command the undercarriage ("down" true/false) and read where the animation is.</summary>
         public static object Gear(Dictionary<string, object> args)
         {
             if (!(args.TryGetValue("idUnit", out object value) && value is Aircraft a) || !(a.GetComponent<MegaplaneGear>() is MegaplaneGear g)) return new { ok = false };
@@ -54,8 +52,6 @@ namespace BoscaliSummer.Modules.Megaplane
             return new { ok = true, legs = g.Legs, leg = g.Leg, door = g.Door, deployed = a.NetworkgearDeployed, state = a.gearState.ToString() };
         }
 
-        /// <summary>Belly railgun: "down" true/false forces the mount down or up, absent = automatic; "select" true makes it
-        /// the current station; "fire" true pulls its trigger once at the current target. Reads the mount state.</summary>
         public static object Railgun(Dictionary<string, object> args)
         {
             if (!(args.TryGetValue("idUnit", out object value) && value is Aircraft a) || !(a.GetComponent<MegaplaneRailgun>() is MegaplaneRailgun r)) return new { ok = false };
@@ -126,7 +122,7 @@ namespace BoscaliSummer.Modules.Megaplane
             if (speed.HasValue)
             {
                 a.rb.velocity = Quaternion.Euler(0f, a.transform.eulerAngles.y, 0f) * Vector3.forward * speed.Value;
-                // Seed the crew's matching previous velocity: a new initial condition isn't a one-tick g-load.
+
                 foreach (Pilot crew in a.pilots) crew.velocityPrev = a.rb.velocity;
             }
             a.SetGear(gear);
@@ -188,7 +184,6 @@ namespace BoscaliSummer.Modules.Megaplane
             return PlantSnapshot(a);
         }
 
-        // Apply a measured impact through the actual part's first native collider.
         private static void DamageTo(Aircraft a, string name, float hp)
         {
             var box = a.GetComponentsInChildren<MegaplaneHitbox>(true).First(h => h.Owner != null && h.Owner.name == name);
@@ -203,8 +198,7 @@ namespace BoscaliSummer.Modules.Megaplane
         private static RaycastHit[] PlantHits(Aircraft a, string target)
         {
             float x = target == "coolant_L" ? -7.16f : target == "coolant_R" ? 7.16f : 0f;
-            // Query the current physics pose. The transform interpolated for rendering can lag
-            // several metres down-track at cruise between the scenario callback and a physics tick.
+
             Vector3 from = a.rb.position + a.rb.rotation * new Vector3(x, 45f, x == 0f ? -6.75f : -10.4f);
             var hits = Physics.RaycastAll(from, a.rb.rotation * Vector3.down, 90f, ~0, QueryTriggerInteraction.Ignore);
             return hits.Where(h => h.collider.transform.IsChildOf(a.transform)).OrderBy(h => h.distance).ToArray();
@@ -284,7 +278,6 @@ namespace BoscaliSummer.Modules.Megaplane
                 state = reactor.State, heat = reactor.Heat, flashes = reactor.Flashes });
         }
 
-        /// <summary>Run a native aircraft spawn on the test host and inspect the same replica on both peers.</summary>
         public static string PeerProbe(bool spawn)
         {
             if (string.IsNullOrEmpty(System.Environment.GetEnvironmentVariable("NOMODKIT_PEER_PORT")))
@@ -312,7 +305,6 @@ namespace BoscaliSummer.Modules.Megaplane
             });
         }
 
-        /// <summary>Read actual renderer visibility, control-surface pose and seating from the live aircraft.</summary>
         public static object Inspect(Dictionary<string, object> args)
         {
             if (!(args.TryGetValue("idUnit", out object unit) && unit is Aircraft a) || !MegaplaneModule.Is(a)) return new { ok = false };
@@ -366,7 +358,7 @@ namespace BoscaliSummer.Modules.Megaplane
         public static object SavedFit(Dictionary<string, object> args)
         {
             if (!(args.TryGetValue("idUnit", out object unit) && unit is Aircraft a) || !MegaplaneModule.Is(a)) return new { valid = false };
-            // A legacy save with an intentionally empty outboard beam must not silently receive the default escort.
+
             var saved = new SavedLoadout();
             foreach (WeaponMount mount in a.loadout.weapons.Take(4))
                 saved.Selected.Add(new SavedLoadout.SelectedMount { Key = saved.Selected.Count switch
@@ -394,7 +386,6 @@ namespace BoscaliSummer.Modules.Megaplane
                 darkreachHangars = hangars.Length, grozaHangars = offered, allHangars = offered == hangars.Length && offered > 0 };
         }
 
-        /// <summary>Exercise the occupied carrier's native station and report the actual ammunition consumed.</summary>
         public static object Fire(Dictionary<string, object> args)
         {
             if (!(args.TryGetValue("idUnit", out object unit) && unit is Aircraft a) || !MegaplaneModule.Is(a) ||
@@ -432,7 +423,7 @@ namespace BoscaliSummer.Modules.Megaplane
                 if (!aimOnly && previous != null && previous != station) a.SetActiveStation(previous.Number);
             }
             int after = station.GetAmmoTotal();
-            // A missile leaves immediately. A Gun consumes its queued rounds in the next FixedUpdate.
+
             return new { fired = after < before || previousVolleyRounds > 0, before, after, previousVolleyRounds, weapon = station.WeaponInfo.weaponName };
         }
 
@@ -450,9 +441,6 @@ namespace BoscaliSummer.Modules.Megaplane
             }
         }
 
-        /// <summary>Hardpoint stores: "fire" = text in a station's weapon name or mount key (e.g. "REMORA", "Paratroop", "UGV"),
-        /// launched once through the station's own LaunchMount (target: the "idTarget" unit, else none). Reads every station,
-        /// the hold door, and what the carrier has put out (live drones it owns, friendly ground vehicles on the map).</summary>
         public static object Stores(Dictionary<string, object> args)
         {
             if (!(args.TryGetValue("idUnit", out object value) && value is Aircraft a)) return new { ok = false };
@@ -487,9 +475,6 @@ namespace BoscaliSummer.Modules.Megaplane
         private static readonly List<Missile> threats = new List<Missile>();
         private static int pdAmmoStart;
 
-        /// <summary>Point-defence test: "count" hostile missiles ("key", default AAM2) are spawned "range" m out on the beams and
-        /// quarters, owned by any enemy unit and aimed at the carrier. Without "count" it reads: alive, hits so far, the
-        /// point-defence rounds spent (CIWS + RAM stations) and how many hostile missiles the conformal arrays track.</summary>
         public static object Threat(Dictionary<string, object> args)
         {
             if (!(args.TryGetValue("idUnit", out object value) && value is Aircraft a)) return new { ok = false };
@@ -507,7 +492,7 @@ namespace BoscaliSummer.Modules.Megaplane
                 else
                     for (int i = 0; i < System.Convert.ToInt32(c); i++)
                     {
-                        float bearing = 50f + 260f * i / Mathf.Max(1, System.Convert.ToInt32(c) - 1);   // around the carrier, never dead ahead
+                        float bearing = 50f + 260f * i / Mathf.Max(1, System.Convert.ToInt32(c) - 1);
                         Vector3 from = a.transform.position + Quaternion.AngleAxis(bearing, a.transform.up) * a.transform.forward * range + Vector3.up * 300f;
                         Missile m = NetworkSceneSingleton<Spawner>.i.SpawnMissile(md, from, Quaternion.LookRotation(a.transform.position - from), (a.transform.position - from).normalized * 300f, a, enemy);
                         if (m != null) threats.Add(m);
@@ -523,7 +508,6 @@ namespace BoscaliSummer.Modules.Megaplane
             };
         }
 
-        /// <summary>Destroy the damage islands carrying the named art nodes (e.g. "Pod_L1,Pod_L2"): an engine-loss test.</summary>
         public static object Detach(Dictionary<string, object> args)
         {
             if (!(args.TryGetValue("idUnit", out object value) && value is Aircraft a)) return new { ok = false };
@@ -535,8 +519,6 @@ namespace BoscaliSummer.Modules.Megaplane
             return new { ok = hit.Count > 0, parts = hit.Select(p => p.name).ToArray() };
         }
 
-        /// <summary>Shoot the islands carrying the named art nodes through their own hitboxes ("pierce" per hitbox call,
-        /// "times" calls each): the real damage path, so islands break off when their hit points run out. Reads the damage state.</summary>
         public static object Hit(Dictionary<string, object> args)
         {
             if (!(args.TryGetValue("idUnit", out object value) && value is Aircraft a) || !(a.GetComponent<MegaplaneDamage>() is MegaplaneDamage d)) return new { ok = false };
@@ -546,7 +528,7 @@ namespace BoscaliSummer.Modules.Megaplane
                 float pierce = args.TryGetValue("pierce", out object p) ? System.Convert.ToSingle(p) : 2000f;
                 int times = args.TryGetValue("times", out object t) ? System.Convert.ToInt32(t) : 1;
                 List<MegaplaneHitbox> all = a.GetComponentsInChildren<MegaplaneHitbox>(true).ToList();
-                // One hitbox per named island (donor part name, e.g. wing1b_L), else every hitbox under a named art node.
+
                 List<MegaplaneHitbox> boxes = names.Select(nm => all.FirstOrDefault(h => h.Owner != null && h.Owner.name == nm)).Where(h => h != null).ToList();
                 if (boxes.Count == 0) boxes = all.Where(h => names.Any(nm => h.transform.name == nm || h.transform.parent != null && h.transform.parent.name == nm)).ToList();
                 if (boxes.Count == 0) return new { state = DamageState(a, d), boxes = all.Take(40).Select(h => h.name + ">" + (h.Owner != null ? h.Owner.name : "-")).ToArray(), before = -1f, after = -1f, armor = (float[])null };
@@ -574,7 +556,6 @@ namespace BoscaliSummer.Modules.Megaplane
             speed = a.rb.velocity.magnitude, nan = float.IsNaN(a.rb.velocity.x),
         };
 
-        /// <summary>Belly fighter bay: start a drop ("slot" 0 front, 1 aft, -1 next) and/or read the bay state.</summary>
         public static object Bay(Dictionary<string, object> args)
         {
             if (!(args.TryGetValue("idUnit", out object value) && value is Aircraft a) || !(a.GetComponent<MegaplaneBay>() is MegaplaneBay bay)) return new { ok = false };
@@ -637,8 +618,6 @@ namespace BoscaliSummer.Modules.Megaplane
             };
         }
 
-        /// <summary>Close-up shot camera: places the main camera at a point in the carrier's local frame (metres; x right,
-        /// y up, z forward), aimed at another local point, with a field of view. Runs after the vanilla camera each frame.</summary>
         public static object View(Dictionary<string, object> args)
         {
             if (!(args.TryGetValue("idUnit", out object value) && value is Aircraft a) || Camera.main == null) return new { ok = false };

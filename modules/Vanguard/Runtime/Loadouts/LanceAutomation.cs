@@ -9,11 +9,6 @@ using static BoscaliSummer.Core.Diagnostics.AutomationArgs;
 
 namespace BoscaliSummer.Vanguard
 {
-    /// <summary>
-    /// LANCE sim hook (tests/ingame/vg-lance.json): BoscaliSummer.Vanguard.VanguardAutomation.LanceStep with
-    /// action = equip | select | hold | heat | chain | twin | reset | status. Inert outside a hosted single-player nomodkit run.
-    /// The sim cannot press a key, so hold calls WeaponStation.Fire every frame exactly as the pilot state does.
-    /// </summary>
     public static partial class VanguardAutomation
     {
         private const string LanceMount = "VG_Lance_Pod";
@@ -42,7 +37,6 @@ namespace BoscaliSummer.Vanguard
             }
         }
 
-        // The station lead when the aircraft has one (the pod that runs the charge cycle), else any pod of the aircraft.
         private static LancePod LanceOf(Aircraft lead)
         {
             LancePod any = null;
@@ -56,7 +50,6 @@ namespace BoscaliSummer.Vanguard
             return any;
         }
 
-        // Gives the lead the pod alone on the first matching set; the station list rebuilds over the next seconds.
         private static Dictionary<string, object> LanceEquip(Aircraft lead, string pylon)
         {
             if (lead == null) return Failure("VanguardAutomation", "lance_equip", "no friendly aircraft");
@@ -79,7 +72,6 @@ namespace BoscaliSummer.Vanguard
             return new Dictionary<string, object> { ["ok"] = true, ["set"] = set, ["setName"] = sets[set].name, ["mountMassKg"] = mount.mass, ["mountAmmo"] = mount.ammo };
         }
 
-        // Makes the Lance station current. ok even when the swap has not landed yet (found = 0): the scenario asserts it.
         private static Dictionary<string, object> LanceSelect(Aircraft lead)
         {
             LancePod pod = LanceOf(lead);
@@ -129,14 +121,12 @@ namespace BoscaliSummer.Vanguard
             return new Dictionary<string, object> { ["ok"] = true };
         }
 
-        // `count` enemy Hexhounds on one line `spacing` apart ahead of the lead (`friend` = index spawned as the lead's own
-        // faction), then one slug of `power` down that line through LanceServer.Penetrate: the damage path without the net.
         private static Dictionary<string, object> LanceChain(Aircraft lead, int count, float spacing, float power, int friend)
         {
             if (lead == null || enemyHq == null) return Failure("VanguardAutomation", "lance_chain", "need lead and an enemy HQ");
             if (!Encyclopedia.Lookup.TryGetValue("UGV1_grenade", out UnitDefinition def))
                 return Failure("VanguardAutomation", "lance_chain", "UGV1_grenade not in Encyclopedia.Lookup");
-            // The sim lead is usually over the sea: sweep outward until a level stretch of land turns up (as `ground` does).
+
             for (float range = 1200f; range <= 20000f; range += 400f)
                 for (int b = -60; b <= 60; b += 15)
                 {
@@ -148,7 +138,7 @@ namespace BoscaliSummer.Vanguard
                             k == friend ? lead.NetworkHQ : enemyHq, "VG_ChainTarget", 1f, true, null);
                     }
                     Physics.SyncTransforms();
-                    // Through the spawned hulls themselves, first to last: a guessed height skims over or under a low hull.
+
                     Vector3 first0 = HullCentre(spawned[0], points[0]),
                         shot = count > 1 ? (HullCentre(spawned[count - 1], points[count - 1]) - first0).normalized : dir;
                     LanceServer.Penetrate(first0 - shot * 5f, shot * 2900f, power, lead, lead.persistentID);
@@ -163,7 +153,6 @@ namespace BoscaliSummer.Vanguard
             return new Dictionary<string, object> { ["ok"] = true, ["placed"] = 0 };
         }
 
-        // Centre of the unit's solid colliders (its placement point while it has none).
         private static Vector3 HullCentre(Unit unit, Vector3 placed)
         {
             bool any = false;
@@ -179,7 +168,6 @@ namespace BoscaliSummer.Vanguard
             return any ? bounds.center : placed;
         }
 
-        // `count` targets on one level line `spacing` apart, `range` out along `bearing` degrees off the lead's heading.
         private static bool PlaceLine(Aircraft lead, UnitDefinition def, float bearing, float range, int count, float spacing, out Vector3[] points, out Vector3 dir)
         {
             Vector3 forward = lead.transform.forward;
@@ -193,15 +181,12 @@ namespace BoscaliSummer.Vanguard
                 desired.y = Datum.LocalSeaY + 1400f;
                 if (!GroundPlacement.TryPlace(def, desired, Quaternion.LookRotation(dir), out points[k])) return false;
             }
-            // The slug flies first hull to last hull: an even slope serves as well as level ground, a hump or a dip does not.
+
             for (int k = 1; k < count - 1; k++)
                 if (Mathf.Abs(points[k].y - Mathf.Lerp(points[0].y, points[count - 1].y, k / (count - 1f))) > 0.4f) return false;
             return true;
         }
 
-        // The twin-pod volley of a CLIENT-owned aircraft, minus the net: ONE server release for `count` slugs
-        // (LanceServer.Release, exactly what LanceNet.ReceiveIntent calls), then one hit claim at each of two separated
-        // targets (LanceServer.Resolve, what the ArmorPenetrate patch calls), then a third claim that must read as a ricochet.
         private static Dictionary<string, object> LanceTwin(Aircraft lead, int count)
         {
             if (lead == null || enemyHq == null) return Failure("VanguardAutomation", "lance_twin", "need lead and an enemy HQ");
@@ -212,14 +197,14 @@ namespace BoscaliSummer.Vanguard
             var lines = new List<Vector3[]>();
             var dirs = new List<Vector3>();
             var bearings = new List<float>();
-            for (float range = 900f; range <= 20000f && lines.Count < 2; range += 400f) // outward until two targets fit on land
+            for (float range = 900f; range <= 20000f && lines.Count < 2; range += 400f)
             {
                 lines.Clear();
                 dirs.Clear();
                 bearings.Clear();
                 for (int b = -60; b <= 60 && lines.Count < 2; b += 15)
                 {
-                    if (bearings.Count > 0 && b - bearings[0] < 30f) continue; // two lines at least 30 degrees apart: 470 m or more between the targets
+                    if (bearings.Count > 0 && b - bearings[0] < 30f) continue;
                     if (!PlaceLine(lead, def, b, range, 1, 0f, out Vector3[] points, out Vector3 dir)) continue;
                     lines.Add(points);
                     dirs.Add(dir);
@@ -241,12 +226,12 @@ namespace BoscaliSummer.Vanguard
             {
                 LanceServer.Resolve(HullCentre(twins[i], lines[i][0]) - dirs[i] * 5f, dirs[i] * 2900f, lead.persistentID);
                 result["line" + i + "Units"] = LanceServer.LastUnits;
-                result["line" + i + "First"] = LanceServer.LastFirstUnit; // damage the first part of that line's target took
+                result["line" + i + "First"] = LanceServer.LastFirstUnit;
             }
             result["unmatched"] = VanguardStats.Get("lance.unmatched") - unmatched0;
             result["duplicates"] = VanguardStats.Get("lance.duplicates") - duplicates0;
             result["chains"] = VanguardStats.Get("lance.chains") - chains0;
-            LanceServer.Resolve(HullCentre(twins[0], lines[0][0]) - dirs[0] * 5f, dirs[0] * 2900f, lead.persistentID); // nothing left: a ricochet
+            LanceServer.Resolve(HullCentre(twins[0], lines[0][0]) - dirs[0] * 5f, dirs[0] * 2900f, lead.persistentID);
             result["duplicatesAfterExtra"] = VanguardStats.Get("lance.duplicates") - duplicates0;
             return result;
         }
@@ -254,7 +239,7 @@ namespace BoscaliSummer.Vanguard
         private static Dictionary<string, object> LanceStatus(Aircraft lead)
         {
             var state = new Dictionary<string, object> { ["ok"] = true, ["time"] = Time.timeSinceLevelLoad };
-            // Every counter is always present (0 until bumped): the sim treats a missing key as a failed check.
+
             foreach (string name in new[] { "charges", "cancels", "shots", "faults", "pending", "releases", "rejected", "claims", "duplicates", "unmatched",
                                             "chains", "chainUnits", "chainParts", "friendlySkips", "clientDamage", "drawTicks", "volleys", "errors", "castOverflow" })
                 state["lance_" + name] = VanguardStats.Get("lance." + name);
@@ -278,7 +263,7 @@ namespace BoscaliSummer.Vanguard
             state["lanceSag"] = LanceEngineDraw.SagOf(lead);
             state["lanceEngineLossN"] = LanceEngineDraw.TotalLoss(lead);
             float fieldLoss = LanceEngineDraw.FieldLoss(lead);
-            state["lanceJetLossN"] = fieldLoss; // read back from the engines' own field, not from the Lance's tables
+            state["lanceJetLossN"] = fieldLoss;
             state["lanceAbCut"] = fieldLoss > 0f ? 1 : 0;
             state["lanceFlicker"] = look.Charging ? LanceDraw.FlickerLevel(look.Charge) : 0f;
             state["lanceReadyIn"] = pod.Phase == LancePhase.Idle ? 0f : Mathf.Max(0f, pod.ReadyAt - now);
@@ -288,7 +273,7 @@ namespace BoscaliSummer.Vanguard
             state["lanceNoseUpPeakDegS"] = LanceProbe.NoseUpPeak;
             state["lanceNoseDownPeakDegS"] = LanceProbe.NoseDownPeak;
             state["lanceView"] = pod.View != null ? 1 : 0;
-            // Per pod of the station, in station order: both pods of a twin station must load, fire and flash together.
+
             int pods = 0;
             if (pod.Station != null && LanceAccess.Ensure())
                 foreach (Weapon weapon in pod.Station.Weapons)
@@ -303,9 +288,6 @@ namespace BoscaliSummer.Vanguard
             return state;
         }
 
-        // ---- sim helpers
-
-        /// <summary>Calls WeaponStation.Fire every frame for a window, like the player state does while the button is down.</summary>
         private sealed class LanceHolder : MonoBehaviour
         {
             private Aircraft aircraft;
@@ -330,7 +312,6 @@ namespace BoscaliSummer.Vanguard
             }
         }
 
-        /// <summary>Records the largest pitch rate (deg/s) in the 0.3 s after a shot: the sign proves the nose-up kick.</summary>
         private sealed class LanceProbe : MonoBehaviour
         {
             public static float NoseUpPeak, NoseDownPeak;
@@ -344,7 +325,7 @@ namespace BoscaliSummer.Vanguard
                 {
                     if (pod.Gun == null || !pod.Owner || now - pod.ShotAt > 0.3f || pod.Aircraft.rb == null) continue;
                     float rate = pod.Aircraft.transform.InverseTransformDirection(pod.Aircraft.rb.angularVelocity).x * Mathf.Rad2Deg;
-                    NoseUpPeak = Mathf.Max(NoseUpPeak, -rate); // positive spin about +right pitches the nose DOWN
+                    NoseUpPeak = Mathf.Max(NoseUpPeak, -rate);
                     NoseDownPeak = Mathf.Max(NoseDownPeak, rate);
                 }
             }

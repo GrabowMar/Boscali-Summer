@@ -5,10 +5,6 @@ using BoscaliSummer.Core.Math;
 using BoscaliSummer.Core.Util;
 namespace BoscaliSummer.Modules.Wing.Domain
 {
-    /// <summary>Parses, validates and merges formation definitions. Built-ins ship as
-    /// <c>Assets/Data/formations.json</c>; user files use the same schema and replace built-ins by id.
-    /// Validation is the load-time SelfCheck: same-stack aircraft keep 0.6 spacing at the tightest spacing,
-    /// level and in an 85° bank either way, uncompressed and fully compressed.</summary>
     internal static class FormationCatalog
     {
         public const float StackMetres = 10f;
@@ -166,7 +162,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             return true;
         }
 
-        /// <summary>The shape's <c>"for"</c> list (jet, rotary, escort), or its family's default.</summary>
         private static bool ReadUse(Dictionary<string, object> e, FormationDefinition d, out string reason)
         {
             reason = null;

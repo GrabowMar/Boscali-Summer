@@ -14,11 +14,10 @@ namespace BoscaliSummer.Modules.Vanguard.Networking
     internal struct KestrelState
     {
         public byte Protocol;
-        public uint MissileId, StationLeft, LasedId; // StationLeft: whole seconds; LasedId 0 = no mark
+        public uint MissileId, StationLeft, LasedId;
         public byte Phase, Spotted;
     }
 
-    /// <summary>KS-01 KESTREL server-to-client presentation only. No client can steer the glider, spot or lase.</summary>
     internal sealed class KestrelNet : MonoBehaviour, ISceneService
     {
         internal const byte ProtocolVersion = 1;
@@ -50,7 +49,7 @@ namespace BoscaliSummer.Modules.Vanguard.Networking
                 }));
         }
 
-        public void ResetForScene() { } // the glider's state lives on its missile and goes with it
+        public void ResetForScene() { }
 
         private void Update()
         {

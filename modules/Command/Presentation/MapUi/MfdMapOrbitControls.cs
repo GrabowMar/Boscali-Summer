@@ -4,11 +4,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 {
-    /// <summary>
-    /// Relief camera controls in the drawer's VIEW page: labeled turn, tilt, fit, follow and WASD actions with the current pose.
-    /// The stock floating console retains its compact icon row. The north needle follows the view; mouse navigation remains
-    /// in <see cref="ReliefNavigator"/>. Hidden controls neither block map input nor refresh their readouts.
-    /// </summary>
     internal static class MfdMapOrbitControls
     {
         private const float Pad = 8f, Icon = 24f, H = 20f, Top = -3f, Gap = 2f, WasdW = 52f;
@@ -29,7 +24,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             bool drawing = MfdTerrainRelief.IsDrawing;
             if (!drawing && !MfdMapControls.Shown) return;
             RectTransform slot = MapSelectionDeck.ViewSlot;
-            if (slot == null) return;   // the console ticks after the relief: its slot exists from the next frame
+            if (slot == null) return;
             if (root == null || root.parent != slot || embedded != MfdMapControls.Shown) Build(slot);
             if (!root.gameObject.activeInHierarchy) return;
             if (embedded && Mathf.Abs(layoutWidth - slot.rect.width) >= .5f) LayoutEmbedded(slot.rect.width);
@@ -48,7 +43,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             readout.text = !drawing ? "3D RELIEF OFF"
                 : Heading(yaw) + "°  " + MfdChromeLay.TwoDigits(Mathf.RoundToInt(MfdTerrainRelief.Pitch)) + "°  ×" +
                   AvNum.Fixed(MfdTerrainRelief.Zoom, 1);
-            // The needle turns opposite to the view, so it keeps pointing at north on the screen.
+
             if (needle != null) needle.rectTransform.localEulerAngles = new Vector3(0f, 0f, yaw);
             perspButton.Label = topDown ? "TOP" : "3D";
             perspButton.Latched = drawing && !topDown;
@@ -56,7 +51,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             flyButton.Latched = flying;
         }
 
-        /// <summary>Yaw as a signed three-digit field (+045 / -045 / 000), digits written by hand like AvNum.</summary>
         private static string Heading(int degrees)
         {
             string digits = AvNum.Fixed(Mathf.Abs(degrees), 0).PadLeft(3, '0');
@@ -117,7 +111,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             float cell = Mathf.Max(1f, (width - readoutWidth - 16f) / 5f);
             MfdChromeLay.Place(readout.rectTransform, new Rect(0f, 0f, readoutWidth - 4f, MfdMapControls.RowHeight));
             readout.alignment = TextAlignmentOptions.MidlineLeft;
-            // Compass/turn/perspective/fit share row 1; hover help carries full descriptions.
+
             MfdChromeLay.Place(navigation[0].Rect, new Rect(readoutWidth, 0f, cell, MfdMapControls.RowHeight));
             MfdChromeLay.Place(navigation[1].Rect, new Rect(readoutWidth + cell + 4f, 0f, cell, MfdMapControls.RowHeight));
             MfdChromeLay.Place(navigation[2].Rect, new Rect(readoutWidth + (cell + 4f) * 2f, 0f, cell, MfdMapControls.RowHeight));

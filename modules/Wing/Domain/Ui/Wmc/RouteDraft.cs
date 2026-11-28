@@ -5,8 +5,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
 {
     internal enum RouteLoop : byte { Once, Loop, PingPong }
 
-    /// <summary>The route editor's draft (spec WMC program §4 ORDERS): up to 16 points clicked on the map, each with an
-    /// altitude, a speed (NaN = AUTO) and an arrival action; ONCE is a Move/Route, LOOP and PING-PONG a Patrol.</summary>
     internal sealed class RouteDraft
     {
         public const int MaxPoints = WingPlanner.MaxPoints;
@@ -20,8 +18,7 @@ namespace BoscaliSummer.Modules.Wing.Domain
         public Waypoint this[int i] => points[i];
         public int Selected { get; private set; } = -1;
         public RouteLoop Loop { get; private set; }
-        /// <summary>Altitude and speed a new route point takes (the steppers edit these while no point is selected); map orders other
-        /// than a route point never read them.</summary>
+
         public float Altitude { get; private set; } = float.NaN;
         public float Speed { get; private set; } = float.NaN;
 
@@ -50,7 +47,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             Loop = RouteLoop.Once;
         }
 
-        /// <summary>Selects point <paramref name="i"/>; the selected point again unselects.</summary>
         public void Select(int i) => Selected = i == Selected || i < 0 || i >= points.Count ? -1 : i;
 
         public void RemoveSelected()
@@ -84,7 +80,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             points[Selected] = p;
         }
 
-        /// <summary>The selected point's arrival action: — → ORBIT 2 MIN → LAND → CARGO → —.</summary>
         public void CycleAction()
         {
             if (Selected < 0) return;
@@ -115,8 +110,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             return true;
         }
 
-        /// <summary>One step along <paramref name="ladder"/> (index 0 = NaN, AUTO); a value between rungs snaps to the next
-        /// rung in the press direction; the ends hold.</summary>
         public static float Step(float[] ladder, float value, int dir)
         {
             if (float.IsNaN(value)) return dir > 0 ? ladder[1] : ladder[0];

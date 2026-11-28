@@ -8,7 +8,6 @@ using UnityEngine.Rendering.Universal;
 
 namespace BoscaliSummer.Modules.Vanguard.Runtime
 {
-    /// <summary>Bounded native terrain/physics edits and native textured soot. No map assets are saved.</summary>
     internal sealed class Sa74FalloutTerrain
     {
         private sealed class Patch
@@ -89,14 +88,14 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             strikes++;
             center = ground;
             CenterBefore = ground.y;
-            // A true ground burst excavates a bowl and raised ejecta rim on native Unity Terrains.
+
             foreach (Terrain terrain in Terrain.activeTerrains)
             {
                 TerrainData data = terrain.terrainData;
                 if (data == null || data.heightmapResolution < 3 || data.size.y <= 0f) continue;
                 Vector3 local = center - terrain.transform.position;
                 if (local.x + radius < 0f || local.z + radius < 0f || local.x - radius > data.size.x || local.z - radius > data.size.z) continue;
-                // Airbursts high above the ground still scorch, but do not excavate terrain kilometres below them.
+
                 if (Mathf.Abs(terrain.SampleHeight(center) + terrain.transform.position.y - center.y) > 500f) continue;
                 int resolution = data.heightmapResolution;
                 int x = Mathf.Clamp(Mathf.FloorToInt((local.x - radius) / data.size.x * (resolution - 1)), 0, resolution - 1);
@@ -105,7 +104,7 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
                 int maxZ = Mathf.Clamp(Mathf.CeilToInt((local.z + radius) / data.size.z * (resolution - 1)), 0, resolution - 1);
                 int width = maxX - x + 1, height = maxZ - z + 1;
                 if (width <= 1 || height <= 1) continue;
-                // ponytail: at most 1024² cells per terrain/strike; no full-heightmap copy. Current game terrains are coarser.
+
                 if (width > 1024 || height > 1024) continue;
                 float[,] before = data.GetHeights(x, z, width, height);
                 var after = (float[,])before.Clone();
@@ -182,7 +181,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
 
             Mesh Deform(Mesh source, Transform transform)
             {
-                // LODs and physics using the same terrain mesh receive the very same replacement.
                 var identity = (source, transform.localToWorldMatrix);
                 if (originals.TryGetValue(identity, out Mesh existing)) return existing;
                 if (source.vertexCount > vertexBudget || source.vertexCount > 500000) return null;
@@ -219,13 +217,12 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             foreach (TerrainHeightMap.Entry entry in entries)
                 if (entry.renderer == renderer) { found = entry; break; }
             if (found == null) return;
-            // Entry.mesh is cached, not read from MeshFilter during a bake. Refresh it without adding an external registration.
+
             UnregisterHeight.Invoke(heightMap, new object[] { renderer });
             RegisterHeight.Invoke(heightMap, new object[] { new TerrainHeightMap.RenderFilter(renderer, found.submeshFilter, found.type) });
             heightMap.SetDirty();
         }
 
-        /// <summary>Game map meshes discard their CPU data. Read only the touched tile's existing GPU buffers once.</summary>
         private static Mesh ReadableCopy(Mesh source)
         {
             if (source.isReadable) return Object.Instantiate(source);

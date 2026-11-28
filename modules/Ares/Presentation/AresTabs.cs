@@ -9,10 +9,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Ares.Presentation
 {
-    /// <summary>
-    /// ARES's three MISC tabs (CHEATS also carries the DEV switches), kit parts only. Every button calls the matching <see cref="AresHost"/> method; the host's answer shows in
-    /// the ARES line at the end of each page, and the map pick in progress latches its button.
-    /// </summary>
     internal sealed class AresTabs : IMiscTabs
     {
         private const int Spawn = 0, Powers = 1, Cheats = 2;
@@ -30,7 +26,6 @@ namespace BoscaliSummer.Modules.Ares.Presentation
         private readonly AresHost host;
         private readonly ModConfiguration settings;
 
-        // The host's one result line is shown on the page that last changed it, so no page wears another page's answer.
         private string resultSeen;
         private int resultPage;
 
@@ -70,7 +65,6 @@ namespace BoscaliSummer.Modules.Ares.Presentation
         private static AvControl.Spec Button(string label, Action press, AvIcon icon, AvButtonStyle style = AvButtonStyle.Default) =>
             new AvControl.Spec(label, press, style, icon);
 
-        /// <summary>A button that arms a map pick: it glows amber and reads ARMED while that pick waits for its click.</summary>
         private void PickButton(AvFlow flow, int page, AvControl control, string pick)
         {
             control.Help = "Then right-click the map. Esc cancels.";
@@ -83,14 +77,11 @@ namespace BoscaliSummer.Modules.Ares.Presentation
             });
         }
 
-        /// <summary>Arms the pick, or cancels it when it is already waiting.</summary>
         private Action Pick(string pick, Func<string> arm) => () =>
         {
             if (host.Armed && host.PickLabel == pick) host.Disarm();
             else arm();
         };
-
-        // ------------------------------------------------------------------ SPAWN
 
         private void BuildSpawn(int page, AvFlow flow, AvConsole console)
         {
@@ -157,13 +148,11 @@ namespace BoscaliSummer.Modules.Ares.Presentation
             console.Orders(page, "Right-press, drag and release to face what you place.");
         }
 
-        // ------------------------------------------------------------------ POWERS
-
         private void BuildPowers(int page, AvFlow flow, AvConsole console)
         {
             AvSection strikeHead = flow.Section(AvIcon.Bolt, "STRIKE", "FOR THE SPAWN SIDE");
             var munition = new AvStepper(flow.Content, "MUNITION", () => host.MunitionName, () => host.Munition--, () => host.Munition++);
-            munition.ValueMax = 220f;   // munition names run long: one line, not three
+            munition.ValueMax = 220f;
             flow.Add(munition);
             AvSegmented pattern = flow.Add(AvSegmented.Strip(flow.Content, AresHost.Patterns, () => host.Pattern, v => host.Pattern = v));
             AvButtons strike = flow.Buttons(Button("STRIKE", Pick("STRIKE", host.ArmStrike), AvIcon.Target));
@@ -210,8 +199,6 @@ namespace BoscaliSummer.Modules.Ares.Presentation
         }
 
         private static readonly string[] PatternBrief = { "ONE ROUND FROM 1.5 KM", "8 ROUNDS OVER 250 M", "ONE ROUND FROM 12 KM OUT" };
-
-        // ------------------------------------------------------------------ CHEATS
 
         private void BuildCheats(int page, AvFlow flow, AvConsole console)
         {
@@ -301,7 +288,6 @@ namespace BoscaliSummer.Modules.Ares.Presentation
             return cell;
         }
 
-        /// <summary>A config switch; its own description is the hover help. With <paramref name="enabled"/> the cell is dead until it holds.</summary>
         private static void ConfigToggle(AvFlow flow, AvCellGrid grid, int page, string title, ConfigEntry<bool> entry, Func<bool> enabled = null)
         {
             string help = entry.Description.Description;

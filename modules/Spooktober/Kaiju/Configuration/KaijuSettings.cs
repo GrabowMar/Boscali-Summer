@@ -11,7 +11,7 @@ namespace BoscaliSummer.Modules.Spooktober.Kaiju.Configuration
         public readonly ConfigEntry<float> SummonDistanceKm;
         public readonly ConfigEntry<float> WeakSpotScale;
         public Func<string> Summon, Dismiss;
-        /// <summary>Raised on the host when the kaiju is killed (not on a Dismiss); clients see KaijuAction.Death instead.</summary>
+
         public Action Defeated;
         private string result = "";
 

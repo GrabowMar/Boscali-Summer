@@ -4,10 +4,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Garrisons
 {
-    // Local decoration follows the vanilla networked emplacement, including late join.
-    // No colliders, weapon scripts, lights, or replicated cosmetic objects. Reads as a
-    // dug-in rooftop position: faction banners hung down the long facades, sandbag
-    // parapets on the roof corners, a ring gun pit under camo netting, crates and a mast.
     internal sealed class OccupiedBuildingMarking : MonoBehaviour
     {
         private GameObject root;
@@ -48,7 +44,6 @@ namespace BoscaliSummer.Garrisons
         {
             get
             {
-                // URP Lit only when URP is the active pipeline; it renders magenta otherwise.
                 if (cachedShader == null && UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline != null)
                     cachedShader = Shader.Find("Universal Render Pipeline/Lit");
                 if (cachedShader == null) cachedShader = Shader.Find("Standard");
@@ -93,7 +88,7 @@ namespace BoscaliSummer.Garrisons
             Material sand = Shared(ref sharedSand, Sand);
             Material steel = Shared(ref sharedSteel, Steel);
             Material crate = Shared(ref sharedCrate, Crate);
-            // White base: the baked banner texture already carries field/device/border colour.
+
             bannerMaterial = OwnedMaterial(Color.white);
             netMaterial = OwnedMaterial(Net);
             if (sand == null || steel == null || crate == null || bannerMaterial == null || netMaterial == null)
@@ -130,7 +125,6 @@ namespace BoscaliSummer.Garrisons
             ApplyStage(0);
         }
 
-        // Ring of staggered bags around the weapon, open toward +Z (the firing sector).
         private static void AddGunPit(Geometry bags, float radius)
         {
             const float gap = 0.9f;
@@ -152,7 +146,6 @@ namespace BoscaliSummer.Garrisons
 
         private static readonly Vector3 BagSize = new Vector3(0.37f, 0.14f, 0.22f);
 
-        // A sagging net over the rear of the pit, tied down behind and propped at the front.
         private void AddCamoNet(Geometry hardware, uint seed, float radius)
         {
             var net = new Geometry();
@@ -166,7 +159,7 @@ namespace BoscaliSummer.Garrisons
                     for (int x = 0; x <= cells; x++)
                     {
                         float u = x / (float)cells, v = z / (float)cells;
-                        // Flat canopy at prop height, slumping between its ties, pulled down at the back.
+
                         float middle = 1f - (2f * u - 1f) * (2f * u - 1f);
                         float height = 2.2f - 0.45f * middle * Mathf.Sin(v * Mathf.PI) - 1.5f * (1f - v) * (1f - v) * (1f - v);
                         height += Noise(seed, x, z) * 0.18f + (face == 0 ? 0.01f : -0.01f);
@@ -194,14 +187,12 @@ namespace BoscaliSummer.Garrisons
                 float x = stacked ? -0.9f : (i - 1) * 1.25f + jitter * 0.2f;
                 crates.AddBox(new Vector3(x, y, back + jitter * 0.15f), size, jitter * 0.35f);
             }
-            // Field radio and its whip mast beside the crates.
+
             var radio = new Vector3(radius + 0.5f, 0f, back + 0.3f);
             hardware.AddBox(radio + new Vector3(0f, 0.25f, 0f), new Vector3(0.45f, 0.5f, 0.3f), 0.4f);
             hardware.AddPole(radio + new Vector3(0.12f, 0.5f, 0f), 4.2f, 0.022f);
         }
 
-        // Shells with a measured roof patch: sandbag corners, mid-edge firing steps and a
-        // faction banner hung down each long facade, weighted by bags on the parapet.
         private void AddRoofWorks(Geometry bags, float minX, float maxX, float minZ, float maxZ)
         {
             float spanX = Mathf.Max(6f, maxX - minX);
@@ -244,8 +235,6 @@ namespace BoscaliSummer.Garrisons
             }
         }
 
-        // The patch edge sits on or just inside the facade; probe for the wall below it so
-        // the banner hangs on the face instead of floating off it or sinking into it.
         private Vector3 FacadePoint(Vector3 edge, Vector3 outward)
         {
             if (Probe(edge + outward * 6f + Vector3.down * 1.5f, -outward, 9f, out RaycastHit hit) &&
@@ -257,7 +246,6 @@ namespace BoscaliSummer.Garrisons
             return edge + outward * 0.5f;
         }
 
-        // Never let a banner reach the street: keep it to the upper 60 % of the wall.
         private float WallDrop(Vector3 face, Vector3 outward, float drop)
         {
             if (Probe(face + outward * 0.6f + Vector3.down * 0.5f, Vector3.down, 200f, out RaycastHit hit))
@@ -265,7 +253,6 @@ namespace BoscaliSummer.Garrisons
             return drop;
         }
 
-        // Setup-only raycast in nest-local space that skips the nest's own colliders.
         private bool Probe(Vector3 localOrigin, Vector3 localDirection, float distance, out RaycastHit nearest)
         {
             nearest = default;
@@ -296,7 +283,7 @@ namespace BoscaliSummer.Garrisons
                         float ripple = Mathf.Sin(u * Mathf.PI * 2.5f + side) * 0.06f * v + 0.04f * v * v
                             + (face == 0 ? 0.008f : -0.008f);
                         cloth.Vertices.Add(origin + along * (u * width) + Vector3.down * (v * drop) + outward * ripple);
-                        // The banner texture is landscape; turn it so its hoist runs along the top.
+
                         cloth.Uvs.Add(new Vector2(v, u));
                         if (r == rows || c == columns) continue;
                         int a = start + r * (columns + 1) + c, b = a + 1, d = a + columns + 1, e = d + 1;
@@ -306,7 +293,6 @@ namespace BoscaliSummer.Garrisons
             banners.Add(AddMesh("Banner", cloth, bannerMaterial));
         }
 
-        // Nests without a measured roof keep a short mast and flag beside the pit.
         private void AddPoleFlag(Geometry hardware, float radius)
         {
             var pole = new Vector3(-radius - 0.4f, 0f, -radius - 0.4f);
@@ -358,8 +344,6 @@ namespace BoscaliSummer.Garrisons
         private static int nextSlot;
         private bool ticked;
 
-        // No per-instance Update: one static driver ticks every live marking (each still runs
-        // its 0.5 s check; a native-to-managed call per building per frame bought nothing).
         private void OnEnable()
         {
             if (!live.Contains(this)) live.Add(this);
@@ -392,8 +376,7 @@ namespace BoscaliSummer.Garrisons
         private void Tick(float now)
         {
             if (now < nextCheck) return;
-            // Buildings marked in the same burst would all tick on one frame every 0.5 s; the
-            // first tick pushes each into one of ten 50 ms bins so the cohort spreads out.
+
             nextCheck = now + 0.5f + (ticked ? 0f : (nextSlot++ % 10) * 0.05f);
             ticked = true;
             if (building == null || building.disabled)
@@ -403,8 +386,7 @@ namespace BoscaliSummer.Garrisons
                 return;
             }
             if (bannerMaterial == null) return;
-            // Every peer derives the same battle state from the replicated dugout-carrier HP;
-            // nests without a carrier keep the server-pushed shell damage instead.
+
             if (dugoutPart != null)
                 shellDamage = StrongpointHitPolicy.DugoutStage(dugoutPart.hitPoints) / 3f;
             FactionHQ owner = building.NetworkHQ;
@@ -413,7 +395,6 @@ namespace BoscaliSummer.Garrisons
             ApplyStage(shellDamage >= 0.75f ? 3 : shellDamage >= 0.5f ? 2 : shellDamage >= 0.25f ? 1 : 0);
         }
 
-        // Each strongpoint hit chars the cloth further; the last one cuts the banners down.
         private void ApplyStage(int stage)
         {
             if (stage == lastStage) return;
@@ -425,8 +406,6 @@ namespace BoscaliSummer.Garrisons
                 if (banners[i] != null) banners[i].SetActive(stage < 3);
         }
 
-        /// <summary>Assigns the cached per-faction banner texture (field + device + border) to
-        /// the banner material; re-applied on capture flips when the identity actually changes.</summary>
         private void ApplyBanner(FactionHQ owner)
         {
             if (bannerMaterial == null) return;
@@ -510,8 +489,7 @@ namespace BoscaliSummer.Garrisons
             {
                 Quaternion turn = Quaternion.Euler(0f, yaw * Mathf.Rad2Deg, 0f);
                 Vector3 half = size * 0.5f;
-                // Per-face vertices so RecalculateNormals keeps the edges hard; each (u, v)
-                // pair satisfies Cross(u, v) == -normal, which the winding below relies on.
+
                 AddFace(center, turn, half, Vector3.up, Vector3.right, Vector3.forward);
                 AddFace(center, turn, half, Vector3.down, Vector3.forward, Vector3.right);
                 AddFace(center, turn, half, Vector3.right, Vector3.forward, Vector3.up);
@@ -544,7 +522,7 @@ namespace BoscaliSummer.Garrisons
                         float longitude = 2f * Mathf.PI * x / sides;
                         Vector3 sphere = new Vector3(Mathf.Sin(latitude) * Mathf.Cos(longitude),
                             Mathf.Cos(latitude), Mathf.Sin(latitude) * Mathf.Sin(longitude));
-                        // Rounded rectangular sacks rather than stones or perfect spheres.
+
                         for (int axis = 0; axis < 3; axis++)
                             sphere[axis] = Mathf.Sign(sphere[axis]) * Mathf.Pow(Mathf.Abs(sphere[axis]), 0.55f);
                         Vertices.Add(center + turn * Vector3.Scale(size, sphere));

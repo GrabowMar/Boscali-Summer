@@ -6,7 +6,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Vanguard.Patches
 {
-    // Every pod on every peer: remember it (and dress it with the view) as soon as the mount is on the hardpoint.
     [HarmonyPatch(typeof(Gun), nameof(Gun.AttachToHardpoint))]
     internal static class LanceAttachPatch
     {
@@ -17,8 +16,6 @@ namespace BoscaliSummer.Modules.Vanguard.Patches
         }
     }
 
-    // Non-owner peers (and the server for client-owned aircraft) replay the owner's shot: tracer size and recoil follow
-    // the power the server confirmed in LanceFx (default 0.6 when that message has not arrived yet).
     [HarmonyPatch(typeof(Gun), nameof(Gun.RemoteSingleFire))]
     internal static class LanceRemoteShotPatch
     {
@@ -28,8 +25,7 @@ namespace BoscaliSummer.Modules.Vanguard.Patches
         {
             __state = null;
             if (!LanceService.Pods.TryGetValue(__instance, out LancePod pod) || pod.Owner || !LanceAccess.Ensure()) return true;
-            // The owner's pods each report their slug with a RemoteFireSingle RPC, and each RPC replays EVERY gun of the
-            // station: a twin-pod volley would draw every slug twice. One replay per gun per volley.
+
             if (Time.time - pod.ShotAt < ReplayGuard) return false;
             __state = pod;
             LanceAccess.SetTracerSize(__instance, LanceCapacitor.Tracer(PowerOf(pod)));
@@ -49,8 +45,6 @@ namespace BoscaliSummer.Modules.Vanguard.Patches
         private static float PowerOf(LancePod pod) => Time.time - pod.FxAt <= FreshSeconds ? pod.FxPower : DefaultPower;
     }
 
-    // The single server-side damage choke point: both vanilla hit paths end in ArmorPenetrate (host/AI RegisterHit and the
-    // client claim). A Lance slug is recognised by the off-round WeaponInfo triple and handed to the through-shot resolver.
     [HarmonyPatch(typeof(DamageEffects), nameof(DamageEffects.ArmorPenetrate))]
     internal static class LanceArmorPenetratePatch
     {
@@ -62,8 +56,6 @@ namespace BoscaliSummer.Modules.Vanguard.Patches
         }
     }
 
-    // Engine draw, turboprops: the throttle factor LanceEngineDraw tabulates (empty table = no-op). The jets' thrust loss is
-    // written straight into their private field by LanceEngineDraw itself: SetParasiticLoss is inlined and cannot be patched.
     [HarmonyPatch(typeof(TurbineEngine), nameof(TurbineEngine.Throttle))]
     internal static class LanceTurbineThrottlePatch
     {

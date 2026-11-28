@@ -3,23 +3,16 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Comms.Configuration
 {
-    /// <summary>
-    /// COMMS: the multiplayer map-talk screen. Lifetimes and channels are
-    /// host-authoritative — on a server only the host's values apply — while everything about
-    /// what this player sees and hears (HUD notices, cockpit markers, hotkeys) is client-local.
-    /// </summary>
     internal sealed class CommsSettings
     {
         public ConfigEntry<bool> Enabled { get; }
 
-        // ---- host-authoritative
         public ConfigEntry<int> PingSeconds { get; }
         public ConfigEntry<int> StickerSeconds { get; }
         public ConfigEntry<int> DrawingSeconds { get; }
         public ConfigEntry<bool> AllowAllChannel { get; }
         public ConfigEntry<bool> AllowDrawing { get; }
 
-        // ---- client-local
         public ConfigEntry<bool> ShowOnMap { get; }
         public ConfigEntry<bool> HudNotices { get; }
         public ConfigEntry<bool> CockpitPingMarkers { get; }

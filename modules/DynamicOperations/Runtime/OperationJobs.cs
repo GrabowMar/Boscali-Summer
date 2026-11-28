@@ -4,10 +4,6 @@ using NOAvionics;
 
 namespace BoscaliSummer.Modules.DynamicOperations.Runtime
 {
-    /// <summary>
-    /// The board's cards as MIS jobs: a card tied to the live operation is a SORTIE, any other a CONTRACT. ACCEPT and SELECT (this pilot's HUD
-    /// pick) go through the manager's own verbs; RELEASE takes the card off this pilot's HUD. ABORT stays in the card's detail, behind its confirm.
-    /// </summary>
     internal sealed class OperationJobs : IOperationJobs
     {
         private readonly OperationsManager manager;
@@ -33,7 +29,7 @@ namespace BoscaliSummer.Modules.DynamicOperations.Runtime
                 {
                     Kind = sortie ? JobKind.Sortie : JobKind.Contract, Id = c.Id, Title = c.Title ?? "",
                     Detail = Family(c.Tasking?.Family ?? ObjectiveFamily.Unknown) + (sortie ? " · " + link.Place : string.IsNullOrEmpty(c.Target) ? "" : " · " + c.Target),
-                    State = !fresh ? "STALE" : c.IsOffered ? "OFFER " + clock : "ACCEPTED" + (clock.Length > 0 ? " · " + clock : ""), // who took it: the open card's LEAD line
+                    State = !fresh ? "STALE" : c.IsOffered ? "OFFER " + clock : "ACCEPTED" + (clock.Length > 0 ? " · " + clock : ""),
                     Act = c.IsOffered ? "ACCEPT" : mine ? "" : "SELECT",
                     ActLive = idle && c.Tasking != null && (!c.IsOffered || room && clock.Length > 0),
                     Mine = mine, Pay = c.Money, Currency = "ALLOCATION",

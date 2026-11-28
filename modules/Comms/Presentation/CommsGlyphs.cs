@@ -3,19 +3,10 @@ using System.Collections.Generic;
 
 namespace BoscaliSummer.Modules.Comms.Presentation
 {
-    /// <summary>
-    /// Vector art for every ping, sticker and tool, as polylines in a unit box (−1…1, y up).
-    /// No textures and no font glyphs: the game font has no emoji, and a mesh stays crisp at
-    /// any map zoom. The map layer, the palette buttons and the cockpit markers all draw from
-    /// this one table, so a sticker looks the same wherever it appears.
-    ///
-    /// <para>Pure data with no Unity types, so the geometry is checked by the test runner.</para>
-    /// </summary>
     internal static class CommsGlyphs
     {
         private static readonly Dictionary<string, float[][]> cache = new Dictionary<string, float[][]>();
 
-        /// <summary>The polylines for a glyph; an unknown key draws a plain ring rather than nothing.</summary>
         public static float[][] Get(string key)
         {
             if (string.IsNullOrEmpty(key)) key = "mark";
@@ -29,7 +20,6 @@ namespace BoscaliSummer.Modules.Comms.Presentation
         {
             switch (key)
             {
-                // ---- pings: NATO-flavoured, readable at 18 px
                 case "mark":
                     return new[] { Poly(0f, 0.9f, 0.9f, 0f, 0f, -0.9f, -0.9f, 0f), Circle(0f, 0f, 0.18f, 10) };
                 case "enemy":
@@ -68,7 +58,7 @@ namespace BoscaliSummer.Modules.Comms.Presentation
                         Line(0f, 0.5f, 0f, -0.5f), Line(-0.5f, 0f, 0.5f, 0f),
                     };
                 case "spike":
-                    // A radar beam fanning onto a small aircraft chevron: "they have me".
+
                     return new[]
                     {
                         Poly(0f, 0.95f, 0.45f, 0.35f, 0f, 0.5f, -0.45f, 0.35f),
@@ -78,7 +68,7 @@ namespace BoscaliSummer.Modules.Comms.Presentation
                 case "arrow":
                     return new[] { Line(-0.85f, -0.85f, 0.8f, 0.8f), Open(0.15f, 0.85f, 0.85f, 0.85f, 0.85f, 0.15f) };
                 case "lz":
-                    // The pilot's landing zone: a canopy on its rigging over the ground bar.
+
                     return new[]
                     {
                         Arc(0f, 0.05f, 0.8f, 0f, 180f, 16), Line(-0.8f, 0.05f, 0.8f, 0.05f),
@@ -90,12 +80,8 @@ namespace BoscaliSummer.Modules.Comms.Presentation
             }
         }
 
-        // ---- builders ---------------------------------------------------------------------
-
-        /// <summary>An open polyline through the given x, y pairs.</summary>
         private static float[] Open(params float[] points) => points;
 
-        /// <summary>A closed polygon: the first point is repeated at the end.</summary>
         private static float[] Poly(params float[] points)
         {
             var closed = new float[points.Length + 2];
@@ -109,7 +95,6 @@ namespace BoscaliSummer.Modules.Comms.Presentation
 
         private static float[] Circle(float cx, float cy, float r, int segments) => Arc(cx, cy, r, 0f, 360f, segments);
 
-        /// <summary>An arc from one angle to another, in degrees, counter-clockwise when to &gt; from.</summary>
         private static float[] Arc(float cx, float cy, float r, float fromDeg, float toDeg, int segments)
         {
             var points = new float[(segments + 1) * 2];
@@ -122,7 +107,6 @@ namespace BoscaliSummer.Modules.Comms.Presentation
             return points;
         }
 
-        /// <summary>A map pin: round head, pointed foot.</summary>
         private static float[] Pin()
         {
             float[] head = Arc(0f, 0.35f, 0.55f, -35f, 215f, 16);

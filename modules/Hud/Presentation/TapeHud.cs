@@ -11,18 +11,10 @@ using UnityEngine.UI;
 
 namespace BoscaliSummer.Modules.Hud.Presentation
 {
-    /// <summary>
-    /// THREAT MARKS ON THE GAME'S HEADING TAPE (2026-11-16, concept A): every bearing that matters now hangs under the native heading tape at its true bearing as a small triangle with a short word under it, most urgent first
-    /// (<see cref="TapeMarkSet"/>): missiles inbound (WARNING, "M1 6S"), radars locking (CAUTION, an open amber triangle, LOCK) or painting us (CAUTION, SPK), the ace on the hunt (CAUTION, ACE), the objective (OBJ), the runway or pad (RWY, PAD), the tanker (TKR)
-    /// and the landing zone (LZ). A bearing past the tape's end stands at that end with a chevron pointing out. The tape is the game's own: its <c>FlightHud.compass</c> RawImage, a window of <c>uvRect.width * 360</c> degrees whose middle is
-    /// the nose; its place on the screen is measured from the RawImage's rectangle every frame (<see cref="Measure"/>), so the marks follow it wherever the game puts it. Where it cannot be found or measured, or is hidden (an external
-    /// view, a suppressed HUD), nothing is drawn: it never guesses. Nothing native is touched. Our own holder under the HUD canvas, scaled by canvas height / 1080; per frame only the marks' holders move (the tape scrolls with the heading),
-    /// and a mesh or a word is written only when what it shows changed. The visor's rim, side ticks and etched line are <see cref="VisorRim"/>'s.
-    /// </summary>
     internal sealed class TapeHud
     {
         private static readonly AccessTools.FieldRef<FlightHud, RawImage> CompassRef = NativeRefs.Field<FlightHud, RawImage>("compass");
-        /// <summary>How far above the RawImage's bottom edge the tape's tick line runs (reference px), by capture.</summary>
+
         private const float TickRise = 0f;
         private const float ChevronStroke = HudStroke.Standard;
 
@@ -50,16 +42,13 @@ namespace BoscaliSummer.Modules.Hud.Presentation
         private Color drawnAlert, drawnCaution, drawnHi, drawnInk;
         private TapeFrame tape;
 
-        /// <summary>How far the power-on has come: the marks wait until it is 1 (a self-test pip sweeps the tape meanwhile).</summary>
         public float Boot = 1f;
 
-        /// <summary>The layer's holder (the visor glitch shader's material goes onto the graphics under it; null until built).</summary>
         internal Transform Root => root;
         internal bool Shown => root != null && root.gameObject.activeSelf;
         internal int MarkCount => marks.Count;
         internal bool TapeFound => tapeOk;
 
-        /// <summary>What the sim probe reads: the measured tape and every mark (word, true bearing, x, side).</summary>
         internal string Describe()
         {
             var s = new System.Text.StringBuilder(96);
@@ -74,14 +63,12 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             return s.ToString();
         }
 
-        /// <summary>The reactive visor's look: the layer's brightness. The marks do not shift with the visor's jitter: the game's tape does not.</summary>
         public void ApplyFx(float a)
         {
             alpha = a;
             if (group != null && group.alpha != a) group.alpha = a;
         }
 
-        /// <summary>The glitch's display jitter of the marks' bearings in degrees (a jammed visor: a degree or two).</summary>
         public void ApplyGlitch(float jitter) => jitterDeg = jitter;
 
         public bool Ensure()
@@ -117,9 +104,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             return top.renderMode == RenderMode.ScreenSpaceOverlay ? null : top.worldCamera;
         }
 
-        /// <summary>
-        /// The board's 10 Hz read: this tick's marks. <paramref name="show"/> false (the switch, an external view, a pause, the map) takes the layer down.
-        /// </summary>
         public void Read(bool show, Aircraft aircraft)
         {
             on = show && aircraft != null;
@@ -127,7 +111,7 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             own = aircraft.transform;
             float heading = own.eulerAngles.y;
             marks.Clear();
-            if (!tapeOk) { HearNew(); return; }      // no tape, no marks (and nothing heard)
+            if (!tapeOk) { HearNew(); return; }
             if (ScopeFeeds.TryRead(out ThreatScope threat))
             {
                 for (int i = 0; i < threat.MissileCount; i++)
@@ -160,7 +144,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             HearNew();
         }
 
-        /// <summary>A tick (HMD-9) when a mark that was not on the tape at the last read appears: a new missile, emitter, ace or objective, never a refresh of one already there, and not while the power-on runs.</summary>
         private void HearNew()
         {
             bool fresh = false;
@@ -178,7 +161,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             heardPrimed = true;
         }
 
-        /// <summary>Every frame: measure the tape, show or hide, follow its scroll and repaint when what is drawn changed.</summary>
         public void Frame()
         {
             if (root == null) return;
@@ -212,12 +194,12 @@ namespace BoscaliSummer.Modules.Hud.Presentation
                     Shape(s, beyond, m.Tone);
                     s.Shape.color = tone;
                     s.Text.Begin();
-                    bool nav = m.Tone == TapeTone.Hi;      // a navigation mark's word is regular Ink; a threat's is bold in its tone
+                    bool nav = m.Tone == TapeTone.Hi;
                     s.Text.Draw(System.MemoryExtensions.AsSpan(m.Label), m.LabelDx, m.Low ? TapeLayout.LowLabelDrop : TapeLayout.LabelDrop, HudType.Label, ScopeAlign.Center, nav ? ink : tone, !nav);
                     s.Text.End();
                 }
             }
-            // The power-on's self-test: one pip travels the tape's tick line once, where the marks will hang.
+
             Slot sweep = slots[TapeLayout.MaxMarks];
             bool sweeping = booting && Boot > 0f;
             if (sweep.Holder.gameObject.activeSelf != sweeping) sweep.Holder.gameObject.SetActive(sweeping);
@@ -236,7 +218,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             s.Holder.anchoredPosition = new Vector2(x, y);
         }
 
-        /// <summary>The mark's symbol hanging under the tick line (filled arrowhead for threats, diamond for emitters/aces, open caret for navigation), and past an end of the tape a chevron beside it pointing out. White vertices: the slot's colour tints them.</summary>
         private static void Shape(Slot s, int beyond, TapeTone tone)
         {
             AvQuadBuffer b = s.Shape.Buffer;
@@ -245,12 +226,11 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             float top = -TapeLayout.TriGap, bottom = top - TapeLayout.TriDepth, mid = (top + bottom) * 0.5f, h = TapeLayout.TriHalf;
             if (beyond != 0)
             {
-                // Past the tape's end: one crisp chevron pointing out, in place of the symbol; the word stays under it.
                 AvStrokes.Chevron(b, beyond * TapeLayout.ChevronOut * 0.5f, mid, TapeLayout.ChevronSize, beyond > 0 ? 0f : 180f, ChevronStroke, white);
             }
-            else if (tone == TapeTone.Warning) b.Add(0f, top, -h, bottom, 0f, bottom + 2.5f, h, bottom, white, white, white, white);      // threat: filled arrowhead
-            else if (tone == TapeTone.Caution) AvStrokes.Diamond(b, 0f, mid, h * 0.95f, ChevronStroke, white);                              // spike / ace: open diamond
-            else                                                                                                                             // navigation: open caret
+            else if (tone == TapeTone.Warning) b.Add(0f, top, -h, bottom, 0f, bottom + 2.5f, h, bottom, white, white, white, white);
+            else if (tone == TapeTone.Caution) AvStrokes.Diamond(b, 0f, mid, h * 0.95f, ChevronStroke, white);
+            else
             {
                 AvStrokes.Line(b, 0f, top, -h, bottom, ChevronStroke, white);
                 AvStrokes.Line(b, 0f, top, h, bottom, ChevronStroke, white);
@@ -258,10 +238,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             s.Shape.Commit();
         }
 
-        /// <summary>
-        /// The native tape from the game's own RawImage: its rectangle's corners through the screen into this holder's units (the two canvases may differ), its width over the degrees its uvRect shows, the middle of it the nose.
-        /// False when the game has no tape yet, it is not drawn, or what it reports cannot be a tape.
-        /// </summary>
         private bool Measure(out TapeFrame f)
         {
             f = default;

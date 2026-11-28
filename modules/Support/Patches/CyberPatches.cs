@@ -6,16 +6,6 @@ using HarmonyLib;
 
 namespace BoscaliSummer.Modules.Support.Patches
 {
-    /// <summary>
-    /// CYBER HOLD effects that need a vanilla seam (the radar range scaler needs none: it writes <c>Radar.RadarParameters</c> directly). Every
-    /// body is guarded: a failure logs once and the vanilla path runs. Host only; clients never block anything.
-    /// </summary>
-    /// <remarks>
-    /// Verified seams (nomodkit + decompile): <c>WeaponStation.LaunchMount(Unit owner, Unit target, GlobalPosition aimpoint)</c> and
-    /// <c>WeaponStation.Fire(Unit owner, Unit target)</c> are what a station-driven shooter calls to launch; <c>TargetDetector.DetectTarget(Unit)</c>
-    /// ends in <c>attachedUnit.NetworkHQ.RpcUpdateTrackingInfo(target.persistentID)</c>, which is how a sighting reaches the whole faction.
-    /// Turret-only guns that fire through their own fire control are NOT covered: SPOOF IFF and SAM BLOCK stop what goes through a station.
-    /// </remarks>
     [HarmonyPatch(typeof(WeaponStation), nameof(WeaponStation.LaunchMount))]
     internal static class CyberLaunchMountPatch
     {
@@ -40,7 +30,6 @@ namespace BoscaliSummer.Modules.Support.Patches
         }
     }
 
-    /// <summary>The unit whose detector is inside <c>DetectTarget</c> right now (null outside it): lets the share gate know whose sighting it is.</summary>
     internal static class CyberShareContext
     {
         [ThreadStatic] internal static Unit Detecting;
@@ -49,10 +38,6 @@ namespace BoscaliSummer.Modules.Support.Patches
     [HarmonyPatch(typeof(TargetDetector), nameof(TargetDetector.DetectTarget))]
     internal static class CyberDetectScopePatch
     {
-        /// <summary>
-        /// Opens this detector's scope and remembers the previous one in <paramref name="__state"/> (detections can nest). Off the host, or with no CYBER faction, it returns before touching the
-        /// thread-static at all (this runs for every detection of every unit): nothing is opened.
-        /// </summary>
         private static void Prefix(TargetDetector __instance, out Unit __state)
         {
             __state = null;
@@ -64,25 +49,20 @@ namespace BoscaliSummer.Modules.Support.Patches
             catch (Exception e) { CyberShareContext.Detecting = __state; PatchGuard.Report("Support.CyberDetectScope", e); }
         }
 
-        /// <summary>Restores the previous scope, including when vanilla throws, and never swallows the exception; a no-op on clients and without a CYBER faction (nothing was opened there).</summary>
         private static Exception Finalizer(Exception __exception, Unit __state)
         {
-            if (GameAccess.IsServer() && (CyberService.Active != null && CyberService.Active.HasFactions)) CyberShareContext.Detecting = __state; // clients and a CYBER-less host never touch the thread-static
+            if (GameAccess.IsServer() && (CyberService.Active != null && CyberService.Active.HasFactions)) CyberShareContext.Detecting = __state;
             return __exception;
         }
     }
 
-    /// <summary>
-    /// The held-node kill assist (+5 CR to the operator): every unit death on the host, AI and indirect kills included (the player-only
-    /// <c>ReportKillAction</c> path never saw those). <c>CyberService.NoteKill</c> dedupes per target. The same postfix feeds the SOF cover-kill relief.
-    /// </summary>
     internal static class CyberUnitKilledPatch
     {
         internal static void RecordKill(Unit unit)
         {
             try { if (GameAccess.IsServer() && CyberService.Active != null) CyberService.Active.NoteKill(unit); }
             catch (Exception e) { PatchGuard.Report("Support.CyberUnitKilled", e); }
-            // SOF cover kill (an enemy ground unit died near a pinned team): rides this same postfix, no second patch.
+
             try { if (GameAccess.IsServer() && SofService.Active != null) SofService.Active.NoteKill(unit); }
             catch (Exception e) { PatchGuard.Report("Support.SofUnitKilled", e); }
         }

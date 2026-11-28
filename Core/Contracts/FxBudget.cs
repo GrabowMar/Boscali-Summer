@@ -1,10 +1,5 @@
-
 namespace BoscaliSummer.Core.Contracts
 {
-    /// <summary>
-    /// Hard ceilings one client effect promises to stay under. The bus ledgers render-target
-    /// bytes and voices globally; passes are counted by the effect itself in DescribeFx.
-    /// </summary>
     internal readonly struct FxBudget
     {
         public int MaxRtBytes { get; }
@@ -20,7 +15,6 @@ namespace BoscaliSummer.Core.Contracts
             ScalesWithQuality = scalesWithQuality;
         }
 
-        /// <summary>Bytes one render target costs the ledger (colour + depth, no mips).</summary>
         public static long RtBytes(int width, int height, int colourBitsPerPixel, int depthBits)
         {
             if (width <= 0 || height <= 0) return 0;
@@ -28,11 +22,6 @@ namespace BoscaliSummer.Core.Contracts
             return pixels * System.Math.Max(8, colourBitsPerPixel) / 8 + pixels * System.Math.Max(0, depthBits) / 8;
         }
 
-        /// <summary>
-        /// Scale a full pool cap or per-frame drain by a quality multiplier. A non-positive
-        /// full budget stays off; anything positive keeps at least one slot so reduced
-        /// quality throttles effects instead of silencing them.
-        /// </summary>
         public static int ScaleCount(int full, float scale)
         {
             if (full <= 0) return 0;
@@ -41,7 +30,6 @@ namespace BoscaliSummer.Core.Contracts
             return System.Math.Max(1, (int)System.Math.Round(full * scale));
         }
 
-        /// <summary>Colour bits for the formats effects actually allocate; unknown defaults to 32.</summary>
         public static int ColourBits(string formatName)
         {
             if (string.IsNullOrEmpty(formatName)) return 32;

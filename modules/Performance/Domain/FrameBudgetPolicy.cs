@@ -1,6 +1,5 @@
 namespace BoscaliSummer.Modules.Performance.Domain
 {
-    /// <summary>Pure, bounded frame-pacing hysteresis. Inputs are local rendered-frame intervals.</summary>
     internal sealed class FrameBudgetPolicy
     {
         private const float WarmupSeconds = 4f;
@@ -35,7 +34,6 @@ namespace BoscaliSummer.Modules.Performance.Domain
         {
             if (!active)
             {
-                // Pause, map or no aircraft: keep the verdict, drop the partial window and re-warm after.
                 warmup = WarmupSeconds;
                 elapsed = 0f;
                 frames = 0;

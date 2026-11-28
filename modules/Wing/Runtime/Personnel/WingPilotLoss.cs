@@ -4,7 +4,6 @@ using HarmonyLib;
 
 namespace BoscaliSummer.Modules.Wing.Runtime
 {
-    // Harmony invokes these hooks through reflection.
 #pragma warning disable IDE0051
     [HarmonyPatch(typeof(Pilot), nameof(Pilot.ApplyDamage))]
     internal static class WingPilotFatalDamagePatch
@@ -23,7 +22,7 @@ namespace BoscaliSummer.Modules.Wing.Runtime
                 ___hitPoints - (pierceDamage + blastDamage + fireDamage + impactDamage) >= 0f) return;
             WingPilot pilot = WingPilotRoster.Of(__instance.aircraft);
             if (pilot == null) return;
-            // Capture before native death handling can retire the player's taken-over pilot.
+
             pilot.LossCause = ((pierceDamage > 0f ? "Projectile + " : "") +
                                (blastDamage > 0f ? "Explosion + " : "") +
                                (fireDamage > 0f ? "Fire + " : "") +
@@ -34,7 +33,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
     [HarmonyPatch]
     internal static class WingPilotKillerPatch
     {
-        // Patch the received RPC body as well as host execution, including late kill messages.
         private static MethodBase TargetMethod() => KillMessageRpc.Target();
 
         [HarmonyPrefix]

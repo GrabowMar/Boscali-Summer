@@ -5,14 +5,6 @@ using UnityEngine;
 
 namespace NOAvionics
 {
-    /// <summary>
-    /// Vertical flow of parts inside a page. A line is one full-width part or N equal columns.
-    /// Every line is measured at its real width, so copy wraps and the line grows — nothing clips.
-    /// Parts that change height after the first layout (text arrives, rows appear, a part hides) re-lay the
-    /// page: kit setters report through <see cref="AvPart.Changed"/> (checked every fast tick) and a slow
-    /// sweep re-measures every part of a visible page, so content can never spill over its neighbour.
-    /// Lines whose parts are all hidden collapse, gap included.
-    /// </summary>
     public sealed class AvFlow
     {
         private static readonly ProfilerMarker RelayoutMarker = new ProfilerMarker("NOA.UI.Relayout");
@@ -35,7 +27,6 @@ namespace NOAvionics
             HookTicks();
         }
 
-        /// <summary>The part that hosts this flow (a card), told when the flow's height changes.</summary>
         internal AvPart Host;
 
         public RectTransform Content { get; }
@@ -47,7 +38,6 @@ namespace NOAvionics
 
         private float viewport;
 
-        /// <summary>Visible page height. Content shorter than this gives its leftover height to parts with <see cref="AvPart.Grow"/>.</summary>
         public float ViewportHeight
         {
             get => viewport;
@@ -118,14 +108,13 @@ namespace NOAvionics
         {
             if (tickHooked || Ticker == null) return;
             tickHooked = true;
-            Ticker.Add(-1, AvTickRate.Fast, FastTick);   // one entry per flow; the slow sweep runs every 5th tick
+            Ticker.Add(-1, AvTickRate.Fast, FastTick);
         }
 
         private int sweep;
 
         private void FastTick()
         {
-            // Keep hidden changes queued until this page is shown.
             if (!Visible()) return;
             if (++sweep >= 5) { sweep = 0; SlowTick(); }
             if (!pending && suspects.Count > 0)
@@ -134,18 +123,14 @@ namespace NOAvionics
             if (pending) Relayout();
         }
 
-        // Safety net for parts whose text changes without Changed() (custom parts writing TMP directly).
         private void SlowTick()
         {
             if (!Visible()) return;
-            // A parent card may already have measured this flow during the same tick.
-            // Only skip the duplicate scheduled sweep; explicit measurements still inspect direct TMP edits.
+
             if (!pending && suspects.Count == 0 && Ticker != null && Ticker.LayoutPass != 0 && measuredPass == Ticker.LayoutPass) return;
             EnsureLayout(Width);
         }
 
-        // Card measurement and safety sweeps share the same check. Re-measure for direct TMP edits,
-        // including offline flows, but only place children when their geometry actually changes.
         internal void EnsureLayout(float width)
         {
             width = Mathf.Max(0f, width);
@@ -184,7 +169,7 @@ namespace NOAvionics
                 pending = false;
                 suspects.Clear();
                 float before = ContentHeight;
-                // Pass 1: measure every line. Pass 2: hand leftover viewport height to growing lines, then place.
+
                 if (heights.Length < lines.Count)
                 {
                     heights = new float[lines.Count];
@@ -220,7 +205,7 @@ namespace NOAvionics
                 math.Reset();
                 for (int i = 0; i < lines.Count; i++)
                 {
-                    if (!live[i]) continue;   // a fully hidden line collapses, gap included
+                    if (!live[i]) continue;
                     AvPart[] line = lines[i];
                     int cols = lineColumns[i];
                     float h = heights[i] + (extra > 0f ? extra * grow[i] / weights : 0f);
@@ -252,7 +237,6 @@ namespace NOAvionics
         }
     }
 
-    /// <summary>Fills lines of N equal cells. Cells can be mixed with other parts in the same grid.</summary>
     public sealed class AvCellGrid
     {
         private readonly AvFlow flow;

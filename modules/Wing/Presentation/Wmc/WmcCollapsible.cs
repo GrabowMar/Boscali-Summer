@@ -2,9 +2,6 @@ using NOAvionics;
 
 namespace BoscaliSummer.Modules.Wing.Presentation
 {
-    /// <summary>Wraps a flow part that is sometimes not there (a plan lane nobody flies, the step editor with no step picked, the run
-    /// buttons while no plan runs): hidden, it takes no room in the flow line. <see cref="Set"/> says whether the state changed, so the
-    /// caller relayouts once.</summary>
     internal sealed class WmcCollapsible : AvPart
     {
         private readonly AvPart inner;
@@ -15,10 +12,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             Rect = part.Rect;
         }
 
-        // Visibility is the base AvPart.Shown (GameObject active); the flow reads it
-        // through the base type, so a second field here could only ever disagree.
-
-        /// <summary>Shows or hides the part; true when that changed it.</summary>
         public bool Set(bool on)
         {
             if (on == Shown) return false;

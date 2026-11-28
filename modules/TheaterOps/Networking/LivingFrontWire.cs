@@ -6,18 +6,11 @@ using Mirage.Serialization;
 
 namespace BoscaliSummer.Modules.TheaterOps.Networking
 {
-    /// <summary>
-    /// Body of the Living Front snapshot, protocol 3 (spec 6.1). Writers clip strings and counts and clamp the informational
-    /// numbers; a reader rejects a structural violation (a count over its cap, an enum or flag out of range, a string over its
-    /// length, a non-finite float where a finite one is required, a contradictory combination) by returning false.
-    /// </summary>
     internal static class LivingFrontWire
     {
         internal const int MaximumName = 32, MaximumCallsign = 24, MaximumDetail = 24, MaximumKey = 96, MaximumFaction = 64;
         private const int MaximumMarks = 8, MaximumTitle = 40, MaximumPilot = 32, MaximumGroup = 32;
         private const float MaximumCoordinate = 1e6f;
-
-        // ---------------------------------------------------------------- write
 
         internal static void WriteBody(NetworkWriter w, TheaterWarSnapshot b)
         {
@@ -87,7 +80,6 @@ namespace BoscaliSummer.Modules.TheaterOps.Networking
                 w.WriteByte((byte)outcome.Credits);
             }
 
-            // A struct is never null; the census is always sent and Known says whether it was measured.
             TheaterCensus c = b.Census;
             w.WriteByte(1);
             w.WriteByte(c.Known ? (byte)1 : (byte)0);
@@ -128,8 +120,6 @@ namespace BoscaliSummer.Modules.TheaterOps.Networking
             w.WriteString(NetText.Clip(op.PickedBy, MaximumCallsign)); w.WriteUInt64(op.PickedById);
             w.WriteByte(op.PickedByStaff ? (byte)1 : (byte)0); w.WriteSingle(op.LockSeconds);
         }
-
-        // ---------------------------------------------------------------- read
 
         internal static bool ReadBody(NetworkReader r, string faction, out TheaterWarSnapshot body)
         {
@@ -332,16 +322,13 @@ namespace BoscaliSummer.Modules.TheaterOps.Networking
             return true;
         }
 
-        // ---------------------------------------------------------------- helpers
-
-        /// <summary>null when the string is missing or longer than max: the caller rejects the message.</summary>
         internal static string Text(NetworkReader r, int max)
         {
             string value = r.ReadString();
             return value == null || value.Length > max ? null : value;
         }
 
-        private static bool Within(float value, float low, float high) => value >= low && value <= high;   // NaN fails both
+        private static bool Within(float value, float low, float high) => value >= low && value <= high;
         private static bool Coordinate(float value) => float.IsFinite(value) && Math.Abs(value) <= MaximumCoordinate;
         private static bool Unknown(byte value, int high) => value <= high || value == 255;
 

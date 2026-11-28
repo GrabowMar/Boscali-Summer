@@ -6,13 +6,10 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Vanguard.Runtime
 {
-    /// <summary>SKYWELL view of a receiver's weapon stations: what a handoff can serve, which rail is next, where it is.</summary>
     internal static class SkywellStations
     {
-        // Unboxed accessor (StationPoint runs twice a frame during a handoff): null if a game update renames the field.
         private static readonly AccessTools.FieldRef<MountedMissile, Vector3> MountedPosition = FindMountedPosition();
 
-        // Upper-case HUD names, built once per weapon (the HUD asks every 0.2 s and the radial every frame).
         private static readonly Dictionary<WeaponInfo, string> Names = new Dictionary<WeaponInfo, string>();
 
         private static AccessTools.FieldRef<MountedMissile, Vector3> FindMountedPosition()
@@ -21,7 +18,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             catch (Exception) { return null; }
         }
 
-        /// <summary>Stations the kit never serves: cargo, service kits, nuclear, massless, or not rearmable.</summary>
         public static bool Skip(WeaponStation s)
         {
             WeaponInfo info = s?.WeaponInfo;
@@ -29,7 +25,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
                    s.Weapons == null || s.Weapons.Count == 0 || s.Weapons[0] == null || !s.Weapons[0].Rearmable;
         }
 
-        /// <summary>One entry per <c>r.weaponStations</c> index, from live ammo.</summary>
         public static void Collect(Aircraft r, List<PitStation> into)
         {
             into.Clear();
@@ -47,14 +42,12 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
                     MassPerRound = info != null ? info.massPerRound : 0f,
                     CostPerRound = info != null ? info.costPerRound : 0f,
                     Skip = skip,
-                    // Only missile racks reload one rail per call. Guns, big pods and any other multi-weapon station swap as one
-                    // cassette: vanilla Rearm splits the count across the weapons (floor), so a one-round call could load nothing.
+
                     Belt = !skip && (info.gun || s.FullAmmo > 12 || !(s.Weapons[0] is MountedMissile)),
                 });
             }
         }
 
-        /// <summary>The weapon the next vanilla <c>Rearm(1)</c> reloads: missile racks refill from the last empty rail backwards.</summary>
         public static Weapon NextEmpty(WeaponStation s)
         {
             if (s == null || s.Weapons == null || s.Weapons.Count == 0) return null;
@@ -64,7 +57,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             return s.Weapons[0];
         }
 
-        /// <summary>World point of the rail the loader reloads. A fired rail slides away, so a missile mount uses its own mounted slot.</summary>
         public static Vector3 StationPoint(Aircraft r, int index)
         {
             if (r == null) return Vector3.zero;
@@ -74,11 +66,10 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             Vector3 p = w is MountedMissile mounted && t.parent != null && MountedPosition != null
                 ? t.parent.TransformPoint(MountedPosition(mounted))
                 : t.position;
-            // A weapon parked at the airframe origin means the anchor is not a real rail: fall back to the bounds heuristic.
+
             return (p - r.transform.position).sqrMagnitude < 0.25f ? SkywellBoard.PylonPoint(r) : p;
         }
 
-        /// <summary>Upper-case station name for the HUD, at most 14 characters.</summary>
         public static string Describe(WeaponStation s)
         {
             WeaponInfo info = s?.WeaponInfo;

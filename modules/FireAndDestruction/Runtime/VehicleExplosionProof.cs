@@ -7,7 +7,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Fire
 {
-    /// <summary>Disposable production-query fixture; owns no runtime fire behavior.</summary>
     public static class VehicleExplosionProof
     {
         public static Dictionary<string, object> Run(Dictionary<string, object> args)
@@ -82,7 +81,6 @@ namespace BoscaliSummer.Fire
             result["cooldownRestored"] = hadCooldown ? cooldowns.TryGetValue(key, out float restored) && restored == oldCooldown : !cooldowns.ContainsKey(key);
             return result;
         }
-
     }
 }
 #endif

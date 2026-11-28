@@ -8,19 +8,8 @@ using static BoscaliSummer.Core.Contracts.ScopeTone;
 
 namespace BoscaliSummer.Modules.Hud.Presentation
 {
-    /// <summary>
-    /// APPROACH (prototype: <c>pages/approach.js</c>): ILS and autoland. One dominant shape, the runway funnel: a perspective projection of the runway, a ground grid,
-    /// the approach lights and one glide-path gate per ladder step, seen from the aircraft (<see cref="ApproachCam"/>: runway-aligned, pitched to the flight path, in
-    /// the anamorphic scale that makes the diamond move like the ILS dot scales). The diamond (where the aim point is against the flight path) sits right of and below
-    /// the reticle when the aircraft is left and high, cross needles run through it. In the flare the ILS drops out and the horizon swings down; on the roll-out the
-    /// funnel becomes a plan view (runway left, the predicted stop point, the margin). Right: the distance ladder, radar altitude, sink rate, crosswind, the speed delta
-    /// bar and the gear and airbrake checks. The strip carries the autoland chain INTERCEPT, GLIDE, FLARE, ROLLOUT (a vertical lander over a pad: APPROACH, DESCENT,
-    /// TOUCHDOWN, with a plan view of the pad instead of the funnel). Feed: <see cref="ApproachScope"/> (Autopilot's provider: the landing autopilot's runway or, by hand,
-    /// the nearest field's). Live while the gear is out near a runway or pad, or while the autopilot flies. It moves every frame, so it repaints every frame while live.
-    /// </summary>
     internal sealed class ApproachPage : ScopePageBase
     {
-        // The funnel's panel (design units) at the standard body height; a taller body (no strip) moves the lower edge and the reference down.
         private const float FbX = 4f, FbY = 32f, FbW = 292f, FbH = 236f, BodyStd = 274f;
         private const float VpX0 = FbX, VpX1 = FbX + 266f, VpY0 = FbY + 34f, CenterX = 137f, CenterY = 156f;
         private const float Gw = 70f, Gh = 30f;
@@ -58,8 +47,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
 
         public override bool HasStrip => live && d.Autoland;
 
-        // ------------------------------------------------------------------------------------------------ poll
-
         public override bool Poll(in ScopeEnv env)
         {
             now = env.Now;
@@ -83,7 +70,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             return true;
         }
 
-        /// <summary>Events once: the autopilot takes the aircraft, a stage is entered, a deviation or the speed goes out.</summary>
         private void Edges(in ScopeEnv env)
         {
             if (!announced && d.Autoland)
@@ -101,7 +87,7 @@ namespace BoscaliSummer.Modules.Hud.Presentation
                 }
             }
             bool cSpd = CautionSpeed;
-            // By hand the target is a reference (a blend of the airframe's approach and landing speeds, not a game rule): only the autopilot's own target is announced.
+
             if (cSpd && !lastCautionSpeed && d.Autoland)
             {
                 float dv = d.SpeedMps - d.TargetMps;
@@ -117,8 +103,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
 
         private static string DistanceWord(float m, AvUnits u) => new string(Scratch, 0, AvUnitTable.DistanceReading(Scratch, 0, m, u)).ToUpperInvariant();
 
-        // ------------------------------------------------------------------------------------------------ header
-
         private bool CautionLoc => d.HasIls && ApproachMath.LocCaution(d.LocDeg);
 
         private bool CautionGs => d.HasIls && ApproachMath.GsCaution(d.GsDeg);
@@ -128,8 +112,8 @@ namespace BoscaliSummer.Modules.Hud.Presentation
         private void UpdateHeadline(AvUnits u)
         {
             int key;
-            string text = null;      // built only when the key changes (this runs at 10 Hz): a steady figure builds nothing
-            ScopeTone tone = Amber;      // the headline is the ROUTE card's status (refit 5.4): a caution, else the stage word in DIM
+            string text = null;
+            ScopeTone tone = Amber;
             bool flash = false;
             float dv = d.SpeedMps - d.TargetMps;
             if (!d.GearDown && d.Stage != ApproachStage.Rollout) { key = 1; text = "GEAR"; flash = true; }
@@ -160,8 +144,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
 
         public override ScopeHeadline Headline() => live ? new ScopeHeadline { Text = headlineText, Tone = headlineTone, Flash = headlineFlash } : default;
 
-        // ------------------------------------------------------------------------------------------------ gauges
-
         public override int Gauges(GaugeSpec[] into)
         {
             if (!live) return 0;
@@ -188,8 +170,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
         private float Progress() =>
             ApproachMath.StageProgress(d.Stage, d.Pad, d.DistanceM, d.Pad ? d.RadarAltM : Math.Max(0f, d.AimM - d.AlongM), d.TouchdownS, d.GroundMps, rolloutRef);
 
-        // ------------------------------------------------------------------------------------------------ paint
-
         public override void Paint(ScopeCanvas g, in PagePaint p)
         {
             if (!ScopeFeeds.TryRead(out d)) return;
@@ -208,8 +188,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             RightColumn(g, p.Now);
         }
 
-        // ---------------------------------------------------------------- clipped drawing in the viewport
-
         private void Line(ScopeCanvas g, float x1, float y1, float x2, float y2, ScopeTone tone, float alpha = 1f, float w = 1f, float dash = 0f, float gap = 0f, float offset = 0f)
         {
             if (ScreenClip.Line(ref x1, ref y1, ref x2, ref y2, VpX0, VpY0, VpX1, vpY1)) g.Line(x1, y1, x2, y2, tone, alpha, w, dash, gap, offset);
@@ -220,7 +198,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             if (cam.Segment(x1, y1, z1, x2, y2, z2, out float a, out float b, out float c, out float e)) Line(g, a, b, c, e, tone, alpha, w, dash, gap, offset);
         }
 
-        /// <summary>The runway-plane quad in <see cref="world"/> filled and/or outlined, cut to the viewport.</summary>
         private void WorldQuad(ScopeCanvas g, float x0, float z0, float x1, float z1, ScopeTone fill, float fillAlpha, ScopeTone line, float lineAlpha)
         {
             world[0] = x0; world[1] = 0f; world[2] = z0;
@@ -243,8 +220,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             if (rx >= VpX0 && rx + 2f <= VpX1 && ry >= VpY0 && ry + 2f <= vpY1) g.Fill(rx, ry, 2f, 2f, tone, alpha);
         }
 
-        // ---------------------------------------------------------------- the runway funnel
-
         private void Scene(ScopeCanvas g, float t)
         {
             float length = d.RunwayLength > 0f ? d.RunwayLength : 1800f, hw = (d.RunwayWidth > 0f ? d.RunwayWidth : 60f) * 0.5f, aim = d.AimM, az = d.AlongM;
@@ -253,7 +228,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             cam.Set(CenterX, cy, d.CrossM, d.HeightM, az, pitch);
             float yh = cam.Horizon;
 
-            // Ground tint below the horizon and the horizon with ticks (it swings down through the frame in the flare).
             if (yh < vpY1) { float y0 = Math.Max(VpY0, yh); g.Fill(VpX0, y0, VpX1 - VpX0, vpY1 - y0, Faint, 0.2f); }
             if (yh > VpY0 && yh < vpY1)
             {
@@ -261,7 +235,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
                 for (float x = VpX0 + 14f; x < VpX1; x += 28f) g.Line(x, yh - 2f, x, yh + 2f, Dim, 0.5f);
             }
 
-            // Ground grid: transverse lines stream toward you, longitudinal lines converge on the runway.
             for (float z = (float)Math.Ceiling((az + 80f) / 400f) * 400f; z < az + 7600f; z += 400f)
                 WorldLine(g, -1400f, 0f, z, 1400f, 0f, z, Dim, 0.3f * (1f - (z - az) / 8000f));
             for (int k = 0; k < 4; k++)
@@ -270,7 +243,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
                 WorldLine(g, x, 0f, az + 60f, x, 0f, az + 8000f, Dim, 0.28f);
             }
 
-            // The runway: outline, centre-line dashes, threshold bar, aim-point blocks, edge dots.
             WorldQuad(g, -hw, 0f, hw, length, Ink, 0.13f, Ink, 0.95f);
             for (float z = 40f; z < length - 40f; z += 120f) WorldLine(g, 0f, 0f, z, 0f, 0f, z + 50f, Dim, 0.9f);
             WorldQuad(g, -hw, 0f, hw, 22f, Hi, 0.9f, Hi, 0f);
@@ -278,11 +250,9 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             WorldQuad(g, 0.35f * hw, aim, 0.7f * hw, aim + 45f, Ink, 0.55f, Ink, 0f);
             for (float z = 0f; z <= length; z += 150f) { WorldDot(g, -hw, z, Hi, 0.85f); WorldDot(g, hw, z, Hi, 0.85f); }
 
-            // Approach lights: a centre line of dots every 30 m back from the threshold, crossbars at 150 / 300 / 420 m.
             for (float z = -420f; z < 0f; z += 30f) WorldDot(g, 0f, z, Hi, 0.8f);
             for (int k = 1; k <= 3; k++) { float z = k == 1 ? -150f : k == 2 ? -300f : -420f; WorldLine(g, -14f, 0f, z, 14f, 0f, z, Hi, 0.7f); }
 
-            // Glide-path tunnel: four edges and one frame per ladder step; frames fade as they grow.
             float slope = (float)Math.Tan(d.SlopeDeg * Math.PI / 180.0);
             if (glide)
             {
@@ -308,7 +278,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
                 }
             }
 
-            // The aim point (diamond) and cross needles, until the flare takes the ILS away.
             if (glide && cam.Point(0f, 0f, aim, out float pax, out float pay))
             {
                 float dx = Scalar.Clamp(pax, VpX0 + 16f, VpX1 - 16f), dy = Scalar.Clamp(pay, VpY0 + 14f, vpY1 - 14f);
@@ -316,7 +285,7 @@ namespace BoscaliSummer.Modules.Hud.Presentation
                 ScopeTone tone = caution ? Amber : Ink;
                 bool onPath = Math.Abs(dx - CenterX) < 9f && Math.Abs(dy - cy) < 7f;
                 float len = (float)Math.Sqrt((dx - CenterX) * (dx - CenterX) + (dy - cy) * (dy - cy));
-                // The path line toward the viewer (where the glide path runs when you are off it).
+
                 WorldLine(g, 0f, 0f, aim, 0f, (aim - (az + 140f)) * slope, az + 140f, tone, 0.5f, 1f, 5f, 4f, -t * 14f);
                 if (len > 14f)
                 {
@@ -331,14 +300,12 @@ namespace BoscaliSummer.Modules.Hud.Presentation
                 if (onPath) g.Diamond(dx, dy, 11f + 2f * ScopeCanvas.Pulse(t, 2f), Hi, false, 0.45f);
             }
 
-            // Flare: the radar altitude counts down under the reticle.
             if (d.Stage == ApproachStage.Flare)
             {
                 g.Text(ScopeStr.Cat("", (int)Math.Max(0f, Math.Round(AvUnitTable.Altitude(d.RadarAltM, units))), null), CenterX, cy + 40f, Hi, 22f, ScopeAlign.Center, true);
                 g.Text(units == AvUnits.Imperial ? "RA FT" : "RA M", CenterX, cy + 58f, Dim, 12f, ScopeAlign.Center);
             }
 
-            // Ownship reference (the flight path marker), fixed.
             g.Ring(CenterX, cy, 5f, Hi);
             g.Line(CenterX - 13f, cy, CenterX - 5f, cy, Hi); g.Line(CenterX + 5f, cy, CenterX + 13f, cy, Hi); g.Line(CenterX, cy - 5f, CenterX, cy - 11f, Hi);
         }
@@ -348,8 +315,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             Line(g, x, y, x + sx * len, y, Hi, alpha);
             Line(g, x, y, x, y + sy * len, Hi, alpha);
         }
-
-        // ---------------------------------------------------------------- the roll-out plan view
 
         private void Rollout(ScopeCanvas g, float t)
         {
@@ -367,14 +332,12 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             g.Line(x - hw, yEnd + 1f, x + hw, yEnd + 1f, Dim, 1f, 2f);
             for (float z = 500f; z < length; z += 500f) g.Line(x - hw - 6f, bot - z * ppm, x - hw, bot - z * ppm, Dim);
 
-            // Braking stretch: the path flown, a dashed line from the aircraft to the stop point, the stop tag.
             g.Line(x, bot - Math.Min(d.AimM, along) * ppm, x, yAlong, Hi, 0.55f, 2f);
             g.Dashed(x, yAlong - 8f, x, yStop, Hi, 1f, 1f, t * 10f);
             g.Line(x - hw - 3f, yStop, x + hw + 3f, yStop, Hi);
             g.PlateTag("STOP", x + hw + 8f, yStop, Ink);
             g.Jet(x, yAlong, 0f, 11f, Hi, true);
 
-            // Readouts either side of the strip.
             string u = units == AvUnits.Imperial ? "FT" : "M";
             g.Text("REMAIN", VpX0 + 8f, VpY0 + 16f, Dim);
             float rw = g.Text(ScopeStr.Cat("", ApproachMath.Round10(AvUnitTable.Altitude(remain, units)), null), VpX0 + 8f, VpY0 + 36f, Hi, 22f, ScopeAlign.Left, true);
@@ -391,11 +354,8 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             }
         }
 
-        // ---------------------------------------------------------------- a vertical lander over its pad
-
         private void PlanPad(ScopeCanvas g, float t)
         {
-            // Heading-up plan: the pad at its place from the aircraft, rings at a doubling range that holds it.
             float range = 50f, dist = (float)Math.Sqrt(d.PadX * d.PadX + d.PadY * d.PadY);
             while (range < dist * 1.15f && range < 6400f) range *= 2f;
             float cx = CenterX, r = Math.Min(VpX1 - VpX0, vpY1 - VpY0) * 0.5f - 6f, s = r / range;
@@ -414,18 +374,15 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             g.Ring(cx, cy, 14f, Ink, 0.35f);
         }
 
-        // ---------------------------------------------------------------- frame, dot scales, labels
-
         private void Chrome(ScopeCanvas g)
         {
             g.Box(FbX, FbY, FbW, FbH + extra, Faint, 0.9f);
-            g.Line(FbX, vpY1, FbX + FbW, vpY1, Faint, 0.9f);      // the rule under the runway sub-header, the ladder | stats divider and the rule above SPD are gone (LAYOUT.md 12.4)
+            g.Line(FbX, vpY1, FbX + FbW, vpY1, Faint, 0.9f);
             g.Line(VpX1, VpY0, VpX1, vpY1, Faint, 0.9f);
             bool scales = d.Stage <= ApproachStage.Glide && d.HasIls && !d.Pad;
             float right = FbX + FbW - 6f;
             if (scales)
             {
-                // The LOC (bottom) and GS (right) dot scales: the diamond uses the same pixels per degree, so scale and picture agree.
                 ScopeTone lc = CautionLoc ? Amber : Ink, gc = CautionGs ? Amber : Ink;
                 float by = vpY1 + 11f, rx = VpX1 + 13f;
                 g.Text("LOC", FbX + 6f, by, Dim);
@@ -445,7 +402,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
                 g.Text(d.Stage == ApproachStage.Rollout ? "ROLLOUT" : d.Stage == ApproachStage.Flare ? "FLARE" : "NO ILS", right, FbY + 27f, Hi, 12f, ScopeAlign.Right, true);
             }
 
-            // Field and runway (top-left); the crosswind rides the second line.
             g.FitText(d.Field ?? "", FbX + 6f, FbY + 11f, 205f, Ink, 12f, 12f);
             if (d.Pad) g.Text(d.Occupied ? "PAD OCCUPIED" : "PAD", FbX + 6f, FbY + 27f, d.Occupied ? Amber : Dim, 12f, ScopeAlign.Left, d.Occupied);
             else
@@ -457,7 +413,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             }
         }
 
-        /// <summary>The crosswind as words ("L6" and "L6KT"), rebuilt only when it or the units change.</summary>
         private void Crosswind()
         {
             int v = (int)Math.Round(AvUnitTable.Speed(Math.Abs(d.CrosswindMps), units));
@@ -467,8 +422,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             xwValue = (d.CrosswindMps >= 0f ? "L" : "R") + v;
             xwFull = xwValue + ScopeStr.SpeedUnit(units);
         }
-
-        // ---------------------------------------------------------------- right column
 
         private void Stat(ScopeCanvas g, string label, ReadOnlySpan<char> value, string unit, float x, float y)
         {
@@ -483,14 +436,12 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             bool imperial = units == AvUnits.Imperial;
             float rungM = imperial ? 1852f : 1000f;
 
-            // Distance to the threshold (or the pad): the big figure, and the ladder.
-            float toThr = d.Pad ? d.DistanceM : -d.AlongM, steps = d.Pad ? d.RadarAltM / (imperial ? 9.144f : 10f) : toThr / rungM;   // over a pad the ladder is the height: 10 m (30 ft) a rung
+            float toThr = d.Pad ? d.DistanceM : -d.AlongM, steps = d.Pad ? d.RadarAltM / (imperial ? 9.144f : 10f) : toThr / rungM;
             double figure = imperial ? Math.Abs(toThr) * 0.000539957 : Math.Abs(toThr) / 1000.0;
             float dw = g.Text(ScopeStr.Cat("", figure, 1, null), x0 + 2f, 46f, Hi, 22f, ScopeAlign.Left, true);
             g.Text(imperial ? "NM" : "KM", x0 + 6f + dw, 49f, Dim);
             g.Text(d.Pad ? "TO PAD" : toThr < 0f ? "ON RWY" : "TO THR", xr - 4f, 49f, Dim, 12f, ScopeAlign.Right);
 
-            // Ladder 5-4-3-2-1: the flown part dim and dashed, the remaining part solid, a dot filling as you pass it.
             float ym = ly - ppk * ApproachMath.LadderKm(steps);
             g.Dashed(lx, ly - ppk * 5.45f, lx, ym, Dim, 0.5f);
             g.Line(lx, ym, lx, ly, Ink, 0.9f);
@@ -503,14 +454,12 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             }
             g.Line(lx - 10f, ly, lx + 10f, ly, Hi, 1f, 2f);
             g.Text(d.Pad ? "GND" : "THR", lx + 14f, ly, Dim);
-            if (d.Stage != ApproachStage.Rollout) g.Chevron(lx, ym - 1f, 180f, 6f, Hi, true);      // on the runway the marker means nothing and would overprint the ground speed word
+            if (d.Stage != ApproachStage.Rollout) g.Chevron(lx, ym - 1f, 180f, 6f, Hi, true);
 
-            // Stats right of the ladder: radar altitude, sink rate, crosswind.
             Stat(g, "RA", ScopeStr.Cat("", (int)Math.Max(0f, Math.Round(AvUnitTable.Altitude(d.RadarAltM, units))), null), imperial ? "FT" : "M", sx, 70f);
             Stat(g, "V/S", ScopeStr.Cat("", AvUnitTable.Climb(-d.SinkMps, units), imperial ? 0 : 1, null), imperial ? "FPM" : "M/S", sx, 108f);
             if (d.HasWind) { Crosswind(); Stat(g, "XW", xwValue, ScopeStr.SpeedUnit(units), sx, 146f); }
 
-            // Speed block: a short tick ruler with one index mark at the speed delta (centre = the speed the approach wants, +-20 km/h); on the ground the ground speed and the brakes.
             float by = 206f + extra, bw = 128f, bx = x0 + 2f, labelY = 224f + extra;
             string speedUnit = ScopeStr.SpeedUnitSp(units);
             if (d.Stage != ApproachStage.Rollout)
@@ -535,12 +484,10 @@ namespace BoscaliSummer.Modules.Hud.Presentation
                 g.Text(d.Autoland ? "AUTO" : d.Airbrake ? "ON" : "OFF", bx + bw, labelY, Hi, 12f, ScopeAlign.Right);
             }
 
-            // Configuration checks: the gear, and the airbrake (the game has no flaps).
             Chip(g, x0, 238f + extra, "GEAR", d.GearDown, true, t);
             Chip(g, x0 + 70f, 238f + extra, "BRK", !(d.Airbrake && d.Stage != ApproachStage.Rollout), false, t);
         }
 
-        /// <summary>A short tick ruler (LAYOUT.md 12.4): nine DIM ticks, the middle one taller, and one 2 x 16 index mark at <paramref name="frac"/> across it. No track, no fill, no end labels.</summary>
         private static void Ruler(ScopeCanvas g, float x, float y, float w, float frac, ScopeTone tone)
         {
             for (int k = 0; k <= 8; k++)
@@ -560,14 +507,12 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             g.Text(label, x + 25f, y + 13f, ok ? Hi : Amber, 12f, ScopeAlign.Left, !ok);
         }
 
-        // ------------------------------------------------------------------------------------------------ strip: the autoland chain
-
         public override void PaintStrip(ScopeCanvas g, in PagePaint p)
         {
             if (!live || !d.Autoland) return;
             string[] names = d.Pad ? ApproachWords.Pad : ApproachWords.Runway;
             g.Text("AUTO", 4f, 13f, Ink, 12f, ScopeAlign.Left, true);
-            // The autoland chain (LAYOUT.md 12.4) as plain words: a ">" before each phase, the active one bold BRIGHT, the flown ones INK, the rest DIM, and one BRIGHT tick under the active word that grows with its progress.
+
             float x0 = 56f, cw = (p.W - x0 - 4f) / names.Length, prog = Progress();
             for (int i = 0; i < names.Length; i++)
             {

@@ -4,8 +4,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Spooktober.Runtime
 {
-    /// <summary>The embedded spooktober.bundle (nomodkit/mods/boscalisummer/tools/Compile-SpooktoberAssets.ps1), loaded once. <see cref="RadGhost"/> is null
-    /// when the bundle is missing or the shader is unsupported here (logged once): the rad look is then embers only.</summary>
     internal static class SpookAssets
     {
         private const string Resource = "BoscaliSummer.Spooktober.spooktober.bundle";
@@ -18,15 +16,15 @@ namespace BoscaliSummer.Modules.Spooktober.Runtime
         private static bool particlesAttempted;
 
         public static Shader RadGhost { get { Load(); return radGhost; } }
-        /// <summary>Hell's Army units (solid charred body, lava cracks); null when missing, like <see cref="RadGhost"/>.</summary>
+
         public static Shader Hellfire { get { Load(); return hellfire; } }
-        /// <summary>The hell portal's vortex disc; null when missing (the portal is then its embers only).</summary>
+
         public static Shader HellPortal { get { Load(); return hellPortal; } }
         internal static Shader HellMatter { get { Load(); return hellMatter; } }
         internal static Shader HellSky { get { Load(); return hellSky; } }
         internal static Shader AshSurface { get { Load(); return ashSurface; } }
         internal static Shader HellInfection { get { Load(); return hellInfection; } }
-        /// <summary>The RQL-authored prefab contains only native Unity particle components, with materials assigned by the portal.</summary>
+
         internal static GameObject PortalParticles { get { LoadParticles(); return portalParticles; } }
 
         internal static void Release()

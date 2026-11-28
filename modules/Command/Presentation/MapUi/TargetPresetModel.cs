@@ -4,12 +4,6 @@ using System.Text;
 
 namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 {
-    /// <summary>
-    /// A captured target-filter state: one faction toggle per side, the enabled unit
-    /// classes, the enabled platform types, and the laser toggle. Tokens are stable
-    /// definition identities (unit-type names and vehicle-type names), so a preset
-    /// survives a changed catalog by ignoring entries it no longer recognises.
-    /// </summary>
     internal sealed class TargetPresetSnapshot
     {
         public string Name = "";
@@ -36,11 +30,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 
     internal enum TargetPresetSaveResult { Ok, EmptyName, ReservedName, NameInUse, LibraryFull, NotReady }
 
-    /// <summary>
-    /// The player's saved presets and their three quick slots. Pure and bounded: every
-    /// list has a hard ceiling, names are sanitised to a separator-free alphabet, and no
-    /// method throws on malformed stored text.
-    /// </summary>
     internal sealed class TargetPresetLibrary
     {
         public const int SlotCount = 3;
@@ -116,7 +105,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             return true;
         }
 
-        /// <summary>Assign a catalog name to a slot, moving it out of any other slot.</summary>
         public bool Assign(string name, int slot)
         {
             if (slot < 0 || slot >= SlotCount) return false;
@@ -197,8 +185,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
         }
     }
 
-    /// <summary>Current filter state, as tokens per entry, so pure matching cannot drift
-    /// from the rebuilt panel's entry loop.</summary>
     internal sealed class TargetPresetState
     {
         public bool FollowHud;
@@ -211,7 +197,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
         public bool[] VehicleEnabled = new bool[0];
     }
 
-    /// <summary>Pure preset policy: identity, matching, name hygiene, and the stored form.</summary>
     internal static class TargetPresetRules
     {
         public const string FormatVersion = "1";
@@ -222,7 +207,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             TargetPresetLibrary.CustomProfile,
         };
 
-        /// <summary>Uppercase, separator-free, 14 characters at most; empty when unlike a name.</summary>
         public static string SanitiseName(string raw)
         {
             if (string.IsNullOrEmpty(raw)) return "";
@@ -255,7 +239,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             return false;
         }
 
-        /// <summary>Drop unsafe/duplicate tokens and cap the list; names and tokens share no separator.</summary>
         public static void Normalise(TargetPresetSnapshot preset)
         {
             CleanTokens(preset.Classes);
@@ -292,7 +275,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
         public static string JoinTokens(List<string> tokens) =>
             tokens == null ? "" : string.Join("+", tokens.ToArray());
 
-        /// <summary>An entry is enabled when any of its definitions is in the preset.</summary>
         public static bool Includes(IReadOnlyList<string> entryTokens, IReadOnlyList<string> presetTokens)
         {
             if (entryTokens == null || presetTokens == null) return false;
@@ -305,7 +287,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
         public static bool FactionExpected(TargetPresetSnapshot preset, bool sameFaction) =>
             sameFaction ? preset.Friendly : preset.Hostile;
 
-        /// <summary>Entry-by-entry comparison; HUD linking owns the filters and never matches.</summary>
         public static bool Matches(TargetPresetSnapshot preset, TargetPresetState state)
         {
             if (preset == null || state == null || state.FollowHud) return false;
@@ -338,7 +319,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             }
         }
 
-        /// <summary>One-line filter description for the library: factions, classes, platforms, laser.</summary>
         public static string Summary(TargetPresetSnapshot preset)
         {
             if (preset == null) return "NO PRESET";
@@ -374,7 +354,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             return text.ToString();
         }
 
-        /// <summary>The stored one-preset form: name;laser;friendly;hostile;classes;vehicles.</summary>
         public static string EncodePreset(TargetPresetSnapshot preset) =>
             preset.Name + ";" + (preset.Laser ? 1 : 0) + ";" + (preset.Friendly ? 1 : 0) + ";" +
             (preset.Hostile ? 1 : 0) + ";" + JoinTokens(preset.Classes) + ";" + JoinTokens(preset.Vehicles);

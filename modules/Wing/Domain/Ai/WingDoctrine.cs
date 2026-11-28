@@ -2,8 +2,6 @@ using System;
 
 namespace BoscaliSummer.Modules.Wing.Domain
 {
-    /// <summary>MSL GUARD: Off holds the slot against a missile with countermeasures only; Self breaks. Wing and Lead are
-    /// read from old settings and fly as Self.</summary>
     public enum MissileGuard
     {
         Off,
@@ -12,15 +10,12 @@ namespace BoscaliSummer.Modules.Wing.Domain
         Lead,
     }
 
-    /// <summary>Press holds heading against a radar missile while the member's own radar-guided missile flies. Break notches,
-    /// beams, or flares.</summary>
     public enum MissileResponse
     {
         Break,
         Press,
     }
 
-    /// <summary>Slot interval: scales the formation's spacing preset per element (<see cref="WingDoctrineRules.SpacingScale"/>).</summary>
     public enum FormationInterval
     {
         Close,
@@ -28,7 +23,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
         Open,
     }
 
-    /// <summary>Standing targets while the aircraft is holding a slot, orbit, or patrol.</summary>
     public enum TargetPolicy
     {
         Hold,
@@ -38,14 +32,12 @@ namespace BoscaliSummer.Modules.Wing.Domain
         Cover,
     }
 
-    /// <summary>Standing weapon range. Explicit Attack and Splash always use the long range.</summary>
     public enum EngagementReach
     {
         Slot,
         Long,
     }
 
-    /// <summary>Allowed standing target class. Cover does not use this; it picks one aircraft threat.</summary>
     public enum DoctrineAllow
     {
         None,
@@ -54,8 +46,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
         AirAndGround,
     }
 
-    /// <summary>Which weapons a member may use (spec WMC rebuild R3): NoAirToGround keeps every store but air targets only.
-    /// Jammers are always allowed; SARH missiles only while the member's radar is wanted on.</summary>
     public enum WeaponsPolicy
     {
         Auto,
@@ -64,7 +54,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
         NoAirToGround,
     }
 
-    /// <summary>The member's radar: on, silent until engaged, or off (spec WMC rebuild R3).</summary>
     public enum RadarPolicy
     {
         On,
@@ -72,11 +61,8 @@ namespace BoscaliSummer.Modules.Wing.Domain
         Off,
     }
 
-    /// <summary>One doctrine setting. Targets, Reach, Weapons and Radar may differ per aircraft
-    /// (<see cref="MemberDoctrines"/>); the others are element-wide.</summary>
     internal enum DoctrineAxis : byte { Guard, Response, Interval, Spread, Targets, Reach, Weapons, Radar }
 
-    /// <summary>Wing-wide standing behaviour. Orders and weapon preference stay on each aircraft.</summary>
     public readonly struct WingDoctrine : IEquatable<WingDoctrine>
     {
         public readonly MissileGuard Guard;
@@ -88,8 +74,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
         public readonly WeaponsPolicy Weapons;
         public readonly RadarPolicy Radar;
 
-        /// <summary>Every axis, always (R3 research: an optional weapons or radar argument would let a rebuild from the six
-        /// old axes silently reset them).</summary>
         public WingDoctrine(MissileGuard guard, MissileResponse response, FormationInterval interval,
             bool spreadWhenThreatened, TargetPolicy targets, EngagementReach reach, WeaponsPolicy weapons, RadarPolicy radar)
         {
@@ -115,7 +99,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             MissileGuard.Self, MissileResponse.Break, FormationInterval.Open, true,
             TargetPolicy.Both, EngagementReach.Long, WeaponsPolicy.Auto, RadarPolicy.On);
 
-        /// <summary>RESERVE, ESCORT, SWEEP, or CUSTOM, from the six profile axes (a silent SWEEP is still SWEEP).</summary>
         public string PatternName
         {
             get
@@ -127,7 +110,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             }
         }
 
-        /// <summary>Reserve, then Escort, then Sweep. Custom advances to Reserve. A preset clears weapons and radar.</summary>
         public WingDoctrine NextPattern()
         {
             if (SameProfile(Reserve)) return Escort;
@@ -139,7 +121,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             Guard == p.Guard && Response == p.Response && Interval == p.Interval &&
             SpreadWhenThreatened == p.SpreadWhenThreatened && Targets == p.Targets && Reach == p.Reach;
 
-        /// <summary><paramref name="axis"/>'s value as a byte (Spread: 1 spread, 0 not).</summary>
         internal byte Get(DoctrineAxis axis)
         {
             switch (axis)
@@ -155,7 +136,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             }
         }
 
-        /// <summary>This doctrine with one axis changed.</summary>
         internal WingDoctrine With(DoctrineAxis axis, byte value) => new WingDoctrine(
             axis == DoctrineAxis.Guard ? (MissileGuard)value : Guard,
             axis == DoctrineAxis.Response ? (MissileResponse)value : Response,
@@ -166,8 +146,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             axis == DoctrineAxis.Weapons ? (WeaponsPolicy)value : Weapons,
             axis == DoctrineAxis.Radar ? (RadarPolicy)value : Radar);
 
-        /// <summary>The word an order carries for <paramref name="axis"/>'s value <paramref name="v"/> (null: no such
-        /// value).</summary>
         internal static string ValueName(DoctrineAxis axis, byte v)
         {
             switch (axis)
@@ -185,8 +163,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
 
         private static string Name<T>(T value) where T : struct => Enum.IsDefined(typeof(T), value) ? value.ToString() : null;
 
-        /// <summary>A value word of <paramref name="axis"/> ("Silent", "NoSpread", "Std"); numbers and other axes' words
-        /// are not.</summary>
         internal static bool TryAxisValue(DoctrineAxis axis, string text, out byte value)
         {
             value = 0;
@@ -210,7 +186,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             return ok;
         }
 
-        /// <summary>A defined name of <typeparamref name="T"/> only (Enum.TryParse also takes any number).</summary>
         private static bool TryName<T>(string text, out T value) where T : struct =>
             TryToken(text, out value) && Word(text) && Enum.IsDefined(typeof(T), value);
 
@@ -241,7 +216,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
                 return true;
             }
 
-            // Six values (0.9 and M7b lines: weapons and radar default) or eight.
             string[] parts = trimmed.Split(',');
             if (parts.Length != 6 && parts.Length != 8) return false;
             if (!TryToken(parts[0], out MissileGuard guard)) return false;

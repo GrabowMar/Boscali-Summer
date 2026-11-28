@@ -7,9 +7,6 @@ using BoscaliSummer.Modules.Wing.Domain;
 using BoscaliSummer.Core.Math;
 namespace BoscaliSummer.Modules.Wing.Runtime
 {
-    /// <summary>Reads a live <see cref="Airbase"/> into the Pure <see cref="AirbaseSample"/> (the same shape as the
-    /// nomodkit airbase dump): runways with their entry and exit points, the taxi network's roads, hangars, service
-    /// points (private) and vertical pads, global metres. A private member that cannot be read gives an empty list.</summary>
     internal static class AirbaseAdapter
     {
         private static readonly FieldInfo ServicePointsField = AccessTools.Field(typeof(Airbase), "servicePoints");
@@ -78,7 +75,7 @@ namespace BoscaliSummer.Modules.Wing.Runtime
                 foreach (Airbase.VerticalLandingPoint v in a.verticalLandingPoints)
                     if (v != null && v.point != null) pads.Add(new WingPose(v.point.GlobalPosition().ToVec3(), v.point.forward.ToVec3()));
             sample.Pads = pads.ToArray();
-            // In-game 2026-09-28: Opal Airport listed a hangar on another island; nothing far from the field is taxied from or to.
+
             string dropped = FieldBounds.Prune(sample);
             if (dropped != null) WingLog.Logger.LogWarning("[Ground] " + a.name + ": not part of the field, not used: " + dropped);
             return sample;

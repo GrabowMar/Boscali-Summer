@@ -3,11 +3,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Support.Runtime
 {
-    /// <summary>
-    /// Scales one ground radar's detection range. Verified vanilla seam: <c>Radar.RadarParameters</c> is a public <c>RadarParams</c> struct field and
-    /// its <c>maxRange</c> drives both <c>Radar.GetRadarRange()</c> and the in-range test and signal in <c>Radar.RadarCheck()</c>. The first touch of a
-    /// radar remembers its own baseline, so a restore always writes back the original number and a scene reset never leaves a jammed radar behind.
-    /// </summary>
     internal sealed class CyberRadarScaler
     {
         private sealed class Entry { public Radar Radar; public float Baseline, Factor; public bool Touched; }
@@ -45,7 +40,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
             entry.Factor = factor;
         }
 
-        /// <summary>Radars no effect touched this pass are restored (an effect ended) or forgotten (the radar was destroyed).</summary>
         public void End()
         {
             drop.Clear();

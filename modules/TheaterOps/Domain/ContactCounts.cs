@@ -12,12 +12,10 @@ namespace BoscaliSummer.Modules.TheaterOps.Domain
 
     internal struct RingCounts { internal int NearFriendly, NearHostile, HostileAirNear, ReachFriendlyGround, ReachFriendlyOther, ReachHostile, Carriers; }
 
-    /// <summary>What stands around a front, counted once in a 3 km presence ring and once in the reach ring (annex 01 E3).</summary>
     internal static class ContactCounts
     {
         internal const float NearRadius = 3000f;
 
-        /// <summary>Counts the fixes around (x, z) in both rings, edges inclusive. Non-finite fixes are skipped. reachRadius is the caller's (LivingWarRules.ReachRadius); a bad one leaves the reach counts at zero. Tracked hostile aircraft count in HostileAirNear only, never in the ground ratio.</summary>
         internal static RingCounts Count(IReadOnlyList<ContactFix> fixes, int count, float x, float z, float reachRadius)
         {
             var rings = new RingCounts();

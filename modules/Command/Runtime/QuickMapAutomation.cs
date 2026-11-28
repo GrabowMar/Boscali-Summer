@@ -9,10 +9,6 @@ using static BoscaliSummer.Core.Diagnostics.AutomationArgs;
 
 namespace BoscaliSummer.Modules.Command.Runtime
 {
-    /// <summary>
-    /// Explicit nomodkit single-player test hook (<c>tests/ingame/quick-map.json</c>); inert outside a sim run.
-    /// Drives the Quick Map (<c>MapHoldKey</c>) hold state, zoom, orientation, and overlays in memory without touching saved config.
-    /// </summary>
     public static class QuickMapAutomation
     {
         private static readonly AccessTools.FieldRef<DynamicMap, Dictionary<Airbase, AirbaseMapIcon>> AirbasesRef =

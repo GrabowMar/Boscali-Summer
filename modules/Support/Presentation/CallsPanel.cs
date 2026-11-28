@@ -20,19 +20,8 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Support.Presentation
 {
-    /// <summary>The two tabs of the OPS bezel page.</summary>
     internal enum OpsTab : byte { Fronts = 1, Perks = 2 }
 
-    /// <summary>
-    /// The OPS bezel page, in the shared console frame every other MFD panel wears (<see cref="AvConsole"/>): header, the country strip, two icon
-    /// tabs and the footer that carries the page's live state and the hover help. FRONTS shows the three fronts as cards (status stamp,
-    /// superiority, directive, queue, then the blocker or the programme in hand) with an OPEN button each (the windows are <see cref="FrontController"/>'s);
-    /// PERKS lists the pilot's perks by front as call cards (clicking one ARMS it: arming spends nothing). A strip pinned under the tabs (outside
-    /// the scroller) shows the armed or inspected perk and carries ARM / FIRE / DISARM, so those never scroll away; the cruise block (ADD LEG,
-    /// CANCEL PICK, CLEAR ROUTE) heads the PERKS page while a salvo flies. The posted strike packages are jobs on MIS JOBS (<see cref="SupportJobs"/>).
-    /// Keys 1-2 switch tabs only while the pointer is over the page, and never a key a favourite is bound to. The panel owns no policy: every figure
-    /// comes from <see cref="SupportManager"/> and every press goes through <see cref="CallsController"/> or <see cref="FrontController"/>.
-    /// </summary>
     internal sealed class CallsPanel : MonoBehaviour, ISceneService
     {
         private const float Width = AvTokens.PanelWidth;
@@ -71,7 +60,6 @@ namespace BoscaliSummer.Modules.Support.Presentation
         private static string Count(string[] words, int n) => words[Math.Max(0, Math.Min(n, words.Length - 1))];
         private OpsTab tab = OpsTab.Fronts;
 
-        // Local inspection state: which perk the strip shows. Inspecting never arms or spends.
         private SupportActionId? inspectedPerk, lastArmed;
 
         private float nextRefresh, failedUntil;
@@ -111,7 +99,7 @@ namespace BoscaliSummer.Modules.Support.Presentation
         {
             if (installer.Failed || manager == null || calls == null) return;
             if (!installer.Tick()) return;
-            if (Time.unscaledTime < failedUntil) return; // a fault backs the page off for a moment instead of killing it
+            if (Time.unscaledTime < failedUntil) return;
 
             bool visible = console != null && screen.isActive && SceneSingleton<DynamicMap>.i?.maximizedMapCanvas?.isActiveAndEnabled == true;
             if (visible) PollTabKeys();
@@ -127,9 +115,6 @@ namespace BoscaliSummer.Modules.Support.Presentation
             }
         }
 
-        // ---- Tab keys ---------------------------------------------------------------------------------
-
-        /// <summary>Digit keys 1-2 pick a tab, only with the pointer over the page (in flight the keys belong to the weapons), never while typing or with a modifier held.</summary>
         private void PollTabKeys()
         {
             if (!Input.anyKeyDown) return;
@@ -140,13 +125,12 @@ namespace BoscaliSummer.Modules.Support.Presentation
             for (int d = 1; d <= 2; d++)
             {
                 if (!Input.GetKeyDown(KeyCode.Alpha0 + d) && !Input.GetKeyDown(KeyCode.Keypad0 + d)) continue;
-                if (FavouriteOwns(KeyCode.Alpha0 + d) || FavouriteOwns(KeyCode.Keypad0 + d)) return; // one keypress, one action: a bound favourite wins, the tab does not switch
+                if (FavouriteOwns(KeyCode.Alpha0 + d) || FavouriteOwns(KeyCode.Keypad0 + d)) return;
                 if ((OpsTab)d != tab) console.SetPage(d - 1);
                 return;
             }
         }
 
-        /// <summary>True when a filled favourite slot is bound to exactly this bare key (CallsController polls it as a hotkey).</summary>
         private bool FavouriteOwns(KeyCode key)
         {
             for (int i = 0; i < calls.Favourites.Length; i++)
@@ -165,8 +149,6 @@ namespace BoscaliSummer.Modules.Support.Presentation
             Camera cam = pageCanvas != null && pageCanvas.renderMode != RenderMode.ScreenSpaceOverlay ? pageCanvas.worldCamera : null;
             return RectTransformUtility.RectangleContainsScreenPoint(root, Input.mousePosition, cam);
         }
-
-        // ---- Installation ----------------------------------------------------------------
 
         private RectTransform BuildScreen(RectTransform rootRect, float height)
         {
@@ -188,13 +170,11 @@ namespace BoscaliSummer.Modules.Support.Presentation
             CountryStrip.Mount(console);
             console.PageChanged += OnPage;
 
-            // FRONTS: the player's allocation (their own share; the strip above is the faction's), then three cards.
             AvFlow p0 = console.Page(0);
             allocationRow = p0.Add(new AvRow(p0.Content));
             allocationRow.Help = "ALLOCATION: your own share, spent on perks, programmes and posted strikes. AHEAD counts the fronts where your side holds superiority.";
             for (int i = 0; i < cards.Length; i++) cards[i] = p0.Add(new FrontCardPart(p0.Content, (Front)i, OpenFront));
 
-            // PERKS: the flying cruise's block (only while one flies), then the perks grouped by front as call cards. The pinned strip sits over the top of the page.
             float stripSpace = OrderStrip.Height - AvGridTokens.Gap;
             AvFlow p1 = console.Page(1);
             p1.Space(stripSpace);
@@ -213,8 +193,6 @@ namespace BoscaliSummer.Modules.Support.Presentation
             console.Orders(1, "Click a perk to arm it, aim (pod, laser or map), then FIRE. Nothing is spent until FIRE.");
             console.Finish();
 
-            // The strip is a direct child of the console, after every page canvas, so it draws and takes clicks over scrolled content. It is
-            // seated just under the tab bar: the body rect is page > viewport > body in the console's own hierarchy.
             strip = new OrderStrip(console.Root, StripPress, () => { calls?.Disarm(); nextRefresh = 0f; });
             console.Ticker.Register(strip);
             var bodyRect = (RectTransform)console.Page(0).Content.parent.parent;
@@ -228,16 +206,14 @@ namespace BoscaliSummer.Modules.Support.Presentation
             fronts?.Open(front);
         }
 
-        /// <summary>The strip's primary button: ARM prepares (and never fires), FIRE sends only the exact perk armed right now.</summary>
         private void StripPress(bool fire, int id)
         {
             if (calls == null) return;
             var perk = (SupportActionId)id;
             if (fire) calls.FireArmed(perk); else calls.Arm(perk);
-            nextRefresh = 0f; // repaint on the next frame: the press feedback does not wait for the 0.2 s tick
+            nextRefresh = 0f;
         }
 
-        /// <summary>A perk card click arms it (arming spends nothing; an armed perk stays armed, so a second click can never fire it). A refused arm still shows the perk and why in the strip.</summary>
         private void InspectPerk(SupportActionId id)
         {
             inspectedPerk = id;
@@ -258,7 +234,6 @@ namespace BoscaliSummer.Modules.Support.Presentation
             if (strip != null) strip.Rect.gameObject.SetActive(tab != OpsTab.Fronts);
         }
 
-        /// <summary>Maximize the map, press the OPS bezel and open <paramref name="next"/>, as the player would (automation).</summary>
         internal void OpenForAutomation(OpsTab next)
         {
             DynamicMap map = SceneSingleton<DynamicMap>.i;
@@ -270,15 +245,15 @@ namespace BoscaliSummer.Modules.Support.Presentation
         internal void SelectTab(OpsTab next) => console?.SetPage((int)next - 1);
 
 #if !PUBLIC_RELEASE
-        /// <summary>Automation: what a perk card click does.</summary>
+
         internal void ClickPerk(SupportActionId id) => InspectPerk(id);
-        /// <summary>Automation: the strip's primary button (ARM or FIRE, as painted).</summary>
+
         internal void PressStrip()
         {
             StripView sv = view.PerkStrip;
             if (sv.Has && sv.PrimaryEnabled) StripPress(sv.PrimaryFire, sv.Id);
         }
-        /// <summary>Automation: the strip's DISARM button.</summary>
+
         internal void PressDisarm() { calls?.Disarm(); nextRefresh = 0f; }
 #endif
 
@@ -286,10 +261,8 @@ namespace BoscaliSummer.Modules.Support.Presentation
         internal bool ScreenActive => screen != null && screen.isActive;
         internal OpsTab Tab => tab;
         internal RectTransform ConsoleRoot => ConsoleRootOrNull;
-        /// <summary>The figures last painted (automation reads them back).</summary>
-        internal OpsPageView View => view;
 
-        // ---- Refresh and paint ------------------------------------------------------------
+        internal OpsPageView View => view;
 
         private void Refresh()
         {
@@ -312,7 +285,6 @@ namespace BoscaliSummer.Modules.Support.Presentation
             Paint(view);
         }
 
-        /// <summary>The strip follows the live order: a perk that just became armed (here or from a hotkey) is the one inspected.</summary>
         private void FollowArm()
         {
             SupportActionId? armed = calls.Armed;
@@ -327,11 +299,10 @@ namespace BoscaliSummer.Modules.Support.Presentation
             return aimGrid;
         }
 
-        /// <summary>Paints the open page (FRONTS' allocation line included), the pinned strip and the footer from <paramref name="v"/> (the harness feeds fixtures here).</summary>
         internal void Paint(OpsPageView v)
         {
             if (console == null) return;
-            // Only the open page is painted; OnPage forces a refresh the moment another one is picked, so it repaints then.
+
             if (tab == OpsTab.Fronts)
             {
                 allocationRow?.Set("ALLOCATION", Count(AheadWords, v.FrontsAhead), OpsPageViews.Ap(v.Allocation), v.Alerts > 0 ? AvState.Danger : v.Allocation > 0 ? AvState.Ready : AvState.Caution);
@@ -340,7 +311,7 @@ namespace BoscaliSummer.Modules.Support.Presentation
 
             if (tab == OpsTab.Perks)
             {
-                bool cruiseOn = v.CruiseFlying || v.Steering; // the block exists only while there is a salvo to steer
+                bool cruiseOn = v.CruiseFlying || v.Steering;
                 cruisePart.SetShown(cruiseOn);
                 if (cruiseOn) cruisePart.Paint(v);
                 foreach (PerkRowView p in v.Perks)

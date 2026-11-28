@@ -11,13 +11,8 @@ namespace BoscaliSummer.Modules.Wing.Configuration
 {
     internal enum RadioLevel { Off, Essential, Full }
 
-    /// <summary>What the map and HUD mark (spec WMC program §5).</summary>
     internal enum HighlightMode { Off, Wing, WingAndTargets }
 
-    /// <summary>Wing Command 1.0 settings, owned by Boscali Summer's shared config file.
-    /// Data files (formations, profiles, roster) live under <see cref="DataRoot"/>.
-    /// The Avionics keys are gone on purpose: Command owns that section and its
-    /// bridge applies it; a second bind would share one entry and fight it.</summary>
     internal sealed class WingConfig : IChatterSettings
     {
         internal const int SchemaVersion = 1;
@@ -26,13 +21,8 @@ namespace BoscaliSummer.Modules.Wing.Configuration
 
         private static bool? simRun;
 
-        /// <summary>A nomodkit sim run (<c>NOMODKIT_SIM_SCENARIO</c> set in the game's environment). Audit 2026-09-28: every sim
-        /// run's mission-end tally wrote the player's pilots.user.json, and its debriefs, plans, routes, telemetry and loadout
-        /// templates landed in the player's files too. A sim run still reads the player's airframes and tuning (so it flies as the
-        /// player's game does) but keeps every record it writes under <see cref="RecordsRoot"/>.</summary>
         internal static bool SimRun => simRun ?? (simRun = !string.IsNullOrEmpty(System.Environment.GetEnvironmentVariable("NOMODKIT_SIM_SCENARIO"))).Value;
 
-        /// <summary>Where the player's records live: <see cref="DataRoot"/>, or its <c>sim</c> folder in a sim run.</summary>
         internal static string RecordsRoot => SimRun ? Path.Combine(DataRoot, "sim") : DataRoot;
 
         public ConfigEntry<WingMode> Mode { get; }
@@ -58,15 +48,14 @@ namespace BoscaliSummer.Modules.Wing.Configuration
         public ConfigEntry<KeyboardShortcut> KeyApVerticalSpeed { get; }
         public ConfigEntry<KeyboardShortcut> KeyApSpeed { get; }
         public ConfigEntry<KeyboardShortcut> KeyApOff { get; }
-        /// <summary>The wing key (spec 2026-10-04 §2): hold it for the Call Ladder; with 1-6 a stance, with a command-card letter an order.</summary>
+
         public ConfigEntry<KeyboardShortcut> KeyWing { get; }
-        /// <summary>The wing key on a joystick button (device:button, as the Hotas section); empty is unbound.</summary>
+
         public ConfigEntry<string> HotasWingKey { get; }
-        /// <summary>Spec M7 §4: joystick bindings by command name, and the button logger.</summary>
+
         public System.Collections.Generic.KeyValuePair<string, ConfigEntry<string>>[] Hotas { get; }
         public ConfigEntry<bool> HotasLogButtons { get; }
 
-        /// <summary>The commands a joystick button can run (Hotas section order).</summary>
         internal static readonly string[] HotasCommands =
         {
             "CallWingman", "FormUp", "NextShape", "NextSpacing", "Dismiss", "Engage", "Disengage", "AttackTarget", "Splash",
@@ -95,7 +84,6 @@ namespace BoscaliSummer.Modules.Wing.Configuration
         public ConfigEntry<bool> DevTools { get; }
         public ConfigEntry<bool> Overlay { get; }
 
-        // The Radio section is read by the Chatter module through this contract; the keys stay here.
         ChatterLevel IChatterSettings.Radio => (ChatterLevel)System.Math.Min(2, System.Math.Max(0, (int)Radio.Value));
         string IChatterSettings.VoicePacks => VoicePacks.Value;
         string IChatterSettings.PackConditions => PackConditions.Value;
@@ -251,8 +239,6 @@ namespace BoscaliSummer.Modules.Wing.Configuration
                     Order = 65,
                 }));
 
-            // Renamed from VerboseLogging: the shared file already has that key, and a
-            // second bind would silently share one entry between two features.
             VerboseLogging = c.Bind("Debug", "WingVerboseLogging", false, new ConfigDescription(
                 "Log decisions, state transitions and flight diagnostics. Applies immediately.",
                 null, new ConfigurationManagerAttributes { DispName = "Debug action logging", Order = 60 }));

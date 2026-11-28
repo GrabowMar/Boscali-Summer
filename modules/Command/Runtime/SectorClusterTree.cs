@@ -1,17 +1,5 @@
-
 namespace BoscaliSummer.Modules.Command.Runtime
 {
-    /// <summary>
-    /// Clusters the sector field into maximal uniform rectangles with a binary partition
-    /// tree: split the longer axis, stop at a uniform block. The texture bake then touches
-    /// one rectangle per cluster instead of one per 1 km cell, so the quiet rear collapses
-    /// to a few blocks and only the front stays fine-grained.
-    ///
-    /// <para>Keys are per-cell bytes — this grid packs <c>state &lt;&lt; 2 | band</c> and sets
-    /// <see cref="NonMergeable"/> on contested cells, which must each keep their own cluster
-    /// so the hatch split keeps following the cell's control value. Leaves are disjoint and
-    /// cover every cell; there is at most one per cell.</para>
-    /// </summary>
     internal static class SectorClusterTree
     {
         public const byte NonMergeable = 0x80;
@@ -22,10 +10,6 @@ namespace BoscaliSummer.Modules.Command.Runtime
             public byte Key;
         }
 
-        /// <summary>
-        /// Writes the clustering into <paramref name="destination"/> and returns the cluster
-        /// count. Callers size the destination at one entry per cell.
-        /// </summary>
         public static int Build(byte[] keys, int resX, int resY, Cluster[] destination)
         {
             if (keys == null || destination == null || resX < 1 || resY < 1 ||

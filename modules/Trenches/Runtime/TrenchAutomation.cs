@@ -10,12 +10,6 @@ using static BoscaliSummer.Core.Diagnostics.AutomationArgs;
 
 namespace BoscaliSummer.Modules.Trenches.Runtime
 {
-    /// <summary>
-    /// Explicit nomodkit single-player test hook; inert outside a simulation run. "status" lists the
-    /// live positions with their chunk LOD and tint, "view" parks the observer camera on one,
-    /// "cutoff" marks one cut off so the relief path can be watched while the field still reads it
-    /// as owned.
-    /// </summary>
     public static class TrenchAutomation
     {
         public static Dictionary<string, object> Step(Dictionary<string, object> args)
@@ -69,7 +63,6 @@ namespace BoscaliSummer.Modules.Trenches.Runtime
             return new Dictionary<string, object> { ["ok"] = true, ["count"] = lines.Count, ["lines"] = list };
         }
 
-        /// <summary>Camera on the owned side of a station, looking across the ditch toward the threat.</summary>
         private static Dictionary<string, object> View(IReadOnlyList<TrenchLine> lines, int index, float along,
             float distance, float height)
         {
@@ -86,7 +79,7 @@ namespace BoscaliSummer.Modules.Trenches.Runtime
             threat.Normalize();
             Vector3 tangent = (line.Curve[Mathf.Min(station + 1, line.Curve.Length - 1)] -
                 line.Curve[Mathf.Max(station - 1, 0)]).normalized;
-            // Curve stations are global, so the camera position is too.
+
             Vector3 at = point - threat * distance * 0.7f + tangent * distance * 0.7f + Vector3.up * height;
             Vector3 look = point + Vector3.up * 0.8f - at;
             camera.SetCameraPosition(new GlobalPosition(at.x, at.y, at.z), Quaternion.LookRotation(look));

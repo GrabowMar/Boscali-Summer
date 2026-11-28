@@ -5,7 +5,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Command.Presentation
 {
-    /// <summary>Contested-ground list that shows as many single-line rows as its slot holds and pages beyond that.</summary>
     internal sealed class StrNodeBoard : AvPart
     {
         private const float Gap = 2f, PagerH = AvGridTokens.RowDense;

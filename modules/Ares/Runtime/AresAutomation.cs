@@ -7,11 +7,6 @@ using static BoscaliSummer.Core.Diagnostics.AutomationArgs;
 
 namespace BoscaliSummer.Modules.Ares.Runtime
 {
-    /// <summary>
-    /// Hook for the unattended ARES check. <c>Step {action}</c> drives the same <see cref="AresHost"/> methods the MISC buttons call;
-    /// map clicks are given as <c>ahead</c>/<c>right</c> metres from the local aircraft. Refuses outside a nomodkit scenario except
-    /// <c>status</c>. Results are flat numbers and strings.
-    /// </summary>
     public static class AresAutomation
     {
         public static Dictionary<string, object> Step(Dictionary<string, object> args)
@@ -92,7 +87,6 @@ namespace BoscaliSummer.Modules.Ares.Runtime
             };
         }
 
-        /// <summary>Mean engine RPM ratio (a turboprop reports no thrust of its own: its propeller makes it).</summary>
         private static float Rpm(Aircraft aircraft)
         {
             float total = 0f;

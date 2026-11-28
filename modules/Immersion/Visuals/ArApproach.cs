@@ -8,14 +8,6 @@ using UnityEngine.UI;
 
 namespace BoscaliSummer.Modules.Immersion.Visuals
 {
-    /// <summary>
-    /// AR approach tunnel (2026-11-06): on final to a runway end, the helmet draws a "highway in the sky", eight HUD-ink
-    /// frames on the 3 degree glide path (15 m over the threshold), every 600 m out to 4.8 km. Only frames still ahead of the
-    /// aircraft show; far frames fade. The frames are world-locked but drawn on the helmet layer (a Screen Space Overlay canvas
-    /// just under the vanilla HUD), so the instrument panel never hides them: on a slow approach the nose is up about 8 degrees
-    /// and the whole glide path sits behind the panel coaming. Cockpit view only; runway ends from
-    /// <see cref="AirfieldLights.TryApproach"/>.
-    /// </summary>
     internal sealed class ArApproach
     {
         private const int Frames = 8;
@@ -32,10 +24,8 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
 
         internal bool Visible { get; private set; }
 
-        /// <param name="eye">Camera position in global coordinates.</param>
         internal void Tick(Vector3 eye, bool enabled, AirfieldLights airfield, Camera camera)
         {
-            // The approach geometry is read here (Update, global coordinates); the projection is painted at the layer's late point so it sits on the rendered pose.
             active = !BoscaliSummer.Core.Game.ForeignMods.HudOverlaysYielded && enabled && camera != null && Datum.origin != null &&
                      airfield.TryApproach(eye, out threshold, out outward) &&
                      Vector3.Dot(camera.transform.forward, -outward) > .5f && eye.y - threshold.y <= 1500f;
@@ -43,7 +33,6 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
             if (!subscribed) { subscribed = true; HudLayer.Paint += OnPaint; }
             if (!HudLayer.Enabled)
             {
-                // A/B switch off: the old Update-phase path.
                 Visible = active && Draw(camera, false, default);
                 if (!Visible && graphic != null && graphic.enabled) graphic.enabled = false;
             }
@@ -71,7 +60,7 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
             for (int i = 0; i < Frames; i++)
             {
                 float d = (i + 1) * Spacing;
-                if (d >= own - 150f) continue;   // behind the aircraft or right under it
+                if (d >= own - 150f) continue;
                 Vector3 c = threshold + outward * d + Vector3.up * (Crossing + d * Slope);
                 corners[0] = c - side * HalfWidth - Vector3.up * HalfHeight;
                 corners[1] = c + side * HalfWidth - Vector3.up * HalfHeight;
@@ -102,7 +91,7 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
             graphic.Width = Stroke / Mathf.Max(.01f, scale);
             sig += quads.Count * 1000f;
             graphic.enabled = quads.Count > 0;
-            if (sig != signature) { signature = sig; graphic.SetVerticesDirty(); }   // ponytail: float checksum, a missed change would only lag one frame
+            if (sig != signature) { signature = sig; graphic.SetVerticesDirty(); }
             return quads.Count > 0;
         }
 
@@ -116,14 +105,14 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
             if (layer)
             {
                 canvas = null;
-                root.transform.SetParent(HudLayer.Under, false);   // under the native symbols, inside the HUD canvas
+                root.transform.SetParent(HudLayer.Under, false);
             }
             else
             {
                 int order = VisorOverlay.UnderHud(out int sortLayer, out _);
                 canvas = root.AddComponent<Canvas>();
                 canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-                canvas.sortingOrder = order + 1;   // the HUD's own order: over the visor glass, level with the symbology
+                canvas.sortingOrder = order + 1;
                 canvas.sortingLayerID = sortLayer;
             }
             var node = new GameObject("Frames", typeof(RectTransform));
@@ -142,7 +131,7 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
         {
             if (root != null) Object.Destroy(root);
             root = null; canvas = null; graphic = null;
-            Visible = active = false;      // the Paint subscription outlives a reset: no stale approach redrawn (and its root rebuilt) until the next Tick says so
+            Visible = active = false;
         }
 
         internal void Release()
@@ -152,7 +141,6 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
         }
     }
 
-    /// <summary>Thin outlines of four-corner frames in canvas space; one mesh for the whole tunnel.</summary>
     internal sealed class ArFrameGraphic : MaskableGraphic
     {
         internal struct Quad
@@ -181,7 +169,7 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
         {
             Vector2 dir = b - a;
             if (dir.sqrMagnitude < .01f) return;
-            // Extended by half a stroke at both ends so the corners close.
+
             dir.Normalize();
             Vector2 n = new Vector2(-dir.y, dir.x) * (Width * .5f), e = dir * (Width * .5f);
             int i = vh.currentVertCount;

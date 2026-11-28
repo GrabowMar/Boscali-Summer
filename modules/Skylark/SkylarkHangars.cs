@@ -23,7 +23,7 @@ namespace BoscaliSummer.Modules.Skylark
             var expanded = new AircraftDefinition[aircraft.Length + 1];
             Array.Copy(aircraft, expanded, aircraft.Length);
             expanded[aircraft.Length] = skylark;
-            // Amend only this hangar's supported types; native busy, damage, airbase and HQ gates still run.
+
             SkylarkTemplate.Set(hangar, "availableAircraft", expanded);
         }
 
@@ -35,7 +35,6 @@ namespace BoscaliSummer.Modules.Skylark
             AircraftDefinition skylark = SkylarkTemplate.Definition;
             var rows = UnityEngine.Object.FindObjectsOfType<Hangar>().Where(h => h.GetUnit() != null).Select(h =>
             {
-                // Exercise the same patched entry points that the purchase list and spawn path use.
                 AircraftDefinition[] offered = h.GetAvailableAircraft();
                 var raw = SkylarkTemplate.Get<AircraftDefinition[]>(h, "availableAircraft");
                 return new

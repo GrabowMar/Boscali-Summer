@@ -8,10 +8,6 @@ using Object = UnityEngine.Object;
 
 namespace BoscaliSummer.Modules.Maps.Runtime
 {
-    /// <summary>
-    /// Places the shared kit's scenery. Repeated decoration uses the game's GPU foliage culler and shared meshes.
-    /// Other decoration uses coarse combined meshes. Solid props retain their prefabs, LOD groups and colliders.
-    /// </summary>
     internal static class MapScenery
     {
         private const float Square = 2560f;
@@ -39,7 +35,6 @@ namespace BoscaliSummer.Modules.Maps.Runtime
         private static ManualLogSource logger;
         internal static void Configure(ManualLogSource log) => logger = log;
 
-        /// <summary>Places every record; returns how many were placed.</summary>
         public static int Place(Transform root, MapEntry entry)
         {
             TextAsset list = entry.Bundle.LoadAsset<TextAsset>("scenery");
@@ -110,7 +105,7 @@ namespace BoscaliSummer.Modules.Maps.Runtime
                 var mesh = new Mesh { name = batch.Key, indexFormat = IndexFormat.UInt32, hideFlags = HideFlags.DontUnloadUnusedAsset };
                 mesh.CombineMeshes(batch.Value.Pieces.ToArray(), true, true);
                 mesh.RecalculateBounds();
-                mesh.UploadMeshData(true); // GPU only: scenery is never read back, and a whole map of it is millions of vertices
+                mesh.UploadMeshData(true);
                 entry.Owned.Add(mesh);
                 go.AddComponent<MeshFilter>().sharedMesh = mesh;
                 go.AddComponent<MeshRenderer>().sharedMaterial = batch.Value.Material;
@@ -144,8 +139,7 @@ namespace BoscaliSummer.Modules.Maps.Runtime
             if (entry.SceneryInstances.Count == 0 || GameManager.IsHeadless) return;
             Transform scenery = map.Find("Scenery");
             if (scenery == null || scenery.GetComponent<MapSceneryInstances>() != null) return;
-            // Instantiate does not preserve this plugin component's placement data in a game-prefab clone.
-            // Attach to the live map and share the arrays owned by the current map build.
+
             var renderer = scenery.gameObject.AddComponent<MapSceneryInstances>();
             foreach (PlacementBatch batch in entry.SceneryInstances)
                 renderer.Configure(batch.Mesh, batch.Material, batch.Positions, batch.Poses, batch.Radius, batch.Distance, batch.Bounds, batch.Fallback);
@@ -238,7 +232,6 @@ namespace BoscaliSummer.Modules.Maps.Runtime
         private static float Scale(SceneryRecord record) => record.scale > 0f ? record.scale : 1f;
         private static Vector3 Position(SceneryRecord record) => new Vector3(record.x, record.y, record.z);
 
-        /// <summary>The kit template of a kind's variant and, for merging, its meshes in the template's own space.</summary>
         private static Shape Resolve(KitManifest.Kind kind, int variant, bool instancing)
         {
             GameObject template = MapKitCatalog.Prototype(kind.name, variant);
@@ -250,7 +243,7 @@ namespace BoscaliSummer.Modules.Maps.Runtime
             var shape = new Shape { Template = template, Kind = kind };
             if (kind.solid) return shape;
             Matrix4x4 toTemplate = template.transform.worldToLocalMatrix;
-            bool levels = template.GetComponent<LODGroup>() != null; // a modelled shape: merged scenery draws its middle level
+            bool levels = template.GetComponent<LODGroup>() != null;
             foreach (MeshFilter filter in template.GetComponentsInChildren<MeshFilter>(true))
             {
                 if (levels && filter.name != "lod1") continue;
@@ -282,11 +275,6 @@ namespace BoscaliSummer.Modules.Maps.Runtime
         }
     }
 
-    /// <summary>
-    /// Draw ranges of a map's scenery: one <see cref="CullingGroup"/> measures every short-range ("s_", to 3.5 km) and
-    /// middle-range ("m_", to 12 km) renderer under this object against the active camera and switches it off beyond its
-    /// range; long-range scenery is not listed and always draws. The camera is looked up again each second.
-    /// </summary>
     internal sealed class MapSceneryCuller : MonoBehaviour
     {
         internal const float Near = 3500f, Middle = 12000f;
@@ -294,8 +282,8 @@ namespace BoscaliSummer.Modules.Maps.Runtime
 
         private CullingGroup group;
         private Renderer[] renderers;
-        private int[] lastBand;       // the last distance band a renderer still draws in: 0 for "s_", 1 for "m_"
-        private Vector3[] centres;    // each renderer's bounds centre in its own space
+        private int[] lastBand;
+        private Vector3[] centres;
         private BoundingSphere[] spheres;
         private Camera target;
         private Vector3 placedAt;
@@ -353,7 +341,7 @@ namespace BoscaliSummer.Modules.Maps.Runtime
         private void LateUpdate()
         {
             if (group == null) return;
-            if (transform.position != placedAt) PlaceSpheres(); // the floating origin moved the map
+            if (transform.position != placedAt) PlaceSpheres();
             if (Time.unscaledTime < nextLook) return;
             nextLook = Time.unscaledTime + 1f;
             Camera camera = SceneSingleton<CameraStateManager>.i != null ? SceneSingleton<CameraStateManager>.i.mainCamera : null;
@@ -365,7 +353,7 @@ namespace BoscaliSummer.Modules.Maps.Runtime
                 group.targetCamera = camera;
                 group.SetDistanceReferencePoint(camera.transform);
             }
-            // The group reports only changes; this sweep also settles the first second and anything a change missed.
+
             for (int i = 0; i < renderers.Length; i++)
                 if (renderers[i] != null) renderers[i].enabled = group.GetDistance(i) <= lastBand[i];
         }

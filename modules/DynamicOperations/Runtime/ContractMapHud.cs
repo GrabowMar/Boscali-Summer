@@ -8,9 +8,7 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.DynamicOperations.Runtime
 {
-    /// <summary>Offered and accepted tasks on the native map, using host-permitted fixes
-    /// and the shared relief projection. Passive annotations; native clicks remain authoritative.</summary>
-    [DefaultExecutionOrder(101)] // After the map commits the displayed relief pose.
+    [DefaultExecutionOrder(101)]
     internal sealed class ContractMapHud : MonoBehaviour, ISceneService
     {
         private const int MaxTags = OperationBoard.MaximumCards;
@@ -50,8 +48,6 @@ namespace BoscaliSummer.Modules.DynamicOperations.Runtime
 
         private void OnDestroy() => ResetForScene();
 
-        // LateUpdate: the relief commits its pose in MapUiManager.LateUpdate (order 100);
-        // projecting in Update reads last frame's pose and the tags trail a pan.
         private void LateUpdate()
         {
             DynamicMap map = SceneSingleton<DynamicMap>.i;
@@ -157,10 +153,6 @@ namespace BoscaliSummer.Modules.DynamicOperations.Runtime
             }
         }
 
-        /// <summary>
-        /// Lifts tag <paramref name="i"/>'s label clear of every label placed before it. The boxes are
-        /// the labels' real screen rectangles (lift included), so a lifted label never lands on a third.
-        /// </summary>
         private float LabelLift(int i, float screenScale)
         {
             float x = positions[i].x * screenScale, y = positions[i].y * screenScale;
@@ -185,7 +177,6 @@ namespace BoscaliSummer.Modules.DynamicOperations.Runtime
             return lift;
         }
 
-        // Matches ContractMapTag: label top-left at (12, 11 + lift), 200 px wide, one line per row.
         private const float LabelTop = 11f, LabelWidth = 200f, LabelGap = 2f;
         private float LabelHeight(int i) => cards[i].IsOffered ? 14f : 28f;
 

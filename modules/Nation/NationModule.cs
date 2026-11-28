@@ -10,7 +10,6 @@ using BoscaliSummer.Modules.Nation.Runtime;
 
 namespace BoscaliSummer.Modules.Nation
 {
-    /// <summary>Factories and policies over the vanilla economy, and politics: war support, one doctrine, decisions, the cabinet. Rules: <c>modules/Nation/AGENTS.md</c>.</summary>
     internal sealed class NationModule : IModule
     {
         private static readonly ModuleMetadata Module = new ModuleMetadata("nation", "Factories, policies, war support, doctrine and the cabinet");
@@ -39,7 +38,6 @@ namespace BoscaliSummer.Modules.Nation
         }
     }
 
-    /// <summary>Sim hook (tests/ingame/nation-*.json): reads every faction's nation and can press a verb as the local player.</summary>
     internal static class NationProbe
     {
         public static Dictionary<string, object> Read(Dictionary<string, object> args) => NationService.Probe(args);

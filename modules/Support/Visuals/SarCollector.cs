@@ -14,22 +14,8 @@ namespace BoscaliSummer.Modules.Support.Visuals
         Complete = 3
     }
 
-    /// <summary>
-    /// Client-local SAR scene formation. Rays are cast from the sensor direction over the
-    /// scene's range × azimuth grid during the collect window — a bounded number per frame —
-    /// against terrain, structures and water. Environmental backscatter never includes a Unit
-    /// collider: a ray that meets one continues to what lies beneath it. Units appear only through
-    /// <see cref="AddApprovedContact(in FeedContact)"/>, fed from the host-revealed faction mirror,
-    /// never from a client's local unit registry. Each hit scatters by surface class and local
-    /// incidence and is handed to <see cref="SarImageFormer"/>, which lays heights over, displaces
-    /// movers, leaves shadow where no ray landed and speckles the result. The preview re-forms at a
-    /// low presentation rate so the scene visibly builds azimuth line by azimuth line; the collect
-    /// and processing durations run on mission time. Gameplay (the host reveal) never depends on
-    /// this image.
-    /// </summary>
     internal sealed class SarCollector
     {
-        // A bounded, coarse radar product. The accepted scan is independent of gameplay.
         public const int ImageWidth = 128;
         public const int ImageHeight = 80;
         public const float CollectSeconds = 6f;
@@ -39,8 +25,7 @@ namespace BoscaliSummer.Modules.Support.Visuals
         private const float RayLift = 4000f;
         private const float PreviewInterval = 0.8f;
         private const int MaximumClassified = 4096;
-        // A ray may pass through this many Unit colliders; a denser stack is not a shadow (that would punch holes that reveal
-        // unrevealed bases) but a plain terrain return at the last surface met.
+
         private const int MaximumUnitSkips = 12;
         private const float UnitSkipStep = 0.05f;
 
@@ -79,13 +64,8 @@ namespace BoscaliSummer.Modules.Support.Visuals
         public double SlantRange { get; private set; }
         public int Contacts { get; set; }
 
-        /// <summary>
-        /// False while the product is not on screen: formation continues on mission time but the texture is not rebuilt
-        /// until it is visible again (one render then catches up).
-        /// </summary>
         public bool Visible { get; set; } = true;
 
-        /// <param name="missionNow">Mission time at the start of the collect (<c>SupportManager.MissionNow()</c>).</param>
         public void Begin(GlobalPosition target, double incidence, double azimuthX, double azimuthZ,
                           double slantRange, double altitude, double sceneHalfSize, int seed, float missionNow)
         {
@@ -133,10 +113,6 @@ namespace BoscaliSummer.Modules.Support.Visuals
             Phase = SarPhase.Collecting;
         }
 
-        /// <summary>
-        /// Advance on mission time: a pause holds the collect, and a clock re-baseline never steps it back. Only the low-rate
-        /// preview texture upload follows presentation time.
-        /// </summary>
         public void Tick(float missionNow)
         {
             if (former == null) return;
@@ -175,12 +151,11 @@ namespace BoscaliSummer.Modules.Support.Visuals
                     }
                     break;
                 case SarPhase.Complete:
-                    if (dirty && Visible) Render(); // an approved contact arrived late, or the view was hidden at completion
+                    if (dirty && Visible) Render();
                     break;
             }
         }
 
-        /// <summary>Feed close or scene reset: the texture, the former and every approved id go.</summary>
         public void Dispose()
         {
             if (Image != null) UnityEngine.Object.Destroy(Image);
@@ -193,11 +168,6 @@ namespace BoscaliSummer.Modules.Support.Visuals
             Phase = SarPhase.Idle;
         }
 
-        /// <summary>
-        /// A host-revealed ground contact as a SAR return. <paramref name="relativeX"/>, <paramref name="relativeY"/> and
-        /// <paramref name="relativeZ"/> are metres from the scene centre. This and its overload are the only way a Unit
-        /// contributes to the image. False when no collect is running, a value is not finite or the bound is reached.
-        /// </summary>
         public bool AddApprovedContact(float relativeX, float relativeY, float relativeZ, float radialVelocity, float sigma)
         {
             if (former == null || Phase == SarPhase.Idle || Contacts >= SpaceWire.MaxContacts ||
@@ -209,10 +179,6 @@ namespace BoscaliSummer.Modules.Support.Visuals
             return true;
         }
 
-        /// <summary>
-        /// A mirror row (host-revealed, the faction's view) placed at its authorised global coordinates, on the ground under
-        /// them. Each contact id contributes once per collect.
-        /// </summary>
         public bool AddApprovedContact(in FeedContact row)
         {
             if (former == null || !float.IsFinite(row.X) || !float.IsFinite(row.Z) || approved.Contains(row.Id) || approved.Count >= SpaceWire.MaxContacts)
@@ -227,7 +193,6 @@ namespace BoscaliSummer.Modules.Support.Visuals
             return true;
         }
 
-        /// <summary>Where a mirror row falls in the SAR picture (0..1, origin bottom-left, like a RawImage), false when it is outside it.</summary>
         public bool TryProject(in FeedContact row, out Vector2 uv)
         {
             uv = default;
@@ -241,7 +206,6 @@ namespace BoscaliSummer.Modules.Support.Visuals
             return true;
         }
 
-
         private void Cast(int index)
         {
             former.PlanRay(index, rangeOversample, out double x, out double z);
@@ -252,13 +216,12 @@ namespace BoscaliSummer.Modules.Support.Visuals
             if (probe == Probe.Hit)
             {
                 Vector3 relative = hit.point - centreLocal;
-                // Skips used up under a stack of Unit colliders: a plain terrain return, never a shadow and never a unit.
+
                 Surface surface = exhausted ? Surface.Terrain : Classify(hit.collider, hit.point.y);
                 former.Add(relative.x, relative.y, relative.z, Backscatter(surface, exhausted ? Vector3.up : hit.normal), 0.0);
                 return;
             }
 
-            // No surface: the ray reached open water (or the void beyond the map) at sea level.
             float sea = Datum.LocalSeaY;
             if (los.y <= 1e-3f) return;
             float t = (origin.y - sea) / los.y;
@@ -267,7 +230,6 @@ namespace BoscaliSummer.Modules.Support.Visuals
             former.Add(offset.x, offset.y, offset.z, 0.003 * windRoughness, 0.0);
         }
 
-        /// <summary>The first terrain, structure or water surface along the ray, looking through Unit colliders.</summary>
         private Probe Trace(Vector3 origin, out RaycastHit hit, out bool exhausted)
         {
             float remaining = RayLift * 2f;
@@ -313,7 +275,7 @@ namespace BoscaliSummer.Modules.Support.Visuals
                 if (surfaces.Count >= MaximumClassified) surfaces.Clear();
                 surfaces[id] = known;
             }
-            // A Unit is never environment, even where it floats; sea level otherwise reads as water.
+
             if (known != Surface.Unit && height <= Datum.LocalSeaY + 0.3f) return Surface.Water;
             return known;
         }
@@ -324,13 +286,13 @@ namespace BoscaliSummer.Modules.Support.Visuals
             switch (surface)
             {
                 case Surface.Smooth:
-                    // Pavement is a mirror at X-band: almost nothing comes back off-specular.
+
                     return 0.012 * Math.Pow(cosLocal, 6.0);
                 case Surface.Structure:
                 {
                     bool wall = Mathf.Abs(normal.y) < 0.35f;
                     if (!wall) return 0.45 * cosLocal + 0.05;
-                    // A wall facing the radar forms a dihedral with the ground: a bright line.
+
                     float facing = Vector3.Dot(new Vector3(normal.x, 0f, normal.z).normalized, rangeAxis);
                     return facing > 0.25f ? 4.0 * facing : 0.04;
                 }
@@ -345,10 +307,10 @@ namespace BoscaliSummer.Modules.Support.Visuals
         {
             if (former == null || Image == null) return;
             dirty = false;
-            // The collect's noise floor rises with range: a steeper, closer look is cleaner.
+
             double floor = 0.0004 * Math.Pow(SlantRange / 600000.0, 2.0);
             byte[] bytes = former.Form(2, floor);
-            // Image rows run top-down; texture rows run bottom-up.
+
             for (int row = 0; row < ImageHeight; row++)
             {
                 int target = (ImageHeight - 1 - row) * ImageWidth;

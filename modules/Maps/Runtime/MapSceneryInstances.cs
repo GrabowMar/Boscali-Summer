@@ -8,7 +8,6 @@ using Object = UnityEngine.Object;
 
 namespace BoscaliSummer.Modules.Maps.Runtime
 {
-    /// <summary>Runs the game's tree frustum culler over persistent scenery positions and draws the visible instances.</summary>
     [DefaultExecutionOrder(9)]
     internal sealed class MapSceneryInstances : MonoBehaviour
     {
@@ -45,7 +44,6 @@ namespace BoscaliSummer.Modules.Maps.Runtime
             }
         }
 
-        // Batches are configured on the live map, after Unity clones the inactive template.
         private readonly List<Batch> batches = new List<Batch>();
         private readonly Plane[] planes = new Plane[6];
         private readonly Vector4[] planeVectors = new Vector4[6];
@@ -79,7 +77,6 @@ namespace BoscaliSummer.Modules.Maps.Runtime
             InstanceCount += positions.Length;
         }
 
-        /// <summary>Reads the last draw counts on demand for a diagnostic snapshot.</summary>
         internal bool TryGetVisibleCount(out int count)
         {
             count = 0;
@@ -118,7 +115,7 @@ namespace BoscaliSummer.Modules.Maps.Runtime
             {
                 Release();
                 fallback = true;
-                // Previously submitted draws can still reach this frame. Start the merged path on the next one.
+
                 fallbackPending = true;
                 Debug.LogWarning("[Maps] GPU scenery fell back to merged meshes. " + exception.Message, this);
             }
@@ -193,7 +190,6 @@ namespace BoscaliSummer.Modules.Maps.Runtime
                 planeVectors[i] = new Vector4(normal.x, normal.y, normal.z, planes[i].distance);
             }
 
-            // Use the same world space as the tree culler, including when the grass renderer has no active window.
             commands.Clear();
             commands.SetGlobalVectorArray(ShaderGlobalManager.ID_Global_FrustumPlanes, planeVectors);
             commands.SetGlobalVector(ShaderGlobalManager.ID_Global_CameraPosition, cameraPosition);

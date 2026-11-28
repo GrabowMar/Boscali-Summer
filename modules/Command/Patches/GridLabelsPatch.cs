@@ -8,23 +8,6 @@ using UnityEngine.UI;
 
 namespace BoscaliSummer.Modules.Command.Patches
 {
-    /// <summary>
-    /// Dynamically anchors map grid coordinate labels, minor tick labels, and corner
-    /// readouts to the actual viewport boundaries of <see cref="DynamicMap"/>.
-    ///
-    /// <para>In vanilla Nuclear Option, the maximized map viewport was a fixed 900x900
-    /// square, and <see cref="GridLabels"/> hardcoded viewport edge positions:
-    /// <list type="bullet">
-    ///   <item><c>+440f</c> (450 - 10) for major top coordinate numbers (1..12)</item>
-    ///   <item><c>-440f</c> (-450 + 10) for major left coordinate letters (A..L)</item>
-    ///   <item><c>+420f</c> / <c>-420f</c> (450 - 30) for minor sub-cell tick labels</item>
-    ///   <item><c>(430f, -390f)</c> and <c>(430f, -420f)</c> for corner tooltips and aircraft coords</item>
-    /// </list>
-    /// When Boscali Summer expands the map viewport to fill the center column (e.g. ~1320x918),
-    /// the hardcoded <c>-440f</c> left edge pinned the vertical labels inside column 3 over active
-    /// map terrain instead of the actual left edge of the expanded viewport. These transpilers
-    /// replace the constants with dynamic bounds queries against the live map <see cref="RectTransform"/>.</para>
-    /// </summary>
     [HarmonyPatch]
     internal static class GridLabelsPatch
     {
@@ -40,8 +23,6 @@ namespace BoscaliSummer.Modules.Command.Patches
         private static readonly MethodInfo GetTopMinorMethod = typeof(GridLabelsPatch).GetMethod(nameof(GetTopEdgeMinor), BindingFlags.Public | BindingFlags.Static);
         private static readonly MethodInfo GetLeftMinorMethod = typeof(GridLabelsPatch).GetMethod(nameof(GetLeftEdgeMinor), BindingFlags.Public | BindingFlags.Static);
         private static readonly MethodInfo GetMapWidthMethod = typeof(GridLabelsPatch).GetMethod(nameof(GetMapImageBaseWidth), BindingFlags.Public | BindingFlags.Static);
-
-        // ---------------------------------------------------------------- pure math calculations
 
         public static float CalculateTopEdge(float viewportHeight, float padding = MajorPadding) =>
             GridLabelsMath.CalculateTopEdge(viewportHeight, padding);
@@ -66,8 +47,6 @@ namespace BoscaliSummer.Modules.Command.Patches
             GridLabelsMath.CalculateAircraftCoordPosition(viewportWidth, viewportHeight, out float x, out float y);
             return new Vector2(x, y);
         }
-
-        // ---------------------------------------------------------------- dynamic edge lookups
 
         public static float GetTopEdge()
         {
@@ -127,8 +106,6 @@ namespace BoscaliSummer.Modules.Command.Patches
             halfHeight = FallbackSize * 0.5f;
         }
 
-        // ---------------------------------------------------------------- corner readouts
-
         public static void RepositionCornerReadouts(GridLabels gridLabels)
         {
             if (gridLabels == null) return;
@@ -151,8 +128,6 @@ namespace BoscaliSummer.Modules.Command.Patches
                 aircraft.transform.localPosition = new Vector3(aircraftPos.x, aircraftPos.y, 0f);
             }
         }
-
-        // ---------------------------------------------------------------- harmony patches
 
         [HarmonyPatch(typeof(GridLabels), nameof(GridLabels.GridLabels_OnMapChanged))]
         [HarmonyTranspiler]

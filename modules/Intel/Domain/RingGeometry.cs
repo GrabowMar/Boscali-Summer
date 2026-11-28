@@ -3,15 +3,10 @@ using BoscaliSummer.Core.Math;
 
 namespace BoscaliSummer.Modules.Intel.Domain
 {
-    /// <summary>
-    /// Distances against a faction's rings at one height above ground. Terrain masking is not
-    /// modelled: every SAM needs line of sight, so these answers are conservative by design.
-    /// </summary>
     internal static class RingGeometry
     {
         public static bool InMask(AirDefenceKind kind, byte mask) => (mask & ThreatPictureLimits.Bit(kind)) != 0;
 
-        /// <summary>How many masked rings cover the point, the deepest penetration, and whether any is fresh.</summary>
         public static void Coverage(AirDefenceRing[] rings, int count, float x, float z, float agl, byte mask,
             out float depthMetres, out int covering, out bool anyFresh)
         {

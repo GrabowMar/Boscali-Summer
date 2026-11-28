@@ -12,7 +12,6 @@ using Object = UnityEngine.Object;
 
 namespace BoscaliSummer.Modules.Skylark
 {
-    // Keeps native damage events, timing, warnings and audio; replaces only donor diagram artwork.
     internal static class SkylarkStatusDisplay
     {
         private static readonly Dictionary<string, Sprite> sprites = new Dictionary<string, Sprite>();
@@ -50,7 +49,6 @@ namespace BoscaliSummer.Modules.Skylark
             profile.color = Color.white;
             profile.preserveAspect = true;
 
-            // Reuse the native indicator's ammo and rearm events. Set indices follow our actual hardpoint order.
             Array sets = Array.CreateInstance(oldSets.GetType().GetElementType(), stations.Length);
             for (int i = 0; i < oldSets.Length; i++)
             {
@@ -63,7 +61,7 @@ namespace BoscaliSummer.Modules.Skylark
                 }
                 sets.SetValue(set, i);
                 Vector3 location = aircraft.transform.InverseTransformPoint(stations[i].hardpoints[0].transform.position);
-                // Facing the nose reverses aircraft-left. Separate the two centerline indicators.
+
                 float x = -location.x * 47f / SkylarkTemplate.Scale;
                 if (Mathf.Abs(x) < 1f) x = i == 0 ? -10f : 10f;
                 foreach (Image marker in markers)
@@ -80,12 +78,12 @@ namespace BoscaliSummer.Modules.Skylark
         internal static void Refit(Aircraft aircraft, AircraftParameters parameters, Dictionary<string, Transform> nodes)
         {
             Sprite outline = LoadSprite("BS_Skylark_Status", true);
-            // Two retained donor systems have no separate visible Skylark damage island.
+
             UnitPart[] parts = aircraft.GetComponentsInChildren<UnitPart>(true)
                 .Where(part => part.name != "elevator_R" && part.name != "nozzle_main").ToArray();
             var masks = parts.ToDictionary(part => part, part => LoadSprite("BS_Skylark_Status_" + part.name, true));
             if (parameters.StatusDisplay == null) throw new InvalidOperationException("Native status display is unavailable.");
-            // The parent is already inactive. Keep activeSelf true so the game's later root clone activates normally.
+
             GameObject prefab = Object.Instantiate(parameters.StatusDisplay, aircraft.transform.parent);
             prefab.name = "BS_Skylark_StatusDisplay";
             StatusDisplay status = prefab.GetComponent<StatusDisplay>();
@@ -172,7 +170,6 @@ namespace BoscaliSummer.Modules.Skylark
         }
     }
 
-    // The native gauge continues to show both commanded and actual duct positions. Its caption identifies the selected mode.
     internal sealed class SkylarkTacticalVector : MonoBehaviour
     {
         [SerializeField] private TextMeshProUGUI label;

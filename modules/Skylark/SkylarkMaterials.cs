@@ -14,7 +14,7 @@ namespace BoscaliSummer.Modules.Skylark
         private static Material nativeSkin;
         private static Texture damageBase, damageNormal;
         internal static string DamageSource { get; private set; }
-        /// <summary>The shared undamaged skin (the strobes' dark state).</summary>
+
         internal static Material Skin => nativeSkin;
 
         internal static void Refit(Aircraft aircraft, Dictionary<string, Transform> nodes)
@@ -55,8 +55,7 @@ namespace BoscaliSummer.Modules.Skylark
                 nativeSkin.SetFloat("_HitPoints", 100f);
             }
             foreach (Renderer renderer in skin) renderer.sharedMaterial = nativeSkin;
-            // Strobe lenses stay out of the damage parts: SkylarkStrobe swaps them between this shared skin (dark) and a lit lamp material.
-            // Authored coil collars and muzzle glow likewise; procedural CopperCoil collars keep their own metallic finish until flashed.
+
             foreach (string name in new[] { "Strobe_Top", "Strobe_Bottom", "GunGlow", "GunCoil0", "GunCoil1", "GunCoil2", "GunCoil3", "GunCoil4", "GunCoil5" })
                 if (nodes.TryGetValue(name, out Transform strobe) && strobe.TryGetComponent(out Renderer lens)
                     && lens.sharedMaterial != null && lens.sharedMaterial.name.StartsWith(SkinName, StringComparison.Ordinal))
@@ -82,7 +81,6 @@ namespace BoscaliSummer.Modules.Skylark
 
         private static Texture2D FallbackDamage(Texture original)
         {
-            // Authored maps are preferred. This one-time fallback only reads our UV atlas.
             const int size = 1024;
             RenderTexture previous = RenderTexture.active;
             RenderTexture temporary = RenderTexture.GetTemporary(size, size, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
@@ -104,7 +102,7 @@ namespace BoscaliSummer.Modules.Skylark
                         int i = y * size + x;
                         Color32 c = pixels[i];
                         int hi = Math.Max(c.r, Math.Max(c.g, c.b)), lo = Math.Min(c.r, Math.Min(c.g, c.b));
-                        if (hi - lo > 45 || hi < 35) continue; // Preserve coloured lenses and dark rubber.
+                        if (hi - lo > 45 || hi < 35) continue;
                         float broad = Mathf.Sin(x * .019f + y * .008f) * Mathf.Sin(y * .024f - x * .011f);
                         float scorch = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((broad - .05f) * 2f));
                         float amount = scorch * .78f;
@@ -128,8 +126,6 @@ namespace BoscaliSummer.Modules.Skylark
         }
     }
 
-    // UnitPart.Awake may auto-add its hidden donor Renderer when its list is empty.
-    // Run afterwards to restore only the authored skin renderers, including LOD1.
     [DefaultExecutionOrder(100)]
     internal sealed class SkylarkPartMaterials : MonoBehaviour
     {
@@ -154,8 +150,6 @@ namespace BoscaliSummer.Modules.Skylark
 
         private void OnDestroy()
         {
-            // This component travels with the owning damage part. Detached debris
-            // keeps its material until that part is destroyed, even after root cleanup.
             foreach (Material material in owned) if (material != null) Object.Destroy(material);
             owned.Clear();
         }
@@ -166,7 +160,6 @@ namespace BoscaliSummer.Modules.Skylark
     {
         private static bool Prefix(UnitPart __instance)
         {
-            // The donor's liveries use its UV layout. Our default livery is our own atlas.
             return __instance.GetComponent<SkylarkPartMaterials>() == null;
         }
     }

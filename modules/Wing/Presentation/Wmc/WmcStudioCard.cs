@@ -7,7 +7,6 @@ using BoscaliSummer.Modules.Wing.Domain;
 using BoscaliSummer.Modules.Wing.Domain.Pure;
 namespace BoscaliSummer.Modules.Wing.Presentation
 {
-    /// <summary>What the aircrew ID card shows (plain words; the card holds no game types).</summary>
     internal sealed class IdCardFace
     {
         public string Callsign = "", Name = "", RankWord = "", Radio = "", Number = "", Bio = "";
@@ -15,9 +14,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
         public Sprite Portrait;
     }
 
-    /// <summary>STUDIO's live aircrew identification card: the squadron insignia, the file number, the portrait, CALLSIGN · NAME · RANK · RADIO
-    /// and a barcode drawn from the pilot's identity, and the bio's first lines. It repaints as the draft is edited, so the pilot reads as a
-    /// person while it is made. Words and bars only; nothing is stored.</summary>
     internal sealed class WingIdCard : AvPart
     {
         private const float PadX = 10f, PortraitW = 72f, PortraitH = 96f, HeadH = 40f, FieldsX = 96f, KeyW = 62f, RowH = 16f, Pitch = 20f;
@@ -100,7 +96,7 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             {
                 float y = py + i * Pitch;
                 AvLay.Place(key[i].rectTransform, FieldsX, y, KeyW, RowH);
-                // The rank's value leaves room for its chevrons.
+
                 float dx = i == 2 ? 22f : 0f;
                 AvLay.Place(value[i].rectTransform, FieldsX + KeyW + dx, y, vw - dx, RowH);
             }
@@ -109,7 +105,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             Draw();
         }
 
-        /// <summary>The insignia, the rank chevrons by the rank word and the barcode under the fields.</summary>
         private void Draw()
         {
             AvQuadBuffer b = art.Buffer;

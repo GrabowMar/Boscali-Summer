@@ -32,8 +32,6 @@ namespace BoscaliSummer.Modules.Progression
             context.AddService<IPlayerPerks>(manager);
             context.AddService<IProgressionView>(manager);
 
-            // The dial that decides how a mission's progression feels: how fast picks arrive.
-            // The ceiling on picks is balance and stays in the config file.
             context.AddHostSettings(new HostSettingsTable("PROGRESSION")
                 .Number(1, context.Settings.Progression.ScorePerPoint, "SCORE PER PICK",
                     "Score for the first OPS skill pick; pick n costs n x this, so picks get longer as they get better.",

@@ -2,16 +2,10 @@ using System.Text;
 
 namespace BoscaliSummer.Modules.Spooktober.Domain
 {
-    /// <summary>The glitch that corrupts text on the COMMS feed and cards.</summary>
     internal static class SpookText
     {
-        // ASCII noise: the console and HUD fonts have no block glyphs (they printed as empty boxes in game).
         private const string Blocks = "##%:";
 
-        /// <summary>
-        /// Swap about <paramref name="amount"/> (0 to 1) of the letters for noise glyphs. Deterministic for a given text and seed;
-        /// digits, spaces and punctuation are never touched.
-        /// </summary>
         public static string Glitch(string text, int seed, float amount)
         {
             if (string.IsNullOrEmpty(text)) return "";
@@ -26,7 +20,6 @@ namespace BoscaliSummer.Modules.Spooktober.Domain
             return sb.ToString();
         }
 
-        // Integer mix instead of System.Random so the same seed gives the same glitch on every runtime.
         private static uint Hash(int seed, int index)
         {
             unchecked

@@ -8,12 +8,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Immersion.Patches
 {
-    /// <summary>
-    /// COCKPIT ALARMS (setting key SoftTonesEnabled): the game's own cues, played on the native sources so every volume
-    /// slider still applies. Radar, missile and stall cues get recorded replacements (Core/Fx/Sfx radar-*, missile-*,
-    /// stall-horn: calm radar, modern and urgent alarms); interface clicks, menu sounds and the RPM / VRS warnings play a softened copy of the vanilla
-    /// clip, so each one keeps its meaning.
-    /// </summary>
     internal static class SoftTones
     {
         private const float CutoffHz = 2600f;
@@ -26,10 +20,6 @@ namespace BoscaliSummer.Modules.Immersion.Patches
 
         internal static bool On => Soft != null && Soft.Value && Master != null && Master.Value;
 
-        /// <summary>
-        /// A rounder, quieter copy of a vanilla clip (two one-pole low-passes, -4.4 dB), made once per clip. The
-        /// mod's own clips, long clips and clips whose samples cannot be read (compressed in memory) stay as they are.
-        /// </summary>
         internal static AudioClip Soften(AudioClip clip)
         {
             if (clip == null) return clip;
@@ -62,11 +52,6 @@ namespace BoscaliSummer.Modules.Immersion.Patches
         }
     }
 
-    /// <summary>
-    /// The native receiver beeps on every radar sweep (RadarWarning_OnRadarWarning ->
-    /// SoundManager.PlayRadarWarningOneShot). Its two clips are captured when the HUD receiver starts and
-    /// swapped for a soft bell (new radar) and a felt tick (repeat sweep). Emitters sweeping together play once.
-    /// </summary>
     [HarmonyPatch(typeof(RadarWarning), "Start")]
     internal static class RadarToneCapturePatch
     {
@@ -83,7 +68,7 @@ namespace BoscaliSummer.Modules.Immersion.Patches
     [HarmonyPatch(typeof(SoundManager), nameof(SoundManager.PlayRadarWarningOneShot))]
     internal static class RadarToneSwapPatch
     {
-        private const float NewGap = 1.5f; // at spawn every emitter is new at once: one bell, not a pile of rings
+        private const float NewGap = 1.5f;
         private const float SweepGap = 1.2f;
 
         private static float lastNew = -10f;
@@ -97,7 +82,7 @@ namespace BoscaliSummer.Modules.Immersion.Patches
             {
                 if (now - lastNew < NewGap) return false;
                 lastNew = now;
-                lastSweep = now; // the bell covers this sweep's tick
+                lastSweep = now;
                 audioClip = SfxClips.Get("radar-new") ?? audioClip;
             }
             else if (ReferenceEquals(audioClip, RadarToneCapturePatch.VanillaExisting))
@@ -110,12 +95,6 @@ namespace BoscaliSummer.Modules.Immersion.Patches
         }
     }
 
-    /// <summary>
-    /// The missile alarm (ThreatList.MissileAlarm, one looping source per seeker type) steps through alarmClips by
-    /// seeker mode: 0 = active lock (most urgent), 1 = active search, 2 = passive. Setup runs once per aircraft and
-    /// swaps this alarm's clips for modern electronic loops (two-tone warble for a lock, double beeps for search and
-    /// passive, slowing with the index), and the launch alert for three rising beeps. The vanilla clips are kept per alarm, so turning the setting off restores them on the next aircraft.
-    /// </summary>
     [HarmonyPatch]
     internal static class MissileAlarmSoftPatch
     {
@@ -152,7 +131,6 @@ namespace BoscaliSummer.Modules.Immersion.Patches
         }
     }
 
-    /// <summary>Interface and menu one-shots (HUD clicks, weapon select, menu buttons) play a softened copy.</summary>
     [HarmonyPatch]
     internal static class InterfaceSoftPatch
     {
@@ -170,8 +148,6 @@ namespace BoscaliSummer.Modules.Immersion.Patches
         }
     }
 
-    /// <summary>The stall horn loop is the mod's modern warble (Core/Fx/Sfx stall-horn) and the spoken "stall" is the
-    /// mod's warning voice (vo-stall), matching PULL UP / TERRAIN.</summary>
     [HarmonyPatch(typeof(AoADisplay), nameof(AoADisplay.Initialize))]
     internal static class StallHornPatch
     {
@@ -183,7 +159,6 @@ namespace BoscaliSummer.Modules.Immersion.Patches
         }
     }
 
-    /// <summary>The low-rotor-RPM warning loop (its pitch still follows the RPM) plays a softened copy.</summary>
     [HarmonyPatch(typeof(RPMGauge), nameof(RPMGauge.Initialize))]
     internal static class RpmWarningSoftPatch
     {
@@ -193,7 +168,6 @@ namespace BoscaliSummer.Modules.Immersion.Patches
         }
     }
 
-    /// <summary>The vortex-ring-state warning plays a softened copy.</summary>
     [HarmonyPatch(typeof(VRSWarning), nameof(VRSWarning.Initialize))]
     internal static class VrsWarningSoftPatch
     {

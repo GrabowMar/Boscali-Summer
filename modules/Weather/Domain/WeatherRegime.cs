@@ -2,10 +2,6 @@ using System;
 
 namespace BoscaliSummer.Modules.Weather.Domain
 {
-    /// <summary>
-    /// Discrete, recognizable weather regimes that translate into native Nuclear Option
-    /// environment properties (conditions, cloud height, wind, turbulence).
-    /// </summary>
     internal enum WeatherRegimeType
     {
         Clear = 0,
@@ -17,9 +13,6 @@ namespace BoscaliSummer.Modules.Weather.Domain
         Storm = 6
     }
 
-    /// <summary>
-    /// Metadata, target thresholds, and pilot tactical advice for each weather regime.
-    /// </summary>
     internal readonly struct RegimeSnapshot
     {
         public WeatherRegimeType Type { get; }
@@ -51,7 +44,6 @@ namespace BoscaliSummer.Modules.Weather.Domain
             TacticalBriefing = tacticalBriefing;
         }
 
-        // One row per WeatherRegimeType, in enum order.
         private static readonly RegimeSnapshot[] Table =
         {
             new RegimeSnapshot(WeatherRegimeType.Clear, "Clear Sky", "CLR", targetConditions: 0.05f, targetCloudHeight: 3800f, targetTurbulence: 0.05f,
@@ -86,19 +78,12 @@ namespace BoscaliSummer.Modules.Weather.Domain
         }
     }
 
-    /// <summary>
-    /// The seven weather classes as designated rows. Uncompiled configuration: every peer derives the same sky, so these are constants, never settings.
-    /// The tape does not read them as skies: <c>SkyBuilder</c> inherits the class's wind, turbulence, haze, QNH, temperature and severity from <see cref="Get"/>.
-    /// </summary>
     internal static class StateTable
     {
         public const int Count = 7;
 
         private static readonly SkyParams[] Table =
         {
-            // sheet, base, wind, turb, rain, cu, conv, sev, haze, qnh, temp,
-            // deck depth / smooth, middle cover / sheet, high cover / veil,
-            // puff scale, depth, base sharp, base wobble, dome, billow, anvil
             Make(0.00f, 2400f, 0.85f, 0.05f, 0f, 0.00f, 0.00f, 0f, 45f, 1022f, 24f,
                  400f, 0.00f, 0.00f, 0.00f, 0.22f, 0.05f,
                  1400f, 500f, 40f, 60f, 0.80f, 0.70f, 0.00f),
@@ -124,21 +109,16 @@ namespace BoscaliSummer.Modules.Weather.Domain
 
         public static SkyParams Get(WeatherRegimeType state) => Table[Index((int)state)];
 
-        /// <summary>The state a vanilla <c>conditions</c> value reads as.</summary>
         public static WeatherRegimeType FromConditions(float conditions) => RegimeSnapshot.FromConditions(conditions).Type;
 
         private static int Index(int i) => i < 0 ? 0 : i >= Count ? Count - 1 : i;
 
-        /// <summary>
-        /// The old row layout as a designated class row: the layer columns are back-derived from the old middle and high cover / sheet / veil;
-        /// the low-cloud lobe size snaps to the nearest ladder rung.
-        /// </summary>
         private static SkyParams Make(float overcast, float cloudBase, float wind, float turbulence, float rain,
             float cumulus, float convective, float severity, float haze, float qnh, float temperature,
             float layerDepth, float layerSmooth, float midCover, float midSheet, float highCover, float highVeil,
             float puffScale, float puffDepth, float baseSharp, float baseWobble, float dome, float billow, float anvil)
         {
-            float lobe = puffScale > 0f ? Math.Max(1000f, puffScale) : 1800f; // the old CloudShape.Resolve floor and default
+            float lobe = puffScale > 0f ? Math.Max(1000f, puffScale) : 1800f;
             var sky = new SkyParams
             {
                 CloudBase = cloudBase, SheetCover = overcast, CumulusCover = cumulus * 0.5f, Convective = convective,

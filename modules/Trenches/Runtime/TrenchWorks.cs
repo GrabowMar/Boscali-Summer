@@ -5,16 +5,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Trenches.Runtime
 {
-    /// <summary>
-    /// Places small infantry-scale game scenery along a position's ditches — HESCO, sandbag,
-    /// light gabion and pillbox pieces only, never vehicle-scale encampments — plus one piece
-    /// against each nearby native building the line passes, so a village on the front is
-    /// fortified instead of ignored. Pieces sit on the trench line itself, unlocked as the
-    /// position is built out, bounded, networked and removed with the position. Assets are
-    /// resolved from the game's own encyclopedia at runtime and filtered by footprint and
-    /// keyword, so a game update that resizes or renames a piece degrades to ditch-only
-    /// instead of dropping a bunker in a field.
-    /// </summary>
     internal sealed class TrenchWorks
     {
         internal const string Prefix = "BoscaliSummer:TrenchWork:";
@@ -52,11 +42,6 @@ namespace BoscaliSummer.Modules.Trenches.Runtime
             position = trenchLine;
         }
 
-        /// <summary>
-        /// Adds the works unlocked by <paramref name="stage"/>; safe to call repeatedly. At most
-        /// <paramref name="spawnBudget"/> pieces are placed per call (each is a vanilla scenery spawn): the next call,
-        /// the manager's next tick, places the rest.
-        /// </summary>
         internal int Deploy(TrenchStage stage, int spawnBudget = int.MaxValue)
         {
             if (position == null || position.Overrun) return 0;
@@ -67,8 +52,8 @@ namespace BoscaliSummer.Modules.Trenches.Runtime
             if (spawner == null || !spawner.IsServer) return 0;
 
             List<UnitDefinition> pieces = ResolveCatalog();
-            if (pieces == null) return 0;  // Encyclopedia not loaded yet: retry later.
-            if (pieces.Count == 0) return 0; // No infantry-scale pieces in this build.
+            if (pieces == null) return 0;
+            if (pieces.Count == 0) return 0;
 
             spawnsLeft = spawnBudget;
             DeployStructures(spawner, pieces);
@@ -79,38 +64,33 @@ namespace BoscaliSummer.Modules.Trenches.Runtime
                 if (Spawn(i, spawner, pieces)) spawned[i] = true;
                 if (Count != before) spawnsLeft--;
             }
-            return spawnBudget - spawnsLeft; // pieces placed, so the caller can share one budget across lines
+            return spawnBudget - spawnsLeft;
         }
 
         private int spawnsLeft;
 
         private bool Spawn(int index, Spawner spawner, List<UnitDefinition> pieces)
         {
-            // The last two slots are the listening posts at the sap heads — the only works
-            // that belong in no man's land, unlocked when the saps are pushed.
             if (index >= FireSlots + SupportSlots) return SpawnListeningPost(index, spawner, pieces);
 
             bool support = index >= FireSlots;
             CollectLine(support);
-            if (line.Count == 0) return true; // Nothing to attach to; do not retry forever.
+            if (line.Count == 0) return true;
 
             int rank = index % FireSlots;
             Vector3 anchor = line[Mathf.Clamp((rank + 1) * line.Count / (FireSlots + 1), 0, line.Count - 1)];
             Vector3 forward = position.ThreatAt(anchor);
-            // Even slots are fire positions on the parapet crest (just forward of the centreline,
-            // overlooking no man's land); odd slots are the sandbag shelters and dugouts just
-            // behind the parados, clear of the now ~1m rear skirt instead of the old ~5m one.
+
             Vector3 desired = anchor + forward * (rank % 2 == 0 ? 1.1f : -2.6f);
             Vector3 ground = TrenchTerrain.TryGround(desired, out Vector3 sampled) ? sampled : anchor;
             return Place(index, pieces, spawner, ground, forward);
         }
 
-        /// <summary>A listening post watching the wire from the head of a sap.</summary>
         private bool SpawnListeningPost(int index, Spawner spawner, List<UnitDefinition> pieces)
         {
             int sap = index - (FireSlots + SupportSlots);
             Vector3[] spur = position.Spurs != null && sap < position.Spurs.Length ? position.Spurs[sap] : null;
-            if (spur == null || spur.Length == 0) return true; // No saps yet: do not retry forever.
+            if (spur == null || spur.Length == 0) return true;
             Vector3 head = spur[spur.Length - 1];
             Vector3 forward = position.ThreatAt(head);
             Vector3 desired = head + forward * 1.5f;
@@ -129,12 +109,6 @@ namespace BoscaliSummer.Modules.Trenches.Runtime
             return true;
         }
 
-        /// <summary>
-        /// One piece against each native building the fire line passes on the owned side: the
-        /// villages, farms and depots real doctrine turns into strongpoints. The scan runs once
-        /// per position, bounded, and the buildings themselves stay vanilla — the mod only
-        /// sandbags their front.
-        /// </summary>
         private void DeployStructures(Spawner spawner, List<UnitDefinition> pieces)
         {
             if (!structuresScanned && !ScanStructures()) return;
@@ -148,13 +122,11 @@ namespace BoscaliSummer.Modules.Trenches.Runtime
                 UnitDefinition piece = pieces[i % pieces.Count];
                 Scenery scenery = spawner.SpawnScenery(piece.unitPrefab, new GlobalPosition(ground),
                     Quaternion.LookRotation(forward), Prefix + position.Id + ":B" + i);
-                // Placed once: a destroyed piece reads null again, and re-placing it was a free heal.
+
                 if (scenery != null) { structures[i] = scenery; structureFound[i] = false; spawnsLeft--; }
             }
         }
 
-        /// <summary>Remembers the two nearest owned buildings inside the corridor, closest first.
-        /// False while the world is not loaded, so the scan retries on the next deploy.</summary>
         private bool ScanStructures()
         {
             List<Unit> units = UnitRegistry.allUnits;
@@ -216,8 +188,6 @@ namespace BoscaliSummer.Modules.Trenches.Runtime
 
         private static List<UnitDefinition> ResolveCatalog()
         {
-            // The static Lookup dictionary is not populated on every host; the instance lists
-            // are, once the encyclopedia has loaded. Null still means "not loaded yet: retry".
             Encyclopedia encyclopedia = Encyclopedia.i;
             if (encyclopedia == null) return null;
             if (catalog != null && ReferenceEquals(catalogSource, encyclopedia)) return catalog;
@@ -237,7 +207,7 @@ namespace BoscaliSummer.Modules.Trenches.Runtime
                 else
                     Debug.Log("[TrenchWorks] Infantry works: " + string.Join(", ",
                         catalog.ConvertAll(d => d.jsonKey + " (" + Footprint(d).ToString("0.0") + "m)").ToArray()));
-                // Bounded evidence for widening the keyword list when nothing matched.
+
                 if (nearMiss.Count > 0)
                     Debug.LogWarning("[TrenchWorks] Scenery near-miss (keyword or exclusion rejected): " +
                         string.Join(", ", nearMiss.ToArray()));
@@ -245,12 +215,6 @@ namespace BoscaliSummer.Modules.Trenches.Runtime
             return catalog;
         }
 
-        /// <summary>
-        /// One pass over a definition list: root-scenery pieces within the footprint enter
-        /// the catalog; keyword or exclusion near-misses are remembered (bounded) as
-        /// evidence for widening the keyword list. <paramref name="examined"/> is carried
-        /// across lists so the total scan stays under the shared ceiling.
-        /// </summary>
         private static int Scan(IReadOnlyList<UnitDefinition> source, List<string> nearMiss, int examined)
         {
             if (source == null) return examined;

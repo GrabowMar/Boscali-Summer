@@ -5,19 +5,12 @@ using UnityEngine.Rendering;
 
 namespace BoscaliSummer.Modules.Immersion.Visuals
 {
-    /// <summary>
-    /// Fixed points of light (airfield and city lights, 2026-11-06): one additive glow material shared by every
-    /// set and one paused particle system per set, in Datum space with global coordinates, so a set costs one draw
-    /// and keeps a small minimum size on screen far away. A set never moves; its colours can be rewritten
-    /// (flashers, PAPI). <see cref="Night"/> fades every set in at dusk and out at dawn.
-    /// </summary>
     internal static class LightPoints
     {
         private static readonly int BaseColor = Shader.PropertyToID("_BaseColor"), ColorId = Shader.PropertyToID("_Color");
         private static Material glow;
         private static ParticleSystem.Particle[] buffer = new ParticleSystem.Particle[64];
 
-        /// <summary>Additive soft dot, copied from the shared smoke puff so it batches with the same shader.</summary>
         internal static Material Glow
         {
             get
@@ -36,7 +29,7 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
                     for (int x = 0; x < res; x++)
                     {
                         float u = (x + .5f) / res * 2f - 1f, v = (y + .5f) / res * 2f - 1f, r2 = u * u + v * v;
-                        // A hot core and a faint halo: reads as a lamp, not a disc.
+
                         float a = Mathf.Clamp01(Mathf.Exp(-r2 * 14f) + .35f * Mathf.Exp(-r2 * 3f) - .02f);
                         px[y * res + x] = new Color32(255, 255, 255, (byte)(a * 255f));
                     }
@@ -49,7 +42,6 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
             }
         }
 
-        /// <summary>0 day (lights off) to 1 full night; values above 1 overdrive into bloom.</summary>
         internal static void Night(float level)
         {
             if (glow == null) return;
@@ -58,7 +50,6 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
             if (glow.HasProperty(ColorId)) glow.SetColor(ColorId, c);
         }
 
-        /// <summary>0 by day, 1 once the sun is 4 degrees under the horizon (lights come on in the dusk, as in a city).</summary>
         internal static float NightLevel()
         {
             Light sun = RenderSettings.sun;
@@ -67,10 +58,6 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
             return Mathf.InverseLerp(.1f, -.07f, elevation);
         }
 
-        /// <summary>
-        /// A paused set of points under <paramref name="parent"/> (Datum space). <paramref name="size"/> is metres;
-        /// min/max are fractions of the screen height. Null when the shader is missing or the list is empty.
-        /// </summary>
         internal static ParticleSystem Build(Transform parent, string name, List<Vector3> points, List<Color32> colors,
             float size, float minScreen, float maxScreen)
         {
@@ -107,13 +94,12 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
                     position = points[i], startColor = colors[i], startSize = size, startLifetime = 1e6f,
                     applyShapeToPosition = false,
                 }, 1);
-            // One tiny step computes the bounds; without it the set is culled to the emitter's default box.
+
             ps.Simulate(.001f, false, false, true);
             ps.Pause();
             return ps;
         }
 
-        /// <summary>Rewrites the colours of a set built by <see cref="Build"/>, in emission order.</summary>
         internal static void Recolor(ParticleSystem ps, Color32[] colors)
         {
             if (ps == null) return;

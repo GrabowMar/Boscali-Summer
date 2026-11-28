@@ -7,7 +7,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.TheaterOps.Runtime
 {
-    // What the staff says: the immutable snapshot, the view every peer reads, and the small contracts other modules call.
     internal sealed partial class LivingFrontService
     {
         private static readonly Comparison<TheaterFrontView> ByPressure = (a, b) =>
@@ -15,10 +14,6 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
 
         private static byte Tally(int count) => (byte)Math.Clamp(count, 0, 254);
 
-        /// <summary>
-        /// Builds the fronts the pilot sees from the reads and the trend against the last review, logs a status flip, and stamps the data's age. Reviews only: a
-        /// command would reset the trends and the status-change log (the study's livingfront-11), so TrendWrites counts any write that did not come from one.
-        /// </summary>
         private void PublishFronts(FactionWar war, float now)
         {
             if (!war.InReview) war.TrendWrites++;
@@ -31,7 +26,7 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
                 TheaterFrontStatus status = read.NearFriendly > 0 && read.NearHostile > 0 ? TheaterFrontStatus.InContact
                     : read.NearHostile > read.NearFriendly ? TheaterFrontStatus.UnderPressure
                     : read.NearFriendly > 0 ? TheaterFrontStatus.Holding : TheaterFrontStatus.Unconfirmed;
-                // A front seen for the first time has no trend; an unobserved one is published as zero and printed as a dash.
+
                 float trend = known ? Mathf.Clamp(read.Pressure - before.Pressure, -1f, 1f) : 0f;
                 if (known && before.Status != status) war.Log.Add(read.Name + " · " + TheaterWords.FrontStatus(status));
                 war.Fronts.Add(new TheaterFrontView
@@ -48,7 +43,6 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
             war.SensedAt = now;
         }
 
-        /// <summary>Rebuilds the picture from the staff's own state and sends it to the faction's clients.</summary>
         private void Publish(FactionWar war, float now)
         {
             war.Published = BuildSnapshot(war, now);
@@ -132,8 +126,6 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
             };
         }
 
-        // ---- ITheaterAirStationView, IOperationFocusSource ----------------------------------------------------------------
-
         public bool TryGetStation(string faction, out float x, out float z, out float radiusMeters)
         {
             x = z = radiusMeters = 0f;
@@ -143,7 +135,6 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
             return true;
         }
 
-        /// <summary>Reads the live war, not the published picture, so a pick is visible to the sortie director within one tick.</summary>
         public bool TryGetFocus(int factionInstanceId, out OperationFocus focus)
         {
             focus = default;
@@ -157,14 +148,11 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
             return false;
         }
 
-        // ---- ITheaterWarView: always scoped to the local player's faction; clients only read host snapshots ------------------
-
         public bool Available => settings != null && settings.Enabled.Value;
         public bool IsHost => GameAccess.IsServer();
         public TheaterWarSnapshot Snapshot => Available ? LocalState()?.Published : null;
         public bool HasSnapshot => Snapshot != null;
 
-        /// <summary>The host's age is on the mission clock (it stands still when nothing newer exists and grows if the staff stalls); a client adds the unscaled time since receipt.</summary>
         public float SnapshotAgeSeconds
         {
             get
@@ -205,7 +193,6 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
             }
         }
 
-        /// <summary>The host is the source and gates on its own health, never on age; a client needs a fresh picture.</summary>
         public bool CanCommand
         {
             get
@@ -243,7 +230,6 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
             return reply.Code == TheaterCommandCode.Accepted;
         }
 
-        /// <summary>The picture the transport sends for a faction; null before the host's first review.</summary>
         internal TheaterWarSnapshot PublishedFor(string faction) =>
             wars.TryGetValue(faction, out FactionWar war) ? war.Published : null;
 
@@ -258,8 +244,6 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
             war.PublishedAt = Time.unscaledTime;
             war.Posture = body.Posture;
         }
-
-        // ---- IGroundWarSource: what the ground service reads of the war -------------------------------------------------------------
 
         bool IGroundWarSource.TryGetOperation(FactionHQ hq, out GroundOperation operation)
         {

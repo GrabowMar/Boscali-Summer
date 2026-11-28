@@ -8,7 +8,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Spooktober.Runtime
 {
-    /// <summary>Native, host-owned demolition at the advancing infection front. Discovery and footprints are cached.</summary>
     internal static class HellInfectionDamage
     {
         private sealed class Field
@@ -98,7 +97,7 @@ namespace BoscaliSummer.Modules.Spooktober.Runtime
         internal static void Frame(float now)
         {
             if (!GameAccess.IsServer()) return;
-            long end = Stopwatch.GetTimestamp() + Stopwatch.Frequency / 500; // soft 2 ms, at most one native collapse per frame
+            long end = Stopwatch.GetTimestamp() + Stopwatch.Frequency / 500;
             for (int budget = 32; budget > 0 && Due.Count > 0 && Due.Min.due <= now; budget--)
             {
                 var key = Due.Min;
@@ -131,7 +130,7 @@ namespace BoscaliSummer.Modules.Spooktober.Runtime
                 if (field.Cursor < field.Scan.Length) Discovery.Enqueue(field);
                 else field.Scan = null;
             }
-            int probes = 64; // shared by every queued footprint; unfinished cursors resume next frame
+            int probes = 64;
             for (int budget = 4; budget > 0 && probes > 0 && Preparation.Count > 0 && Stopwatch.GetTimestamp() < end; budget--)
             {
                 Job job = Preparation.Dequeue();
@@ -269,7 +268,7 @@ namespace BoscaliSummer.Modules.Spooktober.Runtime
             float w0 = tx + tz <= 1f ? 1f - tx - tz : 1f - tz;
             float w1 = tx + tz <= 1f ? tz : 1f - tx, w2 = 1f - w0 - w1;
             height = zone.Center.y + y0 * w0 + y1 * w1 + y2 * w2;
-            // Match the GPU's triangle interpolation, including clean gaps and their later edge arrival.
+
             Vector2 uv = zone.SurfaceArrival[i0] * w0 + zone.SurfaceArrival[i1] * w1 + zone.SurfaceArrival[i2] * w2;
             point = new HellInfection.SampleValue(uv.x / (HellInfection.Duration - 2f), uv.y);
             return true;
@@ -290,7 +289,7 @@ namespace BoscaliSummer.Modules.Spooktober.Runtime
                 }
                 else if (target.Subject is Building building)
                 {
-                    RepairTime(building) = 1000000f; // native IsRepairable/airbase WaitRepair must never resurrect infection casualties
+                    RepairTime(building) = 1000000f;
                     if (building.disabled) return;
                     foreach (UnitPart part in target.Parts)
                         if (part != null) part.TakeDamage(0f, 0f, 1f, 0f, 1000000f, PersistentID.None);

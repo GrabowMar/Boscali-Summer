@@ -42,8 +42,7 @@ namespace BoscaliSummer.Core.Ui
             bool join = menu != null && menu.gameObject.activeInHierarchy && MenuModeField != null &&
                 (MenuMode)MenuModeField.GetValue(menu) == MenuMode.Join;
             string name = join ? MissionManager.CurrentMission?.Name : BoscaliMission.PendingMission;
-            // This window stands in for the game's join canvas: when something takes that canvas down (a mission script's video, a script that
-            // enlists the pilot itself), it goes with it.
+
             GameplayUI ui = SceneSingleton<GameplayUI>.i;
             bool taken = join && ui != null && ui.menuCanvas != null && !ui.menuCanvas.enabled;
             bool wanted = MissionManager.IsRunning && name != null && Cursor.lockState != CursorLockMode.Locked && !taken;
@@ -67,7 +66,7 @@ namespace BoscaliSummer.Core.Ui
                 nextDashboardTick = Time.unscaledTime + .25f;
                 deck?.Refresh();
             }
-            // Menu-only keyboard navigation; never allows a hidden native button to receive Submit.
+
             if (Input.anyKeyDown)
                 foreach (var binding in window.Root.GetComponentsInChildren<KeyBindControl>())
                     if (binding.ConsumingKeyboard) return;
@@ -125,7 +124,7 @@ namespace BoscaliSummer.Core.Ui
             tabs.MinHeight = 44f;
             tabs.Place(new AvSlot(26, 44, 704, 44));
             window.Ticker.Register(tabs);
-            // Navigation stays fixed while the feature catalogue scrolls beneath it.
+
             var scroll = window.Body.Content.GetComponentInParent<ScrollRect>(true);
             float bodyHeight = Height - 106 - AvGridTokens.Footer;
             AvLay.Place((RectTransform)scroll.transform, 0, 106, Width, bodyHeight);
@@ -204,7 +203,6 @@ namespace BoscaliSummer.Core.Ui
 
         private void ApplyDeploymentSelection()
         {
-            // Simply joining an authored mission must not overwrite the pilot's saved preferences.
             if (BoscaliMission.PendingMission != null || !off.SetEquals(initialOff))
                 BoscaliMission.Confirm(mission, off, false, false);
         }
@@ -233,7 +231,6 @@ namespace BoscaliSummer.Core.Ui
             control.Bracket = 8;
         }
 
-        /// <summary>A single measured page, built with the shared avionics font, controls and vector frames.</summary>
         private sealed class DashboardDeck : AvPart
         {
             private const float DesignWidth = 1648f, DesignHeight = 756f;
@@ -415,7 +412,6 @@ namespace BoscaliSummer.Core.Ui
         }
     }
 
-    /// <summary>Static insignia registration marks, with no simulated sensor data or update loop.</summary>
     internal sealed class DashboardScope : MaskableGraphic
     {
         protected override void OnPopulateMesh(VertexHelper vh)

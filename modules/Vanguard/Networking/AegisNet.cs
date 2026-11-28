@@ -11,7 +11,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Vanguard.Networking
 {
-    /// <summary>Server-side AEGIS moments the carrier's pilot hears about on the HUD (Intercept also syncs the pod cell).</summary>
     internal enum AegisCue : byte { Intercept = 1, SnapHit = 2, Destroyed = 3, NoThreat = 4, Empty = 5 }
 
     [NetworkMessage]
@@ -20,17 +19,12 @@ namespace BoscaliSummer.Modules.Vanguard.Networking
         public byte Protocol;
         public uint LauncherId;
         public byte Cue;
-        public byte PodIndex;  // AEGIS pod index on the aircraft (AegisNet.NoPod when not a launch)
-        public byte CellIndex; // cell index fired inside that pod
-        public byte Ammo;      // that pod's ammo after the launch
-        public ushort RangeM;  // threat range in metres (0 when not applicable)
+        public byte PodIndex;
+        public byte CellIndex;
+        public byte Ammo;
+        public ushort RangeM;
     }
 
-    /// <summary>
-    /// Server-to-client HUD cues and AEGIS CM pod cell sync; a client cannot fire or score anything through this.
-    /// Launch decisions run authoritatively on the server inside AegisCountermeasure.Fire; Intercept broadcasts the
-    /// pod/cell index and new ammo so remote peers and client pilots replay the door open, rail drop and ammo count.
-    /// </summary>
     internal sealed class AegisNet : MonoBehaviour, ISceneService
     {
         internal const byte ProtocolVersion = 3;
@@ -76,7 +70,6 @@ namespace BoscaliSummer.Modules.Vanguard.Networking
             NetFeed.Poll(ClientHandlers, ref nextRegistration);
         }
 
-        /// <summary>Server: show a non-launch HUD cue to the launcher's pilot.</summary>
         internal static void Raise(Unit launcher, AegisCue cue)
         {
             if (launcher == null) return;
@@ -93,7 +86,6 @@ namespace BoscaliSummer.Modules.Vanguard.Networking
             });
         }
 
-        /// <summary>Server: announce an AEGIS CM dart launch, syncing cell visuals and ammo to clients.</summary>
         internal static void RaiseLaunch(Aircraft launcher, byte podIndex, byte cellIndex, byte ammo, float rangeM)
         {
             if (launcher == null) return;

@@ -4,11 +4,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Skylark
 {
-    /// <summary>
-    /// Mechanical undercarriage articulation and recessed wheel-well hardware: chrome oleo pistons,
-    /// analytical 2-bar scissor torque links, folding drag braces, hydraulic retraction/door actuators,
-    /// steerable nose-wheel headlamp housing, main brake rotors/calipers, and bay ribs/accumulators.
-    /// </summary>
     internal sealed class SkylarkGear : MonoBehaviour
     {
         [SerializeField] private Aircraft aircraft;
@@ -38,39 +33,37 @@ namespace BoscaliSummer.Modules.Skylark
 
         internal static void BuildWheelWells(Aircraft aircraft, Dictionary<string, Transform> nodes, float size)
         {
-            // Nose wheel well recessed strictly inside Fuselage_Nose above GearDoor_F_L/R.
             if (nodes.TryGetValue("Fuselage_Nose", out Transform nose) && nodes.TryGetValue("Gear_F", out Transform gearF))
             {
                 var bay = new SkylarkMeshKit.Builder();
-                bay.Box(new Vector3(0f, .02f, .52f), new Vector3(.28f, .025f, 1.05f)); // bay roof
-                bay.Box(new Vector3(-.145f, -.07f, .52f), new Vector3(.02f, .17f, 1.05f)); // port wall
-                bay.Box(new Vector3(.145f, -.07f, .52f), new Vector3(.02f, .17f, 1.05f)); // stbd wall
+                bay.Box(new Vector3(0f, .02f, .52f), new Vector3(.28f, .025f, 1.05f));
+                bay.Box(new Vector3(-.145f, -.07f, .52f), new Vector3(.02f, .17f, 1.05f));
+                bay.Box(new Vector3(.145f, -.07f, .52f), new Vector3(.02f, .17f, 1.05f));
                 for (int i = 0; i < 4; i++)
-                    bay.Box(new Vector3(0f, -.01f, .14f + i * .26f), new Vector3(.27f, .04f, .025f)); // transverse ribs
+                    bay.Box(new Vector3(0f, -.01f, .14f + i * .26f), new Vector3(.27f, .04f, .025f));
                 bay.AttachInAircraftFrame("Fittings_NoseWell", aircraft.transform, nose, gearF.position, size, SkylarkMeshKit.PrimerInterior);
 
                 var acc = new SkylarkMeshKit.Builder();
                 acc.Cylinder(new Vector3(-.10f, -.02f, .22f), new Vector3(-.10f, -.02f, .42f), .028f, .028f, 8);
-                acc.Box(new Vector3(.09f, -.015f, .78f), new Vector3(.05f, .045f, .06f)); // uplock hook block
+                acc.Box(new Vector3(.09f, -.015f, .78f), new Vector3(.05f, .045f, .06f));
                 acc.AttachInAircraftFrame("Fittings_NoseWellHardware", aircraft.transform, nose, gearF.position, size, SkylarkMeshKit.HazardYellow);
             }
 
-            // Main wheel wells recessed inside Sidepod_L / Sidepod_R above GearDoor_L/R & GearDoor_Inboard_L/R.
             foreach (string side in new[] { "L", "R" })
             {
                 if (!nodes.TryGetValue("Sidepod_" + side, out Transform pod) || !nodes.TryGetValue("Gear_" + side, out Transform gear)) continue;
                 float sign = side == "L" ? -1f : 1f;
                 var bay = new SkylarkMeshKit.Builder();
-                bay.Box(new Vector3(0f, -.01f, .62f), new Vector3(.42f, .025f, 1.48f)); // bay ceiling
-                bay.Box(new Vector3(sign * .21f, -.10f, .62f), new Vector3(.02f, .18f, 1.48f)); // outboard wall
-                bay.Box(new Vector3(-sign * .21f, -.10f, .62f), new Vector3(.02f, .18f, 1.48f)); // inboard wall
+                bay.Box(new Vector3(0f, -.01f, .62f), new Vector3(.42f, .025f, 1.48f));
+                bay.Box(new Vector3(sign * .21f, -.10f, .62f), new Vector3(.02f, .18f, 1.48f));
+                bay.Box(new Vector3(-sign * .21f, -.10f, .62f), new Vector3(.02f, .18f, 1.48f));
                 for (int i = 0; i < 5; i++)
-                    bay.Box(new Vector3(0f, -.04f, .02f + i * .30f), new Vector3(.40f, .045f, .028f)); // ribs
+                    bay.Box(new Vector3(0f, -.04f, .02f + i * .30f), new Vector3(.40f, .045f, .028f));
                 bay.AttachInAircraftFrame("Fittings_MainWell_" + side, aircraft.transform, pod, gear.position, size, SkylarkMeshKit.PrimerInterior);
 
                 var acc = new SkylarkMeshKit.Builder();
                 acc.Cylinder(new Vector3(-sign * .14f, -.05f, .18f), new Vector3(-sign * .14f, -.05f, .44f), .032f, .032f, 8);
-                acc.Box(new Vector3(0f, -.04f, 1.15f), new Vector3(.065f, .05f, .07f)); // main uplock latch
+                acc.Box(new Vector3(0f, -.04f, 1.15f), new Vector3(.065f, .05f, .07f));
                 acc.AttachInAircraftFrame("Fittings_MainWellHardware_" + side, aircraft.transform, pod, gear.position, size, SkylarkMeshKit.HazardYellow);
             }
         }
@@ -103,19 +96,16 @@ namespace BoscaliSummer.Modules.Skylark
                 bool front = entry.Side == "F";
                 int layer = entry.Hinge.gameObject.layer;
 
-                // Chrome inner oleo piston inside unsprung (telescopes into upper strut on compression).
                 float oleoR = (front ? .034f : .042f) * size;
                 var oleo = new SkylarkMeshKit.Builder();
                 oleo.Cylinder(Vector3.zero, Vector3.up * (.48f * size), oleoR, oleoR, 10);
                 oleo.Attach("SkylarkOleo_" + entry.Side, entry.Unsprung, Vector3.zero, Quaternion.identity, Vector3.one, SkylarkMeshKit.Chrome, layer);
 
-                // Gland seal collar at bottom of upper strut.
                 var seal = new SkylarkMeshKit.Builder();
                 seal.HollowRing(Vector3.zero, Vector3.up, oleoR * .95f, oleoR * 1.48f, .055f * size, 12);
                 Vector3 sealLocal = entry.Hinge.InverseTransformPoint(entry.Unsprung.position + aircraft.transform.up * (.42f * size));
                 seal.Attach("SkylarkGlandSeal_" + entry.Side, entry.Hinge, sealLocal, Quaternion.identity, Vector3.one, SkylarkMeshKit.DarkAlloy, layer);
 
-                // 2-bar scissor torque links aft of the strut; lower pivot follows unsprung (steers with nose wheel).
                 float scissorLen = .235f * size;
                 Transform upperPivot = SkylarkTemplate.Empty("SkylarkScissorUpperPivot_" + entry.Side, entry.Hinge,
                     entry.Unsprung.position + aircraft.transform.up * (.40f * size) - aircraft.transform.forward * (.075f * size));
@@ -132,7 +122,6 @@ namespace BoscaliSummer.Modules.Skylark
                 lowerArm.Box(new Vector3(0f, 0f, scissorLen * .5f), new Vector3(.032f * size, .020f * size, scissorLen));
                 Transform lowerScissor = lowerArm.Attach("SkylarkScissorLower_" + entry.Side, lowerPivot, Vector3.zero, Quaternion.identity, Vector3.one, SkylarkMeshKit.DarkAlloy, layer);
 
-                // Steerable nose-wheel headlamp housing + anchor, or main-wheel brake rotors & calipers.
                 if (front)
                 {
                     var fork = new SkylarkMeshKit.Builder();
@@ -156,7 +145,6 @@ namespace BoscaliSummer.Modules.Skylark
                     caliper.Attach("SkylarkBrakeCaliper_" + entry.Side, entry.Axle, Vector3.zero, Quaternion.identity, Vector3.one, SkylarkMeshKit.DarkAlloy, layer);
                 }
 
-                // Drag brace & hydraulic retraction actuator spanning mount to hinge lug.
                 Transform brace = nodes.TryGetValue("GearBrace_" + entry.Side, out Transform br) ? br : null;
                 if (brace != null && entry.Mount != null) brace.SetParent(entry.Mount, true);
 
@@ -177,7 +165,6 @@ namespace BoscaliSummer.Modules.Skylark
                     actRod = rodMesh.Attach("SkylarkRetractRod_" + entry.Side, rodTarget, Vector3.zero, Quaternion.identity, Vector3.one, SkylarkMeshKit.Chrome, layer);
                 }
 
-                // Door hydraulic struts linking wheel-well edge to each gear door.
                 foreach (string doorName in entry.DoorNames)
                 {
                     if (!nodes.TryGetValue(doorName, out Transform door)) continue;
@@ -240,7 +227,6 @@ namespace BoscaliSummer.Modules.Skylark
                 if (actRods[i] != null && barrelTargets[i] != null)
                     actRods[i].LookAt(barrelTargets[i].position, hinges[i].up);
 
-                // Analytical 2-bar scissor link folded aft of the strut.
                 Vector3 span = lowerPivots[i].position - upperPivots[i].position;
                 float dist = span.magnitude;
                 float sLen = scissorLens[i];

@@ -6,14 +6,12 @@ using UnityEngine.Rendering;
 
 namespace BoscaliSummer.Modules.Immersion.Visuals
 {
-    /// <summary>Varied mature crowns while retaining the native folded impostor and tangent frame.</summary>
     internal static class ForestClumpArt
     {
         private const int Trees = 12, VerticesPerTree = 18, IndicesPerTree = 36;
         private static readonly Vector3 NativeCenter = new Vector3(1.0097351f, 8.934727f, -2.3508387f);
         private static readonly Vector3 NativeExtent = new Vector3(24.47487f, 17.176315f, 25.55323f);
-        // Width, height, relative yaw and slight lean. Keep full rounded deciduous crowns:
-        // tapering a photographic impostor into a needle also stretches its photographed trunk.
+
         private static readonly Vector4[] Profiles =
         {
             new Vector4(1.14f, .96f, -4f, .22f), new Vector4(.94f, 1.03f, 7f, .1f),
@@ -44,8 +42,7 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
             var tangents = new Vector4[vertices.Length];
             var uv = new Vector2[vertices.Length];
             var indices = new int[Trees * IndicesPerTree];
-            // The shipped mesh is not readable in the player. Decode the small version-guarded
-            // template once per enable; no GPU readback, native mesh mutation or bitmap asset.
+
             using (var bytes = new MemoryStream(Convert.FromBase64String(NativeVertices), false))
             using (var gzip = new GZipStream(bytes, CompressionMode.Decompress))
             using (var reader = new BinaryReader(gzip))
@@ -93,7 +90,7 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
             float scaleY = Mathf.Min(profile.y, (bounds.max.y - bottom) / height);
             float fit = 1f;
             Vector3 min = bounds.min, max = bounds.max;
-            // Fit the whole folded tree, rather than clipping individual card corners.
+
             for (int i = start; i < start + VerticesPerTree; i++)
             {
                 Vector3 p = vertices[i] - root;
@@ -110,8 +107,7 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
                 Vector3 p = vertices[i] - root;
                 vertices[i] = root + rotation * new Vector3(p.x * scaleXZ + shear * p.y,
                     p.y * scaleY, p.z * scaleXZ);
-                // Inverse transpose for normals; forward transform and re-orthogonalize tangents.
-                // Keep native UVs and tangent handedness exactly, avoiding dark cross-card seams.
+
                 Vector3 n = normals[i];
                 n = (rotation * new Vector3(n.x / scaleXZ,
                     (n.y - shear * n.x / scaleXZ) / scaleY, n.z / scaleXZ)).normalized;
@@ -124,9 +120,6 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
             }
         }
 
-        // Native TreeClump1, sharedassets1.assets object 802, game assembly babdd626bbab.
-        // 216 little-endian vertices: position3, normal3, tangent4, UV2 (48 bytes each), gzip.
-        // Only this native template's geometric/UV/tangent data is captured, not texture pixels.
         private const string NativeVertices =
             "H4sIAAAAAAAC/2WaeViNW/vH04RCKEODpChJRWiw915rP5GhzEKcQ8ZmUZmjiYpQhHAoU6aUOan2ftbelcwdHEOhTB2OeTiVmXfdq97fby+v6/Lf" +
             "97qv73Ov72fda61dzLFHxHrrQZXvSQv5np+BWBZViaJHaxdq/d+/OEz/k8wxrbD7UD3p+LvJ8i5U/+PID9XmkR/QjSHueK6WNmnoskycI7XHk7MG" +

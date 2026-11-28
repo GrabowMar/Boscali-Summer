@@ -3,10 +3,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Core.Ui
 {
-    /// <summary>
-    /// A text label for the native cockpit HUD canvases, in the game's own font and material: one line, never wrapped,
-    /// never a raycast target. The caller places it.
-    /// </summary>
     internal static class HudText
     {
         public static TextMeshProUGUI Make(Transform parent, string name, TMP_FontAsset font, Material material,

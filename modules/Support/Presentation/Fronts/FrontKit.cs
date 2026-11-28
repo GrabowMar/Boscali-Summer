@@ -8,7 +8,6 @@ using UnityEngine.UI;
 
 namespace BoscaliSummer.Modules.Support.Presentation.Fronts
 {
-    /// <summary>Repaint callbacks of every static part of one window; <see cref="Apply"/> re-reads the live style sheet roles.</summary>
     internal sealed class FrontSkin
     {
         private readonly List<Action> parts = new List<Action>(64);
@@ -18,12 +17,10 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
         public void Apply() { for (int i = 0; i < parts.Count; i++) parts[i](); }
     }
 
-    /// <summary>Absolute-placement helpers of the front windows (panel pixels, origin top-left). Colours come from kit roles only.</summary>
     internal static class FrontKit
     {
         public const float HeaderH = 22f;
 
-        /// <summary>A fixed-size mono line in a box; call <see cref="Set"/> to change it.</summary>
         public static TMP_Text Mono(RectTransform p, string name, float x, float y, float w, float h, float size, TextAlignmentOptions a,
             bool strong = false, float tracking = 0f)
         {
@@ -34,7 +31,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             return t;
         }
 
-        /// <summary>A fixed-size condensed (heading face) line.</summary>
         public static TMP_Text Cond(RectTransform p, string name, float x, float y, float w, float h, float size, TextAlignmentOptions a,
             AvTextRole role = AvTextRole.Head)
         {
@@ -51,7 +47,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             if (t.color != c) t.color = c;
         }
 
-        /// <summary>A one-line text that steps down from <paramref name="size"/> to the 10 px floor before it would ellipsize (module rule).</summary>
         public static string Fit(TMP_Text t, string s, float size)
         {
             float w = t.rectTransform.rect.width;
@@ -75,19 +70,16 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             return f;
         }
 
-        /// <summary>m:ss.</summary>
         public static string Clock(float seconds) => BoscaliSummer.Modules.Support.Domain.Fronts.FrontRules.Clock(seconds);
 
         public static string Signed(int v) => v > 0 ? "+" + v : v.ToString();
 
-        /// <summary>An X of half-size <paramref name="r"/> centred on <paramref name="p"/>.</summary>
         public static void Cross(FrontVector g, Vector2 p, float r, Color k)
         {
             g.Line(p + new Vector2(-r, -r), p + new Vector2(r, r), 2f, k);
             g.Line(p + new Vector2(-r, r), p + new Vector2(r, -r), 2f, k);
         }
 
-        /// <summary>Four corner brackets around a square of half-size <paramref name="r"/> centred on <paramref name="p"/> (the selection mark).</summary>
         public static void Brackets(FrontVector g, Vector2 p, float r, Color k)
         {
             for (int sx = -1; sx <= 1; sx += 2)
@@ -99,26 +91,20 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                 }
         }
 
-        /// <summary>The ink a state word wears (ready green, caution amber, danger red, info neutral).</summary>
         public static Color Tone(AvState s) => s == AvState.Inert ? AvInk.Muted : s == AvState.Info ? AvInk.Key : OpsInk.Word(s);
     }
 
-    /// <summary>How a box is dressed: a plain kit box (<see cref="Plain"/>), or each room wears its own console so the three rooms read as three places.</summary>
     internal enum FrontLook
     {
         Plain,
-        /// <summary>ORBIT, mission control: dark label plates on steel bezels, an amber console-position tag.</summary>
+
         Console,
-        /// <summary>NETWORK, intrusion terminal: phosphor title bar on green-black glass with scanlines.</summary>
+
         Terminal,
-        /// <summary>SHADOW, dossier: a manila folder tab and folder edge on a khaki board, square paper corners.</summary>
+
         Folder,
     }
 
-    /// <summary>
-    /// A titled box: chamfered frame with brackets, a header band (icon, stencil title, right-hand meta) and a body rect.
-    /// The same chrome frames every pane of a room; a room passes its <see cref="FrontLook"/>.
-    /// </summary>
     internal sealed class FrontBox
     {
         private const float TagH = 14f;
@@ -172,10 +158,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
 
         public void SetMeta(string text, Color tone) { metaTone = tone; FrontKit.Set(meta, text, tone); }
 
-        /// <summary>
-        /// The look's tag beside the title: ORBIT a console position on an amber plate ("FDO"), NETWORK the terminal it runs on ("tty1"),
-        /// SHADOW the file number typed on the folder tab ("FILE 07-S"). Ignored on a plain box.
-        /// </summary>
         public FrontBox Tagged(string text)
         {
             if (tag == null) return this;
@@ -185,8 +167,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             return this;
         }
 
-        // TMP mis-measures while the window is still hidden (built inactive): the first Restyle after Show lays the header out,
-        // and a box measured once keeps its layout while its room is switched off.
         private void Layout()
         {
             if (laidOut || !Rect.gameObject.activeInHierarchy) return;
@@ -211,7 +191,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             AvLay.Place(title.rectTransform, x, 0f, Mathf.Max(titleW, Width * 0.55f - (x - textX)), FrontKit.HeaderH);
             if (look != FrontLook.Folder) return;
 
-            // The folder tab carries the title and the typed file number; its slanted end is drawn by the dress.
             float tabEnd = x + titleW + 10f;
             if (tag != null && tag.text.Length > 0)
             {
@@ -277,7 +256,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             if (meta != null) meta.color = metaTone.a > 0f ? metaTone : quiet;
         }
 
-        /// <summary>The console bezel: an inner hairline and two screw heads at the foot of the plate.</summary>
         private void Bezel()
         {
             dress.Clear();
@@ -292,7 +270,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
         }
     }
 
-    /// <summary>A flat progress bar: dark well, coloured fill, optional end ticks. Fill and colour are set per paint.</summary>
     internal sealed class FrontBar
     {
         private readonly Image well, fill;

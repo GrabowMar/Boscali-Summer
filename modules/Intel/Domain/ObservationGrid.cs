@@ -3,12 +3,6 @@ using System.Collections.Generic;
 
 namespace BoscaliSummer.Modules.Intel.Domain
 {
-    /// <summary>
-    /// Where a faction has looked: 2 km cells (at most 4096) stamped with the time own units
-    /// last saw them. A unit stamps every cell whose centre lies within its radius of its own
-    /// cell's centre; one stamp per source cell and radius per pass keeps a 300-unit garrison
-    /// from stamping the same ground 300 times.
-    /// </summary>
     internal sealed class ObservationGrid
     {
         public const float CellMetres = 2000f;
@@ -64,10 +58,6 @@ namespace BoscaliSummer.Modules.Intel.Domain
             }
         }
 
-        /// <summary>
-        /// The freshest stamp of the cell holding (x, z) or of any cell whose centre lies within
-        /// <paramref name="radius"/>; NaN when none of them was ever looked at.
-        /// </summary>
         public float LastStamp(float x, float z, float radius)
         {
             if (float.IsNaN(x) || float.IsNaN(z)) return float.NaN;
@@ -92,7 +82,6 @@ namespace BoscaliSummer.Modules.Intel.Domain
             return best;
         }
 
-        /// <summary>Scouted when looked at within 240 s. Never looked at: unscouted, age NaN, never 0.</summary>
         public void Read(float x, float z, float radius, float now, out bool scouted, out float ageSeconds)
         {
             float stamp = LastStamp(x, z, radius);

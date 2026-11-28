@@ -9,11 +9,6 @@ using BoscaliSummer.Modules.Wing.Networking;
 using BoscaliSummer.Core.Math;
 namespace BoscaliSummer.Modules.Wing.Presentation
 {
-    /// <summary>TACTICAL › FORMATION, the Station Board (spec 2026-10-04 §4.2; mockup board/formation.html #a): a plan view of the scope
-    /// element's slots with an error ring each and its members live, one row per member (slot, error, phase), a strip of favourite
-    /// shapes with ALL SHAPES › (a window of drawn shape cards by family), a spacing stepper over the shape's own range and a stack row
-    /// in metres. The scope is the wing table's. The rows come from what the snapshot carries (<see cref="SnapshotMember"/>.Err10,
-    /// Phase), so a client reads them too; the plan view and the shapes are the host's. The maneuvers are ORDERS' REACT row.</summary>
     internal sealed class WmcForm : IWmcPage
     {
         private const int MaxShapes = 12, MaxFamilies = 4, Favourites = 5;
@@ -105,8 +100,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             WmcUi.Order(last, () => WingCommands.Stack(metres, what));
         }
 
-        /// <summary>The next closer (<paramref name="dir"/> -1) or wider (+1) spacing preset that fits the shape's range and moves the
-        /// spacing shown (the preset is the wing's, the shown metres are clamped to the shape's range).</summary>
         private void StepSpacing(int dir)
         {
             WingService w = last?.Wing;
@@ -155,13 +148,12 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             else ClearShapes();
         }
 
-        /// <summary>The scope element's members as <see cref="StationData"/>: rows from the snapshot, positions from the host.</summary>
         private void Collect(WmcContext c, WingService w, FormationDefinition shape, float spacing, int e)
         {
             data.Reset();
             data.Shape = shape;
             data.Spacing = spacing;
-            // Members of the element in slot order.
+
             int n = 0;
             for (int i = 0; i < c.Count && n < StationData.Max; i++)
             {
@@ -215,8 +207,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             ids3[to] = ids3[from];
         }
 
-        /// <summary>Draws and lists <paramref name="d"/>: the plan view, the member rows (also the offline preview's entry: it fills
-        /// <see cref="StationData"/> by hand).</summary>
         internal void Show(WmcContext c, StationData d, bool host, int e)
         {
             string note = host ? null : c != null && c.Client ? "Formation is the host's" : "NO WING";
@@ -264,8 +254,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
 
         private void RefreshShapes(FormationSelection sel, FormationDefinition current)
         {
-            // The suitable list follows the wing's shape use (jet, rotary, escort): the wing's own shape names it. The caption names
-            // the scope element, so a new element with the same shape redraws it too.
             int key = ((current.Id?.GetHashCode() ?? 0) * 31 + (sel.Current?.Id?.GetHashCode() ?? 0)) * 31 + last.ScopeElement;
             if (key == shapesKey) return;
             shapesKey = key;
@@ -278,7 +266,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             flow.RequestRelayout();
         }
 
-        /// <summary>The favourites: the usual five that this wing's shapes include (the scope's own shape always among them).</summary>
         private void SetFavourites(FormationDefinition current)
         {
             favourite.Clear();
@@ -294,7 +281,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             FillFavourites(current);
         }
 
-        /// <summary>Shows <paramref name="list"/> in the strip (offline preview and tests too).</summary>
         internal void FillFavourites(FormationDefinition current)
         {
             favourites.SetShown(favourite.Count);
@@ -311,7 +297,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             OpenShapeWindow(shapes, families, shownShape);
         }
 
-        /// <summary>Opens the shape-cards window on <paramref name="list"/> (offline preview and tests too).</summary>
         internal void OpenShapeWindow(List<FormationDefinition> list, List<string> familyList, FormationDefinition current)
         {
             if (window == null)
@@ -323,8 +308,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             window.Show();
         }
 
-        /// <summary>Closes the ALL SHAPES window (the formation page left the screen, or the panel hid) and, with
-        /// <paramref name="drop"/>, destroys it (the panel reset). It hangs off the root canvas, so nothing else takes it down.</summary>
         public void CloseShapes(bool drop = false)
         {
             if (window == null) return;
@@ -338,13 +321,12 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             WmcPostureActions.Shape(last, id);
         }
 
-        /// <summary>The frame the plan view is drawn in; <paramref name="you"/>: it is the player's own (else the element's lead).</summary>
         private static bool LeaderFrame(WingService w, int e, out Vec3 at, out float heading, out bool you)
         {
             at = Vec3.Zero;
             heading = 0f;
             you = false;
-            // Review R2 I2: A forms on its task lead while it has a task, else on its anchor (FORM ON / ESCORT) or you.
+
             if (e == 0 && !w.Planner.Active)
             {
                 Unit u = w.LeaderUnit != null ? w.LeaderUnit : w.Player;
@@ -362,8 +344,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             return true;
         }
 
-        /// <summary>ALL SHAPES (a window): family tabs, the family's shapes as drawn cards, APPLY and CLOSE. A card picks; APPLY sends it to
-        /// the scope's element.</summary>
         private sealed class ShapeWindow
         {
             private readonly AvWindow window;
@@ -399,7 +379,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
 
             public void Close(bool drop)
             {
-                // Scene teardown may destroy the parent canvas before the panel releases its window.
                 if (window.Root == null) return;
                 if (window.Visible) window.Hide();
                 if (drop) Object.Destroy(window.Root.gameObject);

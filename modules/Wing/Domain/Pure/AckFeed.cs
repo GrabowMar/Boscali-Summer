@@ -1,6 +1,5 @@
 namespace BoscaliSummer.Modules.Wing.Domain.Pure
 {
-    /// <summary>One order result as the HUD chip shows it.</summary>
     internal struct AckLine
     {
         public float Time;
@@ -12,8 +11,6 @@ namespace BoscaliSummer.Modules.Wing.Domain.Pure
             : (Who + " UNABLE · " + (string.IsNullOrEmpty(Reason) ? "REFUSED" : Reason.ToUpperInvariant())).Trim();
     }
 
-    /// <summary>Order results for the HUD ack chip (user ruling 2026-10-04). A bounded ring:
-    /// the newest <see cref="Capacity"/> are kept; a chip shows for <see cref="ChipSeconds"/>, at most <see cref="MaxChips"/>.</summary>
     internal sealed class AckFeed
     {
         public const int Capacity = 16, MaxChips = 2;
@@ -24,7 +21,6 @@ namespace BoscaliSummer.Modules.Wing.Domain.Pure
 
         public int Count => count;
 
-        /// <summary>Empties the feed (a new mission's wing).</summary>
         public void Clear()
         {
             System.Array.Clear(ring, 0, Capacity);
@@ -38,7 +34,6 @@ namespace BoscaliSummer.Modules.Wing.Domain.Pure
             if (count < Capacity) count++;
         }
 
-        /// <summary>The i-th newest result (0 = latest); default when out of range.</summary>
         public AckLine Newest(int i) => i < 0 || i >= count ? default : ring[(head - 1 - i + Capacity * 2) % Capacity];
 
         public int Chips(float now, AckLine[] into)
@@ -55,8 +50,6 @@ namespace BoscaliSummer.Modules.Wing.Domain.Pure
         }
     }
 
-    /// <summary>The "who" of an ack chip: WING, an element letter, or #n (+k for more members). Kind is ScopeKind as a byte
-    /// (0 wing, 1 element, 2 members); firstNumber is the first member's #n, 0 when unknown.</summary>
     internal static class AckWords
     {
         public static string Who(byte kind, int element, int firstNumber, int memberCount)

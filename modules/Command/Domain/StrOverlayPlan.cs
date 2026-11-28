@@ -2,63 +2,44 @@ using System;
 
 namespace BoscaliSummer.Modules.Command.Domain
 {
-    /// <summary>
-    /// A shape the overlay draws in world metres. Notch is legend-only: it is the swatch of the lane bar's hostile-share notch and
-    /// never appears in Prims.
-    /// </summary>
     internal enum StrShape : byte { Ring, DashedRing, Arrow, DashedArrow, DashedLine, Diamond, DiamondSolid, Hex, Box, Cross, Notch, Offensive }
 
-    /// <summary>
-    /// Where an offensive arrow for a fix starts: a point on our own ground behind the front, in global metres. False when there is no
-    /// such point (no field, or no front within reach); the plan then falls back to the objective ring.
-    /// </summary>
     internal delegate bool StrStartFinder(float fixX, float fixZ, out float startX, out float startZ);
 
-    /// <summary>One shape in world metres. Pulse shapes go to the small mesh that is rebuilt while an axis marches.</summary>
     internal struct StrPrim
     {
         public StrShape Shape;
         public StrInkRole Ink;
         public StrItemId Id;
-        /// <summary>First point, second point (arrows and lines), all global metres.</summary>
+
         public float X, Z, X2, Z2;
-        /// <summary>Ring radius in metres. Glyph shapes (cross, diamond, box, hex) carry 0: the overlay draws them at a fixed pixel size; so does the highlight ring of a point-like item.</summary>
+
         public float RadiusMetres;
-        /// <summary>Pulse: the marching axis. Selected: the one highlight ring of the selected item. Hollow: an offensive drawn as a plan
-        /// (outline, faint fill): a proposal nobody is pointing at.</summary>
+
         public bool Pulse, Selected, Hollow;
     }
 
-    /// <summary>What a tag is: the plate that carries the click.</summary>
     internal enum StrTagKind : byte { Effort, Proposal, Front, Sortie, Post }
 
-    /// <summary>One tag: the only raycast object of an item. Its glyph is a StrPrim at the same place.</summary>
     internal struct StrTagSpec
     {
         public StrItemId Id;
         public StrTagKind Kind;
-        /// <summary>Anchor in global metres.</summary>
+
         public float X, Z;
-        /// <summary>Plate text and second line ("P1 NORTH RIDGE", "75% ▲ RISING"); the model's words.</summary>
+
         public string Text, Sub;
         public StrInkRole Ink;
-        /// <summary>The lane's own words ("75% ▲ RISING") for a tag whose Sub names the place: the effort's. "" otherwise.</summary>
+
         public string Note;
-        /// <summary>Hostile share and trend for the plate's lane bar (NaN = hatched or none).</summary>
+
         public float Value, Trend;
-        /// <summary>A ghost (proposal while an operation runs), hovered, selected.</summary>
+
         public bool Ghost, Hot, Selected;
     }
 
-    /// <summary>One legend swatch: the meaning, the shape and the ink.</summary>
     internal struct StrLegendEntry { public string Label; public StrShape Shape; public StrInkRole Ink; }
 
-    /// <summary>
-    /// What to draw on the map for a model: world-space shapes in draw order, tag specs and the legend, built in place. It reads the
-    /// model only. An item with a non-finite position adds nothing (never a shape at the map origin). A layer owns the items of its
-    /// kinds (LayerOf); the selection ring belongs to its item's layer. A rebuild of an unchanged model allocates nothing: the words
-    /// that join two model strings are joined once and remembered per item.
-    /// </summary>
     internal sealed class StrOverlayPlan
     {
         public const int MaxPrims = 48, MaxTags = 24, MaxLegend = 10;
@@ -70,7 +51,6 @@ namespace BoscaliSummer.Modules.Command.Domain
         public readonly StrLegendEntry[] Legend = new StrLegendEntry[MaxLegend];
         public int LegendCount;
 
-        // Joined words, remembered per item so that toggling a layer or adding an item moves nobody else's slot.
         private const int EffortSlot = 0, FrontSlots = 1, ProposalSlots = 9, PostSlots = 17, EffortNote = MaxTags * 2 - 2;
         private readonly string[] joinA = new string[MaxTags * 2], joinB = new string[MaxTags * 2], joinSep = new string[MaxTags * 2], joinOut = new string[MaxTags * 2];
 
@@ -85,10 +65,8 @@ namespace BoscaliSummer.Modules.Command.Domain
         private readonly StrShape[] legendShape = new StrShape[MaxLegend];
         private StrStartFinder finder;
 
-        /// <summary>An offensive shorter than this starts from the finder instead (a group at the ring's edge draws a stub, not an attack).</summary>
         public const float MinimumAxisMetres = 3000f;
 
-        /// <summary>The layer a kind of item belongs to: fronts to FRONTS, the effort and the proposals to OPERATION, sorties and posts to SORTIES.</summary>
         public static StrLayers LayerOf(StrItemKind kind)
         {
             switch (kind)
@@ -102,10 +80,6 @@ namespace BoscaliSummer.Modules.Command.Domain
             }
         }
 
-        /// <summary>
-        /// Fills the plan. An item with a non-finite position adds nothing (never a shape at the map origin). The operation and the
-        /// proposals are offensive arrows from own ground to the fix (HOI4 battle plans); without a start they fall back to the ring.
-        /// </summary>
         public static void Build(StrOverlayPlan into, StrViewModel vm, StrLayers layers, StrStartFinder start = null)
         {
             if (into == null) return;
@@ -116,8 +90,6 @@ namespace BoscaliSummer.Modules.Command.Domain
             into.finder = null;
         }
 
-        // ---- fill -------------------------------------------------------------------------------------------------------------
-
         private void Fill(StrViewModel vm, StrLayers layers)
         {
             bool fronts = (layers & StrLayers.Fronts) != 0, op = (layers & StrLayers.Operation) != 0, sorties = (layers & StrLayers.Sorties) != 0;
@@ -125,12 +97,10 @@ namespace BoscaliSummer.Modules.Command.Domain
             bool ghost = e != null && e.Live;
             bool live = ghost && Finite(e.X, e.Z);
 
-            // The effort plate is first so that first-fit placement never displaces it.
             if (op && live)
                 AddTag(StrTagKind.Effort, e.Id, e.X, e.Z, Join(EffortSlot * 2, e.Tag, " ", e.KindText), Join(EffortSlot * 2 + 1, e.FrontTag, " ", e.Name),
                        StrInkRole.Effort, Unit(e.Pressure), Unit(e.Trend), false, vm, Join(EffortNote, e.PressureText, HostileSep, e.TrendText));
 
-            // 1. a cross at each front anchor
             if (fronts)
             {
                 int n = Limit(vm.FrontCount, vm.Fronts);
@@ -145,7 +115,6 @@ namespace BoscaliSummer.Modules.Command.Domain
                 }
             }
 
-            // 2-5. the operation: its offensive arrow (the objective ring only when there is no start), groups, wave route
             if (op && live)
             {
                 if (AxisStart(e, finder, out float sx, out float sz)) AddPrim(StrShape.Offensive, StrInkRole.Effort, e.Id, sx, sz, e.X, e.Z, 0f, e.Advancing);
@@ -158,7 +127,6 @@ namespace BoscaliSummer.Modules.Command.Domain
                     AddPrim(StrShape.DashedLine, StrInkRole.Wave, e.Id, w.DepotX, w.DepotZ, e.X, e.Z, 0f, false);
             }
 
-            // 6. the proposals: ghosts while an operation runs, the hovered or selected one solid
             if (op)
             {
                 int n = Limit(vm.ProposalCount, vm.Proposals);
@@ -177,7 +145,6 @@ namespace BoscaliSummer.Modules.Command.Domain
 
             if (sorties)
             {
-                // 7. the jobs: a hollow diamond and a dashed zone while offered, a solid diamond and a solid zone once accepted
                 int n = Limit(vm.SortieCount, vm.Sorties);
                 for (int i = 0; i < n; i++)
                 {
@@ -189,7 +156,6 @@ namespace BoscaliSummer.Modules.Command.Domain
                     AddTag(StrTagKind.Sortie, s.Id, s.X, s.Z, s.Tag, s.Title, ink, float.NaN, float.NaN, false, vm);
                 }
 
-                // 8. a hex at each confirmed enemy post
                 n = Limit(vm.PostCount, vm.Posts);
                 for (int i = 0; i < n; i++)
                 {
@@ -205,16 +171,13 @@ namespace BoscaliSummer.Modules.Command.Domain
                 }
             }
 
-            // 9. one highlight ring at the selected item, in its own layer
             StrItemId sel = vm.SelectedId;
             if (!sel.IsNone && (layers & LayerOf(sel.Kind)) != 0 && Resolve(vm, sel, out float hx, out float hz, out float hr))
-                AddPrim(StrShape.Ring, StrInkRole.Effort, sel, hx, hz, 0f, 0f, HasArrow(sel) ? 0f : hr, false, true);   // an arrow's highlight sits on its tip
+                AddPrim(StrShape.Ring, StrInkRole.Effort, sel, hx, hz, 0f, 0f, HasArrow(sel) ? 0f : hr, false, true);
 
             BuildLegend();
         }
 
-        // A drawn plan's own start (an origin off the fix, at least MinimumAxisMetres long); else the finder's (the garrison the push comes from);
-        // else the nearest own group outside the objective ring, else the origin; else no axis. A start on the fix has no length.
         private static bool AxisStart(StrEffortView e, StrStartFinder finder, out float sx, out float sz)
         {
             if (Finite(e.OriginX, e.OriginZ) && Dist2(e.OriginX - e.X, e.OriginZ - e.Z) >= MinimumAxisMetres * MinimumAxisMetres)
@@ -291,8 +254,6 @@ namespace BoscaliSummer.Modules.Command.Domain
             }
         }
 
-        // ---- adding -----------------------------------------------------------------------------------------------------------
-
         private void AddPrim(StrShape shape, StrInkRole ink, StrItemId id, float x, float z, float x2, float z2, float radius, bool pulse, bool selected = false, bool hollow = false)
         {
             if (PrimCount >= MaxPrims) return;
@@ -310,8 +271,6 @@ namespace BoscaliSummer.Modules.Command.Domain
             };
         }
 
-        // "a" + sep + "b" once per change: the joined string is remembered against the three references it was made from.
-        // "62% HOSTILE · RISING": the lane's share says whose it is, as the card does.
         private static readonly string HostileSep = " HOSTILE" + StrWords.Dot;
 
         private string Join(int slot, string a, string sep, string b)
@@ -323,8 +282,6 @@ namespace BoscaliSummer.Modules.Command.Domain
             joinA[slot] = a; joinB[slot] = b; joinSep[slot] = sep;
             return joinOut[slot] = a + sep + b;
         }
-
-        // ---- legend -----------------------------------------------------------------------------------------------------------
 
         private void BuildLegend()
         {
@@ -361,8 +318,6 @@ namespace BoscaliSummer.Modules.Command.Domain
             }
         }
 
-        // ---- small helpers ----------------------------------------------------------------------------------------------------
-
         private static int Limit(int count, Array rows) => rows == null ? 0 : Math.Max(0, Math.Min(count, rows.Length));
 
         private static bool Is(StrItemId held, StrItemId id) => !id.IsNone && held == id;
@@ -374,12 +329,6 @@ namespace BoscaliSummer.Modules.Command.Domain
         private static float Radius(float r) => float.IsFinite(r) && r > 0f ? r : 0f;
     }
 
-    /// <summary>
-    /// Where a HOI4-style offensive jumps off for a fix, from who holds the ground (+1 ours, -1 theirs, 0 nobody or unknown). A fix
-    /// beyond our line: the nearest own ground on sixteen rays, then deeper in by half that reach (at least 3 km), stepped back until
-    /// it is ours again. A fix on our side: the arrow comes from behind it, opposite the nearest hostile ground. No such ground within
-    /// 30 km: no start.
-    /// </summary>
     internal static class StrArrowStart
     {
         public const int Rays = 16;
@@ -420,10 +369,6 @@ namespace BoscaliSummer.Modules.Command.Domain
 
         public const float GarrisonRadius = 1500f, GarrisonNearest = 2000f, GarrisonFalloff = 5000f;
 
-        /// <summary>
-        /// The garrison a push on the fix comes from: of the own ground units 2 to 30 km off the fix (on own ground when the field knows), the one whose
-        /// neighbourhood (1.5 km) holds the most units, nearer ones weighted up; the start is that neighbourhood's centre. No such unit: no start.
-        /// </summary>
         public static bool Garrison(float[] xs, float[] zs, int count, Func<float, float, int> side, float fixX, float fixZ, out float sx, out float sz)
         {
             sx = sz = 0f;
@@ -431,7 +376,7 @@ namespace BoscaliSummer.Modules.Command.Domain
             count = Math.Min(count, Math.Min(xs.Length, zs.Length));
             float bestScore = 0f;
             int best = -1;
-            // ponytail: n² over at most a few hundred own vehicles, once per plan rebuild per arrow; bucket them on a grid if fields grow.
+
             for (int i = 0; i < count; i++)
             {
                 float dx = xs[i] - fixX, dz = zs[i] - fixZ, d = (float)Math.Sqrt(dx * dx + dz * dz);

@@ -5,10 +5,6 @@ using System.Text;
 
 namespace BoscaliSummer.Core.Scenario
 {
-    /// <summary>
-    /// Reads a mission script (docs/SCENARIOS.md). One statement a line: a keyword, its arguments in order, then <c>name=value</c> options; words with spaces go in
-    /// double quotes. A line that cannot be read is skipped and named in <see cref="ScenarioDef.Errors"/>, so one typo never costs the rest of a script. Pure.
-    /// </summary>
     internal static class ScenarioParser
     {
         public const int MaxTextChars = 400;
@@ -19,7 +15,6 @@ namespace BoscaliSummer.Core.Scenario
             public bool Quoted;
         }
 
-        /// <summary>One statement: positional arguments (0 is the keyword) and options, read left to right.</summary>
         private sealed class Row
         {
             public readonly List<Tok> Args = new List<Tok>();
@@ -60,7 +55,6 @@ namespace BoscaliSummer.Core.Scenario
                 return rest;
             }
 
-            /// <summary>Reads a number option into <paramref name="value"/> when the row has it; false on a value that is not a number.</summary>
             public bool Opt(string key, ref float value)
             {
                 if (!Opts.TryGetValue(key, out string text)) return true;
@@ -158,7 +152,7 @@ namespace BoscaliSummer.Core.Scenario
                 case "peace":
                     if (!Side(row.Next(), out ScenarioSide one) || one == ScenarioSide.Any || !row.More)
                         return "peace needs a side and the sides it is at peace with: peace pmc bdf pala";
-                    // A line with a mistake is left out whole.
+
                     var pairs = new List<KeyValuePair<ScenarioSide, ScenarioSide>>();
                     while (row.More)
                     {
@@ -492,7 +486,7 @@ namespace BoscaliSummer.Core.Scenario
                     action.Name = row.Next();
                     if (!IsFileName(action.Name)) return "music needs a file name (an .mp3 or .ogg beside the script), or 'stop'";
                     if (!row.Opt("volume", ref action.Seconds) || action.Seconds < 0f || action.Seconds > 1f) return "volume is 0 to 1";
-                    // loop: the track starts again until 'music stop'.
+
                     if (row.Word("loop")) action.Text = "loop";
                     break;
                 case "start":
@@ -539,7 +533,6 @@ namespace BoscaliSummer.Core.Scenario
             return null;
         }
 
-        /// <summary>What a script gets wrong inside itself. Names of the base mission's objectives and units are checked when the mission is built.</summary>
         private static void Check(ScenarioDef def)
         {
             if (def.Id == null) def.Error(1, "the script needs 'scenario <id>'");
@@ -567,7 +560,6 @@ namespace BoscaliSummer.Core.Scenario
             }
         }
 
-        /// <summary>A plain file name: no folders, nothing that climbs out of one.</summary>
         private static bool IsFileName(string name)
         {
             if (string.IsNullOrEmpty(name) || name.Length > 96 || name[0] == '.') return false;
@@ -597,7 +589,6 @@ namespace BoscaliSummer.Core.Scenario
             }
         }
 
-        /// <summary>Splits a line into words, "quoted words" (\" and \n inside) and name=value options (name="quoted value" too).</summary>
         private static Row Read(string raw, out string error)
         {
             error = null;

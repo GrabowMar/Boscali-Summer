@@ -4,21 +4,16 @@ namespace BoscaliSummer.Modules.Wing.Domain
 {
     internal struct ScopeTarget
     {
-        /// <summary>The element the order acts on (0 = A), or -1 with <see cref="Reason"/>.</summary>
         public int Element;
-        /// <summary>The whole wing: the caller merges every element into A first.</summary>
+
         public bool Everyone;
-        /// <summary>Members were moved into <see cref="Element"/> to carry this order.</summary>
+
         public bool Detached;
-        /// <summary>With <see cref="Detached"/>: the element the first selected member came from (the new one starts with its
-        /// shape and doctrine).</summary>
+
         public int From;
         public string Reason;
     }
 
-    /// <summary>Which element each member flies in (spec WMC program §3.3): A (0) holds everyone by default; an order for
-    /// some members detaches them into the first free letter; an order for exactly an element's members retasks it; a
-    /// merge returns an element to A and frees its letter. Members are aircraft persistent ids, listed in join order.</summary>
     internal sealed class ElementRoster
     {
         public const int MaxElements = WingScope.MaxElements, MaxName = 12;
@@ -31,7 +26,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
 
         private static readonly string[] Letters = { "A", "B", "C", "D", "E", "F", "G", "H" };
 
-        /// <summary>The element's letter; the same string every call (pages compare it by reference to skip work).</summary>
         public static string Letter(int e) => e >= 0 && e < Letters.Length ? Letters[e] : ((char)('A' + e)).ToString();
 
         public void Add(uint id)
@@ -63,7 +57,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
 
         public string Name(int e) => names[e] ?? Letter(e);
 
-        /// <summary>Null when renamed, else the reason.</summary>
         public string Rename(int e, string name)
         {
             string n = (name ?? "").Trim().ToUpperInvariant();
@@ -73,8 +66,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             return null;
         }
 
-        /// <summary>Why an order for <paramref name="scope"/> would reach nobody (null: it reaches someone); moves no one
-        /// (review P2 I5).</summary>
         public string Check(in WingScope scope)
         {
             switch (scope.Kind)
@@ -91,7 +82,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             }
         }
 
-        /// <summary>Puts the members the last detach moved back where they were (a refused order: review P2 m9).</summary>
         public void UndoDetach()
         {
             foreach (KeyValuePair<uint, int> m in moved)
@@ -122,7 +112,7 @@ namespace BoscaliSummer.Modules.Wing.Domain
             for (int e = 1; e < MaxElements && free < 0; e++)
                 if (Count(e) == 0) free = e;
             if (free < 0) return Refuse("all four elements are in use");
-            names[free] = null;   // a reused letter starts without the last element's name
+            names[free] = null;
             int from = of[picked[0]];
             foreach (uint id in picked)
             {

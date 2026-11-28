@@ -7,14 +7,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Vanguard.Runtime
 {
-    /// <summary>
-    /// MALD-X EXPOSE (server, 1 Hz). Every enemy radar emitter (ground / ship radars, not aircraft) that holds a
-    /// live bait inside its range with line of sight for 3 s cumulative is EXPOSED to the bait's faction for 60 s:
-    /// the faction's tracking database is refreshed through the game's own FactionHQ.RpcUpdateTrackingInfo (the call
-    /// every radar detection makes), so map icons, AI targeting and lock data all see it. Exposures outlive the bait.
-    /// <para>MALD-X CHAFF (server, 2 Hz). Each cloud a bait seeds hangs for a minute, bait alive or not. A hostile radar
-    /// missile whose line of sight to an aircraft of the bait's side crosses a cloud is blinded and the cloud is spent.</para>
-    /// </summary>
     internal sealed class MaldxService : MonoBehaviour, ISceneService
     {
         private sealed class Bait
@@ -48,7 +40,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             Ledgers.Clear();
         }
 
-        /// <summary>Server: a launched bait seeds one chaff cloud where it is.</summary>
         public static void Seed(Missile missile, GlobalPosition at)
         {
             Bait bait = Baits.Find(b => b.Missile == missile);
@@ -78,7 +69,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             }
         }
 
-        /// <summary>First plan tick of a bait on the server.</summary>
         public static void Launched(Missile missile, Unit launcher)
         {
             if (missile == null || !missile.IsServer) return;
@@ -101,7 +91,7 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
         private void Update()
         {
             float now = Time.timeSinceLevelLoad;
-            if (Clouds.Count > 0 && now >= nextScreen) // clouds exist only where the baits fly: on the server
+            if (Clouds.Count > 0 && now >= nextScreen)
             {
                 nextScreen = now + MaldxRules.ChaffInterval;
                 Screen(now);
@@ -135,7 +125,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             }
         }
 
-        // Shared HQ radars (SAM batteries) plus every unit's own radar (ships, AAA); aircraft radars are not emitter sites.
         private void CollectEmitters()
         {
             emitters.Clear();
@@ -162,7 +151,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             if (unique.Add(radar)) emitters.Add(radar);
         }
 
-        // First live bait of `hq` inside this radar's range, above its horizon and not masked by terrain.
         private static Bait SeenBy(Radar radar, Unit site, FactionHQ hq)
         {
             if (radar.IsJammed()) return null;
@@ -184,7 +172,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             return null;
         }
 
-        // Keep every live exposure fresh in its faction's tracking database (Observed() needs a spot inside 4 s).
         private void Refresh(float now)
         {
             if (Ledgers.Count == 0) return;

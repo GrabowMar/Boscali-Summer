@@ -7,7 +7,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Megaplane
 {
-    /// <summary>Exercises the collider selected by PhysX and reads the aircraft's native damage table.</summary>
     public static class MegaplaneSectionProbe
     {
         private sealed class Site
@@ -23,7 +22,6 @@ namespace BoscaliSummer.Modules.Megaplane
             }
         }
 
-        // Coordinates in the aircraft's native +Z-forward space. The check fails if another skin covers a target.
         private static readonly Dictionary<string, Site> Sites = new Dictionary<string, Site>
         {
             { "portCheek", new Site("foreCheek_L", "fuselage_F", "ForeCheek_L", new Vector3(-35f, 0f, 92f), Vector3.right,
@@ -93,14 +91,12 @@ namespace BoscaliSummer.Modules.Megaplane
                     string.Join(" / ", hits.Select(h => h.collider.name + "@" + (Quaternion.Inverse(a.rb.rotation) * (h.point - a.rb.position)).ToString("F2"))));
                 if (native)
                 {
-                    // Exercise the unmodified game's registered-contact solver. Its own linecast, surface normal,
-                    // penetration loss and armor processing choose and damage the first exterior surface.
                     float depth = site.adjacent == null ? 1.25f : .45f;
                     DamageEffects.ArmorPenetrate(hits[0].point - along * .03f, along * depth, depth, 400f, 0f, PersistentID.None);
                 }
                 else skin.GetComponent<IDamageable>().TakeDamage(0f, 0f, 1f, 0f, impact, PersistentID.None);
             }
-            // Part IDs in this table are the native indexed references used by the game's damage and detach messages.
+
             var parts = a.damageables.Select(slot => slot.Damageable).OfType<AeroPart>().Where(p => p != null).ToDictionary(p => p.name);
             var target = parts.TryGetValue(site.owner, out AeroPart t) ? t : null;
             var opposite = parts[site.adjacent ?? site.owner.Substring(0, site.owner.Length - 1) + "R"];
@@ -148,4 +144,3 @@ namespace BoscaliSummer.Modules.Megaplane
     }
 }
 #endif
-

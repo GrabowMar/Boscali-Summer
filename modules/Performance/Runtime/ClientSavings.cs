@@ -9,15 +9,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Performance.Runtime
 {
-    /// <summary>
-    /// Distance-based client savings, ported from NO_Optimisation by Appulcake
-    /// (https://github.com/Appulcake/NO_Optimisation, MIT, Copyright (c) 2026 Appulcake):
-    /// the remote turret search skip, far tracer thinning and far unit sleep. Each is a
-    /// default-off switch, presentation only, and stands down when that mod is installed
-    /// so nothing is patched twice. Not ported: its HUD marker and minimap rewrites (this
-    /// mod already owns both surfaces), the livery preflight (needs AssetsTools.NET) and
-    /// the scenery detection skip (changes what the host's AI can spot).
-    /// </summary>
     internal sealed class ClientSavings : MonoBehaviour, ISceneService
     {
         private const string ForeignGuid = "Apul.NO_Optimisation";
@@ -50,7 +41,7 @@ namespace BoscaliSummer.Modules.Performance.Runtime
         {
             WakeAll();
             cursor = 0;
-            // Later plugins are not listed yet when this module installs, so ask per scene.
+
             bool found = Chainloader.PluginInfos.ContainsKey(ForeignGuid);
             if (found && !foreign)
                 Plugin.Logger?.LogInfo("Performance: NO_Optimisation is installed; its client patches are used instead of the built-in ones.");
@@ -75,7 +66,7 @@ namespace BoscaliSummer.Modules.Performance.Runtime
                 return;
             }
             Vector3 from = cams.transform.position;
-            // The whole roster is looked at about twice a second, a slice per frame.
+
             int checks = Mathf.Clamp(Mathf.CeilToInt(units.Count * Time.unscaledDeltaTime / SweepSeconds),
                 1, Mathf.Min(MaxChecksPerFrame, units.Count));
             for (int i = 0; i < checks; i++)
@@ -96,7 +87,6 @@ namespace BoscaliSummer.Modules.Performance.Runtime
             else Wake(unit);
         }
 
-        // Disabled units leave allUnits before the next sweep, so their wrecks must be restored here.
         private static void Wake(Unit unit)
         {
             if (!asleep.TryGetValue(unit, out Asleep state)) return;
@@ -104,7 +94,6 @@ namespace BoscaliSummer.Modules.Performance.Runtime
             state.Wake();
         }
 
-        // Whatever the player flies, watches or has targeted always draws.
         private static bool Promoted(Unit unit, CameraStateManager cams)
         {
             if (cams.followingUnit == unit || GameManager.IsLocalAircraft(unit)) return true;
@@ -120,7 +109,7 @@ namespace BoscaliSummer.Modules.Performance.Runtime
         }
 
 #if !PUBLIC_RELEASE
-        /// <summary>Sandbox-only proof; disables one disposable ground vehicle after exercising sleep/wake ownership.</summary>
+
         public static Dictionary<string, object> LifecycleProof(Dictionary<string, object> args)
         {
             if (string.IsNullOrEmpty(System.Environment.GetEnvironmentVariable("NOMODKIT_SIM_SCENARIO")) ||
@@ -207,12 +196,11 @@ namespace BoscaliSummer.Modules.Performance.Runtime
             float keep = ClientTuningMath.TracerKeep((muzzle - eye).sqrMagnitude, tracer);
             if (keep >= 1f) return true;
             if (keep <= 0f) return false;
-            // Own generator: the game's random stream is left untouched.
+
             rng ^= rng << 13; rng ^= rng >> 17; rng ^= rng << 5;
             return (rng & 0x00FFFFFFu) * (1f / 16777216f) < keep;
         }
 
-        /// <summary>What a far unit had switched on, so waking puts back exactly that.</summary>
         private sealed class Asleep
         {
             private readonly Unit owner;
@@ -254,17 +242,12 @@ namespace BoscaliSummer.Modules.Performance.Runtime
         }
     }
 
-    /// <summary>
-    /// A remote client runs every turret's datalink search (line-of-sight checks for every
-    /// unit on the map) and then does nothing with the answer; only the host acts on it.
-    /// </summary>
     [HarmonyPatch(typeof(Turret), "DatalinkTargetSearch")]
     internal static class RemoteTurretSearchPatch
     {
         private static bool Prefix() => !ClientSavings.SkipTurretSearch;
     }
 
-    /// <summary>Turrets of a sleeping unit this peer does not simulate stop animating.</summary>
     [HarmonyPatch(typeof(Turret), "FixedUpdate")]
     internal static class SleepingTurretPatch
     {
@@ -275,7 +258,6 @@ namespace BoscaliSummer.Modules.Performance.Runtime
         }
     }
 
-    /// <summary>Other players' visual-only bullets thin out with distance; real bullets never do.</summary>
     [HarmonyPatch(typeof(BulletSim), nameof(BulletSim.AddBullet))]
     internal static class DistantTracerPatch
     {

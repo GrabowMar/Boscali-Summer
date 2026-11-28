@@ -4,57 +4,47 @@ using static BoscaliSummer.Modules.Wing.Domain.WmcText;
 
 namespace BoscaliSummer.Modules.Wing.Domain
 {
-    /// <summary>What a requisition over the faction's AI aircraft limit does (user decision 2026-09-25, config
-    /// Supply/OverLimit): costs three times the value, lets every enemy faction field one more AI aircraft, or sends one of the
-    /// faction's own AI to land to make room.</summary>
     public enum OverLimitMode : byte { Surcharge, MatchEnemy, RtbOne }
 
-    /// <summary>NEAREST launches from the picked field when it is ON, else the nearest ON field; ANY takes the nearest ON field
-    /// with a hangar ready for the type, else as NEAREST.</summary>
     internal enum LaunchMode : byte { Nearest, Any }
 
-    /// <summary>Why no requisition can go now, for the whole wing: said once, on the DISPATCH card, never on a tile.</summary>
     internal enum WingBlock : byte { None, Client, NotFlying, NoFaction, WingFull, NoBaseOn, NotOffered, NoAiToSendHome }
 
-    /// <summary>Why this airframe cannot go: its tile's own reason.</summary>
     internal enum TileBlock : byte { None, Rank, NoStock, NoBase, Funds }
 
-    /// <summary>The wing's side of a requisition, snapshot once per refresh and again at execution.</summary>
     internal struct ShopWing
     {
         public bool Host, Flying, HasFaction, Sandbox;
         public int Members, Pending, MaxMembers;
-        /// <summary>The player's allocation (the game's millions).</summary>
+
         public float Funds;
         public int PlayerRank;
-        /// <summary>The faction's live AI aircraft (our wingmen included) plus launches whose aircraft has not appeared.</summary>
+
         public int FactionAi;
-        /// <summary>The game's limit: AIAircraftLimit + enemy players × add − friendly players × reduce.</summary>
+
         public float FactionAiLimit;
         public OverLimitMode Mode;
         public int BasesOn;
-        /// <summary>RTB ONE has a faction AI aircraft it may send home.</summary>
+
         public bool RtbCandidate;
     }
 
-    /// <summary>One airframe's side of a requisition.</summary>
     internal struct ShopAirframe
     {
         public float Value;
         public int RankRequired;
-        /// <summary>Restricted by the mission, a VTOL (no AI state to adopt), or a placeholder: never listed.</summary>
+
         public bool Restricted, Vtol, Placeholder;
         public bool Jet;
-        /// <summary>The faction's supply lists the type (even at none left).</summary>
+
         public bool Declared;
         public int FactionStock;
-        /// <summary>ON bases this class can launch from (a jet counts a carrier too: it air-starts astern).</summary>
+
         public int BasesForClass;
     }
 
     internal struct ShopBase
     {
-        /// <summary>Here: the caller sits on this field (a carrier's deck).</summary>
         public bool On, Carrier, HangarReady, Picked, Here;
         public float DistSq;
     }
@@ -69,9 +59,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
         public bool Allowed => Wing == WingBlock.None && Tile == TileBlock.None;
     }
 
-    /// <summary>SUPPLY's rules for one requisition (spec WMC rebuild §SUPPLY; design wmc-rebuild/supply-shop-rules §4 as
-    /// amended by supply-critic and the user's 2026-09-25 decisions). The page quotes every refresh and the executor quotes
-    /// again before it launches, so both say the same words. Money is the game's millions, read as credits.</summary>
     internal static class ShopRules
     {
         public static float SurchargeMultiplier = 3f;
@@ -79,8 +66,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
         public static bool Listed(in ShopAirframe a, bool sandbox) =>
             !a.Restricted && !a.Vtol && !a.Placeholder && (sandbox || a.Declared);
 
-        /// <summary>The game deploys no more AI once its count reaches the limit (FactionHQ.DeployAIAircraft): neither do we
-        /// without the mode's price.</summary>
         public static bool OverCap(in ShopWing w) => w.FactionAi >= w.FactionAiLimit;
 
         public static WingBlock WingBlocker(in ShopWing w)
@@ -106,9 +91,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             return q;
         }
 
-        /// <summary>The wing once this call has launched <paramref name="launched"/> aircraft for <paramref name="spent"/> (review
-        /// R4a: each aircraft of a call is quoted with the ones before it, so the one that crosses the faction's AI limit pays and
-        /// acts as over it; arithmetic, since the game's own count lags a spawn by a tick).</summary>
         public static ShopWing After(in ShopWing w, int launched, float spent)
         {
             ShopWing next = w;
@@ -118,9 +100,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             return next;
         }
 
-        /// <summary>MATCH ENEMY: the enemy AI slots <paramref name="n"/> more aircraft call for, beyond the <paramref name="given"/>
-        /// already handed out this mission (review R4a: only what the faction is over by now, so a lost wingman's replacement
-        /// never stacks another).</summary>
         public static int EnemyBonus(in ShopWing w, int n, int given)
         {
             int over = w.FactionAi + n - Limit(w);
@@ -136,7 +115,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
                 if (!b.On) continue;
                 if (jet && b.Carrier)
                 {
-                    // Issue #37: a jet off a carrier air-starts astern. The picked carrier, else the one the caller sits on, else the nearest.
                     int rank = DeckRank(b), best = deck < 0 ? -1 : DeckRank(bases[deck]);
                     if (rank > best || (rank == best && b.DistSq < bases[deck].DistSq)) deck = i;
                     continue;
@@ -145,8 +123,7 @@ namespace BoscaliSummer.Modules.Wing.Domain
                 if (b.Picked) picked = i;
                 if (b.HangarReady && (ready < 0 || b.DistSq < bases[ready].DistSq)) ready = i;
             }
-            // The player's carrier wins over land fields: picked on the radial, or the deck they sit on unless a land field is picked.
-            // Otherwise a carrier is the last resort, only when no land field is on.
+
             if (deck >= 0 && (bases[deck].Picked || (bases[deck].Here && picked < 0))) return deck;
             if (nearest < 0) return deck;
             if (mode == LaunchMode.Any && ready >= 0) return ready;
@@ -154,8 +131,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
         }
 
         private static int DeckRank(in ShopBase b) => b.Picked ? 2 : b.Here ? 1 : 0;
-
-        // ---- words
 
         public static string WingReason(WingBlock b, in ShopWing w)
         {
@@ -173,8 +148,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             }
         }
 
-        /// <summary>The tile's foot: its own reason, else its price and how many are left (≤ 18 characters); in the sandbox,
-        /// where stock is not counted, FREE · SANDBOX (review R4a).</summary>
         public static string TileFoot(in ShopQuote q, in ShopAirframe a, bool sandbox)
         {
             switch (q.Tile)
@@ -187,7 +160,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             }
         }
 
-        /// <summary>"BLOCKED · …": the wing-wide reason first, else the airframe's own (null when it may go).</summary>
         public static string Blocker(in ShopQuote q, in ShopWing w, in ShopAirframe a)
         {
             if (q.Wing != WingBlock.None) return "BLOCKED · " + WingReason(q.Wing, w);
@@ -222,13 +194,10 @@ namespace BoscaliSummer.Modules.Wing.Domain
             return "READY";
         }
 
-        /// <summary>"HATCH · FIT AUTO · FUEL 100% · FROM NORTH BOSCALI AB" (≤ 79 with a 14-character callsign, a 16-character
-        /// fit and a 20-character base).</summary>
         public static string DispatchLine(string pilot, string fit, int fuelPercent, string baseName) =>
             (string.IsNullOrEmpty(pilot) ? "NEW PILOT" : pilot) + " · FIT " + fit + " · FUEL " + N(fuelPercent) + "% · "
             + (string.IsNullOrEmpty(baseName) ? "NO BASE" : "FROM " + baseName.ToUpperInvariant());
 
-        /// <summary>The limit and, when over it, what the mode does.</summary>
         public static string OverLimitNote(in ShopWing w)
         {
             if (!OverCap(w)) return "AI " + N(w.FactionAi) + "/" + N(Limit(w));
@@ -237,7 +206,7 @@ namespace BoscaliSummer.Modules.Wing.Domain
                 case OverLimitMode.MatchEnemy: return "OVER LIMIT (" + Cap(w) + ") · ENEMY +1";
                 case OverLimitMode.RtbOne: return "OVER LIMIT (" + Cap(w) + ") · 1 AI TO BASE";
                 default:
-                    // Review R4a: the sandbox charges nothing, the surcharge included.
+
                     return "OVER LIMIT (" + Cap(w) + ") · " + (w.Sandbox ? "SANDBOX, NO ×" : "×")
                         + SurchargeMultiplier.ToString("0.#", CultureInfo.InvariantCulture) + (w.Sandbox ? "" : " COST");
             }

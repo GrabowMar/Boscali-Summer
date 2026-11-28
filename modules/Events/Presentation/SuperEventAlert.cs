@@ -10,18 +10,6 @@ using UnityEngine.UI;
 
 namespace BoscaliSummer.Modules.Events.Presentation
 {
-    /// <summary>
-    /// Shared client-local MFD notice for battlefield events and cabinet requests. It sits below the news wire over the map;
-    /// the separate plane HUD branch is reserved for the later HUD overhaul. The footer
-    /// names only the next authored order, leaving the full script on EVN. Only dismiss
-    /// takes map input. The dispatch folds into a shorter illustrated status strip.
-    ///
-    /// <para>Chrome is kit v2 (<c>AvFrame</c>/<c>AvText</c>/<c>AvControl</c>, the
-    /// <see cref="EventsMfdPanel.EventPlateArt"/> poster plate) with an <c>AvFx</c> dissolve-in on
-    /// first show. Kit gap: this overlay is driven by its own <c>Update()</c>, not an
-    /// <c>AvTicker</c>, so — like v1 — its palette is fixed at build time rather than
-    /// repainting on a live theme switch while a dispatch happens to be on screen.</para>
-    /// </summary>
     internal sealed class SuperEventAlert : MonoBehaviour, ISceneService
     {
         private const float ReferenceWidth = 1920f;
@@ -128,7 +116,6 @@ namespace BoscaliSummer.Modules.Events.Presentation
             bool presenting = (activeView != null || activeCabinet != null) && targetAlpha > 0f && Time.unscaledTime < closeAt;
             if (DynamicMap.mapMaximized && !presenting)
             {
-                // One shared notice surface: a new cabinet request leads, and a simultaneous super waits its turn.
                 if (waiting && Cabinet.Card.Serial != shownCabinetSerial)
                 {
                     shownCabinetSerial = Cabinet.Card.Serial;
@@ -343,7 +330,7 @@ namespace BoscaliSummer.Modules.Events.Presentation
             float canvasWidth = Mathf.Max(ReferenceWidth,
                 Screen.width / Mathf.Max(.01f, canvas.scaleFactor));
             layoutWidth = Mathf.Min(1260f, canvasWidth - 64f);
-            // Keep the dispatch inside the tactical map at the 1920 reference size.
+
             float left = Mathf.Min(500f, Mathf.Max(24f, canvasWidth - layoutWidth - 160f));
             layoutOffset = left + layoutWidth * .5f - canvasWidth * .5f;
 
@@ -388,7 +375,6 @@ namespace BoscaliSummer.Modules.Events.Presentation
             target.color = ink;
             AvLay.Place(target.rectTransform, 14f, 153f, artWidth - 28f, 17f);
 
-            // The red slab: a solid alert tag, dark ink on the danger fill (never colour alone: glyph plus word).
             Image slab = AvLay.Solid(expandedPanel, "EyebrowSlab", EventsMfdPanel.SlabBack(AvState.Danger));
             AvLay.Place(slab.rectTransform, textX, 13f, Mathf.Min(centreWidth, 190f), 22f);
             eyebrow = AvText.Make(expandedPanel, "Eyebrow", AvTextRole.Micro, "", TextAlignmentOptions.MidlineLeft);
@@ -426,7 +412,7 @@ namespace BoscaliSummer.Modules.Events.Presentation
             clock = AvText.Make(expandedPanel, "Clock", AvTextRole.DataSmall, "", TextAlignmentOptions.TopLeft);
             clock.color = dim;
             AvLay.Place(clock.rectTransform, width - 291f, 181f, 130f, 24f);
-            // The dispatch's on-air window as a hazard-stripe bar under the order line: it drains, then the strip folds.
+
             var barGo = new GameObject("OnAir", typeof(RectTransform), typeof(CanvasRenderer));
             barGo.transform.SetParent(expandedPanel, false);
             onAir = barGo.AddComponent<AvHazardGraphic>();
@@ -453,7 +439,7 @@ namespace BoscaliSummer.Modules.Events.Presentation
 
             compactPanel = Panel("MfdDispatchBrief", screen, Top, width, CompactHeight, out compactGroup);
             compactPanel.anchoredPosition = new Vector2(layoutOffset - (layoutWidth - width) * .5f, -Top);
-            // Over the big map both plates are map controls: a click, drag or armed pick on them stays off the map behind.
+
             BoscaliSummer.Core.Ui.MapControlRects.Register(expandedPanel);
             BoscaliSummer.Core.Ui.MapControlRects.Register(compactPanel);
             AvFrame frame = AvFrame.Add(compactPanel, "Frame", AvChamfer.Diagonal(4f));

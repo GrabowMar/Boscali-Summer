@@ -4,7 +4,6 @@ using UnityEngine.Rendering;
 
 namespace BoscaliSummer.Modules.Megaplane
 {
-    /// <summary>Physical bridge repeater. All indications read the same parts and actuators as the flying aircraft.</summary>
     internal sealed class MegaplaneSystemsDisplay : MonoBehaviour
     {
         private const int PodCount = 8, Gear = 8, Assist = 9, Plant = 10, Indicators = 11;
@@ -43,8 +42,6 @@ namespace BoscaliSummer.Modules.Megaplane
 
         private void LateUpdate()
         {
-            // The native seat camera enables this face on entry and disables it on exit.
-            // Only a cockpit that is actually visited needs a private, mutable mesh.
             if (!face.enabled) { nextSample = 0f; return; }
             if (Time.unscaledTime < nextSample || carrier == null) return;
             nextSample = Time.unscaledTime + .10f;
@@ -56,7 +53,7 @@ namespace BoscaliSummer.Modules.Megaplane
                 float health = MegaplaneFlight.PodHealth(pods[i]);
                 changed |= Indicate(i, health <= 0f ? 2 : health < .99f ? 1 : 0);
             }
-            // A moving door or leg still reads TRANSIT, even when the command bit is already set.
+
             int gearState = carrier.NetworkgearDeployed ? (gear.Leg >= .999f ? 2 : 1) : (gear.Door <= .001f && gear.Leg <= .001f ? 0 : 1);
             changed |= Indicate(Gear, gearState);
             changed |= Indicate(Assist, flight.NoseAssist > .05f ? 1 : 0);
@@ -95,7 +92,6 @@ namespace BoscaliSummer.Modules.Megaplane
             GetComponent<MeshFilter>().sharedMesh = mesh;
         }
 
-        // Front-facing quads in screen pixels. Only the UVs change as the indicators update.
         private static void Place(Vector3[] points, int v, int x, int y, int width, int height)
         {
             float left = (x / 864f - .5f) * ScreenWidth, right = left + width * ScreenWidth / 864f;

@@ -10,30 +10,18 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Hud.Patches
 {
-    /// <summary>The CUE stack's one ledger (client-local, presentation only): every message the game puts on one of its grey boxes lands here from the patches below, with the game's own time for it.</summary>
     internal static class CueFeed
     {
         public static readonly CueLog Log = new CueLog();
 
-        /// <summary>The centre layer's shot callout (HIT / DESTROYED / MISSED): the kill credit below calls DESTROYED, the board's shot ledger the rest.</summary>
         public static readonly ShotCallouts Callouts = new ShotCallouts();
 
-        /// <summary>The sources whose cues are being drawn right now (bit <see cref="CueSource"/>): written every frame by the board's corners, read by <see cref="TakeNotice"/>.</summary>
         public static int Charge;
 
         public static Cue Capture(CueSource source, string rich, CueSeverity severity, float seconds) => Log.Add(source, rich, severity, Time.timeSinceLevelLoad, seconds);
 
-        /// <summary>
-        /// A notice the TAC BOARD's ticker was about to take from the "sys" channel (the radio module sends the game's centre notices there, in capitals, and keeps them off the game's own box): while the action report's cues are
-        /// drawn they take it instead, so a message is shown once. The tone says what the game's colour did (its alert colour arrives as a caution). False leaves it to the ticker.
-        /// </summary>
-        /// <summary>How long a mission's task line stays up.</summary>
         public const float TaskSeconds = 12f;
 
-        /// <summary>
-        /// A mission script's hint (the board's "task" notice channel), as an AMBER cue under the class word MSN, the way the game's ARMED and DISARMED come up. Only while the action report's cues are drawn; false leaves it to
-        /// the ticker.
-        /// </summary>
         public static bool TakeTask(string text)
         {
             if ((Charge >> (int)CueSource.Action & 1) == 0 || string.IsNullOrEmpty(text)) return false;
@@ -46,7 +34,6 @@ namespace BoscaliSummer.Modules.Hud.Patches
             return Capture(CueSource.Action, text, tone == HudTone.Info ? CueSeverity.Normal : CueSeverity.Alert, CueLog.DefaultSeconds) != null;
         }
 
-        /// <summary>The words of a reserve notice: the aircraft and what became of its reservation. Null for an outcome the game shows no notice for.</summary>
         public static string ReserveLine(ReserveEvent outcome, string aircraft, out CueSeverity severity)
         {
             string name = string.IsNullOrEmpty(aircraft) ? "AIRCRAFT" : aircraft;
@@ -61,11 +48,6 @@ namespace BoscaliSummer.Modules.Hud.Patches
         }
     }
 
-    /// <summary>
-    /// Captures what <c>AircraftActionsReport.ReportText</c> puts in the game's action box (weapon safety, flight assist, radar, gear, damage failures: every caller, the mod's own included). A postfix: it reads the game's text
-    /// after the call and keeps the message only when the game's box took it. A notice the radio or the ticker took instead (the radio module's prefix skips the original) never reached the box and is not a cue (it comes
-    /// through <see cref="CueFeed.TakeNotice"/> when it went to the ticker). The alert colour on the game's text marks a failure. Read-only: nothing the game does is changed.
-    /// </summary>
     [HarmonyPatch(typeof(AircraftActionsReport), nameof(AircraftActionsReport.ReportText))]
     internal static class CueReportPatch
     {
@@ -87,7 +69,6 @@ namespace BoscaliSummer.Modules.Hud.Patches
         }
     }
 
-    /// <summary>The reserve notice (<c>ReserveReport</c>: an aircraft icon and "+1", "+$" or "x" over five seconds). A postfix on its handler, after the game has shown it (the notice object is active); only the three outcomes the game shows.</summary>
     [HarmonyPatch(typeof(ReserveReport), "ReserveReport_OnReserveNotice")]
     internal static class CueReservePatch
     {
@@ -106,7 +87,6 @@ namespace BoscaliSummer.Modules.Hud.Patches
         }
     }
 
-    /// <summary>The funds line (<c>AllocationDisplay.Show</c>: the balance and what changed, six seconds). The game fills its readout whatever happens and shows it only while the display is visible, so the cue is kept only when the game's object came up.</summary>
     [HarmonyPatch(typeof(AllocationDisplay), nameof(AllocationDisplay.Show))]
     internal static class CueAllocationPatch
     {
@@ -127,7 +107,6 @@ namespace BoscaliSummer.Modules.Hud.Patches
         }
     }
 
-    /// <summary>The score line (<c>KillDisplay.killText</c>: "Detected units +1,0", a kill's credit, five seconds), set by <c>DisplayKill</c> and <c>DisplayBonus</c>. A postfix on each reads the game's text after the call.</summary>
     [HarmonyPatch(typeof(KillDisplay), nameof(KillDisplay.DisplayKill))]
     internal static class CueScorePatch
     {
@@ -144,7 +123,7 @@ namespace BoscaliSummer.Modules.Hud.Patches
             try
             {
                 Keep(__instance);
-                // A kill credited to us is the centre callout's DESTROYED (the game's own line above stays the CUE stack's score cue).
+
                 if (actionType == FactionHQ.RewardType.Kill && killedUnit != null)
                     CueFeed.Callouts.Push(CalloutKind.Destroyed, string.IsNullOrEmpty(killedUnit.unitName) ? null : killedUnit.unitName.ToUpperInvariant(), Time.unscaledTime);
             }

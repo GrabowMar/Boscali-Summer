@@ -4,11 +4,6 @@ namespace BoscaliSummer.Core.Util
 {
     internal static partial class PngSprites
     {
-        /// <summary>
-        /// Header-checks then decodes a PNG into a bilinear, clamped RGBA32 texture and a centred 100 ppu
-        /// sprite. The texture is named <paramref name="name"/>, the sprite <c>name + "Sprite"</c>. On failure
-        /// nothing is left allocated.
-        /// </summary>
         internal static bool TryLoad(byte[] data, int maxDimension, string name, out Texture2D texture, out Sprite sprite)
         {
             texture = null;

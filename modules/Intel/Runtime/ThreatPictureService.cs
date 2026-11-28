@@ -9,13 +9,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Intel.Runtime
 {
-    /// <summary>
-    /// Publishes IThreatPicture. The host keeps one picture for every non-neutral faction that
-    /// owns units (at most eight), whatever its staff does, and rebuilds one faction every 2 s
-    /// in turn, never two in one frame. A client keeps only its own faction's picture: it is
-    /// attached when something first asks and rebuilt at 1 Hz only while something keeps
-    /// asking. Nothing crosses the wire: vanilla already replicates each faction's tracking.
-    /// </summary>
     internal sealed class ThreatPictureService : MonoBehaviour, ISceneService, IThreatPicture
     {
         private const int MaximumFactions = 8;
@@ -91,8 +84,6 @@ namespace BoscaliSummer.Modules.Intel.Runtime
             }
             catch (Exception e)
             {
-                // Fail closed for the rest of the scene: every read now answers "no picture",
-                // and every consumer falls back to what it did before Intel existed.
                 failed = true;
                 DetachAll();
                 Plugin.Logger?.LogError("Intel threat picture stopped for this scene: " + e);
@@ -134,12 +125,6 @@ namespace BoscaliSummer.Modules.Intel.Runtime
             return true;
         }
 
-        // ---- Pictures ----------------------------------------------------------------------
-
-        /// <summary>
-        /// The observer's picture, or null. On a client every read is also a request: the
-        /// local faction's picture is attached and kept current only while something asks.
-        /// </summary>
         private FactionPicture Find(int observer)
         {
             if (!server) lastDemand = Time.unscaledTime;
@@ -161,8 +146,6 @@ namespace BoscaliSummer.Modules.Intel.Runtime
                 return;
             }
 
-            // A client: its own faction only, attached on the first request. A faction change
-            // detaches and re-attaches, which re-seeds from the new faction's tracking.
             if (pictureCount == 0 && now - lastDemand > DemandWindowSeconds) return;
             FactionHQ local = GameManager.GetLocalHQ(out FactionHQ found) ? found : null;
             if (pictureCount > 0 && !ReferenceEquals(pictures[0].Hq, local)) DetachAll();
@@ -176,7 +159,7 @@ namespace BoscaliSummer.Modules.Intel.Runtime
         {
             FactionPicture picture = pictures[pictureCount];
             picture.Attach(hq, level);
-            // Stagger first rebuilds so two factions never rebuild in the same frame.
+
             picture.NextRebuild = now + RebuildStaggerSeconds * pictureCount;
             pictureCount++;
         }
@@ -228,14 +211,8 @@ namespace BoscaliSummer.Modules.Intel.Runtime
             for (int p = 0; p < pictureCount; p++) pictures[p].PreWarSeeded = true;
         }
 
-        /// <summary>
-        /// One shared pass over at most 4096 units every 5 s: each picture's own units stamp the
-        /// ground they can see — ground units 6 km, aircraft 10 km, radars 15 km.
-        /// </summary>
         private void ObservationPass(float level)
         {
-            // Spread over frames, ObservationUnitsPerFrame units at a time. The grids are stamped in place with a
-            // max-time rule, so a half-finished pass only leaves older stamps on units not reached yet.
             if (observationCursor == 0)
             {
                 for (int p = 0; p < pictureCount; p++) pictures[p].Grid.BeginPass();
@@ -269,6 +246,5 @@ namespace BoscaliSummer.Modules.Intel.Runtime
                 return ObservationGrid.RadarRadius;
             return unit is GroundVehicle || unit is Ship ? ObservationGrid.GroundRadius : 0f;
         }
-
     }
 }

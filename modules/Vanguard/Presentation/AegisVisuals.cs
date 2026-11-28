@@ -5,7 +5,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Vanguard.Presentation
 {
-    /// <summary>One pivoted joint swung from its stowed (FBX) pose by angle x amount about a fixed axis in its parent frame.</summary>
     internal struct AegisHinge
     {
         public Transform Joint;
@@ -17,7 +16,7 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
         {
             Joint = joint,
             Rest = joint.localRotation,
-            // Direction only: the 100x FBX joint scale does not touch it.
+
             Axis = joint.parent != null ? joint.parent.InverseTransformDirection(worldAxis) : worldAxis,
             Angle = angle,
         };
@@ -36,7 +35,6 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
         }
     }
 
-    /// <summary>Animates the fired cell's cover through the rail release on every peer.</summary>
     internal sealed class AegisDoors : MonoBehaviour
     {
         private static readonly Color Standby = new Color(0.22f, 0.30f, 0.31f);
@@ -101,7 +99,6 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
             }
         }
 
-        // Builder names cells AegisCell0..2 after the pod model's CELLS order, which also numbers the covers.
         private static int CellIndex(MountedMissile cell, int fallback)
         {
             string n = cell.name;
@@ -126,7 +123,6 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
         }
     }
 
-    /// <summary>Every peer: the dart's folded grid fins FinA..FinD snap radial 0.05-0.2 s after release (missile age).</summary>
     internal sealed class AegisFins : MonoBehaviour
     {
         private static readonly string[] Names = { "FinA", "FinB", "FinC", "FinD" };

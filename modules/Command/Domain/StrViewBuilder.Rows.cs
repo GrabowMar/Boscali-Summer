@@ -8,8 +8,6 @@ namespace BoscaliSummer.Modules.Command.Domain
     {
         private partial struct Worker
         {
-            // ---- rule 4: fronts ----------------------------------------------------------------------------------------------
-
             private void Fronts()
             {
                 if (mode == StrBoardMode.Reduced) { AirLane(); return; }
@@ -19,14 +17,14 @@ namespace BoscaliSummer.Modules.Command.Domain
                 if (fr != null)
                 {
                     int cnt = Math.Min(fr.Length, StrViewModel.MaxFronts);
-                    // The operation's own front is the hero lane's pressure, not a compact lane.
+
                     string opKey = mode == StrBoardMode.Operation ? snap.Operation.TargetKey : null;
                     Span<int> order = stackalloc int[StrViewModel.MaxFronts];
                     for (int i = 0; i < cnt; i++)
                     {
                         TheaterFrontView fv = fr[i];
                         if (fv == null) continue;
-                        plat.Of(fv.Key ?? "");                       // a place keeps its number whether or not it is listed
+                        plat.Of(fv.Key ?? "");
                         if (!string.IsNullOrEmpty(opKey) && fv.Key == opKey) continue;
                         int at = shown;
                         while (at > 0 && FrontBefore(fv, fr[order[at - 1]])) { order[at] = order[at - 1]; at--; }
@@ -40,7 +38,6 @@ namespace BoscaliSummer.Modules.Command.Domain
 
             private float FrontPressure(TheaterFrontView fv) => fv.Observed ? Unit(fv.Pressure) : float.NaN;
 
-            // Pressure descending, unknown last, then platform number ascending.
             private bool FrontBefore(TheaterFrontView a, TheaterFrontView b)
             {
                 float pa = FrontPressure(a), pb = FrontPressure(b);
@@ -98,7 +95,6 @@ namespace BoscaliSummer.Modules.Command.Domain
                 Put(ref r.OfferText, offerText);
             }
 
-            // A mission with no ground war: one air picture lane from the census (hostile share of tracked air).
             private void AirLane()
             {
                 TheaterCensus c = f.Census;
@@ -121,10 +117,7 @@ namespace BoscaliSummer.Modules.Command.Domain
                 Put(ref m.FrontCount, 1);
             }
 
-            // N-04: TheaterWords.Risk is the only table; its unknown hyphen becomes the dash every surface uses.
             private static string RiskWord(TheaterRisk risk) => risk == TheaterRisk.Unknown ? StrWords.Dash : TheaterWords.Risk(risk);
-
-            // ---- rule 5: proposals -------------------------------------------------------------------------------------------
 
             private void Proposals()
             {
@@ -173,10 +166,7 @@ namespace BoscaliSummer.Modules.Command.Domain
                 return null;
             }
 
-            // The platform number of a front key, 0 when the key is not a listed front (a lookup never invents a number).
             private int FrontNumber(string key) => FrontByKey(key) != null ? plat.Of(key) : 0;
-
-            // ---- rule 6: the live operation ----------------------------------------------------------------------------------
 
             private void Effort()
             {
@@ -259,7 +249,6 @@ namespace BoscaliSummer.Modules.Command.Domain
                 Marks(e, fo, live ? op : null);
             }
 
-            // Groups, with the stage counts that are known and above zero ("3 GRP · 2 ASSAULT · 1 CONTACT"); never one "assigned" figure (D7).
             private static string GroupsText(TheaterForcesView fo)
             {
                 if (fo == null || Cnt(fo.Groups) < 0) return StrWords.Dash;
@@ -270,7 +259,6 @@ namespace BoscaliSummer.Modules.Command.Domain
 
             private static string Stage(byte count, string word) => count == 255 || count == 0 ? "" : StrWords.Dot + count + " " + word;
 
-            // Marks: nearest the fix first (the engine sorts them; a stable insertion sort makes it true of a malformed feed too), G1..G8.
             private void Marks(StrEffortView e, TheaterForcesView fo, TheaterOperationView op)
             {
                 TheaterForceMark[] marks = fo?.Marks;
@@ -283,7 +271,7 @@ namespace BoscaliSummer.Modules.Command.Domain
                     TheaterForceMark mk = marks[i];
                     if (mk == null) continue;
                     float dx = Fin(mk.X) - Fin(op.X), dz = Fin(mk.Z) - Fin(op.Z);
-                    float d = (float)Math.Sqrt(dx * dx + dz * dz);          // NaN when either end is unknown
+                    float d = (float)Math.Sqrt(dx * dx + dz * dz);
                     dist[i] = d;
                     int at = shown;
                     while (at > 0 && Nearer(d, dist[order[at - 1]])) { order[at] = order[at - 1]; at--; }
@@ -312,8 +300,6 @@ namespace BoscaliSummer.Modules.Command.Domain
 
             private static bool Nearer(float a, float b) => !float.IsNaN(a) && (float.IsNaN(b) || a < b);
 
-            // ---- rule 7: sorties tied to the operation -----------------------------------------------------------------------
-
             private void Sorties()
             {
                 var list = f.Sorties;
@@ -328,7 +314,7 @@ namespace BoscaliSummer.Modules.Command.Domain
                     if (!board || c.Link == null || !c.Link.Tied || !c.Link.OperationLive) continue;
                     tied++;
                     int at = kept < best.Length ? kept : best.Length;
-                    // Accepted first, then least time left, then id; a full table drops the card that sorts last.
+
                     while (at > 0 && CardBefore(c, list[best[at - 1]])) at--;
                     if (at >= best.Length) continue;
                     int end = Math.Min(kept, best.Length - 1);
@@ -354,7 +340,7 @@ namespace BoscaliSummer.Modules.Command.Domain
             {
                 SortieLink link = c.Link;
                 ObjectiveTasking t = c.Tasking;
-                // The card's own site before acceptance lives in the link (offered cards too); the marker is the fallback for an untied card.
+
                 bool linkSite = link != null && link.SiteKnown;
                 float x = Fin(linkSite ? link.X : c.HasMarker ? c.X : float.NaN);
                 float z = Fin(linkSite ? link.Z : c.HasMarker ? c.Z : float.NaN);
@@ -383,7 +369,6 @@ namespace BoscaliSummer.Modules.Command.Domain
                 Put(ref r.Progress, c.IsActive ? Unit(c.Progress) : float.NaN);
             }
 
-            // Distance and bearing from the local aircraft to the site: a dash unless both ends are known.
             private string SiteDistance(bool siteKnown, float x, float z)
             {
                 if (!siteKnown || !f.HasOwn || !float.IsFinite(f.OwnX) || !float.IsFinite(f.OwnZ)) return StrWords.Dash;
@@ -399,8 +384,6 @@ namespace BoscaliSummer.Modules.Command.Domain
                 if (money <= 0 && xp <= 0) return StrWords.Dash;
                 return (money > 0 ? N(money) : "") + (money > 0 && xp > 0 ? " " : "") + (xp > 0 ? "+" + N(xp) + " XP" : "");
             }
-
-            // ---- rule 9: enemy posts -----------------------------------------------------------------------------------------
 
             private void Posts()
             {
@@ -441,7 +424,6 @@ namespace BoscaliSummer.Modules.Command.Domain
                 Put(ref m.PostCount, kept);
             }
 
-            // A row never claims to be fresher than it is: its own age plus the age of the feed that carried it.
             private string SeenWords(float intelAge)
             {
                 if (!float.IsFinite(intelAge) || intelAge < 0f) return "SEEN " + StrWords.Dash;
@@ -450,13 +432,8 @@ namespace BoscaliSummer.Modules.Command.Domain
                 return "SEEN " + OldText(seen).Replace(" OLD", " AGO");
             }
 
-            // Bounty descending, then id: the richest office first, the same order on every build.
             private static bool PostBefore(StrPostIn a, StrPostIn b) => a.Bounty != b.Bounty ? a.Bounty > b.Bounty : a.Id < b.Id;
 
-            // ---- rule 8: the reinforcement wave ------------------------------------------------------------------------------
-
-            // The game's own contribute menu, copied: the pilot's funds, each group's price and the host's cooldown. Funds round down and prices up, so
-            // a group that reads affordable is. An unknown stays unknown (a cooldown the host has not answered is not a zero).
             private void Supply()
             {
                 StrSupplyView v = m.Supply;
@@ -490,7 +467,6 @@ namespace BoscaliSummer.Modules.Command.Domain
                     count == 0 ? "THIS MISSION LISTS NO UNIT GROUPS TO BUY" : "");
             }
 
-            /// <summary>Whole seconds left, rounded up; -1 when the host has not answered.</summary>
             private static int SecUp(float v) => !float.IsFinite(v) || v < 0f ? -1 : (int)Math.Ceiling(Math.Min(v, 1e9f));
 
             private static int Whole(float v, bool up) => (int)Math.Max(-2e9, Math.Min(2e9, up ? Math.Ceiling(v) : Math.Floor(v)));
@@ -512,7 +488,6 @@ namespace BoscaliSummer.Modules.Command.Domain
                 else { held = true; state = "HELD" + StrWords.Dot + StrWords.WaveBlockCaption(w.Block); }
                 if (present && credits > perWave && w.State != WaveState.Off) state += " +" + (credits - perWave);
 
-                // The wave keeps its own price; the faction's funds are read on FAC ECONOMY and the country strip, not repeated here.
                 if (held && w.Block != WaveBlock.PoolShort) detail = TheaterWords.Wave(w.Block);
                 else detail = "COST " + (cost >= 0 ? N(cost) : StrWords.Dash);
 

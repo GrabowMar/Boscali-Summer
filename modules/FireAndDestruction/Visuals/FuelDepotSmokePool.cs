@@ -8,7 +8,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Fire
 {
-    /// <summary>Pooled smoke-only copies of the vanilla Fuel Depot destruction prefab.</summary>
     internal sealed class FuelDepotSmokePool
     {
         internal enum SmokeProfile
@@ -41,7 +40,7 @@ namespace BoscaliSummer.Fire
             public float ExternalIntensity = 1f;
             public float ForestClusterScale = 1f;
             internal Vector2 footprintRadius = Vector2.one;
-            // Inputs of the constant particle-module block last written by SetPhase; Activate clears the flag.
+
             internal bool constantsApplied;
             private float appliedSize, appliedLifetime, appliedCluster, appliedBuoyancy;
             private Vector3 appliedWind;
@@ -98,7 +97,7 @@ namespace BoscaliSummer.Fire
                 }
                 bool refresh = !constantsApplied || appliedSize != SizeScale ||
                     appliedLifetime != LifetimeScale || appliedCluster != clusterT || appliedBuoyancy != Buoyancy;
-                // Every module read and write is a native call: the drift is rewritten only when the wind moved.
+
                 bool windChanged = refresh || Mathf.Abs(wind.x - appliedWind.x) > 0.25f ||
                     Mathf.Abs(wind.z - appliedWind.z) > 0.25f;
                 for (int i = 0; i < Systems.Length && i < BaseRates.Length; i++)
@@ -110,8 +109,7 @@ namespace BoscaliSummer.Fire
                         SourceRoots[sourceIndex] == null || !SourceRoots[sourceIndex].gameObject.activeSelf)
                         continue;
                     ParticleSystem.EmissionModule emission = system.emission;
-                    // Preserve the complete vanilla system. Only its emission multiplier is
-                    // faded in/out to match the mod fire lifetime.
+
                     if (BaseRates[i] > 0f)
                     {
                         float sourceGrowth = Smooth01(
@@ -124,9 +122,6 @@ namespace BoscaliSummer.Fire
                             sourceGrowth * SourceIntensity[sourceIndex] * sourcePulse * FxBus.Scales.Particles;
                     }
 
-                    // The original silo plume is made for a static showcase object. Add a
-                    // restrained world-space wind component so multiple urban columns shear
-                    // together instead of forming identical vertical cylinders.
                     ParticleSystem.VelocityOverLifetimeModule velocity = system.velocityOverLifetime;
                     if (refresh)
                     {
@@ -137,9 +132,7 @@ namespace BoscaliSummer.Fire
                     ParticleSystem.MinMaxCurve vertical = windChanged ? velocity.y : default;
                     if (windChanged && vertical.mode == ParticleSystemCurveMode.Constant)
                         velocity.y = new ParticleSystem.MinMaxCurve(vertical.constant, vertical.constant);
-                    // The native smoke catalogue has constant linear axes. Equal endpoints
-                    // preserve vertical motion while matching our random X/Z curve modes.
-                    // Leave any externally authored animated velocity profile intact.
+
                     if (windChanged && (vertical.mode == ParticleSystemCurveMode.Constant || vertical.mode == ParticleSystemCurveMode.TwoConstants))
                     {
                         velocity.x = new ParticleSystem.MinMaxCurve(
@@ -150,10 +143,6 @@ namespace BoscaliSummer.Fire
                             BaseVelocityZMax[i] + wind.z * drift);
                     }
 
-                    // Profile-scaled shape and colour: forest plumes read lighter, warmer and
-                    // taller than a dark fuel-tank column, and buoyancy keeps the column
-                    // accelerating into a billow instead of a flat sleeve.
-                    // These only change with the scales above or on (re)activation.
                     if (refresh)
                     {
                         ParticleSystem.MainModule main = system.main;
@@ -234,16 +223,13 @@ namespace BoscaliSummer.Fire
         public void Release(Visual visual)
         {
             if (visual == null || !visual.Active) return;
-            // A hidden plume has nothing to show. A visible one stops emitting and drifts off:
-            // cleared outright, the whole column blinked out when its cell burnt out or two
-            // fronts joined. Idle() retires it once the last particle is gone.
+
             if (visual.Sleeping || visual.Root == null || !visual.Root.activeSelf) { visual.Retire(); return; }
             visual.Active = false;
             for (int i = 0; i < visual.Systems.Length; i++)
                 if (visual.Systems[i] != null) visual.Systems[i].Stop(true, ParticleSystemStopBehavior.StopEmitting);
         }
 
-        /// <summary>Free for reuse: released, and its last smoke has faded.</summary>
         private static bool Idle(Visual visual)
         {
             if (visual.Active) return false;
@@ -254,7 +240,6 @@ namespace BoscaliSummer.Fire
             return true;
         }
 
-        /// <summary>Keeps one idle plume built: a new one clones the Fuel Depot wreck prefab three times, which should not land in the frame a fire starts or spreads.</summary>
         public void Warm()
         {
             for (int i = 0; i < visuals.Count; i++) if (Idle(visuals[i])) return;
@@ -341,9 +326,7 @@ namespace BoscaliSummer.Fire
             for (int i = 0; i < bestSystems.Length; i++)
             {
                 string descriptor = DescribeLayer(bestPrefab.transform, bestSystems[i]);
-                // Fuel effects may layer two smoke systems. Preserve every explicitly named
-                // smoke/soot/plume layer from the same vanilla prefab, while excluding its
-                // flash, sparks, fireball, and debris systems.
+
                 if (IsExplicitSmoke(descriptor) && !IsTransientExplosionLayer(descriptor))
                     resolved.SmokePaths.Add(GetPath(bestPrefab.transform, bestSystems[i].transform));
             }
@@ -385,9 +368,7 @@ namespace BoscaliSummer.Fire
             if (template == null || template.Prefab == null) return null;
             var root = new GameObject("BoscaliSummer.FuelDepotSmokeSources");
             root.transform.SetParent(Datum.origin, false);
-            // Keep the hierarchy inactive while cloning and stripping the vanilla wreck
-            // prefab. This prevents its scripts, audio, lights, and emitters from briefly
-            // enabling before PrepareSmokeSource removes them.
+
             root.SetActive(false);
 
             var retained = new List<ParticleSystem>(template.SmokePaths.Count * MaximumSmokeSources);
@@ -452,7 +433,7 @@ namespace BoscaliSummer.Fire
             for (int i = 0; i < lights.Length; i++)
             {
                 lights[i].enabled = false;
-                // URP's light data requires the Light, so it has to go first or Unity refuses the removal.
+
                 if (lights[i].TryGetComponent(out UnityEngine.Rendering.Universal.UniversalAdditionalLightData urpData))
                     UnityEngine.Object.DestroyImmediate(urpData);
                 UnityEngine.Object.Destroy(lights[i]);
@@ -539,8 +520,7 @@ namespace BoscaliSummer.Fire
             float b = Signature(position, -0.037f, 0.021f);
             float c = Signature(position, 0.047f, 0.011f);
             visual.ActiveSourceCount = forest ? 3 : ruin ? 1 : (a > 0.46f ? 3 : 2);
-            // Each source is deliberately lighter and smaller than the previous single
-            // column; total emission remains in the same bounded range.
+
             visual.IntensityScale = forest
                 ? Mathf.Lerp(0.18f, 0.28f, a)
                 : ruin ? Mathf.Lerp(0.07f, 0.11f, a) : Mathf.Lerp(0.16f, 0.24f, a);
@@ -559,9 +539,6 @@ namespace BoscaliSummer.Fire
             visual.Yaw = a * 360f;
             visual.PulseSeed = b * 17.3f + c * 31.7f;
 
-            // Wildfire smoke reads lighter and warmer than the dark fuel-tank column; ruin
-            // smoke stays neutral. The vanilla base colour is preserved in BaseColors, so
-            // tinting never fights a prefab gradient or random colour mode.
             Color tint = forest
                 ? new Color(0.76f, 0.70f, 0.62f)
                 : ruin ? new Color(0.52f, 0.49f, 0.43f) : new Color(0.15f, 0.145f, 0.14f);

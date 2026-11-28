@@ -7,7 +7,6 @@ using UnityEngine.UI;
 
 namespace BoscaliSummer.Modules.Skylark
 {
-    /// <summary>Read-only mesh rays for inspecting a seated cockpit, including separately parented native pilot meshes.</summary>
     public static class SkylarkInspection
     {
         public static object Cockpit(Dictionary<string, object> args)
@@ -48,7 +47,7 @@ namespace BoscaliSummer.Modules.Skylark
             SkinnedMeshRenderer pilot = SkylarkTemplate.Get<SkinnedMeshRenderer>(aircraft.pilots[0], "skinnedMeshRenderer");
             SkylarkFlightStrip strip = aircraft.cockpit != null ? aircraft.cockpit.GetComponentInChildren<SkylarkFlightStrip>(true) : null;
             SkylarkCockpitDetails details = aircraft.cockpit != null ? aircraft.cockpit.GetComponentInChildren<SkylarkCockpitDetails>(true) : null;
-            // The donor cockpit can be reparented with the native seat and damage parts. The scene's MFD tracks the live screen.
+
             MFDAppManager mfd = MFDAppManager.i;
             TacScreen screen = mfd != null && SkylarkTemplate.Get<Aircraft>(mfd, "aircraft") == aircraft ? mfd.GetComponent<TacScreen>() : null;
             PylonIndicator pylons = screen != null ? screen.GetComponentInChildren<PylonIndicator>(true) : null;

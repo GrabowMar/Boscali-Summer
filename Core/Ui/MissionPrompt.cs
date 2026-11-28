@@ -8,17 +8,11 @@ using UnityEngine;
 
 namespace BoscaliSummer.Core.Ui
 {
-    /// <summary>
-    /// Mission dashboard on the native faction screen, with a shared systems page also reachable
-    /// through F1. Native mission actions retain their game-owned authority and transitions.
-    /// </summary>
     internal sealed partial class MissionPrompt : MonoBehaviour
     {
-        // The shared scroll viewport keeps long feature descriptions and custom modules reachable.
         private const float Width = 1700f, Height = 960f, SideWidth = 420f;
         private const int Columns = 5;
 
-        /// <summary>Module id, the name a pilot knows it by, one line for the tile, the info card text, its icon.</summary>
         private static readonly (string id, string title, string sub, string info, AvIcon icon)[] Labels =
         {
             ("command", "AVIONICS", "MFD panels and tactical map", "The MFD pages and the tactical map: relief map, threat scope, systems and the rail of screens behind the map.", AvIcon.Map2),
@@ -57,7 +51,6 @@ namespace BoscaliSummer.Core.Ui
             ("performance", "PERFORMANCE", "Adaptive cosmetic budget", "Watches frame time and trims cosmetic effects when the game struggles.", AvIcon.Activity)
         };
 
-        /// <summary>Categories in reading order. Each is all cockpit or all battlefield, so its caption says which.</summary>
         private static readonly (string title, AvIcon icon, string[] ids)[] Categories =
         {
             ("FLIGHT DECK", AvIcon.Gauge, new[] { "command", "autopilot", "immersion", "effects", "qol" }),
@@ -70,7 +63,6 @@ namespace BoscaliSummer.Core.Ui
             ("CORE", AvIcon.ShieldLock, new[] { "hud", "session", "scenario", "pmc", "performance" })
         };
 
-        /// <summary>The current release's notes, short. Refresh with each release.</summary>
         private static readonly (string title, string body)[] Notes =
         {
             ("WORLD EFFECTS", "Contrails at altitude, dust wakes on low passes, a crack on near misses, canopy-muffled sound."),
@@ -93,10 +85,8 @@ namespace BoscaliSummer.Core.Ui
         private InfoHead infoHead;
         private AvNote infoBody, infoEffect;
 
-        /// <summary>Every module the player may switch, in roster order.</summary>
         internal ModuleMetadata[] Offered = Array.Empty<ModuleMetadata>();
 
-        /// <summary>The installed features' keys, rebound under CONTROLS before the mission starts.</summary>
         internal ClientSettingsBoard Board;
 
         private void Update()
@@ -118,7 +108,7 @@ namespace BoscaliSummer.Core.Ui
 
             string title = string.IsNullOrEmpty(name) ? "UNTITLED" : name.ToUpperInvariant();
             window = AvWindow.Build(transform, "mission-dashboard", "BOSCALI SUMMER   /   MISSION CONTROL", Width, Height, 30010);
-            // The native faction canvas is hidden while this window owns the screen.
+
             window.SetSurface(new Color(.055f, .085f, .115f, .90f), new Color(.56f, .69f, .78f, .38f));
             window.CloseControl.Rect.gameObject.SetActive(false);
             BuildDashboard();
@@ -150,7 +140,7 @@ namespace BoscaliSummer.Core.Ui
                     int l = Array.FindIndex(Labels, label => label.id == id);
                     AddCell(grid, id, Labels[l].title, Labels[l].sub, Labels[l].info, Labels[l].icon);
                 }
-                // Anything new and not yet sorted falls in with the specials.
+
                 if (Categories[c].title == "SPECIALS")
                     foreach (ModuleMetadata module in Offered)
                         if (Array.FindIndex(Labels, label => label.id == module.Id) < 0)
@@ -204,7 +194,6 @@ namespace BoscaliSummer.Core.Ui
             AvCell cell;
             if (MissionProfile.IsCore(id))
             {
-                // Running and locked: a click only shows its card.
                 cell = grid.Toggle(title, sub, () => true, _ => ShowInfo(id, title, info, icon), icon, "CORE");
                 cell.Help = "Always on: other systems lean on it.";
             }
@@ -237,10 +226,6 @@ namespace BoscaliSummer.Core.Ui
                 core ? AvState.Info : battlefield ? AvState.Caution : AvState.Ready);
         }
 
-        /// <summary>
-        /// " Needs X. Switching it off also turns off Y, Z." for the card, so a cascade from <see cref="Set"/>
-        /// is never a surprise (a tester read Trenches + THEATER/OPS going dark together as a bug).
-        /// </summary>
         private string Links(string id)
         {
             ModuleMetadata self = Array.Find(Offered, module => module.Id == id);
@@ -261,7 +246,6 @@ namespace BoscaliSummer.Core.Ui
             return module != null ? module.DisplayName : id;
         }
 
-        /// <summary>Switching a module on brings what it needs; switching one off takes what needs it.</summary>
         private void Set(string id, bool on)
         {
             if (on && MissionProfile.RequiredOff(id)) return;
@@ -354,7 +338,6 @@ namespace BoscaliSummer.Core.Ui
             nativeMenu = null;
         }
 
-        /// <summary>Two flows side by side: the systems list and a fixed-width side panel.</summary>
         private sealed class Split : AvPart
         {
             private readonly Column left, right;
@@ -383,7 +366,6 @@ namespace BoscaliSummer.Core.Ui
             }
         }
 
-        /// <summary>A frameless nested flow.</summary>
         private sealed class Column : AvPart
         {
             public Column(RectTransform parent, AvTicker ticker, float width)
@@ -401,7 +383,6 @@ namespace BoscaliSummer.Core.Ui
             }
         }
 
-        /// <summary>The system card's head: a large icon lit with the system, its name and its state.</summary>
         private sealed class InfoHead : AvPart
         {
             private const float Glyph = 40f;

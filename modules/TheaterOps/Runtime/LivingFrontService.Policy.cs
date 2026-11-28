@@ -7,19 +7,16 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.TheaterOps.Runtime
 {
-    // ITheaterWarPolicy: politics' hold on a faction's war (Nation sets it every second, Vanilla hands it back). The posture band holds the
-    // staff and pilots alike, the AI cap and skill move the vanilla FactionHQ fields the game reads at each deployment and spawn, and a
-    // defence factor raises what an enemy assault on this faction needs.
     internal sealed partial class LivingFrontService : ITheaterWarPolicy
     {
         private sealed class Held
         {
             public WarPolicy Policy = WarPolicy.Vanilla;
-            /// <summary>AI jets really added to the cap (a cap never goes below zero), so Vanilla takes off exactly that.</summary>
+
             public int Jets;
-            /// <summary>The mission's skill multipliers, read when the hold began.</summary>
+
             public float Air = -1f, Surface = -1f;
-            /// <summary>A forced posture is on, and what the staff had before it.</summary>
+
             public bool Forced;
             public TheaterWarPosture Before = TheaterWarPosture.Steady;
         }
@@ -50,7 +47,6 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
             if (IsVanilla(policy)) held.Remove(hq);
         }
 
-        /// <summary>Keeps the staff's posture inside the band; a lifted force hands back the posture it found.</summary>
         private void Hold(FactionWar war, Held h)
         {
             TheaterWarPosture floor = h.Policy.Floor, ceiling = h.Policy.Ceiling;
@@ -68,7 +64,6 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
                 catch (Exception e) { LogFault("[TheaterOps] posture not published: " + e.Message); }
         }
 
-        /// <summary>A pilot's posture outside the band is refused with the reason.</summary>
         private bool OutsideBand(FactionWar war, byte posture, out string why)
         {
             why = "";
@@ -77,7 +72,6 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
             return true;
         }
 
-        /// <summary>What an assault by this faction needs on top of its ratio: the strongest defence any other faction holds (SHIELD).</summary>
         private float DefenceAgainst(FactionWar war)
         {
             float d = 1f;
@@ -89,7 +83,7 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
         public bool LaunchOffensive(FactionHQ hq, float x, float z, string by)
         {
             if (!Authoritative || hq?.faction == null || !wars.TryGetValue(hq.faction.factionName, out FactionWar war) || war.HQ == null) return false;
-            // The live front nearest the objective within the offensive's allowed range.
+
             float best = float.MaxValue, sx = 0f, sz = 0f;
             float min = TheaterDrawLimits.MinimumMetres * TheaterDrawLimits.MinimumMetres, max = TheaterDrawLimits.MaximumMetres * TheaterDrawLimits.MaximumMetres;
             for (int i = 0; i < war.Reads.Count; i++)

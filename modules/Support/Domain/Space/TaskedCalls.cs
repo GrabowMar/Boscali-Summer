@@ -11,12 +11,11 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
         public EffortShare(ulong player, float effort) { Player = player; Effort = effort; }
     }
 
-    /// <summary>Immutable host-created call. Human SEND uses TryPostVerified, never caller-supplied weights.</summary>
     internal sealed class TaskedCall
     {
         public readonly int Id, HumanProfile;
         public readonly SupportActionId Action;
-        /// <summary>The OPS domain that made this post (SPACE rod, CYBER package, later SOF); derived from the action, never from a client.</summary>
+
         public readonly TaskedDomain Domain;
         public readonly ulong Maker;
         public readonly bool WatchOfficer;
@@ -29,7 +28,7 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
         {
             Id = id; Action = action; Domain = TaskedKinds.DomainOf(action); Maker = maker; WatchOfficer = watchOfficer; HumanProfile = humanProfile;
             CreatedAt = createdAt; ExpiresAt = createdAt + TaskedBoard.CallSeconds;
-            // Refuse oversized input without allocating from an untrusted length.
+
             this.marks = marks != null && marks.Length <= TaskedBoard.MaxMarks ? (SpaceMark[])marks.Clone() : null;
             this.shares = shares != null && shares.Length <= TaskedBoard.MaxMarks ? (EffortShare[])shares.Clone() : null;
         }
@@ -65,15 +64,14 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
             for (int i = 0; i < marks.Length; i++) if (now >= marks[i].ExpiresAt) return false;
             return true;
         }
-
     }
 
     internal readonly struct TaskedPostInfo
     {
         public readonly TaskedCall Call;
-        /// <summary>A pilot holds the post: reserved for 2 s, or physically launching.</summary>
+
         public readonly bool Held;
-        /// <summary>Physically launching only (not the 2 s reservation).</summary>
+
         public readonly bool Launching;
         public readonly ulong Holder;
         public TaskedPostInfo(TaskedCall call, bool held, bool launching, ulong holder) { Call = call; Held = held; Launching = launching; Holder = holder; }
@@ -95,7 +93,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
         }
     }
 
-    /// <summary>One faction's bounded SEND work and physical-launch claim ledger.</summary>
     internal sealed class TaskedBoard
     {
         public const int MaxCalls = 12, MaxMarks = 6, MaxClaimants = 128;
@@ -149,7 +146,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
 
         public int Count { get { SyncContacts(); return calls.Count; } }
 
-        /// <summary>Live OVERLORD posts of one domain: SPACE, CYBER and SOF each keep their own allowance, so one domain's posts never use up another's.</summary>
         public int CountWatchOfficer(float now, TaskedDomain domain)
         {
             SyncContacts();
@@ -161,7 +157,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
         public static int CapacityFor(int humanProfile) => !TaskedFees.ValidProfile(humanProfile) ? 0 :
             humanProfile <= 4 ? 6 : humanProfile <= 16 ? 6 + humanProfile / 4 : MaxCalls;
 
-        /// <summary>For host-owned prebuilt/AI data only. It does not consume or refund caller-supplied effort.</summary>
         public bool TryPost(TaskedCall call, float now)
         {
             SyncContacts();
@@ -185,7 +180,7 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
             var shares = new List<EffortShare>(MaxMarks);
             var types = new Dictionary<int, int>();
             int newPlayers = 0;
-            // An intel report publishes a verified point. Keep its strike effort available for a pilot's later call.
+
             bool spendsWork = action != SupportActionId.OrbitalIntel;
             for (int i = 0; i < markIds.Length; i++)
             {
@@ -197,7 +192,7 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
                     (spendsWork && consumed.ContainsKey(new WorkKey(markId, provenance[i].ObservationGeneration)))) return false;
                 if (!spendsWork || watchOfficer || provenance[i].EarnedEffort == 0) continue;
                 types.TryGetValue(provenance[i].TypeId, out int sameType);
-                if (sameType >= 2) continue; // Additional legal targets do not mint a third paid token of this unit type.
+                if (sameType >= 2) continue;
                 types[provenance[i].TypeId] = sameType + 1;
                 ulong player = provenance[i].Player;
                 int share = -1;
@@ -225,10 +220,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
             call = null; return false;
         }
 
-        /// <summary>
-        /// The board as a viewer may see it: every post inside its own 600 s life (a post is a fixed snapshot of ground points,
-        /// so a lapsed MARK never hides it), whether a pilot holds it, and who.
-        /// </summary>
         public int Snapshot(float now, List<TaskedPostInfo> into)
         {
             into.Clear();
@@ -281,7 +272,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
             return true;
         }
 
-        /// <summary>Revalidate immediately before native spawn, including a delayed LAUNCHING job.</summary>
         public bool CanLaunch(in TaskedClaim claim, float now)
         {
             SyncContacts();
@@ -297,7 +287,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
             return true;
         }
 
-        /// <summary>Called only for an actual native launch receipt; a queued action acceptance is insufficient.</summary>
         public bool Commit(in TaskedClaim claim, float now)
         {
             SyncContacts();
@@ -314,7 +303,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
             if (TryClaim(claim, out Entry entry)) ResetClaim(entry);
         }
 
-        /// <summary>Takes an unclaimed post off the board (a SOF post whose team is no longer in need). A held or launching post stays.</summary>
         public bool Withdraw(int callId)
         {
             SyncContacts();
@@ -331,8 +319,7 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
             foreach (var pair in calls)
             {
                 Entry entry = pair.Value;
-                // LAUNCHING outlives the 2 s reservation but not LaunchSeconds: a launch that never reports a receipt
-                // is released (escrow handled by the caller) and the post returns to Available or expires normally.
+
                 if (entry.Status == Status.Launching)
                 {
                     if (now < entry.LaunchAt + LaunchSeconds) continue;
@@ -365,7 +352,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
             calls.Clear(); expiredCalls.Clear(); posted = fired = 0;
             if (sceneGeneration == int.MaxValue) retired = true;
             else sceneGeneration++;
-            // Board-only reset does not make still-live Contacts work spendable a second time.
         }
 
         private void SyncContacts()
@@ -407,7 +393,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
         private static bool Deadline(float now, float seconds, out float deadline) { deadline = now + seconds; return float.IsFinite(deadline) && deadline > now; }
     }
 
-    /// <summary>Adjacent census boundaries (1/2, 4/5, 16/17) must stay crossed for sixty mission seconds.</summary>
     internal sealed class TaskedHumanProfile
     {
         public const float HoldSeconds = 60f;
@@ -436,7 +421,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
         private static int Category(int humans) => humans == 1 ? 0 : humans <= 4 ? 1 : humans <= 16 ? 2 : 3;
     }
 
-    /// <summary>The human-census rules of the board (a claim itself is free since OPS FRONTS S0).</summary>
     internal static class TaskedFees
     {
         internal static bool ValidProfile(int humanProfile) => humanProfile > 0 && humanProfile <= SpaceContacts.MaxPlayers;

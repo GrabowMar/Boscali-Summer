@@ -4,7 +4,6 @@ using UnityEngine.UI;
 
 namespace NOAvionics
 {
-    /// <summary>Top-left placement in panel units, and the canvas split that keeps text rebuilds local (spec §8).</summary>
     public static class AvLay
     {
         public static RectTransform Child(RectTransform parent, string name)
@@ -47,15 +46,9 @@ namespace NOAvionics
             return c;
         }
 
-        /// <summary>
-        /// A console's height in the map's left bay, for a screen anywhere under the map canvas: the canvas less its top and
-        /// bottom margins (<see cref="AvTokens.BayReserve"/>; the news ticker runs over the map only), between <see cref="AvTokens.PanelHeight"/> and
-        /// <see cref="AvTokens.PanelHeightMax"/>. A screen-space canvas is measured from the screen: its rect can still hold the size it had
-        /// the last time it was on.
-        /// </summary>
         public static float BayHeight(Transform inside)
         {
-            Canvas canvas = null;   // the outermost canvas above the screen, active or not
+            Canvas canvas = null;
             for (Transform t = inside; t != null; t = t.parent)
                 if (t.TryGetComponent(out Canvas c)) canvas = c;
             if (canvas == null) return AvTokens.PanelHeight;
@@ -65,7 +58,6 @@ namespace NOAvionics
                 : Mathf.Clamp(Mathf.Floor(available - AvTokens.BayReserve), AvTokens.PanelHeight, AvTokens.PanelHeightMax);
         }
 
-        /// <summary>Nudge a panel back inside its root canvas (leading edge pinned when it is larger than the canvas).</summary>
         public static void ClampIntoCanvas(RectTransform panel, float margin = 8f)
         {
             if (panel == null || panel.parent == null) return;

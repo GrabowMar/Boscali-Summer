@@ -4,29 +4,23 @@ using NuclearOption.Networking;
 using BoscaliSummer.Modules.Wing.Runtime;
 namespace BoscaliSummer.Modules.Wing.Domain
 {
-    /// <summary>What calls cost (spec M3 §5, <see cref="CallCost"/>): each wingman is quoted before it spawns and
-    /// charged when it does (the local player's allocation; one airframe of the faction's stock where the game does not
-    /// draw it itself), refunded when its launch is dropped, and refunded again when it comes home to the reserve (the
-    /// game puts the airframe back in stock). Squadron/SandboxFreeCalls calls for free.</summary>
     internal static class WingLedger
     {
         private static readonly Dictionary<PersistentID, float> paid = new Dictionary<PersistentID, float>();
-        /// <summary>Sandbox wingmen until they come home (review R4a): the game's restock of one is taken back.</summary>
+
         private static readonly HashSet<PersistentID> sandboxed = new HashSet<PersistentID>();
 
-        /// <summary>This mission's totals (automation reads them).</summary>
         public static float Charged { get; private set; }
         public static float Refunded { get; private set; }
 
-        /// <summary>A launch in flight between its charge and its adoption.</summary>
         internal struct Charge
         {
             public CallQuote Quote;
             public FactionHQ Hq;
             public AircraftDefinition Definition;
-            /// <summary>Launched through a hangar (the game draws the airframe from the faction's stock itself).</summary>
+
             public bool ViaHangar;
-            /// <summary>A sandbox launch: it never moves the faction's stock (<see cref="CallCost.Refund"/>).</summary>
+
             public bool Sandbox;
         }
 
@@ -37,7 +31,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             Charged = Refunded = 0f;
         }
 
-        /// <param name="price">What it costs (SUPPLY's quote, the surcharge included); negative: the list value.</param>
         public static CallQuote Quote(AircraftDefinition definition, FactionHQ hq, bool viaHangar, bool sandbox, float price = -1f)
         {
             GameManager.GetLocalPlayer(out Player player);
@@ -56,9 +49,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             return new Charge { Quote = quote, Hq = hq, Definition = definition, ViaHangar = viaHangar, Sandbox = sandbox };
         }
 
-        /// <summary>The launch never became a wingman (<see cref="CallCost.Refund"/>): the allocation back; the airframe
-        /// back by hand when it never appeared, or the aircraft back to the reserve when it did (<paramref name="aircraft"/>
-        /// null: it never appeared).</summary>
         public static void Refund(Charge charge, Aircraft aircraft)
         {
             bool spawned = (object)aircraft != null;
@@ -73,16 +63,12 @@ namespace BoscaliSummer.Modules.Wing.Domain
             if (plan.ReturnAircraft) aircraft.ReturnToInventory();
         }
 
-        /// <summary>The aircraft joined the wing: what it cost is remembered for its return.</summary>
         public static void Joined(Aircraft aircraft, Charge charge)
         {
             if (aircraft != null && charge.Quote.Charge > 0f) paid[aircraft.persistentID] = charge.Quote.Charge;
             if (aircraft != null && charge.Sandbox) sandboxed.Add(aircraft.persistentID);
         }
 
-        /// <summary>Home in the reserve: the allocation it cost comes back (the game restocks the airframe); a sandbox one's
-        /// restock is taken back, as the sandbox never moves the faction's stock. ponytail: if a player waits on the type, the
-        /// game hands the restock to them and this takes one from stock instead (multiplayer only).</summary>
         public static void Returned(Aircraft aircraft)
         {
             if (aircraft == null) return;
@@ -98,7 +84,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             WingLog.Logger.LogInfo($"[Economy] {aircraft.definition.unitName} home: {CallCost.Money(cost)} back");
         }
 
-        /// <summary>Lost or handed to the game's AI: nothing comes back.</summary>
         public static void Forget(Aircraft aircraft)
         {
             if (aircraft == null) return;

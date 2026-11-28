@@ -10,15 +10,14 @@ namespace BoscaliSummer.Modules.Squad.Domain
         private readonly HashSet<int> recordedDeaths = new HashSet<int>();
         private readonly Queue<int> deathOrder = new Queue<int>(16);
         public const int MaximumPlayers = 64, MaximumWings = 4, MaximumHistory = 32, MaximumBonus = 20;
-        /// <summary>No heat builds in a mission's first <see cref="GraceSeconds"/>; heat cools after <see cref="CoolDelay"/> quiet seconds (a full bar
-        /// in <see cref="CoolSeconds"/>); one kill fills at most <see cref="MaxShare"/> of the bar, so a single lucky strike never brings an ace.</summary>
+
         public const float GraceSeconds = 180f, LifetimeSeconds = 900f, CoolDelay = 60f, CoolSeconds = 480f, MaxShare = 0.4f;
         public int Generation { get; private set; }
         public int Deaths { get; private set; }
         public int Defeats { get; private set; }
         public int BonusPoints { get; private set; }
         public int ScoreOrigin { get; private set; }
-        /// <summary>The enemy's animosity toward this pilot; an ace wing is sent when it reaches the threshold.</summary>
+
         public float Heat { get; private set; }
         private float heatAt = float.NegativeInfinity, cooledAt;
         public float ReadyAt { get; private set; } = GraceSeconds;
@@ -38,7 +37,6 @@ namespace BoscaliSummer.Modules.Squad.Domain
             return Heat >= threshold;
         }
 
-        /// <summary>Bleeds heat off once the pilot has been quiet for <see cref="CoolDelay"/> seconds; any call cadence works.</summary>
         public void Cool(float now, float threshold)
         {
             if (!float.IsFinite(now)) return;

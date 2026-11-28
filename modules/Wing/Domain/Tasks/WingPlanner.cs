@@ -3,22 +3,10 @@ using System;
 using BoscaliSummer.Core.Math;
 namespace BoscaliSummer.Modules.Wing.Domain
 {
-    /// <summary>The wing's task (spec M4 §2.3). Only <see cref="Apply"/> changes it: it validates the order (a wing to give
-    /// it to, the points it needs, on the map, altitudes in range), keeps the lead flying from where it is (a new lead
-    /// starts at the anchor, else at the wing's centroid) and logs the start (and the cancel of the task it replaces).
-    /// <see cref="Step"/> flies the lead every tick and decides at 2 Hz: a point reached (orbit it for its action's seconds,
-    /// then the next; a point is also reached once the lead has passed it along the leg; a patrol turns at its ends or loops), a task complete (the last point, an orbit's or hold's
-    /// duration) → its declared follow-on, the wing gone (nobody left who is not recovering) → failed, back to Form.
-    /// Speed: the task's, else <see cref="CruiseFraction"/> of the slowest cruise, never under
-    /// (RolePolicy.RecoverFactor + <see cref="MinSpeedMargin"/>) × the highest loaded minimum for a wing with jets. Height: the point's, else the
-    /// task's, else the lead's when the task started, never under the wing's floor + <see cref="LeadClearance"/>.</summary>
     internal sealed class WingPlanner
     {
-        /// <summary>The lead's floor for a wing with jets is <see cref="RolePolicy.RecoverFactor"/> +
-        /// <see cref="MinSpeedMargin"/> times the highest loaded minimum, so jets can leave high cover behind it (review M4a
-        /// I3).</summary>
         public static float DecisionPeriod = 0.5f, ArriveRadius = 800f, CruiseFraction = 0.85f, MinSpeedMargin = 0.1f;
-        /// <summary>How close a LAND or CARGO point is reached: the helicopters settle around the lead (review P4 I1).</summary>
+
         public static float SettleArriveRadius = 150f;
         public static float LeadClearance = 150f, MaxAltitude = 15000f;
         public const int MaxPoints = 16;
@@ -32,10 +20,9 @@ namespace BoscaliSummer.Modules.Wing.Domain
         public WingTask Current { get; private set; }
         public TaskLead Lead { get; private set; }
         public bool Active => Current != null;
-        /// <summary>The point the lead flies to (Move, Route, Patrol), −1 in an orbit or hold.</summary>
+
         public int Leg { get; private set; } = -1;
 
-        /// <summary>The element this planner flies (0 = A); its task events carry it (spec WMC program §3.3).</summary>
         public readonly int Element;
 
         public WingPlanner(int element = 0) => Element = element;
@@ -51,7 +38,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
 
         public AnchorSample Sample() => Lead.Sample();
 
-        /// <summary>A task change logged with <paramref name="reason"/> (a plan's or a rule's order, spec WMC rebuild R3).</summary>
         public OrderResult Apply(WingTask task, in WingSnapshot wing, float time, WingEventRing events, TransitionReason reason)
         {
             if (task == null || task.Kind == TaskKind.Form)
@@ -78,8 +64,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             return OrderResult.Ok;
         }
 
-        /// <summary>A new lead takes over from a flying anchor (its velocity, nose and bank; review M4a I2), else from the
-        /// wing's members (a ship, a vehicle, an aircraft on the ground, or no anchor), at a speed the wing can fly.</summary>
         private static TaskLead NewLead(in WingSnapshot wing)
         {
             bool fromAnchor = wing.AnchorPresent && wing.AnchorAirborne;
@@ -112,7 +96,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             return null;
         }
 
-        /// <summary>The LAND/CARGO action of the point just reached, once; the service settles the element's helicopters.</summary>
         public ArrivalAction TakeArrival()
         {
             ArrivalAction a = arrived;
@@ -120,8 +103,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             return a;
         }
 
-        /// <summary>Moves a Move, Route or Patrol on to its next point now (spec WMC program §4 SKIP), without calling this one
-        /// reached; a Route on its last point completes. False when there is no route to skip.</summary>
         public bool Skip(in WingSnapshot wing, float time, WingEventRing events)
         {
             if (Current == null || Leg < 0) return false;
@@ -172,7 +153,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
                     Log(events, time, WingEventKind.WaypointReached, TransitionReason.None, Current.Kind);
                     if (p.Action == ArrivalAction.Land || p.Action == ArrivalAction.Cargo)
                     {
-                        // Raised after advancing: completing the task (its follow-on) must not swallow the arrival.
                         Advance(wing, time, events);
                         arrived = p.Action;
                         return;
@@ -191,8 +171,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             }
         }
 
-        /// <summary>Within <see cref="ArriveRadius"/> of the point, or past it along the leg (a point inside the lead's turn
-        /// is never flown over).</summary>
         private bool Reached(Vec3 point, float radius)
         {
             if ((Lead.Position - point).Horizontal.Length < radius) return true;

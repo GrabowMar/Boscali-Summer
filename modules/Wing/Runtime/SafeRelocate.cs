@@ -8,29 +8,20 @@ using BoscaliSummer.Modules.Wing.Domain;
 using BoscaliSummer.Core.Math;
 namespace BoscaliSummer.Modules.Wing.Runtime
 {
-    /// <summary>Moves a stuck aircraft to a pose on the ground (raised by its spawn offset), once (spec M3 §2.1): every rigidbody of the aircraft keeps its offset
-    /// from the root, velocities are zeroed, and every finite-difference velocity is reseeded (Aircraft, Pilot,
-    /// ImpactDetector, FuelTank: zero means "no previous value", native §E2) so the move is not an impact.
-    /// The game's GForceDamage is a plain class that no component holds, so there is nothing of it to reseed.</summary>
     internal static class SafeRelocate
     {
         public static float SurfaceProbeHeight = 20f;
 
         private static readonly FieldInfo ImpactPrev = AccessTools.Field(typeof(ImpactDetector), "velocityPrev");
         private static readonly FieldInfo FuelPrev = AccessTools.Field(typeof(FuelTank), "velocityPrev");
-        // The bodies and objects of the aircraft being moved (reused; the move runs rarely).
+
         private static readonly List<Rigidbody> bodies = new List<Rigidbody>();
         private static readonly List<GameObject> objects = new List<GameObject>();
 
-        /// <remarks>It is put down as the game's spawner puts an aircraft down: its spawn offset above the ground, turned to the
-        /// pose and at its rest attitude (definition.restRotation). Night-2 sim: an attitude kept from the move (a helicopter caught
-        /// climbing nose-down) or a level one (not its resting pitch) starts the gear's springs compressed.</remarks>
         public static void Move(Aircraft a, WingPose to)
         {
             Transform root = a.transform;
-            // The pose is on the ground; the aircraft's root stands its spawn offset above it (as a hangar spawn does). The
-            // graph's height can be off the pavement's: of the surfaces under the point, the one nearest the graph's height wins —
-            // never the first from above, which in a hangar is its roof (night-1 m3b-refit: a jet put on a roof fell and was lost).
+
             Vector3 target = to.Pos.ToLocal();
             RaycastHit[] hits = Physics.RaycastAll(target + Vector3.up * SurfaceProbeHeight, Vector3.down, 2f * SurfaceProbeHeight);
             int n = 0;
@@ -43,16 +34,11 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             target += Vector3.up * (a.definition != null ? a.definition.spawnOffset.y : 0f);
             Vector3 fwd = to.Fwd.Horizontal.SqrLength > 1e-4f ? to.Fwd.Horizontal.Normalized.ToUnity() : root.forward;
             Quaternion rest = Quaternion.LookRotation(fwd, Vector3.up) * Quaternion.Euler(a.definition != null ? a.definition.restRotation : Vector3.zero);
-            // The attitude truth is the cockpit body the sensor reads: a tipped fuselage keeps its bank on a level root
-            // (wing-taxi sim 2026-10-06: a −129° jet kept its bank through two root-relative moves). Turn the assembly by
-            // the delta that levels the cockpit; the root goes to the rest attitude exactly below.
+
             Transform attitude = a.cockpit != null && a.cockpit.xform != null ? a.cockpit.xform : root;
             Quaternion turn = rest * Quaternion.Inverse(attitude.rotation);
             Vector3 origin = root.position;
-            // Review (ground): on the host an aircraft flies complex physics — every part with mass is unparented with its own
-            // Rigidbody, held to its neighbours by FixedJoints (Aircraft.SetComplexPhysics -> AeroPart.CreateRB SetParent(null),
-            // CreateJoints). A move of the root's hierarchy alone left the wings and tail behind, and the joints flung the fuselage
-            // back to them (night-2 sim: 40-490 m/s, lost). Every part's body and object moves with it.
+
             bodies.Clear();
             objects.Clear();
             objects.Add(a.gameObject);
@@ -60,7 +46,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             if (a.partLookup != null)
                 foreach (UnitPart part in a.partLookup)
                 {
-                    // A part that broke off stays where it lies (review minor: debris was carried along).
                     if (part == null || part.IsDetached()) continue;
                     if (part.rb != null && !bodies.Contains(part.rb)) bodies.Add(part.rb);
                     if (!part.transform.IsChildOf(root)) objects.Add(part.gameObject);
@@ -76,7 +61,7 @@ namespace BoscaliSummer.Modules.Wing.Runtime
                 rb.rotation = r;
                 rb.velocity = Vector3.zero;
                 rb.angularVelocity = Vector3.zero;
-                // An unparented part's transform goes with its body now (the joints are solved from both).
+
                 if (!rb.transform.IsChildOf(root)) rb.transform.SetPositionAndRotation(p, r);
             }
             root.SetPositionAndRotation(target, rest);
@@ -95,7 +80,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             WingManager.Instance?.StartCoroutine(Watch(a, target));
         }
 
-        /// <summary>How the aircraft moves in the physics frames after a relocation (dev evidence, a few log lines).</summary>
         private static IEnumerator Watch(Aircraft a, Vector3 target)
         {
             int frame = 0;

@@ -2,11 +2,6 @@ using System;
 
 namespace NOAvionics
 {
-    /// <summary>
-    /// Tiny typed bulletin board for optional cross-mod snapshots. Keys are interned
-    /// protocol names; values are BCL arrays so a plugin can read another plugin's
-    /// numbers without sharing a type.
-    /// </summary>
     public static class PresenceBoard
     {
         public const string WingMemberIds = "NO.Wing.ids.v1";

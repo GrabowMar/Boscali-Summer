@@ -4,8 +4,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Weather.Visuals
 {
-    /// <summary>What the cloud material needs from the game for one frame. Local (floating
-    /// origin) camera values; WorldOffset turns them into the global frame the maps use.</summary>
     internal struct CloudFrame
     {
         public Vector3 WorldOffset;
@@ -15,7 +13,7 @@ namespace BoscaliSummer.Modules.Weather.Visuals
         public Vector3 SunDirection;
         public Color SunColor, Ambient, Ground, Fog;
         public float Extinction;
-        /// <summary>Lightning flash envelope, 0..1: lights the cloud cores the sun cannot reach.</summary>
+
         public float Flash;
         public Vector4 FlashA, FlashB;
         public float NearSteps, FarSteps;
@@ -23,9 +21,6 @@ namespace BoscaliSummer.Modules.Weather.Visuals
         public float DeltaTime;
     }
 
-    /// <summary>Writes one frame of cloud uniforms. Owns the smoothing of set-pieces and the fog
-    /// bank, so a console change builds up on screen instead of popping. Unity-only (no game
-    /// types), so the offline bench drives exactly the game's uniforms.</summary>
     internal sealed class CloudVolumeUniforms
     {
         private BakedTape boundsTape;
@@ -58,19 +53,19 @@ namespace BoscaliSummer.Modules.Weather.Visuals
         private static readonly int FlashBId = Shader.PropertyToID("_CloudFlashB");
         private static readonly int FlashChangeId = Shader.PropertyToID("_CloudFlashChange");
         private static readonly int RainVisualsId = Shader.PropertyToID("_CloudRainVisuals");
-        // The weather tape (TapeTexture, BakedTape): the shader reads every per-sample genus and thin-layer column from it.
+
         private static readonly int TapeTexId = Shader.PropertyToID("_TapeTex");
         private static readonly int TapeInfoId = Shader.PropertyToID("_TapeInfo");
         private static readonly int TapeFrameId = Shader.PropertyToID("_TapeFrame");
         private static readonly int TapeFrame2Id = Shader.PropertyToID("_TapeFrame2");
         private static readonly int TapeChordId = Shader.PropertyToID("_TapeChord");
         private static readonly int TapeFlagsId = Shader.PropertyToID("_TapeFlags");
-        // The low genus of a one-texel tape rides in uniforms (live play in slices 2-3), so a sample costs no texture fetch for it.
+
         private static readonly int[] TapeConstLowIds =
         {
             Shader.PropertyToID("_TapeConstLow0"), Shader.PropertyToID("_TapeConstLow1"), Shader.PropertyToID("_TapeConstLow2"),
         };
-        // The noise decorrelation of the tape (NoiseXform): one (cos, sin, offset x, offset z) per noise layer.
+
         private static readonly int[] NoiseXfIds =
         {
             Shader.PropertyToID("_NoiseXf0"), Shader.PropertyToID("_NoiseXf1"), Shader.PropertyToID("_NoiseXf2"),
@@ -107,7 +102,6 @@ namespace BoscaliSummer.Modules.Weather.Visuals
         private float previousFlash;
         internal float[] HeroStrengths => heroShown;
 
-        /// <summary>0..1 how far the console fog bank has built up.</summary>
         internal float FogShown => fogShown;
 
         internal void Reset()
@@ -122,7 +116,6 @@ namespace BoscaliSummer.Modules.Weather.Visuals
             checkerFrame = 0;
         }
 
-        /// <summary>Jump set-pieces and fog to their targets (the bench, or a preload).</summary>
         internal void Settle(WeatherField field)
         {
             for (int i = 0; i < heroShown.Length; i++)
@@ -135,10 +128,6 @@ namespace BoscaliSummer.Modules.Weather.Visuals
             fogShown = (field.Key.Sets & Superstructures.FogBankSet) != 0 ? 1f : 0f;
         }
 
-        /// <summary>
-        /// Binds the field's tape: the texture, its frame, the slab chords and which thin layers exist (spec 7.1: bound with the
-        /// other per-frame uniforms, never from a pass Execute). Returns false when the float texture cannot be made.
-        /// </summary>
         internal bool BindTape(Material material, WeatherField field)
         {
             BakedTape tape = field.Tape.Tape;
@@ -177,10 +166,6 @@ namespace BoscaliSummer.Modules.Weather.Visuals
             return true;
         }
 
-        /// <summary>
-        /// The march's altitude bounds from the baked tape (spec 7.3): the far bounds around the camera's s, a superset of the near ones. A held tape's bounds change
-        /// only with s; the rise-instantly / fall-at-200 m/s smoothing is slice 5's. Clamped to the volume and never thinner than 1 km (an empty sky still marches).
-        /// </summary>
         internal static void FarBounds(WeatherField field, Vector3 cameraGlobal, out float bottom, out float top)
         {
             BakedTape tape = field.Tape.Tape;
@@ -198,8 +183,6 @@ namespace BoscaliSummer.Modules.Weather.Visuals
             material.SetVector(OffsetId, frame.WorldOffset);
             material.SetVector(ForwardId, frame.CameraForward);
 
-            // Scenery storms: static set-pieces the state builds up. They keep their own altitude
-            // range, so rays that miss them keep the weather's tight march bounds.
             int heroes = field.SuperstructureCount;
             Vector4 eye = Vector4.zero;
             float heroBottom = 1e6f, heroTop = -1e6f;
@@ -213,11 +196,11 @@ namespace BoscaliSummer.Modules.Weather.Visuals
                 heroA[i] = new Vector4(s.X, s.Z, s.Heading, (float)s.Kind);
                 heroB[i] = new Vector4(s.Size, s.Top, heroShown[i], s.Extent);
                 if (s.Kind == SuperstructureKind.StormEye) eye = new Vector4(s.X, s.Z, s.Size, heroShown[i]);
-                // Set-pieces use absolute seeded heights in both CPU and shader bodies.
+
                 heroBottom = Mathf.Min(heroBottom, 300f);
                 heroTop = Mathf.Max(heroTop, s.Top + 1500f);
             }
-            // The console fog bank eases in and out like the set-pieces.
+
             fogShown = Mathf.MoveTowards(fogShown, (field.Key.Sets & Superstructures.FogBankSet) != 0 ? 1f : 0f,
                 frame.DeltaTime / 20f);
             material.SetFloat(FogBankId, fogShown);
@@ -225,7 +208,7 @@ namespace BoscaliSummer.Modules.Weather.Visuals
             material.SetVectorArray(HeroBId, heroB);
             material.SetFloat(HeroCountId, heroes);
             material.SetVector(EyeId, eye);
-            // The tape walk is per-frame cost for an answer that only changes when the camera crosses a tape texel (or the tape is replaced): reuse it between, refresh at least every 2 s.
+
             Vector3 boundsCamera = frame.CameraPosition + frame.WorldOffset;
             BakedTape boundsSource = field.Tape.Tape;
             int boundsTexel = boundsSource == null ? int.MinValue : Mathf.FloorToInt(field.Frame.S(boundsCamera.x, boundsCamera.z) / boundsSource.TexelMetres);
@@ -237,7 +220,7 @@ namespace BoscaliSummer.Modules.Weather.Visuals
             float boundsBottom = boundsBottomCache, boundsTop = boundsTopCache;
             material.SetVector(BoundsId, new Vector2(boundsBottom, boundsTop));
             material.SetVector(HeroBoundsId, heroes > 0 ? new Vector2(heroBottom, heroTop) : Vector2.zero);
-            // Static weather: the detail texture does not crawl either.
+
             material.SetVector(WindOffsetId, Vector2.zero);
 
             material.SetVector(SunDirId, frame.SunDirection.normalized);
@@ -252,21 +235,17 @@ namespace BoscaliSummer.Modules.Weather.Visuals
             Shader.SetGlobalFloat(FlashChangeId, Mathf.Abs(frame.Flash - previousFlash));
             previousFlash = frame.Flash;
             material.SetFloat(RainVisualsId, frame.RainVisualsEnabled ? 1f : 0f);
-            // The low genus of every sample is a row of the field's tape (it fades with the state).
+
             BindTape(material, field);
-            // The thin layers are rows of the same tape (BindTape above).
 
             WeatherMath.HeadingToVector(field.PrevailingHeading, out float windX, out float windZ);
             material.SetVector(WindDirId, new Vector2(windX, windZ));
-            // Horizon deck (spec 7.3): one plane at the tape's deck altitude, fixed per tape; cover and depth per hit come from the tape rows in the shader.
+
             material.SetFloat(HorizonDeckId, field.Tape.Tape.DeckAltitude);
 
             material.SetFloat(PixelAngleId,
                 2f * Mathf.Tan(frame.FieldOfView * 0.5f * Mathf.Deg2Rad) / Mathf.Max(1, frame.PixelHeight));
-            // Steps come from SET > PERFORMANCE > CLOUD DETAIL (WeatherSettings.CloudSteps/CloudFarSteps; HIGH = 96 near, the shader's
-            // cap, and 32 far, the 2026-10-26 look; the shader clamps both to 4..96). The dither is frozen per
-            // texel since 2026-10-14, so accumulation no longer supersamples the steps, and the noise footprint follows the step length:
-            // shorter steps are directly sharper cloud.
+
             material.SetFloat(StepsId, frame.NearSteps);
             material.SetFloat(FarStepsId, frame.FarSteps);
         }
@@ -280,8 +259,6 @@ namespace BoscaliSummer.Modules.Weather.Visuals
         internal bool ApplyView(Camera camera, Vector3 globalPosition, Matrix4x4 view,
             Matrix4x4 projection, Material material = null)
         {
-            // Reconstruct the view URP actually rendered. TransformVector includes parent
-            // scale, which Unity's camera matrix ignores, and misses overridden views.
             Matrix4x4 inverseView = view.inverse, inverseProjection = projection.inverse;
             Transform t = camera.transform;
             Matrix4x4 m = VolumeFrustum.Rays(inverseView, inverseProjection);
@@ -299,11 +276,8 @@ namespace BoscaliSummer.Modules.Weather.Visuals
                 material.SetVector(ForwardId, forward);
             }
 
-            // Last frame's rotation and projection (OpenGL convention: uv v up, like the
-            // targets), applied to points relative to last frame's camera.
             Vector3 delta = renderedGlobalPosition - previousPosition;
-            // Rays reproject exactly under rotation. Preserve accumulation on ordinary pans;
-            // the previous 0.5-degree threshold discarded it and exposed a quarter-size grid.
+
             float rotAngle = hasPrevious ? Quaternion.Angle(rotation, previousQuat) : 180f;
             float rotMotion = hasPrevious ? Mathf.Clamp01(rotAngle * 0.15f) : 1f;
             bool sameProjection = true;
@@ -315,7 +289,7 @@ namespace BoscaliSummer.Modules.Weather.Visuals
             Shader.SetGlobalMatrix(PrevMatrixId, previousProjection * previousRotation);
             Shader.SetGlobalVector(CamDeltaId, new Vector4(delta.x, delta.y, delta.z, rotMotion));
             Vector2 offset = CheckerOrder[checkerFrame & 3];
-            // z (the old per-frame dither phase) is unused: the march dither is frozen per texel.
+
             Shader.SetGlobalVector(CheckerId, new Vector4(offset.x, offset.y, 0f, reusable ? 1f : 0f));
             checkerFrame++;
             previousRotation = view;

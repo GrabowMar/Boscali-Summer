@@ -11,7 +11,6 @@ namespace BoscaliSummer.Modules.Weather.Visuals
         { Direction = direction; Colour = colour; IsMoon = moon; }
     }
 
-    /// <summary>Native celestial lighting, with cloud illumination independent of ground occlusion.</summary>
     internal static class WeatherLighting
     {
         internal static WeatherLight Resolve(LevelInfo level)
@@ -20,9 +19,6 @@ namespace BoscaliSummer.Modules.Weather.Visuals
         }
         internal static WeatherLight ResolveCloud(LevelInfo level)
         {
-            // LevelInfo disables the native sun object when the observer is under an
-            // opaque deck. Its time-of-day colour remains valid for the cloud tops.
-            // Read that light without enabling it or changing native ground lighting.
             Light sun = level != null ? level.sun : null;
             bool day = sun != null && sun.intensity > 0f && sun.color.maxColorComponent > 0f &&
                 -sun.transform.forward.y > 0f;
@@ -31,7 +27,7 @@ namespace BoscaliSummer.Modules.Weather.Visuals
         private static WeatherLight Resolve(LevelInfo level, Light source)
         {
             if (source == null) return new WeatherLight(Vector3.up, Color.black, false);
-            // The atmosphere may have dimmed the sun for the overcast look; the cloud tops are lit by the sun's own light.
+
             float dimmed = source == level.sun ? Mathf.Max(0.05f, RainAtmosphere.CurrentSunScale) : 1f;
             Color colour = source.color * (source.intensity / dimmed);
             float peak = Mathf.Max(colour.r, Mathf.Max(colour.g, colour.b));

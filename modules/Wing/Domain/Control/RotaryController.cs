@@ -3,36 +3,11 @@ using System;
 using BoscaliSummer.Core.Math;
 namespace BoscaliSummer.Modules.Wing.Domain
 {
-    /// <summary>Helicopter inner loops (spec M2 §4.3), 60 Hz, Pure signs.
-    /// <list type="bullet">
-    /// <item>Tilt: the horizontal acceleration in the heading frame gives the disc attitude (pitch = −atan(a_fwd/g),
-    /// roll = atan(a_right/g)) plus a slow trim on the acceleration error (drag, hover attitude), within MaxTilt. After
-    /// a takeover (<see cref="Track"/>: a tiltwing converting to rotary flight) the target eases in from the attitude
-    /// taken over at <see cref="TiltSlewDps"/> until it has caught up.</item>
-    /// <item>Attitude → rate → stick: a P loop to a rate command; the stick is that rate over the authority learned
-    /// in flight per axis (<see cref="RateAuthority"/>), since the helo FBW is itself a rate loop.</item>
-    /// <item>Yaw: heading error → yaw rate → pedal; no heading target holds the heading (zero rate).</item>
-    /// <item>Collective: the guidance's vertical acceleration through the hover model, trim × (g + a_y)/(g·cos tilt),
-    /// so the collision bias, the floor and the reference's own acceleration all act. The trim (seeded from
-    /// HoverCollective, bounded to ±50% of it) integrates the vertical-speed error, except into a saturated collective;
-    /// it keeps integrating while the climb command sits at its limit, since an aircraft that does not respond to it
-    /// has a wrong trim (a tiltwing converting from plane mode hands over a low throttle). Slewed, clamped 0..1.</item>
-    /// <item>Rotor governor: the collective ceiling is 1 − GovernorGain × (RpmFloor − rotor speed) below
-    /// <see cref="RpmFloor"/> of nominal, memoryless like the native autopilot's (which takes collective off below
-    /// 97.5%): the game's rotor droops, and loses thrust, when the blades ask more power than the engines give, and a
-    /// proportional limit settles just under the collective they sustain without cycling through it.</item>
-    /// <item>Vertical priority: while the collective sits at its limit (the ceiling, or a trim at its bound) and the
-    /// aircraft is more than
-    /// <see cref="VerticalShortfall"/> m/s below the commanded vertical speed, the nose-down pitch limit shrinks at
-    /// TiltYieldRate per second (down to MinTiltScale of MaxTilt), so speed gives way to height; the bank for a turn
-    /// and nose-up braking are left alone. It returns at TiltRecoverRate once the collective has margin.</item>
-    /// </list></summary>
     internal sealed class RotaryController
     {
         public static float AttitudeGain = 2.5f, RateMaxDps = 60f, YawGain = 1.5f, YawRateMaxDps = 30f;
         public static float TrimTau = 3f, CollectiveKi = 0.05f, CollectiveSlew = 1f, TrimRange = 0.5f;
-        /// <summary>The trim may always rise this far (night-2 sim: a SAH-46 on a mountain field needed more than 1.5× the game's
-        /// hover throttle and hung in ground effect; the native autopilot goes to full collective).</summary>
+
         public static float TrimCeiling = 0.9f;
         public static float AuxNeutral = 0.5f, TiltSlewDps = 30f;
         public static float RpmFloor = 0.975f, GovernorGain = 10f, CeilingMin = 0.2f;
@@ -46,12 +21,11 @@ namespace BoscaliSummer.Modules.Wing.Domain
 
         public float PitchTargetDeg { get; private set; }
         public float RollTargetDeg { get; private set; }
-        /// <summary>The governor's collective ceiling (1 while the rotor holds its speed).</summary>
+
         public float CollectiveCeiling => ceiling;
-        /// <summary>The collective trim (the hover estimate the loop has learned).</summary>
+
         public float Trim => integrator;
 
-        /// <summary>The highest the trim may go: half again the hover estimate, and at least <see cref="TrimCeiling"/>.</summary>
         public static float TrimMax(AirframeProfile p) => Math.Max((1f + TrimRange) * p.HoverCollective, TrimCeiling);
 
         public ControlOutput Step(in GuidanceCommand g, in AircraftState s, AirframeProfile p, float dt)
@@ -68,7 +42,7 @@ namespace BoscaliSummer.Modules.Wing.Domain
             float half = 0.5f * p.MaxTiltDeg, noseDownLimit = tiltScale * p.MaxTiltDeg;
             float k = dt / TrimTau * Scalar.Rad2Deg / Scalar.G;
             float trimStep = (aF - Vec3.Dot(s.Acc, fwd)) * k;
-            // No nose-down trim wind-up while height has priority.
+
             if (!(tiltScale < 1f && trimStep > 0f)) trimF = Scalar.Clamp(trimF + trimStep, -half, half);
             trimR = Scalar.Clamp(trimR + (aR - Vec3.Dot(s.Acc, right)) * k, -half, half);
             float pitch = -((float)Math.Atan(aF / Scalar.G) * Scalar.Rad2Deg + trimF);
@@ -130,7 +104,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             return o;
         }
 
-        /// <summary>Bumpless takeover: the collective loop continues from the applied collective, the trims restart.</summary>
         public void Track(in AircraftState s, in ControlOutput applied, AirframeProfile p)
         {
             Seed(p);
@@ -145,7 +118,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             lastYaw = applied.Yaw;
         }
 
-        /// <summary>A new profile (another airframe) re-seeds the learned authorities; the first use seeds the hover trim.</summary>
         private void Seed(AirframeProfile p)
         {
             if (!ReferenceEquals(p, seededFrom))

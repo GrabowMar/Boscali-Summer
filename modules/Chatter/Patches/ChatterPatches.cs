@@ -7,9 +7,8 @@ using HarmonyLib;
 
 namespace BoscaliSummer.Modules.Chatter.Patches
 {
-    // Harmony calls the prefixes by name.
 #pragma warning disable IDE0051
-    /// <summary>Every kill message (host and received) passes the killer and the victim to the radio: the player's kill is confirmed, the other side reacts.</summary>
+
     [HarmonyPatch]
     internal static class ChatterKillPatch
     {
@@ -35,10 +34,6 @@ namespace BoscaliSummer.Modules.Chatter.Patches
         }
     }
 
-    /// <summary>
-    /// The game's centre notice box ("Cleared to taxi to Runway 21", "Stability Assist Enabled"). The radio takes a clearance as the tower's line and hands the rest to the
-    /// TAC BOARD's ticker, and the native box, which sits on the heading tape, stays empty. Fails open: whatever is not taken, or throws, shows the game's own way.
-    /// </summary>
     [HarmonyPatch(typeof(AircraftActionsReport), nameof(AircraftActionsReport.ReportText))]
     internal static class ChatterNoticePatch
     {

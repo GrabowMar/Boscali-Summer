@@ -7,19 +7,13 @@ using UnityEngine.Rendering.Universal;
 
 namespace BoscaliSummer.Modules.QoL.Visuals
 {
-    /// <summary>
-    /// The night-vision pass on the world camera, after transparents and before the cockpit and the game's
-    /// post-processing: the frame becomes phosphor, depth-tested hot silhouettes become contours, and ten times a second
-    /// a 16 x 16 average of the frame is read back for the tube's gain meter.
-    /// </summary>
     internal sealed class NvgPass : ScriptableRenderPass, IDisposable
     {
-        /// <summary>Size: the renderer's bounding radius in metres when it was first seen, for the too-small-to-matter cut.</summary>
         internal struct HotRenderer { public Renderer Renderer; public int Submeshes; public float Heat, Size; }
 
         private const int MeterSize = 16;
         private const float MeterInterval = 0.1f;
-        // ponytail: a flat cap on thermal draws per frame; sort by screen size if a crowded apron ever starves the far units.
+
         private const int MaxDraws = 600;
 
         private static readonly int FrameId = Shader.PropertyToID("_BoscaliNvgFrame");
@@ -40,11 +34,10 @@ namespace BoscaliSummer.Modules.QoL.Visuals
         internal readonly List<HotRenderer> Hot = new List<HotRenderer>(256);
         internal bool Active, DrawHeat;
         internal Color Tint, HeatColor;
-        /// <summary>x: grain on the signal, y: noise floor.</summary>
+
         internal Vector2 Noise;
         internal float Exposure = 1f;
 
-        /// <summary>The last meter reading, in the frame's own linear units before exposure.</summary>
         internal float Mean { get; private set; }
         internal float Peak { get; private set; }
         internal bool Metered { get; private set; }
@@ -135,7 +128,7 @@ namespace BoscaliSummer.Modules.QoL.Visuals
                 else cmd.SetGlobalTexture(HeatMaskId, Texture2D.blackTexture);
                 cmd.SetGlobalColor(HeatColorId, drawHeat ? HeatColor : Color.clear);
                 cmd.Blit(FrameId, renderer.cameraColorTargetHandle, phosphor, 0);
-                // URP tracks its own attachments; give the camera its targets back after the blit.
+
                 cmd.SetRenderTarget(renderer.cameraColorTargetHandle, renderer.cameraDepthTargetHandle);
                 Draws = draws;
                 if (drawHeat) cmd.ReleaseTemporaryRT(HeatMaskId);
@@ -176,7 +169,6 @@ namespace BoscaliSummer.Modules.QoL.Visuals
             return true;
         }
 
-        /// <summary>Forget the reading: the next switch-on starts from a cold tube.</summary>
         internal void Rest()
         {
             Active = false;

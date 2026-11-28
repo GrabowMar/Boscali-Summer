@@ -9,7 +9,6 @@ using BoscaliSummer.Modules.Wing.Presentation;
 using BoscaliSummer.Modules.Wing.Configuration;
 namespace BoscaliSummer.Modules.Wing.Runtime
 {
-    /// <summary>Bridge native dismounted-pilot outcomes to squadron records. Never revive a native casualty.</summary>
     internal static class WingSearchAndRescue
     {
         public const float LocalRecoveryDuration = 300f;
@@ -17,7 +16,7 @@ namespace BoscaliSummer.Modules.Wing.Runtime
         private sealed class Survivor
         {
             public WingPilot Pilot;
-            /// <summary>The lost airframe's list value, read when the pilot went down (the wreck may be gone by the search).</summary>
+
             public float Value;
             public PilotDismounted Native;
             public Aircraft PendingAircraft;
@@ -68,7 +67,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             WingPilotRoster.Touch();
         }
 
-        /// <summary>The airframe's list value (what a requisition would have cost), 0 when it is already gone.</summary>
         private static float ValueOf(PersistentID id) =>
             UnitRegistry.TryGetUnit(id, out Unit u) && u is Aircraft a && a.definition != null ? a.definition.value : 0f;
 
@@ -76,8 +74,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
         {
             if (!survivors.TryGetValue(id, out Survivor survivor))
             {
-                // A disabled aircraft can spawn its living crew after the native ejection delay.
-                // Hold an unresolved record briefly instead of declaring that crew KIA immediately.
                 if (!UnitRegistry.TryGetUnit(id, out Unit unit) || !(unit is Aircraft aircraft) ||
                     !aircraft.IsServer) return false;
                 Pilot seated = AircraftReadout.PrimaryPilot(aircraft);
@@ -105,7 +101,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             WingPilotRoster.SettleRescue(id, survivor.Pilot, status, killed, message);
         }
 
-        /// <summary>The rescue bounty: half the airframe's value captured when the pilot went down (SarRules).</summary>
         private static void AwardRescueBounty(Survivor survivor)
         {
             float bounty = SarRules.Bounty(survivor.Value);
@@ -152,7 +147,7 @@ namespace BoscaliSummer.Modules.Wing.Runtime
         {
             if (survivors.Count == 0 || Time.timeSinceLevelLoad < nextTick) return;
             nextTick = Time.timeSinceLevelLoad + 0.5f;
-            // Native callbacks can settle records while this pass is running.
+
             tickIds.Clear();
             tickIds.AddRange(survivors.Keys);
             foreach (PersistentID id in tickIds)
@@ -177,7 +172,7 @@ namespace BoscaliSummer.Modules.Wing.Runtime
                             "local search complete — returned to pilot pool");
                         continue;
                     }
-                    // Keep the record for local searches and delayed native ejection callbacks.
+
                     if (!float.IsPositiveInfinity(survivor.PendingUntil))
                     {
                         survivor.PendingAircraft = null;
@@ -205,7 +200,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
                 if (!landed) continue;
                 if (!survivor.EscapeRolled)
                 {
-                    // Roll once, including failure; gaining/toggling a perk cannot reroll this ejection.
                     survivor.EscapeRolled = true;
                     float chance = PilotPerks.EscapeChance(
                         WingSurvivalPerks.Has(survivor.Pilot, PilotPerk.Commando));
@@ -214,7 +208,7 @@ namespace BoscaliSummer.Modules.Wing.Runtime
                 }
                 if (Time.timeSinceLevelLoad < survivor.EscapeAt ||
                     !WingSurvivalPerks.Has(survivor.Pilot, PilotPerk.Commando)) continue;
-                // Use the native returned state, which also synchronizes the survivor's disappearance.
+
                 survivor.EscapeCompleting = true;
                 native.NetworkunitState = Unit.UnitState.Returned;
                 native.Networkdisabled = true;
@@ -237,7 +231,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             return (total / 60).ToString("00") + ":" + (total % 60).ToString("00");
         }
 
-        /// <summary>This pilot's survivor on the ground (WING's AIR SAR targets it), or null.</summary>
         internal static PilotDismounted SurvivorOf(WingPilot pilot) => RecordOf(pilot)?.Native;
 
         private static Survivor RecordOf(WingPilot pilot)
@@ -248,15 +241,12 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             return null;
         }
 
-        /// <summary>What a local search for this pilot costs (SarRules: half the lost airframe, 10 CR floor, free in the sandbox); -1
-        /// when there is nobody to search for.</summary>
         public static float LocalCost(WingPilot pilot)
         {
             Survivor survivor = RecordOf(pilot);
             return survivor != null ? SarRules.LocalCost(survivor.Value, WingSettings.Instance.SandboxFreeCalls.Value) : -1f;
         }
 
-        /// <summary>Whether a local search can start for this pilot now, else why not (WING's LOCAL SAR and the action share it).</summary>
         public static bool CanOrganizeLocalRecovery(WingPilot pilot, out string why)
         {
             Survivor survivor = RecordOf(pilot);

@@ -94,7 +94,7 @@ namespace BoscaliSummer.Modules.Command.Configuration
                 "Start quick map North-Up instead of Heading-Up (can also toggle with N while held).");
             QuickMapOverlays = config.Bind("Command", "QuickMapOverlays", true,
                 "Show airbases and the tactical frontline/control overlay on the quick map.");
-            // 0.2.4 turned the terrain ghost off by default; a cfg saved by 0.2.3 still holds the old on values.
+
             ConfigEntry<int> quietDefaults = config.Bind("Command", "QuietVisorDefaults", 0,
                 new ConfigDescription("Internal marker, leave as it is: 1 once a config saved before 0.2.5 has had TerrainGhost set back to its off default.", new AcceptableValueRange<int>(0, 1)));
             if (quietDefaults.Value < 1)
@@ -122,7 +122,7 @@ namespace BoscaliSummer.Modules.Command.Configuration
                 "Panel color theme: Portal, Steel, Ace, Phosphor, FieldOps (FIELD OPS), Amber (AMBER CRT), Glass (GLASS MFD), NightOps (NIGHT OPS), Custom (built from the three Custom* keys). Unknown saved names fall back to Portal.");
             AvionicsFxTier = config.Bind("Avionics", "FxTier", AvFxTier.Full,
                 "Panel effects: Off (none), Lite (glass and static glow), Full (shine, scan-in, alerts, EMP glitch).");
-            // New key (was BlurBehind, default off) so every install starts with the frosted MFD.
+
             AvionicsBlurBehind = config.Bind("Avionics", "FrostedGlass", true,
                 "Frosted glass: the blurred world shows faintly through the MFD deck, its panels and floating windows (~0.4 ms GPU). Off = plain tinted glass.");
             AvionicsReducedMotion = config.Bind("Avionics", "ReducedMotion", false,

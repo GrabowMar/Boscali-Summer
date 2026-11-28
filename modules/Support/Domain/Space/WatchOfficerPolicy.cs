@@ -4,12 +4,10 @@ using BoscaliSummer.Modules.Support.Domain.Fronts;
 
 namespace BoscaliSummer.Modules.Support.Domain.Space
 {
-    /// <summary>The weight class of a revealed ground contact for ranking: the host maps a native definition onto one of these.</summary>
     internal enum WatchKind : byte { Other, AirDefence, Armour }
 
     internal enum WatchAction : byte { None, Scan, Post }
 
-    /// <summary>Why OVERLORD did nothing on a think (for the transcript and for the pilot-facing words). None when it acted.</summary>
     internal enum WatchWhy : byte
     {
         None, NotDue, Suspended, NoUplink, Waiting, BoardFull, OverlordCap, MarkRoom, MarkRate, RodNotReady, ScanNotReady, NoSite
@@ -17,7 +15,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
 
     internal enum WatchScan : byte { Radar, Optical }
 
-    /// <summary>One revealed enemy ground contact OVERLORD may MARK: exactly what the host admitted to the faction, nothing else.</summary>
     internal readonly struct WatchTarget
     {
         public readonly int Id;
@@ -25,36 +22,31 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
         public readonly WatchKind Kind;
         public readonly bool Moving, Strategic;
 
-        /// <param name="value">The vanilla unit definition's value (the same figure kill pay uses).</param>
-        /// <param name="frontMeters">Distance to the nearest friendly-held objective; negative when unknown.</param>
         public WatchTarget(int id, float x, float z, float value, WatchKind kind, bool moving, bool strategic, float expiresAt, float frontMeters)
         {
             Id = id; X = x; Z = z; Value = value; Kind = kind; Moving = moving; Strategic = strategic; ExpiresAt = expiresAt; FrontMeters = frontMeters;
         }
     }
 
-    /// <summary>A public map objective OVERLORD may point a scan at when it has no contact: never an enemy unit position.</summary>
     internal readonly struct WatchSite
     {
         public readonly int Key;
         public readonly float X, Z;
-        /// <summary>The OPTICAL bird could image this very site right now: daylight and a sky clear enough (the host samples it per site).</summary>
+
         public readonly bool OpticalOk;
         public WatchSite(int key, float x, float z, bool opticalOk = false) { Key = key; X = x; Z = z; OpticalOk = opticalOk; }
     }
 
-    /// <summary>The host facts one think needs. Times are mission seconds; a ready-in of zero or less is ready now.</summary>
     internal struct WatchInputs
     {
         public float Now;
         public int Humans;
-        /// <summary>The faction has a live uplink (SPACE is not dark).</summary>
+
         public bool Linked;
         public int BoardCount, BoardCapacity, OverlordPosts, LiveMarks;
         public float RodReadyIn, RadarReadyIn, OpticalReadyIn;
     }
 
-    /// <summary>One decision. A post carries up to three contact ids; a scan carries a site and the bird to use.</summary>
     internal readonly struct WatchPlan
     {
         public readonly WatchAction Action;
@@ -74,12 +66,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
         internal static WatchPlan Idle(WatchWhy why) => new WatchPlan(WatchAction.None, why);
     }
 
-    /// <summary>
-    /// The pure decisions of WATCH OFFICER OVERLORD for one faction. Nothing here reads the game: the host adapter gathers the
-    /// facts (<see cref="WatchInputs"/>, the revealed contacts, the public scan sites) and carries out the plan through the same
-    /// MARK and SEND paths a human uses. OVERLORD never invents a target: it only ever picks from the contacts the host has
-    /// already admitted to the faction, and with none it can at most ask for a legal scan.
-    /// </summary>
     internal sealed class WatchOfficerPolicy
     {
         public const float ThinkSeconds = 2f, NoContactSeconds = 90f,
@@ -97,18 +83,8 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
         private readonly WatchTarget[] picks = new WatchTarget[MaxTargets];
         private float nextThinkAt, noTargetSince = float.NaN;
 
-        /// <summary>The SPACE front's directive and focus pin (the host sets it every tick; neutral = RECON, the rule as it always was).</summary>
         public DirectorBias Bias = DirectorBias.Neutral(Front.Space);
 
-        // OPS FRONTS S2: the director is always on. A human at the SPACE desk does not send it away (it posts beside the human, inside the board reserve and its own post cap);
-        // the human's own MARKs and posts simply take their slots first.
-
-        // ---- Scoring -----------------------------------------------------------------------------
-
-        /// <summary>
-        /// The weight class of a native ground unit: its short unit code first (SAM, AAA, radar trucks are air defence; tanks, IFVs
-        /// and artillery are armour), then its role identity. Pure so the mapping is tested without the game.
-        /// </summary>
         public static WatchKind KindOf(string code, float antiSurface, float antiAir)
         {
             switch (code)
@@ -123,10 +99,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
             return WatchKind.Other;
         }
 
-        /// <summary>
-        /// Vanilla value x type weight (air defence 2, armour 1.5) x strategic 1.5 x nearness to the nearest friendly-held
-        /// objective (up to 1.5), halved for a mover: a static MARK lasts 480 s against 180.
-        /// </summary>
         public static float Score(in WatchTarget t)
         {
             float value = float.IsFinite(t.Value) && t.Value > 0.1f ? t.Value : 0.1f;
@@ -138,9 +110,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
             return value * weight * near * (t.Moving ? 0.5f : 1f);
         }
 
-        // ---- The think ---------------------------------------------------------------------------
-
-        /// <summary>True when a think would run at this clock (cheap; the adapter asks before it gathers anything).</summary>
         public bool Due(float now) => SpaceRules.MissionTime(now) && now >= nextThinkAt;
 
         public WatchPlan Think(in WatchInputs inputs, IReadOnlyList<WatchTarget> targets, IReadOnlyList<WatchSite> sites)
@@ -166,21 +135,16 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
             return gate != WatchWhy.None ? WatchPlan.Idle(gate) : Strike(inputs, targets, best, now);
         }
 
-        /// <summary>The score the director ranks by: the neutral score, x1.5 near the focus pin, x1.25 on air defence and armour under STRIKE.</summary>
         private float Weighted(in WatchTarget t) => Score(t) * Bias.Focus(t.X, t.Z) * Bias.HighValue(t.Kind);
 
         private bool Usable(in WatchTarget t, float now) =>
-            // A point the wire cannot carry is never posted: the pilots could not see that card.
+
             t.Id > 0 && SpaceWire.Codable(t.X) && SpaceWire.Codable(t.Z) && float.IsFinite(t.ExpiresAt) &&
             t.ExpiresAt - now >= MinRevealLeft && !remembered.ContainsKey(t.Id);
 
-        /// <summary>
-        /// Everything that stops a post, in the order a transcript should name it. A scan is pointless while any of these holds
-        /// (a reveal lasts 20 s and nothing could be posted from it), so it gates the scan too.
-        /// </summary>
         private WatchWhy Gate(in WatchInputs inputs, float now)
         {
-            if (remembered.Count >= MaxRemembered) return WatchWhy.Waiting; // full memory refuses: never forget a live post
+            if (remembered.Count >= MaxRemembered) return WatchWhy.Waiting;
             if (inputs.OverlordPosts >= Bias.MaxPosts) return WatchWhy.OverlordCap;
             if (inputs.BoardCount + 1 > inputs.BoardCapacity - ReserveBoardSlots) return WatchWhy.BoardFull;
             if (!(inputs.RodReadyIn <= RodWindowSeconds * Bias.RodWindowScale)) return WatchWhy.RodNotReady;
@@ -203,8 +167,7 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
                 if (site < 0 || last < oldest) { site = i; oldest = last; }
             }
             if (site < 0) return WatchPlan.Idle(WatchWhy.NoSite);
-            // The bird is chosen for the site actually picked: SAR works through cloud and at night, so it is the default; optical
-            // only when this site's sky is clear by day and the radar bird is not available.
+
             WatchScan kind;
             if (inputs.RadarReadyIn <= 0f) kind = WatchScan.Radar;
             else if (sites[site].OpticalOk && inputs.OpticalReadyIn <= 0f) kind = WatchScan.Optical;
@@ -221,7 +184,7 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
             WatchTarget lead = targets[best];
             int count = 0;
             picks[count++] = lead;
-            // Neighbours of the lead ride along by score; the rod only flies at the first point, the rest is context for the pilot.
+
             while (count < limit)
             {
                 int next = -1;
@@ -248,9 +211,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
             return false;
         }
 
-        // ---- Bookkeeping the adapter reports back --------------------------------------------------
-
-        /// <summary>Every MARK attempt spends the host's six-a-minute allowance, confirmed or not.</summary>
         public void NoteMarkAttempt(float now)
         {
             if (!SpaceRules.MissionTime(now)) return;
@@ -266,17 +226,15 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
             return n;
         }
 
-        /// <summary>One post per target for the post's whole 600 s life.</summary>
         public void NotePosted(int[] ids, int count, float now) => Remember(ids, count, now + PostedSeconds, 0f, now);
 
-        /// <summary>A failed MARK or SEND: skip those contacts for a minute and back off ten seconds.</summary>
         public void NoteFailed(int[] ids, int count, float now) => Remember(ids, count, now + SkipSeconds, FailureBackoffSeconds, now);
 
         public void NoteScan(float now, int siteKey)
         {
             if (!SpaceRules.MissionTime(now)) return;
             StampSite(now, siteKey);
-            noTargetSince = now; // the next scan is a full 90 s of silence away
+            noTargetSince = now;
         }
 
         private void StampSite(float now, int siteKey)
@@ -291,13 +249,10 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
             scanned[siteKey] = now;
         }
 
-        // ---- MARKs OVERLORD confirmed whose SEND failed ----------------------------------------
-
         public const int MaxStrandedTries = 3;
         private readonly int[] stranded = new int[MaxTargets];
         private int strandedCount, strandedTries;
 
-        /// <summary>OVERLORD's confirmed MARKs are live but unposted: they are tried again on a later think rather than stranding mark slots.</summary>
         public bool HasStranded => strandedCount > 0;
 
         public void NoteStranded(int[] ids, int count)
@@ -314,19 +269,16 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
             return n;
         }
 
-        /// <summary>A retry's result. A post, or the third refusal, ends it; the marks then lapse on their own clock.</summary>
         public void NoteStrandedTry(bool posted)
         {
             if (posted || ++strandedTries >= MaxStrandedTries) strandedCount = 0;
         }
 
-        /// <summary>Do not think again for <paramref name="seconds"/> (the adapter's cheap poll while a human works the domain).</summary>
         public void Defer(float now, float seconds)
         {
             if (SpaceRules.MissionTime(now) && float.IsFinite(seconds) && seconds > 0f) nextThinkAt = Math.Max(nextThinkAt, now + seconds);
         }
 
-        /// <summary>A refused scan backs off thirty seconds and stamps its site, so the next scan rotates to another one.</summary>
         public void NoteScanFailed(float now, int siteKey = int.MinValue)
         {
             if (!SpaceRules.MissionTime(now)) return;
@@ -334,7 +286,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
             if (siteKey != int.MinValue) StampSite(now, siteKey);
         }
 
-        /// <summary>Scene change: forget every post, scan, MARK and human verb.</summary>
         public void Reset()
         {
             markHead = markCount = 0;
@@ -349,7 +300,7 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
             for (int i = 0; i < count && i < ids.Length; i++)
             {
                 if (ids[i] <= 0) continue;
-                if (remembered.Count >= MaxRemembered && !remembered.ContainsKey(ids[i])) continue; // bounded: a full table keeps its live entries
+                if (remembered.Count >= MaxRemembered && !remembered.ContainsKey(ids[i])) continue;
                 remembered[ids[i]] = until;
             }
             if (backoff > 0f) nextThinkAt = Math.Max(nextThinkAt, now + backoff);

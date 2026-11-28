@@ -8,11 +8,6 @@ using BoscaliSummer.Modules.Wing.Domain;
 using BoscaliSummer.Modules.Wing.Domain.Pure;
 namespace BoscaliSummer.Modules.Wing.Presentation
 {
-    /// <summary>ORDERS' command card (spec 2026-10-04 §4.2; mockup board/orders.html): the 24 orders of <see cref="OrderGrid"/> as a 4 × 6
-    /// grid of keys. Each key has a metadata line for its shortcut, active elements and required input above the command name.
-    /// The left gutter labels each group and carries its colour rail. A key
-    /// that cannot be pressed is greyed, its reason in its help (the per-key reason words were cut 2026-11-15). Kit gap: a key
-    /// with corner marks is not a kit control, so the marks are text and plates drawn over a kit <see cref="AvControl"/>.</summary>
     internal sealed class WmcCommandCard : AvPart
     {
         public const int Count = OrderGrid.Rows * OrderGrid.Columns;
@@ -21,7 +16,7 @@ namespace BoscaliSummer.Modules.Wing.Presentation
         public readonly AvControl[] Cells = new AvControl[Count];
         private readonly Image[] rails = new Image[OrderGrid.Rows], leds = new Image[Count];
         private readonly TMP_Text[] keys = new TMP_Text[Count], marks = new TMP_Text[Count], ledText = new TMP_Text[Count];
-        // The row's group in the left gutter (ATK, DEF...), in its rail colour: the spec's "six labelled rows".
+
         private readonly TMP_Text[] rowTags = new TMP_Text[OrderGrid.Rows];
 
         public WmcCommandCard(RectTransform parent, Action<int> press)
@@ -79,7 +74,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             }
         }
 
-        /// <summary>One key's static face: label, wing-key letter, group colour, input mark.</summary>
         public void SetFace(int k, string label, GridInput input)
         {
             Cells[k].Label = label;
@@ -87,7 +81,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             AvText.Set(marks[k], input == GridInput.Point ? "PT" : input == GridInput.Target ? "TGT" : input == GridInput.Area ? "AREA" : "");
         }
 
-        /// <summary>The element letters flying this order now ("A", "AB"); empty for none.</summary>
         public void SetLed(int k, string letters)
         {
             bool on = !string.IsNullOrEmpty(letters);
@@ -99,8 +92,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             if (on) AvText.Set(ledText[k], letters);
         }
 
-        /// <summary>Hides key <paramref name="k"/>, leaving its place in the grid empty (LAND and CARGO while the wing has no
-        /// helicopter). A key that is off for a moment stays shown, greyed, with the reason in its help.</summary>
         public void SetShown(int k, bool on)
         {
             if (Cells[k].gameObject.activeSelf != on) Cells[k].gameObject.SetActive(on);

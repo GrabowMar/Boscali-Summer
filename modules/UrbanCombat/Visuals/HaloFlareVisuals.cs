@@ -3,14 +3,8 @@ using UnityEngine.Rendering;
 
 namespace BoscaliSummer.Garrisons
 {
-    /// <summary>
-    /// Attached ankle flare burns, directional flame jets, pyrotechnic sparks and warm point lights,
-    /// shared by a whole HALO stick. Cosmetics only.
-    /// </summary>
     internal sealed class HaloFlareVisuals
     {
-        // Nozzle end-ring centres in the shipped AirborneJumper mesh's Track blend shape.
-        // Its renderer carries the FBX axis conversion and scale; transform with BodyMesh, not Body.
         internal static readonly Vector3 TrackLeftNozzle = new Vector3(-0.004157610f, -0.000587777f, 0.007441084f);
         internal static readonly Vector3 TrackRightNozzle = new Vector3(0.004157610f, -0.000587777f, 0.007441084f);
 
@@ -109,8 +103,6 @@ namespace BoscaliSummer.Garrisons
 
         public void BeginFrame(float time)
         {
-            // Core particles are rewritten after the plan moves the jumpers, so they cannot lag
-            // behind the ankle at freefall speed. Sparks keep their independent short trajectories.
             heads.Clear(false);
             activeLights = 0;
             emitSparks = time >= nextSparkAt;
@@ -141,9 +133,7 @@ namespace BoscaliSummer.Garrisons
         {
             for (int i = activeLights; i < MaxLights; i++)
                 if (lights[i] != null && lights[i].enabled) lights[i].enabled = false;
-            // LateUpdate rewrites the attached particles after Unity's ordinary particle update.
-            // Advance this tiny, bounded head layer so its render buffers/bounds match this frame;
-            // zero dt is skipped by the engine. Sparks retain the ordinary simulation clock.
+
             heads.Simulate(0.001f, false, false, false);
             heads.Play(false);
         }
@@ -155,7 +145,6 @@ namespace BoscaliSummer.Garrisons
             float pulse = 0.90f + 0.09f * Mathf.Sin(time * 41f) + 0.05f * Mathf.Sin(time * 67f) + 0.03f * Mathf.Cos(time * 103f);
             float scale = Mathf.Clamp(intensity, 0.15f, 1.5f);
 
-            // Wide soft atmospheric glare halo (reads at long V-formation distance).
             heads.Emit(new ParticleSystem.EmitParams
             {
                 position = point,
@@ -164,7 +153,6 @@ namespace BoscaliSummer.Garrisons
                 startColor = new Color(1f, 0.30f, 0.04f, 0.17f * Mathf.Clamp01(intensity))
             }, 1);
 
-            // Fiery orange-amber inner flame body.
             heads.Emit(new ParticleSystem.EmitParams
             {
                 position = point,
@@ -173,7 +161,6 @@ namespace BoscaliSummer.Garrisons
                 startColor = new Color(1f, 0.48f, 0.09f, 0.56f * Mathf.Clamp01(intensity))
             }, 1);
 
-            // Blinding white-gold core right at the canister nozzle.
             heads.Emit(new ParticleSystem.EmitParams
             {
                 position = point,
@@ -182,7 +169,6 @@ namespace BoscaliSummer.Garrisons
                 startColor = new Color(1f, 0.96f, 0.78f, Mathf.Clamp01(intensity))
             }, 1);
 
-            // Directional flame jet streaming aft in the slipstream.
             float jetPulse = 0.85f + 0.15f * Mathf.Sin(time * 53f + 0.9f);
             heads.Emit(new ParticleSystem.EmitParams
             {
@@ -225,7 +211,6 @@ namespace BoscaliSummer.Garrisons
             }
         }
 
-        /// <summary>Tactical green double-blink IR/visual strobe on team leads under canopy or on the ground.</summary>
         public void DrawStrobe(Vector3 worldPos, float time, bool landed)
         {
             if (root == null || heads == null) return;

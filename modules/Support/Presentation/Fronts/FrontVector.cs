@@ -4,11 +4,6 @@ using UnityEngine.UI;
 
 namespace BoscaliSummer.Modules.Support.Presentation.Fronts
 {
-    /// <summary>
-    /// One vertex-coloured vector layer for the front rooms: lines, dashes, rings, discs, polygons, all in panel pixels
-    /// (origin top-left, y down) so a room draws its whole map (grid, ground tracks, footprints, glyphs) in a single mesh.
-    /// Cosmetic geometry only; it never takes input.
-    /// </summary>
     internal sealed class FrontVector : MaskableGraphic
     {
         private readonly List<Vector2> pos = new List<Vector2>(2048);
@@ -26,7 +21,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
 
         public void Clear() { pos.Clear(); col.Clear(); idx.Clear(); }
 
-        /// <summary>Pushes the drawn geometry to the canvas.</summary>
         public void Flush() => SetVerticesDirty();
 
         private int V(Vector2 p, Color c) { pos.Add(p); col.Add(c); return pos.Count - 1; }
@@ -39,7 +33,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
 
         public void Quad(Vector2 a, Vector2 b, Vector2 c, Vector2 d, Color k) { Tri(a, b, c, k); Tri(a, c, d, k); }
 
-        /// <summary>A quad with a colour per corner (top-left, top-right, bottom-right, bottom-left): soft vignettes and scrims.</summary>
         public void Grad(float x, float y, float w, float h, Color tl, Color tr, Color br, Color bl)
         {
             int i = V(new Vector2(x, y), tl); V(new Vector2(x + w, y), tr); V(new Vector2(x + w, y + h), br); V(new Vector2(x, y + h), bl);

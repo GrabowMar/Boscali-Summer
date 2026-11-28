@@ -4,13 +4,8 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Vanguard.Runtime
 {
-    /// <summary>
-    /// XQ-90 MANTA, the ground striker (host only): its scan and its round; the rest of the pipeline is the REMORA's (RemoraFlight).
-    /// Targets rank the pilot's ground designation above a ground launcher whose missile is inbound.
-    /// </summary>
     internal sealed partial class VanguardFlight
     {
-        // Preferred AGM; any vanilla OpticalSeeker missile stands in when the key is missing (game update).
         private const string StrikeRoundKey = "AGM1";
         private static MissileDefinition strikeRound;
 
@@ -28,7 +23,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             }
         }
 
-        // A MANTA target: anything on the ground or the sea that is not an aircraft or a missile (vehicles, SAM sites, ships, buildings).
         private static bool IsGroundTarget(Unit unit) => unit != null && !(unit is Aircraft) && !(unit is Missile);
 
         private static MissileDefinition StrikeRound()

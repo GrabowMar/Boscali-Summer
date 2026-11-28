@@ -6,46 +6,23 @@ using UnityEngine.UI;
 
 namespace BoscaliSummer.Modules.Events.Presentation
 {
-    /// <summary>
-    /// The kit v2 parts the DISPATCH and DESK pages share.
-    ///
-    /// <para><see cref="EventPlateArt"/> hosts the event poster (data/art, <see cref="EventArtCache"/> and
-    /// <see cref="EventPlate"/>): the player's drawn poster when one exists, else a generated stripe plate
-    /// over a Tabler category glyph — never a blank rectangle. It is not itself an <see cref="AvPart"/>;
-    /// it is a small widget the cards below place and resize, the way <c>AvCard</c> hosts a nested
-    /// <c>AvFlow</c>. The poster is centre-cropped to the plate, never stretched.</para>
-    ///
-    /// <para><see cref="EventHeroPart"/> is the live dispatch: the poster with its tier tag, the event name, one
-    /// effect line, the plain-words consequence and the scripted beats (the countdown is the LEFT metric tile).
-    /// A quiet theater shows one standby row instead, and leaves the rest of the page to the console ground (its
-    /// standing orders turn over in the footer). Every state it can show (ENDING, a scripted beat
-    /// firing, a cancelled beat) carries a word as well as a colour (R1). <see cref="EventCaseFilePart"/>
-    /// is the same poster-plus-copy shape, sized for the DESK page's current-or-last case file.</para>
-    ///
-    /// <para>Every part here measures and places through one arrangement routine and calls
-    /// <see cref="AvPart.Changed"/> whenever a setter changes text that can change its height.</para>
-    /// </summary>
     internal sealed partial class EventsMfdPanel
     {
-        /// <summary>The category mark shown when no poster has been drawn for an event.</summary>
         internal static AvIcon CategoryIcon(string category) =>
             category == "POLITICAL" ? AvIcon.Scale
             : category == "HAZARD" ? AvIcon.AlertTriangle
             : AvIcon.Coins;
 
-        /// <summary>A state colour that is legible as text: inert reads as the dim ink, not the rail grey.</summary>
         internal static Color TextColor(AvState state) =>
             state == AvState.Inert
                 ? AvStyleHost.FuiColor("ink-dim", AvTheme.Dim)
                 : AvStyleHost.FuiColor(AvStates.Class(state), AvTheme.RailInfo);
 
-        /// <summary>Solid slab colours (the sheet's <c>slab</c> tokens): filled tag, dark ink.</summary>
         internal static Color SlabBack(AvState state) =>
             AvStyleHost.FuiFill("slab " + AvStates.Class(state), AvStyleHost.FuiColor(AvStates.Class(state), AvTheme.RailInfo));
 
         internal static Color SlabInk() => AvStyleHost.FuiInk("slab", Color.black);
 
-        /// <summary>The rect of <paramref name="source"/> (in uv space) that fills a w x h plate without stretching.</summary>
         internal static Rect CropUv(Rect source, float w, float h)
         {
             if (w <= 0f || h <= 0f || source.width <= 0f || source.height <= 0f) return source;
@@ -59,7 +36,6 @@ namespace BoscaliSummer.Modules.Events.Presentation
             return new Rect(source.x + (source.width - keepW) * 0.5f, source.y, keepW, source.height);
         }
 
-        /// <summary>The uv rect of a sprite inside its texture.</summary>
         internal static Rect SpriteUv(Sprite sprite)
         {
             Texture2D texture = sprite != null ? sprite.texture : null;
@@ -68,7 +44,6 @@ namespace BoscaliSummer.Modules.Events.Presentation
             return new Rect(r.x / texture.width, r.y / texture.height, r.width / texture.width, r.height / texture.height);
         }
 
-        /// <summary>One plate: the drawn art, or a generated stripe film over a category glyph.</summary>
         internal sealed class EventPlateArt
         {
             private readonly Image back, stripes;
@@ -79,7 +54,6 @@ namespace BoscaliSummer.Modules.Events.Presentation
             private AvIcon glyphIcon = AvIcon.Coins;
             private float shownMark = -1f;
 
-            /// <summary>How much larger than its base size the category mark is drawn (a big standby banner scales it up).</summary>
             public float MarkScale = 1f;
 
             public RectTransform Root { get; }
@@ -134,13 +108,6 @@ namespace BoscaliSummer.Modules.Events.Presentation
             public void Restyle() => back.color = AvStyleHost.FuiColor("surface-inert", AvTheme.SurfaceInert);
         }
 
-        /// <summary>
-        /// The active dispatch, the page's hero. Active: a full-width, uncropped poster with
-        /// a fade over its bottom fifth; below it, category, target, title, effect, consequence and
-        /// (for a scripted superevent) the beat log. The countdown and its bar live in the LEFT metric tile, and
-        /// the price numbers in COST / RESET, so nothing is said twice. Calm: one standby row (stripe plate,
-        /// radar mark, what the director is doing), never an empty box.
-        /// </summary>
         private sealed class EventHeroPart : AvPart
         {
             private const float CalmPlate = 52f;
@@ -163,7 +130,7 @@ namespace BoscaliSummer.Modules.Events.Presentation
                 Rect = AvLay.Child(parent, "EventHero");
                 frame = AvFrame.Add(Rect, "Frame", AvChamfer.Diagonal(8f));
                 AvLay.Fill(frame.rectTransform);
-                frame.raycastTarget = true;   // the whole card carries the dispatch's plain-words help
+                frame.raycastTarget = true;
                 rail = AvLay.Solid(Rect, "Rail", Color.clear);
                 plate = new EventPlateArt(Rect, 30f);
                 artFade = AvLay.Solid(Rect, "ArtFade", Color.white);
@@ -181,7 +148,6 @@ namespace BoscaliSummer.Modules.Events.Presentation
                 Restyle();
             }
 
-            /// <summary>Show the calm standby row or the full active card.</summary>
             private void ApplyMode(bool isCalm)
             {
                 calm = isCalm;
@@ -192,7 +158,6 @@ namespace BoscaliSummer.Modules.Events.Presentation
                 artShade.gameObject.SetActive(!isCalm);
             }
 
-            /// <summary>Binds a live dispatch. The effect line and the script refresh separately, at refresh cadence.</summary>
             public void BindActive(ActiveEventView view, AvState tier, string consequenceText, string helpText)
             {
                 ApplyMode(false);
@@ -227,7 +192,6 @@ namespace BoscaliSummer.Modules.Events.Presentation
                 Changed();
             }
 
-            /// <summary>The one effect line (price, tempo, side). It carries a word as well as a colour (R1).</summary>
             public void SetEffect(string text, AvState state)
             {
                 bool grew = effectLine.text != (text ?? "");
@@ -236,7 +200,6 @@ namespace BoscaliSummer.Modules.Events.Presentation
                 if (grew) Changed();
             }
 
-            /// <summary>The scripted beat log: "T+m:ss [DONE]/[NEXT] label", or cancelled when the target didn't resolve.</summary>
             public void SetScript(ActiveEventView view, float start, float now)
             {
                 int count = view != null ? view.Steps.Count : 0;
@@ -305,7 +268,7 @@ namespace BoscaliSummer.Modules.Events.Presentation
                 }
 
                 float tx = x, tw = w;
-                // Show the entire 16:9 image. Only its bottom fifth blends into the copy.
+
                 float artworkHeight = (width - 6f) * 9f / 16f;
                 float tagW = Mathf.Min(Mathf.Ceil(AvText.Width(tag)) + 16f, w * 0.4f);
                 float kh = Mathf.Max(20f, AvText.Height(kicker, tw - tagW - 10f));
@@ -371,11 +334,6 @@ namespace BoscaliSummer.Modules.Events.Presentation
             }
         }
 
-        /// <summary>
-        /// The DESK page's current-or-last case file. Natural size: a small poster beside title and meta, the body
-        /// underneath. Given spare height (the page grows it only while a case is on file) it becomes a poster
-        /// card: the poster on top grows and the words sit under it, centred in whatever is left.
-        /// </summary>
         private sealed class EventCaseFilePart : AvPart
         {
             private const float PlateSize = 64f;
@@ -399,7 +357,6 @@ namespace BoscaliSummer.Modules.Events.Presentation
                 Restyle();
             }
 
-            /// <summary>Hover help shown in the console footer.</summary>
             public string Help { set => AvHelpTip.Attach(frame.gameObject, value); }
 
             public void Bind(string titleText, string metaText, string bodyText, AvIcon icon, Sprite poster, AvState tier)
@@ -413,7 +370,6 @@ namespace BoscaliSummer.Modules.Events.Presentation
                 Changed();
             }
 
-            /// <summary>Poster card: a full-width 16:9 poster above the words. Off, the plate is a 64px thumbnail.</summary>
             public bool Wide;
 
             public override float Measure(float width) => Arrange(width, false, 0f);
@@ -436,7 +392,6 @@ namespace BoscaliSummer.Modules.Events.Presentation
 
                 if (Wide)
                 {
-                    // The poster keeps the art's own 16:9, so the card is sized by it and leaves room for the controls.
                     float fth = AvText.Height(title, bodyW);
                     float fmh = meta.text.Length > 0 ? AvText.Height(meta, bodyW) : 0f;
                     float words = fth + (fmh > 0f ? 4f + fmh : 0f) + (bh > 0f ? 8f + bh : 0f);

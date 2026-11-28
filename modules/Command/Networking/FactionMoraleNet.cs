@@ -19,12 +19,11 @@ namespace BoscaliSummer.Modules.Command.Networking
         public float Morale;
     }
 
-    /// <summary>Bounded host readout for the faction panels; gameplay never reads the mirror.</summary>
     internal sealed class FactionMoraleNet : MonoBehaviour
     {
         internal const byte ProtocolVersion = 1;
         private const float BroadcastInterval = 2f;
-        // Unchanged morale is only repeated this often, for clients that joined since.
+
         private const float HeartbeatInterval = 15f;
         private const float ChangeThreshold = 0.1f;
         private const int MaximumFactions = FactionMoraleState.MaximumFactions;

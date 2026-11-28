@@ -13,11 +13,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Chatter.Runtime
 {
-    /// <summary>
-    /// The radio in the game: loads the packs (the built-in ones from the DLL, then the pilot's own from <c>BepInEx/config/BoscaliSummer/chatter</c>), runs the
-    /// <see cref="ChatterDirector"/> on the mission clock, keeps the conditions that come from the world (night, rain), and hands every line that goes on air to the
-    /// strip and the earcons. It writes no words of its own.
-    /// </summary>
     internal sealed class ChatterHost : MonoBehaviour, ISceneService, IChatter
     {
         private const string ResourcePrefix = "BoscaliSummer.Chatter.", PackExtension = ".chatter";
@@ -44,7 +39,7 @@ namespace BoscaliSummer.Modules.Chatter.Runtime
         public static ChatterHost Instance { get; private set; }
 
         public ChatterDirector Director => director;
-        /// <summary>The player's own nets (AWACS, tower, enemy); the patches hand it the game's kill messages and centre notices.</summary>
+
         public FlightNets Flight => flight;
         public float Now => Time.time;
 
@@ -66,7 +61,7 @@ namespace BoscaliSummer.Modules.Chatter.Runtime
         private bool PrepareReceiver()
         {
             if (!Receiving || RadioAftermath.Blocking) return false;
-            // A callback can arrive in the same frame the receiver is enabled, before Update refreshes its level.
+
             director.Level = settings?.Radio ?? ChatterLevel.Full;
             return true;
         }
@@ -79,17 +74,14 @@ namespace BoscaliSummer.Modules.Chatter.Runtime
 
         public bool Ask(ChatterSpeaker speaker, string evt, string key, Action yes, Action no = null, params (string Name, string Value)[] facts)
         {
-            // Held before the line is raised: a free channel airs it inside Raise, and the question must already be waiting for it.
             if (!PrepareReceiver() || speaker == null || Application.isBatchMode || !questions.Ask(Time.time, key, evt, speaker.Id, Guard(yes), Guard(no))) return false;
             if (director.Raise(Time.time, evt, speaker, key, facts)) return true;
             questions.Withdraw(key);
             return false;
         }
 
-        /// <summary>The pilot's answer (the sim hook and the keys). False when no question is open.</summary>
         public bool Answer(bool yes) => Acked(questions.Answer(Time.time, yes), yes);
 
-        /// <summary>The pilot's YES or NO was taken: the visor's ack (HMD-9).</summary>
         private static bool Acked(bool taken, bool yes)
         {
             if (taken) BoscaliSummer.Core.Fx.VisorSound.Play(yes ? BoscaliSummer.Core.Fx.VisorClip.Yes : BoscaliSummer.Core.Fx.VisorClip.No);
@@ -108,7 +100,6 @@ namespace BoscaliSummer.Modules.Chatter.Runtime
 
         public bool Scripted(in ChatterAired line)
         {
-            // COMMS stands down under the maximised map, so the script's own plate presents the line there.
             if (!isActiveAndEnabled || Application.isBatchMode || DynamicMap.mapMaximized || RadioAftermath.Blocking) return false;
             if (strip == null) strip = new ChatterStrip(transform);
             return director.Scripted(Time.time, line);
@@ -189,7 +180,6 @@ namespace BoscaliSummer.Modules.Chatter.Runtime
                 aftermathWasActive = RadioAftermath.Blocking;
                 if (stop)
                 {
-                    // The strategic strike ends the ordinary command net, including queued critical reports.
                     director.Silence(); voices.Stop(); ChatterAudio.Reset(); questions.Reset(); strip?.Clear();
                 }
             }
@@ -204,7 +194,7 @@ namespace BoscaliSummer.Modules.Chatter.Runtime
             receiverWasOn = receive;
             voices.Volume(MilitaryVolume);
             ChatterAudio.Volume(MilitaryVolume);
-            // Wing's optional exchanges reach the director directly; Off closes that path during the blackout too.
+
             director.Level = receive && !RadioAftermath.Blocking ? settings.Radio : ChatterLevel.Off;
             bool silent = RadioAftermath.Silent(Time.time);
             if (silent && !aftermathWasSilent)
@@ -226,7 +216,7 @@ namespace BoscaliSummer.Modules.Chatter.Runtime
                 return;
             }
             bool flying = GameManager.GetLocalAircraft(out Aircraft me) && me != null;
-            // Bind event publishers even while unseated: a superevent must not depend on entering a cockpit.
+
             if (Time.time >= nextWorld)
             {
                 nextWorld = Time.time + 2f;
@@ -241,7 +231,7 @@ namespace BoscaliSummer.Modules.Chatter.Runtime
                 }
             }
             if (receive) director.Tick(Time.time, canTalk);
-            // The answer keys are read only while a question is up, and never while the pilot types.
+
             if (questions.Open && !BoscaliSummer.Core.Ui.MapTool.Typing())
             {
                 if (settings.AnswerDown(true)) Acked(questions.Answer(Time.time, true), true);
@@ -263,7 +253,7 @@ namespace BoscaliSummer.Modules.Chatter.Runtime
             }
             Set("night", night);
             Set("rain", rain);
-            // The pilot's own switches for pack lines ("profanity", "banter"): true for as long as they are listed.
+
             foreach (string word in (settings.PackConditions ?? "").Split(','))
                 if (word.Trim().Length > 0) director.Conditions.Add(word.Trim().ToLowerInvariant());
         }
@@ -300,7 +290,6 @@ namespace BoscaliSummer.Modules.Chatter.Runtime
             finally { director.Level = ChatterLevel.Off; }
         }
 
-        /// <summary>Scenario-only (ChatterAutomation 'quiet'): while true, spoken lines still reach the voices, prompts and the MFD log, but the comms strip stays dark for a capture.</summary>
         public bool StripSuppressed { get; set; }
 
         private void Set(string condition, bool on)
@@ -310,7 +299,6 @@ namespace BoscaliSummer.Modules.Chatter.Runtime
 
         private void OnAired(ChatterAired line)
         {
-            // A recorded voice holds the channel for as long as it really talks.
             ModuleServices.TryGet<IRadioComms>(out var receiver);
             float spoken = Receiving && MilitaryVolume > 0f ? voices.Play(line, transform, MilitaryVolume) : 0f;
             if (spoken > 0f)
@@ -320,11 +308,11 @@ namespace BoscaliSummer.Modules.Chatter.Runtime
                 if (MilitaryVolume > 0f) receiver?.DuckMilitary(spoken);
             }
             if (Receiving && spoken > 0f) ChatterAudio.Transmit(spoken);
-            // A question's line opens its answer window, and its row stays up for as long as the window is open.
+
             if (questions.OnAired(line)) line.Seconds += ChatterQuestions.AnswerSeconds;
             if (strip == null && !Application.isBatchMode) strip = new ChatterStrip(transform);
             if (!StripSuppressed) strip?.Show(line);
-            // The MFD's tactical log keeps the radio with the game's own messages.
+
             if (ModuleServices.TryGet<ITacticalLog>(out var tactical))
                 tactical.Radio(ChatterStrip.Tag(line.Net) + " " + (line.Speaker ?? "").ToUpperInvariant() + ": " + line.Text);
         }

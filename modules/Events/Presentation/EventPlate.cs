@@ -2,13 +2,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Events.Presentation
 {
-    /// <summary>
-    /// The no-poster plate: a generated diagonal-stripe film over the event's category mark.
-    /// Every event will normally carry a poster PNG, so the missing-image state has to be a
-    /// designed plate rather than a blank rectangle — the stripes say "plate, no exposure
-    /// yet" and the mark says which category the story is. One 16x16 texture, generated once
-    /// and tiled; nothing is bundled or downloaded.
-    /// </summary>
     internal static class EventPlate
     {
         private const int Size = 16;

@@ -3,8 +3,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Megaplane
 {
-    /// <summary>Short-throw pool of light under each crew-deck ceiling lens.</summary>
-    // CameraStateManager places the camera and applies the floating-origin shift in LateUpdate.
     [DefaultExecutionOrder(1000)]
     internal sealed class MegaplaneCabinLights : MonoBehaviour
     {
@@ -42,8 +40,7 @@ namespace BoscaliSummer.Modules.Megaplane
             {
                 if (!nodes.TryGetValue("FlightDeck_TaskLamp_" + role, out Transform lens)) continue;
                 float side = role == "Nav" || role == "Engineering" ? -1f : 1f;
-                // Across the operator's shoulder to the controls. The fascia remains readable
-                // and the light also picks out the chair and the clipped working cards.
+
                 fixtures.Add(MakeLamp(lens, new Vector3(.42f * side, -1f, .16f),
                     new Color(1f, .93f, .83f), 5f, 3.7f, 125f, 90f));
             }
@@ -84,7 +81,6 @@ namespace BoscaliSummer.Modules.Megaplane
                            (plant == null || plant.AvailablePower > .04f);
             if (!powered || view == null || view.mainCamera == null) { SetLit(false); return; }
 
-            // The middle lens is the local datum. Include both pilots' permitted head movement.
             Vector3 eye = transform.InverseTransformPoint(view.mainCamera.transform.position);
             SetLit(Mathf.Abs(eye.x) < 4.6f && eye.y > -2.95f && eye.y < .65f && eye.z > -4.8f && eye.z < 6.9f);
         }

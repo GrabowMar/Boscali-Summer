@@ -10,17 +10,15 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Megaplane
 {
-    /// <summary>Host-to-peer aircraft system state. Transitions are sent as they happen, with a slow refresh for late joiners.</summary>
     [NetworkMessage]
     internal struct MegaplaneStateMessage
     {
         public byte Protocol;
         public uint Unit;
-        public byte Index;   // 0/1 slot animation, 2 railgun, 3 plant, 4/5 fighter operation phase
+        public byte Index;
         public byte Value;
     }
 
-    /// <summary>A client pilot's bay or rail selection command, or an observer's request for damage state.</summary>
     [NetworkMessage]
     internal struct MegaplaneAskMessage
     {
@@ -29,11 +27,8 @@ namespace BoscaliSummer.Modules.Megaplane
         public byte Verb;
     }
 
-    /// <summary>The wire format, hand-written like every other Boscalia message. A read that finds anything out of
-    /// bounds sets Protocol 0, which both handlers ignore; a foreign protocol version stops at its first byte.</summary>
     internal static class MegaplaneWire
     {
-        /// <summary>Bump when a message's layout or meaning changes.</summary>
         public const byte ProtocolVersion = 8;
 
         internal const byte DropVerb = 0, RecallVerb = 1, InitialDamageVerb = 2, WaveOffVerb = 3;
@@ -84,14 +79,6 @@ namespace BoscaliSummer.Modules.Megaplane
         }
     }
 
-    /// <summary>
-    /// The belly bay's replication. The host is the only state machine (spawn, latch, rearm timings); one tiny state
-    /// message per transition tells every peer which slot is where, and each peer runs the same door/trapeze/visual
-    /// animation from it, so a client finally sees the doors open, the trapeze swing and the stowed fighter disappear
-    /// exactly when the host releases it. A client pilot's drop/recall key travels up as an ask, which the host
-    /// accepts only from the player actually flying that carrier. Follows the COMMS transport: the game's own Mirage
-    /// connection, serializers installed through <see cref="MirageSerializers"/>, handler slots swapped on a slow poll.
-    /// </summary>
     internal sealed partial class MegaplaneNet : MonoBehaviour
     {
         internal static MegaplaneNet Instance { get; private set; }
@@ -142,9 +129,6 @@ namespace BoscaliSummer.Modules.Megaplane
             if (Instance == this) Instance = null;
         }
 
-        // ---- Client side -------------------------------------------------------------------
-
-        /// <summary>Send one request to the host. False when the client connection is not authenticated yet.</summary>
         internal static bool Ask(Aircraft carrier, byte verb)
         {
             NetworkClient client;
@@ -171,8 +155,6 @@ namespace BoscaliSummer.Modules.Megaplane
                 operations.Remote(message.Index - MegaplaneWire.OperationsIndex, message.Value);
         }
 
-        // ---- Host side ---------------------------------------------------------------------
-
         private static void ReceiveDamage(INetworkPlayer _, MegaplaneDamageSeed message)
         {
             if (GameAccess.IsServer() || message.Protocol != MegaplaneWire.ProtocolVersion) return;
@@ -195,7 +177,7 @@ namespace BoscaliSummer.Modules.Megaplane
                     sender.Send(seed);
                 return;
             }
-            // Only the pilot of this live carrier may command its launch systems.
+
             if (player.Aircraft != carrier || player.HQ != carrier.NetworkHQ || carrier.disabled) return;
             if (message.Verb is MegaplaneWire.SelectRailVerb or MegaplaneWire.DeselectRailVerb)
             {
@@ -213,7 +195,6 @@ namespace BoscaliSummer.Modules.Megaplane
             }
         }
 
-        /// <summary>Host: push one art state to every authenticated peer (all sides: the doors are visible to all).</summary>
         internal static void Broadcast(uint unit, int index, byte value)
         {
             NetworkServer server = GameAccess.NetworkManagerOrNull?.Server;
@@ -222,10 +203,8 @@ namespace BoscaliSummer.Modules.Megaplane
             foreach (INetworkPlayer peer in server.AuthenticatedPlayers)
                 if (peer != null && peer.IsAuthenticated)
                     try { peer.Send(message); }
-                    catch (Exception) { /* a peer that left between frames: its handlers go with it */ }
+                    catch (Exception) {  }
         }
-
-        // ---- Registration ------------------------------------------------------------------
 
         private static bool serializersInstalled;
         private static readonly MirageSerializers Seams = new MirageSerializers(

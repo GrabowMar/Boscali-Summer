@@ -22,15 +22,6 @@ namespace BoscaliSummer.Modules.Weather.Visuals
         public bool HasResolved(Camera camera) => WeatherCloudPass.HasResolved(camera);
     }
 
-    /// <summary>One world-anchored volume. Small 2D maps from WeatherField control the
-    /// front, cell and cumulus density: a 256-square near map over the flight domain and a
-    /// coarse far map (the level of detail beyond the mission area) out to the horizon. The
-    /// tape is held: the maps are rebuilt only when the tape identity, the frame heading or D
-    /// changes, and the new pair replaces the old in one frame (no crossfade, one map slot).
-    ///
-    /// <para>Normally the sky is marched at half resolution by <see cref="WeatherCloudPass"/>
-    /// and the camera-following cube only composites it. Balanced quality returns to native
-    /// clouds if that pass is unavailable; a full-resolution march is an explicit opt-in.</para></summary>
     internal sealed class WeatherVolumeDressing : IClientEffect
     {
         public string EffectId => "clouds";
@@ -69,9 +60,9 @@ namespace BoscaliSummer.Modules.Weather.Visuals
         private Texture3D noise;
         private readonly MapPair near = new MapPair("Weather", CloudMaps.NearSize);
         private readonly MapPair far = new MapPair("Weather Far", CloudMaps.FarSize);
-        // Empty space (CloudMaps.Envelope) of the maps on screen.
+
         private Texture2D envelope;
-        // The signature the maps were built for: tape identity plus frame heading (SameTape) and D (spec 9.2).
+
         private WeatherKey mapKey;
         private float mapOffset;
         private float rainMaximum;
@@ -101,7 +92,6 @@ namespace BoscaliSummer.Modules.Weather.Visuals
         private TapeFrame displayedFrame;
         private float displayedHeading;
 
-        /// <summary>Why the volume last stood down; read by the weather trace.</summary>
         internal string HideReason { get; private set; } = "not started";
         internal int BodyCount => Active ? 1 : 0;
         internal int MapUpdates => mapUpdates;
@@ -111,7 +101,7 @@ namespace BoscaliSummer.Modules.Weather.Visuals
         internal bool Active => renderer != null && renderer.enabled && near.Current != null && noise != null;
         internal bool DeckActive => Active && activeField.RowAt(0f, 0f).SheetCover > 0.75f &&
             activeField.RowAt(0f, 0f).Convective < 0.25f;
-        /// <summary>True while the reduced-resolution pass draws the sky.</summary>
+
         internal bool HalfResolution => Active && halfResolution;
         internal bool RainCurtainsEnabled { get; private set; }
         internal int TargetWidth => pass.Width;
@@ -129,7 +119,6 @@ namespace BoscaliSummer.Modules.Weather.Visuals
             displayedWeather = SampleDisplayedWeather;
         }
 
-        /// <summary>The shared detail-noise bytes (RGBA per texel), or null until generated.</summary>
         internal static byte[] NoiseData => Volatile.Read(ref sharedNoise);
 
         internal static void WarmNoise()
@@ -161,7 +150,6 @@ namespace BoscaliSummer.Modules.Weather.Visuals
             float half = Mathf.Max(80000f, Mathf.Max(field.HalfX, field.HalfZ) + 45000f);
             if (half != mapHalf)
             {
-                // A different extent cannot reuse the old UV projection.
                 Invalidate();
                 ReleaseMaps();
                 mapKey = null;
@@ -172,8 +160,6 @@ namespace BoscaliSummer.Modules.Weather.Visuals
             float mapOffsetNow = field.Frame.Offset;
             if (!field.Key.SameTape(mapKey) || mapOffsetNow != mapOffset)
             {
-                // A new tape, a new frame heading or a new D: rebuild the maps once. Kinematic edits that leave D
-                // alone (Epoch, SystemSpeed, Dynamic, Sets, the anchor) only update uniforms.
                 Invalidate();
                 mapKey = field.Key;
                 mapOffset = mapOffsetNow;
@@ -192,11 +178,7 @@ namespace BoscaliSummer.Modules.Weather.Visuals
             Vector3 local = camera.transform.position;
             Vector3 offset = new Vector3(global.x - local.x,
                 global.y - local.y, global.z - local.z);
-            // The mesh only supplies a ray for each screen pixel. Keep its far faces well
-            // inside the camera clip plane; the shader intersects the world-anchored volume.
-            // Parent, don't chase: the camera rides the interpolated aircraft hierarchy and
-            // moves after LateUpdate, past the transform sync. A child relationship carries
-            // the cube through the sync, so culling always sees it on the render pose.
+
             if (root.transform.parent != camera.transform)
             {
                 root.transform.SetParent(camera.transform, false);
@@ -206,7 +188,6 @@ namespace BoscaliSummer.Modules.Weather.Visuals
             }
             CloudVolumeUniforms.ApplySpans(material, mapHalf, farHalf);
 
-            // Keep native clouds until the reduced pass has proved it runs on this camera.
             bool passAvailable = wantHalfResolution && compositeMaterial != null;
             pass.Bind(camera, renderer, material, compositeMaterial, passAvailable, temporalUpdate, onRender);
             bool excluded = WeatherCloudPass.IsWeatherExcluded(camera);
@@ -214,7 +195,6 @@ namespace BoscaliSummer.Modules.Weather.Visuals
             halfResolution = passAvailable && passRunning;
             if (wantHalfResolution && !halfResolution && !excluded)
             {
-                // Balanced quality never silently promotes an unavailable reduced pass to full resolution.
                 renderer.enabled = false;
                 HideReason = "reduced cloud pass unavailable";
                 shadows.Restore();
@@ -240,10 +220,7 @@ namespace BoscaliSummer.Modules.Weather.Visuals
                     RenderSettings.fogColor * 0.30f + sunColor * (Mathf.Clamp01(sunDirection.y) * 0.09f),
                 Ground = RenderSettings.ambientGroundColor * 0.25f + RenderSettings.fogColor * 0.10f,
                 Fog = RenderSettings.fogColor,
-                // Use the same haze as opaque terrain. Ground-level model visibility
-                // cannot be applied again to distant clouds: that would turn a clear
-                // mountain view into a uniformly pale cloud wall. RainAtmosphere has
-                // already applied the local precipitation response this frame.
+
                 Extinction = RenderSettings.fog ? Mathf.Clamp(RenderSettings.fogDensity, 0.000008f, 0.00055f) : 0.000008f,
                 Flash = flash,
                 FlashA = flashA,
@@ -272,8 +249,6 @@ namespace BoscaliSummer.Modules.Weather.Visuals
             }
         }
 
-        /// <summary>At render time, with the camera's final pose: the reduced-resolution march
-        /// rebuilds its rays from the corners of this exact view.</summary>
         private void RenderTimeCamera(Camera camera, Matrix4x4 view, Matrix4x4 projection)
         {
             if (material == null || camera == null) return;
@@ -284,8 +259,6 @@ namespace BoscaliSummer.Modules.Weather.Visuals
 
         internal bool InCloud(float x, float y, float z) => DensityAt(x, y, z) > 0.08f;
 
-        // Explicit tooling query only: bounded search of the maps actually on screen.
-        // No view mutation, readback, or calls from an update/render callback.
         internal bool ProbeCloud(float centreX, float centreZ, float radius, float minRain, out Vector3 point, out float density)
         {
             point = Vector3.zero; density = 0f;
@@ -317,7 +290,6 @@ namespace BoscaliSummer.Modules.Weather.Visuals
             return bestInterior >= .15f;
         }
 
-        /// <summary>Explicit arbitrary-position sample. Never reuses the view-only cache.</summary>
         internal float DensityAt(float x, float y, float z)
         {
             if (!Active || activeField == null) return 0f;
@@ -332,26 +304,20 @@ namespace BoscaliSummer.Modules.Weather.Visuals
         {
             CloudBodies.MapWeights(x, z, mapHalf, farHalf, out float nearWeight, out float farFade);
             if (farFade <= 0f) return default;
-            // The maps on screen, including the held pair while an async replacement builds.
+
             if (nearWeight >= 1f) return near.Sample(x, z, mapHalf);
             WeatherPoint outer = far.Sample(x, z, farHalf);
             outer.BackgroundCover *= farFade; outer.CellShape *= farFade;
             return nearWeight <= 0f ? outer : CloudBodies.BlendMaps(outer, near.Sample(x, z, mapHalf), nearWeight);
         }
 
-        /// <summary>
-        /// Light reaching a point from the sun or moon: the whole line through the cloud layers, a dozen taps per call
-        /// (one line every eight calls), so a cloud 20 km down the line hides the sun too. Call once per frame.
-        /// </summary>
         internal float TransmissionAt(float x, float y, float z)
         {
             if (!Active) { sightTap = 0; sightDepth = 0f; return sightOpen = 1f; }
-            // Out of the top of the cloud layers, or 30 km for a low sun: at 90 km the taps sat a kilometre apart and
-            // a scattered field always read as solid, which put the setting sun out over an open horizon.
+
             float reach = Mathf.Min(SightReach, (SightCeiling - y) / Mathf.Max(lightDirection.y, 0.03f));
             if (reach <= 0f) { sightTap = 0; sightDepth = 0f; return sightOpen = 1f; }
-            // At most 75 measuring calls a second (every frame at 75 fps or less): above that the same line only refreshes a little less often,
-            // and the sun disc already eases the result.
+
             if (Time.unscaledTime < nextSight) return sightOpen;
             nextSight = Time.unscaledTime + 1f / 75f;
             if (sightTap == 0)
@@ -362,8 +328,6 @@ namespace BoscaliSummer.Modules.Weather.Visuals
             }
             for (int i = 0; i < SightTapsPerCall; i++)
             {
-                // Fixed midpoints on one held ray: alternating phases published different cloud depths every
-                // eight calls, which the bright sun's optical-depth response amplified into visible blinking.
                 Vector3 p = sightOrigin + sightDirection * (sightStep * (sightTap + 0.5f));
                 sightDepth += DensityAt(p.x, p.y, p.z) * sightStep * 0.0021f;
                 if (++sightTap < SightTaps) continue;
@@ -420,8 +384,6 @@ namespace BoscaliSummer.Modules.Weather.Visuals
             Interlocked.Exchange(ref readyMap, null);
         }
 
-        /// <summary>Commits a map pair: the new maps replace the old in one frame (a cut), with their envelope and
-        /// volume bounds. The material is bound here; a rebuild reuses the same textures.</summary>
         private void Accept(CloudMaps result)
         {
             near.Accept(result.Near, result.NearProfiles);
@@ -447,7 +409,6 @@ namespace BoscaliSummer.Modules.Weather.Visuals
         {
             if (Interlocked.CompareExchange(ref mapGenerating, 1, 0) != 0)
             {
-                // A worker is still on an older build; ask again next frame.
                 mapKey = null;
                 return;
             }
@@ -485,7 +446,6 @@ namespace BoscaliSummer.Modules.Weather.Visuals
             if (failed) return false;
             if (!TapeTexture.Supported)
             {
-                // The tape is a float texture: without the format the volume cannot read its rows. Native clouds stay.
                 logger?.LogWarning("[Weather] RGBAFloat textures unsupported; native clouds remain visible.");
                 failed = true;
                 return false;
@@ -499,8 +459,7 @@ namespace BoscaliSummer.Modules.Weather.Visuals
                     failed = true;
                     return false;
                 }
-                // Before vanilla smoke (2998-3001): a missile trail in front of a cloud draws over
-                // it instead of vanishing behind the volume. Vanilla cloud puffs sat at 2996-2997.
+
                 material = new Material(shader) { name = "Boscali Weather Volume", renderQueue = 2997 };
                 Texture2D phaseMask = CanopyShaderBundle.GetCloudPhaseMask();
                 if (phaseMask != null) material.SetTexture(PhaseMaskId, phaseMask);
@@ -581,7 +540,6 @@ namespace BoscaliSummer.Modules.Weather.Visuals
             return m;
         }
 
-        /// <summary>The one map slot of one level: the texture pair on screen and its bytes for CPU sampling.</summary>
         private sealed class MapPair
         {
             private readonly string label;
@@ -593,7 +551,6 @@ namespace BoscaliSummer.Modules.Weather.Visuals
 
             internal MapPair(string label, int size) { this.label = label; this.size = size; }
 
-            /// <summary>Replaces the slot's pixels (the textures are reused).</summary>
             internal void Accept(byte[] pixels, byte[] profiles)
             {
                 currentPixels = pixels; currentProfiles = profiles;

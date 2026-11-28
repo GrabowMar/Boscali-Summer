@@ -9,8 +9,7 @@ namespace BoscaliSummer.Modules.Support.Domain.Cyber
     internal static class AnchorRules
     {
         public const float DamagedHealth = 0.5f, GraceSeconds = 120f;
-        // 32 km: trucks sit by their own airbases and players cannot drive them; the 2026-10-19 Escalation sim had the nearest
-        // enemy node 22-30 km out, so the old 18 km left CYBER with no first hop for humans and the director alike.
+
         public const float EwReach = 32000f, DamagedReachFactor = 0.6f;
         public const float RebuildTruck = 100f, RebuildDataCenter = 300f, TimerPerMinute = 40f;
         public const float TraceLockSeconds = 90f, TraceRevealSeconds = 120f;
@@ -26,14 +25,12 @@ namespace BoscaliSummer.Modules.Support.Domain.Cyber
         public static float Reach(AnchorHealth health) =>
             health == AnchorHealth.Live ? EwReach : health == AnchorHealth.Damaged ? EwReach * DamagedReachFactor : 0f;
 
-        /// <summary>The plain rebuild timer of OPS FRONTS S0: bar progress for a stretch of seconds (40 units a minute, so a truck is back in 2.5 minutes after its grace).</summary>
         public static float TimerProgress(float seconds) =>
             !float.IsFinite(seconds) || seconds <= 0f ? 0f : TimerPerMinute / 60f * Math.Min(seconds, 60f);
 
         public static float RebuildGoal(AnchorKind kind) => kind == AnchorKind.EwTruck ? RebuildTruck : RebuildDataCenter;
     }
 
-    /// <summary>Core §7 restore bar: a plain timer in S0 (40 units a minute), funded by the front budget from S1.</summary>
     internal sealed class RebuildBar
     {
         public RebuildBar(float goal) { Goal = goal > 0f && float.IsFinite(goal) ? goal : 1f; }
@@ -43,7 +40,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Cyber
         public bool Complete => Value >= Goal;
         public float Fraction => Math.Min(1f, Value / Goal);
 
-        /// <summary>Adds <paramref name="amount"/> (a player chip-in or an auto-fund). Returns what the bar actually took.</summary>
         public float Fund(float amount)
         {
             if (!float.IsFinite(amount) || amount <= 0f) return 0f;
@@ -62,16 +58,11 @@ namespace BoscaliSummer.Modules.Support.Domain.Cyber
         public SiteCandidate(int id, float x, float z, float rearScore, float frontDistance) { Id = id; X = x; Z = z; RearScore = rearScore; FrontDistance = frontDistance; }
     }
 
-    /// <summary>Spec §1.1: anchors sit at least 0.15 x the map diagonal from the front and, when a map allows two, at least that far apart.</summary>
     internal static class CyberPlacement
     {
         public const float FrontFraction = 0.15f, SeparationFraction = 0.15f;
         public const int MaxCandidates = 128;
 
-        /// <summary>
-        /// The best <paramref name="max"/> candidates: far enough from the front, best rear score first (ties by id), each at least the
-        /// separation from the ones already chosen and at least <paramref name="avoidRadius"/> from every <paramref name="avoid"/> point.
-        /// </summary>
         public static int Pick(IReadOnlyList<SiteCandidate> legal, float diagonal, int max, IReadOnlyList<SiteCandidate> avoid, float avoidRadius, List<int> chosen)
         {
             chosen.Clear();
@@ -107,7 +98,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Cyber
         }
     }
 
-    /// <summary>One faction's EW trucks and data centers as the host last measured them (health, position, trace lock). Mission seconds.</summary>
     internal sealed class CyberAnchorSet
     {
         private sealed class Slot
@@ -134,7 +124,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Cyber
 
         public int Count(AnchorKind kind) => slots[(int)kind].Length;
 
-        /// <summary>Enroll a new native anchor within the existing wire/mission ceiling.</summary>
         public int Add(AnchorKind kind, float x, float z)
         {
             int index = Count(kind);
@@ -153,7 +142,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Cyber
             return n;
         }
 
-        /// <summary>The faction's data center bonuses apply while any data center stands (Live or Damaged).</summary>
         public bool DataCenterUp => LiveCount(AnchorKind.DataCenter) > 0;
 
         public AnchorHealth Health(AnchorKind kind, int index) =>
@@ -178,10 +166,8 @@ namespace BoscaliSummer.Modules.Support.Domain.Cyber
 
         public float DownSince(AnchorKind kind, int index) => InRange(kind, index) ? slots[(int)kind][index].DownSince : float.PositiveInfinity;
 
-        /// <summary>True once an anchor has been down for the 120 s grace: the rebuild bar may start filling.</summary>
         public bool PastGrace(AnchorKind kind, int index, float now) => now - DownSince(kind, index) >= AnchorRules.GraceSeconds;
 
-        /// <summary>The anchor is standing again after a rebuild: back to Live with a fresh position.</summary>
         public void Restore(AnchorKind kind, int index, float x, float z, float now)
         {
             Set(kind, index, 1f, false, now);
@@ -191,7 +177,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Cyber
 
         public bool TruckLocked(int index, float now) => InRange(AnchorKind.EwTruck, index) && now < slots[0][index].LockUntil;
 
-        /// <summary>The truck was traced: it cannot start intrusions for 90 s and its position is revealed to the enemy for 120 s.</summary>
         public void Trace(int index, float now)
         {
             if (!InRange(AnchorKind.EwTruck, index)) return;
@@ -210,7 +195,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Cyber
             return true;
         }
 
-        /// <summary>Every truck that is not down, with its health-scaled reach (a locked truck still draws its circle).</summary>
         public int CopyTrucks(List<EwSource> into)
         {
             into.Clear();

@@ -19,7 +19,6 @@ namespace BoscaliSummer.Modules.Weather.Visuals
         }
     }
 
-    // Search ownship near the cockpit eye, using metadata rather than native vertex reads.
     internal static class CanopyGlassResolver
     {
         internal const int MaxSurfaces = 8;
@@ -83,7 +82,7 @@ namespace BoscaliSummer.Modules.Weather.Visuals
                             }
                         }
                     }
-                    // Bound transforms too: empty hierarchies must not defeat the search cap.
+
                     int children = Math.Min(node.childCount, MaxNodes - visited - pending.Count);
                     for (int i = children - 1; i >= 0; i--) pending.Push(node.GetChild(i));
                 }

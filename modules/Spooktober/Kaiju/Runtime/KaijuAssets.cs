@@ -9,17 +9,11 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Spooktober.Kaiju.Runtime
 {
-    /// <summary>
-    /// The art (embedded kaiju.bundle, built by nomodkit/mods/boscalisummer/tools/Compile-KaijuAssets.ps1) and the hardpoint unit. A hardpoint is the
-    /// game's smallest single-part building cloned at runtime, stripped of its looks and given one sphere collider, so
-    /// every weak spot is a real lockable, damageable, replicated Unit with no Blueprinter content. Every peer builds the
-    /// same clone and registers it under a fixed prefab hash, so the host's spawn messages resolve on clients.
-    /// </summary>
     internal static class KaijuAssets
     {
         public const string NodeKey = "BS_KaijuNode";
         private const string Resource = "BoscaliSummer.Kaiju.kaiju.bundle";
-        private const int NodePrefabHash = 0x4B4A4E31; // "KJN1": identical on every peer
+        private const int NodePrefabHash = 0x4B4A4E31;
         private static readonly FieldInfo Wreckage = AccessTools.Field(typeof(Building), "wreckage");
         private static readonly FieldInfo RepairTime = AccessTools.Field(typeof(Building), "repairTime");
         private static readonly FieldInfo Disintegrate = AccessTools.Field(typeof(UnitPart), "disintegrateObjects");
@@ -41,8 +35,6 @@ namespace BoscaliSummer.Modules.Spooktober.Kaiju.Runtime
             }
         }
 
-        /// <summary>Register the hardpoint prefab with this peer's client (cheap to call often). <paramref name="force"/>
-        /// re-registers after the game rebuilt its own prefab table.</summary>
         public static void EnsureRegistered(bool force = false)
         {
             ClientObjectManager objects = GameAccess.NetworkManagerOrNull?.ClientObjectManager;
@@ -66,7 +58,6 @@ namespace BoscaliSummer.Modules.Spooktober.Kaiju.Runtime
                 }
                 foreach (GameObject go in bundle.LoadAllAssets<GameObject>())
                 {
-                    // Point bundled materials at the game's own URP shaders; the bundle's copies may miss its variants.
                     foreach (Renderer r in go.GetComponentsInChildren<Renderer>(true))
                         foreach (Material m in r.sharedMaterials)
                             if (m != null && m.shader != null && Shader.Find(m.shader.name) is Shader native) m.shader = native;
@@ -101,15 +92,12 @@ namespace BoscaliSummer.Modules.Spooktober.Kaiju.Runtime
                 return null;
             }
 
-            // Child of an inactive holder: the clone never wakes; Spawner.SpawnBuilding instantiates live copies of it.
             var holder = new GameObject("KaijuTemplates");
             holder.SetActive(false);
             UnityEngine.Object.DontDestroyOnLoad(holder);
             GameObject go = UnityEngine.Object.Instantiate(donor.unitPrefab, holder.transform);
             go.name = NodeKey;
 
-            // The clone keeps the donor's own definition: the game syncs definitions by Encyclopedia index (mission stats,
-            // supply), and a new one would need an index every peer agrees on. Names are set per hardpoint instead.
             Building building = go.GetComponent<Building>();
             building.capturable = false;
             Wreckage?.SetValue(building, null);

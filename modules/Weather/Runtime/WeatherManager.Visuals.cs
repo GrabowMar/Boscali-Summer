@@ -20,7 +20,6 @@ using UnityEngine.Rendering.Universal;
 
 namespace BoscaliSummer.Modules.Weather.Runtime
 {
-    // LateUpdate: clouds, rain, terrain dressing and the published flight-environment snapshot. Update and the native wiring stay in WeatherManager.cs.
     internal sealed partial class WeatherManager
     {
         private void LateUpdate()
@@ -35,9 +34,7 @@ namespace BoscaliSummer.Modules.Weather.Runtime
             {
                 GlobalPosition position = view.transform.GlobalPosition();
                 fieldPosition = new Vector2(position.x, position.z);
-                // The field varies over kilometres: sampled 15 times a second the view moves some 20 m between samples at jet speed,
-                // far inside one lattice cell, and every consumer (rain, shade, audio, haze) eases its own target. The full sample is
-                // a storm-cell and cumulus-lattice walk; once per frame it was a good part of this method.
+
                 if (Time.unscaledTime >= nextLocalSample)
                 {
                     nextLocalSample = Time.unscaledTime + 1f / 15f;
@@ -46,7 +43,7 @@ namespace BoscaliSummer.Modules.Weather.Runtime
                 }
             }
             float atmosHaze = !SkyYielded && settings != null ? settings.AtmosphericHaze.Value : 0f;
-            // Clouds, rain and terrain must read the same atmosphere for this frame.
+
             if (liveWeather) { UpdateRainSystems(weatherTime); sunDisc.Tick(LevelInfo.i, renderView, viewTransmission); }
             else { environmentSnapshot = default; TeardownRainSystems(); atmosphere.Restore(); HighAltitudeSky.Clear(); sunDisc.Release(); }
             if (!Application.isBatchMode && settings != null && settings.Enabled.Value) heatHaze.Update(Time.unscaledTime);
@@ -95,7 +92,7 @@ namespace BoscaliSummer.Modules.Weather.Runtime
                 WeatherLight groundLight = liveWeather
                     ? new WeatherLight(sunDirection, terrainSunColor, false) : WeatherLighting.Resolve(terrainLevel);
                 terrainRain.SetLighting(groundLight.Direction, groundLight.Colour, RenderSettings.fogColor * lightLevel,
-                    RenderSettings.fogDensity, Time.time); // render-only: the ripple phase follows the game's time scale
+                    RenderSettings.fogDensity, Time.time);
                 terrainRain.Update(terrainLevel.LoadedMapSettings != null ? terrainLevel.LoadedMapSettings.transform : null,
                     view, wetTerrain ? EffectiveRainIntensity() : 0f, Time.deltaTime,
                     wetTerrain ? Field : null, weatherTime, wetTerrain ? forcedRainIntensity : null,
@@ -116,7 +113,7 @@ namespace BoscaliSummer.Modules.Weather.Runtime
                 publishedMissionTime = -1f;
                 return;
             }
-            // Replays and mission-clock resets cannot reuse a previous atmosphere binding.
+
             if (publishedMissionTime >= 0f && (missionTime < publishedMissionTime ||
                 missionTime - publishedMissionTime > 2.5f))
                 environmentGeneration = environmentGeneration == int.MaxValue ? 1 : environmentGeneration + 1;
@@ -133,7 +130,6 @@ namespace BoscaliSummer.Modules.Weather.Runtime
 
         private void UpdateRainSystems(float missionTime)
         {
-            // Regional fronts and cells supply local rain; manual override may force it.
             float rainIntensity;
 
             CameraStateManager cameras = SceneSingleton<CameraStateManager>.i;
@@ -158,7 +154,7 @@ namespace BoscaliSummer.Modules.Weather.Runtime
                 airPoint.Temperature = 15f;
                 airPoint.Dewpoint = 6f;
             }
-            // Under a deck the air goes dim and grey; above it, the light is back.
+
             float shadeTarget = Field != null ? OvercastLook.Shade(localWeather.SkyCover, cloudPosition.y, localWeather.NativeDeckTop) : 0f;
             cloudShade = Mathf.MoveTowards(cloudShade, shadeTarget, Time.deltaTime * 0.1f);
             bool underwaterView = currentCam.transform.position.y < Datum.LocalSeaY;
@@ -167,7 +163,7 @@ namespace BoscaliSummer.Modules.Weather.Runtime
                 cloudPosition.y, viewDensity, forcedRainIntensity);
             viewTemperature = airPoint.Temperature - Mathf.Max(0f, cloudPosition.y) * 0.0065f;
             viewDewpoint = Mathf.Min(viewTemperature, airPoint.Dewpoint - Mathf.Max(0f, cloudPosition.y) * 0.002f);
-            // On a map with a climate the precipitation at the viewer turns to snow below about 1 C (0 on a vanilla map, where every factor below is then exactly 1).
+
             float snow = WeatherClimate.SnowNow(viewTemperature);
             viewSnow = snow;
             rainIntensity = airMass.Rain;
@@ -186,11 +182,10 @@ namespace BoscaliSummer.Modules.Weather.Runtime
                     localAircraft = localPlayer.Aircraft;
                 }
             }
-            // Riding along in another aircraft's cockpit gets the same canopy treatment.
+
             if (localAircraft == null && isCockpit && cameras.followingUnit is Aircraft followed && !followed.disabled)
                 localAircraft = followed;
 
-            // Nuclear Option detaches cockpit parts from the aircraft hierarchy at runtime.
             Transform cockpitRoot = localAircraft != null && localAircraft.cockpit != null
                 ? localAircraft.cockpit.transform : null;
             Camera glassCamera = cameras.cockpitCamRender != null && cameras.cockpitCamRender.enabled
@@ -199,8 +194,6 @@ namespace BoscaliSummer.Modules.Weather.Runtime
             Vector3 airVel = localAircraft != null && localAircraft.rb != null ? localAircraft.rb.velocity : Vector3.zero;
             float ias = localAircraft != null ? localAircraft.speed : airVel.magnitude;
 
-            // Shelter and ground distance share a four-Hz check. Ownship canopy receives
-            // patter; an actual roof leaves a quiet, muffled bed of outside weather.
             if (Time.unscaledTime >= nextShelterCheck)
             {
                 nextShelterCheck = Time.unscaledTime + 0.25f;
@@ -214,12 +207,9 @@ namespace BoscaliSummer.Modules.Weather.Runtime
                     heightAboveGround = Mathf.Min(heightAboveGround, groundHit.distance);
             }
             rainExposure = Mathf.MoveTowards(rainExposure, sheltered ? 0f : 1f, Time.deltaTime * 2f);
-            // Cloud buffet: view-only cockpit shake (vanilla AddShake, which also drives the
-            // cockpit rattle). Adding target * decay * dt settles at target against vanilla's
-            // 5/s and 4/s decay. Airspeed and the cloud's convection scale it (sheets ride
-            // nearly smooth, cumulus and storm cores jolt); density only fades it in.
+
             cloudBuffet = 0f;
-            // Punching through a cloud face: a short patter swell and one jolt, both ways.
+
             bool inCloud = wasInCloud ? viewDensity > 0.03f : viewDensity > 0.06f;
             if (inCloud != wasInCloud && isCockpit && localAircraft != null && ias > 60f)
             {
@@ -230,7 +220,6 @@ namespace BoscaliSummer.Modules.Weather.Runtime
             cloudPunch = Mathf.MoveTowards(cloudPunch, 0f, Time.deltaTime * 1.2f);
             if (isCockpit && localAircraft != null && Time.deltaTime > 0f)
             {
-                // Squared noise: a high wing loading rides gusts as sharp jolts, not a steady shake.
                 float jolt = Mathf.PerlinNoise(missionTime * 1.6f, 0.37f);
                 float bump = 0.4f + 1.9f * jolt * jolt;
                 float buffet = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.05f, 0.5f, viewDensity)) *
@@ -245,11 +234,10 @@ namespace BoscaliSummer.Modules.Weather.Runtime
             visualIntensity *= rainExposure;
             viewPrecipitation = rainIntensity;
             viewCondensation = cloudMoisture * rainExposure;
-            // Snow does not bead on the glass: only the liquid share wets it, the rest feeds the frost.
+
             float liquidRain = rainIntensity * (1f - snow);
             float glassMoisture = Mathf.Max(liquidRain, viewCondensation);
 
-            // Haze first: everything below reads the fog colour it produces.
             float viewHeight = currentCam.transform.position.GlobalY();
             float atmosHaze = !SkyYielded && settings != null ? settings.AtmosphericHaze.Value : 0f;
             if (hazeEnabled)
@@ -258,13 +246,10 @@ namespace BoscaliSummer.Modules.Weather.Runtime
                     LevelInfo.i != null && LevelInfo.i.moon != null ? LevelInfo.i.moon.intensity : 0f,
                     DarkNightsEnabled, viewHeight, WeatherClimate.Local != null ? WeatherClimate.Local.hazeScale : 1f, atmosHaze);
             else atmosphere.Restore();
-            // From very high up: the curved Earth past the far plane, and cloud layers that stop at its horizon.
+
             HighAltitudeSky.Publish(viewHeight, LevelInfo.i != null ? LevelInfo.i.sun : null);
             UpdateLighting();
 
-            // Night sky: occasional aurora on clear nights, and sprites and
-            // jets that the lightning below fires over distant night storms. A strategic burst owns
-            // the sky for the rest of the mission, so ordinary storm displays stand down.
             bool nuclear = NuclearAftermath.Active;
             bool skyPhenomena = settings.SkyPhenomenaEnabled.Value && !nuclear;
             lightning.Phenomena = skyPhenomena ? phenomena : null;
@@ -279,10 +264,9 @@ namespace BoscaliSummer.Modules.Weather.Runtime
             }
             else phenomena.Reset();
 
-            // Storms remain visible/audible from dry air; they do not depend on a rain emitter.
             bool bolts = settings.LightningEnabled.Value && !SkyYielded && !nuclear;
             bool thunder = settings.RainAudioEnabled.Value && !SkyYielded && !nuclear;
-            // A climate with no storms (the arctic) has no lightning either, whatever cell the tape still holds.
+
             if (nuclear)
             {
                 if (!lightningSuspended)
@@ -322,7 +306,7 @@ namespace BoscaliSummer.Modules.Weather.Runtime
                 canopyShader.Detach();
                 canopyShaderLogged = false;
             }
-            // Discovery uses the cockpit eye, never the orbit camera far behind the aircraft.
+
             if (isCockpit && localAircraft != null)
                 canopySurfaces = CanopyGlassResolver.Resolve(cockpitRoot, glassCamera.transform.position, glassCamera.cullingMask);
             bool hasGlass = canopySurfaces != null && canopySurfaces.Count > 0;
@@ -337,18 +321,18 @@ namespace BoscaliSummer.Modules.Weather.Runtime
                 rainEmitter.UpdateRain(isCockpit ? airVel : Vector3.zero, currentWind, visualIntensity, currentCam,
                     settings != null ? settings.RainDensity.Value : 1f, 1f, lightLevel, cloudMist, snow);
             }
-            // Impact sound follows incoming water, independently of optional glass rendering.
+
             lastAudioCockpit = isCockpit;
             lastAudioSpeed = cameras.followingUnit is Aircraft ? ias : 0f;
             rainSound?.UpdateAudio(incomingRain * (1f - 0.85f * snow), Mathf.Max(cloudMoisture, cloudPunch), glassMoisture, isCockpit,
                 settings.RainAudioEnabled.Value && !underwaterView, cameras.followingUnit is Aircraft ? ias : 0f,
                 heightAboveGround, rainExposure);
-            // The sim remains current outside cockpit view, but submits at most 30 blits/s per pane.
+
             Vector3 glassAirflow = currentWind - airVel;
             float speedNorm = Mathf.Clamp01(glassAirflow.magnitude / 250f);
             if (!shaderRequested || canopyWetness <= 0.001f) canopyShader.ClearWater();
             else
-                // Cloud droplets feed their own thin-film channel; only falling rain seeds beads.
+
                 canopyShader.UpdateSim(canopySurfaces, liquidRain, speedNorm,
                     glassAirflow, Time.deltaTime, viewCondensation,
                     CanopyShaderParams.Evaporation(viewTemperature, viewDewpoint));
@@ -367,18 +351,15 @@ namespace BoscaliSummer.Modules.Weather.Runtime
                 if (shaderDrawn && !canopyShaderLogged) LogCanopyShaderOnce("Canopy rain active on " + canopySurfaces.Count + " glass submeshes; native materials preserved.");
             }
             canopyShaderActive = shaderDrawn;
-            if (!shaderDrawn) canopyScene.Dispose(); // dry or outside: no per-frame copy
+            if (!shaderDrawn) canopyScene.Dispose();
             if (shaderDrawn && canopyDrawnFrames < int.MaxValue) canopyDrawnFrames++;
             if (canopyDrops != null)
                 canopyDrops.UpdateDrops(hasGlass ? canopySurfaces[0] : default,
                     isCockpit && !shaderDrawn ? canopyWetness : 0f);
-
-
         }
 
         internal static bool HasShelter(RaycastHit[] hits, int count, Transform aircraftRoot, Transform cockpitRoot)
         {
-            // A full buffer can contain only ownship parts. Overflow alone is not a roof.
             for (int i = 0; i < count; i++)
             {
                 Collider collider = hits[i].collider;

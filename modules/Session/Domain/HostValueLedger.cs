@@ -3,20 +3,10 @@ using System.Collections.Generic;
 
 namespace BoscaliSummer.Modules.Session.Domain
 {
-    /// <summary>
-    /// The client's record of which of its own settings are standing in for the host's. Values
-    /// travel as their serialized text, so the ledger never needs to know a setting's type:
-    /// the first host value for a key remembers the player's own value, and
-    /// <see cref="Restore"/> puts every remembered value back when the session ends.
-    ///
-    /// <para><c>read</c> answers null for a key this client does not treat as host-owned; such
-    /// a key is ignored, so a host can never reach a client's keys, sound or HUD settings.</para>
-    /// </summary>
     internal sealed class HostValueLedger
     {
         private readonly Dictionary<string, string> originals = new Dictionary<string, string>(StringComparer.Ordinal);
 
-        /// <summary>Take one host value. Returns true when the local value changed.</summary>
         public bool Apply(string key, string hostValue, Func<string, string> read, Action<string, string> write)
         {
             if (string.IsNullOrEmpty(key) || hostValue == null) return false;
@@ -28,7 +18,6 @@ namespace BoscaliSummer.Modules.Session.Domain
             return true;
         }
 
-        /// <summary>Put back every value the player had before the session, then forget them.</summary>
         public void Restore(Action<string, string> write)
         {
             foreach (KeyValuePair<string, string> pair in originals) write(pair.Key, pair.Value);
@@ -36,21 +25,12 @@ namespace BoscaliSummer.Modules.Session.Domain
         }
     }
 
-    /// <summary>
-    /// Splits the host's values into messages small enough for one reliable send each. A
-    /// message is a pair of parallel arrays; only the last one of a full snapshot is marked
-    /// complete.
-    /// </summary>
     internal static class HostValueChunks
     {
         public const int MaximumEntries = 24;
         public const int MaximumKeyLength = 96;
         public const int MaximumValueLength = 256;
 
-        /// <summary>
-        /// Entries whose key or value would not fit the wire are dropped rather than cut, so a
-        /// client never applies a truncated value.
-        /// </summary>
         public static List<KeyValuePair<string[], string[]>> Split(IReadOnlyList<KeyValuePair<string, string>> entries)
         {
             var chunks = new List<KeyValuePair<string[], string[]>>();

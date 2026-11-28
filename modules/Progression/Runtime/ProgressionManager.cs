@@ -13,15 +13,9 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Progression.Runtime
 {
-    /// <summary>
-    /// Owns session-scoped perk selections. The server holds every player's state and derives
-    /// the point budget from vanilla score; a client holds only the snapshot the server sent it
-    /// and never submits score, points or a mask as truth.
-    /// </summary>
     internal sealed class ProgressionManager : MonoBehaviour, ISceneService, IPlayerPerks,
         IProgressionView
     {
-        /// <summary>Snapshot poll cadence while a view is open. Nothing is sent while it is closed.</summary>
         private const float PollInterval = 2f;
         private const float ReplyTimeout = 5f;
         private const string LadderComplete = "Grade ladder complete. Defeat enemy aces for bonus picks.";
@@ -129,8 +123,6 @@ namespace BoscaliSummer.Modules.Progression.Runtime
             network.Submit(ProgressionNet.QueryOnly);
         }
 
-        // ---- View ------------------------------------------------------------------------
-
         void IProgressionView.SetViewOpen(bool open)
         {
             openViews = Mathf.Max(0, openViews + (open ? 1 : -1));
@@ -145,8 +137,7 @@ namespace BoscaliSummer.Modules.Progression.Runtime
             {
                 PerkDefinition definition = PerkCatalog.All[i];
                 bool unlocked = localState.Has(definition.Id);
-                // The same rule the host applies, so the panel cannot offer a grade the
-                // server would refuse: grade order or the price.
+
                 byte block = unlocked || bypass
                     ? PerkView.BlockNone
                     : localState.BlockOf(definition.Id, localEarnedPoints);
@@ -168,12 +159,6 @@ namespace BoscaliSummer.Modules.Progression.Runtime
             network.Submit(perkId);
         }
 
-        // ---- Server ----------------------------------------------------------------------
-
-        /// <summary>
-        /// Authoritative handler for one client submission. A <paramref name="perkId"/> of
-        /// <see cref="ProgressionNet.QueryOnly"/> asks for a snapshot without changing anything.
-        /// </summary>
         internal ProgressionSnapshot Handle(Player player, byte perkId)
         {
             ulong id = PlayerIdentity.Of(player);
@@ -214,12 +199,6 @@ namespace BoscaliSummer.Modules.Progression.Runtime
         private static readonly System.Reflection.FieldInfo RankThresholdsField =
             HarmonyLib.AccessTools.Field(typeof(Player), "rankThresholds");
 
-        /// <summary>
-        /// Ranks a mission objective granted beyond what the pilot's score earned: one pick each. Vanilla
-        /// <c>Player.SetRank</c> (the objective's rank reward) moves rank but never score, so the score
-        /// ladder alone paid nothing for it. The baseline is the rank vanilla would show without objectives:
-        /// the mission's starting rank (also applied through SetRank, with its score offset) plus score.
-        /// </summary>
         private static int GrantedRanks(Player player)
         {
             if (player == null || !(RankThresholdsField?.GetValue(player) is float[] thresholds) || thresholds.Length == 0 ||
@@ -232,8 +211,6 @@ namespace BoscaliSummer.Modules.Progression.Runtime
         }
         internal int Generation(Player player) => GetGeneration(PlayerIdentity.Of(player));
 
-        // ---- Client ----------------------------------------------------------------------
-
         internal void Apply(ProgressionSnapshot snapshot, ulong localPlayerId)
         {
             if (!GameAccess.IsServer() && snapshot.Generation < Mathf.Max(localGeneration, GetGeneration(localPlayerId))) return;
@@ -245,10 +222,7 @@ namespace BoscaliSummer.Modules.Progression.Runtime
             localEarnedPoints = snapshot.EarnedPoints;
             localMaximumPoints = snapshot.MaximumPoints; localScorePerPoint = snapshot.ScorePerPoint;
             network.AcceptSnapshotTune(snapshot.PlaneId, snapshot.EngineMap);
-            // Effect lookups read the shared map, so the local entry has to track every
-            // snapshot. Keeping only the first one left a client applying a stale perk mask
-            // to its own fuel, rewards and support authorisations for the rest of the mission.
-            // The content is server-derived either way, so this is also correct on a host.
+
             if (localPlayerId != PlayerIdentity.None)
             { states[localPlayerId] = localState; generations[localPlayerId] = snapshot.Generation; }
 
@@ -269,19 +243,14 @@ namespace BoscaliSummer.Modules.Progression.Runtime
                 : remaining + " more score for the next skill pick.";
         }
 
-        // ---- Skills ----------------------------------------------------------------------
-
-        // A player with no state yet holds only the free grade 1s; never mutated.
         private static readonly PerkState NoPicks = new PerkState();
 
-        // The real grade, never bypassed: Support opens perks under its own bypass, which the sim's strict verb can switch off.
         public int Grade(ulong playerId, string lane)
         {
             RefreshGeneration(playerId);
             return (states.TryGetValue(playerId, out PerkState state) ? state : NoPicks).GradeOf(lane);
         }
 
-        // Through the host's generation-checked path: a one-life pilot's new generation drops the grades here too, without waiting for the SQD poll.
         int IProgressionView.Grade(string lane) =>
             GameManager.GetLocalPlayer<Player>(out Player player) && player != null ? Grade(PlayerIdentity.Of(player), lane) : localState.GradeOf(lane);
 
@@ -302,17 +271,13 @@ namespace BoscaliSummer.Modules.Progression.Runtime
             int generation = GetGeneration(id);
             if (generations.TryGetValue(id, out int previous))
             {
-                if (generation < previous) return; // The squad and perk snapshots may arrive in either order.
+                if (generation < previous) return;
                 if (previous != generation) states.Remove(id);
             }
             if (generations.Count < 64 || generations.ContainsKey(id)) generations[id] = generation;
         }
     }
 
-    /// <summary>
-    /// Static locator for the two Harmony patches, which cannot resolve a service instance.
-    /// Nothing else may use it — cross-module access goes through the service registry.
-    /// </summary>
     internal static class ProgressionRuntime
     {
         public static ProgressionManager Active;

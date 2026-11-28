@@ -5,12 +5,6 @@ using BoscaliSummer.Modules.Support.Domain.Space;
 
 namespace BoscaliSummer.Modules.Support.Runtime
 {
-    /// <summary>
-    /// The one place an action is declared. Adding a support action is a row here plus one
-    /// <see cref="ISupportAction"/> file and one perk row that grants its capability. The manager, the network layer and the CALLS page are all driven from
-    /// this table. An action whose game capability cannot be resolved is left out entirely
-    /// rather than rendered and then failing at request time.
-    /// </summary>
     internal sealed class SupportCatalog
     {
         private readonly List<SupportActionDefinition> actions = new List<SupportActionDefinition>(20);

@@ -5,11 +5,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Core.Fx
 {
-    /// <summary>
-    /// Shared client-effect services inside the one BepInEx plugin. Registration is explicit:
-    /// owning modules create and tick effects, while this bus validates identity, bounds
-    /// diagnostics, and releases registered effects when the plugin stops.
-    /// </summary>
     internal static class FxBus
     {
         private const int MaxEffects = 24;
@@ -20,7 +15,6 @@ namespace BoscaliSummer.Core.Fx
         private static FxQuality? adaptiveCap;
         private static int qualityLevelCount;
 
-        /// <summary>Zero-alloc millisecond scope: using (FxBus.Time("canopy")) { ... }</summary>
         internal readonly struct EffectTime : IDisposable
         {
             private readonly string id;
@@ -41,7 +35,6 @@ namespace BoscaliSummer.Core.Fx
             }
         }
 
-        /// <summary>False on invalid id, duplicate owner or a full registry.</summary>
         public static bool Register(IClientEffect effect)
         {
             if (effects.TryRegister(effect)) return true;
@@ -57,7 +50,6 @@ namespace BoscaliSummer.Core.Fx
 
         public static EffectTime Time(string effectId) => new EffectTime(effectId);
 
-        /// <summary>Vanilla quality tier, read live (cheap property, no caching to stale).</summary>
         public static FxQuality Quality
         {
             get
@@ -108,7 +100,6 @@ namespace BoscaliSummer.Core.Fx
                 state["fxMs." + pair.Key] = pair.Value;
         }
 
-        /// <summary>Call on the Unity main thread after module patches are removed.</summary>
         public static int Shutdown()
         {
             int failures = effects.ReleaseAll();

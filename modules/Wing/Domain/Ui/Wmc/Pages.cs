@@ -2,8 +2,6 @@ using System.Globalization;
 
 namespace BoscaliSummer.Modules.Wing.Domain
 {
-    /// <summary>Paging a list into fixed pages (SUPPLY's tiles and bases, LOADOUT's tiles): an empty list still has one page, a
-    /// page past the last is pulled back, and the label reads "1 / 2".</summary>
     internal static class Pages
     {
         public static int Count(int items, int perPage) => items <= 0 || perPage <= 0 ? 1 : (items + perPage - 1) / perPage;
@@ -16,10 +14,8 @@ namespace BoscaliSummer.Modules.Wing.Domain
 
         public static int First(int page, int perPage) => page * perPage;
 
-        /// <summary>The page item <paramref name="index"/> sits on.</summary>
         public static int Of(int index, int perPage) => index <= 0 || perPage <= 0 ? 0 : index / perPage;
 
-        /// <summary>One page on, clamped: turning past either end stays on the end page.</summary>
         public static int Turn(int page, int dir, int items, int perPage) => Clamp(page + dir, items, perPage);
 
         public static string Label(int page, int pages) =>

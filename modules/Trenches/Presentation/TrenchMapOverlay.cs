@@ -10,12 +10,7 @@ using UnityEngine.UI;
 
 namespace BoscaliSummer.Modules.Trenches.Presentation
 {
-    /// <summary>
-    /// Hosts the trench belt's tactical map layer. The layer is a mesh pass over the drawn
-    /// curves (<see cref="TrenchMapGraphic"/>), not a baked texture, and it is active only
-    /// while the map is maximized: the cockpit HUD and MFD surfaces never see it.
-    /// </summary>
-    [DefaultExecutionOrder(101)] // After the map commits the displayed relief pose, or the line trails a pan by a render.
+    [DefaultExecutionOrder(101)]
     internal sealed class TrenchMapOverlay : MonoBehaviour, ISceneService
     {
         private TrenchesSettings settings;
@@ -102,8 +97,6 @@ namespace BoscaliSummer.Modules.Trenches.Presentation
             isMapMaximized = currentMaximized;
             if (!currentMaximized) return;
 
-            // The mesh is cut in map-local units at a constant screen width, so a zoom step
-            // and a faction change are the two things that must re-ink it.
             if (dynamicMap.mapImage != null)
             {
                 float zoom = Mathf.Abs(dynamicMap.mapImage.transform.localScale.x);
@@ -152,8 +145,6 @@ namespace BoscaliSummer.Modules.Trenches.Presentation
             layer.raycastTarget = false;
             layer.SetSource(trenchManager, dynamicMap);
 
-            // Command's own front line re-asserts itself as the last sibling; the trench
-            // trace reads under it.
             layerObject.transform.SetAsLastSibling();
 
             lastZoom = Mathf.Abs(dynamicMap.mapImage.transform.localScale.x);
@@ -165,14 +156,6 @@ namespace BoscaliSummer.Modules.Trenches.Presentation
         }
     }
 
-    /// <summary>
-    /// The trench belt as curves: one mesh pass over the fire line (solid, crenellated
-    /// toward the enemy), the support and redoubt traces, the communication links and saps,
-    /// a mark per strongpoint and a tick per growth stage. Everything is drawn in map-local
-    /// units — world metres times DynamicMap's own display factor — and every stroke is
-    /// counter-scaled to a constant screen width, so zooming magnifies the curves instead of
-    /// pixelating a texture. Rebuilt on demand, never per frame while the map is closed.
-    /// </summary>
     internal sealed class TrenchMapGraphic : MaskableGraphic
     {
         private const float FireHalfWidth = 1.7f;
@@ -221,9 +204,6 @@ namespace BoscaliSummer.Modules.Trenches.Presentation
 
             IReadOnlyList<TrenchLine> lines = manager.DisplayLines;
 
-            // Zoomed in, the belt is far longer on screen than the segment budget. Widening
-            // every step keeps all of it drawn, a little coarser, instead of spending the
-            // budget on the first lines and dropping the rest.
             float step = Mathf.Max(pixel * StepPixels, Measure(lines, factor) / MaximumSegments);
             for (int i = 0; i < lines.Count; i++)
             {
@@ -247,7 +227,6 @@ namespace BoscaliSummer.Modules.Trenches.Presentation
             }
         }
 
-        /// <summary>Total drawn length of every stroke, in map-local units.</summary>
         private static float Measure(IReadOnlyList<TrenchLine> lines, float factor)
         {
             float total = 0f;
@@ -291,8 +270,6 @@ namespace BoscaliSummer.Modules.Trenches.Presentation
             return HostileInk;
         }
 
-        /// <summary>Strongpoints: one per living defender, spread over the bays, plus the
-        /// support centre, so a shot-up position visibly thins on the map.</summary>
         private static void Marks(VertexHelper vh, TrenchLine line, float factor, float pixel, Color32 ink)
         {
             int budget = Mathf.Clamp(line.DefenderCount, 0, TrenchTraceMath.DefenderBudget(line.Stage));
@@ -319,8 +296,6 @@ namespace BoscaliSummer.Modules.Trenches.Presentation
             AddRect(vh, ToLocal(anchor, factor), MarkHalfSizePixels * pixel, ink);
         }
 
-        /// <summary>Stage ticks, or a crossed-out centre once the position has no defenders
-        /// left; a cut-off line that still fights keeps its ticks under the neutralized ink.</summary>
         private static void States(VertexHelper vh, TrenchLine line, float factor, float pixel, Color32 ink)
         {
             Vector2 at = ToLocal(line.Center, factor);
@@ -346,11 +321,6 @@ namespace BoscaliSummer.Modules.Trenches.Presentation
                 Stroke(vh, traces[t], factor, step, pixel, halfWidthPixels, ink);
         }
 
-        /// <summary>
-        /// One polyline as anti-aliased strokes: a dark under-stroke for legibility over
-        /// terrain, then the ink. Stations closer than a couple of screen pixels are thinned
-        /// out, so a densely resampled curve costs no more than it reads.
-        /// </summary>
         private static void Stroke(VertexHelper vh, Vector3[] path, float factor, float step,
             float pixel, float halfWidthPixels, Color32 ink)
         {
@@ -370,7 +340,6 @@ namespace BoscaliSummer.Modules.Trenches.Presentation
             }
         }
 
-        /// <summary>NATO crenellation teeth, one per screen spacing, facing the enemy.</summary>
         private static void Teeth(VertexHelper vh, Vector3[] path, Vector3[] threat, float factor,
             float pixel, Color32 ink)
         {

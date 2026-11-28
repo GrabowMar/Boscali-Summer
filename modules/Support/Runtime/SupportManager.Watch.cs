@@ -15,17 +15,12 @@ namespace BoscaliSummer.Modules.Support.Runtime
         }
     }
 
-    /// <summary>The objective census the "leading" test of the AI factions and the ASAT victim choice read.</summary>
     internal sealed partial class SupportManager
     {
         private const float CensusSeconds = 2f;
         private readonly Dictionary<FactionHQ, (float at, ObjectiveCount count)> census =
             new Dictionary<FactionHQ, (float, ObjectiveCount)>();
 
-        /// <summary>
-        /// Ground airbases (carriers excluded): held by <paramref name="hq"/>, contested (being captured by it), total.
-        /// Capturability is not readable on this build, so every non-carrier airbase counts. Cached for 2 s per faction.
-        /// </summary>
         internal ObjectiveCount Census(FactionHQ hq)
         {
             if (hq == null) return default;

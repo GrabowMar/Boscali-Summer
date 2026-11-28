@@ -1,6 +1,5 @@
 namespace BoscaliSummer.Modules.Vanguard.Runtime
 {
-    /// <summary>GLAIVE-2S SPECTRE: the flight hands the airframe to its GlaiveDrone (server only).</summary>
     internal sealed partial class VanguardFlight
     {
         private GlaiveDrone gunDrone;
@@ -13,7 +12,7 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
 
         private void TickGunship()
         {
-            if (gunDrone == null) Detonate(); // no gun: nothing to fly for
+            if (gunDrone == null) Detonate();
             else gunDrone.TickHost();
         }
     }

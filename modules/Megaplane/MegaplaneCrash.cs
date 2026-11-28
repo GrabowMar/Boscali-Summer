@@ -7,10 +7,8 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Megaplane
 {
-    /// <summary>Collects actual static-surface contact before a disabled aircraft is removed.</summary>
     internal sealed class MegaplaneCrash : MonoBehaviour
     {
-        // Wire order. Each entry names the single native art mesh that establishes ownership.
         internal static readonly string[] GroupNames = {
             "Fuselage_Center","Fuselage_Forward","Fuselage_Cockpit","Fuselage_Aft","Fuselage_TailCone","Fuselage_Hump",
             "Wing_Root_L","Wing_Inner_L","Wing_Mid_L","Wing_Outer_L","Wing_Tip_L",
@@ -35,7 +33,7 @@ namespace BoscaliSummer.Modules.Megaplane
         internal bool Impacted { get; private set; }
         private AeroPart[] owners;
         private static (int group, Vector3 point)[] contactSamples;
-        // Sample the exterior of the actual sections, including widely separated wing and engine extremities.
+
         private static readonly (int group, Vector3 point)[] Keel = {
             (0,new Vector3(0,-11.8f,0)), (1,new Vector3(0,-11.8f,37)),
             (3,new Vector3(0,-10,-35)), (4,new Vector3(0,6,-88)),
@@ -80,7 +78,6 @@ namespace BoscaliSummer.Modules.Megaplane
                 var best = new Vector3[directions.Length];
                 foreach (MegaplaneHitbox hit in hitboxes)
                 {
-                    // The retained crew shell uses several convex shields around its open equipment bays.
                     if (hit.Owner != owners[group] || hit.name != name && !hit.name.StartsWith("ForeHullProxy_", StringComparison.Ordinal)) continue;
                     var frame = transform.worldToLocalMatrix * hit.transform.localToWorldMatrix;
                     hit.GetComponent<MeshCollider>().sharedMesh.GetVertices(vertices);
@@ -130,8 +127,7 @@ namespace BoscaliSummer.Modules.Megaplane
             Quaternion rotation = aircraft.rb.rotation;
             Vector3 step = origin - previousOrigin;
             bool continuous = hasPrevious && step.sqrMagnitude < 6400f;
-            // Remote owner rigidbodies can be kinematic on the server. Measure network motion
-            // in global coordinates so a floating-origin shift cannot look like an impact.
+
             Vector3 reported = aircraft.rb.velocity;
             remoteSampleTime += Time.fixedDeltaTime;
             if (aircraft.LocalSim || reported.sqrMagnitude > 1f) incoming = reported;
@@ -175,8 +171,7 @@ namespace BoscaliSummer.Modules.Megaplane
                     {
                         float t = a.y / (a.y - b.y);
                         Vector3 sea = Vector3.Lerp(a,b,t) + Datum.originPosition;
-                        // A fast coast crossing may pass both rock and sea level in one tick.
-                        // Even a keel point already inside the bank must not produce a splash.
+
                         float rise = Mathf.Max(200f,a.y + 2f);
                         if (Physics.Raycast(sea+Vector3.up*rise,Vector3.down,out RaycastHit bank,rise+.01f,
                             PhysicsLayers.StaticsMask,QueryTriggerInteraction.Ignore) && !IsWater(bank.collider))
@@ -243,8 +238,7 @@ namespace BoscaliSummer.Modules.Megaplane
                 if (stage >= 2) report.HeavilyDamagedSkin |= flag;
             }
             Impacted = true;
-            // A dying native pilot can disable the unit immediately; let the reliable damage,
-            // pilot spawn and camera handoff reach observers before the underlying identity despawns.
+
             removeAfter = Time.time + (aircraft.HasEjected() ? 12f : 3f);
             try
             {
@@ -255,8 +249,7 @@ namespace BoscaliSummer.Modules.Megaplane
             {
                 Conceal();
                 if (!aircraft.disabled) aircraft.DisableUnit();
-                // A bail-out already in progress owns its seats. Each intact surviving seat
-                // otherwise becomes the native rescue unit with its original player and faction.
+
                 if (!aircraft.HasEjected())
                     for (int i=0; i<aircraft.pilots.Length; i++)
                         if (OnBoard(aircraft.pilots[i])) aircraft.SpawnEjectingPilot(i);
@@ -268,8 +261,6 @@ namespace BoscaliSummer.Modules.Megaplane
 
         private void ApplyCrewImpact(float closing)
         {
-            // The normal loss of velocity loads the seat. Allow 40 ms for deformation of the
-            // hull, and use the game's own 20 g threshold and injury curve for the resulting pulse.
             float g = closing/(9.81f*.04f);
             if (g <= 20f) return;
             float damage = .007f*(g*g-400f);
@@ -278,7 +269,7 @@ namespace BoscaliSummer.Modules.Megaplane
             {
                 if (!OnBoard(p)) continue;
                 p.TakeDamage(0f,0f,1f,0f,damage,PersistentID.None);
-                // Mirage runs the native damage RPC locally only for observing host players.
+
                 if (!localDamage) p.ApplyDamage(0f,0f,0f,damage);
             }
         }
@@ -295,8 +286,7 @@ namespace BoscaliSummer.Modules.Megaplane
             var camera = SceneSingleton<CameraStateManager>.i;
             if (escaped && followedFromSeat && camera != null && camera.followingUnit == null)
                 camera.SetFollowingUnit(survivor);
-            // Native pilot death already resolves a no-respawn mission. A survivor evacuating
-            // a wreck takes the same mission exit as the native airborne jettison sequence.
+
             if (escaped && !alreadyEvacuated && !MissionHelper.CanRespawn && GameManager.gameResolution == GameResolution.Ongoing)
                 GameManager.FinishGame(GameResolution.Defeat);
             player.RemoveAircraft(aircraft);
@@ -314,16 +304,13 @@ namespace BoscaliSummer.Modules.Megaplane
             followedFromSeat = camera != null && (camera.followingUnit == aircraft || camera.transform.IsChildOf(transform));
             releaseSeat = GameManager.IsLocalAircraft(aircraft) && aircraft.pilots.Length > 0 && aircraft.pilots[0] != null;
             alreadyEvacuated = releaseSeat && aircraft.pilots[0].ejected;
-            // Cockpit and orbit both parent the native camera/pivot to the airframe. Free
-            // them before this traversal or destroying the aircraft can destroy the camera.
+
             if (followedFromSeat) camera.SetFollowingUnit(null);
-            // Stock Aircraft.OnDestroy also destroys previously detached, independent rigidbodies.
-            // Give those original fragments a short final flight; never recreate them in this wreck.
+
             foreach (AeroPart owner in owners)
                 if (owner != null && owner.IsDetached() && !owner.transform.IsChildOf(transform) &&
                     owner.gameObject.activeInHierarchy) { removeAfter = Mathf.Max(removeAfter,Time.time+12f); break; }
-            // Leave the aircraft identity available for native kill reporting/despawn. The
-            // only visible copy of a surviving section is now in the detached wreck field.
+
             foreach (Renderer r in GetComponentsInChildren<Renderer>(true)) r.forceRenderingOff = true;
             foreach (Light light in GetComponentsInChildren<Light>(true)) light.enabled = false;
             foreach (Collider c in GetComponentsInChildren<Collider>(true)) c.enabled = false;
@@ -340,8 +327,6 @@ namespace BoscaliSummer.Modules.Megaplane
 
         internal async UniTask RemoveAfterImpact(float vanillaDelay)
         {
-            // A carrier disabled at altitude can take several minutes to reach terrain.
-            // A mission return, editor removal or explicit despawn keeps its normal path.
             var token = destroyCancellationToken;
             for (float age = 0f; age < 600f && !token.IsCancellationRequested; age += 1f)
             {
@@ -353,9 +338,6 @@ namespace BoscaliSummer.Modules.Megaplane
         }
     }
 
-    // A previously disabled carrier can still receive native pilot damage or finish a
-    // pre-impact ejection. Those callbacks must not credit the kill twice, start a second
-    // evacuation, or return the destroyed aircraft to inventory when it settles at a base.
     [HarmonyPatch]
     internal static class MegaplaneCrashLifecyclePatch
     {

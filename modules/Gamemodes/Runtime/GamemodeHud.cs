@@ -6,7 +6,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Gamemodes.Runtime
 {
-    /// <summary>Match changes use the common HUD's transient notice line; ongoing status lives in the HUD and MIS.</summary>
     internal sealed class GamemodeHud : MonoBehaviour, ISceneService
     {
         private GamemodeRuntime runtime;
@@ -30,7 +29,7 @@ namespace BoscaliSummer.Modules.Gamemodes.Runtime
             }
             if (!state.Ready || !ModuleServices.TryGet<IHudBoard>(out var board)) return;
             string score = state.HasScores ? "BDF " + state.Score0 + " : " + state.Score1 + " PALA" : state.Detail;
-            // The live countdown never refreshes a notice's dwell. A phase, score, cargo or route change speaks once.
+
             string detail = score + (state.HasScores && !string.IsNullOrEmpty(state.Detail) ? " / " + state.Detail : "") +
                 (string.IsNullOrEmpty(state.Route) ? "" : " / " + state.Route);
             string notice = state.Name + " / " + state.Phase + " / " + detail;

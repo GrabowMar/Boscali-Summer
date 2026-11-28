@@ -3,21 +3,15 @@ using BoscaliSummer.Core.Contracts;
 
 namespace BoscaliSummer.Modules.Hud.Domain
 {
-    /// <summary>Which gauges the four slots of the gauge line show and how they pack into it (LAYOUT.md 3.6), pure.</summary>
     internal static class GaugeRow
     {
         public const int Slots = 4;
-        /// <summary>A gauge is its glyph (6 radius about x + 8; the words start at x + <see cref="GlyphW"/>), its label, <see cref="WordGap"/>, its value and, while there is room, <see cref="SubGap"/> and its sub-word.</summary>
+
         public const float GlyphW = 22f, WordGap = 6f, SubGap = 8f;
 
-        /// <summary>The width of one gauge from the widths of its words (each rounded up); no sub-word when <paramref name="sub"/> is 0.</summary>
         public static float Width(float label, float value, float sub) =>
             GlyphW + (float)Math.Ceiling(label) + WordGap + (float)Math.Ceiling(value) + (sub > 0f ? SubGap + (float)Math.Ceiling(sub) : 0f);
 
-        /// <summary>
-        /// Pack gauges of <paramref name="widths"/> from the left, <see cref="ScopeLayout.GaugeSpace"/> apart, none split, into lines of <see cref="ScopeLayout.WingW"/>: each gauge's x and row (0, 1, ...). Returns the rows
-        /// used (0 for no gauge), however many that is.
-        /// </summary>
         public static int Pack(ReadOnlySpan<float> widths, Span<float> x, Span<int> row)
         {
             int rows = widths.Length == 0 ? 0 : 1;
@@ -33,7 +27,6 @@ namespace BoscaliSummer.Modules.Hud.Domain
             return rows;
         }
 
-        /// <summary>How many lines <paramref name="widths"/> take (see <see cref="Pack"/>).</summary>
         public static int Lines(ReadOnlySpan<float> widths)
         {
             Span<float> x = stackalloc float[widths.Length];
@@ -41,10 +34,6 @@ namespace BoscaliSummer.Modules.Hud.Domain
             return Pack(widths, x, row);
         }
 
-        /// <summary>
-        /// The gauge line for <paramref name="count"/> gauges whose words are <paramref name="label"/>, <paramref name="value"/> and <paramref name="sub"/> wide: the sub-words stay while two lines hold the gauges, and if two lines
-        /// still do not hold them none shows its sub-word (<paramref name="subs"/> false). Fills <paramref name="widths"/> to match and returns the lines used, 0 to 2.
-        /// </summary>
         public static int Lay(float[] label, float[] value, float[] sub, int count, float[] widths, out bool subs)
         {
             int lines = 0;
@@ -59,10 +48,6 @@ namespace BoscaliSummer.Modules.Hud.Domain
             return Math.Min(lines, 2);
         }
 
-        /// <summary>
-        /// The page's own gauges first (in its order), then the registered ones by rank (registration order among equals), skipping any
-        /// whose id the page already shows, at most <see cref="Slots"/>. Returns how many slots are filled.
-        /// </summary>
         public static int Merge(GaugeSpec[] page, int pageCount, GaugeSpec[] registered, int registeredCount, GaugeSpec[] into)
         {
             int n = 0;

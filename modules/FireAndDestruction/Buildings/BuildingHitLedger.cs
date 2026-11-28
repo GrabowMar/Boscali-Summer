@@ -7,7 +7,6 @@ using UnityEngine.Rendering.Universal;
 
 namespace BoscaliSummer.Fire
 {
-    /// <summary>Bounded local impact residue and concrete bursts. Never edits native meshes or damage.</summary>
     internal sealed class BuildingHitLedger : MonoBehaviour, ISceneService
     {
         private struct Mark { internal GameObject Object; internal DecalProjector Projector; internal int Owner; }
@@ -27,7 +26,7 @@ namespace BoscaliSummer.Fire
         private readonly CollapseBurstPool dust = new CollapseBurstPool(6);
         private readonly BurnScarPool ashPool = new BurnScarPool();
         private int markHead, scarHead;
-        // Set by FireAndDestructionModule.Install.
+
         private BoscaliSummer.Modules.FireAndDestruction.Configuration.FireAndDestructionSettings Fire { get; set; }
         internal void Configure(BoscaliSummer.Modules.FireAndDestruction.Configuration.FireAndDestructionSettings fire) => Fire = fire;
         private void Awake() => Instance = this;
@@ -42,16 +41,14 @@ namespace BoscaliSummer.Fire
             if (GameManager.IsHeadless || !Fire.ImpactScorchEnabled.Value || power < HitEscalation.MinBlastPower) return;
             RuinAftermathManager.Instance?.Poke(origin, power);
             if (building == null) return;
-            // Frag traces may notify the same building many times for one detonation.
-            // Reject the duplicates before collecting its colliders and tracing them again.
+
             if (!CanCount(building.GetInstanceID(), Time.timeSinceLevelLoad)) return;
             colliders.Clear(); building.GetComponentsInChildren(false, colliders);
             bool found = false; float nearest = float.MaxValue; RaycastHit surface = default;
             foreach (Collider collider in colliders)
             {
                 if (collider == null || collider.isTrigger) continue;
-                // Native collider rays give a real point and normal. Aim at the nearest point of the
-                // collider's box, not its centre, so a blast high on a tower marks the tower up there.
+
                 Bounds bounds = collider.bounds;
                 Vector3 direction = bounds.ClosestPoint(origin) - origin;
                 if (direction.sqrMagnitude < 0.25f) direction = bounds.center - origin;
@@ -74,8 +71,7 @@ namespace BoscaliSummer.Fire
             for (int budget = 0; budget < 2 && gunHits.Count > 0; budget++)
             {
                 Vector3 point = gunHits.Dequeue().ToLocalPosition();
-                // Cannon hits only make chips: unlike explosive breaches they have no
-                // persistent geometry to preserve when the camera is far away.
+
                 if (!Fire.ImpactScorchEnabled.Value || !BuildingCarver.InVisualRange(point)) continue;
                 RuinAftermathManager.Instance?.Poke(point, 0f);
                 int count = Physics.OverlapSphereNonAlloc(point, 4f, overlaps, PhysicsLayers.StaticsMask, QueryTriggerInteraction.Ignore);
@@ -124,7 +120,7 @@ namespace BoscaliSummer.Fire
             mark.Owner = owner; marks[slot] = mark;
             if (mark.Object == null) return;
             mark.Object.name = "BoscaliSummer.ImpactResidue"; mark.Object.SetActive(true);
-            // Thin projection prevents a front-wall impact staining floors or the opposite wall.
+
             ConfigureProjector(mark.Object, mark.Projector, point, normal, Mathf.Clamp(size * 0.65f, 0.35f, 7f), 0.6f, material);
             if (mark.Projector != null) mark.Projector.fadeFactor = 0.48f;
         }
@@ -146,10 +142,8 @@ namespace BoscaliSummer.Fire
             ConfigureProjector(mark, residue, localPosition, Vector3.up, size,
                 Mathf.Clamp(size * 0.12f, 2f, 6f), ScorchDecalMaterialResolver.Resolve());
             if (residue != null) residue.fadeFactor = 0.28f;
-
         }
 
-        /// <summary>Tree rows burn to an ash bed, not a building scar.</summary>
         internal void StampTreeRowAsh(GlobalPosition position, float footprintX, float footprintZ)
         {
             if (GameManager.IsHeadless || !Fire.ImpactScorchEnabled.Value) return;
@@ -201,7 +195,6 @@ namespace BoscaliSummer.Fire
             projector.drawDistance = 3500f;
             if (material != null) projector.material = material;
         }
-
 
         private void Clear()
         {

@@ -2,7 +2,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Spooktober.Runtime
 {
-    /// <summary>Three shared draws per alien hull/growth field: obsidian, exposed ribs and its molten interior.</summary>
     internal static class HellMaterials
     {
         private static Material[] shared;

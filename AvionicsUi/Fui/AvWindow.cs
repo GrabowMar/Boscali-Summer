@@ -6,10 +6,6 @@ using UnityEngine.UI;
 
 namespace NOAvionics
 {
-    /// <summary>
-    /// Floating window chrome (OPS window, event desk): own root canvas, draggable title bar,
-    /// close control, blur-behind (opt-in) or frosted glass, scrolling AvFlow body, footer.
-    /// </summary>
     public sealed class AvWindow
     {
         private const float TitleH = 30f;
@@ -32,7 +28,7 @@ namespace NOAvionics
         public AvTicker Ticker { get; }
         public AvFlow Body { get; }
         public AvFooter Footer { get; }
-        /// <summary>The title-bar close control (set its Help to name the hotkey, e.g. "Close (Esc)").</summary>
+
         public AvControl CloseControl { get; private set; }
         public bool Visible => visible;
         public event Action Closed;
@@ -41,9 +37,6 @@ namespace NOAvionics
         {
             if (uiRoot == null || uiRoot.GetComponentInParent<Canvas>() == null)
             {
-                // Not under a UI canvas: host the window in its own scaled overlay canvas. The window must not
-                // BE that root canvas — Unity drives a root canvas's rect to full screen, so the frame would
-                // cover the screen while the content kept its w×h layout (the EVN field-archive bug).
                 var hostGo = new GameObject("AvWindowHost " + id, typeof(RectTransform));
                 if (uiRoot != null) hostGo.transform.SetParent(uiRoot, false);
                 var hostCanvas = hostGo.AddComponent<Canvas>();
@@ -56,7 +49,7 @@ namespace NOAvionics
                 uiRoot = hostGo.transform;
                 host = hostGo;
             }
-            // Never taller or wider than the 1080p reference screen, whoever hosts the window.
+
             w = Mathf.Min(w, 1880f); h = Mathf.Min(h, 1040f);
             var go = new GameObject("AvWindow " + id, typeof(RectTransform));
             Root = (RectTransform)go.transform;
@@ -87,7 +80,7 @@ namespace NOAvionics
             else frost.enabled = false;
 
             frame = AvFrame.Add(Root, "Frame", AvChamfer.Diagonal(6f)); AvLay.Fill(frame.rectTransform);
-            frame.Bracket = 6f; frame.raycastTarget = true;   // swallow clicks so they do not reach the map
+            frame.Bracket = 6f; frame.raycastTarget = true;
             titleBack = AvLay.Solid(Root, "TitleBar", Color.clear);
             AvSurfaceGradient.ApplyHeader(titleBack);
             AvLay.Place(titleBack.rectTransform, 0f, 0f, w, TitleH);
@@ -141,11 +134,9 @@ namespace NOAvionics
             Closed?.Invoke();
         }
 
-        /// <summary>A solid window: no blur or frost, nothing behind it shows through. For windows that open over other screens' text.</summary>
         public bool Opaque { get => opaque; set { if (opaque == value) return; opaque = value; SyncBlurLease(); UpdateBlur(); Restyle(); } }
         private bool opaque;
 
-        /// <summary>Optional window-specific glass tint and frame; other windows keep the shared theme.</summary>
         public void SetSurface(Color fill, Color border)
         {
             surfaceFill = fill;
@@ -155,8 +146,6 @@ namespace NOAvionics
 
         private void Refresh() { FitIntoCanvas(); UpdateBlur(); }
 
-        // Some callers author their maps and columns directly under Root. Fit the entire authored window,
-        // preserving those coordinates; resizing only the shared body would leave their controls outside it.
         private void FitIntoCanvas(bool force = false)
         {
             var bounds = canvas.rootCanvas.transform as RectTransform;
@@ -195,20 +184,20 @@ namespace NOAvionics
             RenderTexture rt = AvBlurSource.Enabled ? AvBlurSource.Texture : null;
             blur.enabled = rt != null;
             frost.enabled = rt == null && hasFrost && AvFxDriver.Tier != AvFxTier.Off;
-            // Without blur or frost behind it the frame is the only thing between the window and the MFD.
+
             bool nowGlassy = blur.enabled || frost.enabled;
             if (nowGlassy != glassy) { glassy = nowGlassy; Restyle(); }
             if (rt == null) return;
             blur.texture = rt;
             Vector3[] c = corners;
-            Root.GetWorldCorners(c);  // overlay canvas: world == screen
+            Root.GetWorldCorners(c);
             blur.uvRect = new Rect(c[0].x / Screen.width, c[0].y / Screen.height, (c[2].x - c[0].x) / Screen.width, (c[2].y - c[0].y) / Screen.height);
         }
 
         private void Restyle()
         {
             AvStyle w = AvStyleHost.FuiStyle("window");
-            // Keep a little blurred-world transmission without letting bright skies wash out the reading surface.
+
             Color fill = surfaceFill ?? AvStyleHost.Resolve(w.Background, AvTheme.Ground);
             float alpha = opaque ? 1f : glassy ? (surfaceFill.HasValue ? fill.a : .92f) : surfaceFill.HasValue ? Mathf.Max(fill.a, .97f) : .97f;
             frame.Paint(fill.WithAlpha(alpha), surfaceBorder ?? AvStyleHost.Resolve(w.Border, AvTheme.Frame));
@@ -240,7 +229,6 @@ namespace NOAvionics
             private void OnDestroy() => Owner?.ReleaseBlur();
         }
 
-        /// <summary>Destroys a window-owned object (the host canvas, the frost material) together with the window.</summary>
         private sealed class Reaper : MonoBehaviour
         {
             public UnityEngine.Object Target;

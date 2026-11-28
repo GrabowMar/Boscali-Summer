@@ -2,25 +2,17 @@ using BoscaliSummer.Core.Contracts;
 
 namespace BoscaliSummer.Modules.Command.Domain
 {
-    /// <summary>What a card button does. The map card runs it through the hub, the one command path. The card sits beside its own tag, so it has no
-    /// "fly the map here" verb: a card with nothing to commit has no button row.</summary>
     internal enum StrCardAct : byte { None, Pick, Accept }
 
-    /// <summary>One button of the card: its word, its action, the item the action is aimed at and the gate as of the model it was built from.</summary>
     internal struct StrCardButton
     {
         public string Label;
         public StrCardAct Act;
-        /// <summary>The item the hub call names: the proposal, the sortie (a post's ticket) or the item to fly to.</summary>
+
         public StrItemId Target;
         public StrAct Gate;
     }
 
-    /// <summary>
-    /// What the click card of the map shows for the selected item, as data (annex 05 P10): the tag and chip, the title, at most four lines, and the one
-    /// primary button that commits beside an optional second one. Every word is the model's, so the card and the panel never disagree. A refused
-    /// button's reason is also in <see cref="Reason"/>, the card's footer line.
-    /// </summary>
     internal sealed class StrCardPlan
     {
         public const int MaxLines = 4;
@@ -34,7 +26,6 @@ namespace BoscaliSummer.Modules.Command.Domain
         public StrCardButton Primary, Secondary;
         public string Reason = "";
 
-        /// <summary>Fills the plan in place. An item that is not on the board (or no model) builds an empty, invalid card.</summary>
         public static void Build(StrCardPlan into, StrViewModel vm, StrItemId id)
         {
             if (into == null) return;
@@ -85,9 +76,9 @@ namespace BoscaliSummer.Modules.Command.Domain
                 if (vm.Fronts[i] != null && vm.Fronts[i].Id == id) { f = vm.Fronts[i]; break; }
             if (f == null) return;
             Start(f.Tag, "", f.Name, f.Ink);
-            // One labelled line: a bare share read as a score, so it says whose it is.
+
             Line(f.StatusText, "HOSTILE " + f.PressureText, f.TrendText);
-            // A front with a proposal on it commits that proposal from here; without one there is nothing to press.
+
             StrProposalRow offer = f.Offer.IsNone ? null : StrGate.Proposal(vm, f.Offer);
             if (offer == null) return;
             Line("OFFER " + f.OfferText);
@@ -129,7 +120,6 @@ namespace BoscaliSummer.Modules.Command.Domain
             Tag = tag ?? ""; Chip = chip ?? ""; Title = title ?? ""; Ink = ink;
         }
 
-        // The words of a line joined by the middle dot, skipping any that are empty; a line with nothing to say is not added.
         private void Line(string a, string b = "", string c = "")
         {
             if (LineCount >= MaxLines) return;

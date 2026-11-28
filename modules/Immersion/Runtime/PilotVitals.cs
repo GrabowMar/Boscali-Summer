@@ -5,10 +5,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Immersion.Runtime
 {
-    /// <summary>
-    /// Reads vanilla GLOC (private bloodPressure/stamina/conscious), inbound missiles, hit pulses and whether the
-    /// airframe is crippled. Damage costs nothing per frame: the airframe is looked at only when a hit lands.
-    /// </summary>
     internal sealed class PilotVitals
     {
         private static readonly AccessTools.FieldRef<GLOC, float> BloodPressure = Ref<float>("bloodPressure");
@@ -31,7 +27,7 @@ namespace BoscaliSummer.Modules.Immersion.Runtime
             struck = true;
             if (blastDamage >= FoleyMath.WarheadBlast) blast = true;
         }
-        /// <summary>Clear hit pulses once a physiology step actually consumed them.</summary>
+
         internal void ConsumeHits() { hits = 0; blast = false; }
 
         internal PilotVitalsSample Read(Aircraft followed)
@@ -39,7 +35,7 @@ namespace BoscaliSummer.Modules.Immersion.Runtime
             Pilot current = followed != null && followed.pilots != null && followed.pilots.Length > 0 ? followed.pilots[0] : null;
             if (followed != aircraft || current != pilot) Bind(followed, current);
             if (pilot != null && Time.unscaledTime >= resolveAt) Resolve();
-            // The airframe is inspected when a hit lands, then every 2 s while crippled so a repair is noticed.
+
             if (struck || (critical && Time.unscaledTime >= checkAt))
             {
                 struck = false;
@@ -69,11 +65,10 @@ namespace BoscaliSummer.Modules.Immersion.Runtime
             blast = critical = false;
             startParts = value != null && value.partLookup != null ? value.partLookup.Count : 0;
             startHealth = PartHealth(value, out _);
-            struck = value != null; // one look on entry, so an already crippled aircraft is recognised
+            struck = value != null;
             warning = value != null ? value.GetComponent<MissileWarning>() : null;
         }
 
-        // Crippled: destroyed, a part torn off, or a fifth of the part health it had on entry gone. Approximate by design.
         private bool Crippled()
         {
             if (aircraft == null) return false;
@@ -97,8 +92,6 @@ namespace BoscaliSummer.Modules.Immersion.Runtime
             return health;
         }
 
-        // PilotPlayerState adds a GLOC on every EnterState; the newest enabled one is simulated.
-        // Re-checked every 2 s into a reused list, so a re-entered player state is picked up.
         private void Resolve()
         {
             resolveAt = Time.unscaledTime + 2f;

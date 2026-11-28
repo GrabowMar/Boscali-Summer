@@ -7,64 +7,54 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Vanguard.Runtime
 {
-    /// <summary>
-    /// SKYWELL server (v5): the tender state machine of every kit. Stowed -> Deploying -> Tow -> Approach -> Station -> Service ->
-    /// Return -> Tow, and Stowing back to Stowed. A friendly receiver that holds the service zone (SkywellZone: within 120 m of the
-    /// tow position, under 15 m/s relative speed, under 25 deg of relative roll) for a second is served: the tender flies under
-    /// its belly, holds station, and runs the pit stop (skywellPit.cs: fuel from the tanker's stock, one hand-off per round from the
-    /// 6-round magazine) through vanilla Refuel / RpcRearm. The receiver outside the zone for more than 2 s breaks the service and the
-    /// tender returns to the tow position. Nothing here, or anywhere in SKYWELL, ever moves a receiver: AI receivers that need service
-    /// are called in and fly to the hold slot on their own flight loop (SkywellVisuals.SteerAfterPilot). AI tankers deploy on their own.
-    /// </summary>
     internal sealed partial class SkywellService : MonoBehaviour, ISceneService, ISkywellTenderView
     {
         public const float FuelStockKg = 8000f;
-        public const float AiEngageRange = 1500f;   // host: AI receivers astern within this of the zone are called in
+        public const float AiEngageRange = 1500f;
         private const float TickInterval = 0.1f;
         private const float ScanInterval = 2f;
-        private const float AiMinAltitude = 150f;    // an AI below this is on the ground or on approach: never called in, never steered
+        private const float AiMinAltitude = 150f;
         private const float ReceiverCooldown = 30f;
-        private const float CappedCooldown = 5f;     // a capped stop (jobs dropped) lets the pilot fly the zone again quickly
+        private const float CappedCooldown = 5f;
         private const float AbortCooldown = 5f;
-        internal const float HotBreakCooldown = 8f;  // also the local re-entry lockout the HUD shows
-        private const float EngageTimeout = 75f;     // a called-in AI that never makes the zone
-        private const float StrikeCooldown = 30f;    // per failed call-in: the same AI is not hijacked again at once
+        internal const float HotBreakCooldown = 8f;
+        private const float EngageTimeout = 75f;
+        private const float StrikeCooldown = 30f;
         private const float MaxStrikeCooldown = 120f;
         private const float LostFlagSeconds = 3f;
         private const float RefusedFlagSeconds = 3f;
-        private const float RestockRadius = 3000f;   // a landed tanker this close to a friendly field is reloaded
+        private const float RestockRadius = 3000f;
 
         private sealed class Kit
         {
             public Aircraft Tanker;
             public TenderState State;
             public float StateStart, StateEnd;
-            public Aircraft Receiver;              // served (Approach .. Service)
-            public Aircraft Caller;                // AI called in: it flies to the hold slot, the tender waits at the tow position
+            public Aircraft Receiver;
+            public Aircraft Caller;
             public float CallEnd;
             public float FuelKg = FuelStockKg;
             public int Rounds = SkywellMagazine.Rounds;
             public float LastToggle = -10f;
             public bool StowRequested, OverSpeed, Reeling;
             public ZoneExit Exit;
-            public readonly Dictionary<Aircraft, ZoneHold> InZone = new Dictionary<Aircraft, ZoneHold>(); // per kit: another kit must never reset these
-            public Vector3 TenderAt = SkywellZone.Tow;  // where the tender was (deck axes) when it last let go of a receiver ...
-            public float TenderSince = -100f;           // ... and when: it has been flying home since
-            public int NextLane;                   // break lane of the next served AI
-            public uint ReleasedId;                // last receiver let go (published with its reason and cooldown)
+            public readonly Dictionary<Aircraft, ZoneHold> InZone = new Dictionary<Aircraft, ZoneHold>();
+            public Vector3 TenderAt = SkywellZone.Tow;
+            public float TenderSince = -100f;
+            public int NextLane;
+            public uint ReleasedId;
             public byte ReleaseKind;
             public float ReleasedUntil;
-            public PitJob Preview;                 // the job the tender will serve first (planned when the receiver holds the zone)
-            // Pit stop
+            public PitJob Preview;
+
             public readonly List<PitJob> Jobs = new List<PitJob>();
-            public int JobIndex;                   // jobs committed so far
+            public int JobIndex;
             public float JobStart, JobEnd, TransferStart, HotUntil, LostUntil, RefusedUntil, NextHotCheck;
             public bool Replan, JobCommitted;
-            public ushort Flags;                   // persistent PitFlags of the last stop (the transient ones are added at publish)
+            public ushort Flags;
             public ushort PitTenths;
         }
 
-        /// <summary>A just-served AI receiver peels off to a clear lane for a few seconds before its own pilot takes over again.</summary>
         private struct BreakOrder
         {
             public Aircraft Tanker;
@@ -75,8 +65,8 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
         private static SkywellService instance;
         private readonly Dictionary<Aircraft, Kit> kits = new Dictionary<Aircraft, Kit>();
         private readonly Dictionary<Aircraft, float> cooldown = new Dictionary<Aircraft, float>();
-        private readonly Dictionary<Aircraft, float> lockout = new Dictionary<Aircraft, float>(); // hot-break: nobody re-enters at once
-        private readonly Dictionary<Aircraft, int> strikes = new Dictionary<Aircraft, int>();   // called-in AIs that never made the zone
+        private readonly Dictionary<Aircraft, float> lockout = new Dictionary<Aircraft, float>();
+        private readonly Dictionary<Aircraft, int> strikes = new Dictionary<Aircraft, int>();
         private readonly Dictionary<Aircraft, BreakOrder> breaks = new Dictionary<Aircraft, BreakOrder>();
         private readonly List<Aircraft> drop = new List<Aircraft>();
         private float nextTick, nextScan;
@@ -95,16 +85,15 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             SkywellBoard.HotLockUntil = 0f;
         }
 
-        /// <summary>Server: flip the kit on the sender's own aircraft (ignored without a kit station).</summary>
         public static void Toggle(Aircraft tanker)
         {
             if (instance == null || tanker == null || tanker.disabled || SkywellBoard.KitStation(tanker) == null) return;
             Kit kit = instance.KitOf(tanker);
             float now = Time.timeSinceLevelLoad;
-            if (now - kit.LastToggle < 0.75f) return; // held trigger
+            if (now - kit.LastToggle < 0.75f) return;
             kit.LastToggle = now;
             if (kit.State == TenderState.Stowed) instance.TryDeploy(kit, now, true);
-            else if (!SkywellTender.Moving(kit.State)) instance.RequestStow(kit, now); // the deck is locked while it moves
+            else if (!SkywellTender.Moving(kit.State)) instance.RequestStow(kit, now);
         }
 
         public static float FuelKg(Aircraft tanker) =>
@@ -128,10 +117,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
         public static int Rounds(Aircraft tanker) =>
             instance != null && tanker != null && instance.kits.TryGetValue(tanker, out Kit k) ? k.Rounds : -1;
 
-        /// <summary>
-        /// Host: the slots the steered AI receivers fly to right now, whichever kit serves them or called them in: a receiver being
-        /// served (or called in) flies to the hold slot, a just-served one to its break lane.
-        /// </summary>
         internal static void CollectSlots(Dictionary<Aircraft, SkywellSlot> into)
         {
             if (instance == null) return;
@@ -176,7 +161,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
                 }
                 if ((kit.HotUntil > 0f && now >= kit.HotUntil) || (kit.LostUntil > 0f && now >= kit.LostUntil) || (kit.RefusedUntil > 0f && now >= kit.RefusedUntil))
                 {
-                    // The flags last 3 s: the red notices are the receiver's, and the refusal is the pilot's.
                     if (now >= kit.HotUntil) kit.HotUntil = 0f;
                     if (now >= kit.LostUntil) kit.LostUntil = 0f;
                     if (now >= kit.RefusedUntil) kit.RefusedUntil = 0f;
@@ -232,8 +216,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             }
         }
 
-        // ---- deploy / stow
-
         private void TryDeploy(Kit kit, float now, bool announce)
         {
             Aircraft t = kit.Tanker;
@@ -241,7 +223,7 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             {
                 if (announce)
                 {
-                    kit.RefusedUntil = now + RefusedFlagSeconds; // the tanker's HUD says why (too low or too fast)
+                    kit.RefusedUntil = now + RefusedFlagSeconds;
                     Publish(kit);
                 }
                 return;
@@ -250,7 +232,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             Enter(kit, TenderState.Deploying, now + SkywellTender.DeploySeconds, now);
         }
 
-        /// <summary>The tender goes home, then the deck stows (at once when it is already at the tow position).</summary>
         private void RequestStow(Kit kit, float now)
         {
             if (kit.State == TenderState.Stowed || kit.State == TenderState.Stowing) return;
@@ -259,10 +240,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             else Publish(kit);
         }
 
-        /// <summary>
-        /// Tether limits while the kit is out: above 140 m/s the HUD warns, above 160 m/s (or below 150 m radar altitude, on the way
-        /// down) the winch reels the tender in and the deck stows by itself.
-        /// </summary>
         private void Limits(Kit kit, float now)
         {
             if (kit.State == TenderState.Stowed || kit.State == TenderState.Stowing)
@@ -302,7 +279,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             }
         }
 
-        /// <summary>A landed, parked tanker near a friendly field is reloaded: the fuel stock and the magazine.</summary>
         private void Restock(Kit kit, float now)
         {
             if (kit.FuelKg >= FuelStockKg - 1f && kit.Rounds >= SkywellMagazine.Rounds) return;
@@ -318,10 +294,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             Publish(kit);
         }
 
-        /// <summary>
-        /// An AI that can be handed to the zone flight loop: well off the ground, gear up, and not in the taxi, take-off, landing or
-        /// parked pilot state (those fly the runway, and the hold would aim a ground jet at the sky).
-        /// </summary>
         internal static bool AiFlyable(Aircraft r)
         {
             if (r == null || r.disabled || r.Player != null || !(r.autopilot is AutopilotPlane)) return false;
@@ -333,7 +305,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
                    !ReferenceEquals(state, pilot.AILandingState) && !ReferenceEquals(state, pilot.parkedState);
         }
 
-        /// <summary>Anyone (any side, player or AI, the receiver itself aside) within 35 m of this kit's hold slot: a call-in would fly into them.</summary>
         private static bool SlotBusy(Kit kit, Aircraft except)
         {
             Vector3 slot = new SkywellSlot(kit.Tanker, SkywellZone.HoldSlot).World;
@@ -348,11 +319,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             return false;
         }
 
-        /// <summary>
-        /// Tender at the tow position (or still flying home): the friendly aircraft that has held the zone for a second and needs
-        /// service goes first (nearest the tow position). On the slow scan an AI astern that needs service but is not there yet is
-        /// called in and flies itself to the hold slot, provided nobody is sitting in the way of the slot.
-        /// </summary>
         private void ScanForReceiver(Kit kit, float now, bool scan)
         {
             Aircraft tanker = kit.Tanker;
@@ -402,7 +368,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             if (kit.Caller != null) CheckCaller(kit, now);
         }
 
-        /// <summary>A called-in AI must keep flying the zone's slot: it leaves the sky, someone sits in its slot, or it never arrives.</summary>
         private void CheckCaller(Kit kit, float now)
         {
             Aircraft c = kit.Caller;
@@ -419,7 +384,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             kit.Caller = null;
         }
 
-        /// <summary>The receiver holds the zone: the tender has this long to come from where it is (home, or still flying home from the last stop) to its belly.</summary>
         private void BeginApproach(Kit kit, Aircraft r, float now)
         {
             SkywellBoard.Rel(kit.Tanker, r, out Vector3 rel, out _, out _, out _);
@@ -429,19 +393,17 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             kit.Receiver = r;
             kit.Caller = null;
             kit.Exit.Reset();
-            kit.HotUntil = kit.LostUntil = 0f; // the red flags are the visuals of the receiver they hit, not of whoever is served next
+            kit.HotUntil = kit.LostUntil = 0f;
             kit.Flags = 0;
             kit.PitTenths = 0;
             kit.TenderAt = belly;
-            kit.TenderSince = float.MaxValue; // attached to the receiver until it lets go
+            kit.TenderSince = float.MaxValue;
             PlanPreview(kit, r);
             Enter(kit, TenderState.Approach, now + SkywellTender.ArrivalSeconds(Vector3.Distance(belly, from)), now);
         }
 
-        /// <summary>Worth service: a real fuel need the stock can meet, or a servable station the magazine can reload (as the receiver's order allows).</summary>
         private bool Needs(Kit kit, Aircraft r) => NeedsService(OrderFor(r), kit.FuelKg, kit.Rounds, r);
 
-        /// <summary>Also read by the receiver's HUD (the published stock is all it needs).</summary>
         internal static bool NeedsService(PitOrder order, float fuelStockKg, int rounds, Aircraft r)
         {
             if (order != PitOrder.Munitions && FuelNeedKg(r) > Mathf.Max(50f, 0.15f * FuelCapacityKg(r)) && fuelStockKg > 1f) return true;
@@ -452,10 +414,9 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             return false;
         }
 
-        /// <summary>Serving a stop, or about to: another kit's receiver or caller, or one this kit serves, is busy.</summary>
         private bool Busy(Aircraft r, Kit asking)
         {
-            if (kits.ContainsKey(r)) return true; // tankers are not served
+            if (kits.ContainsKey(r)) return true;
             foreach (Kit k in kits.Values)
                 if (k.Receiver == r || (k.Caller == r && k != asking)) return true;
             return false;
@@ -464,7 +425,7 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
         private void AdvanceServing(Kit kit, float now)
         {
             Aircraft r = kit.Receiver;
-            // A receiver Unity has destroyed (disconnect, despawn without a disabled phase) compares equal to null: let go of it here.
+
             if (r == null || r.disabled)
             {
                 Drop(kit, PitRelease.Aborted);
@@ -505,7 +466,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             kit.StateEnd = end;
         }
 
-        /// <summary>Committed jobs stay committed: only the unfinished list, the order flags and the receiver are dropped, and the tender flies home.</summary>
         private void Drop(Kit kit, byte why, float cooldownSeconds = -1f)
         {
             Aircraft r = kit.Receiver;
@@ -521,11 +481,11 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
                 if (why == PitRelease.HotBreak) lockout[r] = now + HotBreakCooldown;
                 if (why == PitRelease.Served) strikes.Remove(r);
                 kit.InZone.Remove(r);
-                if (prefs.TryGetValue(r, out PitPrefs p)) p.Priority = -1; // one-shot
+                if (prefs.TryGetValue(r, out PitPrefs p)) p.Priority = -1;
                 kit.ReleasedId = r.persistentID.Id;
                 kit.ReleaseKind = why;
                 kit.ReleasedUntil = now + wait;
-                // A served (or zone-lost) AI peels off to its own lane instead of idling in the slot the next receiver is called to.
+
                 if (r.Player == null && (why == PitRelease.Served || why == PitRelease.ZoneLost) && !r.disabled)
                     breaks[r] = new BreakOrder { Tanker = kit.Tanker, Offset = SkywellZone.BreakSlot(kit.NextLane++ & 3), Until = now + SkywellZone.BreakSeconds };
             }
@@ -536,7 +496,7 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             kit.Exit.Reset();
             if (SkywellTender.Serving(kit.State))
             {
-                kit.TenderSince = now; // the tender flies home from its last pose from here on
+                kit.TenderSince = now;
                 SetState(kit, TenderState.Return, now + SkywellTender.ReturnSeconds(kit.TenderAt), now);
             }
             Publish(kit);
@@ -552,7 +512,7 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
         {
             float level = a.GetFuelLevel();
             float quantity = a.GetFuelQuantity();
-            if (level <= 0.001f) return 0f; // no tanks or bone dry: capacity unknown, skip
+            if (level <= 0.001f) return 0f;
             return Mathf.Max(0f, a.fuelLevel * quantity / level - quantity);
         }
 
@@ -569,7 +529,7 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
         private static void Publish(Kit kit)
         {
             bool serving = kit.Receiver != null && kit.State == TenderState.Service && kit.JobIndex < kit.Jobs.Count;
-            // While the tender is still on its way, the first job is published as a preview: it flies straight to that pose.
+
             PitJob job = serving ? kit.Jobs[kit.JobIndex]
                 : kit.Receiver != null && (kit.State == TenderState.Approach || kit.State == TenderState.Station) ? kit.Preview : default;
             float now = Time.timeSinceLevelLoad;

@@ -2,9 +2,6 @@ using System;
 
 namespace BoscaliSummer.Modules.Wing.Domain
 {
-    /// <summary>Checks an order's scope and arguments before anything runs (spec WMC program §3.2). Null is valid; anything
-    /// else is the refusal in words. The planner and the services still judge the world (points on the map, a target in
-    /// reach).</summary>
     internal static class OrderValidator
     {
         public static float MaxStack = 1000f;

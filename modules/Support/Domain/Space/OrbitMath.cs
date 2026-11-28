@@ -2,11 +2,6 @@ using System;
 
 namespace BoscaliSummer.Modules.Support.Domain.Space
 {
-    /// <summary>
-    /// Two-body circular-orbit and spherical-Earth viewing geometry. Pure double-precision
-    /// arithmetic with textbook constants, so a slant range, a horizon or an off-nadir angle the
-    /// console shows is the real number for that altitude, not a gameplay table.
-    /// </summary>
     internal static class OrbitMath
     {
         public const double EarthRadius = 6371000.0;

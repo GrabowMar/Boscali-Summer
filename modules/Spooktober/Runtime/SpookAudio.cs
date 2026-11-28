@@ -4,11 +4,6 @@ using UnityEngine.Audio;
 
 namespace BoscaliSummer.Modules.Spooktober.Runtime
 {
-    /// <summary>
-    /// Spooktober's shared ElevenLabs recordings: one 2D source on the game's effects mixer that survives scene loads, played
-    /// through <see cref="FxVoiceBus"/> like the mod's other one-shots. Local only: every peer hears its own menu and stings.
-    /// A clip that is missing, or a game without its sound manager yet, stays silent.
-    /// </summary>
     internal static class SpookAudio
     {
         public const string Stamp = "spook-stamp", File = "spook-file", Whisper = "spook-whisper",
@@ -16,11 +11,8 @@ namespace BoscaliSummer.Modules.Spooktober.Runtime
 
         private static AudioSource source;
 
-        /// <summary>Sounds started this session (automation readout).</summary>
         public static int Played { get; private set; }
 
-        /// <summary>A sound of the menu itself: only while the MFD map is open and <paramref name="page"/> is on it. A console
-        /// keeps ticking on other screens (and in a sim), and its file and whisper must not play over a dogfight.</summary>
         public static void Menu(string name, RectTransform page, float volume = .8f)
         {
             if (DynamicMap.mapMaximized && page != null && page.gameObject.activeInHierarchy) Play(name, volume);

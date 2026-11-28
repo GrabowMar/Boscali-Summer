@@ -5,7 +5,6 @@ using UnityEngine.UI;
 
 namespace NOAvionics
 {
-    /// <summary>Pointer input for kit v2 parts. Not a Selectable, so flight sticks can never steer focus onto it (spec §6.4).</summary>
     public sealed class AvHit : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler, IPointerDownHandler, IPointerUpHandler, IPointerClickHandler
     {
         public Action<PointerEventData> Click;
@@ -22,9 +21,9 @@ namespace NOAvionics
                 if (!value) ClearPointer();
             }
         }
-        /// <summary>The cue a click plays once its handler has run (the handler may set it for that click, or play a cue of its own).</summary>
+
         public AvUiCue Cue = AvUiCue.Press;
-        /// <summary>A click while not interactable answers with the soft refusal (disabled buttons).</summary>
+
         public bool Refuses;
         private bool hovered, pressed;
 
@@ -37,8 +36,7 @@ namespace NOAvionics
 
         public void OnPointerEnter(PointerEventData e) { if (Interactable && !hovered) { hovered = true; Hover?.Invoke(true); AvUiSound.Play(AvUiCue.Hover); } }
         public void OnPointerExit(PointerEventData e) => ClearPointer();
-        // A window that hit-tests its own controls clicks on the press (a fresh event, eligibleForClick false); if the event system also hears that press it
-        // clicks again on release, and a toggle (an armed map pick) undid itself: only held while the button was. The release click of that press is dropped.
+
         private int downFrame = -10, synthFrame = -10;
 
         public void OnPointerDown(PointerEventData e)

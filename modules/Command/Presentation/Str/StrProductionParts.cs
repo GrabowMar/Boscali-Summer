@@ -9,10 +9,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Command.Presentation
 {
-    /// <summary>
-    /// The nation layer as the STR hub's parts see it, on STR BOARD and FAC ECONOMY alike: refreshed by whichever console binds (resolved late, the
-    /// Nation module installs after Command) and read by the parts below, which hide themselves while <see cref="View"/> is null.
-    /// </summary>
     internal static class StrNation
     {
         internal static INationView Service;
@@ -22,7 +18,6 @@ namespace BoscaliSummer.Modules.Command.Presentation
         internal static readonly StrLineRow[] Lines = new StrLineRow[StrNationView.MaxLines];
         internal static int LineCount;
 
-        /// <summary>Reads the service now and returns a key of what the parts show; a console rebinds when its key moves (whole seconds, so once a second at most).</summary>
         internal static int Refresh()
         {
             Service = ModuleServices.TryGet(out INationView found) ? found : null;
@@ -30,7 +25,6 @@ namespace BoscaliSummer.Modules.Command.Presentation
             return Key(View);
         }
 
-        // A hash of what the parts show, timers by whole second. No allocation.
         private static int Key(NationView v)
         {
             if (v == null) return 1;
@@ -55,10 +49,8 @@ namespace BoscaliSummer.Modules.Command.Presentation
             }
         }
 
-        /// <summary>Refills the pooled line rows; the panel calls it once before each bind.</summary>
         internal static void Fill() => LineCount = View == null ? 0 : StrNationView.Lines(View, Lines);
 
-        /// <summary>Sends a request; the answer is a sent verb or the host's own refusal words.</summary>
         internal static StrAct Ask(NationVerb verb, int a = 0, int b = 0)
         {
             if (Service == null) return new StrAct(StrWhy.NoBoard, "NATION OFF");
@@ -68,7 +60,6 @@ namespace BoscaliSummer.Modules.Command.Presentation
 
         internal static string Money(float v) => ((int)Math.Round(v)).ToString("N0", CultureInfo.InvariantCulture);
 
-        /// <summary>The words of the host's last answer while they are fresh ("" none); the panel keys its rebind on this too.</summary>
         internal static string ReplyWords()
         {
             INationView s = Service;
@@ -77,7 +68,6 @@ namespace BoscaliSummer.Modules.Command.Presentation
         }
     }
 
-    /// <summary>The one-line answer of the host to the last nation request, for four seconds.</summary>
     internal sealed class StrNationReply : StrLaidPart
     {
         private readonly TMP_Text text;
@@ -105,7 +95,6 @@ namespace BoscaliSummer.Modules.Command.Presentation
         public override void Restyle() => text.color = AvInk.State(AvState.Caution);
     }
 
-    /// <summary>One production line: the stock row's name, plants on it, progress to the next unit, stock against target, time, and AUTO / PINNED.</summary>
     internal sealed class StrLineRowPart : StrLaidPart
     {
         private const float Pad = 8f, ButtonW = 96f, ButtonH = 26f, StockW = 64f, PlantsW = 40f, TimeW = 76f, H = 60f;
@@ -132,7 +121,6 @@ namespace BoscaliSummer.Modules.Command.Presentation
             Restyle();
         }
 
-        // FAVOUR sets the PRIORITY policy to this arm; pressing the favoured arm goes back to BALANCED. The host judges the policy lock.
         private StrAct Press()
         {
             StrLineRow r = row;
@@ -192,7 +180,6 @@ namespace BoscaliSummer.Modules.Command.Presentation
         }
     }
 
-    /// <summary>The plant being built: name, progress, time left.</summary>
     internal sealed class StrConstructionRow : StrLaidPart
     {
         private const float Pad = 8f, TimeW = 60f, H = 44f;
@@ -242,7 +229,6 @@ namespace BoscaliSummer.Modules.Command.Presentation
         }
     }
 
-    /// <summary>BUILD FACTORY with its price, and how many plants of the slots stand.</summary>
     internal sealed class StrBuildRow : StrLaidPart
     {
         private const float Pad = 2f, ButtonH = 28f, ButtonW = 200f;
@@ -295,7 +281,6 @@ namespace BoscaliSummer.Modules.Command.Presentation
         }
     }
 
-    /// <summary>A three-way policy row: ECONOMY (FAC ECONOMY) and PRIORITY go to the nation, WAR PLAN (STR BOARD) is the staff posture through the desk's own verb.</summary>
     internal sealed class StrPolicyRow : StrLaidPart
     {
         internal enum Kind : byte { Economy, Priority, Plan }
@@ -390,7 +375,6 @@ namespace BoscaliSummer.Modules.Command.Presentation
         }
     }
 
-    /// <summary>BOARD: the two-line ticker under the tabs, next off the line and the stock warning.</summary>
     internal sealed class StrNationTicker : StrLaidPart
     {
         private readonly TMP_Text next, low;

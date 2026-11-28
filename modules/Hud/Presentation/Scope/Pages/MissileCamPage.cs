@@ -8,19 +8,11 @@ using static BoscaliSummer.Core.Contracts.ScopeTone;
 
 namespace BoscaliSummer.Modules.Hud.Presentation
 {
-    /// <summary>
-    /// MISSILE CAM (prototype: <c>pages/missilecam.js</c>): what the seeker of the missile the camera rides knows. There is no second camera, so the view is a schematic: the
-    /// horizon and a ground grid tilted with the missile, a tunnel of chevron gates from the boresight reticle to the target and a box on the target that grows as the range
-    /// falls (dashed on the data-link, snapping solid at the lock, dashed amber on the last known place while the seeker is blind or searching). Around it: the phase chain
-    /// (BOOST, MID, ACTIVE, TERM), the range-to-go tape (the target at the top, an Ink track = still to fly, ACT and TERM marks), the seeker block (the target against the cone) and,
-    /// under the view, the side profile of the flight since launch. When the ride ends the view turns to static for a moment with the result of the shot.
-    /// Fed by <see cref="MissileCamScope"/>; the away, pitbull and result notices are the SHOT page's.
-    /// </summary>
     internal sealed class MissileCamPage : ScopePageBase
     {
-        private const float FX = 4f, FY = 32f, FW = 432f, FH = 206f, CX = FX + FW / 2f, CY = FY + FH / 2f + 4f;        // the view and its boresight
-        private const float PX = 4f, PY = 244f, PW = 432f, PH = 52f;                                                    // the profile strip
-        private const float TX = 392f, TW = 10f, TapeTop = 54f, TapeBottom = 204f, TapeLeft = 338f;                     // the range tape and its block's left edge
+        private const float FX = 4f, FY = 32f, FW = 432f, FH = 206f, CX = FX + FW / 2f, CY = FY + FH / 2f + 4f;
+        private const float PX = 4f, PY = 244f, PW = 432f, PH = 52f;
+        private const float TX = 392f, TW = 10f, TapeTop = 54f, TapeBottom = 204f, TapeLeft = 338f;
         private const float FlashS = 0.35f;
         private static readonly string[] Chain = { "BOOST", "MID", "ACTIVE", "TERM" };
         private const int Holes = 4;
@@ -31,10 +23,7 @@ namespace BoscaliSummer.Modules.Hud.Presentation
         private float now, lockAt = float.NegativeInfinity;
         private CamMode lastMode;
         private readonly float[] quad = new float[8];
-        /// <summary>
-        /// Where words sit on the view (x0, y0, x1, y1 each; the chain's chips, the header's words, the seeker block, the tape block): the ground picture, the gates and the static are cut round them, because the plates that used to
-        /// hide a line behind a word are gone (LAYOUT.md 9). The chips' and the words' are measured by <see cref="Header"/> every paint, the others are fixed. <see cref="cut"/> is the scratch of <see cref="Cut"/>.
-        /// </summary>
+
         private readonly float[] hole = new float[Holes * 4] { 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 6f, 154f, 182f, 236f, TapeLeft, 36f, FX + FW, 236f }, cut = new float[8];
         private int ttiKey = int.MinValue, nextKey = int.MinValue, burnKey = int.MinValue;
         private string modeWord = "", ttiText = "", nextLabel = "", burnSub;
@@ -49,22 +38,19 @@ namespace BoscaliSummer.Modules.Hud.Presentation
 
         public override bool Fast => live;
 
-        // ------------------------------------------------------------------------------------------------ poll
-
         public override bool Poll(in ScopeEnv env)
         {
             now = env.Now;
             units = env.Units;
             if (!ScopeFeeds.TryRead(out d)) { live = primed = false; lockAt = float.NegativeInfinity; return false; }
             live = true;
-            if (primed && d.Mode == CamMode.Locked && lastMode != CamMode.Locked) lockAt = now;      // the box snaps onto a fresh lock
+            if (primed && d.Mode == CamMode.Locked && lastMode != CamMode.Locked) lockAt = now;
             lastMode = d.Mode;
             primed = true;
             ReadWords();
             return true;
         }
 
-        /// <summary>The words of the headline and the gauges, rebuilt only when their figure changes.</summary>
         private void ReadWords()
         {
             bool had = d.HasTarget || d.HasLast;
@@ -78,10 +64,8 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             }
         }
 
-        /// <summary>The player's distance unit in metres (a km or a nautical mile).</summary>
         private float UnitM => units == AvUnits.Imperial ? 1852f : 1000f;
 
-        /// <summary>Whole seconds to go, rounded up; -1 when the game gives no time.</summary>
         private static int Seconds(float s) => !float.IsFinite(s) ? -1 : (int)Math.Ceiling(Math.Max(0f, s));
 
         private static ScopeTone ResultTone(ShotState result) => result == ShotState.Hit ? Hi : result == ShotState.Defeated ? Amber : Dim;
@@ -94,7 +78,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             return new ScopeHeadline { Text = ttiKey < 0 ? modeWord : ttiText, Tone = Hi };
         }
 
-        /// <summary>The missile the view steps to next and the motor. The seeker and the range are the view's and the tape's own, and the time to go is the headline's.</summary>
         public override int Gauges(GaugeSpec[] into)
         {
             if (!live) return 0;
@@ -116,21 +99,18 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             return n;
         }
 
-        // ------------------------------------------------------------------------------------------------ paint
-
         public override void Paint(ScopeCanvas g, in PagePaint p)
         {
-            if (!ScopeFeeds.TryRead(out d)) return;      // the gates and the horizon move every frame: the page is Fast
+            if (!ScopeFeeds.TryRead(out d)) return;
             live = true;
             now = p.Now;
             units = p.Units;
             bool had = d.HasTarget || d.HasLast, warn = MissileCamMath.Caution(d.Mode, had), gone = d.Lost && d.LostS >= FlashS;
-            Header(g);      // first: it measures the words the picture is cut round
+            Header(g);
             if (gone) Static(g);
             else View(g);
             if (!d.Lost)
             {
-                // the target's place in the view: its angles off the boresight, kept with its box inside the frame and left of the tape
                 float half = MissileCamMath.BoxHalf(d.RangeM);
                 float tx = Mathf.Clamp(CX + d.ErrXDeg * MissileCamMath.PxPerDeg, FX + half + 2f, TapeLeft - half - 2f);
                 float ty = Mathf.Clamp(CY + d.ErrYDeg * MissileCamMath.PxPerDeg, FY + half + 2f, FY + FH - half - 2f);
@@ -141,10 +121,9 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             }
             Tape(g);
             Profile(g);
-            if (d.Lost && !gone) g.Fill(FX, FY, FW, FH, Hi, 1f - d.LostS / FlashS);      // the flash of the impact
+            if (d.Lost && !gone) g.Fill(FX, FY, FW, FH, Hi, 1f - d.LostS / FlashS);
         }
 
-        /// <summary>The horizon where the missile's pitch and roll put it and a ground grid running toward it (it scrolls with the closure), cut at the frame.</summary>
         private void View(ScopeCanvas g)
         {
             float a = -d.RollDeg * Mathf.Deg2Rad, ca = Mathf.Cos(a), sa = Mathf.Sin(a), yh = Mathf.Clamp(d.PitchDeg * MissileCamMath.PxPerDeg, -300f, 300f);
@@ -154,25 +133,23 @@ namespace BoscaliSummer.Modules.Hud.Presentation
                 float f = (i + ph) / 11f, y = yh + 330f * f * f;
                 Ground(g, -500f, y, 500f, y, ca, sa, Faint, 0.25f + 0.5f * f);
             }
-            for (int j = -12; j <= 12; j++) Ground(g, j * 11f, yh + 40f, j * 90f, yh + 330f, ca, sa, Faint, 0.4f);      // the fan starts clear of its vanishing point: no knot of lines there
+            for (int j = -12; j <= 12; j++) Ground(g, j * 11f, yh + 40f, j * 90f, yh + 330f, ca, sa, Faint, 0.4f);
             Ground(g, -500f, yh, 500f, yh, ca, sa, Dim, 0.7f);
         }
 
-        /// <summary>A line of the ground picture: given about the boresight in the missile's own frame, turned by its roll and cut at the view's frame.</summary>
         private void Ground(ScopeCanvas g, float x0, float y0, float x1, float y1, float ca, float sa, ScopeTone tone, float alpha)
         {
             float ax = CX + x0 * ca - y0 * sa, ay = CY + x0 * sa + y0 * ca, bx = CX + x1 * ca - y1 * sa, by = CY + x1 * sa + y1 * ca;
             if (MissileCamMath.ClipLine(ref ax, ref ay, ref bx, ref by, FX + 1f, FY + 1f, FX + FW - 1f, FY + FH - 1f)) Cut(g, ax, ay, bx, by, tone, alpha, 1f, 0);
         }
 
-        /// <summary>A line of the picture, cut round the words (<see cref="hole"/>, from the hole <paramref name="from"/> on): a piece that a hole splits goes on to the holes after it.</summary>
         private void Cut(ScopeCanvas g, float x0, float y0, float x1, float y1, ScopeTone tone, float alpha, float w, int from)
         {
             for (int k = from; k < Holes; k++)
             {
                 int n = MissileCamMath.ClipOut(x0, y0, x1, y1, hole[k * 4], hole[k * 4 + 1], hole[k * 4 + 2], hole[k * 4 + 3], cut);
                 if (n < 0) continue;
-                float a0 = cut[0], a1 = cut[1], a2 = cut[2], a3 = cut[3], b0 = cut[4], b1 = cut[5], b2 = cut[6], b3 = cut[7];      // the scratch is shared with the recursion
+                float a0 = cut[0], a1 = cut[1], a2 = cut[2], a3 = cut[3], b0 = cut[4], b1 = cut[5], b2 = cut[6], b3 = cut[7];
                 if (n > 0) Cut(g, a0, a1, a2, a3, tone, alpha, w, k + 1);
                 if (n > 1) Cut(g, b0, b1, b2, b3, tone, alpha, w, k + 1);
                 return;
@@ -180,7 +157,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             g.Line(x0, y0, x1, y1, tone, alpha, w);
         }
 
-        /// <summary>No hole touches the rectangle.</summary>
         private bool Clear(float x, float y, float w, float h)
         {
             for (int k = 0; k < Holes; k++)
@@ -188,7 +164,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             return true;
         }
 
-        /// <summary>The path tunnel: eight chevron gates from under the reticle to the target, running toward it (faster in the terminal phase).</summary>
         private void Tunnel(ScopeCanvas g, float tx, float ty, bool warn)
         {
             float ph = 1f - now * (d.Phase == ShotPhase.Term ? 1.7f : 1f) * 0.8f % 1f, c0 = CY + 6f;
@@ -201,14 +176,13 @@ namespace BoscaliSummer.Modules.Hud.Presentation
                 float ang = Mathf.Atan2(nx - x, -(ny - y)) * 0.5f, ca = Mathf.Cos(ang), sa = Mathf.Sin(ang), a = 7f + 58f * Mathf.Pow(1f - s, 1.3f);
                 float alpha = Mathf.Clamp(1.05f - s * 0.7f, 0.2f, 0.95f) * Scalar.Clamp01(s * 6f) * (warn ? 0.75f : 1f), w = s < 0.45f ? 2f : 1f;
                 ScopeTone tone = s < 0.35f ? Hi : Ink;
-                // an open gate (-a, .55a) - (0, -.45a) - (a, .55a), turned half way toward the path
+
                 float px = x + a * 0.45f * sa, py = y - a * 0.45f * ca;
                 Cut(g, x - a * ca - a * 0.55f * sa, y - a * sa + a * 0.55f * ca, px, py, tone, alpha, w, 0);
                 Cut(g, px, py, x + a * ca - a * 0.55f * sa, y + a * sa + a * 0.55f * ca, tone, alpha, w, 0);
             }
         }
 
-        /// <summary>A point of the tunnel's curve: from under the reticle (s = 0, dropped toward the viewer) to the target (s = 1).</summary>
         private static void Curve(float s, float qx, float qy, float tx, float ty, out float x, out float y)
         {
             float q = 1f - s;
@@ -223,12 +197,11 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             g.Line(CX, CY - 12f, CX, CY - 4f, Hi, 0.8f); g.Line(CX, CY + 4f, CX, CY + 12f, Hi, 0.8f);
         }
 
-        /// <summary>The target box: corner brackets (dashed until the seeker locks, amber on the last known place), the target's name above and the seeker's word beside it (LAST KNOWN once the target itself is gone): the converging gates run below the box.</summary>
         private void TargetBox(ScopeCanvas g, float tx, float ty, float half, bool warn)
         {
             bool locked = d.Mode == CamMode.Locked;
             ScopeTone tone = warn ? Amber : locked ? Hi : Ink;
-            float u = (now - lockAt) / 0.5f, c = locked && u >= 0f && u < 1f ? 1f + 1.4f * (1f - ScopeCanvas.EaseOut(u)) : 1f, h2 = half * c;      // the lock-on snap: wide to snug
+            float u = (now - lockAt) / 0.5f, c = locked && u >= 0f && u < 1f ? 1f + 1.4f * (1f - ScopeCanvas.EaseOut(u)) : 1f, h2 = half * c;
             float x = Mathf.Round(tx - h2), y = Mathf.Round(ty - h2), side = Mathf.Round(h2 * 2f), len = Math.Max(6f, Mathf.Round(h2 * 0.35f));
             float alpha = warn && ScopeCanvas.Blink(now, 3f, 0.7f) ? 0.45f : 1f, lw = locked ? 2f : 1f, dash = locked ? 0f : 3f;
             for (int i = 0; i < 4; i++)
@@ -239,7 +212,7 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             }
             if (c > 1.01f) g.Ring(tx, ty, h2 * 1.25f, Hi, (1f - u) * 0.7f);
             if (warn) g.Text("?", tx, ty + 1f, Amber, 16f, ScopeAlign.Center, true);
-            // the name above, kept whole between the frame and the tape; the word beside the box, on its right while it fits clear of the tape, else on its left (LAYOUT.md 12.7)
+
             string word = d.HasTarget ? MissileCamMath.ModeWord(d.Mode, true) : "LAST KNOWN";
             float nameHalf = ScopeCanvas.TextW(d.Target) / 2f + 5f;
             if (!string.IsNullOrEmpty(d.Target))
@@ -248,7 +221,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             g.Text(word, right ? tx + h2 + 8f : tx - h2 - 8f, Mathf.Clamp(ty, FY + 30f, FY + FH - 30f), warn ? Amber : locked ? Hi : Dim, 12f, right ? ScopeAlign.Left : ScopeAlign.Right, d.Mode != CamMode.DataLink);
         }
 
-        /// <summary>The seeker block: the target against the seeker's cone (50 degrees at the rim), the mode, the angle off the boresight and the seeker's class.</summary>
         private void Seeker(ScopeCanvas g, bool had, bool warn)
         {
             const float gx = 46f, gy = 196f, r = 34f, k = r / 50f;
@@ -273,11 +245,10 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             g.Text(d.Seeker, 86f, 220f, Dim);
         }
 
-        /// <summary>The phase chain (a bomb has none: words, the current one Hi with a 2 bu bar under it, past Dim, future Faint) over the missile's place in the follow list, its name, its target and its heading.</summary>
         private void Header(ScopeCanvas g)
         {
             int cur = MissileCamMath.ChainIndex(d.Phase);
-            if (cur >= 0 && d.Lost) cur = 4;      // the ride is over: every phase is behind it
+            if (cur >= 0 && d.Lost) cur = 4;
             float x = 8f;
             hole[0] = hole[1] = hole[2] = hole[3] = 0f;
             for (int i = 0; i < 4 && cur >= 0; i++)
@@ -295,17 +266,16 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             float w2 = string.IsNullOrEmpty(d.Target) ? 0f : g.Text(ScopeStr.Cat("TGT ", d.Target), 8f, 82f, Dim) + 16f;
             int hdg = ((int)Math.Round(d.HeadingDeg) % 360 + 360) % 360;
             w2 += g.Text(ScopeStr.Cat("HDG ", hdg < 10 ? "00" : hdg < 100 ? "0" : null, hdg, null), 8f + w2, 82f, Dim);
-            hole[4] = 4f; hole[5] = 56f; hole[6] = 5f + Mathf.Round(Math.Max(w1, w2)) + 7f; hole[7] = 92f;      // the horizon and the static do not run through these words
+            hole[4] = 4f; hole[5] = 56f; hole[6] = 5f + Mathf.Round(Math.Max(w1, w2)) + 7f; hole[7] = 92f;
         }
 
-        /// <summary>The range-to-go tape: the target at the top, the missile's marker rising toward it; the Ink part of the track = still to fly; ACT (the seeker goes active) and TERM (the last 2.5 km) marks.</summary>
         private void Tape(ScopeCanvas g)
         {
             bool imperial = units == AvUnits.Imperial;
             float unitM = UnitM, top = Math.Max(d.TapeTopM, 1f), span = TapeBottom - TapeTop, ym = TapeTop + MissileCamMath.TapeFrac(d.RangeM, d.TapeTopM) * span;
             g.Text(imperial ? "RNG NM" : "RNG KM", TX + TW / 2f, 44f, Dim, 12f, ScopeAlign.Center);
             g.Fill(TX + 3f, TapeTop, 3f, span, Faint);
-            if (ym - TapeTop > 1f) g.Fill(TX + 3f, TapeTop, 3f, Mathf.Round(ym - TapeTop), Ink);      // Ink: the distance still to fly
+            if (ym - TapeTop > 1f) g.Fill(TX + 3f, TapeTop, 3f, Mathf.Round(ym - TapeTop), Ink);
             float step = MissileCamMath.TapeStep(top, unitM);
             for (int k = 0; k * step <= top; k++)
             {
@@ -317,7 +287,7 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             if (MissileCamMath.ChainIndex(d.Phase) >= 0 && top > ShotMath.TerminalRangeM)
             {
                 float y = Mathf.Round(TapeTop + ShotMath.TerminalRangeM / top * span);
-                if (!(Math.Abs(y - act) < 13f)) Mark(g, "TERM", y, d.Phase == ShotPhase.Term);       // two marks that close: ACT keeps its word
+                if (!(Math.Abs(y - act) < 13f)) Mark(g, "TERM", y, d.Phase == ShotPhase.Term);
             }
             g.Diamond(TX + TW / 2f, TapeTop - 1f, 5f, Hi);
             g.Tri(TX - 3f, ym, 90f, 5f, Hi);
@@ -332,7 +302,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             g.Text(word, TX + TW + 7f, y, passed ? Hi : Dim, 12f, ScopeAlign.Left, passed);
         }
 
-        /// <summary>The side profile: ground distance from the launch across, altitude up (the strip is as tall as the highest of the path, the target and 1000 m); the flown path solid, the way to the target dashed.</summary>
         private void Profile(ScopeCanvas g)
         {
             const float xL = 20f, xT = PX + PW - 30f, gy = PY + PH - 5f;
@@ -345,7 +314,7 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             int at = MissileCamMath.Apex(d.PathA, d.PathCount, out float apex);
             float far = Math.Max(Math.Max(d.NowD, d.HasTargetPlace ? d.TargetD : 0f), 1f), high = Math.Max(Math.Max(apex, d.NowA), Math.Max(d.HasTargetPlace ? d.TargetA : 0f, 1000f));
             float kx = (xT - xL) / far, ky = 30f / high, mx = xL + d.NowD * kx, my = gy - Math.Max(0f, d.NowA) * ky, lx = mx, ly = my, hdg = 90f;
-            for (int i = d.PathCount - 1; i >= 0; i--)      // newest first, so the marker's heading is the last stretch of the path that has any length
+            for (int i = d.PathCount - 1; i >= 0; i--)
             {
                 float x = xL + d.PathD[i] * kx, y = gy - Math.Max(0f, d.PathA[i]) * ky;
                 g.Line(x, y, lx, ly, Ink, 0.95f, 2f);
@@ -375,7 +344,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             }
         }
 
-        /// <summary>The ride is over: static where the view was, the missile and how the shot ended.</summary>
         private void Static(ScopeCanvas g)
         {
             g.Fill(FX, FY, FW, FH, Bg, 0.9f);

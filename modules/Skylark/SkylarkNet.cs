@@ -13,7 +13,7 @@ namespace BoscaliSummer.Modules.Skylark
     internal struct SkylarkIntent
     {
         public byte Protocol;
-        public byte Action; // SkylarkNet.DriveAction / MastAction
+        public byte Action;
         public byte Value;
     }
 
@@ -22,17 +22,11 @@ namespace BoscaliSummer.Modules.Skylark
     {
         public byte Protocol;
         public uint Aircraft;
-        public byte Drive; // DriveMode
-        public byte Mast;  // 0 stowed, 1 out
-        public byte Charge; // battery 0..255
+        public byte Drive;
+        public byte Mast;
+        public byte Charge;
     }
 
-    /// <summary>
-    /// SKYLARK wire, copied from SKYWELL's: the pilot's drive-mode and C2 mast choices go to the host as intents (it resolves the
-    /// aircraft from the sender, never from the message), the host applies them and sends each Skylark's state to every client
-    /// (again every few seconds, for late joiners), so the host's seekers and every peer's sound and visuals agree.
-    /// Fan tilt needs no message: it travels in the aircraft's own replicated inputs.
-    /// </summary>
     internal sealed class SkylarkNet : MonoBehaviour, ISceneService
     {
         internal const byte ProtocolVersion = 2, DriveAction = 0, MastAction = 1;
@@ -66,7 +60,6 @@ namespace BoscaliSummer.Modules.Skylark
 
         public void ResetForScene() => throttle.Clear();
 
-        /// <summary>Owner peer: a drive or mast choice for its own aircraft. The host applies it at once, a client asks the host.</summary>
         internal static void Request(Aircraft aircraft, byte action, byte value)
         {
             if (GameAccess.IsServer()) Apply(aircraft, action, value);

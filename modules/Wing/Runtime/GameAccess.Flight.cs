@@ -5,9 +5,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Wing.Runtime
 {
-    /// <summary>Read-only access to private flight fields: the fly-by-wire numbers a profile is derived from,
-    /// the wind the aircraft flies in, and the player state's pilot and G-LOC strength. Each group resolves on
-    /// its own, so a failure disables only its consumer.</summary>
     internal static partial class GameAccess
     {
         private static AccessTools.FieldRef<ControlsFilter.FlyByWire, float> fbwMaxRollRef, fbwGLimitRef, fbwCornerRef;
@@ -15,8 +12,7 @@ namespace BoscaliSummer.Modules.Wing.Runtime
         private static AccessTools.FieldRef<Aircraft, Vector3> windRef;
         private static AccessTools.FieldRef<PilotBaseState, Pilot> statePilotRef;
         private static AccessTools.FieldRef<PilotPlayerState, float> pilotStrengthRef;
-        // Private nested types (HeloControlsFilter.HeloFlyByWire, Autopilot.HoverController): plain FieldInfo, read once
-        // per aircraft when its profile is derived.
+
         private static FieldInfo heloFbwField, heloMaxAngularVelField, heloGLimitField, hoverControllerField, hoverThrottleField;
 
         public static bool FlyByWireAvailable { get; private set; }
@@ -108,8 +104,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
         private static FieldInfo gearSteeringField, gearBrakedField, gearLockField, gearRateField;
         public static bool LandingGearAvailable { get; private set; }
 
-        /// <summary>The steering leg's lock (degrees, signed) and slew rate, and the wheelbase: the distance along the
-        /// aircraft's nose axis from the steering leg to the mean of the braked legs (native §D9).</summary>
         public static bool TryReadLandingGear(Aircraft a, out float lockDeg, out float rateDps, out float wheelbase)
         {
             lockDeg = rateDps = wheelbase = 0f;
@@ -134,7 +128,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             return true;
         }
 
-        /// <summary>A helicopter's fly-by-wire rate limits (rad/s: x pitch, y yaw, z roll) and its g limit.</summary>
         public static bool TryReadHeloFlyByWire(Aircraft a, out Vector3 maxAngularVel, out float gLimit)
         {
             maxAngularVel = Vector3.zero;
@@ -147,7 +140,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             return true;
         }
 
-        /// <summary>The collective the aircraft's own autopilot hovers at (0.5 when unknown or implausible).</summary>
         public static bool TryReadHoverThrottle(Aircraft a, out float hoverThrottle)
         {
             hoverThrottle = 0f;
@@ -158,8 +150,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             return hoverThrottle > 0.05f && hoverThrottle < 0.95f;
         }
 
-        /// <summary>A field that must exist (and, given <paramref name="fieldType"/>, have that type: the reads unbox it,
-        /// so a type change in a game update fails here once instead of throwing on every read).</summary>
         private static FieldInfo Required(Type type, string name, Type fieldType = null)
         {
             FieldInfo f = AccessTools.Field(type, name) ?? throw new MissingFieldException(type.Name, name);
@@ -179,7 +169,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             return true;
         }
 
-        /// <summary>The speed and radar altitude below which the aircraft's ControlsFilter stops filtering.</summary>
         public static bool TryReadFbwGate(Aircraft a, out float minSpeed, out float minAlt)
         {
             minSpeed = minAlt = 0f;

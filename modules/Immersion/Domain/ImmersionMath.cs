@@ -3,20 +3,14 @@ using BoscaliSummer.Core.Math;
 
 namespace BoscaliSummer.Modules.Immersion.Domain
 {
-    /// <summary>
-    /// Pure, deterministic formulas for cockpit head motion, camera shake, sun visibility,
-    /// dynamic MFD glow, airframe stress audio, surface shaders, G-force audio attenuation,
-    /// transonic Mach buffeting, canopy wind rush, and physiological G-vignette parameters.
-    /// Pure C# only (no Unity types), testable in isolation.
-    /// </summary>
     internal static class ImmersionMath
     {
         public const float MaxPitchDeg = 12f;
         public const float MaxYawDeg = 15f;
         public const float MaxRollDeg = 10f;
 
-        private const float HeadOmega = 22f; // rad/s natural frequency (~3.5 Hz)
-        private const float HeadDamping = 0.85f; // critically-ish damped; quick settle
+        private const float HeadOmega = 22f;
+        private const float HeadDamping = 0.85f;
 
         public static (float pitch, float yaw, float roll) ComposeMotion(float pitch, float yaw,
             float roll, float strength, bool comfort)
@@ -31,17 +25,13 @@ namespace BoscaliSummer.Modules.Immersion.Domain
         private static float FiniteClamp(float value, float limit) =>
             float.IsNaN(value) || float.IsInfinity(value) ? 0f : Scalar.Clamp(value, -limit, limit);
 
-        /// <summary>
-        /// Cockpit head target rotation in degrees (pitch, yaw, roll) from local specific force in G
-        /// and body angular rates in deg/s.
-        /// </summary>
         public static (float pitch, float yaw, float roll) HeadTarget(
             float forceX, float forceY, float forceZ,
             float rollRateDeg, float yawRateDeg, float strength)
         {
             if (strength <= 0f) return (0f, 0f, 0f);
             float load = forceY - 1f;
-            // Compressed so 9 G is not three times 3 G: the neck braces.
+
             float pitch = Math.Sign(load) * 1.6f * (float)Math.Log(1f + Math.Abs(load)) - forceZ * 0.8f;
             float roll = -forceX * 3.5f + Scalar.Clamp(rollRateDeg / 90f, -1f, 1f) * 0.8f;
             float yaw = Scalar.Clamp(yawRateDeg / 20f, -1f, 1f) * 1.5f + Scalar.Clamp(rollRateDeg / 180f, -1f, 1f) * 0.6f;
@@ -50,10 +40,6 @@ namespace BoscaliSummer.Modules.Immersion.Domain
                     Scalar.Clamp(roll * strength, -MaxRollDeg, MaxRollDeg));
         }
 
-        /// <summary>
-        /// One semi-implicit Euler step of a damped spring towards <paramref name="target"/>.
-        /// Sub-steps long frames so a hitch cannot blow it up.
-        /// </summary>
         public static (float position, float velocity) SpringStep(float position, float velocity, float target, float dt)
         {
             if (dt <= 0f) return (position, velocity);
@@ -69,9 +55,6 @@ namespace BoscaliSummer.Modules.Immersion.Domain
             return (position, velocity);
         }
 
-        /// <summary>
-        /// Speed of sound in m/s as a function of altitude in meters using standard atmosphere lapse.
-        /// </summary>
         public static float SpeedOfSound(float altitudeM)
         {
             float tempC = 15f - 0.0065f * Math.Max(0f, altitudeM);
@@ -79,9 +62,6 @@ namespace BoscaliSummer.Modules.Immersion.Domain
             return (float)(20.05 * Math.Sqrt(tempK));
         }
 
-        /// <summary>
-        /// Transonic aerodynamic buffeting shake between Mach 0.86 and 1.12, peaking around Mach 0.98.
-        /// </summary>
         public static float MachBuffet(float machNumber, float strength)
         {
             if (strength <= 0f) return 0f;
@@ -92,9 +72,6 @@ namespace BoscaliSummer.Modules.Immersion.Domain
             return Scalar.Clamp(intensity, 0f, 0.5f);
         }
 
-        /// <summary>
-        /// Canopy wind rush / aerodynamic slipstream volume (0-1) and pitch multiplier.
-        /// </summary>
         public static (float volume, float pitch) WindRush(float airspeedMps, float gLoad, float strength)
         {
             if (strength <= 0f || airspeedMps < 40f) return (0f, 1f);
@@ -105,10 +82,6 @@ namespace BoscaliSummer.Modules.Immersion.Domain
             return (volume, pitch);
         }
 
-        /// <summary>
-        /// Airframe creak volume 0-1 from the specific-force jerk in G/s: silence below the
-        /// threshold, then a quick ramp to a low ceiling.
-        /// </summary>
         public static float CreakVolume(float jerkGPerSec, float thresholdGPerSec = 2.5f)
         {
             if (jerkGPerSec < thresholdGPerSec) return 0f;

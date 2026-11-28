@@ -6,14 +6,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Trenches.Visuals
 {
-    /// <summary>
-    /// Renders one position's carved ditches with a 3-tier camera distance LOD. The fire
-    /// line is one continuous curve; its traversed ditch is cut from the same Bezier the
-    /// planner fitted to the front trace, so the earthwork bends with the geography instead
-    /// of stepping through nodes. Strongpoints are real game scenery spawned by
-    /// <see cref="TrenchWorks"/>, not built here. All geometry is parented under
-    /// Datum.origin for floating-origin compatibility.
-    /// </summary>
     internal sealed class TrenchVisualChunk : MonoBehaviour
     {
         private const int MaximumColliders = 48;
@@ -45,18 +37,15 @@ namespace BoscaliSummer.Modules.Trenches.Visuals
         private readonly Queue<TrenchBuildStep> pendingBuild = new Queue<TrenchBuildStep>();
         private readonly TrenchBuildStep[] buildPlan = new TrenchBuildStep[TrenchTraceMath.MaximumBuildSteps];
         private Vector3[] stagedFirePath;
-        // A path step (ring snapping, then mesh rings) and the collider step run over several frames and resume from these.
+
         private readonly Queue<PathJob> pathJobs = new Queue<PathJob>();
-        private int colliderAt = -1;   // >= 0 while the collider step has boxes left to place
+        private int colliderAt = -1;
         private bool building;
-        // Was 3 with a whole step as the unit (a long fire ditch is hundreds of terrain rays: 6 ms in one call);
-        // now the budget alone bounds a frame, to this plus the dearest single piece (a mesh finish, a handful of boxes).
-        // 1 ms shared by every chunk in a frame (measured: a mesh finish is 1.5 ms by itself, so 2 ms per chunk reached 4 ms).
+
         private const int RebuildMillisecondsPerFrame = 1;
         private static int budgetFrame = -1;
         private static double budgetSpentMs;
 
-        /// <summary>One ditch mesh in flight: the ring-by-ring ground snap of a path, then the mesh rings.</summary>
         private sealed class PathJob
         {
             public Transform Parent;
@@ -74,11 +63,6 @@ namespace BoscaliSummer.Modules.Trenches.Visuals
         public float Lod1Distance = 2640f;
         public float Lod2Distance = 12000f;
 
-        /// <summary>
-        /// Multiplies the shared earthwork palette on this position's renderers (a property block, so the
-        /// material stays shared): the manager sets it from the map's own terrain colour, so turned earth
-        /// on red desert reads red and on grey steppe grey instead of one brown everywhere.
-        /// </summary>
         public Color EarthTint = Color.white;
         private static MaterialPropertyBlock tintBlock;
         private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
@@ -146,13 +130,12 @@ namespace BoscaliSummer.Modules.Trenches.Visuals
             PumpBuildQueue();
         }
 
-        /// <summary>Works through the staged build until the frame's rebuild budget is spent; what is left resumes next frame.</summary>
         internal void PumpBuildQueue(int budgetMilliseconds = RebuildMillisecondsPerFrame)
         {
             if (!building || line == null) return;
             if (budgetMilliseconds == int.MaxValue) { PumpBuildQueueCore(budgetMilliseconds); return; }
             if (budgetFrame != Time.frameCount) { budgetFrame = Time.frameCount; budgetSpentMs = 0.0; }
-            if (budgetSpentMs >= budgetMilliseconds) return;   // other chunks spent this frame's share; this one resumes next frame
+            if (budgetSpentMs >= budgetMilliseconds) return;
             long started = System.Diagnostics.Stopwatch.GetTimestamp();
             PumpBuildQueueCore(budgetMilliseconds);
             budgetSpentMs += (System.Diagnostics.Stopwatch.GetTimestamp() - started) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
@@ -199,9 +182,7 @@ namespace BoscaliSummer.Modules.Trenches.Visuals
             switch (step)
             {
                 case TrenchBuildStep.Fire:
-                    // Bays flare the LOD0 fire ditch only: a 1.4m widening is sub-pixel at the mid
-                    // and far LOD ranges, and the constant silhouettes already read from there.
-                    // The job sets stagedFirePath once its path is snapped; the colliders and the belts come after it.
+
                     pathJobs.Enqueue(new PathJob
                     {
                         Parent = lod0Root.transform, Name = "Fire_LOD0", Curve = line.Curve, Step = TraceStep,
@@ -213,8 +194,7 @@ namespace BoscaliSummer.Modules.Trenches.Visuals
                     break;
                 case TrenchBuildStep.Wire:
                 case TrenchBuildStep.WireOuter:
-                    // The wired approach rides the fire ditch: no ditch, no belts. The second,
-                    // lower belt further out is the double-apron read of a real wired approach.
+
                     if (stagedFirePath == null) break;
                     Material wireMat = TrenchMaterialResolver.GetWireMaterial();
                     if (step == TrenchBuildStep.Wire)
@@ -223,9 +203,7 @@ namespace BoscaliSummer.Modules.Trenches.Visuals
                         AddWireBelt(lod0Root.transform, wireMat ?? earthMat, OuterWireForward, OuterWireHeight, "WireBelt_Outer");
                     break;
                 case TrenchBuildStep.Cover:
-                    // Roofed lengths between the open firing bays, once the position matures
-                    // past its open stage. Rides the fire ditch like the wire; a stage gate,
-                    // not a rebuild, decides it, so every peer agrees from replicated state.
+
                     if (stagedFirePath == null || !TrenchTraceMath.HasOverheadCover(line.Stage)) break;
                     Mesh cover = TrenchMeshBuilder.BuildOverheadCoverMesh(stagedFirePath, width, line.Nodes);
                     if (cover == null) break;
@@ -247,8 +225,7 @@ namespace BoscaliSummer.Modules.Trenches.Visuals
                 case TrenchBuildStep.Spurs:
                     AddTraces(lod0Root.transform, line.Spurs, "Sap", 1.3f, 0.8f, earthMat);
                     break;
-                // Mid and far LODs stay real earthworks at a coarser ring pitch: the far ridge
-                // is the silhouette (berms, no skirts) rather than a flat scar.
+
                 case TrenchBuildStep.FireLod1:
                     AddPath(lod1Root.transform, "Fire_LOD1", line.Curve, CoarseStep, width, parapet * 0.85f, 0.8f, earthMat, true);
                     break;
@@ -278,11 +255,6 @@ namespace BoscaliSummer.Modules.Trenches.Visuals
                 AddPath(parent, $"{name}{i}", traces[i], TraceStep, width, parapet, 1.4f, material, true);
         }
 
-        /// <summary>
-        /// A wire belt in front of the fire trench: pickets and strands offset onto the enemy
-        /// side of the parapet and draped over the ground, so the approach reads as wired no
-        /// man's land instead of bare field.
-        /// </summary>
         private void AddWireBelt(Transform parent, Material material, float forward, float height, string name)
         {
             if (parent == null || material == null || line == null) return;
@@ -312,11 +284,6 @@ namespace BoscaliSummer.Modules.Trenches.Visuals
             return offset;
         }
 
-        /// <summary>
-        /// Densifies the planner's curve into ditch rings and lays the traverse wave over
-        /// it. The phase comes from the line's world position, so neighbouring positions
-        /// continue one pattern instead of restarting it.
-        /// </summary>
         private Vector3[] BuildDitchPath(Vector3[] curve, float step)
         {
             int count = DensifyDitch(curve, step);
@@ -326,7 +293,6 @@ namespace BoscaliSummer.Modules.Trenches.Visuals
             return path;
         }
 
-        /// <summary>The curve's traversed ditch rings in pathX/pathZ (no terrain rays yet); the ring count, 0 for no curve.</summary>
         private int DensifyDitch(Vector3[] curve, float step)
         {
             if (curve == null || curve.Length < 2) return 0;
@@ -336,12 +302,8 @@ namespace BoscaliSummer.Modules.Trenches.Visuals
                 curve[0].x * 0.5f + curve[0].z * 0.5f, pathX, pathZ);
         }
 
-        /// <summary>Ring <paramref name="i"/> laid on the ground: one terrain ray.</summary>
         private Vector3 SnapRing(Vector3[] curve, int i)
         {
-            // A missed probe takes the height of the nearest curve station. Not the station at the
-            // ring's share of the ring count: rings are not spread evenly over the stations, so that
-            // read a height from far along the line and stood the ring metres in the air.
             if (TrenchTerrain.TryTerrain(pathX[i], pathZ[i], out Vector3 ground)) return ground;
             int nearest = 0;
             float bestSq = float.MaxValue;
@@ -364,12 +326,6 @@ namespace BoscaliSummer.Modules.Trenches.Visuals
             });
         }
 
-        /// <summary>
-        /// Advances one path job until the frame's budget is spent; true when its mesh is on the scene. Its rings are
-        /// snapped to the ground, then the mesh rings are laid, one terrain ray or two per ring, so a long ditch spreads
-        /// over frames instead of being one call. The scratch rings (pathX/pathZ) belong to this job until it finishes:
-        /// the pump starts no other step meanwhile.
-        /// </summary>
         private bool StepPathJob(PathJob job, System.Diagnostics.Stopwatch watch, int budgetMilliseconds)
         {
             if (job.Parent == null || job.Material == null || line == null) return true;
@@ -402,7 +358,7 @@ namespace BoscaliSummer.Modules.Trenches.Visuals
                 job.Mesh.LayRings(1);
                 if (!job.Mesh.Done && watch.ElapsedMilliseconds >= budgetMilliseconds) return false;
             }
-            // The finish (mesh upload) is one 1.5 ms piece: start it only on a nearly fresh budget, else next frame.
+
             if (budgetMilliseconds != int.MaxValue && watch.Elapsed.TotalMilliseconds > 0.4) return false;
             Mesh mesh = job.Mesh.Finish();
             if (mesh == null) return true;
@@ -428,12 +384,6 @@ namespace BoscaliSummer.Modules.Trenches.Visuals
             return curveZ;
         }
 
-        /// <summary>
-        /// Per-ring widening for the fire ditch: the extra half-width at each ring from the
-        /// nearest bay node, full through a bay and easing back into the plain ditch between.
-        /// Returns the cached buffer (no per-rebuild allocation); a line without nodes yet
-        /// returns null and digs the plain ditch.
-        /// </summary>
         private float[] BuildBaySchedule(Vector3[] path)
         {
             Vector3[] nodes = line.Nodes;
@@ -455,25 +405,18 @@ namespace BoscaliSummer.Modules.Trenches.Visuals
             return bayExtra;
         }
 
-        /// <summary>
-        /// Low obstacle boxes strung along the whole fire trench (never only its first
-        /// stretch): the front line stops vehicles without paying for a collider per segment.
-        /// A few boxes per call (each is a GameObject and a physics body); false while some are left.
-        /// </summary>
         private bool StepColliders(System.Diagnostics.Stopwatch watch, int budgetMilliseconds)
         {
             Vector3[] path = stagedFirePath;
             if (path == null || colliderRoot == null) { colliderAt = -1; return true; }
             float width = WidthFor(line.Stage);
             string tag = "Fire";
-            // The band is the forward parapet wall, not the whole cut: the interior stays
-            // clear so the ditch floor reads as a walkable trench, and the berm wall in front
-            // of it is what stops ground units crossing the line.
+
             float wallHeight = ParapetFor(line.Stage) + 0.6f;
             int stride = Mathf.Max(3, path.Length / MaximumColliders);
             for (; colliderAt < path.Length - 1 && colliders.Count < MaximumColliders; colliderAt += stride)
             {
-                if (watch.ElapsedMilliseconds >= budgetMilliseconds) return false;   // resumes at this box
+                if (watch.ElapsedMilliseconds >= budgetMilliseconds) return false;
                 int i = colliderAt;
                 Vector3 p0 = path[i];
                 Vector3 p1 = path[Mathf.Min(i + stride, path.Length - 1)];
@@ -488,18 +431,16 @@ namespace BoscaliSummer.Modules.Trenches.Visuals
                 else side.Normalize();
 
                 var colObj = new GameObject($"DitchCollider_{tag}_{i}");
-                // Ignore Raycast layer: the obstacle boxes block vehicles only, and placement
-                // queries never mistake the mod's own ditch for an obstacle to spawn into.
+
                 colObj.layer = PhysicsLayers.IgnoreRaycast;
-                // Physics belongs to the host's line, not the viewing camera's mesh LOD.
+
                 colObj.transform.SetParent(colliderRoot.transform, false);
                 colObj.transform.localPosition = mid + side * (width * 0.5f + 0.55f) +
                     Vector3.up * (wallHeight * 0.5f);
                 colObj.transform.localRotation = Quaternion.LookRotation(fwd, Vector3.up);
                 var box = colObj.AddComponent<BoxCollider>();
                 box.size = new Vector3(0.9f, wallHeight, len + 0.5f);
-                // Vanilla FragTrace stops at a non-damageable collider with no physic material,
-                // so a bare box made every nest behind it blast-proof; any material lets it pass.
+
                 box.sharedMaterial = BlastPassMaterial;
                 colliders.Add(box);
             }
@@ -521,8 +462,6 @@ namespace BoscaliSummer.Modules.Trenches.Visuals
             }
         }
 
-        // No per-instance Update: one static driver ticks every live chunk (a native-to-managed
-        // call per chunk per frame bought nothing between the 0.25 s LOD checks).
         private static readonly List<TrenchVisualChunk> live = new List<TrenchVisualChunk>();
         private static TrenchChunkDriver driver;
         private static int cameraFrame = -1;
@@ -550,7 +489,6 @@ namespace BoscaliSummer.Modules.Trenches.Visuals
             UpdateLod(false);
         }
 
-        /// <summary>The view camera, resolved at most once per frame however many chunks ask.</summary>
         private static Camera ViewCamera()
         {
             int frame = Time.frameCount;
@@ -568,7 +506,7 @@ namespace BoscaliSummer.Modules.Trenches.Visuals
             private void Update()
             {
                 float now = Time.time;
-                // Index loop with a live bound: a tick may destroy or rebuild a chunk.
+
                 for (int i = 0; i < live.Count; i++)
                 {
                     TrenchVisualChunk chunk = live[i];
@@ -588,16 +526,9 @@ namespace BoscaliSummer.Modules.Trenches.Visuals
                 if (colliders[i] != null && colliders[i].enabled != collidersActive)
                     colliders[i].enabled = collidersActive;
 
-            // The distance test must run in one coordinate frame. A line's centre is global
-            // (terrain probes return GlobalPosition) while the camera is local, so comparing
-            // them raw measures the floating origin, not the chunk: every built earthwork
-            // reads as tens of kilometres away and sits at LOD3 — fully culled — forever.
             Camera cam = ViewCamera();
             if (cam == null) return;
 
-            // Measured to the nearest station, not the centre: a position runs up to 2.4km, so a
-            // camera standing on one end sat 1.2km from the centre and saw the mid LOD (no bays,
-            // wire, cover or saps) at its feet. The global-to-local shift is one translation.
             Vector3 center = WorldCenter;
             Vector3 camGlobal = cam.transform.position + center -
                 new GlobalPosition(center.x, center.y, center.z).ToLocalPosition();
@@ -620,7 +551,6 @@ namespace BoscaliSummer.Modules.Trenches.Visuals
             if (lod0Root != null) lod0Root.SetActive(currentLod == 0);
             if (lod1Root != null) lod1Root.SetActive(currentLod == 1);
             if (lod2Root != null) lod2Root.SetActive(currentLod == 2);
-
         }
 
         private void ApplyTint()

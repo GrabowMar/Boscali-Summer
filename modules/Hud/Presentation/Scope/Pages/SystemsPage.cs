@@ -5,12 +5,6 @@ using static BoscaliSummer.Core.Contracts.ScopeTone;
 
 namespace BoscaliSummer.Modules.Hud.Presentation
 {
-    /// <summary>
-    /// SYSTEMS (prototype: <c>pages/systems.js</c>, the style reference for every page): the cruise page. On the board it is the INFO cell of the ONE BAR (local time and the mission clock, the wind, the sky and the temperature);
-    /// the airframe and fuel pictures are the native MFD's and the mod's FUEL arc, their warnings the FUEL and DMG lamps. Its feed is <see cref="SystemsScope"/> (Hud's own provider
-    /// over the watchers). It is "live" (earns a pip on the other pages, selectable as the full page) only while something is wrong: a
-    /// fuel mark, a leak, a fire, a dead engine or lost structure. Events (a mark crossed, a fire, a flameout) go to the ticker once.
-    /// </summary>
     internal sealed class SystemsPage : ScopePageBase
     {
         private const float FlashSeconds = 2f;
@@ -26,7 +20,7 @@ namespace BoscaliSummer.Modules.Hud.Presentation
         private bool prevBingo, prevJoker;
         private int gaugeKey = -1;
         private string gaugeText, gaugeSub;
-        /// <summary>The G gauge's live window (see <see cref="SystemsMath.GaugeLive"/>): the clock the load last reached it, and whether it is live this tick.</summary>
+
         private float gaugeAt = float.NegativeInfinity;
         private bool gaugeLive;
         private int clockShown = -1;
@@ -39,8 +33,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
         public override bool Ready => ready;
 
         public override bool Fast => false;
-
-        // ------------------------------------------------------------------------------------------------ poll
 
         public override bool Poll(in ScopeEnv env)
         {
@@ -69,7 +61,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             return abnormal;
         }
 
-        /// <summary>Events once: a fire starts, an engine quits, a fuel mark is crossed.</summary>
         private void Edges(in ScopeEnv env)
         {
             DamageState c = d.Damage;
@@ -99,7 +90,7 @@ namespace BoscaliSummer.Modules.Hud.Presentation
 
         public override int Gauges(GaugeSpec[] into)
         {
-            if (!ready || !gaugeLive || d.GLimit <= 1f) return 0;      // the G gauge only while the airframe is pulling (a hard turn and a few seconds after), never in level cruise
+            if (!ready || !gaugeLive || d.GLimit <= 1f) return 0;
             int key = (int)Math.Round(d.G * 10f) * 1000 + (int)d.GLimit;
             if (key != gaugeKey)
             {
@@ -111,15 +102,9 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             into[0] = new GaugeSpec { Id = "g", Label = "G", Kind = GaugeKind.Arc, Value = share, Text = gaugeText, Sub = gaugeSub, Tone = share >= 0.8f ? Amber : Ink };
             return 1;
         }
-        // ------------------------------------------------------------------------------------------------ paint (the INFO cell of the ONE BAR)
 
-        /// <summary>The full page: the INFO cell alone (the board paints it into its bar through <see cref="PaintInfo"/>).</summary>
         public override void Paint(ScopeCanvas g, in PagePaint p) => PaintInfo(g, new BoardRect(0f, 0f, ScopeLayout.InfoW, ScopeLayout.BarH), p.Now, p.Units);
 
-        /// <summary>
-        /// The INFO cell. R1: the local time (a clock glyph and HH:MM) and the mission clock at the right. R2: the wind dial, DDD/SS and its unit, the gust at the right. R3: the sky (IMC, or cover word, base and rain)
-        /// and the temperature (or TURB) at the right. Every slot is fixed: no reading draws a Dim "--".
-        /// </summary>
         public void PaintInfo(ScopeCanvas g, in BoardRect r, float t, NOAvionics.AvUnits units)
         {
             if (!ready) return;
@@ -127,7 +112,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             float x = r.X, y = r.Y, right = x + r.W, r1 = y + ScopeLayout.R1, r2 = y + ScopeLayout.R2, r3 = y + ScopeLayout.R3, tx = x + 22f;
             if (g.Furniture) g.Text("INFO", x, y + ScopeLayout.ShelfY, Dim, HudType.Label, bold: true);
 
-            // R1: the local time, then the mission clock right-aligned as one group ("T+" DIM, the time INK).
             float cx = x + 8f;
             float tod = d.TodH;
             float timeEnd = tx;
@@ -135,7 +119,7 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             else
             {
                 int h = (int)tod, m = (int)((tod - h) * 60f);
-                g.Ring(cx, r1, 6f, Faint);      // the dial only round a time: no empty ring
+                g.Ring(cx, r1, 6f, Faint);
                 ScopeCanvas.Polar((h % 12 + m / 60f) * 30f, 3.5f, out float hx, out float hy);
                 ScopeCanvas.Polar(m * 6f, 5f, out float mx, out float my);
                 g.Line(cx, r1, cx + hx, r1 + hy, Ink);
@@ -154,13 +138,12 @@ namespace BoscaliSummer.Modules.Hud.Presentation
                 }
             }
 
-            // R2: the wind. A dial turning with the nose (the arrow is where the air is going), where it blows from over its speed, the gust at the right.
             if (!d.HasWind) g.Text("--", tx, r2, Dim, HudType.Label);
             else if (d.WindMps < 3f) g.Text("CALM", tx, r2, Dim, HudType.Label);
             else
             {
                 float a = d.WindFromDeg + 180f - d.HeadingDeg;
-                g.Ring(cx, r2, 8f, Faint);      // the dial only round an arrow: a ring beside CALM / -- read as a radio button
+                g.Ring(cx, r2, 8f, Faint);
                 g.Line(cx, r2 - 10f, cx, r2 - 7f, Dim);
                 ScopeCanvas.Polar(a, 6f, out float hx, out float hy);
                 ScopeCanvas.Polar(a + 180f, 6f, out float bx, out float by);
@@ -175,8 +158,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
                 }
             }
 
-            // R3: the sky at the left (IMC is its one home), the temperature or TURB at the right (dropped first when it would touch the sky words).
-            // The sky as the weather map's station circle (2026-11-19, user: more visual cues): filled in quarters for FEW / SCT / BKN / OVC, empty for clear, full and BRIGHT in cloud; the base beside it, rain as streaks.
             float skyEnd = tx;
             if (!d.HasCloud) skyEnd += g.Text("--", tx, r3, Dim, HudType.Label);
             else
@@ -215,7 +196,7 @@ namespace BoscaliSummer.Modules.Hud.Presentation
                     if (left - 9f >= skyEnd + 6f)
                     {
                         g.Text(temp, right, r3, Ink, HudType.Label, ScopeAlign.Right);
-                        g.Line(left - 5f, r3 - 6f, left - 5f, r3 + 2f, Dim);      // a thermometer: the stem and its bulb
+                        g.Line(left - 5f, r3 - 6f, left - 5f, r3 + 2f, Dim);
                         g.Ring(left - 5f, r3 + 4f, 2f, Dim);
                     }
                     else if (left >= skyEnd + 6f) g.Text(temp, right, r3, Ink, HudType.Label, ScopeAlign.Right);

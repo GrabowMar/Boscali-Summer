@@ -20,7 +20,7 @@ namespace BoscaliSummer.Modules.DynamicOperations.Runtime
             public Airbase Base;
             public Unit Unit;
             public FactionHQ OriginalOwner;
-            /// <summary>The office id of a STRIKE COMMAND POST target (the staff board row), else -1.</summary>
+
             public int SubjectId = -1;
             public string Name, Outcome;
             public Vector3 Position;
@@ -65,7 +65,7 @@ namespace BoscaliSummer.Modules.DynamicOperations.Runtime
 
         private readonly Dictionary<FactionHQ, FactionBoard> boards = new Dictionary<FactionHQ, FactionBoard>();
         private readonly List<Airbase> bases = new List<Airbase>(64);
-        private readonly List<Vector3> basePositions = new List<Vector3>(64);   // parallel to bases, refreshed with them at 1 Hz
+        private readonly List<Vector3> basePositions = new List<Vector3>(64);
         private readonly HashSet<ulong> paidPlayers = new HashSet<ulong>();
         private readonly OperationRewards rewards = new OperationRewards();
         private DynamicOperationsSettings settings;
@@ -80,14 +80,13 @@ namespace BoscaliSummer.Modules.DynamicOperations.Runtime
         private bool hasSnapshot;
         private bool pendingCancel;
         private IAirAssaultObservation assault;
-        // The operation a generation pass is tied to; default in the untied pass (and everywhere outside Fill).
+
         private OperationFocus tie;
         private readonly System.Random random = new System.Random();
         public static OperationsManager Active { get; private set; }
         public event Action<int, float> MoraleAwarded;
         public event Action<SortieOutcome> Finished;
 
-        /// <summary>True while a local pilot with a faction could be shown sorties: the transport then keeps its own snapshot fresh with no surface open.</summary>
         internal bool WantsHeartbeat => settings != null && settings.Enabled.Value && MissionManager.IsRunning &&
             ReferenceEquals(missionIdentity, MissionManager.CurrentMission) &&
             GameManager.GetLocalPlayer<Player>(out Player pilot) && pilot != null && pilot.HQ != null;
@@ -172,8 +171,7 @@ namespace BoscaliSummer.Modules.DynamicOperations.Runtime
                 SetLocalStatus("Waiting for a running mission.");
                 return;
             }
-            // A multiplayer scene singleton can exist before its network clock is bound.
-            // Hold the existing board and baseline until the shared mission clock is valid.
+
             if (!MissionTimeSource.TryNow(out float now)) return;
             if (!ReferenceEquals(missionIdentity, current))
             {
@@ -188,9 +186,9 @@ namespace BoscaliSummer.Modules.DynamicOperations.Runtime
                 return;
             }
             if (now < previousTime) { ResetForScene(); missionIdentity = current; }
-            // The boards the last tick left for the frames after it: one faction a frame (a board's tick can run a generation pass over every unit).
+
             if (tickCursor < tickFactions.Count) StepBoard();
-            if (!tickGate.Due(now, 1f, 0.375f)) return;   // 1 Hz slot .375: see HighCommandManager for the table
+            if (!tickGate.Due(now, 1f, 0.375f)) return;
             tickElapsed = Math.Max(0f, now - previousTime);
             tickNow = now;
             previousTime = now;
@@ -208,7 +206,6 @@ namespace BoscaliSummer.Modules.DynamicOperations.Runtime
             if (tickFactions.Count > 0) StepBoard();
         }
 
-        // The factions of the tick in flight, the next one to run, and the tick's clock and elapsed time.
         private readonly List<FactionHQ> tickFactions = new List<FactionHQ>(8);
         private int tickCursor;
         private float tickNow, tickElapsed;
@@ -249,7 +246,7 @@ namespace BoscaliSummer.Modules.DynamicOperations.Runtime
             {
                 Target target = board.Targets[i];
                 Operation op = target.Mission;
-                if (!op.IsLive) ReleaseWing(op.Id);          // every ending (observed, expired, cancelled) is seen here within a second
+                if (!op.IsLive) ReleaseWing(op.Id);
                 if (!op.IsLive && now - op.EndedAt >= 60f)
                 { target.Unwatch(); board.Targets.RemoveAt(i); continue; }
                 if (IsExtended(op.Kind))
@@ -278,8 +275,7 @@ namespace BoscaliSummer.Modules.DynamicOperations.Runtime
                 (board.Rules.HasCapacity || board.HasFocus && HasUncoveredOffer(board)))
             {
                 generatedThisTick = true;
-                // The escalation ladder can change at any time; each offer is priced and paced
-                // by the stage read at the tick that creates it, never by a stored plan.
+
                 MissionManager mission = NetworkSceneSingleton<MissionManager>.i;
                 float interval = mission == null ? OperationTempo.ConventionalInterval :
                     OperationTempo.Interval(mission.currentEscalation, mission.tacticalThreshold, mission.strategicThreshold);
@@ -291,8 +287,6 @@ namespace BoscaliSummer.Modules.DynamicOperations.Runtime
 
         private void Generate(FactionHQ hq, FactionBoard board, float now, OperationKind? only, int chainDepth)
         {
-            // ponytail: at most 64 bases and two 4096-unit candidate passes per faction/interval;
-            // use these native registries until profiling justifies a separate spatial index.
             MissionManager mission = NetworkSceneSingleton<MissionManager>.i;
             bool validTempo = mission != null &&
                 OperationTempo.Finite(mission.currentEscalation, mission.tacticalThreshold, mission.strategicThreshold);
@@ -300,7 +294,7 @@ namespace BoscaliSummer.Modules.DynamicOperations.Runtime
             float scale = validTempo
                 ? OperationTempo.RewardScale(mission.currentEscalation, mission.tacticalThreshold, mission.strategicThreshold)
                 : OperationTempo.ConventionalReward;
-            // Pass one offers what the faction's operation asks for; pass two is the general board of old and fills what is left.
+
             if (board.HasFocus)
             {
                 tie = board.Focus;
@@ -318,7 +312,7 @@ namespace BoscaliSummer.Modules.DynamicOperations.Runtime
             List<Unit> units = UnitRegistry.allUnits;
             int count = Math.Min(4096, units?.Count ?? 0);
             GatherMissionCandidates(hq, board, units, count, now);
-            // Shuffle viable mission families so a capture/defense pair cannot monopolize every board.
+
             var kinds = (OperationKind[])Enum.GetValues(typeof(OperationKind));
             for (int i = kinds.Length - 1; i > 0; i--)
             { int j = random.Next(i + 1); OperationKind swap = kinds[i]; kinds[i] = kinds[j]; kinds[j] = swap; }
@@ -371,7 +365,6 @@ namespace BoscaliSummer.Modules.DynamicOperations.Runtime
             }
         }
 
-        /// <summary>Capture anchor: the nearest capturable hostile base within 40 km of a friendly one.</summary>
         private Airbase ClosestCaptureCandidate(FactionHQ hq, FactionBoard board)
         {
             Airbase capture = null;
@@ -394,7 +387,6 @@ namespace BoscaliSummer.Modules.DynamicOperations.Runtime
             return capture;
         }
 
-        /// <summary>One hostile-unit pass yields both the interdiction target and the defense anchor.</summary>
         private Unit FindStrikeCandidate(FactionHQ hq, FactionBoard board, out Airbase strikeBase, out Airbase defend)
         {
             strikeBase = null; defend = null;
@@ -431,12 +423,6 @@ namespace BoscaliSummer.Modules.DynamicOperations.Runtime
             return strike;
         }
 
-        /// <summary>
-        /// Deliver the single follow-on a completion may have queued. The candidate scan and
-        /// Add run fresh against the current board, so a follow-on with no valid candidate is
-        /// skipped instead of becoming a placeholder card, and the queue is cleared whether it
-        /// succeeds or not — the chain never retries and never recurses within a tick.
-        /// </summary>
         private void TryFollowOn(FactionHQ hq, FactionBoard board, float now)
         {
             if (!board.PendingFollowOn.HasValue || !board.Rules.HasCapacity) return;
@@ -484,7 +470,6 @@ namespace BoscaliSummer.Modules.DynamicOperations.Runtime
             return target;
         }
 
-        // A tied sortie takes the slot of an offered card the operation does not cover; the key is freed with the card.
         private static void Displace(FactionBoard board, Operation replaced)
         {
             for (int i = 0; i < board.Targets.Count; i++)
@@ -546,7 +531,6 @@ namespace BoscaliSummer.Modules.DynamicOperations.Runtime
             RaiseFinished(hq, op, target);
         }
 
-        /// <summary>The identity of a paid sortie for whoever credits it; a subscriber that throws never breaks the payout.</summary>
         private void RaiseFinished(FactionHQ hq, Operation op, Target target)
         {
             if (Finished == null) return;
@@ -560,11 +544,6 @@ namespace BoscaliSummer.Modules.DynamicOperations.Runtime
             catch (Exception ex) { Plugin.Logger?.LogWarning("[Operations] Finished subscriber failed: " + ex.Message); }
         }
 
-        /// <summary>
-        /// A paid completion may seed one follow-on for the same board. Cancelled and expired
-        /// contracts never reach Pay, so they can never chain, and a chain stops at
-        /// <see cref="OperationChains.MaximumDepth"/> links.
-        /// </summary>
         private static void SeedFollowOn(FactionBoard board, Operation completed)
         {
             if (board.PendingFollowOn.HasValue || !OperationChains.CanSeed(completed.Kind, completed.ChainDepth)) return;
@@ -586,7 +565,6 @@ namespace BoscaliSummer.Modules.DynamicOperations.Runtime
             return best;
         }
 
-        // In the tied pass an offered card the operation does not cover does not count: a tied sortie of that kind may replace it.
         private bool HasKind(FactionBoard board, OperationKind kind)
         {
             for (int i = 0; i < board.Targets.Count; i++)
@@ -613,7 +591,6 @@ namespace BoscaliSummer.Modules.DynamicOperations.Runtime
             return FocusSquared(position) <= radius * radius;
         }
 
-        /// <summary>DEFEND needs no hostile: the owned base inside the operation's radius nearest its point.</summary>
         private Airbase FocusDefendBase(FactionHQ hq, FactionBoard board)
         {
             Airbase best = null;
@@ -639,7 +616,6 @@ namespace BoscaliSummer.Modules.DynamicOperations.Runtime
             return false;
         }
 
-        /// <summary>Stores the faction's live operation every tick; a new one arms generation at once. Withdraws nothing.</summary>
         private void ReconcileFocus(FactionHQ hq, FactionBoard board, float now)
         {
             OperationFocus focus = default;

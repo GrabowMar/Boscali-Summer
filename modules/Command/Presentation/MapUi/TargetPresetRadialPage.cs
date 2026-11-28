@@ -2,14 +2,8 @@ using BoscaliSummer.Core.Contracts;
 
 namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 {
-    /// <summary>
-    /// The TGT quick slots as a native-wheel page. Read-only over the live selector: the
-    /// page announces and applies presets, it never mutates the library. Empty slots are
-    /// absent, so the wheel only shows what the player actually assigned.
-    /// </summary>
     internal sealed class TargetPresetRadialPage : IRadialMenuPage
     {
-
         public int EntryCount
         {
             get

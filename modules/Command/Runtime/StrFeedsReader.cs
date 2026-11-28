@@ -9,12 +9,6 @@ using NuclearOption.Networking;
 
 namespace BoscaliSummer.Modules.Command.Runtime
 {
-    /// <summary>
-    /// Copies the services into StrFeeds, the one place the board reads ModuleServices. Every lookup is lazy and per tick, never at install, so a
-    /// service registered after the first tick is picked up on the next one, and a client simply has no host-only service. A copy loop with no
-    /// rules: the unknowns stay unknown here (a missing service is Available false, an age of -1, a null snapshot) and the builder prints them
-    /// as dashes. The sim's check deltas against the host snapshot are the proof of this file, since no harness sees live services.
-    /// </summary>
     internal static class StrFeedsReader
     {
         private const float SlowSeconds = 1f;
@@ -52,7 +46,6 @@ namespace BoscaliSummer.Modules.Command.Runtime
         {
             if (!ModuleServices.TryGet(out ITheaterWarView war))
             {
-                // No Living Front module: the staff is off for this pilot, and nothing about the war is known.
                 into.WarAvailable = false;
                 into.WarState = TheaterViewState.StaffOff;
                 into.War = null;
@@ -68,7 +61,7 @@ namespace BoscaliSummer.Modules.Command.Runtime
             into.WarAvailable = war.Available;
             into.WarState = war.State;
             TheaterWarSnapshot snapshot = war.Snapshot;
-            // A snapshot of another faction is not ours: drop it, and the board waits for the next report of the faction we are in.
+
             if (snapshot != null && faction.Length > 0 && !string.IsNullOrEmpty(snapshot.Faction) &&
                 !string.Equals(snapshot.Faction, faction, StringComparison.Ordinal)) snapshot = null;
             into.War = snapshot;
@@ -79,7 +72,6 @@ namespace BoscaliSummer.Modules.Command.Runtime
             into.WarPending = war.CommandPending;
             into.WarLast = war.LastCommand;
 
-            // The stopwatch of a first report that has not come, on the presentation clock, from the first time the state reads waiting.
             if (war.State == TheaterViewState.WaitingForHost)
             {
                 if (hub.WaitingSince < 0f) hub.WaitingSince = now;
@@ -91,8 +83,6 @@ namespace BoscaliSummer.Modules.Command.Runtime
                 into.WaitSeconds = 0f;
             }
 
-            // The snapshot's census wins when the host measured it (the same rule CommandManager.TickCensus applies to the ticker's bag); without one
-            // a host reads the census CommandManager measured for its own faction, and a client reads it as not measured.
             if (snapshot != null && snapshot.Census.Known)
             {
                 into.Census = snapshot.Census;
@@ -101,8 +91,6 @@ namespace BoscaliSummer.Modules.Command.Runtime
             else ReadOwnCensus(ref into, now);
         }
 
-        // CommandManager.LastCensus is what TickCensus last applied: the host's own TryMeasure result (every 10 s, so the board adds no scan) or
-        // TheaterCensus.Unmeasured, with LastCensusAt -1 until a measured one exists. Its age is unscaled now minus that stamp.
         private static void ReadOwnCensus(ref StrFeeds into, float now)
         {
             CommandManager command = CommandManager.Active;
@@ -135,8 +123,6 @@ namespace BoscaliSummer.Modules.Command.Runtime
             hub.NoteSortieAnswer(sorties.ActionResult, now);
         }
 
-        // Enemy command posts: the confirmed rows of the high command view, copied as they are (global metres, display names). A board that has not
-        // arrived or has gone stale is not available, which the board prints as such rather than as an empty list.
         private static void ReadPosts(ref StrFeeds into, StrViewHub hub, bool slow)
         {
             into.PostsAvailable = false;
@@ -161,7 +147,7 @@ namespace BoscaliSummer.Modules.Command.Runtime
                 {
                     CommanderView row = rows[i];
                     if (row == null) continue;
-                    // The view lists only enemy posts this faction has confirmed, so every row it carries is Confirmed; a post nobody confirmed never reaches the panel.
+
                     if (into.OfficerCount < hub.OfficerBuffer.Length)
                         hub.OfficerBuffer[into.OfficerCount++] = new StrOfficerIn
                         {
@@ -178,9 +164,6 @@ namespace BoscaliSummer.Modules.Command.Runtime
             }
         }
 
-        // The game's own contribute menu, read the way ContributeToFaction reads it: the pilot's funds, the mission's convoy list and prices locally (the
-        // list at 1 Hz, in the game's order, so a row's index is its purchase index), the cooldowns from the host through the hub. They count down here
-        // between the host's answers, and one it has not answered yet is -1.
         private static void ReadSupply(ref StrFeeds into, StrViewHub hub, float now, bool slow, Player local, FactionHQ hq)
         {
             into.Convoys = hub.ConvoyBuffer;
@@ -221,7 +204,6 @@ namespace BoscaliSummer.Modules.Command.Runtime
 
         private static float Left(float readyAt, float now) => float.IsNaN(readyAt) ? -1f : Math.Max(0f, readyAt - now);
 
-        // The game's own price (unit value plus its ammunition). It reads the unit prefabs, so a broken mission entry throws: that group reads as unpriced.
         private static float ConvoyCost(Faction.ConvoyGroup group)
         {
             if (group == null) return float.NaN;
@@ -229,7 +211,6 @@ namespace BoscaliSummer.Modules.Command.Runtime
             catch (Exception) { return float.NaN; }
         }
 
-        // "4x LCV25 · 2x AFV8", the line the game's menu shows on hover.
         private static string Composition(Faction.ConvoyGroup group)
         {
             if (group == null || group.Constituents == null) return "";
@@ -243,7 +224,6 @@ namespace BoscaliSummer.Modules.Command.Runtime
             return text.ToString();
         }
 
-        // Distinct enemy air-defence sites the faction knows, or -1 until its threat picture is ready (a dash, never a zero).
         private static int KnownAirDefence(StrViewHub hub, FactionHQ hq)
         {
             if (hq == null || !ModuleServices.TryGet(out IThreatPicture picture)) return -1;

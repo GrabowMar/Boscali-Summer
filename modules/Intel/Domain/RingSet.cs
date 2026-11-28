@@ -3,7 +3,6 @@ using BoscaliSummer.Core.Contracts;
 
 namespace BoscaliSummer.Modules.Intel.Domain
 {
-    /// <summary>One known launcher, radar carrier or launch origin, as the ring builder reads it.</summary>
     internal struct RingInput
     {
         public float X;
@@ -11,9 +10,9 @@ namespace BoscaliSummer.Modules.Intel.Domain
         public float MaxRange;
         public float MinAltitude;
         public float MaxAltitude;
-        /// <summary>RadarSam/IrSam/Gun for a launcher, Sensor for a radar carrier, Unknown for a launch origin.</summary>
+
         public AirDefenceKind Kind;
-        /// <summary>The unit carries its own radar and can serve as its site's radar.</summary>
+
         public bool OwnRadar;
         public bool Emitting;
         public RingSource Source;
@@ -23,14 +22,6 @@ namespace BoscaliSummer.Modules.Intel.Domain
         public int UnitHash;
     }
 
-    /// <summary>
-    /// Builds a faction's rings. Launchers with the same envelope within 1.5 km of a ring's
-    /// first launcher merge into it (the ring stays on that launcher, so a road of SAMs never
-    /// chains into one drifting ring). Rings are built radar, launch-only, IR, gun in that
-    /// order, so a full table drops guns first. A radar SAM is radar guided when a member
-    /// carries its own radar or a radar carrier stands within 1.5 km; that radar is the ring's
-    /// RadarHash. Rings within 1.5 km of an earlier ring share its SiteHash.
-    /// </summary>
     internal sealed class RingSet
     {
         public const float SiteMergeMetres = 1500f;
@@ -73,10 +64,8 @@ namespace BoscaliSummer.Modules.Intel.Domain
             rings = new Accumulator[capacity < 1 ? 1 : capacity];
         }
 
-        /// <summary>Launchers the last build had no room for.</summary>
         public int Dropped { get; private set; }
 
-        /// <summary>A tracked ring goes stale unseen for 600 s (static) or 180 s (mobile); pre-war and launch rings never do.</summary>
         public static bool IsStale(RingSource source, bool isStatic, float ageSeconds) =>
             source == RingSource.Tracked && ageSeconds > (isStatic ? StaticStaleSeconds : MobileStaleSeconds);
 
@@ -163,7 +152,7 @@ namespace BoscaliSummer.Modules.Intel.Domain
             if (input.Source != RingSource.Launch)
             {
                 ring.Launchers++;
-                // A tracked launcher with the same envelope says what a launch-only ring is.
+
                 if (ring.Kind == AirDefenceKind.Unknown) ring.Kind = input.Kind;
             }
             ring.AnyTracked |= input.Source == RingSource.Tracked;

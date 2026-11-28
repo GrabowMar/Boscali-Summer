@@ -1,7 +1,5 @@
 namespace BoscaliSummer.Modules.Wing.Domain
 {
-    /// <summary>WMC states as stylesheet classes (spec WMC program §2): the rail carries the state, and each has a word so colour
-    /// is never the only carrier.</summary>
     internal static class WmcStyle
     {
         public static string Rail(string state)

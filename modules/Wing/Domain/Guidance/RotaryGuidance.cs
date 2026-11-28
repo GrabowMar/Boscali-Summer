@@ -3,18 +3,6 @@ using System;
 using BoscaliSummer.Core.Math;
 namespace BoscaliSummer.Modules.Wing.Domain
 {
-    /// <summary>Helicopter guidance: position → velocity → acceleration toward a moving reference, with no minimum
-    /// speed (spec M2 §4.2).
-    /// <list type="bullet">
-    /// <item>Horizontal: the reference velocity plus a correction toward it (error / TauAlong), the correction capped by
-    /// the cruise speed and by a stopping law √(2·a_brake·d), so it arrives without overshoot; the total is capped by
-    /// the cruise speed. The helo flies toward the reference in any direction: a reference behind it means backwards.</item>
-    /// <item>Vertical: the reference climb plus error / TauVert, within ±ClimbRateMax.</item>
-    /// <item>Acceleration: reference acceleration + velocity error / TauVel; horizontal within g·tan(MaxTilt),
-    /// vertical within ±VerticalAccelMax.</item>
-    /// <item>Heading: along the command above <see cref="YawAlignSpeed"/>; below it the intent's heading (the leader's
-    /// way), else along a moving reference, else held.</item>
-    /// </list></summary>
     internal static class RotaryGuidance
     {
         public static float YawAlignSpeed = 15f, BrakeFraction = 0.6f, MovingReferenceSpeed = 1f;

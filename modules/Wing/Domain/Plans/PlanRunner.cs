@@ -4,29 +4,22 @@ namespace BoscaliSummer.Modules.Wing.Domain
 {
     internal enum StepState : byte { Pending, Running, Done, Held, Blocked, Skipped }
 
-    /// <summary>What the engine knows about a lane's element this tick (spec WMC rebuild §PLAN runner contract).</summary>
     internal struct LaneFacts
     {
-        /// <summary>The task this lane's running step gave completed (only a completion after the step started).</summary>
         public bool TaskDone;
         public bool Bingo, Winchester, TargetsDown;
-        /// <summary>A lane aircraft has reached the step's area (an ORBIT, CAP or SWEEP's TIME counts from here).</summary>
+
         public bool OnStation;
-        /// <summary>The player ordered this element since the last tick: the lane is HELD.</summary>
+
         public bool PlayerOrdered;
     }
 
-    /// <summary>An order the runner wants sent for lane <see cref="Lane"/>'s step <see cref="Step"/>.</summary>
     internal struct PlanEmit
     {
         public int Lane, Step;
         public WingOrder Order;
     }
 
-    /// <summary>Runs a <see cref="WingPlan"/> (spec WMC rebuild §PLAN runner; bezel v2 §6): after EXECUTE, each lane's steps in turn —
-    /// a step starts when its trigger is met and the one before it is done, and is done when its end is met. A player order holds
-    /// its lane (RESUME sends its step again); a refused order blocks it (RETRY, SKIP). The host ticks it at 2 Hz; nothing is sent
-    /// or allocated while nothing changes.</summary>
     internal sealed class PlanRunner
     {
         private readonly WingPlan plan;
@@ -35,10 +28,10 @@ namespace BoscaliSummer.Modules.Wing.Domain
         private readonly float[,] startedAt = new float[WingPlan.Lanes, WingPlan.MaxSteps];
         private readonly int[] current = new int[WingPlan.Lanes];
         private readonly float[] startAt = new float[WingPlan.Lanes];
-        // When the running step's aircraft first reached its area (NaN: not yet): a timed ORBIT, CAP or SWEEP counts from here.
+
         private readonly float[] stationAt = new float[WingPlan.Lanes];
         private readonly bool[] resend = new bool[WingPlan.Lanes];
-        // Whether a step's order went out (RESUME and RETRY send again only what went out; one held before it did still waits).
+
         private readonly bool[,] wentOut = new bool[WingPlan.Lanes, WingPlan.MaxSteps];
         private readonly string[] why = new string[WingPlan.Lanes];
         private float execAt;
@@ -46,7 +39,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
         public PlanRunner(WingPlan plan) => this.plan = plan;
         public bool Running { get; private set; }
 
-        /// <summary>Executed, and every lane is through its steps.</summary>
         public bool Finished
         {
             get
@@ -61,16 +53,12 @@ namespace BoscaliSummer.Modules.Wing.Domain
 
         public StepState State(int lane, int step) => state[lane, step];
 
-        /// <summary>When the step first went out, s after EXECUTE (NaN: not yet); WingAiProof's report reads it.</summary>
         public float StartedAt(int lane, int step) => startedAt[lane, step] - execAt;
 
-        /// <summary>When the step was done or passed over, s after EXECUTE (NaN: not yet).</summary>
         public float EndedAt(int lane, int step) => doneAt[lane, step] - execAt;
 
-        /// <summary>The lane's step on now (running, waiting, held or blocked); −1 once the lane is through.</summary>
         public int Current(int lane) => current[lane] < plan.Steps[lane].Count ? current[lane] : -1;
 
-        /// <summary>Why the lane is blocked (the order's refusal), or null.</summary>
         public string Why(int lane) => why[lane];
 
         public void Execute(float time)
@@ -102,7 +90,7 @@ namespace BoscaliSummer.Modules.Wing.Domain
             {
                 List<PlanStep> steps = plan.Steps[l];
                 LaneFacts f = facts != null && l < facts.Length ? facts[l] : default;
-                // Bounded: at most every step of the lane changes in one tick.
+
                 for (int guard = 0; guard <= WingPlan.MaxSteps && current[l] < steps.Count; guard++)
                 {
                     int i = current[l];
@@ -163,10 +151,8 @@ namespace BoscaliSummer.Modules.Wing.Domain
             }
         }
 
-        /// <summary>Kinds whose TIME is spent on their area, after the transit (review 2 [6]: the TIMELINE draws them so).</summary>
         private static bool OnArea(PlanKind k) => k == PlanKind.Orbit || k == PlanKind.Cap || k == PlanKind.Sweep;
 
-        /// <summary><paramref name="elapsed"/> &lt; 0: the clock has not started (not on its area yet).</summary>
         internal static bool Ended(PlanStep p, in LaneFacts f, float elapsed)
         {
             switch (p.End)
@@ -178,7 +164,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             }
         }
 
-        /// <summary>The lane's order was refused: it waits with the reason for RETRY or SKIP.</summary>
         public void Refused(int lane, string reason)
         {
             int i = current[lane];
@@ -196,7 +181,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             resend[lane] = wentOut[lane, i];
         }
 
-        /// <summary>The lane's step is passed over (it counts as done for the steps that wait for it).</summary>
         public void Skip(int lane, float time)
         {
             int i = current[lane];
@@ -208,7 +192,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             current[lane]++;
         }
 
-        /// <summary>A held lane goes on: its step's order is sent again.</summary>
         public void Resume(int lane)
         {
             int i = current[lane];

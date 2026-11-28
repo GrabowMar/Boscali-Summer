@@ -8,19 +8,8 @@ using UnityEngine.UI;
 
 namespace BoscaliSummer.Modules.Hud.Runtime
 {
-    /// <summary>
-    /// THE NATIVE REPAIR (AV LAYER 2.1): the game projects its HUD (unit markers, hit markers, captions, weapon cues, airbase, objectives, FlightHud's centre/FPM/ladder)
-    /// in Update/LateUpdate against the camera pose of before <c>CameraStateManager.LateUpdate</c> (shake, head, FOV, pan): one step behind what is drawn. This reprojects
-    /// all of it in <see cref="HudLayer.Repair"/> (the late point, after the final pose), in the cockpit and the external views alike. Cockpit: FlightHud.Update is replayed
-    /// (pure presentation). External: the centre is levelled and the velocity vector forced, as before. Unit markers are projected once per frame: while
-    /// <see cref="OwnsMarkers"/> the game's own <c>UpdatePosition</c>/<c>JammingDistortion</c> calls inside <c>CombatHUD.UpdateMarkers</c> are skipped
-    /// (<c>Patches/MarkerPatches.cs</c>) and this runs them, with the range ink (<see cref="MarkerInk"/>) in between. FAIL OPEN: the skip holds only when last frame's
-    /// repair projected the markers and the layer saw no throw, so one failed frame hands placement back to the game. No native Update/LateUpdate input, weapon solver or
-    /// smoothing is replayed.
-    /// </summary>
     internal static class ThirdPersonHudCenter
     {
-        // Cached field refs (no boxing, no per-call reflection): this runs on every late pass.
         private static readonly AccessTools.FieldRef<CombatHUD, List<HUDUnitMarker>> Markers = NativeRefs.Field<CombatHUD, List<HUDUnitMarker>>("markers");
         private static readonly AccessTools.FieldRef<FlightHud, Canvas> HudCanvas = NativeRefs.Field<FlightHud, Canvas>("canvas");
         private static readonly AccessTools.FieldRef<CombatHUD, ObjectiveOverlayManager> ObjectiveOverlayRef = NativeRefs.Field<CombatHUD, ObjectiveOverlayManager>("objectiveOverlay");
@@ -36,7 +25,7 @@ namespace BoscaliSummer.Modules.Hud.Runtime
             AccessTools.Method(typeof(CombatHUD), "UpdateHitMarkers"));
         private static readonly Func<CombatHUD, bool> ShowTargetInfo = AccessTools.MethodDelegate<Func<CombatHUD, bool>>(
             AccessTools.Method(typeof(CombatHUD), "ShowTargetInfo"));
-        // FlightHud.Update is pure presentation (HUDCenter/FPM position, centre and ladder roll, ladder scale, compass uvRects, an idempotent SetActive): safe to replay.
+
         private static readonly Action<FlightHud> FlightHudUpdate = AccessTools.MethodDelegate<Action<FlightHud>>(
             AccessTools.Method(typeof(FlightHud), "Update"));
 
@@ -48,10 +37,6 @@ namespace BoscaliSummer.Modules.Hud.Runtime
         private static AllyInfo allyInfo;
         private static AirbaseOverlay airbaseOverlay;
 
-        /// <summary>
-        /// The game's own marker projection is skipped now: inside <c>CombatHUD.UpdateMarkers</c>, the layer on, and last frame's repair both projected the markers and
-        /// finished without a throw (fail open).
-        /// </summary>
         public static bool OwnsMarkers
         {
             get
@@ -62,10 +47,6 @@ namespace BoscaliSummer.Modules.Hud.Runtime
             }
         }
 
-        /// <summary>
-        /// Repair the native HUD of the aircraft <paramref name="ownAircraft"/> answers (null: nothing this frame, e.g. no HUD up or not the pilot's own view) at the late
-        /// point; <paramref name="externalView"/> true = it is seen from outside (levelled centre, forced velocity vector), false = the cockpit (FlightHud replay). Idempotent.
-        /// </summary>
         public static void Install(Func<Aircraft> ownAircraft, Func<bool> externalView)
         {
             own = ownAircraft;
@@ -91,7 +72,6 @@ namespace BoscaliSummer.Modules.Hud.Runtime
 
         private static void RefreshProjection(HudView view)
         {
-            // Throws reach the layer on purpose: it logs them and stops RepairOkFrame, which hands the markers back to the game (fail open).
             Aircraft aircraft = own?.Invoke();
             if (aircraft == null || aircraft.cockpit == null) return;
             FlightHud hud = SceneSingleton<FlightHud>.i;
@@ -112,7 +92,6 @@ namespace BoscaliSummer.Modules.Hud.Runtime
                 lastCanvas = canvas;
             }
 
-            // Only native projection methods: CombatHUD.LateUpdate also reads input, updates target cameras and decays jamming, so it is never replayed.
             List<HUDUnitMarker> markers = NativeRefs.Get(Markers, combatHud);
             float jam = combatHud.jamAccumulation;
             GlobalPosition viewPosition = cam.transform.GlobalPosition();
@@ -138,7 +117,6 @@ namespace BoscaliSummer.Modules.Hud.Runtime
             RefreshObjectives(combatHud, aircraft);
         }
 
-        /// <summary>External views only: the HUD centre on the nose aim point without the cockpit's bank roll, and the velocity vector the game leaves to the cockpit.</summary>
         private static void LevelCentre(FlightHud hud, Aircraft aircraft, CameraStateManager cam, Camera camera)
         {
             Transform hudCenter = hud.GetHUDCenter();
@@ -173,8 +151,7 @@ namespace BoscaliSummer.Modules.Hud.Runtime
         private static void RefreshTargetCaptions(CombatHUD combatHud)
         {
             TextMeshProUGUI info = NativeRefs.Get(TargetInfo, combatHud);
-            // Native's presentation-only seam validates the current known target/arrow,
-            // refreshes caption content and restores the selected theme colour after jamming.
+
             if (info != null) info.enabled = ShowTargetInfo(combatHud);
             TextMeshProUGUI text = NativeRefs.Get(TargetText, combatHud);
             Transform tail = NativeRefs.Get(TargetArrowTail, combatHud);
@@ -196,9 +173,7 @@ namespace BoscaliSummer.Modules.Hud.Runtime
                 if (text == null || text.Text == null) continue;
                 Vector2 previousTarget = text.TargetPosition;
                 Vector3 previousText = text.Text.transform.position;
-                // Reuse native's cached mission result; do not query objectives, create items,
-                // or repeat StopTextOverlap's smoothing/nudge decay. Move its existing label
-                // offset with the newly projected pointer so camera motion adds no text lag.
+
                 overlay.UpdateOverlay(results[i]);
                 Vector2 delta = text.TargetPosition - previousTarget;
                 text.PreviousPosition += delta;

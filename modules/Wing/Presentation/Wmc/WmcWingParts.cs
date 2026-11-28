@@ -9,8 +9,6 @@ using BoscaliSummer.Modules.Wing.Domain;
 using BoscaliSummer.Modules.Wing.Runtime;
 namespace BoscaliSummer.Modules.Wing.Presentation
 {
-    /// <summary>A state word in a 1 px outline over a faint wash of the state colour (the roster row's and the dossier's status word).
-    /// Built from kit primitives; <see cref="Set"/> repaints only on change. (Kit gap: <see cref="AvChip"/> is header-only.)</summary>
     internal sealed class WingBadge
     {
         private readonly Image wash;
@@ -54,7 +52,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
         }
     }
 
-    /// <summary>WING's rank letters in the 0.9 colours; the words, not the colour, carry the state.</summary>
     internal static class WingRankColor
     {
         public static Color Of(WingRank r) =>
@@ -62,9 +59,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             : r == WingRank.Veteran ? WmcState.Color("info") : r == WingRank.Wingman ? AvInk.Ink : AvInk.Dim;
     }
 
-    /// <summary>One pilot on the roster table: rank insignia (drawn chevrons), callsign, name, kills, sorties and the status tag (word and
-    /// colour); the whole row is a click target that opens the personnel file. The selected row wears the kit's armed row style and the
-    /// state rail.</summary>
     internal sealed class WingPilotRow : AvPart
     {
         public const float H = 28f;
@@ -162,7 +156,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
         }
     }
 
-    /// <summary>The roster table: a column header line, a page of pilot rows, or the empty card; only what shows takes room.</summary>
     internal sealed class WingPilotList : AvPart
     {
         private const float Gap = 2f, HeadH = 16f, PadX = 8f;
@@ -196,7 +189,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
 
         public WingPilotRow this[int i] => rows[i];
 
-        /// <summary>The first <paramref name="n"/> rows show (or the empty card, with <paramref name="text"/>). True when that changed.</summary>
         public bool Show(int n, bool emptyCard, string text)
         {
             bool changed = n != shown || emptyCard != none;
@@ -246,7 +238,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
         }
     }
 
-    /// <summary>‹ 1 / 2 › and RECRUIT and STUDIO › on one line under the roster.</summary>
     internal sealed class WingRosterFoot : AvPart
     {
         private const float ArrowW = 36f, PagerW = 210f, RecruitW = 116f;
@@ -281,7 +272,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             Apply();
         }
 
-        /// <summary>Disables both arrows with <paramref name="reason"/> until enabled again (page changes keep it).</summary>
         public void SetEnabled(bool on, string reason)
         {
             if (on == enabled && reason == why) return;
@@ -321,8 +311,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
         }
     }
 
-    /// <summary>One PERKS badge: a star (earned) or a lock (not yet), the perk's name and a short line, warn-coloured with its own word while
-    /// progression is off; hovering shows the whole description in the footer. Locked ones name the XP that earns them.</summary>
     internal sealed class WingPerkCard : AvPart
     {
         private const float PadX = 8f, PadY = 6f, MinH = 46f, IconW = 20f;
@@ -346,7 +334,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             Restyle();
         }
 
-        /// <summary>Paints the badge; true when its wrapped line changed (the caller relayouts).</summary>
         public bool Set(PerkCard card, bool off)
         {
             bool grew = line.text != card.Line;
@@ -397,8 +384,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
         }
     }
 
-    /// <summary>ASSIGNED: where the file's pilot is (the airframe with its icon, the slot line that may wrap); the SAR and RELEASE buttons are
-    /// the card's action row below, so this is words only.</summary>
     internal sealed class WingAssignLine : AvPart
     {
         private const float PadX = 8f, KeyW = 70f, MinH = 30f;
@@ -421,7 +406,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             Restyle();
         }
 
-        /// <summary>Sets the words; true when the slot line changed (the caller relayouts).</summary>
         public bool SetText(string nameText, string slotText)
         {
             bool grew = slot.text != slotText;

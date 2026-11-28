@@ -10,17 +10,10 @@ using static BoscaliSummer.Core.Diagnostics.AutomationArgs;
 
 namespace BoscaliSummer.Modules.Command.Runtime
 {
-    /// <summary>
-    /// Hooks for the unattended in-game STR proof (annex 05 P11). Arguments and results are dictionaries of numbers and strings; results are nested, no
-    /// key contains a dot, and an unknown is -1 (never NaN: the sim writes NaN as null). <c>Press</c> goes around the EventSystem but runs the same gate
-    /// and the same hub call a click does, by control id (<c>StrControlIds</c>); the map overlay's <c>Probe</c> and <c>ProbeAt</c> belong to the overlay slice.
-    /// Dev tooling: nothing here runs unless called.
-    /// </summary>
     public static partial class StrAutomation
     {
         private static readonly string[] PostureIds = { "posture.cautious", "posture.steady", "posture.bold" };
 
-        /// <summary>Maximise the map, select the STR screen and show a page: <c>{page: "board"|"sitrep"|"info"}</c> or the legacy <c>{tab: 0..2}</c>.</summary>
         public static Dictionary<string, object> Open(Dictionary<string, object> args)
         {
             StrMfdPanel panel = StrMfdPanel.Active;
@@ -41,26 +34,16 @@ namespace BoscaliSummer.Modules.Command.Runtime
             }
         }
 
-        /// <summary>
-        /// <c>{id}</c>: the same code path as a click, by control id. Returns ok (the gate allowed and the verb was taken), pressed (a verb went out), reasonCode
-        /// (StrWhy), reason and reasonLen. Mutates the game, so it runs in a nomodkit scenario only.
-        /// </summary>
         public static Dictionary<string, object> Press(Dictionary<string, object> args)
         {
             if (!InScenario("Press", out Dictionary<string, object> refusal)) return refusal;
             return PressId("Press", Text(args, "id"));
         }
 
-        /// <summary><c>{id}</c> of a board item ("map.tag.prop.1", "front.2", "sortie.1", "effort", "post.1"): hover it through the hub. Client state only, guarded with Press.</summary>
         public static Dictionary<string, object> Hover(Dictionary<string, object> args) => PointAt("Hover", args, false);
 
-        /// <summary><c>{id}</c> of a board item: select it through the hub (without flying the map); <c>link.selectedKind</c> proves it.</summary>
         public static Dictionary<string, object> Select(Dictionary<string, object> args) => PointAt("Select", args, true);
 
-        /// <summary>
-        /// <c>{verb, index, arg}</c>: an alias of Press for the README scenario and the trailer. pick and accept take the 1-based ticket, replan arms
-        /// and confirms in one call, posture takes arg 0..2 (or cycles to the next), redirect takes the index-th front lane that has an offer.
-        /// </summary>
         public static Dictionary<string, object> Verb(Dictionary<string, object> args)
         {
             if (!InScenario("Verb", out Dictionary<string, object> refusal)) return refusal;
@@ -88,16 +71,12 @@ namespace BoscaliSummer.Modules.Command.Runtime
                 default: return Fail("Verb", "unknown verb '" + verb + "'");
             }
             Dictionary<string, object> r = PressId("Verb", id);
-            // The first REPLAN press only arms; a script that names the verb means the call-off, so it confirms inside the four seconds.
+
             if (verb == "replan" && Convert.ToInt32(r["ok"]) == 1 && Convert.ToInt32(r["pressed"]) == 0) r = PressId("Verb", id);
             r["id"] = id;
             return r;
         }
 
-        /// <summary>
-        /// <c>{act (accept), chip (default STRIKE)}</c>: presses the first offered ticket with that family chip
-        /// through the panel's own control, so the gate and the verbs are the production path. Returns the ticket's index and the press result.
-        /// </summary>
         public static Dictionary<string, object> Ticket(Dictionary<string, object> args)
         {
             if (!InScenario("Ticket", out Dictionary<string, object> refusal)) return refusal;
@@ -119,7 +98,6 @@ namespace BoscaliSummer.Modules.Command.Runtime
             return new Dictionary<string, object> { { "ok", 0 }, { "pressed", 0 }, { "index", 0 }, { "reason", "no matching ticket" }, { "reasonLen", 18 } };
         }
 
-        /// <summary><c>{on}</c>: flip Command/MapRelief3D for the flat-map run. Mutates the client config, so it runs in a scenario only.</summary>
         public static Dictionary<string, object> Relief(Dictionary<string, object> args)
         {
             if (!InScenario("Relief", out Dictionary<string, object> refusal)) return refusal;
@@ -131,7 +109,6 @@ namespace BoscaliSummer.Modules.Command.Runtime
 
         private static Dictionary<string, object> PressId(string hook, string id)
         {
-            // The overlay's own controls: the layer toggles and the card's buttons (they live on the map, not on the panel).
             if (id != null && (id.StartsWith("layer.") || id.StartsWith("map.card.")))
             {
                 StrMapOverlay overlay = StrMapOverlay.Active;
@@ -142,7 +119,7 @@ namespace BoscaliSummer.Modules.Command.Runtime
             }
             StrMfdPanel panel = StrMfdPanel.Active;
             if (panel == null || panel.Console == null) return Fail(hook, "no STR screen is built yet (open the map first)");
-            // The ids belong to the model the panel last bound: bring both up to date before pressing, so a press never meets a stale id.
+
             StrViewHub.Active?.TickNow();
             panel.BindNow();
             return Result(panel.Controls.Press(id));
@@ -178,7 +155,6 @@ namespace BoscaliSummer.Modules.Command.Runtime
             return false;
         }
 
-        /// <summary>The panel, the hub's view of the model, the map's pose, the link state and the model's differences from the host's own snapshot (all 0).</summary>
         public static Dictionary<string, object> Read(Dictionary<string, object> args)
         {
             StrMfdPanel panel = StrMfdPanel.Active;
@@ -193,7 +169,7 @@ namespace BoscaliSummer.Modules.Command.Runtime
             };
             AddHub(r);
             AddOverlay(r);
-            r["ok"] = true;   // a readout; the blocks above say what is missing
+            r["ok"] = true;
             return r;
         }
 

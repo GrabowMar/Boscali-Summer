@@ -103,7 +103,6 @@ namespace BoscaliSummer.Modules.Gamemodes.Patches
         }
     }
 
-    // OnSceneLoaded has linked all native airbases; StartMission has not started objectives yet.
     [HarmonyPatch(typeof(Mission), nameof(Mission.OnSceneLoaded))]
     internal static class FuzzballSceneReadyPatch
     {

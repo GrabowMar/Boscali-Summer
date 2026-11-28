@@ -15,11 +15,8 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Support.Presentation.Fronts
 {
-    // The SHADOW room mapping (SOF front). Inputs, the rail and the ORBIT room are in FrontViews.cs.
     internal static partial class FrontViews
     {
-        // ---- SHADOW ---------------------------------------------------------------------------------------------------
-
         private static readonly MissionKind[] Missions = { MissionKind.Recon, MissionKind.Lase, MissionKind.Sabotage, MissionKind.Seize, MissionKind.Tap };
 
         public static MissionKind BestMission(in SofTargetRow t) =>
@@ -27,7 +24,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
 
         private static string TargetName(in SofTargetRow t) => "T-" + t.Id + " " + SofWords.Target(t.Kind, t.Sub, t.Id).Replace(" #" + t.Id, "");
 
-        /// <summary>The short time word of a team card (the card is narrow): a clock for the phase that ends, ETA for a march.</summary>
         private static string TeamEta(in SofTeamRow t, float now)
         {
             switch (t.State)
@@ -48,21 +44,17 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
         private static readonly string[] OpAdjectives = { "IRON", "PALE", "HOLLOW", "SILENT", "COLD", "AMBER", "BLIND", "CINDER" };
         private static readonly string[] OpNouns = { "HERON", "LANTERN", "ANVIL", "MARTEN", "SPINDLE", "WARDEN", "FALCONER", "THRESHOLD" };
 
-        /// <summary>The dossier word of a team slot: fixed per slot, it carries no reading (the host's own words keep the A-1 designator).</summary>
         internal static string TeamCodename(int slot) => TeamWords[Math.Max(0, slot) % TeamWords.Length];
 
-        /// <summary>The operation name of a mission: the same team, mission and target always give the same two words, so the quote and the card agree.</summary>
         internal static string OpName(int slot, MissionKind kind, int targetId)
         {
             int h = ((slot + 1) * 31 + (int)kind * 17 + Math.Max(0, targetId) * 7) & int.MaxValue;
             return OpAdjectives[h % OpAdjectives.Length] + " " + OpNouns[h / OpAdjectives.Length % OpNouns.Length];
         }
 
-        /// <summary>One fixed rubber-stamp word per team state: STANDBY for a team at rest, TASKED once it marches on a mission.</summary>
         private static string StampWord(in SofTeamRow t) =>
             t.State == TeamState.Ready ? (t.LiftWaiting ? "LIFT ASKED" : "STANDBY") : t.State == TeamState.Moving && t.Mission != MissionKind.None ? "TASKED" : SofWords.State(t.State);
 
-        /// <summary>What the host asks of a target for this mission, in the order words use.</summary>
         private static string NeedWord(MissionKind k) =>
             k == MissionKind.Lase ? "A GROUND CONTACT" : k == MissionKind.Sabotage ? "AN ENEMY ANCHOR" : k == MissionKind.Seize ? "A BUILDING" : k == MissionKind.Tap ? "A RELAY OR DATA CENTER" : "A TARGET";
 
@@ -74,18 +66,10 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             return who.Length > 0 ? "TASKED · " + who : "NO TEAM TASKED";
         }
 
-        /// <summary>CAMP-1 is host camp slot 0.</summary>
         internal static string CampName(int slot) => "CAMP-" + (slot + 1);
 
         private static readonly int[] homes = new int[SofRules.MaxTeams];
 
-        /// <summary>
-        /// The SHADOW room (spec 7) from the SOF mirror (<paramref name="s"/>, null or unknown before the host speaks) and the SOF front row in <paramref name="v"/>:
-        /// the TEAMS &amp; BASES tab (camps by host slot with the queued ones, the FOB, a card per team with its live verbs, each queued TRAIN row as a card), the map
-        /// (camps, ghosts, held buildings, targets, teams, enemies) and the TARGETS tab (teams in the field, the target list, the aim's SEND card, hostiles near us).
-        /// Picks follow ruling D-R5: a team or target that left, or a target id the host reused for another thing, is dropped with the reason, never swapped; a new
-        /// aim (target or RECON point) pre-picks the nearest team that can go (spec 7.3); a mirror that stops running drops every pick.
-        /// </summary>
         public static void Shadow(FrontRoomView v, in FrontInputs c, SofStateData s, bool known, CyberStateData cyber, int selectedSlot, int selectedTarget)
         {
             ShadowRoomView r = v.Shadow;
@@ -104,7 +88,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             Bases(v, c, active ? s : null);
             if (!active)
             {
-                // Bug 9: no pick and no RECON point outlives a mirror that stopped running (a blink before the host speaks keeps them: nothing is written back then).
                 r.Meta = known ? NoCamp : "WAITING FOR THE HOST";
                 r.Reason = ""; r.HasPoint = false; r.AimSeen = 0; r.PickedId = 0;
                 r.FieldNote = known ? "NO TEAM YET · BUILD A CAMP, THEN TRAIN ONE ON TEAMS & BASES" : "WAITING FOR THE HOST";
@@ -120,7 +103,7 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                 if (e.Near) near++;
                 if (e.Hunted) hunting++;
             }
-            // The other side: hostile teams near our sites and our QRF (protocol 42).
+
             bool rolling = s.SweepEndsAt > now, refit = !rolling && s.SweepReadyAt > now;
             r.Near = near;
             r.CanSweep = near > 0 && !rolling && !refit;
@@ -131,8 +114,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                 : refit ? "QUIET · QRF REFITS " + FrontKit.Clock(s.SweepReadyAt - now) : "QUIET · SWEEP HUNTS ENEMY TEAMS NEAR YOUR CAMPS";
             r.QrfTone = near > 0 || hunting > 0 ? AvState.Danger : AvState.Inert;
 
-            // Picks (ruling D-R5). A picked team or target that left the snapshot is cleared with the reason, never swapped for another; a target id the host reused
-            // (another kind, or far from where the pick last saw it: ids are recycled once a target is gone) is dropped too. Only "nothing picked yet" (-1) takes the first team.
             string gone = "";
             if (selectedSlot >= 0 && !s.Teams.Exists(t => t.Slot == selectedSlot)) { gone = SofRules.Callsign(selectedSlot) + " LEFT THE ROSTER"; selectedSlot = Gone; }
             else if (selectedSlot == -1 && s.Teams.Count > 0) selectedSlot = s.Teams[0].Slot;
@@ -164,8 +145,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             }
             r.SelectedSlot = selectedSlot; r.SelectedTargetId = selectedTarget;
 
-            // Teams by slot: every team on the roster, whatever the cap now (bug 7), and a queued TRAIN row in each free slot after them in queue order. The ones out
-            // of camp also go in the TARGETS tab's field strip; every one not lost is a team the SEND card can pick.
             SofTeamRow cur = default;
             bool haveTeam = false, curLocked = false;
             string readyList = "";
@@ -195,7 +174,7 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                     : SofWords.Kind(t.Mission) + (t.TargetId > 0 ? " T-" + t.TargetId : "") + " · " + OpName(slot, t.Mission, t.TargetId) + (afield ? " · ODDS " + t.Odds + " %" : "");
                 bool helo = t.Carried || t.Insert == Insertion.Helicopter;
                 if (t.State != TeamState.Lost) r.TeamsUp++;
-                if (afield || t.State == TeamState.Returning || t.State == TeamState.Pinned) r.Afield++; // FrontService.Sample's rule
+                if (afield || t.State == TeamState.Returning || t.State == TeamState.Pinned) r.Afield++;
                 r.Teams.Add(new SofTeamView
                 {
                     Slot = slot, Present = true, Selected = slot == selectedSlot, Callsign = SofRules.Callsign(slot), State = SofWords.State(t.State), Tone = tone,
@@ -245,8 +224,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
 
             if (aim != 0)
             {
-                // The aim's SEND card (spec 7.3): every mission, lit when the aim takes it, priced, and with its odds for the picked team (an estimate: zero armour, the
-                // ring judged at the aim); why that team cannot go now ("" when it can: the room adds the price against the pilot's allocation); how it goes in (D-R2).
                 bool ring = cyber != null && cyber.Nodes.Exists(nd => nd.Held && SofRules.Distance(nd.X, nd.Z, ax, az) <= SofRules.RingBoostMetres);
                 foreach (MissionKind kind in Missions)
                 {
@@ -279,7 +256,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                 }
             }
 
-            // The picked target's file card, or the RECON point's.
             if (haveTarget)
             {
                 r.FileTab = "FILE T-" + tgt.Id;
@@ -300,13 +276,11 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             r.Meta = r.TeamsUp + " TEAMS OUT · " + s.Enemies.Count + " ENEMY TEAMS SEEN";
         }
 
-        /// <summary>A target id kept by a pick moved this far since the last build: the host reused the id for another target (a contact drives, a site never moves).</summary>
         private const float ReusedGroundMetres = 5000f, ReusedSiteMetres = 300f;
 
         private static string KmWord(float metres) =>
             (metres < 10000f ? (metres / 1000f).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) : Mathf.RoundToInt(metres / 1000f).ToString(System.Globalization.CultureInfo.InvariantCulture)) + " KM";
 
-        /// <summary>What a mission does, in a few words (the SEND card's line under the missions).</summary>
         private static string Does(MissionKind k) =>
             k == MissionKind.Recon ? "REVEALS " + (SofRules.ReconRadius / 1000f).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + " KM ROUND IT FOR " + FrontKit.Clock(SofRules.ReconRevealSeconds)
             : k == MissionKind.Lase ? "MARKS IT FOR YOUR STRIKES UNTIL STOPPED"
@@ -314,7 +288,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             : k == MissionKind.Seize ? "HOLDS IT " + FrontKit.Clock(SofRules.HeldSeconds) + " · A FOB SPOT"
             : "FEEDS CYBER THEIR NETWORK FOR " + FrontKit.Clock(SofRules.TapSeconds);
 
-        /// <summary>The list row's tag for a target a team of ours works: "A-1 ON IT", "A-1 +1 ON IT"; "" when none.</summary>
         private static string OnIt(SofStateData s, int targetId)
         {
             string first = "";
@@ -324,10 +297,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             return n == 0 ? "" : first + (n > 1 ? " +" + (n - 1) : "") + " ON IT";
         }
 
-        /// <summary>
-        /// Camps by host slot (the mirror lists them in slot order: standing, damaged or lost; each queued CAMP row in the slot the host will build it into, taking over a
-        /// lost card there), the FOB card (ruling D-R3), and a map ghost for each queued camp or FOB with a point. <paramref name="s"/> null: only the queue is known.
-        /// </summary>
         private static void Bases(FrontRoomView v, in FrontInputs c, SofStateData s)
         {
             ShadowRoomView r = v.Shadow;
@@ -384,7 +353,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             r.Fob = fob;
         }
 
-        /// <summary>"HOLDS A-1, A-2 · FULL", "HOLDS A-1 · ROOM FOR 1", "ROOM FOR 2 TEAMS": the teams that call camp slot <paramref name="camp"/> home (<see cref="homes"/>).</summary>
         private static string Holds(int camp)
         {
             string who = "";
@@ -395,7 +363,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             return k == 0 ? "ROOM FOR " + room + " TEAMS" : "HOLDS " + who + (room <= 0 ? " · FULL" : " · ROOM FOR " + room);
         }
 
-        /// <summary>Ruling D-R4: "AT CAMP-1" for a ready team standing by its home camp, "HOME CAMP-1" out in the field, the FOB, or NO CAMP.</summary>
         private static string HomeWord(SofStateData s, in SofTeamRow t, in FrontInputs c)
         {
             if (t.State == TeamState.Lost) return "NO CONTACT";
@@ -405,11 +372,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             return (at ? "AT " : "HOME ") + CampName(h);
         }
 
-        /// <summary>
-        /// The verbs the host would take from this team now (bits: 1 PUSH, 2 HOLD, 4 EXFIL, 8 LIFT; SofDesk.Run's rules): PUSH while it marches, HOLD on the march or on
-        /// site, EXFIL on the march (home again, by the nearest base), on site or when it stands away from every camp and held building, LIFT while ready on the ground.
-        /// Pinned, training, wounded and lost: none.
-        /// </summary>
         private static byte Verbs(SofStateData s, in SofTeamRow t)
         {
             bool moving = t.State == TeamState.Moving || t.State == TeamState.Returning;
@@ -418,7 +380,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             return (byte)on;
         }
 
-        /// <summary>Farther than 50 m from every standing camp and held building: an EXFIL has somewhere to go (the host refuses one at home).</summary>
         private static bool Away(SofStateData s, in SofTeamRow t)
         {
             foreach (SofCampRow cr in s.Camps) if (cr.Health != AnchorHealth.Down && SofRules.Distance(t.X, t.Z, cr.X, cr.Z) <= 50f) return false;
@@ -426,7 +387,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             return true;
         }
 
-        /// <summary>What the team's verbs mean now, or why it has none (ruling D-R2: LIFT is the helicopter insertion, a pilot picks the team up and it gains +20 odds).</summary>
         private static string VerbNote(in SofTeamRow t, float now)
         {
             if (t.Carried) return "IN A HELO · +20 ODDS";

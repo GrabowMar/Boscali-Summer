@@ -8,11 +8,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Support.Presentation
 {
-    /// <summary>
-    /// The faction's posted strike packages as MIS jobs. ACCEPT arms the post here (nothing is claimed or spent), FIRE sends the host's claim and
-    /// launch, RELEASE disarms: the controller's own verbs, the ones the old OPS TASKED cards pressed. Reading the jobs keeps the SPACE feed's
-    /// lease open a moment, since the host only streams the posts to a pilot who is looking.
-    /// </summary>
     internal sealed class SupportJobs : ISupportJobs
     {
         private const float LeaseSeconds = 2f;

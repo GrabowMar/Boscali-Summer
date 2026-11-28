@@ -9,7 +9,6 @@ using NuclearOption.Networking;
 
 namespace BoscaliSummer.Modules.Progression.Patches
 {
-    /// <summary>Range map limits engine demand after the native control filter.</summary>
     [HarmonyPatch(typeof(Aircraft), nameof(Aircraft.FilterInputs))]
     internal static class AircraftEngineMapPatch
     {

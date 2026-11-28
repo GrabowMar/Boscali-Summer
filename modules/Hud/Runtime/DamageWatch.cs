@@ -6,22 +6,12 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Hud.Runtime
 {
-    /// <summary>
-    /// Reads the HUD aircraft's lasting damage for the SYSTEMS page (2026-10-10), the way the vanilla status display does it but
-    /// without its ten-second fade: <c>IEngine.OnEngineDamage</c> / <c>OnEngineDisable</c> are latched for the sortie (one subscription
-    /// per engine, dropped on <see cref="Release"/>); the fuel tanks' private <c>isLeaking</c> / <c>ruptured</c> / <c>onFire</c> flags are
-    /// read through cached field refs; the structure left is <c>PartDamageTracker.GetDetachedRatio</c> (the game throttles it to once a
-    /// second). Each of these also says WHERE, as <see cref="ZoneSide"/> masks seen from above (left / centre / right of the airframe's
-    /// own axis): an engine by its transform, a tank by its transform, a lost part by the side it was fitted on (its place is read once
-    /// per aircraft, because a detached part flies off). Client-local, read-only.
-    /// </summary>
     internal sealed class DamageWatch
     {
         private static readonly AccessTools.FieldRef<FuelTank, bool> Leaking = NativeRefs.Field<FuelTank, bool>("isLeaking");
         private static readonly AccessTools.FieldRef<FuelTank, bool> Ruptured = NativeRefs.Field<FuelTank, bool>("ruptured");
         private static readonly AccessTools.FieldRef<FuelTank, bool> OnFire = NativeRefs.Field<FuelTank, bool>("onFire");
 
-        /// <summary>Metres either side of the axis that still count as the centreline: an engine or a tank, and a part that was a wing.</summary>
         private const float EngineBand = 0.4f, TankBand = 1f, WingBand = 1.5f;
         private const int MaxEngines = 8;
 
@@ -34,7 +24,6 @@ namespace BoscaliSummer.Modules.Hud.Runtime
         private bool engineDamaged;
         private int enginesOut, engineCount;
 
-        /// <summary>The airframe is a helicopter (it carries a rotor shaft): the SYSTEMS page draws a rotary silhouette.</summary>
         public bool Rotary { get; private set; }
 
         public void Read(Aircraft aircraft, BoardFrame frame)
@@ -45,7 +34,7 @@ namespace BoscaliSummer.Modules.Hud.Runtime
                 Swap(null);
                 return;
             }
-            if (aircraft != watched || engineCount != aircraft.engineStates.Count) Swap(aircraft);   // the raw count: a null entry is not in `engines`
+            if (aircraft != watched || engineCount != aircraft.engineStates.Count) Swap(aircraft);
 
             var state = new DamageState
             {
@@ -76,7 +65,6 @@ namespace BoscaliSummer.Modules.Hud.Runtime
 
         public void Release() => Swap(null);
 
-        /// <summary>The wings that lost a part: any detached part that was fitted beyond the wing band, by the side it was fitted on.</summary>
         private byte LostWings(Aircraft aircraft)
         {
             List<UnitPart> parts = aircraft.partLookup;

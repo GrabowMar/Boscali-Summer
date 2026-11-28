@@ -5,38 +5,26 @@ using UnityEngine;
 
 namespace BoscaliSummer.Fire
 {
-    /// <summary>
-    /// Resolves the vanilla soot material once per scene for every pooled scorch decal this
-    /// module creates: impact marks on facades and ground burn scars. Bounded, cached, and
-    /// the only module-level scene search for decal materials.
-    /// </summary>
     internal static class ScorchDecalMaterialResolver
     {
         private static Material resolved;
         private static bool searchedThisScene;
 
-        // The scan in progress: every material Unity listed, how far scoring has got, the best so far.
-        // Scoring is two string allocations per material, thousands of them: one call was a 20+ ms frame.
         private const int MaterialsPerStep = 200;
         private static Material[] scan;
         private static int scanAt, bestScore;
         private static Material best;
 
-        /// <summary>Set by FireAndDestructionModule.Install and cleared on its rollback; unset, the result is not logged.</summary>
         internal static DiagnosticSettings Diagnostics { get; set; }
 
         internal static Material Resolve()
         {
             if (resolved != null) return resolved;
             if (searchedThisScene) return null;
-            while (!Step(int.MaxValue)) { }   // a caller that needs the material now finishes the scan in this call, as it always did
+            while (!Step(int.MaxValue)) { }
             return resolved;
         }
 
-        /// <summary>
-        /// Advances the one-time scan by at most <paramref name="budget"/> materials (the listing itself is one
-        /// indivisible Unity call, taken in a step of its own). True once the scan is over, whether or not it found a material.
-        /// </summary>
         internal static bool Step(int budget = MaterialsPerStep)
         {
             if (resolved != null || searchedThisScene) return true;
@@ -50,9 +38,6 @@ namespace BoscaliSummer.Fire
 
             try
             {
-                // Prefer a material actually built on the vanilla scorch-mark decal shader, then
-                // fall back to whatever a DecalSpawner carries, scoring names so a crater or
-                // shockwave decal never wins over real soot.
                 int end = budget >= scan.Length - scanAt ? scan.Length : scanAt + budget;
                 for (; scanAt < end; scanAt++)
                     Score(scan[scanAt], ref bestScore, ref best);
@@ -71,7 +56,7 @@ namespace BoscaliSummer.Fire
             }
             catch
             {
-                searchedThisScene = true;   // one fault gives up for the scene (once thrown, once null), as the single-call scan did
+                searchedThisScene = true;
                 scan = null;
                 best = null;
                 throw;
@@ -87,10 +72,9 @@ namespace BoscaliSummer.Fire
             return true;
         }
 
-        /// <summary>Allow the next scene to retry a resolution that failed early.</summary>
         internal static void ResetForScene()
         {
-            scan = null;   // an interrupted scan starts over
+            scan = null;
             best = null;
             if (resolved == null) searchedThisScene = false;
         }

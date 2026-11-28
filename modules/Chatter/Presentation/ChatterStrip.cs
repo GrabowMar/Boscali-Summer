@@ -10,16 +10,10 @@ using UnityEngine.UI;
 
 namespace BoscaliSummer.Modules.Chatter.Presentation
 {
-    /// <summary>
-    /// The radio on the glass: a COMMS block in the left column of the screen, under the game's event log and in its row grammar (a short caption shelf, a 3 x 12 tick
-    /// at the left of every row, the words 12 in, a soft readability shade). The shelf names the net and frequency of the line being spoken; each row is the net's tag, the callsign and the words in capitals, typed on as they are
-    /// spoken and wrapped when long. The tick says which row: BRIGHT for the newest, DIM for older ones, AMBER for an emergency or intercepted enemy traffic (SIGINT, set in guillemets). There is no red on this block. A row stays while it is spoken
-    /// and a little after, then fades; older rows sit back so the live one reads first. Nothing here takes input.
-    /// </summary>
     internal sealed class ChatterStrip
     {
         private const int Rows = 5;
-        /// <summary>The column's width on this screen (HudZones.ColumnWidth): 562 at 16:9, less on a narrower one; the lines wrap to it.</summary>
+
         private float width = HudZones.WideLog;
         private float Width => width;
         private const float Left = LeftHudStack.Left, Indent = LeftHudStack.Inset, ShelfHeight = 24f, RowGap = 8f, MaxHeight = HudZones.CommsHeight;
@@ -35,7 +29,6 @@ namespace BoscaliSummer.Modules.Chatter.Presentation
             public bool Scripted;
         }
 
-        // The surface: a holder inside the HUD layer's Data root (HudLayer on), else the old overlay host (A/B switch off or no HUD canvas yet).
         private AvHudHost host;
         private GameObject holderGo;
         private RectTransform holder, dataRoot, staticRoot;
@@ -47,7 +40,7 @@ namespace BoscaliSummer.Modules.Chatter.Presentation
         private TextMeshProUGUI shelf, channel, prompt;
         private RectTransform shelfLine, promptTrack, promptBar;
         private readonly RectTransform[] ticks = new RectTransform[Rows];
-        /// <summary>The net the shelf's flag was last written for (-1: none yet): the flag is rewritten only when the net changes.</summary>
+
         private int paintedNet = -1;
         private const float PromptHeight = 34f;
         private bool promptOn;
@@ -67,13 +60,11 @@ namespace BoscaliSummer.Modules.Chatter.Presentation
             HudLayer.Paint += OnPaint;
         }
 
-        /// <summary>The labels and bars; built on the first mount and again when the HUD canvas they lived under was destroyed
-        /// (scene change), which left them dead and threw an NRE every paint.</summary>
         private void Build()
         {
             used = 0; paintedNet = -1; face = null; faceMaterial = null;
             shelf = Label("Shelf", LeftHudStack.HeaderSize);
-            shelf.fontStyle = FontStyles.Bold;      // caption family: 12 bold DIM like the board's shelves
+            shelf.fontStyle = FontStyles.Bold;
             shelf.text = "COMMS";
             shelf.color = VanillaHudStyle.InkDim;
             channel = Label("Channel", LeftHudStack.HeaderSize);
@@ -135,7 +126,6 @@ namespace BoscaliSummer.Modules.Chatter.Presentation
             if (component != null) Object.Destroy(component.gameObject);
         }
 
-        /// <summary>Keeps the surface in the mode the A/B switch wants; on a change the labels and bars move to the new one.</summary>
         private void Mount()
         {
             bool want = HudLayer.Enabled && HudLayer.Ensure();
@@ -166,7 +156,6 @@ namespace BoscaliSummer.Modules.Chatter.Presentation
             }
             else host = AvHudHost.Create("Boscali / Chatter", parent, 3);
 
-            // Move surviving widgets before destroying the old container (Object.Destroy on a parent schedules its current children too).
             if (HasWidgets())
             {
                 Move(shelf); Move(channel); Move(prompt);
@@ -240,7 +229,7 @@ namespace BoscaliSummer.Modules.Chatter.Presentation
             bool enemy = line.Net == ChatterNet.Enemy, emergency = line.Priority == ChatterPriority.Emergency;
             string tag = Tag(line.Net), who = Plain(line.Speaker).ToUpperInvariant();
             string heading = tag + "  " + who + (string.IsNullOrEmpty(line.Role) ? "" : " / " + Plain(line.Role).ToUpperInvariant());
-            // Head: the net tag bold (AMBER for SIGINT, else DIM), the callsign and role DIM, a little under the words' size. Words: BODY capitals, INK, AMBER for an emergency or the enemy's.
+
             sb.Clear();
             sb.Append("<size=86%><b><color=#").Append(enemy ? Hex(VanillaHudStyle.Caution) : Hex(VanillaHudStyle.InkDim)).Append('>').Append(tag).Append("</color></b>  <color=#").Append(Hex(VanillaHudStyle.InkDim)).Append('>').Append(heading, tag.Length + 2, heading.Length - tag.Length - 2).Append("</color></size>\n");
             sb.Append("<color=#").Append(emergency || enemy ? Hex(VanillaHudStyle.Caution) : Hex(VanillaHudStyle.Ink)).Append('>');
@@ -260,14 +249,10 @@ namespace BoscaliSummer.Modules.Chatter.Presentation
             row.Shown = Clock(row);
             row.Until = row.Shown + line.Seconds + (line.Scripted ? 0f : LingerSeconds);
             row.Net = line.Net;
-            // The block never grows past its box: the oldest lines leave first.
+
             while (used > 1 && Height() > MaxHeight) DropOldest();
         }
 
-        /// <summary>
-        /// The YES/NO prompt under the rows (2026-11-15): while a question is open, YES and NO with their keys and a bar that drains over the answer window; for a moment
-        /// after it closes, the answer that was given (YES, NO or NO ANSWER). Words and colour both carry the state.
-        /// </summary>
         public void Question(bool open, float left, float window, string yesKey, string noKey, string echo)
         {
             promptOn = open || !string.IsNullOrEmpty(echo);
@@ -275,11 +260,10 @@ namespace BoscaliSummer.Modules.Chatter.Presentation
             Mount();
             if (!HasWidgets()) return;
             promptFill = open && window > 0f ? Mathf.Clamp01(left / window) : 0f;
-            while (used > 1 && Height() > MaxHeight) DropOldest();      // the prompt row counts against the zone too: the oldest lines make room for it
+            while (used > 1 && Height() > MaxHeight) DropOldest();
             sb.Clear();
             if (open)
             {
-                // The choice is INK-HI (YES) and INK (NO), the keys INK-DIM at LABEL: no colour of its own (HudStandard).
                 sb.Append("<color=#").Append(Hex(VanillaHudStyle.InkHi)).Append(">YES</color> <color=#").Append(Hex(VanillaHudStyle.InkDim)).Append("><size=86%>[").Append(Plain(yesKey)).Append("]</size></color>     ")
                   .Append("<color=#").Append(Hex(VanillaHudStyle.Ink)).Append(">NO</color> <color=#").Append(Hex(VanillaHudStyle.InkDim)).Append("><size=86%>[").Append(Plain(noKey)).Append("]</size></color>");
             }
@@ -296,10 +280,8 @@ namespace BoscaliSummer.Modules.Chatter.Presentation
             return h;
         }
 
-        /// <summary>Make room: shed the lowest-ranked row that is not the newest (<see cref="ChatterShed"/>).</summary>
         private void DropOldest() => Drop(Victim(used - 1));
 
-        /// <summary>The row to shed among the first <paramref name="count"/>: routine traffic by priority before any scripted line, the oldest among equals.</summary>
         private int Victim(int count)
         {
             int victim = 0;
@@ -310,15 +292,14 @@ namespace BoscaliSummer.Modules.Chatter.Presentation
 
         public void Tick(bool flying)
         {
-            // Rows use their own clock: a paused mission holds dialogue while normal radio fades in real time.
             for (int i = used - 1; i >= 0; i--)
                 if (Clock(rows[i]) > rows[i].Until + FadeSeconds) Drop(i);
-            // The maximised map owns the screen (its left host slot sits where this column is): stand down under it; rows keep their clocks.
+
             bool visible = !BoscaliSummer.Core.Game.ForeignMods.HudOverlaysYielded && used > 0 && !DynamicMap.mapMaximized && (flying || HasScripted());
             Mount();
             shown = visible;
             if (!visible) { SetVisible(false); LeftHudStack.CommsBottom = 0f; return; }
-            // The layer's late pass lays the block out on the rendered pose (OnPaint); the old path does it here.
+
             if (!inLayer) Layout(default);
         }
 
@@ -331,20 +312,19 @@ namespace BoscaliSummer.Modules.Chatter.Presentation
         private void Layout(HudView view)
         {
             SetVisible(true);
-            Alpha = LeftHudStack.BootAlpha;      // the visor's power-on brings the column up with the rest
+            Alpha = LeftHudStack.BootAlpha;
             RefreshFace();
             float fit = Mathf.Max(0.1f, Mathf.Min(Screen.width / 1920f, Screen.height / 1080f));
             float step = Mathf.Max(0.85f, Screen.height / 1080f) / fit;
             if (host != null) { host.Refresh(step); ownScale = host.ScaleFactor; }
             else
             {
-                // The holder keeps this block's own design scale inside the HUD canvas: its units stay the 1080 grid the layout is written in.
                 ownScale = Mathf.Max(0.1f, fit * step);
                 holder.localScale = Vector3.one * (ownScale / Mathf.Max(0.01f, view.Scale));
                 holder.sizeDelta = new Vector2(Screen.width / ownScale, Screen.height / ownScale);
                 holder.anchoredPosition = new Vector2(LeftHudStack.ShiftX, LeftHudStack.ShiftY);
             }
-            // The 1080-high reference width, as the event log uses: the host's scale has a 0.85 floor, so dividing by it disagrees below 918 px of height.
+
             float column = HudZones.ColumnWidth(Screen.width / (float)Mathf.Max(1, Screen.height) * 1080f);
             if (column != width) { width = column; Rewrap(); }
             float canvasHeight = Screen.height / Mathf.Max(0.1f, ScaleFactor);
@@ -353,7 +333,6 @@ namespace BoscaliSummer.Modules.Chatter.Presentation
 
         private void Paint(float canvasHeight)
         {
-            // The game's own feed is up in our log's place (free camera hides the HUD canvas the log lives on): start under it.
             float top = Mathf.Max(LeftHudStack.CommsTop, LeftHudStack.NativeFeedBottomPx > 0f ? LeftHudStack.NativeFeedBottomPx / Mathf.Max(0.1f, ScaleFactor) + 16f : 0f);
             float y = canvasHeight - top;
             Color frame = VanillaHudStyle.Ink;
@@ -363,9 +342,9 @@ namespace BoscaliSummer.Modules.Chatter.Presentation
             if ((int)live != paintedNet)
             {
                 paintedNet = (int)live;
-                channel.text = Tag(live) + " " + Frequency(live);      // the flag is written when the net changes, not every frame
+                channel.text = Tag(live) + " " + Frequency(live);
             }
-            // The HUD's one section head (ScopeCanvas.CaptionShelf): caption left, flag right, one hairline under both; no lead or end marks.
+
             AvHudHost.Place(shelf.rectTransform, Left, y - 16f, 60f, 20f);
             AvHudHost.Place(channel.rectTransform, Left + Width - 148f, y - 16f, 148f, 20f);
             SetBar(shelfLine, Left, y - 15f, Width, 1f, frame);
@@ -381,7 +360,7 @@ namespace BoscaliSummer.Modules.Chatter.Presentation
                 row.Text.maxVisibleCharacters = row.Head + (int)((now - row.Shown) * CharsPerSecond);
                 float alpha = now <= row.Until ? 1f : Mathf.Clamp01(1f - (now - row.Until) / FadeSeconds);
                 row.Text.alpha = alpha;
-                // The row's tick (3 x 12, 3 in from the edge, on the head line): AMBER for an emergency or the enemy, BRIGHT for the newest row, DIM for the older ones.
+
                 Color tick = row.Net == ChatterNet.Enemy || row.Priority == ChatterPriority.Emergency ? VanillaHudStyle.Caution : i == used - 1 ? VanillaHudStyle.InkHi : VanillaHudStyle.InkDim;
                 tick.a *= alpha;
                 SetBar(ticks[i], Left + 3f, cursor + RowGap + row.Height - 13f, 3f, 12f, tick);
@@ -411,7 +390,6 @@ namespace BoscaliSummer.Modules.Chatter.Presentation
             paintedTop = top;
         }
 
-        /// <summary>The rows' heights at the current width (the column changed: a narrower screen wraps more).</summary>
         private void Rewrap()
         {
             for (int i = 0; i < used; i++) rows[i].Height = Mathf.Max(36f, rows[i].Text.GetPreferredValues(rows[i].Text.text, Width - Indent - 8f, 0f).y + 2f);
@@ -469,7 +447,7 @@ namespace BoscaliSummer.Modules.Chatter.Presentation
             promptOn = false;
             if (prompt != null) prompt.text = "";
             LeftHudStack.CommsBottom = 0f;
-            shown = false;      // the Paint subscription outlives a clear (host disabled, scene reset): it must not lay out an empty block again
+            shown = false;
             SetVisible(false);
         }
 
@@ -504,7 +482,6 @@ namespace BoscaliSummer.Modules.Chatter.Presentation
             }
         }
 
-        /// <summary>The channel each net is heard on: set dressing, the same every time so it reads as a place.</summary>
         private static string Frequency(ChatterNet net)
         {
             switch (net)

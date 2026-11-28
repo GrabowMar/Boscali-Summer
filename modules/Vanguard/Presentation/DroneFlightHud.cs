@@ -13,7 +13,6 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
     [DefaultExecutionOrder(51)]
     internal sealed class DroneFlightHud : MonoBehaviour, ISceneService
     {
-        // CursorManager uses flags as a bitmask. A dedicated bit avoids releasing another panel's cursor.
         private const CursorFlags HudPointer = (CursorFlags)(1 << 16);
         private static readonly Color ButtonFill = new Color32(12, 23, 22, 235);
 
@@ -150,7 +149,7 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
                 AvText.Set(stores, weapon.Length > 0 ? weapon + "  " + ammo : "UNARMED");
             }
             bool searching = pilot.Weapon == DroneWeapon.Guided;
-            // Reference equality also clears a lock when its Unity object has been destroyed.
+
             if (!ReferenceEquals(shownLock, locked) || shownSearching != searching)
             {
                 shownLock = locked;
@@ -233,7 +232,6 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
             sight = Label(instruments, "Sight", "+", 27f, 90f, 0f, 0f);
             lockMark = Label(instruments, "Lock", "<   >", 27f, 90f, 0f, 0f);
 
-            // Keep the button's hover updates separate from the instrument batch.
             RectTransform menu = Rect(surface, "Aircraft handback", new Vector2(344f, 61f), new Vector2(0f, 33f));
             menu.anchorMin = menu.anchorMax = menu.pivot = new Vector2(0.5f, 0f);
             var menuCanvas = menu.gameObject.AddComponent<Canvas>();
@@ -301,7 +299,6 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
 #endif
     }
 
-    // The entire pitch ladder is one mesh. Moving its transform leaves the geometry alone.
     internal sealed class DroneAttitudeLadder : MaskableGraphic
     {
         internal const float PixelsPerDegree = 7f;

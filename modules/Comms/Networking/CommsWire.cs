@@ -4,13 +4,6 @@ using Mirage.Serialization;
 
 namespace BoscaliSummer.Modules.Comms.Networking
 {
-    /// <summary>
-    /// The COMMS wire format, hand-written like every other Boscali message and kept apart
-    /// from the transport so it can be exercised without the game. A read that finds anything
-    /// out of bounds stops and returns a message with Protocol 0, which both handlers ignore;
-    /// a message from another protocol version is not read past its first byte. Points travel
-    /// delta-coded, so a stroke costs a byte or two per point.
-    /// </summary>
     internal static class CommsWire
     {
         private const int MaxItems = 64;
@@ -18,7 +11,6 @@ namespace BoscaliSummer.Modules.Comms.Networking
         private const int MaxIds = 256;
         public const int MaxText = 64;
 
-        /// <summary>Bump on any change to either message's layout.</summary>
         public const byte ProtocolVersion = 2;
 
         public static void WriteUp(NetworkWriter w, CommsUpMessage v)
@@ -158,7 +150,6 @@ namespace BoscaliSummer.Modules.Comms.Networking
 
         private static bool ReadUInts(NetworkReader r, int max, out uint[] values) => ReadArray(r, max, out values, x => x.ReadPackedUInt32());
 
-        /// <summary>A 64-bit player id as two packed halves: Steam ids pack small in the high word.</summary>
         private static void WriteId(NetworkWriter w, ulong id)
         {
             w.WritePackedUInt32((uint)(id & 0xFFFFFFFFUL));

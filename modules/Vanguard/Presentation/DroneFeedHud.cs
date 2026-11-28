@@ -9,11 +9,6 @@ using UnityEngine.UI;
 
 namespace BoscaliSummer.Modules.Vanguard.Presentation
 {
-    /// <summary>
-    /// The drone feed card on the HUD (bottom right, the bottom of the feed column: the HUD's target and missile cards stack on it through
-    /// <see cref="FeedCorner"/>): the selected drone's video and symbology while HUD FEED is on.
-    /// The DRONES panel shows the feed when the map is maximised.
-    /// </summary>
     internal sealed class DroneFeedHud : MonoBehaviour, ISceneService
     {
         private const float Margin = 24f;
@@ -62,11 +57,11 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
                 return;
             }
             bool layer = HudLayer.Enabled && HudLayer.Ensure();
-            if (root != null && layer != inLayer) { Destroy(root); root = null; }      // the A/B switch moved: rebuild on the other parent
+            if (root != null && layer != inLayer) { Destroy(root); root = null; }
             if (root == null) Build(layer);
             if (!root.activeSelf) root.SetActive(true);
             if (inLayer) Fit();
-            // The bottom of the feed column, every view.
+
             card.GetWorldCorners(corners);
             FeedCorner.Uav = new Rect(corners[0].x, corners[0].y, corners[2].x - corners[0].x, corners[2].y - corners[0].y);
             feed.Ink = VanillaHudStyle.Ink;
@@ -99,7 +94,6 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
             }
         }
 
-        /// <summary>The data strip under the picture: ALT, SPD, HDG of the linked drone (its own link readings, the same the picture's tapes show); blank with no drone. A cell's text is rebuilt only when its rounded value moved.</summary>
         private void Strip(DroneView v, Color ink)
         {
             for (int i = 0; i < cells.Length; i++) cells[i].color = ink;
@@ -109,7 +103,6 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
             if (cellKeys[2] != hdg) { cellKeys[2] = hdg; AvText.Set(cells[2], v != null ? FeedCorner.CellHead + "HDG" + FeedCorner.CellTail + hdg.ToString("000") : ""); }
         }
 
-        /// <summary>Layer on: the holder keeps this card's own 1920x1080 Expand grid inside the HUD canvas, so the card's sizes and its screen corners (<see cref="FeedCorner.Uav"/>) are unchanged.</summary>
         private void Fit()
         {
             float own = Mathf.Max(0.01f, Mathf.Min(Screen.width / 1920f, Screen.height / 1080f));
@@ -121,11 +114,10 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
         private void Build(bool layer)
         {
             inLayer = layer;
-            // A scene object like the other HUD canvases: it goes with the scene, before the font materials unload at quit.
+
             root = new GameObject("BoscaliUavFeedCard", typeof(RectTransform));
             if (layer)
             {
-                // Over.Data of the HUD layer: the card gains the HUD's visibility and the visor's glitch with the rest of the mod's blocks.
                 var holder = (RectTransform)root.transform;
                 holder.SetParent(HudLayer.Data, false);
                 holder.anchorMin = holder.anchorMax = holder.pivot = Vector2.zero;
@@ -149,7 +141,7 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
             card.anchoredPosition = new Vector2(-HudZones.Margin, Margin);
             card.sizeDelta = new Vector2(w, cardH);
             feed = new DroneFeedView(card, "Feed", 10f);
-            // The picture takes what the shelf above and the data strip below leave (the card keeps its total height: the missile card stands on it).
+
             feed.Place(new AvSlot(0f, FeedCorner.Header, w, cardH - FeedCorner.Header - FeedCorner.Strip));
             chrome = AvVector.Create(card, "Chrome", 64, HudGlow.Stroke, HudGlow.Alpha);
             lastInk = Color.clear;
@@ -167,7 +159,6 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
             }
         }
 
-        // The HUD's own weapon font when the cockpit style is known, the avionics data face otherwise.
         private TMP_Text Word(string name, float x, float width, TextAlignmentOptions align, float y = 0f, float height = -1f, float size = 12f)
         {
             TMP_Text t = AvText.Make(card, name, AvTextRole.DataSmall, "", align);

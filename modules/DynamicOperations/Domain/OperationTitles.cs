@@ -2,10 +2,6 @@ using System.Collections.Generic;
 
 namespace BoscaliSummer.Modules.DynamicOperations.Domain
 {
-    /// <summary>
-    /// The one place a contract kind becomes player-facing text. The wire carries the title,
-    /// so the client maps it back to the family for its vanilla-style marker icon.
-    /// </summary>
     internal static class OperationTitles
     {
         private static readonly Dictionary<OperationKind, string> ByKind = new Dictionary<OperationKind, string>
@@ -35,10 +31,6 @@ namespace BoscaliSummer.Modules.DynamicOperations.Domain
         public static string Title(OperationKind kind) =>
             ByKind.TryGetValue(kind, out string title) ? title : "SECONDARY OBJECTIVE";
 
-        /// <summary>
-        /// The one word a marker or card prints for a contract's family. Kept at six
-        /// characters or fewer so it never crowds the detail line it prefixes.
-        /// </summary>
         public static string Family(OperationKind kind) => kind switch
         {
             OperationKind.Capture => "SEIZE",

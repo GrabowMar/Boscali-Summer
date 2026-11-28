@@ -5,11 +5,6 @@ namespace BoscaliSummer.Core.Modules
 {
     internal static class ModuleGraph
     {
-        /// <summary>
-        /// For each module, the id of a dependency that is not in the list (settings switched it
-        /// off), or null when it can load. A module built on a module that cannot load cannot
-        /// load either, so exclusion follows the chain.
-        /// </summary>
         public static string[] MissingDependencies(IReadOnlyList<ModuleMetadata> modules,
             IReadOnlyCollection<string> available = null)
         {

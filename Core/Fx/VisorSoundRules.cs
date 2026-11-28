@@ -2,24 +2,18 @@ using System;
 
 namespace BoscaliSummer.Core.Fx
 {
-    /// <summary>The HMD-9 visor's stable cue IDs; recorded catalogue clips keep these names across asset revisions.</summary>
     internal enum VisorClip : byte
     {
         PowerUp, Resync, Tick, Ok, Fault, Align, Online, Glitch, Emp, Warn, Wipe, Caret,
         MenuOpen, MenuMove, MenuSelect, MenuBack, MenuDeny, Yes, No,
     }
 
-    /// <summary>Chatter (ticks, wipes, carets, detents) is skipped while an alarm or a voice is on; a Cue is lowered; an Accent is the alarm's own companion and never ducked.</summary>
     internal enum VisorSoundClass : byte { Chatter, Cue, Accent }
 
-    /// <summary>
-    /// The visor sound rules, pure (no Unity, so they compile into the unit tests): which clip names and how many variations each sound has, the round-robin pick that never repeats back to back, the +-2 % pitch,
-    /// and <see cref="VisorSoundGate"/>, which decides per play whether it may sound and how loud (rate limits and the duck).
-    /// </summary>
     internal static class VisorSoundRules
     {
         public const float PitchSpread = 0.02f, DuckedCueGain = 0.5f;
-        /// <summary>Chatter classes share one budget: at most 8 per second.</summary>
+
         public const float ChatterGap = 1f / 8f;
         public const float GlitchGap = 0.15f;
 
@@ -43,11 +37,9 @@ namespace BoscaliSummer.Core.Fx
             }
         }
 
-        /// <summary>The least time between two plays of the same sound.</summary>
         public static float MinGap(VisorClip c) =>
             c == VisorClip.Glitch ? GlitchGap : c == VisorClip.Ok ? 0.12f : c == VisorClip.Emp ? 0.28f : c == VisorClip.Warn ? 0.45f : ClassOf(c) == VisorSoundClass.Chatter ? ChatterGap : 0.05f;
 
-        /// <summary>The variation to play: never the one just played (when there are two or more), picked by <paramref name="seed"/>.</summary>
         public static int NextVariant(int last, int count, uint seed)
         {
             if (count <= 1) return 0;
@@ -55,7 +47,6 @@ namespace BoscaliSummer.Core.Fx
             return ((last < 0 ? -1 : last) + step + count) % count;
         }
 
-        /// <summary>Playback pitch, 1 +- 2 %.</summary>
         public static float Pitch(uint seed) => 1f + ((Mix(seed + 0x9e3779b9u) & 0xFFFF) / 32767.5f - 1f) * PitchSpread;
 
         private static uint Mix(uint x)
@@ -65,10 +56,6 @@ namespace BoscaliSummer.Core.Fx
         }
     }
 
-    /// <summary>
-    /// Whether a visor sound may play now and its duck gain (1 normal, <see cref="VisorSoundRules.DuckedCueGain"/> lowered, 0 never). Rules: no sound twice inside its own gap; every chatter sound shares the 8-a-second budget;
-    /// chatter is skipped, a cue lowered, while <c>busy</c> (a real warning alarm or a voice line is sounding).
-    /// </summary>
     internal sealed class VisorSoundGate
     {
         private readonly float[] last = new float[Enum.GetValues(typeof(VisorClip)).Length];
@@ -82,7 +69,6 @@ namespace BoscaliSummer.Core.Fx
             lastChatter = float.NegativeInfinity;
         }
 
-        /// <summary>True when <paramref name="clip"/> may sound at <paramref name="now"/> (unscaled seconds); <paramref name="gain"/> is the duck. A refused sound leaves no trace (it does not push the gap).</summary>
         public bool TryPass(VisorClip clip, float now, bool busy, out float gain)
         {
             gain = 1f;

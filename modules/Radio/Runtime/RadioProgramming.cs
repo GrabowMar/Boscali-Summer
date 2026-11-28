@@ -4,7 +4,6 @@ namespace BoscaliSummer.Modules.Radio.Runtime
 {
     internal enum RadioDaypart { Morning, Day, Evening, Night }
 
-    /// <summary>Local display copy only. Actual station items come from broadcast.tsv.</summary>
     internal static class RadioProgramming
     {
         private static readonly string[] Republic = { "Republic Dawn", "Open Assembly", "Harbor Voices", "The Night Commons" };

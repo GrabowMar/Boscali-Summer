@@ -2,8 +2,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Megaplane
 {
-    /// <summary>Feeds the native datalink with missiles threatening Groza or nearby friendly units.
-    /// The batteries still choose their own targets and use the normal firing rules.</summary>
     internal sealed class MegaplaneDefence : MonoBehaviour
     {
         private const float Range = 9000f, EscortRange = 3000f, ApproachRadius = 1000f;
@@ -40,7 +38,6 @@ namespace BoscaliSummer.Modules.Megaplane
                     FactionHelper.EmptyOrNoFactionOrNeutral(owner.faction.factionName)) continue;
                 if (!ThreatensFormation(missile, hq, at, offset, velocity)) continue;
 
-                // Fresh reports from an escort or another Groza already serve the whole faction.
                 TrackingInfo track = hq.GetTrackingData(missile.persistentID);
                 if (track == null || now - track.lastSpottedTime >= TrackRefreshInterval)
                     hq.RpcUpdateTrackingInfo(missile.persistentID);
@@ -51,13 +48,11 @@ namespace BoscaliSummer.Modules.Megaplane
 
         private static bool ThreatensFormation(Missile missile, FactionHQ hq, Vector3 at, Vector3 offset, Vector3 velocity)
         {
-            // Target IDs catch guided shots early, including missiles lofting above the formation.
             if (UnitRegistry.TryGetUnit(missile.targetID, out Unit target) && target != null && !target.disabled &&
                 target is not Missile && target.NetworkHQ == hq &&
                 (target.transform.position - at).sqrMagnitude <= EscortRange * EscortRange)
                 return true;
 
-            // A blind-fired missile can still cross the carrier's flight path.
             Vector3 missileVelocity = missile.rb != null ? missile.rb.velocity : missile.startingVelocity;
             Vector3 relativeVelocity = missileVelocity - velocity;
             float speedSquared = relativeVelocity.sqrMagnitude;

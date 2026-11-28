@@ -4,22 +4,15 @@ using BoscaliSummer.Modules.Support.Domain.Fronts;
 
 namespace BoscaliSummer.Modules.Support.Domain.Sof
 {
-    /// <summary>
-    /// DIRECT ACTION (SOF R5): a ready team raids a revealed high-value enemy target (a SAM or radar ground unit, or an enemy anchor) within 2 km of the aim. The raid takes 45 s divided by the power, then one roll:
-    /// odds = 0.55 x power + 0.05 per own team afield, clamped 20 % .. 95 %. Success destroys the target; failure wounds the team the way a failed SABOTAGE does. Pure; <see cref="SofDesk.Raid"/> carries it.
-    /// </summary>
     internal static class DirectAction
     {
         public const float Reach = 2000f, BaseSeconds = 45f;
 
-        /// <summary>45 s at power 1, 30 s at 1.5, 75 s at 0.6.</summary>
         public static float Seconds(float power) => BaseSeconds / PerkPower.Sane(power);
 
-        /// <summary>The roll, as the whole percent the desk keeps on the team.</summary>
         public static int OddsPercent(float power, int teamsAfield) =>
             (int)Math.Round(PerkPower.ClampOdds(0.55f * PerkPower.Sane(power) + 0.05f * Math.Max(0, teamsAfield)) * 100f, MidpointRounding.AwayFromZero);
 
-        /// <summary>The revealed target nearest the aim that <paramref name="highValue"/> accepts and lies within <see cref="Reach"/> of it. False when there is none.</summary>
         public static bool TryNearest(IReadOnlyList<SofTarget> revealed, Func<SofTarget, bool> highValue, float x, float z, out SofTarget best)
         {
             best = default;

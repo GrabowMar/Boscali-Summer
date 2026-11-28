@@ -8,10 +8,6 @@ using static BoscaliSummer.Core.Diagnostics.AutomationArgs;
 
 namespace BoscaliSummer.Modules.Command.Runtime
 {
-    /// <summary>
-    /// Hook for the unattended MISC check: <c>Open {tab}</c> maximises the map, presses the MISC rail key's bezel button (the click path) and
-    /// shows the tab with that label; <c>Read</c> reports where the key sits on the rail, which tabs show, the title and the page text. Dev tooling.
-    /// </summary>
     public static class MiscAutomation
     {
         public static Dictionary<string, object> Open(Dictionary<string, object> args)
@@ -26,7 +22,7 @@ namespace BoscaliSummer.Modules.Command.Runtime
             AvConsole console = panel.ConsoleForAutomation;
             int index = tab == null ? -1 : panel.TabIndexForAutomation(tab);
             if (console != null && index >= 0) console.SetPage(index);
-            console?.Ticker.TickNow(); // a closed console does not tick: catch its tabs up before reading them
+            console?.Ticker.TickNow();
             return Read(null);
         }
 

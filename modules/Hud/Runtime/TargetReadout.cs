@@ -2,18 +2,12 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Hud.Runtime
 {
-    /// <summary>
-    /// The first selected target as the HUD reads it, the third-person target card's reader (name, range and closure): the first of the weapon
-    /// manager's target list, its range, and the closing speed from two reads of the same target (positive = closing; NaN until there are two, and when the target changes). The name is upper-cased once per target,
-    /// not once per read. Client-local, read-only.
-    /// </summary>
     internal sealed class TargetReadout
     {
         private Unit target, named;
         private float lastRange, lastTime;
         private string name;
 
-        /// <summary>The first selected target and its range (metres) and closure; false (and NaN) when nothing is selected.</summary>
         public bool Read(Aircraft aircraft, out Unit unit, out float range, out float closure)
         {
             unit = null;
@@ -31,10 +25,6 @@ namespace BoscaliSummer.Modules.Hud.Runtime
             return true;
         }
 
-        /// <summary>
-        /// The target's aspect angle as the radar calls it: how far round from its tail we stand, 0 directly behind it, 180 head-on; positive when we are on its right side, negative on its left.
-        /// NaN for anything but an aircraft (a building or a ship has no meaningful nose for this). No allocation.
-        /// </summary>
         public static float Aspect(Aircraft own, Unit unit)
         {
             if (own == null || !(unit is Aircraft target)) return float.NaN;
@@ -44,10 +34,9 @@ namespace BoscaliSummer.Modules.Hud.Runtime
             tail.y = 0f;
             if (toUs.sqrMagnitude < 1f || tail.sqrMagnitude < 1e-4f) return float.NaN;
             float angle = Vector3.Angle(tail, toUs);
-            return Vector3.Cross(tail, toUs).y > 0f ? -angle : angle;      // Unity's y is up: a positive cross puts us to the left of the tail line
+            return Vector3.Cross(tail, toUs).y > 0f ? -angle : angle;
         }
 
-        /// <summary>The target's name in capitals ("TGT" when the game gives it none): built when the target changes, the same string until then.</summary>
         public string NameOf(Unit unit)
         {
             if (unit == null) return null;

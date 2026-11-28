@@ -2,8 +2,6 @@ using BoscaliSummer.Modules.Wing.Domain.Pure;
 
 namespace BoscaliSummer.Modules.Wing.Domain
 {
-    /// <summary>Stance ⇄ WingDoctrine (spec 2026-10-04 §4.1): a stance's 8 axes in DoctrineAxis order. Applying a stance stays the
-    /// existing SetDoctrine order; this only converts.</summary>
     internal static class StanceDoctrine
     {
         public static byte[] Axes(WingDoctrine d)
@@ -21,9 +19,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             return d;
         }
 
-        /// <summary>The built-in scenarios, slots 1-6 of a fresh book: RESERVE, ESCORT and SWEEP (the doctrine's own presets), then
-        /// INTERCEPT (air only, long, missiles, press), STRIKE (ground, long, radar silent, RTB at winchester) and SILENT (hold fire,
-        /// radar off, hold the slot: slip through).</summary>
         public static Stance[] BuiltIns => new[]
         {
             new Stance { Id = "reserve", Name = "RESERVE", Axes = Axes(WingDoctrine.Reserve), BuiltIn = true },

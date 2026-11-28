@@ -2,13 +2,10 @@ using System;
 
 namespace BoscaliSummer.Modules.Support.Domain.Space
 {
-    /// <summary>Scene geometry for one SAR collect, in theatre metres relative to the scene centre.</summary>
     internal readonly struct SarGeometry
     {
-        /// <summary>Incidence on level ground, radians from vertical.</summary>
         public readonly double Incidence;
 
-        /// <summary>Horizontal unit vector from the scene toward the sensor (the look direction reversed).</summary>
         public readonly double RangeX, RangeZ;
 
         public readonly double SlantRange;
@@ -24,19 +21,10 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
             PlatformSpeed = Math.Max(1.0, platformSpeed);
         }
 
-        /// <summary>Along-track axis: range rotated a quarter turn.</summary>
         public double AzimuthX => -RangeZ;
         public double AzimuthZ => RangeX;
     }
 
-    /// <summary>
-    /// Forms a ground-range-detected SAR image from scatter samples. A sample is projected the
-    /// way a radar measures it — by slant range and Doppler — so a tall point lays over toward
-    /// the sensor by h·cot(incidence), a target with radial velocity is displaced in azimuth by
-    /// v·R/V, ground the rays never reached stays in shadow, and bright point targets spread
-    /// sidelobes. Two-look speckle, a noise floor and a percentile dB stretch finish the image.
-    /// Pure arithmetic and a seeded generator: the same samples always form the same bytes.
-    /// </summary>
     internal sealed class SarImageFormer
     {
         public const double PointTargetSigma = 5.0;
@@ -76,7 +64,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
         public double PixelRange => 2.0 * HalfSize / Width;
         public double PixelAzimuth => 2.0 * HalfSize / Height;
 
-        /// <summary>Image cell a scatterer lands in. Column 0 is near range (sensor side).</summary>
         public bool Project(double x, double y, double z, double radialVelocity, out int column, out int row)
         {
             double ground = x * geometry.RangeX + z * geometry.RangeZ + y * cotIncidence;
@@ -113,8 +100,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
             }
         }
 
-        /// <summary>Ground point on the flat reference plane for one planned ray, jittered inside
-        /// its cell. Rays run row by row (azimuth) and across range within a row.</summary>
         public void PlanRay(int index, int rangeSamples, out double x, out double z)
         {
             int perRow = Math.Max(1, rangeSamples);
@@ -131,8 +116,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
 
         public int RayCount(int rangeSamples) => Math.Max(1, rangeSamples) * Height;
 
-        /// <summary>Speckled, stretched 8-bit image, row 0 at the top (far azimuth). The buffer is
-        /// reused between calls — consume it before forming the next image.</summary>
         public byte[] Form(int looks, double noiseFloor)
         {
             int n = intensity.Length;

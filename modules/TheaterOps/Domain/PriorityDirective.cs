@@ -3,11 +3,6 @@ using System.Collections.Generic;
 
 namespace BoscaliSummer.Modules.TheaterOps.Domain
 {
-    /// <summary>
-    /// One faction's main effort: the objective identity it was named after and the world
-    /// position units head for. Position is carried as raw floats so the table stays pure
-    /// and testable; the patch converts it back to a GlobalPosition.
-    /// </summary>
     internal readonly struct PriorityDirective
     {
         internal const int MaximumKeyLength = 96;
@@ -35,14 +30,8 @@ namespace BoscaliSummer.Modules.TheaterOps.Domain
             string.IsNullOrEmpty(value) ? value
             : value.Length <= length ? value
             : value.Substring(0, length);
-
     }
 
-    /// <summary>
-    /// Bounded per-faction priority store. Keyed by faction name, capped at the game's eight
-    /// factions, and it rejects non-finite positions and empty identities so one bad frame
-    /// cannot poison every AI query that reads it.
-    /// </summary>
     internal sealed class PriorityTable
     {
         internal const int MaximumFactions = 8;

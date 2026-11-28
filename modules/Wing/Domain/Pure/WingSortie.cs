@@ -4,16 +4,12 @@ using BoscaliSummer.Core.Contracts;
 
 namespace BoscaliSummer.Modules.Wing.Domain.Pure
 {
-    /// <summary>The existing wing action a sortie intent maps to.</summary>
     internal enum SortieAction : byte { None, Attack, Cap, Scout }
 
-    /// <summary>Pure SEND WING rules: the action table, the numbers, and every refusal and status word.</summary>
     internal static class WingSortieRules
     {
-        /// <summary>Radius of the cover circle and of the CAP guard, metres: above the wing's orbit (about 8 km at the 200 m/s default cruise, 13 km at 250 m/s), inside the area guard's 2 000..40 000. Calibrated by the sim.</summary>
         public const float CoverRadius = 15000f;
 
-        /// <summary>Share of the combat leash within which a tracked target may be attacked.</summary>
         public const float ReachShare = 0.9f;
 
         public const string HostOnly = "Wing orders are host-only: ask the host to send theirs, or fly this sortie yourself.";
@@ -31,7 +27,6 @@ namespace BoscaliSummer.Modules.Wing.Domain.Pure
 
         private const float MaximumKm = 99999f;
 
-        /// <summary>The wing action for an intent; a Destroy target the faction does not track is scouted, not attacked.</summary>
         public static SortieAction ActionFor(WingSortieIntent intent, bool targetTracked)
         {
             switch (intent)
@@ -43,11 +38,9 @@ namespace BoscaliSummer.Modules.Wing.Domain.Pure
             }
         }
 
-        /// <summary>Metres within which a tracked target may be attacked: ReachShare x the combat leash. A leash that cannot be read gives 0 (nothing in reach), never an unlimited reach.</summary>
         public static float AttackReach(float leashMetres) =>
             float.IsFinite(leashMetres) && leashMetres > 0f ? ReachShare * leashMetres : 0f;
 
-        /// <summary>"Target is 34 km away: the wing will not follow past 18 km. Close in first." (whole kilometres; a dash for a distance that cannot be read).</summary>
         public static string TooFar(float distanceMetres, float reachMetres) =>
             "Target is " + Km(distanceMetres) + " km away: the wing will not follow past " + Km(reachMetres) + " km. Close in first.";
 
@@ -55,7 +48,6 @@ namespace BoscaliSummer.Modules.Wing.Domain.Pure
             !float.IsFinite(metres) || metres < 0f ? "-" :
             ((int)Math.Round(Math.Min(metres / 1000f, MaximumKm), MidpointRounding.AwayFromZero)).ToString(CultureInfo.InvariantCulture);
 
-        /// <summary>The status line for a card, at most 40 characters; empty for state None. A negative wingman count is unknown and prints no count.</summary>
         public static string Words(WingSortieState state, WingSortieIntent intent, int wingmen)
         {
             string flying = wingmen < 0 ? "" : " · " + wingmen.ToString(CultureInfo.InvariantCulture) + " FLYING";
@@ -71,24 +63,21 @@ namespace BoscaliSummer.Modules.Wing.Domain.Pure
         }
     }
 
-    /// <summary>The fold of one sortie's tasking, stepped at 1 Hz. No allocation after construction.</summary>
     internal sealed class WingSortieTally
     {
         private float deadline;
 
-        /// <summary>A tasking has been begun and not cleared. It may have Ended; its numbers stay readable.</summary>
         public bool Active { get; private set; }
         public int SortieId { get; private set; }
         public WingSortieIntent Intent { get; private set; }
         public WingSortieState State { get; private set; }
-        /// <summary>A Destroy target was seen gone.</summary>
+
         public bool TargetDown { get; private set; }
-        /// <summary>Wingmen flying it at the last step; -1 (unknown) until the first Step.</summary>
+
         public int Wingmen { get; private set; }
-        /// <summary>The tasking has ended (Done, Failed or Recalled); its numbers stay readable.</summary>
+
         public bool Ended { get; private set; }
 
-        /// <summary>Start a tasking at state Tasked, replacing any earlier one. deadline is on the wing clock; 0 (or not a positive number) = none.</summary>
         public void Begin(int sortieId, WingSortieIntent intent, float deadline)
         {
             Active = true; SortieId = sortieId; Intent = intent; State = WingSortieState.Tasked;
@@ -96,7 +85,6 @@ namespace BoscaliSummer.Modules.Wing.Domain.Pure
             this.deadline = deadline > 0f ? deadline : 0f;
         }
 
-        /// <summary>One 1 Hz step: Done when a Destroy target is gone or the deadline passed; Failed when no wingman flies; else OnStation or Tasked. An ended tasking never changes.</summary>
         public WingSortieState Step(float now, int wingmen, bool targetGone, bool onStation)
         {
             if (!Active || Ended) return State;
@@ -108,7 +96,6 @@ namespace BoscaliSummer.Modules.Wing.Domain.Pure
             return State;
         }
 
-        /// <summary>End the tasking as Done, Failed or Recalled. True only on the call that ended it, so the caller issues FormUp exactly once.</summary>
         public bool End(WingSortieState final)
         {
             if (!Active || Ended) return false;
@@ -117,7 +104,6 @@ namespace BoscaliSummer.Modules.Wing.Domain.Pure
             return true;
         }
 
-        /// <summary>Forget everything (mission start and end).</summary>
         public void Clear()
         {
             Active = false; SortieId = 0; Intent = WingSortieIntent.None; State = WingSortieState.None;

@@ -4,11 +4,6 @@ using BoscaliSummer.Modules.Wing.Domain;
 
 namespace BoscaliSummer.Modules.Wing.Runtime
 {
-    /// <summary>
-    /// The player's own autopilot as a gauge of the TAC BOARD's row (HUD v8): the lateral hold as the mode word (LVL, NAV 2/5 with the leg being flown, HDG 090), the vertical
-    /// or speed hold under it (ALT5000, VS+2.0, SPD600), and a NAV route's progress on the rail. Shown only while a hold is engaged. It runs wherever the player's state
-    /// runs, host and client. The landing autopilot is the Autopilot module's gauge ("land").
-    /// </summary>
     internal static class PlayerAutopilotGauge
     {
         private static string lateral, vertical;
@@ -41,7 +36,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             mode == LateralHold.Level ? "LVL" : mode == LateralHold.Heading ? "HDG " + heading.ToString("000", System.Globalization.CultureInfo.InvariantCulture)
             : mode == LateralHold.Nav ? (count > 0 && index >= 0 ? "NAV " + (index + 1) + "/" + count : "NAV") : "HOLD";
 
-        /// <summary>The vertical hold, else the speed hold, in seven characters or fewer.</summary>
         private static string VerticalWord(in HoldSpec h)
         {
             if (h.Vertical == VerticalHold.Altitude) return h.AltitudeM < 10000f ? "ALT" + (int)Math.Round(h.AltitudeM) : "ALT" + (int)Math.Round(h.AltitudeM / 1000f) + "K";

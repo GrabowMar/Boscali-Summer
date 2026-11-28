@@ -3,8 +3,6 @@ using NOAvionics;
 
 namespace BoscaliSummer.Modules.Weather.Presentation
 {
-    // The window's layout: the sky picker (class tabs over the sky gallery) on the left, the sky overhead (with RE-ROLL) and the wind and fronts on the right,
-    // and the weather along the wind across the bottom.
     internal sealed partial class MetOfficeWindow
     {
         private readonly AvControl[] classButtons = new AvControl[7];

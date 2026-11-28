@@ -32,7 +32,7 @@ namespace BoscaliSummer.Fire
 
         private readonly Dictionary<long, CellSpan> occupied = new Dictionary<long, CellSpan>();
         private Vector2[] points = Array.Empty<Vector2>();
-        // Clump base height, sorted with points; the tree clear shader needs the real centre.
+
         private float[] heights = Array.Empty<float>();
         private float cellSize;
 
@@ -191,8 +191,6 @@ namespace BoscaliSummer.Fire
             return false;
         }
 
-        /// <summary>Copies up to <c>xyz.Length / 3</c> clump centres within <paramref name="radius"/>
-        /// of (px, pz) as x, height, z triples. Returns how many were written.</summary>
         public int CopyNear(float px, float pz, float radius, float[] xyz)
         {
             if (!Ready || xyz == null) return 0;

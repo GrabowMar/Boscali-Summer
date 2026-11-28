@@ -5,8 +5,6 @@ using System.Globalization;
 using BoscaliSummer.Core.Math;
 namespace BoscaliSummer.Modules.Wing.Domain
 {
-    /// <summary>One line on the map: a leg to point <see cref="Number"/> (1-based; 0 = no label), the distance flown to its
-    /// end from the lead (km) and the time to get there (s, NaN unknown).</summary>
     internal struct RouteLeg
     {
         public float FromX, FromZ, ToX, ToZ;
@@ -14,8 +12,7 @@ namespace BoscaliSummer.Modules.Wing.Domain
         public float Km, Eta;
         public ArrivalAction Action;
         public bool Closing;
-        /// <summary>A plan step's anchor ("B2 CAP · AFTER B1") in place of the number, distance and time; and its line drawn wide
-        /// (the selected step).</summary>
+
         public string Text;
         public bool Wide;
     }
@@ -25,16 +22,13 @@ namespace BoscaliSummer.Modules.Wing.Domain
         public float X, Z, Radius;
     }
 
-    /// <summary>What the map draws for a task and for the route draft (spec WMC program §5): the legs still to fly from the
-    /// lead, numbered, with cumulative distance and ETA; an orbit ring at an orbit point or task; a patrol's circuit.
-    /// Both append, so one refresh draws every element.</summary>
     internal static class RouteView
     {
         public static void Task(WingTask task, int leg, Vec3 lead, float speed, List<RouteLeg> legs, List<RouteRing> rings)
         {
             if (task == null || task.Points == null || task.Points.Length == 0) return;
             Waypoint[] p = task.Points;
-            // CAP and SWEEP: the guarded area is drawn with the task.
+
             if (task.GuardRadius > 0f) rings.Add(new RouteRing { X = task.Center.X, Z = task.Center.Z, Radius = task.GuardRadius });
             switch (task.Kind)
             {
@@ -57,7 +51,7 @@ namespace BoscaliSummer.Modules.Wing.Domain
                     int next = Math.Min(Math.Max(0, leg), p.Length - 1);
                     float km = Scalar.Distance2D(lead.X, lead.Z, p[next].X, p[next].Z) / 1000f;
                     legs.Add(new RouteLeg { FromX = lead.X, FromZ = lead.Z, ToX = p[next].X, ToZ = p[next].Z, Number = next + 1, Km = km, Eta = Eta(km, speed) });
-                    // The circuit leg into the point the lead's leg already labels stays unlabelled (review P4 I2).
+
                     for (int i = 0; i + 1 < p.Length; i++)
                         legs.Add(new RouteLeg
                         {
@@ -100,7 +94,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
                 legs.Add(new RouteLeg { FromX = x, FromZ = z, ToX = d[0].X, ToZ = d[0].Z, Km = float.NaN, Eta = float.NaN, Closing = true });
         }
 
-        /// <summary>"3 · 18.0 km · 1:30"; no ETA when unknown; empty for an unlabelled leg.</summary>
         public static string Label(in RouteLeg l)
         {
             if (l.Number <= 0) return "";

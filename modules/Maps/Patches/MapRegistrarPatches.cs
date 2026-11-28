@@ -11,7 +11,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Maps.Patches
 {
-    /// <summary>Populate the map list for native lookups and immediately before native loads.</summary>
     [HarmonyPatch(typeof(MapLoader))]
     internal static class MapLoaderListPatch
     {
@@ -28,7 +27,6 @@ namespace BoscaliSummer.Modules.Maps.Patches
         }
     }
 
-    /// <summary>Builds the map's prefab the first time the game wants to switch to it.</summary>
     [HarmonyPatch(typeof(MapSettingsManager), nameof(MapSettingsManager.EnableMap))]
     internal static class MapEnablePatch
     {
@@ -39,8 +37,6 @@ namespace BoscaliSummer.Modules.Maps.Patches
         }
     }
 
-    /// <summary>Once the game has put a map in the scene, a mod map is noted as the live one (its climate is served from
-    /// then on) and gets the game's grass, trees and blast scars.</summary>
     [HarmonyPatch(typeof(LevelInfo), nameof(LevelInfo.ApplyMapSettings))]
     internal static class MapGroundPatch
     {
@@ -51,13 +47,9 @@ namespace BoscaliSummer.Modules.Maps.Patches
         }
     }
 
-    /// <summary>The new-mission screen has one tile per map and pairs tile i with map i: add a tile for each of ours
-    /// before the screen wires them up.</summary>
     [HarmonyPatch(typeof(MissionEditorNewMenuV2), "Awake")]
     internal static class NewMissionTilesPatch
     {
-        // The screen's private fields are read by name inside the guarded body, not bound as patch parameters: a field
-        // the game renames then costs only the tiles, where a failed patch would take map registration down with it.
         private static void Prefix(MissionEditorNewMenuV2 __instance)
         {
             try
@@ -85,9 +77,6 @@ namespace BoscaliSummer.Modules.Maps.Patches
         }
     }
 
-    /// <summary>Missions made from the game's default mission (Free Flight, the map's own empty mission) carry overrides
-    /// for Heartland's airfields. On one of our maps those are not in the scene and every load shows eight "not found in
-    /// scene but is Override but not Attached" load errors; they are dropped here. Carriers (attached) and custom fields stay.</summary>
     [HarmonyPatch(typeof(Mission), "SetupAirbase")]
     internal static class MapForeignAirbasePatch
     {
@@ -103,14 +92,11 @@ namespace BoscaliSummer.Modules.Maps.Patches
         }
     }
 
-    /// <summary>The <c>-mission</c> launch argument looks only in the game's own mission groups; a map's display name
-    /// ("Marisol Islands") launches that map's empty mission. Every other name is left to the game.</summary>
     [HarmonyPatch(typeof(CommandLineArgParser), nameof(CommandLineArgParser.LoadMission))]
     internal static class MapLaunchPatch
     {
         internal static Func<string, Mission> Resolve;
 
-        // After Scenario's LaunchMissionPatch and Gamemodes' GamemodeLaunchPatch: every prefix runs and the last __result writer wins.
         [HarmonyAfter("com.marci.boscalisummer.module.scenario", "com.marci.boscalisummer.module.gamemodes")]
         private static bool Prefix(string missionName, ref Mission __result)
         {

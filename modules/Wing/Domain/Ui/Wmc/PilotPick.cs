@@ -2,20 +2,14 @@ using static BoscaliSummer.Modules.Wing.Domain.WmcText;
 
 namespace BoscaliSummer.Modules.Wing.Domain
 {
-    /// <summary>SUPPLY step 1, PILOT &amp; CREW (spec WMC rebuild §SUPPLY): the card shows the pilot the next launch seats (the
-    /// roster's Upcoming), the stepper walks the free pilots only, and with nobody free a new pilot is drafted at launch — never
-    /// a blocker.</summary>
     internal static class PilotPick
     {
         public const int CallsignChars = 14, LineChars = 34;
 
-        /// <summary>The card's place in the free list: −1 with nobody free, the first free pilot when the selection is not on it.</summary>
         public static int Index(int selected, int free) => free <= 0 ? -1 : selected < 0 || selected >= free ? 0 : selected;
 
-        /// <summary>The next place, wrapping both ways (−1 with nobody free).</summary>
         public static int Step(int i, int n, int dir) => n <= 0 ? -1 : ((i + dir) % n + n) % n;
 
-        /// <summary>"HATCH · O. Bae": the callsign (≤ 14), then as much of the name as fits the line.</summary>
         public static string NameLine(string callsign, string name)
         {
             if (string.IsNullOrEmpty(callsign)) return "NEW PILOT";

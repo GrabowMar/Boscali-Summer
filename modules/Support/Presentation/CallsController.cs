@@ -16,10 +16,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Support.Presentation
 {
-    /// <summary>
-    /// Client CALL flow (core §5.3): press arms, a second press fires at the own designation (POD) or the last map pick;
-    /// right-click on the map while armed also fires. Every outcome ends in words. Never spends: the host does.
-    /// </summary>
     internal sealed class CallsController : MonoBehaviour, ISceneService
     {
         private static readonly SupportActionId[] Defaults =
@@ -29,16 +25,16 @@ namespace BoscaliSummer.Modules.Support.Presentation
         private readonly CallRequestTracker request = new CallRequestTracker();
         private readonly TaskedIntent tasked = new TaskedIntent();
         private const float ClaimTimeoutSeconds = 30f;
-        private int callGeneration = 1;           // bumps on teardown and disarm: an old TASKED arm can never fire after either
-        private int claimRequest, claimPost;      // the one TASKED claim in flight (SPACE request id), 0 when none
+        private int callGeneration = 1;
+        private int claimRequest, claimPost;
         private float claimStartedAt;
-        private bool steering;                    // a cruise-leg map pick is armed (the pick itself lives in the manager)
-        private bool cruiseClearAwaited;          // the cruise verb in flight was a route clear, not a leg
-        private SupportActionId? pendingAction;   // the CALL in flight, for its perk row's PENDING paint
+        private bool steering;
+        private bool cruiseClearAwaited;
+        private SupportActionId? pendingAction;
         private SupportManager manager;
         private SupportSettings settings;
-        private GlobalPosition? mapAim;       // the pick of the current arm; cleared on every arm
-        private bool armHasPick;              // false in the MAP BUSY case (armed without a local map pick)
+        private GlobalPosition? mapAim;
+        private bool armHasPick;
         public float LastWordsAt { get; private set; }
 
         public SupportActionId?[] Favourites { get; } = new SupportActionId?[4];
@@ -46,19 +42,17 @@ namespace BoscaliSummer.Modules.Support.Presentation
         public AimSource AimNow { get; private set; }
         public string LastWords { get; private set; } = "";
         public bool Pending => request.Pending;
-        /// <summary>The CALL in flight (its perk row paints PENDING), null when none is.</summary>
+
         public SupportActionId? PendingAction => request.Pending ? pendingAction : null;
-        /// <summary>The TASKED post armed for a claim, 0 when none (the PERKS tab paints its FIRE state from this).</summary>
+
         public int TaskedArmedId => tasked.PostId;
-        /// <summary>A TASKED claim is waiting for the host's verdict.</summary>
+
         public bool TaskedClaimPending => claimRequest != 0;
-        /// <summary>A cruise-leg map pick is armed.</summary>
+
         public bool SteeringCruise => steering;
 
-        /// <summary>Raised with every line of words the controller says (arm, refusal, receipt): the C2 console mirrors them.</summary>
         internal event System.Action<string> Spoke;
 
-        /// <summary>The point the armed CALL would fire at now: the own designation first, else the pick of this arm. False when neither exists.</summary>
         public bool TryAimPoint(out GlobalPosition point)
         {
             if (TryPod(out point)) return true;
@@ -68,7 +62,6 @@ namespace BoscaliSummer.Modules.Support.Presentation
             return false;
         }
 
-        /// <summary>AIM: TEAM (spec 2.4): the target a SOF team of this faction is lasing right now, from the faction mirror. Last in line after the pod and the map pick.</summary>
         private bool TryTeamAim(out GlobalPosition point)
         {
             point = default;
@@ -95,7 +88,7 @@ namespace BoscaliSummer.Modules.Support.Presentation
             arm.Clear();
             request.Clear();
             ClearTasked();
-            claimRequest = claimPost = 0; // a scene change abandons any claim in flight: its receipt belongs to the old scene
+            claimRequest = claimPost = 0;
             steering = false;
             mapAim = null;
             armHasPick = false;
@@ -105,10 +98,9 @@ namespace BoscaliSummer.Modules.Support.Presentation
             LastWordsAt = -100f;
         }
 
-        /// <summary>The shared pre-flight: busy, authorised and ready, off cooldown, affordable. Says why and returns false.</summary>
         private bool Check(SupportActionId id)
         {
-            bool free = id == SupportActionId.JtacUnlase; // UNLASE is free: no cooldown, no gate
+            bool free = id == SupportActionId.JtacUnlase;
             if (request.Pending || manager.RequestPending) { Say(CallWords.Refusal(CallRefusal.Busy), AvUiCue.Caution); return false; }
             string locked = free ? "" : manager.LockReason(id);
             if (locked.Length > 0) { Say(CallWords.Refusal(CallRefusal.Locked, unlock: locked), AvUiCue.Caution); return false; }
@@ -129,20 +121,20 @@ namespace BoscaliSummer.Modules.Support.Presentation
             if (!Check(id)) return;
 
             ArmStep step = arm.Press(id, now);
-            if (step == ArmStep.Bounce) return; // the arming click bounced (a double-click): never a FIRE
+            if (step == ArmStep.Bounce) return;
             if (step == ArmStep.Armed)
             {
-                if (armHasPick || steering) manager.Disarm(); // our own earlier pick gives way; another owner's pick (a FOCUS pin) refuses the map below
+                if (armHasPick || steering) manager.Disarm();
                 steering = false;
-                tasked.Clear(); // a STANDARD arm gives way to nothing and a TASKED arm gives way to it
+                tasked.Clear();
                 mapAim = null;
                 bool mapOk = manager.ArmLocalPick(Label(id), point =>
                 {
                     mapAim = point;
-                    armHasPick = false; // the manager consumed its pick
+                    armHasPick = false;
                     if (arm.Armed != id) return;
-                    if (Check(id)) Fire(id, point, SupportManager.MissionNow()); // right-click while armed fires at once
-                    else arm.Clear(); // the pick is spent, so the arm is too; Check already worded why
+                    if (Check(id)) Fire(id, point, SupportManager.MissionNow());
+                    else arm.Clear();
                 });
                 armHasPick = mapOk;
                 Say("ARMED · " + Label(id) + (mapOk ? " · FIRE, OR RIGHT-CLICK THE MAP" : " · FIRE TO SEND (MAP BUSY)"), AvUiCue.Engage);
@@ -151,18 +143,16 @@ namespace BoscaliSummer.Modules.Support.Presentation
             if (TryPod(out GlobalPosition pod)) { Fire(id, pod, now); return; }
             if (mapAim.HasValue) { Fire(id, mapAim.Value, now); return; }
             if (TryTeamAim(out GlobalPosition team)) { Fire(id, team, now); return; }
-            // A perk the host answers without an aim (SIPHON) fires at the pilot's own position when nothing is designated.
+
             if (!CallSheet.NeedsAim(id) && GameManager.GetLocalAircraft(out Aircraft self) && self != null) { Fire(id, self.GlobalPosition(), now); return; }
             Say(CallWords.Refusal(CallRefusal.NoAim), AvUiCue.Caution);
         }
 
-        /// <summary>An ARM-labelled control: arms this perk and never fires. A no-op when it is already armed, so a stale ARM widget cannot become a FIRE.</summary>
         public void Arm(SupportActionId id)
         {
             if (arm.Armed != id) Press(id);
         }
 
-        /// <summary>A FIRE-labelled control: fires only the perk armed right now. Any other (or no) armed perk is refused and nothing changes.</summary>
         public void FireArmed(SupportActionId id)
         {
             if (arm.Armed != id) { Say("NEGATIVE: " + Label(id) + " NOT ARMED — ARM IT FIRST", AvUiCue.Caution); return; }
@@ -175,7 +165,7 @@ namespace BoscaliSummer.Modules.Support.Presentation
             ClearTasked();
             steering = false;
             armHasPick = false;
-            mapAim = null; // no aim marker outlives its arm
+            mapAim = null;
             manager?.Disarm();
             Say("DISARMED", AvUiCue.Release);
         }
@@ -195,10 +185,6 @@ namespace BoscaliSummer.Modules.Support.Presentation
             return false;
         }
 
-        /// <summary>
-        /// The TASKED preflight on the mirrored post: busy, link, post status, the host's claim gate for this viewer and the host
-        /// quote on the post (never the STANDARD price). Says why and returns false.
-        /// </summary>
         private bool CheckTasked(in FeedPost post, float now)
         {
             if (request.Pending || manager.RequestPending || claimRequest != 0) { Say(CallWords.Refusal(CallRefusal.Busy), AvUiCue.Caution); return false; }
@@ -209,7 +195,7 @@ namespace BoscaliSummer.Modules.Support.Presentation
                 case PostStatus.Stale: Say(TaskedWords.Of(TaskedOutcome.NoCall), AvUiCue.Caution); return false;
                 case PostStatus.Launching: Say(TaskedWords.Of(TaskedOutcome.ClaimedByOther), AvUiCue.Caution); return false;
             }
-            if (state.Gate != TaskedOutcome.None && post.Domain == TaskedDomain.Space) // the headline gate is the rod's: a CYBER package or a SOF post has no bird
+            if (state.Gate != TaskedOutcome.None && post.Domain == TaskedDomain.Space)
             {
                 int detail = SpaceMirror.GateIsDeadline(state.Gate) ? Mathf.Max(1, state.GateDetail - Mathf.FloorToInt(now)) : state.GateDetail;
                 Say(TaskedWords.Of(state.Gate, detail), AvUiCue.Caution);
@@ -223,7 +209,6 @@ namespace BoscaliSummer.Modules.Support.Presentation
             return true;
         }
 
-        /// <summary>First press arms exactly this post locally (nothing is claimed yet); the next press on it (same mirror and call generation) sends the host's claim-and-launch.</summary>
         public void PressTasked(int postId)
         {
             if (manager == null) return;
@@ -234,49 +219,45 @@ namespace BoscaliSummer.Modules.Support.Presentation
                 Say(TaskedWords.Of(TaskedOutcome.NoCall), AvUiCue.Caution);
                 return;
             }
-            if (!CheckTasked(post, now)) { if (!StillOpen(postId, now)) tasked.Clear(); return; } // a busy line or a short purse keeps the arm; a gone post drops it
+            if (!CheckTasked(post, now)) { if (!StillOpen(postId, now)) tasked.Clear(); return; }
             if (tasked.Press(postId, manager.SpaceMirror.Generation, callGeneration, now) == ArmStep.Armed)
             {
                 arm.Clear();
                 steering = false;
-                manager.Disarm(); // one armed intent at a time: a STANDARD arm gives way
+                manager.Disarm();
                 Say("ARMED · TASKED " + (post.Points != null ? post.Points.Length : 0) + " TARGET" +
                     (post.Points != null && post.Points.Length == 1 ? "" : "S") + " · " + (post.Price > 0 ? post.Price + " ALLOC" : "FREE") + " · FIRE TO LAUNCH", AvUiCue.Engage);
                 return;
             }
-            // No aim is sent: the host claims the post's own stored ground point and prices it itself.
+
             int id = manager.SpaceClaim(postId);
             if (id <= 0) { Say(CallWords.Refusal(CallRefusal.Unavailable), AvUiCue.Caution); return; }
-            claimRequest = id; // registered before any verdict: in-process replies arrive on the next Update
+            claimRequest = id;
             claimPost = postId;
             claimStartedAt = now;
             AnswerTasked(id, TaskedReceiptState.Pending, TaskedReceipts.Words(TaskedReceiptState.Pending, TaskedOutcome.Queued, 0));
         }
 
-        /// <summary>An ARM-labelled TASKED control: arms exactly this post and never sends the claim. A no-op when it is already armed.</summary>
         public void ArmTasked(int postId)
         {
             if (tasked.PostId != postId) PressTasked(postId);
         }
 
-        /// <summary>A FIRE-labelled TASKED control: sends the claim only for the exact post armed right now; anything else is refused and nothing changes.</summary>
         public void FireTasked(int postId)
         {
             if (postId == 0 || tasked.PostId != postId) { Say("NEGATIVE: THAT POST IS NOT ARMED — ARM IT FIRST", AvUiCue.Caution); return; }
             PressTasked(postId);
         }
 
-        /// <summary>The receipt of the claim: PENDING and LAUNCHING are not SHOT; only the physical launch is.</summary>
         internal void AnswerTasked(int requestId, TaskedReceiptState state, string words)
         {
-            if (requestId != claimRequest) return; // a late answer to a claim already finished or cleared
+            if (requestId != claimRequest) return;
             if (state == TaskedReceiptState.Launched || state == TaskedReceiptState.Refused) { claimRequest = 0; claimPost = 0; }
             Say(words, state == TaskedReceiptState.Launched ? AvUiCue.Confirm
                 : state == TaskedReceiptState.Refused ? AvUiCue.Caution
                 : state == TaskedReceiptState.Launching ? AvUiCue.Engage : AvUiCue.Press);
         }
 
-        /// <summary>The host's cruise verdict: only now is a leg (or a clear) confirmed; a refusal is worded, never silent.</summary>
         private void OnCruiseReply(SupportResult result, int legs)
         {
             bool cleared = cruiseClearAwaited;
@@ -291,21 +272,18 @@ namespace BoscaliSummer.Modules.Support.Presentation
         {
             if ((reply.Kind >= SpaceCommandKind.CyberHop && reply.Kind <= SpaceCommandKind.CyberDrop) || reply.Kind == SpaceCommandKind.CyberPurge)
             {
-                // A CYBER verdict (HOP / BURN / DROP): its words reach the console and the NET footer; a refusal also cautions.
                 CyberResult verdict = new CyberResult(reply.CyberVerdict, reply.CallId, reply.Charged, reply.Detail);
                 Say((reply.Replayed ? "EARLIER · " : "") + verdict.Words, verdict.Ok ? AvUiCue.Confirm : AvUiCue.Caution);
                 return;
             }
             if ((reply.Kind >= SpaceCommandKind.SofRaise && reply.Kind <= SpaceCommandKind.SofDivert) || reply.Kind == SpaceCommandKind.SofSweep)
             {
-                // A SOF verdict (RAISE / ORDER / MISSION / DIVERT): its words reach the console and the SOF footer; a refusal also cautions.
                 var verdict = new SofResult(reply.SofVerdict, reply.CallId, reply.Charged, reply.Detail);
                 Say((reply.Replayed ? "EARLIER · " : "") + verdict.Words, verdict.Ok ? AvUiCue.Confirm : AvUiCue.Caution);
                 return;
             }
             if (reply.Kind >= SpaceCommandKind.OpFund && reply.Kind <= SpaceCommandKind.OpCancel)
             {
-                // An OPERATIONS verdict (FUND / PLAN / CANCEL): its words reach the console and the NET and SOF footers; a refusal also cautions.
                 var verdict = new OpResult((OpOutcome)reply.Outcome, (OpKind)Mathf.Clamp(reply.CallId, 0, (int)OpKind.Fob), reply.Charged, reply.Detail);
                 Say((reply.Replayed ? "EARLIER · " : "") + verdict.Words, verdict.Ok ? AvUiCue.Confirm : AvUiCue.Caution);
                 return;
@@ -316,38 +294,31 @@ namespace BoscaliSummer.Modules.Support.Presentation
             string words = TaskedReceipts.Words(state, reply.Tasked, reply.Detail);
             if (reply.Tasked == TaskedOutcome.ClaimedByOther && !string.IsNullOrEmpty(reply.Claimant))
                 words = "NEGATIVE: CLAIMED BY " + reply.Claimant + " — IT REOPENS IF THEIR LAUNCH FAILS";
-            if (reply.Replayed) words = "EARLIER · " + words; // a retry replays the original receipt: history, not a new event
+            if (reply.Replayed) words = "EARLIER · " + words;
             AnswerTasked(reply.RequestId, state, words);
         }
 
-        /// <summary>Host answer: called by SupportManager.ReceiveResult with the request id and the result words.</summary>
         internal void Answer(int requestId, bool accepted, string words)
         {
-            if (!request.Resolve(requestId)) return; // late answer after the local timeout: the host reply is the truth
+            if (!request.Resolve(requestId)) return;
             pendingAction = null;
             Say(accepted ? "SHOT · " + words : words, accepted ? AvUiCue.Confirm : AvUiCue.Caution);
         }
 
-        /// <summary>
-        /// The old single STEER control, kept for automation and hotkeys: <see cref="AddLeg"/> when no pick is armed, <see cref="ClearRoute"/> while one is.
-        /// The OPS page uses the three distinct intents (ADD LEG, CANCEL PICK, CLEAR ROUTE). One leg per press, so the map gesture is never re-armed under the pilot.
-        /// </summary>
         public void SteerCruise()
         {
             if (steering) ClearRoute();
             else AddLeg();
         }
 
-        /// <summary>CLEAR ROUTE: asks the host to drop every confirmed leg of the flying cruise (a pick in progress is cancelled first). The verdict arrives in <see cref="OnCruiseReply"/>.</summary>
         public void ClearRoute()
         {
             if (manager == null) return;
             if (steering) { steering = false; manager.Disarm(); }
-            cruiseClearAwaited = manager.ClearCruiseLegs(); // only a clear that was really sent can be answered as one
+            cruiseClearAwaited = manager.ClearCruiseLegs();
             Say(cruiseClearAwaited ? "CLEAR SENT · STAND BY FOR THE HOST" : "NEGATIVE: NO CRUISE ROUTE TO CLEAR", cruiseClearAwaited ? AvUiCue.Release : AvUiCue.Caution);
         }
 
-        /// <summary>CANCEL PICK: drops the armed leg pick and keeps the confirmed route. A no-op when no pick is armed.</summary>
         public void CancelPick()
         {
             if (!steering) return;
@@ -356,14 +327,13 @@ namespace BoscaliSummer.Modules.Support.Presentation
             Say("PICK CANCELLED · ROUTE KEPT", AvUiCue.Release);
         }
 
-        /// <summary>ADD LEG: arms one map pick for the next leg of the flying cruise; the right-click sends it. A no-op while a pick is already armed.</summary>
         public void AddLeg()
         {
             if (manager == null || steering) return;
             if (!manager.TryFlyingCruise(out int id, out int legs)) { Say("NEGATIVE: NO CRUISE IN FLIGHT \u2014 FIRE CRUISE FIRST", AvUiCue.Caution); return; }
             if (legs >= StrikeBallistics.MaxLegs) { Say("NEGATIVE: ROUTE FULL \u2014 " + StrikeBallistics.MaxLegs + " LEGS ALREADY SET", AvUiCue.Caution); return; }
             arm.Clear(); tasked.Clear();
-            if (armHasPick || steering) { manager.Disarm(); armHasPick = false; } // our own earlier pick (the armed perk, a leg) gives way to this leg
+            if (armHasPick || steering) { manager.Disarm(); armHasPick = false; }
             steering = true;
             bool ok = manager.ArmLocalPick("CRUISE LEG " + (legs + 1) + " OF " + StrikeBallistics.MaxLegs, point =>
             {
@@ -378,13 +348,12 @@ namespace BoscaliSummer.Modules.Support.Presentation
 
         private void Fire(SupportActionId id, GlobalPosition target, float now)
         {
-            // Begin tracking BEFORE the send: on a server peer the host answers synchronously inside RequestAt.
             int requestId = manager.RequestAt(id, target, rid => request.Begin(rid, manager.Quote(id).Cost, now));
-            if (requestId <= 0) { Say(CallWords.Refusal(CallRefusal.Unavailable), AvUiCue.Caution); return; } // arm stays
-            if (id != SupportActionId.JtacUnlase) { arm.Clear(); manager.Disarm(); armHasPick = false; mapAim = null; } // UNLASE never disturbs an armed CALL
+            if (requestId <= 0) { Say(CallWords.Refusal(CallRefusal.Unavailable), AvUiCue.Caution); return; }
+            if (id != SupportActionId.JtacUnlase) { arm.Clear(); manager.Disarm(); armHasPick = false; mapAim = null; }
             if (manager.LastRequestOffline) { request.Clear(); Say(CallWords.Refusal(CallRefusal.Offline), AvUiCue.Caution); return; }
             pendingAction = id;
-            if (!request.Pending) { pendingAction = null; return; } // answered in-process: Answer already said the real words
+            if (!request.Pending) { pendingAction = null; return; }
             AimNow = AimSource.None;
             Say("PENDING · " + Label(id) + (id == SupportActionId.Cruise ? " · STEER IT ON PERKS" : ""), AvUiCue.Press);
         }
@@ -396,14 +365,14 @@ namespace BoscaliSummer.Modules.Support.Presentation
             if (arm.Tick(now)) { manager.Disarm(); Say("DISARMED", AvUiCue.Release); }
             else if (arm.Armed != null && armHasPick && !manager.LocalPickArmed)
             {
-                arm.Clear(); // ESC (or a scene reset) cancelled the manager's pick: do not stay half armed
+                arm.Clear();
                 Say("DISARMED", AvUiCue.Release);
             }
             if (request.Tick(now, out _)) { pendingAction = null; manager.AbandonPending(); Say(CallWords.Refusal(CallRefusal.Timeout), AvUiCue.Caution); }
             if (tasked.Tick(now)) Say("DISARMED", AvUiCue.Release);
             else if (tasked.PostId != 0 && (tasked.Revalidate(manager.SpaceMirror.Generation, callGeneration) || !StillOpen(tasked.PostId, now)))
             {
-                tasked.Clear(); // the board moved or the post went stale under the arm: it can never fire
+                tasked.Clear();
                 Say(TaskedWords.Of(TaskedOutcome.NoCall), AvUiCue.Caution);
             }
             if (claimRequest != 0 && now - claimStartedAt > ClaimTimeoutSeconds)
@@ -411,7 +380,7 @@ namespace BoscaliSummer.Modules.Support.Presentation
                 claimRequest = claimPost = 0;
                 Say("NEGATIVE: NO ANSWER — CHECK THE BOARD BEFORE PRESSING AGAIN", AvUiCue.Caution);
             }
-            if (steering && !manager.LocalPickArmed) steering = false; // ESC (or a scene reset) dropped the pick under the steer
+            if (steering && !manager.LocalPickArmed) steering = false;
             AimNow = arm.Armed == null ? AimSource.None : Aim.Pick(TryPod(out _), mapAim.HasValue, TryTeamAim(out _));
 
             if (GameplayUI.GameIsPaused || InputFieldChecker.InsideInputField || !Application.isFocused) return;

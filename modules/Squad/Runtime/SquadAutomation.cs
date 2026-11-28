@@ -7,10 +7,6 @@ using static BoscaliSummer.Core.Diagnostics.AutomationArgs;
 
 namespace BoscaliSummer.Modules.Squad.Runtime
 {
-    /// <summary>
-    /// Explicit nomodkit single-player test hook (tests/ingame/ace-alerts.json); inert outside a sim run. Spawns an ace wing on the seated player through the same path as
-    /// the MISC cheat (<see cref="SquadManager.DebugSpawnWing"/>) and reports the ace it put up and how far away.
-    /// </summary>
     public static class SquadAutomation
     {
         public static Dictionary<string, object> Spawn(Dictionary<string, object> args)
@@ -31,10 +27,6 @@ namespace BoscaliSummer.Modules.Squad.Runtime
             return result;
         }
 
-        /// <summary>
-        /// tests/ingame/ace-heat.json: kills up to <c>kill</c> of the nearest hostile aircraft as the seated player (their parts take damage credited to the
-        /// player's jet, so the native ReportKilled path runs) and reports the local HEAT, the hunt flag and the mission clock.
-        /// </summary>
         public static Dictionary<string, object> Heat(Dictionary<string, object> args)
         {
             if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("NOMODKIT_SIM_SCENARIO")))
@@ -50,11 +42,11 @@ namespace BoscaliSummer.Modules.Squad.Runtime
             {
                 foreach (UnitPart part in targets[i].GetComponentsInChildren<UnitPart>())
                     if (!targets[i].disabled) part.TakeDamage(0f, 0f, 1f, 0f, 100000f, me.persistentID);
-                // An airframe has no critical part: it dies later when it crashes. The damage credit is recorded, so finish the kill natively now.
+
                 if (!targets[i].disabled) { targets[i].Networkdisabled = true; targets[i].ReportKilled(); }
                 if (targets[i].disabled) killed++;
             }
-            // The host reads its own board in-process: take this tick's snapshot rather than the last 1 Hz poll.
+
             if (GameManager.GetLocalPlayer<Player>(out Player player) && player != null)
                 manager.Apply(manager.Snapshot(player), BoscaliSummer.Core.Contracts.PlayerIdentity.Of(player));
             float heat = manager.Heat;

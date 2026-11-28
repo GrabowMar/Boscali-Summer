@@ -1,4 +1,3 @@
-
 namespace BoscaliSummer.Core.Math
 {
     internal static class Deterministic

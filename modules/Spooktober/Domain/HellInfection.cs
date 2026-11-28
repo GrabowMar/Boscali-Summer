@@ -3,7 +3,6 @@ using System.Collections.Generic;
 
 namespace BoscaliSummer.Modules.Spooktober.Domain
 {
-    /// <summary>A seeded ant-colony trail plan, generated once. Arrival and coverage can be baked into mesh UVs.</summary>
     internal sealed class HellInfection
     {
         internal const int Side = 65, FieldSamples = Side * Side, MaxAnts = 24, MaxSteps = 32;
@@ -42,7 +41,7 @@ namespace BoscaliSummer.Modules.Spooktober.Domain
                 trails[i] = float.PositiveInfinity;
                 float x = (i % Side - Side / 2) / (float)(Side / 2), z = (i / Side - Side / 2) / (float)(Side / 2);
                 float angle = (float)Math.Atan2(z, x);
-                // Leave space before the mesh boundary; the seeded, lobed limit never exposes a hard circular cut.
+
                 float limit = .785f + .045f * (float)Math.Sin(angle * 3f + phase) + .02f * (float)Math.Sin(angle * 7f - phase * .5f);
                 boundary[i] = Math.Max(0f, ((float)Math.Sqrt(x * x + z * z) - limit + .14f) / .14f) * FinalCost;
             }

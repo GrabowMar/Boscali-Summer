@@ -8,15 +8,8 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Vanguard.Runtime
 {
-    /// <summary>
-    /// HEL-60 SUNSPEAR: a runtime clone of vanilla's 120 kW laser mount (laser_EW1) on the ECM / flare / ARM pylons. It stays an
-    /// ordinary selectable weapon station, so vanilla replicates the beam, draws the aircraft's PowerSupply and lets the AI fire
-    /// it (UseEnergyWeapon). Only the cloned Laser's numbers and body change, never the vanilla prefab.
-    /// </summary>
     internal static class SunspearPod
     {
-        // No patches: vanilla Laser does everything. ponytail: Laser.AttachToUnit has no PowerSupply null check (vanilla); every
-        // fixed-wing and helo prefab has one, so the pod is not guarded. Add a prefix if a PowerSupply-less carrier ever appears.
         public static readonly Type[] PatchTypes = new Type[0];
 
         private const string Donor = "laser_EW1";
@@ -28,7 +21,7 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             Donor = Donor,
             Carriers = new[] { "SpecialFlarePod", "ECMPod1", "ARM1_single", Donor },
             Build = Build,
-            AiPicks = true // a vanilla laser to the AI (AIPilotCombatModes.UseEnergyWeapon)
+            AiPicks = true
         });
 
         internal static class Fields
@@ -49,7 +42,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             if (laser == null) throw new InvalidOperationException("laser_EW1 prefab has no Laser");
             var log = new StringBuilder("[Vanguard] SUNSPEAR template before: ").Append(Describe(root));
 
-            // The EW1 prefab may carry a battery and a jammer of its own: this pod only fires, so it must add no capacitance.
             foreach (Countermeasure c in root.GetComponentsInChildren<Countermeasure>(true)) UnityEngine.Object.DestroyImmediate(c);
             foreach (PowerSupply p in root.GetComponentsInChildren<PowerSupply>(true)) UnityEngine.Object.DestroyImmediate(p);
             mount.countermeasure = mount.radar = false;
@@ -59,8 +51,8 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             info.weaponName = SunspearProfile.Name;
             info.shortName = SunspearProfile.ShortName;
             info.description = "Pylon laser pod: a wide turret cone and a 160 kW draw on the aircraft's own power. Burns inbound missiles and light aircraft out to 12 km.";
-            info.costPerRound = 0f; // the price is the mount's emptyCost
-            info.massPerRound = 0f; // the weight is the mount's emptyMass
+            info.costPerRound = 0f;
+            info.massPerRound = 0f;
             RoleIdentity role = info.effectiveness;
             role.antiMissile = SunspearProfile.AntiMissile;
             role.antiAir = SunspearProfile.AntiAir;
@@ -76,15 +68,12 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             Fields.FireDamage(laser) = SunspearProfile.FireDamage;
             Fields.Curve(laser) = AnimationCurve.Linear(0f, 1f, SunspearProfile.RangeM, 0f);
 
-            // The laser's own forward is its cone axis (Laser.FixedUpdate turns directionTransform at most maxAngle off it): face
-            // the pylon's forward, or targets ahead fall outside the cone and the station never fires (sim 2026-10-26).
             if (laser.transform != root.transform) laser.transform.rotation = root.transform.rotation;
             Renderer beam = Fields.Beam(laser);
             GameObject art = StoreArt.Replace(root.transform, StoreArt.Sunspear, f => beam != null && f.gameObject == beam.gameObject);
             Transform aperture = art != null ? StoreArt.Joint(art.transform, "Aperture") : null;
             if (aperture != null)
             {
-                // Beam, aim and muzzle flash leave the turret's aperture; the ball follows the beam (SunspearTurret, every peer).
                 Transform dir = Fields.Direction(laser);
                 if (dir != null && dir != root.transform) dir.position = aperture.position;
                 if (beam != null && beam.transform != root.transform) beam.transform.position = aperture.position;
@@ -93,7 +82,7 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
                 root.AddComponent<SunspearTurret>();
                 log.Append("; baked pod, beam at the aperture");
             }
-            // Body without the bundle: the pod shell of a vanilla jamming pod when the laser prefab has no body of its own.
+
             bool hasBody = BodyBounds(root.transform, beam, out Bounds body);
             if (art == null && SunspearProfile.NeedsShell(hasBody, body.size.z))
             {
@@ -105,7 +94,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             }
             if (art == null && hasBody)
             {
-                // Beam origin, aim origin and muzzle flash at the pod's nose.
                 Vector3 nose = root.transform.TransformPoint(new Vector3(body.center.x, body.center.y, body.max.z));
                 Transform dir = Fields.Direction(laser);
                 if (dir != null && dir != root.transform) dir.position = nose;
@@ -128,11 +116,9 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             Debug.Log(log.ToString());
         }
 
-        /// <summary>Bounds of the template's mesh renderers (the beam excluded) in the root's space.</summary>
         private static bool BodyBounds(Transform root, Renderer beam, out Bounds bounds) =>
             StoreArt.Bounds(root, root, out bounds, beam == null ? null : (Func<MeshFilter, bool>)(f => f.gameObject == beam.gameObject));
 
-        /// <summary>Copies a prefab's meshes and materials (nothing else: no weapons, joints or colliders) under the template root.</summary>
         private static void AddShell(Transform root, Transform source)
         {
             foreach (MeshFilter f in source.GetComponentsInChildren<MeshFilter>(true))
@@ -164,7 +150,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
         }
     }
 
-    /// <summary>Every peer, visual only: the HEL-60's turret ball looks where the beam points, and the beam keeps leaving its aperture.</summary>
     internal sealed class SunspearTurret : MonoBehaviour
     {
         private Transform turret, aperture, dir;
@@ -178,12 +163,11 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             aperture = art != null ? StoreArt.Joint(art, "Aperture") : null;
             dir = laser != null ? SunspearPod.Fields.Direction(laser) : null;
             if (turret == null || dir == null) { enabled = false; return; }
-            rest = Quaternion.Inverse(transform.rotation) * turret.rotation; // the ball's pose in pod space, aperture to the nose
+            rest = Quaternion.Inverse(transform.rotation) * turret.rotation;
         }
 
         private void LateUpdate()
         {
-            // The laser turns directionTransform toward its target in FixedUpdate; idle, it faces the pod's nose.
             turret.rotation = Quaternion.FromToRotation(transform.forward, dir.forward) * transform.rotation * rest;
             if (aperture != null) dir.position = aperture.position;
         }

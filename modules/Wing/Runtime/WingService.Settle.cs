@@ -6,18 +6,12 @@ using BoscaliSummer.Modules.Wing.Networking;
 using BoscaliSummer.Core.Math;
 namespace BoscaliSummer.Modules.Wing.Runtime
 {
-    /// <summary>Helicopters land here and take off (spec M4 §5): each rotary member flying with the wing settles at its
-    /// slot's ground point around the anchor and waits; Take Off or Form Up lifts it off to rejoin.</summary>
     internal sealed partial class WingService
     {
-        /// <summary>Settles every rotary member flying with the wing. Returns how many; <paramref name="refusal"/> says why
-        /// none did.</summary>
         public int LandHere(out string refusal, Func<WingMember, bool> who = null) => LandHere(false, out refusal, who);
 
-        /// <summary>Spec M4 §7.2: every helicopter carrying cargo lands at its slot's ground point, deploys it and lifts off.</summary>
         public int DeliverCargo(out string refusal, Func<WingMember, bool> who = null) => LandHere(true, out refusal, who);
 
-        /// <summary>Whether an order that lands (or delivers cargo) has a helicopter to do it among <paramref name="who"/>.</summary>
         public bool CanSettle(Func<WingMember, bool> who, bool cargo, out string reason)
         {
             reason = null;
@@ -51,9 +45,9 @@ namespace BoscaliSummer.Modules.Wing.Runtime
                 if (f == null || m.Brain.Slot < 0 || m.Brain.Slot >= f.Count) continue;
                 free++;
                 Vec3 slot = f.Slots[m.Brain.Slot].Ref.Pos;
-                // Dry, level ground only (review M4c I5): no settle onto water or a slope.
+
                 if (!TerrainProbe.Landing(slot, out float groundY, out float normalY) || !SettlePilot.Landable(true, normalY)) continue;
-                EndDefence(m);   // review M4c I6: no countermeasure trigger held through the landing
+                EndDefence(m);
                 m.Settle = new SettlePilot(new Vec3(slot.X, groundY, slot.Z), Vec3.HeadingDeg(m.Last.Fwd), missionTime);
                 m.Job = cargoOnly ? new SettleJob(SettleTask.Cargo) : null;
                 n++;
@@ -66,18 +60,15 @@ namespace BoscaliSummer.Modules.Wing.Runtime
         }
 
         public static float RescueStandoff = 60f, RescueMinFuel = 0.25f, SettleSeparation = 40f, RescueApproachMargin = 90f;
-        /// <summary>Cargo deployed this mission (automation reads it).</summary>
+
         public int CargoDeployed { get; private set; }
         private readonly List<Unit> downed = new List<Unit>();
 
-        /// <summary>Spec M4 §7.1: the nearest wing helicopter able to rescue lands next to the downed wing pilot nearest the
-        /// player (or <paramref name="only"/>, WING's dossier pilot) and waits for the game to take them aboard. Returns the member
-        /// sent, or null with the reason.</summary>
         public WingMember Rescue(out string result, Unit only = null)
         {
             if (!Pick(only, out Unit survivor, out WingMember heli, out result)) return null;
             Vec3 at = survivor.GlobalPosition().ToVec3();
-            // 60 m short of the survivor on the helicopter's side, else the other three sides.
+
             Vec3 toward = (heli.Last.Pos - at).Horizontal;
             toward = toward.SqrLength > 1f ? toward.Normalized : Vec3.Forward;
             for (int side = 0; side < 4; side++)
@@ -89,7 +80,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
                 EndDefence(heli);
                 heli.Settle = new SettlePilot(new Vec3(point.X, groundY, point.Z), Vec3.HeadingDeg(at - point), missionTime)
                 {
-                    // A far survivor gets the time to fly there (review M4c-2 I1).
                     ApproachLimit = System.Math.Max(SettlePilot.ApproachSeconds,
                         (heli.Last.Pos - point).Horizontal.Length / System.Math.Max(heli.Profile.CruiseSpeed, 20f) * 1.5f + RescueApproachMargin),
                 };
@@ -105,11 +95,8 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             return null;
         }
 
-        /// <summary>Whether a wing helicopter can go for this survivor now (WING's AIR SAR: disabled with the reason, never a press
-        /// that fails), else why not. The landing ground is checked only when it goes.</summary>
         public bool CanRescue(Unit only, out string why) => Pick(only, out _, out _, out why);
 
-        /// <summary>The number of the member on a rescue of this pilot, or 0.</summary>
         public int RescuerNumber(WingPilot pilot)
         {
             Unit survivor = WingSearchAndRescue.SurvivorOf(pilot);
@@ -117,7 +104,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             return m != null ? m.Number : 0;
         }
 
-        /// <summary>The survivor to go for (nearest the player, or <paramref name="only"/>) and the nearest helicopter able to.</summary>
         private bool Pick(Unit only, out Unit survivor, out WingMember heli, out string why)
         {
             downed.Clear();
@@ -139,7 +125,7 @@ namespace BoscaliSummer.Modules.Wing.Runtime
                     unreachable = block;
                     continue;
                 }
-                // One helicopter per survivor (review M4c-2 C1).
+
                 WingMember going = RescuerOf(u);
                 if (going != null)
                 {
@@ -172,13 +158,11 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             return false;
         }
 
-        /// <summary>Why a helicopter cannot pick this survivor up yet, or null.</summary>
         private static string PickUpBlock(PilotDismounted p) =>
             p.IsSlung() ? "on another helicopter's sling"
             : p.transform.position.GlobalY() < 0.5f ? "down at sea"
             : p.radarAlt > 3f ? "still under the canopy" : null;
 
-        /// <summary>The member on a rescue of this survivor, or null.</summary>
         private WingMember RescuerOf(Unit survivor)
         {
             foreach (WingMember m in Members)
@@ -187,7 +171,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             return null;
         }
 
-        /// <summary>Another member already landing within <see cref="SettleSeparation"/> of the point (review M4c-2 C1).</summary>
         private bool NearAnotherSettle(WingMember self, Vec3 point)
         {
             foreach (WingMember m in Members)
@@ -196,7 +179,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             return false;
         }
 
-        /// <summary>The station carrying cargo (troops, vehicles, supplies), or null.</summary>
         private static WeaponStation CargoStation(Aircraft a)
         {
             if (a == null || a.weaponStations == null) return null;
@@ -205,18 +187,16 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             return null;
         }
 
-        /// <summary>The job's actions for a settled member once down (spec M4 §7.3).</summary>
         private void StepJob(WingMember m, SettlePilot s, float dt)
         {
             SettleJob job = m.Job;
             if (job == null) return;
             Unit t = m.RescueTarget;
-            // Taken aboard (the game destroys it), dead, or on another helicopter's sling (review M4c-2 I2).
+
             bool rescued = job.Task == SettleTask.Rescue && (t == null || t.disabled || t.IsSlung());
             SettleAction act = job.Step(s.Phase, dt, rescued);
             if ((act & SettleAction.FireCargo) != 0)
             {
-                // The game's own deploy (native transport state): the cargo station selected, then the pilot's fire.
                 WeaponStation cargo = CargoStation(m.Aircraft);
                 if (cargo != null && m.Pilot != null)
                 {
@@ -225,7 +205,7 @@ namespace BoscaliSummer.Modules.Wing.Runtime
                     wm.ClearTargetList();
                     int before = cargo.Ammo;
                     m.Pilot.Fire();
-                    // Counted only when something left (the game's fire returns silently when it cannot: review M4c-2 I3).
+
                     if (cargo.Ammo < before)
                     {
                         CargoDeployed++;
@@ -245,7 +225,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             }
         }
 
-        /// <summary>Every settled member lifts off. Returns how many.</summary>
         public int TakeOff(Func<WingMember, bool> who = null)
         {
             int n = 0;
@@ -258,7 +237,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             return n;
         }
 
-        /// <summary>The wing as snapshot entries (spec M6 §8). Returns how many were written.</summary>
         public int FillSnapshot(SnapshotMember[] into)
         {
             int n = 0;
@@ -271,7 +249,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             return n;
         }
 
-        /// <summary>One member as its snapshot entry: what the clients' mirror and the WING page's state words are built from (the caller has checked it is alive and in the wing).</summary>
         internal SnapshotMember SnapshotOf(WingMember m)
         {
             MemberDuty duty = m.Engaged ? MemberDuty.Engaged
@@ -287,8 +264,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
                 m.Damage.Damaged, err10, closure, phase);
         }
 
-        /// <summary>A settled member flies its settle instead of the formation (and is on the ground with the fly-by-wire
-        /// off, so the no-FBW release must not fire); once lifted off it rejoins. True when it was flown here.</summary>
         private bool StepSettle(WingMember m, WingFrame frame, float dt)
         {
             SettlePilot s = m.Settle;
@@ -302,7 +277,7 @@ namespace BoscaliSummer.Modules.Wing.Runtime
                 m.Brain.FormUp(missionTime, Events);
                 return false;
             }
-            // The approach from afar flies under the wing's terrain floor and collision bias (review M4c I4).
+
             int slot = m.Brain.Slot;
             bool near = frame.HasNearFloor[slot];
             var approach = new LimitContext

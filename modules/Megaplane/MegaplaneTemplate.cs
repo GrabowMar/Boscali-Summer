@@ -9,18 +9,15 @@ using Object = UnityEngine.Object;
 
 namespace BoscaliSummer.Modules.Megaplane
 {
-    /// <summary>KY-44 Groza flying carrier with systems inherited from the SFB-81 Darkreach.
-    /// Motion comes from <see cref="MegaplaneFlight"/> (BOTE-style game-logic flight), not from the donor's aerodynamics.</summary>
     internal static class MegaplaneTemplate
     {
         internal const string Key = "BS_Megaplane";
-        // Mirage uses these only for network instantiation. Mission saves use the definition key.
-        // Native damage and battery RPCs address parts and stations by index. Match the same layout on both peers.
+
         private const int NativeLayout = 5;
         internal const int PrefabHashFighters = 0x42534D50 + 4 * NativeLayout;
         internal const int PrefabHashRailgun = 0x42534D52 + 4 * NativeLayout;
         internal static int PrefabHash => MegaplaneSettings.Railgun ? PrefabHashRailgun : PrefabHashFighters;
-        internal const float Mass = 6500000f;          // The existing gross mass controls collisions and carried momentum.
+        internal const float Mass = 6500000f;
         internal static AircraftDefinition Definition { get; private set; }
         internal static string LastError { get; private set; }
         private static GameObject holder;
@@ -50,8 +47,6 @@ namespace BoscaliSummer.Modules.Megaplane
             }
             catch (Exception e)
             {
-                // a pack that has not loaded yet leaves no donor: retry on the next AfterLoad rather than latch
-                // the failure for the whole session (three strikes, then it stays quiet)
                 if (++failures >= 3) failed = true;
                 LastError = e.ToString();
                 Debug.LogError("[Megaplane] Registration failed: " + e);
@@ -80,10 +75,9 @@ namespace BoscaliSummer.Modules.Megaplane
             definition.value = 400f;
             definition.radarSize = 3f;
             definition.manpower = 12;
-            definition.spawnOffset = new Vector3(0, 18f, 0);   // belly to datum: an air start is always far above it
+            definition.spawnOffset = new Vector3(0, 18f, 0);
             definition.restRotation = Vector3.zero;
-            // Turret target scores are multiplied by the OWNER's role: the Darkreach bomber role scores missiles 0, so the
-            // ship CIWS and RAM clones would never pick one. A carrier with a ship's point defence has a ship's role.
+
             Debug.Log("[Megaplane] donor role antiAir " + donor.roleIdentity.antiAir + " antiMissile " + donor.roleIdentity.antiMissile);
             definition.roleIdentity.antiMissile = 1f;
             definition.roleIdentity.antiAir = Mathf.Max(definition.roleIdentity.antiAir, .5f);
@@ -92,7 +86,7 @@ namespace BoscaliSummer.Modules.Megaplane
             definition.aircraftParameters = Object.Instantiate(donor.aircraftParameters);
             AircraftParameters p = definition.aircraftParameters;
             p.StatusDisplay = MegaplaneStatusDisplay.Build(p.StatusDisplay, holder.transform);
-            p.airfoils = donor.aircraftParameters.airfoils;   // nonserialized IDs index native charts
+            p.airfoils = donor.aircraftParameters.airfoils;
             p.name = Key + "_Parameters";
             p.aircraftName = definition.unitName;
             p.aircraftGLimit = 1.5f;
@@ -102,16 +96,13 @@ namespace BoscaliSummer.Modules.Megaplane
             p.minimumRadarAlt = 300f;
             ((Unit)aircraft).definition = definition;
 
-            // The bomber has ~30 damage islands; the carrier's body and inboard pods need their own. Clones register in
-            // Awake like the donor's (hierarchy order of the shared prefab: same ids on every peer).
-            AddIsland(go.transform, "body_F", null);     // forward fuselage, y 20..46 design (assets/.../breaks.py)
-            AddIsland(go.transform, "hump", null);       // dorsal plateau: silos and barbettes ride on it
+            AddIsland(go.transform, "body_F", null);
+            AddIsland(go.transform, "hump", null);
             AddIsland(go.transform, "pod1_L", "engine_L");
             AddIsland(go.transform, "pod1_R", "engine_R");
             Transform model = MegaplaneArt.Build(go.transform);
             model.name = "MegaplaneVisuals";
-            // BSMP stores the model in metres and bakes rotations/scales into vertices. Include
-            // the gear and tip lights in the encyclopedia and formation-spacing dimensions.
+
             var envelope = new Bounds(Vector3.zero, Vector3.zero);
             foreach (MeshFilter mesh in model.GetComponentsInChildren<MeshFilter>(true))
             {
@@ -124,14 +115,13 @@ namespace BoscaliSummer.Modules.Megaplane
             definition.height = envelope.size.y;
             definition.length = envelope.size.z;
             Dictionary<string, Transform> nodes = model.GetComponentsInChildren<Transform>(true).GroupBy(t => t.name).ToDictionary(g => g.Key, g => g.First());
-            // Append the two optional native parts after the old hierarchy to preserve earlier part indices.
+
             foreach (string side in new[] { "L", "R" })
                 if (nodes.ContainsKey("NoseAssist_" + side)) AddIsland(go.transform, "noseAssist_" + side, null);
-            // New root siblings keep the network IDs of all previously shipped parts stable.
+
             foreach (string island in new[] { "pod4_L", "pod4_R", "reactor", "coolant_L", "coolant_R" })
                 AddIsland(go.transform, island, null);
-            // These outer skins and control surfaces previously formed part of their support.
-            // Append siblings so existing native damage RPC indices stay stable.
+
             AeroPart center = go.GetComponent<AeroPart>();
             float plateMass = center.mass * .008f;
             foreach (string side in new[] { "L", "R" })
@@ -144,8 +134,7 @@ namespace BoscaliSummer.Modules.Megaplane
                 plate.mass = plateMass;
                 center.mass -= plateMass;
             }
-            // These four pieces come out of the flight-deck shell's original mass budget.
-            // Append root siblings so the new native hitboxes do not renumber donor parts.
+
             AeroPart bridge = go.GetComponentsInChildren<AeroPart>(true).First(part => part.name == "fuselage_F");
             float bridgeMass = bridge.mass;
             foreach (var section in MegaplaneForebodyPanel.Sections)
@@ -181,7 +170,7 @@ namespace BoscaliSummer.Modules.Megaplane
                 "Inboard racks carry strike stores and outboard racks carry escort weapons. The airframe carries 480 flares. " +
                 "The Groza starts airborne. At low speed, lower the gear, add throttle and pull back for nose lift. Center the stick to hold altitude.";
             MegaplaneGuns.Graft(encyclopedia, aircraft, nodes, railgun);
-            // The bay holds one payload: the other's art is switched off (its hitboxes go with it).
+
             foreach (KeyValuePair<string, Transform> n in nodes)
                 if (railgun ? n.Key.StartsWith("Trapeze") || n.Key.StartsWith("FighterSlot_") : n.Key.StartsWith("Railgun")) n.Value.gameObject.SetActive(false);
             if (!railgun)
@@ -207,10 +196,6 @@ namespace BoscaliSummer.Modules.Megaplane
             return definition;
         }
 
-        // Donor damage island -> art node it moves to (and whose art it carries). Donor chain per side:
-        // engine > gearbay > {nacelle, wing1b > {flap, wing1a, wing2 > {wingtip, aileron}}}. Wing panels take the structural
-        // links and pods take leaves, so a lost pod is only that pod (MegaplaneFlight counts surviving pods), while a lost
-        // panel takes what it carries. Each of the eight pods has its own engine-health island.
         private static readonly Dictionary<string, string> Mapping = new Dictionary<string, string>
         {
             { "fuselage_F", "Fuselage_Cockpit" }, { "nose", "Fuselage_Cockpit" }, { "fuselage_R", "Fuselage_Aft" }, { "tail", "Fuselage_TailCone" },
@@ -232,16 +217,15 @@ namespace BoscaliSummer.Modules.Megaplane
             { "bridgeCrown", "BridgeCrown" }, { "noseChin", "NoseChin" },
         };
         private static readonly Dictionary<string, string> ExtraArt = new Dictionary<string, string>();
-        // Position-only islands share another island's art.
+
         private static readonly HashSet<string> NoArt = new HashSet<string> { "nose", "vstab2_L", "vstab2_R" };
 
         private static void FitCockpit(Aircraft aircraft, Dictionary<string, Transform> nodes)
         {
             Transform pilot = nodes["pilot"];
-            // The eye sits just forward of the modeled headrest and looks over the glare shield.
+
             aircraft.cockpitViewPoint.position = pilot.TransformPoint(new Vector3(0f, .26f, .30f));
-            // The native camera normally re-enables the donor hull or interior when switching views.
-            // Keep only the Groza glazing and cockpit in both views. Its live display is for the seated pilot.
+
             Set(aircraft, "exteriorRenderers", new Renderer[0]);
             var displays = new List<Renderer>(2);
             Renderer donor = aircraft.cockpit.GetComponentsInChildren<Renderer>(true).FirstOrDefault(r => r.name == "tacScreen");
@@ -259,7 +243,7 @@ namespace BoscaliSummer.Modules.Megaplane
             bool hasLocator = nodes.TryGetValue("TacticalScreen", out Transform locator);
             face.transform.SetParent(hasLocator ? locator : pilot, false);
             face.transform.localPosition = hasLocator ? new Vector3(0f, 0f, -.003f) : new Vector3(0f, -.52f, 1.126f);
-            // Sample the same live tactical-view region as the pilot's Darkreach display.
+
             var mesh = new Mesh
             {
                 name = "GrozaTacticalDisplay",
@@ -278,8 +262,6 @@ namespace BoscaliSummer.Modules.Megaplane
             return display;
         }
 
-        /// <summary>A new damage island: a copy of the donor's "tail" island stripped to its AeroPart, under `parent`
-        /// (an island name, or the airframe root).</summary>
         private static AeroPart AddIsland(Transform root, string name, string parent)
         {
             AeroPart[] parts = root.GetComponentsInChildren<AeroPart>(true);
@@ -292,8 +274,8 @@ namespace BoscaliSummer.Modules.Megaplane
                 if (c is Collider || c is Renderer || c is MeshFilter || c is FuelTank || c is AudioSource || c is LODGroup) Object.DestroyImmediate(c);
             AeroPart part = go.GetComponent<AeroPart>();
             part.Joints = new PartJoint[0];
-            Set(part, "disintegrateObjects", new GameObject[0]);   // pointed at the donor's children, now gone
-            // UnitPart applies liveries and damage to this list even when a section has no donor renderer.
+            Set(part, "disintegrateObjects", new GameObject[0]);
+
             Set(part, "damageMaterial", new DamageMaterial());
             return part;
         }
@@ -301,7 +283,7 @@ namespace BoscaliSummer.Modules.Megaplane
         private static void RefitAirframe(Aircraft aircraft, Transform model, Dictionary<string, Transform> nodes)
         {
             Transform root = aircraft.transform;
-            // Collect the art before it is handed to the islands: afterwards most of it is no longer under the model.
+
             MeshFilter[] art = model.GetComponentsInChildren<MeshFilter>(true);
             AeroPart[] parts = root.GetComponentsInChildren<AeroPart>(true);
             foreach (Renderer r in root.GetComponentsInChildren<Renderer>(true).Where(r => !r.transform.IsChildOf(model))) r.enabled = false;
@@ -309,20 +291,18 @@ namespace BoscaliSummer.Modules.Megaplane
             foreach (Collider c in root.GetComponentsInChildren<Collider>(true)) c.enabled = false;
             int Depth(Transform t) { int d = 0; for (; t != root; t = t.parent) d++; return d; }
             AeroPart[] ordered = parts.Where(p => p.gameObject != aircraft.gameObject).OrderBy(p => Depth(p.transform)).ToArray();
-            // Darkreach's hierarchy lists the WSO first. The native pilot, camera and first-person
-            // rig all belong to pilots[0]. Move the cockpit and its controls with that crew member.
+
             Transform captain = aircraft.pilots[0].transform;
             if (!nodes.TryGetValue("FlightDeck_SeatMount_Pilot", out Transform captainSeat)) captainSeat = nodes["pilot"];
             Transform cockpit = parts.First(p => p.name == "cockpit").transform;
-            for (int pass = 0; pass < 2; pass++)   // pass 2 re-seats the crew on the art's pilot anchor
+            for (int pass = 0; pass < 2; pass++)
                 foreach (AeroPart part in ordered)
                 {
                     part.transform.rotation = root.rotation;
                     if (Mapping.TryGetValue(part.name, out string node)) part.transform.position = nodes[node].position;
                     else if (part.transform == cockpit) cockpit.position += captainSeat.position - captain.position;
                 }
-            // The Groza's aisle is wider than Darkreach's. Keep the donor skeleton, ejection seat
-            // and damage registration together on the original cockpit parent.
+
             if (aircraft.pilots.Length > 1 && aircraft.pilots[1] != null &&
                 nodes.TryGetValue("FlightDeck_SeatMount_Copilot", out Transform copilotSeat))
                 aircraft.pilots[1].transform.position = copilotSeat.position;
@@ -330,10 +310,10 @@ namespace BoscaliSummer.Modules.Megaplane
             {
                 if (Mapping.TryGetValue(part.name, out string node) && !NoArt.Contains(part.name)) nodes[node].SetParent(part.transform, true);
                 if (ExtraArt.TryGetValue(part.name, out string extra)) nodes[extra].SetParent(part.transform, true);
-                Set(part, "criticalPart", MegaplaneDamage.Critical.Contains(part.name));   // wings kill through MegaplaneDamage's lift rule
+                Set(part, "criticalPart", MegaplaneDamage.Critical.Contains(part.name));
                 Set(part, "centerOfLift", Vector3.zero);
                 Set(part, "centerOfMass", null);
-                part.SetWingArea(0f);   // game-logic flight: no native lift to fight the controller
+                part.SetWingArea(0f);
                 if (part.Joints != null)
                     foreach (PartJoint joint in part.Joints)
                         if (joint.anchor != null) joint.anchor.position = part.transform.position;
@@ -342,21 +322,17 @@ namespace BoscaliSummer.Modules.Megaplane
             foreach (AeroPart part in parts)
             {
                 part.mass *= scale;
-                Set(part, "baseMass", part.mass);   // parts reset to baseMass on spawn
+                Set(part, "baseMass", part.mass);
             }
             foreach (MeshFilter mesh in art)
             {
                 AeroPart owner = mesh.GetComponentInParent<AeroPart>(true);
-                // The centre hull encloses two open compartments. Separate convex strips preserve
-                // the upper cover opening and keep the fighter-bay volume clear beneath its deck.
-                // The flight deck has backed cutouts under each removable cheek, crown and chin.
-                // A single convex shell here would cover the openings and steal their hits.
+
                 if (mesh.name == "Fuselage_Center" || mesh.name == "Fuselage_Cockpit") continue;
                 if (mesh.name.StartsWith("ReactorHull_", StringComparison.Ordinal) ||
                     mesh.name.StartsWith("ForeHullProxy_", StringComparison.Ordinal))
                     Object.DestroyImmediate(mesh.GetComponent<MeshRenderer>());
-                // Paint, lamps and interior fittings sit on an existing hull. A convex collider over
-                // disconnected lamps or decals would invent solid surfaces between them.
+
                 if (owner == null || mesh.name == "Antennas" || mesh.name == "Dorsal_ServiceTrunks" ||
                     mesh.name.Contains("Canopy") || mesh.name.StartsWith("Int_") || mesh.name.StartsWith("FlightDeck_") ||
                     mesh.name.StartsWith("Detail_") || mesh.name.StartsWith("Det_lights_")) continue;
@@ -374,29 +350,28 @@ namespace BoscaliSummer.Modules.Megaplane
         }
     }
 
-    /// <summary>Native bullets resolve IDamageable on the hit collider itself: forward to the owning damage island.</summary>
     internal sealed class MegaplaneHitbox : MonoBehaviour, IDamageable
     {
         [SerializeField] internal AeroPart Owner;
         [SerializeField] internal MegaplaneDamageGroup Group;
-        [SerializeField] internal float BlastShare = 1f;   // one blast reaches every mesh of an island: split it, as the Skylark does
-        // Island hit points are a fixed 0..100 scale (UnitPart.Awake), so toughness divides what arrives instead.
+        [SerializeField] internal float BlastShare = 1f;
+
         public void TakeDamage(float pierce, float blast, float affected, float fire, float impact, PersistentID dealer)
         {
             pierce /= HitPointScale;
             blast /= HitPointScale;
-            // fire (burning wreckage, napalm, DamageParticles) arrives once per hitbox in reach: once per island per tick
+
             if (fire > 0f && pierce == 0f && blast == 0f && !Group.AcceptFire()) return;
             fire /= HitPointScale;
             if (pierce == 0f && blast > 0f) affected *= BlastShare;
             Owner.TakeDamage(pierce, blast, affected, fire, impact, dealer);
-            // This path can complete synchronously after the native damage RPC has been sent.
+
             if (damage == null) damage = Owner.parentUnit != null ? Owner.parentUnit.GetComponent<MegaplaneDamage>() : null;
             if (damage != null) damage.AfterHit(Owner);
         }
         private MegaplaneDamage damage;
         public void ApplyDamage(float pierce, float blast, float fire, float impact) =>
-            // the same toughness as TakeDamage: one entry point must not armour the island 20x weaker than the other
+
             Owner.ApplyDamage(pierce / HitPointScale, blast / HitPointScale, fire, impact);
         public void TakeShockwave(Vector3 origin, float overpressure, float blastPower)
         {
@@ -407,10 +382,9 @@ namespace BoscaliSummer.Modules.Megaplane
         public Unit GetUnit() => Owner.GetUnit();
         public float GetMass() => Owner.GetMass();
         public Transform GetTransform() => Owner.GetTransform();
-        private const float HitPointScale = 8f;    // a carrier shrugs off what downs a bomber, not what downs a destroyer
+        private const float HitPointScale = 8f;
     }
 
-    // Several art meshes share an island: one shockwave hits it once.
     internal sealed class MegaplaneDamageGroup : MonoBehaviour
     {
         private int lastFrame = -1;
@@ -423,7 +397,7 @@ namespace BoscaliSummer.Modules.Megaplane
             return true;
         }
         private int lastFireFrame = -1;
-        // fire arrives once per hitbox in reach (DamageParticles overlap sphere): one hit per island per frame
+
         internal bool AcceptFire()
         {
             if (lastFireFrame == Time.frameCount) return false;

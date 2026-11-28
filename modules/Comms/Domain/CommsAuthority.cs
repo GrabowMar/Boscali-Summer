@@ -3,30 +3,12 @@ using System.Collections.Generic;
 
 namespace BoscaliSummer.Modules.Comms.Domain
 {
-    /// <summary>
-    /// The host's side of COMMS, with no Unity and no transport in it: a peer's request goes
-    /// in with the identity the host resolved for it, and routed messages come out. The
-    /// transport only has to turn each <see cref="CommsOutbound"/> into sends.
-    ///
-    /// <para>Everything a peer could lie about is checked here: the verb, every index, every
-    /// coordinate, every string, who may erase what,
-    /// and how fast. A refused request earns the sender one quiet notice and nothing else.
-    /// Team posts only ever route to the poster's side, which is what keeps a SAM ping or
-    /// an attack arrow from being intelligence for the other team.</para>
-    /// </summary>
     internal sealed class CommsAuthority
     {
-        /// <summary>Most map items one snapshot carries.</summary>
         public const int SnapshotItems = 200;
 
-        /// <summary>
-        /// One snapshot per player per this many seconds. A snapshot is the one request that
-        /// makes the host send far more than it received, so it skips the token bucket (a busy
-        /// drawer must still resync after a side change) and is gated on its own instead.
-        /// </summary>
         public const float SyncGapSeconds = 5f;
 
-        /// <summary>Highest altitude a located call may claim, in metres.</summary>
         public const int MaxCallAltitude = 60000;
 
         private readonly CommsBoard board = new CommsBoard();
@@ -46,8 +28,6 @@ namespace BoscaliSummer.Modules.Comms.Domain
             lastSync.Clear();
             nextId = 1;
         }
-
-        // ---- Requests ----------------------------------------------------------------------
 
         public void Handle(CommsSender sender, CommsIntent intent, float now, List<CommsOutbound> output)
         {
@@ -85,13 +65,11 @@ namespace BoscaliSummer.Modules.Comms.Domain
             }
         }
 
-        /// <summary>Expire map items; each client also expires them on its own clock.</summary>
         public void Tick(float now)
         {
             board.Expire(now, null);
         }
 
-        /// <summary>A snapshot, at most once per <see cref="SyncGapSeconds"/> per player; too soon earns a quiet retry.</summary>
         private void Sync(CommsSender sender, float now, List<CommsOutbound> output)
         {
             if (lastSync.TryGetValue(sender.Id, out float last) && now >= last && now - last < SyncGapSeconds)
@@ -117,17 +95,10 @@ namespace BoscaliSummer.Modules.Comms.Domain
 
         private const int MaxSyncSenders = 256;
 
-        /// <summary>
-        /// Everything this viewer may see, addressed to them alone, after a reset. Every
-        /// annotation in it is flagged as a replay: the viewer has most likely heard it
-        /// before, and a side change or reconnect must not ring every notice again.
-        /// </summary>
         public void Snapshot(CommsSender viewer, float now, List<CommsOutbound> output)
         {
             output.Add(CommsOutbound.To(viewer.Id, new CommsEnvelope { Event = CommsEvent.Reset, Flags = CommsFlags.Snapshot }));
 
-            // The newest items the viewer may see, bounded so a join never bursts the whole
-            // board down one reliable channel, then sent oldest first so UNDO order survives.
             IReadOnlyList<CommsItem> items = board.Items;
             int first = items.Count;
             for (int visible = 0; first > 0 && visible < SnapshotItems; first--)
@@ -142,8 +113,6 @@ namespace BoscaliSummer.Modules.Comms.Domain
             envelope.Flags |= CommsFlags.Replay;
             output.Add(CommsOutbound.To(viewer.Id, envelope));
         }
-
-        // ---- Map ---------------------------------------------------------------------------
 
         private void Place(CommsSender sender, string name, CommsIntent intent, float now, List<CommsOutbound> output)
         {
@@ -218,10 +187,6 @@ namespace BoscaliSummer.Modules.Comms.Domain
             AnnounceRemoved(output);
         }
 
-        /// <summary>
-        /// Tell whoever could see them that the items in <see cref="scratchItems"/> are gone:
-        /// one message per audience, so a TEAM mark's removal never reaches the other side.
-        /// </summary>
         private void AnnounceRemoved(List<CommsOutbound> output)
         {
             while (scratchItems.Count > 0)
@@ -241,7 +206,7 @@ namespace BoscaliSummer.Modules.Comms.Domain
         private void Erase(CommsSender sender, uint id, List<CommsOutbound> output)
         {
             CommsItem item = board.Find(id);
-            if (item == null) return; // already gone: expired, or erased twice
+            if (item == null) return;
             if (item.Author != sender.Id && !sender.Moderator)
             {
                 Refuse(sender, "ONLY THE AUTHOR OR HOST CAN ERASE THAT", output);
@@ -280,8 +245,6 @@ namespace BoscaliSummer.Modules.Comms.Domain
             }));
         }
 
-        // ---- Calls -------------------------------------------------------------------------
-
         private void Call(CommsSender sender, string name, CommsIntent intent, float now, List<CommsOutbound> output)
         {
             if (!CommsCatalog.ValidCall(intent.Style))
@@ -306,8 +269,7 @@ namespace BoscaliSummer.Modules.Comms.Domain
             }));
 
             if (!located) return;
-            // The caller's own mark: it names the call and sits at the caller's altitude, so a
-            // cockpit marker points at the aircraft rather than at the ground beneath it.
+
             Store(new CommsItem
             {
                 Id = NextId(),
@@ -325,8 +287,6 @@ namespace BoscaliSummer.Modules.Comms.Domain
                 Expires = now + Rules.LifetimeOf(CommsItemKind.Ping),
             }, now, output);
         }
-
-        // ---- Envelopes ---------------------------------------------------------------------
 
         internal static CommsEnvelope ItemEnvelope(CommsItem item, float now) => new CommsEnvelope
         {
@@ -351,8 +311,6 @@ namespace BoscaliSummer.Modules.Comms.Domain
             Ids = ids.ToArray(),
         };
 
-        // ---- Rules -------------------------------------------------------------------------
-
         private bool ChannelAllowed(CommsSender sender, CommsChannel channel, List<CommsOutbound> output)
         {
             if (channel == CommsChannel.Team) return true;
@@ -361,7 +319,6 @@ namespace BoscaliSummer.Modules.Comms.Domain
             return false;
         }
 
-        /// <summary>A refusal to the sender alone.</summary>
         private static void Refuse(CommsSender sender, string reason, List<CommsOutbound> output) =>
             output.Add(CommsOutbound.To(sender.Id, new CommsEnvelope { Event = CommsEvent.Notice, Text = reason }));
 

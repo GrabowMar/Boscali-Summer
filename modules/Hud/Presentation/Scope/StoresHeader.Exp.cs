@@ -6,11 +6,8 @@ using static BoscaliSummer.Core.Contracts.ScopeTone;
 
 namespace BoscaliSummer.Modules.Hud.Presentation
 {
-    // CM cell: one tile per countermeasure in the order the game steps through them. A tile, stacked and centred: the icon on top, the EMPHASIS numeral under it,
-    // the short name on R3 (the rounds just dispensed in its place for 0.45 s). The selected tile has the Hi rule segment (the WPN rail's idiom); a called tile an outlined pulsing box. Empty is a red 0 over a Faint glyph. The capacitor is SYS's (StoresHeader.Power).
     internal sealed partial class StoresHeader
     {
-        /// <summary>The CM cell in <paramref name="r"/>. True while a call pulses, rounds are just fired or the jammer breathes.</summary>
         private bool PaintExp(ScopeCanvas g, in BoardRect r, bool flashOn)
         {
             bool beat = false;
@@ -21,7 +18,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             return beat;
         }
 
-        /// <summary>One countermeasure's tile at (<paramref name="tx"/>, <paramref name="y"/>), <paramref name="tw"/> wide.</summary>
         private bool PaintTile(ScopeCanvas g, int i, float tx, float y, float tw, bool flashOn)
         {
             CmStation c = d.Cm[i];
@@ -29,7 +25,7 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             bool call = StoresMath.Called(c, d.Call), firing = !jammer && i < cmUntil.Length && now < cmUntil[i];
             bool empty = !jammer && c.Ammo <= 0, hot = selected || call;
             float mid = tx + (tw - StoresLayout.TileSelInset) / 2f, cy = y + StoresLayout.TileIconY, ny = y + StoresLayout.TileNumY, gx = mid;
-            if (call) g.Box(tx - StoresLayout.TileCallPad, y + StoresLayout.TileCallTop, tw - 3f * StoresLayout.TileCallPad, StoresLayout.TileCallH, Hi, flashOn ? 1f : 0.4f);      // stops 2 short of the tile: never over the neighbour's words
+            if (call) g.Box(tx - StoresLayout.TileCallPad, y + StoresLayout.TileCallTop, tw - 3f * StoresLayout.TileCallPad, StoresLayout.TileCallH, Hi, flashOn ? 1f : 0.4f);
             if (selected) g.Line(tx, y + ScopeLayout.RuleY, tx + tw - StoresLayout.TileSelInset, y + ScopeLayout.RuleY, Hi, 1f, StoresLayout.SelRuleW);
 
             ScopeTone glyph = empty ? Faint : hot ? Hi : Dim;
@@ -37,9 +33,9 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             bool breathing = false;
             if (jammer)
             {
-                JamGlyph(g, gx, cy, glyph, gs);      // drawn like the flare and chaff (the game's sprite sat smaller and heavier than its neighbours)
+                JamGlyph(g, gx, cy, glyph, gs);
                 breathing = c.Active;
-                bool full = c.Charge >= 0.98f;      // the charge in percent (2026-11-19, user): BRIGHT breathing while it jams, INK when full, DIM while charging
+                bool full = c.Charge >= 0.98f;
                 ScopeTone tone = breathing ? Hi : full ? Ink : Dim;
                 g.FitText(ScopeStr.Cat("", (int)Math.Round(Math.Max(0f, Math.Min(1f, c.Charge)) * 100f), "%"), mid, ny, nw, tone, HudType.Emphasis, HudType.Label, ScopeAlign.Center, true, breathing ? 0.85f + 0.15f * ScopeCanvas.Pulse(now, 1.2f) : 1f);
             }
@@ -71,8 +67,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             else g.Ring(x, y, 3f * scale, tone);
         }
 
-        // Tile glyphs share a 12 × 12 box and the same stroke weight.
-
         private static void DartPodGlyph(ScopeCanvas g, float x, float y, ScopeTone tone, float scale)
         {
             for (int i = -1; i <= 1; i++)
@@ -85,17 +79,15 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             }
         }
 
-        /// <summary>The jammer: an emitter with its waves going out both ways (the radar fan of the SYS lamp, doubled).</summary>
         internal static void JamGlyph(ScopeCanvas g, float cx, float cy, ScopeTone tone, float s = 1f)
         {
-            g.Line(cx, cy - 1f * s, cx, cy + 6f * s, tone);      // the mast
+            g.Line(cx, cy - 1f * s, cx, cy + 6f * s, tone);
             g.Line(cx - 2f * s, cy + 6f * s, cx + 2f * s, cy + 6f * s, tone);
-            g.Ring(cx, cy - 2f * s, 1.2f * s, tone, 1f, 1f, tone, 1f);      // the emitter
+            g.Ring(cx, cy - 2f * s, 1.2f * s, tone, 1f, 1f, tone, 1f);
             g.Arc(cx, cy - 2f * s, 3.5f * s, 55f, 125f, tone); g.Arc(cx, cy - 2f * s, 3.5f * s, 235f, 305f, tone);
             g.Arc(cx, cy - 2f * s, 6f * s, 60f, 120f, tone); g.Arc(cx, cy - 2f * s, 6f * s, 240f, 300f, tone);
         }
 
-        /// <summary>A flare: the burning pellet low in the box, three smoke trails fanning up from it.</summary>
         internal static void FlareGlyph(ScopeCanvas g, float cx, float cy, ScopeTone tone, float s = 1f)
         {
             g.Ring(cx, cy + 3f * s, 2f * s, tone, 1f, 1f, tone, 1f);
@@ -104,7 +96,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             g.Line(cx + 1.2f * s, cy + 1.5f * s, cx + 3.5f * s, cy - 1f * s, tone); g.Line(cx + 3.5f * s, cy - 1f * s, cx + 5f * s, cy - 5f * s, tone);
         }
 
-        /// <summary>Chaff: a round cloud of foil strips, all the same length, turned every way.</summary>
         internal static void ChaffGlyph(ScopeCanvas g, float cx, float cy, ScopeTone tone, float s = 1f)
         {
             for (int k = 0; k < ChaffStrips.Length; k += 3)
@@ -115,7 +106,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             }
         }
 
-        /// <summary>The chaff strips: x, y (in the 12 box) and bearing of each.</summary>
         private static readonly float[] ChaffStrips =
         {
             0f, -4.6f, 70f,   -3.8f, -2.6f, 20f,   3.8f, -2.6f, 150f,   -1.4f, -0.6f, 120f,   1.6f, 0.2f, 40f,

@@ -8,7 +8,6 @@ using static BoscaliSummer.Core.Contracts.ScopeTone;
 
 namespace BoscaliSummer.Modules.Hud.Presentation
 {
-    // The paint of the STRIKE page: the stacked tracks, the SAT window, the CYBER chain and the perk strip (pages/strike.js drawTrack, drawSat, drawCyber, drawStrip).
     internal sealed partial class StrikePage
     {
         private const float X0 = 128f, X1 = 358f, W = 440f, HalfSat = 108f, HalfCyber = -112f;
@@ -20,7 +19,7 @@ namespace BoscaliSummer.Modules.Hud.Presentation
 
         public override void Paint(ScopeCanvas g, in PagePaint p)
         {
-            if (!ScopeFeeds.TryRead(out d)) return;      // fresh numbers every frame: the page is Fast
+            if (!ScopeFeeds.TryRead(out d)) return;
             now = p.Now;
             int n = Math.Min(d.TrackCount, StrikeMath.MaxTracks);
             bool sat = d.SatOpen, cyber = d.CyberLive, lower = sat || cyber;
@@ -29,16 +28,13 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             for (int i = 0; i < n; i++) Track(g, d.Tracks[i], top + i * pitch, pitch, i == soon, p.Units);
             if (!lower) return;
 
-            float lowY = StrikeMath.LowerTop(n, p.H);      // no rule above the blocks and none between them: the gap is the separator (LAYOUT.md 12.6)
-            float oy = lowY - StrikeMath.LowerRef;       // the blocks keep the prototype's coordinates, moved to where they sit
+            float lowY = StrikeMath.LowerTop(n, p.H);
+            float oy = lowY - StrikeMath.LowerRef;
             if (sat) { g.Origin(cyber ? 0f : HalfSat, oy); Sat(g); }
             if (cyber) { g.Origin(sat ? 0f : HalfCyber, oy); Cyber(g); }
             g.Origin(0f, 0f);
         }
 
-        // ------------------------------------------------------------------------------------------------ tracks
-
-        /// <summary>A point of the track's curve at <paramref name="u"/> 0..1 (the prototype's <c>P</c>): the rod's quadratic from the satellite, the missiles' arc, the cruise's low route.</summary>
         private static void Pos(in StrikeTrack m, float y0, float th, float u, out float x, out float y)
         {
             float gy = y0 + th - 7f, kv = StrikeMath.Depth(th);
@@ -82,7 +78,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             if (u < 0.35f) g.Ring(x, y, 6f * (1f - u / 0.35f) + 2f, tone, 1f, 1f, tone, 0.7f);
         }
 
-        /// <summary>The satellite: a diamond body with a solar panel either side, turned by <paramref name="ang"/>.</summary>
         private static void SatGlyph(ScopeCanvas g, float x, float y, ScopeTone tone, float alpha, float ang)
         {
             int n = g.Load(ScopeShapes.Diamond, 4, x, y, 3.4f, ang);
@@ -96,7 +91,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             for (int sg = -1; sg <= 1; sg += 2) g.Line(x + sg * 3f * c, y + sg * 3f * s, x + sg * 5f * c, y + sg * 5f * s, tone, alpha);
         }
 
-        /// <summary>A rail launcher: a base box with three tubes slanting up.</summary>
         private static void Launcher(ScopeCanvas g, float x, float y, ScopeTone tone)
         {
             g.Box(x - 7f, y - 3f, 14f, 4f, tone);
@@ -111,7 +105,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             float t = now, gy = y0 + th - 7f, tx = X1, ty = gy - 5f, dy = (th - 46f) / 2f, kv = StrikeMath.Depth(th), since = -m.Eta;
             if (soon) g.Fill(2f, y0 + 5f, 2f, th - 11f, Hi);
 
-            // left column: the weapon, where it is going, how far from us
             g.FitText(OpsScopeWords.Name(m.Kind), 9f, y0 + 10f + dy, 114f, tone, 12f, 12f, ScopeAlign.Left, true);
             if (m.Target != null) g.FitText(m.Target, 9f, y0 + 24f + dy, 114f, Dim);
             if (StrikeMath.Close(m)) g.Text(ScopeStr.Distance("CLOSE", m.RangeM, units, 14), 9f, y0 + 38f + dy, Amber, 12f, ScopeAlign.Left, true);
@@ -122,7 +115,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
                 g.Text(ScopeStr.Cat(brg < 10 ? "BRG 00" : brg < 100 ? "BRG 0" : "BRG ", brg), 9f + w + 8f, y0 + 38f + dy, Dim);
             }
 
-            // ground ruler and the flight's whole curve (dashed while it is in the air)
             for (int k = 0; k <= 4; k++)
             {
                 float rx = Mathf.Round(Scalar.Lerp(X0, X1, k / 4f));
@@ -133,7 +125,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             if (flying) g.Path(np, Dim, 0.95f, 1f, false, 3f, 3f);
             else g.Path(np, Faint, 0.9f, 1f, false);
 
-            // the platform
             float along = StrikeMath.Along(m), elapsed = m.Lead - m.Eta;
             if (rod)
             {
@@ -152,7 +143,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             }
             else g.Jet(X0 + 2f, gy - 17f * kv, 90f, 7f, tone);
 
-            // the payload: waypoints for the cruise, the rounds for a missile, the head and its trail for the rod and the cruise
             float headX = 0f;
             bool head = false;
             if (cruise)
@@ -203,7 +193,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
                 headX = px;
             }
 
-            // the ground track: travelled in the track's tone, the rest faint
             float gx;
             if (arc)
             {
@@ -214,7 +203,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             gx = Math.Max(X0, Math.Min(X1, gx));
             g.Bar(X0, gy - 1f, X1 - X0, 3f, (gx - X0) / (X1 - X0), tone);
 
-            // the target: a diamond until it has landed, then a cross; the danger ring, the closing ring, the burst
             if (!flying) g.Cross(tx, ty, 8f, idle ? Dim : Hi);
             else g.Diamond(tx, ty, 5f, soon ? Hi : idle ? Dim : Ink);
             if (StrikeMath.Close(m)) g.Ring(tx, ty, 11f, Amber, 0.6f + 0.4f * ScopeCanvas.Pulse(t, 2f), 1f, Ink, 0f, 2f, 2f);
@@ -223,7 +211,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             if (!flying && since < StrikeMath.Hold + 1f && !(cruise && since < 0.9f))
                 g.Stamp(StrikeMath.Kinetic(m.Kind) ? "IMPACT" : "BURST", 292f, y0 + 22f + dy, Hi, 12f, 0f, since < 0.25f ? since / 0.25f : 1f);
 
-            // right column: the countdown and the phase word
             if (ph == StrikePhase.Impact || ph == StrikePhase.Done) g.Check(417f, y0 + 19f + dy, 11f, ph == StrikePhase.Done ? Dim : Hi, 1f, 2f);
             else
             {
@@ -233,8 +220,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             }
             g.Text(OpsScopeWords.Phase(m, ph), 435f, y0 + 37f + dy, ph == StrikePhase.Warn || ph == StrikePhase.Fall || ph == StrikePhase.Flight ? Ink : Dim, 12f, ScopeAlign.Right, soon);
         }
-
-        // ------------------------------------------------------------------------------------------------ SAT window
 
         private void Ellipse(ScopeCanvas g, float cx, float cy, float rx, float ry, ScopeTone tone, float fillAlpha, bool dashed)
         {
@@ -249,10 +234,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             g.Path(n, tone, dashed ? 0.6f : 1f, 1f, true, dashed ? 2f : 0f, dashed ? 3f : 0f);
         }
 
-        /// <summary>
-        /// The window the own RECON PASS or SAT CAMERA opened: the bird parked on the belt, the wedge down to its footprint (a diagram, not the footprint's real place), the contacts the
-        /// reply counted as an evenly spaced row (the reply carries a count and no bearings, so there is no scan line and no latching) and the countdown.
-        /// </summary>
         private void Sat(ScopeCanvas g)
         {
             float t = now, rem = d.SatLeft, total = d.SatTotal, cx = 184f, cy = 224f;
@@ -260,9 +241,8 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             ScopeTone tone = late ? Amber : Ink;
             g.Text(d.SatCamera ? "SAT OPTICAL" : "SAT RADAR", 8f, 186f, Dim, 12f, ScopeAlign.Left, true);
             int contacts = d.SatContacts;
-            g.Text(contacts <= 0 ? "NO CONTACTS" : ScopeStr.Cat("", contacts, contacts == 1 ? " CONTACT" : " CONTACTS"), 204f, 186f, contacts > 0 ? Ink : Dim, 12f, ScopeAlign.Right);      // 24 short of the CYBER block
+            g.Text(contacts <= 0 ? "NO CONTACTS" : ScopeStr.Cat("", contacts, contacts == 1 ? " CONTACT" : " CONTACTS"), 204f, 186f, contacts > 0 ? Ink : Dim, 12f, ScopeAlign.Right);
 
-            // a geostationary bird, parked over the footprint for the whole window
             const float ox = 74f, oy = 330f, R = 126f, a = -7f, gyL = 262f, rw = 33f;
             float bx = ox + R * Mathf.Sin(a * Mathf.Deg2Rad), by = oy - R * Mathf.Cos(a * Mathf.Deg2Rad), xf = bx;
             g.Arc(ox, oy, R, -32f, 32f, Dim, 0.7f, 1f, 3f, 3f);
@@ -276,11 +256,9 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             g.Line(10f, gyL + 8f, 150f, gyL + 8f, Faint);
             Ellipse(g, xf, gyL + 1f, rw, 6f, tone, 0.1f, false);
 
-            // the contacts the window revealed: a tally of the count, one diamond each
             int shown = Math.Min(contacts, 6);
             for (int k = 0; k < shown; k++) g.Diamond(xf + ((k + 0.5f) / shown - 0.5f) * 2f * rw * 0.9f, gyL + 1f, 3f, Ink, true);
 
-            // the window's countdown
             float frac = StrikeMath.SatFill(rem, total);
             g.Ring(cx, cy, 17f, Faint, 1f, 2f);
             if (frac > 0.003f) g.Arc(cx, cy, 17f, 0f, 360f * frac - 0.01f, tone, 1f, 2f);
@@ -288,8 +266,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             g.Text("IN VIEW", cx, 252f, late ? Amber : Dim, 12f, ScopeAlign.Center, late);
             g.Text(d.SatCamera ? "R2 CAMERA" : "R1 RECON", cx, 266f, Dim, 12f, ScopeAlign.Center);
         }
-
-        // ------------------------------------------------------------------------------------------------ CYBER chain
 
         private static void NodeGlyph(ScopeCanvas g, ChainNodeKind kind, float x, float y, ScopeTone tone, bool held)
         {
@@ -308,7 +284,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
 
         private static float NodeX(int i) => 244f + i * 42f;
 
-        /// <summary>The own intrusion: the chain of nodes (held filled, the hop target ringed and filling with the hop timer), the trace burn and what the hop is doing.</summary>
         private void Cyber(ScopeCanvas g)
         {
             const float ny = 212f;
@@ -337,7 +312,7 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             for (int i = 0; i < 5; i++)
             {
                 float x = NodeX(i);
-                if (i >= d.ChainCount) { g.Box(x - 3f, ny - 3f, 6f, 6f, Faint, 0.9f); continue; }     // a free slot: an intrusion holds at most four nodes and hops to a fifth
+                if (i >= d.ChainCount) { g.Box(x - 3f, ny - 3f, 6f, 6f, Faint, 0.9f); continue; }
                 ChainNodeKind kind = d.Chain[i];
                 bool isHeld = i < held, target = i == hopTo;
                 ScopeTone nt = isHeld ? Ink : target ? Hi : Dim;
@@ -360,11 +335,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             else if (held > 0) g.Text(OpsScopeWords.Held(d.Chain[held - 1]), 228f, 266f, Hi);
         }
 
-        // ------------------------------------------------------------------------------------------------ perk strip
-
-        /// <summary>
-        /// The perk row (LAYOUT.md 12.6): three lamp-style items, no rings and no separators, 14 in from the column's left. Armed: a 6 pip filled Hi, the name Hi and ARMED bold Hi. Ready: a 4 pip filled Ink and RDY Ink. Cooling: a 4 pip hollow Dim and the clock Dim.
-        /// </summary>
         public override void PaintStrip(ScopeCanvas g, in PagePaint p)
         {
             float cw = W / 3f;

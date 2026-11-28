@@ -4,8 +4,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Immersion.Visuals
 {
-    // Binding-time only: UnitPart reacquires renderer.material for damage/livery.
-    // Membership is authoritative even on legacy shaders without _HitPoints/_Livery.
     internal static class NativeMaterialGuard
     {
         private static readonly FieldInfo DamageField = typeof(UnitPart).GetField("damageMaterial",

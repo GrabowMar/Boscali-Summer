@@ -10,19 +10,12 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Vanguard.Runtime
 {
-    /// <summary>
-    /// SRB-2 TORCH strap-on boost rockets, a runtime store (<see cref="RuntimeStores"/>) built from the AGM heavy rack: the missile
-    /// goes, a vanilla VLS booster casing (with its plume, smoke trail, lights and roar) takes its place. Firing the station
-    /// lights every bottle on the aircraft at once; <see cref="TorchPod"/> pushes along the nose for TorchProfile.BurnSeconds, then
-    /// the casings fall away. The game replays the firing on the other peers through the station (Aircraft.RpcLaunchMissile, the
-    /// way MountedMissile does), so no message of our own is needed. The AI never picks it: it has no effectiveness or range.
-    /// </summary>
     internal static class TorchBoost
     {
         public static readonly Type[] PatchTypes = Type.EmptyTypes;
         private const string Name = "SRB-2 Torch";
-        private const float AxisBelowSaddle = 0.273f; // models/Torch.py: the case axis under the saddle top (the model's origin)
-        private const float NozzleX = 0.182f;         // models/Torch.py NOZZLE_EXITS: the two nozzle exits either side of the centreline
+        private const float AxisBelowSaddle = 0.273f;
+        private const float NozzleX = 0.182f;
 
         public static void Register(ModuleContext context)
         {
@@ -51,8 +44,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             foreach (Weapon rail in rails)
                 if (rail != null) UnityEngine.Object.DestroyImmediate(rail.transform == root.transform ? (UnityEngine.Object)rail : rail.gameObject);
 
-            // The bottle is the booster cloned whole, under the inactive template so nothing wakes: only its VLSBooster brain goes
-            // (it would reach for a missile that is not there), plus the collider and the other scripts; the trail emitters stay.
             VLSBooster source = GameAccess.VlsBoosterOrNull();
             GameObject bottle = UnityEngine.Object.Instantiate(source.gameObject, root.transform);
             bottle.name = "TorchBottle";
@@ -60,7 +51,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
                 if (part != null && !(part is TrailEmitter)) UnityEngine.Object.DestroyImmediate(part);
             foreach (Collider collider in bottle.GetComponentsInChildren<Collider>(true)) UnityEngine.Object.DestroyImmediate(collider);
 
-            // Long axis of the casing onto the pylon's forward, scaled to the bottle's length.
             MeshFilter shape = bottle.GetComponent<MeshFilter>();
             Vector3 size = Vector3.Scale(shape != null && shape.sharedMesh != null ? shape.sharedMesh.bounds.size : Vector3.forward, source.transform.lossyScale);
             int axis = size.x > size.y ? (size.x > size.z ? 0 : 2) : (size.y > size.z ? 1 : 2);
@@ -70,8 +60,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             bottle.transform.localScale = source.transform.localScale * (TorchProfile.BottleLength / Mathf.Max(.01f, size[axis]));
             if (StoreArt.Prefab(StoreArt.Torch) != null)
             {
-                // The baked bottle: its case axis where the rack's store axis was (Torch.py: origin = saddle top, axis below it).
-                // The booster stays only as the plume, smoke, lamps and roar, its aft end moved onto the nozzle exit.
                 GameObject plume = bottle;
                 plume.name = "TorchPlume";
                 bottle = new GameObject("TorchBottle");
@@ -86,7 +74,7 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
                 plume.transform.localPosition += Vector3.forward * (body.min.z - casing.min.z);
                 if (plume.TryGetComponent(out MeshRenderer drum)) UnityEngine.Object.DestroyImmediate(drum);
                 if (plume.TryGetComponent(out MeshFilter drumShape)) UnityEngine.Object.DestroyImmediate(drumShape);
-                // Two bottles side by side: a flame and smoke trail on each nozzle, one roar (the twin's audio goes).
+
                 GameObject twin = UnityEngine.Object.Instantiate(plume, bottle.transform);
                 twin.name = "TorchPlume";
                 foreach (AudioSource roar in twin.GetComponentsInChildren<AudioSource>(true)) UnityEngine.Object.DestroyImmediate(roar);
@@ -102,10 +90,10 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             info.weaponName = Name;
             info.shortName = "SRB-2";
             info.description = "Strap-on boost rockets, burned like a throttle: hold fire and every TORCH bottle pushes along the nose at nearly two g, let go and they wait. Thirty seconds of full thrust per load; bottles on one wing only yaw the jet away from that side; dry casings drop away, and the burn shows up hot to heat seekers.";
-            info.effectiveness = default;      // no role: the AI never scores it (AnalyzeTarget returns 0 before any range test)
-            info.targetRequirements = new TargetRequirements { maxRange = 1000f }; // the missile HUD's range ladder divides by maxRange
+            info.effectiveness = default;
+            info.targetRequirements = new TargetRequirements { maxRange = 1000f };
             info.pK = 0f;
-            info.fireInterval = 0f; // a gun-style station: the game calls Fire every frame the trigger is held
+            info.fireInterval = 0f;
             info.muzzleVelocity = 0f;
             info.maxSpeed = 0f;
             info.pierceDamage = 0f;
@@ -128,14 +116,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
         }
     }
 
-    /// <summary>
-    /// One TORCH bottle, burned like a throttle while the pilot holds fire (the station has no fire interval, so the game calls
-    /// Fire every frame the trigger is down). Runs on every peer: the flying peer burns while the trigger is held and, every
-    /// half second of the burn, replays it to the others through the station's launch RPC, which keeps their plume lit a moment
-    /// longer than the gap; every peer counts its fuel off the pylon and draws the plume (<see cref="TorchFx"/>). Only the flying
-    /// peer pushes, along the nose, with the aircraft's mass split over the lit bottles, on the aircraft body (never through the
-    /// wing joint). A dry bottle drops away; rearming refills it.
-    /// </summary>
     internal sealed class TorchPod : Weapon
     {
         private static readonly Dictionary<Aircraft, List<TorchPod>> Fleet = new Dictionary<Aircraft, List<TorchPod>>();
@@ -147,7 +127,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
         private bool burning, spent;
         private float throttle, fuel;
 
-        /// <summary>Lit bottles on this aircraft, full-thrust seconds left in the fullest one, and the throttle they share.</summary>
         public static bool Burn(Aircraft aircraft, out int lit, out float left, out float thrust)
         {
             lit = 0;
@@ -179,15 +158,15 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
         {
             if (craft == null) return;
             float now = Time.timeSinceLevelLoad;
-            // The trigger (WeaponStation.Fire, every frame while held) passes no aim point; a replay (LaunchMount) carries one.
+
             bool replay = !aimpoint.Equals(default(GlobalPosition));
             if (replay)
             {
-                if (craft.LocalSim) return; // our own replay coming back: the trigger already drives this peer
+                if (craft.LocalSim) return;
                 HeldUntil[craft] = now + TorchProfile.ReplayHold;
                 if (station == null) return;
-                NextRound?.SetValue(station, -1); // LaunchMount steps the round index after this call: keep it on the first bottle
-                station.Ammo += 1;                // and it counts a round fired: give it back, the fuel is the real count
+                NextRound?.SetValue(station, -1);
+                station.Ammo += 1;
                 return;
             }
             HeldUntil[craft] = now + TorchProfile.HoldGrace;
@@ -245,7 +224,7 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             {
                 int lit = 0;
                 foreach (TorchPod pod in Fleet[craft]) if (pod.burning) lit++;
-                // Pushed off its own side (scaled by Steer, sideways only): a bottle on one wing yaws the jet away from it.
+
                 Vector3 com = craft.rb.worldCenterOfMass;
                 float side = Vector3.Dot(transform.position - com, craft.transform.right) * TorchProfile.Steer;
                 craft.rb.AddForceAtPosition(craft.transform.forward * TorchProfile.Force(craft.GetMass(), lit, throttle), com + craft.transform.right * side);
@@ -259,7 +238,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             if (burning) fx?.Tick(throttle);
         }
 
-        /// <summary>Released: the plume goes out, the bottle stays on the pylon with what fuel it has.</summary>
         private void Quench()
         {
             burning = false;
@@ -267,7 +245,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             fx?.Out();
         }
 
-        /// <summary>Dry (or its wing is gone): out, and the casing drops away.</summary>
         private void Burnout()
         {
             Quench();
@@ -285,7 +262,7 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             if (craft is null || !Fleet.TryGetValue(craft, out List<TorchPod> pods)) return;
             pods.Remove(this);
             if (pods.Count > 0) return;
-            // The last bottle on this aircraft: drop every per-aircraft entry so destroyed aircraft do not pile up across missions.
+
             Fleet.Remove(craft);
             HeldUntil.Remove(craft);
             NextReplay.Remove(craft);

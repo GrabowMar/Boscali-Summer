@@ -2,7 +2,6 @@ using BepInEx.Configuration;
 
 namespace BoscaliSummer.Modules.Nation.Configuration
 {
-    /// <summary>Host knobs of the NATION layer. Everything else is balance and lives in <c>NationRules</c>.</summary>
     internal sealed class NationSettings
     {
         public ConfigEntry<bool> Enabled { get; }

@@ -1,9 +1,7 @@
 namespace BoscaliSummer.Modules.Weather.Domain
 {
-    /// <summary>What the host can do in the weather console: set a sky (a tile, or the previous / next sky of the class on show), hand the weather back to the mission, re-roll the layout.</summary>
     internal enum MetControl : byte { Pin, SkyPrev, SkyNext, Auto, Reroll }
 
-    /// <summary>The fixed words of the window: control names and help sentences (one footer line each), class codes and the read-out tips.</summary>
     internal static class MetCatalog
     {
         public const string DtgHelp = "DTG is the real UTC clock (cosmetic). T+ is the mission clock.";
@@ -11,7 +9,6 @@ namespace BoscaliSummer.Modules.Weather.Domain
         public const string RoleClientHelp = "READ ONLY: only the host steers the weather. You see the same window with every control off.";
         public const string ClassHelp = "CLASS: shows the skies of this class. Browsing changes nothing; click a sky to set it.";
 
-        /// <summary>Class codes and words, in <see cref="WeatherRegimeType"/> order.</summary>
         public static readonly string[] ClassCodes = { "CLR", "FEW", "SCT", "BKN", "OVC", "RA+", "TS" };
         public static readonly string[] ClassWords = { "CLEAR", "FAIR", "SCATTERED", "BROKEN", "OVERCAST", "RAIN", "STORM" };
 

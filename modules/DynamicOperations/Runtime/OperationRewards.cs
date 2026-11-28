@@ -8,7 +8,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.DynamicOperations.Runtime
 {
-    /// <summary>Finite vanilla reinforcement batches. The director owns award eligibility.</summary>
     internal sealed class OperationRewards
     {
         internal const int MaxOwnedUnits = 24;
@@ -80,7 +79,6 @@ namespace BoscaliSummer.Modules.DynamicOperations.Runtime
                     ? "Convoy unavailable: no clear connected road from another friendly base."
                     : "Fortifications unavailable: no clear dry ground around the objective.";
 
-                // Reentrant offers are closed while the complete batch owns its reserved slots.
                 for (int i = 0; i < count; i++)
                 {
                     string name = "Boscali_Operation_" + operationId + "_" + hq.GetInstanceID() + "_" + i;
@@ -97,8 +95,7 @@ namespace BoscaliSummer.Modules.DynamicOperations.Runtime
                     {
                         GroundVehicle vehicle = (GroundVehicle)owned[i];
                         if (vehicle.UnitCommand == null) throw new InvalidOperationException("Spawned vehicle has no native command component.");
-                        // Native hold disables autonomous retasking; SetDestination still unanchors
-                        // and drives the vehicle. Set it before spawn so supply AI also stays idle.
+
                         vehicle.UnitCommand.SetDestination(destination, false);
                     }
                 lastAward[hq] = MissionTime;
@@ -201,7 +198,7 @@ namespace BoscaliSummer.Modules.DynamicOperations.Runtime
                 (endpoint - target.center.position).sqrMagnitude > 1200f * 1200f ||
                 !GroundPlacement.DryGround(endpoint, out Vector3 destinationGround)) return false;
             destination = destinationGround.ToGlobalPosition();
-            // A base often lies at a road endpoint; try either side before rejecting its road.
+
             for (int layout = 0; layout < 3; layout++)
             {
                 float shift = layout == 0 ? 0f : layout == 1 ? 96f : -96f;
@@ -212,8 +209,6 @@ namespace BoscaliSummer.Modules.DynamicOperations.Runtime
 
         private bool PlanConvoyLayout(RoadNetwork network, Road road, Vector3 origin, Vector3 forward, GlobalPosition destination)
         {
-            // ponytail: three line layouts, native road connectivity and six footprints;
-            // use arc-distance placement if curved short access roads prove too restrictive.
             for (int i = 0; i < ConvoySize; i++)
             {
                 definitions[i] = i < 4 ? escort : supply;

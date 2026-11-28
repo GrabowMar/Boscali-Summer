@@ -3,10 +3,6 @@ using System.Collections.Generic;
 
 namespace BoscaliSummer.Modules.Wing.Domain
 {
-    /// <summary>An airframe's hardpoints as LOADOUT shows them (spec WMC rebuild §LOADOUT; critique 14): a STATION is one table row — a
-    /// hardpoint set, including each side of a symmetry pair; a PYLON is one physical
-    /// hardpoint. Picks follow the game's own editor: the set takes the store, stations the new store blocks are
-    /// emptied, and a blocked station takes nothing. <see cref="WillClear"/> predicts what the launch's own check empties.</summary>
     internal sealed class StationLayout
     {
         private readonly string[] names;
@@ -28,12 +24,10 @@ namespace BoscaliSummer.Modules.Wing.Domain
 
         public bool MirrorsPrevious(int st) => st > 0 && st < withPrev.Length && withPrev[st];
 
-        /// <summary>The other side of a symmetry pair, or −1.</summary>
         public int Partner(int st) => MirrorsPrevious(st) ? st - 1 : MirrorsPrevious(st + 1) ? st + 1 : -1;
 
         public int PylonsAt(int set) => set < pylons.Length ? Math.Max(0, pylons[set]) : 0;
 
-        /// <summary>The native set name, including LEFT/RIGHT, else "STATION n".</summary>
         public string Name(int st)
         {
             string n = (Get(names, st) ?? "").Trim();
@@ -42,9 +36,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
 
         public string KeyOf(IReadOnlyList<string> keys, int st) => keys != null && st < keys.Count ? keys[st] : null;
 
-        /// <summary>Fits <paramref name="key"/> on this station and empties the stations it blocks; returns how many it
-        /// emptied, or −1 (and changes nothing) when the station is itself blocked. <paramref name="known"/> is the key list the
-        /// block test reads (a page that leaves unknown stores out passes the same list it shows); null reads <paramref name="keys"/>.</summary>
         public int Pick(List<string> keys, int st, string key, IReadOnlyList<string> known = null)
         {
             Normalize(keys);
@@ -67,7 +58,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             keys[st] = null;
         }
 
-        /// <summary>The station whose store keeps this one empty, or −1.</summary>
         public int BlockedBy(IReadOnlyList<string> keys, int st)
         {
             int[] p = keys != null ? Get(precludes, st) : null;
@@ -77,15 +67,11 @@ namespace BoscaliSummer.Modules.Wing.Domain
             return -1;
         }
 
-        /// <summary>One key per set, preserving asymmetric and empty sides of a pair.</summary>
         public void Normalize(List<string> keys)
         {
             while (keys.Count < Sets) keys.Add(null);
         }
 
-        /// <summary>The launch's own check (WingLoadoutCatalog.ClearBlockedMounts): sets in order, a fitted set any fitted set it lists
-        /// blocks is emptied at once, repeated until stable — so of two stores that block each other the lower goes. Marks
-        /// <paramref name="cleared"/> per set and returns how many.</summary>
         public int WillClear(bool[] fitted, bool[] cleared)
         {
             var live = (bool[])fitted.Clone();
@@ -115,7 +101,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             return n;
         }
 
-        /// <summary>Whether any set of station <paramref name="blocked"/> lists a set of station <paramref name="by"/>.</summary>
         private bool Precludes(int blocked, int by)
         {
             int[] p = Get(precludes, blocked);

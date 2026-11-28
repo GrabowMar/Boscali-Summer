@@ -3,11 +3,6 @@ using System.Globalization;
 
 namespace NOAvionics
 {
-    /// <summary>
-    /// The only way a console turns a number into text. Built on <see cref="AvNumFormat"/>, which
-    /// writes digits by hand, so the host's culture can never swap '.' for ',' (the pl-PL
-    /// "$6,08b" / "0,5 s" bug). Strings are allocated; hot readouts should use AvNumText.
-    /// </summary>
     public static class AvNum
     {
         [ThreadStatic] private static char[] buf;
@@ -74,10 +69,6 @@ namespace NOAvionics
                 : m + ":" + Two(sec);
         }
 
-        /// <summary>
-        /// A ratio clamped to 0..1 as whole percent, halves rounded away from zero; a non-finite ratio reads as
-        /// an em dash (the mods' unknown mark, unlike <see cref="Percent"/>'s "--%").
-        /// </summary>
         public static string PercentWhole(float ratio)
         {
             if (float.IsNaN(ratio) || float.IsInfinity(ratio)) return "\u2014";
@@ -85,10 +76,6 @@ namespace NOAvionics
             return ((int)Math.Round(clamped * 100f, MidpointRounding.AwayFromZero)).ToString(CultureInfo.InvariantCulture) + "%";
         }
 
-        /// <summary>
-        /// "T-45s" under a minute, "T-5:00" from a minute up, rounded up; empty when no clock is running (negative
-        /// or non-finite). Unlike <see cref="Clock"/> it counts down, so it rounds up.
-        /// </summary>
         public static string TMinus(float seconds)
         {
             if (float.IsNaN(seconds) || float.IsInfinity(seconds) || seconds < 0f) return "";

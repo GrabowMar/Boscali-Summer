@@ -4,10 +4,6 @@ using BoscaliSummer.Core.Services;
 
 namespace BoscaliSummer.Modules.Chatter.Runtime
 {
-    /// <summary>
-    /// The command net's publisher: watches what the theater modules already show (the rolling event, the active operation's phase, a friendly insertion touching down
-    /// nearby) and raises the matching <c>command.*</c> event when one changes. Operations baseline quietly; event starts arrive directly from the replicated event service.
-    /// </summary>
     internal sealed class CommandNet
     {
         private const float InsertionRange = 20000f;

@@ -3,7 +3,6 @@ using System.Collections.Generic;
 
 namespace BoscaliSummer.Modules.Support.Domain.Ops
 {
-    /// <summary>Verdict of an OPERATIONS command. Wire value (byte); append only. Since the verbs were retired the host sends only UNAVAILABLE, OFFLINE, RATE LIMITED and NO TARGET; the rest are reserved.</summary>
     internal enum OpOutcome : byte
     {
         None = 0, Started = 1, Funded = 2, Retargeted = 3, Cancelled = 4, NoTarget = 5, NoOperation = 6, BadAmount = 7, Busy = 8, Cooldown = 9, AnchorDown = 10,
@@ -20,10 +19,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Ops
         public string Words => OpsWords.Of(Outcome, Detail);
     }
 
-    /// <summary>
-    /// What the operation aims at, already validated by the host against the faction's own fog: ASAT = a bird (Id 0 OPTICAL, 1 RADAR, 2 KINETIC), ZERO-DAY = a revealed
-    /// SAM C2 node id with its frozen position and the victim faction key, FOB = a held building id with its position.
-    /// </summary>
     internal readonly struct OpTarget
     {
         public readonly int Id, Victim;
@@ -42,16 +37,15 @@ namespace BoscaliSummer.Modules.Support.Domain.Ops
         public OpEvent(OpEventKind kind, OpDomain domain, OpKind op, OpTarget target) { Kind = kind; Domain = domain; Op = op; Target = target; }
     }
 
-    /// <summary>What an enemy faction may learn: that an operation of that kind is at 50 % or counting down, never the bar.</summary>
     internal readonly struct OpPing
     {
         public readonly OpKind Kind;
         public readonly OpPingPhase Phase;
         public readonly float Until;
         public readonly int Seq;
-        /// <summary>The faction key this ping concerns (the victim); 0 = nobody in particular (a FOB ping reaches every other faction, any other ping with no victim reaches none).</summary>
+
         public readonly int Victim;
-        /// <summary>A Loss ping names the satellite that died (0 OPTICAL, 1 RADAR, 2 KINETIC); 0 otherwise.</summary>
+
         public readonly int Detail;
         public OpPing(OpKind kind, OpPingPhase phase, float until, int seq, int detail = 0, int victim = 0) { Kind = kind; Phase = phase; Until = until; Seq = seq; Detail = detail; Victim = victim; }
     }
@@ -60,7 +54,7 @@ namespace BoscaliSummer.Modules.Support.Domain.Ops
     {
         float Now { get; }
         void Refund(ulong op, int cr);
-        /// <summary>A ping sequence number unique across every faction's desk (the HUD notice tracker tells new pings from old by it).</summary>
+
         int NextPingSeq();
     }
 
@@ -75,10 +69,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Ops
         public bool Open => State == OpState.Funding || State == OpState.NeedsFunding || State == OpState.Broken;
     }
 
-    /// <summary>
-    /// One faction's OPERATIONS desk: the enemy pings the effects raise, and one slot per domain. The FUND / PLAN / CANCEL verbs that filled the slots are retired, so a slot
-    /// stays idle. Engine-free: the runtime hands in the clock and the refund.
-    /// </summary>
     internal sealed class OpsDesk
     {
         public const int Slots = 2;
@@ -92,26 +82,20 @@ namespace BoscaliSummer.Modules.Support.Domain.Ops
         public IReadOnlyList<OpPing> Pings => pings;
         public OpSlot Slot(OpDomain domain) => slots[(int)domain];
 
-        // ---- Effects ---------------------------------------------------------------------------------
-
-        /// <summary>The runtime reports when an operation's effect ends (ZERO-DAY, FOB, ASAT in flight): DONE stays on screen until then.</summary>
         public void SetEffectEnd(OpDomain domain, float until)
         {
             OpSlot s = Slot(domain);
             if (s.State == OpState.Done && float.IsFinite(until)) s.EffectEnds = Math.Max(s.EffectEnds, until);
         }
 
-        /// <summary>An ASAT left the rail or a satellite died: a ping for the victim only (the runtime decides which factions read it).</summary>
         public void AddPing(OpKind kind, OpPingPhase phase, float seconds, int detail = 0, int victim = 0) => PutPing(kind, phase, ports.Now + seconds, detail, victim);
 
-        /// <summary>The effect of a DONE operation ended before its timer (a retaken FOB): the slot stops showing it and closes after the usual linger.</summary>
         public void EndEffect(OpDomain domain)
         {
             OpSlot s = Slot(domain);
             if (s.State == OpState.Done) s.EffectEnds = 0f;
         }
 
-        /// <summary>Fire could not apply the effect: every member gets the CR back in full and the slot is freed. Never pumps (the caller may be inside an event).</summary>
         public void Fail(OpDomain domain)
         {
             OpSlot s = Slot(domain);
@@ -121,7 +105,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Ops
             Clear(s);
         }
 
-        /// <summary>OPERATIONS was switched off mid-mission: every unfinished operation is withdrawn and every ledger refunded in full (a finished one keeps nothing to refund).</summary>
         public void Withdraw()
         {
             foreach (OpSlot s in slots)
@@ -133,9 +116,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Ops
             pings.Clear(); pending.Clear();
         }
 
-        // ---- Time ----------------------------------------------------------------------------------
-
-        /// <summary>About 1 Hz: expires pings and delivers queued events.</summary>
         public void Tick()
         {
             float now = ports.Now;
@@ -148,8 +128,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Ops
             foreach (OpSlot s in slots) Clear(s);
             pings.Clear(); pending.Clear(); drained.Clear();
         }
-
-        // ---- Internals -----------------------------------------------------------------------------
 
         private void RefundAll(OpSlot s, float fraction)
         {

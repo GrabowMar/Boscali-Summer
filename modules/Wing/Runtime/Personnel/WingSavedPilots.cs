@@ -10,9 +10,6 @@ using BoscaliSummer.Core.Storage;
 using BoscaliSummer.Core.Game;
 namespace BoscaliSummer.Modules.Wing.Runtime
 {
-    /// <summary>The saved pilots on disk (R7): <c>v1/pilots.user.json</c> (scenarios use <c>pilots.sim.json</c>), read at every mission
-    /// start and written whole through <see cref="AtomicFile"/> by the studio, the interop and the mission-end tally. A write that fails
-    /// puts the store back as it was, so nothing shows SAVED that is not on disk.</summary>
     internal static class WingSavedPilots
     {
         public const string UserFile = "pilots.user.json", ExportFile = "exported_pilots.json";
@@ -20,17 +17,14 @@ namespace BoscaliSummer.Modules.Wing.Runtime
         private static SavedPilotStore store;
         private static bool tallied, locked;
 
-        /// <summary>Why the saved pilots could not be read this mission (the list's empty card says it), or null.</summary>
         public static string Problem { get; private set; }
 
         public static string FilePath => Path.Combine(WingConfig.RecordsRoot, UserFile);
 
-        /// <summary>Where EXPORT writes and IMPORT reads first (FOLDER opens it).</summary>
         public static string Folder => Path.Combine(WingConfig.RecordsRoot, "Pilots");
 
         public static SavedPilotStore Store => store ?? Load();
 
-        /// <summary>Reads the file (a missing file is an empty squadron; problems are logged, never thrown).</summary>
         public static SavedPilotStore Load()
         {
             var problems = new List<string>();
@@ -46,8 +40,7 @@ namespace BoscaliSummer.Modules.Wing.Runtime
                 unreadable = true;
             }
             store = SavedPilotStore.FromJson(json, problems);
-            // Review R7: a file that cannot be read, or that loads short of what it holds (too many pilots, a duplicate callsign), is
-            // kept aside before anything writes over it; if it cannot be kept, nothing writes.
+
             locked = false;
             Problem = null;
             if (unreadable || problems.Count > 0)
@@ -75,11 +68,8 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             return store;
         }
 
-        /// <summary>A saved callsign (the studio's SAVED / NOT SAVED).</summary>
         public static bool IsSaved(string callsign) => Store.Find(callsign) != null;
 
-        /// <summary>Saves a draft (a rename when <paramref name="original"/> names a saved pilot), carries it onto <paramref name="live"/>
-        /// (the pilot this mission it is, if any), then writes the file. False with the reason; the store is unchanged then.</summary>
         public static bool Save(CustomPilotRecord draft, string original, WingPilot live, out string why)
         {
             SavedPilotStore s = Store;
@@ -102,7 +92,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             if (live != null && saved != null) WingPilotRoster.UpdateIdentity(live, saved);
             if (original != null && target != null && !string.Equals(original, target, StringComparison.OrdinalIgnoreCase))
             {
-                // A rename carries the PNG portrait and the player's pick along with the callsign.
                 MovePortrait(original, target);
                 if (IsMe(original)) SetMe(target);
             }
@@ -130,8 +119,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             return false;
         }
 
-        /// <summary>IMPORT: pilots from <see cref="Folder"/>, only callsigns not saved yet and
-        /// not flying this mission unsaved, each with an empty service record. Source files are never touched.</summary>
         public static void Import(out int added, out int skipped, out int files)
         {
             List<CustomPilotRecord> incoming = LoadFolder(Folder, out files);
@@ -147,7 +134,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             if (added > 0) WingPilotRoster.Touch();
         }
 
-        /// <summary>EXPORT: every saved pilot to <c>Pilots/exported_pilots.json</c> (IMPORT reads it).</summary>
         public static bool Export(out int pilots)
         {
             pilots = Store.Records.Count;
@@ -156,8 +142,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             return ok;
         }
 
-        /// <summary>The mission's end (WingService.Deactivate): each saved pilot who sat in an aircraft adds a mission, its sorties and
-        /// kills, and keeps its best XP. Once per mission.</summary>
         public static void Tally()
         {
             if (tallied || store == null) return;
@@ -169,7 +153,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             if (store.Tally(lines) && Write()) WingLog.Verbose("[Pilots] service records written");
         }
 
-        /// <summary>The pilots in every readable top-level JSON file of <paramref name="dir"/> (read only); <paramref name="files"/> counts the files.</summary>
         private static List<CustomPilotRecord> LoadFolder(string dir, out int files)
         {
             var pilots = new List<CustomPilotRecord>();
@@ -197,7 +180,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             return pilots;
         }
 
-        /// <summary>Shows <see cref="Folder"/> in the file browser (created when missing).</summary>
         public static void OpenFolder()
         {
             try
@@ -213,22 +195,15 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             }
         }
 
-        // ---------------------------------------------------------------- the player's pilot (the SQD dossier's profile)
-
-        /// <summary>Progression's [Squadron] PilotProfile: the saved pilot the player flies as (the SQD dossier shows it). Set by
-        /// WingModule; null when the config is not there.</summary>
         public static BepInEx.Configuration.ConfigEntry<string> Me;
 
         public static bool IsMe(string callsign) =>
             Me != null && !string.IsNullOrEmpty(callsign) && string.Equals(Me.Value, callsign, StringComparison.OrdinalIgnoreCase);
 
-        /// <summary>The player flies as <paramref name="callsign"/> (null or empty: the host's squadron record).</summary>
         public static void SetMe(string callsign)
         {
             if (Me != null) Me.Value = callsign ?? "";
         }
-
-        // ---------------------------------------------------------------- PNG portraits (Pilots/Portraits/<CALLSIGN>.png)
 
         public static string PortraitFolder => Path.Combine(Folder, "Portraits");
 
@@ -240,7 +215,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             catch (Exception) { return false; }
         }
 
-        /// <summary>LOAD PNG: an image file becomes the pilot's portrait (cropped to 4:5, 256x320). The source is only read.</summary>
         public static bool LoadPortrait(string callsign, string source, out string why)
         {
             why = null;
@@ -270,7 +244,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             }
         }
 
-        /// <summary>SAVE PNG: the portrait as shown (the PNG on file, else the generated look) written to <paramref name="target"/>.</summary>
         public static bool SavePortrait(string callsign, PortraitSelection look, string target, out string why)
         {
             why = null;
@@ -292,7 +265,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             }
         }
 
-        /// <summary>CLEAR PNG: back to the generated look. The file is kept aside as .png.old (one level of undo).</summary>
         public static bool ClearPortrait(string callsign)
         {
             try
@@ -328,7 +300,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             }
         }
 
-        /// <summary>A callsign flying this mission unsaved (other than <paramref name="self"/>): a save or import must not take it.</summary>
         private static bool LiveUnsaved(string callsign, WingPilot self)
         {
             WingPilot p = WingPilotRoster.FindByCallsign(callsign);

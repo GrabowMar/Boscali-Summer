@@ -29,10 +29,6 @@ using BoscaliSummer.Core.Diagnostics;
 
 namespace BoscaliSummer.Core.Config
 {
-    /// <summary>
-    /// Composes module-owned settings. Modules read their own settings object, not a
-    /// flattened property list.
-    /// </summary>
     internal sealed class ModConfiguration
     {
         public ConfigEntry<bool> MissionAskAtStart { get; }
@@ -127,8 +123,7 @@ namespace BoscaliSummer.Core.Config
                     "Toggle the standalone MISC (ARES / EXTRAS) window directly, including when the tactical map extension (AVIONICS) is turned off. None disables the shortcut.");
                 DroneControls = new DroneControlSettings(config);
                 LegacyConfigMigration.RemoveEntries(config);
-                // Last, so every module's entries are present to be sorted into what the
-                // F1 window lists and what stays in the config file only.
+
                 ConfigMenu.Apply(config);
             }
             finally

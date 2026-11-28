@@ -5,15 +5,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 {
-    /// <summary>
-    /// Observation buffer shared by the faction panels, sampled from mission start rather
-    /// than only while a panel is on screen. Opening the panel therefore shows the history
-    /// that already accumulated instead of starting from the moment it became visible.
-    ///
-    /// <para>Still local observations only: no backfill, no simulated production, and a
-    /// bounded set of factions. The sampling throttle and rolling ceiling live in
-    /// <see cref="MfdResourceHistory"/>.</para>
-    /// </summary>
     internal static class FactionResourceHistoryStore
     {
         private const int MaximumFactions = 8;

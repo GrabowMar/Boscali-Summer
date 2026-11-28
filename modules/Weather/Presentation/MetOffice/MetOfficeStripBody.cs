@@ -5,10 +5,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Weather.Presentation
 {
-    /// <summary>
-    /// The inside of the ALONG THE WIND card: the weather pattern's segments and front ticks from 150 km downwind (left, already passed) to 150 km upwind (right, coming),
-    /// the camera in the middle, a km axis and the pattern's name. Wide segments are labelled with their role and class, narrow ones with the class alone.
-    /// </summary>
     internal sealed class MetStripBody : EnvPart
     {
         private const float Range = MetOfficeTapeFill.ReachKm, LabelTop = MetOfficeLayout.StripTop, BlockY = LabelTop + 15f, BlockH = 20f, AxisY = BlockY + BlockH + 5f, NamedBlock = 120f;
@@ -26,7 +22,7 @@ namespace BoscaliSummer.Modules.Weather.Presentation
             {
                 int km = AxisAt[i];
                 axisLabel[i] = Txt("Axis" + i, AvTextRole.Micro, TextAlignmentOptions.Center, km == 0 ? "key" : "ink-muted");
-                // The end labels hang inward (left- and right-aligned): centred on the strip edges they would stand half out of the card.
+
                 if (i == 0) axisLabel[i].alignment = TextAlignmentOptions.MidlineLeft; else if (i == AxisAt.Length - 1) axisLabel[i].alignment = TextAlignmentOptions.MidlineRight;
                 axisLabel[i].text = km == 0 ? "YOU" : i == 0 ? "150 KM DOWNWIND" : i == AxisAt.Length - 1 ? "UPWIND 150 KM" : System.Math.Abs(km) + " KM";
             }

@@ -6,11 +6,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Cinematography.Runtime
 {
-    /// <summary>
-    /// Plays an edit (shots one after another) on the game's own free camera, for the host's spectator view only. It takes the camera from the detached free
-    /// camera and gives it back there; a blocked path, a lost actor or Escape ends the edit. Driven by <see cref="Command"/> (CinematicCommands.cs); nomodkit
-    /// films the result.
-    /// </summary>
     internal sealed partial class CinematicDirector : MonoBehaviour, ISceneService
     {
         private readonly SimulationClockLease slowMotion=new SimulationClockLease();
@@ -39,7 +34,6 @@ namespace BoscaliSummer.Modules.Cinematography.Runtime
             else if (!slowMotion.StillOwned) Stop("SIMULATION CLOCK OWNERSHIP LOST");
         }
 
-        /// <summary>A running mission, hosted here, with nobody in a cockpit. Slow motion is real, so it is the host's alone.</summary>
         private bool ContextAllowed() => MissionManager.IsRunning && GameAccess.IsServer() &&
             (!GameManager.GetLocalAircraft(out Aircraft ownship) || ownship == null) &&
             (missionAtStart == null || ReferenceEquals(missionAtStart, MissionManager.CurrentMission));
@@ -52,7 +46,7 @@ namespace BoscaliSummer.Modules.Cinematography.Runtime
             var rig = SceneSingleton<CameraStateManager>.i;
             if (rig == null || rig.mainCamera == null || rig.currentState != rig.freeState || rig.followingUnit != null)
             { error = "USE THE DETACHED FREE CAMERA (action detach)"; return false; }
-            // A copy: the edit can be rebuilt while this one plays out.
+
             ShotStore.DecodeSequence(ShotStore.Encode(Edit),out playing,out _);
             clipIndex=0;
             if (StartClip()) return true;
@@ -77,7 +71,7 @@ namespace BoscaliSummer.Modules.Cinematography.Runtime
                 if(!actorPose().HasValue) { Message="ACTOR MISSING OR AMBIGUOUS: "+clip.anchorId;return false; }
                 ShotRigs.Place(clip,actorPose().Value);
             }
-            // A blocked path is found before the camera moves.
+
             clearance.Reset();
             for (int i = 0; i <= 64; i++)
             {

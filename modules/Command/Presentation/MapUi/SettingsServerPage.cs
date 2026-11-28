@@ -8,10 +8,8 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 {
-    /// <summary>The SERVER page: live host controls, one section per feature, read-only for remote clients.</summary>
     internal sealed partial class SettingsMfdPanel
     {
-        // Reading order: world rules, forces and economy, then effects; sections a module adds later follow in registration order.
         private static readonly string[] SectionOrder =
         {
             "DYNAMIC OPERATIONS", "WORLD EVENTS", "TRENCHES", "URBAN COMBAT",
@@ -58,7 +56,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 return;
             }
 
-            // Stable by registration order among equals.
             for (int i = 1; i < views.Count; i++)
             {
                 IHostSettingsView v = views[i];
@@ -76,7 +73,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             {
                 IHostSettingsView view = views[v];
                 AvSection section = flow.Section(SectionIcon(view.Section), view.Section, null);
-                bool host = !HostAuthority();   // forces the first write below
+                bool host = !HostAuthority();
                 void Caption()
                 {
                     if (host == HostAuthority()) return;
@@ -86,8 +83,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 Caption();
                 flow.Ticker.Add(page, AvTickRate.Slow, Caption);
 
-                // Toggles become thin switch bars (name + ON/OFF + slide track, sentence on hover), levels
-                // that print a percentage become dials, and every other stepper keeps a +/- row.
                 SetRingRow dials = null;
                 int dialCount = 0;
                 for (int r = 0; r < view.Rows.Count; r++)
@@ -137,7 +132,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             flow.Ticker.Add(page, AvTickRate.Slow, Refresh);
         }
 
-        /// <summary>A host level whose printed value is a percentage (e.g. "60%"), as a dial with - / +.</summary>
         private void ServerLevelRing(AvFlow flow, SetRingRow dials, int page, IHostSettingsView view, HostSettingView row)
         {
             Ring(flow, dials, page, row.Label, () => row.ValueText,

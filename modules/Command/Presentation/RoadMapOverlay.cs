@@ -10,9 +10,6 @@ using UnityEngine.UI;
 
 namespace BoscaliSummer.Modules.Command.Presentation
 {
-    /// <summary>The game's road network (`LevelInfo.roadNetwork`) drawn on the MAP relief as projected
-    /// vector lines: quiet sand ink, leaving amber to orders. Relief only, like the hover ranges; one bounded UI mesh that
-    /// rebuilds only when the relief view changes, on every terrain render, or it slides behind the ground.</summary>
     internal sealed class RoadMapOverlay : MonoBehaviour, ISceneService
     {
         private CommandSettings settings;
@@ -82,11 +79,9 @@ namespace BoscaliSummer.Modules.Command.Presentation
         }
 
         [RequireComponent(typeof(CanvasRenderer))]
-        [DefaultExecutionOrder(101)] // After the relief commits its pose.
+        [DefaultExecutionOrder(101)]
         private sealed class RoadGraphic : MaskableGraphic
         {
-            // One feathered ribbon uses half the former halo + ink geometry. Keep the same point
-            // allowance (and 2 px thinning) at half the vertex budget; roads past it still drop.
             private const int VertexBudget = 30000;
             private const float MinimumStepPixels = 2f;
             private static readonly Color32 Ink = new Color32(194, 186, 155, 210);
@@ -140,7 +135,6 @@ namespace BoscaliSummer.Modules.Command.Presentation
                 }
             }
 
-            /// <summary>Draws the pending run as one feathered stroke; false once the vertex budget is spent.</summary>
             private bool Flush(VertexHelper vh, float scale)
             {
                 int length = count;

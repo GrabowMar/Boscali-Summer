@@ -5,23 +5,12 @@ using UnityEngine.UI;
 
 namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 {
-    /// <summary>
-    /// The theater front as one vector line: our blue washing out on our side, their red on
-    /// theirs, a dark casing with a bright core between them. Heat shows in the amber
-    /// core; broad glows obscured nearby roads and contacts. No teeth (2026-11-15): spaced by
-    /// screen distance they popped in and out on every zoom step, and the two washes already
-    /// say whose ground is whose.
-    ///
-    /// <para>Shape is decided in world space (corner-cut smoothing) once per front change, so the
-    /// line holds still while the camera pans, zooms or orbits; only the projection runs per view. Bounded by
-    /// <see cref="MaximumSamples"/> and a hard vertex ceiling, hottest trace first.</para>
-    /// </summary>
     [RequireComponent(typeof(CanvasRenderer))]
-    [DefaultExecutionOrder(101)] // Invalidate after MapUiManager commits the displayed relief pose.
+    [DefaultExecutionOrder(101)]
     internal sealed class FrontlineGraphic : MaskableGraphic
     {
         private const int MaximumTraces = FrontlineTraceLimits.MaximumTraces;
-        // Two corner-cut passes at most quadruple the points.
+
         private const int MaximumSmooth = FrontlineTraceLimits.MaximumPoints * 4;
         private const int MaximumSamples = 1600;
         private const int MaximumVertices = 30000;
@@ -34,14 +23,13 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
         private static readonly Color32 TheirWash = Alpha(TacticalSectorGrid.HostileTint, 96);
         private static readonly Color32 HotCore = new Color32(255, 203, 126, 250);
 
-        /// <summary>The front's own ink; the map legend swatch reads it from here.</summary>
         internal static readonly Color32 Ink = new Color32(228, 241, 245, 245);
 
         private readonly FrontlineTracePoint[] raw = new FrontlineTracePoint[FrontlineTraceLimits.MaximumPoints];
         private readonly int[] lengths = new int[MaximumTraces];
         private readonly float[] pressures = new float[MaximumTraces];
         private readonly int[] order = new int[MaximumTraces];
-        private readonly int[] ourSide = new int[MaximumTraces];   // +1 ours left of travel, -1 right, 0 unclear
+        private readonly int[] ourSide = new int[MaximumTraces];
         private readonly bool[] closed = new bool[MaximumTraces];
         private readonly int[] smoothStart = new int[MaximumTraces];
         private readonly int[] bounds = new int[MaximumTraces + 1];
@@ -55,7 +43,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
         private ulong drawnFrontlineHash;
         private bool reliefWasDrawing;
         private int reliefRevision;
-        private int traceCount;   // smoothed traces held in world[] for the drawn hash
+        private int traceCount;
 
         private void LateUpdate()
         {
@@ -67,7 +55,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             SetVerticesDirty();
         }
 
-        /// <summary>Source of the next rebuild; null draws nothing. An unchanged front skips the rebuild.</summary>
         public void SetSource(TacticalSectorGrid source)
         {
             if (source == grid && (source == null || source.FrontlineHash == drawnFrontlineHash)) return;
@@ -77,7 +64,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             SetVerticesDirty();
         }
 
-        /// <summary>World-space work, once per front change: copy, vote sides, smooth, rank.</summary>
         private int Prepare(TacticalSectorGrid source)
         {
             int count = source.CopyFrontlineTraces(raw, lengths, pressures);
@@ -88,7 +74,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 ourSide[i] = VoteSide(source, rawAt, n);
                 float dx = raw[rawAt].X - raw[last].X, dz = raw[rawAt].Z - raw[last].Z;
                 closed[i] = n > 3 && dx * dx + dz * dz < 1f;
-                // Each trace owns a 4n slot of world[]: two corner cuts there -> pass[] -> back.
+
                 int slot = smoothStart[i] = rawAt * 4;
                 for (int p = 0; p < n; p++) world[slot + p] = new Vector2(raw[rawAt + p].X, raw[rawAt + p].Z);
                 int once = CornerCut(world, slot, n, pass, 0, closed[i]);
@@ -96,7 +82,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 rawAt += n;
             }
 
-            // Hottest first: a bounded station budget keeps the fighting.
             for (int i = 0; i < count; i++)
             {
                 int at = i - 1;
@@ -106,10 +91,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             return count;
         }
 
-        /// <summary>
-        /// Chaikin corner cutting: each segment becomes its 1/4 and 3/4 points, so the marching-squares
-        /// staircase rounds into a curve that never leaves the original hull. Open traces keep their ends.
-        /// </summary>
         private static int CornerCut(Vector2[] src, int from, int n, Vector2[] dst, int to, bool loop)
         {
             if (n < 3) { System.Array.Copy(src, from, dst, to, n); return n; }
@@ -146,7 +127,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                     if (p > s) total += (projected[p] - projected[p - 1]).magnitude;
                 }
             }
-            // Zoomed in, a coarser step keeps the whole front inside the station budget.
+
             float density = Mathf.Max(StationStep, total / MaximumSamples);
 
             int written = 0;
@@ -161,7 +142,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             Paint(vh, 1f / scale);
         }
 
-        /// <summary>Stations every <paramref name="density"/> pixels along the projected trace.</summary>
         private int Sample(int from, int count, float density, int written)
         {
             float travel = 0f;
@@ -181,7 +161,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             return written;
         }
 
-        /// <summary>Back to front: both washes, casing, core. No separate glow geometry.</summary>
         private void Paint(VertexHelper vh, float toLocal)
         {
             for (int t = 0; t < traceCount; t++)
@@ -202,7 +181,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             }
         }
 
-        /// <summary>Which side of a trace is ours, voted across a few segments by the cells either side.</summary>
         private int VoteSide(TacticalSectorGrid source, int start, int count)
         {
             if (count < 2) return 0;

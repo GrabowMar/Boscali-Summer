@@ -37,12 +37,6 @@ namespace BoscaliSummer.Modules.Nation.Networking
         public int Count;
     }
 
-    /// <summary>
-    /// The nation layer's wire: a member's intent up, the host's answer back to that member, and the faction snapshot down to
-    /// every member when it changed (at most once a second) plus a heartbeat for late joiners. Message names and field order are
-    /// protocol identity; a layout change bumps <see cref="ProtocolVersion"/>. Protocol 2 (politics v2): verbs Answer and Decide, outcome
-    /// NoSupport, snapshot <see cref="NationWire"/> v2. A message of another protocol is dropped after its first byte and said once in the log.
-    /// </summary>
     internal sealed class NationNet : MonoBehaviour
     {
         internal const byte ProtocolVersion = 2;
@@ -126,7 +120,7 @@ namespace BoscaliSummer.Modules.Nation.Networking
                 for (int i = 0; i < players.Count; i++)
                 {
                     INetworkPlayer connection = players[i];
-                    // The host's own player reads the book directly; only remote members of this faction get the snapshot.
+
                     if (connection == null || connection == server.LocalPlayer || !connection.TryGetPlayer<Player>(out Player player) ||
                         player == null || !ReferenceEquals(player.HQ, hq)) continue;
                     connection.Send(snapshot);
@@ -134,7 +128,6 @@ namespace BoscaliSummer.Modules.Nation.Networking
             }
         }
 
-        /// <summary>Client: ask the host. False when there is no connection to ask.</summary>
         internal bool SendIntent(NationVerb verb, int a, int b)
         {
             NetworkClient client = GameAccess.NetworkManagerOrNull?.Client;
@@ -147,14 +140,13 @@ namespace BoscaliSummer.Modules.Nation.Networking
         {
             if (!Same(intent.Protocol) || owner == null || !GameAccess.IsServer() || sender == null ||
                 !sender.TryGetPlayer<Player>(out Player player) || player == null || player.HQ == null) return;
-            // The faction and the identity come from the transport, never from the message.
+
             NationOutcome outcome = !intents.Allow(PlayerIdentity.Of(player), Time.unscaledTime, IntentInterval) ? NationOutcome.Busy
                 : intent.Verb > (byte)NationVerb.Decide ? NationOutcome.Unknown
                 : owner.Apply(player.HQ, player, (NationVerb)intent.Verb, intent.A, intent.B);
             sender.Send(new NationReply { Protocol = ProtocolVersion, Outcome = (byte)outcome });
         }
 
-        /// <summary>A peer on another protocol (an older or newer mod) is refused: its messages are dropped, and the log says so once per version.</summary>
         private bool Same(byte protocol)
         {
             if (protocol == ProtocolVersion) return true;
@@ -166,7 +158,6 @@ namespace BoscaliSummer.Modules.Nation.Networking
             return false;
         }
 
-        /// <summary>Host: tells one member the answer to something they asked outside this wire (a refused convoy purchase).</summary>
         internal void Reply(Player player, NationOutcome outcome)
         {
             NetworkServer server = GameAccess.NetworkManagerOrNull?.Server;
@@ -185,7 +176,7 @@ namespace BoscaliSummer.Modules.Nation.Networking
         private void ReceiveSnapshot(INetworkPlayer _, NationSnapshot snapshot)
         {
             if (!Same(snapshot.Protocol) || owner == null || GameAccess.IsServer() || snapshot.Payload == null) return;
-            // A snapshot of another faction (a member who just switched sides) is not this player's to read.
+
             if (!GameAccess.TryGetLocalFaction(out FactionHQ hq) || Hash(hq.faction.factionName) != snapshot.FactionHash) return;
             owner.Receive(snapshot.Payload, snapshot.Count);
         }

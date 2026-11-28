@@ -3,8 +3,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Spooktober.Runtime
 {
-    /// <summary>Temporary Terrain holes under the rift. Mesh maps enter above impact height. Only edited cells are saved,
-    /// and restored before resize or close; no terrain asset is written to disk.</summary>
     internal sealed class HellPortalGround
     {
         private sealed class Cut
@@ -24,7 +22,7 @@ namespace BoscaliSummer.Modules.Spooktober.Runtime
                     TerrainData data = terrain.terrainData;
                     if (data == null || data.holesResolution == 0) continue;
                     Vector3 local = center - terrain.transform.position;
-                    // A return rift high in the pocket dimension must never cut the world below it.
+
                     if (Mathf.Abs(terrain.SampleHeight(center) + terrain.transform.position.y - center.y) > 40f) continue;
                     float r = radius * .78f;
                     int resolution = data.holesResolution;

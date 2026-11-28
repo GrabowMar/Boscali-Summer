@@ -3,7 +3,6 @@ using BoscaliSummer.Modules.Weather.Domain;
 
 namespace BoscaliSummer.Modules.Weather.Runtime
 {
-    // The weather console's presets under the names a mission script uses (IWeatherDirector).
     internal sealed partial class WeatherManager : IWeatherDirector
     {
         public bool Hold(string setPiece) => setPiece switch

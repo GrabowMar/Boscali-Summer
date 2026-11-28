@@ -3,15 +3,6 @@ using BoscaliSummer.Core.Math;
 
 namespace BoscaliSummer.Modules.Weather.Visuals
 {
-    /// <summary>
-    /// Generates the tiling 3D noise volume the raymarch shader shapes clouds with.
-    /// R = weather variation, G = fine erosion, B = single-scale rounded lobes.
-    /// </summary>
-    /// <remarks>
-    /// Pure System.Math on plain arrays -- no UnityEngine calls -- so it can run on a
-    /// worker thread. A 64^3 volume is tens of millions of hash evaluations, which would
-    /// be a multi-second stall on the main thread under the game's old Mono runtime.
-    /// </remarks>
     internal static class CloudNoise3D
     {
         private const int ValueOctaves = 4;
@@ -19,11 +10,10 @@ namespace BoscaliSummer.Modules.Weather.Visuals
         private const int DetailWorleyOctaves = 2;
         private const int BasePeriod = 4;
         private const int DetailPeriod = 8;
-        // A: fine inverted Worley fBm, three octaves (12, 24, 48 cells a tile): the small cauliflower billows on cloud edges (2026-10-26).
+
         private const int FinePeriod = 12;
         private const int FineWorleyOctaves = 3;
 
-        /// <summary>Returns size^3 RGBA bytes (4 per voxel), x-major then y then z.</summary>
         public static byte[] Generate(int size, int seed)
         {
             int count = size * size * size;
@@ -49,7 +39,6 @@ namespace BoscaliSummer.Modules.Weather.Visuals
                         float billow = WorleyFbm(fx, fy, fz, BasePeriod, BaseWorleyOctaves, seed + 101, out float lobe);
                         bytes[index * 4 + 2] = (byte)(lobe * 255f);
 
-                        // Same bounded remap as the 2D field: divisor is 2 - billow, in [1,2].
                         baseShape[index] = (value - (billow - 1f)) / (2f - billow);
                         detail[index] = WorleyFbm(fx, fy, fz, DetailPeriod, DetailWorleyOctaves, seed + 313, out _);
                         fine[index] = WorleyFbm(fx, fy, fz, FinePeriod, FineWorleyOctaves, seed + 577, out _);
@@ -92,7 +81,6 @@ namespace BoscaliSummer.Modules.Weather.Visuals
             return sum / total;
         }
 
-        /// <summary>Inverted Worley fBm: near a feature point means dense.</summary>
         private static float WorleyFbm(float x, float y, float z, int basePeriod, int octaves, int seed, out float lobe)
         {
             lobe = 0f;
@@ -126,9 +114,6 @@ namespace BoscaliSummer.Modules.Weather.Visuals
             int seedShare = unchecked(seed * 1274126177);
             float best = float.MaxValue;
 
-            // The result is the smallest d over the 27 cells, whatever order they are met in. Each axis is walked floor cell, nearer neighbour, farther neighbour, and the
-            // nearest possible point of a cell (Axis.Low, summed like d) only grows with the ranks: once a cell cannot beat the best so far, neither can the rest of its
-            // row, nor of the rows after it, and nothing in it is hashed. (A cell whose point is no closer than the best could not change the minimum.)
             for (int rz = 0; rz < 3; rz++)
             {
                 float lz = az.Low(rz);
@@ -144,8 +129,7 @@ namespace BoscaliSummer.Modules.Weather.Visuals
                         if (ax.Low(rx) + ly + lz >= best) break;
 
                         int dx = ax.Delta(rx);
-                        // One hash per cell, sliced into three 10-bit offsets: a third of
-                        // the hashing of jittering each axis separately.
+
                         int h = HashCell(ax.Share(rx) + ay.Share(ry) + az.Share(rz) + seedShare);
 
                         float ox = xi + dx + Fraction[h & 1023] - x;
@@ -163,7 +147,6 @@ namespace BoscaliSummer.Modules.Weather.Visuals
             return distance > 1f ? 1f : distance;
         }
 
-        /// <summary>i / 1023f for the 10-bit slices of a cell hash (the same division, done once).</summary>
         private static readonly float[] Fraction = MakeFraction();
 
         private static float[] MakeFraction()
@@ -173,10 +156,6 @@ namespace BoscaliSummer.Modules.Weather.Visuals
             return table;
         }
 
-        /// <summary>One axis of a Worley probe, by rank: 0 the floor cell, 1 the neighbour on the nearer side, 2 the one on the farther side. For each: the cell offset, its share of
-        /// <see cref="HashInt"/>'s sum (the wrapped index times the hash multiplier; the sum wraps like the int arithmetic it came from, so any order of the terms gives one value), and the
-        /// least squared offset a feature point of that cell can have. The bounds use the float operations the real offsets use, and rounding is monotone: the point of the cell below sits
-        /// at most at the floor cell's index, the point of the cell above at least at the next index, so no offset (or square of one) in those cells can be smaller.</summary>
         private readonly struct Axis
         {
             private readonly int share0, share1, share2, delta1;
@@ -202,7 +181,6 @@ namespace BoscaliSummer.Modules.Weather.Visuals
 
             public int Share(int rank) => rank == 0 ? share0 : rank == 1 ? share1 : share2;
 
-            /// <summary>0 for the floor cell itself: a point inside it can lie anywhere.</summary>
             public float Low(int rank) => rank == 0 ? 0f : rank == 1 ? low1 : low2;
         }
 
@@ -259,7 +237,6 @@ namespace BoscaliSummer.Modules.Weather.Visuals
 
         private static int Wrap(int v, int period)
         {
-            // A power of two (every period in use): the mask is the same non-negative remainder, for negative v too, without the division.
             if (period > 0 && (period & (period - 1)) == 0) return v & (period - 1);
             int r = v % period;
             return r < 0 ? r + period : r;
@@ -273,7 +250,6 @@ namespace BoscaliSummer.Modules.Weather.Visuals
             }
         }
 
-        /// <summary>The mixing rounds of <see cref="HashInt"/>, applied to its weighted sum of the cell indices and the seed.</summary>
         private static int HashCell(int n)
         {
             unchecked

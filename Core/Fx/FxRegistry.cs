@@ -4,10 +4,6 @@ using BoscaliSummer.Core.Contracts;
 
 namespace BoscaliSummer.Core.Fx
 {
-    /// <summary>
-    /// Bounded, main-thread registry. Modules retain effect ownership and ticking; this
-    /// registry provides stable identity, diagnostics and reliable reverse-order teardown.
-    /// </summary>
     internal sealed class FxRegistry
     {
         private readonly int capacity;
@@ -57,7 +53,6 @@ namespace BoscaliSummer.Core.Fx
             }
         }
 
-        /// <summary>Release every effect even if one fails. Returns the number of failures.</summary>
         internal int ReleaseAll()
         {
             IClientEffect[] snapshot = order.ToArray();

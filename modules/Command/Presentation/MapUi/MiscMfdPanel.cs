@@ -11,25 +11,19 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 {
-    /// <summary>
-    /// MISC, the last key on the rail: the drawer for everything that is not a cockpit system. Its tabs come from modules:
-    /// ARES's SPAWN, POWERS and CHEATS (<see cref="IMiscTabs"/>, CHEATS ends in the DEV switches) and Spooktober's one
-    /// (<see cref="ISetExtras"/>). All shown, no unlock; a single tab gets no tab bar.
-    /// </summary>
     internal sealed class MiscMfdPanel : MonoBehaviour, ISceneService
     {
         private readonly MfdPanelInstaller installer =
             new MfdPanelInstaller(MfdSlots.Misc, "MISC", "BoscaliMisc.Screen", preferLeft: false) { Host = true };
         private ModConfiguration settings;
 #if !PUBLIC_RELEASE
-        private AvConsole console; // the dev automation hook reads it
+        private AvConsole console;
 #endif
         private AvTabBar bar;
         private List<(AvIcon icon, string label)> tabs;
         private IMiscTabs builtTabs;
         private ISetExtras builtExtras;
 
-        /// <summary>The live panel, for the dev automation hook.</summary>
         internal static MiscMfdPanel Active { get; private set; }
 
         private void OnEnable() => Active = this;
@@ -66,7 +60,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             ModuleServices.TryGet(out ISetExtras extras);
             if (installer.Screen != null && (added != builtTabs || extras != builtExtras)) ResetForScene();
             if (!installer.Tick() || installer.Bezel == null) return;
-            // Navigation stays available; each owning service still checks authority for its actions.
+
             installer.Bezel.enabled = installer.Bezel.interactable = true;
         }
 
@@ -123,7 +117,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 #if !PUBLIC_RELEASE
         internal AvConsole ConsoleForAutomation => console;
 
-        /// <summary>The tab labels the bar shows now, in order.</summary>
         internal List<string> ShownTabsForAutomation()
         {
             var shown = new List<string>();

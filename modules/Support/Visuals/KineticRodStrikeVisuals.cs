@@ -7,12 +7,6 @@ using UnityEngine.Rendering.Universal;
 
 namespace BoscaliSummer.Modules.Support.Visuals
 {
-    /// <summary>
-    /// ORBITAL ROD: a hypersonic tungsten rod. The descent is an incandescent plasma streak (white-hot head, orange wake, spalling sparks) with a thick vapour contrail that
-    /// hangs and drifts behind it; the strike is a blinding flash, a ground-hugging dust and debris shock skirt with a pressure ring running out in front of it, a roiling
-    /// fireball, embers, and a dirty column that keeps feeding and blooms into a cap, thinning and shearing off in the wind within about half a minute, leaving a scorched crater. All of it is local
-    /// particles (about 1000 live at the peak, two strikes and four descents at most) and two lights; the gameplay (blast damage, the missile) is untouched.
-    /// </summary>
     internal static class KineticRodStrikeVisuals
     {
         private static readonly List<RodImpactFx> impacts = new List<RodImpactFx>(2);
@@ -35,7 +29,6 @@ namespace BoscaliSummer.Modules.Support.Visuals
             missile.gameObject.AddComponent<KineticRodDescentEffect>().Initialize();
         }
 
-        /// <summary><paramref name="scale"/> below 1 is a STARFALL rod: a smaller, shorter strike, and up to six of them may be alive at once next to two full ones.</summary>
         public static void TriggerImpact(Vector3 impactPosition, float scale = 1f)
         {
             if (GameManager.IsHeadless) return;
@@ -54,12 +47,10 @@ namespace BoscaliSummer.Modules.Support.Visuals
 
         internal static void Release(RodImpactFx fx) => SupportParticles.Recycle(impacts, FreeImpacts, fx);
 
-        // ponytail: a ring of 12 scene-long craters, the oldest reused; the vanilla soot decal stacked twice (scar + darker core) stands in for a real crater mesh
         private const int MaxCraters = 12;
         private static readonly List<GameObject> craters = new List<GameObject>(MaxCraters * 2);
         private static int craterHead;
 
-        /// <summary>The burnt crater a strike leaves for the rest of the scene: a wide scorched scar with a dark core, projected down onto terrain and roofs.</summary>
         internal static void StampCrater(Vector3 ground, Vector3 normal, float scale)
         {
             GameObject prefab = GameAssets.i != null ? GameAssets.i.scorchMarkDecal : null;
@@ -102,11 +93,6 @@ namespace BoscaliSummer.Modules.Support.Visuals
         internal static void Release(RodTrailFx t) => SupportParticles.Recycle(trails, FreeTrails, t);
     }
 
-    // ------------------------------------------------------------------------------------------------------------------------
-    // Descent
-    // ------------------------------------------------------------------------------------------------------------------------
-
-    /// <summary>On the rod's missile: hides the stock model, lights the head and feeds the trail from where the rod was to where it is.</summary>
     [DefaultExecutionOrder(200)]
     internal sealed class KineticRodDescentEffect : MonoBehaviour
     {
@@ -153,7 +139,7 @@ namespace BoscaliSummer.Modules.Support.Visuals
             Vector3 p = transform.position;
             if (haveLast) trail.Feed(last, p, Time.deltaTime);
             last = p; haveLast = true;
-            // the last seconds: the ground starts to tremble under a rod you can hear coming
+
             float agl = p.y - Datum.LocalSeaY;
             if (agl < 2500f) WorldEffectCamera.Shake(p, 12000f, 0.25f * (1f - agl / 2500f));
         }
@@ -193,10 +179,8 @@ namespace BoscaliSummer.Modules.Support.Visuals
         private void OnDisable() => StopAudio();
     }
 
-    /// <summary>The descent trail: plasma head and wake, spall sparks, and the vapour contrail that stays behind after the rod is gone.</summary>
     internal sealed class RodTrailFx : MonoBehaviour
     {
-        // 9500 / 11 = 864 contrail puffs, inside the layer's 900; a 2300 m/s rod keeps ~72 glows of 1.4 s alive, inside 120
         private const float ContrailStep = 11f, ContrailTop = 9500f, VapourStep = 45f;
         private ParticleSystem head, plasma, sparks, contrail, vapour;
         private float endAt, contrailDue, vapourDue;
@@ -236,7 +220,7 @@ namespace BoscaliSummer.Modules.Support.Visuals
             if (len < 0.5f) return;
             Vector3 dir = d / len;
             float day = CineFx.Day01();
-            // glare: a bright head that tracks the rod, brighter against a dark sky
+
             head.Emit(new ParticleSystem.EmitParams { position = CineFx.ToSim(to), startSize = 90f + Random.Range(0f, 30f), startLifetime = 0.06f, startColor = new Color(1f, 0.97f, 0.9f, 1f) }, 1);
             head.Emit(new ParticleSystem.EmitParams { position = CineFx.ToSim(to), startSize = 260f, startLifetime = 0.05f, startColor = new Color(1f, 0.6f, 0.25f, 0.35f) }, 1);
             int n = Mathf.Clamp((int)(len / 9f), 1, 26);
@@ -258,8 +242,7 @@ namespace BoscaliSummer.Modules.Support.Visuals
                     velocity = Random.onUnitSphere * Random.Range(40f, 140f) - dir * Random.Range(40f, 160f),
                     startSize = Random.Range(1.2f, 3.2f), startLifetime = Random.Range(0.4f, 1f)
                 }, 1);
-            // The contrail forms in the thick air: one puff every ContrailStep metres below ContrailTop, the distance carried from frame to frame, so it is a continuous
-            // line at any frame rate (one puff per 28 m frame step left 9-15 m puffs 40+ m apart, a bead chain) and the whole column fits the layer's 900 puffs.
+
             if (to.y - Datum.LocalSeaY < ContrailTop) contrailDue += len;
             int c = Mathf.Min(48, (int)(contrailDue / ContrailStep));
             contrailDue = Mathf.Min(contrailDue - c * ContrailStep, ContrailStep);
@@ -274,7 +257,7 @@ namespace BoscaliSummer.Modules.Support.Visuals
                     startColor = new Color(shade, shade, shade, 1f)
                 }, 1);
             }
-            // the hot wake glow, one every VapourStep metres (a 40 % chance per frame strung 120 m blobs along the line like beads)
+
             vapourDue += len;
             int v = Mathf.Min(4, (int)(vapourDue / VapourStep));
             vapourDue = Mathf.Min(vapourDue - v * VapourStep, VapourStep);
@@ -288,10 +271,6 @@ namespace BoscaliSummer.Modules.Support.Visuals
         }
     }
 
-    // ------------------------------------------------------------------------------------------------------------------------
-    // Strike
-    // ------------------------------------------------------------------------------------------------------------------------
-
     internal sealed class RodImpactFx : MonoBehaviour
     {
         private const float Life = 55f, StemSeconds = 15f, CapAt = 9.5f, CraterFire = 34f;
@@ -304,7 +283,6 @@ namespace BoscaliSummer.Modules.Support.Visuals
         private bool capDone;
         private float day, scale = 1f, life = Life;
 
-        /// <summary>A STARFALL rod's strike: smaller particles and fewer of them, none of the long smoke column.</summary>
         public bool Small => scale < 0.95f;
 
         public void Begin(Vector3 point, float s = 1f)
@@ -318,7 +296,7 @@ namespace BoscaliSummer.Modules.Support.Visuals
             Vector3 normal = Vector3.up;
             if (Physics.Linecast(point + Vector3.up * 200f, point - Vector3.up * 400f, out RaycastHit hit, PhysicsLayers.StaticsMask)) { ground = hit.point; normal = hit.normal; }
             KineticRodStrikeVisuals.StampCrater(ground, normal, s);
-            if (!small) BoscaliSummer.Core.Fx.ParticleFx.Spawn("ops-rod-impact", ground, Quaternion.identity); // authored debris/skirt/embers on top
+            if (!small) BoscaliSummer.Core.Fx.ParticleFx.Spawn("ops-rod-impact", ground, Quaternion.identity);
             transform.localPosition = Vector3.zero;
             born = Time.time; nextStem = small ? float.MaxValue : 0f; nextCrater = small ? float.MaxValue : 0f; capDone = small;
             day = CineFx.Day01();
@@ -329,11 +307,11 @@ namespace BoscaliSummer.Modules.Support.Visuals
             try { SceneSingleton<BlastManager>.i?.AddBlast(ground.ToGlobalPosition(), 70f * s); } catch (System.Exception) { }
 
             float shade = Mathf.Lerp(0.38f, 1f, day);
-            // 1. the flash: a white-out, then a hot after-image
+
             Burst(flash, ground + Vector3.up * 14f * s, 1400f * s, 0.22f, new Color(1f, 1f, 1f, 1f));
             Burst(flash, ground + Vector3.up * 20f * s, 520f * s, 0.7f, new Color(1f, 0.92f, 0.78f, 1f));
             Burst(flash, ground + Vector3.up * 60f * s, 900f * s, small ? 0.6f : 1.2f, new Color(1f, 0.6f, 0.25f, 0.55f));
-            // 2. the dome burst: an additive hot core under a roiling fireball that cools to smoke
+
             for (int i = 0; i < N(70); i++)
             {
                 Vector3 dir = HalfSphere(0.2f);
@@ -345,7 +323,7 @@ namespace BoscaliSummer.Modules.Support.Visuals
                 Vector3 dir = HalfSphere(0.25f);
                 fireBody.Emit(new ParticleSystem.EmitParams { position = CineFx.ToSim(ground + dir * 14f * s + Vector3.up * 8f * s), velocity = dir * Random.Range(20f, 95f) * s, startSize = Random.Range(90f, 190f) * s, startLifetime = Random.Range(4f, small ? 5f : 7.5f), rotation = Random.Range(0f, 360f), startColor = new Color(shade, shade, shade, 1f) }, 1);
             }
-            // 3. the shock skirt: a dust wall running along the ground, and the lifted debris behind it
+
             for (int i = 0; i < N(170); i++)
             {
                 float a = Random.value * Mathf.PI * 2f;
@@ -368,10 +346,10 @@ namespace BoscaliSummer.Modules.Support.Visuals
                 float a = Random.value * Mathf.PI * 2f;
                 haze.Emit(new ParticleSystem.EmitParams { position = CineFx.ToSim(ground + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * Random.Range(0f, 350f) + Vector3.up * Random.Range(8f, 40f)), velocity = Random.insideUnitSphere * 3f, startSize = Random.Range(260f, 420f), startLifetime = Random.Range(30f, 45f), rotation = Random.Range(0f, 360f), startColor = new Color(shade * 0.62f, shade * 0.56f, shade * 0.5f, 1f) }, 1);
             }
-            // 4. the pressure ring and the condensation ring that races it
+
             Ring(0.0f, 2700f * s, 3.8f, new Color(0.9f, 0.82f, 0.7f, 0.5f), CineFx.RingAlpha);
             if (!small) Ring(0.12f, 3400f, 4.6f, new Color(0.95f, 0.97f, 1f, 0.55f), CineFx.RingAdd);
-            // 5. ejecta: stretched embers on ballistic arcs and dark chunks
+
             for (int i = 0; i < N(130); i++)
             {
                 Vector3 dir = HalfSphere(0.35f);
@@ -382,7 +360,7 @@ namespace BoscaliSummer.Modules.Support.Visuals
                 Vector3 dir = HalfSphere(0.5f);
                 chunks.Emit(new ParticleSystem.EmitParams { position = CineFx.ToSim(ground + Vector3.up * 8f), velocity = dir * Random.Range(50f, 190f) * s, startSize = Random.Range(5f, 12f) * s, startLifetime = Random.Range(3f, 6f), rotation = Random.Range(0f, 360f), startColor = new Color(0.1f, 0.09f, 0.08f, 1f) }, 1);
             }
-            // 6. lights, sound, ground shake
+
             flashLight.enabled = true; glowLight.enabled = true;
             flashLight.transform.position = ground + Vector3.up * 30f;
             glowLight.transform.position = ground + Vector3.up * 60f;
@@ -398,7 +376,6 @@ namespace BoscaliSummer.Modules.Support.Visuals
 
         private void Ring(float delay, float diameter, float life, Color c, Material m)
         {
-            // ring particles are horizontal billboards, emitted once: size over life does the expanding
             (m == CineFx.RingAdd ? ringsAdd : rings).Emit(new ParticleSystem.EmitParams { position = CineFx.ToSim(ground + Vector3.up * (4f + delay * 40f)), startSize = diameter, startLifetime = life, startColor = c }, 1);
         }
 
@@ -441,8 +418,7 @@ namespace BoscaliSummer.Modules.Support.Visuals
             chunks = CineFx.Layer(transform, "Debris chunks", CineFx.Smoke, 60, ParticleSystemRenderMode.Billboard, true);
             var gc = chunks.main; gc.gravityModifier = 1.2f; CineFx.Spin(chunks, 200f);
             CineFx.Tint(chunks, CineFx.Fade(0.02f, 0.75f, 0.9f));
-            // The stem slows to a crawl within ~10 s (strong dampen) and thins out from mid-life: with a weak dampen and a near-black middle the puffs climbed
-            // 600-900 m after the feed stopped and hung there as a detached black cloud for most of a minute.
+
             stem = CineFx.Layer(transform, "Smoke stem", CineFx.Smoke, 300, ParticleSystemRenderMode.Billboard, true);
             CineFx.Drag(stem, 0.012f, 6f); CineFx.Spin(stem, 8f); CineFx.Grow(stem, 0.55f, 2.8f, 0.55f); CineFx.Turbulence(stem, 16f, 0.07f);
             CineFx.Tint(stem, CineFx.Ramp(new Color(1f, 0.55f, 0.25f, 0f), 0f, new Color(0.6f, 0.45f, 0.32f, 0.85f), 0.06f, new Color(0.42f, 0.4f, 0.38f, 0.55f), 0.35f, new Color(0.55f, 0.54f, 0.53f, 0f), 1f));
@@ -455,7 +431,7 @@ namespace BoscaliSummer.Modules.Support.Visuals
 
             flashLight = MakeLight("Flash light", new Color(1f, 0.96f, 0.9f), 6000f);
             glowLight = MakeLight("Fire glow light", new Color(1f, 0.5f, 0.18f), 1800f);
-            // its own child: Begin moves the speaker to the strike, and on the root it carried every particle (emitted in origin space) off by the strike's map coordinates
+
             var boomAt = new GameObject("Boom audio");
             boomAt.transform.SetParent(transform, false);
             audioSource = CineFx.Speaker(boomAt, null, 1500f, 90000f, 1f);
@@ -483,7 +459,7 @@ namespace BoscaliSummer.Modules.Support.Visuals
             if (shakeStrength > 0f && age >= shakeAt)
             {
                 float k = (age - shakeAt) / 3f;
-                if (k < 1f) WorldEffectCamera.Shake(ground, 40000f, (1f - k) * (1f - k) * shakeStrength); // a STARFALL rod shakes at its own scale
+                if (k < 1f) WorldEffectCamera.Shake(ground, 40000f, (1f - k) * (1f - k) * shakeStrength);
                 else shakeStrength = 0f;
             }
             float shade = Mathf.Lerp(0.38f, 1f, day);
@@ -534,6 +510,5 @@ namespace BoscaliSummer.Modules.Support.Visuals
                 }, 1);
             }
         }
-
     }
 }

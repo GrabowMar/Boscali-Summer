@@ -2,8 +2,6 @@ using BoscaliSummer.Modules.Wing.Networking;
 using static BoscaliSummer.Modules.Wing.Domain.WmcText;
 namespace BoscaliSummer.Modules.Wing.Domain
 {
-    /// <summary>The wing's vitals for the header chips: the minimum fuel and ammo, and the first member (by slot order in the rows)
-    /// with each call.</summary>
     internal struct WingVitals
     {
         public int Count;
@@ -30,15 +28,10 @@ namespace BoscaliSummer.Modules.Wing.Domain
         }
     }
 
-    /// <summary>The bezel header's words (spec bezel v2 §3): the title and four vitals chips — FUEL, AMMO, THREAT, MODE — with their
-    /// state class (live, warn, danger, info, inert). The word carries the state; the colour repeats it.</summary>
     internal static class WmcHeader
     {
-
         public const string None = "—";
 
-        /// <summary>The same line on every tab: the wing, who is up and who is coming; a client says whose wing it shows (no maximum:
-        /// the client's own config is not the host's).</summary>
         public static string Title(int count, int max, int airborne, int inbound, bool client, bool stale, out string state)
         {
             string wing = "WING " + N(count) + (client ? "" : "/" + N(max));
@@ -54,7 +47,7 @@ namespace BoscaliSummer.Modules.Wing.Domain
             }
             state = "live";
             string up = count > 0 ? " · " + (airborne > 0 ? N(airborne) : "NONE") + " AIRBORNE" : "";
-            // The footer status leads with this: shed the inbound tail first, then the airborne count, to keep it short.
+
             string down = inbound > 0 ? " · " + N(inbound) + " INBOUND" : "";
             if ((wing + up + down).Length > 24) down = "";
             if ((wing + up).Length > 24) up = "";
@@ -98,8 +91,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             return "AMMO MIN " + WmcText.Percent(v.MinAmmo);
         }
 
-        /// <summary>A member defending a missile first, then hostile aircraft inside the leash (<paramref name="hostiles"/> &lt; 0:
-        /// not known here, as on a client).</summary>
         public static string Threat(in WingVitals v, int hostiles, out string state)
         {
             if (v.DefendingSlot >= 0)

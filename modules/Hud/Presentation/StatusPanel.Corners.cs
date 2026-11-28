@@ -10,10 +10,6 @@ using static BoscaliSummer.Core.Contracts.ScopeTone;
 
 namespace BoscaliSummer.Modules.Hud.Presentation
 {
-    // Native corner presentation: DL EVT LOG replaces the captured feed, TAC MAP dresses the minimised map.
-    // Feed text and plate are restored immediately when capture is unhealthy, chat opens or the presentation gate closes.
-    // One faint feathered shadow spans the occupied log, COMMS and status column. It shares their sway and follows Shade/Opacity;
-    // the sections add no shadows of their own.
     internal sealed partial class StatusPanel
     {
         private const int CornerQuads = 120;
@@ -21,38 +17,33 @@ namespace BoscaliSummer.Modules.Hud.Presentation
         private readonly NativeScreenCorners screenCorners = new NativeScreenCorners();
         private RectTransform cornerShade, cornerFurniture, cornerSurface;
         private Image leftShadow, mapShadow;
-        /// <summary>The minimised map's rectangle as last laid out, in design units from the canvas's top-left (<see cref="mapBoxed"/>: one was found).</summary>
+
         private BoardRect mapBox;
         private bool mapBoxed;
         private AvVector cornerVector;
         private ScopeText cornerText;
         private ScopeCanvas cornerCanvas;
-        /// <summary>The map's furniture as last laid out (design units from the canvas's top-left; what the offline check reads).</summary>
+
         private CornerFurniture mapFurniture;
-        /// <summary>The last paint put DL EVT LOG in charge of the feed corner (the game's plate and text are hidden while this holds).</summary>
+
         private bool feedLive;
         private bool seenFeedUp, seenMapUp;
-        /// <summary>Where the minimised map's north is on its frame as last laid out (the offline check reads it).</summary>
+
         private CornerLayout.MapNorth mapNorth;
         private Vector2 seenFeedSize, seenMapSize;
         private Vector3 seenFeedAt, seenMapAt;
-        /// <summary>The board's gate is shut (a pause, the maximised map, cinematic mode): set every frame by <see cref="TickNatives"/>.</summary>
+
         private bool cornersSuppressed;
-        /// <summary>How many times the native objects were looked for again (<see cref="FindCorners"/> starts it at 0; a stand-in render never looks).</summary>
+
         private int findTries = int.MaxValue;
         private float findAt;
 
-        /// <summary>Find the native feed and map (production), and look again a few times if they were not there yet.</summary>
         private void FindCorners()
         {
             findTries = 0;
             screenCorners.Find();
         }
 
-        /// <summary>
-        /// Every frame (<paramref name="tick"/> false: the board's <see cref="TickNatives"/>) and at the end of every present (<paramref name="tick"/> true): lay the corners out again if a native rectangle moved, grew or
-        /// came and went, always on a tick; stand them down, and give the feed's plate back, whenever the option is off or the board is stale (its update stopped) or gated; the board's own master switch does not stand them down. Fail open: the plate comes back the very frame the board's shade is not standing in for it.
-        /// </summary>
         private void CornersFrame(bool alive, bool tick)
         {
             if (!(alive && Options.Corners && !cornersSuppressed && canvasRect != null)) { StandDownCorners(); return; }
@@ -65,7 +56,7 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             bool feedUp = screenCorners.FeedUp, mapUp = screenCorners.MapUp && !BoscaliSummer.Core.Ui.MapTool.QuickMapActive;
             Vector2 feedSize = feedUp ? screenCorners.FeedBox.rect.size : default, mapSize = mapUp ? screenCorners.MapPlate.rect.size : default;
             Vector3 feedAt = feedUp ? screenCorners.FeedBox.position : default, mapAt = mapUp ? screenCorners.MapPlate.position : default;
-            // The log's state is looked at every frame: a row wiping in or fading, the chat input opening, the capture going quiet are all noticed at once, not at the next tick.
+
             bool charge = LogInCharge(feedUp);
             int signature = charge ? eventLog.Signature(LogClock(), Options.Declutter) : 0;
             bool moved = feedUp != seenFeedUp || mapUp != seenMapUp || feedSize != seenFeedSize || mapSize != seenMapSize || feedAt != seenFeedAt || mapAt != seenMapAt || charge != logCharge || signature != logSig;
@@ -73,27 +64,26 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             {
                 seenFeedUp = feedUp; seenMapUp = mapUp; seenFeedSize = feedSize; seenMapSize = mapSize; seenFeedAt = feedAt; seenMapAt = mapAt;
                 logCharge = charge; logSig = signature;
-                // A paint that throws leaves the game's feed alone (fail open): everything of ours stands down, so the plate and text come back this frame, and the failure is reported once.
+
                 try { PaintCorners(feedUp, mapUp); }
                 catch (System.Exception e) { StandDownCorners(); BoscaliSummer.Core.Diagnostics.PatchGuard.Report("Hud.Corners", e); }
             }
             CueFrame(tick);
             PaintLeftShadow();
             PaintMapBackdrop(mapUp);
-            // The game's plate and text are hidden only while our own log is up in the HUD: a hidden HUD canvas takes it with it and gives them back.
+
             bool hide = feedLive && logRoot != null && logRoot.gameObject.activeInHierarchy;
             screenCorners.HidePlate(hide);
             screenCorners.HideText(hide);
             LeftHudStack.NativeFeedBottomPx = hide ? 0f : screenCorners.FeedBottomPx();
         }
 
-        /// <summary>Corners off for now: nothing of ours shows and the feed's plate and text are the game's again.</summary>
         private void StandDownCorners()
         {
             screenCorners.HidePlate(false);
             screenCorners.HideText(false);
             screenCorners.HideMapPlate(false);
-            LeftHudStack.NativeFeedBottomPx = screenCorners.FeedBottomPx();      // the game's feed is the one on screen: the radio column goes under it
+            LeftHudStack.NativeFeedBottomPx = screenCorners.FeedBottomPx();
             if (cornerShade != null) Show(cornerShade, false);
             if (cornerFurniture != null) Show(cornerFurniture, false);
             StandDownLog();
@@ -106,7 +96,7 @@ namespace BoscaliSummer.Modules.Hud.Presentation
         {
             if (cornerFurniture != null) return true;
             if (canvasRect == null) return false;
-            if (cornerShade != null) UnityEngine.Object.Destroy(cornerShade.gameObject);      // the furniture died with its layer root: the shade is rebuilt with it
+            if (cornerShade != null) UnityEngine.Object.Destroy(cornerShade.gameObject);
             cornerShade = CornerRoot("BoscaliCornerShade", canvasRect);
             cornerShade.gameObject.AddComponent<VisorGlitchExempt>();
             cornerShade.SetAsFirstSibling();
@@ -114,7 +104,7 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             HudSprites.Slice(leftShadow, HudSprites.Feather);
             mapShadow = ShadeChild<Image>(cornerShade, "MapBackdrop");
             HudSprites.Slice(mapShadow, HudSprites.Feather);
-            cornerFurniture = CornerRoot("BoscaliCornerFurniture");      // Over.Data: the pieces drawn over the native HUD; the shade stays beneath it
+            cornerFurniture = CornerRoot("BoscaliCornerFurniture");
             cornerGroup = cornerFurniture.gameObject.AddComponent<CanvasGroup>();
             cornerGroup.ignoreParentGroups = true;
             cornerGroup.interactable = cornerGroup.blocksRaycasts = false;
@@ -126,10 +116,9 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             return true;
         }
 
-        /// <summary>A root as big as the HUD canvas (every child is placed from its top-left corner), off until the first paint.</summary>
         private RectTransform CornerRoot(string name, RectTransform parent = null)
         {
-            if (parent == null) parent = BoscaliSummer.Core.Ui.HudLayer.Ensure() ? BoscaliSummer.Core.Ui.HudLayer.Data : canvasRect;      // Over.Data unless the layer is missing
+            if (parent == null) parent = BoscaliSummer.Core.Ui.HudLayer.Ensure() ? BoscaliSummer.Core.Ui.HudLayer.Data : canvasRect;
             var go = new GameObject(name, typeof(RectTransform));
             go.SetActive(false);
             var rect = (RectTransform)go.transform;
@@ -141,7 +130,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             return rect;
         }
 
-        /// <summary>The roots follow the board's sway (<see cref="swayShift"/>), and the band stays hung from the top of the screen.</summary>
         private void PlaceCornerRoots()
         {
             if (logRoot != null) logRoot.offsetMin = logRoot.offsetMax = swayShift;
@@ -152,7 +140,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             cornerFurniture.offsetMin = cornerFurniture.offsetMax = swayShift;
         }
 
-        /// <summary>A native rectangle in canvas units from the canvas's top-left corner (x right, y down), through its world corners.</summary>
         private bool CanvasBox(RectTransform native, out float l, out float t, out float r, out float b)
         {
             native.GetWorldCorners(corners);
@@ -165,10 +152,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             return r - l > 4f && b - t > 4f;
         }
 
-        /// <summary>
-        /// Lay out and draw: DL EVT LOG over the feed's box when it is in charge of the corner (<see cref="PaintEventLog"/>), its shade (the sun band over the top-left and one cloud behind the block, baked when its size changes)
-        /// and the map's furniture, from the native rectangles. The feed's plate and text are hidden by the caller while the log is drawn here.
-        /// </summary>
         private void PaintCorners(bool feedUp, bool mapUp)
         {
             if (!(feedUp || mapUp))
@@ -188,7 +171,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             mapFurniture = map ? CornerLayout.Map(ml, mt, mr, mb, canvasH, k) : default;
             mapNorth = map ? CornerLayout.North(mapFurniture, screenCorners.MapTurnDeg) : default;
 
-            // The feed corner: the log, when it is in charge of it (else the game's feed is as the game made it and nothing of the log is up).
             feedLive = feed && LogInCharge(true) && PaintEventLog(l * k, t * k);
             if (!feedLive) BoscaliSummer.Core.Ui.LeftHudStack.LogBottom = 0f;
             if (!feedLive && logRoot != null) Show(logRoot, false);
@@ -196,15 +178,12 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             Show(cornerFurniture, map);
             PlaceOnGrid(cornerSurface, 0f, 0f, Whole(canvasW), Whole(canvasH));
             ScopeCanvas g = cornerCanvas;
-            g.Begin(Palette(), baseUnit, Whole(canvasH), pixel);      // also with no map: the surface is cleared, not left holding the frame it last drew
+            g.Begin(Palette(), baseUnit, Whole(canvasH), pixel);
             if (map && allow.Furniture) DrawMapFurniture(g, mapFurniture, mapNorth);
             g.End();
             cornerVector.Commit();
         }
 
-        /// <summary>
-        /// One faint feathered shadow behind the occupied left column, with no overlapping per-section shadows.
-        /// </summary>
         private void PaintLeftShadow()
         {
             float top = float.PositiveInfinity, bottom = 0f, lit = 0f;
@@ -222,7 +201,7 @@ namespace BoscaliSummer.Modules.Hud.Presentation
                 top = Mathf.Min(top, LeftHudStack.CueTop);
                 bottom = Mathf.Max(bottom, cueBottom); lit = Mathf.Max(lit, cueLit);
             }
-            float alpha = HudSprites.Backdrop * lit;      // the one backdrop (HudSprites.Backdrop), as behind the board, the map and the centre alerts
+            float alpha = HudSprites.Backdrop * lit;
             if (bottom <= 0f || alpha <= 0.001f)
             {
                 if (leftShadow != null) Show(leftShadow, false);
@@ -237,10 +216,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             Show(cornerShade, true);
         }
 
-        /// <summary>
-        /// The TAC MAP stands on the HUD's one backdrop (2026-10-28, user: "unify backgrounds"): the game's grey plate behind the minimised map is hidden while the restyle draws the map
-        /// (<see cref="NativeScreenCorners.HideMapPlate"/>, fail open) and a feathered patch of <see cref="HudSprites.Backdrop"/> stands behind the map instead, as behind the board and the left column.
-        /// </summary>
         private void PaintMapBackdrop(bool mapUp)
         {
             bool on = mapUp && mapBoxed;
@@ -257,7 +232,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             Show(cornerShade, true);
         }
 
-        /// <summary>TAC MAP (no corner brackets: user 2026-11-17): the caption shelf inside their lower left, and a small north tick with its "N" where the turning map's north meets the frame.</summary>
         private static void DrawMapFurniture(ScopeCanvas g, in CornerFurniture f, in CornerLayout.MapNorth north)
         {
             g.CaptionShelf(f.ShelfX, f.ShelfY, f.ShelfW, "TAC MAP");

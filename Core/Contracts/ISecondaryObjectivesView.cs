@@ -7,11 +7,6 @@ namespace BoscaliSummer.Core.Contracts
         IReadOnlyList<SecondaryObjectiveView> Objectives { get; }
         string Status { get; }
 
-        /// <summary>
-        /// How many contracts the local faction may hold accepted at once, or 0 when the
-        /// host does not report a ceiling. A panel reads 0 as "no ceiling to show" and
-        /// prints a plain count rather than inventing a limit.
-        /// </summary>
         int ActiveLimit { get; }
         bool IsFresh { get; }
         float SnapshotAgeSeconds { get; }
@@ -32,34 +27,31 @@ namespace BoscaliSummer.Core.Contracts
     internal enum ObjectivePhaseStatus : byte { Pending, Current, Done }
     internal enum ObjectiveAllegiance : byte { Unknown, Friendly, Hostile, Neutral }
 
-    /// <summary>What a live operation asks of a sortie; None means the card is not tied.</summary>
     internal enum FocusRole : byte { None = 0, Assault = 1, Defend = 2, Recon = 3 }
 
-    /// <summary>One card's link to the faction operation; the card's known site is also available before acceptance.</summary>
     internal sealed class SortieLink
     {
         public const int MaximumPlace = 40;
         public const float MaximumRadius = 1500f;
 
-        /// <summary>The operation id at issue time; 0 for a general sortie that is not tied.</summary>
         public int OperationId { get; }
-        /// <summary>None when OperationId is 0.</summary>
+
         public FocusRole Role { get; }
-        /// <summary>Operation place name, at most 40 characters, empty when not tied.</summary>
+
         public string Place { get; }
-        /// <summary>False once the operation closed or the staff moved on while the card lives.</summary>
+
         public bool OperationLive { get; }
-        /// <summary>X, Z and Radius are valid; true for offered cards too.</summary>
+
         public bool SiteKnown { get; }
-        /// <summary>Global metres; zero when the site is not known.</summary>
+
         public float X { get; }
-        /// <summary>Global metres; zero when the site is not known.</summary>
+
         public float Z { get; }
-        /// <summary>Site ring in metres, 0 to 1500 (the existing wire ceiling).</summary>
+
         public float Radius { get; }
-        /// <summary>The host counts the wing on station for this card, and only while SEND WING tasks it.</summary>
+
         public bool WingCounts { get; }
-        /// <summary>True when the card is tied to an operation.</summary>
+
         public bool Tied => OperationId > 0;
 
         public SortieLink(int operationId, FocusRole role, string place, bool operationLive, bool siteKnown,
@@ -84,7 +76,6 @@ namespace BoscaliSummer.Core.Contracts
         { Id = id; Title = title ?? string.Empty; Condition = condition ?? string.Empty; Status = status; Progress = progress; }
     }
 
-    /// <summary>Bounded host facts for presentation; no route or inferred gameplay state.</summary>
     internal sealed class ObjectiveTasking
     {
         public ObjectiveFamily Family { get; }
@@ -98,7 +89,7 @@ namespace BoscaliSummer.Core.Contracts
         public ObjectiveLifecycle Lifecycle { get; }
         public string AbortConsequence { get; }
         public ObjectiveAllegiance Allegiance { get; }
-        /// <summary>-1 = none; for a STRIKE COMMAND POST card the office id 0..63.</summary>
+
         public int SubjectId { get; }
         public int CurrentPhase
         {
@@ -141,10 +132,10 @@ namespace BoscaliSummer.Core.Contracts
         public float X { get; }
         public float Z { get; }
         public float Radius { get; }
-        /// <summary>The pilot who accepted this faction-wide contract, for display only.</summary>
+
         public string AcceptedBy { get; }
         public ObjectiveTasking Tasking { get; }
-        /// <summary>Null = not tied to an operation.</summary>
+
         public SortieLink Link { get; }
 
         public SecondaryObjectiveView(int id, string title, string description, string target,

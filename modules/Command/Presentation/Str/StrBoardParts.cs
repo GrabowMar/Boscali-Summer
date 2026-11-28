@@ -7,17 +7,13 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Command.Presentation
 {
-    /// <summary>
-    /// A part that copies the model. It reads no service, clock or status string; a press goes to the hub through <see cref="Controls"/>, and
-    /// a part registers the ids it shows when it binds and nothing while it is hidden.
-    /// </summary>
     internal abstract class StrPart : AvPart
     {
         protected static readonly StrAct Allowed = new StrAct(StrWhy.None, "");
 
         protected readonly StrControls Controls;
         protected readonly IStrHub Hub;
-        /// <summary>The model of the last bind; presses read the live model through it, never a copy of one row.</summary>
+
         protected StrViewModel Vm;
 
         protected StrPart(RectTransform parent, string name, StrControls controls, IStrHub hub)
@@ -30,7 +26,6 @@ namespace BoscaliSummer.Modules.Command.Presentation
         private AvSlot lastSlot;
         private bool placed;
 
-        /// <summary>Remembers the slot the flow gave this part, so a bind can place it again (see <see cref="Bind"/>).</summary>
         public override void Place(AvSlot slot)
         {
             lastSlot = slot;
@@ -42,24 +37,20 @@ namespace BoscaliSummer.Modules.Command.Presentation
         {
             Vm = vm;
             Apply(vm);
-            // The flow re-lays a page only when a part's height moved. A change that only moves children inside the same height (the lock chip of a pick,
-            // a REDIRECT button that turns on) would leave them unplaced at the part's origin, a black block over the card, so a part that has been placed
-            // places itself again in its slot after every bind. A height change still goes through the flow, which places with the new slot.
+
             if (placed && Shown) Place(lastSlot);
         }
 
         protected abstract void Apply(StrViewModel vm);
 
-        /// <summary>A text child: single line that shrinks toward the 11 px floor, or wrapped (the part measures it).</summary>
         protected TMP_Text Text(RectTransform parent, string name, AvTextRole role, TextAlignmentOptions align = TextAlignmentOptions.MidlineLeft, bool wrap = false)
         {
             TMP_Text t = AvText.Make(parent, name, role, "", align, wrap);
             AvText.Fit(t, wrap);
-            t.raycastTarget = false;   // text never takes a click: the frame under it does
+            t.raycastTarget = false;
             return t;
         }
 
-        /// <summary>LOCATE: allowed while the item has a known place on the map.</summary>
         protected StrAct LocateGate(StrItemId id) => StrAnchors.LocateGate(Vm, id);
 
         protected StrAct Locate(StrItemId id)
@@ -69,7 +60,6 @@ namespace BoscaliSummer.Modules.Command.Presentation
         }
     }
 
-    /// <summary>A part with one layout pass: <see cref="Lay"/> measures when <c>place</c> is false and places its children when true, so Measure and Place cannot disagree. A hidden part measures nothing.</summary>
     internal abstract class StrLaidPart : StrPart
     {
         protected StrLaidPart(RectTransform parent, string name, StrControls controls, IStrHub hub) : base(parent, name, controls, hub) { }
@@ -85,7 +75,6 @@ namespace BoscaliSummer.Modules.Command.Presentation
         }
     }
 
-    /// <summary>A kit button that shows its gate: a disabled one carries the reason as its hover help, and its id is registered with the live gate and the hub call.</summary>
     internal sealed class StrButton
     {
         private readonly AvControl control;
@@ -104,7 +93,6 @@ namespace BoscaliSummer.Modules.Command.Presentation
 
         private void OnClick() => press?.Invoke();
 
-        /// <summary>Shows the gate now and registers <paramref name="id"/>. <paramref name="whenAllowed"/> is the hover help of an enabled button.</summary>
         internal void Bind(StrControls controls, string id, string text, Func<StrAct> gate, string whenAllowed, bool latched = false)
         {
             StrAct g = gate();
@@ -127,10 +115,6 @@ namespace BoscaliSummer.Modules.Command.Presentation
         internal void Restyle() => control.Restyle();
     }
 
-    /// <summary>
-    /// The banner above the board: why there is no board (the one blocking reason) or what the staff is doing, with a split-flap countdown.
-    /// Hidden while an operation runs on a current report.
-    /// </summary>
     internal sealed class StrBannerPart : StrLaidPart
     {
         private const float Pad = 10f, TagW = 34f;
@@ -235,10 +219,6 @@ namespace BoscaliSummer.Modules.Command.Presentation
         public override void Restyle() => Paint();
     }
 
-    /// <summary>
-    /// CAUTIOUS, STEADY, BOLD with the rule the staff really applies printed under them, and REPLAN, the quiet two-press call-off. One row, between the
-    /// operation or tickets and the platforms; the page plan decides whether the mode has one.
-    /// </summary>
     internal sealed class StrPostureRow : StrPart
     {
         private static readonly TheaterWarPosture[] Postures = { TheaterWarPosture.Cautious, TheaterWarPosture.Steady, TheaterWarPosture.Bold };
@@ -267,7 +247,7 @@ namespace BoscaliSummer.Modules.Command.Presentation
         protected override void Apply(StrViewModel vm)
         {
             StrPagePlan plan = StrPagePlan.For(vm.Mode);
-            bool on = plan.Posture && !StrNation.Active;   // the nation desk shows the WAR PLAN row instead
+            bool on = plan.Posture && !StrNation.Active;
             SetShown(on);
             if (!on) return;
             for (int i = 0; i < 3; i++)
@@ -311,7 +291,6 @@ namespace BoscaliSummer.Modules.Command.Presentation
         }
     }
 
-    /// <summary>One of the staff's proposals as a ticket: plate (number, default or open, wave price), kind, place, risk, lane, aim, PICK and LOCATE.</summary>
     internal sealed class StrProposalTicket : StrLaidPart
     {
         private const float Pad = 8f, PlateW = 56f, ButtonW = 88f, LaneH = 12f;
@@ -420,7 +399,6 @@ namespace BoscaliSummer.Modules.Command.Presentation
         }
     }
 
-    /// <summary>A compact platform lane (P1..P8): tag, place, status, the tug-of-war bar, share and trend, and REDIRECT or the reason there is no offer. A lane is also a locate target.</summary>
     internal sealed class StrFrontLane : StrPart
     {
         private const float Pad = 8f, TagW = 38f, ButtonW = 108f, LaneW = 88f, PercentW = 52f;
@@ -456,7 +434,7 @@ namespace BoscaliSummer.Modules.Command.Presentation
         protected override void Apply(StrViewModel vm)
         {
             StrPagePlan plan = StrPagePlan.For(vm.Mode);
-            row = plan.Lanes ? LaneAt(vm) : null;   // a mode with no report shows no lane: the banner already says why
+            row = plan.Lanes ? LaneAt(vm) : null;
             SetShown(row != null);
             if (row == null) return;
             {
@@ -469,7 +447,7 @@ namespace BoscaliSummer.Modules.Command.Presentation
                 AvText.Set(trend, r.TrendText);
                 AvText.Set(offer, r.OfferText);
                 lane.Set(r.Pressure, r.Trend);
-                // REDIRECT while an operation lives and the staff offers this platform; otherwise the offer word or the reason there is none.
+
                 hasButton = vm.Effort.Live && !r.Offer.IsNone;
                 redirect.SetActive(hasButton);
                 if (hasButton)
@@ -485,7 +463,6 @@ namespace BoscaliSummer.Modules.Command.Presentation
 
         private static readonly StrAct Gone = new StrAct(StrWhy.Gone, "THIS PLATFORM IS NO LONGER ON THE BOARD");
 
-        /// <summary>The nth lane the plan keeps: the proposals board hides the fronts its tickets already carry.</summary>
         private StrFrontRow LaneAt(StrViewModel vm)
         {
             int seen = 0;

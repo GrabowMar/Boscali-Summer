@@ -7,7 +7,6 @@ namespace BoscaliSummer.Modules.Skylark
     {
         internal static void Refit(Transform aircraft, Dictionary<string, Transform> nodes)
         {
-            // Fitting dimensions come from the current Blueprinter art, whose fan spacing is 1.15 times the original.
             float size = SkylarkTemplate.Scale / 1.15f;
             SkylarkCanopyProfile.Refit(aircraft, nodes, size);
             FitChin(aircraft, nodes, size);
@@ -29,8 +28,6 @@ namespace BoscaliSummer.Modules.Skylark
                 !nodes.TryGetValue("GunBarrel", out Transform barrel) ||
                 !nodes.TryGetValue("GunMuzzle", out Transform muzzle)) return;
 
-            // Keep the visual gimbal centred on the native hardpoint. The muzzle moves with the shortened
-            // barrel in its neutral pose; its authored transform stays outside the visual recoil stroke.
             Vector3 originalMount = mount.position;
             Vector3 barrelTip = barrel.InverseTransformPoint(muzzle.position);
             Vector3 raised = aircraft.TransformVector(new Vector3(0f, .052f, .035f) * size);
@@ -41,8 +38,6 @@ namespace BoscaliSummer.Modules.Skylark
             barrel.localScale = Vector3.Scale(barrel.localScale, new Vector3(.86f, .81f, .84f));
             muzzle.position = barrel.TransformPoint(barrelTip);
 
-            // Two tapered cheeks leave a channel for the spring stow and clearance for the gimbal below.
-            // The aft end follows the shallow nose-wheel enclosure and the front end meets the radome.
             var sections = new (float Z, float OuterX, float OuterY, float InnerX, float InnerY)[]
             {
                 (-.28f, .257f, .056f, .141f, -.021f),
@@ -70,7 +65,6 @@ namespace BoscaliSummer.Modules.Skylark
             }
             Transform fairing = shell.AttachInAircraftFrame("ChinFairing", aircraft, nodes["Fuselage_Nose"], originalMount, size, SkylarkMeshKit.Graphite, nodes);
 
-            // Clamshell chin bay doors hinged along the lower cheek lips; they close flush under the stowed barrel and swing out to fire.
             int gunLayer = fairing.gameObject.layer;
             foreach (int side in new[] { -1, 1 })
             {
@@ -91,7 +85,6 @@ namespace BoscaliSummer.Modules.Skylark
                 nodes[doorName] = door.Attach(doorName, fairing, new Vector3(side * .124f, -.066f, .10f), Quaternion.identity, Vector3.one, SkylarkMeshKit.Ceramic, gunLayer);
             }
 
-            // Halberd electromagnetic accelerator collars (GunCoil0..5), side busbars, breech block, and muzzle ring in GunBarrel's local Y-axis frame.
             for (int i = 0; i < 6; i++)
             {
                 string coilName = "GunCoil" + i;
@@ -103,16 +96,16 @@ namespace BoscaliSummer.Modules.Skylark
             }
 
             var barrelKit = new SkylarkMeshKit.Builder();
-            barrelKit.Box(new Vector3(0f, .08f, .01f), new Vector3(.175f, .16f, .135f)); // breech capacitor block
-            barrelKit.Box(new Vector3(-.112f, .54f, 0f), new Vector3(.020f, .78f, .036f)); // port busbar rail
-            barrelKit.Box(new Vector3(.112f, .54f, 0f), new Vector3(.020f, .78f, .036f)); // starboard busbar rail
-            barrelKit.HollowRing(new Vector3(0f, .96f, 0f), Vector3.up, .054f, .086f, .055f, 12); // muzzle accelerator ring
+            barrelKit.Box(new Vector3(0f, .08f, .01f), new Vector3(.175f, .16f, .135f));
+            barrelKit.Box(new Vector3(-.112f, .54f, 0f), new Vector3(.020f, .78f, .036f));
+            barrelKit.Box(new Vector3(.112f, .54f, 0f), new Vector3(.020f, .78f, .036f));
+            barrelKit.HollowRing(new Vector3(0f, .96f, 0f), Vector3.up, .054f, .086f, .055f, 12);
             barrelKit.Attach("Fittings_HalberdBarrel", barrel, Vector3.zero, Quaternion.identity, Vector3.one, SkylarkMeshKit.DarkAlloy, gunLayer);
 
             var gimbalKit = new SkylarkMeshKit.Builder();
             gimbalKit.Cylinder(new Vector3(-.155f, 0f, 0f), new Vector3(-.11f, 0f, 0f), .078f, .078f, 12);
             gimbalKit.Cylinder(new Vector3(.11f, 0f, 0f), new Vector3(.155f, 0f, 0f), .078f, .078f, 12);
-            gimbalKit.Box(new Vector3(0f, -.13f, .01f), new Vector3(.14f, .12f, .11f)); // rear feed housing
+            gimbalKit.Box(new Vector3(0f, -.13f, .01f), new Vector3(.14f, .12f, .11f));
             gimbalKit.Attach("Fittings_HalberdGimbal", pitch, Vector3.zero, Quaternion.identity, Vector3.one, SkylarkMeshKit.DarkAlloy, gunLayer);
 
             var opticsKit = new SkylarkMeshKit.Builder();
@@ -136,14 +129,13 @@ namespace BoscaliSummer.Modules.Skylark
             }
             seat.AttachInAircraftFrame("Fittings_OpticalSeat", aircraft, nodes["Fuselage_Nose"], sensor.position, size, SkylarkMeshKit.Ceramic, nodes);
             sensor.position -= aircraft.up * (.023f * size);
-            // This node was exported with local Z up. Retain its faceted lens while sinking its tall base.
+
             sensor.localScale = Vector3.Scale(sensor.localScale, new Vector3(.92f, 1f, .78f));
             if (sensor.TryGetComponent(out Renderer lens)) lens.sharedMaterial = SkylarkMeshKit.Optical;
         }
 
         private static void FitEnginePanels(Transform aircraft, Dictionary<string, Transform> nodes, float size)
         {
-            // Shallow dielectric covers and narrow cooling slots on the turbine shoulders.
             Transform engine = nodes["Fuselage_Engine"];
             var covers = new SkylarkMeshKit.Builder();
             var slots = new SkylarkMeshKit.Builder();
@@ -173,7 +165,7 @@ namespace BoscaliSummer.Modules.Skylark
         private static void FitAirbrakes(Transform aircraft, Dictionary<string, Transform> nodes, float size)
         {
             if (!nodes.TryGetValue("Fuselage_Engine", out Transform engine)) return;
-            // Flush dorsal speedbrake petals aft of the turbine covers on Fuselage_Engine (slope -13 deg aft).
+
             Quaternion slope = Quaternion.Euler(-13f, 0f, 0f);
             foreach (string side in new[] { "L", "R" })
             {
@@ -189,7 +181,6 @@ namespace BoscaliSummer.Modules.Skylark
                 petal.Attach("AirbrakePetal_" + side, hinge, Vector3.zero, Quaternion.identity, Vector3.one, SkylarkMeshKit.Graphite, engine.gameObject.layer);
                 nodes["Airbrake_" + side] = hinge;
 
-                // Recessed bay floor & hydraulic piston under the petal.
                 var well = new SkylarkMeshKit.Builder();
                 well.Box(new Vector3(0f, -.024f, -.22f), new Vector3(.145f, .014f, .39f));
                 well.Attach("Fittings_AirbrakeWell_" + side, engine, hinge.localPosition, hinge.localRotation, Vector3.one * size, SkylarkMeshKit.PrimerInterior, engine.gameObject.layer, castShadows: false);
@@ -252,14 +243,13 @@ namespace BoscaliSummer.Modules.Skylark
 
         private static void FitPylons(Transform aircraft, Dictionary<string, Transform> nodes, float size)
         {
-            // Sway braces, ejector rack lugs and umbilical fairings on underwing/belly pylons and tip launch rails.
             void DressPylon(string pylonName, string anchorName, float halfSpan)
             {
                 if (!nodes.TryGetValue(pylonName, out Transform pylon) || !nodes.TryGetValue(anchorName, out Transform anchor)) return;
                 var rack = new SkylarkMeshKit.Builder();
                 rack.Box(new Vector3(0f, .032f, 0f), new Vector3(.085f, .045f, halfSpan * 1.6f));
-                rack.Box(new Vector3(0f, .012f, -halfSpan * .52f), new Vector3(.17f, .024f, .035f)); // aft sway brace
-                rack.Box(new Vector3(0f, .012f, halfSpan * .52f), new Vector3(.17f, .024f, .035f)); // fwd sway brace
+                rack.Box(new Vector3(0f, .012f, -halfSpan * .52f), new Vector3(.17f, .024f, .035f));
+                rack.Box(new Vector3(0f, .012f, halfSpan * .52f), new Vector3(.17f, .024f, .035f));
                 rack.Cylinder(new Vector3(.036f, .015f, .06f), new Vector3(.036f, .055f, .16f), .010f, .010f, 8);
                 rack.AttachInAircraftFrame("Fittings_" + pylonName + "_Rack", aircraft, pylon, anchor.position, size, SkylarkMeshKit.DarkAlloy);
             }
@@ -275,7 +265,7 @@ namespace BoscaliSummer.Modules.Skylark
                 float sign = side == "L" ? 1f : -1f;
                 var shoe = new SkylarkMeshKit.Builder();
                 shoe.Box(new Vector3(sign * .018f, 0f, 0f), new Vector3(.036f, .054f, .62f));
-                shoe.Box(new Vector3(sign * .022f, 0f, .33f), new Vector3(.028f, .040f, .06f)); // umbilical nose cap
+                shoe.Box(new Vector3(sign * .022f, 0f, .33f), new Vector3(.028f, .040f, .06f));
                 shoe.AttachInAircraftFrame("Fittings_Rail_" + side + "_Shoe", aircraft, rail, hp.position, size, SkylarkMeshKit.DarkAlloy);
             }
         }
@@ -287,9 +277,9 @@ namespace BoscaliSummer.Modules.Skylark
             var seat = new SkylarkMeshKit.Builder();
             Vector3 headbox = new Vector3(0f, .47f, -.16f);
             seat.Box(headbox, new Vector3(.23f, .24f, .14f));
-            seat.Box(new Vector3(-.10f, .59f, -.17f), new Vector3(.032f, .06f, .05f)); // canopy breaker horn L
-            seat.Box(new Vector3(.10f, .59f, -.17f), new Vector3(.032f, .06f, .05f)); // canopy breaker horn R
-            seat.Box(new Vector3(0f, .24f, -.18f), new Vector3(.28f, .36f, .09f)); // seat back
+            seat.Box(new Vector3(-.10f, .59f, -.17f), new Vector3(.032f, .06f, .05f));
+            seat.Box(new Vector3(.10f, .59f, -.17f), new Vector3(.032f, .06f, .05f));
+            seat.Box(new Vector3(0f, .24f, -.18f), new Vector3(.28f, .36f, .09f));
             seat.AttachInAircraftFrame("Cockpit_Ext_Headbox", aircraft, cockpit, pilot.position, size, SkylarkMeshKit.Ceramic);
             Transform node = cockpit.Find("Cockpit_Ext_Headbox");
             if (node != null) node.gameObject.layer = extLayer;

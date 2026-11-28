@@ -3,23 +3,8 @@ using System.Text;
 
 namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 {
-    /// <summary>
-    /// Presentation vocabulary for the MIS board: vanilla objective types and the
-    /// dynamic-operations contract titles, each mapped to a glyph shape and a readable
-    /// family label.
-    ///
-    /// This mapping lives in Command because the glyph language is Command's. The contract
-    /// view carries only the player-facing title, so a title the dynamic-operations pool
-    /// adds later keeps the generic flag and SECONDARY family instead of breaking the panel.
-    /// </summary>
     internal static class MfdMissionLabels
     {
-
-        /// <summary>
-        /// Counts objectives by readable tag, most common first, ties in first-seen order so
-        /// a live board never reshuffles itself between refreshes. Null or empty input has no
-        /// summary to show.
-        /// </summary>
         public static string TypeSummary(IEnumerable<string> typeNames)
         {
             if (typeNames == null) return "";
@@ -32,8 +17,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 counts[label] = count + 1;
             }
             if (order.Count == 0) return "";
-            // Stable insertion sort, most common first: ties keep first-seen order, so a
-            // live board never reshuffles itself between refreshes. No LINQ on the path.
+
             for (int i = 1; i < order.Count; i++)
             {
                 string candidate = order[i];
@@ -55,7 +39,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             return text.ToString();
         }
 
-        /// <summary>Maps a vanilla <c>ObjectiveType</c> name to a short readable tag.</summary>
         public static string ObjectiveTypeLabel(string typeName)
         {
             switch (typeName)

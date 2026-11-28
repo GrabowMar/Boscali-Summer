@@ -13,18 +13,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Events.Runtime
 {
-    /// <summary>
-    /// Host-authoritative world-event director. Rolls one curated event at a time on a
-    /// randomized gap, keeps a bounded mission history, and publishes its live modifier
-    /// through <see cref="IActiveEventsView"/>. Clients mirror the broadcast state; the
-    /// host applies it in-process and never round-trips.
-    ///
-    /// <para>The director grades its rolls: minor weather, a medium move on one price, and
-    /// rare scripted superevents aimed at the leading or losing side. A superevent's beats
-    /// run from the catalog's authored table and its effects stay inside real seams —
-    /// support prices, faction funds, per-player allocation, and the vanilla convoy queue
-    /// the side already owns.</para>
-    /// </summary>
     internal sealed class EventsManager : MonoBehaviour, ISceneService, IActiveEventsView
     {
         private const float TickSeconds = 1f;
@@ -50,16 +38,6 @@ namespace BoscaliSummer.Modules.Events.Runtime
         private int missionGeneration;
         private int rotationCounter;
 
-        /// <summary>
-        /// One real-random value drawn per process launch. <see cref="missionGeneration"/> and
-        /// <see cref="rotationCounter"/> both restart at the same values on every fresh game
-        /// process, so without this salt the host's very first rolls of every session hash to
-        /// the same seed and the theater opens on the same event every time the game is
-        /// relaunched. Folding in a per-process salt keeps the roll itself pure and
-        /// reproducible within one host's run while breaking that cross-session repeat; it
-        /// never needs to match across peers because only the host ever calls
-        /// <see cref="EventDirector.Select"/>.
-        /// </summary>
         private int processSalt;
         private int currentIndex = -1;
         private int targetHash;
@@ -86,20 +64,12 @@ namespace BoscaliSummer.Modules.Events.Runtime
         public event Action<int, float> MoraleAwarded;
         public IReadOnlyList<ActiveEventView> History => history;
 
-        /// <summary>Ground ownership read at 1 Hz on every peer, for the director readout.</summary>
         internal TheaterBalance Balance => balance;
 
-        /// <summary>Supers fired this mission; the host owns the count, clients read a mirror.</summary>
         internal int SupersFired => supersFired;
 
-        /// <summary>
-        /// Bumped every time a superevent begins on this peer — host at roll, client at
-        /// receive. The alert overlay shows each serial once, so a late joiner still gets
-        /// the notice for a super already running.
-        /// </summary>
         internal int SuperSerial { get; private set; }
 
-        /// <summary>True when the active event's modifier applies to the local player's side.</summary>
         internal bool LocalTargeted
         {
             get
@@ -111,8 +81,6 @@ namespace BoscaliSummer.Modules.Events.Runtime
                        hash == targetHash && targetHash != 0;
             }
         }
-
-        // ---- Pricing (IActiveEventsView) ---------------------------------------------------
 
         public float SupportCostMultiplier => SupportCostMultiplierFor(LocalPlayerId());
 
@@ -164,8 +132,6 @@ namespace BoscaliSummer.Modules.Events.Runtime
                 definition.SupportCostMultiplier, GameAccess.IsServer()
                     ? settings.EffectStrength.Value : replicatedStrength);
 
-        // ---- Lifecycle --------------------------------------------------------------------
-
         public void Configure(EventsSettings configuration, EventsNet transport)
         {
             settings = configuration;
@@ -210,10 +176,7 @@ namespace BoscaliSummer.Modules.Events.Runtime
         private void Update()
         {
             if (settings == null) return;
-            // The host owns rotation, so its switch really stops the director. A client
-            // cannot opt out of a host-authoritative price: turning it off there hides the
-            // presentation (panel and alert check the same switch) while the mirror keeps
-            // running, so this peer still predicts the price the host will charge.
+
             if (!settings.Enabled.Value && GameAccess.IsServer())
             {
                 if (wasEnabled) ResetForScene();
@@ -233,8 +196,7 @@ namespace BoscaliSummer.Modules.Events.Runtime
 
             float now = mission.MissionTime;
             if (!float.IsFinite(now)) return;
-            // A warm restart of the same mission rewinds the clock under an unchanged
-            // identity; without this the director would stay quiet until it caught up.
+
             if (now + 0.001f < lastMissionTime)
             {
                 ResetForScene();
@@ -250,12 +212,11 @@ namespace BoscaliSummer.Modules.Events.Runtime
 
             if (GameAccess.IsServer())
             {
-                if (!tickGate.Due(now, TickSeconds, 0.875f)) return;   // 1 Hz slot .875 (table in HighCommandManager); the balance read above runs first in every Update, so it precedes the first roll
+                if (!tickGate.Due(now, TickSeconds, 0.875f)) return;
                 TickHost(now);
             }
             else if (current != null && now >= currentEnd)
             {
-                // A missed end broadcast still retires locally at the stamped time.
                 Retire();
             }
         }
@@ -268,17 +229,10 @@ namespace BoscaliSummer.Modules.Events.Runtime
             missionGeneration++;
         }
 
-        // ---- Superevent beats on the ticker ------------------------------------------------
-
         private string beatsEvent;
         private float beatsStart;
         private int beatsAnnounced;
 
-        /// <summary>
-        /// Each timed beat of a superevent's script lands on the board's ticker as it comes due ("SUPEREVENT · TITLE" over the beat's label), on every peer from the event the
-        /// host broadcast: the pilot sees the second and third act, not only the opening alert. A beat already past when this peer first sees the event is not replayed.
-        /// Presentation only, client-local.
-        /// </summary>
         private void AnnounceBeats(float now)
         {
             ActiveEventView view = current;
@@ -296,14 +250,6 @@ namespace BoscaliSummer.Modules.Events.Runtime
                 board.Notice("events", HudTone.Caution, "SUPEREVENT · " + view.Title.ToUpperInvariant(), step.Label.ToUpperInvariant());
         }
 
-        // ---- Theater balance ---------------------------------------------------------------
-
-        /// <summary>
-        /// Counts ground airbase custody, 1 Hz on every peer: the same networked ownership
-        /// the map shows, so host and clients agree on who is losing. Carriers hold no
-        /// ground and are skipped. Also refreshes the player-to-side map the targeted
-        /// pricing resolves through.
-        /// </summary>
         private void RefreshBalance()
         {
             if (Time.unscaledTime < nextBalance) return;
@@ -391,8 +337,6 @@ namespace BoscaliSummer.Modules.Events.Runtime
             return hash == 0 ? 1 : hash;
         }
 
-        // ---- Host rotation ----------------------------------------------------------------
-
         private void TickHost(float now)
         {
             if (current == null)
@@ -418,7 +362,6 @@ namespace BoscaliSummer.Modules.Events.Runtime
             }
             if (now >= nextHeartbeat)
             {
-                // Cheap resend: covers a late joiner and a dropped broadcast alike.
                 nextHeartbeat = now + HeartbeatSeconds;
                 network?.Broadcast((sbyte)currentIndex, targetHash, currentStart, currentEnd,
                     settings.EffectStrength.Value);
@@ -448,8 +391,6 @@ namespace BoscaliSummer.Modules.Events.Runtime
             targetName = targetFaction?.faction != null ? targetFaction.faction.factionName : targetName;
             if (definition.Target != EventTarget.All && targetFaction == null)
             {
-                // The side vanished between roll and start; the event runs unaimed rather
-                // than charging the wrong faction.
                 targetHash = 0;
             }
             current = View(definition, currentStart, currentEnd);
@@ -506,8 +447,6 @@ namespace BoscaliSummer.Modules.Events.Runtime
             targetFaction = null;
         }
 
-        // ---- Scripted beats (host) ---------------------------------------------------------
-
         private void RunScript(float now)
         {
             EventDefinition definition = EventCatalog.At(currentIndex);
@@ -521,12 +460,6 @@ namespace BoscaliSummer.Modules.Events.Runtime
             }
         }
 
-        /// <summary>
-        /// Fires one authored beat against the event's target side. Allocation and funds are
-        /// real host-side credits; a convoy is funded and queued through the vanilla group
-        /// the side already owns. Every beat is a no-op below EffectStrength 0, and a beat
-        /// that cannot resolve its side is skipped, never guessed.
-        /// </summary>
         private void FireStep(EventDefinition definition, EventStep step)
         {
             if (step == null || step.Effect == EventEffect.None || settings == null) return;
@@ -584,15 +517,10 @@ namespace BoscaliSummer.Modules.Events.Runtime
             }
         }
 
-        /// <summary>
-        /// Queues the cheapest ready vanilla group. The beat may cover a bounded shortfall,
-        /// so an otherwise empty treasury does not turn the event's battlefield move into
-        /// a silent no-op. Nothing is spawned here; the game deploys the group itself.
-        /// </summary>
         private void FundConvoy(FactionHQ hq, float subsidy)
         {
             if (hq == null || hq.faction == null) return;
-            // The pool has one door (the reinforcement desk's), so every convoy it pays is priced, gated and written to the staff log.
+
             if (!ModuleServices.TryGet(out IConvoyPurchase purchase))
             {
                 Plugin.Logger?.LogInfo("[Events] Convoy beat skipped: no reinforcement desk.");
@@ -604,15 +532,12 @@ namespace BoscaliSummer.Modules.Events.Runtime
                 Plugin.Logger?.LogInfo("[Events] Convoy beat skipped for " + hq.faction.factionName + ": " + why + ".");
         }
 
-        // ---- Client apply -----------------------------------------------------------------
-
         internal void ApplyRemote(sbyte catalogIndex, int remoteTargetHash, float start, float end,
             float effectStrength)
         {
             if (!float.IsFinite(start) || !float.IsFinite(end) || !float.IsFinite(effectStrength) ||
                 effectStrength < 0f || effectStrength > 2f) return;
-            // A valid snapshot can precede this manager's first Update after native mission synchronization.
-            // Establish that mission before applying it, so the following Update does not clear the new state.
+
             if (MissionManager.CurrentMission != null) EnsureMission(MissionManager.CurrentMission);
             replicatedStrength = effectStrength;
             if (catalogIndex < 0)
@@ -629,7 +554,7 @@ namespace BoscaliSummer.Modules.Events.Runtime
                 if (current != null) Retire();
                 currentIndex = catalogIndex;
             }
-            // Retire() clears the target, so the new one lands after it.
+
             targetHash = remoteTargetHash;
             if (changed && applied != null && applied.Tier == EventTier.Super)
             {
@@ -645,18 +570,12 @@ namespace BoscaliSummer.Modules.Events.Runtime
 
         private void NotifyStarted()
         {
-            // Presentation observers must never interrupt event rotation or replication.
             if (EventStarted == null) return;
             foreach (Action<ActiveEventView> observer in EventStarted.GetInvocationList())
                 try { observer(current); }
                 catch (Exception error) { Plugin.Logger?.LogWarning("[Events] event observer failed: " + error.Message); }
         }
 
-        /// <summary>
-        /// One transient HUD line where the board exists: the pilot should hear about a
-        /// superevent without opening the map. Presentation only, client-local, and a
-        /// missing board changes nothing.
-        /// </summary>
         private void Announce(EventDefinition definition)
         {
             if (!ModuleServices.TryGet(out IHudBoard board) || settings == null) return;
@@ -681,8 +600,6 @@ namespace BoscaliSummer.Modules.Events.Runtime
             }
             return null;
         }
-
-        // ---- View -------------------------------------------------------------------------
 
         private ActiveEventView View(EventDefinition definition, float start, float end)
         {

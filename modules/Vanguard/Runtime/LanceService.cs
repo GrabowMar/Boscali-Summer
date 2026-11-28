@@ -12,7 +12,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Vanguard.Runtime
 {
-    /// <summary>Private Gun handles for the LANCE charge cycle. Missing members fall back to vanilla fire.</summary>
     internal static class LanceAccess
     {
         public static bool Available { get; private set; }
@@ -51,14 +50,12 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
 
     internal enum LancePhase : byte { Idle, Charging, Cycling, Recharging, Fault }
 
-    /// <summary>What a pod looks like right now; the same record drives HUD, strips, barrel and audio on every peer.</summary>
     internal struct LanceLook
     {
         public float Charge, Heat, SinceShot, LastPower, Recharge01;
         public bool Charging, Fault;
     }
 
-    /// <summary>One LANCE gun. The owner peer runs the state machine; other peers mirror it from LanceFx messages.</summary>
     internal sealed class LancePod
     {
         public readonly Gun Gun;
@@ -69,7 +66,7 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
         public float HoldStart, LastHold, Heat, CycleEnd, ReadyAt, RechargeTotal, LastPower, NextSend, NextEmpty;
         public float ShotAt = -99f;
         public int LastAmmo = -1;
-        // Observer mirror (LanceFx): last charge level and the power of the last server-confirmed shot.
+
         public float RemoteCharge, RemoteAt = -99f, FxPower, FxAt = -99f;
 
         public LancePod(Gun gun, Aircraft aircraft)
@@ -80,12 +77,10 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
 
         public bool Owner => Aircraft != null && Aircraft.LocalSim;
 
-        /// <summary>0 idle, 1 charging, 2 recharging, 3 fault (sim status).</summary>
         public int StateCode => Phase == LancePhase.Charging ? 1 : Phase == LancePhase.Fault ? 3 : Phase == LancePhase.Idle ? 0 : 2;
 
         public int Rank => Phase == LancePhase.Charging ? 3 : Phase != LancePhase.Idle ? 2 : Heat > 0.12f ? 1 : 0;
 
-        /// <summary>0..1 engine draw: the bank while it charges, then a decaying tail while it primes.</summary>
         public float Draw(float now)
         {
             LanceLook look = Look(now);
@@ -93,7 +88,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
                 : look.Recharge01 >= 0f ? LanceDraw.RechargeDraw(LastPower, look.Recharge01) : 0f;
         }
 
-        /// <summary>A wingman pod of a twin station shows the lead's cycle (the lead alone runs the state machine).</summary>
         public void Mirror(LancePod lead)
         {
             Phase = lead.Phase;
@@ -145,14 +139,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
         }
     }
 
-    /// <summary>
-    /// RG-12 LANCE OVERCHARGE, owner peer. Gun.Fire is suppressed for the pod (LanceFirePatch); each call only records
-    /// trigger-held, and when the calls stop the service releases one slug scaled by hold time. The bank drains the
-    /// engines while it charges (LanceEngineDraw), the rails heat with every shot, a full charge punches through
-    /// everything on the line (LanceServer). The server decides every damage number; clients send the held charge.
-    /// The pods of one station (the default wing sets carry two) act as ONE bank: the first attached pod runs the cycle
-    /// and a release fires one slug from every pod, for one shot's heat, recharge, kick and shake.
-    /// </summary>
     internal sealed class LanceService : MonoBehaviour, ISceneService
     {
         private const string Owner = "vanguard.lance";
@@ -161,7 +147,7 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
         public static readonly Dictionary<Gun, LancePod> Pods = new Dictionary<Gun, LancePod>();
         private static readonly List<LancePod> Scratch = new List<LancePod>(4), Volley = new List<LancePod>(4);
         private static readonly string[] DeratedWords = new string[102], SagWords = new string[102], CoolWords = new string[400];
-        /// <summary>AI pods release at 85 % charge; the sim switches this off to hold full charges.</summary>
+
         public static bool AutoRelease = true;
         private static LanceService instance;
 
@@ -169,14 +155,12 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
         private IHudBoard board;
         private IHudLine chargeLine, heatLine, busLine;
 
-        /// <summary>Held HUD lines right now (sim status: proves the player-owned board path ran).</summary>
         public static int HudLines => instance == null ? 0 : (instance.chargeLine != null ? 1 : 0) + (instance.heatLine != null ? 1 : 0) + (instance.busLine != null ? 1 : 0);
 
         private void Awake() => instance = this;
 
         private static readonly Dictionary<WeaponInfo, bool> LanceInfos = new Dictionary<WeaponInfo, bool>();
 
-        // Hot path (every Gun.Fire): the name test runs once per WeaponInfo, Object.name allocates.
         public static bool IsLance(Gun gun)
         {
             if (gun == null) return false;
@@ -211,7 +195,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             return pod;
         }
 
-        /// <summary>Every pod of the station in station order. A reused list: consume it before the next call.</summary>
         public static List<LancePod> PodsIn(Aircraft aircraft, byte stationNumber)
         {
             Scratch.Clear();
@@ -221,7 +204,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             return Scratch;
         }
 
-        /// <summary>Pods of the station still on their pylons: the most slugs one release can fire.</summary>
         public static int AttachedIn(WeaponStation station)
         {
             int attached = 0;
@@ -230,7 +212,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             return attached;
         }
 
-        /// <summary>The first pod of the station that can still fire (attached, off safety, a round loaded); null = none can.</summary>
         internal static LancePod LeadOf(WeaponStation station)
         {
             if (station == null || !LanceAccess.Available) return null;
@@ -239,7 +220,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             return null;
         }
 
-        // The pod that owns the station's cycle: the lead, or (every round spent) the first pod, so the others keep mirroring one cycle.
         private static LancePod CycleOwner(WeaponStation station)
         {
             LancePod lead = LeadOf(station);
@@ -254,10 +234,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             if (instance != null && instance.board != null) instance.board.Notice(Channel, tone, text, detail);
         }
 
-        /// <summary>
-        /// Where the capacitor of the LANCE pod on <paramref name="me"/> stands, for the TAC BOARD gauge (the same facts the cockpit line below says): the charge while the trigger
-        /// is held, the recharge share after a shot, nothing special at rest. False when this aircraft's pod has never been fired (the bank is full).
-        /// </summary>
         internal static bool TryState(Aircraft me, out float value, out bool charging, out bool recharging)
         {
             value = 1f;
@@ -276,7 +252,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             return true;
         }
 
-        /// <summary>One trigger-held tick from the Fire patch. Never fires; Update fires on release.</summary>
         public static void Hold(Gun gun, WeaponStation station)
         {
             if (gun == null || station == null || !LanceAccess.Ensure()) return;
@@ -285,11 +260,11 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             if (aircraft == null || !aircraft.LocalSim || gun.Safety || !gun.IsAttached()) return;
             pod.Station = station;
             gun.SetWeaponStation(station);
-            // Linked-guns fire reaches every gun station; only the selected Lance station may charge.
+
             if (aircraft.weaponManager.currentWeaponStation != station) return;
             float now = Time.time;
             LancePod lead = LeadOf(station);
-            if (lead != null && lead != pod) return; // a wingman: the lead's cycle covers the whole station
+            if (lead != null && lead != pod) return;
             if (pod.Phase == LancePhase.Charging)
             {
                 pod.LastHold = now;
@@ -344,7 +319,7 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             Aircraft aircraft = pod.Aircraft;
             WeaponStation station = pod.ResolveStation();
             if (station == null) return;
-            if (pod.LastAmmo >= 0 && station.Ammo > pod.LastAmmo) // rearmed: rails serviced, bank ready
+            if (pod.LastAmmo >= 0 && station.Ammo > pod.LastAmmo)
             {
                 pod.Heat = 0f;
                 if (pod.Phase != LancePhase.Charging) pod.Phase = LancePhase.Idle;
@@ -355,7 +330,7 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
                 case LancePhase.Charging:
                     if (!CanHold(pod))
                     {
-                        pod.Phase = LancePhase.Idle; // switched station, gear down, pod gone, rounds gone: no shot, no ammo
+                        pod.Phase = LancePhase.Idle;
                         LanceNet.SendCancel(pod);
                         VanguardStats.Bump("lance.cancels");
                         break;
@@ -398,14 +373,13 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             int count = Volley.Count;
             if (count == 0)
             {
-                pod.Phase = LancePhase.Idle; // every round is gone: nothing to fire
+                pod.Phase = LancePhase.Idle;
                 return;
             }
             float requested = LanceCapacitor.Power01(LanceCapacitor.Charge(pod.LastHold - pod.HoldStart));
             bool fault = LanceHeat.IsFault(pod.Heat);
             float power = requested * (fault ? LanceHeat.FaultPower : LanceHeat.Derate(pod.Heat));
-            // The server learns the shot BEFORE the vanilla bullet exists, so its hit claim always finds this release.
-            // One entry per slug: the server pairs each of the volley's hit claims with its own.
+
             if (GameAccess.IsServer())
             {
                 LanceServer.Enqueue(aircraft, power, now, count);
@@ -416,7 +390,7 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             for (int i = 0; i < count; i++)
             {
                 Gun gun = Volley[i].Gun;
-                station.Ammo = ammoBefore - i; // each SpawnBullet reports Ammo - 1 to the peers: count the volley down so the last report is true
+                station.Ammo = ammoBefore - i;
                 LanceAccess.SetTracerSize(gun, LanceCapacitor.Tracer(power));
                 LanceAccess.Fire(gun);
                 LanceAccess.SetBulletsLoaded(gun, LanceAccess.BulletsLoaded(gun) - 1);
@@ -440,9 +414,9 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             VanguardStats.Bump("lance.volleys");
             if (fault) VanguardStats.Bump("lance.faults");
 
-            Kick(aircraft, pod.Gun, power); // once per volley, not per pod
+            Kick(aircraft, pod.Gun, power);
             foreach (LancePod member in Volley)
-                if (member.View != null) member.View.PlayShot(power); // Unity null check: the view may have been destroyed
+                if (member.View != null) member.View.PlayShot(power);
             if (aircraft.Player != null)
             {
                 if (fault) Notice(HudTone.Warning, "RAIL FAULT - COOLING");
@@ -454,7 +428,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             }
         }
 
-        // VelocityChange keeps the kick mass-independent; positive spin about +right pitches the nose DOWN, so nose-up is -right.
         private static void Kick(Aircraft aircraft, Gun gun, float power)
         {
             Rigidbody rb = aircraft.rb;
@@ -463,8 +436,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             rb.AddForce(-gun.transform.forward * back, ForceMode.VelocityChange);
             rb.AddTorque(-aircraft.transform.right * noseUp, ForceMode.VelocityChange);
         }
-
-        // ---- HUD (local player's aircraft only)
 
         private void Hud(LancePod pod, float now)
         {
@@ -476,7 +447,7 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
                 return;
             }
             LanceLook look = pod.Look(now);
-            // charge / recharge / fault line
+
             if (look.Charging)
             {
                 chargeLine ??= VanguardHudFeeds.Acquire(board, Owner, Channel, "charge");
@@ -498,7 +469,7 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
                 chargeLine?.Release();
                 chargeLine = null;
             }
-            // rail heat line
+
             if (pod.Heat >= 0.12f || look.Charging)
             {
                 heatLine ??= VanguardHudFeeds.Acquire(board, Owner, Channel, "heat");
@@ -510,13 +481,13 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
                 heatLine?.Release();
                 heatLine = null;
             }
-            // bus draw line
+
             float sag = LanceEngineDraw.SagOf(pod.Aircraft);
             float draw = pod.Draw(now);
             if (draw >= 0.05f)
             {
                 busLine ??= VanguardHudFeeds.Acquire(board, Owner, Channel, "bus");
-                int sagPct = Mathf.RoundToInt(sag * 100f); // the afterburner only drops out once the engines actually lose thrust
+                int sagPct = Mathf.RoundToInt(sag * 100f);
                 busLine?.Set(HudTone.Caution, "BUS DRAW", sagPct > 0 ? Cached(SagWords, sagPct, "AB OFFLINE  -", "% THRUST") : "BUS STANDBY", draw);
             }
             else
@@ -524,7 +495,7 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
                 busLine?.Release();
                 busLine = null;
             }
-            // cockpit: the stutter is the vanilla jam effect on the HUD markers plus a low hum
+
             if (look.Charging)
             {
                 float level = LanceDraw.FlickerLevel(look.Charge);
@@ -549,7 +520,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             }
         }
 
-        // The HUD sets these strings every frame: build each distinct one once.
         private static string Cached(string[] cache, int index, string prefix, string suffix)
         {
             index = Mathf.Clamp(index, 0, cache.Length - 1);

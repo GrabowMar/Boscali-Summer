@@ -13,18 +13,13 @@ using NuclearOption.SavedMission;
 
 namespace BoscaliSummer.Core.Game
 {
-    /// <summary>
-    /// The seams into the game's missions: which modules run in the mission being loaded, and the picker groups that modules add to the game's mission list.
-    /// </summary>
     internal static class BoscaliMission
     {
         private static ModConfiguration settings;
         private static string answered;
 
-        /// <summary>The mission whose start prompt is still unanswered; null when there is nothing to ask.</summary>
         internal static string PendingMission { get; private set; }
 
-        /// <summary>Read the native mission on both host and client; do not rewrite the player's module/settings choices.</summary>
         internal static bool FortificationsAllowed
         {
             get
@@ -35,20 +30,12 @@ namespace BoscaliSummer.Core.Game
             }
         }
 
-        /// <summary>Picker groups to add to the game's mission list (the scripted missions). Asked whenever the game reads its list.</summary>
         internal static Func<IReadOnlyList<MissionGroup>> ExtraGroups;
 
-        /// <summary>The picker label of a provider's own mission ("WARBOX / Heartland"); null for a key that is not the
-        /// provider's. A mission nobody labels is a campaign chapter.</summary>
         internal static Func<MissionKey, string> Labels;
 
         private static OneGroup one;
 
-        /// <summary>
-        /// The one "Boscali Summer" tab of the picker: every mission of every provider's group, named KIND / TITLE and
-        /// ordered campaign, WarBox, the other modes, free flight. The providers' own groups are not shown; each still
-        /// builds its missions and loads them for the launch argument.
-        /// </summary>
         private sealed class OneGroup : MissionGroup
         {
             private readonly Dictionary<string, MissionKey> own = new Dictionary<string, MissionKey>(StringComparer.Ordinal);
@@ -86,12 +73,12 @@ namespace BoscaliSummer.Core.Game
                                 listed.Add(new MissionKey(key.Key, Label(key), null, this));
                             }
                         }
-                return listed.OrderBy(k => Rank(k.Name)).ToArray();   // a stable sort: a provider's own order (campaign chapters) is kept
+                return listed.OrderBy(k => Rank(k.Name)).ToArray();
             }
 
             private bool Find(string key, out MissionKey found)
             {
-                if (!own.ContainsKey(key)) GetMissions();   // a recent mission is loaded before the list was ever read
+                if (!own.ContainsKey(key)) GetMissions();
                 return own.TryGetValue(key, out found);
             }
 
@@ -105,16 +92,10 @@ namespace BoscaliSummer.Core.Game
                 Find(key, out MissionKey found) ? found.Group.GetPreview(found.Key, token) : UniTask.FromResult<Sprite>(null);
         }
 
-        /// <summary>Required rules of a mod gamemode, or null for ordinary missions.</summary>
         internal static Func<Mission, string[]> PresetModulesOff;
 
-        /// <summary>
-        /// For a scripted mission, the modules its script switches off; null for every other mission. A scripted mission is never prompted for: its script has
-        /// already said what runs.
-        /// </summary>
         internal static Func<Mission, string[]> ScriptedModulesOff;
 
-        /// <summary>For a scripted mission, the faction-name pairs its script puts at peace (<see cref="FactionPeace"/>); null for every other mission.</summary>
         internal static Func<Mission, IEnumerable<KeyValuePair<string, string>>> ScriptedPeace;
 
         internal static readonly Type[] PatchTypes =
@@ -122,7 +103,7 @@ namespace BoscaliSummer.Core.Game
             typeof(MissionGroupsPatch), typeof(MissionSelectGroupsPatch), typeof(SetMissionPatch), typeof(SceneLoadedPatch),
             typeof(SyncMissionPatch), typeof(StopMissionPatch), typeof(MissionEnvironmentPatch),
             .. MissionContentPatches.PatchTypes,
-            // Guards for game bugs: on in every mission, whatever modules the mission switches off.
+
             typeof(MissileMotorGuardPatch), typeof(ThreatItemNoAircraftPatch),
         ];
 
@@ -144,17 +125,12 @@ namespace BoscaliSummer.Core.Game
             catch (JsonException) { return new Dictionary<string, string>(); }
         }
 
-        /// <summary>
-        /// Applies the player's module selection for a mission before it spawns anything: the
-        /// choice remembered for that mission, else the last one confirmed anywhere.
-        /// </summary>
         private static void SelectFor(Mission mission)
         {
             try
             {
                 if (mission == null) return;
-                // Before anything spawns: the first sightings of the mission already have to respect it. Cleared first, so a script that fails to
-                // resolve leaves no peace from the mission before.
+
                 FactionPeace.Set(null);
                 FactionPeace.Set(ScriptedPeace?.Invoke(mission));
                 string[] preset = PresetModulesOff?.Invoke(mission);
@@ -165,7 +141,6 @@ namespace BoscaliSummer.Core.Game
                 bool remembered = Remembered().TryGetValue(name, out string list);
                 if (preset != null)
                 {
-                    // Required mode rules are a separate mask; preserve the pilot's optional choices.
                     MissionProfile.SetDisabled(MissionProfile.Parse(remembered ? list : settings.MissionDisabledModules.Value));
                     PendingMission = null;
                     return;
@@ -177,14 +152,13 @@ namespace BoscaliSummer.Core.Game
                     return;
                 }
                 MissionProfile.SetDisabled(MissionProfile.Parse(remembered ? list : settings.MissionDisabledModules.Value));
-                // A nomodkit sim has no one to answer the prompt, and it would cover the mission it drives.
+
                 bool sim = !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("NOMODKIT_SIM_SCENARIO"));
                 PendingMission = !sim && !remembered && settings.MissionAskAtStart.Value && name != answered ? name : null;
             }
             catch (Exception e) { PatchGuard.Report("MissionProfile", e); }
         }
 
-        /// <summary>The start prompt's answer. A plain start also becomes the selection the next prompt opens with.</summary>
         internal static void Confirm(string mission, IEnumerable<string> disabled, bool rememberMission, bool neverAsk)
         {
             var optional = new HashSet<string>(disabled, StringComparer.Ordinal);
@@ -214,7 +188,6 @@ namespace BoscaliSummer.Core.Game
             private static void Postfix(ref MissionGroup[] __result) => AddGroups(ref __result);
         }
 
-        // The picker's tab row and GetGroup read this list, not AllGroups (split in a game update).
         [HarmonyPatch(typeof(MissionGroup), nameof(MissionGroup.MissionSelectGroups), MethodType.Getter)]
         private static class MissionSelectGroupsPatch
         {
@@ -260,8 +233,6 @@ namespace BoscaliSummer.Core.Game
             [HarmonyPrefix]
             private static void Prefix()
             {
-                // Native map reuse can skip Unity's sceneLoaded event. Reset mission services
-                // here, before LoadEnvironment applies the new sky, weather and native baseline.
                 try { MissionProfile.PrepareMission(); }
                 catch (Exception e) { PatchGuard.Report("MissionEnvironment", e); }
             }
@@ -269,7 +240,6 @@ namespace BoscaliSummer.Core.Game
 
         private static void AddGroups(ref MissionGroup[] __result)
         {
-            // Asked here and not at startup: the game builds its own groups before it reads this list.
             if (__result == null || ExtraGroups == null) return;
             try
             {

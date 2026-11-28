@@ -3,10 +3,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Garrisons
 {
-    /// <summary>
-    /// Safely resolves authentic vanilla materials from game prefabs (pillbox concrete,
-    /// gabion sandbags, and slingload hook cable) to guarantee 100% native visuals.
-    /// </summary>
     internal static class MaterialProvider
     {
         private static Material cachedConcrete;
@@ -16,7 +12,6 @@ namespace BoscaliSummer.Garrisons
 
         public static Material GetCargoHookRopeMaterial()
         {
-            // Both searches walk every loaded asset, so a miss is remembered too.
             if (cachedCargoHookRope == null && !cargoHookRopeSearched)
             {
                 cargoHookRopeSearched = true;

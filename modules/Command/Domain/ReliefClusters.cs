@@ -3,17 +3,10 @@ using System.Collections.Generic;
 
 namespace BoscaliSummer.Modules.Command.Domain
 {
-    /// <summary>
-    /// Who stacks with whom on the relief map. The grid is anchored to the world, not the screen:
-    /// a pan or an orbit never changes a stack, and the cell changes size only when the zoom
-    /// crosses a power of two. Two cells whose contacts sit together across their shared border
-    /// merge into the bigger one, so one knot of units reads as one stack instead of two counts
-    /// side by side. Sides never mix. Pure: positions in, stack ids out.
-    /// </summary>
     internal sealed class ReliefClusters
     {
         internal const int Capacity = 2048;
-        /// <summary>Neighbouring cells merge when their centres of mass are closer than this share of a cell.</summary>
+
         internal const float MergeReach = .7f;
 
         private readonly Dictionary<(int, int, int), int> cells = new Dictionary<(int, int, int), int>(256);
@@ -26,10 +19,6 @@ namespace BoscaliSummer.Modules.Command.Domain
         private float cell = 1f;
         private int points, count;
 
-        /// <summary>
-        /// The cell edge in metres for a view scale: about <paramref name="pixels"/> on screen, snapped
-        /// to a power of two so a slow zoom holds the same grid until it has really changed.
-        /// </summary>
         internal static float CellMetres(float metresPerPixel, float pixels)
         {
             float wanted = metresPerPixel * pixels;
@@ -44,7 +33,6 @@ namespace BoscaliSummer.Modules.Command.Domain
             points = count = 0;
         }
 
-        /// <summary>Adds a contact; returns its handle for <see cref="StackOf"/>, or -1 when full.</summary>
         internal int Add(float x, float z, int sideKey)
         {
             if (points >= Capacity || float.IsNaN(x) || float.IsNaN(z)) return -1;
@@ -64,7 +52,6 @@ namespace BoscaliSummer.Modules.Command.Domain
             return points++;
         }
 
-        /// <summary>Merges cells across borders. Biggest first, so a knot keeps one stable owner.</summary>
         internal void Solve()
         {
             for (int i = 0; i < count; i++)
@@ -86,7 +73,7 @@ namespace BoscaliSummer.Modules.Command.Domain
                 {
                     if ((dx == 0 && dz == 0) ||
                         !cells.TryGetValue((cellX[a] + dx, cellZ[a] + dz, side[a]), out int b)) continue;
-                    // An absorbed cell, or one that has itself absorbed, stays where it is: no chains.
+
                     if (root[b] != b || total[b] != own[b] || own[b] > own[a]) continue;
                     float bx = sumX[b] / own[b] - ax, bz = sumZ[b] / own[b] - az;
                     if (bx * bx + bz * bz >= reachSquared) continue;
@@ -96,10 +83,8 @@ namespace BoscaliSummer.Modules.Command.Domain
             }
         }
 
-        /// <summary>The stack a contact ended in. Ids are only comparable within one solve.</summary>
         internal int StackOf(int handle) => handle < 0 || handle >= points ? -1 : root[cellOf[handle]];
 
-        /// <summary>How many contacts a stack holds.</summary>
         internal int Size(int stack) => stack < 0 || stack >= count ? 0 : total[stack];
     }
 }

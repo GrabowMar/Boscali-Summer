@@ -8,7 +8,7 @@ namespace BoscaliSummer.Garrisons
         internal const string NamePrefix = ZoneGarrisonManager.NamePrefix + "Roof:";
         internal const int MaxBuildings = 96;
         internal const int MaxPerZone = 6;
-        /// <summary>Smallest shell worth a roof search: the nest footprint is at least 8 m square.</summary>
+
         internal const float MinRoofSpan = 10f;
         private static readonly string[] Keys = { "Emplacement1_MG", "Emplacement1_ATGM", "Emplacement1_23mm" };
 
@@ -45,8 +45,6 @@ namespace BoscaliSummer.Garrisons
             temporary.Clear();
             try
             {
-                // Player builds discard native mesh CPU data. Reuse cooked colliders;
-                // only cook a new mesh when Unity explicitly reports it readable.
                 for (int i = 0; i < filters.Length && probes.Count < 8; i++)
                 {
                     MeshFilter filter = filters[i];
@@ -74,9 +72,6 @@ namespace BoscaliSummer.Garrisons
                     }
                     else
                     {
-                        // ponytail: native box-backed props have approximate roof support.
-                        // Keep their footprint, but lift a short collision proxy to the
-                        // visible mesh top so defenses cannot spawn inside the building.
                         var probe = go.AddComponent<BoxCollider>();
                         Bounds visible = filter.sharedMesh.bounds;
                         float bottom = box.center.y - box.size.y * .5f;
@@ -87,12 +82,11 @@ namespace BoscaliSummer.Garrisons
                     }
                 }
                 if (probes.Count == 0) return false;
-                // Same-frame geometry queries, including when the game is paused.
+
                 Physics.SyncTransforms();
                 float bestHeight = float.MinValue;
                 float bestDistance = float.MaxValue;
-                // A world-space grid avoids rotating an already rotated AABB twice.
-                // Search all candidates so a podium does not win over a higher tower roof.
+
                 for (int fz = -1; fz <= 1; fz++)
                     for (int fx = -1; fx <= 1; fx++)
                         scratchFootprint[(fz + 1) * 3 + fx + 1] = rotation * new Vector3(fx * halfX, 0f, fz * halfZ);
@@ -114,8 +108,7 @@ namespace BoscaliSummer.Garrisons
                                     (!found || hit.point.y > top.point.y)) { top = hit; found = true; }
                             if (!found || top.normal.y < 0.985f || top.point.y < bounds.center.y)
                             { valid = false; break; }
-                            // Reject neighbouring geometry above the selected roof, but do
-                            // not let the prop's own coarse box replace the mesh surface.
+
                             if (Physics.Raycast(ray, out RaycastHit obstruction, top.distance - 0.05f,
                                 PhysicsLayers.StaticsMask, QueryTriggerInteraction.Ignore) &&
                                 !(obstruction.transform == shell.transform || obstruction.transform.IsChildOf(shell.transform)))
@@ -138,8 +131,6 @@ namespace BoscaliSummer.Garrisons
             {
                 foreach (GameObject probe in temporary)
                 {
-                    // Deactivate immediately: deferred destruction must not leave a
-                    // second collider active for bullets or the next physics tick.
                     if (probe != null) { probe.SetActive(false); UnityEngine.Object.Destroy(probe); }
                 }
             }

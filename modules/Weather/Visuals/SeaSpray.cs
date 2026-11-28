@@ -5,16 +5,6 @@ using UnityEngine.Rendering;
 
 namespace BoscaliSummer.Modules.Weather.Visuals
 {
-    /// <summary>
-    /// Aircraft on the sea (2026-10-19): a jet low and fast over water throws a sheet of spray up behind it, and any low aircraft
-    /// leaves a ruffled, foaming wash on the surface (<see cref="Wash"/>, drawn by the ocean shader). Vanilla only sprays for hovering
-    /// rotorcraft and VTOLs (<c>Downwash</c>, whose range shrinks to nothing with speed); this covers the fast pass. One shared particle
-    /// system in Datum space (floating-origin safe), emitted by hand per aircraft, at most <see cref="MaxParticles"/> alive, no collisions,
-    /// lights or shadows. Uses the game's own <c>WaterSpray</c> material when it is loaded, else a procedural puff. Client-local and cosmetic.
-    /// 2026-10-27: the wash used to vanish the moment the jet passed; a low aircraft now also lays a foam wake on the water, flat lace
-    /// patches dropped by distance flown (so a faster jet drops fewer, larger ones and the count stays under <see cref="MaxWake"/>), the
-    /// two outer rows drifting apart like a boat's V and fading over ~12 s. Fades in a heavy swell, where flat patches would float.
-    /// </summary>
     internal sealed class SeaSpray
     {
         private const int MaxParticles = 1400, MaxWash = 4, MaxWake = 700;
@@ -29,7 +19,6 @@ namespace BoscaliSummer.Modules.Weather.Visuals
         private readonly Dictionary<int, float> wakeRun = new Dictionary<int, float>();
         private uint noise = 0x9E3779B9u;
 
-        /// <summary>Global xz centre, radius, strength of the strongest washes this frame, and their heading (xy) and stretch along it (z).</summary>
         internal readonly Vector4[] Wash = new Vector4[MaxWash];
         internal readonly Vector4[] WashDir = new Vector4[MaxWash];
         internal int WashCount { get; private set; }
@@ -53,7 +42,7 @@ namespace BoscaliSummer.Modules.Weather.Visuals
                 float height = at.y - seaY;
                 if (height < -1f || height > 150f) continue;
                 if ((at - eye).sqrMagnitude > Reach * Reach) continue;
-                // Radar altitude well under the height above the sea means land below: no spray off a beach or a carrier deck.
+
                 if (plane.radarAlt < height - 3f) continue;
                 float radius = plane.maxRadius, speed = plane.speed;
                 Vector3 velocity = plane.rb.velocity;
@@ -82,8 +71,7 @@ namespace BoscaliSummer.Modules.Weather.Visuals
             GlobalPosition g = at.ToGlobalPosition();
             Vector3 forward = plane.transform.forward;
             Vector2 heading = flat.sqrMagnitude > 1f ? flat.normalized : new Vector2(forward.x, forward.z).normalized;
-            // A fast jet's blast lands behind it and drags into a long ellipse whose front edge sits under the jet (centred on the jet, the
-            // stretched ellipse ran ahead of the nose; live check 2026-10-19); a hover is a round ring under the rotor.
+
             float reach = radius * 1.4f + height * 0.5f, stretch = 1f + speed / 50f, back = reach * (stretch - 1f);
             Wash[slot] = new Vector4(g.x - heading.x * back, g.z - heading.y * back, reach, strength);
             WashDir[slot] = new Vector4(heading.x, heading.y, stretch, 0f);
@@ -103,7 +91,6 @@ namespace BoscaliSummer.Modules.Weather.Visuals
             Transform datum = Datum.origin;
             for (int n = 0; n < count; n++)
             {
-                // The sheet rises just behind the jet across its span, kicked up and dragged along with it, then hangs and falls.
                 float back = Next(0.05f, 0.3f);
                 Vector3 point = new Vector3(at.x - flat.x * back, seaY + 0.4f, at.z - flat.y * back) + right * Next(-0.75f, 0.75f) * radius;
                 Vector3 kick = Vector3.up * Next(4f, 10f) * (0.5f + spray) + new Vector3(velocity.x, 0f, velocity.z) * Next(0.04f, 0.14f)
@@ -121,7 +108,6 @@ namespace BoscaliSummer.Modules.Weather.Visuals
             }
         }
 
-        /// <summary>Unlit foam tint: dimmed with the sun so it does not glow at night, alpha faded out as the swell builds.</summary>
         private static Color WakeTint(float waveHeight)
         {
             Light sun = RenderSettings.sun;
@@ -140,7 +126,7 @@ namespace BoscaliSummer.Modules.Weather.Visuals
             wakeRun.TryGetValue(id, out float run);
             run += speed * dt;
             if (run < spacing) { wakeRun[id] = run; return; }
-            wakeRun[id] = Mathf.Min(run - spacing, spacing); // one drop per frame at most: no burst after a hitch
+            wakeRun[id] = Mathf.Min(run - spacing, spacing);
             Vector2 heading = flat.sqrMagnitude > 1f ? flat.normalized : new Vector2(plane.transform.forward.x, plane.transform.forward.z).normalized;
             Vector3 right = new Vector3(heading.y, 0f, -heading.x);
             float open = Mathf.Min(speed * 0.04f, 8f), fade = foam.a;
@@ -189,7 +175,7 @@ namespace BoscaliSummer.Modules.Weather.Visuals
             main.simulationSpace = ParticleSystemSimulationSpace.Custom;
             main.customSimulationSpace = Datum.origin;
             main.startSpeed = 0f;
-            // Gravity only: a limit-velocity damp killed the kick within a few frames and sank the sheet under the sea (live check 2026-10-19).
+
             main.gravityModifier = 0.4f;
             var emission = system.emission;
             emission.rateOverTime = 0f;
@@ -217,7 +203,6 @@ namespace BoscaliSummer.Modules.Weather.Visuals
             return true;
         }
 
-        /// <summary>The flat foam layer, a child of the spray root: horizontal billboards lying on the sea, drawn under the spray.</summary>
         private void CreateWake()
         {
             wakeTexture = LaceTexture();
@@ -255,16 +240,15 @@ namespace BoscaliSummer.Modules.Weather.Visuals
             var renderer = child.GetComponent<ParticleSystemRenderer>();
             renderer.renderMode = ParticleSystemRenderMode.HorizontalBillboard;
             renderer.sharedMaterial = wakeMaterial;
-            renderer.sortingFudge = 40f; // under the spray sheet
+            renderer.sortingFudge = 40f;
             renderer.shadowCastingMode = ShadowCastingMode.Off;
             renderer.receiveShadows = false;
             renderer.lightProbeUsage = LightProbeUsage.Off;
             renderer.reflectionProbeUsage = ReflectionProbeUsage.Off;
-            renderer.maxParticleSize = 4f; // flat patches under a low camera fill the view; the default cap shrank them
+            renderer.maxParticleSize = 4f;
             wake.Play();
         }
 
-        /// <summary>A copy of the game's own water spray material (lit, soft-particle), if any loaded prefab brought it into memory.</summary>
         private static Material GameSprayMaterial()
         {
             Material[] all = Resources.FindObjectsOfTypeAll<Material>();
@@ -273,7 +257,6 @@ namespace BoscaliSummer.Modules.Weather.Visuals
             return null;
         }
 
-        /// <summary>Broken foam lace: a soft disc cut into veins by thresholded noise, denser at the centre.</summary>
         private static Texture2D LaceTexture()
         {
             const int s = 128;
@@ -294,7 +277,6 @@ namespace BoscaliSummer.Modules.Weather.Visuals
             return t;
         }
 
-        /// <summary>A soft, lumpy white puff with transparent edges.</summary>
         private static Texture2D PuffTexture()
         {
             const int s = 64;

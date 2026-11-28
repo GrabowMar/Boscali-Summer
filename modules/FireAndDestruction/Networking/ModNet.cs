@@ -33,12 +33,6 @@ namespace BoscaliSummer.Modules.FireAndDestruction.Networking
         public float AgeSeconds;
     }
 
-    /// <summary>
-    /// A deliberately tiny event bridge. It sends only authoritative transitions;
-    /// particles, lights and smoke evolution stay local and never generate frame traffic.
-    /// Serializers are installed explicitly because a runtime BepInEx assembly is not
-    /// processed by Mirage's compile-time weaver.
-    /// </summary>
     internal sealed class ModNet : MonoBehaviour, ISceneService
     {
         private static bool serializersInstalled;
@@ -149,8 +143,6 @@ namespace BoscaliSummer.Modules.FireAndDestruction.Networking
 
         private IEnumerator SendLateJoinSnapshot(INetworkPlayer player)
         {
-            // Authentication normally precedes the client's mission scene. Two bounded
-            // resends make the snapshot survive that transition without periodic traffic.
             yield return new WaitForSecondsRealtime(3f);
             SendSnapshot(player);
             yield return new WaitForSecondsRealtime(6f);
@@ -257,6 +249,5 @@ namespace BoscaliSummer.Modules.FireAndDestruction.Networking
             HalfX = halfExtents.x, HalfZ = halfExtents.y,
             AgeSeconds = ageSeconds
         };
-
     }
 }

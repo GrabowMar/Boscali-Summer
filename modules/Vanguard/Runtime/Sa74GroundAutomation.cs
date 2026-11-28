@@ -10,7 +10,6 @@ using static BoscaliSummer.Core.Diagnostics.AutomationArgs;
 
 namespace BoscaliSummer.Vanguard
 {
-    /// <summary>Native physics-height proof for ground, water and high-airburst fixtures; never available in ordinary play.</summary>
     public static class Sa74GroundAutomation
     {
         private static GlobalPosition ground;

@@ -1,8 +1,6 @@
 using BoscaliSummer.Modules.Wing.Domain;
 namespace BoscaliSummer.Modules.Wing.Presentation
 {
-    /// <summary>The posture settings' orders (spec tactical v3 §4), shared by TACTICAL's posture strip and FORMATION and BEHAVIOUR › STANCES
-    /// so the pages cannot drift apart. Each gates on the host through <see cref="WmcUi.Order"/>.</summary>
     internal static class WmcPostureActions
     {
         public static readonly float[] FallBackRatios = { 0f, 1.5f, 2f, 3f };
@@ -10,7 +8,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
 
         public static string Cannot(WmcContext c) => c != null && c.Client ? HostOnly : "Wing Command is not ready";
 
-        /// <summary>One doctrine setting at the scope's level (spec WMC rebuild R3): the rest of each aircraft's doctrine stays.</summary>
         public static void Axis(WmcContext c, DoctrineAxis axis, int value)
         {
             if (c == null) return;
@@ -27,7 +24,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
 
         public static void Spacing(WmcContext c, int i) => WmcUi.Order(c, () => WingCommands.SetSpacing((SpacingPreset)i));
 
-        /// <summary>0 BUSTER (no afterburner), 1 GATE.</summary>
         public static void Power(WmcContext c, int i) => WmcUi.Order(c, () => WingCommands.Afterburner(i == 1));
     }
 }

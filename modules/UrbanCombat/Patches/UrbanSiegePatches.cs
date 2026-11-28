@@ -6,10 +6,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Garrisons
 {
-    /// <summary>
-    /// Urban zones defend with their size plus every intact rooftop nest. Runs once per
-    /// capture tick (1 Hz per zone), so the whole siege costs two dictionary lookups.
-    /// </summary>
     [HarmonyPatch]
     internal static class UrbanDefensePatch
     {
@@ -35,11 +31,6 @@ namespace BoscaliSummer.Garrisons
         }
     }
 
-    /// <summary>
-    /// While defender strongpoints stand, control cannot drain past the siege floor: the
-    /// zone must be reduced nest by nest before it can go neutral. Only the drain phase
-    /// is gated; the fill phase and un-garrisoned zones keep vanilla pacing.
-    /// </summary>
     [HarmonyPatch]
     internal static class SiegeFloorPatch
     {
@@ -76,11 +67,6 @@ namespace BoscaliSummer.Garrisons
         }
     }
 
-    /// <summary>
-    /// Ground vehicles lead urban assaults: inside towns and larger, their capture
-    /// strength rises with the tier, so armor columns crack cities while infantry
-    /// alone besieges only slowly.
-    /// </summary>
     [HarmonyPatch]
     internal static class UrbanArmorPatch
     {

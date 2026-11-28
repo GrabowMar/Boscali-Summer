@@ -4,19 +4,6 @@ using System.Text;
 
 namespace BoscaliSummer.Core.Chatter
 {
-    /// <summary>
-    /// The radio's rules, pure (the host gives it a clock). Publishers raise an event for a speaker; the director draws a line from the packs for that speaker's character
-    /// or persona, fills its tokens, and puts it on one channel shared by every net:
-    /// <list type="bullet">
-    /// <item><b>Priority</b>: the most urgent waiting line goes first, the oldest among equals. A Tactical line cuts an Ambient or Status line that is on air, an Emergency
-    /// cuts anything below it, so an urgent call never waits behind talk.</item>
-    /// <item><b>No stale calls</b>: a line that waited longer than its priority allows is dropped, never said late.</item>
-    /// <item><b>No repeats</b>: the same key is not said again inside <see cref="RepeatSeconds"/>, and a speaker does not draw the same line for an event again until the
-    /// others were used.</item>
-    /// <item><b>No dead air</b>: a speaker is checked the moment the line would go on air; a dead one is skipped and costs the channel nothing.</item>
-    /// <item><b>Exchanges</b>: a scripted conversation goes out one line at a time and is dropped whole when an urgent line arrives; nothing else is touched.</item>
-    /// </list>
-    /// </summary>
     internal sealed class ChatterDirector
     {
         public const int Capacity = 24;
@@ -25,16 +12,16 @@ namespace BoscaliSummer.Core.Chatter
 
         public readonly ChatterLibrary Library = new ChatterLibrary();
         public readonly ChatterLog Log = new ChatterLog();
-        /// <summary>What is true right now ("night", "rain", ...): the words a pack line may ask for.</summary>
+
         public readonly HashSet<string> Conditions = new HashSet<string>(StringComparer.Ordinal);
 
         public ChatterLevel Level = ChatterLevel.Full;
-        /// <summary>What <c>&lt;lead&gt;</c> reads as.</summary>
+
         public string Lead = "Lead";
         public Action<ChatterAired> Aired;
-        /// <summary>Optional preparation gate (recordings loading). Required reports wait without expiring.</summary>
+
         public Func<bool> Ready;
-        /// <summary>Optional per-channel filter (null: every channel plays). Scripted mission dialogue bypasses it.</summary>
+
         public Func<ChatterChannel, bool> ChannelEnabled;
 
         private sealed class Entry
@@ -71,14 +58,13 @@ namespace BoscaliSummer.Core.Chatter
         public int AiredCount { get; private set; }
         public int DroppedCount { get; private set; }
         public bool ExchangeRunning => exchange != null;
-        /// <summary>When a Tactical or Emergency line last asked for the channel.</summary>
+
         public float LastUrgent { get; private set; } = float.NegativeInfinity;
-        /// <summary>Events that were raised but that no pack has (for one warning each).</summary>
+
         public readonly HashSet<string> Unknown = new HashSet<string>(StringComparer.Ordinal);
 
         public bool Busy(float now) => now < System.Math.Max(busyUntil, scriptedUntil);
 
-        /// <summary>A new mission: nothing waiting, nothing remembered. The packs stay.</summary>
         public void Reset(int seed)
         {
             pending.Clear();
@@ -102,10 +88,6 @@ namespace BoscaliSummer.Core.Chatter
         private bool ChannelAllowed(ChatterSpeaker speaker, string evt) =>
             ChannelEnabled == null || ChannelEnabled(ChatterChannels.Of(speaker.Net, speaker.Character, evt));
 
-        /// <summary>
-        /// Something happened that <paramref name="speaker"/> would call. <paramref name="key"/> names the thing for the repeat rule (default: the event and the speaker);
-        /// <paramref name="facts"/> fill the line's tokens. False when the radio will not say it: off, unknown event, no line this speaker can say, a repeat, or a full channel.
-        /// </summary>
         public bool Raise(float now, string evt, ChatterSpeaker speaker, string key = null, params (string Name, string Value)[] facts)
         {
             if (speaker == null || string.IsNullOrEmpty(evt) || Level == ChatterLevel.Off || !ChannelAllowed(speaker, evt)) return false;
@@ -130,7 +112,6 @@ namespace BoscaliSummer.Core.Chatter
             return accepted;
         }
 
-        /// <summary>Exact words, for a publisher whose text is made elsewhere (a mission script, a support desk's answer).</summary>
         public bool Say(float now, ChatterSpeaker speaker, string key, string text, ChatterPriority priority)
         {
             if (speaker == null || string.IsNullOrWhiteSpace(text) || string.IsNullOrEmpty(key) || Level == ChatterLevel.Off || !ChannelAllowed(speaker, "say")) return false;
@@ -139,10 +120,6 @@ namespace BoscaliSummer.Core.Chatter
             return Enqueue(now, new Entry { Speaker = speaker, Priority = priority, Key = key, Event = "say", Text = ChatterLibrary.Clean(text), Born = now });
         }
 
-        /// <summary>
-        /// Mission dialogue is already paced by its script: air it now, even with optional radio chatter off, and hold its full reading duration.
-        /// Emergency calls may still interrupt it. The script owns repeats and supplies the next line.
-        /// </summary>
         public bool Scripted(float now, in ChatterAired line, bool present = true)
         {
             if (string.IsNullOrWhiteSpace(line.Text) || !(line.Seconds > 0f) || float.IsInfinity(line.Seconds)) return false;
@@ -167,7 +144,6 @@ namespace BoscaliSummer.Core.Chatter
             return true;
         }
 
-        /// <summary>A script ended without a scene load: release its reading hold without cutting a real transmission.</summary>
         public void EndScripted()
         {
             if (onAir == ChatterPriority.Tactical && busyUntil == scriptedUntil) busyUntil = float.NegativeInfinity;
@@ -197,7 +173,6 @@ namespace BoscaliSummer.Core.Chatter
             return null;
         }
 
-        /// <summary>Turning the receiver off discards waiting traffic, without forgetting the mission or its history.</summary>
         public void Silence()
         {
             pending.Clear();
@@ -215,10 +190,9 @@ namespace BoscaliSummer.Core.Chatter
             }
             int ordinary = 0;
             foreach (Entry item in pending) if (!item.Important) ordinary++;
-            // Required ownership/superevent reports are retained; only discretionary traffic is capacity limited.
+
             if (!entry.Important && ordinary >= Capacity)
             {
-                // Full: the least urgent, oldest line makes room for a more urgent one.
                 int worst = -1;
                 for (int i = 0; i < pending.Count; i++)
                     if (!pending[i].Important && (worst < 0 || pending[i].Priority < pending[worst].Priority || pending[i].Priority == pending[worst].Priority && pending[i].Born < pending[worst].Born)) worst = i;
@@ -238,7 +212,6 @@ namespace BoscaliSummer.Core.Chatter
             if (e.Exchange != 0 && e.Exchange == exchangeSerial) CancelExchange();
         }
 
-        /// <summary>How long a line may wait for the channel before it is no longer worth saying.</summary>
         public static float Patience(ChatterPriority p)
         {
             switch (p)
@@ -250,11 +223,9 @@ namespace BoscaliSummer.Core.Chatter
             }
         }
 
-        /// <summary>How long the words hold the channel when nothing measures the audio.</summary>
         public static float Airtime(string text) =>
             System.Math.Max(MinAirSeconds, System.Math.Min(MaxAirSeconds, 0.7f + 0.062f * (text?.Length ?? 0)));
 
-        /// <summary>The host played a clip that runs longer than the estimate: hold the channel for it.</summary>
         public void Hold(float now, float seconds)
         {
             if (!(seconds > 0f)) return;
@@ -264,9 +235,6 @@ namespace BoscaliSummer.Core.Chatter
             busyUntil = until;
         }
 
-        /// <summary>
-        /// Once a frame. Puts at most one line on air and tells <see cref="Aired"/>. <paramref name="alive"/> says whether a speaker can still talk (null: everybody can).
-        /// </summary>
         public void Tick(float now, Func<ChatterSpeaker, bool> alive = null)
         {
             if (Ready != null && !Ready()) return;
@@ -320,11 +288,8 @@ namespace BoscaliSummer.Core.Chatter
 
         private static int Rank(Entry entry) => (entry.Important ? 8 : 0) + (int)entry.Priority;
 
-        // ------------------------------------------------------------------ drawing a line
-
         private ChatterLineDef Pick(ChatterEventDef def, ChatterSpeaker speaker, (string Name, string Value)[] facts)
         {
-            // The best tier that has a line this speaker can say now: their own character, their persona, anybody.
             string character = string.IsNullOrEmpty(speaker.Character) ? null : "@" + speaker.Character;
             for (int tier = 0; tier < 3 && scratch.Count == 0; tier++)
             {
@@ -400,12 +365,6 @@ namespace BoscaliSummer.Core.Chatter
             return ChatterLibrary.Clean(words.ToString());
         }
 
-        // ------------------------------------------------------------------ exchanges
-
-        /// <summary>
-        /// Start a conversation among <paramref name="candidates"/> (pilots free to talk). One whose <c>when</c> holds now is preferred over an everyday one, none is
-        /// repeated until the others were heard, and every role goes to a different candidate its <c>[who]</c> allows. False when the radio is not on Full, one is running, or nothing fits.
-        /// </summary>
         public bool StartExchange(float now, IReadOnlyList<ChatterSpeaker> candidates)
         {
             if (Level != ChatterLevel.Full || exchange != null || candidates == null || candidates.Count < 2) return false;
@@ -422,7 +381,7 @@ namespace BoscaliSummer.Core.Chatter
                     if (scene == x.When.Length > 0) scratchExchanges.Add(x);
                 }
                 if (scratchExchanges.Count > 0) break;
-                // Everything that fits was heard: start the round again.
+
                 if (pass == 0) usedExchanges.Clear();
             }
             if (scratchExchanges.Count == 0) return false;
@@ -464,7 +423,6 @@ namespace BoscaliSummer.Core.Chatter
             if (!Enqueue(now, entry)) CancelExchange();
         }
 
-        /// <summary>Give every role from <paramref name="role"/> on a candidate nobody else holds (four roles at most: plain backtracking).</summary>
         private static bool Cast(ChatterExchangeDef x, IReadOnlyList<ChatterSpeaker> candidates, ChatterSpeaker[] roles, int role)
         {
             if (role >= x.RoleWho.Count) return true;

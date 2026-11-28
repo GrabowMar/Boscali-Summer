@@ -20,8 +20,6 @@ namespace BoscaliSummer.Modules.DynamicOperations.Domain
 
         public void ObserveDisable(bool disabled, bool originalOwner)
         {
-            // Native OnDestroy first emits while disabled=false, then may emit again
-            // with disabled=true on a listen host. The second event is not a combat kill.
             if (!disabled) Despawned = true;
             if (!Despawned && disabled && originalOwner) Neutralized = true;
         }
@@ -54,11 +52,11 @@ namespace BoscaliSummer.Modules.DynamicOperations.Domain
         public bool IsStrike => Kind == OperationKind.Interdict || Kind == OperationKind.Intercept ||
             Kind == OperationKind.SupplyInterdict || Kind == OperationKind.ElectronicWarfare || Kind == OperationKind.StrikePost;
         public bool AwardTaken { get; private set; }
-        // Who took the contract: the name on the card, and the identity the host pays and guards by.
+
         public string AcceptedBy { get; private set; } = string.Empty;
         public ulong AcceptorId { get; private set; }
         public int ChainDepth { get; }
-        // The operation this card was tied to at issue time (0 = a general sortie) and its stable anchor; never re-read.
+
         public int FocusId { get; }
         public string FocusAnchor { get; }
         public const float RequiredHold = 180f;
@@ -97,7 +95,6 @@ namespace BoscaliSummer.Modules.DynamicOperations.Domain
             return true;
         }
 
-        // Observe only authoritative facts. Elapsed mission time, never render frames, advances defense.
         public void Observe(float now, float elapsed, bool valid, bool owned, bool neutralized, bool present = true, bool inserted = false,
             bool returned = false, bool serviced = false)
         {
@@ -125,7 +122,7 @@ namespace BoscaliSummer.Modules.DynamicOperations.Domain
             {
                 if (Kind == OperationKind.DamageAssessment && !neutralized) return;
                 if (!present) { HoldSeconds = 0f; return; }
-                // A scheduling stall cannot count minutes of unobserved defense.
+
                 if (float.IsFinite(elapsed) && elapsed > 0f) HoldSeconds += Math.Min(elapsed, 2f);
                 if (HoldSeconds >= HoldRequired && Kind != OperationKind.SortieReport &&
                     (!(Kind == OperationKind.SupplyEscort || Kind == OperationKind.RepairCover) || serviced))
@@ -146,7 +143,7 @@ namespace BoscaliSummer.Modules.DynamicOperations.Domain
     internal sealed class OperationBoard
     {
         public const int MaximumCards = 3;
-        // The memory of what was already offered, newest 128: a long session keeps offering instead of stopping for good.
+
         public const int MaximumIssued = 128;
         public const int MaximumActive = 2;
         private readonly HashSet<long> issued = new HashSet<long>();
@@ -182,7 +179,6 @@ namespace BoscaliSummer.Modules.DynamicOperations.Domain
             return true;
         }
 
-        /// <summary>Takes an Offered card off the board and frees its key so the opportunity can be offered again. False for any other state or an unknown id.</summary>
         public bool Withdraw(int id)
         {
             for (int i = 0; i < operations.Count; i++)
@@ -199,11 +195,6 @@ namespace BoscaliSummer.Modules.DynamicOperations.Domain
             return false;
         }
 
-        /// <summary>
-        /// The Offered card a new tied sortie of <paramref name="kind"/> may replace: the lowest-id card of the same kind that is not
-        /// tied to the live focus, else (only when the board is full) the lowest-id such card, else null. Never an Active or
-        /// terminal card, never a card the live focus covers, nothing at all while no focus is live.
-        /// </summary>
         public Operation PickDisplaced(OperationKind kind, in OperationFocus focus)
         {
             if (!focus.IsLive) return null;

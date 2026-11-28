@@ -10,14 +10,6 @@ using UnityEngine.UI;
 
 namespace BoscaliSummer.Modules.Weather.Presentation
 {
-    /// <summary>
-    /// The weather console (Ctrl+O): the sky picker on the left (class tabs, the skies of the class as tiles, AUTO), the sky overhead and the wind and fronts on the right,
-    /// the weather along the wind across the bottom. A tile click sets that sky for every player; AUTO hands the weather back to the mission. The host steers; a client sees
-    /// the same window read-only with every control off and the reason on the footer.
-    ///
-    /// <para>The window reads the world only through <see cref="IWeatherChartSource"/> and writes only through <see cref="IMetOfficeCommands"/>. While open it owns the pointer and the
-    /// keyboard (<see cref="MetOfficeInput"/>): Rewired mouse and keyboard off, own hit test, everything restored as found.</para>
-    /// </summary>
     internal sealed partial class MetOfficeWindow : MonoBehaviour
     {
         private const int SortOrder = 30004;
@@ -29,7 +21,7 @@ namespace BoscaliSummer.Modules.Weather.Presentation
         private readonly MetSkyPicker picker = new MetSkyPicker();
         private readonly MetOfficeInput input = new MetOfficeInput();
         private AvWindow window;
-        private readonly AvControl[] control = new AvControl[ControlCount];   // Pin, SkyPrev and SkyNext have no single control: the tiles and the arrow keys are theirs
+        private readonly AvControl[] control = new AvControl[ControlCount];
         private AvChip roleChip;
         private TMP_Text dtg;
         private Image backing;
@@ -51,7 +43,6 @@ namespace BoscaliSummer.Modules.Weather.Presentation
             return view;
         }
 
-        /// <summary>Opens the window, takes the input and only then refreshes, so an exception in Fill cannot leave the window open with the mouse and keyboard free (or captured by nothing).</summary>
         internal void Show()
         {
             bool wasOpen = IsOpen;
@@ -64,7 +55,7 @@ namespace BoscaliSummer.Modules.Weather.Presentation
         internal void Close()
         {
             if (!IsOpen) return;
-            window.Hide(); // raises Closed -> OnWindowClosed restores input
+            window.Hide();
         }
 
         private void OnWindowClosed()
@@ -80,15 +71,13 @@ namespace BoscaliSummer.Modules.Weather.Presentation
             input.Teardown();
         }
 
-        // ---- Frame loop ----------------------------------------------------------------------
-
         private void Update()
         {
             input.Tick();
             if (!IsOpen) return;
             if (Input.GetKeyDown(KeyCode.Escape)) { Close(); return; }
             Keys();
-            // The game's UI module reads the Rewired mouse we disabled: hit-test our own controls. Without Rewired the event system delivers clicks itself.
+
             if (input.MouseIsOurs)
             {
                 Vector2 mouse = Input.mousePosition;
@@ -105,7 +94,6 @@ namespace BoscaliSummer.Modules.Weather.Presentation
             if (Time.unscaledTime >= nextRefresh) { nextRefresh = Time.unscaledTime + 0.25f; Refresh(); }
         }
 
-        // Read-only parts carry help tips but no AvHit; the disabled Rewired mouse never hovers them.
         private void SetTip(Vector2 mouse)
         {
             AvHelpTip under = null;
@@ -129,9 +117,6 @@ namespace BoscaliSummer.Modules.Weather.Presentation
             if (Input.GetKeyDown(KeyCode.RightArrow)) Press(MetControl.SkyNext);
         }
 
-        // ---- Actions: every click, key or automation hook goes through here --------------------------
-
-        /// <summary>One request per press (<paramref name="sky"/> is the tile's sky for <see cref="MetControl.Pin"/>). A disabled control is refused with its reason on the footer.</summary>
         internal bool Press(MetControl id, int sky = -1)
         {
             source.Fill(model);
@@ -144,7 +129,7 @@ namespace BoscaliSummer.Modules.Weather.Presentation
             }
             bool ok = id switch
             {
-                MetControl.Pin => sky >= 0 && (sky == model.PinnedSky || commands.PinSky(sky)),   // the sky already set: nothing to send
+                MetControl.Pin => sky >= 0 && (sky == model.PinnedSky || commands.PinSky(sky)),
                 MetControl.SkyPrev => commands.PinSky(picker.Step(model.PinnedSky, -1)),
                 MetControl.SkyNext => commands.PinSky(picker.Step(model.PinnedSky, 1)),
                 MetControl.Auto => commands.PinSky(-1),
@@ -153,8 +138,6 @@ namespace BoscaliSummer.Modules.Weather.Presentation
             nextRefresh = 0f;
             return ok;
         }
-
-        // ---- Build ---------------------------------------------------------------------------------
 
         private AvControl.Spec Spec(MetControl id, string label, AvIcon icon = AvIcon.None) => new AvControl.Spec(label, () => Press(id), AvButtonStyle.Default, icon);
 
@@ -172,7 +155,7 @@ namespace BoscaliSummer.Modules.Weather.Presentation
         private void Build(Transform uiRoot)
         {
             window = AvWindow.Build(uiRoot, "MetOffice", "WEATHER CONSOLE", MetOfficeLayout.Width, MetOfficeLayout.Height, SortOrder);
-            // AvWindow scales itself when its root is not under a UI canvas (WeatherManager.transform is not). The console is laid out for 1080p and shrinks to fit a smaller screen.
+
             CanvasScaler scaler = window.Root.parent.GetComponent<CanvasScaler>();
             if (scaler != null && window.Root.parent.parent == uiRoot)
             {
@@ -181,8 +164,8 @@ namespace BoscaliSummer.Modules.Weather.Presentation
             }
             window.Closed += OnWindowClosed;
             window.CloseControl.Help = "Close the weather console (Esc or Ctrl+O).";
-            window.Root.Find("Body").gameObject.SetActive(false);   // the kit body (scroll view) stays empty: the columns are placed on the root
-            // The kit frame is 0.82 alpha when glassy and only the cards have their own fill, so the free-standing class tabs would show the cockpit through them.
+            window.Root.Find("Body").gameObject.SetActive(false);
+
             backing = AvLay.Solid(window.Root, "Backing", Color.clear);
             AvLay.Place(backing.rectTransform, 4f, MetOfficeLayout.Title + 2f, MetOfficeLayout.Width - 8f, MetOfficeLayout.Height - MetOfficeLayout.Footer - MetOfficeLayout.Title - 4f);
             backing.color = MetTitleTint.BackingColor();
@@ -194,7 +177,7 @@ namespace BoscaliSummer.Modules.Weather.Presentation
 
             hitList.AddRange(window.Root.GetComponentsInChildren<AvHit>(true));
             tipList.AddRange(window.Root.GetComponentsInChildren<AvHelpTip>(true));
-            // Tips on interactive controls are hovered through AvHit; the per-frame tip scan only needs the rest.
+
             for (int i = tipList.Count - 1; i >= 0; i--)
                 if (tipList[i].GetComponent<AvHit>() != null) tipList.RemoveAt(i);
         }
@@ -222,8 +205,6 @@ namespace BoscaliSummer.Modules.Weather.Presentation
             window.Ticker.Register(new MetTitleTint(plate, plateText, dtg, backing));
         }
 
-        // ---- Live state ----------------------------------------------------------------------------
-
         private void Refresh()
         {
             if (source == null || window == null) return;
@@ -244,13 +225,12 @@ namespace BoscaliSummer.Modules.Weather.Presentation
             }
         }
 
-        /// <summary>Sims and the offline harness: the state a check needs, without a mouse.</summary>
         internal Dictionary<string, object> Readout()
         {
             source.Fill(model);
             int enabled = 0;
             for (int i = 0; i < ControlCount; i++) if (MetOfficeRules.State((MetControl)i, model).Enabled) enabled++;
-            // Numbers only: the sim checks compare numbers (result_above / result_below).
+
             return WithInput(new Dictionary<string, object>
             {
                 { "open", IsOpen ? 1 : 0 }, { "host", model.Host ? 1 : 0 }, { "captured", model.Captured ? 1 : 0 }, { "pinnedSky", model.PinnedSky + 1 },
@@ -259,7 +239,6 @@ namespace BoscaliSummer.Modules.Weather.Presentation
             });
         }
 
-        /// <summary>The input contract, read back (no window needed, so a sim can read it before opening): open = mouse 0, keyboard 0, pause 0, cursor flag 1; closed = the values read before opening (-1 = no Rewired).</summary>
         internal static Dictionary<string, object> InputState() => WithInput(new Dictionary<string, object>());
 
         private static Dictionary<string, object> WithInput(Dictionary<string, object> d)
@@ -277,7 +256,6 @@ namespace BoscaliSummer.Modules.Weather.Presentation
         }
     }
 
-    /// <summary>Tints the title bar's own pieces (the ID plate and the clock text) and the backing when the theme changes.</summary>
     internal sealed class MetTitleTint : AvPart
     {
         private readonly AvFrame plate;

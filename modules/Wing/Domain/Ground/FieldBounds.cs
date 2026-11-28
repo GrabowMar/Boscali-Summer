@@ -4,15 +4,10 @@ using System.Globalization;
 using BoscaliSummer.Core.Math;
 namespace BoscaliSummer.Modules.Wing.Domain
 {
-    /// <summary>What belongs to a field: a hangar, service point or pad within <see cref="Margin"/> of the field's runways, taxiways
-    /// and centre. In-game 2026-09-28 Opal Airport (airbase_island5) listed a hangar ~45 km away: a wingman bought there spawned by
-    /// another island and taxied toward Opal's runway for the rest of the session. Such a point is dropped before the taxi graph and
-    /// the launches see it.</summary>
     internal static class FieldBounds
     {
         public static float Margin = 3000f;
 
-        /// <summary><paramref name="p"/> lies within <see cref="Margin"/> of the field's footprint (horizontal).</summary>
         public static bool Near(AirbaseSample field, Vec3 p)
         {
             float minX = field.Center.X, maxX = minX, minZ = field.Center.Z, maxZ = minZ;
@@ -36,7 +31,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             return dx * dx + dz * dz <= Margin * Margin;
         }
 
-        /// <summary>Drops the hangars, service points and pads that are not <see cref="Near"/> the field; says which, or null.</summary>
         public static string Prune(AirbaseSample field)
         {
             string dropped = null;
@@ -52,8 +46,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             return dropped;
         }
 
-        /// <summary>The position in <see cref="AirbaseSample.Hangars"/> of the airbase's hangar <paramref name="airbaseIndex"/>, or -1
-        /// when it was dropped (or never read).</summary>
         public static int SampleOf(AirbaseSample field, int airbaseIndex)
         {
             for (int j = 0; j < field.Hangars.Length; j++)

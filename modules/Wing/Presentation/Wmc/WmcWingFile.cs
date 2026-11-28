@@ -10,8 +10,6 @@ using BoscaliSummer.Modules.Wing.Runtime;
 using BoscaliSummer.Core.Game;
 namespace BoscaliSummer.Modules.Wing.Presentation
 {
-    /// <summary>A status stamp: the state word in a double outline over a wash, rotated a few degrees like a rubber stamp (the kit has no
-    /// rotated primitive, so the whole group sits in one rotated rect). The word, not the colour, carries the state.</summary>
     internal sealed class WingStamp
     {
         private readonly RectTransform root;
@@ -70,7 +68,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
         }
     }
 
-    /// <summary>The squadron's header: the insignia drawn from strokes, the squadron's name and one line of counts per status.</summary>
     internal sealed class WingSquadronHead : AvPart
     {
         private const float InsigniaW = 34f, InsigniaH = 40f, MinH = 46f;
@@ -126,7 +123,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
         }
     }
 
-    /// <summary>What the personnel file's face shows (a plain record so the part holds no game types).</summary>
     internal sealed class FileFace
     {
         public string Tab = "", Callsign = "", Name = "", RankLine = "", Stats = "", Radio = "", Stamp = "", Rail = "inert", RibbonHelp = "";
@@ -137,8 +133,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
         public int RibbonCount;
     }
 
-    /// <summary>The top of the personnel file: the file tab, the real portrait on a paper clip, the callsign and name, the rank line, the rank
-    /// ladder R W V A L with its progress, the record, the radio style, the ribbon rack and the rotated status stamp.</summary>
     internal sealed class WingFileTop : AvPart
     {
         public const float H = 164f;
@@ -199,7 +193,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             portrait.color = pilot != null ? Color.white : Color.white.WithAlpha(0.3f);
         }
 
-        /// <summary>Paints the file: the words, the ladder's fill, the ribbons and the stamp; redrawn only here and on a resize.</summary>
         public void Show(FileFace f)
         {
             face.Tab = f.Tab;
@@ -263,7 +256,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             AvLay.Place(fill.rectTransform, TextX + 1f, 81f, Mathf.Max(0f, (rightW - 2f) * Mathf.Clamp01(float.IsNaN(face.Xp) ? 0f : face.Xp)), 4f);
         }
 
-        /// <summary>The paper clip, the rank chevrons by the rank line and under each ladder letter, and the ribbon rack.</summary>
         private void Draw()
         {
             AvQuadBuffer b = art.Buffer;
@@ -278,7 +270,7 @@ namespace BoscaliSummer.Modules.Wing.Presentation
                 bool lit = i == (int)face.Rank;
                 ink.Rank(TextX + i * cell + 8f, 97f, 12f, (WingRank)i, lit ? WingRankColor.Of((WingRank)i) : AvInk.Dim);
             }
-            // The rack: one small ribbon per earned ribbon, in the order Ribbons.For gives them (the words are in the help).
+
             float x = TextX;
             for (int i = 0; i < face.RibbonCount; i++)
             {

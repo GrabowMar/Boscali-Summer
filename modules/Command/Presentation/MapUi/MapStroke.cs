@@ -3,19 +3,12 @@ using UnityEngine.UI;
 
 namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 {
-    /// <summary>
-    /// Anti-aliased vector strokes for map layers. uGUI geometry has no edge smoothing of its
-    /// own, so every stroke carries a feather: a band across each edge where the ink fades to
-    /// clear. A feather of one screen pixel gives a clean line; a wide one gives a glow.
-    /// </summary>
     internal static class MapStroke
     {
-        /// <summary>Vertices one polyline point costs in <see cref="Ribbon"/>.</summary>
         internal const int RibbonVertices = 4;
-        /// <summary>Vertices one <see cref="Segment"/> costs.</summary>
+
         internal const int SegmentVertices = 8;
 
-        /// <summary>One straight feathered stroke, in the graphic's own units.</summary>
         internal static void Segment(VertexHelper vh, Vector2 a, Vector2 b, float halfWidth, float feather, Color32 ink)
         {
             Vector2 delta = b - a;
@@ -27,11 +20,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             Bridge(vh, vh.currentVertCount - RibbonVertices * 2);
         }
 
-        /// <summary>
-        /// One continuous stroke through <paramref name="points"/>[start, end) with mitred joints,
-        /// so translucent ink never doubles up or gaps at a bend. Points and widths are in screen
-        /// pixels; <paramref name="toLocal"/> converts them to the graphic's units.
-        /// </summary>
         internal static void Ribbon(VertexHelper vh, Vector2[] points, int start, int end, float toLocal,
             float halfWidth, float feather, Color32 ink, bool closed = false)
         {
@@ -45,11 +33,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             }
         }
 
-        /// <summary>
-        /// A one-sided wash beside a polyline: full ink on the line, fading to clear
-        /// <paramref name="width"/> screen pixels out on the left of travel (right for a negative <paramref name="side"/>).
-        /// Two vertices per point.
-        /// </summary>
         internal static void Band(VertexHelper vh, Vector2[] points, int start, int end, float toLocal,
             float side, float width, Color32 ink, bool closed = false)
         {
@@ -69,10 +52,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             }
         }
 
-        /// <summary>
-        /// Left-of-travel normal at point <paramref name="i"/>, mitred so a stroke keeps its width
-        /// through a bend (within reason). A closed run (last point repeats the first) wraps.
-        /// </summary>
         private static Vector2 JointNormal(Vector2[] points, int i, int start, int end, bool closed)
         {
             Vector2 into = i > start ? (points[i] - points[i - 1]).normalized
@@ -87,13 +66,11 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             return normal / Mathf.Max(.5f, cosine);
         }
 
-        /// <summary>Clear, ink, ink, clear across the stroke at one point.</summary>
         private static void Row(VertexHelper vh, Vector2 at, Vector2 normal, float halfWidth, float feather, Color32 ink)
         {
             float inner = halfWidth - feather * .5f, outer = halfWidth + feather * .5f;
             if (inner < 0f)
             {
-                // Thinner than its own feather: keep the same total ink in a fainter peak.
                 ink.a = (byte)(ink.a * Mathf.Clamp01(halfWidth * 2f / feather + .5f));
                 inner = 0f;
             }
@@ -106,7 +83,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             vert.color = clear; vert.position = at + normal * outer; vh.AddVert(vert);
         }
 
-        /// <summary>Joins the two rows that start at <paramref name="first"/>.</summary>
         private static void Bridge(VertexHelper vh, int first)
         {
             for (int column = 0; column < RibbonVertices - 1; column++)

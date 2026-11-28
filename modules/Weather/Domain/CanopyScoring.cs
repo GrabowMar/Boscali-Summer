@@ -1,12 +1,5 @@
-
 namespace BoscaliSummer.Modules.Weather.Domain
 {
-    /// <summary>
-    /// Pure name scoring that picks the canopy glass renderer out of an aircraft
-    /// hierarchy. A positive score means "plausibly canopy glass"; gunsights, HUD
-    /// glass, mirrors and lamps score zero or negative and never win. Engine-agnostic;
-    /// covered by CanopyScoringTests.
-    /// </summary>
     internal static class CanopyScoring
     {
         public static bool PlausibleBounds(float eyeDistance, float diameter) =>
@@ -17,7 +10,7 @@ namespace BoscaliSummer.Modules.Weather.Domain
         {
             if (!transparent || !PlausibleBounds(eyeDistance, diameter)) return 0;
             int score = ScoreGlass(obj, mat, shader);
-            // Transparency also describes instruments and effects; require glass evidence.
+
             return score >= 80 ? score : 0;
         }
 
@@ -27,7 +20,6 @@ namespace BoscaliSummer.Modules.Weather.Domain
             string mat = (materialName ?? string.Empty).ToLowerInvariant();
             string shd = (shaderName ?? string.Empty).ToLowerInvariant();
 
-            // Hard exclusions first: glazing that is NOT the canopy.
             if (ContainsAny(obj, "gunsight", "sightglass", "hud", "hmd", "mirror", "mfd", "mfdscreen")) return -500;
             if (ContainsAny(mat, "gunsight", "hud", "hmd", "mirror", "mfd", "reticle", "sight")) return -500;
             if (ContainsAny(obj, "lamp", "light", "beacon", "strobe", "tire", "wheel", "gear")) return -500;

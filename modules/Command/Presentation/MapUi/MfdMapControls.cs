@@ -5,10 +5,6 @@ using UnityEngine.UI;
 
 namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 {
-    /// <summary>
-    /// The former top-of-map selection, camera and theater controls, gathered below the viewport.
-    /// MAP's Tools and Layers remain in the left console. Folding this strip preserves its scroll position.
-    /// </summary>
     internal static class MfdMapControls
     {
         internal const string Name = "NOAvionics.MapControls";
@@ -85,7 +81,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             body = AvLay.Child(root, "Body");
             view = AvLay.Child(body, "View");
             viewScroll = new AvScrollView(view, true);
-            // Keep three readable rows even when the panel column leaves a narrow map.
+
             viewScroll.Scroll.horizontal = true;
             viewScroll.Scroll.vertical = false;
             viewScroll.Scroll.verticalScrollbar = null;
@@ -199,8 +195,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             if (rule != null) rule.color = AvInk.Frame.WithAlpha(.65f);
             if (title != null) title.color = AvInk.Key;
             if (status != null) status.color = AvInk.Dim;
-            // Manually hosted controls have no AvFlow part to carry a theme refresh.
-            // This traversal runs only when the stylesheet generation changes.
+
             if (root != null)
                 foreach (AvControl control in root.GetComponentsInChildren<AvControl>(true)) control.Restyle();
             viewScroll?.Restyle();

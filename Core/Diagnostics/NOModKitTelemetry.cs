@@ -3,14 +3,6 @@ using UnityEngine.SceneManagement;
 
 namespace BoscaliSummer.Core.Diagnostics
 {
-    /// <summary>
-    /// The nomodkit bridge's mod-telemetry contract: a public static class whose full name ends
-    /// in ".NOModKitTelemetry", with <c>string Snapshot()</c> returning one JSON object and
-    /// <c>string Control(string key, string value)</c> returning one JSON object. The bridge
-    /// finds it by reflection, so Boscali takes no reference on nomodkit. Both run on the
-    /// Unity main thread (the bridge pumps requests from Update).
-    /// Controls: profiling=on|deep|off, reset, watch=Type.Method;Type.* (applies on the next start).
-    /// </summary>
     public static class NOModKitTelemetry
     {
         public static string Snapshot() => FootprintProfiler.SnapshotJson();
@@ -46,7 +38,6 @@ namespace BoscaliSummer.Core.Diagnostics
             }
         }
 
-        /// <summary>Starts the profiler from config once the first scene loads, after every module patched.</summary>
         internal static void StartWhenReady(bool deep)
         {
             void OnLoaded(Scene scene, LoadSceneMode loadMode)

@@ -3,10 +3,6 @@ using System.Collections.Generic;
 
 namespace BoscaliSummer.Modules.CombatAdjust.Domain
 {
-    /// <summary>
-    /// Which radars this module has switched off and when each comes back: dark from the reaction delay until 5 s after the last missile
-    /// is gone, never longer than 45 s. Only radars it switched off are ever switched back on.
-    /// </summary>
     internal sealed class EmconBook
     {
         public const float AfterSeconds = 5f, CapSeconds = 45f;
@@ -20,7 +16,6 @@ namespace BoscaliSummer.Modules.CombatAdjust.Domain
         private readonly Dictionary<uint, Entry> entries = new Dictionary<uint, Entry>();
         private readonly List<uint> scratch = new List<uint>();
 
-        /// <summary>A missile is coming for this radar. A second one while it hides keeps it dark, inside the first one's cap.</summary>
         public void Darken(uint radarUnitId, float now, float delay)
         {
             if (entries.TryGetValue(radarUnitId, out Entry e))
@@ -48,7 +43,6 @@ namespace BoscaliSummer.Modules.CombatAdjust.Domain
 
         public bool ShouldBeDark(uint radarUnitId, float now) => entries.TryGetValue(radarUnitId, out Entry e) && Dark(e, now);
 
-        /// <summary>Fills the radars to switch off and back on now (each change once); returns how many changed.</summary>
         public int Due(float now, List<uint> darkOut, List<uint> lightOut)
         {
             int changed = 0;
@@ -66,7 +60,6 @@ namespace BoscaliSummer.Modules.CombatAdjust.Domain
             return changed;
         }
 
-        /// <summary>Everything this module switched off, to switch back on at once (rule off, scene end), and forget the rest.</summary>
         public void ReleaseAll(List<uint> lightOut)
         {
             foreach (KeyValuePair<uint, Entry> kv in entries)

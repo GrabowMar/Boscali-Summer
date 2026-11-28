@@ -5,10 +5,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Cinematography
 {
-    /// <summary>
-    /// The camera half of cutscene production: nomodkit scripts the shots (CinematicAutomation.Step) and films them (its film op). Development builds only
-    /// (the csproj leaves this folder out of a public release); it does nothing until a script commands it.
-    /// </summary>
     internal sealed class CinematographyModule : IModule
     {
         public ModuleMetadata Metadata => new ModuleMetadata("cinematography", "Scripted camera shots for filming with nomodkit");

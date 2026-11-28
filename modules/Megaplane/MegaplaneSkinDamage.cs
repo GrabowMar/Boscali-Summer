@@ -8,8 +8,6 @@ using UnityEngine.Rendering;
 
 namespace BoscaliSummer.Modules.Megaplane
 {
-    /// <summary>Paint loss on the real exterior triangles of one native damage island. Near and distant
-    /// footprints were clipped separately to their matching intact meshes. Geometry and materials are immutable.</summary>
     internal static class MegaplaneSkinDamage
     {
         private const string Resource = "BoscaliSummer.Megaplane.megaplane.skin.gz";
@@ -139,7 +137,7 @@ namespace BoscaliSummer.Modules.Megaplane
             foreach (MeshFilter skin in airframe.GetComponentsInChildren<MeshFilter>(true))
             {
                 int group = Array.IndexOf(MegaplaneCrash.GroupNames, skin.name);
-                // Reactor machinery inside the hull has no painted exterior.
+
                 if (group < 0 || skin.name == "ReactorCore" || skin.name == "CoolantPack_L" || skin.name == "CoolantPack_R") continue;
                 var owner = skin.GetComponentInParent<AeroPart>(true);
                 if (owner != null) result.Add(new Live(skin.transform, owner));
@@ -210,4 +208,3 @@ namespace BoscaliSummer.Modules.Megaplane
         }
     }
 }
-

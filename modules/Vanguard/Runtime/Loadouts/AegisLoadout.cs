@@ -12,11 +12,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Vanguard.Runtime
 {
-    /// <summary>
-    /// AEGIS-3 countermeasure pod. Attached to each spawned VG_Aegis_Pod and registered with the aircraft's
-    /// CountermeasureManager so it appears in the countermeasures cycle/menu. When triggered, automatically
-    /// targets and destroys the closest inbound missile heading at the carrier.
-    /// </summary>
     internal sealed class AegisCountermeasure : Countermeasure, ICountermeasureCapacity
     {
         private static readonly FieldInfo Fired = AccessTools.Field(typeof(MountedMissile), "fired");
@@ -69,7 +64,7 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             foreach (MountedMissile cell in cells)
             {
                 if (cell == null || cell.ammo > 0 || !cell.IsAttached()) continue;
-                // A rearm event can arrive during the rail animation on either peer.
+
                 if (cell.gameObject.activeSelf)
                 {
                     rearmPending = true;
@@ -146,7 +141,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
 
         private async UniTask Release(MountedMissile cell, Missile threat)
         {
-            // Use the game's rail animation, launch FX and server spawn without its weapon-station RPC.
             await (UniTask)RailLaunch.Invoke(cell, new object[] { aircraft, threat });
             if (this != null && aircraft != null && rearmPending)
             {
@@ -172,10 +166,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
         }
     }
 
-    /// <summary>
-    /// AEGIS-3 countermeasure coordinator. Manages per-aircraft pods, tap/cooldown gating, and closest inbound
-    /// missile selection when the pilot triggers the AEGIS countermeasure.
-    /// </summary>
     internal static class AegisTrigger
     {
         private sealed class DeployState
@@ -347,10 +337,9 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
         }
     }
 
-    /// <summary>AEGIS dart flight (server): cold-launch slew, lead pursuit and hit-to-kill contact.</summary>
     internal sealed partial class VanguardFlight
     {
-        private bool snap; // manual SNAP at an air unit; a rejected snap flies out as a plain dart
+        private bool snap;
         private int passDm = int.MaxValue;
 
         private void InitAegis()
@@ -359,18 +348,17 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             if (!missile.IsServer) return;
             if (snap && !SnapInEnvelope())
             {
-                // The press was judged on the owner's peer; the server does not take its word for the envelope.
                 snap = false;
                 VanguardStats.Bump("aegis.snapRejected");
             }
             if (snap)
             {
-                VanguardStats.Bump("aegis.snapAway"); // carried nose-forward and the target is ahead: no pitch-up
+                VanguardStats.Bump("aegis.snapAway");
                 return;
             }
             Vector3 up = launcher != null ? launcher.transform.up : Vector3.up;
             Vector3 reference = launcher != null ? launcher.transform.forward : Vector3.forward;
-            missile.rb.rotation = Quaternion.LookRotation(up, reference); // Native rail has already dropped it .55 m clear.
+            missile.rb.rotation = Quaternion.LookRotation(up, reference);
             missile.rb.angularVelocity = Vector3.zero;
         }
 
@@ -419,7 +407,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
                 Vector3 closing = (target.rb != null ? target.rb.velocity : Vector3.zero) - missile.rb.velocity;
                 if (!snap)
                 {
-                    // Sim readout: closest pass of the latest defence dart to its threat, in decimetres (swept over the tick).
                     Vector3 step = relative - previousInterceptRelative;
                     float along = step.sqrMagnitude < 1e-8f ? 0f : Mathf.Clamp01(-Vector3.Dot(previousInterceptRelative, step) / step.sqrMagnitude);
                     int pass = (int)((previousInterceptRelative + step * along).magnitude * 10f);
@@ -445,7 +432,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             hasInterceptSample = true;
         }
 
-        // The struck airframe part takes the dart's pierce (x2) directly, like a penetrating hit.
         private void SnapHit(float closing)
         {
             UnitPart struck = null;

@@ -4,8 +4,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
 {
     internal static class RadarDefenceGeometry
     {
-
-        // Keep the chosen side for this threat: crossing the leader must not reverse the notch.
         public static (float x, float z, int side) Notch(float sourceX, float sourceZ,
             float headingX, float headingZ, float leaderX, float leaderZ,
             bool preferLeader, int previousSide)
@@ -18,7 +16,7 @@ namespace BoscaliSummer.Modules.Wing.Domain
             if (side == 0)
             {
                 float leaderLength = (float)Math.Sqrt(leaderX * leaderX + leaderZ * leaderZ);
-                // Never reverse an already established notch just to reduce separation.
+
                 if (preferLeader && Math.Abs(alignment) < 0.7f && leaderLength > 1f)
                     alignment += 0.75f * (x * leaderX + z * leaderZ) / leaderLength;
                 side = alignment >= 0f ? 1 : -1;

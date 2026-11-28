@@ -3,7 +3,6 @@ using UnityEngine.UI;
 
 namespace BoscaliSummer.Core.Ui
 {
-    /// <summary>The 1080-unit grid used by cockpit markers, inside the native HUD or on a standalone overlay.</summary>
     internal sealed class HudMarkerCanvas
     {
         private const float Height = 1080f;

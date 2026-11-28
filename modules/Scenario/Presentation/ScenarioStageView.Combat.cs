@@ -5,10 +5,6 @@ using UnityEngine.UI;
 
 namespace BoscaliSummer.Modules.Scenario.Presentation
 {
-    /// <summary>
-    /// The script's in-flight pressure: a countdown at the top of the screen (amber, red in its last 30 seconds, blinking in its last 10) and a named enemy's
-    /// health bar at the top right. Built the first time a script asks for one.
-    /// </summary>
     internal sealed partial class ScenarioStageView
     {
         private const float AceWidth = 440f;
@@ -19,7 +15,6 @@ namespace BoscaliSummer.Modules.Scenario.Presentation
         private float clockEnds = -1f, aceHealth = 1f;
         private bool aceOn;
 
-        /// <summary>A countdown ending at game time <paramref name="endsAt"/>; a null label takes it down.</summary>
         internal void Countdown(string label, float endsAt)
         {
             if (label == null) { clockEnds = -1f; return; }
@@ -28,7 +23,6 @@ namespace BoscaliSummer.Modules.Scenario.Presentation
             clockEnds = endsAt;
         }
 
-        /// <summary>A named enemy's bar; a null callsign takes it down.</summary>
         internal void Ace(string callsign, string line)
         {
             aceOn = callsign != null;
@@ -39,7 +33,6 @@ namespace BoscaliSummer.Modules.Scenario.Presentation
             aceHealth = 1f;
         }
 
-        /// <summary>The ace's health share; a negative share (not in the world yet) reads as full.</summary>
         internal void AceHealth(float share) => aceHealth = share < 0f ? 1f : Mathf.Clamp01(share);
 
         private bool CombatShown => clockEnds >= 0f || aceOn;
@@ -78,7 +71,7 @@ namespace BoscaliSummer.Modules.Scenario.Presentation
             float clockAlpha = clockEnds >= 0f ? 1f : 0f;
             float left = Mathf.Max(0f, clockEnds - game);
             Color tone = left < 30f ? AvTheme.Hostile : AvTheme.Warning;
-            // The last ten seconds blink twice a second.
+
             float blink = left < 10f && Mathf.Repeat(real * 2f, 1f) > 0.6f ? 0.35f : 1f;
             clockPlate.color = AvTheme.Ground.WithAlpha(0.72f * clockAlpha);
             clockLabel.color = AvTheme.Dim.WithAlpha(clockAlpha);

@@ -10,7 +10,6 @@ using UnityEngine.UI;
 
 namespace BoscaliSummer.Modules.Progression.Presentation
 {
-    /// <summary>The enemy ace watch: the recognition board of known hostile ace wings, a section at the foot of the PILOT page.</summary>
     internal sealed partial class SqdMfdPanel
     {
         private AvSection hostileSection;
@@ -35,8 +34,6 @@ namespace BoscaliSummer.Modules.Progression.Presentation
             Array.Clear(wingPortraitKeys, 0, wingPortraitKeys.Length);
             aceSigSet = false;
         }
-
-        // ---- ACE WATCH section --------------------------------------------------------------
 
         private void BuildAceWatch(AvFlow p)
         {
@@ -70,7 +67,6 @@ namespace BoscaliSummer.Modules.Progression.Presentation
             int first = wingPage * WingRowsPerPage;
             int last = Math.Min(first + WingRowsPerPage, count);
 
-            // Nothing painted unless a number or a name behind the board moved.
             int sig = Mix(Mix(Mix(17, count), wingPage), hunted ? 1 : 0);
             for (int i = first; i < last; i++)
             {
@@ -126,11 +122,6 @@ namespace BoscaliSummer.Modules.Progression.Presentation
             }
         }
 
-        /// <summary>
-        /// One hostile ace wing as an intel card: crest + ace portrait, wing and ace identity, a
-        /// threat meter (tier), the wing's remaining strength, active skill badges and the target.
-        /// Every text has a fixed slot, so nothing can float or overlap.
-        /// </summary>
         private sealed class HostileWingCard : AvPart
         {
             private const float CardH = 122f, LeftW = 54f, TextX = 72f, Pad = 10f;
@@ -250,7 +241,6 @@ namespace BoscaliSummer.Modules.Progression.Presentation
                 AvLay.Place(ace.rectTransform, TextX, 27f, tw, 16f);
                 AvLay.Place(skill.rectTransform, TextX, 44f, tw, 14f);
 
-                // Threat pips and the wing's strength share one line: pips + word at the left, count + bar at the right.
                 const float rowY = 61f;
                 for (int i = 0; i < pips.Length; i++)
                     AvLay.Place(pips[i].rectTransform, TextX + i * 17f, rowY + 5f, 14f, 6f);
@@ -262,7 +252,7 @@ namespace BoscaliSummer.Modules.Progression.Presentation
                 aliveBar.Set(aliveFraction, SqdTone.Rail(state));
                 PlaceTally(stripX, rowY, stripW);
 
-                float badgeW = 54f; // 4 codes (TOUGH/NOTCH/GHOST/...) at Micro caps need ~42 px
+                float badgeW = 54f;
                 int shown = 0;
                 for (int i = 0; i < badgeText.Length; i++)
                 {
@@ -275,10 +265,6 @@ namespace BoscaliSummer.Modules.Progression.Presentation
                 AvLay.Place(target.rectTransform, TextX, 104f, tw, 14f);
             }
 
-            /// <summary>
-            /// The wing's muster as painted tally marks, one per member: a tall mark is still flying, a stub is gone.
-            /// Past <see cref="TallyMax"/> members the strength bar says it instead.
-            /// </summary>
             private void PlaceTally(float x, float y, float w)
             {
                 bool marks = totalCount > 0 && totalCount <= TallyMax;

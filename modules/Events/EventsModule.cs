@@ -8,10 +8,6 @@ using BoscaliSummer.Core.Ui;
 
 namespace BoscaliSummer.Modules.Events
 {
-    /// <summary>
-    /// Rotating mission-wide world events on their own EVN bezel screen. Installs
-    /// independently like HighCommand and owns no Harmony patches.
-    /// </summary>
     internal sealed class EventsModule : IModule
     {
         private static readonly ModuleMetadata Module =
@@ -29,7 +25,6 @@ namespace BoscaliSummer.Modules.Events
             network.Configure(manager);
             context.AddService<IActiveEventsView>(manager);
 
-            // Politics (Nation): cabinet requests share the same illustrated map notice as world events.
             var cabinet = new CabinetDispatch();
             context.AddService<IPoliticalDispatch>(cabinet);
 
@@ -45,8 +40,6 @@ namespace BoscaliSummer.Modules.Events
                 "Show event artwork. OFF uses a generic event symbol in event cards, archive dossiers and alerts. Applies now.",
                 context.Settings.Events.PicturesEnabled);
 
-            // How hard events bite, and whether the scripted ones fire at all. The calm
-            // period between them is rotation pacing, set once in the config file.
             context.AddHostSettings(new HostSettingsTable("WORLD EVENTS")
                 .Toggle(1, context.Settings.Events.SuperEventsEnabled, "SUPEREVENTS",
                     "Allow scripted, faction-targeted superevents when the theater leans.")

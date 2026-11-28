@@ -5,36 +5,12 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Trenches.Visuals
 {
-    /// <summary>
-    /// Generates the carved trench ditch: a raised earthwork with a dry floor, a firing
-    /// step and a forward parapet over a downward skirt, so it conforms across terrain
-    /// slopes without touching terrain heightmaps. Strongpoints are real game scenery
-    /// placed by <see cref="Runtime.TrenchWorks"/>; this only shapes the ditch between them.
-    /// Every edge mesh shares one cross-section profile whose UVs are designed for the
-    /// procedural earthwork material palette.
-    /// </summary>
     internal static class TrenchMeshBuilder
     {
-        /// <summary>Ring vertices per cross-section. Index order is documented in BuildEdgeMesh.</summary>
         public const int ProfilePointCount = 10;
 
-        // 0: left outer skirt tip (ground penetration)
-        // 1: left berm toe
-        // 2: left parados crest (rear earth mound)
-        // 3: left floor shoulder
-        // 4: firing step base
-        // 5: firing step top
-        // 6: parapet inner crest (toward threat)
-        // 7: parapet outer shoulder
-        // 8: right berm toe
-        // 9: right outer skirt tip (ground penetration)
         private static readonly float[] ProfileU = { 0.00f, 0.07f, 0.21f, 0.34f, 0.41f, 0.47f, 0.63f, 0.73f, 0.94f, 1.00f };
 
-        /// <summary>
-        /// The edge mesh built in pieces: rings are laid a few at a time (a ground-conformed ring costs two
-        /// terrain rays, so a long ditch in one call was a multi-millisecond frame), then <see cref="Finish"/> builds
-        /// the mesh. The path needs two points at least.
-        /// </summary>
         internal sealed class EdgeJob
         {
             private readonly Vector3[] path;
@@ -42,7 +18,7 @@ namespace BoscaliSummer.Modules.Trenches.Visuals
             private readonly Func<Vector3, Vector3> ground;
             private readonly float[] ringExtra;
             private readonly int ringCount, capHubStart;
-            private readonly Vector3[] vertices;   // two end-cap hubs after the rings
+            private readonly Vector3[] vertices;
             private readonly Vector2[] uvs;
             private readonly bool flipProfile;
             private int ring;
@@ -67,7 +43,6 @@ namespace BoscaliSummer.Modules.Trenches.Visuals
 
             public bool Done => ring >= ringCount;
 
-            /// <summary>Lays at most <paramref name="count"/> more rings.</summary>
             public void LayRings(int count)
             {
                 int ringSize = ProfilePointCount;
@@ -77,10 +52,6 @@ namespace BoscaliSummer.Modules.Trenches.Visuals
                     Vector3 pt = path[r];
                     if (r > 0) accumulatedLength += Vector3.Distance(pt, path[r - 1]);
 
-                    // A man-scale earthwork: about a 1.6m cut with a dry floor and firing step under
-                    // a waist-high parapet over a narrow spoil berm, conformed to cross-slopes and
-                    // still never touching TerrainData. The whole profile is derived per ring, so a
-                    // bay flares into all ten points instead of widening one strip of the wall.
                     float w = width + (ringExtra != null && ringExtra.Length > 0
                         ? ringExtra[Mathf.Min(r, ringExtra.Length - 1)] : 0f);
                     float halfW = w * 0.5f;
@@ -93,9 +64,6 @@ namespace BoscaliSummer.Modules.Trenches.Visuals
                     float stepH = Mathf.Min(0.45f * scale, parapetHeight * 0.35f);
                     float paradosH = parapetHeight * 0.55f;
 
-                    // Cross-section frame. At a traverse corner the two wall planes of one side
-                    // meet on their bisector; extending the profile to that intersection keeps
-                    // consecutive rings in contact instead of folding over one another.
                     Vector3 right;
                     float miter = 1f;
                     if (r == 0)
@@ -128,16 +96,12 @@ namespace BoscaliSummer.Modules.Trenches.Visuals
                     prevRight = right;
                     Vector3 left = -right;
 
-                    // Hand-dug irregularity: spoil heaps and a slightly wavy crest, plus a slow
-                    // width drift so the earthwork never reads as one uniform extrusion.
                     float spoilJitter = Mathf.PerlinNoise(accumulatedLength * 0.16f, 5.3f);
                     float crestJitter = (Mathf.PerlinNoise(accumulatedLength * 0.22f, 11.7f) - 0.5f) * 0.34f +
                         (Mathf.PerlinNoise(accumulatedLength * 0.05f, 71.3f) - 0.5f) * 0.30f;
                     float bermJitter = (Mathf.PerlinNoise(accumulatedLength * 0.13f, 29.1f) - 0.5f) * 0.55f;
                     miter *= 1f + (Mathf.PerlinNoise(accumulatedLength * 0.025f, 43.9f) - 0.5f) * 0.16f;
 
-                    // Conform the outer sides to the terrain: a cross-slope must meet the
-                    // berms, not run under or above them.
                     float outer = (halfW + bermW + skirtW) * miter;
                     float leftGround = pt.y, rightGround = pt.y;
                     if (ground != null)
@@ -171,7 +135,6 @@ namespace BoscaliSummer.Modules.Trenches.Visuals
                 }
             }
 
-            /// <summary>The triangles, the end caps and the mesh, once every ring is laid.</summary>
             public Mesh Finish()
             {
                 var mesh = new Mesh { name = "Trench_Edge_Mesh" };
@@ -182,8 +145,7 @@ namespace BoscaliSummer.Modules.Trenches.Visuals
                 {
                     int r0 = r * ringSize;
                     int r1 = (r + 1) * ringSize;
-                    // Facing the threat can mirror the cross-section. Mirror triangle
-                    // winding too, otherwise the entire berm is back-face culled from above.
+
                     bool mirrored = Vector3.Cross(path[r + 1] - path[r], vertices[r0 + 6] - vertices[r0]).y < 0f;
 
                     for (int s = 0; s < ringSize - 1; s++)
@@ -203,8 +165,6 @@ namespace BoscaliSummer.Modules.Trenches.Visuals
                     }
                 }
 
-                // Close both ends over the cross-section, so a trench end reads as a head-cover
-                // bank instead of an open pipe mouth.
                 for (int end = 0; end < 2; end++)
                 {
                     int baseIdx = (end == 0 ? 0 : ringCount - 1) * ringSize;
@@ -227,12 +187,6 @@ namespace BoscaliSummer.Modules.Trenches.Visuals
             }
         }
 
-        /// <summary>
-        /// The wire belt in front of a trench: a row of crossed pickets every eight metres
-        /// under two taut strands, broken only where saps push through. Dark and low, so a
-        /// position reads as a wired defence line from the air — the belt is what an attacker
-        /// must cross, and what makes the ground in front of the parapet read as no man's land.
-        /// </summary>
         public static Mesh BuildWireBeltMesh(Vector3[] path, float postHeight, Vector3[][] spurs)
         {
             if (path == null || path.Length < 2) return null;
@@ -246,7 +200,7 @@ namespace BoscaliSummer.Modules.Trenches.Visuals
             var vertices = new List<Vector3>(path.Length * 6);
             var uvs = new List<Vector2>(path.Length * 6);
             var triangles = new List<int>(path.Length * 18);
-            const float u = 0.28f;   // the palette's dark soil band: wire is dull metal and shadow
+            const float u = 0.28f;
 
             Vector3 strandAnchor = path[0];
             float strandV = 0f;
@@ -271,9 +225,7 @@ namespace BoscaliSummer.Modules.Trenches.Visuals
                 if (sinceStrand >= PostSpacing || i == path.Length - 1)
                 {
                     Vector3 side = Lateral(delta, Vector3.right);
-                    // Each strand is a flat cross (one blade level, one upright), so it reads
-                    // from a low pass and from overhead alike; a level ribbon alone was edge-on
-                    // to anyone standing near it.
+
                     for (int s = 0; s < strandHeights.Length; s++)
                     {
                         Vector3 above = Vector3.up * strandHeights[s];
@@ -311,19 +263,12 @@ namespace BoscaliSummer.Modules.Trenches.Visuals
             return mesh;
         }
 
-        /// <summary>
-        /// Overhead cover over the fire ditch: timber-and-earth roof panels between the open
-        /// firing bays, the drone-age answer to observation and plunging fire from above.
-        /// Panels keep clear of bay nodes (nests stand in the open bays), ride the ditch
-        /// centreline low over the floor, and span wall to wall so each reads as a roofed
-        /// length of trench. LOD0 only, like the wire belts.
-        /// </summary>
         public static Mesh BuildOverheadCoverMesh(Vector3[] path, float width, Vector3[] nodes)
         {
             if (path == null || path.Length < 2) return null;
 
             const float CoverHeight = 0.55f;
-            const float CoverU = 0.375f;   // the palette's duckboard band: timber roof under earth
+            const float CoverU = 0.375f;
             float span = width + TrenchTraceMath.CoverSpanExtra;
 
             var mesh = new Mesh { name = "Trench_Cover_Mesh" };
@@ -352,8 +297,7 @@ namespace BoscaliSummer.Modules.Trenches.Visuals
                 Vector3 along = tangent * (TrenchTraceMath.CoverLength * 0.5f);
                 Vector3 across = lateral * (span * 0.5f);
                 float v = arc * 0.34f;
-                // Wound both ways: the roof reads from the air above and the ditch below,
-                // whichever way the path runs.
+
                 AddBlade(vertices, uvs, triangles, center - along, center + along, across,
                     CoverU, v, v + TrenchTraceMath.CoverLength * 0.34f);
                 AddBlade(vertices, uvs, triangles, center + along, center - along, across,
@@ -379,7 +323,6 @@ namespace BoscaliSummer.Modules.Trenches.Visuals
             return false;
         }
 
-        /// <summary>One flat blade: a quad of width <paramref name="across"/> between two points.</summary>
         private static void AddBlade(List<Vector3> vertices, List<Vector2> uvs, List<int> triangles,
             Vector3 a, Vector3 b, Vector3 across, float u, float v0, float v1)
         {
@@ -408,7 +351,6 @@ namespace BoscaliSummer.Modules.Trenches.Visuals
             return lateral.normalized;
         }
 
-        /// <summary>Fans the profile closed at one end; auto-fixes the winding to face outward.</summary>
         private static void AddCap(List<int> triangles, int hub, int baseIndex, int ringSize, Vector3 outward, Vector3[] vertices)
         {
             if (outward.sqrMagnitude < 0.000001f) return;

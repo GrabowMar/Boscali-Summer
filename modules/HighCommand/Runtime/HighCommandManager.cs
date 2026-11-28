@@ -12,12 +12,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.HighCommand.Runtime
 {
-    /// <summary>
-    /// Host-authoritative chain of command. Generates one staff per faction, puts each post
-    /// on the map as a real building, runs VIP convoys between bases, pays stipends and
-    /// bounties, and hides enemy dispositions behind local intel. Clients receive both
-    /// staffs by identity; nothing here mutates vanilla AI, spawn rates or damage.
-    /// </summary>
     internal sealed partial class HighCommandManager : MonoBehaviour, ISceneService, IHighCommandView
     {
         private const int MaximumFactions = 8;
@@ -82,9 +76,9 @@ namespace BoscaliSummer.Modules.HighCommand.Runtime
             public int FactionToken;
             public CommandTree Tree;
             public readonly List<string> Sites = new List<string>(CommandTree.MaximumSites);
-            /// <summary>GLOBAL metres (a local position goes stale at every floating-origin shift).</summary>
+
             public readonly Vector3[] AnchorsGlobal = new Vector3[CommandTier.MaximumSlots];
-            /// <summary>Scene object name of a base to its display name: the name is the key, the display name is what players read.</summary>
+
             public Dictionary<string, string> Labels = new Dictionary<string, string>();
             public readonly bool[] HasAnchor = new bool[CommandTier.MaximumSlots];
             public readonly float[] RespawnAt = new float[CommandTier.MaximumSlots];
@@ -120,13 +114,9 @@ namespace BoscaliSummer.Modules.HighCommand.Runtime
         private FactionHQ viewHq;
         private bool wasEnabled;
 
-        /// <summary>Funds paid as command-post bounties this mission (the sim reads it: it stays 0 unless a real death was paid).</summary>
         internal int BountyPaidTotal { get; private set; }
 
-        /// <summary>The office the last STRIKE COMMAND POST pick named (the sim kills it); -1 before any pick.</summary>
         internal int LastPickId { get; private set; } = -1;
-
-        // ---- IHighCommandView -------------------------------------------------------------
 
         public float AgeSeconds => float.IsNegativeInfinity(appliedAt) ? float.PositiveInfinity : Time.unscaledTime - appliedAt;
         public bool Available => viewHq != null && AgeSeconds <= StaleSeconds;
@@ -141,8 +131,6 @@ namespace BoscaliSummer.Modules.HighCommand.Runtime
             lastRefreshRequest = Time.unscaledTime;
             network?.Request();
         }
-
-        // ---- Lifecycle --------------------------------------------------------------------
 
         public void Configure(HighCommandSettings configuration, HighCommandNet transport)
         {
@@ -212,15 +200,15 @@ namespace BoscaliSummer.Modules.HighCommand.Runtime
                 status = StaffWords.WaitingMission;
                 return;
             }
-            Refresh();       // the board is kept fresh with no surface open: the host applies its own snapshot, a client sends its query
+            Refresh();
             if (!GameAccess.IsServer()) return;
 
             float now = mission.MissionTime;
             if (!float.IsFinite(now)) return;
-            // What the last tick left for the frames after it: one post spawn a frame, a slice of the units' sensing sweep a frame.
+
             if (spawnFaction >= 0) StepSpawnPass();
             if (intelCursor >= 0) StepIntel();
-            if (!tickGate.Due(now, 1f, 0.125f)) return;   // 1 Hz slots (s): Space 0, HighCommand .125, Cyber .25, Operations .375, Sof .5, LivingFront .625, Ops .75, Events .875
+            if (!tickGate.Due(now, 1f, 0.125f)) return;
             Tick(now);
         }
 
@@ -231,7 +219,7 @@ namespace BoscaliSummer.Modules.HighCommand.Runtime
             TickDisruption(now);
             TickStipends(now);
             TickTransfers(now);
-            spawnFaction = spawnSlot = 0;   // BeginSpawnPass: the missing posts, one a frame from the next frame on
+            spawnFaction = spawnSlot = 0;
             TickConvoys(now);
             BeginIntel(now);
         }
@@ -295,8 +283,6 @@ namespace BoscaliSummer.Modules.HighCommand.Runtime
             return min + (int)(Deterministic.UnitFloat(Deterministic.Hash(++seedCounter, missionGeneration, 17)) * (max - min));
         }
 
-        // ---- Economy ----------------------------------------------------------------------
-
         private void TickStipends(float now)
         {
             for (int i = 0; i < factions.Count; i++)
@@ -331,8 +317,6 @@ namespace BoscaliSummer.Modules.HighCommand.Runtime
                 }
             }
         }
-
-        // ---- Snapshot ---------------------------------------------------------------------
 
         internal HighCommandSnapshot Snapshot(Player player)
         {
@@ -380,7 +364,6 @@ namespace BoscaliSummer.Modules.HighCommand.Runtime
             return snapshot;
         }
 
-        /// <summary>An own post: everything about it, with its current (global) position.</summary>
         private CommanderWire OwnWire(FactionCommand owner, int index, CommandSlot slot, float totalWeight, float now)
         {
             byte flags = (byte)(CommanderWire.Friendly | CommanderWire.Known);
@@ -389,8 +372,7 @@ namespace BoscaliSummer.Modules.HighCommand.Runtime
             if (now < slot.AlertUntil) flags |= CommanderWire.Alert;
 
             AssetWatch asset = FindActiveAsset(owner, slot);
-            // The wire carries an absolute position: the map places icons at global metres, so a local
-            // transform would be shifted by the floating datum. A post between spawns reports its base.
+
             GlobalPosition position = asset?.Unit != null
                 ? asset.Unit.transform.position.ToGlobalPosition()
                 : owner.HasAnchor[slot.Id]
@@ -419,7 +401,6 @@ namespace BoscaliSummer.Modules.HighCommand.Runtime
             };
         }
 
-        /// <summary>A confirmed enemy post, only: where the observer last saw the building and how long ago. No internal state of the staff leaks (no travel, disruption or alert).</summary>
         private CommanderWire EnemyWire(FactionCommand owner, int key, CommandSlot slot, FactionCommand observer, PostSighting seen)
         {
             bool claimed = bounties.Claimed(observer.Hq.GetInstanceID(), key);
@@ -445,13 +426,11 @@ namespace BoscaliSummer.Modules.HighCommand.Runtime
             };
         }
 
-        /// <summary>What killing this post pays a human faction that has not yet taken the office; 0 when pay is off.</summary>
         private int BountyFor(CommandSlot slot) =>
             !settings.EconomyEnabled.Value || slot.Person == null ? 0 :
             Mathf.Clamp(CommandEconomy.BountyFunds(slot.Tier, settings.BountyBaseFunds.Value, settings.BountyComponentFunds.Value,
                 settings.BountyTheaterFunds.Value, CommandTraits.BountyMultiplier(slot.Person.Traits)), 0, CommandSnapshotRules.MaximumBounty);
 
-        /// <summary>The local faction's own log, complete: its own staff has no fog.</summary>
         private CommanderLogWire[] BuildLog(FactionCommand owner, float now)
         {
             int count = owner.Log.Count;
@@ -470,11 +449,6 @@ namespace BoscaliSummer.Modules.HighCommand.Runtime
             return rows;
         }
 
-        /// <summary>
-        /// The ring never expires entries, so a quiet faction's oldest line can outlive the
-        /// wire's age bound; clamping keeps that line "15+ minutes old" instead of making every
-        /// remote client reject the whole snapshot.
-        /// </summary>
         private static float LogAge(float time, float now)
         {
             float age = now - time;
@@ -511,8 +485,7 @@ namespace BoscaliSummer.Modules.HighCommand.Runtime
                         friendly ? CommandTraits.BonusLine(traits) : CommandTraits.StrikeLine(traits),
                         CommanderGenerator.Bio(node.Seed, traits),
                         node.Seed,
-                        // Every staff post is a commander. The shared identity generator
-                        // keeps faces stable and selects clothing/equipment for this role.
+
                         WingLink.PersonnelPortrait(node.Name, "", PortraitRole.Commander, portraitFaction),
                         node.IntelAge, node.X, node.Z, node.Bounty, (node.Flags & CommanderWire.Claimed) != 0, node.ParentId));
                 }
@@ -530,7 +503,6 @@ namespace BoscaliSummer.Modules.HighCommand.Runtime
             }
         }
 
-        /// <summary>The board is not usable (no mission, no faction, no answer): drop it and say why.</summary>
         internal void SetLocalStatus(string value)
         {
             viewCommanders.Clear();
@@ -540,7 +512,6 @@ namespace BoscaliSummer.Modules.HighCommand.Runtime
             status = value;
         }
 
-        /// <summary>Host only: the nearest confirmed standing enemy post this faction has not already taken the bounty of.</summary>
         public bool TryPickStrikePost(FactionHQ attacker, float nearX, float nearZ, float maxMetres,
             Predicate<int> skip, out CommandPostTarget target)
         {
@@ -560,7 +531,7 @@ namespace BoscaliSummer.Modules.HighCommand.Runtime
                     CommandSlot slot = owner.Tree.Slots[s];
                     int key = GlobalId(f, slot.Id);
                     Unit building = FindAsset(owner, slot, AssetKind.Post)?.Unit;
-                    // A commander away on a convoy would pay no bounty: the host does not offer a card it knows would pay nothing.
+
                     if (building == null || building.disabled || building.NetworkHQ != owner.Hq || slot.Status == CommanderStatus.InTransit ||
                         !intel.TryGet(observer, key, now, out PostSighting seen)) continue;
                     pickScratch[count++] = new PostCandidate
@@ -584,7 +555,6 @@ namespace BoscaliSummer.Modules.HighCommand.Runtime
             return true;
         }
 
-        /// <summary>Metres from a global point to the nearest airbase the faction owns; NaN when it owns none.</summary>
         private static float NearestOwnedBase(FactionHQ hq, float x, float z)
         {
             float best = float.NaN;
@@ -619,6 +589,5 @@ namespace BoscaliSummer.Modules.HighCommand.Runtime
         }
 
         private static string Percent(float value) => Mathf.RoundToInt(Mathf.Clamp01(value) * 100f) + "%";
-
     }
 }

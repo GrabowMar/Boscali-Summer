@@ -2,8 +2,6 @@ using System.Collections.Generic;
 
 namespace BoscaliSummer.Modules.Wing.Domain
 {
-    /// <summary>Spec M5 §11: a pilot's combat perks as the modifiers Wing Command's own firing, defence, allocation and
-    /// flight apply (the native combat AI is unchanged). Computed once per seat; <see cref="None"/> is neutral.</summary>
     internal struct PerkEffects
     {
         public static float QuickDrawInterval = 0.6f, StandoffReach = 1.3f, SnapshotBoresight = 1.4f, HeadOnRange = 1.25f,
@@ -40,10 +38,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             return fx;
         }
 
-        /// <summary>A missile's max range with the range perks: HeadOnJoust for a head-on (within
-        /// <see cref="HeadOnConeDeg"/>), fast (over <see cref="HeadOnClosing"/>) closure; ApexHunter for a radar missile
-        /// from above <see cref="ApexAltitude"/> at a target not flying away (under <see cref="ApexMaxAspectDeg"/>: a
-        /// fleeing target outruns the extra range, review M5g C2). Never shorter.</summary>
         public float MaxRange(float maxRange, bool radar, float ownAltitude, float closingSpeed, float aspectDeg)
         {
             float scale = 1f;
@@ -52,7 +46,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             return maxRange * scale;
         }
 
-        /// <summary>An off-boresight limit with Snapshot (0 = never stays never).</summary>
         public float Boresight(float limit) => limit * BoresightScale;
     }
 }

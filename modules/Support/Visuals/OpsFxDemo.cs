@@ -6,11 +6,6 @@ using static BoscaliSummer.Core.Diagnostics.AutomationArgs;
 
 namespace BoscaliSummer.Modules.Support.Visuals
 {
-    /// <summary>
-    /// Dev hook for the unattended effect check (<c>tests/ingame/ops-effects.json</c>): plays one OPS effect's visual at a map point without touching the allocation, the
-    /// fronts or the host effect books. <c>fx</c> is sweep, optical, pulse, jam, sam, team, sabotage, lase, rod, emp, flare, launch or fronts-launch; <c>x</c>/<c>z</c> are
-    /// global map metres. Nothing runs unless called.
-    /// </summary>
     public static class OpsFxDemo
     {
         public static Dictionary<string, object> Fire(Dictionary<string, object> args)
@@ -23,7 +18,7 @@ namespace BoscaliSummer.Modules.Support.Visuals
             switch (fx)
             {
                 case "probe": return new Dictionary<string, object> { { "ok", true }, { "x", at.x }, { "z", at.z }, { "y", ground.y }, { "sea", Datum.LocalSeaY } };
-                case "birds": // show all three sky birds and say where they hang (global metres), for placing a camera beside them
+                case "birds":
                     SatelliteSky.DemoAll = true;
                     var birds = new Dictionary<string, object> { { "ok", true } };
                     for (int i = 0; i < 3; i++)
@@ -64,7 +59,6 @@ namespace BoscaliSummer.Modules.Support.Visuals
         }
     }
 
-    /// <summary>Dev only: flies a stand-in rod down a 6 km line at 1.5 km/s through the real trail, then the real strike, so the descent look can be checked without a missile.</summary>
     internal sealed class RodDescentDemo : MonoBehaviour
     {
         private RodTrailFx trail;

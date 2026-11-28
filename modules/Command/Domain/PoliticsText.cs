@@ -4,7 +4,6 @@ using BoscaliSummer.Core.Contracts;
 
 namespace BoscaliSummer.Modules.Command.Domain
 {
-    /// <summary>One ORDERS IN FORCE line: whose (0 ours, 1 theirs, 2 next), what it does now, its clock or count, and whether it hurts us.</summary>
     internal struct OrderLine
     {
         public int Side;
@@ -12,12 +11,10 @@ namespace BoscaliSummer.Modules.Command.Domain
         public string Text, Value;
     }
 
-    /// <summary>Pure: the politics view (war support, doctrine, decisions, the other cabinet) as the words FAC POLITICS and STR BOARD print.</summary>
     internal static class PoliticsText
     {
         public const int MaxOrders = 6;
 
-        // What a decision in force does right now, from our side and as the other side's.
         private static readonly string[] Ours =
         {
             "", "PLANTS +50 %", "STAFF BOLD · FREE WAVE ROLLING", "+4 AI JETS IN THE AIR", "", "", "THEIR ASSAULTS NEED x1.5", "",
@@ -43,7 +40,6 @@ namespace BoscaliSummer.Modules.Command.Domain
 
         public static int Round(float v) => (int)Math.Round(v);
 
-        /// <summary>The DECISIONS button for one id and whether it can be pressed: IN FORCE, another doctrine, the rank it needs, its cooldown, its price, or DECIDE.</summary>
         public static string Button(NationView v, int id, out bool open)
         {
             open = false;
@@ -57,14 +53,12 @@ namespace BoscaliSummer.Modules.Command.Domain
             return "DECIDE";
         }
 
-        /// <summary>A rank cell: the decision it opens, and when while it is still ahead.</summary>
         public static string RankLine(Doctrine doctrine, int rank, bool reached)
         {
             string line = "R" + rank.ToString(CultureInfo.InvariantCulture) + " · " + Decisions.Name(Decisions.Of(doctrine, rank));
             return reached || rank == 1 ? line : line + (rank == 2 ? " · 15 MIN" : " · ESCALATION");
         }
 
-        /// <summary>What the doctrine, the decisions, the cabinet and the thresholds are doing right now, ours then theirs, then the next threshold. Returns the count.</summary>
         public static int Orders(NationView v, OrderLine[] into)
         {
             int n = 0;
@@ -93,7 +87,6 @@ namespace BoscaliSummer.Modules.Command.Domain
             return n;
         }
 
-        /// <summary>The cabinet minutes: the doctrine, the mood, the last decision, then the other cabinet in one line.</summary>
         public static string Minutes(NationView v)
         {
             string doctrine = v.Doctrine == Doctrine.None
@@ -110,7 +103,6 @@ namespace BoscaliSummer.Modules.Command.Domain
             return "CABINET MINUTES. " + doctrine + " " + mood + last + enemy;
         }
 
-        /// <summary>"TOTAL WAR" as "Total war" for the minutes' prose.</summary>
         private static string Cap(string upper)
         {
             if (string.IsNullOrEmpty(upper)) return "";

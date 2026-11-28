@@ -14,51 +14,33 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Session.Networking
 {
-    /// <summary>A client with the mod says hello once it is in the mission, naming its version.</summary>
     [NetworkMessage]
     internal struct SessionHello
     {
         public byte Protocol;
         public string Version;
-        /// <summary>The client's <see cref="MapBuilds.Catalog"/>.</summary>
+
         public string Maps;
     }
 
-    /// <summary>Host-owned settings as serialized text, in parallel arrays.</summary>
     [NetworkMessage]
     internal struct HostSettingsMessage
     {
         public byte Protocol;
         public string Version;
-        /// <summary>The host's <see cref="MapBuilds.Hosted"/>: "" on a vanilla map.</summary>
+
         public string Map;
         public byte Flags;
         public string[] Keys;
         public string[] Values;
     }
 
-    /// <summary>
-    /// The session handshake. A client that joins says hello; the host answers with its mod
-    /// version and every host-owned setting (<see cref="HostAuthority"/>), then pushes each
-    /// change it makes from the SET SERVER page or the config window. The client runs the
-    /// session on the host's values and puts its own back when it leaves.
-    ///
-    /// <para>The client's config file is never written with the host's values: while a
-    /// session holds any, saving on set is off and the host-owned entries are read-only in the
-    /// F1 window. Leaving the session restores the player's values and saves once, which also
-    /// keeps any presentation change made during the session. A crash loses only those
-    /// in-session presentation changes; the file still holds the player's own values.</para>
-    ///
-    /// <para>A player without the mod never says hello, so the host never sends it anything.
-    /// A host without the mod never answers, and after a few tries the client says so once on
-    /// the HUD instead of leaving every panel waiting in silence.</para>
-    /// </summary>
     internal sealed class SessionNet : MonoBehaviour
     {
-        internal const byte ProtocolVersion = 2; // 2: both messages carry map builds (MapBuilds)
-        /// <summary>The message answers this client's hello.</summary>
+        internal const byte ProtocolVersion = 2;
+
         internal const byte FlagReply = 1;
-        /// <summary>Last message of a full snapshot.</summary>
+
         internal const byte FlagComplete = 2;
 
         private const string HudChannel = "session";
@@ -79,11 +61,11 @@ namespace BoscaliSummer.Modules.Session.Networking
         private readonly HashSet<ConfigEntryBase> owned = new HashSet<ConfigEntryBase>();
         private readonly HashSet<ConfigEntryBase> dirty = new HashSet<ConfigEntryBase>();
         private readonly Dictionary<INetworkPlayer, float> peers = new Dictionary<INetworkPlayer, float>();
-        // Map builds each client reported, and the clients about to be turned away (player -> when).
+
         private readonly Dictionary<INetworkPlayer, string> peerMaps = new Dictionary<INetworkPlayer, string>();
         private readonly Dictionary<INetworkPlayer, float> turnedAway = new Dictionary<INetworkPlayer, float>();
         private readonly List<INetworkPlayer> leaving = new List<INetworkPlayer>();
-        private const float TurnAwayDelay = 1.5f; // long enough for the reply that tells the client why
+        private const float TurnAwayDelay = 1.5f;
         private string checkedMap = "";
         private float nextMapCheck;
         private readonly List<INetworkPlayer> dropped = new List<INetworkPlayer>();
@@ -143,7 +125,6 @@ namespace BoscaliSummer.Modules.Session.Networking
             bool server = GameAccess.IsServer();
             if (server)
             {
-                // This peer became the host (or never left it): its own values are the ones that count.
                 if (sessionActive) EndSession("now hosting");
                 CheckPeerMaps(now);
                 if (dirty.Count > 0 && now >= nextFlush)
@@ -193,7 +174,6 @@ namespace BoscaliSummer.Modules.Session.Networking
             MessageHandler client = network?.Client?.MessageHandler;
             if (ClientHandlers.Swap(client))
             {
-                // A new connection is a new session: forget the last host and say hello again.
                 if (sessionActive) EndSession("changed server");
                 ResetHandshake();
             }
@@ -206,8 +186,6 @@ namespace BoscaliSummer.Modules.Session.Networking
             Plugin.Logger?.LogWarning("[Session] Turning a client away: map " + MapBuilds.NameOf(hosted) + " differs from the host's build.");
         }
 
-        /// <summary>Once a second on the host: a map change re-checks every client that joined on another map, and
-        /// clients whose notice has had time to arrive are disconnected.</summary>
         private void CheckPeerMaps(float now)
         {
             if (now < nextMapCheck) return;
@@ -215,7 +193,7 @@ namespace BoscaliSummer.Modules.Session.Networking
             string hosted = MapBuilds.Hosted();
             leaving.Clear();
             foreach (INetworkPlayer player in peerMaps.Keys)
-                if (!peers.ContainsKey(player)) leaving.Add(player); // forgotten by the handshake: forget its maps too
+                if (!peers.ContainsKey(player)) leaving.Add(player);
             foreach (INetworkPlayer player in leaving) peerMaps.Remove(player);
             if (hosted != checkedMap)
             {
@@ -253,8 +231,6 @@ namespace BoscaliSummer.Modules.Session.Networking
             catch { return null; }
         }
 
-        // ---- Host ----------------------------------------------------------------------------
-
         private void ReceiveHello(INetworkPlayer sender, SessionHello hello)
         {
             if (!GameAccess.IsServer() || hello.Protocol != ProtocolVersion || sender == null || !sender.IsAuthenticated)
@@ -268,15 +244,13 @@ namespace BoscaliSummer.Modules.Session.Networking
                 Plugin.Logger?.LogWarning("[Session] A client joined with Boscali Summer " + (hello.Version ?? "?") +
                     "; this host runs " + Plugin.PluginVersion + ". Mismatched versions can break panels.");
 
-            // On one of the mod's own maps the terrain itself must match, or the client flies through the host's ground.
-            // The reply below still goes out: it names the host's map build, which is how the client learns why it is leaving.
             peerMaps[sender] = hello.Maps ?? "";
             TurnAwayIfMapDiffers(sender, MapBuilds.Hosted(), now);
 
             outgoing.Clear();
             for (int i = 0; i < entries.Length; i++)
                 if (entries[i] != null) outgoing.Add(new KeyValuePair<string, string>(HostAuthority.Key(entries[i]), entries[i].GetSerializedValue()));
-            // The switches ride along for comparison only: a client never applies them.
+
             for (int i = 0; i < switchEntries.Length; i++)
                 if (switchEntries[i] != null) outgoing.Add(new KeyValuePair<string, string>(HostAuthority.Key(switchEntries[i]), switchEntries[i].GetSerializedValue()));
             List<KeyValuePair<string[], string[]>> chunks = HostValueChunks.Split(outgoing);
@@ -287,10 +261,6 @@ namespace BoscaliSummer.Modules.Session.Networking
             }
         }
 
-        /// <summary>
-        /// Nothing tells this component a peer left, so a full roster makes room by dropping
-        /// whoever said hello longest ago; a peer still connected is re-added by its next hello.
-        /// </summary>
         private void EvictOldestPeer()
         {
             INetworkPlayer oldest = null;
@@ -311,7 +281,6 @@ namespace BoscaliSummer.Modules.Session.Networking
 
         private void OnSettingChanged(object sender, SettingChangedEventArgs change)
         {
-            // Presentation writers save often in flight, so the filter is a set lookup, not a key build.
             if (applying || change?.ChangedSetting == null || !owned.Contains(change.ChangedSetting) ||
                 !GameAccess.IsServer()) return;
             dirty.Add(change.ChangedSetting);
@@ -360,12 +329,9 @@ namespace BoscaliSummer.Modules.Session.Networking
             }
             catch (Exception)
             {
-                // A peer that left between frames: forget it rather than throw every send.
                 return false;
             }
         }
-
-        // ---- Client --------------------------------------------------------------------------
 
         private void ReceiveSettings(INetworkPlayer _, HostSettingsMessage message)
         {
@@ -483,8 +449,6 @@ namespace BoscaliSummer.Modules.Session.Networking
             peers.Clear();
         }
 
-        // ---- Wire ----------------------------------------------------------------------------
-
         private static void InstallSerializers()
         {
             if (serializersInstalled) return;
@@ -531,7 +495,7 @@ namespace BoscaliSummer.Modules.Session.Networking
                 message.Map = NetText.Clip(r.ReadString(), MaximumMapsLength);
                 message.Flags = r.ReadByte();
                 int count = r.ReadByte();
-                // An oversized or broken message is dropped whole; the handler ignores null arrays.
+
                 if (count > HostValueChunks.MaximumEntries) return message;
                 var keys = new string[count];
                 var values = new string[count];
@@ -544,7 +508,6 @@ namespace BoscaliSummer.Modules.Session.Networking
                 message.Values = values;
                 return message;
             }));
-
         }
     }
 }

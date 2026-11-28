@@ -7,14 +7,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Vanguard.Presentation
 {
-    /// <summary>
-    /// Every peer, from SkywellBoard (the compact SkywellState the host publishes): holds the tanker's cargo door open, slides the
-    /// deck out and flies the VTOL service tender on its tether (a critically damped follow in the tanker's frame, re-derived from
-    /// the deck frame every frame after the floating-origin shift so a shift never smears it). When the host serves a receiver the
-    /// tender holds station under its belly, upright with it, and works the dorsal fuel boom and loader arm UP at the receptacle and
-    /// the pylon. Joints are found by the contract names in SkywellRig (a joint the model lacks is simply not animated). Nothing
-    /// here ever touches a receiver's body; the AI receivers steer themselves (skywellFly.cs).
-    /// </summary>
     [DefaultExecutionOrder(1000)]
     internal sealed partial class SkywellVisuals : MonoBehaviour, ISceneService
     {
@@ -22,17 +14,16 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
         private static readonly FieldInfo CargoDoorField = typeof(MountedCargo).GetField("cargoDoor", BindingFlags.NonPublic | BindingFlags.Instance);
 
         private const int StageTow = -1, StageBelly = 0, StageFuel = 1, StageStation = 2;
-        private const float Leash = SkywellZone.MaxTether + 10f; // the tender flies out to a receiver no farther than this from the deck
+        private const float Leash = SkywellZone.MaxTether + 10f;
         private const int TetherPoints = 16;
 
-        /// <summary>A model joint with its rest pose; every frame starts by restoring it and then poses off the rest.</summary>
         private sealed class Joint
         {
             public readonly Transform T;
             public readonly Vector3 Pos;
             public readonly Quaternion Rot;
-            public readonly Vector3 Scale;          // FBX joints carry a 100x scale: always multiply, never assign 1
-            public readonly Quaternion ParentRot0;  // the parent's world rotation at rest
+            public readonly Vector3 Scale;
+            public readonly Quaternion ParentRot0;
 
             public Joint(Transform t)
             {
@@ -53,10 +44,8 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
                 T.localScale = Scale;
             }
 
-            /// <summary>A body-frame axis in the parent's own frame (constant, so the joint's local axes do not matter).</summary>
             public Vector3 Axis(Quaternion body0, Vector3 bodyAxis) => Quaternion.Inverse(ParentRot0) * (body0 * bodyAxis);
 
-            /// <summary>Rotate off the rest pose by <paramref name="deg"/> about a body-frame axis.</summary>
             public void Hinge(Quaternion body0, Vector3 bodyAxis, float deg)
             {
                 if (T != null) T.localRotation = Quaternion.AngleAxis(deg, Axis(body0, bodyAxis)) * Rot;
@@ -71,34 +60,34 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
             public readonly Joint[] Nacelles = new Joint[4], Fans = new Joint[4], Rounds = new Joint[SkywellMagazine.Rounds];
             public Transform TetherPoint, ExteriorAnchor;
             public Joint[] All;
-            public Quaternion Body0;          // the tender's body frame at rest (x right, y up, z forward), world
-            public Quaternion K;              // root rotation -> body frame
-            public Quaternion TankerRot0;     // the tanker's world rotation when the rig was built (the winch drum turns about its lateral axis)
-            public bool UnderDeck;            // the tender root hangs under the deck joint: the deck slide carries it
-            public int Colliders;             // kit colliders switched off (see DisarmKit)
-            public Vector3 FuelOff, LoadOff;  // body-frame offsets of the working joints from the tender root
+            public Quaternion Body0;
+            public Quaternion K;
+            public Quaternion TankerRot0;
+            public bool UnderDeck;
+            public int Colliders;
+            public Vector3 FuelOff, LoadOff;
             public float Upper = SkywellRig.DefaultUpper, Lower = SkywellRig.DefaultLower, BoomLen = 1.8f, TeleMax = SkywellRig.TeleTravel;
             public float ArmReach => Upper + Lower;
             public float BoomReach => BoomLen + TeleMax;
             public readonly float[] SlotAngle = new float[SkywellMagazine.Rounds + 1];
-            // follow state (deck frame, so a floating-origin shift cannot touch it)
+
             public bool Primed;
             public Vector3 PosLocal, VelLocal, TargetLocal;
             public Quaternion RotLocal = Quaternion.identity;
             public int TargetKey;
-            public float Gap;                 // how far the tender is from where it wants to be
-            // the pose key: what the tender is positioned for. It changes only once the arm and boom are stowed.
+            public float Gap;
+
             public Aircraft PoseRx;
             public int PoseStage = StageTow, PoseStation;
-            public Vector3 PoseRail;          // the rail the loader serves, receiver space (latched while the arm is down)
-            public Vector3 WantSmooth;        // low-passed target for a replicated receiver
+            public Vector3 PoseRail;
+            public Vector3 WantSmooth;
             public bool WantSmoothed;
-            public float ArmClock;            // seconds the arm and boom have had the tender in place for this job
+            public float ArmClock;
             public bool ArmStowed = true;
-            // animation weights
+
             public float Tilt = SkywellTender.FoldedTilt, FanAngle, Swing, Reach, Unfold, MagAngle, TetherAvoid, TetherBlue, NextDoor;
-            public float Speed;               // tender speed in the deck frame, m/s
-            // pit stop: job staging is client-driven from the moment the view's job tuple changes
+            public float Speed;
+
             public TenderState LastState;
             public uint LastReceiver;
             public PitJobKind LastJob;
@@ -116,10 +105,10 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
             }
         }
 
-        internal static string Probe = "none"; // sim diagnostics
+        internal static string Probe = "none";
 
         private readonly Dictionary<uint, Rig> rigs = new Dictionary<uint, Rig>();
-        private readonly Dictionary<uint, float> unbuilt = new Dictionary<uint, float>(); // tanker -> retry time (a model without a tender root)
+        private readonly Dictionary<uint, float> unbuilt = new Dictionary<uint, float>();
         private readonly List<uint> gone = new List<uint>();
 
         public void ResetForScene()
@@ -131,7 +120,6 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
             Steered.Clear();
         }
 
-        /// <summary>How far this tanker's tender still has to go to its pose (m); 99 when it has no rig yet. The receiver's HUD counts this down.</summary>
         internal static float TenderGap(uint tanker) =>
             Instance != null && Instance.rigs.TryGetValue(tanker, out Rig rig) ? rig.Gap : 99f;
 
@@ -144,11 +132,6 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
             if (Instance == this) Instance = null;
         }
 
-        /// <summary>
-        /// A deployed kit holds the ramp open at cruise; the vanilla ramp hinge is sized for low-speed drops and tears
-        /// off into the tail. While deployed, the tanker's physics owner makes its ramp joints unbreakable (vanilla
-        /// rebuilds the hinge as it moves, so this runs every step).
-        /// </summary>
         private static void ReinforceRamps()
         {
             foreach (SkywellView v in SkywellBoard.Views.Values)
@@ -171,8 +154,6 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
                         joint.breakTorque = float.PositiveInfinity;
                     }
         }
-
-        // ---- tender and door (render peers)
 
         private void LateUpdate()
         {
@@ -218,7 +199,7 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
         {
             if (tanker == null) return null;
             Transform mount = SkywellBoard.Mount(tanker);
-            // The kit's own subtree first; the names it lacks come from its parent (the model root sits one level up on some mounts).
+
             var names = new Dictionary<string, Transform>();
             foreach (Transform t in mount.GetComponentsInChildren<Transform>(true))
                 if (!names.ContainsKey(t.name)) names[t.name] = t;
@@ -263,8 +244,6 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
             ProbeJoints = rig.All.Length;
             rig.UnderDeck = rig.Deck.Ok && rig.Tender.T.IsChildOf(rig.Deck.T);
 
-            // Body frame, from the model's own geometry (axis-agnostic): forward = tender pivot -> TetherPoint (the nose), up = pivot ->
-            // the dorsal joints.
             Vector3 pivot = rig.Tender.T.position;
             Quaternion body0 = tanker.transform.rotation;
             Vector3 fwd = Vector3.zero, upHint = Vector3.zero;
@@ -286,7 +265,6 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
             rig.TankerRot0 = tanker.transform.rotation;
             rig.K = Quaternion.Inverse(rig.Tender.T.rotation) * body0;
 
-            // Where the working joints sit and how far they reach, measured from the stowed pose.
             Quaternion inv = Quaternion.Inverse(body0);
             Joint boomPivot = rig.FuelBoom.Ok ? rig.FuelBoom : rig.FuelBase;
             Joint shoulder = rig.LoadUpper.Ok ? rig.LoadUpper : rig.LoadBase;
@@ -325,10 +303,6 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
             return rig;
         }
 
-        /// <summary>
-        /// The tender, its arms and its boom are visuals: any collider on them rides the tanker's rigidbody, so a tender under a receiver's
-        /// belly would shove the receiver (pitch kicks, torn-off parts) and the receiver the tanker. They are switched off here.
-        /// </summary>
         private static int DisarmKit(Transform mount, Rig rig)
         {
             int off = 0;
@@ -361,13 +335,6 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
                 ramp.OpenDoor(2f);
         }
 
-        // ---- the pose
-
-        /// <summary>
-        /// Where the tender's body goes for a receiver under service, and how it sits: upright with the receiver, so the dorsal loader and
-        /// boom face the pylons and the receptacle. Hand-offs slide it under the rail being served, fuel under the receptacle, anything
-        /// else under the middle of the belly. The working joint (shoulder or boom hinge) goes under the point it must reach.
-        /// </summary>
         private static void StationTarget(Rig rig, Aircraft r, int stage, Vector3 rail, out Vector3 want, out Quaternion wantBody)
         {
             Transform rt = r.transform;
@@ -406,21 +373,18 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
             if (rig.ExteriorAnchor == null && state != TenderState.Stowed &&
                 !(state == TenderState.Stowing && p < 0.05f) && Time.time >= rig.NextDoor) HoldDoor(rig);
 
-            // The rest pose, then the deck (slides aft with the deploy timeline).
             rig.Deck.Reset();
             foreach (Joint j in rig.All) j.Reset();
             if (rig.Deck.Ok && p > 0f)
             {
                 Transform deckParent = rig.Deck.T.parent;
-                // InverseTransformVector, not ...Direction: the FBX joints carry a 100x scale.
+
                 Vector3 slide = -tt.forward * (SkywellTender.DeckSlide * SkywellTender.DeckOut(p));
                 rig.Deck.T.localPosition = rig.Deck.Pos + (deckParent != null ? deckParent.InverseTransformVector(slide) : slide);
             }
 
             PitSync(rig, v);
 
-            // ---- what the server is serving, and what the tender is positioned for. It moves on to the next job's pose only once the arm
-            // and boom are stowed (or at once on a hot break, or when its receiver is gone): never dragged across a wing.
             Aircraft served = SkywellTender.Serving(state) ? SkywellBoard.Resolve(v.Receiver) : null;
             bool serving = served != null && !served.disabled && !hot &&
                            (served.transform.position - SkywellBoard.Anchor(tanker)).sqrMagnitude < Leash * Leash;
@@ -444,11 +408,10 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
             Aircraft px = rig.PoseRx;
             bool poseOn = px != null && !px.disabled && rig.PoseStage != StageTow;
             bool stationPose = poseOn && rig.PoseStage == StageStation;
-            // The rail follows the receiver (receiver space) and is only re-read while the arm is down, so the tender never shifts under a raised arm.
+
             if (stationPose && matches && rig.Reach < 0.05f)
                 rig.PoseRail = px.transform.InverseTransformPoint(SkywellStations.StationPoint(px, rig.PoseStation));
 
-            // ---- the tender root: held by the deck at first, free on its tether after
             Vector3 restPos = rig.Tender.T.position;
             Quaternion restBody = rig.Tender.T.rotation * rig.K;
             float roll = SkywellTender.RollAft(p);
@@ -468,7 +431,6 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
                 key = px.GetInstanceID() * 131 + (rig.PoseStage + 1) * 37 + rig.PoseStation;
                 if (!px.LocalSim)
                 {
-                    // A replicated receiver steps with its network updates: low-pass the pose so the tender does not shimmer with it.
                     rig.WantSmooth = rig.WantSmoothed ? SkywellTender.LowPass(rig.WantSmooth, wantLocal, dt, SkywellTender.TargetSmoothSeconds) : wantLocal;
                     rig.WantSmoothed = true;
                     wantLocal = rig.WantSmooth;
@@ -497,7 +459,6 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
             }
             if (attach >= 1f || state == TenderState.Stowed)
             {
-                // Still on the cradle: the follow starts from here when the tender is let go.
                 rig.PosLocal = deckLocal;
                 rig.VelLocal = Vector3.zero;
                 rig.RotLocal = deckBodyLocal;
@@ -506,8 +467,6 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
             }
             else
             {
-                // Critically damped follow, at most MaxRelSpeed closing on a receiver; a new job or receiver is a retarget (it eases onto the
-                // new pose from its own velocity), a moving receiver is a moving target (no lag, no snapping).
                 Vector3 from = key == rig.TargetKey ? rig.TargetLocal : wantLocal;
                 float maxSpeed = hot ? SkywellTender.HotSpeed : poseOn ? SkywellTender.MaxRelSpeed : SkywellTender.ReturnSpeed;
                 SkywellTender.Follow(ref rig.PosLocal, ref rig.VelLocal, from, wantLocal, dt, SkywellTender.SmoothSeconds, maxSpeed);
@@ -517,7 +476,7 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
             }
             rig.Gap = Vector3.Distance(rig.PosLocal, wantLocal);
             rig.Speed = rig.VelLocal.magnitude;
-            // Never beyond the end of the tether.
+
             Vector3 winchLocal = tt.InverseTransformPoint(rig.Winch.Ok ? rig.Winch.T.position : restPos);
             rig.PosLocal = SkywellTender.ClampTether(winchLocal, rig.PosLocal, SkywellZone.MaxTether);
 
@@ -527,7 +486,6 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
             Quaternion body = tt.rotation * bodyLocal;
             if (state != TenderState.Stowed) rig.Tender.T.SetPositionAndRotation(pos, body * Quaternion.Inverse(rig.K));
 
-            // The arm and boom work only once the tender is in place for this job (the clock waits for it).
             bool armWork = working && matches && poseOn && p >= 1f;
             if (armWork && rig.Gap < SkywellTender.ReachGap && Time.time - rig.JobStart >= NominalStart(v)) rig.ArmClock += dt;
 
@@ -540,14 +498,12 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
             if (SimRun) Measure(rig, v, px, poseOn, working, pos);
         }
 
-        /// <summary>When, in the job's own clock, the hand-off or boom work is meant to begin: after the flight to another station that the job leaves time for.</summary>
         private static float NominalStart(SkywellView v)
         {
             if (v.Job == PitJobKind.Fuel) return v.JobIndex > 0 ? PitPlan.TravelSeconds : 0f;
             return Mathf.Max(0f, v.JobTenths / 10f - SkywellHandoff.Total);
         }
 
-        /// <summary>Wings, nacelles and fans: the deploy timeline and the flight state. All rotations are about body-frame axes off the stowed pose.</summary>
         private static void PoseAirframe(Rig rig, TenderState state, float p, float dt, Quaternion body)
         {
             float spread = SkywellTender.Spread(p);
@@ -567,14 +523,14 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
             for (int i = 0; i < 4; i++)
             {
                 rig.Nacelles[i].Hinge(rig.Body0, Vector3.right, -(SkywellRig.NacelleStowedTilt - rig.Tilt));
-                rig.Fans[i].Hinge(rig.Body0, Vector3.forward, ((i & 1) == 0 ? 1f : -1f) * rig.FanAngle); // counter-rotating pairs, about the fan axis (the nacelle's stowed forward axis)
+                rig.Fans[i].Hinge(rig.Body0, Vector3.forward, ((i & 1) == 0 ? 1f : -1f) * rig.FanAngle);
             }
         }
 
         private void PoseWinch(Rig rig, Transform tt, float length)
         {
             if (!rig.Winch.Ok || length <= 0f) return;
-            // The drum turns about the tanker's lateral axis: it pays the line out as the tender goes.
+
             Vector3 axis = rig.Winch.Axis(rig.TankerRot0, Vector3.right);
             rig.Winch.T.localRotation = Quaternion.AngleAxis(length / SkywellTender.DrumRadius * Mathf.Rad2Deg, axis) * rig.Winch.Rot;
         }

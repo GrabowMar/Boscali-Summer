@@ -3,12 +3,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Support.Visuals
 {
-    /// <summary>
-    /// DECOY BARRAGE visuals: the barrage's vanilla flares keep their gameplay (IR sources, missile spoofing) and gain a believable pyrotechnic look: a mortar pop with
-    /// a sparks fan at the burst, every flare a white-hot sputtering head dropping on its ballistic arc, a thick white smoke trail that hangs and drifts on the wind, and a
-    /// warm light under the cluster that lights the ground at night. One pooled object per barrage (two at most): about 3200 trail particles plus 200 heads and sparks,
-    /// at most 96 flares followed.
-    /// </summary>
     internal static class FlareFx
     {
         private static readonly List<FlareTrailFx> active = new List<FlareTrailFx>(2);
@@ -43,7 +37,6 @@ namespace BoscaliSummer.Modules.Support.Visuals
         private Light glow;
         private float finishedAt = -1f;
 
-        // Not "Start": Unity treats that name as its own message and rejects one that takes a parameter.
         public void Launch(Vector3 at)
         {
             BoscaliSummer.Core.Fx.ParticleFx.Spawn("fx-flare-burst", at, Quaternion.identity);

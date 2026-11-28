@@ -6,12 +6,8 @@ using BoscaliSummer.Core.Storage;
 using BoscaliSummer.Modules.Wing.Runtime;
 namespace BoscaliSummer.Modules.Wing.Presentation
 {
-    /// <summary>The load, keep-<c>.bad</c> and save steps the player's JSON files under the data root share (plans, stances);
-    /// each store keeps its own parsing and its own rule for when a damaged file is kept aside. Writes go through <see cref="AtomicFile"/>.</summary>
     internal static class WmcUserFile
     {
-        /// <summary>The file's text, or null when it does not exist; a read failure goes into <paramref name="errors"/> and
-        /// <paramref name="unreadable"/> (locked, no access).</summary>
         public static string Read(string path, List<string> errors, out bool unreadable)
         {
             unreadable = false;
@@ -27,8 +23,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             }
         }
 
-        /// <summary>Logs every error under <paramref name="tag"/>; with <paramref name="keepAside"/> and any error, copies the file to
-        /// <c>.bad</c> so the next SAVE cannot overwrite what could not be read.</summary>
         public static void Report(string tag, string path, List<string> errors, bool keepAside)
         {
             string name = Path.GetFileName(path);
@@ -45,7 +39,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             }
         }
 
-        /// <summary>Writes <paramref name="json"/> whole; false (logged) when the write failed.</summary>
         public static bool Write(string tag, string path, string json)
         {
             if (AtomicFile.WriteAllText(path, json, out string error)) return true;

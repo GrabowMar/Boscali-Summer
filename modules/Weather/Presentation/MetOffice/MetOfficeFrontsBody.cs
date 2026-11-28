@@ -5,7 +5,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Weather.Presentation
 {
-    /// <summary>The fronts under the wind line, nearest first, each with its symbol, kind, distance and bearing.</summary>
     internal sealed class MetFrontsBody : EnvPart
     {
         private const int Rows = MetOfficeModel.MaxFronts;
@@ -70,7 +69,6 @@ namespace BoscaliSummer.Modules.Weather.Presentation
         }
     }
 
-    /// <summary>The front symbols in a 28 x 16 box: warm half-discs, cold triangles, an occluded alternation, a dash-dot squall line. Shared by the fronts card and the strip's ticks.</summary>
     internal static class MetFrontGlyph
     {
         public static Color Ink(MetFrontKind kind) => EnvInk.Role(kind switch

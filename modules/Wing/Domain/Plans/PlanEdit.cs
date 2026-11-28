@@ -2,10 +2,8 @@ namespace BoscaliSummer.Modules.Wing.Domain
 {
     internal static class PlanEdit
     {
-        /// <summary>An ORBIT step's default time, s.</summary>
         public static float OrbitSeconds = 180f;
 
-        /// <summary>Where the step leaves its element: its last point (false for ATTACK, RTB, REFIT and FORM UP).</summary>
         public static bool EndPoint(PlanStep p, out float x, out float z)
         {
             x = z = 0f;

@@ -6,7 +6,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Garrisons
 {
-    /// <summary>One input-transparent LZ fix: ground brackets, a parachute and a labelled bearing.</summary>
     internal sealed class LandingZoneMarker
     {
         internal readonly RectTransform Root;

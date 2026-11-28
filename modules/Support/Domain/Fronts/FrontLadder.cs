@@ -2,24 +2,20 @@ using BoscaliSummer.Modules.Support.Domain.Space;
 
 namespace BoscaliSummer.Modules.Support.Domain.Fronts
 {
-    /// <summary>Builds a front has already queued, counted as coming by the ladder (Birds is a kind mask).</summary>
     internal struct QueuedCounts
     {
         public int Pads, DataCenters, Trucks, Camps, Teams, Fobs;
         public byte Birds;
     }
 
-    /// <summary>The build ladder: infrastructure first, assets behind it, capacity counts live plus queued. Pure.</summary>
     internal static class FrontLadder
     {
         private static int Bits(int mask) { int n = 0; for (; mask != 0; mask &= mask - 1) n++; return n; }
 
         private static int Bases(in FrontWorld w, in QueuedCounts q) => w.CampsLive + q.Camps + (w.FobUp || q.Fobs > 0 ? 1 : 0);
 
-        /// <summary>The lowest bird kind whose bit is clear in <paramref name="mask"/> (3 when all three are set).</summary>
         public static byte FreeKind(int mask) { byte k = 0; while (k < 8 && (mask & (1 << k)) != 0) k++; return k; }
 
-        /// <summary>Counts one queued build as the ladder does (a satellite adds its kind bit).</summary>
         public static void Add(ref QueuedCounts q, ProgrammeId id, byte kind)
         {
             switch (id)
@@ -36,7 +32,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Fronts
             }
         }
 
-        /// <summary>What a mirrored front queue already has coming (the client's side of <see cref="FrontBook.Queued"/>).</summary>
         public static QueuedCounts Queued(System.Collections.Generic.List<FrontQueueRow> rows)
         {
             var q = new QueuedCounts();
@@ -44,7 +39,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Fronts
             return q;
         }
 
-        /// <summary>None when the build may be queued; otherwise the refusal naming its fix.</summary>
         public static FrontOutcome Check(Front f, ProgrammeId id, byte kind, in FrontWorld w, in QueuedCounts q)
         {
             if (!FrontRules.BelongsTo(f, id)) return FrontOutcome.NotAProgramme;
@@ -75,10 +69,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Fronts
             }
         }
 
-        /// <summary>
-        /// The pad slot the next queued LAUNCH PAD builds into, as the host picks it (SpaceService.FreeSlot): a never-built slot first, then the first destroyed one,
-        /// skipping slots an earlier queued pad took (bits in <paramref name="taken"/>, set here). -1 when none is left (a mirror running behind the queue).
-        /// </summary>
         public static int PadSlot(int present, int down, ref int taken)
         {
             for (int s = 0; s < FrontRules.PadCap; s++) if ((present & (1 << s)) == 0 && (taken & (1 << s)) == 0) { taken |= 1 << s; return s; }
@@ -86,10 +76,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Fronts
             return -1;
         }
 
-        /// <summary>
-        /// The slot the next queued DATA CENTER or EW TRUCK builds into, as the host picks it (CyberService.FreeIndex): the first down slot, else the next new one,
-        /// skipping slots an earlier queued row took (bits in <paramref name="taken"/>, set here). -1 when none is left (a mirror running behind the queue).
-        /// </summary>
         public static int AnchorSlot(int present, int down, ref int taken, int cap)
         {
             for (int s = 0; s < cap; s++) if ((down & (1 << s)) != 0 && (taken & (1 << s)) == 0) { taken |= 1 << s; return s; }
@@ -97,7 +83,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Fronts
             return -1;
         }
 
-        /// <summary>The prerequisite is live now (live counts only); infrastructure and operations are always ready.</summary>
         public static bool Ready(ProgrammeId id, in FrontWorld w)
         {
             switch (id)
@@ -109,7 +94,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Fronts
             }
         }
 
-        /// <summary>The next ladder step (queued rows count as present), or false when the ladder is complete.</summary>
         public static bool Next(Front f, in FrontWorld w, in QueuedCounts q, out ProgrammeId id, out byte kind)
         {
             kind = 0; id = ProgrammeId.Readiness;

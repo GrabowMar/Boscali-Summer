@@ -8,7 +8,6 @@ using UnityEngine.Rendering;
 
 namespace BoscaliSummer.Modules.Immersion.Visuals
 {
-    /// <summary>Restyles the native forest/shrub paths, without another renderer or scatter grid.</summary>
     internal sealed class VegetationDressing
     {
         private static readonly AccessTools.FieldRef<TreeRenderer, Material> TreeMaterial = Field<TreeRenderer, Material>("material");
@@ -89,8 +88,7 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
                     Alt = renderer.AltIntensity, Lush = renderer.LushIntensity,
                     Large = renderer.LargeNoiseScale, Small = renderer.NoiseSmallScale
                 };
-                // Authored mixed crowns use the same native atlas, shader, indirect arguments,
-                // bounds and shadows. The native position/clear buffers remain untouched.
+
                 style.Owned = new Material(original) { name = "Boscali Forest Palette", hideFlags = HideFlags.HideAndDontSave };
                 style.Owned.SetColor(LushColor, Color.Lerp(original.GetColor(LushColor), new Color(.18f, .56f, .12f, 1f), .45f));
                 style.Owned.SetColor(AltColor, Color.Lerp(original.GetColor(AltColor), new Color(.22f, .44f, .16f, 1f), .35f));
@@ -133,11 +131,7 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
                     !float.IsFinite(shrub.ScaleMin) || !float.IsFinite(shrub.ScaleMax) || shrub.ScaleMin <= 0f || shrub.ScaleMax < shrub.ScaleMin ||
                     !float.IsFinite(shrub.Y_Scale) || shrub.Y_Scale <= 0f) continue;
                 var owned = (GrassRenderer.GrassConfig[])original.Clone();
-                // Native generator accepts MAX(weight), then picks species with weighted roulette.
-                // The unchanged dominant grass weight bounds the shrub for every lush value [0,1].
-                // Cap every type at the unchanged dominant radius too: roulette can move an
-                // individual old grass-0 choice into grass-1, so capping only shrubs is insufficient.
-                // Near candidates stay identical; distant subpixel candidates can only disappear.
+
                 shrub.LushMultiplier = VegetationRules.ShrubMultiplier;
                 shrub.ViewRadius = Mathf.Min(shrub.ViewRadius, dominant.ViewRadius);
                 shrub.ScaleMin = Mathf.Min(shrub.ScaleMin, VegetationRules.ShrubMinScale);
@@ -158,12 +152,11 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
 
         private static bool Upload(GrassRenderer renderer, GrassRenderer.GrassConfig[] values)
         {
-            // Inactive native grass picks up the array in its own CommandSetup; never enable it here.
             if (!renderer.IsActive) return true;
             GraphicsBuffer buffer = GrassConfigBuffer(renderer);
             if (buffer == null || !buffer.IsValid() || buffer.count != values.Length || buffer.stride != GrassRenderer.GrassConfig.Size)
                 return false;
-            buffer.SetData(values); // Same 3-element buffer. No release/recreate or texture-array bake.
+            buffer.SetData(values);
             return true;
         }
 
@@ -178,7 +171,7 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
                     if (TreeMesh(renderer) == style.OwnedMesh) TreeMesh(renderer) = style.OriginalMesh;
                     RenderParams draw = TreeParams(renderer);
                     if (draw.material == style.Owned) { draw.material = style.Original; TreeParams(renderer) = draw; }
-                    // Only restore values still owned by this effect; leave another mod's edits alone.
+
                     if (renderer.AltIntensity == style.AppliedAlt) renderer.AltIntensity = style.Alt;
                     if (renderer.LushIntensity == style.AppliedLush) renderer.LushIntensity = style.Lush;
                     if (renderer.LargeNoiseScale == style.AppliedLarge) renderer.LargeNoiseScale = style.Large;
@@ -216,7 +209,7 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
         private static AccessTools.FieldRef<T, F> Field<T, F>(string name) where T : class
         {
             try { return AccessTools.FieldRefAccess<T, F>(name); }
-            catch (Exception) { return null; } // An unknown game layout leaves native vegetation intact.
+            catch (Exception) { return null; }
         }
     }
 }

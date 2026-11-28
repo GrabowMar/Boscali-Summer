@@ -2,12 +2,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Garrisons
 {
-    /// <summary>
-    /// Soft hover hold for the local pilot's helicopter while troops are on the ropes: a damped
-    /// spring back to the release point, capped well below what the rotor can overpower. Runs only
-    /// on the pilot's own machine (it owns the flight physics); any stick or collective input
-    /// hands control straight back.
-    /// </summary>
     internal sealed class HoverHold : MonoBehaviour
     {
         private const float Stiffness = 0.8f;

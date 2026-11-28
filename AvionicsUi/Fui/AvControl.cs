@@ -5,7 +5,6 @@ using UnityEngine.EventSystems;
 
 namespace NOAvionics
 {
-    /// <summary>Kit v2 button: six styles × six states, painted from avionics.fui.avss, with an optional icon.</summary>
     public sealed class AvControl : MonoBehaviour
     {
         public struct Spec
@@ -53,7 +52,7 @@ namespace NOAvionics
                 g.anchoredPosition = c.iconOnly ? Vector2.zero : c.iconRight ? new Vector2(-8f, 0f) : new Vector2(8f, 0f);
             }
             c.text = AvText.Make(root, "Label", AvTextRole.Head, spec.Label, TextAlignmentOptions.Center);
-            AvText.Fit(c.text, true); // long labels shrink, then wrap, never spill into a neighbour
+            AvText.Fit(c.text, true);
             AvLay.Fill(c.text.rectTransform);
             bool hasInlineIcon = c.glyph != null && !c.iconOnly;
             c.SetLabelInsets(hasInlineIcon && !c.iconRight ? 24f : 8f, 0f, hasInlineIcon && c.iconRight ? 24f : 8f, 0f);
@@ -67,7 +66,7 @@ namespace NOAvionics
                 if (e.button != PointerEventData.InputButton.Left) return;
                 bool was = c.latched;
                 c.Clicked?.Invoke();
-                // A click that latched or released the control says so; anything else plays the control's own cue.
+
                 hit.Cue = c.cue != AvUiCue.Press || c.latched == was ? c.cue : c.latched ? AvUiCue.Engage : AvUiCue.Release;
             };
             c.fx = AvFx.On(c.frame);
@@ -78,7 +77,6 @@ namespace NOAvionics
         private static string ClassesFor(string cssClass, AvButtonStyle style) => cssClass + (style == AvButtonStyle.Primary ? " primary" : style == AvButtonStyle.Quiet ? " quiet"
             : style == AvButtonStyle.Danger ? " danger" : "");
 
-        /// <summary>Swap the button's style after build (a row's one action changes AUTHORIZE to EXECUTE to DENIED).</summary>
         public void SetStyle(AvButtonStyle style)
         {
             string next = ClassesFor(baseClass, style);
@@ -92,28 +90,18 @@ namespace NOAvionics
         public bool Interactable { get => interactable; set { if (interactable == value) return; interactable = value; hit.Interactable = value; Restyle(); } }
         public string Label { get => text.text; set => AvText.Set(text, value); }
 
-        /// <summary>
-        /// A console's own accent over the scheme (the OPS rooms are different consoles): a primary control takes its wash and rail, a latched one
-        /// takes its wash, edge and rail, the rest keep a hairline of it. A danger control keeps its own red. Null = the scheme's look.
-        /// </summary>
         public Color? Accent { get => accent; set { if (accent == value) return; accent = value; Restyle(); } }
 
-        /// <summary>Corner tick length. The ticks show only under the pointer or on a latched/armed control; 0 removes them outright.</summary>
         public float Bracket { get => frame.Bracket; set { if (frame.Bracket == value) return; frame.Bracket = value; frame.SetVerticesDirty(); } }
 
-        /// <summary>The click cue: Press unless set (tabs navigate).</summary>
         public AvUiCue Cue { get => cue; set { cue = value; hit.Cue = value; } }
 
-        /// <summary>The icon glyph, for a caller that turns it (a compass needle); null when the button has none.</summary>
         public TMP_Text Glyph => glyph;
 
-        /// <summary>Swap the button's icon after build (play/pause); no-op when the button has none.</summary>
         public void SetIcon(AvIcon icon) { if (glyph != null && icon != AvIcon.None) { AvIcons.Set(glyph, icon, AvGridTokens.IconInline); glyph.color = text.color; } }
 
-        /// <summary>Label shrinks toward the floor but never wraps (tabs, where a break would split a word).</summary>
         public void SingleLine() => AvText.Fit(text, false);
 
-        /// <summary>Use a larger label on a prominent action while retaining the control's fit behavior.</summary>
         public void SetLabelRole(AvTextRole role)
         {
             bool wrap = text.enableWordWrapping;
@@ -121,22 +109,18 @@ namespace NOAvionics
             AvText.Fit(text, wrap);
         }
 
-        /// <summary>Reserve space for a button's icon or secondary readout while keeping its full hit target.</summary>
         public void SetLabelInsets(float left, float top, float right, float bottom)
         {
             text.rectTransform.offsetMin = new Vector2(left, bottom);
             text.rectTransform.offsetMax = new Vector2(-right, -top);
         }
 
-        /// <summary>Hover help shown in the console footer (null/empty = none).</summary>
         public string Help { get => tip != null ? tip.Text : null; set => tip = AvHelpTip.Attach(frame.gameObject, value, text); }
         private AvHelpTip tip;
 
-        /// <summary>Height the label needs at this width when it wraps at full size (the row grows rather than spill).</summary>
         public float PreferredHeight(float width) =>
             AvText.Height(text, Mathf.Max(1f, width + text.rectTransform.sizeDelta.x)) - text.rectTransform.sizeDelta.y + 10f;
 
-        // TMP preferred values already use fontSizeMax when autosizing is enabled.
         internal float PreferredWidth => AvText.Width(text) - text.rectTransform.sizeDelta.x;
 
         public void Restyle()
@@ -145,8 +129,7 @@ namespace NOAvionics
             AvStyle s = AvStyleHost.FuiStyle(classes, state);
             Color back = AvStyleHost.Resolve(s.Background, AvTheme.Surface), edge = AvStyleHost.Resolve(s.Border, AvTheme.Frame);
             Color ink = AvStyleHost.Resolve(s.Color, AvTheme.TextPrimary);
-            // A read-only choice still has to say which option is set: the latched look, held back, instead of the plain disabled one
-            // (which made every host-only or built-in setting read as "nothing selected").
+
             if (!interactable && latched)
             {
                 s = AvStyleHost.FuiStyle(classes, "latched");

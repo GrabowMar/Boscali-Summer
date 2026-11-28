@@ -4,11 +4,6 @@ using UnityEngine.UI;
 
 namespace NOAvionics
 {
-    /// <summary>
-    /// A section header that also carries its controls: icon, title, caption, then up to a few icon keys on
-    /// the right (paging arrows, rescan, open folder). Replaces "section + stepper row + button row". A title
-    /// too long for the line wraps and drops the keys beneath it.
-    /// </summary>
     public sealed class AvKeyHeader : AvPart
     {
         private const float ButtonW = 30f, ButtonGap = 3f;

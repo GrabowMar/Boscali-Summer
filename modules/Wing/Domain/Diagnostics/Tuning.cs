@@ -9,10 +9,6 @@ using BoscaliSummer.Core.Math;
 using BoscaliSummer.Core.Util;
 namespace BoscaliSummer.Modules.Wing.Domain
 {
-    /// <summary>Makes every AI parameter tunable from data (<c>.claude/rules/ai-code.md</c>). A parameter is a
-    /// writable <c>public static</c> float, int or bool field of one of <see cref="Types"/>, named
-    /// <c>"Type.Field"</c> (case-insensitive) in a flat JSON object. The engine applies
-    /// <c>tuning.user.json</c> at startup and writes <c>tuning.defaults.json</c> from <see cref="Export"/>.</summary>
     internal static class Tuning
     {
         public static readonly Type[] Types =
@@ -27,7 +23,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             typeof(StuckWatchdog), typeof(GroundPilot), typeof(FieldTraffic), typeof(ServiceSpots), typeof(RecoveryPilot), typeof(PilotSkill), typeof(RefitTimer), typeof(BingoMonitor), typeof(TaskLead), typeof(WingPlanner), typeof(CombatSupervisor), typeof(TargetAllocator), typeof(OutnumberedJudge), typeof(TargetSpread), typeof(WingHudText), typeof(MissileDefence), typeof(StandingFire), typeof(SettlePilot), typeof(WingMirror), typeof(ClearSix), typeof(Bra), typeof(ContactWatch), typeof(SettleJob), typeof(PerkEffects), typeof(OrderValidator), typeof(NavFollower), typeof(DamageWatch), typeof(EjectRules), typeof(RadarDiscipline), typeof(ReactionManeuver), typeof(ShopRules), typeof(PlanEdit), typeof(AreaGuard), typeof(FieldBounds),
         };
 
-        /// <summary>Returns the keys it could not apply, in input order.</summary>
         public static List<string> Apply(string json, Type[] types)
         {
             var rejected = new List<string>();

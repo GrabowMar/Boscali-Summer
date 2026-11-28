@@ -1,7 +1,6 @@
 using System;
 using HarmonyLib;
 
-// Harmony calls postfixes by reflection.
 #pragma warning disable IDE0051
 
 namespace BoscaliSummer.Modules.Wing.Runtime

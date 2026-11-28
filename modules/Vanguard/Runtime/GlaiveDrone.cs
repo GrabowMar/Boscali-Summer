@@ -7,23 +7,18 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Vanguard.Runtime
 {
-    /// <summary>
-    /// GLAIVE-2S SPECTRE. Host: guidance over native aerodynamics (left-hand pylon turn), HAND-OFF to the launcher's
-    /// designation, port-side HE gun. Every peer: wings, propeller, orbit bank, gun pose and the launcher's HUD line.
-    /// Rig joints are optional (fail soft); only the Gun component is required.
-    /// </summary>
     internal sealed class GlaiveDrone : MonoBehaviour
     {
         private const float PlanSeconds = .2f;
         private const float HudSeconds = .2f;
         internal static readonly HashSet<GlaiveDrone> Active=new HashSet<GlaiveDrone>();
-        private static readonly HashSet<int> RigRejected=new HashSet<int>(); // missiles already warned about (Attach runs per snapshot)
+        private static readonly HashSet<int> RigRejected=new HashSet<int>();
         internal static void ResetScene() { Active.Clear(); RigRejected.Clear(); }
         private Missile missile;
         private Gun gun;
         private Transform visual,yaw,pitch,muzzle,propeller,wingL,wingR;
         private Quaternion visualRest,yawRest,pitchRest,propellerRest,wingLRest,wingRRest;
-        private Vector2 rest; // imported barrel yaw/pitch in the drone frame
+        private Vector2 rest;
         private BulletSim bullets;
         private Unit objectiveUnit,target,engaged,lastOrder;
         private GlobalPosition objective,centre;
@@ -36,7 +31,7 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
         private string hudKey;
         private float nextHud;
         public GlaivePhase Phase { get; private set; }
-        /// <summary>Horizontal distance from the orbit centre to its objective (HAND-OFF still to run).</summary>
+
         public float Slide { get; private set; }
         public int RoundsLeft => GlaiveProfile.Rounds-(int)shots;
         internal Transform PilotMuzzle => gun != null ? muzzle : null;
@@ -77,7 +72,7 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
                 drone.muzzle=new GameObject("GlaiveMuzzle").transform;
                 drone.muzzle.SetParent(missile.transform,false);
                 drone.muzzle.localPosition=new Vector3(-.4f,-.15f,0f);
-                Plugin.Logger?.LogWarning("[Vanguard] GLAIVE-2S rig has no GlaiveMuzzle; firing from the hull"); // once: the component now exists
+                Plugin.Logger?.LogWarning("[Vanguard] GLAIVE-2S rig has no GlaiveMuzzle; firing from the hull");
             }
             Vector3 barrel=breech != null ? drone.muzzle.position-breech.position : missile.transform.forward;
             drone.rest=GlaiveProfile.GunAngles(missile.transform.InverseTransformDirection(barrel.normalized));
@@ -101,9 +96,9 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             if (!missile.IsServer || configured) return;
             configured=true; objective=centre=aim;
             objectiveUnit=GroundHostile(requested) ? requested : null;
-            // A designation carries where its target stands, on the faction picture or not (else: 100 km straight ahead).
+
             if (objectiveUnit != null) objective=centre=objectiveUnit.GlobalPosition();
-            lastOrder=Order(); // only a CHANGE of designation after launch hands the drone off
+            lastOrder=Order();
             Phase=GlaivePhase.Launch;
             VanguardStats.Bump("glaive2s.launch");
         }
@@ -172,7 +167,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             VanguardStats.Bump(RoundsLeft <= 0 ? "glaive2s.winchester" : "glaive2s.offstation");
         }
 
-        // HAND-OFF: the launcher's designation (radial DESIGNATE via DroneOrders); AI launchers: their combat target.
         private Unit Order()
         {
             Unit launcher=missile.owner;
@@ -198,7 +192,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             missile.NetworkHQ != null && unit.NetworkHQ != null && unit.NetworkHQ != missile.NetworkHQ;
         private bool GroundHostile(Unit unit) => Hostile(unit) && !(unit is Aircraft) && !(unit is Missile);
 
-        // Faction picture first, else the drone's own sight inside gun range.
         private bool TryPosition(Unit unit,out GlobalPosition position)
         {
             position=default;
@@ -245,7 +238,7 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
 
         private void TryFire()
         {
-            nextShot=Time.time+.1f; // re-check cadence while the gun cannot bear
+            nextShot=Time.time+.1f;
             if (!TryAimpoint(target,out GlobalPosition aim)) return;
             Vector3 to=aim-muzzle.position.ToGlobalPosition();
             if (!GlaiveProfile.CanFire(to.magnitude,-to.y,missile.speed,Vector3.Dot(muzzle.forward,Solution(to)))) return;
@@ -297,7 +290,7 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
                 flash.Play();
             }
             if (bullets == null) bullets=BulletSim.Create(missile,gun,null);
-            // Passing the target arms the vanilla proximity fuze against soft targets (HE airburst).
+
             bullets.AddBullet(muzzle,missile.rb.velocity+muzzle.forward*gun.info.muzzleVelocity,6f,2f,true,.7f,
                 new Color(1f,.6f,.25f),0f,at);
         }
@@ -328,7 +321,7 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
                 Vector3 axis=propeller.parent.InverseTransformDirection(missile.transform.forward);
                 propeller.localRotation=Quaternion.AngleAxis(Mathf.Max(0f,missile.timeSinceSpawn-GlaiveProfile.LaunchSeconds)*3600f,axis)*propellerRest;
             }
-            // The board keeps a line for 1.5 s after its last Set, so 5 Hz is plenty and keeps the per-frame cost at zero.
+
             if (Time.unscaledTime >= nextHud)
             {
                 nextHud=Time.unscaledTime+HudSeconds;

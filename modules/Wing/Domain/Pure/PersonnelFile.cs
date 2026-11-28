@@ -1,19 +1,15 @@
 namespace BoscaliSummer.Modules.Wing.Domain.Pure
 {
-    /// <summary>The Personnel File's and the aircrew ID card's paperwork (display only): a stable file number from the pilot's identity,
-    /// the barcode's bar pattern and the bio excerpt. Nothing here is stored; the same pilot always reads the same.</summary>
     internal static class PersonnelFile
     {
         public const int Bars = 28;
 
-        /// <summary>"PF-0417": four digits from the callsign and name (FNV-1a, so it does not change between runs).</summary>
         public static string Number(string callsign, string name)
         {
             uint h = Hash(callsign, name);
             return "PF-" + (h % 10000u).ToString("0000");
         }
 
-        /// <summary>The barcode as bar widths in 1..3 units (a gap of one unit follows each bar); the same pilot, the same bars.</summary>
         public static int Pattern(string callsign, string name, int[] into)
         {
             if (into == null) return 0;
@@ -27,7 +23,6 @@ namespace BoscaliSummer.Modules.Wing.Domain.Pure
             return n;
         }
 
-        /// <summary>The bio's first <paramref name="max"/> characters, cut at a word, never with an ellipsis; blank in, blank out.</summary>
         public static string Excerpt(string bio, int max)
         {
             if (string.IsNullOrWhiteSpace(bio) || max <= 0) return "";

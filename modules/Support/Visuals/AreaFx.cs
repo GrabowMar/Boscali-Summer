@@ -3,12 +3,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Support.Visuals
 {
-    /// <summary>
-    /// Believable cues for the OPS perks that have no missile to hang a visual on. No holographic rings or domes: RECON PASS / SAT CAMERA / RECON TEAM and ELINT only
-    /// glint briefly on the contacts they pick up (a short wavefront of tiny warm flashes), and RADAR BLIND / SAM NET DOWN make the jammed emitters arc, spark and
-    /// flicker their lights for the effect's duration, thinning out towards the end. Local presentation only (no collider, no sensor, no gameplay number); one
-    /// pooled object per effect (two particle layers, four arc lines, four lights), no per-frame allocation. Played by the action on the machine that runs it.
-    /// </summary>
     internal static class AreaFx
     {
         internal const int MaxActive = 4;
@@ -24,19 +18,15 @@ namespace BoscaliSummer.Modules.Support.Visuals
         public static readonly Color SamTint = new Color(1.5f, 0.3f, 0.3f);
         public static readonly Color TeamTint = new Color(0.45f, 1.4f, 0.55f);
 
-        /// <summary>A scanning ring with sweeping spokes over the reveal radius; hostile ground contacts get a ping as the spoke passes them.</summary>
         public static void Sweep(Vector3 centre, float radius, float seconds, Color tint, FactionHQ owner, bool pingEmittersOnly = false) =>
             Start(AreaFxKind.Sweep, centre, radius, seconds, tint, owner, pingEmittersOnly);
 
-        /// <summary>An ELINT pulse: three rings running out from the aim, green fading to amber; working radars get an amber ping as the front passes.</summary>
         public static void Pulse(Vector3 centre, float radius, FactionHQ owner) =>
             Start(AreaFxKind.Pulse, centre, radius, 3.8f, ElintGreen, owner, true);
 
-        /// <summary>The jamming dome: an animated noisy edge band, a faint wire dome and glitch sparks on the emitters inside, for the effect's duration.</summary>
         public static void Jam(Vector3 centre, float radius, float seconds, Color tint, FactionHQ owner) =>
             Start(AreaFxKind.Jam, centre, radius, seconds, tint, owner, true);
 
-        /// <summary>The ground point under a global aim (statics and ships), in the local frame.</summary>
         public static Vector3 At(GlobalPosition target) =>
             Runtime.SupportTargeting.TryMapPoint(target, out Vector3 p) ? p : target.ToLocalPosition();
 
@@ -64,7 +54,6 @@ namespace BoscaliSummer.Modules.Support.Visuals
 
         public static void Reset() => SupportParticles.DestroyPool(active, free);
 
-        /// <summary>Hostile ground units inside the radius (offsets from the centre into <see cref="pingScratch"/>); with <paramref name="emitters"/> only those with a working radar.</summary>
         private static int CollectPings(FactionHQ owner, Vector3 centre, float radius, bool emitters, int cap)
         {
             List<Unit> units = UnitRegistry.allUnits;
@@ -115,7 +104,7 @@ namespace BoscaliSummer.Modules.Support.Visuals
             for (int i = 0; i < pingCount; i++)
             {
                 pings[i] = offsets[i]; pinged[i] = false;
-                pingAt[i] = new Vector2(offsets[i].x, offsets[i].z).magnitude / radius * 1.8f; // a wavefront from the aim outwards
+                pingAt[i] = new Vector2(offsets[i].x, offsets[i].z).magnitude / radius * 1.8f;
             }
             glints.Clear(); sparks.Clear(); glints.Play(); sparks.Play();
             for (int i = 0; i < Arcs; i++) { arcs[i].enabled = false; lights[i].enabled = false; lightNext[i] = 0f; }
@@ -163,7 +152,7 @@ namespace BoscaliSummer.Modules.Support.Visuals
             }
             if (kind != AreaFxKind.Jam || pingCount == 0) return;
 
-            float thin = Mathf.Lerp(1f, 2.6f, age / seconds); // arcing dies down as the jammer burns out
+            float thin = Mathf.Lerp(1f, 2.6f, age / seconds);
             for (int i = 0; i < Arcs; i++)
             {
                 if (arcs[i].enabled && age > arcUntil[i]) arcs[i].enabled = false;

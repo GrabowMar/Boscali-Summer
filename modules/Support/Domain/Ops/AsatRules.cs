@@ -3,7 +3,6 @@ using BoscaliSummer.Modules.Support.Domain.Space;
 
 namespace BoscaliSummer.Modules.Support.Domain.Ops
 {
-    /// <summary>A fictional intercept contests one forecast theatre pass of the selected satellite.</summary>
     internal static class AsatRules
     {
         public const float PlumeSeconds = 30f;

@@ -20,7 +20,6 @@ namespace BoscaliSummer.Modules.Gamemodes.Domain
             _ => ""
         };
 
-        /// <summary>Use an exact description line preserved by native mission sync, never a matching title.</summary>
         public static GameModeKind DetectMode(string description)
         {
             GameModeKind result = GameModeKind.None;

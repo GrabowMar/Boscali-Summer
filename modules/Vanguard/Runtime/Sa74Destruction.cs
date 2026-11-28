@@ -10,7 +10,6 @@ using UnityEngine.Rendering;
 
 namespace BoscaliSummer.Modules.Vanguard.Runtime
 {
-    /// <summary>Native, replicated demolition behind the front; native GPU forest clearing on every peer.</summary>
     internal sealed class Sa74Destruction : MonoBehaviour, ISceneService
     {
         internal const int DeathBudget = 8, IndexBudget = 512, VerificationBudget = 8192;
@@ -86,7 +85,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
 
         private void Awake() { Instance = this; epoch = Sa74Fallout.Epoch; }
 
-        /// <summary>Called before the native explosion submits any tree changes. Capture once, asynchronously.</summary>
         internal static void Observe(Sa74Fallout.Site site)
         {
             if (Instance == null || site == null) return;
@@ -103,7 +101,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
                 searched = true;
                 if (GameAccess.IsServer())
                 {
-                    // Once per mission, never a repeated scene/physics search as the blast expands.
                     foreach (Building building in UnityEngine.Object.FindObjectsOfType<Building>()) Register(building);
                     foreach (MapBuilding building in UnityEngine.Object.FindObjectsOfType<MapBuilding>())
                         Register(building, MapSet.GetValue(building) as MapBuildingSet, (int)MapIndex.GetValue(building));
@@ -222,14 +219,14 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
                 Target target = candidate.Target;
                 if (target.Building != null && !target.Building.disabled)
                 {
-                    target.Building.DisableUnit(); // Native disabled SyncVar invokes native collapse on all peers/late joiners.
+                    target.Building.DisableUnit();
                     CollapsedBuildings++;
                     budget--;
                 }
                 else if (target.MapBuilding != null && target.Set != null && target.Set.IsServer &&
                     target.Index >= 0 && target.Index < target.Set.buildingStates.Count && target.Set.buildingStates[target.Index])
                 {
-                    target.Set.DestroyBuilding(target.Index); // Native SyncList, including dependent rooftop objects.
+                    target.Set.DestroyBuilding(target.Index);
                     CollapsedMapBuildings++;
                     budget--;
                 }
@@ -267,7 +264,7 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
                 ForestRadius = Mathf.Max(ForestRadius, radius);
                 front.ClearedRadius = radius;
                 if (complete) RequestVerification();
-                // One GPU scan per tree species, at most once per frame, normally once per ~6 game seconds/site.
+
                 break;
             }
         }
@@ -388,13 +385,12 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
                 forest.Verifying = false;
             }
             if (beforeBlastMap != null && capturedBlastMap != null) Graphics.Blit(beforeBlastMap, capturedBlastMap);
-            DetailRenderer.DatumShifted = true; // Rebuild procedural grass from the restored native burn mask.
+            DetailRenderer.DatumShifted = true;
             CollapsedBuildings = CollapsedMapBuildings = ForestBatches = MaxDeathsPerFrame = NativeForestBurnCount = NativeForestRemainingCount = Failures = 0;
             ForestRadius = 0f;
             verifyRequested = false;
             forestCursor = frontCursor = 0;
             epoch = Sa74Fallout.Epoch;
-            // Buildings deliberately keep their native destroyed state; native mission reload owns their reset.
         }
 
         public void ResetForScene()

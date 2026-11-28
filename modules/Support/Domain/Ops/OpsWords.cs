@@ -1,11 +1,9 @@
 namespace BoscaliSummer.Modules.Support.Domain.Ops
 {
-    /// <summary>The words of OPERATIONS (one radio voice: <c>NEGATIVE: &lt;reason&gt; — &lt;what fixes it&gt;</c>). Pure.</summary>
     internal static class OpsWords
     {
         public const byte MaxOutcome = (byte)OpOutcome.Offline;
 
-        /// <summary>The short tag for buttons and console lines.</summary>
         public static string Short(OpKind kind) => kind == OpKind.Asat ? "ASAT" : kind == OpKind.ZeroDay ? "ZERO-DAY" : kind == OpKind.Fob ? "FOB" : "NONE";
 
         public static string Bird(int id) => id == 0 ? "OPTICAL" : id == 1 ? "RADAR" : id == 2 ? "KINETIC" : "UNKNOWN";
@@ -22,7 +20,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Ops
             }
         }
 
-        /// <summary>What an enemy is told. <paramref name="name"/> is the attacking faction.</summary>
         public static string Ping(OpKind kind, OpPingPhase phase, string name, int detail = 0)
         {
             string who = string.IsNullOrWhiteSpace(name) ? "ENEMY" : name.Trim().ToUpperInvariant();
@@ -41,7 +38,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Ops
             }
         }
 
-        /// <summary>The own-faction console line of an event.</summary>
         public static string Event(OpEventKind kind, OpKind op)
         {
             string tag = Short(op);

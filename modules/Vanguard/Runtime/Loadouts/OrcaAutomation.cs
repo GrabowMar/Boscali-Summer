@@ -7,12 +7,6 @@ using static BoscaliSummer.Core.Diagnostics.AutomationArgs;
 
 namespace BoscaliSummer.Vanguard
 {
-    /// <summary>
-    /// Sim hook for ORCA SLEEPER (tests/ingame/vg-orca.json):
-    ///   orca do=lay [from]           ORCA with no lock from the lead along the first bearing whose DropRange point is
-    ///                                deep water (>45 m) and clear of the test ship; tracked as VG_Orca_sleeper.
-    ///   orca do=friend|enemy [offset, type]   a hull of that side `offset` m from the sleeper (holds position).
-    /// </summary>
     public static partial class VanguardAutomation
     {
         private const string SleeperKey = "VG_Orca_sleeper";
@@ -46,7 +40,7 @@ namespace BoscaliSummer.Vanguard
                 if (!DeepWater(p, 45f)) continue;
                 if (testShip != null && !testShip.disabled &&
                     Vector3.ProjectOnPlane(testShip.transform.position - p, Vector3.up).magnitude < OrcaSleeper.AttackRadius + 1000f) continue;
-                // The launch heading sets the bearing; the flight itself picks the drop point (DropRange ahead).
+
                 Missile shot = NetworkSceneSingleton<Spawner>.i.SpawnMissile(def, lead.transform.position - Vector3.up * 30f,
                     Quaternion.LookRotation(dir), dir * Mathf.Max(lead.rb.velocity.magnitude, 150f), null, lead);
                 Launched[SleeperKey] = shot;
@@ -58,7 +52,7 @@ namespace BoscaliSummer.Vanguard
                     Deaths[SleeperKey + "_deathAltitude"] = shot.GlobalPosition().y;
                     if (sleeperPrey != null) Deaths[SleeperKey + "_deathRange"] = FastMath.Distance(shot.GlobalPosition(), sleeperPrey.GlobalPosition());
                 };
-                // Seed the counters the scenario bounds from above so "never happened" reads 0, not missing.
+
                 foreach (string counter in new[] { "orca.set", "orca.wake", "orca.hit", "orca.expired" }) VanguardStats.Bump(counter, 0);
                 return new Dictionary<string, object> { ["ok"] = shot != null, ["bearing"] = b, ["drop"] = drop };
             }
@@ -88,7 +82,7 @@ namespace BoscaliSummer.Vanguard
 
         private static bool DeepWater(Vector3 p, float depth)
         {
-            p.y = Datum.LocalSeaY + 3000f; // probe from above any hill
+            p.y = Datum.LocalSeaY + 3000f;
             return !(Physics.Raycast(p, Vector3.down, out RaycastHit hit, 3500f, (int)PhysicsLayers.StaticsMask) &&
                 hit.point.y > Datum.LocalSeaY - depth);
         }

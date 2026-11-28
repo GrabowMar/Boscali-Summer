@@ -3,31 +3,12 @@ using System.Collections.Generic;
 
 namespace BoscaliSummer.Modules.Comms.Domain
 {
-    /// <summary>
-    /// Map geometry on the wire: world metres east/north of the map centre, quantised to a
-    /// small grid so a stroke costs a byte or two per point instead of eight.
-    ///
-    /// <para>Points are interleaved <c>x0, z0, x1, z1, …</c>. A drawn stroke is thinned on the
-    /// sender (Ramer–Douglas–Peucker at a screen-pixel tolerance), capped, quantised, and then
-    /// delta-coded by the transport, so a long doodle across the theater stays well under one
-    /// datagram. The host re-validates everything it is handed; nothing here trusts a peer.</para>
-    /// </summary>
     internal static class StrokeCodec
     {
-        /// <summary>Metres per quantum. Well under one screen pixel at the tightest map zoom.</summary>
         public const float Quantum = 4f;
 
-        /// <summary>
-        /// Largest point count one stroke may carry. Delta-coded, a stroke this long still fits
-        /// one reliable datagram; a thinned freehand line rarely needs a third of it.
-        /// </summary>
         public const int MaxPoints = 192;
 
-        /// <summary>
-        /// Coordinates beyond this many metres from the map centre are rejected. The largest
-        /// stock theater spans 164 km; this leaves room for any custom map without letting a
-        /// forged packet push geometry to infinity.
-        /// </summary>
         public const float WorldLimit = 400000f;
 
         private const int QuantumLimit = (int)(WorldLimit / Quantum);
@@ -43,7 +24,6 @@ namespace BoscaliSummer.Modules.Comms.Domain
 
         public static float Restore(int quantised) => quantised * Quantum;
 
-        /// <summary>Quantise interleaved world points, dropping consecutive duplicates.</summary>
         public static int[] Encode(float[] worldXz)
         {
             if (worldXz == null || worldXz.Length < 2) return Array.Empty<int>();
@@ -63,13 +43,8 @@ namespace BoscaliSummer.Modules.Comms.Domain
             return buffer.ToArray();
         }
 
-        /// <summary>A single quantised point: pings and labels.</summary>
         public static int[] Point(float x, float z) => new[] { Quantise(x), Quantise(z) };
 
-        /// <summary>
-        /// The shape check the host runs before it stores anything: an even count, inside the
-        /// point budget, every coordinate inside the world limit.
-        /// </summary>
         public static bool Valid(int[] points, int minPoints, int maxPoints)
         {
             if (points == null || (points.Length & 1) != 0) return false;
@@ -80,7 +55,6 @@ namespace BoscaliSummer.Modules.Comms.Domain
             return true;
         }
 
-        /// <summary>Absolute quantised points to first-absolute-then-delta form, for the wire.</summary>
         public static int[] ToDeltas(int[] absolute)
         {
             if (absolute == null || absolute.Length < 2) return absolute ?? Array.Empty<int>();
@@ -109,11 +83,6 @@ namespace BoscaliSummer.Modules.Comms.Domain
             return absolute;
         }
 
-        /// <summary>
-        /// Thin an interleaved polyline to the points that carry its shape. Iterative, so a
-        /// long stroke cannot recurse deep; the ends are always kept. When the result is still
-        /// over <see cref="MaxPoints"/> the tolerance doubles until it fits.
-        /// </summary>
         public static float[] Simplify(float[] xz, float tolerance)
         {
             if (xz == null) return Array.Empty<float>();
@@ -195,7 +164,6 @@ namespace BoscaliSummer.Modules.Comms.Domain
         }
     }
 
-    /// <summary>The drawing tools that are shapes, not free strokes.</summary>
     internal enum CommsShape : byte
     {
         Line = 0,
@@ -204,15 +172,10 @@ namespace BoscaliSummer.Modules.Comms.Domain
         Box = 3,
     }
 
-    /// <summary>
-    /// Turns a two-point drag into the polyline(s) the board stores. Shapes travel as ordinary
-    /// strokes, so the host, the wire and every peer only ever know one geometry type.
-    /// </summary>
     internal static class CommsShapes
     {
         public const int CircleSegments = 40;
 
-        /// <summary>One or two interleaved polylines for a drag from (ax, az) to (bx, bz).</summary>
         public static float[][] Build(CommsShape shape, float ax, float az, float bx, float bz)
         {
             float dx = bx - ax, dz = bz - az;
@@ -224,7 +187,7 @@ namespace BoscaliSummer.Modules.Comms.Domain
                     if (length < 1e-3f) return new[] { new[] { ax, az, bx, bz } };
                     float head = Math.Min(length * 0.3f, Math.Max(length * 0.12f, 600f));
                     float ux = dx / length, uz = dz / length;
-                    // 28 degrees either side of the shaft, pointing back from the tip.
+
                     const float cos = 0.8829f, sin = 0.4695f;
                     float lx = -(ux * cos - uz * sin) * head, lz = -(uz * cos + ux * sin) * head;
                     float rx = -(ux * cos + uz * sin) * head, rz = -(uz * cos - ux * sin) * head;
@@ -236,7 +199,6 @@ namespace BoscaliSummer.Modules.Comms.Domain
                 }
                 case CommsShape.Circle:
                 {
-                    // Dragged from the centre out to the rim: the radius a SAM ring is read by.
                     var ring = new float[(CircleSegments + 1) * 2];
                     for (int i = 0; i <= CircleSegments; i++)
                     {

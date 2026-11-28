@@ -3,12 +3,8 @@ using System;
 using BoscaliSummer.Core.Contracts;
 namespace BoscaliSummer.Modules.Wing.Domain
 {
-    /// <summary>A portrait layer the studio steps.</summary>
     internal enum LookLayer : byte { Body, Face, Hair, Suit, Scene, Accessory }
 
-    /// <summary>The studio's operations on a draft (research squadron-studio §2.4): look layers that wrap both ways (hair 0 is bald), a
-    /// random look, the face an un-customised pilot already shows (frozen when saved, so a rename never changes it), a draft compared
-    /// with its record, a generated pilot, and a dialogue tag that follows a rename when it followed the callsign.</summary>
     internal static class PilotStudio
     {
         public static int Count(LookLayer layer)
@@ -53,14 +49,11 @@ namespace BoscaliSummer.Modules.Wing.Domain
             new PortraitSelection((PortraitBody)next(2), next(Count(LookLayer.Face)), next(Count(LookLayer.Hair)), next(Count(LookLayer.Suit)), next(Count(LookLayer.Accessory)),
                 next(Count(LookLayer.Scene)));
 
-        /// <summary>The look to save: the chosen one, else the face the game already showed for this name and callsign.</summary>
         public static PortraitSelection Frozen(string name, string callsign, PortraitSelection? chosen, int faction = -1) =>
             chosen.HasValue ? PilotPortraitGenerator.Normalize(chosen.Value) : PilotPortraitGenerator.Select(name + "|" + callsign, PortraitRole.Pilot, faction);
 
-        /// <summary>A copy to edit (identity, look and service record).</summary>
         public static CustomPilotRecord DraftOf(CustomPilotRecord r) => r?.Clone();
 
-        /// <summary>Whether a draft still says what its record says (identity and look; the service record is not the studio's).</summary>
         public static bool Same(CustomPilotRecord a, CustomPilotRecord b)
         {
             if (a == null || b == null) return ReferenceEquals(a, b);
@@ -69,11 +62,9 @@ namespace BoscaliSummer.Modules.Wing.Domain
                 && (!a.HasCustomPortrait || a.Selection == b.Selection);
         }
 
-        /// <summary>A tag that followed the old callsign (or was empty) follows the new one; a chosen tag stays.</summary>
         public static string TagAfterRename(string oldCallsign, string newCallsign, string tag) =>
             string.IsNullOrWhiteSpace(tag) || string.Equals(tag.Trim(), oldCallsign, StringComparison.OrdinalIgnoreCase) ? newCallsign : tag;
 
-        /// <summary>A new pilot: a callsign not <paramref name="taken"/>, a name, a persona, a bio and a look, all inside the limits.</summary>
         public static CustomPilotRecord Generate(Func<int, int> next, Func<string, bool> taken)
         {
             var persona = (ChatterPersona)next(ChatterPersonas.Count);

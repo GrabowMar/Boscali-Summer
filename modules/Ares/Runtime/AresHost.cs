@@ -13,11 +13,6 @@ using UnityEngine.EventSystems;
 
 namespace BoscaliSummer.Modules.Ares.Runtime
 {
-    /// <summary>
-    /// The ARES game master: one scene service that owns the map pick, what ARES spawned, the per-unit toggles (protected, frozen,
-    /// following) and the cheats. Every mutation is host-only and answers with a line for the console (<see cref="Result"/>). The
-    /// MISC tabs (<c>AresTabs</c>) and the sim hook call the same methods.
-    /// </summary>
     internal sealed partial class AresHost : MonoBehaviour, ISceneService
     {
         internal const string PickOwner = "boscali.ares";
@@ -26,7 +21,6 @@ namespace BoscaliSummer.Modules.Ares.Runtime
         private ModConfiguration settings;
         private ManualLogSource log;
 
-        /// <summary>The last action's answer, shown on every ARES page.</summary>
         public string Result { get; private set; } = "Select a unit, then PLACE and right-click the map.";
 
         public void Configure(ModConfiguration config, ManualLogSource logger)
@@ -46,8 +40,7 @@ namespace BoscaliSummer.Modules.Ares.Runtime
         private static bool Host(out string refusal)
         {
             refusal = null;
-            // Not MissionManager.IsRunning: it drops to false whenever a mission is set again (seen in a live sim run) while the
-            // scene is still fully playable. The spawner is what every action needs.
+
             if (!GameAccess.IsServer()) refusal = "HOST ONLY: ARES runs on the host.";
             else if (NetworkSceneSingleton<Spawner>.i == null) refusal = "No mission is running.";
             return refusal == null;
@@ -55,7 +48,7 @@ namespace BoscaliSummer.Modules.Ares.Runtime
 
         public void ResetForScene()
         {
-            StopAllCoroutines(); // a barrage or a delayed seat must not land in the next mission
+            StopAllCoroutines();
             Disarm();
             batches.Clear();
             protectedUnits.Clear();
@@ -79,11 +72,6 @@ namespace BoscaliSummer.Modules.Ares.Runtime
         }
 
         private void FixedUpdate() => FixedCheats();
-
-        // ------------------------------------------------------------------ map pick
-        //
-        // ARES holds the shared MapPicker while armed, so the right button is ours (rule B): no card, no orbit, no other tool. A right
-        // press records where; the release decides the heading when the pointer travelled (press-drag-release).
 
         private Action<GlobalPosition, float> onPick;
         private bool pickRepeat, pickDown;
@@ -118,8 +106,6 @@ namespace BoscaliSummer.Modules.Ares.Runtime
             MapPicker.Disarm(PickOwner);
         }
 
-        // Rule B (2026-10-29), like every armed map tool: the right button places (a right drag sets the heading), Esc stops and
-        // Command keeps it from pausing, the left button still pans and selects. A cursor over a panel has no map coordinates.
         private void TickPick()
         {
             if (onPick == null) return;
@@ -135,7 +121,7 @@ namespace BoscaliSummer.Modules.Ares.Runtime
                 Say("Stopped.");
                 return;
             }
-            if (Time.frameCount <= armedFrame + 1) return; // the click that pressed the button is not a pick
+            if (Time.frameCount <= armedFrame + 1) return;
             if (Input.GetMouseButtonDown(MapTool.Button) && map.TryGetCursorCoordinates(out GlobalPosition at))
             {
                 pickDown = true;
@@ -158,9 +144,6 @@ namespace BoscaliSummer.Modules.Ares.Runtime
             }
         }
 
-        // ------------------------------------------------------------------ world helpers
-
-        /// <summary>The ground (or sea surface) under a map point, in local space; <paramref name="water"/> when it is sea.</summary>
         internal static Vector3 Ground(GlobalPosition at, out bool water)
         {
             Vector3 local = at.ToLocalPosition();
@@ -176,7 +159,6 @@ namespace BoscaliSummer.Modules.Ares.Runtime
 
         internal static float GroundY(Vector3 local) => Ground(local.ToGlobalPosition(), out _).y;
 
-        /// <summary>The side buttons: BDF, PALA, PMC, PIRATES. Null when this mission has no such side.</summary>
         internal static FactionHQ SideHq(int side)
         {
             switch (side)
@@ -196,7 +178,6 @@ namespace BoscaliSummer.Modules.Ares.Runtime
 
         private readonly List<Unit> selection = new List<Unit>();
 
-        /// <summary>The units selected on the map now (unit icons only; the local aircraft excluded).</summary>
         public List<Unit> Selection()
         {
             selection.Clear();
@@ -208,7 +189,6 @@ namespace BoscaliSummer.Modules.Ares.Runtime
             return selection;
         }
 
-        /// <summary>Silent removal: no kill, no credit (the AI state stops first, or the combat state throws).</summary>
         internal static void Remove(Unit unit)
         {
             if (unit == null || unit.Identity == null) return;

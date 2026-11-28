@@ -5,16 +5,6 @@ using BoscaliSummer.Modules.Wing.Domain;
 using BoscaliSummer.Modules.Wing.Configuration;
 namespace BoscaliSummer.Modules.Wing.Runtime
 {
-    /// <summary>Load-time data and SelfCheck (spec §5.2, §8):
-    /// <list type="bullet">
-    /// <item>Tuning: <c>tuning.defaults.json</c> is written from the compiled defaults, then
-    /// <c>tuning.user.json</c> is applied.</item>
-    /// <item>Formations: the embedded built-ins, validated, with valid entries of <c>formations.user.json</c>
-    /// merged on top by id. Invalid user entries are logged and skipped, so the built-ins stand.</item>
-    /// <item>Airframe layers: shipped <c>airframes.json</c>, then <c>airframes.calibrated.json</c>, then
-    /// <c>airframes.user.json</c>.</item>
-    /// </list>
-    /// Never throws; every problem is logged.</summary>
     internal static class WingData
     {
         public static List<FormationDefinition> Formations { get; private set; } = new List<FormationDefinition>();
@@ -41,7 +31,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             WingLog.Logger.LogInfo($"[Data] {Formations.Count} formations ({custom.Count} user); tuning and airframes from {root}");
         }
 
-        /// <summary>(Re)build the airframe layers, e.g. after a calibration wrote a new calibrated file.</summary>
         public static void LoadProfiles()
         {
             string root = WingConfig.DataRoot;

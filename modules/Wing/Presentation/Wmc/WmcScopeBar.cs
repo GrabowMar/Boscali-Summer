@@ -6,9 +6,6 @@ using UnityEngine;
 using BoscaliSummer.Modules.Wing.Domain;
 namespace BoscaliSummer.Modules.Wing.Presentation
 {
-    /// <summary>Who the page's orders go to (spec bezel v2 §5), as a kit v2 flow line: a key word, the scope in words, then ALL and a
-    /// chip per element in use. It reads and writes the one selection, so the scope never differs between tabs. (Kit gap: there is no
-    /// chip-select part; this composes <see cref="AvControl"/>s the way <see cref="AvSegmented"/> does.)</summary>
     internal sealed class WmcScopeBar : AvPart
     {
         private const float KeyW = 64f, TextW = 132f, AllW = 40f, ChipGap = 3f, Inset = 10f, ButtonH = 26f;
@@ -75,7 +72,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             last.Rescope();
         }
 
-        /// <summary>Orders go to element <paramref name="e"/> (its chip, or its head in the flight list).</summary>
         public void PickElement(int e)
         {
             if (last == null) return;
@@ -119,7 +115,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
                 if (chipInUse[e]) elementChips[e].Latched = c.Scope.Kind == ScopeKind.Element && c.Scope.Element == e;
         }
 
-        /// <summary>Element chips share what ALL leaves; a chip too narrow for "B · VIPER" shows its letter (the name is in its help).</summary>
         private void PlaceChips()
         {
             if (width <= 0f) return;
@@ -135,14 +130,13 @@ namespace BoscaliSummer.Modules.Wing.Presentation
                 string letter = ElementRoster.Letter(e), name = chipNames[e];
                 bool named = !string.IsNullOrEmpty(name) && name != letter;
                 string full = named ? letter + " · " + name : letter;
-                // ~6.5 px a character at the chip's size; the button keeps a 12 px margin.
+
                 chip.Label = full.Length * 6.5f <= w - 12f ? full : letter;
                 chip.Help = "Orders go to element " + full + ".";
                 k++;
             }
         }
 
-        /// <summary>Aircraft the scope holds now.</summary>
         public static int Count(WmcContext c)
         {
             switch (c.Scope.Kind)

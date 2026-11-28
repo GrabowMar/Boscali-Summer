@@ -4,7 +4,6 @@ using UnityEngine.UI;
 
 namespace NOAvionics
 {
-    /// <summary>Status chip: 2 px state rail + word (with ▲/✕ glyph for caution/danger).</summary>
     public sealed class AvChip : AvPart
     {
         private readonly Image back, rail;

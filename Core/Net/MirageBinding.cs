@@ -5,13 +5,6 @@ using Mirage.Serialization;
 
 namespace BoscaliSummer.Core.Net
 {
-    /// <summary>
-    /// Installs a message's Mirage serializer pair (the game ships none for mod types) and registers
-    /// the message. <see cref="Strict"/> throws when a Mirage seam is missing, so the module fails loudly
-    /// at configure time; an instance built with a log tag logs
-    /// <c>tag + " Mirage serializer seam X.Y" + missingTail</c> instead and the module carries on
-    /// without replication.
-    /// </summary>
     internal sealed class MirageSerializers
     {
         internal static readonly MirageSerializers Strict = new MirageSerializers(null, null);
@@ -45,11 +38,6 @@ namespace BoscaliSummer.Core.Net
         }
     }
 
-    /// <summary>
-    /// One side's message registrations (server or client). <see cref="Swap"/> is called on a slow
-    /// poll with the live <see cref="MessageHandler"/> (or null) and moves the registrations when
-    /// the connection changed.
-    /// </summary>
     internal sealed class HandlerSlot
     {
         private readonly Action<MessageHandler> register;
@@ -83,7 +71,6 @@ namespace BoscaliSummer.Core.Net
                 },
                 h => { h.UnregisterHandler<T1>(); h.UnregisterHandler<T2>(); h.UnregisterHandler<T3>(); });
 
-        /// <summary>True when the handler changed (old registrations dropped, new ones made).</summary>
         internal bool Swap(MessageHandler next)
         {
             if (next == Current) return false;

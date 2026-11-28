@@ -37,15 +37,12 @@ namespace BoscaliSummer.Modules.AirSurvival.Patches
             if (!WingLink.TryIsWingMember(identity, out bool isWingMember) || isWingMember)
                 return;
 
-            // Squad is optional with Progression. When present it owns its ace flights;
-            // Wing Command membership is checked independently above.
             if (ModuleServices.TryGet(out IAircraftTaskExclusion exclusion) &&
                 exclusion.IsExcluded(identity))
                 return;
 
             bool rotary = pilot.currentState is AIHeloCombatState;
-            // Rotary AI asks this during FixedUpdate; its authored destination keeps
-            // priority, including hidden objectives, without another per-frame scan.
+
             if (rotary && __result) return;
             if (!rotary && __result && IsHiddenOriginal(aircraft.NetworkHQ, destination)) return;
 

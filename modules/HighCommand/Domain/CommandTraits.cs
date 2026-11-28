@@ -14,17 +14,11 @@ namespace BoscaliSummer.Modules.HighCommand.Domain
         Recluse = 1 << 4,
     }
 
-    /// <summary>
-    /// What a commander is worth to the faction that keeps them alive. Every effect is
-    /// economic or informational - income, kill value, how far a post's patrols see, how hard
-    /// a loss lands - and is stated to the player as a bonus line on the command page. Trait
-    /// effects never spawn, retask, damage or move a unit.
-    /// </summary>
     internal static class CommandTraits
     {
         public const int All = (1 << 5) - 1;
         public const int MinimumBonusBudget = 96;
-        /// <summary>The longest strike line the sortie card carries.</summary>
+
         public const int MaximumStrikeLine = 64;
 
         public static bool Has(CommandTrait mask, CommandTrait trait) => (mask & trait) == trait;
@@ -62,7 +56,6 @@ namespace BoscaliSummer.Modules.HighCommand.Domain
             }
         }
 
-        /// <summary>The effect one trait carries, in the console's own words.</summary>
         public static string Effect(CommandTrait trait)
         {
             switch (trait)
@@ -76,10 +69,6 @@ namespace BoscaliSummer.Modules.HighCommand.Domain
             }
         }
 
-        /// <summary>
-        /// One entry per trait: the name and what it pays. This is the page's answer to
-        /// "what is this commander actually worth", so it is the string the board carries.
-        /// </summary>
         public static string BonusLine(CommandTrait mask)
         {
             var builder = new StringBuilder(MinimumBonusBudget);
@@ -93,7 +82,6 @@ namespace BoscaliSummer.Modules.HighCommand.Domain
             return builder.Length == 0 ? "NO STAFF BONUS" : builder.ToString();
         }
 
-        /// <summary>What killing a commander with this trait means to the attacker (the friendly side reads Effect).</summary>
         public static string StrikeEffect(CommandTrait trait)
         {
             switch (trait)
@@ -102,15 +90,11 @@ namespace BoscaliSummer.Modules.HighCommand.Domain
                 case CommandTrait.Beloved: return "LOSS HURTS THEM 30 S LONGER";
                 case CommandTrait.Zealot: return "+15% OF THEIR STAFF";
                 case CommandTrait.Veteran: return "BOUNTY +20% TO YOU";
-                case CommandTrait.Recluse: return "HARD TO SPOT (1.8 KM)";   // IntelPostRadius 2600 m x 0.7
+                case CommandTrait.Recluse: return "HARD TO SPOT (1.8 KM)";
                 default: return "";
             }
         }
 
-        /// <summary>
-        /// The enemy post's dossier line: what its commander is worth to the faction that must kill them. Up to two traits
-        /// (the most a generated commander has) joined by " · "; a trait that would not fit MaximumStrikeLine is left out.
-        /// </summary>
         public static string StrikeLine(CommandTrait mask)
         {
             var builder = new StringBuilder(MaximumStrikeLine);

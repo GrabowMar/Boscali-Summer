@@ -7,17 +7,14 @@ namespace BoscaliSummer.Modules.Wing.Domain
     internal enum PilotRecoveryStatus { None, Downed, Missing, Captured }
     internal enum PilotPerk
     {
-        // Core Surviving
         Toughness, Commando, NotchExpert, FastLearner, QuickDraw, Standoff,
-        // Merged & Special
+
         Countermeasures, Ghost, Talented,
-        // Tactical Combat Skills (every one has an effect; a perk the game's own AI would override is not offered)
+
         Snapshot, HeadOnJoust, EnergyFighter, ApexHunter, SalvoSpecialist, TargetMaster,
         WingmanInstinct, TerrainHugger, BreakTurn, EarlyWarning
     }
 
-    /// <summary>Engine-free progression and survival balance. Each promotion grants one unique perk, with
-    /// Talented expanding available slots.</summary>
     internal static class PilotPerks
     {
         public static readonly int Count = Enum.GetValues(typeof(PilotPerk)).Length;
@@ -46,7 +43,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
 
         public static void GrantThroughRank(List<PilotPerk> owned, WingRank rank, Func<int, int> random)
         {
-            // Read again each draw: TALENTED, once drawn, adds its slots to this same call.
             while (owned.Count < DesiredPerkCount(owned, rank))
             {
                 var available = new List<PilotPerk>();
@@ -57,7 +53,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             }
         }
 
-        /// <summary>The rank's word (moved from WingPilotRoster for WING's Pure words).</summary>
         public static string RankName(WingRank rank)
         {
             switch (rank)
@@ -123,8 +118,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
                 default: return "Unknown perk.";
             }
         }
-
-        // Pure mathematical and deterministic multipliers.
 
         public static float PilotDamage(float amount, bool enabled) => amount > 0f && enabled ? amount * 0.5f : amount;
 

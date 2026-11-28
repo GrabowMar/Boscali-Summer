@@ -2,18 +2,16 @@ using System;
 
 namespace BoscaliSummer.Modules.Autopilot.Domain
 {
-    /// <summary>The hint bar: mode | live text | back + close. Live text names what the next input does.</summary>
     internal readonly struct MenuHintParts
     {
         public MenuHintParts(string mode, string live, string back, bool warn) { Mode = mode; Live = live; Back = back; Warn = warn; }
         public string Mode { get; }
         public string Live { get; }
         public string Back { get; }
-        /// <summary>The live segment is amber: a danger hold is armed or running.</summary>
+
         public bool Warn { get; }
     }
 
-    /// <summary>The hub readout: the focused action and what it does, shown under the hub while a row is focused.</summary>
     internal readonly struct MenuReadout
     {
         public MenuReadout(string title, string desc) { Title = title; Desc = desc; }
@@ -21,10 +19,8 @@ namespace BoscaliSummer.Modules.Autopilot.Domain
         public string Desc { get; }
     }
 
-    /// <summary>All the words the controller state turns into, as pure functions (the view only paints them).</summary>
     internal static class MenuHint
     {
-        // A controller has the one Radial Menu button and its stick or hat (whatever the player bound), so its legends name those, never A / B.
         public static string BackGlyph(MenuDevice d) => d == MenuDevice.Mouse ? "RMB" : d == MenuDevice.Pad ? "STICK" : "BKSP";
 
         public static string Press(MenuDevice d) => d == MenuDevice.Pad ? "PRESS" : d == MenuDevice.Mouse ? "CLICK" : "ENTER";
@@ -35,8 +31,7 @@ namespace BoscaliSummer.Modules.Autopilot.Domain
         {
             bool hold = c.Mode == MenuMode.Hold, pad = c.Device == MenuDevice.Pad;
             MenuRow row = c.FocusedRow;
-            // the extra open key is configurable: a long name (LEFTSHIFT) would push the row label out of the 396 px segment, so only short names are
-            // spelled out; the Radial Menu binding has no name here at all
+
             string release = pad || c.OpenKeyName.Length == 0 || c.OpenKeyName.Length > 4 ? "RELEASE" : "RELEASE " + c.OpenKeyName;
             string enter = c.PadSteps ? "HAT UP" : "HOLD STICK", turn = c.PadSteps ? "HAT LEFT / RIGHT" : "STICK";
             string key = pad && c.Wheel ? enter : hold ? release : Press(c.Device);
@@ -66,16 +61,15 @@ namespace BoscaliSummer.Modules.Autopilot.Domain
             else if (c.Cat < 0) act = hold ? "POINT OR 1–0 · PICK A CATEGORY" : "CLICK OR 1–0 · PICK A CATEGORY";
             else
             {
-                // the digits that act now: one per visible row
                 int n = Math.Min(c.Items.Count, c.Cap);
                 string keys = n > 1 ? " OR 1–" + n : n == 1 ? " OR 1" : "";
                 if (!c.Category.Available) act = c.Category.Reason.Length > 0 ? c.Category.Reason : "NOTHING AVAILABLE";
                 else if (pad) act = c.Wheel ? turn + " · AIM A ROW" : enter + " · OPEN " + c.Category.Label;
                 else act = hold ? "AIM" + keys + (c.Locked ? " · POINT AT ANOTHER TO RE-AIM" : " · PICK A ROW") : "CLICK" + keys + " · PICK A ROW";
             }
-            // a refused key says why in words for as long as a toast: the amber pulse alone is 180 ms of colour
+
             if (c.Refusal != null && c.Hold == null) { act = c.Refusal; warn = true; }
-            // the game's Cancel button (B on most pads) backs out on every level and closes at the ring
+
             string back = pad ? (c.Cat >= 0 ? "CANCEL · BACK" : "CANCEL · CLOSE")
                 : BackGlyph(c.Device) + " BACK · " + (hold ? "ESC CANCEL" : "ESC CLOSE");
             return new MenuHintParts(hold ? "HOLD MODE" : "LATCHED", act, back, warn);
@@ -87,7 +81,6 @@ namespace BoscaliSummer.Modules.Autopilot.Domain
         public static string FooterRight(MenuController c) =>
             c.Sub != null ? "" : c.Device == MenuDevice.Mouse ? "RMB · BACK" : c.Device == MenuDevice.Pad ? "" : "BKSP/0 · BACK";
 
-        /// <summary>Null when nothing is focused: the hub then shows nothing.</summary>
         public static MenuReadout? Readout(MenuController c)
         {
             MenuRow row = c.FocusedRow;
@@ -96,7 +89,6 @@ namespace BoscaliSummer.Modules.Autopilot.Domain
             return new MenuReadout(RowLabel(row), row.IsBlocked ? row.BlockedText : row.Desc);
         }
 
-        /// <summary>Dock header: category label, or "CATEGORY › LIST" at depth 3; context on the right.</summary>
         public static string Crumb(MenuController c) => c.Sub != null ? c.Category.Crumb : "";
 
         public static string Title(MenuController c) => c.Sub != null ? c.Sub.Label : c.Category.Label;

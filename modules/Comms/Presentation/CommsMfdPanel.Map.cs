@@ -42,10 +42,8 @@ namespace BoscaliSummer.Modules.Comms.Presentation
         private AvField labelField;
         private AvControl clearAllButton;
 
-        /// <summary>The PLOT section on MAP TOOLS (<see cref="BoscaliSummer.Core.Contracts.ICommsPlot"/>); returns every part it added.</summary>
         private AvPart[] BuildMapPage(AvFlow p)
         {
-            // Top to bottom: pick a tool and its ink, or a marker, then right-click the map. The map itself is the list of marks.
             plotSection = p.Section(AvIcon.Pencil, "PLOT", "MAP FREE");
             var toolSpecs = new AvControl.Spec[ToolRow.Length + 2];
             var toolHelps = new string[toolSpecs.Length];
@@ -63,7 +61,7 @@ namespace BoscaliSummer.Modules.Comms.Presentation
                 comms.ClearMeasure();
             }, AvButtonStyle.Quiet, AvIcon.X);
             toolHelps[ToolRow.Length + 1] = "Tool off: give the map back its normal clicks. ESC does the same.";
-            // Six columns: the six drawing keys fill the first line; the second line is four keys and a double-width OFF.
+
             var spans = new int[toolSpecs.Length];
             for (int i = 0; i < spans.Length; i++) spans[i] = 1;
             spans[spans.Length - 1] = 2;
@@ -138,7 +136,6 @@ namespace BoscaliSummer.Modules.Comms.Presentation
             clearAllButton.Interactable = comms.IsHost;
         }
 
-        /// <summary>A hostile tone (enemy, SAM, spike) reads as the kit's danger style; the icon and code still say which.</summary>
         private static AvButtonStyle ToneStyle(CommsTone tone) => tone == CommsTone.Danger ? AvButtonStyle.Danger : AvButtonStyle.Default;
 
         private string HoldHint()

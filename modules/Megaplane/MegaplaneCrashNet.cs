@@ -10,7 +10,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Megaplane
 {
-    // Global map coordinates survive a floating-origin shift. The survivor mask is captured before native despawn.
     [NetworkMessage]
     internal struct MegaplaneCrashRecord
     {
@@ -52,7 +51,7 @@ namespace BoscaliSummer.Modules.Megaplane
                 Surviving = r.ReadUInt64(), DamagedSkin = r.ReadUInt64(), HeavilyDamagedSkin = r.ReadUInt64(), Water = r.ReadBoolean(),
                 GearLeg = r.ReadByte(), GearDoor = r.ReadByte(), Age = r.ReadSingle()
             };
-            // Positive bounds also reject NaN. A wreck must be close to its recorded airframe on the map.
+
             float orientation = Quaternion.Dot(v.Rotation, v.Rotation);
             if ((v.DamagedSkin & ~v.Surviving) != 0 || (v.HeavilyDamagedSkin & ~v.DamagedSkin) != 0) return default;
             if (!(v.Contact.sqrMagnitude < 1e14f && (v.Origin - v.Contact).sqrMagnitude < 1e6f &&
@@ -98,8 +97,7 @@ namespace BoscaliSummer.Modules.Megaplane
             foreach (var existing in crashes)
                 if (existing.record.Spawn == record.Spawn && existing.record.Unit == record.Unit) return false;
             float born = Time.time - record.Age;
-            // A newcomer can receive a live impact before the host refreshes older fields.
-            // Retain the same four youngest wrecks on both ends regardless of arrival order.
+
             if (crashes.Count == MegaplaneCrashRecord.MaxFields)
             {
                 if (born <= crashes[0].born) return false;
@@ -130,7 +128,7 @@ namespace BoscaliSummer.Modules.Megaplane
             foreach (INetworkPlayer peer in server.AuthenticatedPlayers)
                 if (peer != null && peer.IsAuthenticated)
                     try { peer.Send(record); }
-                    catch (Exception) { /* Peer disconnected during the broadcast. */ }
+                    catch (Exception) {  }
         }
 
         private void UpdateCrashes(NetworkManagerNuclearOption network)

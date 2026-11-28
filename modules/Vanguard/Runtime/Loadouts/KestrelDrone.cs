@@ -7,7 +7,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Vanguard.Runtime
 {
-    /// <summary>KS-01 KESTREL: the flight hands the airframe to its KestrelDrone (server only).</summary>
     internal sealed partial class VanguardFlight
     {
         private KestrelDrone scout;
@@ -21,43 +20,33 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
         private void TickScout() => scout?.TickHost();
     }
 
-    /// <summary>
-    /// KS-01 KESTREL. Host: guidance over native aerodynamics (GLAIVE's left-hand pylon turn, wider and higher), the 2 s
-    /// spot pass around the orbit centre and one laser mark. Every peer: the state the visuals read and the launcher's
-    /// HUD line. No rig here: the joints belong to the visuals.
-    /// </summary>
     internal sealed class KestrelDrone : MonoBehaviour
     {
         private const float PlanSeconds = .2f;
         private const float HudSeconds = .2f;
-        private readonly HashSet<uint> known = new HashSet<uint>(); // every unit this glider has spotted (kestrel.spot)
-        private readonly List<Unit> candidates = new List<Unit>();  // this pass: hostile ground vehicles in sight
-        private readonly List<float> ranges = new List<float>();    // parallel: flat range to the orbit centre
+        private readonly HashSet<uint> known = new HashSet<uint>();
+        private readonly List<Unit> candidates = new List<Unit>();
+        private readonly List<float> ranges = new List<float>();
         private Missile missile;
         private Unit objectiveUnit, lastOrder, hudLased;
-        private FactionHQ markedBy; // the faction that holds this glider's +1 on its lase count
+        private FactionHQ markedBy;
         private GlobalPosition objective, centre;
         private float enteredOrbit, departedAt, nextPlan, nextSense, nextSnapshot, nextHud;
-        private int cursor, hudSpotted; // cursor: where the next spot pass starts in UnitRegistry.allUnits
-        private bool configured, held;  // held: the +1 is out and not yet taken back
-        private bool zoneLocked;        // a landing zone was set at release: the orbit never retasks
+        private int cursor, hudSpotted;
+        private bool configured, held;
+        private bool zoneLocked;
         private string hudKey, hudDetail;
 
         public KestrelPhase Phase { get; private set; }
-        /// <summary>Seconds of station time still to come (the host counts, clients take it from the snapshot).</summary>
+
         public float StationLeft { get; private set; } = KestrelProfile.StationSeconds;
-        /// <summary>Units refreshed on the faction picture by the last spot pass.</summary>
+
         public int Spotted { get; private set; }
-        /// <summary>The laser-marked unit, or null.</summary>
+
         public Unit Lased { get; private set; }
 
-        /// <summary>The orbit centre (host only: clients never learn it).</summary>
         internal GlobalPosition Centre => centre;
 
-        /// <summary>
-        /// What the sensor looks at: the lased unit, else the orbit centre. Clients do not know the centre and get a guess
-        /// at it (the port beam on station, ahead in transit). ToLocalPosition() gives the scene point.
-        /// </summary>
         public GlobalPosition LookPoint
         {
             get
@@ -77,7 +66,7 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             if (old != null) return old;
             var drone = missile.gameObject.AddComponent<KestrelDrone>();
             drone.missile = missile;
-            KestrelVisuals.Attach(missile, drone); // every peer: unfold, prop, turret, laser line
+            KestrelVisuals.Attach(missile, drone);
             return drone;
         }
 
@@ -85,10 +74,9 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
         {
             if (!missile.IsServer || configured) return;
             configured = true;
-            lastOrder = DroneOrders.StrikeTarget(missile.owner); // only a CHANGE of designation after launch moves the orbit
+            lastOrder = DroneOrders.StrikeTarget(missile.owner);
             objectiveUnit = GroundHostile(lastOrder) ? lastOrder : GroundHostile(requested) ? requested : null;
-            // A designation carries where its target stands, on the faction picture or not.
-            // A set landing zone stands over any designation: orbit the zone, never retask.
+
             if (LandingZones.TryGet(missile.owner, out GlobalPosition zone))
             {
                 objectiveUnit = null;
@@ -98,13 +86,12 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             else if (objectiveUnit != null) objective = objectiveUnit.GlobalPosition();
             else
             {
-                // Nothing to watch: park ahead of the launch, over the ground height found under the launch point.
                 missile.UpdateRadarAlt();
                 objective = launch + SentinelProfile.ParkOffset(Vector3.zero, false, bearing);
                 objective.y = launch.y - missile.radarAlt;
             }
             centre = objective;
-            // Unarmed: it must not count as a missile attack on the unit it watches (track counter, intercept priority).
+
             missile.SetTarget(null);
             missile.onDisableUnit += Unmark;
             VanguardStats.Bump("kestrel.launch");
@@ -142,7 +129,7 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
 
             Vector3 nose = missile.transform.forward; nose.y = 0f;
             nose = nose.sqrMagnitude > .01f ? nose.normalized : Vector3.forward;
-            // Leaving the hold and leaving the station it holds its own heading, level: no turn inside the carrier.
+
             bool coast = Phase == KestrelPhase.Depart || age < KestrelProfile.ClearSeconds;
             Vector3 step = coast ? nose * GlaiveProfile.Lookahead
                 : Phase == KestrelPhase.Station ? KestrelProfile.OrbitOffset(here - centre, nose)
@@ -156,15 +143,13 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
         private void Enter(KestrelPhase next)
         {
             Phase = next;
-            nextSnapshot = 0f; // a phase change goes out at once
+            nextSnapshot = 0f;
             if (next == KestrelPhase.Station) { enteredOrbit = Time.time; VanguardStats.Bump("kestrel.orbit"); return; }
             departedAt = Time.time; Spotted = 0;
-            Release(); // the mark only stands while the glider is on station
+            Release();
             VanguardStats.Bump("kestrel.depart");
         }
 
-        // The launcher's designation (radial DESIGNATE via DroneOrders; AI launchers: their current target). A CHANGE
-        // to another ground target moves the orbit, as the GLAIVE-2S hand-off does.
         private void Designate()
         {
             if (zoneLocked) return;
@@ -174,17 +159,13 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             if (order == objectiveUnit || !GroundHostile(order)) return;
             objectiveUnit = order;
             objective = order.GlobalPosition();
-            Release(); // retask: the next pass marks the new target
+            Release();
         }
 
         private bool Hostile(Unit unit) => unit != null && unit.definition != null && !unit.disabled &&
             missile.NetworkHQ != null && unit.NetworkHQ != null && unit.NetworkHQ != missile.NetworkHQ;
         private bool GroundHostile(Unit unit) => Hostile(unit) && !(unit is Aircraft) && !(unit is Missile);
 
-        // Every 2 s on station: what the glider sees around the orbit centre is refreshed on the owner's faction picture
-        // (the call every detector ends in; a spot is fresh for 4 s), then one unit is laser-marked. Sight is taken from
-        // the hull. ponytail: O(all units) and one linecast per unit in range, per pass; with more than SpotCap units in
-        // sight the passes take turns and a fallback mark may hop. A grid query and a sticky pick if that ever shows.
         private void Sense()
         {
             FactionHQ hq = missile.NetworkHQ;
@@ -205,10 +186,9 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
                 if (known.Add(unit.persistentID.Id)) VanguardStats.Bump("kestrel.spot");
                 if (unit is GroundVehicle) { candidates.Add(unit); ranges.Add(range); }
             }
-            cursor = all.Count > 0 ? (cursor + scanned) % all.Count : 0; // the cap must not starve the tail of the list
+            cursor = all.Count > 0 ? (cursor + scanned) % all.Count : 0;
             Spotted = sent;
 
-            // The orbit target while it lives; once it is dead, or there never was one, the nearest vehicle in sight.
             Unit pick;
             if (GroundHostile(objectiveUnit)) pick = objectiveUnit.LineOfSight(eye, 1000f) ? objectiveUnit : null;
             else
@@ -219,7 +199,7 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             if (held && ReferenceEquals(pick, Lased)) return;
             Release();
             if (pick == null) return;
-            // A lase is a count on the faction (FactionHQ.UpdateLasedState): laser seekers only ask whether it is above zero.
+
             markedBy = hq;
             hq.UpdateLasedState(pick, true);
             Lased = pick; held = true;
@@ -229,9 +209,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
 
         private void Unmark(Unit _) => Release();
 
-        // Takes back exactly what Sense placed, once: the target died (its onDisableUnit runs before it is destroyed), the
-        // glider is gone, left its station or was retasked. Not skipped for a dead target: a destroyed unit left in the
-        // faction's lase table throws on every later laser-store launch.
         private void Release()
         {
             if (!held) return;
@@ -242,7 +219,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             VanguardStats.Bump("kestrel.release");
         }
 
-        // The end is quiet: no warhead, no blast, no shell falling for two seconds (the HAMILCAR husk removal).
         private void Remove()
         {
             Release();
@@ -267,7 +243,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
 
         private void Update()
         {
-            // The board keeps a line for 1.5 s after its last Set, so 5 Hz is plenty and keeps the per-frame cost at zero.
             if (missile == null || missile.disabled || Time.unscaledTime < nextHud) return;
             nextHud = Time.unscaledTime + HudSeconds;
             if (missile.persistentID.Id == 0 || !GameManager.GetLocalAircraft(out Aircraft me) || me == null || missile.owner != me) return;

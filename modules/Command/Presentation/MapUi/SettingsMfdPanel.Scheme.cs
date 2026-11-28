@@ -8,7 +8,6 @@ using UnityEngine.UI;
 
 namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 {
-    /// <summary>SET > THIS PILOT > DISPLAY: the colour scheme board and the three knobs of the Custom scheme.</summary>
     internal sealed partial class SettingsMfdPanel
     {
         private static readonly string[] SchemeBriefs =
@@ -54,7 +53,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             flow.Ticker.Add(page, AvTickRate.Slow, Refresh);
         }
 
-        /// <summary>One standing order per SET page; the console footer shows it under the status line.</summary>
         private static void ApplyOrders(AvConsole c, bool server)
         {
             if (server)
@@ -76,10 +74,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 () => true, () => true, help, enabled, reason);
     }
 
-    /// <summary>
-    /// Nine scheme tiles, three to a line. Each tile is painted in its own scheme (surface, ink and four signal
-    /// chips), so the board is the preview; the active one carries the lit corner and the word ON.
-    /// </summary>
     internal sealed class SetSchemeBoard : AvPart
     {
         private const int Columns = 3;
@@ -128,7 +122,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             if (index >= 0 && index < tiles.Length) AvHelpTip.Attach(tiles[index].Frame.gameObject, help);
         }
 
-        /// <summary>Repaints when the selection, the live sheet or the Custom palette changed.</summary>
         public void Refresh()
         {
             int now = get != null ? get() : -1;

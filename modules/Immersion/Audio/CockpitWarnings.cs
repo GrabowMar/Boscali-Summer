@@ -5,12 +5,6 @@ using UnityEngine.Audio;
 
 namespace BoscaliSummer.Modules.Immersion.Audio
 {
-    /// <summary>
-    /// The local aircraft's voice warnings (2026-10-27): PULL UP led by a GPWS whoop, TERRAIN, OVER G, and BINGO FUEL after
-    /// the master caution chime, on the game's interface mixer like its own stall and gear voices, in every view. Rules
-    /// live in <see cref="WarningMath"/>. Also the canopy closing on a ground start and the gear lever thunk (cockpit view).
-    /// Per frame: a handful of field reads; sounds are event-rare.
-    /// </summary>
     internal sealed class CockpitWarnings
     {
         private const float EpisodeGap = 3f, CanopyDelay = 1.2f;
@@ -34,7 +28,6 @@ namespace BoscaliSummer.Modules.Immersion.Audio
             BoscaliSummer.Core.Fx.VisorSound.AddVoiceProbe(Sounding);
         }
 
-        /// <summary>A warning voice or tone is sounding: the visor's chatter keeps quiet under it (Core/Fx/VisorSound).</summary>
         private bool Sounding() => (voice != null && voice.isPlaying) || (tone != null && tone.isPlaying);
 
         internal void Release()
@@ -61,7 +54,7 @@ namespace BoscaliSummer.Modules.Immersion.Audio
                 gear = aircraft.gearState;
                 canopyAt = aircraft.radarAlt < 3f && aircraft.speed < 5f ? now + CanopyDelay : -1f;
             }
-            // The canopy closes once the player is in the cockpit after a ground start; forgotten once the jet rolls.
+
             if (canopyAt > 0f && aircraft.speed > 15f) canopyAt = -1f;
             if (canopyAt > 0f && now >= canopyAt && cockpit)
             {
@@ -103,7 +96,6 @@ namespace BoscaliSummer.Modules.Immersion.Audio
             }
         }
 
-        /// <summary>The voice says one warning at a time: a more urgent one (PULL UP over TERRAIN over OVER G over BINGO) cuts a less urgent one mid-phrase, like a real VWS.</summary>
         private void Say(Warning warning, string name, float delay)
         {
             AudioClip clip = SfxClips.Get(name);
@@ -138,7 +130,7 @@ namespace BoscaliSummer.Modules.Immersion.Audio
             source.loop = false;
             source.playOnAwake = false;
             source.spatialBlend = 0f;
-            source.bypassEffects = true; // a warning is heard in the headset, never in the cockpit's reverb
+            source.bypassEffects = true;
             return source;
         }
     }

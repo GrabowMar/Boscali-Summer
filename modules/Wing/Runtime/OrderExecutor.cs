@@ -5,19 +5,14 @@ using BoscaliSummer.Modules.Wing.Domain;
 using BoscaliSummer.Modules.Wing.Presentation;
 namespace BoscaliSummer.Modules.Wing.Runtime
 {
-    /// <summary>Spec WMC program §3.2: applies a <see cref="WingOrder"/> on the host and answers in words — the only place an
-    /// order is refused. A task goes to the element its scope resolves to (detaching the selected members when needed);
-    /// an immediate order acts on the members its scope names. <see cref="OrderResult.Reason"/> and
-    /// <see cref="OrderResult.Ack"/> are the full text to show; an empty ack shows nothing (the radio said it).</summary>
     internal static class OrderExecutor
     {
         private static readonly List<Unit> units = new List<Unit>();
 
         public static OrderResult Execute(WingOrder o)
         {
-            // Spec WMC rebuild §PLAN: the player's order to a plan element holds its lane (read before a detach moves anyone).
             int lanes = o.Source == OrderSource.Player && PlanRules.Holds(o.Kind) ? WingPlans.Instance?.Reaches(o.Scope) ?? 0 : 0;
-            // Review P2: an escort only moves element A's anchor, whatever its scope.
+
             if (lanes != 0 && (o.Kind == OrderKind.EscortMe || o.Kind == OrderKind.EscortTarget))
                 lanes &= WingPlans.Instance.Reaches(WingScope.OfElement(0));
             OrderResult r = Apply(o);
@@ -32,7 +27,7 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             WingService w = WingService.Instance;
             if (w?.Selection == null) return OrderResult.Refused("Wing Command is not ready");
             if (o.Kind == OrderKind.Task) return Task(w, o);
-            // Review P2 I5: an order that reaches nobody is refused, and nobody moves.
+
             string nobody = w.Roster.Check(o.Scope);
             if (nobody != null) return OrderResult.Refused("Wing cannot: " + nobody);
             switch (o.Kind)
@@ -56,14 +51,12 @@ namespace BoscaliSummer.Modules.Wing.Runtime
 
         private static OrderResult Task(WingService w, WingOrder o)
         {
-            // A LAND or CARGO point needs a helicopter among those it goes to; refused before anyone detaches.
             if (Settles(o.Task, out bool cargo) && !w.CanSettle(Who(w, o.Scope), cargo, out string why))
                 return OrderResult.Refused("Cannot land there: " + why);
             ScopeTarget t = w.Roster.Resolve(o.Scope);
             if (t.Element < 0) return OrderResult.Refused("Wing cannot: " + t.Reason);
             if (t.Everyone)
             {
-                // Checked on the whole wing before anyone merges: a refused task leaves the elements as they were.
                 string refusal = w.TaskRefusal(o.Task);
                 if (refusal != null) return OrderResult.Refused("Wing cannot: " + refusal);
                 MergeAll(w, o.Reason);
@@ -72,12 +65,10 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             OrderResult r = w.OrderElement(t.Element, o.Task, o.Reason);
             if (!r.Accepted)
             {
-                // A detach only happens to carry an order: a refused one puts everyone back (review P2 m9).
                 if (t.Detached) w.Roster.UndoDetach();
                 return OrderResult.Refused("Wing cannot: " + r.Reason);
             }
-            // Helicopters landed at an earlier LAND point go with the element (only FORM UP and TAKE OFF lifted them: a plan's
-            // LAND then MOVE left them on the ground); a rescue or cargo job lifts off by itself when done.
+
             if (o.Task != null && o.Task.Kind != TaskKind.Form) w.TakeOff(m => w.ElementOf(m) == t.Element && m.Job == null);
             string who = t.Element == 0 ? "Wing" : w.Roster.Name(t.Element);
             return OrderResult.Acked($"{who}: {TaskWords(o.Task)}", t.Element);
@@ -113,7 +104,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
 
         private static OrderResult FormUp(WingService w, in WingScope scope, TransitionReason reason)
         {
-            // An RTB or refit still on its approach is called off; a landing, one down at the field, or one at bingo fuel goes on.
             if (scope.Kind == ScopeKind.Wing)
             {
                 int away = w.CallOffRecovery();
@@ -122,13 +112,13 @@ namespace BoscaliSummer.Modules.Wing.Runtime
                 return OrderResult.Acked(away > 0 ? $"Form up, {away} going home" : "Form up", 0);
             }
             Func<WingMember, bool> who = Who(w, scope);
-            // The members first: merging moves them to A, after which the element filter matches nobody (review P2 I4).
+
             var chosen = new List<WingMember>();
             foreach (WingMember m in w.Members)
                 if (who(m)) chosen.Add(m);
             int home = w.CallOffRecovery(chosen.Contains);
             if (home >= chosen.Count) return OrderResult.Refused(home == 1 ? "Going home" : $"{home} going home");
-            // ponytail: forming up some members brings their whole elements back to A.
+
             for (int e = 1; e < ElementRoster.MaxElements; e++)
                 foreach (WingMember m in chosen)
                     if (w.ElementOf(m) == e)
@@ -211,7 +201,7 @@ namespace BoscaliSummer.Modules.Wing.Runtime
                 case OrderKind.BogeyDope:
                 {
                     if (w.Player == null) return OrderResult.Refused("Not flying");
-                    // The radio says it; when it will not (radio off, or the line dropped), the answer is shown (review M7a I4).
+
                     return OrderResult.Acked(WingCommands.BogeyDopeCall(w, out string answer) ? "" : answer);
                 }
                 case OrderKind.ClearSix:
@@ -238,8 +228,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
                 }
                 case OrderKind.Rescue:
                 {
-                    // ponytail: the rescue picks the best-placed helicopter of the wing whatever the scope. The order's first unit
-                    // names the survivor (WING's AIR SAR); none: the downed pilot nearest the player.
                     Units(o.Units);
                     if (o.Units != null && o.Units.Length > 0 && units.Count == 0) return OrderResult.Refused("Rescue: the survivor is gone");
                     WingMember m = w.Rescue(out string result, units.Count > 0 ? units[0] : null);
@@ -274,7 +262,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
                     return OrderResult.Acked("Wing dismissed");
                 case OrderKind.Recruit:
                 {
-                    // Spec WMC program §5: every friendly selected on the map, in one order; one answer.
                     Units(o.Units);
                     int joined = 0, asked = 0;
                     string first = null, refusal = null;
@@ -288,7 +275,7 @@ namespace BoscaliSummer.Modules.Wing.Runtime
                         }
                         else if (refusal == null) refusal = reason;
                     }
-                    // Review P4 I3: the answer says who joined and why the rest did not.
+
                     return joined == 0 ? OrderResult.Refused(RecruitWords.Refusal(refusal))
                         : OrderResult.Acked(RecruitWords.Ack(joined, asked, first, refusal));
                 }
@@ -320,12 +307,11 @@ namespace BoscaliSummer.Modules.Wing.Runtime
                 {
                     if (!WingDoctrine.TryParse(o.Text, out WingDoctrine d)) return OrderResult.Refused("Unknown doctrine: " + o.Text);
                     bool members = o.Scope.Kind == ScopeKind.Members;
-                    // The named aircraft take the whole profile; under the wing or an element, those with their own keep it.
+
                     string cannot = Reaching(w, who, m => members ? d : w.DoctrineFor(m, d), out bool rechoose);
                     if (cannot != null) return OrderResult.Refused(cannot);
                     if (members)
                     {
-                        // Spec WMC rebuild R3: the named aircraft only, not the first one's whole element.
                         int set = 0;
                         foreach (WingMember m in w.Members)
                             if (!m.Released && who(m) && w.SetMemberDoctrine(m, d)) set++;
@@ -342,7 +328,7 @@ namespace BoscaliSummer.Modules.Wing.Runtime
                 {
                     int e = ElementFor(w, o.Scope);
                     WingDoctrine d = w.DoctrineOf(e).NextPattern();
-                    // The whole wing, or the element the scope points at (a member's: its element's).
+
                     Func<WingMember, bool> reached = o.Scope.Kind == ScopeKind.Wing ? null : (Func<WingMember, bool>)(m => w.ElementOf(m) == e);
                     string cannot = Reaching(w, reached, m => w.DoctrineFor(m, d), out bool rechoose);
                     if (cannot != null) return OrderResult.Refused(cannot);
@@ -355,7 +341,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
                 }
                 case OrderKind.ClearDoctrine:
                 {
-                    // OPTIONS' CLEAR: the named aircraft fly their element's doctrine again.
                     string cannot = Reaching(w, who, m => w.DoctrineOf(w.ElementOf(m)), out bool rechoose);
                     if (cannot != null) return OrderResult.Refused(cannot);
                     int n = 0;
@@ -370,11 +355,8 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             }
         }
 
-        /// <summary>One doctrine setting at the scope's level (spec WMC rebuild R3): the wing, an element, or each named
-        /// aircraft. The answer names those in scope that keep their own value, and those without a radar.</summary>
         private static OrderResult SetOverride(WingService w, in WingScope scope, DoctrineAxis axis, byte v, Func<WingMember, bool> who)
         {
-            // Under the wing or an element, an aircraft with its own value keeps it.
             bool members = scope.Kind == ScopeKind.Members;
             string cannot = Reaching(w, who, m => members || !w.KeepsOwn(m, axis) ? w.DoctrineFor(m).With(axis, v) : w.DoctrineFor(m), out bool rechoose);
             if (cannot != null) return OrderResult.Refused(cannot);
@@ -405,11 +387,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             return OrderResult.Acked(ack);
         }
 
-        /// <summary>Every order that changes what aircraft fly (one setting, a profile, a stance, a clear) passes here first;
-        /// <paramref name="next"/> is the doctrine each in scope would fly. Review Focus R3a 5: one moved to WEAPONS it cannot
-        /// use (GUNS with no gun, MISSILES with none) would get an empty station list and fly home "out of ammo", so the order
-        /// is refused naming it. <paramref name="rechoose"/>: someone's WEAPONS or RADAR changes, and the game's AI keeps its
-        /// current attack until its next choice, so once applied the engaged members choose again.</summary>
         private static string Reaching(WingService w, Func<WingMember, bool> who, Func<WingMember, WingDoctrine> next, out bool rechoose)
         {
             string cannot = null;
@@ -428,8 +405,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             return cannot;
         }
 
-        /// <summary>", #n keeps its own" for each aircraft in scope with doctrine of its own, which an order to the wing or an
-        /// element does not reach (spec WMC rebuild R3).</summary>
         private static string KeptOwn(WingService w, Func<WingMember, bool> who)
         {
             string s = "";
@@ -481,7 +456,7 @@ namespace BoscaliSummer.Modules.Wing.Runtime
         {
             int n = w.RecoverAll(intent, who);
             if (n > 0) return OrderResult.Acked($"{n} wingm{(n == 1 ? "an" : "en")} {what}");
-            // Already on the way (bingo sent them first): what was asked is happening. A plan's RTB after BINGO blocked its lane here.
+
             int going = 0;
             foreach (WingMember m in w.Members)
                 if (!m.Released && (m.Recovery != null || m.HasPendingRecovery) && (who == null || who(m))) going++;
@@ -489,7 +464,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
                 : OrderResult.Refused("No wingman can go: no friendly field");
         }
 
-        /// <summary>Why a bare call found no field: no base is ON, or none that is ON can launch this class (SUPPLY's NO BASE).</summary>
         private static string NoFieldWhy()
         {
             foreach (Airbase f in WingRequisition.Fields)
@@ -497,17 +471,12 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             return ShopRules.WingReason(WingBlock.NoBaseOn, default);
         }
 
-        /// <summary>Wingmen always launch from a field (spec M3 §3). A requisition (spec WMC rebuild §SUPPLY) names its airframe,
-        /// field, pilot, fit and fuel, each resolved or refused by name; a bare call (the hotkey, TACTICAL CALL) flies SUPPLY's draft: its
-        /// airframe when one is picked and offered (else the configured airframe or your type), that airframe's fit, its fuel and a field
-        /// by SUPPLY's base rules, with the next pilot. Both pass the same <see cref="ShopRules"/> as SUPPLY's card, on a fresh snapshot,
-        /// and answer from what really launched.</summary>
         private static string PrepareCall(WingService w, CallSpec c, bool refreshLists, out Aircraft caller, out LaunchRequest request)
         {
             request = default;
             caller = null;
             if (SpawnService.Instance == null || w == null) return "Wing Command is not ready";
-            // The player calls; under automation (no player aircraft) the anchor stands in, as the launch itself does.
+
             caller = w.Player != null ? w.Player : w.Leader;
             if (caller == null) return "Not flying";
             WingRequisition.RefreshLists(caller, force: refreshLists);
@@ -541,7 +510,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             return null;
         }
 
-        /// <summary>Read the same bare-call draft and current quote as the command. No resources are reserved.</summary>
         public static string CallBlocker(WingService w, out LaunchRequest request)
         {
             string why = PrepareCall(w, default, false, out Aircraft caller, out request);
@@ -557,8 +525,7 @@ namespace BoscaliSummer.Modules.Wing.Runtime
         {
             string why = PrepareCall(w, o.Call, true, out Aircraft caller, out LaunchRequest request);
             if (why != null) return OrderResult.Refused(why);
-            // Review R4a: each aircraft is quoted with the ones this call already launched, so the one that crosses the faction's
-            // AI limit pays and acts as over it (the snapshot advances by arithmetic; the game's own count lags a spawn by a tick).
+
             FactionHQ hq = caller.NetworkHQ;
             ShopWing before = WingRequisition.Wing(caller);
             string fieldName = WingRequisition.NameOf(request.Field), firstPilot = null, cutShort = null, effect = null;
@@ -593,7 +560,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             return OrderResult.Acked(effect != null ? answer + " · " + effect : answer);
         }
 
-        /// <summary>Who an immediate order is for: everyone (null), an element's members, or the named aircraft.</summary>
         private static Func<WingMember, bool> Who(WingService w, WingScope scope)
         {
             switch (scope.Kind)
@@ -609,7 +575,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             }
         }
 
-        /// <summary>The element a scope points at without detaching anyone (the first named member's element).</summary>
         private static int ElementFor(WingService w, in WingScope scope)
         {
             if (scope.Kind == ScopeKind.Element) return scope.Element;

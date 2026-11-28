@@ -4,14 +4,8 @@ using UnityEngine.UI;
 
 namespace NOAvionics
 {
-    /// <summary>
-    /// Filled rectangles, flat or gradient, in the owner's top-left pixel space ((0,0) is the rect's top-left, y grows
-    /// down), batched into one mesh. <see cref="Begin"/>, <see cref="Add(float, float, float, float)"/> any number of
-    /// times, then <see cref="End"/> once.
-    /// </summary>
     public sealed class AvQuadGraphic : MaskableGraphic
     {
-        /// <summary>The most quads one graphic draws; further <c>Add</c> calls are ignored.</summary>
         public const int MaxQuads = 640;
 
         private struct Quad
@@ -26,12 +20,10 @@ namespace NOAvionics
 
         public void Begin() => count = 0;
 
-        /// <summary>A rectangle in the graphic's own <see cref="Graphic.color"/>.</summary>
         public void Add(float x, float y, float w, float h) => Push(new Quad { X = x, Y = y, W = w, H = h, Tinted = true });
 
         public void Add(float x, float y, float w, float h, Color c) => Add(x, y, w, h, c, c, false);
 
-        /// <summary>A gradient from <paramref name="a"/> (top, or left when horizontal) to <paramref name="b"/>.</summary>
         public void Add(float x, float y, float w, float h, Color a, Color b, bool horizontal) =>
             Push(new Quad { X = x, Y = y, W = w, H = h, A = a, B = b, Horizontal = horizontal });
 
@@ -61,7 +53,6 @@ namespace NOAvionics
             }
         }
 
-        /// <summary>One rectangle at (<paramref name="x"/>, <paramref name="y"/>) from <paramref name="r"/>'s top-left, one colour per corner.</summary>
         public static void Emit(VertexHelper vh, Rect r, float x, float y, float w, float h,
             Color topLeft, Color topRight, Color bottomRight, Color bottomLeft)
         {

@@ -10,16 +10,13 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Support.Runtime
 {
-    /// <summary>The faction-only view and the host verbs of <see cref="SofService"/>. Everything a client may learn is derived here from the host's own desk, never read from a client.</summary>
     internal sealed partial class SofService
     {
         private sealed partial class FactionSof
         {
-            /// <summary>Callsigns of the operators who command a team, so a poll does not look each one up again (a name is kept once found).</summary>
             public readonly Dictionary<ulong, string> Labels = new Dictionary<ulong, string>();
         }
 
-        /// <summary>The operator commanding a team as the mirror words it: their callsign, empty while OVERLORD's pool holds it (or the operator is no longer in the faction).</summary>
         private string ControllerOf(FactionSof f, ulong raiser)
         {
             if (raiser == SpaceContacts.WatchOfficerId || raiser == PlayerIdentity.None) return "";
@@ -29,10 +26,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
             return label;
         }
 
-        /// <summary>
-        /// Fills the viewer's faction view (always the full state). False when the faction has no SOF (<c>Active</c> stays false). Own teams, camps, revealed targets,
-        /// held buildings and, only where this faction's SPACE bird is looking (the Overwatch window), an enemy team's position.
-        /// </summary>
         internal bool FillState(Player viewer, SofStateData into)
         {
             into.Active = false; into.TeamCap = 0; into.TapIntrusions = 0; into.TapUntil = 0f; into.SweepEndsAt = into.SweepReadyAt = 0f;
@@ -48,7 +41,7 @@ namespace BoscaliSummer.Modules.Support.Runtime
             foreach (CampSlot slot in f.Slots)
             {
                 if (into.Camps.Count >= SofWire.MaxCamps || !f.Camps.TryPosition(slot.Index, out float x, out float z)) continue;
-                into.Camps.Add(new SofCampRow { Health = f.Camps.Health(slot.Index), X = x, Z = z }); // no self-revival: a down camp's rebuild stays 0 until a CAMP build
+                into.Camps.Add(new SofCampRow { Health = f.Camps.Health(slot.Index), X = x, Z = z });
             }
             foreach (SofTeam t in desk.Teams)
             {
@@ -88,10 +81,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
             return true;
         }
 
-        /// <summary>
-        /// Another faction's team is listed when the viewer detected it near its own sites (it can be swept; protocol 42), or where the viewer's own SPACE bird is looking (a live reveal window
-        /// covers it), and only as a position.
-        /// </summary>
         private void FillEnemies(FactionHQ viewer, FactionSof mine, float now, SofStateData into)
         {
             foreach (SofHostile h in mine.Desk.Hostiles)
@@ -119,10 +108,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
             return false;
         }
 
-        /// <summary>
-        /// RAISE, ORDER, MISSION or DIVERT for one player. Faction and identity come from the transport-authenticated player, never from the message; the desk
-        /// answers the same NO TARGET for an unknown, hidden or foreign target id.
-        /// </summary>
         internal SofResult Verb(Player player, in SpaceCommand command)
         {
             if (!GameAccess.IsServer() || player == null || player.HQ == null || manager?.Settings == null || !manager.Settings.Enabled.Value ||
@@ -134,7 +119,7 @@ namespace BoscaliSummer.Modules.Support.Runtime
                 case SpaceCommandKind.SofSweep:
                     return f.Desk.Sweep(op);
                 case SpaceCommandKind.SofRaise:
-                    return new SofResult(SofOutcome.TrainOnly); // teams come from the TRAIN TEAM programme (OPS FRONTS S2)
+                    return new SofResult(SofOutcome.TrainOnly);
                 case SpaceCommandKind.SofOrder:
                     return SofCodes.TryUnpackOrder(command.Target, out int slot, out TeamVerb verb) ? f.Desk.Order(op, slot, verb) : new SofResult(SofOutcome.BadOrder);
                 case SpaceCommandKind.SofMission:

@@ -5,10 +5,6 @@ using UnityEngine.UI;
 
 namespace NOAvionics
 {
-    /// <summary>
-    /// Client look options for every console (SET > PANELS > CONSOLE). The host mod writes them and calls <see cref="Changed"/>;
-    /// each console picks the change up on its own slow tick (an int compare), so a setting costs nothing per frame.
-    /// </summary>
     public static class AvConsoleLook
     {
         public static bool Grid = true, Orders = true, Clock = true, HoverHelp = true, Art = true;
@@ -17,12 +13,6 @@ namespace NOAvionics
         public static void Changed() => Revision++;
     }
 
-    /// <summary>
-    /// The chrome every kit v2 console wears (spec §6.2): square frame, header (id / title / page index),
-    /// chips, metrics, icon tabs, paged scrolling body with an edge scrollbar, footer. Owns its canvas split:
-    /// the console root is a nested canvas, chips + metrics sit on a live child canvas, each page is its own
-    /// canvas that is disabled (not deactivated) while hidden.
-    /// </summary>
     public sealed class AvConsole
     {
         private readonly float width;
@@ -51,8 +41,7 @@ namespace NOAvionics
         private float bodyHeight;
         private readonly string[][] orders;
         private readonly string id;
-        // Hidden consoles keep only their current page active, so coming back on screen regenerates one page of
-        // text and graphics instead of all of them; the rest wake one per fast tick behind their disabled canvases.
+
         private static readonly System.Collections.Generic.List<AvConsole> all = new System.Collections.Generic.List<AvConsole>(16);
         private bool parked;
         private int lookRevision = -1;
@@ -62,7 +51,7 @@ namespace NOAvionics
         public AvFooter Footer { get; }
         public int PageCount { get; }
         public int CurrentPage { get; private set; } = -1;
-        /// <summary>The open tab's label, null without tabs.</summary>
+
         public string CurrentPageName => pageNames != null && CurrentPage >= 0 ? pageNames[CurrentPage] : null;
         public event Action<int> PageChanged;
 
@@ -79,14 +68,13 @@ namespace NOAvionics
             Ticker = Root.gameObject.AddComponent<AvTicker>();
             Ticker.Console = this;
 
-            // Opacity belongs to the glass. Keep text, hover feedback and controls at full contrast.
             var surface = AvLay.Child(Root, "Surface");
             AvLay.Fill(surface);
             opacity = surface.gameObject.AddComponent<CanvasGroup>();
             opacity.blocksRaycasts = false;
             frame = AvFrame.Add(surface, "Frame", default);
             AvLay.Fill(frame.rectTransform);
-            // Frosted glass over the tint: the blurred world bleeds through a little, lit at the top (nothing without blur).
+
             AvFrost.Add(surface, "Frost", .14f, 1f);
             headerBack = AvLay.Solid(Root, "Header", Color.clear);
             idPlate = AvLay.Solid(Root, "IdPlate", Color.clear);
@@ -106,7 +94,7 @@ namespace NOAvionics
             gridGo.transform.SetParent(viewport, false);
             graticule = gridGo.AddComponent<AvGroundGraphic>();
             graticule.raycastTarget = false;
-            // Both drawings live in a measured region inside the viewport, clear of the last row.
+
             Texture2D picture = AvBundle.ConsoleArt(this.id);
             if (picture != null)
             {
@@ -133,7 +121,7 @@ namespace NOAvionics
             scanCover.enabled = false;
 
             Footer = new AvFooter(Root);
-            // Its own canvas: the clock and hover help change the strip every second, and that must not rebatch the whole console.
+
             AvLay.Nest(Footer.Rect, false);
             Root.gameObject.AddComponent<AvHelpScope>().Footer = Footer;
             Ticker.Register(Footer);
@@ -151,11 +139,8 @@ namespace NOAvionics
             float width = AvTokens.PanelWidth, float height = AvTokens.PanelHeight) =>
             new AvConsole(host, id, title, pages, width, height);
 
-        /// <summary>Overrides the header title; null or empty goes back to the console's name.</summary>
         public void SetTitle(string t) { pageTitle = t; ShowTitle(); }
 
-        // The header says which console this is, once: the id plate and the rail key's own words (the host mod supplies them). The lit
-        // tab names the page, so the header neither repeats it nor counts pages. A console whose name is its id shows the plate alone.
         private void ShowTitle()
         {
             string t = !string.IsNullOrEmpty(pageTitle) ? pageTitle : KeyName?.Invoke(id) ?? name;
@@ -166,12 +151,8 @@ namespace NOAvionics
             AvLay.Place(titleText.rectTransform, left, 0f, Mathf.Max(0f, width - left - AvGridTokens.Pad), AvGridTokens.Header);
         }
 
-        // ---- rail wiring: a console can be opened on a page by key (menus, automation) ------------------------------------
-
-        /// <summary>The words on a rail key for a console id ("MIS" -> "MISSIONS"); null keeps the console's own name.</summary>
         public static Func<string, string> KeyName;
 
-        /// <summary>Opens the screen behind a rail key (no-op when it is already open); false when no such key is up.</summary>
         public static Func<string, bool> PressKey;
 
         private static readonly System.Collections.Generic.Dictionary<string, AvConsole> byId =
@@ -180,11 +161,9 @@ namespace NOAvionics
         private static readonly System.Collections.Generic.Dictionary<string, string> pendingPage =
             new System.Collections.Generic.Dictionary<string, string>(4);
 
-        // ponytail: one console per id; SET's CLIENT and SERVER consoles share "SET", so the newer one answers. Key by mode if that bites.
         public static AvConsole Find(string id) =>
             id != null && byId.TryGetValue(id, out AvConsole c) && c.Root != null ? c : null;
 
-        /// <summary>Opens a rail key and, when <paramref name="page"/> names one of its tabs, that page. A console not built yet takes the page when it finishes.</summary>
         public static void Open(string key, string page = null)
         {
             if (string.IsNullOrEmpty(key)) return;
@@ -195,7 +174,6 @@ namespace NOAvionics
             else c.ShowPage(page);
         }
 
-        /// <summary>Selects the tab labelled <paramref name="page"/> (any case), as a press on it would; false when there is none.</summary>
         public bool ShowPage(string page)
         {
             if (pageNames == null || string.IsNullOrEmpty(page)) return false;
@@ -250,7 +228,6 @@ namespace NOAvionics
 
         public float SurfaceOpacity => opacity.alpha;
 
-        /// <summary>A persistent control strip below the console title, measured at the same width as its tabs.</summary>
         public void HeaderBand(AvPart band)
         {
             headerBand = band;
@@ -258,7 +235,6 @@ namespace NOAvionics
             Layout();
         }
 
-        /// <summary>Fits the console to its host's available height without changing its width, selected page or data.</summary>
         public void SetHeight(float value)
         {
             if (float.IsNaN(value) || float.IsInfinity(value)) return;
@@ -278,10 +254,6 @@ namespace NOAvionics
             SeatGround();
         }
 
-        /// <summary>
-        /// Standing orders for a page: two to four short usage notes in the unit's own voice, most important first. The footer
-        /// shows them one at a time under the status line while that page is up (see <see cref="AvFooter.SetOrders"/>).
-        /// </summary>
         public void Orders(int page, params string[] lines)
         {
             if (page < 0 || page >= PageCount) return;
@@ -307,7 +279,7 @@ namespace NOAvionics
             CurrentPage = index;
             ShowTitle();
             if (changed) { Footer.SetOrders(orders[index]); PageChanged?.Invoke(index); }
-            // Flush deferred layout after page callbacks, including a same-page reopen.
+
             flows[CurrentPage].Relayout();
             scrollView.Scroll.StopMovement();
             scrollView.Scroll.verticalNormalizedPosition = 1f;
@@ -322,7 +294,6 @@ namespace NOAvionics
             Footer.Relook();
         }
 
-        // A short page ends in a small engraved band. Long pages give every pixel to scrolling content.
         private void SeatGround()
         {
             if (CurrentPage < 0) return;
@@ -405,7 +376,6 @@ namespace NOAvionics
             SeatGround();
         }
 
-        /// <summary>Parks the off-screen pages of every console that is currently hidden (the FX driver calls this each frame).</summary>
         internal static void ParkHidden()
         {
             for (int i = all.Count - 1; i >= 0; i--)
@@ -438,7 +408,7 @@ namespace NOAvionics
             if (scanFx == null) scanFx = AvFx.On(scanCover);
             scanCover.color = AvStyleHost.FuiBorder("id-plate", AvInk.Select).WithAlpha(.22f);
             scanCover.enabled = true;
-            scanFx.Play(AvFxKind.Scan, .3f); // non-cover mode: the body and header text remain readable
+            scanFx.Play(AvFxKind.Scan, .3f);
             scanUntil = Time.unscaledTime + AvFxPacking.DurationOf(AvFxKind.Scan);
         }
 
@@ -455,7 +425,6 @@ namespace NOAvionics
             }
         }
 
-        // Opening feedback is confined to the header; no faux boot sequence delays the actual page.
         private void Wake() => StartScan();
 
         private void Restyle()

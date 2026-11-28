@@ -28,7 +28,6 @@ namespace NOAvionics
 
         public void Refresh() { int sel = get?.Invoke() ?? -1; for (int i = 0; i < options.Length; i++) options[i].Latched = i == sel; }
 
-        /// <summary>Label-less, full-width mode selector (A/G · A/A · SEAD): a panel shows only what its mode needs.</summary>
         public static AvSegmented Strip(RectTransform parent, string[] choices, Func<int> getter, Action<int> set) =>
             new AvSegmented(parent, "", choices, getter, set);
 

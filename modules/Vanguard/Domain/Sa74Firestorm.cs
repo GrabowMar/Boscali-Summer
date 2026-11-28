@@ -2,8 +2,6 @@ using System;
 
 namespace BoscaliSummer.Modules.Vanguard.Domain
 {
-    /// <summary>Affected-zone firestorm rules: how far fires start, how quickly each ignites, and how
-    /// the camera-nearest vanilla burn pool settles over time. Pure presentation envelopes.</summary>
     internal static class Sa74Firestorm
     {
         public const int CandidateSites = 72, ActivePool = 24;
@@ -11,7 +9,6 @@ namespace BoscaliSummer.Modules.Vanguard.Domain
 
         public static float Reach(float spanX, float spanY) => Sa74Burn.Reach(spanX, spanY);
 
-        /// <summary>Fires near ground zero burn bigger and taller: 2.6x at the crater, 1x past half the reach.</summary>
         public static float Scale(float distance, float reach)
         {
             if (!Finite(distance) || !Finite(reach) || reach <= 0f) return 1f;

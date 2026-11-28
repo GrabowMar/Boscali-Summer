@@ -1,7 +1,5 @@
 namespace BoscaliSummer.Modules.Wing.Domain
 {
-    /// <summary>Each WMC sub-page's standing order: one short line on the console's bay cover when the page ends above the footer
-    /// (<c>AvConsole.Orders</c>).</summary>
     internal static class GuideWords
     {
         public static readonly string[] Orders =

@@ -6,7 +6,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 {
-    /// <summary>THIS PILOT pages: settings stored on this machine only.</summary>
     internal sealed partial class SettingsMfdPanel
     {
         private static readonly string[] FinishNames = { "CLEAR", "GLASS", "CRT", "CUSTOM" };
@@ -18,14 +17,11 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             "CUSTOM: tune reflection, texture, edge shading and signal yourself on the dials that open below.",
         };
 
-        // The CLEAR / GLASS / CRT presets, one entry each. They write the existing saved controls; manual tuning leaves no preset selected.
         private static readonly float[] FinishGlass = { 0f, .5f, .2f }, FinishScan = { 0f, 0f, .55f },
             FinishEdge = { 0f, .35f, .6f }, FinishLife = { 0f, .5f, .6f };
 
-        /// <summary>CUSTOM was picked this session, so the dials stay open even while their values match a preset.</summary>
         private bool fineTune;
 
-        /// <summary>PANELS: everything about how the MFD consoles look and sound, in the order a pilot sets it up.</summary>
         private void BuildPanelsPage(AvFlow flow, int page)
         {
             BuildSchemeSection(flow, page);
@@ -87,7 +83,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             BuildBoardRows(flow, page, CPanels);
         }
 
-        /// <summary>A finish dial. Turning one switches the display filter back on (an old config may have it off).</summary>
         private SetRingCell FinishRing(AvFlow flow, SetRingRow row, int page, string title, ConfigEntry<float> entry, string help) =>
             Ring(flow, row, page, title, () => AvNum.Percent(entry.Value), () => Mathf.Clamp01(entry.Value), d =>
                 {
@@ -135,7 +130,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             PercentRing(flow, levels, page, "MFD OPACITY", settings.DeckOpacity, .1f, 1f, .05f,
                 "Opacity of MFD panels and their backdrop. Lower values make the panels more transparent.");
 
-            // Ported from the config file: how contacts stand on the relief and how the mouse drives it.
             Func<bool> relief = () => settings.MapRelief3D.Value && settings.MapTerrainImage.Value;
             Func<string> needRelief = () => "Turn on 3D RELIEF first.";
             flow.Section(AvIcon.Target, "CONTACTS & MOUSE", "SYMBOLS · 3D RELIEF CONTROLS");
@@ -157,7 +151,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 "How far one notch of the mouse wheel zooms the relief.", relief, needRelief);
         }
 
-        /// <summary>HUD: the TAC BOARD first (what a pilot tunes most), then the visor, flight aids, comms notices, targeting and every key.</summary>
         private void BuildHudPage(AvFlow flow, int page)
         {
             BuildTacBoardRows(flow, page);
@@ -184,7 +177,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             BuildKeyRows(flow);
         }
 
-        /// <summary>VISUALS: the cockpit feel and the world look, as the owning features publish them, then a reset and the compat-mod links when such a mod is installed.</summary>
         private void BuildVisualsPage(AvFlow flow, int page)
         {
             bool any = false;
@@ -201,7 +193,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             BuildBoardRows(flow, page, CCompat);
         }
 
-        /// <summary>Keys the installed features read live, rebound in place.</summary>
         private void BuildKeyRows(AvFlow flow)
         {
             var keys = clientSettings?.Keys;

@@ -6,14 +6,6 @@ using UnityEngine.UI;
 
 namespace BoscaliSummer.Modules.Immersion.Visuals
 {
-    /// <summary>
-    /// Near-future helmet visor on one Screen Space Overlay quad: electrochromic tint, breath fog, a
-    /// faint coating that shifts hue toward the rim, the brow shade above 6 G, and hairline scratches
-    /// that catch the sun. Sorted under the vanilla HUD so symbology is never tinted. There is no
-    /// helmet frame: an outline imitating the shell reads as a cheap overlay, so the glass carries
-    /// everything. One generated soft mask (G fog, B brow); scratches are drawn by the shader.
-    /// The quad is disabled - no draw at all - while there is nothing to show.
-    /// </summary>
     internal sealed class VisorOverlay
     {
         private const int Width = 512, Height = 288;
@@ -31,7 +23,7 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
         private volatile byte[] mask;
         private int baking;
         private bool shaderWarned;
-        /// <summary>Automation only: scripted sim flight hides the vanilla HUD the visor normally follows.</summary>
+
         internal bool IgnoreHud;
         private FogPulse fog;
         private float tint, brow, sunLit, curve, reflect, light = 1f;
@@ -48,11 +40,6 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
         internal int SortingOrder => canvas != null ? canvas.sortingOrder : 0;
         internal string HudMode => hud != null ? hud.renderMode.ToString() : "none";
 
-        /// <summary>
-        /// One frame of the visor. <paramref name="sunViewport"/> is the sun's position on the view
-        /// (viewport x, y in 0..1; z > 0 in front of the camera); curvature and reflection are the
-        /// pilot's 0..1 settings.
-        /// </summary>
         internal void Tick(PilotCue cues, PilotPhysiology p, float sunLit01, float light01, float temperatureC,
             bool temperatureKnown, bool enabled, float dt, Vector3 sunViewport, float sunFacing01,
             float curvature01, float reflection01)
@@ -65,7 +52,7 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
             reflect = HelmetMath.Sanitize(reflection01, HelmetMath.DefaultReflection);
             float targetTint = HelmetMath.ElectroTint(elevation, sunFacing01, light01);
             tint = VisorMath.Ease(tint, targetTint, dt, 2f);
-            // Electrochromic auto-dim: a nearby blast darkens the glass at once; it clears again at the normal rate.
+
             tint = Mathf.Max(tint, .85f * ExplosionFlash.Level(Time.time));
             light = Mathf.Clamp01(light01); sunLit = Mathf.Clamp01(sunLit01);
             sunView = new Vector4(sunViewport.x, sunViewport.y, sunViewport.z, 0f);
@@ -85,7 +72,7 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
         {
             SetEnabled(false);
             fog = default;
-            brow = sunLit = 0f; // the sun visor stays where it was; it eases with the sun, not with view changes
+            brow = sunLit = 0f;
         }
 
         internal void Release()
@@ -155,10 +142,8 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
             return true;
         }
 
-        // One below the lower of HUD and blackout: the glass never tints symbology and the blackout always wins.
         private void ResolveOrder(out int order, out int layerId) => order = UnderHud(out layerId, out hud);
 
-        /// <summary>One below the lower of the vanilla HUD and the blackout; also used by the canopy frost.</summary>
         internal static int UnderHud(out int layerId, out Canvas hudCanvas)
         {
             FlightHud flight = SceneSingleton<FlightHud>.i;
@@ -177,7 +162,7 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
             Write(2, FogId, fog.Value); Write(3, BrowId, brow);
             Write(4, LightId, light); Write(5, CurveId, curve);
             Write(6, ReflectId, reflect);
-            // The sun moves across the view every frame; it bypasses the dead-band cache.
+
             material.SetVector(SunViewId, sunView);
             writtenValid = true;
         }

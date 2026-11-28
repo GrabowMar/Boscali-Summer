@@ -8,12 +8,8 @@ using BoscaliSummer.Modules.Wing.Runtime;
 using BoscaliSummer.Modules.Wing.Configuration;
 namespace BoscaliSummer.Modules.Wing.Domain
 {
-    /// <summary>Builds pylon options and loadouts from native hardpoint weaponOptions and effectiveness
-    /// data. Reflects private mount-to-station links once per mount; unreadable profiles fall back to the
-    /// stock fit with diagnostics.</summary>
     internal static class WingLoadoutCatalog
     {
-        /// <summary>A hardpoint's native store option and role data.</summary>
         private sealed class MountInfo
         {
             public WeaponMount Mount;
@@ -25,21 +21,16 @@ namespace BoscaliSummer.Modules.Wing.Domain
             public float MaxRange;
             public bool Cargo;
 
-            /// <summary>Mount ammunition count; zero when not countable.</summary>
             public int Ammo;
 
-            /// <summary>Loaded store mass for fitted-weight display (per pylon).</summary>
             public float Mass;
 
-            /// <summary>The game's rules (R5): event-only, nuclear, strategic (mount.info, as WeaponChecker reads);
-            /// what it is for the summary; the asset name mission restrictions use.</summary>
             public bool Disabled, EventContent, Nuclear, Strategic, Jammer, Bomb, Gun;
             public string AssetName;
 
             public bool Armed => AntiAir > 0f || AntiSurface > 0f || AntiMissile > 0f;
         }
 
-        /// <summary>Editor-facing store data without exposing WeaponMount prefab references.</summary>
         internal readonly struct StoreOption
         {
             public readonly string Key;
@@ -49,7 +40,7 @@ namespace BoscaliSummer.Modules.Wing.Domain
             public readonly float AntiAir;
             public readonly float AntiSurface;
             public readonly bool Cargo;
-            /// <summary>This build has the store (false: a saved key it cannot resolve).</summary>
+
             public readonly bool Known;
             public readonly bool Disabled, EventContent, Nuclear, Strategic;
             public readonly StoreKind Kind;
@@ -77,43 +68,35 @@ namespace BoscaliSummer.Modules.Wing.Domain
 
             public bool IsEmpty => string.IsNullOrEmpty(Key);
 
-            /// <summary>The set's store for the fit summary.</summary>
             public StoreFacts Facts => new StoreFacts { Known = Known && !IsEmpty, Kind = Kind, Mass = Mass, Ammo = Ammo };
         }
 
-        /// <summary>Cached hardpoint data for one airframe.</summary>
         private sealed class Profile
         {
             public HardpointSet[] Sets;
-            /// <summary>The stations as LOADOUT shows them (R5).</summary>
+
             public StationLayout Layout;
             public List<MountInfo>[] Options;
             public bool HasRoleData;
 
-            /// <summary>Whether any readable store is cargo; cargo-only profiles still count as
-            /// successfully read.</summary>
             public bool HasCargo;
         }
 
         private static readonly Dictionary<AircraftDefinition, Profile> profiles =
             new Dictionary<AircraftDefinition, Profile>();
 
-        /// <summary>Clear prefab caches at mission end because assets may reload.</summary>
         public static void Reset()
         {
             profiles.Clear();
             blindProfilesLogged = false;
         }
 
-        /// <summary>Declared hardpoint count, or zero if unreadable.</summary>
         public static int PylonCount(AircraftDefinition definition)
         {
             Profile profile = ProfileOf(definition);
             return profile?.Sets?.Length ?? 0;
         }
 
-        /// <summary>List valid stores with the empty pylon first, allowing deliberate clean
-        /// stations.</summary>
         public static void OptionsFor(AircraftDefinition definition, int index,
                                       List<StoreOption> into)
         {
@@ -127,13 +110,10 @@ namespace BoscaliSummer.Modules.Wing.Domain
             List<MountInfo> options = profile.Options[index];
             if (options == null) return;
 
-            // Switched-off stores and event content stay out of this list (WingSquad's picker; R5's LOADOUT asks StoreRules).
             for (int i = 0; i < options.Count; i++)
                 if (!options[i].Disabled && !options[i].EventContent) into.Add(Project(options[i]));
         }
 
-        /// <summary>Every store the set can carry (event content included; the page asks StoreRules), without an empty entry: on
-        /// LOADOUT only CLEAR empties a station.</summary>
         public static void StoresFor(AircraftDefinition definition, int set, List<StoreOption> into)
         {
             into.Clear();
@@ -142,10 +122,8 @@ namespace BoscaliSummer.Modules.Wing.Domain
             foreach (MountInfo info in profile.Options[set]) into.Add(Project(info));
         }
 
-        /// <summary>The airframe's stations, or null when its hardpoints cannot be read.</summary>
         public static StationLayout Layout(AircraftDefinition definition) => ProfileOf(definition)?.Layout;
 
-        /// <summary>What the mission allows now for <paramref name="rank"/> (all replicated to clients).</summary>
         public static MissionFacts Mission(int rank)
         {
             MissionManager m = NetworkSceneSingleton<MissionManager>.i;
@@ -157,7 +135,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             };
         }
 
-        /// <summary>A store option as StoreRules reads it (restricted by the faction's list of asset names; blocked is the station's).</summary>
         public static MountFacts FactsOf(in StoreOption o, FactionHQ hq) => new MountFacts
         {
             Known = o.Known && !o.IsEmpty, OnStation = o.Known, Disabled = o.Disabled, EventContent = o.EventContent,
@@ -165,12 +142,8 @@ namespace BoscaliSummer.Modules.Wing.Domain
             Nuclear = o.Nuclear, Strategic = o.Strategic,
         };
 
-        /// <summary>The store keys of the airframe's standard loadout (the game's player-start preset): LOADOUT shows them until the custom
-        /// loadout is first changed, and the custom loadout starts from them, so an internal gun, radome or tail hook is never dropped
-        /// (review R5).</summary>
         public static void StandardKeys(AircraftDefinition definition, List<string> into) => KeysOf(GameStartLoadout(definition), into);
 
-        /// <summary>The store keys an aircraft carries (Members' custom-loadout check).</summary>
         public static void KeysOf(Loadout loadout, List<string> into)
         {
             into.Clear();
@@ -178,7 +151,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             foreach (WeaponMount m in loadout.weapons) into.Add(StoreKey(m));
         }
 
-        /// <summary>Resolve a pylon's store key, falling back to the empty option.</summary>
         public static StoreOption StoreOn(AircraftDefinition definition, int index, string key)
         {
             var empty = new StoreOption(null, "— EMPTY —", 0, 0f, 0f, 0f, false);
@@ -192,7 +164,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             new StoreOption(info.Key, info.Label, info.Ammo, info.Mass, info.AntiAir, info.AntiSurface, info.Cargo, true, info.EventContent,
                 info.Nuclear, info.Strategic, KindOf(info), info.AssetName, info.Disabled);
 
-        /// <summary>What a store is for the summary and the role (LoadoutSummary.KindOf: a gun's rounds never count as AAM or AGM).</summary>
         private static StoreKind KindOf(MountInfo i) =>
             LoadoutSummary.KindOf(i.Cargo, i.Jammer, i.Gun, i.Bomb, i.AntiAir, i.AntiSurface, i.AntiMissile);
 
@@ -211,8 +182,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             return null;
         }
 
-        /// <summary>Build a spawnable template from store keys. Unknown keys leave their pylons empty;
-        /// honour deliberate all-empty fits.</summary>
         public static Loadout BuildFromKeys(AircraftDefinition definition,
                                             IReadOnlyList<string> keys)
         {
@@ -252,8 +221,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             return new Loadout { weapons = weapons };
         }
 
-        /// <summary>Apply native exclusion rules authoritatively before spawn, including stale or
-        /// hand-edited loadouts. Repeat clearing until the remaining fit is stable.</summary>
         private static int ClearBlockedMounts(AircraftDefinition definition, Profile profile,
                                               List<WeaponMount> weapons)
         {
@@ -280,7 +247,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
                     }
                     catch (Exception e)
                     {
-                        // Remove the store whose exclusion check throws; preserve the rest of the fit.
                         blocked = true;
                         Fail("validating " + SafeName(definition) + " pylon " + (i + 1) +
                              " failed: " + e.Message);
@@ -297,8 +263,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             return removed;
         }
 
-        /// <summary>Fill reusable editor scratch for exclusion checks. Never spawn with this shared
-        /// mutable Loadout; each aircraft must own its container.</summary>
         public static Loadout FillScratch(AircraftDefinition definition,
                                           IReadOnlyList<string> keys)
         {
@@ -319,20 +283,13 @@ namespace BoscaliSummer.Modules.Wing.Domain
         private static readonly Loadout scratchLoadout =
             new Loadout { weapons = new List<WeaponMount>() };
 
-        // Loadout construction.
-
-        /// <summary>A chosen fit (YOUR LOADOUT or the custom loadout) passes the game's own mount checks before it spawns (review R4a:
-        /// the player's selection menu vets a fit, a requisition must too): event content and mission-restricted stores,
-        /// ship-rearm stores off a carrier, stores the pylon does not take or a neighbour blocks, and nuclear stores against the
-        /// mission's permission, the player's rank and the field's warheads. A failing pylon launches empty; returns how many.</summary>
         public static int Vet(Loadout loadout, AircraftDefinition definition, Airbase field, FactionHQ hq)
         {
             Aircraft template = definition != null && definition.unitPrefab != null ? definition.unitPrefab.GetComponent<Aircraft>() : null;
             WeaponManager manager = template != null ? template.weaponManager : null;
             if (loadout?.weapons == null || manager == null || manager.hardpointSets == null) return 0;
             GameManager.GetLocalPlayer(out NuclearOption.Networking.Player player);
-            // R5: warheads counted over the whole fit in station order, as the game's own menu counts them (its per-store check
-            // lets two stores each pass against the same warheads, and RemoveWarheads runs past zero).
+
             int warheads = field != null ? field.GetWarheads() : int.MaxValue;
             int stripped = 0;
             for (int i = 0; i < loadout.weapons.Count && i < manager.hardpointSets.Length; i++)
@@ -356,8 +313,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             return stripped;
         }
 
-        /// <summary>A fresh loadout for a CallSpec fit: AUTO (null) is null — the game arms it; YOUR LOADOUT is a copy of the player's
-        /// own; the custom loadout is built from its keys (null when it no longer exists, so the game arms it instead).</summary>
         public static Loadout Build(AircraftDefinition definition, string fit)
         {
             if (fit == null) return null;
@@ -366,8 +321,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             return template != null ? GuardNativeFallback(definition, BuildFromKeys(definition, template.MountKeys)) : null;
         }
 
-        /// <summary>Copy the live player default, falling back to the airframe's game-start
-        /// preset.</summary>
         internal static Loadout ClonePlayerDefault(AircraftDefinition definition)
         {
             if (definition == null) return null;
@@ -378,8 +331,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             return CloneLoadout(GameStartLoadout(definition));
         }
 
-        /// <summary>Keep one entry per hardpoint for empty fits; a missing or empty list triggers native
-        /// loadouts[1] fallback and can restore removed tanks.</summary>
         private static Loadout GuardNativeFallback(AircraftDefinition definition, Loadout loadout)
         {
             if (loadout?.weapons != null && loadout.weapons.Count > 0) return loadout;
@@ -395,7 +346,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             return new Loadout { weapons = weapons };
         }
 
-        /// <summary>Read the native player-start preset at index 1, not index 0.</summary>
         private static Loadout GameStartLoadout(AircraftDefinition definition)
         {
             if (definition == null) return null;
@@ -403,20 +353,14 @@ namespace BoscaliSummer.Modules.Wing.Domain
             List<Loadout> loadouts = definition.aircraftParameters?.loadouts;
             if (loadouts == null || loadouts.Count == 0) return null;
 
-            // Match native first-time defaults; use index 0 only for incomplete single-entry workshop
-            // presets.
             return loadouts[loadouts.Count > 1 ? 1 : 0];
         }
 
-        /// <summary>Copy each aircraft's mutable Loadout list; immutable WeaponMount assets may be
-        /// shared.</summary>
         private static Loadout CloneLoadout(Loadout source)
         {
             if (source?.weapons == null) return null;
             return new Loadout { weapons = new List<WeaponMount>(source.weapons) };
         }
-
-        // Airframe profiling.
 
         private static Profile ProfileOf(AircraftDefinition definition)
         {
@@ -462,8 +406,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
                 {
                     WeaponMount mount = available[j];
 
-                    // Null means an empty station. Switched-off stores and event content are kept and marked (R5: a loadout holding one
-                    // reads SWITCHED OFF or EVENT ONLY, not NOT INSTALLED; the launch's Vet strips them; OptionsFor leaves them out).
                     if (mount == null) continue;
 
                     MountInfo info;
@@ -473,8 +415,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
                     }
                     catch (Exception e)
                     {
-                        // Skip malformed workshop stores while retaining the rest of the hardpoint
-                        // options.
                         WingLog.Logger.LogWarning(
                             "[Loadout] skipped unreadable store " + NameOf(mount) + " on " +
                             SafeName(definition) + ": " + e.Message);
@@ -507,7 +447,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             return profile;
         }
 
-        /// <summary>The stations from the sets' names, pair names, mirroring, pylons and precludes (R5).</summary>
         private static StationLayout LayoutOf(HardpointSet[] sets)
         {
             int n = sets.Length;
@@ -528,7 +467,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             return new StationLayout(names, withPrev, pylons, precludes);
         }
 
-        /// <summary>Log unreadable role data once per airframe and offer its standard fit.</summary>
         private static void NoteBlindProfile(AircraftDefinition definition)
         {
             if (roleDataSeen || blindProfilesLogged) return;
@@ -539,18 +477,15 @@ namespace BoscaliSummer.Modules.Wing.Domain
                 SafeName(definition) + "'s hardpoints; that airframe offers the standard fit only.");
         }
 
-        /// <summary>Whether any airframe has yielded readable store data.</summary>
         private static bool roleDataSeen;
 
         private static bool blindProfilesLogged;
 
-        /// <summary>Read hardpoint sets from the spawning prefab's weapon manager.</summary>
         private static HardpointSet[] HardpointSetsOf(AircraftDefinition definition)
         {
             GameObject prefab = definition.unitPrefab;
             if (prefab == null) return null;
 
-            // Use the non-generic lookup to avoid a compile-time Component constraint on WeaponManager.
             Component[] managers = prefab.GetComponentsInChildren(typeof(WeaponManager), true);
             if (managers == null) return null;
 
@@ -564,9 +499,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             return null;
         }
 
-        // Mount inspection.
-
-        /// <summary>Cached check for WeaponStation deriving from Component.</summary>
         private static readonly bool StationIsComponent =
             typeof(Component).IsAssignableFrom(typeof(WeaponStation));
 
@@ -577,25 +509,22 @@ namespace BoscaliSummer.Modules.Wing.Domain
             var info = new MountInfo
             {
                 Mount = mount,
-                // Prefer jsonKey; use the asset name for older workshop stores without one.
+
                 Key = StoreKey(mount),
                 Label = NameOf(mount),
 
-                // Read ammunition directly from the mount.
                 Ammo = mount.ammo,
                 Mass = mount.mass,
                 Cargo = mount.Cargo || mount.Troops,
                 AssetName = mount.name,
             };
-            // The game's nuclear and carrier rules read mount.info only (WeaponChecker); so do these flags.
+
             if (mount.info != null)
             {
                 info.Nuclear = mount.info.nuclear;
                 info.Strategic = mount.info.strategic;
             }
 
-            // Read ordinary weapon data directly; inspect stations for multi-weapon mounts and fallback
-            // metadata.
             WeaponInfo direct = mount.info;
             if (direct != null) Absorb(info, direct);
 
@@ -620,7 +549,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             return info;
         }
 
-        /// <summary>Merge this weapon's best role figures into the mount summary.</summary>
         private static void Absorb(MountInfo info, WeaponInfo weapon)
         {
             RoleIdentity role = weapon.effectiveness;
@@ -634,14 +562,10 @@ namespace BoscaliSummer.Modules.Wing.Domain
             if (weapon.gun) info.Gun = true;
         }
 
-        /// <summary>Find child station components, then reflect fields for mounts that reference stations
-        /// elsewhere.</summary>
         private static List<WeaponStation> StationsOf(WeaponMount mount)
         {
             stationScratch.Clear();
 
-            // Cast through object so compilation does not require WeaponMount and Component to be
-            // related.
             object boxed = mount;
             var component = boxed as Component;
 
@@ -702,7 +626,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
                 }
                 catch
                 {
-                    // Ignore prefab properties that throw during inspection.
                 }
 
                 if (value is WeaponStation station) into.Add(station);
@@ -714,7 +637,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
                     }
                 }
             }
-
         }
 
         private static bool Interesting(Type type) =>

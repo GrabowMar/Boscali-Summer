@@ -12,7 +12,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Support.Runtime
 {
-    /// <summary>The verdict of one front command as the host replies it (the client words it with <see cref="FrontWords"/>).</summary>
     internal readonly struct FrontResult
     {
         public readonly FrontOutcome Outcome;
@@ -22,15 +21,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
         public bool Ok => FrontWords.Good(Outcome);
     }
 
-    /// <summary>
-    /// OPS FRONTS S1b: the host owner of every faction's three fronts (spec 3, 5). One <see cref="FrontBook"/> per faction (seeded with <c>Support/FrontSeed</c>), AI-only factions included.
-    /// Every 60 s a share of the faction's vanilla funds moves into the fronts; every 5 s the real services are read into a <see cref="FrontWorld"/>, an idle front's quartermaster queues its
-    /// next ladder step (organic fronts 4.6: a human front after 180 s with nothing queued by a human, an AI front whenever its queue is empty, then its doctrine), the books tick and each
-    /// finished programme is placed through the services (pads, data centers, trucks, camps) or run as an effect. A queued build is checked twice: the ladder and the service's placement
-    /// rule at queue time, the service again at completion. Superiority is recomputed against the strongest enemy and, at +40, presses the enemy front it beats (SPACE on SOF exposure,
-    /// CYBER on SPACE cooldowns, SOF on CYBER trace). The same service answers the faction's commands, builds its mirror and gates perks (<see cref="IFrontPower"/>): the host reads the
-    /// books, a client reads the mirror.
-    /// </summary>
     internal sealed partial class FrontService : MonoBehaviour, ISceneService, IFrontPower
     {
         private const int MaximumFactions = 8;
@@ -47,21 +37,21 @@ namespace BoscaliSummer.Modules.Support.Runtime
             public FrontStateData Cache;
             public readonly CollectionOrder[] Collections = new CollectionOrder[OrbitCollection.SensorCount];
             public float CacheAt = float.NegativeInfinity;
-            /// <summary>An AI faction queues its next ASAT no sooner than this (one every <see cref="AiAsatSpacingSeconds"/>).</summary>
+
             public float NextAiAsat;
-            /// <summary>[front, programme]: the quartermaster skips this automatic step until this mission second (it found no room; ruling R20).</summary>
+
             public readonly float[,] BlockedUntil = new float[FrontRules.FrontCount, FrontRules.Programmes.Length];
-            /// <summary>Unscaled time this faction's next tick-failure warning may be logged.</summary>
+
             public float NextWarning;
         }
 
         private const float AiAsatSpacingSeconds = 1200f;
-        /// <summary>An automatic pool build that found no room (NO SPOT, NO SITE, NOT HELD) is not tried again by the quartermaster for this long.</summary>
+
         private const float BlockedSeconds = 600f;
 
         private readonly Dictionary<FactionHQ, FactionFront> factions = new Dictionary<FactionHQ, FactionFront>();
         private readonly List<FactionFront> order = new List<FactionFront>(MaximumFactions);
-        /// <summary>Scratch: a front's queued data-center points for the EW TRUCK queue check.</summary>
+
         private readonly List<(float X, float Z)> queuedCenters = new List<(float X, float Z)>(FrontRules.MaxQueue);
         private SupportManager manager;
         private SpaceService space;
@@ -70,12 +60,11 @@ namespace BoscaliSummer.Modules.Support.Runtime
         private OpsService ops;
         private PhasedGate worldGate;
         private float nextShare = -1f, nextWarning;
-        /// <summary>Finished programmes waiting for their effect: one is applied per frame, because each one searches a site and spawns a group (15-20 ms; two in one tick was a 38 ms hitch).</summary>
+
         private readonly Queue<(FactionFront Side, FrontEvent Event)> pending = new Queue<(FactionFront Side, FrontEvent Event)>();
 
         internal static FrontService Active { get; private set; }
 
-        /// <summary>True while the host ticks the fronts (the anchor rebuilds then wait for their programme).</summary>
         internal bool Running { get; private set; }
 
         public void Configure(SupportManager support, SpaceService spaceService, CyberService cyberService, SofService sofService, OpsService opsService)
@@ -105,9 +94,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
             ResetForScene();
         }
 
-        // ---- Reads ---------------------------------------------------------------------------------
-
-        /// <summary>The faction has a programme of this kind queued or building (the anchor rebuild waits for it).</summary>
         internal bool HasProgramme(FactionHQ owner, ProgrammeId id)
         {
             if (owner == null || !factions.TryGetValue(owner, out FactionFront f)) return false;
@@ -115,7 +101,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
             return false;
         }
 
-        /// <summary>The enemy CYBER front's pressure on this faction's SPACE task cooldowns (1 = none, 1.5 = CYBER leads by 40 or more).</summary>
         internal float SpaceCooldownFactor(FactionHQ owner) => owner != null && factions.TryGetValue(owner, out FactionFront f) ? f.Pressure.SpaceCooldown : 1f;
 
         public float Power(FactionHQ hq, Front front)
@@ -125,12 +110,10 @@ namespace BoscaliSummer.Modules.Support.Runtime
             return IsLocalFaction(hq) ? manager.FrontMirror.Power(front) : 1f;
         }
 
-        /// <summary>Host: the faction's own counts from the last 5 s world read. Empty before the first read or for a client.</summary>
         public FrontSides Facts(FactionHQ hq) => GameAccess.IsServer() && hq != null && factions.TryGetValue(hq, out FactionFront f) ? f.Own : default;
 
         private static bool IsLocalFaction(FactionHQ hq) => GameManager.GetLocalPlayer<Player>(out Player local) && local != null && ReferenceEquals(local.HQ, hq);
 
-        /// <summary>The director bias a faction's watch brain follows on one front: its directive and focus pin. Neutral until the faction has a book.</summary>
         internal DirectorBias BiasFor(FactionHQ owner, Front front)
         {
             if (owner == null || !factions.TryGetValue(owner, out FactionFront f)) return DirectorBias.Neutral(front);
@@ -138,7 +121,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
             return new DirectorBias(s.Directive, s.HasFocus, s.FocusX, s.FocusZ);
         }
 
-        /// <summary>Fills the viewer's faction snapshot (cached for a second). Protocol 0 (nothing to send) when the faction has no book.</summary>
         internal bool FillState(Player viewer, FrontStateData into)
         {
             if (viewer == null || viewer.HQ == null || !Running || !factions.TryGetValue(viewer.HQ, out FactionFront f)) { into.Protocol = 0; return false; }
@@ -154,7 +136,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
             return true;
         }
 
-        /// <summary>Dev readout for the solo acceptance sim: the first other faction's queued programmes and superiority sum, and the viewer's host budget.</summary>
         internal bool EnemyReadout(FactionHQ viewer, out int queued, out int superioritySum, out float hostBudget)
         {
             queued = superioritySum = 0; hostBudget = 0f;
@@ -172,8 +153,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
             }
             return false;
         }
-
-        // ---- Host tick -----------------------------------------------------------------------------
 
         private bool Enabled => manager?.Settings != null && manager.Settings.Enabled.Value;
 
@@ -233,7 +212,7 @@ namespace BoscaliSummer.Modules.Support.Runtime
             foreach (FactionFront f in order)
             {
                 if (f.Owner == null) continue;
-                // One faction's fault must not stall the factions after it (Apply already guards each effect).
+
                 try
                 {
                     Quartermaster(f, now);
@@ -248,7 +227,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
             Superiority(now);
         }
 
-        /// <summary>Ruling R22: refunds and SIPHON never leave a budget above the cap past this tick (or past a deferred effect's refund).</summary>
         private static void Trim(FactionFront f)
         {
             float excess = f.Book.TrimToCap();
@@ -263,7 +241,7 @@ namespace BoscaliSummer.Modules.Support.Runtime
             {
                 Apply(f, e, now);
                 Trim(f);
-                Sample(f); // completed pads and birds must be visible to the next queue request
+                Sample(f);
                 f.CacheAt = float.NegativeInfinity;
             }
             catch (Exception ex)
@@ -272,14 +250,12 @@ namespace BoscaliSummer.Modules.Support.Runtime
             }
         }
 
-        // ---- The world, read from the real services --------------------------------------------------
-
         private void Sample(FactionFront f)
         {
             FactionHQ hq = f.Owner;
             var w = new FrontWorld();
             var s = new FrontSides();
-            s.UplinksTotal = FrontRules.PadCap; // the pads term reads 0..1 by pads built out of the two slots
+            s.UplinksTotal = FrontRules.PadCap;
             if (space != null && space.TryGetStateCoarse(hq, out SpaceState state))
             {
                 w.BirdsUp = (byte)(~state.DownMask & ((1 << SpaceRules.BirdCount) - 1));
@@ -290,8 +266,8 @@ namespace BoscaliSummer.Modules.Support.Runtime
             {
                 int trucks = cd.Anchors.LiveCount(AnchorKind.EwTruck);
                 w.DataCentersLive = cd.Anchors.LiveCount(AnchorKind.DataCenter);
-                w.TrucksLive = trucks + cyber.PackingTrucks(hq); // a truck packing up still holds its data center (ruling R10) ...
-                s.AnchorsLive = w.DataCentersLive + trucks;        // ... but is not live for superiority
+                w.TrucksLive = trucks + cyber.PackingTrucks(hq);
+                s.AnchorsLive = w.DataCentersLive + trucks;
                 int held = 0; float trace = 0f;
                 foreach (CyberIntrusion x in cd.Network.Active) { held += x.HeldCount; trace = Mathf.Max(trace, x.Trace); }
                 s.HeldEnemyNodes = held; s.Trace = Mathf.Clamp01(trace / CyberRules.TraceMax);
@@ -310,7 +286,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
             f.Own = s;
         }
 
-        /// <summary>This side's CYBER jams an opposing satellite while any enemy faction's bird tasks run slow.</summary>
         private void JamFlags()
         {
             if (cyber == null) return;
@@ -322,8 +297,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
                 f.Own.JamsOpponent = jams;
             }
         }
-
-        // ---- AI factions -----------------------------------------------------------------------------
 
         private bool EnemyBirdUp(FactionHQ owner)
         {
@@ -337,12 +310,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
             return false;
         }
 
-        /// <summary>
-        /// The quartermaster (organic fronts 4.6): a human front idle for 180 s with an empty queue climbs its ladder by one step at the automatic spot; a faction with no humans does so
-        /// whenever a front's queue is empty. Owner 0 (the pool), never a human queue. A step the service cannot place now, or that is backing off after finding no room at queue time or
-        /// at completion (<see cref="BlockedSeconds"/>), is not queued: a human front waits (it never jumps to a later step that needs this one), an AI front follows its doctrine instead
-        /// (<see cref="FrontAi.Doctrine"/>: ASAT, ZERO-DAY, FOB), as it does with the ladder complete; a doctrine build backing off is skipped the same way.
-        /// </summary>
         private void Quartermaster(FactionFront f, float now)
         {
             bool humans = manager.HumanCount(f.Owner) > 0;
@@ -362,19 +329,12 @@ namespace BoscaliSummer.Modules.Support.Runtime
             }
         }
 
-        // ---- Programme effects ----------------------------------------------------------------------
-
-        /// <summary>
-        /// A finished programme meets its owning service, which places it again at completion (the world may have moved since the queue check). DONE is logged only when the service
-        /// accepted; when it refused (no legal ground, the prerequisite is gone, nothing to hit), a FAILED line names the service's cause and the cost the programme captured goes back to
-        /// the front's budget, once (<see cref="FrontBook.Settle"/>).
-        /// </summary>
         private void Apply(FactionFront f, FrontEvent e, float now)
         {
             FactionHQ owner = f.Owner;
             bool ok = false;
             string why = null;
-            FrontOutcome failure = FrontOutcome.Unavailable; // what the log names if the service refuses
+            FrontOutcome failure = FrontOutcome.Unavailable;
             BirdKind bird = default;
             try
             {
@@ -384,7 +344,7 @@ namespace BoscaliSummer.Modules.Support.Runtime
                         if (space != null && GeoSpace.TryUnpackLaunch(e.Kind, out bird, out SatelliteBus bus))
                         {
                             ok = space.TryLaunchBird(owner, bird, bus, e.HasPoint, e.X, e.Z);
-                            if (!ok) failure = space.CheckLaunch(owner, bird); // NO PAD, PAD FULL, KIND UP
+                            if (!ok) failure = space.CheckLaunch(owner, bird);
                         }
                         break;
                     case ProgrammeId.UplinkSite: ok = space != null && space.TryBuildPad(owner, e.HasPoint, e.X, e.Z, out failure); break;
@@ -399,7 +359,7 @@ namespace BoscaliSummer.Modules.Support.Runtime
                         break;
                     case ProgrammeId.ZeroDay: ok = ops != null && ops.RunProgramme(owner, e.Id); failure = FrontOutcome.NoSamNet; break;
                     case ProgrammeId.Fob:
-                        // The picked building while it is still held, else the first held one (ruling R15: the strict pick was judged at queue time).
+
                         ok = ops != null && ops.RunProgramme(owner, ProgrammeId.Fob, e.HasPoint && sof != null ? sof.HeldNear(owner, e.X, e.Z, FrontRules.FobPickMetres) : 0);
                         failure = FrontOutcome.NoHeldBuilding;
                         break;
@@ -411,13 +371,12 @@ namespace BoscaliSummer.Modules.Support.Runtime
             }
             catch (Exception ex)
             {
-                // A service that throws must not swallow the programme: it is refused like any other failure and the rest of the faction's completions still run.
                 ok = false; why = ex.Message; failure = FrontOutcome.Unavailable;
                 Plugin.Logger?.LogWarning("[Support.Fronts] " + owner.name + " " + FrontWords.Programme(e.Id) + " effect threw: " + ex.Message);
             }
-            if (!ok && failure == FrontOutcome.None) failure = FrontOutcome.Unavailable; // a refusal is never settled as DONE
+            if (!ok && failure == FrontOutcome.None) failure = FrontOutcome.Unavailable;
             f.Book.Settle(e, ok ? FrontOutcome.None : failure, now);
-            // An automatic pool build that found no room would loop (fund, build, refund) every cycle: the quartermaster backs off that step for 10 minutes.
+
             if (!ok && !e.HasPoint && e.Owner == 0 && (failure == FrontOutcome.NoSpot || failure == FrontOutcome.NoSite || failure == FrontOutcome.NotHeld))
                 f.BlockedUntil[(int)e.Front, (int)e.Id] = now + BlockedSeconds;
             if (ok)
@@ -431,8 +390,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
             Plugin.Logger?.LogInfo("[Support.Fronts] " + owner.name + " " + FrontRules.Name(e.Front) + " " + FrontWords.Programme(e.Id) + " had no effect (" +
                 (why.Length > 0 ? why : "nothing to do") + "); " + (int)e.Cost + " returned to the front budget.");
         }
-
-        // ---- Superiority and the counter triangle ----------------------------------------------------
 
         private void Superiority(float now)
         {
@@ -479,12 +436,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
             }
         }
 
-        // ---- SIPHON ---------------------------------------------------------------------------------------
-
-        /// <summary>
-        /// SIPHON (CYBER R3, host only): funds move from the strongest enemy on the CYBER front into the caster's CYBER budget. The ask is (40 + 15 per enemy node the caster holds) x power, capped by what that enemy has in all
-        /// its front budgets and taken from its richest first (<see cref="Domain.Fronts.Siphon"/>). Both factions get a log line. NothingToSiphon below 10 funds.
-        /// </summary>
         internal SupportResult Siphon(FactionHQ owner, float power, out int taken)
         {
             taken = 0;
@@ -500,7 +451,7 @@ namespace BoscaliSummer.Modules.Support.Runtime
             if (foe == null) return SupportResult.NothingToSiphon;
             var budgets = new float[FrontRules.FrontCount];
             var takes = new float[FrontRules.FrontCount];
-            for (int i = 0; i < budgets.Length; i++) budgets[i] = Domain.Fronts.Siphon.Available(foe.Book.Side((Front)i)); // unspent budget + unstarted funding bars
+            for (int i = 0; i < budgets.Length; i++) budgets[i] = Domain.Fronts.Siphon.Available(foe.Book.Side((Front)i));
             float total = Domain.Fronts.Siphon.Plan(Domain.Fronts.Siphon.Wanted(caster.Own.HeldEnemyNodes, power), budgets, takes);
             if (total <= 0f) return SupportResult.NothingToSiphon;
             float now = SupportManager.MissionNow();
@@ -512,13 +463,11 @@ namespace BoscaliSummer.Modules.Support.Runtime
             }
             caster.Book.Side(Front.Cyber).Budget += total;
             caster.Book.NoteLog(Front.Cyber, FrontLogCode.Siphon, (int)total, 0, now);
-            caster.CacheAt = foe.CacheAt = float.NegativeInfinity; // both factions' next snapshot carries the new budgets and the log lines
+            caster.CacheAt = foe.CacheAt = float.NegativeInfinity;
             taken = (int)total;
             Plugin.Logger?.LogInfo("[Support.Fronts] " + owner.name + " SIPHON took " + taken + " funds from " + foe.Owner.name + ".");
             return SupportResult.Accepted;
         }
-
-        // ---- Commands -----------------------------------------------------------------------------------
 
         private static bool Unpack(int packed, out Front front, out int value)
         {
@@ -526,7 +475,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
             return packed >= 0 && (packed & 3) < FrontRules.FrontCount;
         }
 
-        /// <summary>One front command for a transport-authenticated player (host only). Faction and identity come from the player, never from the message.</summary>
         internal FrontResult Verb(Player player, in SpaceCommand c)
         {
             if (!GameAccess.IsServer() || player == null || player.HQ == null || !Enabled || !Running) return new FrontResult(FrontOutcome.Unavailable);
@@ -583,7 +531,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
             return new FrontResult(FrontOutcome.FocusSet);
         }
 
-        /// <summary>Changes the ground-track plane of one faction satellite. The host checks the reserve and active transfer.</summary>
         private FrontResult Relocate(FactionFront f, int[] ids, float now)
         {
             if (ids == null || ids.Length != 2 || ids[0] < 0 || ids[0] >= SpaceRules.BirdCount || !GeoSpace.TryUnpack(ids[1], out float u, out float v)) return new FrontResult(FrontOutcome.BadAmount);
@@ -599,7 +546,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
             }
         }
 
-        /// <summary>QUEUE takes a front/programme/loadout, an optional packed point, and for ASAT an optional track ID.</summary>
         private FrontResult Queue(FactionFront f, int[] ids, bool human, float now)
         {
             if (ids == null || ids.Length < 2 || ids.Length > 3 || !Unpack(ids[0], out Front front, out int packed)) return new FrontResult(FrontOutcome.BadFront);
@@ -615,11 +561,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
             return new FrontResult(Queue(f, front, id, (byte)loadout, hasPoint, px, pz, human, now, ids.Length == 3 ? ids[2] : 0));
         }
 
-        /// <summary>
-        /// One build onto a front's queue (Queued, or the refusal; nothing is paid on a refusal): the book's dry check first (queue room, the ladder counting queued rows), then the
-        /// service's placement rule, then the book takes it. Owner 0: the faction pool. <paramref name="human"/> restarts the front's quartermaster clock. An automatic (quartermaster / AI)
-        /// build the service finds no room for now backs off <see cref="BlockedSeconds"/> like one that failed at completion; a human queue never does.
-        /// </summary>
         private FrontOutcome Queue(FactionFront f, Front front, ProgrammeId id, byte kind, bool hasPoint, float x, float z, bool human, float now, int requestedTrack = 0)
         {
             if (human)
@@ -627,7 +568,7 @@ namespace BoscaliSummer.Modules.Support.Runtime
                 if (front == Front.Space && space != null) space.TryGetState(f.Owner, out _);
                 Sample(f);
             }
-            // Completed rows leave the book before their world effect runs. Reserve their SPACE capacity until that frame.
+
             FrontWorld world = f.World;
             if (front == Front.Space)
                 foreach (var item in pending)
@@ -636,8 +577,8 @@ namespace BoscaliSummer.Modules.Support.Runtime
                     if (item.Event.Id == ProgrammeId.LaunchSatellite && GeoSpace.TryUnpackLaunch(item.Event.Kind, out BirdKind bird, out _)) world.BirdsUp |= (byte)(1 << (int)bird);
                     else if (item.Event.Id == ProgrammeId.UplinkSite) world.PadsLive++;
                 }
-            if (id != ProgrammeId.LaunchSatellite) kind = 0; // a client's kind bits on any other row would ride the mirror and fail every reader's kind check
-            // A pick for a build the quartermaster already queued places that build (the automatic row was built first elsewhere, and its cap refused the pick).
+            if (id != ProgrammeId.LaunchSatellite) kind = 0;
+
             if (human && hasPoint && id != ProgrammeId.LaunchSatellite && Placement(f.Owner, f.Book.Side(front), id, true, x, z) == FrontOutcome.None && f.Book.AdoptPick(front, id, x, z, now))
                 return FrontOutcome.Queued;
             FrontOutcome r = f.Book.RefusalCode(front, id, kind, world);
@@ -652,7 +593,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
             return r == FrontOutcome.None ? FrontOutcome.Queued : r;
         }
 
-        /// <summary>The service's placement rule at queue time (None when the build may stand there). A satellite, a team and an ASAT need no place: their row waits on the ladder.</summary>
         private FrontOutcome Placement(FactionHQ owner, FrontSide side, ProgrammeId id, bool hasPoint, float x, float z)
         {
             switch (id)
@@ -661,19 +601,17 @@ namespace BoscaliSummer.Modules.Support.Runtime
                 case ProgrammeId.DataCenter: return cyber != null ? cyber.CheckDataCenter(owner, hasPoint, x, z) : FrontOutcome.Unavailable;
                 case ProgrammeId.EwTruck:
                     if (cyber == null) return FrontOutcome.Unavailable;
-                    // A queued data center counts as coming. An automatic truck needs only its capacity, so every queued center counts; a picked point can only be judged
-                    // against a queued center that has a place.
+
                     queuedCenters.Clear();
                     foreach (FrontProgrammeEntry e in side.Queue) if (e.Id == ProgrammeId.DataCenter && (e.HasPoint || !hasPoint)) queuedCenters.Add((e.X, e.Z));
                     return cyber.CheckTruck(owner, hasPoint, x, z, queuedCenters);
                 case ProgrammeId.Camp: return sof != null ? sof.CheckCamp(owner, hasPoint, x, z) : FrontOutcome.Unavailable;
-                case ProgrammeId.Fob: return sof != null ? sof.CheckFob(owner, hasPoint, x, z) : FrontOutcome.Unavailable; // ruling R15: the strict pick
-                case ProgrammeId.ZeroDay: return cyber != null && cyber.TryBestSamNode(owner, out _) ? FrontOutcome.None : FrontOutcome.NoSamNet; // it needs a revealed SAM net to hit
+                case ProgrammeId.Fob: return sof != null ? sof.CheckFob(owner, hasPoint, x, z) : FrontOutcome.Unavailable;
+                case ProgrammeId.ZeroDay: return cyber != null && cyber.TryBestSamNode(owner, out _) ? FrontOutcome.None : FrontOutcome.NoSamNet;
                 default: return FrontOutcome.None;
             }
         }
 
-        /// <summary>TRUCK MOVE: Ids = { truck index, packed point }. The truck packs up and redeploys at the point; CYBER judges the 20 km data center reach.</summary>
         private FrontResult MoveTruck(FactionFront f, int[] ids)
         {
             if (ids == null || ids.Length != 2) return new FrontResult(FrontOutcome.BadAmount);
@@ -697,7 +635,7 @@ namespace BoscaliSummer.Modules.Support.Runtime
             DonateResult r = f.Book.Donate(front, (ushort)row, give * FrontRules.DonateRate);
             if (r.Status != DonateStatus.Ok) { if (!free) manager.RefundAllocation(player, give); return new FrontResult(FrontOutcome.NotQueued); }
             int used = Mathf.Min(give, Mathf.CeilToInt(r.Accepted / FrontRules.DonateRate));
-            if (!free && used < give) manager.RefundAllocation(player, give - used); // the bar took less than was offered: the rest goes back
+            if (!free && used < give) manager.RefundAllocation(player, give - used);
             return new FrontResult(FrontOutcome.Donated, 0, used);
         }
     }

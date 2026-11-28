@@ -7,7 +7,6 @@ using BoscaliSummer.Modules.Cinematography.Domain;
 
 namespace BoscaliSummer.Modules.Cinematography
 {
-    /// <summary>The JSON form of an edit. Files live with the nomodkit scenario that plays them, not in the game.</summary>
     internal static class ShotStore
     {
         internal const int Limit = 1024 * 1024;

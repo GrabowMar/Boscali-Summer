@@ -3,24 +3,16 @@ using UnityEngine;
 
 namespace NOAvionics
 {
-    /// <summary>
-    /// A wrapped line of dim prose in a given type role: top-left aligned, never truncated, measured from its text. A state
-    /// other than Inert tints it through the same row-value classes an <see cref="AvRow"/> uses; <c>emphasize</c> reads in
-    /// the row-name ink instead of the dim row-sub one.
-    /// </summary>
     public sealed class AvNote : AvPart
     {
         private readonly TMP_Text text;
         private readonly bool emphasize;
         private AvState state = AvState.Inert;
 
-        /// <summary>The least height the note measures, however short its text.</summary>
         public float MinHeight;
 
-        /// <summary>An empty note measures zero and leaves no gap in its flow.</summary>
         public bool CollapseEmpty;
 
-        /// <summary>Stretch the text to the note's rect (centre pivot) instead of placing it top-left; the same box, a different transform.</summary>
         public bool StretchText;
 
         public AvNote(RectTransform parent, AvTextRole role = AvTextRole.ProseSmall, bool emphasize = false)
@@ -39,7 +31,6 @@ namespace NOAvionics
             set => Set(value);
         }
 
-        /// <summary>Overrides the ink until the next restyle.</summary>
         public Color Color { set => text.color = value; }
 
         public void Set(string body) => Set(body, AvState.Inert);

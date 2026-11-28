@@ -5,7 +5,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Megaplane
 {
-    /// <summary>Retained, local crash presentation built from the same section meshes as the aircraft.</summary>
     internal sealed class MegaplaneWreck : MonoBehaviour
     {
         private static readonly List<MegaplaneWreck> Fields = new List<MegaplaneWreck>();
@@ -22,8 +21,6 @@ namespace BoscaliSummer.Modules.Megaplane
         internal float PeakHullHop { get; private set; }
         internal float PeakPanelHop { get; private set; }
 
-        // Geometrical supports indexed by GroupNames. Flaps and small captive items
-        // hang on their own piece of wing or body until enough energy tears them free.
         private static readonly int[] Parents = {
             -1,0,1,0,3,0, 0,6,7,8,9, 0,11,12,13,14, 6,11,16,17,16,
             6,7,8,9,11,12,13,14, 2,2,7,12,8,13,9,14,18,19,0,0,0,0,0,0,0, 2,2,2,2
@@ -94,7 +91,6 @@ namespace BoscaliSummer.Modules.Megaplane
                 Vector3 at = go.transform.position;
                 if (!impact.Water && SceneSingleton<EffectManager>.i != null)
                 {
-                    // The native pool is filled in Start, which may still be pending on a newly loaded peer.
                     try { SceneSingleton<EffectManager>.i.ImpactDust(48000f,at.ToGlobalPosition(),Quaternion.FromToRotation(Vector3.up,impact.Normal)); }
                     catch (ArgumentOutOfRangeException) { }
                 }
@@ -137,7 +133,7 @@ namespace BoscaliSummer.Modules.Megaplane
                 if ((!far && !paint && !service) || source.sharedMesh == null) continue;
                 string artName = far ? source.transform.parent.name : source.name;
                 if (artName.StartsWith("ForeHullProxy_", StringComparison.Ordinal)) continue;
-                // The alternate bay payload is present in the shared file, hidden on the actual template.
+
                 if (!source.transform.parent.gameObject.activeSelf || !source.gameObject.activeSelf) continue;
                 AeroPart owner = source.GetComponentInParent<AeroPart>(true);
                 if (owner == null || !index.TryGetValue(owner, out int group) || clusters[group] < 0) continue;
@@ -163,8 +159,7 @@ namespace BoscaliSummer.Modules.Megaplane
                 painted.sharedMaterials = materials;
                 if (!service) piece.Far.Add(painted);
                 MeshRenderer near = painted;
-                // Keep the actual ribbing, inlet/fan profiles, glazing and curved shell at
-                // close range. The compact source LOD already has the correct distant outline.
+
                 if (far && (artName == Names[group] || artName.StartsWith("Fan_Pod_", StringComparison.Ordinal) ||
                     artName.StartsWith("Detail_ForeBay_", StringComparison.Ordinal) ||
                     artName.StartsWith("Int_Bulkhead_", StringComparison.Ordinal) || artName.StartsWith("Int_Spars_", StringComparison.Ordinal) ||
@@ -216,7 +211,7 @@ namespace BoscaliSummer.Modules.Megaplane
             }
             if (crush != null) crush.Finish();
             foreach (Piece piece in moving) CenterGeometry(piece);
-            // A mount's impact pose must be known before planning a section shed from it.
+
             foreach (Piece piece in moving.OrderBy(p => p.Group))
             {
                 if (severity >= .68f && !Impact.Water &&
@@ -235,8 +230,6 @@ namespace BoscaliSummer.Modules.Megaplane
 
         private void PoseGear(Transform root, Transform source, ref Vector3 position, ref Quaternion rotation)
         {
-            // All wreck meshes are copied into a flat piece. Compose the real gear hinge
-            // rotations on their descendants before flattening, including partially cycled gear.
             for (Transform hinge = source; hinge != root && hinge != null; hinge = hinge.parent)
             {
                 float angle;
@@ -266,7 +259,7 @@ namespace BoscaliSummer.Modules.Megaplane
             if (points.Length == 0) return;
             Matrix4x4 toPiece = piece.Frame.worldToLocalMatrix*fracture.transform.localToWorldMatrix;
             for (int i=0; i<points.Length; i++) points[i] = toPiece.MultiplyPoint3x4(points[i]);
-            // A torn lip can turn underneath an inverted wing; retain tips in all 26 directions.
+
             for (int x=-1; x<=1; x++)
                 for (int y=-1; y<=1; y++)
                     for (int z=-1; z<=1; z++)
@@ -308,8 +301,6 @@ namespace BoscaliSummer.Modules.Megaplane
             Vector3 velocity = Impact.Velocity + Vector3.ClampMagnitude(Vector3.Cross(Impact.AngularVelocity, lever), 100f);
             if (p.Mount != null)
             {
-                // The wingtip/engine remains bolted on as its wing first ploughs into the surface.
-                // Inherit the velocity at this particular mount, including rotation of the wing.
                 Piece mount = p.Mount;
                 p.MountOffset = p.Bounds.center - mount.Bounds.center;
                 p.Release = mount.Release + mount.Flight + Mathf.Clamp(mount.Slide * R(.13f,.22f), .34f, 1.35f);
@@ -340,8 +331,7 @@ namespace BoscaliSummer.Modules.Megaplane
             Vector3 touch = p.Start + Vector3.ProjectOnPlane(velocity, Vector3.up)*p.Flight;
             float touchBed = Ground(touch,out p.TrackStart,out Vector3 touchNormal);
             p.WaterEntry = touchBed > 0f;
-            // Long hull barrels gouge the surface. Pods run on farther, whereas thin
-            // panels shed speed fast. Offset develops sideways only from the asymmetry of the strike.
+
             float skid = Mathf.Min(225f,(.25f*speed+.008f*speed*speed)*R(.85f,1.12f)*
                 (pod ? 1.28f : panel ? .66f : .97f)*(p.WaterEntry ? .41f : 1f));
             float side = Mathf.Clamp(Vector3.Dot(lever,cross)/72f,-1f,1f);
@@ -360,7 +350,7 @@ namespace BoscaliSummer.Modules.Megaplane
             float inverted = Vector3.Dot(p.Initial*Vector3.up,normal)<-.24f ? 180f : 0f;
             p.Finish = Quaternion.AngleAxis(turn,normal)*Quaternion.LookRotation(heading,normal)*
                 Quaternion.Euler(R(-4f,4f),0f,inverted+R(-9f,9f)*severity);
-            // A cylindrical nacelle settles nose-down as it floods, without rolling along the sea.
+
             if (p.WaterEntry && pod && endBed > 0f)
                 p.Finish *= Quaternion.AngleAxis(inverted == 0f ? 18f : -18f, Vector3.right);
             bool dry = !Impact.Water && !p.WaterEntry && endBed == 0f;
@@ -383,8 +373,7 @@ namespace BoscaliSummer.Modules.Megaplane
             p.Slide = Mathf.Clamp(Mathf.Max(2f*travel.magnitude/Mathf.Max(12f,speed*.74f),p.BounceTime*1.6f),1.45f,8.5f);
             p.Width = Mathf.Clamp(Mathf.Min(p.Bounds.size.x,p.Bounds.size.z)*.52f,.8f,12f);
             p.DryTrack = touchBed == 0f && endBed == 0f && Ground((touch+end)*.5f,out _,out _) == 0f;
-            // Sample the lower skin at each attitude, including intermediate full turns.
-            // Sliding a long panel on its centre height alone would drive its ends underground.
+
             int steps = Mathf.Clamp(Mathf.Max(Mathf.CeilToInt(Mathf.Abs(p.Spin)/35f),
                 Mathf.CeilToInt(travel.magnitude/44f)),2,19);
             p.SlidePath = new Vector3[steps+1];
@@ -403,8 +392,6 @@ namespace BoscaliSummer.Modules.Megaplane
             settleTime = Mathf.Max(settleTime,p.Release+p.Flight+p.Slide+(p.Flood > 0 ? 11f : 0f));
         }
 
-        // Return the available water column over the local seabed. A carrier can span
-        // a coastline; each support resolves its own actual dry ground or water level.
         private float Ground(Vector3 at, out Vector3 point, out Vector3 normal)
         {
             point = at;
@@ -440,8 +427,6 @@ namespace BoscaliSummer.Modules.Megaplane
 
         private Vector3 Seat(Piece piece, Vector3 at, Quaternion rotation, out float depth)
         {
-            // Nine actual low points cover the footprint of even a mostly intact wing. A
-            // single center height leaves the downhill wing buried or the other end airborne.
             Bounds box = new Bounds(rotation*piece.Skin[0],Vector3.zero);
             foreach (Vector3 vertex in piece.Skin) box.Encapsulate(rotation*vertex);
             var bottom = new Vector3[9];

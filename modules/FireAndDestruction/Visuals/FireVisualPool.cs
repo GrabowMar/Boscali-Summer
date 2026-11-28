@@ -5,7 +5,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Fire
 {
-    /// <summary>What a pooled fire or smoke visual shares: the root, its particle systems, and the sleep and retire switches.</summary>
     internal abstract class ParticleVisual
     {
         public GameObject Root;
@@ -54,7 +53,6 @@ namespace BoscaliSummer.Fire
             if (Root != null) Root.transform.position = position.ToLocalPosition();
         }
 
-        /// <summary>Back to the pool: every system stops and clears, the root hides.</summary>
         public void Retire()
         {
             Sleeping = false;
@@ -84,7 +82,7 @@ namespace BoscaliSummer.Fire
             public float LightScale;
             public float FlickerSeed;
             public float ClusterScale = 1f;
-            /// <summary>Emission share by camera distance: far fronts are a few pixels and need far fewer particles.</summary>
+
             public float LodScale = 1f;
             public FireFrontCell Cell;
             public Mesh FrontMesh;
@@ -112,8 +110,7 @@ namespace BoscaliSummer.Fire
             {
                 if (Cell == null || frontMask == connectedMask) return;
                 frontMask = connectedMask;
-                // Build an emission strip on exposed edges only. Shared edges disappear
-                // when another cell ignites, leaving one continuous irregular perimeter.
+
                 var vertices = frontVertices; vertices.Clear();
                 var triangles = frontTriangles; triangles.Clear();
                 frontFraction = Mathf.Clamp01((Cell.Count - CountEdges(connectedMask)) / (float)Cell.Count);
@@ -129,8 +126,7 @@ namespace BoscaliSummer.Fire
                     triangles.Add(start); triangles.Add(start + 2); triangles.Add(start + 1);
                     triangles.Add(start + 1); triangles.Add(start + 2); triangles.Add(start + 3);
                 }
-                // Detach before rebuilding: clearing a mesh still referenced by live
-                // particle shapes makes Unity validate its temporary empty geometry.
+
                 for (int i = 0; Systems != null && i < Systems.Length; i++)
                 {
                     var shape = Systems[i].shape; shape.enabled = false;
@@ -224,22 +220,19 @@ namespace BoscaliSummer.Fire
                 FlameIntensity = (0.018f + growth * 0.982f) * flameEnd * EmissionScale * flare;
                 if (Forest && Cell == null)
                     FlameIntensity *= Mathf.Lerp(1f, 1.30f, (ClusterScale - 1f) / 2f);
-                // Crown flare-up: the canopy goes up in one last surge just before the cell
-                // collapses to embers, peaking at 30% life left.
+
                 if (Forest) FlameIntensity *= 1f + 0.55f * Mathf.Clamp01(1f - Mathf.Abs(remainingFraction - 0.3f) / 0.1f);
-                // Embers keep drifting off the ash after the flames die, and thin out over the
-                // last seconds so the site does not blink off when it is released.
+
                 float smoulder = Forest ? 0.24f * growth * EmissionScale * Smooth01(remainingFraction / 0.06f) : 0f;
                 float spread = Mathf.Lerp(FootprintScale * 0.24f, FootprintScale, growth) *
                     (Forest ? ClusterScale : 1f);
 
-                // The size/lifetime block only depends on these; Configure clears the flag on (re)activation.
                 bool refresh = !constantsApplied || appliedForest != Forest ||
                     appliedSize != SizeScale || appliedLifetime != LifetimeScale;
-                // Every module write is a native call: the drift is rewritten only when the wind moved.
+
                 bool windChanged = refresh || Mathf.Abs(wind.x - appliedWind.x) > 0.25f ||
                     Mathf.Abs(wind.z - appliedWind.z) > 0.25f;
-                bool cellShape = Cell != null && Forest; // the edge strip mesh: SetFrontEdges owns its scale
+                bool cellShape = Cell != null && Forest;
                 for (int i = 0; i < Systems.Length && i < BaseRates.Length; i++)
                 {
                     ParticleSystem system = Systems[i];
@@ -250,8 +243,6 @@ namespace BoscaliSummer.Fire
                         ParticleSystem.MainModule main = system.main;
                         if (Forest)
                         {
-                            // Scale from the authored ranges every tick, without accumulating
-                            // size changes when this pooled effect changes phase or owner.
                             main.startLifetime = new ParticleSystem.MinMaxCurve(
                                 BaseLifetimes[i].constantMin * LifetimeScale,
                                 BaseLifetimes[i].constantMax * LifetimeScale);
@@ -292,8 +283,7 @@ namespace BoscaliSummer.Fire
                     float drift = Forest && ember ? 0.55f : 0.16f;
                     float driftX = (Forest ? Mathf.Clamp(wind.x, -18f, 18f) : wind.x) * drift;
                     float driftZ = (Forest ? Mathf.Clamp(wind.z, -18f, 18f) : wind.z) * drift;
-                    // Unity requires all linear velocity axes to use the same curve mode.
-                    // Vertical rise is TwoConstants; constant X/Z produced a log per step.
+
                     velocity.x = new ParticleSystem.MinMaxCurve(driftX, driftX);
                     velocity.z = new ParticleSystem.MinMaxCurve(driftZ, driftZ);
                 }
@@ -325,7 +315,6 @@ namespace BoscaliSummer.Fire
         private ParticleSystem flameTemplate;
         private bool templatesSearched;
 
-        /// <summary>Builds one idle visual ahead of need, so the first fires of a fight do not pay the material search and the particle build (20 ms) in their own frame. True while more are wanted.</summary>
         public bool Warm(int idleWanted)
         {
             int idle = 0;
@@ -400,9 +389,6 @@ namespace BoscaliSummer.Fire
                     new Vector3(26f, 0.8f, 20f), 9f, 2.4f, 4.6f, 5.5f, 11f, 0.35f, 1.1f,
                     systems, rates, shapes);
             }
-            // Fire smoke is emitted through the game's vanilla large-smoke catalogue by
-            // ImpactFireManager. Keeping it out of this local pool avoids a second, flat
-            // material competing with the ash-gray plume and keeps the pool flame-only.
 
             var lightObject = new GameObject("FireLight");
             lightObject.transform.SetParent(root.transform, false);
@@ -488,7 +474,7 @@ namespace BoscaliSummer.Fire
 
             ParticleSystem.NoiseModule noise = system.noise;
             noise.enabled = true;
-            // Low (1D-per-axis) noise: three flame layers x 32 sites made Medium the fire's main CPU cost.
+
             noise.quality = ParticleSystemNoiseQuality.Low;
             noise.strength = 1.8f;
             noise.frequency = 0.32f;
@@ -499,8 +485,6 @@ namespace BoscaliSummer.Fire
             color.enabled = true;
             color.color = FlameGradient();
 
-            // Flames bloom from a small kernel and taper as they die, which reads far more
-            // like burning fuel than a stream of equally sized billboards.
             ParticleSystem.SizeOverLifetimeModule sizeOverLife = system.sizeOverLifetime;
             sizeOverLife.enabled = true;
             sizeOverLife.size = new ParticleSystem.MinMaxCurve(1f, FlameSizeCurve());
@@ -518,7 +502,7 @@ namespace BoscaliSummer.Fire
             main.startColor = new ParticleSystem.MinMaxGradient(
                 new Color(1f, 0.80f, 0.34f, 1f),
                 new Color(1f, 0.34f, 0.05f, 0.96f));
-            // Embers ride the plume and cool in the air instead of falling like debris.
+
             main.gravityModifier = 0.02f;
 
             ParticleSystem.NoiseModule noise = system.noise;
@@ -555,8 +539,7 @@ namespace BoscaliSummer.Fire
             main.customSimulationSpace = Datum.origin;
             main.scalingMode = ParticleSystemScalingMode.Hierarchy;
             main.startLifetime = new ParticleSystem.MinMaxCurve(lifeMin, lifeMax);
-            // The box is a ground footprint. Vertical velocity is explicit so particles do
-            // not shoot away along box-face normals like an explosion emitter.
+
             main.startSpeed = 0f;
             main.startSize = new ParticleSystem.MinMaxCurve(sizeMin, sizeMax);
             main.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
@@ -595,8 +578,7 @@ namespace BoscaliSummer.Fire
             if (flameTemplate == null) return;
             ParticleSystem.TextureSheetAnimationModule source = flameTemplate.textureSheetAnimation;
             ParticleSystem.TextureSheetAnimationModule target = system.textureSheetAnimation;
-            // The vanilla flame texture is a flipbook atlas. Without the template's sheet
-            // animation each billboard shows the whole atlas at once: a grid of dots.
+
             target.enabled = source.enabled;
             if (!source.enabled) return;
             target.mode = source.mode;
@@ -610,7 +592,7 @@ namespace BoscaliSummer.Fire
             target.startFrameMultiplier = source.startFrameMultiplier;
             target.cycleCount = source.cycleCount;
             target.rowIndex = source.rowIndex;
-            // useRandomRow/flipU/flipV are deprecated in Unity 2022: rowMode and renderer.flip carry them.
+
             ParticleSystemRenderer sourceRenderer = flameTemplate.GetComponent<ParticleSystemRenderer>();
             ParticleSystemRenderer targetRenderer = system.GetComponent<ParticleSystemRenderer>();
             if (sourceRenderer != null && targetRenderer != null) targetRenderer.flip = sourceRenderer.flip;

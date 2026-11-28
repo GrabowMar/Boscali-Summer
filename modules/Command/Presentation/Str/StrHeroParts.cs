@@ -6,10 +6,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Command.Presentation
 {
-    /// <summary>
-    /// The live operation, the expanded lane of the board: MAIN EFFORT slab, route strip, the tug-of-war lane, groups and their separate honest counts,
-    /// the tied sorties as tickets, and the priced reinforcement wave. At most three tickets keep ACCEPT and the wave strip above the 596 px bay's fold.
-    /// </summary>
     internal sealed class StrHeroLane : StrLaidPart
     {
         private const float Pad = 10f, LockW = 138f, PressureW = 150f, PercentW = 62f;
@@ -125,7 +121,6 @@ namespace BoscaliSummer.Modules.Command.Presentation
             StrEffortView e = vm.Effort;
             float inner = width - 2f * Pad, y = 8f;
 
-            // header: slab, title, who set it
             float slabW = slab.WidthFor(), pickedW = Mathf.Min(150f, Mathf.Ceil(AvText.Width(picked)) + 4f);
             if (place)
             {
@@ -136,7 +131,6 @@ namespace BoscaliSummer.Modules.Command.Presentation
             }
             y += 22f + 5f;
 
-            // route strip and lock
             bool locked = e.LockSeconds > 0;
             float zoneW = inner - (locked ? LockW + 6f : 0f);
             if (place)
@@ -153,7 +147,6 @@ namespace BoscaliSummer.Modules.Command.Presentation
             }
             y += 20f + 6f;
 
-            // lane block: the bar, then the share and its trend on one line
             float laneW = inner - PressureW - 8f;
             if (place)
             {
@@ -163,7 +156,6 @@ namespace BoscaliSummer.Modules.Command.Presentation
             }
             y += 30f;
 
-            // counters: vehicles, the nearest groups with their strength, then the three honest movement numbers
             if (place)
             {
                 AvLay.Place(vehicles.rectTransform, Pad, y, 62f, 18f);
@@ -180,7 +172,6 @@ namespace BoscaliSummer.Modules.Command.Presentation
             }
             y += 16f + 6f;
 
-            // tied sorties
             if (place)
             {
                 AvLay.Place(sortieIcon.rectTransform, Pad, y + 2f, 14f, 14f);
@@ -208,7 +199,6 @@ namespace BoscaliSummer.Modules.Command.Presentation
                 y += 14f + 4f;
             }
 
-            // the wave
             if (wave.Shown)
             {
                 float wh = wave.Measure(inner);
@@ -218,7 +208,6 @@ namespace BoscaliSummer.Modules.Command.Presentation
             return y + 8f;
         }
 
-        // The diamonds and connectors of the route strip: passed steps filled in the effort amber, the current one bright, ahead outlined.
         private void DrawRoute(float zoneW, StrEffortView e)
         {
             AvQuadBuffer b = route.Buffer;
@@ -311,7 +300,6 @@ namespace BoscaliSummer.Modules.Command.Presentation
         }
     }
 
-    /// <summary>One sortie tied to the operation: family chip, title and who flies it, the data line, ACCEPT, LOCATE ON MAP, and the one line under it when ACCEPT is refused.</summary>
     internal sealed class StrSortieTicket : StrLaidPart
     {
         private const float Pad = 5f, ButtonW = 148f;
@@ -423,10 +411,6 @@ namespace BoscaliSummer.Modules.Command.Presentation
         }
     }
 
-    /// <summary>
-    /// The reinforcement wave with its price up front (R4): earned pips, state and whether the faction's funds cover it on the first line; group and cost
-    /// (or the held reason) on the second. A skipped wave is a persistent state on this strip, not a toast. The last purchase rides on its hover help.
-    /// </summary>
     internal sealed class StrWaveStrip : StrLaidPart
     {
         private const float Pad = 8f, PipW = 12f, PipH = 6f;

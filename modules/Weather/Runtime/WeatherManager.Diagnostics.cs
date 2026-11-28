@@ -20,10 +20,8 @@ using UnityEngine.Rendering.Universal;
 
 namespace BoscaliSummer.Modules.Weather.Runtime
 {
-    // Automation readouts, sim fixtures and the transition trace.
     internal sealed partial class WeatherManager
     {
-        /// <summary>Live rain state for the automation hook; lands in the sim report.</summary>
         internal Dictionary<string, object> DebugReadout()
         {
             WeatherLight cloudLight = WeatherLighting.ResolveCloud(LevelInfo.i);
@@ -113,7 +111,7 @@ namespace BoscaliSummer.Modules.Weather.Runtime
                 { "nativeWindSpeed", new Vector3(currentWind.x, 0f, currentWind.z).magnitude },
                 { "nativeTurbulence", currentTurbulence },
                 { "nativeWindFromDeg", Mathf.Repeat(Mathf.Atan2(currentWind.x, currentWind.z) * Mathf.Rad2Deg + 180f, 360f) },
-                // How far the native wind has veered from the key's heading (the mission wind's own direction), shortest way round; 0 when the mission is calm (the key's heading is then a seeded one).
+
                 { "nativeWindVeerDeg", fieldKey != null && baselineWindSpeed > 0.5f ? Mathf.DeltaAngle(fieldKey.HeadingDeg, Mathf.Repeat(Mathf.Atan2(currentWind.x, currentWind.z) * Mathf.Rad2Deg + 180f, 360f)) : 0f },
                 { "mapWindowSwaps", flightClouds?.MapUpdates ?? 0 },
                 { "tapeId", fieldKey != null ? (double)fieldKey.TapeId : -1.0 },
@@ -191,7 +189,6 @@ namespace BoscaliSummer.Modules.Weather.Runtime
                 { "seatAltitudeAGL", Mathf.Max(0f, point.y - ground) }, { "rainRate", weather.RainRate } };
         }
 
-        /// <summary>Sims: a held tape at a pinned place (spec 10.4). <paramref name="story"/> / <paramref name="pin"/> 255 = auto / none; <paramref name="offsetKm"/> is D at the origin.</summary>
         internal bool SetFixtureTape(uint seed, byte story, byte pin, float offsetKm, bool dynamic)
         {
             if (!GameAccess.IsServer() || !isManualOverride || !IsCaptured || !RequireClock("fixture tape", out float missionTime)) return false;
@@ -208,7 +205,7 @@ namespace BoscaliSummer.Modules.Weather.Runtime
             if (!GameAccess.IsServer() || !isManualOverride || !IsCaptured ||
                 !RequireClock("fixture field", out float missionTime)) return false;
             missionSeed = unchecked((int)seed);
-            // Spec 10.4: the class pins its first sky, the seed is the Seed, and modelAge is a position on the held tape (Offset = v x age).
+
             fieldKey = ForceWeatherMap.Key(fieldKey, missionTime, fixtureState, null, null, seed, modelAge);
             nextFieldUpdate = 0f;
             lastForecastSampleTime = -999f;
@@ -216,8 +213,6 @@ namespace BoscaliSummer.Modules.Weather.Runtime
             return true;
         }
 
-        // Transition trace: one line whenever what the player sees changes source, plus a
-        // summary each minute, so a visual glitch leaves evidence in LogOutput.log.
         private string traceState;
         private float nextTraceLook, nextLocalSample;
         private float nextTraceSummary;
@@ -227,11 +222,10 @@ namespace BoscaliSummer.Modules.Weather.Runtime
         private void Trace()
         {
             if (logger == null || Application.isBatchMode || traceLines > 400) return;
-            // Evidence for the log only: four looks a second find a change as surely as sixty, without the field read every frame.
+
             if (Time.unscaledTime < nextTraceLook) return;
             nextTraceLook = Time.unscaledTime + 0.25f;
-            // The state line is only built when something in it changed (or once a minute):
-            // building it every frame allocated about half a kilobyte per frame.
+
             WeatherField traced = Field;
             int signature = (flightClouds == null ? 0 : flightClouds.Active ? 1 : 2) + (clouds.NativeHidden ? 4 : 0) +
                 (isManualOverride ? 8 : 0) + ((fieldKey?.GetHashCode() ?? 0) << 4) ^

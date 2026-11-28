@@ -61,7 +61,6 @@ namespace BoscaliSummer.Modules.Command.Presentation
 
         public void Begin() => count = 0;
 
-        /// <summary>Append one entry (ignored past capacity). <paramref name="clickable"/> opens the entry's post.</summary>
         public void Add(string stamp, string text, AvState state, bool clickable, string help)
         {
             if (count >= lines.Length) return;
@@ -80,7 +79,7 @@ namespace BoscaliSummer.Modules.Command.Presentation
         public void End()
         {
             for (int i = count; i < lines.Length; i++) lines[i].Root.gameObject.SetActive(false);
-            if (placed) Place(lastSlot);   // the slot decides how many of the entries show
+            if (placed) Place(lastSlot);
             Changed();
         }
 
@@ -141,7 +140,6 @@ namespace BoscaliSummer.Modules.Command.Presentation
             rules.SetVerticesDirty();
         }
 
-        /// <summary>Hairlines in the unused part of a grown log, so the spare height reads as the log well.</summary>
         private sealed class LogRules : MaskableGraphic
         {
             public float ContentEnd;

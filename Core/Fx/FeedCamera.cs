@@ -5,23 +5,15 @@ using UnityEngine.Rendering.Universal;
 
 namespace BoscaliSummer.Core.Fx
 {
-    /// <summary>How a <see cref="FeedCamera"/> picture is graded.</summary>
     internal enum FeedLook : byte
     {
-        /// <summary>A clean nose-mounted optical seeker feed: natural colour with ACES tonemapping, no grain/vignette/aberration/bloom.</summary>
         Seeker,
-        /// <summary>A daylight sensor ball: muted colour, light grain, a soft rim.</summary>
+
         Eo,
-        /// <summary>White-hot: black and white, lifted highlights, bloom and grain.</summary>
+
         WhiteHot,
     }
 
-    /// <summary>
-    /// A client-local video feed (lifted out of the HUD missile feed 2026-10-19, now shared with the VANGUARD drone link): our own
-    /// camera copied from the main camera's settings without the cockpit, HUD and UI layers, post-processing of the world or
-    /// shadows, drawn into a small texture <see cref="Fps"/> times a second by being enabled for one frame (the satellite imager's
-    /// way) and graded by a volume stack of its own. Place it every frame after the floating-origin shift.
-    /// </summary>
     internal sealed class FeedCamera
     {
         private readonly string name;
@@ -37,19 +29,13 @@ namespace BoscaliSummer.Core.Fx
 
         public float Fps = 15f, FieldOfView = 40f;
 
-        // The game's own auto-exposure (ExposureController keeps the post volume's ColorAdjustments): the feeds follow it,
-        // because the world is lit in HDR and a fixed LDR feed clips every cloud deck and sky to white.
         private static readonly System.Reflection.FieldInfo GameExposure = AccessTools.Field(typeof(ExposureController), "colorAdjustments");
         private ColorAdjustments ours;
 
-        // Every look is HDR + ACES now: the LDR seeker clipped a bright cloud deck to a white sheet (in game 2026-10-20).
-        // All decorative grading (scanlines, FLIR curve, vignette, noise, signal static) is done in a single UI shader pass (NOA/UI/CamFeed)
-        // so the 3D camera renders zero Bloom, FilmGrain, Vignette, or ChromaticAberration passes.
         private bool Hdr => true;
 
         private static readonly System.Collections.Generic.HashSet<Camera> Lenses = new System.Collections.Generic.HashSet<Camera>();
 
-        /// <summary>The camera is a feed lens: the weather's CloudProbePass marches the mod's clouds into it (they draw on the main camera only).</summary>
         internal static bool IsLens(Camera camera) => Lenses.Contains(camera);
 
         public FeedCamera(string name, int width, int height, FeedLook look, bool pointFilter)
@@ -61,7 +47,6 @@ namespace BoscaliSummer.Core.Fx
             point = pointFilter;
         }
 
-        /// <summary>The picture; null until the first <see cref="Shoot"/> made one, or when the render-texture budget refused it.</summary>
         public Texture Texture => picture;
 
         public FeedLook Look
@@ -76,7 +61,6 @@ namespace BoscaliSummer.Core.Fx
             }
         }
 
-        /// <summary>Puts the lens at <paramref name="position"/> along <paramref name="rotation"/> and draws a frame when one is due. False when no camera could be made.</summary>
         public bool Shoot(Vector3 position, Quaternion rotation, float now)
         {
             Settle();
@@ -92,7 +76,6 @@ namespace BoscaliSummer.Core.Fx
             return true;
         }
 
-        /// <summary>Where a world point (local space) falls in the picture, 0..1 from the bottom left; false when behind the lens or no camera yet.</summary>
         public bool Project(Vector3 world, out Vector2 viewport)
         {
             viewport = default;
@@ -102,14 +85,12 @@ namespace BoscaliSummer.Core.Fx
             return p.z > 0f;
         }
 
-        /// <summary>No picture wanted this frame: the camera stays off and the last picture is kept.</summary>
         public void Idle()
         {
             Settle();
             if (cam != null) cam.enabled = false;
         }
 
-        // A camera enabled for one frame renders once; switch it off again afterwards.
         private void Settle()
         {
             if (cam != null && cam.enabled && Time.frameCount > enabledFrame) cam.enabled = false;
@@ -127,7 +108,7 @@ namespace BoscaliSummer.Core.Fx
                     picture.Release();
                     Object.Destroy(picture);
                     picture = null;
-                    refused = true;      // over the mod's render-texture budget: no feed this scene
+                    refused = true;
                     return false;
                 }
             }
@@ -152,13 +133,13 @@ namespace BoscaliSummer.Core.Fx
             {
                 data.antialiasing = AntialiasingMode.None;
                 data.renderShadows = false;
-                // The weather's cloud pass marches up to this lens's own depth (ZTest Always); without it the march ran through the ground and an overcast filled the feed white.
+
                 data.requiresDepthTexture = true;
-                // Our own volume stack, set by hand and never updated from the scene's volumes: the world's grade stays off this feed and this one off the world.
+
                 stack = VolumeManager.instance.CreateStack();
                 Grade(stack, look);
                 ours = stack.GetComponent<ColorAdjustments>();
-                cam.SetVolumeFrameworkUpdateMode(VolumeFrameworkUpdateMode.ViaScripting);      // before the stack: switching the mode builds the camera a stack of its own
+                cam.SetVolumeFrameworkUpdateMode(VolumeFrameworkUpdateMode.ViaScripting);
                 data.volumeStack = stack;
                 data.renderPostProcessing = true;
             }
@@ -179,18 +160,14 @@ namespace BoscaliSummer.Core.Fx
             s.GetComponent<ChromaticAberration>().active = false;
         }
 
-        /// <summary>Drops the camera and its picture (scene reset, feed off). Idempotent.</summary>
         public void Release()
         {
-            Lenses.Remove(cam);      // also once a scene change has already destroyed it
+            Lenses.Remove(cam);
             if (cam != null) Object.Destroy(cam.gameObject);
             cam = null;
-            // URP leaves the last rendered camera's stack as the current one and reads it before the next base camera resets it
-            // (CheckPostProcessForDepth for overlay stacks, e.g. the target camera). Hand the current stack back before dropping our reference.
+
             if (stack != null && ReferenceEquals(VolumeManager.instance.stack, stack)) VolumeManager.instance.ResetMainStack();
-            // URP owns this stack once assigned to the camera: OnDestroy caches it for the next camera, even if the scene already
-            // destroyed our lens. Never dispose it here: the next TargetCam would reuse a dead stack after restart (issue #22).
-            // VolumeManager.Update resets the cached stack's grade before reuse. Object.Destroy above is deferred.
+
             stack = null;
             ours = null;
             if (picture != null)
@@ -216,12 +193,11 @@ namespace BoscaliSummer.Core.Fx
 
         private static Texture2D noise;
 
-        /// <summary>A 128 px grey noise tile, built once: the Custom grain lookup of every feed and of the targeting-pod look.</summary>
         internal static Texture2D Noise()
         {
             if (noise != null) return noise;
             const int size = 128;
-            // URP samples custom film grain from alpha; an R8 texture supplies constant alpha 1.
+
             noise = new Texture2D(size, size, TextureFormat.RGBA32, false, true) { name = "BoscaliSummer.Grain", wrapMode = TextureWrapMode.Repeat };
             var bytes = new byte[size * size * 4];
             var rng = new System.Random(1);

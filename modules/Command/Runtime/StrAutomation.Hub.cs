@@ -11,18 +11,12 @@ using static BoscaliSummer.Core.Diagnostics.AutomationArgs;
 
 namespace BoscaliSummer.Modules.Command.Runtime
 {
-    // The hub's read-back and the map locate (annex 05 P11): the nested view, map, link and check blocks of Read, and Focus.
     public static partial class StrAutomation
     {
-        // The last point Focus flew to: the relief eases there over the next frames, so the offset is read later, by Read.
         private static float focusX = float.NaN, focusZ = float.NaN;
-        // Distinct operation ids seen since the scene started: proves a redirect without comparing two reads.
+
         private static readonly HashSet<int> operationIds = new HashSet<int>();
 
-        /// <summary>
-        /// Fly the open map to a point: {x, z}, or the place of a board item through the hub, the path a click takes: {kind: effort|proposal|front|sortie,
-        /// index} (1-based). The result carries the map block; the offset of a relief locate settles over the next seconds.
-        /// </summary>
         public static Dictionary<string, object> Focus(Dictionary<string, object> args)
         {
             float x = Number(args, "x", float.NaN), z = Number(args, "z", float.NaN);
@@ -68,7 +62,6 @@ namespace BoscaliSummer.Modules.Command.Runtime
             };
         }
 
-        // The old grid label ("FRONT 3/-2") is not a place name; a board that prints one has lost the place book.
         private static readonly Regex GridLabel = new Regex(@"^\s*FRONT\s*-?\d+\s*/\s*-?\d+\s*$", RegexOptions.IgnoreCase);
 
         private static void NoteName(string name, StringBuilder names, ref int idLike)
@@ -78,7 +71,6 @@ namespace BoscaliSummer.Modules.Command.Runtime
             names.Append(name ?? "");
         }
 
-        // view, map and check: what the hub built, the map's pose, and the model's differences from the host's own snapshot (must be 0).
         private static void AddHub(Dictionary<string, object> r)
         {
             StrViewHub hub = StrViewHub.Active;
@@ -105,7 +97,7 @@ namespace BoscaliSummer.Modules.Command.Runtime
                 { "credits", vm.Wave.Present ? vm.Wave.Credits : -1 }, { "perWave", vm.Wave.Present ? vm.Wave.PerWave : -1 },
                 { "cost", vm.Wave.Cost }, { "pool", vm.Wave.Pool }, { "held", vm.Wave.Held ? 1 : 0 }, { "affordable", (int)vm.Wave.Affordable },
             };
-            // What the pilot reads, not what the engine sent: the four header tiles (1 = a value, 0 = a dash) and the place names the board prints.
+
             var tiles = new Dictionary<string, object>();
             for (int i = 0; i < vm.Tiles.Length; i++)
                 tiles[(vm.Tiles[i].Key ?? "tile" + i).ToLowerInvariant()] = !string.IsNullOrEmpty(vm.Tiles[i].Value) && vm.Tiles[i].Value != StrWords.Dash ? 1 : 0;
@@ -162,7 +154,7 @@ namespace BoscaliSummer.Modules.Command.Runtime
                     SortieLink link = sorties.Objectives[i]?.Link;
                     if (link != null && link.Tied && link.OperationLive) tied++;
                 }
-            // The lanes the board lists: the first MaxFronts of the snapshot, minus the operation's own front while an operation is on the board (the hero lane carries it, StrViewBuilder).
+
             int lanes = 0;
             TheaterFrontView[] fronts = snap?.Fronts;
             string opKey = vm.Mode == StrBoardMode.Operation ? snap?.Operation?.TargetKey : null;

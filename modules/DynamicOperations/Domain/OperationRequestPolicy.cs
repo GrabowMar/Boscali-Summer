@@ -2,7 +2,6 @@ namespace BoscaliSummer.Modules.DynamicOperations.Domain
 {
     internal static class OperationRequestPolicy
     {
-        // A real action supersedes an outstanding read query; actions never supersede actions.
         public static bool Allows(bool pending, int pendingOperationId, int requestedOperationId, float sinceLastQuery) =>
             (!pending || pendingOperationId <= 0 && requestedOperationId > 0) &&
             (requestedOperationId > 0 || sinceLastQuery >= 2f);

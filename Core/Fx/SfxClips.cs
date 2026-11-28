@@ -5,11 +5,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Core.Fx
 {
-    /// <summary>
-    /// Shared, borrowed clips from the offline audio catalogue. Physical category folders do not change the stable
-    /// BoscaliSummer.Sfx.&lt;id&gt;.wav resource IDs. Decode once on the Unity main thread, inside fixed retained-memory bounds;
-    /// unknown IDs allocate no cache entry. Callers never destroy these clips. Clear only after their sources stop.
-    /// </summary>
     internal static class SfxClips
     {
         private const int SampleRate = 22050;
@@ -61,7 +56,7 @@ namespace BoscaliSummer.Core.Fx
                 Increment(ref rejected);
                 return null;
             }
-            // Unity can destroy a clip while its managed wrapper still exists: forget its accounting before reloading.
+
             if (clips.TryGetValue(name, out Cached cached))
             {
                 if (cached.Clip != null || ReferenceEquals(cached.Clip, null)) return cached.Clip;
@@ -75,7 +70,7 @@ namespace BoscaliSummer.Core.Fx
             try
             {
                 byte[] bytes = EmbeddedResources.ReadAll(typeof(SfxClips).Assembly, resource, MaxFileBytes);
-                // Conservative preflight avoids allocating a PCM buffer when there is no room to retain it.
+
                 if (bytes != null && decodedBytes + (long)bytes.Length * 2 <= MaxDecodedBytes)
                 {
                     float[] samples = PcmWav.Decode(bytes, SampleRate);
@@ -95,7 +90,7 @@ namespace BoscaliSummer.Core.Fx
             }
             if (clip == null) Increment(ref failed); else Increment(ref decodes);
             decodedBytes += retained;
-            clips[name] = new Cached(clip, retained); // one failed known resource is checked only once
+            clips[name] = new Cached(clip, retained);
             return clip;
         }
 

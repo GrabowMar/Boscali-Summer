@@ -77,7 +77,6 @@ public static class BuildSceneryInstancing
         GraphicsSettings.defaultRenderPipeline = pipeline;
         QualitySettings.renderPipeline = pipeline;
 
-        // The live game controls fog and shadow variants, so keep them in the scratch bake.
         var graphics = new SerializedObject(AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/GraphicsSettings.asset")[0]);
         graphics.FindProperty("m_FogStripping").intValue = 1;
         foreach (string mode in new[] { "Linear", "Exp", "Exp2" }) graphics.FindProperty("m_FogKeep" + mode).boolValue = true;

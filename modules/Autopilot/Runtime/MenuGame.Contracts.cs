@@ -6,14 +6,6 @@ using BoscaliSummer.Modules.Autopilot.Domain;
 
 namespace BoscaliSummer.Modules.Autopilot.Runtime
 {
-    /// <summary>
-    /// Boscali integrations, each through its owner's narrow contract: the camera mark and armed support
-    /// (<see cref="ICameraTargetService"/>), OPS perks (<see cref="IOpsPerks"/>), SKYWELL, squad exfil, the local radio
-    /// (<see cref="IRadioRemote"/>), team brevity calls (<see cref="IQuickCalls"/>), the wing (<see cref="IWingOrders"/>), the TAC BOARD options
-    /// (<see cref="ITacBoardSettings"/>), the kneeboard (<see cref="IKneeboardGallery"/>), the visor
-    /// terrain (<see cref="IVisorTerrainSettings"/>) and the contributed TGT preset page (<see cref="IRadialMenuPage"/>). A missing owner leaves its fields at their
-    /// defaults, so the pure catalog hides the rows.
-    /// </summary>
     internal static partial class MenuGame
     {
         private const int MaxCalls = 12, MaxFilters = 8;
@@ -72,7 +64,6 @@ namespace BoscaliSummer.Modules.Autopilot.Runtime
             w.CanExfil = Service<IAirAssaultOrders>()?.CanRequestExfil == true;
         }
 
-        /// <summary>One on/off option of an owner, by the slug the catalog's switch tables name it with.</summary>
         private sealed class Flag<T>
         {
             public Flag(Func<T, bool> get, Action<T, bool> set) { Get = get; Set = set; }
@@ -96,7 +87,6 @@ namespace BoscaliSummer.Modules.Autopilot.Runtime
             ["ar/fx"] = new Flag<ITacBoardSettings>(b => b.HudFx, (b, v) => b.HudFx = v),
         };
 
-        /// <summary>The HUD category's available controls; the scope index follows the menu order rather than the enum.</summary>
         private static void ReadBoard(MenuWorld w)
         {
             ITacBoardSettings board = Service<ITacBoardSettings>();
@@ -111,7 +101,6 @@ namespace BoscaliSummer.Modules.Autopilot.Runtime
             foreach (KeyValuePair<string, Flag<ITacBoardSettings>> flag in ArFlags) if (flag.Value.Get(board)) w.ArSwitches.Add(flag.Key);
         }
 
-        /// <summary>The cabin: the kneeboard card, and the visor's terrain grid (listed under HUD).</summary>
         private static void ReadCabin(MenuWorld w)
         {
             IKneeboardGallery cards = Service<IKneeboardGallery>();
@@ -156,7 +145,6 @@ namespace BoscaliSummer.Modules.Autopilot.Runtime
                 w.Shapes.Add(new WorldShape { Name = wing.ShapeLabel(i), Family = wing.ShapeFamily(i), Active = wing.ShapeActive(i) });
         }
 
-        /// <summary>The TGT quick slots (Command's page), listed under TARGETS as TARGET FILTERS.</summary>
         private static void ReadFilters(MenuWorld w)
         {
             IRadialMenuPage page = Service<IRadialMenuPage>();
@@ -172,10 +160,6 @@ namespace BoscaliSummer.Modules.Autopilot.Runtime
 
         private static string FilterName(string label) => label.EndsWith(FilterOn, StringComparison.Ordinal) ? label.Substring(0, label.Length - FilterOn.Length) : label;
 
-        /// <summary>
-        /// Binds a row to an owner list entry by the id slug of its label, looked up when the row is PRESSED: the owner's list shifts as perks come off cooldown or
-        /// formations stop suiting the wing, and a closure bound to a build-time index would press a neighbour (the wrong, costly perk).
-        /// </summary>
         private static Action BySlug<T>(string id, string prefix, Func<T, int> count, Func<T, int, string> label, Action<T, int> press) where T : class
         {
             string slug = id.Substring(prefix.Length);
@@ -254,14 +238,11 @@ namespace BoscaliSummer.Modules.Autopilot.Runtime
             return null;
         }
 
-        /// <summary>The value of the step after the one nearest <paramref name="value"/>, wrapping: what a press of a cycle row over a float option sets.</summary>
         private static float Next(float[] steps, float value) => steps[(MenuCatalog.Nearest(steps, value) + 1) % steps.Length];
 
-        /// <summary>The next scope in menu order (ON, OFF).</summary>
         private static void CycleScope(ITacBoardSettings board) =>
             board.ScopeMode = MenuCatalog.ScopeAt((MenuCatalog.ScopeIndex(board.ScopeMode) + 1) % MenuCatalog.BoardScopes.Length);
 
-        /// <summary>Statement over the TAC BOARD options, looked up again when the row is pressed.</summary>
         private static Action OnBoard(Action<ITacBoardSettings> run) =>
             () => { ITacBoardSettings board = Service<ITacBoardSettings>(); if (board != null) run(board); };
 

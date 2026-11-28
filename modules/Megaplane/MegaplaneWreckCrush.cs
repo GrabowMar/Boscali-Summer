@@ -3,8 +3,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Megaplane
 {
-    /// <summary>One local compression crease where the airframe first struck solid ground.
-    /// Both LODs and their attached parts use the same deformation in original aircraft coordinates.</summary>
     internal sealed class MegaplaneWreckCrush : MonoBehaviour
     {
         private const float Length = 11f, Width = 8f, Depth = 6f, MaxDent = 1.85f;
@@ -37,8 +35,6 @@ namespace BoscaliSummer.Modules.Megaplane
             return crush;
         }
 
-        // Signed displacement along the contact normal and its exact derivative. Cubic
-        // falloff gives a smooth, stationary border; opposite panels beyond the depth band stay put.
         private float Displacement(Vector3 p, out Vector3 gradient)
         {
             Vector3 d = p-contact;
@@ -85,8 +81,7 @@ namespace BoscaliSummer.Modules.Megaplane
                         changed = true;
                     }
                     vertices[i] += fromPiece.MultiplyVector(inward*offset);
-                    // For J = I + inward ⊗ gradient, transport split normals by J^-T
-                    // and tangents by J. UV seams, normal maps and hard panel edges survive.
+
                     if (normals.Count == vertices.Count)
                     {
                         Vector3 n = normalToPiece.MultiplyVector(normals[i]);
@@ -123,7 +118,6 @@ namespace BoscaliSummer.Modules.Megaplane
 
         internal void Finish()
         {
-            // Free temporary vertex buffers after construction. Settled wrecks can persist for minutes.
             filters.Clear(); filters.TrimExcess();
             vertices.Clear(); vertices.TrimExcess();
             normals.Clear(); normals.TrimExcess();

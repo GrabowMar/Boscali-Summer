@@ -3,19 +3,12 @@ using BoscaliSummer.Core.Math;
 
 namespace BoscaliSummer.Modules.Weather.Domain
 {
-    /// <summary>
-    /// The 14 columns of one thin layer, mid (altocumulus / altostratus) or high (cirrus / cirrocumulus / cirrostratus)
-    /// (spec 4.1 "Layer x2", 4.3). All floats so a keyframe blend is a plain lerp. <see cref="Cells"/>,
-    /// <see cref="Ripples"/>, <see cref="Streaks"/> and <see cref="Veil"/> are continuous weights that the shader
-    /// normalises, so a fade between two layer kinds never switches category.
-    /// </summary>
     internal struct SkyLayer
     {
-        /// <summary>A layer with less cover than this is absent: it draws nothing and inherits its neighbour's geometry in a blend.</summary>
         public const float PresentCover = 0.02f;
 
         public float Base, Thick, Cover;
-        /// <summary>Feature period on the period ladder (Ladder.PeriodMetres); fractional only inside a ramp.</summary>
+
         public float PeriodRung;
         public float Softness, Detail, Strength;
         public float Cells, Ripples, Streaks, Veil;
@@ -24,7 +17,6 @@ namespace BoscaliSummer.Modules.Weather.Domain
         public float Top => Base + Thick;
         public bool Present => Cover >= PresentCover;
 
-        /// <summary>The old single middle layer (MidCover / MidSheet) as the new columns, for the seven designated class skies.</summary>
         public static SkyLayer LegacyMid(float cover, float sheet)
         {
             float s = Scalar.Clamp01(sheet);
@@ -38,7 +30,6 @@ namespace BoscaliSummer.Modules.Weather.Domain
             };
         }
 
-        /// <summary>The old single high layer (HighCover / HighVeil) as the new columns.</summary>
         public static SkyLayer LegacyHigh(float cover, float veil)
         {
             float v = Scalar.Clamp01(veil);
@@ -53,30 +44,20 @@ namespace BoscaliSummer.Modules.Weather.Domain
         }
     }
 
-    /// <summary>
-    /// One sky: the low-cloud genus, two thin layers and the CPU-only weather columns, all floats so a keyframe blend
-    /// is a plain lerp (spec 4.1). <see cref="SkyColumns"/> flattens it to the 57-float row the baked tape stores and
-    /// the shader reads. A sky has exactly one low genus, one base and one deck depth.
-    /// </summary>
     internal struct SkyParams
     {
-        // Low genus (shader rows 0-2).
         public float LobeRung, PuffDepth, BaseSharp, BaseWobble, Dome, Billow, Anvil, DeckDepth, DeckSmooth, Streets;
-        /// <summary>Baked (SkyDerived): the horizon deck's cover and depth.</summary>
+
         public float HorizonCover, HorizonDepth;
 
-        // Thin layers (shader rows 3-6 and 7-10).
         public SkyLayer Mid, High;
 
-        // CPU only.
         public float CloudBase, SheetCover, CumulusCover, CapacityCover;
-        /// <summary>Baked per tape texel, never authored: the activation level of a cumulus group centred here (spec 4.1, 6).</summary>
+
         public float CumulusLevel;
         public float Convective, Severity, BaseVariation, StratRain, RainBase;
         public float WindFactor, Turbulence, Haze, Qnh, Temperature, OpacityMid, OpacityHigh;
 
-        /// <summary>The two ends of a lerp from <paramref name="a"/> to <paramref name="b"/> as <see cref="Lerp"/> blends them: an absent layer has taken the other side's geometry. They do not depend
-        /// on t, so a caller lerping the same pair at many t (the baker, along a ramp) makes them once and calls <see cref="LerpBetween"/>.</summary>
         public static void LerpEnds(in SkyParams a, in SkyParams b, out SkyParams x, out SkyParams y)
         {
             x = a; y = b;
@@ -84,13 +65,10 @@ namespace BoscaliSummer.Modules.Weather.Domain
             Inherit(ref x.High, in b.High); Inherit(ref y.High, in a.High);
         }
 
-        /// <summary><see cref="Lerp"/> from the ends <see cref="LerpEnds"/> made.</summary>
         public static SkyParams LerpBetween(in SkyParams x, in SkyParams y, float t)
         {
             SkyParams result = Blend(x, y, t);
-            // Aspect and RippleWavelength divide the noise coordinate, so lerping them would slide the pattern through scales across a
-            // ramp (spec 6: noise is never sampled at a scale that varies in space or time). Hold them at the nearer keyframe's value;
-            // the texel lerp of the baked tape softens the step over one texel (732 m).
+
             Hold(ref result.Mid, in x.Mid, in y.Mid, t);
             Hold(ref result.High, in x.High, in y.High, t);
             return result;
@@ -102,8 +80,6 @@ namespace BoscaliSummer.Modules.Weather.Domain
             layer.RippleWavelength = t < 0.5f ? from.RippleWavelength : to.RippleWavelength;
         }
 
-        /// <summary>Plain lerp of all 57 columns (CumulusLevel included) with no layer inheritance and no hold: what the tape texel lerp does on the CPU and the GPU.
-        /// Field by field with the same a + (b - a) * t per column as the array lerp it replaced (<see cref="SkyColumns.ReadBlend"/> is its twin over the baked array): no copies, no scratch.</summary>
         public static SkyParams Blend(in SkyParams a, in SkyParams b, float t)
         {
             var r = new SkyParams();
@@ -178,16 +154,13 @@ namespace BoscaliSummer.Modules.Weather.Domain
         }
     }
 
-    /// <summary>The column table of <see cref="SkyParams"/>: array order, names and where each column sits in the shader texture.</summary>
     internal static class SkyColumns
     {
         public const int Count = 57;
 
-        // Columns that are read on their own, without building a row (see Names; the lattices and the baked tape's layer scan).
         public const int PuffDepthAt = 1, StreetsAt = 9, MidBaseAt = 12, HighBaseAt = 26, CloudBaseAt = 40,
             CumulusLevelAt = 44, ConvectiveAt = 45, SeverityAt = 46;
 
-        /// <summary>Shader texture row of each column, or -1 for CPU-only columns (spec 7.2: rows 0-2 low genus, 3-6 mid, 7-10 high).</summary>
         public static readonly sbyte[] GpuRow =
         {
             0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2,
@@ -330,7 +303,6 @@ namespace BoscaliSummer.Modules.Weather.Domain
             return s;
         }
 
-        /// <summary>The lerp of two rows of a column array: <c>Read(d, at1)</c> blended toward <c>Read(d, at2)</c> by t, column by column as a + (b - a) * t, without building the two rows.</summary>
         public static SkyParams ReadBlend(float[] d, int at1, int at2, float t)
         {
             var s = new SkyParams();
@@ -394,9 +366,7 @@ namespace BoscaliSummer.Modules.Weather.Domain
             return s;
         }
 
-        /// <summary>One column of a lerp: the expression every blend uses (kept in one place so the twins cannot drift).</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         internal static float L(float a, float b, float t) => a + (b - a) * t;
-
     }
 }

@@ -8,7 +8,6 @@ namespace BoscaliSummer.Modules.Command.Domain
         internal const int MaximumFactions = 8;
         private readonly Dictionary<int, float> values = new Dictionary<int, float>();
 
-        // Lock contract rewards when offered so later morale changes do not alter payouts.
         internal static float ContractMultiplier(float morale) =>
             morale >= 50f ? 1f + (morale - 50f) * 0.002f : 0.8f + morale * 0.004f;
 

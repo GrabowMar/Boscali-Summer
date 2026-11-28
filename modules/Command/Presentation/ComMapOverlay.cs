@@ -39,9 +39,6 @@ namespace BoscaliSummer.Modules.Command.Presentation
         private int lastBakeTexH;
         private bool hasBakedTexture;
 
-        // The raster bake is plain array work, so it runs on a worker over this private copy of
-        // the published grid (which the main thread keeps changing). The lastBake* fields above
-        // describe the bake that was last requested, whether or not it has landed yet.
         private sealed class BakeJob
         {
             internal Task Task;
@@ -57,22 +54,12 @@ namespace BoscaliSummer.Modules.Command.Presentation
         private bool bakeFaultLogged;
         private bool textureClear;
 
-        /// <summary>
-        /// The faction control field shared with host ingress queries.
-        /// </summary>
         public TacticalSectorGrid Grid => sectorGrid;
 
-        // ------------------------------------------------------------ map layers
-        // The MAP bezel switches these two layers for the session; the config entries stay
-        // the authority for their starting state and for the SET screen.
-
-        /// <summary>True once the map is on screen and the overlay can be drawn at all.</summary>
         public bool LayersAvailable => initialized && dynamicMap != null;
 
-        /// <summary>Whether the last pass resolved a faction headquarters to derive control from.</summary>
         public bool HasControlData => gridHq != null;
 
-        /// <summary>The cell size actually in use, after any theater-driven coarsening.</summary>
         public float CellMetres => sectorGrid != null ? sectorGrid.CellSize : 0f;
 
         public bool ControlFieldVisible => settings != null && settings.FrontlinesOverlay.Value;
@@ -125,11 +112,8 @@ namespace BoscaliSummer.Modules.Command.Presentation
                 overlayTexture = null;
             }
 
-            // A territory view may share this grid with another reader. Drop our reference
-            // instead of clearing a field owned by that service.
             sectorGrid = FreshGrid();
 
-            // A bake still running keeps its own copy and pixels; nobody will read the result.
             if (pendingBake != null) pendingBake.Discard = true;
             pendingBake = null;
             bakeGrid = null;
@@ -198,7 +182,6 @@ namespace BoscaliSummer.Modules.Command.Presentation
             bool quickMap = !isMapMaximized && Runtime.MapHoldKey.ShowOverlays;
             bool showOverlay = isMapMaximized || quickMap;
 
-            // Build the raster and vector map surfaces when the large map or held Quick Map opens.
             if (showOverlay && !initialized) TryInitialize();
 
             if (overlayObj != null && overlayObj.activeSelf != showOverlay)
@@ -212,7 +195,6 @@ namespace BoscaliSummer.Modules.Command.Presentation
                 if (overlayImage.color != tint) overlayImage.color = tint;
             }
 
-            // Ensure overlay stays parented to mapImage with stretch anchors
             if (showOverlay && overlayObj != null && dynamicMap.mapImage != null && overlayObj.transform.parent != dynamicMap.mapImage.transform)
             {
                 overlayObj.transform.SetParent(dynamicMap.mapImage.transform, false);
@@ -250,7 +232,6 @@ namespace BoscaliSummer.Modules.Command.Presentation
                 wrapMode = TextureWrapMode.Clamp
             };
 
-            // Immediately clear to transparent pixels so the overlay never shows uninitialized grey memory
             textureClear = false;
             ClearTexture(texW, texH);
 
@@ -269,16 +250,12 @@ namespace BoscaliSummer.Modules.Command.Presentation
             textureClear = true;
         }
 
-        /// <summary>
-        /// Uploads a finished bake. Runs on the main thread from Update; never waits for a bake
-        /// that is still running.
-        /// </summary>
         private void PollBake()
         {
             BakeJob job = pendingBake;
             if (job == null || !job.Task.IsCompleted) return;
             pendingBake = null;
-            // The front may have moved while the worker ran: look again at once.
+
             nextGridUpdate = 0f;
             if (job.Task.IsFaulted && job.Error == null) job.Error = job.Task.Exception?.GetBaseException();
             if (job.Error != null)
@@ -293,7 +270,6 @@ namespace BoscaliSummer.Modules.Command.Presentation
             if (job.Discard || job.Pixels == null) return;
             if (overlayTexture == null || overlayTexture.width != job.Width || overlayTexture.height != job.Height)
             {
-                // The texture was replaced while the worker ran: this picture no longer fits.
                 hasBakedTexture = false;
                 return;
             }
@@ -302,7 +278,6 @@ namespace BoscaliSummer.Modules.Command.Presentation
             textureClear = false;
         }
 
-        /// <summary>Snapshots the shown grid into the private bake grid and bakes it on a worker.</summary>
         private void StartBake(int texW, int texH, float overlayAlpha)
         {
             if (bakeGrid == null || !bakeGrid.SharesBakeLayout(sectorGrid)) bakeGrid = sectorGrid.NewBakeTwin();
@@ -344,8 +319,6 @@ namespace BoscaliSummer.Modules.Command.Presentation
             EnsureFrontlineGraphic(mapImageRect);
             SetOverlayVisible(DynamicMap.mapMaximized);
 
-            // Draw the tint directly above the terrain image; the front line goes last so it
-            // reads over the trench trace that the Trenches overlay draws between the two.
             overlayObj.transform.SetAsFirstSibling();
 
             initialized = true;
@@ -390,7 +363,7 @@ namespace BoscaliSummer.Modules.Command.Presentation
 
             try
             {
-                FactionHQ localHq = dynamicMap.HQ;   // the local player's own side only: a spectator never borrows another faction's intelligence
+                FactionHQ localHq = dynamicMap.HQ;
                 if (localHq != gridHq)
                 {
                     gridHq = localHq;
@@ -421,8 +394,6 @@ namespace BoscaliSummer.Modules.Command.Presentation
                     overlayImage.enabled = localHq != null && showSectors;
                 }
 
-                // 4. Fast Procedural Texture Bake (dirty-checked)
-                // A moving front changes the hash every refresh; hash-only re-bakes wait out BakeMinInterval (the change stays pending).
                 bool bakeDirty = !hasBakedTexture
                     || (lastBakeDisplayHash != sectorGrid.DisplayHash && Time.unscaledTime - lastBakeTime >= BakeMinInterval)
                     || lastBakeShowSectors != showSectors
@@ -430,8 +401,6 @@ namespace BoscaliSummer.Modules.Command.Presentation
                     || lastBakeTexW != texW
                     || lastBakeTexH != texH;
 
-                // Nothing to draw (hidden, or fully transparent): clearing is cheap, so it stays here,
-                // and any bake still running holds a picture that must not land over it.
                 bool clearOnly = !showSectors || !float.IsFinite(overlayAlpha) || overlayAlpha <= 0f;
                 bool requested = false;
                 if (bakeDirty && clearOnly)
@@ -440,8 +409,7 @@ namespace BoscaliSummer.Modules.Command.Presentation
                     ClearTexture(texW, texH);
                     requested = true;
                 }
-                // One bake at a time: a request that arrives while the worker is busy simply stays
-                // dirty and is asked again once the running bake has landed (newest state wins).
+
                 else if (bakeDirty && pendingBake == null)
                 {
                     StartBake(texW, texH, overlayAlpha);
@@ -461,8 +429,6 @@ namespace BoscaliSummer.Modules.Command.Presentation
 
                 if (frontlineGraphic != null)
                 {
-                    // The line is the front: it must sit above the trench trace, which is
-                    // initialised last in its own scene pass.
                     Transform parent = frontlineGraphic.transform.parent;
                     if (parent != null && frontlineGraphic.transform.GetSiblingIndex() != parent.childCount - 1)
                         frontlineGraphic.transform.SetAsLastSibling();

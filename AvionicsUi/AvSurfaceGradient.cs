@@ -3,8 +3,6 @@ using UnityEngine.UI;
 
 namespace NOAvionics
 {
-    /// <summary>UIEffect's rect-space vertex gradient, reduced to two colours for instrument plates.
-    /// Source and MIT notice: ThirdParty/UIEffect/NOTICE.txt. No material instance or update loop.</summary>
     [DisallowMultipleComponent]
     public sealed class AvSurfaceGradient : BaseMeshEffect
     {

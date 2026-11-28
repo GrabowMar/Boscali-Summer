@@ -1,13 +1,7 @@
 namespace NOAvionics
 {
-    /// <summary>The one house palette (Portal). Kept as an enum so config and overrides stay keyed by name.</summary>
     public enum AvThemeId { Portal, Steel, Ace, Phosphor, FieldOps, Amber, Glass, NightOps, Custom }
 
-    /// <summary>
-    /// Where the v2 sheets live and how a palette is layered over the base sheet. A palette is a
-    /// single :root block of colour roles; the base sheet references roles only, so composing is
-    /// "palette text, then base text" and the palette's variables are defined before any rule.
-    /// </summary>
     public static class AvThemes
     {
         public const string BaseResource = "NOAvionics.avionics.fui.avss";
@@ -17,17 +11,11 @@ namespace NOAvionics
         public static string OverrideFile(AvThemeId id) => "NOAvionics/avionics." + Slug(id) + ".avss";
         public static string Compose(string palette, string baseSheet) => (palette ?? "") + "\n" + (baseSheet ?? "");
 
-        /// <summary>Display names in enum order, as the SET scheme board prints them.</summary>
         public static readonly string[] Names =
         {
             "PORTAL", "STEEL", "ACE", "PHOSPHOR", "FIELD OPS", "AMBER CRT", "GLASS MFD", "NIGHT OPS", "CUSTOM",
         };
 
-        /// <summary>
-        /// The pilot's own palette from three knobs: the hue of keys and selection, the hue of the glass, and how
-        /// much of that hue the glass carries (0 = neutral grey, 1 = saturated). Caution stays amber and danger
-        /// red whatever is chosen, and every text role is lifted until it reads at 4.5:1 on the raised surface.
-        /// </summary>
         public static string CustomPalette(float keyHue, float glassHue, float glassTint)
         {
             float t = glassTint < 0f ? 0f : glassTint > 1f ? 1f : glassTint;
@@ -43,7 +31,7 @@ namespace NOAvionics
                 Role("ink-dim", Lift(Hsv(glassHue, 0.14f * t, 0.78f), raised), null) +
                 Role("ink-muted", Lift(Hsv(glassHue, 0.18f * t, 0.66f), raised), null) +
                 Role("key", key, null) + Role("select", key, null) + Role("ready", key, null) +
-                // effort: the STR main-effort role other branches add to every palette; harmless until then.
+
                 "  caution: #F5BA56;\n  effort: #F5BA56;\n  danger: #FF695B;\n" + Role("info", info, null) +
                 Role("inert", Hsv(glassHue, 0.40f * t, 0.33f), "a6") + "  friendly: friendly;\n  hostile: hostile;\n}\n";
         }
@@ -54,7 +42,6 @@ namespace NOAvionics
         private static string Byte(float v) =>
             ((int)System.Math.Round((v < 0f ? 0f : v > 1f ? 1f : v) * 255f)).ToString("X2", System.Globalization.CultureInfo.InvariantCulture);
 
-        // Toward white in small steps until the ink clears 4.6:1 on the lightest surface it sits on.
         private static Rgba Lift(Rgba ink, Rgba back)
         {
             for (int i = 0; i < 24 && Rgba.Contrast(ink, back) < 4.6f; i++)
@@ -95,7 +82,6 @@ namespace NOAvionics
         }
     }
 
-    /// <summary>Operational state of a chip, row, metric or alert. Colour always travels with a word or glyph (R1).</summary>
     public enum AvState { Inert, Ready, Caution, Danger, Info }
 
     public static class AvStates

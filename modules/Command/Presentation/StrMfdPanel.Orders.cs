@@ -5,8 +5,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Command.Presentation
 {
-    // STR BOARD's ORDERS IN FORCE: what the doctrine, the decisions, the cabinet and the war support thresholds are doing to the war right
-    // now, ours then theirs, then the next threshold. Read from the nation view (StrNation); hidden while the layer is off. Plain rows, no links.
     internal sealed partial class StrMfdPanel
     {
         private readonly AvRow[] orders = new AvRow[PoliticsText.MaxOrders];
@@ -40,7 +38,6 @@ namespace BoscaliSummer.Modules.Command.Presentation
             }
         }
 
-        /// <summary>The orders' share of the nation key: what they print, by whole second.</summary>
         private static int OrdersKey(NationView v)
         {
             unchecked

@@ -1,6 +1,5 @@
 namespace BoscaliSummer.Modules.Wing.Domain.Pure
 {
-    /// <summary>Which doctrine axes a scope flies differently from its stance (the * and the outlined base value on ORDERS).</summary>
     internal static class StanceDiff
     {
         public static int Mask(byte[] live, byte[] stance)

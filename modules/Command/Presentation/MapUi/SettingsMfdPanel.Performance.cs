@@ -3,15 +3,12 @@ using BoscaliSummer.Core.Ui;
 
 namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 {
-    /// <summary>PERF: the presets, the cost dials the features publish, the map grid budget and maintenance. The switches a preset moves live on PANELS and VISUALS, not here.</summary>
     internal sealed partial class SettingsMfdPanel
     {
         private void BuildPerformancePage(AvFlow flow, int page)
         {
             if (clientSettings != null && clientSettings.Rows.Count > 0)
             {
-                // One click sets every switch a feature tagged with a preset, on any tab, plus PANELS' PANEL FX and blur.
-                // Sound, comfort, master switches and the frame limit are never touched.
                 int[] fxTier = { (int)AvFxTier.Full, (int)AvFxTier.Lite, (int)AvFxTier.Off };
                 flow.Section(AvIcon.Gauge, "PRESET", "ONE CLICK · ALSO SETS VISUALS, PANELS");
                 var preset = flow.Add(AvSegmented.Strip(flow.Content, ClientPreset.Names,
@@ -38,7 +35,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 BuildBoardRows(flow, page, CPerf);
             }
 
-            // Command's own budget: how often the map's sector grid is rebuilt.
             flow.Section(AvIcon.Map2, "MAP GRID", "CPU");
             var grid = flow.Add(new SetRingRow(flow.Content));
             EntryRing(flow, grid, page, "SECTOR REFRESH", settings.GridRefreshInterval, .2f, 2f, .1f, v => AvNum.Seconds(v, 1),

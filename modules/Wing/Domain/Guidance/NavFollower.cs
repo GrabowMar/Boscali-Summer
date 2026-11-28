@@ -1,10 +1,6 @@
 using BoscaliSummer.Core.Math;
 namespace BoscaliSummer.Modules.Wing.Domain
 {
-    /// <summary>NAV for the player's own autopilot (spec WMC rebuild §ROUTE: "your autopilot flies the route you drew"): a
-    /// heading hold steered to the active point, which is captured within <see cref="CaptureRadius"/> and then the next one's
-    /// turn; a point's altitude (never below the terrain floor plus <see cref="Clearance"/>) and speed (never below the safe
-    /// minimum) become the held targets when it sets them. After the last point the autopilot keeps the last leg's heading.</summary>
     internal sealed class NavFollower
     {
         public static float MinCapture = 600f, LeadSeconds = 12f, Clearance = 150f;
@@ -30,8 +26,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             haveFrom = false;
         }
 
-        /// <summary>Steers <paramref name="spec"/> for this tick; false once the route is flown (or none is loaded).
-        /// <paramref name="floorY"/> is the terrain ahead (NaN unknown); <paramref name="minSpeed"/> the slowest safe speed.</summary>
         public bool Step(Vec3 position, float speed, float floorY, float minSpeed, ref HoldSpec spec)
         {
             if (!Active) return false;
@@ -49,7 +43,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             Index++;
             if (Index >= Count)
             {
-                // The last leg's bearing, not the bearing from wherever the capture happened (review R2).
                 if (leg.Horizontal.SqrLength > 1f) spec.HeadingDeg = Vec3.HeadingDeg(leg);
                 Active = false;
                 spec.Lateral = LateralHold.Heading;
@@ -59,8 +52,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             return true;
         }
 
-        /// <summary>Within the radius, or past the point along the leg: a point inside the 30-degree turn circle is never flown
-        /// over, and pure pursuit would orbit it forever (review R2 I1; the planner's own rule, WingPlanner.Reached).</summary>
         private bool Reached(Vec3 position, Vec3 point, float radius)
         {
             Vec3 at = new Vec3(position.X, 0f, position.Z);

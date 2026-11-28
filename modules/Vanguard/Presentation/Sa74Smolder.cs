@@ -14,9 +14,6 @@ using UnityEngine.Rendering.Universal;
 
 namespace BoscaliSummer.Modules.Vanguard.Presentation
 {
-    /// <summary>Affected-zone charring and simplified vanilla burns/smoke after the SA-74N burst.
-    /// Ground charring touches only the affected blast zone; fires clone vanilla DamageParticles and
-    /// Fuel Depot smoke systems over a bounded camera-nearest pool.</summary>
     [DefaultExecutionOrder(1900)]
     internal sealed class Sa74Smolder : MonoBehaviour, ISceneService
     {
@@ -136,7 +133,7 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
                 float distance = minR + Sa74Firestorm.Hash(seed) * (maxR - minR);
                 float angle = i * 2.39996323f + Sa74Firestorm.Hash(seed + 7u);
                 Vector3 above = centre + new Vector3(Mathf.Cos(angle) * distance, 20000f, Mathf.Sin(angle) * distance);
-                // Only affected land burns: misses over open water are skipped.
+
                 if (!Physics.Raycast(above, Vector3.down, out RaycastHit hit, 45000f, PhysicsLayers.StaticsMask, QueryTriggerInteraction.Ignore) ||
                     hit.point.y <= Datum.LocalSeaY + 1f) continue;
                 candidates[count++] = new Candidate
@@ -150,7 +147,6 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
             return true;
         }
 
-        /// <summary>Chars only the affected ground in the terrain's whole-map colour, AO and vegetation splats.</summary>
         private void Char(float age)
         {
             if (count == 0) return;
@@ -171,7 +167,7 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
                 {
                     Material material = renderer.sharedMaterial;
                     if (material == null || !material.HasProperty("_macro_basecolor") || grounds.Exists(ground => ground.Material == material)) continue;
-                    // The sea shares the macro slot; the firestorm chars land, never the water texture.
+
                     if (level != null && level.ocean != null && renderer.transform.IsChildOf(level.ocean.transform)) continue;
                     if (grounds.Count >= 20) break;
                     foreach (string property in GroundMaps)
@@ -179,7 +175,7 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
                         Texture original = material.HasProperty(property) ? material.GetTexture(property) : null;
                         if (original == null || original is RenderTexture || original.width < 16) continue;
                         bool cover = property != "_macro_basecolor" && property != "_macro_ao";
-                        // ponytail: colour up to 4096 square, AO and cover weights up to 2048, while burned land exists.
+
                         int limit = cover || property == "_macro_ao" ? 2048 : 4096;
                         var burned = new RenderTexture(Mathf.Min(limit, original.width), Mathf.Min(limit, original.height), 0, RenderTextureFormat.ARGB32,
                             cover || property == "_macro_ao" ? RenderTextureReadWrite.Linear : RenderTextureReadWrite.sRGB)
@@ -306,7 +302,7 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
                         (Datum.origin.TransformPoint(candidates[b].Position) - eye).sqrMagnitude));
             if (selected.Count > Sa74Firestorm.ActivePool)
                 selected.RemoveRange(Sa74Firestorm.ActivePool, selected.Count - Sa74Firestorm.ActivePool);
-            // shortcut: cap active vanilla particle emitters at 24 camera-nearest sites; raise ActivePool if wide scenes look sparse.
+
             foreach (BurnRig rig in pool)
                 if (rig.SiteIndex >= 0 && !selected.Contains(rig.SiteIndex)) ReleaseRig(rig);
             foreach (int idx in selected)
@@ -603,7 +599,6 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
             if (charMaterial != null) Destroy(charMaterial);
             foreach (Ground ground in grounds)
             {
-                // The terrain material is a shared asset: always hand its own texture back.
                 if (ground.Material != null) ground.Material.SetTexture(ground.Property, ground.Original);
                 if (ground.Burned != null) { ground.Burned.Release(); Destroy(ground.Burned); }
             }

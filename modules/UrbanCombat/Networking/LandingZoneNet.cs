@@ -10,7 +10,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Garrisons
 {
-    /// <summary>Client intent: this pilot's landing zone moved (HasZone) or cleared.</summary>
     [NetworkMessage]
     internal struct LandingZoneOrder
     {
@@ -19,7 +18,6 @@ namespace BoscaliSummer.Garrisons
         public float X, Z;
     }
 
-    /// <summary>The host applied a pilot's zone (ground height resolved): every peer keeps the same aim for that launcher's drops.</summary>
     [NetworkMessage]
     internal struct LandingZoneEvent
     {
@@ -29,12 +27,6 @@ namespace BoscaliSummer.Garrisons
         public float X, Y, Z;
     }
 
-    /// <summary>
-    /// Landing-zone transport (see <see cref="ILandingZone"/>). The host resolves the launcher
-    /// from the sender's own aircraft, never from the message, resolves the ground height, and
-    /// broadcasts the result so HALO sticks plan to the same point on every peer. Clients only
-    /// ever steer their own zone; the marker stays local.
-    /// </summary>
     internal sealed class LandingZoneNet : MonoBehaviour, ISceneService, ILandingZone
     {
         internal const byte ProtocolVersion = 1;
@@ -46,7 +38,7 @@ namespace BoscaliSummer.Garrisons
         private HandlerSlot ClientHandlers => clientSlot ??= HandlerSlot.Of<LandingZoneEvent>(ReceiveEvent);
         private float nextRegistration;
 
-        private GlobalPosition? local; // local view of the last order; lapses when that aircraft does
+        private GlobalPosition? local;
         private Aircraft localFrom;
 
         public bool HasLocal => TryGetLocal(out _);
@@ -118,7 +110,7 @@ namespace BoscaliSummer.Garrisons
             if (!GameAccess.IsServer() && (client == null || !client.Active || !client.IsConnected || client.Player == null || !client.Player.IsAuthenticated)) return;
             local = point;
             localFrom = aircraft;
-            LandingZones.Order(aircraft, point); // own drops plan at once; the host's broadcast re-orders the same point
+            LandingZones.Order(aircraft, point);
             Send(aircraft, true, point.x, point.z);
         }
 
@@ -150,7 +142,6 @@ namespace BoscaliSummer.Garrisons
             });
         }
 
-        /// <summary>Host: store the zone at ground height and tell every other peer.</summary>
         private void Apply(Aircraft aircraft, bool hasZone, float x, float z)
         {
             if (hasZone && (!float.IsFinite(x) || !float.IsFinite(z))) return;
@@ -199,7 +190,6 @@ namespace BoscaliSummer.Garrisons
             ResolveLocalHeight(unit, message.HasZone, message.X, message.Y, message.Z);
         }
 
-        /// <summary>Apply the host's ground height only to the local pilot's still-current order.</summary>
         private void ResolveLocalHeight(Unit launcher, bool hasZone, float x, float y, float z)
         {
             if (!hasZone || localFrom != launcher || !local.HasValue ||

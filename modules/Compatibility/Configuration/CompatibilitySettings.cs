@@ -6,7 +6,6 @@ namespace BoscaliSummer.Modules.Compatibility.Configuration
 
     internal enum OverlapOwner { Boscali, Kelly }
 
-    /// <summary>How Boscali shares the game with NoAtmoFX and Kelly's Client Effects (SET > COMPAT).</summary>
     internal sealed class CompatibilitySettings
     {
         public ConfigEntry<bool> NoAtmoFxLink { get; }

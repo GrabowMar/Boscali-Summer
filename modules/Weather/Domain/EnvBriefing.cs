@@ -2,16 +2,15 @@ using System;
 
 namespace BoscaliSummer.Modules.Weather.Domain
 {
-    /// <summary>What the ENV screen says about the sky at the aircraft (spec 8.4), as text and flags the panel only has to lay out.</summary>
     internal readonly struct EnvBriefing
     {
         public readonly string SkyName, Metar, Story, Role, NextMarker;
         public readonly int SkyNumber;
-        /// <summary>Distance in kilometres across the wavy line to the next front ahead, or -1 when none is.</summary>
+
         public readonly float NextKm;
-        /// <summary>The tape does not move: the screen shows HELD instead of any forecast.</summary>
+
         public readonly bool Held;
-        /// <summary>The aircraft is slow enough (under about 40 m/s over the ground) for a forecast at its current position to mean something.</summary>
+
         public readonly bool AtPosition;
 
         public EnvBriefing(string skyName, int skyNumber, string metar, string story, string role, string nextMarker, float nextKm, bool held, bool atPosition)
@@ -20,11 +19,6 @@ namespace BoscaliSummer.Modules.Weather.Domain
         }
     }
 
-    /// <summary>
-    /// The ENV briefing from the tape (spec 8.4): the sky name and number under the aircraft, the METAR line of the local layers, the story and the role of the segment it is in,
-    /// and the next front ahead as a distance and a bearing along the wind (<c>COLD FRONT 62 KM W</c>: fronts come from where the wind comes from). Pure over the tape, the frame and
-    /// the sampled point, so the words are tested without the game.
-    /// </summary>
     internal static class EnvBriefings
     {
         public const float AtPositionMaxGroundSpeed = 40f;
@@ -41,7 +35,6 @@ namespace BoscaliSummer.Modules.Weather.Domain
                 !moving, groundSpeed < AtPositionMaxGroundSpeed);
         }
 
-        /// <summary>The segment the tape position is in (the first before 0, the last past the end).</summary>
         public static TapeSegment SegmentAt(WeatherTape tape, float s)
         {
             int found = 0;
@@ -50,7 +43,6 @@ namespace BoscaliSummer.Modules.Weather.Domain
             return tape.Segments[found];
         }
 
-        /// <summary>"COLD FRONT 62 KM W": the nearest marker that has not reached the position yet, its distance across the wavy line and the compass word of the direction it comes from.</summary>
         public static string NextMarker(WeatherTape tape, TapeFrame frame, float x, float z, float s, out float km)
         {
             km = -1f;
@@ -69,10 +61,6 @@ namespace BoscaliSummer.Modules.Weather.Domain
         }
     }
 
-    /// <summary>
-    /// The ENV forecast from the tape (spec 8.4): the weather at one position at <c>t + offset</c> for each default offset, each read from the same tape with D at that time. A held
-    /// tape returns the same sky for every offset, which is why the screen says HELD instead of drawing it.
-    /// </summary>
     internal static class EnvForecast
     {
         public static void Fill(ForecastStep[] into, WeatherField scratch, WeatherKey key, float now, float halfX, float halfZ, float hourOfDay,

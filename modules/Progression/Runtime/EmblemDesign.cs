@@ -6,21 +6,12 @@ using BoscaliSummer.Core.Math;
 
 namespace BoscaliSummer.Modules.Progression.Runtime
 {
-    /// <summary>One editable layer of an <see cref="EmblemDesign"/>, in encoding order.</summary>
     internal enum EmblemLayer : byte { Shape, Division, Charge, Accent, Field, Second, Ink, Number }
 
-    /// <summary>How an emblem is painted: full tinctures, or the two-grey low-visibility scheme of a combat finish.</summary>
     internal enum EmblemFinish : byte { Colour, LowVis }
 
-    /// <summary>Whether, and how, the local emblem is painted on the player's own tail fin.</summary>
     internal enum EmblemPaint : byte { Off, Colour, LowVis }
 
-    /// <summary>
-    /// Local cosmetic squadron insignia, built in heraldic layers: an outer shape, a field divided
-    /// between two tinctures, a centre charge, a trim accent and an optional squadron number.
-    /// Engine-free so encoding, bounds, contrast and deterministic rolls are covered by the pure
-    /// test suite; <see cref="EmblemRaster"/> draws it and the Unity wrapper lives in Presentation.
-    /// </summary>
     internal readonly struct EmblemDesign : IEquatable<EmblemDesign>
     {
         public const int ShapeCount = 11;
@@ -47,10 +38,8 @@ namespace BoscaliSummer.Modules.Progression.Runtime
             "ROCKET RIDER", "HEATWAVE", "DEVIL DUCK", "FUEL VAMPIRE", "HANGAR GOBLIN", "CINDER DRAGON", "GHOST FLIGHT", "MISSILE MOTH",
         };
 
-        // Charges read without an article: cards, dice, chips, daggers.
         private static readonly int[] Plural = { 13, 22, 32, 38 };
 
-        /// <summary>What an enemy wing may fly: the predators, the weapons and the omens, never the pin-ups or the jokes.</summary>
         private static readonly int[] HostileCharges = { 4, 5, 9, 10, 11, 14, 15, 16, 17, 21, 25, 28, 29, 30, 31, 38, 39, 45, 47 };
 
         private static readonly int[] AnyCharge = Sequence(ChargeCount);
@@ -60,7 +49,6 @@ namespace BoscaliSummer.Modules.Progression.Runtime
             "WHITE", "GOLD", "RED", "BLUE", "GREEN", "BLACK", "ORANGE", "PURPLE", "SKY", "OLIVE", "STEEL", "MAROON",
         };
 
-        // The blazon speaks heraldry; the steppers speak plain colour.
         private static readonly string[] TinctureBlazon =
         {
             "ARGENT", "OR", "GULES", "AZURE", "VERT", "SABLE", "TENNE", "PURPURE", "CELESTE", "OLIVE", "CENDREE", "SANGUINE",
@@ -76,16 +64,13 @@ namespace BoscaliSummer.Modules.Progression.Runtime
 
         private static readonly int[] AnyTincture = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 };
 
-        /// <summary>The caution/danger band: a hostile crest never reads as the player's own.</summary>
         private static readonly int[] HostileField = { 2, 5, 11, 6 };
         private static readonly int[] HostileInk = { 0, 1, 5, 2, 6 };
 
-        // Pre-layer configs stored shape.charge.palette; each old palette maps to a field and an ink.
         private const int LegacyShapeCount = 4, LegacyChargeCount = 5, LegacyPaletteCount = 6;
         private static readonly byte[] LegacyField = { 4, 3, 1, 2, 5, 5 };
         private static readonly byte[] LegacyInk = { 0, 0, 5, 0, 8, 1 };
 
-        /// <summary>Luminance gap below which a charge stops reading against its field.</summary>
         public const float LegibleContrast = 0.32f;
 
         public readonly byte Shape;
@@ -109,7 +94,6 @@ namespace BoscaliSummer.Modules.Progression.Runtime
             Number = (byte)Wrap(number, NumberCount);
         }
 
-        /// <summary>Blue shield, a white kestrel with red in its wings, inside a ring.</summary>
         public static EmblemDesign Default => new EmblemDesign(0, 0, 4, AccentRing, 3, 2, 0, 0);
 
         public static readonly string DefaultText = Default.Encode();
@@ -142,7 +126,6 @@ namespace BoscaliSummer.Modules.Progression.Runtime
             }
         }
 
-        /// <summary>The same design with one layer stepped, wrapping at either end of its catalogue.</summary>
         public EmblemDesign With(EmblemLayer layer, int delta)
         {
             EmblemDesign d = this;
@@ -152,7 +135,6 @@ namespace BoscaliSummer.Modules.Progression.Runtime
                 Step(EmblemLayer.Number));
         }
 
-        /// <summary>What a stepper shows for one layer.</summary>
         public string Name(EmblemLayer layer)
         {
             switch (layer)
@@ -179,8 +161,6 @@ namespace BoscaliSummer.Modules.Progression.Runtime
             return text.ToString();
         }
 
-        /// <summary>Accepts the eight-layer form and the retired shape.charge.palette form, so a
-        /// config written before the layered generator keeps its emblem.</summary>
         public static bool TryParse(string text, out EmblemDesign design)
         {
             design = default;
@@ -208,13 +188,8 @@ namespace BoscaliSummer.Modules.Progression.Runtime
         public static EmblemDesign Parse(string text, EmblemDesign fallback) =>
             TryParse(text, out EmblemDesign design) ? design : fallback;
 
-        /// <summary>Deterministic so a seed can be stored and reproduced across sessions. A roll
-        /// always comes out legible: the charge contrasts with every tincture it can sit on.</summary>
         public static EmblemDesign Random(int seed) => Roll(new Random(seed), AnyTincture, AnyTincture, AnyCharge);
 
-        /// <summary>Deterministic crest for an enemy squadron, derived from its wing identity.
-        /// Every layer varies; the tinctures stay in the caution/danger band so a hostile crest
-        /// never reads as the player's own emblem.</summary>
         public static EmblemDesign Hostile(string identity) =>
             Roll(new Random((int)(Deterministic.HashString(identity) & 0x7FFFFFFF)), HostileField, HostileInk, HostileCharges);
 
@@ -228,22 +203,19 @@ namespace BoscaliSummer.Modules.Progression.Runtime
         private static EmblemDesign Roll(Random random, int[] fields, int[] inks, int[] charges)
         {
             int shape = random.Next(ShapeCount);
-            // Plain fields carry a charge best, so they stay the most common roll.
+
             int division = random.Next(100) < 30 ? 0 : 1 + random.Next(DivisionCount - 1);
             int charge = charges[random.Next(charges.Length)];
             int accent = random.Next(100) < 35 ? 0 : 1 + random.Next(AccentCount - 1);
             int field = fields[random.Next(fields.Length)];
             int ink = Pick(random, inks, field, LegibleContrast, field, LegibleContrast);
             int second = Pick(random, fields, ink, LegibleContrast, field, 0.10f);
-            // Some pairs leave no second tincture the ink can sit on; those rolls keep a plain field.
+
             if (Contrast(ink, second) < LegibleContrast) division = 0;
             int number = random.Next(100) < 40 ? 1 + random.Next(NumberCount - 1) : 0;
             return new EmblemDesign(shape, division, charge, accent, field, second, ink, number);
         }
 
-        /// <summary>First tincture from a random start that stands at least <paramref name="gapA"/> from
-        /// <paramref name="a"/> and <paramref name="gapB"/> from <paramref name="b"/>; when the set has none,
-        /// the one that comes closest.</summary>
         private static int Pick(Random random, int[] set, int a, float gapA, int b, float gapB)
         {
             int start = random.Next(set.Length), best = set[start];
@@ -258,7 +230,6 @@ namespace BoscaliSummer.Modules.Progression.Runtime
             return best;
         }
 
-        /// <summary>True when the charge reads against every tincture of the field it sits on.</summary>
         public bool Legible => Contrast(Ink, Field) >= LegibleContrast &&
             (Division == 0 || Contrast(Ink, Second) >= LegibleContrast);
 
@@ -266,8 +237,6 @@ namespace BoscaliSummer.Modules.Progression.Runtime
 
         public static float Luminance(Rgba c) => 0.2126f * c.R + 0.7152f * c.G + 0.0722f * c.B;
 
-        /// <summary>A tincture as paint. Low-vis collapses every tincture onto one grey ramp, so
-        /// the design survives as tone alone.</summary>
         public static Rgba Paint(int tincture, EmblemFinish finish)
         {
             Rgba c = Tinctures[Wrap(tincture, TinctureCount)];
@@ -276,7 +245,6 @@ namespace BoscaliSummer.Modules.Progression.Runtime
             return new Rgba(grey, grey, grey);
         }
 
-        /// <summary>The design read aloud the way a herald would: field first, then the charge.</summary>
         public string Blazon()
         {
             string f = TinctureBlazon[Field], s = TinctureBlazon[Second];

@@ -7,14 +7,6 @@ using UnityEngine.UI;
 
 namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 {
-    /// <summary>
-    /// Scrolling theater news marquee ("Theater Wire / WarNet") positioned directly
-    /// above the central tactical map.
-    ///
-    /// Presents a continuously scrolling stream of diegetic military LARP worldbuilding
-    /// alongside dynamic frontline bulletins (captured airbases, nuclear strikes, ace defeats).
-    /// Built with twin-label continuous looping for zero-jitter, garbage-free scrolling.
-    /// </summary>
     internal static class MfdNewsTicker
     {
         private const string RootName = "NOAvionics.NewsTicker";
@@ -77,7 +69,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 
             PlaceRoot(area);
 
-            // The wire runs over the map and the rail only (2026-11-15: the strip above the panel column was cut); its badge is the short one.
             float badgeWidth = MinimumBadgeWidth;
             if (!MfdLayout.Near(builtSize, area.size) || Mathf.Abs(builtBadgeWidth - badgeWidth) >= 0.5f || labelA == null)
             {
@@ -107,12 +98,10 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 
             float now = Time.unscaledTime;
 
-            // Periodic theater status updates from CommandManager
             PollTheaterState();
             HandleFreshUrgent(now);
             UpdateAlertVisuals(now);
 
-            // Advance marquee scrolling
             float speed = settings != null ? settings.NewsTickerSpeed.Value : DefaultSpeed;
             if (speed <= 0f) speed = DefaultSpeed;
 
@@ -141,7 +130,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 
             if (root != null)
             {
-                // A same-frame reopen must not find a root already queued for destruction.
                 root.gameObject.SetActive(false);
                 root.name = RootName + ".Retired";
                 UnityEngine.Object.Destroy(root.gameObject);
@@ -200,11 +188,8 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 root = go.GetComponent<RectTransform>();
                 root.SetParent(canvas.transform, worldPositionStays: false);
             }
-            // Its own nested canvas (2026-11-15): the marquee moves every frame, and inside the map screen's canvas each move
-            // re-batched the rail, the docked panel and the log with it. Nothing here takes clicks, so it needs no raycaster.
+
             if (root.GetComponent<Canvas>() == null) root.gameObject.AddComponent<Canvas>();
-            // The chrome child (built in Rebuild) carries the one background/frame mesh;
-            // root itself is a plain layout node.
         }
 
         private static void PlaceRoot(Rect area)
@@ -224,7 +209,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             for (int i = root.childCount - 1; i >= 0; i--)
                 UnityEngine.Object.Destroy(root.GetChild(i).gameObject);
 
-            // 1. Chrome / Borders — one AvFrame mesh for the backing fill and the frame stroke.
             var chromeGo = new GameObject(ChromeName, typeof(RectTransform));
             chrome = chromeGo.GetComponent<RectTransform>();
             chrome.SetParent(root, worldPositionStays: false);
@@ -241,11 +225,9 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 new Rect(badgeWidth, -size.y + 2f, size.x - badgeWidth, 2f),
                 AvStyleHost.FuiColor("select", AvTheme.Accent).WithAlpha(0.30f));
 
-            // Align the wire's left bay with the panel column beneath it.
             MfdChromeLay.Rule(chrome, "BadgeDivider", new Rect(badgeWidth, 0f, 1f, size.y),
                 AvStyleHost.FuiColor("frame", AvTheme.Frame).WithAlpha(0.60f));
 
-            // 2. Left Badge
             var badgeGo = new GameObject("Badge", typeof(RectTransform));
             var badgeRt = badgeGo.GetComponent<RectTransform>();
             badgeRt.SetParent(root, worldPositionStays: false);
@@ -258,8 +240,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             MfdChromeLay.Place(badgeLabel.rectTransform, new Rect(18f, 0f, 112f, size.y));
             badgeLabel.color = AvStyleHost.FuiColor("ink", AvTheme.TextPrimary);
 
-
-            // 3. Masked Viewport
             float viewportX = badgeWidth + 10f;
             float viewportWidth = Mathf.Max(0f, size.x - viewportX - 8f);
 
@@ -272,7 +252,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             viewImg.color = Color.clear;
             viewImg.raycastTarget = false;
 
-            // 4. Scrolling Labels A and B
             var goA = new GameObject("MarqueeTextA", typeof(RectTransform));
             contentA = goA.GetComponent<RectTransform>();
             contentA.SetParent(viewport, worldPositionStays: false);
@@ -280,8 +259,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             contentA.sizeDelta = new Vector2(4000f, size.y);
             contentA.anchoredPosition = Vector2.zero;
 
-            // Rich, domain-authored copy — Prose keeps its case (spec §5.2) rather than
-            // being forced upper like the chrome roles around it.
             labelA = AvText.Make(contentA, "MarqueeTextA", AvTextRole.Prose, "", TextAlignmentOptions.MidlineLeft);
             MfdChromeLay.Place(labelA.rectTransform, new Rect(0f, 0f, 4000f, size.y));
             labelA.color = AvStyleHost.FuiColor("ink", AvTheme.TextPrimary);
@@ -328,11 +305,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             HandleFreshUrgent(now);
         }
 
-        /// <summary>
-        /// A breaking headline jumps the marquee back to the badge so it is read immediately,
-        /// and arms a short alert pulse on the badge dot and rail. Named events keep flowing
-        /// without rewinding the scroll.
-        /// </summary>
         private static void HandleFreshUrgent(float now)
         {
             if (feed.LastUrgentTime <= lastSeenUrgentTime) return;
@@ -369,7 +341,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 alertRail.color = Color.Lerp(AvStyleHost.FuiColor("frame", AvTheme.Frame), danger, 0.45f + 0.55f * pulse)
                     .WithAlpha(0.55f + 0.45f * pulse);
             }
-            // R1: the colour pulse never carries the alert alone — the badge also gets the word/glyph.
+
             if (badgeLabel != null) badgeLabel.text = AvStates.Glyph(AvState.Danger) + "THEATER WIRE";
         }
 
@@ -386,7 +358,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 state.AirSuperiorityRatio,
                 state.ActiveClashesCount,
                 state.ContestedAirbaseCount);
-            // A breaking theater headline is filed in the game log once, until the wire says something else.
+
             if (breaking == null || breaking.Text == lastFiled) return;
             lastFiled = breaking.Text;
             TacticalLog.Add(BoscaliSummer.Core.Contracts.TacticalLogEntry.News, breaking.Text);

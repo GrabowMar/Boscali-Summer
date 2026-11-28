@@ -13,16 +13,9 @@ using Object = UnityEngine.Object;
 
 namespace BoscaliSummer.Modules.Maps.Runtime
 {
-    /// <summary>
-    /// Turns a baked map (engine types only) into the inactive template the game instantiates as its map prefab: adds
-    /// <see cref="MapSettings"/> and <see cref="NetworkMap"/>, marks the terrain, clones a vanilla airstrip onto each strip
-    /// pad, lays the sea lanes and places the scenery. Everything game-typed is made here, at load, from today's game
-    /// classes, so a game update cannot leave stale serialized data in the bundle. One map is live at a time, so every
-    /// map uses the same network prefix.
-    /// </summary>
     internal static class MapBuilder
     {
-        private const int MapPrefix = 77; // the high byte of this map's network object ids; vanilla maps use small numbers
+        private const int MapPrefix = 77;
         private static readonly AccessTools.FieldRef<MapSettings, object> musicRef = AccessTools.FieldRefAccess<MapSettings, object>("factionMusic");
         private static readonly AccessTools.FieldRef<Airbase, RoadNetwork> taxiRef = AccessTools.FieldRefAccess<Airbase, RoadNetwork>("taxiNetwork");
         private static readonly AccessTools.FieldRef<Airbase, Transform[]> serviceRef = AccessTools.FieldRefAccess<Airbase, Transform[]>("servicePoints");
@@ -51,7 +44,7 @@ namespace BoscaliSummer.Modules.Maps.Runtime
                 }
                 GameObject root = Object.Instantiate(asset, holder.transform);
                 root.name = manifest.prefabName;
-                root.SetActive(false); // the game activates its copy after it has registered the map's network objects
+                root.SetActive(false);
 
                 var settings = root.AddComponent<MapSettings>();
                 Fill(settings, entry, donor);
@@ -82,8 +75,6 @@ namespace BoscaliSummer.Modules.Maps.Runtime
             }
         }
 
-        /// <summary>Lake surfaces are looks only (the game's water is the sea plane at 0 m): they cast no shadow, and a
-        /// collider the bake may have left would make a lake solid, so it is switched off.</summary>
         private static int Water(Transform water)
         {
             if (water == null) return 0;
@@ -104,7 +95,7 @@ namespace BoscaliSummer.Modules.Maps.Runtime
             settings.OceanBasecolor = entry.Bundle.LoadAsset<Texture2D>("ocean_color");
             settings.OceanDepthmap = entry.Bundle.LoadAsset<Texture2D>("ocean_depth");
             settings.TerrainColorMap = entry.Bundle.LoadAsset<Texture2D>("colormap");
-            settings.MapImage = entry.Details.MapImage; // the bundle's chart since MapCatalog opened the bundle
+            settings.MapImage = entry.Details.MapImage;
             settings.CameraPositionRotation = new PositionRotation
             {
                 Position = new GlobalPosition(m.camera.x, m.camera.y, m.camera.z),
@@ -114,14 +105,13 @@ namespace BoscaliSummer.Modules.Maps.Runtime
             probe.transform.SetParent(settings.transform, false);
             probe.transform.localPosition = new Vector3(0f, 200f, 0f);
             settings.ReflectionProbePoint = probe.transform;
-            musicRef(settings) = musicRef(donor); // the factions' start, tactical and strategic music
+            musicRef(settings) = musicRef(donor);
             settings.SeaLanes = SeaLanes(m);
             settings.RoadNetwork = Roads(m);
             entry.Owned.Add(settings.RoadNetwork);
             entry.Owned.Add(settings.SeaLanes);
         }
 
-        /// <summary>One road per lane leg: the game only joins roads at their end points, so every lane point becomes a node.</summary>
         private static RoadNetworkSO SeaLanes(MapManifest manifest)
         {
             var asset = ScriptableObject.CreateInstance<RoadNetworkSO>();
@@ -139,8 +129,6 @@ namespace BoscaliSummer.Modules.Maps.Runtime
             return asset;
         }
 
-        /// <summary>The map's roads for the game's ground units: one road per leg, like the sea lanes, so roads join
-        /// wherever they share a point.</summary>
         private static RoadNetworkSO Roads(MapManifest manifest)
         {
             var asset = ScriptableObject.CreateInstance<RoadNetworkSO>();
@@ -158,7 +146,6 @@ namespace BoscaliSummer.Modules.Maps.Runtime
             return asset;
         }
 
-        /// <summary>The game knows ground by its physics material: grass, tree scatter and landing-gear sink all test for it.</summary>
         private static int MarkTerrain(Transform terrain, MapSettingsManager manager)
         {
             if (terrain == null || terrain.childCount == 0) throw new InvalidOperationException("the bundle has no Terrain chunks");
@@ -172,7 +159,6 @@ namespace BoscaliSummer.Modules.Maps.Runtime
             return terrain.childCount;
         }
 
-        /// <summary>Native Airbase controllers for the map's strip footprints and mission-owned hangars.</summary>
         private static List<NetworkIdentity> BuildAirbases(Transform airfields, MapEntry entry, MapSettingsManager manager)
         {
             MapManifest manifest = entry.Manifest;
@@ -208,7 +194,7 @@ namespace BoscaliSummer.Modules.Maps.Runtime
                 var copy = Object.Instantiate(donor.gameObject, airfields);
                 copy.name = "airbase_" + manifest.id + "_" + (n + 1);
                 var airbase = copy.GetComponent<Airbase>();
-                airbase.MapTower = null; // the mission registers its own tower and hangars
+                airbase.MapTower = null;
                 var runway = airbase.runways[0];
                 Vector3 forward = pad.forward;
                 Vector3 along = runway.End.position - runway.Start.position;
@@ -231,8 +217,6 @@ namespace BoscaliSummer.Modules.Maps.Runtime
                 foreach (Collider collider in pad.GetComponentsInChildren<Collider>(true)) collider.gameObject.layer = PhysicsLayers.Statics;
                 DressPaving(pad, materials, native);
 
-                // Hangars and objective buildings belong to the mission at its authored coordinates. Keep the local
-                // taxi plan connecting those hangars instead of sending aircraft to the donor's off-runway apron.
                 taxiRef(airbase) = Network(strip.taxi);
                 Exits(airbase, runway, strip);
                 Service(airbase, strip);
@@ -294,8 +278,6 @@ namespace BoscaliSummer.Modules.Maps.Runtime
             }
         }
 
-        /// <summary>One road per pair of flat x, y, z, x, y, z points: straight roads joining at their shared end
-        /// points, the shape the game's road pathfinder is built for.</summary>
         private static RoadNetwork Network(float[] flat)
         {
             var network = new RoadNetwork();
@@ -304,7 +286,7 @@ namespace BoscaliSummer.Modules.Maps.Runtime
                 var road = new Road();
                 road.AddPoint(new GlobalPosition(flat[i], flat[i + 1], flat[i + 2]));
                 road.AddPoint(new GlobalPosition(flat[i + 3], flat[i + 4], flat[i + 5]));
-                road.UpdateBB();   // the pathfinder's spatial lookup: without it every road is nowhere
+                road.UpdateBB();
                 road.CalcLength();
                 network.roads.Add(road);
             }
@@ -318,8 +300,6 @@ namespace BoscaliSummer.Modules.Maps.Runtime
             return list;
         }
 
-        /// <summary>Replaces the donor's runway exits with the plan's: two turn-offs down the length for whichever
-        /// way the rollout runs, two off the ends, each turned to the heading the generator gave it.</summary>
         private static void Exits(Airbase airbase, Airbase.Runway runway, MapManifest.Strip strip)
         {
             var made = new List<Transform>();
@@ -334,7 +314,6 @@ namespace BoscaliSummer.Modules.Maps.Runtime
             runway.exitPoints = made.Count > 0 ? made.ToArray() : new Transform[] { runway.Start, runway.End };
         }
 
-        /// <summary>Service locations come from the local apron. Borrow the donor's first orientation.</summary>
         private static void Service(Airbase airbase, MapManifest.Strip strip)
         {
             Transform[] original = serviceRef(airbase) ?? Array.Empty<Transform>();
@@ -351,7 +330,6 @@ namespace BoscaliSummer.Modules.Maps.Runtime
             serviceRef(airbase) = points;
         }
 
-        /// <summary>The vertical pad the VTOLs come down on, where the generator stood the Helipad.</summary>
         private static void Pads(Airbase airbase, MapManifest.Strip strip)
         {
             airbase.verticalLandingPoints = Array.Empty<Airbase.VerticalLandingPoint>();
@@ -360,6 +338,5 @@ namespace BoscaliSummer.Modules.Maps.Runtime
             if (strip.pad.Length >= 4) pad.point.rotation = Quaternion.Euler(0f, strip.pad[3], 0f);
             airbase.verticalLandingPoints = new[] { pad };
         }
-
     }
 }

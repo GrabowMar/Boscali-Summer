@@ -4,15 +4,12 @@ using System.Text;
 
 namespace BoscaliSummer.Modules.Hud.Domain
 {
-    /// <summary>What a line of the game's feed is about: the class word DL EVT LOG puts in front of it (<see cref="EventWords.Of"/>).</summary>
     internal enum EventClass : byte { Info, Intcp, Kill, Demo, Crash, Capt, Net, Comm }
 
-    /// <summary>How a span of a line is drawn: a name (INK, BRIGHT when it is the pilot's own, with a square in its native colour when the game coloured it), the verb between names (DIM), plain text (INK).</summary>
     internal enum EventRole : byte { Name, Verb, Text }
 
     internal static class EventWords
     {
-        /// <summary>The class word, three to five capitals.</summary>
         public static string Of(EventClass c)
         {
             switch (c)
@@ -29,46 +26,34 @@ namespace BoscaliSummer.Modules.Hud.Domain
         }
     }
 
-    /// <summary>One run of a line: its words in capitals (edge spaces kept: they are the gaps between spans), the game's colour for it and what it is.</summary>
     internal struct EventSpan
     {
         public string Text;
-        /// <summary>The native colour tag's 0xRRGGBB, -1 for a span the game left uncoloured.</summary>
+
         public int Rgb;
         public EventRole Role;
-        /// <summary>The pilot's own name or aircraft.</summary>
+
         public bool Own;
 
-        /// <summary>A name the game coloured wears a small square in that colour (one character cell wide).</summary>
         public readonly bool Swatch => Role == EventRole.Name && Rgb >= 0;
     }
 
-    /// <summary>A line of the feed read into spans, class and all, and fitted to the row (<see cref="EventParser.Parse"/>).</summary>
     internal sealed class EventLine
     {
         public EventClass Class;
         public EventSpan[] Spans;
-        /// <summary>Whole words were cut from the end to fit: the row ends in a DIM "+".</summary>
+
         public bool Truncated;
-        /// <summary>The pilot's own name or aircraft is in it.</summary>
+
         public bool Own;
-        /// <summary>Character cells the kept spans take (a swatch is one cell), without the "+" and its gap.</summary>
+
         public int Chars;
     }
 
-    /// <summary>
-    /// Reads one line of the game's message feed (MessageUI: kill lines, game messages, chat, the mod's radio subtitles) into spans, pure. The game marks names with TMP colour tags
-    /// (<c>&lt;color=#RRGGBBAA&gt;name&lt;/color&gt;</c>, nested or left open too); every other tag is dropped, the words never are: a line it does not recognise is INFO with the whole text kept, and
-    /// reordering never happens. The class comes from the verb the game writes between the names (INTERCEPTED, SHOT DOWN, DESTROYED, KILLED, SANK, DEMOLISHED, COLLAPSED, CRASHED, CAPTURED, JOINED, LEFT),
-    /// searched in the words the game left uncoloured (a unit called "Left Hook" is not a NET line), or in all of it when the game coloured the whole line (the join message); a speaker and a colon
-    /// ("Name: text": chat, radio) is COMM and wins over any verb in the text. A line longer than the row loses whole words from its end (<see cref="EventLine.Truncated"/>); never dots.
-    /// </summary>
     internal static class EventParser
     {
-        /// <summary>The room a row's line has, in character cells (the 560 unit block less its columns; the 12 unit mono face advances 7.8 a cell).</summary>
         public const int MaxChars = 47;
 
-        /// <summary>The longest "Name:" the game's chat can write: "(ally)" and a 32 character name, and the colon.</summary>
         private const int SpeakerMax = 40;
 
         public static EventLine Parse(string rich, string ownPlayer = null, string ownAircraft = null, int maxChars = MaxChars)
@@ -98,7 +83,7 @@ namespace BoscaliSummer.Modules.Hud.Domain
                 for (int i = 0; i < spans.Count; i++)
                 {
                     EventSpan s = spans[i];
-                    s.Role = s.Rgb >= 0 && !IsVerb(s.Text) ? EventRole.Name : named ? EventRole.Verb : EventRole.Text;      // a coloured JOINED is still the verb
+                    s.Role = s.Rgb >= 0 && !IsVerb(s.Text) ? EventRole.Name : named ? EventRole.Verb : EventRole.Text;
                     spans[i] = s;
                 }
             }
@@ -119,9 +104,6 @@ namespace BoscaliSummer.Modules.Hud.Domain
             return line;
         }
 
-        // ---------------------------------------------------------------------------------------------------- the tags
-
-        /// <summary>The line cut into runs of one colour each (adjacent runs of the same colour joined), tags dropped; a colour tag nests, a close tag with nothing open is ignored, one left open runs to the end.</summary>
         private static List<EventSpan> Runs(string s)
         {
             var runs = new List<EventSpan>();
@@ -145,7 +127,7 @@ namespace BoscaliSummer.Modules.Hud.Domain
                 char c = s[i];
                 if (c == '<')
                 {
-                    if (i + 1 < s.Length && s[i + 1] == '<') { text.Append('<'); i++; continue; }      // the game writes a typed '<' as "<<i></i>": a literal one, then two empty tags
+                    if (i + 1 < s.Length && s[i + 1] == '<') { text.Append('<'); i++; continue; }
                     int close = s.IndexOf('>', i + 1);
                     if (close > i + 1 && IsTag(s, i + 1, close))
                     {
@@ -178,7 +160,6 @@ namespace BoscaliSummer.Modules.Hud.Domain
             return runs;
         }
 
-        /// <summary>The inside of a tag: a name (or '/' and a name, or a '#' colour) and no further '&lt;'.</summary>
         private static bool IsTag(string s, int from, int close)
         {
             if (close - from > 80) return false;
@@ -188,7 +169,6 @@ namespace BoscaliSummer.Modules.Hud.Domain
             return true;
         }
 
-        /// <summary>#RGB, #RGBA, #RRGGBB, #RRGGBBAA (the alpha dropped; the game's AddColor writes eight digits) or one of TMP's names; -1 when it is none of them.</summary>
         public static int Color(string v)
         {
             if (string.IsNullOrEmpty(v)) return -1;
@@ -215,12 +195,9 @@ namespace BoscaliSummer.Modules.Hud.Domain
             return int.TryParse(h, System.Globalization.NumberStyles.AllowHexSpecifier, System.Globalization.CultureInfo.InvariantCulture, out int rgb) ? rgb : -1;
         }
 
-        // ---------------------------------------------------------------------------------------------------- the words
-
-        /// <summary>Capitals, whitespace as single spaces (also across spans), the line's ends trimmed, empty spans gone.</summary>
         private static void Normalise(List<EventSpan> spans)
         {
-            bool space = true;      // the line starts as after a space: no leading gap
+            bool space = true;
             for (int i = 0; i < spans.Count; i++)
             {
                 EventSpan s = spans[i];
@@ -235,7 +212,7 @@ namespace BoscaliSummer.Modules.Hud.Domain
                 s.Text = sb.ToString();
                 spans[i] = s;
             }
-            for (int i = spans.Count - 1; i >= 0; i--)      // no trailing gap, and no span left with nothing in it
+            for (int i = spans.Count - 1; i >= 0; i--)
             {
                 EventSpan s = spans[i];
                 s.Text = s.Text.TrimEnd();
@@ -246,7 +223,6 @@ namespace BoscaliSummer.Modules.Hud.Domain
             spans.RemoveAll(s => s.Text.Length == 0);
         }
 
-        /// <summary>The characters of "Name:" at the start of a chat or radio line (the speaker and its colon), 0 when the line has none.</summary>
         private static int SpeakerLength(List<EventSpan> spans)
         {
             var sb = new StringBuilder();
@@ -260,7 +236,6 @@ namespace BoscaliSummer.Modules.Hud.Domain
             return words <= 4 ? colon + 1 : 0;
         }
 
-        /// <summary>Make a span boundary at <paramref name="at"/> characters from the line's start (splitting the span it falls in).</summary>
         private static void SplitAt(List<EventSpan> spans, int at)
         {
             int taken = 0;
@@ -280,7 +255,6 @@ namespace BoscaliSummer.Modules.Hud.Domain
             }
         }
 
-        /// <summary>The class from the verb: in the uncoloured words if there are any, else in the whole line.</summary>
         private static EventClass Verb(List<EventSpan> spans)
         {
             var plain = new StringBuilder();
@@ -295,7 +269,6 @@ namespace BoscaliSummer.Modules.Hud.Domain
             return Verb((letters ? plain : all).ToString());
         }
 
-        /// <summary>The first known verb, word by word (a word is a run of letters: "FGA-57" is two).</summary>
         private static EventClass Verb(string upper)
         {
             int i = 0, n = upper.Length;
@@ -324,7 +297,6 @@ namespace BoscaliSummer.Modules.Hud.Domain
             return EventClass.Info;
         }
 
-        /// <summary>A name as the pilot is known by it: capitals, no "(ALLY)" in front, no colon behind.</summary>
         private static string Name(string s)
         {
             if (string.IsNullOrWhiteSpace(s)) return "";
@@ -333,17 +305,12 @@ namespace BoscaliSummer.Modules.Hud.Domain
             return n.TrimEnd(':', ' ');
         }
 
-        /// <summary>A span that is only a verb ("JOINED", "SHOT DOWN"): the join message colours it like the names round it.</summary>
         private static bool IsVerb(string s)
         {
             string t = s.Trim();
             return t.Length > 0 && t.Length <= 12 && Verb(t) != EventClass.Info;
         }
 
-        /// <summary>
-        /// One square per name: pieces glued together with no space between ("[", "WGCDR", "]" in different colours: a rank tag) are one name, its square in front of the first piece in the colour of the first
-        /// piece with a letter or digit in it (a bracket alone is no name: in game "[■ WGCDR■ ]" wore three squares).
-        /// </summary>
         private static void OneSwatchPerName(List<EventSpan> spans)
         {
             for (int i = 0; i < spans.Count;)
@@ -370,8 +337,6 @@ namespace BoscaliSummer.Modules.Hud.Domain
             return false;
         }
 
-        // ---------------------------------------------------------------------------------------------------- the fit
-
         private static int Cells(List<EventSpan> spans)
         {
             int n = 0;
@@ -379,7 +344,6 @@ namespace BoscaliSummer.Modules.Hud.Domain
             return n;
         }
 
-        /// <summary>Whole words off the end until the line and its " +" fit <paramref name="max"/> cells; a first word that alone is too long is cut to the room (no dots). True when anything was cut.</summary>
         private static bool Fit(List<EventSpan> spans, int max)
         {
             if (Cells(spans) <= max) return false;

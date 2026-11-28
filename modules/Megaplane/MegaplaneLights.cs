@@ -4,7 +4,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Megaplane
 {
-    /// <summary>Exterior lamps keep their glass and mount visible through each flash and after loss of power.</summary>
     internal sealed class MegaplaneLights : MonoBehaviour
     {
         private const float StrobePeriod = 1.4f, BeaconPeriod = .9f;
@@ -49,7 +48,7 @@ namespace BoscaliSummer.Modules.Megaplane
                     if (material == null || !material.IsKeywordEnabled("_EMISSION")) continue;
                     var unlit = new MaterialPropertyBlock();
                     unlit.SetColor(Emission, Color.black);
-                    // An unpowered lens still catches sunlight and retains its tint.
+
                     int baseId = material.HasProperty(BaseColor) ? BaseColor : ColorId;
                     if (material.HasProperty(baseId))
                     {
@@ -80,7 +79,6 @@ namespace BoscaliSummer.Modules.Megaplane
 
         private void OnDisable()
         {
-            // Detached fixtures can outlive the unit which supplied their power.
             foreach (Lamp lamp in lamps) Set(lamp, false);
         }
 

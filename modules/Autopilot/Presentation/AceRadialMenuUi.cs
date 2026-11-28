@@ -10,23 +10,14 @@ using UnityEngine.EventSystems;
 
 namespace BoscaliSummer.Modules.Autopilot.Presentation
 {
-    /// <summary>
-    /// The interaction menu (v7 "Ring + Dock"). By default it takes the game's own Radial Menu binding (held past the game's press delay, like the
-    /// native wheel it replaces; a tap stays the game's) plus an optional extra key. Hold and point, release to run; release at the hub to latch and click;
-    /// digits, arrows, the wheel, RMB, Backspace and Esc work too (see <see cref="MenuController"/>). This component only hosts the pieces:
-    /// <see cref="AceRadialInputSource"/> samples input, the pure <see cref="MenuController"/> decides, <see cref="MenuGame"/> builds the model
-    /// from the live game, <see cref="MenuPainter"/> draws it on one AvionicsUi vector surface plus a TMP label pool, and
-    /// <see cref="AceRadialInputGuard"/> / <see cref="AceRadialPauseGate"/> keep the game from reacting while it is open. The model is built before
-    /// anything is taken from the game, so a provider that throws can never leave the guard held.
-    /// </summary>
     internal sealed class AceRadialMenuUi : MonoBehaviour, ISceneService
     {
-        private const float RefreshSec = 1f; // state lines once a second (and at once after an action): a rebuild reads the whole aircraft
+        private const float RefreshSec = 1f;
         private const int QuadCapacity = 7000;
         private const CursorFlags ForeignCursorOwners = CursorFlags.GameMenu | CursorFlags.Dialogue | CursorFlags.Chat;
 
         private readonly AceRadialInputSource input = new AceRadialInputSource();
-        private readonly MenuRecall recall = new MenuRecall(); // this session only: the controller is rebuilt on every open
+        private readonly MenuRecall recall = new MenuRecall();
 
         private AutopilotSettings settings;
         private AvHudHost host;
@@ -43,10 +34,8 @@ namespace BoscaliSummer.Modules.Autopilot.Presentation
         private KeyCode openKey = KeyCode.None;
         private int soundMark;
 
-        /// <summary>The Harmony patch on the native wheel's Update reads this: the wheel stays frozen while this menu is open.</summary>
         public static bool IsOpenNow { get; private set; }
 
-        /// <summary>The menu has taken the Radial Menu binding: the patch keeps the native wheel from opening on it.</summary>
         public static bool OwnsRadialButton { get; private set; }
 
         public bool IsOpen => controller != null && controller.Open;
@@ -87,7 +76,7 @@ namespace BoscaliSummer.Modules.Autopilot.Presentation
             if (releasePending && !input.AnyMenuInputHeld(key, radial)) FinishClose();
             if (key == KeyCode.None && !radial)
             {
-                if (IsOpen) CloseMenu(); // both ways in were switched off while the menu was open
+                if (IsOpen) CloseMenu();
                 return;
             }
 
@@ -116,11 +105,8 @@ namespace BoscaliSummer.Modules.Autopilot.Presentation
             Present(now);
         }
 
-        // ------------------------------------------------------------------ open / close
-
         private static string KeyName(KeyCode key) => key == KeyCode.None ? "" : key.ToString().ToUpperInvariant();
 
-        /// <summary>The extra key opens on its press; the Radial Menu binding once it has been held for the game's press delay, exactly when the native wheel would.</summary>
         private bool WantsOpen(KeyCode key, bool radial, float now)
         {
             if (key != KeyCode.None && Input.GetKeyDown(key)) { pressedAt = now; return true; }
@@ -138,7 +124,7 @@ namespace BoscaliSummer.Modules.Autopilot.Presentation
         {
             if (GameplayUI.GameIsPaused || DynamicMap.mapMaximized) return false;
             if ((CursorManager.GetFlags() & ForeignCursorOwners) != 0) return false;
-            // another window (OPS, weather, cinematic, contracts) owns the cursor and has already taken the Rewired mouse: leave it alone
+
             if (!AceRadialInputGuard.Held && CursorManager.GetFlag(CursorFlags.SelectionMenu)) return false;
             if (NativeWheelOpen() || Typing()) return false;
             return LiveAircraft();
@@ -147,7 +133,6 @@ namespace BoscaliSummer.Modules.Autopilot.Presentation
         private static bool StillValid() =>
             Application.isFocused && !GameplayUI.GameIsPaused && !DynamicMap.mapMaximized && LiveAircraft();
 
-        /// <summary>A wrecked jet stays the local aircraft for a while, disabled: the menu would show a fabricated default world for it.</summary>
         private static bool LiveAircraft() => GameManager.GetLocalAircraft(out Aircraft aircraft) && aircraft != null && !aircraft.disabled;
 
         private static bool NativeWheelOpen()
@@ -202,14 +187,12 @@ namespace BoscaliSummer.Modules.Autopilot.Presentation
             AceRadialPauseGate.Release(now);
         }
 
-        /// <summary>The Rewired mouse and keyboard go back only once every key and button the menu used is up, so a click or key that closed it cannot also fire.</summary>
         private void FinishClose()
         {
             releasePending = false;
             AceRadialInputGuard.Release();
         }
 
-        /// <summary>Hard close (scene change, focus loss, key unbound, disable): the input comes back at once.</summary>
         private void CloseMenu()
         {
             controller?.Cancel();
@@ -223,7 +206,7 @@ namespace BoscaliSummer.Modules.Autopilot.Presentation
         private void RunCommands(float now)
         {
             bool ran = false;
-            AvUiCue cue = AvUiCue.Hover; // Hover is the silent cue
+            AvUiCue cue = AvUiCue.Hover;
             foreach (MenuCommand cmd in controller.Commands)
             {
                 if (cmd.Kind == MenuCommandKind.Pulse) cue = AvUiCue.Caution;
@@ -234,7 +217,7 @@ namespace BoscaliSummer.Modules.Autopilot.Presentation
                 catch (Exception e) { Plugin.Logger?.LogWarning("Autopilot: menu action '" + cmd.Row.Id + "' failed: " + e.Message); }
                 ran = true;
             }
-            // every change of aim ticks, so a stick or hat user hears the wheel move without looking for the highlight
+
             int mark = controller.Cat * 4096 + (controller.Focus + 3) * 16 + (controller.WheelAim + 1) + (controller.Sub != null ? 1 << 20 : 0);
             if (cue == AvUiCue.Hover && mark != soundMark) cue = AvUiCue.Navigate;
             soundMark = mark;
@@ -242,15 +225,12 @@ namespace BoscaliSummer.Modules.Autopilot.Presentation
             if (ran && controller.Open) Refresh(now);
         }
 
-        /// <summary>Reads the live game again and lets the model take the new state without moving a row.</summary>
         private void Refresh(float now)
         {
             lastRefresh = now;
             try { model.Reconcile(MenuGame.Build()); controller.Resync(); }
             catch (Exception e) { Plugin.Logger?.LogWarning("Autopilot: interaction menu refresh failed: " + e.Message); }
         }
-
-        // ------------------------------------------------------------------ present
 
         private void EnsureLayout()
         {
@@ -272,7 +252,6 @@ namespace BoscaliSummer.Modules.Autopilot.Presentation
             bool show = controller != null && (controller.Open || controller.Showing);
             if (!show)
             {
-                // closed with nothing to say: the last painted frame fades out instead of cutting to the cockpit
                 float left = 1f - (now - closedAt) / MenuPainter.CloseSec;
                 if (left <= 0f || controller == null) { if (host.Canvas.enabled) host.SetVisible(false); }
                 else host.Group.alpha = Mathf.Min(host.Group.alpha, left);
@@ -292,16 +271,14 @@ namespace BoscaliSummer.Modules.Autopilot.Presentation
             }
         }
 
-        // ------------------------------------------------------------------ build
-
         private void BuildCanvas()
         {
             host = AvHudHost.Create("Boscali / Interaction", transform, 4);
-            host.Canvas.scaleFactor = 1f; // canvas units are screen pixels: the layout is in pixels
+            host.Canvas.scaleFactor = 1f;
             host.SetVisible(false);
             surface = AvVector.Create(host.Static, "Menu", QuadCapacity);
             text = new MenuTextPool(host.Data);
-            text.Prewarm(80); // the ring and a full dock: no label is built on the first open
+            text.Prewarm(80);
             painter = new MenuPainter(surface.Buffer, text);
         }
     }

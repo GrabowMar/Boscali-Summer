@@ -12,7 +12,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Comms.Networking
 {
-    /// <summary>A peer's request to the host. Mirrors <see cref="CommsIntent"/>.</summary>
     [NetworkMessage]
     internal struct CommsUpMessage
     {
@@ -28,7 +27,6 @@ namespace BoscaliSummer.Modules.Comms.Networking
         public string[] Items;
     }
 
-    /// <summary>A host message to one peer. Mirrors <see cref="CommsEnvelope"/>.</summary>
     [NetworkMessage]
     internal struct CommsDownMessage
     {
@@ -52,17 +50,6 @@ namespace BoscaliSummer.Modules.Comms.Networking
         public uint[] Ids;
     }
 
-    /// <summary>
-    /// The COMMS transport: one message up, one message down, both over the game's own Mirage
-    /// connection, so there is no second socket, relay or Steam channel to configure (unlike a
-    /// voice mod, COMMS carries a few hundred bytes at a time).
-    ///
-    /// <para>The host only ever sends to peers that have spoken to it — every modded client
-    /// asks for a snapshot as soon as it has a side — so a player without the mod is never sent
-    /// a message it cannot read. Routing resolves each peer's side from the host's own
-    /// <see cref="Player"/> object at send time, which is what keeps team traffic on its team
-    /// even after someone switches sides.</para>
-    /// </summary>
     internal sealed class CommsNet : MonoBehaviour
     {
         internal const byte ProtocolVersion = CommsWire.ProtocolVersion;
@@ -84,7 +71,6 @@ namespace BoscaliSummer.Modules.Comms.Networking
             InstallSerializers();
         }
 
-        /// <summary>Whether the native client connection is authenticated and ready for requests.</summary>
         public bool ClientActive
         {
             get
@@ -122,9 +108,6 @@ namespace BoscaliSummer.Modules.Comms.Networking
             if (ClientHandlers.Swap(client) && client != null) manager?.OnTransportChanged();
         }
 
-        // ---- Send --------------------------------------------------------------------------
-
-        /// <summary>Hand a request to the host. False until the client connection is authenticated.</summary>
         public bool SendUp(CommsIntent intent)
         {
             NetworkClient client;
@@ -147,10 +130,6 @@ namespace BoscaliSummer.Modules.Comms.Networking
             return true;
         }
 
-        /// <summary>
-        /// Host: deliver one routed message to every remembered peer it reaches. The host's own
-        /// player is not in the roster; the manager applies its copy in-process.
-        /// </summary>
         public void Route(CommsOutbound outbound)
         {
             if (!GameAccess.IsServer() || roster.Count == 0) return;
@@ -175,14 +154,11 @@ namespace BoscaliSummer.Modules.Comms.Networking
                 }
                 catch (Exception)
                 {
-                    // A peer that left between frames: forget it rather than throw every send.
                     dropped.Add(pair.Key);
                 }
             }
             for (int i = 0; i < dropped.Count; i++) roster.Remove(dropped[i]);
         }
-
-        // ---- Receive -----------------------------------------------------------------------
 
         private void ReceiveUp(INetworkPlayer sender, CommsUpMessage message)
         {
@@ -260,8 +236,6 @@ namespace BoscaliSummer.Modules.Comms.Networking
             Players = e.Players,
             Ids = e.Ids,
         };
-
-        // ---- Serializers -------------------------------------------------------------------
 
         private static bool serializersInstalled;
         private static readonly MirageSerializers Seams = new MirageSerializers(

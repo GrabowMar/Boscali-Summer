@@ -1,10 +1,5 @@
-
 namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 {
-    /// <summary>
-    /// Pure coordinate calculations for map grid labels, minor tick labels, and corner readouts.
-    /// Free of engine/Unity runtime dependencies so it can be tested in pure CLI unit test runners.
-    /// </summary>
     internal static class GridLabelsMath
     {
         public const float MajorPadding = 10f;

@@ -25,7 +25,7 @@ namespace BoscaliSummer.Modules.Trenches
         {
             TrenchManager manager = context.AddSceneService<TrenchManager>(60);
 #if !PUBLIC_RELEASE
-            context.AddService<TrenchManager>(manager); // for TrenchAutomation; the module host is hidden from FindObjectOfType
+            context.AddService<TrenchManager>(manager);
 #endif
             manager.Configure(context.Settings.Trenches, context.Services.GetRequired<ITerritoryIngress>());
 
@@ -35,7 +35,6 @@ namespace BoscaliSummer.Modules.Trenches
             TrenchNet net = context.AddSceneService<TrenchNet>(62);
             net.Configure(manager);
 
-            // These bounded host controls limit future trench creation and growth work.
             context.AddHostSettings(new HostSettingsTable("TRENCHES")
                 .Number(1, context.Settings.Trenches.MaxTrenchPositions, "MAX NETWORKS",
                     "Maximum concurrent trench positions per theater. Lower values limit future positions; existing lines remain.", 1)

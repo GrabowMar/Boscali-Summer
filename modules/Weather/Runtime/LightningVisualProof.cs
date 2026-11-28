@@ -8,7 +8,6 @@ using static BoscaliSummer.Core.Diagnostics.AutomationArgs;
 
 namespace BoscaliSummer.Modules.Weather.Runtime
 {
-    /// <summary>Explicit rendered-sandbox fixture: holds one production bolt without audio or cloud flashes.</summary>
     [DefaultExecutionOrder(110)]
     public sealed class LightningVisualProof : MonoBehaviour
     {
@@ -49,7 +48,7 @@ namespace BoscaliSummer.Modules.Weather.Runtime
         }
 
         private LineRenderer[] Renderers() => Lines?.GetValue(director) as LineRenderer[] ?? Array.Empty<LineRenderer>();
-        private void LateUpdate() => Draw(); // Refresh local vertices after the camera's floating-origin shift.
+        private void LateUpdate() => Draw();
         private void Draw()
         {
             Camera camera = SceneSingleton<CameraStateManager>.i?.mainCamera;

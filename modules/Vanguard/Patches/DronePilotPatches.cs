@@ -8,7 +8,7 @@ using UnityEngine;
 namespace BoscaliSummer.Modules.Vanguard.Patches
 {
     [HarmonyPatch]
-    // Run after AutopilotLandInputPatch so the unattended aircraft has a single final flight command.
+
     [HarmonyAfter("com.marci.boscalisummer.module.autopilot")]
     internal static class DronePilotAxesPatch
     {

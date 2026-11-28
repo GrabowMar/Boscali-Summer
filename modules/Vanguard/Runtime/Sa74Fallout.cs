@@ -14,7 +14,6 @@ using UnityEngine.Rendering.Universal;
 
 namespace BoscaliSummer.Modules.Vanguard.Runtime
 {
-    /// <summary>The FLASHBACK blast permanently changes this mission, never the map asset on disk.</summary>
     [DefaultExecutionOrder(2000)]
     internal sealed class Sa74Fallout : MonoBehaviour, ISceneService
     {
@@ -64,7 +63,7 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
         private Texture2D ashTexture;
         private AudioSource geiger;
         private AudioClip crackle;
-        // Wasteland bed: wind, far fires and a low drone once the blast tail has passed; it never stops while the sites last.
+
         private AudioSource wasteland;
         private float wastelandLevel;
         private LevelInfo winterLevel;
@@ -74,7 +73,7 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
         internal int SnowBudget => snow.Length;
         internal bool SnowEmitting => ash != null && ash.isPlaying && SnowParticles > 0;
         internal float RadiationStrength => radiationStrength;
-        // Smoke fills the sky as the fallout starts and stays for the rest of the mission.
+
         internal float AtmosphereExposure => -darkBlend * 1.5f;
         internal float RadiationGrain => radiationGrain != null ? radiationGrainBase : 0f;
 
@@ -91,15 +90,13 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
         }
         internal static float FrontRadius(float age) => Sa74BlastShape.FrontRadius(age, ShockRadius);
 
-        /// <summary>Called exactly once by the armed, server-owned bomb. Position is local world space.</summary>
         internal static void Detonate(Vector3 position, Unit source)
         {
             if (!GameAccess.IsServer() || Instance == null || Datum.origin == null || !Finite(position)) return;
             Events++;
             var site = new Site { Id = ++nextId, Position = position.ToGlobalPosition(), Started = Time.time,
                 Owner = source != null ? source.persistentID.Id : 0 };
-            // ponytail: retain sixteen distinct scars; later blasts still explode and keep winter active.
-            // A map-editor archive is the upgrade path if missions ever expend more than sixteen strategic bombs.
+
             if (Sites.Count < MaxSites) Sites.Add(site);
             ExposedParts += Sa74Exposure.Apply(position, ShockRadius, new PersistentID { Id = site.Owner });
             Instance.ApplySite(site, true);
@@ -155,8 +152,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             object warhead = donor != null ? Warhead.GetValue(donor) : null;
             if (warhead != null)
             {
-                // Cargo's contact fuse can penetrate a few centimetres below the water plane.
-                // A strategic surface burst keeps its fireball above water rather than hiding the entire effect.
                 bool surface = groundClearance <= 120f;
                 string preferred = surface ? "terrainEffect" : "airEffect";
                 effect = AccessTools.Field(typeof(Missile.Warhead), preferred)?.GetValue(warhead) as GameObject;
@@ -170,7 +165,7 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             if (waterContact) visualPosition.y = Datum.LocalSeaY + 8f;
             blast.transform.SetPositionAndRotation(visualPosition, Quaternion.LookRotation(Vector3.up));
             Sa74NativeGround.Prepare(blast, YieldKilotons, !waterContact && groundClearance <= 120f);
-            // Scale the authored fireball, not the Shockwave's independently world-sized cloud/decal.
+
             if (donor != null)
             {
                 float scale = Mathf.Pow(YieldKilotons * 1e6f / BlastYield(donor), 1f / 3f);
@@ -182,7 +177,7 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
                     var shape = particles.shape;
                     if (shape.enabled) shape.scale *= scale;
                 }
-                // The cloned stock point light also feeds native eye adaptation. Our thermal light/glare owns this envelope.
+
                 foreach (MonoBehaviour component in blast.GetComponentsInChildren<MonoBehaviour>(true))
                     if (component != null && component.GetType().Name == "LightAnimation") component.enabled = false;
                 foreach (Light light in blast.GetComponentsInChildren<Light>(true)) { light.enabled = false; light.intensity = 0f; }
@@ -205,8 +200,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
 
         private static void ScaleMushroom(MushroomCloud cloud, float scale)
         {
-            // The game's scaleAdjust is computed but unused: its mesh cap/fireball are driven by authored curves.
-            // Scale those lengths and rise speeds on this cloned effect; colours, emission rates and timing stay native.
             var lengths = new HashSet<string> { "horizontalSizeOverTime", "riseRateOverTime", "sizeOverTime", "radiusOverTime", "startSizeOverTime" };
             Visit(cloud);
             void Visit(object owner)
@@ -234,7 +227,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
 
         private static void BrightenFireball(MushroomCloud cloud)
         {
-            // Keep a brilliant native fallback while the density shader/noise prepares. Never modify the donor prefab.
             AccessTools.Field(typeof(MushroomCloud), "lensFlareIntensity")?.SetValue(cloud, AnimationCurve.Constant(0f, 1f, 0f));
             object optional = AccessTools.Field(typeof(MushroomCloud), "fireball")?.GetValue(cloud);
             object fireball = optional?.GetType().GetProperty("Value")?.GetValue(optional, null);
@@ -294,9 +286,9 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             if (!Active || Instance == null || level == null) return;
             Instance.CaptureWinter();
             float strength = Instance.WinterStrength();
-            // Until the winter starts, the weather keeps evolving: follow it instead of pinning the pre-blast values for ten minutes.
+
             if (strength <= 0f) { Instance.beforeConditions = level.conditions; Instance.beforeCloudHeight = level.cloudHeight; return; }
-            // The first-generation aftermath, by request: a full storm sky. Native sunlight goes out above .6 and the land turns to night.
+
             level.conditions = Mathf.Lerp(Instance.beforeConditions, .995f, strength);
             level.cloudHeight = Mathf.Lerp(Instance.beforeCloudHeight, 6000f, strength);
         }
@@ -323,7 +315,7 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             balance.temperature.Override(0f);
             balance.tint.Override(0f);
             radiationGrain = profile.Add<FilmGrain>();
-            // Native lookup textures are stripped. Reuse the same valid custom tile as the EO feed and cinematic grade.
+
             radiationGrain.type.Override(FilmGrainLookup.Custom);
             radiationGrain.texture.Override(FeedCamera.Noise());
             radiationGrain.response.Override(.65f);
@@ -333,7 +325,7 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             radiationVignette.intensity.Override(0f);
             volume = dressing.AddComponent<Volume>();
             volume.isGlobal = true;
-            volume.priority = .9f; // above display grading, below native night vision
+            volume.priority = .9f;
             volume.sharedProfile = profile;
             bloom = profile.Add<Bloom>();
             bloom.threshold.Override(1.15f); bloom.scatter.Override(.72f);
@@ -386,7 +378,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             Material source = SmokeFx.Puff;
             if (source != null)
             {
-                // Reuse the known-working native particle blend variants; runtime materials do not run Unity's inspector.
                 ashMaterial = new Material(source) { name = "SA-74N ash", renderQueue = 3100 };
                 if (ashMaterial.HasProperty("_BaseMap")) ashMaterial.SetTexture("_BaseMap", ashTexture);
                 if (ashMaterial.HasProperty("_MainTex")) ashMaterial.SetTexture("_MainTex", ashTexture);
@@ -401,16 +392,15 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
         private void Snowfall(Camera camera, LevelInfo level)
         {
             if (ash == null || camera == null || Datum.origin == null) return;
-            // A periodic world-space field remains populated after high-speed flight, floating-origin shifts and aged snapshots.
-            // Two size/depth bands share one 1,500-particle draw system; no terrain rays or per-frame allocations.
+
             GlobalPosition eye = camera.transform.position.ToGlobalPosition();
-            if (eye.y < -1f || falloutBlend < .012f) { ash.SetParticles(snow, 0); return; }   // every flake would be under .01 alpha
+            if (eye.y < -1f || falloutBlend < .012f) { ash.SetParticles(snow, 0); return; }
             Vector3 wind = level != null ? Vector3.ClampMagnitude(level.windVelocity, 12f) : new Vector3(2.5f, 0f, .8f);
             float light = level != null ? Mathf.Clamp(level.GetAmbientLight() * 2.5f, .18f, 1f) : 1f;
             float age = 0f;
             foreach (Site site in Sites) age = Mathf.Max(age, Time.time - site.Started);
             int count = 0;
-            // One matrix for the frame instead of 1,500 native InverseTransformPoint calls (the aftermath runs for 40 minutes).
+
             Matrix4x4 toDatum = Datum.origin.worldToLocalMatrix;
             Vector3 cameraAt = camera.transform.position;
             for (int i = 0; i < snow.Length; i++)
@@ -425,7 +415,7 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
                     Mathf.Repeat(b * height - fall * age - eye.y, height) - height * .5f + 12f,
                     Mathf.Repeat(c * width + wind.z * age - eye.z, width) - width * .5f);
                 relative.x += Mathf.Sin(age * .7f + c * 30f) * .8f;
-                // Keep flakes outside a cockpit-sized clear bubble; scene depth supplies terrain/building occlusion.
+
                 if (relative.sqrMagnitude < 49f) continue;
                 float edge = Mathf.Clamp01((1f - Mathf.Max(Mathf.Abs(relative.x), Mathf.Abs(relative.z)) / (width * .5f)) * 5f);
                 float alpha = falloutBlend * edge * (.45f + .4f * b);
@@ -434,7 +424,7 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
                 {
                     position = toDatum.MultiplyPoint3x4(cameraAt + relative),
                     startSize = near ? .07f + a * .18f : .24f + a * .32f,
-                    startColor = new Color((.36f + c * .1f) * light, (.34f + c * .09f) * light, (.32f + c * .08f) * light, alpha), // ash, not snow
+                    startColor = new Color((.36f + c * .1f) * light, (.34f + c * .09f) * light, (.32f + c * .08f) * light, alpha),
                     rotation = a * 360f + age * (b - .5f) * 15f,
                     startLifetime = 10000f, remainingLifetime = 10000f, randomSeed = seed + 1u
                 };
@@ -450,8 +440,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             return (value & 0x00ffffffu) / 16777215f;
         }
 
-        // Restore the underlying fog before Weather samples it in LateUpdate. Otherwise Weather feeds
-        // the fallout tint back into itself each frame until LevelInfo refreshes the native fog.
         private void Update() => RestoreHaze();
 
         private void RestoreHaze()
@@ -465,7 +453,7 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
         private void AftermathHaze()
         {
             beforeFog = RenderSettings.fogDensity;
-            if (beforeFog > .02f) return; // Preserve the native underwater preset.
+            if (beforeFog > .02f) return;
             beforeFogColor = RenderSettings.fogColor;
             writtenFog = Mathf.Lerp(beforeFog, Mathf.Min(beforeFog, .00007f), winterBlend);
             RenderSettings.fogDensity = writtenFog;
@@ -536,19 +524,19 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             falloutBlend = Sa74Flash.Fallout(oldest);
             darkBlend = Mathf.Max(.45f * falloutBlend, winterBlend);
             wastelandLevel = Mathf.Max(Mathf.SmoothStep(0f, 1f, (oldest - 12f) / 40f), darkBlend);
-            // Radiation near ground zero drives Geiger clicks, faint grain and the vignette.
+
             radiationStrength = Mathf.Pow(Mathf.Clamp01(1f - nearest / ShockRadius), 2f);
             AftermathHaze();
             Snowfall(camera, NetworkSceneSingleton<LevelInfo>.i);
             if (grade != null)
             {
                 grade.postExposure.Override(flashExposure + AtmosphereExposure);
-                // The sun is gone behind the smoke: a cold, near-night world drained of colour.
+
                 grade.colorFilter.Override(Color.Lerp(Color.white, new Color(.62f, .80f, .86f), darkBlend));
                 grade.contrast.Override(14f * darkBlend);
                 grade.saturation.Override(-35f * darkBlend);
                 balance.temperature.Override(-18f * darkBlend); balance.tint.Override(-4f * darkBlend);
-                // Radiation on the sensor: a steady faint grain only.
+
                 radiationGrainBase = .05f * radiationStrength;
                 radiationGrain.intensity.Override(radiationGrainBase);
                 radiationVignette.intensity.Override(.20f * darkBlend + .10f * radiationStrength);
@@ -557,7 +545,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             }
             if (flashLight != null)
             {
-                // ponytail: parallel rays approximate a distant source over the local view; no extra shadow map or full-map point light.
                 flashLight.enabled = illumination > .008f;
                 flashLight.intensity = illumination * 9f;
                 if (camera != null && illumination > .008f && (camera.transform.position - source).sqrMagnitude > .001f)
@@ -678,7 +665,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
 
     internal sealed class Sa74BlastTag : MonoBehaviour { internal uint SiteId; }
 
-    /// <summary>Only the strategic blast gets a larger target buffer; vanilla detonations retain their own allocation.</summary>
     [HarmonyPatch(typeof(Shockwave), "Start")]
     internal static class Sa74BlastTargetsPatch
     {
@@ -692,7 +678,7 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             __state = new StartState { Buffer = ___colliderBuffer, Yield = ___yieldKilotons,
                 Power = Mathf.Pow(___yieldKilotons * 1e6f, .3333f), Radius = radius };
             ___yieldKilotons = Sa74BlastShape.InitializationYield(radius);
-            // One allocation per strategic blast, never a per-frame full-map search.
+
             Collider[] targets = Physics.OverlapSphere(__instance.transform.position, radius * 2f);
             Sa74Fallout.BlastColliders = targets.Length;
             ___colliderBuffer = targets.Length > __state.Buffer.Length ? targets : __state.Buffer;
@@ -701,7 +687,7 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             ref float ___blastRadius, ref float ___blastPropagation)
         {
             if (__state == null) return;
-            // Keep the actual 74 Mt damage/impulse model; only the requested reach/query/decal footprint is expanded.
+
             ___yieldKilotons = __state.Yield; ___blastPower = __state.Power;
             ___blastRadius = __state.Radius; ___blastPropagation = Sa74BlastShape.InitialRadius;
         }
@@ -711,7 +697,7 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             {
                 Buffer.SetValue(null, __state.Buffer);
                 Yield.SetValue(__instance, __state.Yield);
-                if (__exception != null) __instance.enabled = false; // A partial native Start must never tick with its temporary initialization power.
+                if (__exception != null) __instance.enabled = false;
             }
             return __exception;
         }
@@ -723,7 +709,7 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
         private static void Prefix(Shockwave __instance, float ___yieldKilotons, float ___blastTime, ref float ___blastPropagation)
         {
             if (___yieldKilotons != Sa74Fallout.YieldKilotons || __instance.GetComponentInParent<Sa74BlastTag>() == null) return;
-            // Stock Update adds 340 * dt before testing the boundary. Let it cross its outer edge and retire normally.
+
             ___blastPropagation = Sa74BlastShape.FrontRadius(___blastTime + Time.deltaTime, float.MaxValue) - 340f * Time.deltaTime;
         }
     }
@@ -734,12 +720,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
         private static void Prefix(LevelInfo __instance) => Sa74Fallout.Winter(__instance);
     }
 
-    /// <summary>
-    /// The thermal light outshines the moon, so URP demotes the moon to an additional light, which cannot show a cookie
-    /// and logged "Additional Directional light ... has a light cookie" every frame of the aftermath (5,000+ lines a soak).
-    /// While the thermal light is on, the moon goes without the cloud-shadow cookie; the weather writes it back the next frame after.
-    /// Runs after every default-order LateUpdate (the weather's cookie writer included).
-    /// </summary>
     [DefaultExecutionOrder(10000)]
     internal sealed class Sa74MoonCookieLift : MonoBehaviour
     {

@@ -4,7 +4,6 @@ namespace BoscaliSummer.Core.Fx
 {
     internal static class VolumeFrustum
     {
-        /// <summary>World rays through the four corners (bottom-left, bottom-right, top-left, top-right), each of unit length along the camera axis.</summary>
         internal static Matrix4x4 Rays(Matrix4x4 inverseView, Matrix4x4 inverseProjection)
         {
             var m = new Matrix4x4();

@@ -14,16 +14,12 @@ namespace NOAvionics
             AvType.Apply(t, role);
             t.alignment = align;
             t.enableWordWrapping = wrap;
-            t.overflowMode = TextOverflowModes.Overflow;   // never '…' — the layout grows instead (spec §2 item 3)
+            t.overflowMode = TextOverflowModes.Overflow;
             t.isTextObjectScaleStatic = true;
             t.text = text ?? "";
             return t;
         }
 
-        /// <summary>
-        /// Fixed-size chrome (button/tab labels, chips, titles, metric fields): shrink toward the 11 px floor
-        /// instead of spilling out of the box, optionally wrapping to a second line first. Call after Make.
-        /// </summary>
         public static void Fit(TMP_Text t, bool wrap)
         {
             if (t == null) return;
@@ -33,13 +29,11 @@ namespace NOAvionics
             t.enableWordWrapping = wrap;
         }
 
-        /// <summary>Fixed point size for a part that fits its text by truncation instead of shrinking (never below the scale's floor).</summary>
         public static void Size(TMP_Text t, float size)
         {
             if (t != null) t.fontSize = Mathf.Max(AvTypeScale.Floor, size);
         }
 
-        /// <summary>Sets <paramref name="t"/>'s text only when it changed (TMP relays out on every assignment); true when it did.</summary>
         public static bool Set(TMP_Text t, string value)
         {
             string v = value ?? "";
@@ -48,8 +42,6 @@ namespace NOAvionics
             return true;
         }
 
-        // The flow's 2 Hz sweep and every Place re-measure each part; TMP's preferred-size pass is the expensive bit,
-        // so the answer is kept per text object and reused while its text, box width, size, font and style match.
         private sealed class Measured { public string Text; public float W = -1f, Size, Value; public TMP_FontAsset Font; public FontStyles Style; public bool Wrap; }
         private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<TMP_Text, Measured> heights = new System.Runtime.CompilerServices.ConditionalWeakTable<TMP_Text, Measured>();
         private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<TMP_Text, Measured> widths = new System.Runtime.CompilerServices.ConditionalWeakTable<TMP_Text, Measured>();
@@ -57,7 +49,7 @@ namespace NOAvionics
         private static float Cached(System.Runtime.CompilerServices.ConditionalWeakTable<TMP_Text, Measured> table, TMP_Text t, float box, bool wantWidth)
         {
             string text = t.text;
-            // A text that is not live yet (built under a hidden screen) can measure wrong: never keep that answer.
+
             if (!t.isActiveAndEnabled)
             {
                 Vector2 cold = t.GetPreferredValues(text, box, 0f);

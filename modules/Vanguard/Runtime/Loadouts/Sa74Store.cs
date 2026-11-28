@@ -16,7 +16,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Vanguard.Runtime
 {
-    /// <summary>A single strategic gravity bomb occupying a transport's entire pair of cargo slots.</summary>
     internal static class Sa74Store
     {
         public const string Key = "VG_Sa74N";
@@ -79,7 +78,7 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             if (definition != null) return true;
             Encyclopedia e = GameAccess.EncyclopediaOrNull;
             if (e == null) return false;
-            // Fixed vanilla identity: an addon loading earlier on one peer cannot change the bomb's physics.
+
             WeaponMount donor = RuntimeStores.FindMount("bomb_125_double");
             if (donor?.info?.weaponPrefab == null || donor.prefab == null ||
                 donor.info.weaponPrefab.GetComponent<Missile>() == null || donor.prefab.GetComponentInChildren<MountedMissile>(true) == null) return false;
@@ -121,12 +120,12 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             missile.definition = definition;
             Set(missile, "info", info);
             Set(missile, "mass", MassKg);
-            Set(missile, "blastYield", 0f); // Sa74Fallout owns the sole authoritative blast.
+            Set(missile, "blastYield", 0f);
             Set(missile, "pierceDamage", 0f);
             Set(missile, "impactFuse", true);
             Set(missile, "impactFuseDelay", 0f);
             Set(missile, "finArea", 5f);
-            Set(missile, "torque", 0f); // Native bomb fuse/fin deployment stays; the weapon itself is unguided.
+            Set(missile, "torque", 0f);
             Set(missile, "foldingFins", Array.CreateInstance(AccessTools.Field(typeof(Missile), "foldingFins").FieldType.GetElementType(), 0));
             Set(missile, "proxyFuse", null);
             foreach (object motor in (Array)AccessTools.Field(typeof(Missile), "motors").GetValue(missile))
@@ -140,8 +139,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
 
         private static void BuildMount(WeaponMount mount)
         {
-            // SKYWELL supplies a MountedCargo in the cargo frame. Keep its authored anchor and ramp handling;
-            // the native bomb's MountedMissile supplies the missile-specific network spawn and CCIP release.
             GameObject source = mount.prefab;
             MountedCargo sourceCargo = source.GetComponentInChildren<MountedCargo>(true);
             if (sourceCargo == null) throw new InvalidOperationException("SKYWELL cargo anchor is missing");
@@ -180,7 +177,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
         private static bool IsNativeCargo(WeaponMount mount) => mount != null && !Is(mount) && mount.prefab != null &&
             mount.prefab.GetComponentInChildren<MountedCargo>(true) != null;
 
-        /// <summary>Two physical native cargo positions, represented either by separate sets or by a two-slot cargo rack.</summary>
         public static void Resolve()
         {
             WeaponMount store = RuntimeStores.Mount(MountKey);
@@ -229,7 +225,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             return false;
         }
 
-        // Saved/handwritten missions bypass the hangar's vetting. Apply the same capacity rule before spawning their mounts.
         public static void Sanitize(Aircraft aircraft)
         {
             if (aircraft?.loadout?.weapons == null || aircraft.weaponManager == null) return;
@@ -258,8 +253,7 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
     {
         private float next;
         public void ResetForScene() { Sa74Store.Resolve(); next = 0f; }
-        // Once a second: Resolve walks every aircraft prefab that cannot carry the store (it only remembers the ones
-        // that can), which cost 0.11 ms every frame in Escalation for nothing.
+
         private void Update()
         {
             if (Time.unscaledTime < next) return;

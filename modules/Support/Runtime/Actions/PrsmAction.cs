@@ -3,11 +3,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Support.Runtime.Actions
 {
-    /// <summary>
-    /// PRSM strike: one offboard ballistic missile onto the mark. Gated by allocation,
-    /// cooldown and range — never by a station. Spawns synchronously so
-    /// the reply carries the live missile's time of flight.
-    /// </summary>
     internal sealed class PrsmAction : ISupportAction
     {
         private const float ReleaseAltitude = 12000f;
@@ -16,7 +11,7 @@ namespace BoscaliSummer.Modules.Support.Runtime.Actions
         public SupportResult Execute(in SupportContext context)
         {
             MissileDefinition definition =
-                context.Host.Vanilla.Artillery(context.Settings.PrsmDefinitionKey.Value); // PRSM flies the rod's blind-aimpoint ballistic shell
+                context.Host.Vanilla.Artillery(context.Settings.PrsmDefinitionKey.Value);
             SupportResult gate = SupportTargeting.ReserveStrike(context, definition,
                 "[Support] PRSM is unavailable: no non-nuclear ballistic missile definition resolved.", out Vector3 ground);
             if (gate != SupportResult.Accepted) return gate;
@@ -60,7 +55,7 @@ namespace BoscaliSummer.Modules.Support.Runtime.Actions
                     yield return null;
                 }
                 if (missile != null && !missile.disabled)
-                    spawner.ServerObjectManager.Destroy(missile.gameObject); // Expiry is not an impact.
+                    spawner.ServerObjectManager.Destroy(missile.gameObject);
             }
             finally
             {

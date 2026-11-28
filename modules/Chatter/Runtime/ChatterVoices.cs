@@ -11,16 +11,10 @@ using UnityEngine.Networking;
 
 namespace BoscaliSummer.Modules.Chatter.Runtime
 {
-    /// <summary>
-    /// Recorded voices (docs/CHATTER_PACKS.md, "Voice packs"). A pack is a folder of clips named after the lines or events they serve (<see cref="ChatterVoiceKeys"/>),
-    /// with an optional <c>pack.txt</c> saying whose voice it is (<c>persona:</c>, <c>character:</c>, <c>net:</c>). A speaker keeps one pack for the whole mission: the
-    /// one recorded for their character, else one for their persona, else a plain pack of their net. A line with no clip remains text only. Clips decode one at a time
-    /// after the mission starts, inside fixed limits; a pack that cannot be read is skipped.
-    /// </summary>
     internal sealed class ChatterVoices
     {
         private const int MaxPacks = 8, MaxClipsPerPack = 256;
-        /// <summary>The built-in station packs (2026-11-15, ElevenLabs; words in modules/Chatter/Assets/Voices/voices.tsv), embedded and unpacked to the BepInEx cache.</summary>
+
         private const string BuiltInPrefix = "BoscaliSummer.ChatterVoices.";
         private static readonly object BuiltInFoldersGate = new object();
         private static List<string> builtInFolders;
@@ -30,7 +24,7 @@ namespace BoscaliSummer.Modules.Chatter.Runtime
         private sealed class Pack
         {
             public string Name, Net = "wing", Character;
-            /// <summary>Shipped with the mod: kept compressed in memory, and a pilot's own pack for the same net wins over it.</summary>
+
             public bool BuiltIn;
             public readonly List<string> Personas = new List<string>();
             public readonly List<string> Files = new List<string>();
@@ -52,7 +46,6 @@ namespace BoscaliSummer.Modules.Chatter.Runtime
         private int loadingPack, loadingFile;
         private long decodedBytes;
 
-        /// <summary>Clips decoded and ready; lines that were voiced; built-in packs loaded (for the sim and the log).</summary>
         public int ClipsReady { get; private set; }
         public int Voiced { get; private set; }
         public int BuiltInPacks { get { int n = 0; foreach (Pack p in packs) if (p.BuiltIn) n++; return n; } }
@@ -71,7 +64,6 @@ namespace BoscaliSummer.Modules.Chatter.Runtime
             yield return Path.Combine(Paths.PluginPath, "WSO Yappinator", "audio");
         }
 
-        /// <summary>A new mission: find the packs the pilot named (comma-separated folder names) and start decoding.</summary>
         public void Activate(string selected, ChatterLibrary library)
         {
             Deactivate();
@@ -106,8 +98,6 @@ namespace BoscaliSummer.Modules.Chatter.Runtime
             return prepared;
         }
 
-        /// <summary>The built-in packs as folders in the BepInEx cache. One folder for every build: a new build rewrites only the clips whose bytes changed
-        /// (and drops clips it no longer ships); the same build only checks sizes.</summary>
         private List<string> BuiltInFolders()
         {
             lock (BuiltInFoldersGate) return builtInFolders ??= UnpackBuiltIn();
@@ -120,7 +110,7 @@ namespace BoscaliSummer.Modules.Chatter.Runtime
             {
                 var assembly = typeof(ChatterVoices).Assembly;
                 string voices = Path.Combine(Paths.CachePath, "BoscaliSummer", "voices"), root = Path.Combine(voices, "built-in");
-                // Older builds unpacked into one ~14 MB folder each; nothing reads those again.
+
                 if (Directory.Exists(voices))
                     foreach (string old in Directory.GetDirectories(voices))
                         if (!string.Equals(old, root, StringComparison.OrdinalIgnoreCase))
@@ -132,7 +122,7 @@ namespace BoscaliSummer.Modules.Chatter.Runtime
                 foreach (string name in assembly.GetManifestResourceNames())
                 {
                     if (!name.StartsWith(BuiltInPrefix, StringComparison.Ordinal)) continue;
-                    // "<pack>\<file>" (MSBuild RecursiveDir), never deeper.
+
                     string[] parts = name.Substring(BuiltInPrefix.Length).Split('\\', '/');
                     if (parts.Length != 2 || parts[0].Length == 0 || parts[1].Length == 0) continue;
                     string folder = Path.Combine(root, parts[0]), file = Path.Combine(folder, parts[1]);
@@ -166,7 +156,6 @@ namespace BoscaliSummer.Modules.Chatter.Runtime
             return foldersToLoad;
         }
 
-        /// <summary>A radio voice line is sounding now: the visor's chatter keeps quiet under it (Core/Fx/VisorSound).</summary>
         internal bool Sounding => source != null && source.isPlaying && source.volume > 0f;
         internal bool Loading => preparation != null || decodedBytes < MaxDecodedBytes && (request != null || loadingPack < packs.Count);
 
@@ -192,7 +181,6 @@ namespace BoscaliSummer.Modules.Chatter.Runtime
 
         private string Find(string name)
         {
-            // A configured name is a single folder, never a path.
             if (name == "." || name == ".." || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0) return null;
             foreach (string root in Roots())
             {
@@ -259,7 +247,6 @@ namespace BoscaliSummer.Modules.Chatter.Runtime
             }
         }
 
-        /// <summary>Once a frame: take the clip that finished decoding and start the next.</summary>
         public void Tick()
         {
             if (preparation != null)
@@ -284,7 +271,7 @@ namespace BoscaliSummer.Modules.Chatter.Runtime
                 try
                 {
                     if (request.result == UnityWebRequest.Result.Success) clip = DownloadHandlerAudioClip.GetContent(request);
-                    // A built-in clip stays compressed in memory: count its file, not its samples.
+
                     long bytes = clip == null ? 0 : packs[loadingPack].BuiltIn ? new FileInfo(packs[loadingPack].Files[loadingFile]).Length
                         : (long)clip.samples * clip.channels * sizeof(float);
                     if (clip != null && clip.loadState == AudioDataLoadState.Loaded && clip.length > 0f && clip.length <= MaxClipSeconds &&
@@ -329,14 +316,10 @@ namespace BoscaliSummer.Modules.Chatter.Runtime
             }
         }
 
-        /// <summary>
-        /// Voice a line that just went on air. Returns the clip's length, or 0 when this speaker has no recording for it. A line that cut another stops that one's clip.
-        /// Each speaker sits slightly to one side; the actor's original pitch and the mastered radio treatment are preserved.
-        /// </summary>
         public float Play(in ChatterAired line, Transform host, float volume)
         {
             if (source != null && line.Cut) source.Stop();
-            // Script words have their own duration and narration; generic pack recordings cannot stand in for them.
+
             if (line.Scripted) return 0f;
             if (packs.Count == 0 || string.IsNullOrEmpty(line.SpeakerId)) return 0f;
             Pack pack = PackFor(line);
@@ -355,7 +338,6 @@ namespace BoscaliSummer.Modules.Chatter.Runtime
                     source.spatialBlend = 0f;
                     source.playOnAwake = false;
                     source.priority = 16;
-                    // Shipped masters are already band-limited and normalized offline. Preserve the actor's delivery.
                 }
                 uint h = Hash(line.SpeakerId);
                 source.outputAudioMixerGroup = sound.InterfaceMixer;
@@ -394,7 +376,6 @@ namespace BoscaliSummer.Modules.Chatter.Runtime
             return pack;
         }
 
-        /// <summary>The next decoded clip of a key, in turn, so a pack's takes of one call rotate.</summary>
         private static AudioClip Clip(Pack pack, Dictionary<string, List<int>> map, string key)
         {
             if (string.IsNullOrEmpty(key) || !map.TryGetValue(key, out List<int> files)) return null;

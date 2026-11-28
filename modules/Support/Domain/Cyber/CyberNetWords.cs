@@ -4,8 +4,6 @@ using BoscaliSummer.Modules.Support.Domain.Space;
 
 namespace BoscaliSummer.Modules.Support.Domain.Cyber
 {
-
-    /// <summary>The words and tones of the NET page. Pure so every string is testable and none is ever built from hidden state.</summary>
     internal static class CyberNetWords
     {
         public static string Code(NodeKind kind) =>
@@ -16,7 +14,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Cyber
 
         public static string Node(NodeKind kind, int id) => Name(kind) + " #" + id.ToString(CultureInfo.InvariantCulture);
 
-        /// <summary>0 ready (green), 1 caution (amber), 2 danger (red): the trace bar and its number.</summary>
         public static int TraceTone(int trace) => trace >= 80 ? 2 : trace >= 50 ? 1 : 0;
 
         public static string ReasonWord(IntrusionEnd why)
@@ -34,7 +31,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Cyber
             }
         }
 
-        /// <summary>The hop box line: <c>HOPPING · SAM C2 #12 · 14 S</c>, <c>HOLDING 2 NODES</c>, <c>IDLE</c>.</summary>
         public static string IntrusionLine(in CyberIntrusionRow x, CyberStateData s, float now)
         {
             if (x.Phase == IntrusionPhase.Hopping)
@@ -48,7 +44,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Cyber
             return x.Phase == IntrusionPhase.Ended ? "ENDED" : "IDLE";
         }
 
-        /// <summary>0..1 hop progress for the progress bar; 0 when not hopping.</summary>
         public static float HopProgress(in CyberIntrusionRow x, float now)
         {
             if (x.Phase != IntrusionPhase.Hopping || x.HopSeconds == 0) return 0f;
@@ -59,10 +54,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Cyber
 
     internal enum CyberNoticeKind : byte { None, Held, Traced }
 
-    /// <summary>
-    /// The pilot's CYBER HUD notice, derived only from the faction mirror: the operator's own NODE HELD and TRACED events, one line each, at most
-    /// one every 3 s, silent on first sight of a mirror (a join never replays history). QUIET mode drops them.
-    /// </summary>
     internal sealed class CyberNoticeTracker : NoticeTrackerBase
     {
         private int lastSeq = -1;

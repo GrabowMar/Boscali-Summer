@@ -10,12 +10,11 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Gamemodes.Runtime
 {
-    /// <summary>Native airborne deployment and surface-unit exclusion for the air-combat mission only.</summary>
     internal static class FuzzballFlight
     {
         private static int spawnSequence;
         private static Mission lastMission;
-        // Survives the module's per-mission reset. Peers must not reuse a world whose built-ins were removed.
+
         private static bool reloadSurfaceScene;
         private static readonly Dictionary<FactionHQ, float> nextBot = new Dictionary<FactionHQ, float>();
         private static readonly List<Aircraft> bots = new List<Aircraft>();
@@ -39,8 +38,7 @@ namespace BoscaliSummer.Modules.Gamemodes.Runtime
         internal static void BeforeMapLoad(MapLoader loader)
         {
             if (!reloadSurfaceScene) return;
-            // Verified native seam: clearing both keys bypasses Load/LoadScene's AlreadyLoaded shortcuts.
-            // Native loading then recreates terrain objects and performs the normal network scene setup.
+
             loader.ClearMap();
             reloadSurfaceScene = false;
         }
@@ -76,7 +74,6 @@ namespace BoscaliSummer.Modules.Gamemodes.Runtime
             definition.IsAllowed(MissionManager.AllowEventContent) &&
             !hq.restrictedAircraft.Contains(definition.jsonKey) && hq.AircraftSupply.ContainsKey(definition);
 
-        /// <summary>Called before mission objectives run and once per second by the mode host.</summary>
         public static void Enforce()
         {
             if (!Active || !GameAccess.IsServer()) return;
@@ -92,11 +89,11 @@ namespace BoscaliSummer.Modules.Gamemodes.Runtime
             surfaceUnits.Clear();
             foreach (PersistentUnit persistent in UnitRegistry.persistentUnitLookup.Values)
                 if (persistent.unit != null && Surface(persistent.unit)) surfaceUnits.Add(persistent.unit);
-            // Snapshot first: native destruction deregisters units from the same collection.
+
             foreach (Unit unit in surfaceUnits)
             {
                 if (unit == null) continue;
-                // Airbases are separate scene/network objects. Never remove one as collateral cleanup.
+
                 if (unit.GetComponentInChildren<Airbase>(true) != null) continue;
                 spawner.ServerObjectManager.Destroy(unit.gameObject);
             }
@@ -113,7 +110,6 @@ namespace BoscaliSummer.Modules.Gamemodes.Runtime
                 if (hq != null) FillBots(hq, spawner);
         }
 
-        /// <summary>Competitive modes retain native purchases/loadout vetting with free replacement stock.</summary>
         public static void GrantAircraft()
         {
             if (!GamemodeRuntime.Competitive || !GameAccess.IsServer()) return;
@@ -193,7 +189,7 @@ namespace BoscaliSummer.Modules.Gamemodes.Runtime
             Aircraft aircraft = spawner.SpawnAircraft(player, definition.unitPrefab, loadout, fuelLevel,
                 livery, position, rotation, rotation * Vector3.forward * 180f, null, hq, null, 1f, 0.5f);
             if (aircraft == null) return default;
-            // The caller has already passed Spawner.AllowedToSpawn and WeaponChecker.VetLoadout.
+
             if (player != null) player.FlyOwnedAirframe(definition);
             return new Airbase.TrySpawnResult(true, null, false);
         }
@@ -202,7 +198,7 @@ namespace BoscaliSummer.Modules.Gamemodes.Runtime
         {
             position = default;
             rotation = Quaternion.identity;
-            // the arena lies between two airfields: on Heartland, and on the mod's desert
+
             Airbase north = null, south = null;
             foreach (string[] pair in new[] { new[] { "K92 Highway Strip", "Dustbowl Highway Strip" }, new[] { "Tassara Strip 1", "Tassara Strip 2" } })
                 if (FactionRegistry.airbaseLookup.TryGetValue(pair[0], out north) && FactionRegistry.airbaseLookup.TryGetValue(pair[1], out south)) break;
@@ -217,7 +213,6 @@ namespace BoscaliSummer.Modules.Gamemodes.Runtime
             int slot = spawnSequence++ & 7;
             for (int attempt = 0; attempt < 8; attempt++)
             {
-                // Keep fallback positions within 3.5 km of the arena's deployment line.
                 Vector3 point = anchor - forward * (attempt * 500f) + lateral * ((slot - 3.5f) * 450f);
                 point.y = Datum.LocalSeaY + 10000f;
                 float ground = Datum.LocalSeaY;

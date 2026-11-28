@@ -5,7 +5,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Skylark
 {
-    // Native jobs copy force offsets and collision extents once, at AeroPart_OnInitialize.
     internal sealed class SkylarkAerodynamics : MonoBehaviour
     {
         [SerializeField] private AeroPart[] parts;
@@ -27,7 +26,7 @@ namespace BoscaliSummer.Modules.Skylark
                 lift.rotation = aircraft.transform.rotation;
                 SkylarkTemplate.Set(part, "liftNormal", lift);
                 SkylarkTemplate.Set(part, "airflowChanneling", 0f);
-                if (part.name == "cockpit_R") part.SetWingArea(0f); // No asymmetric donor side-lift on the single cockpit.
+                if (part.name == "cockpit_R") part.SetWingArea(0f);
             }
             foreach (string side in new[] { "L", "R" })
             {
@@ -49,9 +48,7 @@ namespace BoscaliSummer.Modules.Skylark
         {
             Vector3 center = part.rb.transform.TransformPoint(part.rb.centerOfMass);
             SkylarkTemplate.Set(part, "centerOfLift", part.LiftNormal.InverseTransformDirection(part.LiftNormal.position - center));
-            // UnitPart.Awake sees a disabled donor collider and caches empty bounds. Native AeroJob
-            // divides by collisionSize.y when evaluating water immersion even in flight: zero gives NaN
-            // and silently discards every aerodynamic force. Supply the actual replacement bounds.
+
             Bounds bounds = new Bounds(part.transform.position, Vector3.one * .02f);
             for (int i = 0; i < skins.Length; i++)
                 if (skinOwners[i] == part && skins[i] != null && skins[i].enabled) bounds.Encapsulate(skins[i].bounds);

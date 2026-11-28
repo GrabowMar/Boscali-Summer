@@ -22,7 +22,6 @@ namespace BoscaliSummer.Modules.Gamemodes.Patches
     {
         internal static Func<string, Mission> Resolve;
 
-        // After Scenario's LaunchMissionPatch (Maps' MapLaunchPatch runs after this): every prefix runs and the last __result writer wins.
         [HarmonyAfter("com.marci.boscalisummer.module.scenario")]
         private static bool Prefix(string missionName, ref Mission __result)
         {
@@ -41,7 +40,6 @@ namespace BoscaliSummer.Modules.Gamemodes.Patches
         }
     }
 
-    // The outgoing host RPC has the native final credited killer, unlike per-assist damage callbacks.
     [HarmonyPatch(typeof(MessageManager), nameof(MessageManager.RpcKillMessage))]
     internal static class GamemodeKillPatch
     {
@@ -83,7 +81,6 @@ namespace BoscaliSummer.Modules.Gamemodes.Patches
     [HarmonyPatch(typeof(Hangar), "SpawnAircraft")]
     internal static class HeavyweightQueuedSpawnPatch
     {
-        // Native hangars may open asynchronously after the request; revalidate roles at actual deployment.
         private static bool Prefix(Hangar __instance, Player player)
         {
             if (GamemodeRuntime.Kind != GameModeKind.Heavyweight) return true;
@@ -97,7 +94,6 @@ namespace BoscaliSummer.Modules.Gamemodes.Patches
     [HarmonyPatch(typeof(UnitPart), nameof(UnitPart.TakeDamage))]
     internal static class HeavyweightInfrastructurePatch
     {
-        // Fixed facilities are the course, not scoring targets; protect both legs' spawn/service access equally.
         private static bool Prefix(UnitPart __instance) => GamemodeRuntime.Kind != GameModeKind.Heavyweight ||
             !(__instance.parentUnit is Building);
     }

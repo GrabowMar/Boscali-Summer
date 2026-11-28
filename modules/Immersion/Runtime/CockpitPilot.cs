@@ -14,7 +14,7 @@ using UnityEngine.Rendering.Universal;
 
 namespace BoscaliSummer.Modules.Immersion.Runtime
 {
-    [DefaultExecutionOrder(200)] // Native view/controls update at order 2; Weather finishes at 100.
+    [DefaultExecutionOrder(200)]
     internal sealed class CockpitPilot : MonoBehaviour, ISceneService, IClientEffect
     {
         private static readonly FieldInfo PilotRenderer = AccessTools.Field(typeof(Pilot), "skinnedMeshRenderer");
@@ -33,7 +33,7 @@ namespace BoscaliSummer.Modules.Immersion.Runtime
         private readonly PilotReflection reflection = new PilotReflection();
         private readonly Kneeboard kneeboard = new Kneeboard();
         internal static CockpitPilot Live { get; private set; }
-        /// <summary>Automation only: redraw the kneeboard card to measure a warm render.</summary>
+
         internal void DebugRefreshKneeboard() => kneeboard.MarkDirty();
 #if !PUBLIC_RELEASE
         internal Dictionary<string, object> DebugSnapshot()
@@ -109,8 +109,7 @@ namespace BoscaliSummer.Modules.Immersion.Runtime
         private Vector3 bodyEyeAlignment;
         private bool bodyEyeAlignmentValid, eyeAlignmentPending;
         private const float MaximumEyeAlignmentMetres = .5f;
-        // Vortex's verified eye in the shared native head's model units (inherited scale 100).
-        // The owned body's compatibility gate requires the native 3,814-vertex mesh and sixteen matching bind poses.
+
         private static readonly Vector3 CanonicalHeadEye = new Vector3(0f, .001139988f, .000939970f);
         private Cockpit controls;
         private UniversalAdditionalCameraData cameraData;
@@ -177,15 +176,12 @@ namespace BoscaliSummer.Modules.Immersion.Runtime
                 rig.CopySeatedPose();
                 if (eyeAlignmentPending && Time.frameCount > bindFrame)
                 {
-                    // Binding unculls the native Animator; sample its next settled pose once.
                     CacheBodyEyeAlignment();
                     eyeAlignmentPending = false;
                 }
                 if ((!controlsBound || controls == null || (stickExpected && !rig.StickBound) || (throttleExpected && !rig.ThrottleBound)) &&
                     Time.frameCount > bindFrame + 1 && Time.unscaledTime >= controlsRetryAt)
                 {
-                    // Native controls can appear after the pilot. Retry binding once a second,
-                    // then retain only cached transforms for the per-frame hand constraint.
                     controlsRetryAt = Time.unscaledTime + 1f;
                     BindControls();
                 }
@@ -194,8 +190,7 @@ namespace BoscaliSummer.Modules.Immersion.Runtime
                 float light = Mathf.Clamp01(ambient * .8f + .18f);
                 rig.SetLight(light);
                 rig.SetBodyVisible(settings.PilotBodyEnabled.Value);
-                // Handedness is known once controls bind (or after a short grace for control-less layouts).
-                // Re-seat the card if control handedness resolved after it was placed; no card while the body is hidden.
+
                 if (kneeboard.Bound && kneeboard.RightThigh != kneeboardOnRight) kneeboard.Detach();
                 if (!kneeboard.Bound && settings.PilotBodyEnabled.Value && (controlsBound || Time.frameCount > bindFrame + 30) &&
                     kneeboard.TryBeginBind()) BindKneeboard();
@@ -227,8 +222,7 @@ namespace BoscaliSummer.Modules.Immersion.Runtime
             var animator = PilotAnimator.GetValue(pilot) as Animator;
             if (!rig.Bind(source, animator, PilotShaderBundle.GetBody(), camera)) { WarnUnavailable(); return false; }
             rig.SetFrame(aircraft.cockpit.transform);
-            // Use native anatomy before the owned head receives presentation rotations.
-            // Compare stable anchors, never the camera child that carries head tracking.
+
             nativeHead = source.bones[3];
             nativeEye = nativeHead.Find("helmetCamPoint");
             CacheBodyEyeAlignment();
@@ -254,9 +248,6 @@ namespace BoscaliSummer.Modules.Immersion.Runtime
 
         internal static bool RightKneeboard(string nativeAirframe, bool stickOnRight)
         {
-            // These two native captain seats have an adjacent left stick whose full throw
-            // clips a left board. The right thigh clears both sticks and the throttle.
-            // Other layouts retain the free hand's side. Resolve at bind, never scan per frame.
             return nativeAirframe == "EW1" || nativeAirframe == "Darkreach" || !stickOnRight;
         }
 
@@ -270,9 +261,6 @@ namespace BoscaliSummer.Modules.Immersion.Runtime
 
         private void BindControls()
         {
-            // Aircraft.cockpit is the damage/physics UnitPart (usually AeroPart),
-            // not the Cockpit behaviour that owns and animates the control arrays.
-            // Native layouts put that behaviour on this part or a child cockpit_int.
             if (controls == null)
             {
                 controls = aircraft.cockpit.GetComponentInChildren<Cockpit>(true);
@@ -373,8 +361,7 @@ namespace BoscaliSummer.Modules.Immersion.Runtime
                     nearest = distance; side = Vector3.Dot(offset, rig.Frame.right);
                 }
             }
-            // Shared centre consoles sit to the captain's right; side-stick jets and
-            // helicopters retain their native left throttle/collective assignment.
+
             return side > .1f;
         }
 

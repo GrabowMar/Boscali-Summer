@@ -4,13 +4,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Core.Fx
 {
-    /// <summary>
-    /// The render-target ledger: every persistent client-effects RT is owned here, counted in
-    /// bytes against one 24 MiB cap shared by clouds, canopy panes, imagers and FX scratch.
-    /// Actual pooling stays Unity's GetTemporary; this only guarantees nothing grows unbounded
-    /// and every byte shows up in Describe. Refused allocations return false — the caller
-    /// destroys and skips, never half-renders.
-    /// </summary>
     internal static class FxRtPool
     {
         internal const long CapBytes = 24L * 1024 * 1024;
@@ -22,9 +15,6 @@ namespace BoscaliSummer.Core.Fx
 
         public static long UsedBytes => usedBytes;
 
-        /// <summary>
-        /// Count an already-created RT. False when over cap or full: destroy it and skip.
-        /// </summary>
         public static bool Own(RenderTexture target)
         {
             if (target == null) return false;
@@ -57,8 +47,6 @@ namespace BoscaliSummer.Core.Fx
 
         internal static void ReleaseAll()
         {
-            // Owners normally disown and destroy their targets in ReleaseFx. Any target
-            // still recorded here belongs to a failed owner, so tear it down on stop.
             foreach (RenderTexture target in owned.Keys)
                 if (target != null) UnityEngine.Object.Destroy(target);
             owned.Clear();

@@ -3,31 +3,23 @@ using BoscaliSummer.Modules.Weather.Domain;
 
 namespace BoscaliSummer.Modules.Weather.Visuals
 {
-    /// <summary>The cloud renderer's weather maps for one tape and frame: a near map over the
-    /// flight domain and a coarse far map (the level of detail out to the horizon), RGBA32
-    /// bytes ready to upload. Pure so it can be built on a worker.
-    /// Structure: sheet cover, top low byte, cell shape, low/tower top (high byte). Profiles: (unused),
-    /// base low byte, cloud base (high byte), rain.</summary>
     internal sealed class CloudMaps
     {
         internal const int NearSize = 256;
         internal const int FarSize = 128;
-        /// <summary>The empty-space map: half the near map's resolution over the same span.</summary>
+
         internal const int EnvelopeSize = 128;
         internal const float VolumeTop = 16000f;
-        /// <summary>The cloud-base byte spans 0-4096 m (16 m steps, spec 6): the base is clamped to 250-3600 m. The structure tops keep <see cref="VolumeTop"/>.</summary>
+
         internal const float BaseRange = 4096f;
 
         internal readonly byte[] Near = new byte[NearSize * NearSize * 4];
         internal readonly byte[] NearProfiles = new byte[NearSize * NearSize * 4];
         internal readonly byte[] Far = new byte[FarSize * FarSize * 4];
         internal readonly byte[] FarProfiles = new byte[FarSize * FarSize * 4];
-        /// <summary>Conservative empty space over the near span: r the highest cover, g the
-        /// highest cloud top, b the lowest cloud base within about 2.5 km (more than the shader's
-        /// 1.4 km boundary warp and the bilinear footprint). Where r is zero, or a point lies
-        /// outside [b, g] with margins, no cloud can be drawn and the march skips its density.</summary>
+
         internal readonly byte[] Envelope = new byte[EnvelopeSize * EnvelopeSize * 4];
-        /// <summary>Maximum encoded precipitation alpha across both displayed map levels, 0..1.</summary>
+
         internal float RainMaximum;
         internal int Revision;
 
@@ -55,12 +47,10 @@ namespace BoscaliSummer.Modules.Weather.Visuals
                 float worldZ = ((z + 0.5f) / size * 2f - 1f) * half;
                 WeatherPoint p = snapshot.Sample(worldX, worldZ);
                 if (areaMean) p = AreaMean(snapshot, worldX, worldZ, third, p);
-                // The deck's geometry has its own thickness, independent of cell coverage; the local tape row gives it
-                // (DeckTop). Include it even at a thinly covered edge, or empty-space skipping cuts tops off.
+
                 float visualTop = Math.Max(p.LowTop, p.DeckTop) + p.BaseVariation;
                 int i = (z * size + x) * 4;
-                // Heights are 16-bit (2026-10-18): one byte was 16 m of base and 63 m of top, so a smooth base came out as flat terraces whose edges ran
-                // along the map texels (straight-edged blocks under and over every sheet). High byte in the old channel, low byte in a spare one.
+
                 Word(visualTop / VolumeTop, out pixels[i + 3], out pixels[i + 1]);
                 pixels[i] = Byte(p.BackgroundCover);
                 pixels[i + 2] = Byte(p.CellShape);
@@ -71,12 +61,6 @@ namespace BoscaliSummer.Modules.Weather.Visuals
             }
         }
 
-        /// <summary>
-        /// The far window's texel as the mean of 3 x 3 samples over its area (spec 6), centred on <paramref name="centre"/>'s sample:
-        /// a far texel is ~5 km wide and the smallest group 2 km, so one sample aliases the groups. The covers are means; the heights, the
-        /// rain and the cover that sets the window bounds are the largest of the nine (a mean height would cut a neighbour's cloud top off);
-        /// the base stays the centre's.
-        /// </summary>
         private static WeatherPoint AreaMean(WeatherField snapshot, float x, float z, float third, WeatherPoint centre)
         {
             WeatherPoint mean = centre;
@@ -109,13 +93,10 @@ namespace BoscaliSummer.Modules.Weather.Visuals
                 for (int zz = z0; zz <= z1; zz++)
                 for (int xx = x0; xx <= x1; xx++)
                 {
-                    // Heights of every texel in reach, cloudy or not: bilinear filtering
-                    // blends an empty texel's heights into its cloudy neighbour's.
                     int i = (zz * NearSize + xx) * 4;
                     byte c = Math.Max(near[i], near[i + 2]);
                     if (c > cover) cover = c;
-                    // Stored tops already include the genus. A few hundred metres of slack covers
-                    // a puff dome above that top; the old base+1600 floor made every deck a slab.
+
                     int crown = near[i + 3] + 6;
                     top = (byte)Math.Max(top, Math.Min(255, crown));
                     bottom = Math.Min(bottom, BaseToMapUnits(profiles[i + 2]));
@@ -128,13 +109,10 @@ namespace BoscaliSummer.Modules.Weather.Visuals
             }
         }
 
-        /// <summary>A cloud-base byte (metres / <see cref="BaseRange"/>) in the units of the 16 km structure tops, rounded down so the envelope stays conservative.</summary>
         private static byte BaseToMapUnits(byte b) => (byte)(b * BaseRange / VolumeTop);
 
         private static byte Byte(float v) => (byte)(Math.Max(0f, Math.Min(1f, v)) * 255f + 0.5f);
 
-        /// <summary>A 0-1 height as 16 bits: <c>(high * 256 + low) / 65535</c>, decoded by <c>CloudBodies.Word</c> and the shader's <c>MapWord</c>. Linear in
-        /// both bytes, so bilinear filtering of the two channels stays exact; the high byte alone rounds down (the envelope stays conservative).</summary>
         private static void Word(float v, out byte high, out byte low)
         {
             int word = (int)(Math.Max(0f, Math.Min(1f, v)) * 65535f + 0.5f);

@@ -2,8 +2,6 @@ using BoscaliSummer.Modules.Wing.Domain;
 using BoscaliSummer.Core.Game;
 namespace BoscaliSummer.Modules.Wing.Runtime
 {
-    /// <summary>The native numbers an <see cref="AirframeProfile"/> is derived from, and the airframe's class from its
-    /// pilot type (a VTOL is reported as fixed-wing; callers refuse it by <see cref="IsVtol"/>).</summary>
     internal static class ProfileReader
     {
         public static AirframeClass ClassOf(Aircraft a)
@@ -33,10 +31,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             }
         }
 
-        /// <summary>The 1-g stall speed its wings give at its weight now (m/s EAS; 0 when unreadable): the airflow swept from −5° to
-        /// 40° across the pitch plane, each part's lift as the game computes it (CL(α)·S along the lift normal, decompiled
-        /// AeroJob_Math), its vertical share summed; the best total is the wings' ΣCL·S (<see cref="LiftStall"/>). Fins and
-        /// the fuselage lift sideways or not at all and add nothing.</summary>
         public static float LiftStallSpeed(Aircraft a)
         {
             if (a == null || a.partLookup == null) return 0f;
@@ -46,7 +40,7 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             for (int k = 0; k < sweep.Length; k++)
             {
                 float alpha = (k - 5) * UnityEngine.Mathf.Deg2Rad;
-                // Nose up by alpha to the airflow: the air meets the aircraft from ahead and below.
+
                 UnityEngine.Vector3 v = new UnityEngine.Vector3(0f, -UnityEngine.Mathf.Sin(alpha), UnityEngine.Mathf.Cos(alpha));
                 float total = 0f;
                 foreach (UnitPart part in a.partLookup)
@@ -68,7 +62,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             return LiftStall.Speed(a.GetMass(), best);
         }
 
-        /// <summary>The class of a type, from its prefab (fixed-wing when unknown).</summary>
         public static AirframeClass ClassOf(AircraftDefinition d)
         {
             Aircraft template = d != null && d.unitPrefab != null ? d.unitPrefab.GetComponent<Aircraft>() : null;

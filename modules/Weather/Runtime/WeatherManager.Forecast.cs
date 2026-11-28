@@ -20,13 +20,8 @@ using UnityEngine.Rendering.Universal;
 
 namespace BoscaliSummer.Modules.Weather.Runtime
 {
-    // ENV panel queries: forecast timeline, briefing, solar and lunar data.
     internal sealed partial class WeatherManager
     {
-        /// <summary>
-        /// Obtain the deterministic forecast timeline for display on the ENV panel.
-        /// Cached while the ENV screen is open; this samples the same seeded field as live weather.
-        /// </summary>
         public ForecastStep[] GetForecastTimeline()
         {
             float now = Time.unscaledTime;
@@ -49,15 +44,12 @@ namespace BoscaliSummer.Modules.Weather.Runtime
                 return cachedForecast;
             }
 
-            // Spec 8.4: the weather at the aircraft's current position at t + offset, each read from the tape with D at that time. A held tape gives one sky at every offset,
-            // and the screen says HELD instead of drawing it.
             Vector2 at = AircraftPosition();
             EnvForecast.Fill(cachedForecast, forecastField, fieldKey, missionTime, fieldSpan.x * 0.5f, fieldSpan.y * 0.5f,
                 LevelInfo.i != null ? LevelInfo.i.timeOfDay : 12f, offsets, at.x, at.y, field.IsBuilt && field.Moving && fieldKey.Dynamic, forcedRainIntensity);
             return cachedForecast;
         }
 
-        /// <summary>The ENV briefing of the sky over the followed aircraft (spec 8.4); false until the field is built from a tape.</summary>
         internal bool TryBriefing(out EnvBriefing briefing)
         {
             briefing = default;

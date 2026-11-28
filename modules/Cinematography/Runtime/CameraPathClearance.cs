@@ -13,7 +13,7 @@ namespace BoscaliSummer.Modules.Cinematography.Runtime
         {
             if (position.y < Datum.LocalSeaY + Radius) return false;
             int count = Physics.OverlapSphereNonAlloc(position, Radius, overlaps, PhysicsLayers.StaticsMask, QueryTriggerInteraction.Ignore);
-            if (count > 0) return false; // overlap, including saturated buffer, is blocked
+            if (count > 0) return false;
             if (hasPrevious)
             {
                 Vector3 origin = previous.ToLocalPosition();

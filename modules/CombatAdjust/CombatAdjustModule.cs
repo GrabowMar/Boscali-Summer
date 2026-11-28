@@ -6,7 +6,6 @@ using BoscaliSummer.Modules.CombatAdjust.Runtime;
 
 namespace BoscaliSummer.Modules.CombatAdjust
 {
-    /// <summary>Combat adjustments: link discipline, drifting stale tracks, fallible missiles, armour smoke, ship decoys, SAM EMCON.</summary>
     internal sealed class CombatAdjustModule : IModule
     {
         internal const string ExternalCombatGuid = "com.cnoevil.nuclearoption.overhaul";

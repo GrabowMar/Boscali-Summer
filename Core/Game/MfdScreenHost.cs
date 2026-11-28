@@ -6,25 +6,6 @@ using UnityEngine.UI;
 
 namespace BoscaliSummer.Core.Game
 {
-    /// <summary>
-    /// Hosts a mod screen on the vanilla MFD as an extra slot, for screens that do not fit
-    /// the six free vanilla bezel buttons.
-    ///
-    /// <para>Boscali has seven screens and Wing Command contributes WMC, but the stock
-    /// layout only leaves six free buttons. A screen that loses that race is not shown at
-    /// all; a screen hosted here instead gets a button of its own appended to the vanilla
-    /// column lists, which vanilla then treats exactly like any other slot:
-    /// <c>SetupButtons</c> titles it, <c>PressLeftButton</c>/<c>PressRightButton</c> toggle
-    /// it, <c>ToggleAllButtons</c> shows and hides it with the map, and
-    /// <c>HideAllLeftScreens</c>/<c>HideAllRightScreens</c> close it. The rail adopts it
-    /// like any borrowed button, so it is branded and latched with the rest.</para>
-    ///
-    /// <para>Wing Command's WMC installer scans the live lists for a free screen, so an
-    /// appended slot is already occupied as far as it is concerned and the six vanilla
-    /// slots stay available for WMC and the five claimed Boscali screens. Vanilla indexes
-    /// its screens list by button index, so the button and the screen are always added and
-    /// removed together, keeping the two lists the same length.</para>
-    /// </summary>
     internal static class MfdScreenHost
     {
         private sealed class Hosted
@@ -36,11 +17,6 @@ namespace BoscaliSummer.Core.Game
 
         private static readonly Dictionary<string, Hosted> hosted = new Dictionary<string, Hosted>();
 
-        /// <summary>
-        /// Append a host button to the preferred column and return the slot it occupies.
-        /// The caller builds its screen against that button and then binds it through
-        /// <see cref="MfdBezel.Bind"/>, exactly like a claimed vanilla slot.
-        /// </summary>
         public static bool TryHost(
             string id, bool preferLeft, VirtualMFD mfd,
             out List<Button> buttons, out List<MFDScreen> screens, out int slot, out bool left)
@@ -62,7 +38,7 @@ namespace BoscaliSummer.Core.Game
 
             Button button = CreateButton(id, column);
             column.Add(button);
-            columnScreens.Add(null); // filled by Bind, alongside its button
+            columnScreens.Add(null);
 
             buttons = column;
             screens = columnScreens;
@@ -71,7 +47,6 @@ namespace BoscaliSummer.Core.Game
             return true;
         }
 
-        /// <summary>Remove a hosted slot and its button; safe to call when nothing is hosted.</summary>
         public static void Release(string id)
         {
             if (string.IsNullOrEmpty(id) || !hosted.TryGetValue(id, out Hosted entry)) return;
@@ -91,11 +66,6 @@ namespace BoscaliSummer.Core.Game
             if (entry.Button != null) Object.Destroy(entry.Button.gameObject);
         }
 
-        /// <summary>
-        /// A button that reads as vanilla before the rail restyles it: the first sibling's
-        /// fill, typography and size, with the label and highlight children every panel's
-        /// Build resolves from its bezel button.
-        /// </summary>
         private static Button CreateButton(string id, List<Button> column)
         {
             Button sibling = column.Count > 0 ? column[0] : null;
@@ -130,9 +100,7 @@ namespace BoscaliSummer.Core.Game
             if (siblingLabel != null)
             {
                 label.font = siblingLabel.font;
-                // Pin min == max when the sibling itself has a fixed size, rather than assign
-                // fontSize directly: this button is inactive and invisible until MfdRail adopts
-                // and restyles it moments later, so it only needs to mirror the sibling's size.
+
                 label.fontSizeMin = siblingLabel.enableAutoSizing ? siblingLabel.fontSizeMin : siblingLabel.fontSize;
                 label.fontSizeMax = siblingLabel.enableAutoSizing ? siblingLabel.fontSizeMax : siblingLabel.fontSize;
                 label.enableAutoSizing = true;

@@ -10,24 +10,17 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Autopilot.Runtime
 {
-    /// <summary>
-    /// Vanilla aircraft controls. Every statement is the call the game's own key binding or radial wheel makes
-    /// (<c>RadialMenuAction.TriggerAction</c>), with the same availability test (<c>AllowedOnAircraft</c>); owner commands
-    /// replicate through the game's own RPCs.
-    /// </summary>
     internal static partial class MenuGame
     {
         private const float AirborneRadarAlt = 0.2f;
 
         private static Aircraft flareOwner;
         private static FlareEjector[] flareEjectors;
-        // the game keeps its countermeasure stations (one per display name, alphabetical) in a private list of a private class
+
         private static readonly FieldInfo CmStations = AccessTools.Field(typeof(CountermeasureManager), "countermeasureStations");
         private static FieldInfo cmStationName;
 
         private static Action Bind(MenuRow row) => BindVanilla(row) ?? BindContracts(row);
-
-        // ------------------------------------------------------------------ readers
 
         private static void ReadAircraft(MenuWorld w)
         {
@@ -138,20 +131,20 @@ namespace BoscaliSummer.Modules.Autopilot.Runtime
             if (!TryAircraft(out Aircraft a)) return;
             CountermeasureManager cm = a.countermeasureManager;
             IList stations = cm != null && CmStations != null ? CmStations.GetValue(cm) as IList : null;
-            // activeIndex is 255 after the game auto-chose "none" for a threat: GetActiveCountermeasure would throw
+
             Countermeasure active = cm != null && (stations == null || cm.activeIndex < stations.Count) ? cm.GetActiveCountermeasure() : null;
             w.HasCountermeasures = cm != null && active != null;
             if (w.HasCountermeasures)
             {
                 w.Countermeasure = MenuText.Upper(active.displayName, 20);
                 ChaffDispenser dispenser = ChaffDispenser.Instance;
-                bool chaffStop = dispenser != null && dispenser.Fitted;     // the dispenser is one more stop of the cycle, after the last station
+                bool chaffStop = dispenser != null && dispenser.Fitted;
                 if (stations != null && stations.Count + (chaffStop ? 1 : 0) > 1)
                 {
                     w.CountermeasureIndex = cm.activeIndex;
                     bool last = cm.activeIndex >= stations.Count - 1;
                     w.NextCountermeasure = chaffStop && !dispenser.Selected && last ? "CHAFF"
-                        : MenuText.Upper(StationName(stations[last ? 0 : cm.activeIndex + 1]), 20); // NextCountermeasure() wraps the same way
+                        : MenuText.Upper(StationName(stations[last ? 0 : cm.activeIndex + 1]), 20);
                 }
                 FlareEjector[] ejectors = FlaresOf(a);
                 w.HasFlares = ejectors.Length > 0;
@@ -189,7 +182,6 @@ namespace BoscaliSummer.Modules.Autopilot.Runtime
             return cmStationName?.GetValue(station) as string ?? "";
         }
 
-        /// <summary>The aircraft's flare ejectors, found once per airframe: the game adds the ammo of same-named countermeasures into one station, so the menu does too.</summary>
         private static FlareEjector[] FlaresOf(Aircraft a)
         {
             if (flareOwner != a) { flareOwner = a; flareEjectors = a.GetComponentsInChildren<FlareEjector>(true); }
@@ -236,8 +228,6 @@ namespace BoscaliSummer.Modules.Autopilot.Runtime
             w.NearestKm = best == float.MaxValue ? -1f : best / 1000f;
         }
 
-        // ------------------------------------------------------------------ binding
-
         private static Action BindVanilla(MenuRow row)
         {
             int index = row.Index;
@@ -248,7 +238,7 @@ namespace BoscaliSummer.Modules.Autopilot.Runtime
                 case "weapons/turret": return () => CombatHUD.i?.ToggleAutoControl();
                 case "cockpit/lights/nav": return With(a => a.ToggleNavLights());
                 case "cockpit/lights/light": return () => LandingLight.Instance?.Cycle();
-                // not NightVision.Toggle: it refuses while any cursor is up, and the open menu holds one
+
                 case "view/nvg": return () => { if (GameAccess.TryGetNightVisionState(out bool on, out _)) GameAccess.SetNightVisionSelected(!on); };
                 case "view/nvg-gain": return NightVisionLink.CycleGain;
                 case "defence/dark": return With(GoDark);
@@ -271,7 +261,7 @@ namespace BoscaliSummer.Modules.Autopilot.Runtime
                 case "weapons/fighters/waveoff": return () => Service<ICarrierBayControl>()?.Request(CarrierBayAction.WaveOff);
                 case "weapons/cargo/setzone": return SetCargoZone;
                 case "weapons/cargo/clearzone": return () => Service<ILandingZone>()?.ClearLocal();
-                case "weapons/cargo/map": return () => { OpenMap(); NOAvionics.AvConsole.Open("MAP", "TOOLS"); };   // LANDING ZONE is a MARK tool there
+                case "weapons/cargo/map": return () => { OpenMap(); NOAvionics.AvConsole.Open("MAP", "TOOLS"); };
                 case "targets/threat": return With(LockNearestThreat);
                 case "targets/inbound": return With(TargetInbound);
                 case "targets/keep": return With(KeepNearest);
@@ -282,7 +272,6 @@ namespace BoscaliSummer.Modules.Autopilot.Runtime
             return null;
         }
 
-        /// <summary>Everything that shows the aircraft, off: the radar and the nav lights through the calls their own bindings make, and the menu's landing light.</summary>
         private static void GoDark(Aircraft a)
         {
             if (a.radar != null && a.radar.activated) a.CmdToggleRadar();
@@ -317,7 +306,6 @@ namespace BoscaliSummer.Modules.Autopilot.Runtime
             CombatHUD.i?.ShowWeaponStation(a.weaponStations[index]);
         }
 
-        /// <summary>A selected airborne contact is not a landing fix. Hostile ground fixes use the faction's known position, never a hidden live transform.</summary>
         private static bool TryCargoGroundFix(out GlobalPosition point, out string name)
         {
             point = default; name = "";
@@ -336,7 +324,6 @@ namespace BoscaliSummer.Modules.Autopilot.Runtime
             if (TryCargoGroundFix(out GlobalPosition point, out _)) Service<ILandingZone>()?.SetLocal(point);
         }
 
-        /// <summary>Keeps only the selected target nearest the aircraft.</summary>
         private static void KeepNearest(Aircraft a)
         {
             CombatHUD hud = CombatHUD.i;
@@ -354,7 +341,6 @@ namespace BoscaliSummer.Modules.Autopilot.Runtime
                 if (t != null && t != nearest) hud.DeSelectUnit(t);
         }
 
-        /// <summary>Hostile aircraft the player's side tracks: how many, the nearest and its distance in metres (by its known position).</summary>
         private static int NearestThreat(Aircraft a, out Aircraft nearest, out float metres)
         {
             nearest = null;
@@ -375,7 +361,6 @@ namespace BoscaliSummer.Modules.Autopilot.Runtime
             return count;
         }
 
-        /// <summary>Selects the nearest tracked hostile aircraft alone. One the HUD has no marker for yet cannot be selected: the selection is then left as it is.</summary>
         private static void LockNearestThreat(Aircraft a)
         {
             CombatHUD hud = CombatHUD.i;
@@ -387,7 +372,6 @@ namespace BoscaliSummer.Modules.Autopilot.Runtime
                 if (t != threat) hud.DeSelectUnit(t);
         }
 
-        /// <summary>Adds every missile the warning system knows is tracking the aircraft to the selection (guns, turrets, point defence).</summary>
         private static void TargetInbound(Aircraft a)
         {
             CombatHUD hud = CombatHUD.i;
@@ -398,7 +382,6 @@ namespace BoscaliSummer.Modules.Autopilot.Runtime
                 if (m != null && !m.disabled && !targets.Contains(m)) hud.SelectUnit(m);
         }
 
-        // a door closes when its timer runs out; the game opens one for a launch with a few seconds on it
         private static readonly FieldInfo BayTimer = AccessTools.Field(typeof(BayDoor), "openTimer");
         private const float BayHold = 1e9f, BayHeldAbove = 1e6f;
 
@@ -409,7 +392,6 @@ namespace BoscaliSummer.Modules.Autopilot.Runtime
             return false;
         }
 
-        /// <summary>Holds the weapon bay open, or hands it back to the game (which opens it for each launch). Local animation only, like the game's own.</summary>
         private static void ToggleBayDoors(Aircraft a)
         {
             if (BayTimer == null) return;

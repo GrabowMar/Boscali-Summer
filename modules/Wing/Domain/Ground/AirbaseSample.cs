@@ -5,7 +5,6 @@ using BoscaliSummer.Core.Math;
 using BoscaliSummer.Core.Util;
 namespace BoscaliSummer.Modules.Wing.Domain
 {
-    /// <summary>A position and a facing (unit vector), global metres.</summary>
     internal struct WingPose
     {
         public Vec3 Pos, Fwd;
@@ -25,11 +24,8 @@ namespace BoscaliSummer.Modules.Wing.Domain
         public bool Reversable, Takeoff, Landing, Arrestor, SkiJump;
         public WingPose[] Entries = new WingPose[0], Exits = new WingPose[0];
 
-        /// <summary>Unit direction of travel: Start → End, or End → Start when reversed.</summary>
         public Vec3 Direction(bool reverse) => ((reverse ? Start - End : End - Start).Horizontal).Normalized;
 
-        /// <summary><paramref name="p"/> is on the runway: between its ends and within half its width plus
-        /// <paramref name="margin"/> of the centreline.</summary>
         public bool Contains(Vec3 p, float margin)
         {
             Vec3 dir = Direction(false), d = (p - Start).Horizontal;
@@ -46,10 +42,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
         public string[] Types = new string[0];
     }
 
-    /// <summary>What ground operations need of one airbase, read once: runways, taxi roads (polylines), hangars,
-    /// service points and vertical pads, global metres. The engine fills it from a live <c>Airbase</c>; tests load the
-    /// nomodkit <c>airbases.json</c> dump (<see cref="FromDumpJson"/>). An attached airbase (a carrier) moves: its
-    /// positions are where it was when read.</summary>
     internal sealed class AirbaseSample
     {
         public string Name;
@@ -61,8 +53,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
         public HangarSample[] Hangars = new HangarSample[0];
         public WingPose[] ServicePoints = new WingPose[0], Pads = new WingPose[0];
 
-        /// <summary>Samples written in the dump format <see cref="FromDumpJson"/> reads (a field as the mod saw it in
-        /// game, replayed in the FlightSim).</summary>
         public static string ToDumpJson(string mission, IEnumerable<AirbaseSample> fields)
         {
             var sb = new StringBuilder();

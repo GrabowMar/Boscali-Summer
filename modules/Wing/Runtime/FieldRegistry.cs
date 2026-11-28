@@ -6,12 +6,6 @@ using BoscaliSummer.Modules.Wing.Domain;
 using BoscaliSummer.Core.Math;
 namespace BoscaliSummer.Modules.Wing.Runtime
 {
-    /// <summary>One <see cref="FieldTraffic"/> per live airbase that Wing Command aircraft use (spec M3 §2.2). Each field is
-    /// stepped once per physics tick before its members; every <see cref="RefreshSeconds"/> it learns the foreign
-    /// aircraft standing on it (obstacles for taxi guidance) and whether a native landing is registered on its
-    /// departure runway (departures do not line up then). It also answers the runway lock for the native takeoff
-    /// check (<see cref="RunwayLockPatch"/>), and while the lock is held one of our aircraft heads the game's takeoff
-    /// queue, so native taxiing and crossing traffic sees the runway in use and waits before entering it.</summary>
     internal static class FieldRegistry
     {
         public static float RefreshSeconds = 1f, ObstacleMaxRadarAlt = 3f;
@@ -27,7 +21,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
         private static readonly List<Entry> fields = new List<Entry>();
         private static float sinceRefresh;
 
-        /// <summary>The field's traffic, built on first use; null when it has no runway usable for takeoff.</summary>
         public static FieldTraffic For(Airbase airbase)
         {
             foreach (Entry e in fields)
@@ -37,7 +30,7 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             var traffic = new FieldTraffic(sample, runway, reverse);
             var entry = new Entry { Airbase = airbase, Traffic = traffic };
             fields.Add(entry);
-            // Foreign aircraft known at once: a stand chosen right after a landing here must see them (review M3b I6).
+
             Refresh(entry, WingService.Instance);
             WingLog.Logger.LogInfo($"[Ground] {sample.Name}: {traffic.Graph.NodeCount} nodes, {traffic.Graph.EdgeCount} edges, " +
                                   $"{sample.Hangars.Length} hangars, runway {runway}{(reverse ? " reversed" : "")} " +
@@ -64,8 +57,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             }
         }
 
-        /// <summary>Only into an empty queue (a native aircraft at its head already marks the runway in use), so no native
-        /// aircraft ever waits behind ours; ours leaves the queue with the lock.</summary>
         private static readonly AccessTools.FieldRef<Airbase.Runway, Queue<Aircraft>> TakeoffQueueField = RunwayRef<Queue<Aircraft>>("takeoffQueue");
         private static readonly AccessTools.FieldRef<Airbase.Runway, List<Airbase.Runway>> CrossingRunwaysField = RunwayRef<List<Airbase.Runway>>("crossingRunways");
 
@@ -75,10 +66,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             catch { return null; }
         }
 
-        /// <summary>Whether the native takeoff queue of <paramref name="runway"/> and its crossing runways holds nobody
-        /// but <paramref name="self"/> — what the game's <c>ClearForTakeoff</c> answers, but one level deep: that call
-        /// recurses through the crossing runways and mutually crossing pairs overflow the stack (airbase_city sim
-        /// 2026-10-06: silent ntdll crash at the first lineup). Unknown layout (reflection failed): do not queue.</summary>
         private static bool QueueEmptyFor(Airbase.Runway runway, Aircraft self)
         {
             if (TakeoffQueueField == null || CrossingRunwaysField == null) return false;
@@ -129,8 +116,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             return null;
         }
 
-        /// <summary>True when <paramref name="runway"/> is held by a Wing Command departure and <paramref name="querier"/>
-        /// is not one of ours: the native takeoff queue must wait.</summary>
         public static bool LockedAgainst(Airbase.Runway runway, Aircraft querier)
         {
             if (runway == null || runway.airbase == null) return false;
@@ -140,8 +125,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             return false;
         }
 
-        /// <summary>The samples of every field in use this mission (diagnostics: replayed in the FlightSim).</summary>
-        /// <summary>Every field's traffic state to the log (<see cref="FieldTraffic.Describe"/>).</summary>
         public static void LogStates()
         {
             foreach (Entry e in fields) WingLog.Logger.LogInfo($"[Ground] state {e.Traffic.Field.Name}: {e.Traffic.Describe()}");

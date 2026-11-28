@@ -2,10 +2,6 @@ using UnityEngine;
 
 namespace NOAvionics
 {
-    /// <summary>
-    /// Cached panel and control masks. Widget masks are white so the
-    /// shared palette is applied once by Image.color, rather than multiplied into baked ink.
-    /// </summary>
     public static class AvSprites
     {
         private static Sprite groundGradientSprite;
@@ -13,37 +9,25 @@ namespace NOAvionics
         private static Sprite displayScreenSprite;
         private static Sprite whiteSprite;
 
-        /// <summary>Untinted rectangle for Image.Filled, which requires an actual sprite.</summary>
         public static Sprite White => whiteSprite != null ? whiteSprite :
             (whiteSprite = Sprite.Create(Texture2D.whiteTexture,
                 new Rect(0f, 0f, Texture2D.whiteTexture.width, Texture2D.whiteTexture.height),
                 new Vector2(0.5f, 0.5f), 100f, 0u, SpriteMeshType.FullRect));
 
-        /// <summary>
-        /// The same top-to-bottom fade as the panel sprite, but flat and unframed — for
-        /// grounds drawn behind content that already has its own frame (the game's own stock
-        /// map panels), where a second chamfered border would double up.
-        /// </summary>
         public static Sprite GroundGradient => groundGradientSprite != null ? groundGradientSprite : (groundGradientSprite = CreateGradientSprite("Avionics_GroundGradient", 64));
 
-        /// <summary>One low-opacity glass finish for the entire MFD face. It is cached,
-        /// so every screen shares the same tiny texture instead of baking a panel-sized one.</summary>
         public static Sprite DisplayGlass => displayGlassSprite != null ? displayGlassSprite :
             (displayGlassSprite = CreateDisplayGlassSprite());
 
-        /// <summary>Fine, low-contrast finish for the complete maximized MFD canvas.</summary>
         public static Sprite DisplayScreen => displayScreenSprite != null ? displayScreenSprite :
             (displayScreenSprite = CreateDisplayScreenSprite());
 
-        /// <summary>Fraction of the way up the panel (0 bottom, 1 top) below which the fill
-        /// stays at full alpha; the fade is spent entirely on the remaining bottom slice, so
-        /// most of a panel reads as solid and only its lower edge admits what's behind it.</summary>
         private const float GradientOpaqueUntil = 0.20f;
         private const float GradientFloorFactor = 0.96f;
 
         private static Color FillAt(int y, int size)
         {
-            float t = size <= 1 ? 1f : y / (float)(size - 1);   // 0 at the bottom row, 1 at the top
+            float t = size <= 1 ? 1f : y / (float)(size - 1);
 
             Color ground = AvTheme.Ground;
 
@@ -63,7 +47,6 @@ namespace NOAvionics
                 hideFlags = HideFlags.HideAndDontSave,
             };
 
-        /// <summary>Bakes the texture for good and wraps it as a full-rect sprite named after it.</summary>
         private static Sprite Bake(Texture2D texture)
         {
             texture.Apply(updateMipmaps: false, makeNoLongerReadable: true);
@@ -74,8 +57,6 @@ namespace NOAvionics
             return sprite;
         }
 
-        /// <summary>An unframed, unsliced vertical fade — the panel sprite's fill without
-        /// its chamfered border, for content that draws its own frame.</summary>
         private static Sprite CreateGradientSprite(string name, int size)
         {
             Texture2D texture = NewTexture(name, 1, size);
@@ -101,7 +82,6 @@ namespace NOAvionics
                     float edge = 1f - Mathf.SmoothStep(0f, 0.15f, edgeDistance);
                     float shade = 0.012f + edge * 0.036f + (1f - v) * 0.014f;
 
-                    // A broad reflection and a softer diagonal lip, not scanlines over copy.
                     float dx = (u - 0.18f) / 0.58f;
                     float dy = (v - 0.94f) / 0.30f;
                     float reflection = 0.026f * Mathf.Exp(-2f * (dx * dx + dy * dy));
@@ -120,8 +100,6 @@ namespace NOAvionics
 
         private static Sprite CreateDisplayScreenSprite()
         {
-            // One cached half-megabyte texture and one UI quad. There is no screen copy,
-            // animated noise, postprocess camera, or per-frame texture upload.
             const int width = 256;
             const int height = 512;
             Texture2D texture = NewTexture("Avionics_DisplayScreen", width, height);
@@ -146,8 +124,6 @@ namespace NOAvionics
                     float diagonal = (v - (1.12f - u * 0.36f)) / 0.11f;
                     glare += 0.025f * Mathf.Exp(-diagonal * diagonal);
 
-                    // A very narrow red/cyan prism at opposite edges and split glare.
-                    // The tint is in this transparent finish, not a displaced copy of UI pixels.
                     float redLip = 0.014f * Mathf.Exp(-u * u / 0.000045f);
                     float cyanLip = 0.014f * Mathf.Exp(-(1f - u) * (1f - u) / 0.000045f);
                     float alpha = shade + glare + redLip + cyanLip;

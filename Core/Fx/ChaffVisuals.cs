@@ -3,7 +3,6 @@ using UnityEngine.Rendering;
 
 namespace BoscaliSummer.Core.Fx
 {
-    /// <summary>Shared optical treatment for dispenser and bait chaff; no radar or flight rules.</summary>
     internal sealed class ChaffVisuals
     {
         private Material foil;
@@ -15,13 +14,12 @@ namespace BoscaliSummer.Core.Fx
             particles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
             float visibleSeconds = ribbon ? Mathf.Min(seconds, 14f) : seconds;
             var main = particles.main;
-            // RadarChaff only schedules its destruction while isPlaying. Keep an empty loop alive
-            // until its native timer stops it; the burst never repeats within that timer.
+
             main.loop = true;
             main.duration = seconds * 2f;
             main.startLifetime = new ParticleSystem.MinMaxCurve(visibleSeconds * 0.75f, visibleSeconds * 0.96f);
             main.startSpeed = new ParticleSystem.MinMaxCurve(ribbon ? 0.5f : 3f, ribbon ? 2.5f : 9f);
-            // Deliberately legible fibre clusters, in metres; no screen-space minimum size.
+
             main.startSize = new ParticleSystem.MinMaxCurve(0.22f, 0.52f);
             main.startRotation3D = true;
             main.startRotationX = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
@@ -90,10 +88,8 @@ namespace BoscaliSummer.Core.Fx
             return true;
         }
 
-        // 2026-10-27 (user: countermeasures "should be easier to spot"): the fibres alone vanish past a few hundred metres.
-        // Each burst bundle also blooms a pale cloud, as real chaff does, kept at least BloomMinScreen of the view tall at any range.
         public const float BloomMinScreen = 0.006f, BloomAlpha = 0.55f;
-        // Vanilla flares: a bigger burning core that never shrinks below FlareMinScreen of the view (about 4 px at 1080p).
+
         public const float FlareSize = 1.4f, FlareMinScreen = 0.004f;
 
         private Material puff;
@@ -108,7 +104,7 @@ namespace BoscaliSummer.Core.Fx
             if (cloud == null) cloud = go.AddComponent<ParticleSystem>();
             cloud.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
             var main = cloud.main;
-            main.loop = true;       // same reason as the fibres: one burst, kept alive until RadarChaff stops the bundle
+            main.loop = true;
             main.duration = seconds * 2f;
             main.startLifetime = new ParticleSystem.MinMaxCurve(seconds * 0.8f, seconds);
             main.startSpeed = new ParticleSystem.MinMaxCurve(0.5f, 2f);
@@ -178,7 +174,6 @@ namespace BoscaliSummer.Core.Fx
             return true;
         }
 
-        /// <summary>The vanilla flare's burning core, bigger and kept on screen at range. Idempotent: a flare launched twice is not grown twice.</summary>
         public static void BrightenFlare(ParticleSystem core)
         {
             var renderer = core != null ? core.GetComponent<ParticleSystemRenderer>() : null;
@@ -206,7 +201,7 @@ namespace BoscaliSummer.Core.Fx
         private bool EnsureAssets()
         {
             if (foil != null) return true;
-            // Shipped by Nuclear Option, including a native metallic-fragment material.
+
             Shader shader = Shader.Find("Universal Render Pipeline/Particles/Lit");
             if (shader == null) return false;
             foil = new Material(shader) { name = "Boscali chaff / silver fibres", renderQueue = (int)RenderQueue.Transparent };
@@ -218,7 +213,7 @@ namespace BoscaliSummer.Core.Fx
             foil.SetColor("_EmissionColor", Color.black);
             foil.EnableKeyword("_RECEIVE_SHADOWS_OFF");
             foil.DisableKeyword("_EMISSION");
-            // A lightly folded strip catches sunlight as it tumbles, without emissive sparkle sprites.
+
             strip = new Mesh { name = "Folded chaff fibre cluster" };
             strip.vertices = new[] { new Vector3(-0.1f, -0.5f, 0f), new Vector3(0f, -0.5f, 0.025f),
                 new Vector3(0.1f, -0.5f, 0f), new Vector3(-0.1f, 0.5f, 0f),

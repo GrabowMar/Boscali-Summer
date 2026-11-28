@@ -12,13 +12,8 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Support.Runtime
 {
-    /// <summary>
-    /// Host authority for TASKED calls. The desk (Domain) owns the accounting; this half supplies the live facts it
-    /// cannot know: perks, skill grades, cooldowns, the KINETIC bird, and the native rod launch.
-    /// </summary>
     internal sealed partial class SupportManager
     {
-        /// <summary>The M1 physical launch is the orbital rod; every other action is refused rather than launched wrongly.</summary>
         private static bool TaskedSupported(SupportActionId action) => action == SupportActionId.Artillery;
 
         internal TaskedDesk CreateTaskedDesk(SpaceService service, FactionHQ owner, SpaceObservations observations)
@@ -40,10 +35,8 @@ namespace BoscaliSummer.Modules.Support.Runtime
             return space != null && space.TryTaskedResult(player, requestId, out result);
         }
 
-        /// <summary>The call is in the catalogue and the host has it switched on (what OVERLORD may use).</summary>
         internal bool ActionEnabled(SupportActionId id) => catalog?.Find(id)?.Enabled == true;
 
-        /// <summary>How long the catalogue says a bird stays busy for this call (zero when it has no bird task).</summary>
         internal float TaskSecondsOf(SupportActionId id) => catalog?.Find(id)?.TaskSeconds ?? 0f;
 
         internal int HumanCount(FactionHQ owner)
@@ -65,15 +58,11 @@ namespace BoscaliSummer.Modules.Support.Runtime
             return null;
         }
 
-        /// <summary>
-        /// SEND needs a supported call, a live uplink and a connected human of the faction. CLAIM adds everything a normal
-        /// request needs: perk, tier floor, cooldown, a ready bird and the host price (never a client number).
-        /// </summary>
         internal TaskedOutcome AuthorizeTasked(FactionHQ owner, ulong playerId, SupportActionId action, bool claiming,
             out int baselinePrice, out bool charge, out int detail)
         {
             baselinePrice = 0; charge = !BypassRequirements; detail = 0;
-            // Master switch, re-judged here because a queued claim is arbitrated after the request was admitted.
+
             if (settings == null || !settings.Enabled.Value) return TaskedOutcome.Unavailable;
             if (action == SupportActionId.OrbitalIntel)
             {
@@ -86,7 +75,7 @@ namespace BoscaliSummer.Modules.Support.Runtime
                 return AuthorizeCyberTasked(owner, playerId, action, claiming, out baselinePrice, out charge, out detail);
             if (!GameAccess.IsServer() || catalog == null || !TaskedSupported(action)) return TaskedOutcome.Unavailable;
             SupportActionDefinition definition = catalog.Find(action);
-            // WATCH OFFICER OVERLORD has no Player: it may SEND (a live uplink and the bird are all it needs) but it never claims.
+
             bool overlord = playerId == SpaceContacts.WatchOfficerId;
             if (overlord && claiming) return TaskedOutcome.Unavailable;
             Player player = overlord ? null : FindPlayer(owner, playerId);
@@ -104,7 +93,7 @@ namespace BoscaliSummer.Modules.Support.Runtime
             }
             CallQuote price = QuoteFor(definition, player);
             if (price.Cost <= 0) return TaskedOutcome.Unavailable;
-            baselinePrice = price.Cost; // informational: a TASKED claim is free
+            baselinePrice = price.Cost;
             return TaskedOutcome.None;
         }
 
@@ -124,7 +113,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
             return new TaskedSlot(new SpaceActionTransaction(service, owner, state, receipt, definition.TaskSeconds));
         }
 
-        /// <summary>Runs the native launch. The action reports its physical receipt to the job; no report means no launch.</summary>
         internal void LaunchTasked(FactionHQ owner, TaskedLaunchJob job)
         {
             if (CyberPackages.TryOfAction(job.Action, out _)) { LaunchCyberTasked(owner, job); return; }
@@ -138,12 +126,10 @@ namespace BoscaliSummer.Modules.Support.Runtime
             try { result = definition.Action.Execute(context); }
             catch (Exception e) { logger.LogError(e); result = SupportResult.SpawnFailed; }
             if (result != SupportResult.Accepted) job.ReportFailure(TaskedReason(result, job));
-            // A rod waiting out its prelaunch dwell reports its receipt or failure itself; anything else that is accepted
-            // without a physical receipt is not a launch.
+
             else if (!job.Final && !job.Deferred) job.ReportFailure();
         }
 
-        /// <summary>The typed receipt for an action that refused the launch: its own named reason, else why the job cannot go.</summary>
         private static TaskedOutcome TaskedReason(SupportResult result, TaskedLaunchJob job)
         {
             switch (result)
@@ -160,7 +146,7 @@ namespace BoscaliSummer.Modules.Support.Runtime
         internal void TaskedFired(TaskedLaunchJob job)
         {
             float now = MissionNow();
-            // TASKED receipts live only in the desk; the CALLS ledger gets the cooldown, never this request id. A SOF post is a service: no cooldown.
+
             if (!SofPosts.IsPost(job.Action)) ledger.StartCooldown(job.Pilot, (byte)job.Action, now);
             logger.LogInfo("[Support] TASKED call " + job.CallId + " fired by " + job.Pilot + " request " + job.RequestId + " (free claim).");
         }
@@ -175,7 +161,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
         }
     }
 
-    /// <summary>The live-game side of one faction's <see cref="TaskedDesk"/>.</summary>
     internal sealed class TaskedFactionHost : ITaskedPorts, ITaskedLauncher
     {
         private readonly SupportManager manager;

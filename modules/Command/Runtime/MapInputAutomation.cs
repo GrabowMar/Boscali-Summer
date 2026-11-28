@@ -11,12 +11,6 @@ using static BoscaliSummer.Core.Diagnostics.AutomationArgs;
 
 namespace BoscaliSummer.Modules.Command.Runtime
 {
-    /// <summary>
-    /// Sim hook for the 2026-10-29 map input rework (rule B): opens the big map, selects tracks for the deck, arms a stand-in tool
-    /// for the banner and the pause hold, and opens the context card at the viewport centre. Every call returns what the surface
-    /// shows (<c>deck</c>, <c>deckCount</c>, <c>keys</c>, <c>banner</c>, <c>pauseHeld</c>, <c>pauseKey</c>, <c>card</c>,
-    /// <c>cardActions</c>, <c>cardFacts</c>, <c>cardHeight</c>, <c>rightRule</c>, <c>selected</c>). Hosted single-player sims only.
-    /// </summary>
     public static partial class MapInputAutomation
     {
         private const string TestOwner = "boscali.test.tool";
@@ -49,7 +43,7 @@ namespace BoscaliSummer.Modules.Command.Runtime
                 case "disarm":
                     MapPicker.Disarm(TestOwner);
                     break;
-                // Tools remain on the left-column MAP console.
+
                 case "tools":
                     AvConsole.Open("MAP", "TOOLS");
                     break;
@@ -72,7 +66,7 @@ namespace BoscaliSummer.Modules.Command.Runtime
                     {
                         ["ok"] = true, ["visible"] = droneOffset >= 0f, ["offset"] = droneOffset
                     };
-                // Measuring the open map: lift vsync (a hidden sim window otherwise stalls for seconds), profile the map code, move the view.
+
                 case "uncap":
                     QualitySettings.vSyncCount = 0;
                     Application.targetFrameRate = -1;
@@ -92,7 +86,7 @@ namespace BoscaliSummer.Modules.Command.Runtime
                 case "fit":
                     ReliefNavigator.Fit();
                     break;
-                // 2026-11-15 map pass: fold or open the panel column; open the STR card on the first numbered pin.
+
                 case "fold":
                     MfdColumnFold.Toggle();
                     break;
@@ -111,15 +105,14 @@ namespace BoscaliSummer.Modules.Command.Runtime
                 case "focus":
                     if (GameManager.GetLocalAircraft(out Aircraft flown) && flown != null) ReliefNavigator.Focus(flown.GlobalPosition(), true);
                     break;
-                // A native nuclear exclusion zone sourced from the player's own aircraft, 8 km ahead (the circle lives while it does).
+
                 case "zone":
                     if (!GameManager.GetLocalAircraft(out Aircraft source) || source == null || map.HQ == null)
                         return Failure("MapInputAutomation", "zone", "no aircraft or HQ");
                     map.HQ.AddExclusionZone(source, (source.transform.position + source.transform.forward * 8000f).ToGlobalPosition(),
                         Number(args, "radius", 3000f));
                     break;
-                // 2026-11-15 order path: two native right-click waypoints ahead of the player (as DynamicMap.MapControls makes them,
-                // marker at the mouse), then "waypointerr" reads how far each leg's head sits from its projected fix, in pixels.
+
                 case "waypoint":
                     if (!GameManager.GetLocalAircraft(out Aircraft lead) || lead == null) return Failure("MapInputAutomation", "waypoint", "no aircraft");
                     map.ClearWaypoints();
@@ -185,8 +178,6 @@ namespace BoscaliSummer.Modules.Command.Runtime
             }
         }
 
-        /// <summary>The card as a right click at the viewport centre (or on a shown track) would open it, over the ground 3 km off the
-        /// player's nose: the screen point picks the track, the ground point fills the facts.</summary>
         private static bool OpenCard(DynamicMap map, bool onTrack)
         {
             if (!GameManager.GetLocalAircraft(out Aircraft own) || own == null) return false;
@@ -212,7 +203,6 @@ namespace BoscaliSummer.Modules.Command.Runtime
 
         private static Dictionary<string, object> State(DynamicMap map)
         {
-            // Read the MAP console's shown page; the bottom drawer has no Tools/Layers pages.
             AvConsole mapConsole = AvConsole.Find("MAP");
             var text = new System.Text.StringBuilder();
             if (mapConsole != null && mapConsole.Root.gameObject.activeInHierarchy && mapConsole.CurrentPage >= 0)

@@ -15,15 +15,8 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Support.Presentation.Fronts
 {
-    // The ORBIT room's SATELLITES tab mapping. Inputs, the rail and the ORBIT room are in FrontViews.cs.
     internal static partial class FrontViews
     {
-        // ---- SATELLITES tab -------------------------------------------------------------------------------------------
-
-        /// <summary>
-        /// The SATELLITES tab from what <see cref="Orbit"/> just built (own and hostile birds, airbases), the OPS mirror's sites and the SPACE queue: pads, the three
-        /// fleet cards with their LAUNCH offer per kind, hostile birds and ASAT, map ghosts of queued pads, the coverage gap and the header counts.
-        /// </summary>
         internal static void Satellites(FrontRoomView v, in FrontInputs c, IReadOnlyList<OpsSiteRow> sites)
         {
             v.Pads.Clear(); v.Fleet.Clear(); v.Hostile.Clear(); v.Ghosts.Clear();
@@ -62,7 +55,7 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                 v.Hostile.Add(new HostileBirdView { Kind = (int)b.Kind, Id = b.TrackId, Word = GeoSpace.Names[(int)b.Kind] });
             }
             v.CoverageGap = "";
-            // A gap needs a bird up and a known world: before the mirrors arrive, or with no satellite at all, every base would read as a false gap.
+
             for (int i = 0; v.BirdsUp > 0 && (c.SpaceLinked || c.WorldKnown) && i < v.Airbases.Count; i++)
             {
                 MapAirbaseView a = v.Airbases[i];
@@ -72,11 +65,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             }
         }
 
-        /// <summary>
-        /// Pads by slot: standing and lost ones from the OPS mirror, and each queued LAUNCH PAD (queue order) in the slot the host will build it into
-        /// (<see cref="FrontLadder.PadSlot"/>; it takes over a lost card in that slot). A queued pad with a point is also a map ghost. Up pads link the birds on
-        /// station (<paramref name="alive"/>, a kind mask) two each, in slot and kind order: the wire carries no per-pad link, so this words the capacity rule.
-        /// </summary>
         private static void Pads(FrontRoomView v, in FrontInputs c, IReadOnlyList<OpsSiteRow> sites, int alive)
         {
             int present = 0, down = 0, taken = 0;
@@ -136,7 +124,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             return false;
         }
 
-        /// <summary>A fleet card's state: on station or burning; else its launch row (building, funding, or waiting for a pad); else lost or never launched.</summary>
         private static string FleetState(FrontRoomView v, int k, bool up, bool lost, in OrbitTrackView b, out AvState tone)
         {
             if (up)
@@ -156,7 +143,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             return lost ? "LOST" : "NOT LAUNCHED";
         }
 
-        /// <summary>"COVERS FELDSPAR, OPAL" (+n past three): the airbases under a bird's footprint by the map's rule (<see cref="GeoBird.Distance"/> within its reach), or "COVERS NOTHING".</summary>
         private static string Covers(FrontRoomView v, in OrbitTrackView b)
         {
             string names = "";
@@ -175,7 +161,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             return false;
         }
 
-        /// <summary>The perk a bird kind enables, worded READY or with its lock reason: the first ready one of that kind's perks, else its lowest.</summary>
         private static string PerkLine(FrontRoomView v, int k)
         {
             int pick = -1;
@@ -190,7 +175,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             return p.Name + (p.Reason.Length == 0 ? " READY" : p.Reason.StartsWith("NEEDS", StringComparison.Ordinal) ? " " + p.Reason : " · " + p.Reason);
         }
 
-        /// <summary>Where a pad stands, worded: the nearest airbase's short name within twice the pick radius, else its grid.</summary>
         private static string PlaceOf(float x, float z, in FrontInputs c)
         {
             string best = null;
@@ -205,7 +189,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
 
         internal static string SiteName(int slot) => "PAD-" + (Math.Min(Math.Max(slot, 0), FrontRules.PadCap - 1) + 1);
 
-        /// <summary>The uplink markers: the faction's own sites (OPS mirror) with their standing and what losing each costs, then the enemy sites the CYBER fog reveals. No site, no marker: nothing is invented.</summary>
         private static void Sites(FrontRoomView v, in FrontInputs c)
         {
             SupportManager m = SupportManager.Active;

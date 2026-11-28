@@ -4,23 +4,13 @@ using System.Collections.Generic;
 using BoscaliSummer.Core.Math;
 namespace BoscaliSummer.Modules.Wing.Domain
 {
-    /// <summary>One airbase's Wing Command traffic (spec M3 §2.2): its graph, the reservations and departures every member
-    /// there shares, the departure runway and direction, where each member is, and foreign aircraft standing on the
-    /// field (<see cref="Obstacles"/>, refreshed by the engine). Stepped once per tick before its members: the departure
-    /// runway is busy while a foreign aircraft is on it (within <see cref="RunwayMargin"/>); every
-    /// <see cref="DeadlockPeriod"/> it blocks each taxi edge a foreign aircraft has stood on (within
-    /// <see cref="BlockCorridor"/>, still for <see cref="BlockSeconds"/>) until it moves, checks for a reservation
-    /// deadlock and names the member that must back off.</summary>
     internal sealed class FieldTraffic
     {
         public static float DeadlockPeriod = 1f, RunwayMargin = 5f, BlockSeconds = 20f, BlockCorridor = 10f, StandingRadius = 3f;
         public static float PassedRadius = 20f, HoldingRadius = 20f;
-        /// <summary>A jet handed to the game's landing has the runway to itself until it is down, its landing fails, or this
-        /// long has passed (a turn never given back lapses). In game a 60 s spacing let two jets into the pattern, and the
-        /// game's final approach aborts when another aircraft on the landing list is ahead and closing.</summary>
+
         public static float LandingHoldMaxSeconds = 300f;
-        /// <summary>A spot a member was relocated to is nobody else's to be relocated to for this long, whatever the
-        /// positions say (a report can lag the move).</summary>
+
         public static float RelocationGuardSeconds = 20f;
 
         public readonly AirbaseSample Field;
@@ -30,12 +20,11 @@ namespace BoscaliSummer.Modules.Wing.Domain
         public readonly int RunwayIndex;
         public readonly bool Reverse;
         public readonly List<Vec3> Obstacles = new List<Vec3>();
-        /// <summary>Ground vehicles on the field (refreshed by the engine): a taxiing member stops short of one in its way.
-        /// Live 2026-10-12 (highway strip): #2 drove into a parked fuel truck at its hold point and stood against it at 85 %.</summary>
+
         public readonly List<Vec3> Vehicles = new List<Vec3>();
         private readonly Dictionary<int, Vec3> positions = new Dictionary<int, Vec3>();
         private readonly Dictionary<int, int> waitsFor = new Dictionary<int, int>();
-        private readonly Dictionary<int, int> stands = new Dictionary<int, int>();   // owner → stand node
+        private readonly Dictionary<int, int> stands = new Dictionary<int, int>();
         private readonly Dictionary<int, Route> routes = new Dictionary<int, Route>();
 
         private struct Route
@@ -72,12 +61,8 @@ namespace BoscaliSummer.Modules.Wing.Domain
 
         public RunwaySample Runway => Field.Runways[RunwayIndex];
 
-        /// <summary>The member to back off and reroute out of a deadlock, −1 when there is none.</summary>
         public int Victim { get; private set; } = -1;
 
-        /// <summary>The first runway usable for takeoff: prefer the end reached by its taxi roads or native entries, then the
-        /// end with the shorter mean taxi route from the field's launch places (hangar exits, service points), then the end
-        /// nearer the field centre. False when the field has none.</summary>
         public static bool TryPickRunway(AirbaseSample field, out int index, out bool reverse)
         {
             for (int r = 0; r < field.Runways.Length; r++)
@@ -94,9 +79,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             return false;
         }
 
-        /// <summary>The far end (End) serves the launch places better: a shorter mean taxi route from them, as the game sends each
-        /// aircraft to its nearest threshold; the end nearer the field centre when none reach either (sweep 2026-10-18,
-        /// airbase_city: the centre picked the south end while its hangars stand at the north end, 2 km of taxi each).</summary>
         private static bool EndNearer(AirbaseSample field, int r)
         {
             TaxiGraph g = TaxiGraph.Build(field);
@@ -137,8 +119,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
 
         public void Report(int owner, Vec3 pos) => positions[owner] = pos;
 
-        /// <summary>The field's traffic in one line (the in-game ground trace and field dump): the departures, which member
-        /// holds which node, blocked edges, who waits for whom, foreign aircraft standing on the field, the deadlock victim.</summary>
         public string Describe()
         {
             var sb = new System.Text.StringBuilder(Departures.Describe());
@@ -176,15 +156,12 @@ namespace BoscaliSummer.Modules.Wing.Domain
 
         private static string Whole(float v) => ((int)Math.Round(v)).ToString(System.Globalization.CultureInfo.InvariantCulture);
 
-        /// <summary>An arriving member still on a runway (it keeps the departure runway busy while on it).</summary>
         public void ReportArriving(int owner, bool onTheRunway)
         {
             if (onTheRunway) onRunway.Add(owner);
             else onRunway.Remove(owner);
         }
 
-        /// <summary>The runway is <paramref name="owner"/>'s to land on (spec M3 §4, review M3b C1): nobody else holds the
-        /// game's landing here (held until released, at most <see cref="LandingHoldMaxSeconds"/>), or it is its own.</summary>
         public bool TryClaimLanding(int owner, float time)
         {
             if (lander >= 0 && lander != owner && time - landerSince < LandingHoldMaxSeconds) return false;
@@ -193,12 +170,9 @@ namespace BoscaliSummer.Modules.Wing.Domain
             return true;
         }
 
-        /// <summary>A member was relocated to <paramref name="at"/>: nobody else is for <see cref="RelocationGuardSeconds"/>.</summary>
         public void NoteRelocation(int owner, Vec3 at) =>
             relocations.Add(new RelocationMark { Owner = owner, At = at, Until = clock + RelocationGuardSeconds });
 
-        /// <summary>Another member was relocated within <paramref name="radius"/> of <paramref name="at"/> in the last
-        /// <see cref="RelocationGuardSeconds"/>.</summary>
         public bool RelocatedNear(Vec3 at, float radius, int except)
         {
             foreach (RelocationMark m in relocations)
@@ -211,9 +185,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             if (lander == owner) lander = -1;
         }
 
-        /// <summary>Another member waiting to line up in this group stands at the hold-short (within <see cref="HoldingRadius"/>)
-        /// and nearer it than <paramref name="owner"/>: it goes first. Overnight 2026-09-28 (SFB-81, Boscali North): whoever asked
-        /// first after the group formed lined up, and a relocated bomber swept past the one holding short and wrecked both.</summary>
         public bool OtherLinesUpFirst(int owner, Vec3 pos)
         {
             int hold = Graph.HoldShort(RunwayIndex, Reverse);
@@ -225,10 +196,8 @@ namespace BoscaliSummer.Modules.Wing.Domain
             return false;
         }
 
-        /// <summary>Where each member on the field last was.</summary>
         public Dictionary<int, Vec3> Positions => positions;
 
-        /// <summary>The member <paramref name="owner"/> is stopped for (−1: none), as it last reported.</summary>
         public int WaitsFor(int owner) => waitsFor.TryGetValue(owner, out int other) ? other : -1;
 
         public void ReportWait(int owner, int other)
@@ -237,7 +206,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             Reservations.WaitForMember(owner, other);
         }
 
-        /// <summary>The stand node is nobody else's (chosen by an arriving member, even before it holds the node).</summary>
         public bool StandFree(int node, int owner)
         {
             foreach (KeyValuePair<int, int> s in stands)
@@ -247,12 +215,9 @@ namespace BoscaliSummer.Modules.Wing.Domain
 
         public void TakeStand(int owner, int node) => stands[owner] = node;
 
-        /// <summary>The member's route (its own lists, read live) and the edge it is on.</summary>
         public void ReportRoute(int owner, IReadOnlyList<int> nodes, IReadOnlyList<int> edges, int step) =>
             routes[owner] = new Route { Nodes = nodes, Edges = edges, Step = step };
 
-        /// <summary>The member still has <paramref name="node"/> ahead, or is still within <see cref="PassedRadius"/> of
-        /// it.</summary>
         public bool RouteAhead(int owner, int node)
         {
             if (!routes.TryGetValue(owner, out Route r)) return false;
@@ -262,7 +227,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             return false;
         }
 
-        /// <summary>The member's route ahead (from the edge it is on) uses <paramref name="edge"/>.</summary>
         public bool RouteUses(int owner, int edge)
         {
             if (!routes.TryGetValue(owner, out Route r)) return false;
@@ -273,7 +237,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
 
         public void LeaveStand(int owner) => stands.Remove(owner);
 
-        /// <summary>Another member or a foreign aircraft stands within <paramref name="radius"/> of <paramref name="at"/>.</summary>
         public bool Occupied(Vec3 at, float radius, int except)
         {
             foreach (KeyValuePair<int, Vec3> p in positions)
@@ -302,8 +265,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             Victim = Reservations.FindDeadlock(out int victim) ? victim : -1;
         }
 
-        /// <summary>How long each foreign aircraft has stood where it is (one that moved more than
-        /// <see cref="StandingRadius"/> starts again).</summary>
         private void TrackStanding(float dt)
         {
             nextStanding.Clear();
@@ -351,10 +312,8 @@ namespace BoscaliSummer.Modules.Wing.Domain
             if (Victim == owner) Victim = -1;
         }
 
-        /// <summary>The victim found no other way: the next deadlock check picks another member.</summary>
         public void NoDetour(int owner) => Reservations.NoDetour(owner);
 
-        /// <summary>A member done with the field (airborne, dead, released): its claims and its place go.</summary>
         public void Leave(int owner)
         {
             Reservations.ReleaseAll(owner);

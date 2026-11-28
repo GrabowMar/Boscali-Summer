@@ -6,10 +6,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Events.Presentation
 {
-    /// <summary>
-    /// The library's shelves, in tab order. The first five hold recognition cards read from the game's own
-    /// encyclopedia; the last three are the module's event catalog and its two local volumes.
-    /// </summary>
     internal static class ArchiveShelf
     {
         public const int Aircraft = 0, Ground = 1, Naval = 2, Structures = 3, Ordnance = 4, Events = 5, World = 6, Manual = 7;
@@ -35,7 +31,6 @@ namespace BoscaliSummer.Modules.Events.Presentation
             "MANUAL: how to read a dispatch and issue orders. Start here if the desk is new to you.",
         };
 
-        /// <summary>The native definitions a unit shelf draws on, or null while the encyclopedia is not loaded.</summary>
         internal static IEnumerable<UnitDefinition> Source(int shelf)
         {
             Encyclopedia book = Encyclopedia.i;
@@ -51,11 +46,9 @@ namespace BoscaliSummer.Modules.Events.Presentation
             }
         }
 
-        /// <summary>A definition earns a card when the game itself would list it and it has a model to show.</summary>
         internal static bool Held(UnitDefinition definition) =>
             definition != null && definition.unitPrefab != null && definition.IsAllowed(false);
 
-        /// <summary>How many records a shelf holds, without building its cards (the console's DESK drawers read this).</summary>
         public static int CountOf(int shelf)
         {
             if (shelf == Events) return EventCatalog.All.Length;
@@ -70,10 +63,6 @@ namespace BoscaliSummer.Modules.Events.Presentation
         }
     }
 
-    /// <summary>
-    /// One comparative reading on a recognition card. <see cref="Value"/> is the raw figure the shelf compares;
-    /// zero means the definition does not establish it, and the card then prints a dash, never a 0.
-    /// </summary>
     internal readonly struct ArchiveFigure
     {
         public readonly string Label, Text, Unit;
@@ -91,7 +80,6 @@ namespace BoscaliSummer.Modules.Events.Presentation
         public bool Known => Value > 0f;
     }
 
-    /// <summary>A recognition card: what one native definition says about itself, already formatted.</summary>
     internal sealed class ArchiveRecord
     {
         public string Code = "", Name = "", Key = "", Reported = "", Notes = "", Detail = "", Brief = "";
@@ -103,10 +91,6 @@ namespace BoscaliSummer.Modules.Events.Presentation
         public Sprite MapIcon;
     }
 
-    /// <summary>
-    /// The unit shelves, read from <c>Encyclopedia.i</c> when the window opens and dropped when it closes. Each
-    /// shelf also keeps the largest value of every figure, which is what a card's bars are scaled against.
-    /// </summary>
     internal sealed class ArchiveLibrary
     {
         internal const int ShelfLimit = 160;
@@ -139,11 +123,11 @@ namespace BoscaliSummer.Modules.Events.Presentation
                     foreach (UnitDefinition definition in source)
                     {
                         if (!ArchiveShelf.Held(definition) || into.Count >= ShelfLimit) continue;
-                        // A definition that cannot be read is left off the shelf; it must not take the window down.
+
                         try { into.Add(Card(definition, shelf)); }
                         catch (Exception) { }
                     }
-                // Aircraft file by name; everything else by class code first, so a class reads as one block.
+
                 bool byClass = shelf != ArchiveShelf.Aircraft;
                 into.Sort((a, b) =>
                 {
@@ -168,11 +152,9 @@ namespace BoscaliSummer.Modules.Events.Presentation
 
         public ArchiveRecord Card(int shelf, int item) => cards[shelf][item];
 
-        /// <summary>A figure as a share of the largest on its shelf (the bar), 0 when it is not established.</summary>
         public float Share(int shelf, int figure, float value) =>
             value > 0f && largest[shelf][figure] > 0f ? Mathf.Clamp01(value / largest[shelf][figure]) : 0f;
 
-        /// <summary>"3/13": third largest of the thirteen cards on the shelf that establish this figure.</summary>
         public string Rank(int shelf, int figure, float value)
         {
             if (value <= 0f) return "";
@@ -186,13 +168,10 @@ namespace BoscaliSummer.Modules.Events.Presentation
             return AvNum.Fixed(ahead + 1, 0) + "/" + AvNum.Fixed(known, 0);
         }
 
-        /// <summary>True when every card on the shelf has its own code, so a code alone names one card (a class code does not).</summary>
         public bool DistinctCodes(int shelf) => distinct[shelf];
 
-        /// <summary>How many figures a card on this shelf carries.</summary>
         public int Figures(int shelf) => largest[shelf] != null ? largest[shelf].Length : 0;
 
-        /// <summary>The card holding the largest value of a figure on its shelf, or -1 when no card establishes it.</summary>
         public int Leader(int shelf, int figure)
         {
             if (largest[shelf][figure] <= 0f) return -1;
@@ -201,7 +180,6 @@ namespace BoscaliSummer.Modules.Events.Presentation
             return -1;
         }
 
-        /// <summary>Other cards on the shelf with the same primary role, in shelf order (the card's cross-references).</summary>
         public void SameRole(int shelf, int item, List<int> into)
         {
             into.Clear();
@@ -212,8 +190,6 @@ namespace BoscaliSummer.Modules.Events.Presentation
 
         public static string RoleTag(int role) => role >= 0 ? RoleTags[role] : "SUPPORT";
         public static string RoleName(int role) => role >= 0 ? RoleNames[role] : "SUPPORT";
-
-        // ---- Reading a definition --------------------------------------------------------------------------
 
         private static ArchiveRecord Card(UnitDefinition d, int shelf)
         {
@@ -231,7 +207,6 @@ namespace BoscaliSummer.Modules.Events.Presentation
             {
                 case ArchiveShelf.Aircraft:
                 {
-                    // Speeds are stored in km/h and the weight the game shows is the prefab mass it caches at load.
                     AircraftInfo info = d is AircraftDefinition aircraft ? aircraft.aircraftInfo : null;
                     card.Figures = new[]
                     {
@@ -296,8 +271,6 @@ namespace BoscaliSummer.Modules.Events.Presentation
                     break;
                 default:
                 {
-                    // The same readings the game's own missile sheet takes off the prefab. Range is printed for
-                    // powered rounds only, as the game does.
                     Missile round = null;
                     try { round = d.unitPrefab.GetComponentInChildren<Missile>(); }
                     catch (Exception) { }
@@ -326,7 +299,7 @@ namespace BoscaliSummer.Modules.Events.Presentation
                     break;
                 }
             }
-            // The index's second line: the shelf's lead figure and what the unit costs.
+
             int lead = shelf == ArchiveShelf.Aircraft || shelf == ArchiveShelf.Structures || shelf == ArchiveShelf.Ordnance ? 0 : 1;
             card.Brief = Brief(card.Figures[lead], card.Figures[card.Figures.Length - 1]);
             return card;
@@ -345,7 +318,6 @@ namespace BoscaliSummer.Modules.Events.Presentation
             return trimmed.Length > 0 ? trimmed : "—";
         }
 
-        /// <summary>A reading taken off a prefab component: anything that throws or is not a number is not established.</summary>
         private static float Read(Func<float> reading)
         {
             try
@@ -356,10 +328,6 @@ namespace BoscaliSummer.Modules.Events.Presentation
             catch (Exception) { return 0f; }
         }
 
-        /// <summary>
-        /// Just enough decimals to tell two cards apart, with no trailing zeros: 1,725 / 36 / 12.5 / 7.5 / 0.12 /
-        /// 0.002. A figure too small for three decimals says so instead of rounding to a zero it is not.
-        /// </summary>
         private static string Num(double v)
         {
             if (v >= 100.0) return AvNum.Thousands(v);
@@ -380,13 +348,11 @@ namespace BoscaliSummer.Modules.Events.Presentation
             kg >= 10000f ? new ArchiveFigure(label, kg, Num(kg / 1000.0), "T")
             : new ArchiveFigure(label, kg, AvNum.Thousands(kg), "KG");
 
-        /// <summary>Values are held in millions, as the game's own sheets read them.</summary>
         private static ArchiveFigure Cost(string label, float millions) =>
             millions >= 1000f ? new ArchiveFigure(label, millions, "$" + AvNum.Fixed(millions / 1000.0, 2), "B")
             : millions >= 1f ? new ArchiveFigure(label, millions, "$" + Num(millions), "M")
             : new ArchiveFigure(label, millions, "$" + Num(millions * 1000.0), "K");
 
-        /// <summary>Kilograms of TNT; a kiloton and up reads in kilotons.</summary>
         private static ArchiveFigure Yield(string label, float kg) =>
             kg >= 1e6f ? new ArchiveFigure(label, kg, Num(kg / 1e6), "KT")
             : new ArchiveFigure(label, kg, AvNum.Thousands(kg), "KG");

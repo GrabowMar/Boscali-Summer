@@ -8,8 +8,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Megaplane
 {
-    // Native impact and detach RPCs are reliable deltas. A new observer needs the airframe
-    // as it stands when it joins. Healthy parts are implicit; native IDs have one byte.
     [NetworkMessage]
     internal struct MegaplaneDamageSeed
     {
@@ -71,7 +69,6 @@ namespace BoscaliSummer.Modules.Megaplane
 
         private void Start()
         {
-            // All child Awake calls have assigned the native damage indices before Start.
             var all = parts.Concat(new[] { GetComponent<AeroPart>() }).Where(p => p != null).ToArray();
             if (aircraft.damageables.Count > 256 || all.Any(p => p.id >= aircraft.damageables.Count ||
                 aircraft.damageables[p.id].Damageable != (IDamageable)p) || all.Select(p => p.id).Distinct().Count() != all.Length)
@@ -127,8 +124,7 @@ namespace BoscaliSummer.Modules.Megaplane
             if (initializedFromHost || aircraft.IsServer || damageRoster == null || message.Layout != layout ||
                 message.Changes.Any(c => !damageRoster.TryGetValue(c.Id, out AeroPart p) ||
                     p == null || c.Detached && p.gameObject == gameObject)) return;
-            // The reply and subsequent native deltas travel on the same ordered reliable channel.
-            // A duplicate response must never overwrite damage sustained since the first.
+
             Restoring = true;
             try
             {
@@ -144,8 +140,7 @@ namespace BoscaliSummer.Modules.Megaplane
                 {
                     AeroPart part = damageRoster[change.Id];
                     if (!change.Detached || part.IsDetached()) continue;
-                    // Recreate native child flags, mount subscriptions and detached rigidbody, but
-                    // old debris and particles belonged to a time before this peer saw the carrier.
+
                     Fragmented(part) = true;
                     part.Detach(aircraft.rb.GetPointVelocity(part.transform.position), part.transform.position - transform.position);
                     part.gameObject.SetActive(false);

@@ -6,11 +6,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Core.Ui
 {
-    /// <summary>
-    /// A keyboard binding shown and changed in place: click the button, then press a key. Esc keeps the old key,
-    /// Backspace or Delete leaves it unbound. The note under it names the game control already on that key, because a
-    /// press then does both. SET and the mission prompt both use it, so anywhere the mod names a key it can change it.
-    /// </summary>
     internal sealed class KeyBindControl : MonoBehaviour
     {
         private static KeyCode[] keyboard;
@@ -35,12 +30,10 @@ namespace BoscaliSummer.Core.Ui
             bind.Show();
         }
 
-        /// <summary>The key as the mod prints it everywhere: "C", "F7", "NONE".</summary>
         public static string Name(KeyCode key) => key == KeyCode.None ? "NONE"
             : key >= KeyCode.Alpha0 && key <= KeyCode.Alpha9 ? ((int)(key - KeyCode.Alpha0)).ToString()
             : key.ToString().ToUpperInvariant();
 
-        /// <summary>The game's own keyboard action on this key (for example "Next Countermeasure"), or null.</summary>
         public static string GameActionOn(KeyCode key)
         {
             if (key == KeyCode.None) return null;
@@ -57,7 +50,6 @@ namespace BoscaliSummer.Core.Ui
             }
             catch (Exception)
             {
-                // No player input yet (menus) or a Rewired change: the hint is only advice.
             }
             return null;
         }
@@ -118,7 +110,6 @@ namespace BoscaliSummer.Core.Ui
                 : "", game != null ? AvState.Caution : AvState.Inert);
         }
 
-        /// <summary>Keyboard keys only: mouse and joystick buttons cannot be the key.</summary>
         private static KeyCode[] Keyboard()
         {
             var keys = new System.Collections.Generic.List<KeyCode>();

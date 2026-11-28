@@ -6,13 +6,6 @@ using UnityEngine.Rendering;
 
 namespace BoscaliSummer.Modules.Immersion.Visuals
 {
-    /// <summary>
-    /// Sky optics (2026-11-06): the 22 degree ice halo and two sundogs under thin cloud, a primary and faint secondary rainbow
-    /// opposite the sun when rain lies ahead and the sun is out, a glory round the antisolar point when you fly above a cloud
-    /// deck, and the odd meteor on a clear night. Each is one additive quad with a texture baked once, placed along its sky
-    /// direction <see cref="Range"/> in front of the camera and faded in and out over a few seconds; a hidden quad's renderer
-    /// is off. Driven by the Weather module's sky sample and the sun; client-local and cosmetic.
-    /// </summary>
     internal sealed class SkyOptics
     {
         private const float Range = 1500f;
@@ -34,7 +27,6 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
             (halo?.Level > .02f ? "halo " : "") + (dogLeft?.Level > .02f ? "sundogs " : "") + (bow?.Level > .02f ? "rainbow " : "") +
             (glory?.Level > .02f ? "glory " : "") + (meteorAge >= 0f ? "meteor" : "");
 
-        /// <param name="sky">Weather at the camera; <paramref name="rainAhead"/> is rain 4 km toward the antisolar point.</param>
         internal void Tick(Camera cam, bool enabled, bool haveSky, WeatherViewSample sky, float rainAhead, float cameraAltitude, float dt)
         {
             Light sun = RenderSettings.sun;
@@ -46,15 +38,12 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
             SunDiscMath.Transmission(elevation, cameraAltitude, out float sunR, out float sunG, out float sunB);
             float sunlight = .2126f * sunR + .7152f * sunG + .0722f * sunB;
 
-            // Halo and sundogs: thin cloud between you and a sun up in the sky (cirrostratus), not a solid deck.
-            // The weather view exposes the lowest cloud layer. Only infer ice optics when that layer is high
-            // and still above the eye; ordinary water-cloud cover alone must not create a 22 degree halo.
             float ice = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(4500f, 7000f, sky.CloudBase));
             float belowIce = Mathf.InverseLerp(sky.CloudBase, sky.CloudBase - 400f, cameraAltitude);
             float thin = day ? Bell(sky.Cover, .15f, .45f, .8f) * ice * belowIce * sunlight : 0f;
             Ease(halo, thin * .32f, dt);
             Place(halo, eye, toSun, 25f, 1f);
-            float dogs = thin * Mathf.InverseLerp(30f, 8f, elevation);   // sundogs need a low sun
+            float dogs = thin * Mathf.InverseLerp(30f, 8f, elevation);
             Ease(dogLeft, dogs * .55f, dt);
             Ease(dogRight, dogs * .55f, dt);
             Vector3 flat = new Vector3(toSun.x, 0f, toSun.z).normalized;
@@ -63,13 +52,11 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
             Place(dogLeft, eye, (Quaternion.AngleAxis(-spread, Vector3.up) * flat * Mathf.Sqrt(1f - toSun.y * toSun.y) + up).normalized, 6f, -1f);
             Place(dogRight, eye, (Quaternion.AngleAxis(spread, Vector3.up) * flat * Mathf.Sqrt(1f - toSun.y * toSun.y) + up).normalized, 6f, 1f);
 
-            // Rainbow: sun out where you are (below 42 degrees), rain falling on the far side.
             float lowAir = Mathf.InverseLerp(12000f, 7000f, cameraAltitude);
             float rainbow = day && elevation < 42f ? Mathf.Clamp01(rainAhead * 4f) * Mathf.InverseLerp(.9f, .55f, sky.Cover) * lowAir : 0f;
             Ease(bow, rainbow * .5f * sunlight, dt);
             Place(bow, eye, -toSun, 55f, 1f);
 
-            // Glory: above a cloud deck with the sun behind you; the ring sits round your shadow on the cloud.
             float above = cameraAltitude - sky.CloudTop;
             float glow = day && elevation < 60f && sky.Cover > .45f && above > 30f && above < 3000f ? Mathf.InverseLerp(3000f, 600f, above) : 0f;
             Ease(glory, glow * .55f * sunlight, dt);
@@ -96,20 +83,19 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
             nextMeteor -= dt;
             if (!clearNight || nextMeteor > 0f) return;
             nextMeteor = Random.Range(25f, 70f);
-            // Somewhere 25 to 70 degrees up, falling slantwise.
+
             float az = Random.Range(0f, 360f), el = Random.Range(25f, 70f);
             meteorDir = Quaternion.Euler(-el, az, 0f) * Vector3.forward;
             meteorMotion = Vector3.ProjectOnPlane(Quaternion.Euler(0f, Random.Range(-60f, 60f), 0f) * Vector3.down, meteorDir).normalized;
             meteorAge = 0f;
         }
 
-        /// <summary>1 inside the plateau, falling to 0 at <paramref name="lo"/> and <paramref name="hi"/>.</summary>
         private static float Bell(float x, float lo, float mid, float hi) =>
             x < mid ? Mathf.InverseLerp(lo, mid, x) : Mathf.InverseLerp(hi, mid, x);
 
         private static void Ease(Glyph g, float target, float dt)
         {
-            g.Level = Mathf.MoveTowards(g.Level, target, dt * .25f);   // about four seconds from nothing to full
+            g.Level = Mathf.MoveTowards(g.Level, target, dt * .25f);
             SetLevel(g, g.Level);
         }
 
@@ -123,8 +109,6 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
             if (g.Mat.HasProperty(ColorId)) g.Mat.SetColor(ColorId, c);
         }
 
-        /// <param name="halfAngle">The quad's half-width as an angle seen from the eye.</param>
-        /// <param name="mirror">-1 flips the texture left-right (the left sundog keeps its red side toward the sun).</param>
         private static void Place(Glyph g, Vector3 eye, Vector3 dir, float halfAngle, float mirror)
         {
             if (!g.Renderer.enabled) return;
@@ -140,8 +124,6 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
             Ease(halo, target, dt); Ease(dogLeft, target, dt); Ease(dogRight, target, dt); Ease(bow, target, dt); Ease(glory, target, dt);
             if (meteorAge >= 0f) { meteorAge = -1f; SetLevel(meteor, 0f); }
         }
-
-        // ---- textures, baked once ----
 
         private bool Build()
         {
@@ -205,10 +187,8 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
             return tex;
         }
 
-        /// <summary>Red (0) through yellow and green to violet (1).</summary>
         private static Color Spectrum(float x) => Color.HSVToRGB(Mathf.Lerp(0f, .78f, Mathf.Clamp01(x)), .7f, 1f);
 
-        /// <summary>A coloured ring of radius <paramref name="r0"/> (1 = quad edge); red inside when <paramref name="redInside"/> (halos), outside for a rainbow.</summary>
         private static Color Ring(float u, float v, float r0, float width, bool redInside, float strength)
         {
             float t = (Mathf.Sqrt(u * u + v * v) - r0) / width;
@@ -218,7 +198,6 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
             return c;
         }
 
-        /// <summary>The faint brightening inside a bow or under a glory.</summary>
         private static Color Inside(float u, float v, float r0, float strength)
         {
             float r = Mathf.Sqrt(u * u + v * v);
@@ -233,7 +212,6 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
             return a <= 0f ? Color.clear : new Color(sum.r / a, sum.g / a, sum.b / a, Mathf.Clamp01(a));
         }
 
-        /// <summary>A sundog: a bright tall blob, red on the side toward the sun (left in texture space), fading blue-white outward.</summary>
         private static Color Sundog(float u, float v)
         {
             float a = Mathf.Exp(-(u * u * 9f + v * v * 3.5f)) + .25f * Mathf.Exp(-(u - .45f) * (u - .45f) * 6f - v * v * 30f);
@@ -247,7 +225,7 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
         {
             nextMeteor = 20f;
             meteorAge = -1f;
-            var textures = new System.Collections.Generic.HashSet<Texture>();   // the two sundogs share one
+            var textures = new System.Collections.Generic.HashSet<Texture>();
             foreach (Glyph g in new[] { halo, dogLeft, dogRight, bow, glory, meteor })
             {
                 if (g == null) continue;

@@ -6,9 +6,6 @@ using UnityEngine.UI;
 
 namespace BoscaliSummer.Modules.Hud.Runtime
 {
-    // Read native cached world cues and update their screen geometry. UpdateWeaponDisplay,
-    // DisplayLead and UpdatePipperPosition also advance native solvers/smoothing or change FOV.
-    // None of those methods may be replayed during rendering.
     internal static class ThirdPersonWeaponProjection
     {
         private static readonly AccessTools.FieldRef<CombatHUD, HUDWeaponState> WeaponState = NativeRefs.Field<CombatHUD, HUDWeaponState>("weaponState");
@@ -17,7 +14,7 @@ namespace BoscaliSummer.Modules.Hud.Runtime
         private static readonly AccessTools.FieldRef<HUDBoresightState, Image> Lead = NativeRefs.Field<HUDBoresightState, Image>("projectedPosition");
         private static readonly AccessTools.FieldRef<HUDBoresightState, Image> LeadTarget = NativeRefs.Field<HUDBoresightState, Image>("targetPosition");
         private static readonly AccessTools.FieldRef<HUDBoresightState, Image> LeadLine = NativeRefs.Field<HUDBoresightState, Image>("line");
-        // ControlsFilter.aimAssist is a protected nested class the mod cannot name, so the gun-lead chain stays reflected.
+
         private static readonly FieldInfo Controls = AccessTools.Field(typeof(HUDBoresightState), "controlsFilter");
         private static readonly FieldInfo AimAssist = AccessTools.Field(typeof(ControlsFilter), "aimAssist");
         private static readonly FieldInfo AimPoint = AccessTools.Field(AimAssist?.FieldType, "accurateAimpoint");
@@ -68,8 +65,6 @@ namespace BoscaliSummer.Modules.Hud.Runtime
             object aimAssist = controls != null ? AimAssist?.GetValue(controls) : null;
             if (aimAssist == null || !(AimPoint?.GetValue(aimAssist) is GlobalPosition aimPoint)) return;
 
-            // Same native lead/lag geometry, reading its cached solution instead of GetAim()
-            // (which advances aim smoothing and can run a new trajectory simulation).
             target.transform.position = ScreenPoint(camera, targets[0].transform.position);
             Vector3 aim = ScreenPoint(camera, aimPoint.ToLocalPosition());
             lead.transform.position = PlayerSettings.lagPip
@@ -105,10 +100,9 @@ namespace BoscaliSummer.Modules.Hud.Runtime
             TextMeshProUGUI fallTime = NativeRefs.Get(BombFallTime, state);
             if (pipper == null || line == null || fallTime == null || BombImpact == null) return;
             Vector3 impact = BombImpact(state);
-            // Native trajectory/weapon validity survives a camera-only pipper hide. Its time
-            // readout is cleared for invalid/disabled CCIP; visibility must use the final view.
+
             if (!fallTime.enabled) { pipper.enabled = line.enabled = false; return; }
-            // The impact cache is global. Apply the CURRENT origin, never smooth it a second time.
+
             Vector3 positionWorld = impact + Datum.origin.position;
             if (Vector3.Dot((positionWorld - camera.transform.position).normalized, camera.transform.forward) < .5f)
             {

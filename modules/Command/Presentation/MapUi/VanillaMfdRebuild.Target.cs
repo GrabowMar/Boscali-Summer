@@ -9,14 +9,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 {
     internal static partial class VanillaMfdRebuild
     {
-        // ------------------------------------------------------------ target panel
-
-        /// <summary>
-        /// Two pages, one question each. TARGETS: what am I shooting (the held list on top, the known contacts
-        /// under it; a click moves a contact on or off the list), with the camera mark strip at the bottom. FILTER:
-        /// what is allowed on the list (profiles, then side / type / vehicle switches, then the result in one
-        /// sentence) and what the HUD marks in full (<see cref="HudPriority"/>). Lit always means "on the list".
-        /// </summary>
         private sealed class TargetPresenter : Presenter
         {
             private enum EditMode { None, SaveAs, Rename }
@@ -29,14 +21,12 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 { new List<Unit>(16), new List<Unit>(16), new List<Unit>(16) };
             private static readonly int[] RangeSteps = { 0, 10, 25, 50, 100 };
 
-            // TARGETS
             private AvSection selectedSection, contactsSection;
             private MfdPagingGrid selectedGrid, candidateGrid;
             private AvControl dropAll, weaponReach;
             private AvControl[] storeGroup, recallGroup, rangeChoice;
             private float nextCandidateScan;
 
-            // FILTER
             private AvSection presetSection, vehicleSection;
             private MfdPagingGrid presetGrid, factionGrid, unitGrid, vehicleGrid;
             private AvControl saveAs, updatePreset, renamePreset, deletePreset, laser, resetFilters;
@@ -45,7 +35,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             private AvNote filterNote;
             private HudPriority hudPriority;
 
-            // CAMERA MARK strip on TARGETS: state lives in Support through a narrow contract.
             private AvSection cameraSection;
             private AvControl cameraCapture, cameraCall, cameraClear;
             private int cameraStamp = -1;
@@ -93,13 +82,11 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 
             protected override void BuildContent()
             {
-                // Four readouts of what this console controls: the held list, the contact list, the filter profile and the camera mark.
                 tiles = Console.Metrics("HELD", "CONTACTS", "PROFILE", "MARK");
                 foreach (AvMetric t in tiles) t.Set("—", "", 0f, AvState.Inert);
                 BuildTargetsPage(CreatePage());
                 BuildFilterPage(CreatePage());
 
-                // The footer shows these one at a time under the status line, most important first.
                 Console.Orders(0, "Click a known contact to add it to your targets; click a held target to drop it.");
                 Console.Orders(1, "A contact is listed only when its side and its type are both lit.");
             }
@@ -162,8 +149,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 echoUntil = Time.unscaledTime + 2.4f;
             }
 
-            // ------------------------------------------------------------- targets
-
             private struct TargetCandidate
             {
                 public Unit Unit;
@@ -214,7 +199,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 candidateGrid = AddGrid(page, new MfdPagingGrid(page.Content, 1, ContactsVisible, rowHeight: 40f, words: false));
                 candidateGrid.SetEmptyMessage("NO CONTACTS");
 
-                // The camera mark: one state line in the caption, then its three buttons.
                 cameraSection = page.Section(AvIcon.Camera, "CAMERA MARK", "WAITING FOR THE CAMERA SERVICE");
                 AvControl[] actions = page.Buttons(
                     new AvControl.Spec("MARK", () => { Camera?.Capture(); RequestRefresh(); }, AvButtonStyle.Default, AvIcon.Camera),
@@ -256,7 +240,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                     }
                 }
 
-                bool onPage = Console.CurrentPage == 0;   // the sub-lines only matter while this page shows
+                bool onPage = Console.CurrentPage == 0;
                 selectedGrid.SetData(selectedUnits.Count,
                     i => TargetUnitLabel(selectedUnits[i]), i => true, DropHeld,
                     icons: i => selectedUnits[i].definition == null ? null : selectedUnits[i].definition.mapIcon,
@@ -328,7 +312,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 }
             }
 
-            /// <summary>Known contacts the filter allows, nearest first, capped at 128.</summary>
             private void ScanCandidates()
             {
                 candidates.Clear();
@@ -367,7 +350,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 }
             }
 
-            /// <summary>A click on a contact: onto the target list (and lit on the map), or off it when already held.</summary>
             private void ToggleCandidate(int index)
             {
                 if (!Ready || index < 0 || index >= candidates.Count) return;
@@ -392,7 +374,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 RequestRefresh();
             }
 
-            /// <summary>One line under a held target: class, side and range from the player (known position only).</summary>
             private static string TrackSub(Unit unit)
             {
                 if (unit == null) return "";
@@ -451,8 +432,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 RequestRefresh();
             }
 
-            // -------------------------------------------------------------- filter
-
             private void BuildFilterPage(AvFlow page)
             {
                 presetSection = page.Section(AvIcon.Bookmark, "PROFILES", SavedNote());
@@ -486,7 +465,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                     i >= 0 && i < UnitFallback.Length ? UnitFallback[i] : ""));
                 AddRightClickActions(unitGrid, 5, OnlyUnitType);
 
-                // Vehicle switches only narrow GROUND, so they leave the page with it.
                 vehicleSection = page.Section(AvIcon.Stack2, "GROUND VEHICLES", "NARROWS GROUND");
                 vehicleGrid = AddGrid(page, new MfdPagingGrid(page.Content, 5, 2, pager: false, rowHeight: 56f, tile: true, words: false));
                 vehicleGrid.SetGlyphs(i => VehicleGlyph(
@@ -525,7 +503,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             {
                 bool hud = selector.toggleFollowHUD.status;
                 presetSection.SetCaption(SavedNote());
-                // Row 0 is FOLLOW HUD: it sets the filter like a profile does, so it lives among them.
+
                 presetGrid.SetData(catalog.Count + 1,
                     i => i == 0 ? "FOLLOW HUD" : LibraryLabel(i - 1),
                     i => i == 0 ? hud : !hud && catalog[i - 1] != null && catalog[i - 1].Name == activePreset,
@@ -553,7 +531,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                         : "Apply a profile first, then pick its quick key.";
                 }
 
-                // SIDE and TYPE carry the game's placeholder sprite (a bare dash): they draw the chrome glyph instead.
                 SetGrid(factionGrid, selector.toggleFactionItems, ToggleFaction, nativeIcons: false);
                 SetGrid(unitGrid, selector.toggleUnitTypesItems, ToggleUnitType, nativeIcons: false);
                 SetGrid(vehicleGrid, selector.toggleVehicleTypesItems, ToggleVehicleType);
@@ -572,7 +549,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 RequestRefresh();
             }
 
-            /// <summary>True while the GROUND type is lit (or the game names no such type, so nothing can be hidden safely).</summary>
             private bool GroundOpen()
             {
                 List<TargetListSelector_ToggleButton> types = selector.toggleUnitTypesItems;
@@ -581,10 +557,9 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 return true;
             }
 
-            /// <summary>The whole filter in one sentence; rebuilt only when a switch moved.</summary>
             private string FilterSentence()
             {
-                if (sentenceStamp == activeStamp) return sentence;   // the stamp covers every switch, the laser and the HUD link
+                if (sentenceStamp == activeStamp) return sentence;
                 sentenceStamp = activeStamp;
                 int sideOpen, typeOpen;
                 string sides = OpenWords(selector.toggleFactionItems, out sideOpen, "BOTH SIDES");
@@ -602,10 +577,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 return sentence = text.Append('.').ToString();
             }
 
-            /// <summary>
-            /// A switch group in words, shortest form first: the lit names when few are lit, "ALL BUT" the dark ones
-            /// when most are. <paramref name="allOpen"/> stands in when every one is lit.
-            /// </summary>
             private static string OpenWords(List<TargetListSelector_ToggleButton> entries, out int open, string allOpen)
             {
                 int total = entries.Count;
@@ -643,16 +614,11 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 }
             }
 
-            // ------------------------------------------------------------ profiles
-
             private string SavedNote() =>
                 TargetPresetRuntime.Library.Count + " / " + TargetPresetLibrary.MaxCustomPresets + " SAVED";
 
             private static string KeyLabel(KeyCode key) => key == KeyCode.None ? "NO KEY" : key.ToString().ToUpperInvariant();
 
-            /// <summary>Local kit v2 part: a name field plus CONFIRM/CANCEL, hidden (zero height) until
-            /// <see cref="Show"/>. AvField has no public focus/select seam (kit gap): the field no longer
-            /// auto-activates the keyboard on open, the way <c>TMP_InputField.ActivateInputField</c> did.</summary>
             private sealed class PresetEditor : AvPart
             {
                 private readonly AvFlow page;
@@ -712,7 +678,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 }
             }
 
-            /// <summary>A quick key under the profiles: takes the applied profile, or frees itself when it already holds it.</summary>
             private void PressSlot(int slot)
             {
                 if (!Ready) return;
@@ -738,7 +703,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 return preset.Name;
             }
 
-            /// <summary>Built-in or saved, and whether the switches have moved since it was applied.</summary>
             private string LibrarySub(int index)
             {
                 TargetPresetSnapshot preset = catalog[index];
@@ -773,7 +737,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 catalogStamp = stamp;
             }
 
-            /// <summary>Profile matching walks every preset; only redo it when a toggle moved.</summary>
             private string CachedActive()
             {
                 int stamp = TargetPresetRuntime.Version;
@@ -798,8 +761,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             private static int EntryHash(TargetListSelector_ToggleButton entry) =>
                 entry == null ? 0 : (entry.status ? 1 : 2);
 
-            /// <summary>The profile OVERWRITE, RENAME, DELETE and the quick keys act on: the one the switches match,
-            /// else the last one applied (so a saved profile can be changed and then overwritten).</summary>
             private void TrackSelectedPreset()
             {
                 if (TargetPresetRuntime.IndexOfCatalogName(activePreset) >= 0 ||
@@ -954,8 +915,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 Echo("DELETE CANCELLED");
             }
 
-            // ---------------------------------------------------------- camera mark
-
             private void RefreshMark()
             {
                 if (cameraCapture == null) return;
@@ -998,8 +957,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 cameraClear.Help = marked ? "Clear the mark." : "No mark to clear.";
             }
 
-            // ------------------------------------------------------------ plumbing
-
             private void SetGrid(MfdPagingGrid grid, List<TargetListSelector_ToggleButton> entries,
                                  Action<int> onClick, bool nativeIcons = true)
             {
@@ -1011,7 +968,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                                   ". Click to list or unlist it; right click lists only this one.");
             }
 
-            /// <summary>What each switch covers, for its hover line.</summary>
             private static string FilterNote(string label)
             {
                 switch (label)
@@ -1061,7 +1017,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 
             private void SetOnly(List<TargetListSelector_ToggleButton> entries, int index) => Switch(entries, index, true);
 
-            /// <summary>Flips one switch, or lights only that one.</summary>
             private void Switch(List<TargetListSelector_ToggleButton> entries, int index, bool only)
             {
                 if (!Ready) return;
@@ -1092,7 +1047,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                     foreach (AvControl control in recallGroup) control.Interactable = false;
                 }
 
-                // A disabled profile action states the one thing it is waiting for.
                 bool custom = enabled && SelectedCustom() != null;
                 updatePreset.Interactable = renamePreset.Interactable = deletePreset.Interactable = custom;
                 string wait = enabled ? "Apply one of your saved profiles first. Built-in profiles are fixed." : "Waiting for the target filters.";
@@ -1110,10 +1064,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 return count;
             }
 
-            /// <summary>
-            /// The native filter's full name. It is not cut here: the cell wraps it over
-            /// two lines, so "GROUND VEHICLES" never prints as "GND".
-            /// </summary>
             private static string NativeTargetLabel(TargetListSelector_ToggleButton entry)
             {
                 if (entry != null && entry.label != null && !string.IsNullOrEmpty(entry.label.text))
@@ -1134,7 +1084,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 
             private static string TargetUnitLabel(Unit unit)
             {
-                // The grid wraps or shrinks the whole call sign; a unit's own name is never cut to a fixed column.
                 if (unit == null) return "UNKNOWN TARGET";
                 string code = unit.definition == null ? "UNIT" : unit.definition.code;
                 string name = string.IsNullOrEmpty(unit.unitName) ? code : unit.unitName;

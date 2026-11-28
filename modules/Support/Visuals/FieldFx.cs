@@ -3,11 +3,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Support.Visuals
 {
-    /// <summary>
-    /// SABOTAGE STRIKE: three charges go off in sequence on the anchor (flash, fireball, debris, a low dust skirt), the last one a secondary that throws burning debris, then the
-    /// wreck burns under a column of black smoke for ~25 s. Pooled (3 objects, ~400 particles each),
-    /// no allocation after the first play; presentation only (the anchor is already down on the host).
-    /// </summary>
     internal static class StagedBlastFx
     {
         private const int Max = 3;
@@ -31,13 +26,11 @@ namespace BoscaliSummer.Modules.Support.Visuals
             e.Begin(Mathf.Clamp(footprint, 6f, 40f));
         }
 
-        /// <summary>Enemy ground units within the sabotage reach of the aim that are already down (so the strike's own victim can be told apart afterwards).</summary>
         internal static void DownAnchors(FactionHQ owner, GlobalPosition target, List<Unit> into)
         {
             Each(owner, target, (u, _) => into.Add(u), into, false);
         }
 
-        /// <summary>Plays the staged charges on the nearest unit that went down since <see cref="DownAnchors"/>.</summary>
         internal static void PlayOnNewlyDown(FactionHQ owner, GlobalPosition target, List<Unit> before)
         {
             Unit best = null; float bestSq = float.MaxValue;
@@ -169,10 +162,6 @@ namespace BoscaliSummer.Modules.Support.Visuals
         }
     }
 
-    /// <summary>
-    /// JTAC LASE: a thin pulsing designator beam from a spotter point to the lased unit, a bright spot with sparkle on the target and a small ring, for the lase seconds.
-    /// Follows the unit (rebuilt every frame in the late update so a floating-origin shift cannot flash it); ends when the unit dies or the lase is dropped.
-    /// </summary>
     internal static class LaseFx
     {
         private const int Max = 4;

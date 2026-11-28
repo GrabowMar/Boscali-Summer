@@ -8,11 +8,6 @@ using static BoscaliSummer.Core.Diagnostics.AutomationArgs;
 
 namespace BoscaliSummer.CombatAdjust
 {
-    /// <summary>
-    /// nomodkit hook for tests/ingame/combat-*.json. <c>status</c> reads the CombatStats counters; the targeted scenarios spawn hostile
-    /// armour, a radar vehicle or a ship (<c>armour</c>/<c>sam</c>/<c>ship</c>, named groups), fire one missile of a chosen seeker kind at
-    /// each unit of a group (<c>fire</c>), force the reaction rolls (<c>force</c>), switch a rule live (<c>set</c>) and score a group (<c>results</c>).
-    /// </summary>
     public static class CombatAdjustAutomation
     {
         private const string Source = "CombatAdjustAutomation";
@@ -81,7 +76,6 @@ namespace BoscaliSummer.CombatAdjust
             return new Dictionary<string, object> { { "ok", true }, { "rule", rule }, { "on", on } };
         }
 
-        /// <summary>Armour: the heaviest armoured vehicle type with no radar. SAM: a vehicle type that carries a radar. Held in place.</summary>
         private static Dictionary<string, object> SpawnGround(Dictionary<string, object> args, bool armour)
         {
             FactionHQ hq = FactionRegistry.HqFromName(Text(args, "faction") ?? "Primeva");
@@ -142,7 +136,6 @@ namespace BoscaliSummer.CombatAdjust
             return Failure(Source, "ship", "no deep water near the point");
         }
 
-        /// <summary>One missile per live unit of the group, from <c>range</c> m on <c>bearing</c>, <c>climb</c> m up, owned by a friendly aircraft.</summary>
         private static Dictionary<string, object> Fire(Dictionary<string, object> args)
         {
             string group = Text(args, "group") ?? "";
@@ -161,7 +154,7 @@ namespace BoscaliSummer.CombatAdjust
             foreach (Unit target in targets)
             {
                 if (target == null || target.disabled) continue;
-                ownerHq.RpcUpdateTrackingInfo(target.persistentID); // the launching side knows where it is, as a real launch needs
+                ownerHq.RpcUpdateTrackingInfo(target.persistentID);
                 Vector3 t = target.transform.position;
                 Vector3 from = t + bearing * range + Vector3.up * climb;
                 Missile m = NetworkSceneSingleton<Spawner>.i.SpawnMissile(def, from, Quaternion.LookRotation(t - from), (t - from).normalized * speed, target, owner);

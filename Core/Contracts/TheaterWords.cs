@@ -2,11 +2,6 @@ using System.Globalization;
 
 namespace BoscaliSummer.Core.Contracts
 {
-    /// <summary>
-    /// The single vocabulary for every pilot-visible value of the war snapshot. Static, pure, System-only, upper-case plain
-    /// ASCII (the detail of an empty state may be lower case), and a way out in every empty state. Sentences about engine
-    /// reasons, ground reasons, wave blocks, outcomes and command results live here and nowhere else.
-    /// </summary>
     internal static class TheaterWords
     {
         private const int LogLine = 64;
@@ -68,7 +63,6 @@ namespace BoscaliSummer.Core.Contracts
             }
         }
 
-        /// <summary>Staff-log line for an ended operation, at most 64 characters. The amount is printed only when it was paid.</summary>
         internal static string Result(TheaterOpKind kind, string name, TheaterOutcome outcome, int funds, string picker)
         {
             string n = name ?? "";
@@ -91,7 +85,6 @@ namespace BoscaliSummer.Core.Contracts
             return line.Length > LogLine ? line.Substring(0, LogLine) : line;
         }
 
-        /// <summary>Faction radio text for an ended operation; only a result worth saying on the air.</summary>
         internal static string Announce(string name, TheaterOutcome outcome, int funds)
         {
             switch (outcome)
@@ -105,7 +98,6 @@ namespace BoscaliSummer.Core.Contracts
             }
         }
 
-        /// <summary>"TITLE - detail" for every reason but None: what is wrong, then what to do (N-19).</summary>
         internal static string Empty(TheaterEmptyReason reason, float seconds)
         {
             string n = Seconds(seconds);
@@ -238,12 +230,10 @@ namespace BoscaliSummer.Core.Contracts
             }
         }
 
-        /// <summary>The caption of the posture row states the rule the staff really applies (PostureRule).</summary>
         internal static string Posture(TheaterWarPosture posture) =>
             "ASSAULTS NEED " + PostureRule.Ratio(posture).ToString("0.0#", CultureInfo.InvariantCulture) +
             " FRIENDLY PER HOSTILE. A LIVE OPERATION IS NEVER AFFECTED.";
 
-        // Whole seconds, counting up: a countdown never reads 0 S while something is still to come.
         private static string Seconds(float seconds) =>
             (seconds > 0f && seconds < 100000f ? (int)System.Math.Ceiling(seconds) : 0).ToString(CultureInfo.InvariantCulture);
     }

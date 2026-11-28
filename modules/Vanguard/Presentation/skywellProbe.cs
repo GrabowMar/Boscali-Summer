@@ -5,29 +5,22 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Vanguard.Presentation
 {
-    /// <summary>
-    /// Sim-only probes (nomodkit scenarios read them through the status action): what the player would see wrong, as numbers. The
-    /// tender against the receiver's bounds while it serves, the joints really having been driven, and how close any two friendly
-    /// aircraft ever came. Nothing here runs outside a scenario.
-    /// </summary>
     internal sealed partial class SkywellVisuals
     {
         private static readonly bool SimRun = !string.IsNullOrEmpty(System.Environment.GetEnvironmentVariable("NOMODKIT_SIM_SCENARIO"));
 
-        // Tender root to the receiver's airframe bounds while the host is in Service (m): worst, best, samples.
         internal static float ServeGapMax, ServeGapMin = 999f;
         internal static int ServeGapSamples;
-        // The joints really were driven: loader reach and boom plug weight peaks, wing spread, nacelle tilt low, fan turns, tether length.
+
         internal static float ProbeReachMax, ProbeBoomMax, ProbeSpreadMax, ProbeTiltMin = 90f, ProbeFanTurns, ProbeTetherMax;
-        // Animated joints the last rig found in the kit model by name (27 = the whole SkywellRig contract; a stale bundle finds fewer).
+
         internal static int ProbeJoints;
-        // Closest approach between any two aircraft of one side (m).
+
         internal static float ProbeMinSeparation = 999f;
         internal static string TenderProbe = "none";
 
         private static float nextSeparation;
 
-        /// <summary>Sim camera: where this tanker's tender is right now (world); false until its rig is built.</summary>
         internal static bool TenderWorld(uint tanker, out Vector3 pos)
         {
             pos = default;

@@ -3,35 +3,26 @@ using BoscaliSummer.Core.Math;
 
 namespace BoscaliSummer.Modules.Trenches.Domain
 {
-    /// <summary>How far a field position has been built out.</summary>
     internal enum TrenchStage
     {
-        Scrape = 0,      // Shallow hasty cut along the trace
-        FireTrench = 1,  // Full fire trench with parapet, traverses and MG teams
-        Support = 2,     // Support trace behind the fire line, dugouts, more works
-        Redoubt = 3,     // Rear redoubt trace, weapon pits, air watch
-        Saps = 4         // Forward listening posts pushed into no man's land
+        Scrape = 0,
+        FireTrench = 1,
+        Support = 2,
+        Redoubt = 3,
+        Saps = 4
     }
 
-    /// <summary>Why a planning attempt produced no position, for one bounded log line.</summary>
     internal enum TrenchRefusal
     {
         None = 0,
-        TooShort,    // The trace is shorter than one position
-        NoStations,  // Resampling produced too few curve stations
-        NoSide,      // The control field never resolved which side owns the trace
-        NoGround,    // Terrain refused every candidate depth
-        NoRun,       // Buildable stretches are shorter than the minimum run
-        TooClose     // A position already holds this stretch of front
+        TooShort,
+        NoStations,
+        NoSide,
+        NoGround,
+        NoRun,
+        TooClose
     }
 
-    /// <summary>
-    /// Pure engine-free rules for turning a Command front trace into a natural trench line:
-    /// a smooth Bezier chain through the sparse contour, the ground-seeking offset on the
-    /// owned side, the traversed ditch polyline, and the stages a position matures through.
-    /// Unit-testable without the game running.
-    /// </summary>
-    /// <summary>One trace of a staged chunk rebuild, ordered near-visible first by PlanBuildSteps.</summary>
     internal enum TrenchBuildStep
     {
         Fire = 0,
@@ -53,53 +44,28 @@ namespace BoscaliSummer.Modules.Trenches.Domain
 
     internal static class TrenchTraceMath
     {
-        // The contour arrives one point per control-grid cell, so the trace is resampled
-        // into a curve before anything else touches it.
         public const float CurveSpacing = 10f;
         public const float MeshSpacing = 3.5f;
-        // The traverse wave is a subtle traversed zigzag: a man-scale trench bends gently
-        // every nine metres or so, never a flight-visibility sawtooth that reads as blocky
-        // square bays beside the 1.8m-tall vanilla emplacements.
+
         public const float TraverseSpacing = 9f;
         public const float TraverseAmplitude = 0.5f;
         public const float MinRunLength = 140f;
         public const int MaximumStations = 320;
 
-        // A fire trench is a chain of bays, not one uniform ribbon: weapon nests stand in the
-        // ditch at a regular pitch, and the ditch flares around each bay so a nest fits on the
-        // crest. The count is capped, so the extra width
-        // stays a bounded widening of one position's earthwork.
-        public const float NodeSpacing = 20f;      // fire-bay pitch along the fire trench
+        public const float NodeSpacing = 20f;
         public const int MaximumNodes = 32;
-        public const float BayExtraWidth = 1.4f;   // how much wider a bay is than the ditch
-        public const float BayFlatRadius = 2.5f;   // full width this close to a node
-        public const float BayFadeRadius = 6.5f;   // back to the plain ditch by here
+        public const float BayExtraWidth = 1.4f;
+        public const float BayFlatRadius = 2.5f;
+        public const float BayFadeRadius = 6.5f;
 
-        /// <summary>
-        /// Bay pitch along a line: the fixed spacing, widened so a long line still fits within
-        /// <see cref="MaximumNodes"/> bays instead of packing them past the budget.
-        /// </summary>
         public static float NodeSpacingFor(float lineLength)
             => Math.Max(NodeSpacing, Math.Max(0f, lineLength) / (MaximumNodes - 1));
 
-        /// <summary>
-        /// Fraction of the line a bay slot sits at. Fixed per slot, never derived from the budget:
-        /// a slot spawns at the stage that adds it, so (slot + 0.5) / budget put every later slot
-        /// near 1.0 and seven of eight nests crowded the far end while two thirds of the line held
-        /// one gun. The order halves the gaps as the garrison grows (quarters, centre, eighths),
-        /// and slots 0 and 1 keep the quarter points they always had. A spent budget yields the
-        /// line's start.
-        /// </summary>
         public static float NodeFraction(int slot, int budget)
             => budget <= 0 || slot < 0 ? 0f : SlotFractions[Math.Min(slot, SlotFractions.Length - 1)];
 
         private static readonly float[] SlotFractions = { 0.25f, 0.75f, 0.5f, 0.125f, 0.875f, 0.375f, 0.625f, 0.0625f };
 
-        /// <summary>
-        /// Extra half-width a bay adds at a distance from its node: full width through the
-        /// bay's core, easing monotonically to none by the fade radius, so a bay swells out
-        /// of the plain ditch and neighbouring bays still meet through the traverses.
-        /// </summary>
         public static float BayExtra(float distanceFromNode)
         {
             if (distanceFromNode <= BayFlatRadius) return BayExtraWidth;
@@ -108,17 +74,10 @@ namespace BoscaliSummer.Modules.Trenches.Domain
             return BayExtraWidth * (1f - t * t * (3f - 2f * t));
         }
 
-        // Belt: the fire trench sits behind the line on the owned side; the support and
-        // redoubt traces sit at deliberate field depths behind it, so the position reads as
-        // the two-line defence real doctrine digs instead of a single ribbon.
         public const float FireDepth = 80f;
         public const float SupportDepth = 150f;
         public const float RedoubtDepth = 300f;
-        // A belt trace that the ground refuses at doctrine depth is tried shallower before
-        // the stage gives up on it: a rear line closer in is better than no rear line. A
-        // rear trace may also be shorter than the fire line, and after a bounded number of
-        // refusals the stage advances without it so the belt never holds the defender
-        // budget hostage (live positions sat at three defenders forever for this).
+
         private static readonly float[] SupportLadder = { SupportDepth, 120f, 100f };
         private static readonly float[] RedoubtLadder = { RedoubtDepth, 240f, 190f };
         public const int BeltLadderLength = 3;
@@ -127,103 +86,52 @@ namespace BoscaliSummer.Modules.Trenches.Domain
         public const float DepthSearchStep = 12f;
         public const int DepthSearchLevels = 5;
         public const float DepthStayWeight = 0.045f;
-        public const float UndulationWeight = 1f;   // was 6: it outweighed every siting term, so a line crossing a slope climbed sideways to stay level and sawtoothed (issue 26)
+        public const float UndulationWeight = 1f;
         public const float SapDepth = 45f;
         public const float SapLateralFraction = 0.3f;
         public const int MaximumLinkTraces = 3;
         public const int MaximumSpurTraces = 2;
         public const float SapGapRadius = 7f;
 
-        // Siting: a real position is dug for observation and drainage, not for shelter. The
-        // fire line belongs on a crest or knoll standing above the ground either side of the
-        // trace — grazing fire over no man's land, a dry floor, hollows in front skylined.
-        // The first planner minimised ground height and so settled every position into the
-        // lowest hollow it could reach; relief is what is scored now.
-        public const float ReliefProbeDistance = 40f;  // ground sampled either side of the trace
-        public const float ReliefWeight = 0.06f;       // reward per metre above the local low ground
-        public const float ReliefCap = 12f;            // high ground is good; a peak is not a fortress
-        public const float HollowPenalty = 0.5f;       // penalty per metre below the ground either side
+        public const float ReliefProbeDistance = 40f;
+        public const float ReliefWeight = 0.06f;
+        public const float ReliefCap = 12f;
+        public const float HollowPenalty = 0.5f;
 
-        // Beach fallback: a trace along the shore refuses every candidate at the fire depth
-        // (wet ground), so the planner retries one band deeper landward instead of dropping
-        // the beachhead. The wire belts still sit between the ditch and the water.
         public const float BeachFallbackExtraDepth = 60f;
 
-        // Foliage: a position digs at the forest edge, not inside the stand (no fields of
-        // fire) and not far out in the open (no concealment). The inside penalty outweighs
-        // one depth step, so a boundary line hugs the edge; the edge bonus is a tiebreaker.
-        // Both nudge the route; neither refuses ground on its own.
         public const float FoliageInsidePenalty = 8f;
         public const float FoliageEdgeBonus = 0.25f;
         public const float FoliageEdgeProbeDistance = 40f;
 
-        // Roads: the ditch stays off the road surface (one depth step of penalty), while
-        // anti-tank coverage watches the nearest road inside the watch distance.
         public const float RoadClearDistance = 15f;
         public const float RoadDitchPenalty = 8f;
         public const float RoadWatchDistance = 300f;
 
-        // Validated ground: dry, level enough to dig, and a safe trench-side probe distance.
         public const float MinimumGroundHeight = 2f;
         public const float MinimumNormalY = 0.97f;
         public const float ConstructionSuppressionSeconds = 60f;
-        // A hit that kills nothing pauses digging briefly: stray fire nicked some nest every
-        // minute on a hot front, so the full pause on every hit kept the hottest lines from ever
-        // growing, the opposite of pressure pacing. A lost defender still pauses the full minute.
+
         public const float HitSuppressionSeconds = 20f;
 
-        // A front trace runs through contested ground, where cell ownership answers neither
-        // side, so the owning side is read from the sign of the signed control field instead.
-        // The ladder deepens until the field separates, covering coarsened grid cells.
         public const float HoldSeparation = 1e-4f;
         private static readonly float[] SideProbeDistances = { 40f, 250f, 1000f, 3000f, 8000f };
 
-        /// <summary>
-        /// Floor of the contested band a dug line survives in. A position digs a hundred-ish
-        /// metres behind the trace, well inside the front cell, and the field is one value per
-        /// kilometre cell: on a ragged front that cell can read hostile-leaning (a salient, a
-        /// cell the enemy has just pushed into) while the ground is still the faction's own
-        /// side of the line. Only ground deep inside the enemy's cells is given up.
-        /// </summary>
         public const float HoldOwnSideFloor = -0.75f;
 
-        /// <summary>
-        /// Floor for digging new ground: firmer than the floor for staying, so a line dug at
-        /// the edge of its band is not abandoned by the next sample. One shared floor dug
-        /// positions at -0.5 and abandoned them at -0.5, which killed every position on a hot
-        /// front within a tick of its commit.
-        /// </summary>
         public const float DigHoldFloor = -0.25f;
 
-        // A position on a moving front is not given up on a single sample: the field must
-        // read deep enemy at its centre for a sustained spell, and never inside the dig-in
-        // grace after commit while the garrison is still standing up.
         public const float DigInGraceSeconds = 120f;
         public const float AbandonSeconds = 30f;
 
-        /// <summary>True when a signed control value is ground a dug line still holds.</summary>
         public static bool HoldsOwnSide(float hold) => !float.IsNaN(hold) && hold >= HoldOwnSideFloor;
 
-        /// <summary>True when a signed control value is ground a new line may dig into.</summary>
         public static bool CanDig(float hold) => !float.IsNaN(hold) && hold >= DigHoldFloor;
 
-        /// <summary>
-        /// Whether the control field abandons a position: <paramref name="hostileSince"/> is
-        /// the time its centre first read below <see cref="HoldOwnSideFloor"/> (negative
-        /// while it reads own side), and the verdict needs both the dig-in grace spent and
-        /// the hostile read sustained.
-        /// </summary>
         public static bool FieldAbandons(float now, float dugAt, float hostileSince)
             => hostileSince >= 0f && now >= dugAt + DigInGraceSeconds &&
                 now - hostileSince >= AbandonSeconds;
 
-        /// <summary>
-        /// Side of the front the faction holds at a station: samples the signed control field
-        /// (positive = the faction's ground) a short distance either way and reads the stronger
-        /// sign, deepening the probe until the field separates so the previous cell's plateau
-        /// cannot decide. <paramref name="holdAt"/> returns NaN where no control value exists;
-        /// a field that never separates fails closed rather than guessing.
-        /// </summary>
         public static bool TryResolveInward(float x, float z, float nx, float nz,
             Func<float, float, float> holdAt, out float ix, out float iz)
         {
@@ -251,14 +159,6 @@ namespace BoscaliSummer.Modules.Trenches.Domain
             => !float.IsNaN(heightAboveSea) && !float.IsInfinity(heightAboveSea) &&
                 heightAboveSea > MinimumGroundHeight && normalY >= MinimumNormalY && normalY <= 1f;
 
-        /// <summary>
-        /// Siting cost of one candidate depth. Ground standing above the land either side of
-        /// the trace (a crest or knoll) is rewarded up to a cap; ground below both sides (the
-        /// hollows the first planner preferred for their low ground alone) is penalised. The
-        /// absolute ground height is deliberately absent, so a valley floor never wins for
-        /// being low. Depth error keeps the line near its intended offset; probes that never
-        /// landed leave only that term.
-        /// </summary>
         public static float DefensibleCost(float groundHeight, float forwardHeight, float backHeight,
             float depthError)
         {
@@ -269,32 +169,18 @@ namespace BoscaliSummer.Modules.Trenches.Domain
             return cost + HollowPenalty * -relief;
         }
 
-        /// <summary>
-        /// Foliage nudge for one candidate: ground inside the stand costs a depth step (no
-        /// fields of fire), ground just outside it earns a small bonus (concealment). Open
-        /// ground far from any stand scores nothing.
-        /// </summary>
         public static float FoliageCost(bool inside, bool nearEdge)
         {
             if (inside) return FoliageInsidePenalty;
             return nearEdge ? -FoliageEdgeBonus : 0f;
         }
 
-        /// <summary>
-        /// Road nudge for one candidate: ground on the road surface costs a depth step, so
-        /// the ditch sidesteps onto the verge where the terrain allows. Unknown distance
-        /// (no road index) scores nothing.
-        /// </summary>
         public static float RoadCost(float distance)
         {
             if (float.IsNaN(distance)) return 0f;
             return distance < RoadClearDistance ? RoadDitchPenalty : 0f;
         }
 
-        /// <summary>
-        /// True when a trace's ends meet: Command repeats a pocket ring's first point last,
-        /// so a beachhead ring is resampled with wraparound tangents instead of a seam kink.
-        /// </summary>
         public static bool IsClosed(float[] x, float[] z, int count)
         {
             if (x == null || z == null || count < 3) return false;
@@ -302,12 +188,6 @@ namespace BoscaliSummer.Modules.Trenches.Domain
             return dx * dx + dz * dz < 1f;
         }
 
-        /// <summary>
-        /// Traverse wave of a trench: -1..1 with a rounded turn every
-        /// <paramref name="segmentLength"/> metres. Each half period is a cubic Bezier ease,
-        /// so the bay runs straight through every turn and the traverses curl instead of
-        /// cutting a corner, which is what the ditch reads as from the air.
-        /// </summary>
         public static float TraverseWave(float distance, float segmentLength)
         {
             float t = distance / segmentLength;
@@ -318,13 +198,6 @@ namespace BoscaliSummer.Modules.Trenches.Domain
             return ((int)corner & 1) == 0 ? value : -value;
         }
 
-        /// <summary>
-        /// Index of the last trace point a position-length window may span, walking the
-        /// cumulative arc lengths (<c>arc[i]</c> = distance from the first point to point
-        /// <c>i</c>). The window always spans at least one segment while the trace continues,
-        /// so a single cell-sized stride is still a position. <paramref name="count"/> is the
-        /// number of usable points — a closed ring's repeated first point is not one.
-        /// </summary>
         public static int WindowEnd(float[] arc, int count, int start, float maximumLength)
         {
             if (arc == null || count <= 0 || !(maximumLength > 0f)) return -1;
@@ -336,20 +209,10 @@ namespace BoscaliSummer.Modules.Trenches.Domain
             return last;
         }
 
-        /// <summary>
-        /// Resamples the stretch of a trace that starts at <paramref name="start"/> and is
-        /// <paramref name="count"/> points long, using a cubic Hermite spline with chord-length
-        /// Catmull-Rom tangents and dense arc-length parameterization (ported from Arma 3 SplinePlacer).
-        /// Produces constant station spacing along the curve regardless of curvature.
-        /// </summary>
         public static int Resample(float[] x, float[] z, int start, int count, float spacing, bool closed,
             float[] outX, float[] outZ)
             => ResampleSpline(x, z, start, count, spacing, closed, outX, outZ, null, null, null, null);
 
-        /// <summary>
-        /// Full spline sampling: evaluates cubic Hermite spline along the trace with arc-length
-        /// parameterization, outputting positions, tangents, and station normals without distortion.
-        /// </summary>
         public static int ResampleSpline(float[] x, float[] z, int start, int count, float spacing, bool closed,
             float[] outX, float[] outZ, float[] outTanX = null, float[] outTanZ = null, float[] outNormX = null, float[] outNormZ = null)
         {
@@ -568,7 +431,6 @@ namespace BoscaliSummer.Modules.Trenches.Domain
             return written;
         }
 
-        /// <summary>Station normal (left-hand perpendicular) from the neighbouring stations.</summary>
         public static void Normal(float[] x, float[] z, int count, int index, out float nx, out float nz)
         {
             int before = Math.Max(0, index - 1);
@@ -583,7 +445,6 @@ namespace BoscaliSummer.Modules.Trenches.Domain
         private static float[,] routeCumulative;
         private static int[,] routeBack;
 
-        /// <summary>Wire leaves a gap where a sap pushes through the belt.</summary>
         public static bool WithinSapGap(float x, float z, float headX, float headZ)
         {
             float dx = x - headX, dz = z - headZ;
@@ -592,37 +453,20 @@ namespace BoscaliSummer.Modules.Trenches.Domain
 
         public const int MaximumBuildSteps = 15;
 
-        // Overhead cover against observation and plunging fire from above: timber-and-earth
-        // roof panels over the fire ditch between the open firing bays, the single most cited
-        // field adaptation of the drone age (KJMS 2026; BALTOPS 2025 Seabee/Marine trench
-        // network). Panels appear once the position matures past its open scrape-and-rifle
-        // stage, never over a bay a nest stands in.
         public const float CoverSpacing = 12f;
         public const float CoverLength = 5f;
         public const float CoverSpanExtra = 2f;
         public const float CoverNodeClearance = 7f;
         public const int MaximumCoverSpans = 256;
 
-        /// <summary>True once a position is mature enough to roof its fire ditch between bays.</summary>
         public static bool HasOverheadCover(TrenchStage stage) => stage >= TrenchStage.Support;
 
-        /// <summary>
-        /// True when a roof panel at (x, z) would sit over a bay node: panels keep clear of
-        /// the open firing bays so nests keep their crest and their field of fire.
-        /// </summary>
         public static bool WithinCoverClearance(float x, float z, float nodeX, float nodeZ)
         {
             float dx = x - nodeX, dz = z - nodeZ;
             return dx * dx + dz * dz < CoverNodeClearance * CoverNodeClearance;
         }
 
-        /// <summary>
-        /// Build order for one chunk rebuild, near-visible first: the fire ditch, its
-        /// colliders, wire and overhead cover, the belt at full detail, then the coarser
-        /// LOD passes. One step per trace keeps every frame of a staged rebuild under
-        /// budget. Writes at most <paramref name="steps"/> entries and returns the number
-        /// written.
-        /// </summary>
         public static int PlanBuildSteps(bool support, bool redoubt, int links, int spurs,
             TrenchBuildStep[] steps)
         {
@@ -651,27 +495,12 @@ namespace BoscaliSummer.Modules.Trenches.Domain
             if (count < steps.Length) steps[count++] = step;
         }
 
-        /// <summary>
-        /// Depth levels a route may move between neighbouring stations, and what each level costs. Levels
-        /// are <see cref="DepthSearchStep"/> (12m) apart and stations ~10m, so an unbounded switch jumped the
-        /// ditch up to 48m sideways in one station: the square jogs of issue 26.
-        /// </summary>
         public const int MaximumLevelStep = 1;
         public const float LevelChangeCost = 3f;
 
-        /// <summary>True where two routed neighbours sit more than a step apart (a restarted stretch): the run breaks there.</summary>
         public static bool LevelJump(int previous, int current)
             => previous >= 0 && current >= 0 && Math.Abs(current - previous) > MaximumLevelStep;
 
-        /// <summary>
-        /// Routes a line through candidate positions. Each candidate carries the ground
-        /// height and a position cost (low ground plus distance from the intended offset);
-        /// the route minimizes that cost plus the height change between neighbouring
-        /// candidates, so the line settles into the flattest, lowest corridor it can reach
-        /// and stays straight where the ground is level. NaN marks ground that cannot be
-        /// dug, and an unbuildable stretch breaks the line instead of failing it whole.
-        /// <paramref name="route"/> receives one candidate index per station, or -1.
-        /// </summary>
         public static bool PlanRoute(float[,] groundHeight, float[,] positionCost, int stations,
             float undulationWeight, int[] route)
         {
@@ -713,9 +542,7 @@ namespace BoscaliSummer.Modules.Trenches.Domain
                         back[s, k] = j;
                     }
                 }
-                // No level of this station is reachable within a step of the last: start a new
-                // stretch here rather than lose the rest of the window. The caller splits the run
-                // where neighbours sit more than a step apart (LevelJump).
+
                 bool reached = false;
                 for (int k = 0; k < candidates && !reached; k++) reached = !float.IsPositiveInfinity(cumulative[s, k]);
                 if (!reached)
@@ -746,12 +573,6 @@ namespace BoscaliSummer.Modules.Trenches.Domain
         private static bool RouteValid(float[,] groundHeight, float[,] positionCost, int station, int candidate)
             => !float.IsNaN(groundHeight[station, candidate]) && !float.IsNaN(positionCost[station, candidate]);
 
-        /// <summary>
-        /// Indices of the packed trace buffers ordered by pressure, hottest first: the scan
-        /// digs the sectors the fighting is on before it walks the quiet stretches. Insertion
-        /// sort over the bounded trace budget, no allocation; equal pressures keep their
-        /// original order. Returns the number of indices written.
-        /// </summary>
         public static int OrderByPressure(float[] pressure, int count, int[] order)
         {
             if (pressure == null || order == null || count <= 0) return 0;
@@ -772,11 +593,6 @@ namespace BoscaliSummer.Modules.Trenches.Domain
             return count;
         }
 
-        /// <summary>
-        /// Densifies the curve into ditch-mesh rings and lays the traverse wave along it.
-        /// The wave is phased off the line's world position, so neighbouring lines continue
-        /// one pattern instead of restarting it. Returns the ring count written.
-        /// </summary>
         public static int DensifyTraversed(float[] x, float[] z, int count, float spacing,
             float traverseSpacing, float amplitude, float phase, float[] outX, float[] outZ)
         {
@@ -809,11 +625,6 @@ namespace BoscaliSummer.Modules.Trenches.Domain
             return written;
         }
 
-        /// <summary>
-        /// Splits a validity mask into runs no shorter than <paramref name="minStations"/>.
-        /// Returns the run count written; a front interrupted by water or a cliff simply
-        /// continues on the far side instead of being dropped whole.
-        /// </summary>
         public static int SplitRuns(bool[] valid, int count, int minStations, float[] runStarts,
             float[] runLengths, int maximumRuns)
         {
@@ -847,11 +658,6 @@ namespace BoscaliSummer.Modules.Trenches.Domain
         public static bool CanAdvance(bool overrun, float now, float suppressedUntil, float nextGrowth)
             => !overrun && now >= suppressedUntil && now >= nextGrowth;
 
-        /// <summary>
-        /// Depth behind the trace of the belt trace <paramref name="stage"/> adds next, on
-        /// rung <paramref name="attempt"/> of the ladder; NaN past the ladder or for a stage
-        /// that adds no belt trace.
-        /// </summary>
         public static float BeltDepth(TrenchStage stage, int attempt)
         {
             float[] ladder = stage == TrenchStage.FireTrench ? SupportLadder
@@ -860,11 +666,8 @@ namespace BoscaliSummer.Modules.Trenches.Domain
             return ladder[attempt];
         }
 
-        /// <summary>True once a stage has refused its belt trace often enough to advance without it.</summary>
         public static bool AdvancesWithoutBelt(int refusals) => refusals >= BeltRefusalLimit;
 
-        // One budget for the whole position: the two opening MG teams of a Scrape grow into a
-        // full chain of bay strongpoints, not a second free garrison on top of the works.
         public static int DefenderBudget(TrenchStage stage)
             => stage >= TrenchStage.Saps ? 8
                 : stage >= TrenchStage.Redoubt ? 7
@@ -873,60 +676,32 @@ namespace BoscaliSummer.Modules.Trenches.Domain
                 : stage >= TrenchStage.Scrape ? 2
                 : 0;
 
-        // Spacing is measured on position centres. Same-side positions hold 360m apart
-        // so parallel lines never stack; opposing lines may close to 120m, because a
-        // mirror pair dug 80m behind the same trace sits ~160m apart — inside the
-        // historical 90-275m no-man's-land band — and must not refuse each other. The
-        // old 250m cross-faction floor did exactly that: only one side of any front
-        // ever got a ditch.
         public const float SameOwnerSpacing = 360f;
         public const float OtherOwnerSpacing = 120f;
 
-        /// <summary>
-        /// Next faction slot in the build rotation, wrapping around: every attempt digs
-        /// on another side, so no single front can fill the theater's quota alone.
-        /// </summary>
         public static int RotateFaction(int current, int count)
             => count <= 1 ? 0 : (current + 1) % count;
 
         public static float SpacingFor(bool sameOwner)
             => sameOwner ? SameOwnerSpacing : OtherOwnerSpacing;
 
-        /// <summary>
-        /// Same-side overlap on top of the centre rule: a position runs up to 2400m, so 360m
-        /// between centres still let a new window lie along most of an existing line (a stacked
-        /// parallel ditch with doubled nests). More than a third of the candidate's anchors
-        /// within <see cref="OverlapRadius"/> of a same-side ditch refuses it.
-        /// </summary>
         public const float OverlapRadius = 120f;
 
         public static bool OverlapsExisting(int nearAnchors, int anchors)
             => anchors > 0 && nearAnchors * 3 > anchors;
 
-        /// <summary>
-        /// Growth pacing for one position: a hot sector digs with priority (half the
-        /// base interval at full pressure) while a quiet one still matures, slowly.
-        /// Never faster than one stage per 15s.
-        /// </summary>
         public static float GrowthInterval(float baseSeconds, float pressure)
         {
             float p = float.IsNaN(pressure) ? 0f : Math.Clamp(pressure, 0f, 1f);
             return Math.Max(15f, Math.Max(0f, baseSeconds) * (1.3f - 0.8f * p));
         }
 
-        /// <summary>
-        /// Heaviest garrison a sector's pressure pays for: a quiet line holds a light
-        /// MG screen (the first four slots), a warm one adds its road and air watch,
-        /// and only a hot one stands the full eight with both 23mm guns.
-        /// </summary>
         public static int MaxDefendersForPressure(float pressure)
         {
             float p = float.IsNaN(pressure) ? 0f : Math.Clamp(pressure, 0f, 1f);
             return p < 0.3f ? 4 : p < 0.6f ? 6 : 8;
         }
 
-        // Runways are never dug: ground inside the clear radius of any airbase centre
-        // refuses the ditch, so a position sidesteps the field instead of crossing it.
         public const float AirfieldClearDistance = 500f;
         public const int MaximumAirfields = 64;
 

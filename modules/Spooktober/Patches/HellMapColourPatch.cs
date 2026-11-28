@@ -6,7 +6,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Spooktober.Patches
 {
-    /// <summary>Hell's units and captured structures use their own violet ink for every viewer.</summary>
     [HarmonyPatch(typeof(UnitMapIcon), "GetColor")]
     internal static class HellMapColourPatch
     {
@@ -21,7 +20,6 @@ namespace BoscaliSummer.Modules.Spooktober.Patches
         }
     }
 
-    // AirbaseMapIcon has its own GetColor, which otherwise draws a hostile captured airfield as friendly.
     [HarmonyPatch(typeof(AirbaseMapIcon), "GetColor")]
     internal static class HellAirbaseMapColourPatch
     {

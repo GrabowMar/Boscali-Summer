@@ -6,20 +6,16 @@ using Newtonsoft.Json.Linq;
 
 namespace BoscaliSummer.Modules.Gamemodes.Runtime
 {
-    /// <summary>Copies the installed Escalation mission without round-tripping away unknown game fields.</summary>
     internal static class GamemodeMissionBuilder
     {
         internal const string BaseMission = "Escalation";
 
-        /// <summary>WarBox is built from the largest installed mission of each shipped map: picker key, launch id, the
-        /// mission it copies, the map's name. (The mod's own maps bring their WarBox themselves, see Maps.)</summary>
         internal static readonly (string Key, string Id, string Base, string Map)[] WarBoxes =
         {
             ("WarBox", "warbox", BaseMission, "Heartland"),
             ("WarBox Archipelago", "warbox-archipelago", "Terminal Control", "Ignus Archipelago"),
         };
 
-        /// <summary>The WarBox of a picker key or launch id, or -1.</summary>
         internal static int WarBoxOf(string keyOrId)
         {
             for (int n = 0; n < WarBoxes.Length; n++)
@@ -68,7 +64,7 @@ namespace BoscaliSummer.Modules.Gamemodes.Runtime
             settings["allowEventContent"] = false;
             settings["playerMode"] = "SingleAndMultiplayer";
             string briefing = Briefing(mode);
-            if (baseName != BaseMission)   // the briefing speaks of Escalation's own win conditions
+            if (baseName != BaseMission)
                 briefing = briefing.Replace("the Escalation baseline", "the " + baseName + " baseline")
                     .Replace("Win by destroying the enemy aircraft factories and reinforcement carrier.", "Win through the objectives of " + baseName + ".");
             settings["description"] = briefing + "\n\n" + GamemodeRules.Marker(mode);
@@ -96,7 +92,7 @@ namespace BoscaliSummer.Modules.Gamemodes.Runtime
             foreach (JObject objective in ((JArray)root["objectives"]).Children<JObject>())
                 if ((string)objective["Type"] == "WaitSeconds" && (double?)objective["seconds"] >= 300)
                     Scale(objective, "seconds", GamemodeRules.WarBoxEscalationScale);
-            // Existing factories and ground formations remain the population mechanism. No duplicate armies.
+
             if (root["buildings"] is JArray buildings)
                 foreach (JObject building in buildings.Children<JObject>())
                     if (building["factoryOptions"] is JObject factory && (string)factory["productionType"] == "Nuclear Warhead")
@@ -105,8 +101,6 @@ namespace BoscaliSummer.Modules.Gamemodes.Runtime
 
         private static void BuildCompetitive(JObject root, JObject settings, JArray factions, GameModeKind mode)
         {
-            // Map scenery and built-in airfield infrastructure are separate from these saved mission units.
-            // Fuzzball's runtime also suppresses built-in ground units and every subsequent non-aircraft spawn.
             foreach (string list in new[] { "aircraft", "vehicles", "ships", "buildings", "containers", "missiles", "pilots" })
                 root[list] = new JArray();
             root["objectives"] = new JArray(new JObject
@@ -159,7 +153,7 @@ namespace BoscaliSummer.Modules.Gamemodes.Runtime
                     }
                     airbase["Capturable"] = false;
                     airbase["Disabled"] = false;
-                    // Saved towers can reference mission-owned buildings removed above. Map towers remain native.
+
                     airbase["Tower"] = "";
                 }
         }

@@ -14,10 +14,8 @@ namespace BoscaliSummer.Modules.Command.Runtime
     {
         public static CommandManager Active { get; internal set; }
 
-        /// <summary>How often the bag the ticker reads is refreshed (unscaled seconds). Cheap: it copies a published census.</summary>
         private const float CensusSeconds = 1f;
 
-        /// <summary>How often a host without a Living Front snapshot measures its own faction (unscaled seconds): three passes over the unit registries.</summary>
         private const float LocalMeasureSeconds = 10f;
 
         private IOperationOutcomeSource operationOutcomes;
@@ -28,10 +26,8 @@ namespace BoscaliSummer.Modules.Command.Runtime
         private float nextCensus, nextLocalMeasure;
         private TheaterCensus localCensus = TheaterCensus.Unmeasured;
 
-        /// <summary>What <see cref="ApplyCensus"/> last applied. The Station Board reads it for SITREP when the war view has no snapshot, so the panel causes no scan of its own.</summary>
         internal TheaterCensus LastCensus { get; private set; } = TheaterCensus.Unmeasured;
 
-        /// <summary>Unscaled time at which a measured census was last applied (not when it was measured: a stalled staff republishes nothing, so the snapshot census can be older); -1 while none.</summary>
         internal float LastCensusAt { get; private set; } = -1f;
 
         private void Update()
@@ -40,7 +36,6 @@ namespace BoscaliSummer.Modules.Command.Runtime
             TickCensus(Time.unscaledTime);
         }
 
-        /// <summary>Re-points the three morale subscriptions when a service appears or changes. Never returns early: the census tick runs after it.</summary>
         private void ResolveSources()
         {
             ModuleServices.TryGet(out IOperationOutcomeSource source);
@@ -89,7 +84,6 @@ namespace BoscaliSummer.Modules.Command.Runtime
         public readonly TacticalTheaterState TheaterState = new TacticalTheaterState();
         internal readonly FactionMoraleState Morale = new FactionMoraleState();
 
-        /// <summary>Whether a surface target carries a radar, remembered per unit instance.</summary>
         private readonly Dictionary<int, bool> emitterCache = new Dictionary<int, bool>(64);
 
         private const int EmitterCacheLimit = 512;
@@ -135,10 +129,6 @@ namespace BoscaliSummer.Modules.Command.Runtime
             if (Active == this) Active = null;
         }
 
-        /// <summary>
-        /// The one writer of the theater bag. The war snapshot's census wins (the host measured it for this faction, and a client receives it);
-        /// a host without a snapshot, for example with TheaterOps off, measures its own faction; anything else is not measured and reads as such.
-        /// </summary>
         private void TickCensus(float now)
         {
             if (now < nextCensus) return;
@@ -154,7 +144,6 @@ namespace BoscaliSummer.Modules.Command.Runtime
             {
                 if (now >= nextLocalMeasure)
                 {
-                    // A world that has not populated yet is not measured: retry next tick rather than hold a calm reading for 10 s.
                     nextLocalMeasure = TryMeasure(hq, out localCensus) ? now + LocalMeasureSeconds : 0f;
                 }
                 ApplyCensus(localCensus, now);
@@ -163,9 +152,6 @@ namespace BoscaliSummer.Modules.Command.Runtime
             ApplyCensus(TheaterCensus.Unmeasured, now);
         }
 
-        /// <summary>
-        /// Remembers the census (the Station Board reads it) and writes it into the bag the news ticker reads; see <see cref="CensusBag"/>.
-        /// </summary>
         internal void ApplyCensus(in TheaterCensus c, float now)
         {
             LastCensus = c;
@@ -174,11 +160,6 @@ namespace BoscaliSummer.Modules.Command.Runtime
             CensusBag.Apply(TheaterState, c);
         }
 
-        /// <summary>
-        /// Host only: counts one faction's side of the war from the registries. Aircraft are split into airborne and parked, hostile units count only
-        /// while the faction tracks them (<see cref="HostileContact"/>, the same fresh window the engine's contact scan uses), and the sector, front and
-        /// contested-base figures come from that faction's own control field. Anything that could not be established stays -1.
-        /// </summary>
         public bool TryMeasure(FactionHQ hq, out TheaterCensus census)
         {
             census = TheaterCensus.Unmeasured;
@@ -241,13 +222,11 @@ namespace BoscaliSummer.Modules.Command.Runtime
             c.ShipsFriendly = Count(shipsOwn);
             c.ShipsHostileTracked = Count(shipsHostile);
 
-            // Every airbase in the theater, not only the ones this HQ already holds: the faction's own list can only ever be friendly.
             if (FactionRegistry.airbaseLookup != null)
             {
                 int own = 0, theirs = 0, neutral = 0;
                 foreach (Airbase airbase in FactionRegistry.airbaseLookup.Values)
                 {
-                    // A carrier holds no ground and belongs on no territorial tally.
                     if (airbase == null || airbase.AttachedAirbase || airbase.UnitDestroyed()) continue;
                     if (airbase.CurrentHQ == null) neutral++;
                     else if (airbase.CurrentHQ == hq) own++;
@@ -259,12 +238,8 @@ namespace BoscaliSummer.Modules.Command.Runtime
                 c.BasesNeutral = Count(neutral);
             }
 
-            // A faction that owns no aircraft, vehicle, ship or base has nothing to measure: at mission start the units are not spawned and the bases not yet assigned,
-            // and "nothing to count" must not read as a calm theater (threat 5). It stays unmeasured until the faction exists.
             if (owned == 0) return false;
 
-            // Which of our bases are being argued over is a property of the field, not of the airbase list: a friendly base with hostile presence in its cell.
-            // A field with every cell neutral has been fed nothing yet (no base reconciled, no unit seen), which is "no data" and not a calm front: the figures stay -1.
             TacticalSectorGrid grid = territory != null ? territory.Read(hq) : null;
             if (grid != null && grid.NeutralSectorCount < grid.TotalSectors)
             {
@@ -283,7 +258,6 @@ namespace BoscaliSummer.Modules.Command.Runtime
                 c.FrontMetres = grid.FrontlineLengthMetres;
             }
 
-            // Emitters on the friendly network. This is a radar count, and the panel says so.
             if (GameAccess.HqSensorsAvailable)
             {
                 List<Radar> radars = GameAccess.GetHqRadars(hq);
@@ -305,15 +279,6 @@ namespace BoscaliSummer.Modules.Command.Runtime
 
         private static short Count(int n) => (short)Math.Min(n, short.MaxValue);
 
-        /// <summary>
-        /// Add one airborne friendly aircraft to the sortie tally, by what its AI pilot is pointed at. A parked jet is never tallied: it is
-        /// on the apron, not on a sortie. The local player's jet is excluded by identity as well as by pilot, so a seat flown by a script counts no sortie either.
-        ///
-        /// <para>Player-flown aircraft are excluded because a sortie board reports what the
-        /// theater is doing on its own; and Wing Command's recruited wing is excluded
-        /// because those aircraft are under the player's orders, not the theater's. Reading
-        /// them here would double-count the same jets on two different consoles.</para>
-        /// </summary>
         private void TallySortie(Aircraft aircraft, ref SortieTally tally)
         {
             Pilot[] pilots = aircraft != null ? aircraft.pilots : null;
@@ -331,24 +296,11 @@ namespace BoscaliSummer.Modules.Command.Runtime
             tally.Add(SortieClassifier.Classify(target));
         }
 
-        /// <summary>
-        /// Whether this aircraft is a live Wing Command wingman. Absent Wing Command this is
-        /// always false and every AI jet counts, which is correct.
-        /// </summary>
         private static bool IsPublishedWingMember(Aircraft aircraft)
         {
             return aircraft != null && WingLink.IsWingMember(aircraft.persistentID.GetHashCode());
         }
 
-        /// <summary>
-        /// What a target is, in the terms the classifier understands. An emitter is called
-        /// out separately because hunting one is a different sortie from bombing it.
-        ///
-        /// <para>Deciding whether a surface target emits means looking for a radar on it,
-        /// which is a component search — so the answer is remembered per unit. Targets do
-        /// not grow radars mid-mission, and without the cache this would re-walk a
-        /// hierarchy for every tasked aircraft on every refresh.</para>
-        /// </summary>
         private SortieTarget KindOf(Unit target)
         {
             if (target == null || target.disabled) return SortieTarget.None;

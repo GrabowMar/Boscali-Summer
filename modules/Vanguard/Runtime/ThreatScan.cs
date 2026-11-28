@@ -2,10 +2,6 @@ using System.Collections.Generic;
 
 namespace BoscaliSummer.Modules.Vanguard.Runtime
 {
-    /// <summary>
-    /// Server: missiles currently tracking a unit, straight from the unit registry. MissileWarning.knownMissiles is fed
-    /// by a networked target-id hook and is not a reliable server-side source for client-flown aircraft.
-    /// </summary>
     internal static class ThreatScan
     {
         public static void Inbound(Unit host, List<Missile> into)

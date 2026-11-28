@@ -3,15 +3,12 @@ using System.Collections.Generic;
 
 namespace BoscaliSummer.Modules.Autopilot.Domain
 {
-    /// <summary>The six type roles of the menu (design sizes at 1080p; the layout scales them by <see cref="MenuLayout.T"/>).</summary>
     internal enum MenuFont : byte { Plate, Badge, Row, State, Header, Hint, Title, Group }
 
     internal static class MenuFonts
     {
-        /// <summary>Line pitch of every multi-line text, as a multiple of the font size (the prototype's CSS 1.2). The TMP label pool forces it with lineSpacing.</summary>
         public const float LinePitch = 1.2f;
 
-        /// <summary>Design size in pixels at 1080p.</summary>
         public static float Size(MenuFont f)
         {
             switch (f)
@@ -26,7 +23,6 @@ namespace BoscaliSummer.Modules.Autopilot.Domain
             }
         }
 
-        /// <summary>Letter spacing in em.</summary>
         public static float Tracking(MenuFont f)
         {
             switch (f)
@@ -43,13 +39,11 @@ namespace BoscaliSummer.Modules.Autopilot.Domain
         }
     }
 
-    /// <summary>Text width at design size (scale 1), tracking included. The Unity side measures with TMP; tests use a fixed-advance font.</summary>
     internal interface IMenuMetrics
     {
         float Width(string text, MenuFont font);
     }
 
-    /// <summary>Screen rectangle, pixels, origin top-left, y down.</summary>
     internal readonly struct MenuRect
     {
         public MenuRect(float l, float t, float r, float b) { L = l; T = t; R = r; B = b; }
@@ -67,34 +61,27 @@ namespace BoscaliSummer.Modules.Autopilot.Domain
 
     internal struct DockGroup { public string Text; public MenuRect Rect; }
 
-    /// <summary>One dock list laid out: where the header, group headings, rows, rule, chips, rail and footer are. Filled in place by <see cref="MenuLayout.FillDock"/>.</summary>
     internal sealed class DockLayout
     {
         public MenuRect Rect, Header, Footer, ChipUp, ChipDown, RailTrack, RailThumb;
         public int Side, Cap, Offset, Count;
         public bool Overflow, HasFooter, Empty;
-        /// <summary>Y of the rule above the danger group, or -1.</summary>
+
         public float RuleY = -1f;
         public readonly List<DockRow> Rows = new List<DockRow>(10);
         public readonly List<DockGroup> Groups = new List<DockGroup>(4);
-        /// <summary>BACK row rect, or default when the list has none.</summary>
+
         public bool HasBack;
     }
 
-    /// <summary>
-    /// Pure geometry of the v7 ring and dock for one screen size, ported from the prototype's layout().
-    /// All numbers are design pixels at 1080p times a scale: <see cref="G"/> raw screen scale, <see cref="Rho"/> ring (floor .72),
-    /// <see cref="T"/> text (floor .93), <see cref="Lg"/> dock geometry (floor .8). Origin top-left, y down.
-    /// </summary>
     internal sealed class MenuLayout
     {
         public const float SectorDeg = 18f, HysteresisDeg = 5f, DeadPx = 45f, LockIn = 0.85f, LockOut = 0.6f;
         public const float RowH = 58f, BackH = 46f, HeaderH = 46f, FooterH = 30f, GroupH = 24f, GroupMargin = 3f, ListPad = 6f;
         public const int MaxCap = 8, MinCap = 4;
-        /// <summary>How far past a row or the dock the pointer may stray and still count (a group heading is this tall).</summary>
+
         public const float SlopPx = 24f;
-        /// <summary>How far outside a ring disc or the hub the cursor still counts as on it (design px, times <see cref="Rho"/>): with the 29 px disc the
-        /// zones of two neighbours just meet (their centres are 121 px apart), so the whole ring band is somebody's.</summary>
+
         public const float DiscSlopPx = 30f;
 
         public readonly int W, H, Count;
@@ -104,7 +91,7 @@ namespace BoscaliSummer.Modules.Autopilot.Domain
         public readonly int[] Side;
         public readonly MenuRect[] Widest, KeyCap;
         public readonly float ExtL, ExtR;
-        /// <summary>The bottom console: the help bar on the screen edge and, on top of it, the focused action's name and description.</summary>
+
         public readonly MenuRect Action, Hint;
         public readonly float ToastTop;
 
@@ -151,19 +138,15 @@ namespace BoscaliSummer.Modules.Autopilot.Domain
 
             float roTop = (float)Math.Round(Cy + HubR + 5f * Rho);
 
-            // the help bar sits on the bottom edge of the screen, under the dock's bottom margin, out of the way of the ring
             float hintW = (124f + 396f + 256f) * T, hintH = 32f * T;
             Hint = MenuRect.Of(Cx - hintW / 2f, (float)Math.Round(h - hintH - 4f * G), hintW, hintH);
             float actionH = (float)Math.Round(46f * T);
-            Action = MenuRect.Of(Hint.L, Hint.T - actionH + 1f, hintW, actionH); // shares the help bar's top rule
+            Action = MenuRect.Of(Hint.L, Hint.T - actionH + 1f, hintW, actionH);
             ToastTop = (float)Math.Round(roTop + 4f * Rho);
         }
 
         public static MenuLayout Compute(int w, int h, IReadOnlyList<MenuCategory> cats, IMenuMetrics m) => new MenuLayout(w, h, cats, m);
 
-        // ---------------------------------------------------------------- ring
-
-        /// <summary>The plate as drawn: hugs its own text. <paramref name="badge"/> null = single line.</summary>
         public MenuRect Plate(int i, string badge)
         {
             bool two = badge != null;
@@ -175,7 +158,6 @@ namespace BoscaliSummer.Modules.Autopilot.Domain
 
         public bool PlateContains(int i, string badge, float x, float y) => Plate(i, badge).Contains(x, y);
 
-        /// <summary>The plate of a ring slot in the controller wheel: a row's label over its state line, hugging the text.</summary>
         public MenuRect SlotPlate(int i, string label, string state)
         {
             float pw = (float)Math.Ceiling(Math.Max(metrics.Width(label, MenuFont.Plate), metrics.Width(state ?? "", MenuFont.Badge)) * T + 18f * T);
@@ -183,10 +165,8 @@ namespace BoscaliSummer.Modules.Autopilot.Domain
             return MenuRect.Of(l, DiscY[i] - PlateTwo[i] / 2f, pw, PlateTwo[i]);
         }
 
-        /// <summary>How far past the outer rim of the ring discs the Voronoi zones reach (design px, times <see cref="Rho"/>).</summary>
         public const float RingSlopPx = 70f;
 
-        /// <summary>Voronoi pick: anywhere in the band from the hub's zone out to <see cref="RingSlopPx"/> past the discs belongs to the nearest disc, or -1.</summary>
         public int DiscAt(float x, float y)
         {
             float dx = x - Cx, dy = y - Cy, r2 = dx * dx + dy * dy;
@@ -205,7 +185,6 @@ namespace BoscaliSummer.Modules.Autopilot.Domain
 
         public static float AngleDiff(float a, float b) => (float)((((a - b + 540.0) % 360.0) + 360.0) % 360.0 - 180.0);
 
-        /// <summary>Sector pick with angular hysteresis: the open category keeps the pointer until it is 5 degrees past its edge.</summary>
         public int SectorPick(float angle, int current)
         {
             if (current >= 0 && Math.Abs(AngleDiff(angle, angles[current])) <= SectorDeg + HysteresisDeg) return current;
@@ -217,8 +196,6 @@ namespace BoscaliSummer.Modules.Autopilot.Domain
             }
             return best;
         }
-
-        // ---------------------------------------------------------------- dock
 
         public static int DockSide(MenuCategory c) => c.Angle < 180f ? 1 : -1;
 
@@ -242,7 +219,6 @@ namespace BoscaliSummer.Modules.Autopilot.Domain
             return false;
         }
 
-        /// <summary>How many rows the dock shows: as many as fit between the HUD-safe top and the bottom margin, 4..8.</summary>
         public int Cap(IReadOnlyList<MenuRow> list, bool withBack)
         {
             int n = list.Count;
@@ -252,12 +228,11 @@ namespace BoscaliSummer.Modules.Autopilot.Domain
             {
                 int hd = 0;
                 for (int o = 0; o <= Math.Max(0, n - c); o++) hd = Math.Max(hd, HeadersIn(list, o, c));
-                if (chrome + hd * (GroupH + GroupMargin) * Lg + Math.Min(n, c) * RowH * Lg <= avail + 0.5f) return c; // half a pixel: 720p lands exactly on the limit
+                if (chrome + hd * (GroupH + GroupMargin) * Lg + Math.Min(n, c) * RowH * Lg <= avail + 0.5f) return c;
             }
             return MinCap;
         }
 
-        /// <summary>Width of what a row draws at its right edge: ping pictograph, then checkbox / pip / chevron.</summary>
         public float RowRightWidth(MenuRow r)
         {
             float w = 0f;
@@ -268,7 +243,6 @@ namespace BoscaliSummer.Modules.Autopilot.Domain
             return w;
         }
 
-        /// <summary>Lays out one dock list. <paramref name="empty"/> draws the unavailable-category body instead of rows.</summary>
         public void FillDock(DockLayout d, IReadOnlyList<MenuRow> list, bool withBack, int offset, bool footer, int side, bool empty)
         {
             d.Rows.Clear(); d.Groups.Clear();
@@ -331,8 +305,6 @@ namespace BoscaliSummer.Modules.Autopilot.Domain
             }
         }
 
-        /// <summary>The dock as the pointer sees it: widened toward the hub across the dead gap to the label plates (never over a plate),
-        /// and by <see cref="SlopPx"/> on its other three sides so an overshoot stays in the list.</summary>
         public MenuRect PointerDock(DockLayout d)
         {
             float room = d.Side > 0 ? d.Rect.L - ExtR : ExtL - d.Rect.R;
@@ -340,7 +312,6 @@ namespace BoscaliSummer.Modules.Autopilot.Domain
             return d.Side > 0 ? new MenuRect(d.Rect.L - m, d.Rect.T - s, d.Rect.R + s, d.Rect.B + s) : new MenuRect(d.Rect.L - s, d.Rect.T - s, d.Rect.R + m, d.Rect.B + s);
         }
 
-        /// <summary>How far the bottom console must slide sideways so it never touches an open dock.</summary>
         public float HintShift(DockLayout d)
         {
             if (d == null || !(d.Rect.T < Hint.B && d.Rect.B > Action.T)) return 0f;

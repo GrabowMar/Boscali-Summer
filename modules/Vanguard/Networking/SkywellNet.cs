@@ -15,10 +15,10 @@ namespace BoscaliSummer.Modules.Vanguard.Networking
     internal struct SkywellIntent
     {
         public byte Protocol;
-        public byte Action; // SkywellNet.Toggle / OrderAction
-        public uint Tanker; // reserved (the host finds receivers by the service zone itself)
-        public byte Value;   // Order: PitOrder
-        public byte Station; // Order: priority station + 1 (0 = none / auto)
+        public byte Action;
+        public uint Tanker;
+        public byte Value;
+        public byte Station;
     }
 
     [NetworkMessage]
@@ -26,28 +26,24 @@ namespace BoscaliSummer.Modules.Vanguard.Networking
     {
         public byte Protocol;
         public uint Tanker;
-        public byte State;      // TenderState
-        public uint Receiver;   // the receiver being served, else 0
-        public ushort FuelKg;   // tanker fuel stock
-        public byte Rounds;     // rounds left in the tender's magazine
-        public byte Order;      // PitOrder of the current receiver
-        public byte Job;        // PitJobKind in flight
-        public byte JobStation; // receiver station index, 255 = none
-        public byte JobIndex;   // jobs committed so far
-        public byte JobCount;   // committed + remaining
-        public byte JobTenths;  // seconds of the job in flight x10
-        public byte StateTenths; // seconds in this state x10 (late joiners animate from it)
-        public ushort Flags;    // PitFlags
+        public byte State;
+        public uint Receiver;
+        public ushort FuelKg;
+        public byte Rounds;
+        public byte Order;
+        public byte Job;
+        public byte JobStation;
+        public byte JobIndex;
+        public byte JobCount;
+        public byte JobTenths;
+        public byte StateTenths;
+        public ushort Flags;
         public ushort PitTenths;
-        public uint Released;   // last receiver let go ...
-        public byte ReleaseKind; // ... why (PitRelease) ...
-        public byte Cooldown;   // ... and for how many more seconds the server refuses it
+        public uint Released;
+        public byte ReleaseKind;
+        public byte Cooldown;
     }
 
-    /// <summary>
-    /// SKYWELL wire: client intents (toggle own kit, set the pit-stop order; the host resolves the aircraft from the
-    /// sender, never from the message; a receiver asks for service by flying into the service zone, which the host sees itself) and the host's per-tanker state for every peer's visuals and assist.
-    /// </summary>
     internal sealed class SkywellNet : MonoBehaviour, ISceneService
     {
         internal const byte ProtocolVersion = 6;
@@ -55,7 +51,7 @@ namespace BoscaliSummer.Modules.Vanguard.Networking
         internal const byte OrderAction = 3;
         private const float IntentInterval = 0.5f;
         private const float OrderInterval = 0.25f;
-        private const float ResendInterval = 5f; // late joiners
+        private const float ResendInterval = 5f;
 
         private static SkywellNet instance;
         private readonly SenderThrottle throttle = new SenderThrottle();
@@ -135,14 +131,12 @@ namespace BoscaliSummer.Modules.Vanguard.Networking
 
         public void ResetForScene() => throttle.Clear();
 
-        /// <summary>Owner peer: toggle the kit on its own aircraft.</summary>
         public static void RequestToggle(Aircraft tanker)
         {
             if (GameAccess.IsServer()) SkywellService.Toggle(tanker);
             else Send(Toggle);
         }
 
-        /// <summary>Owner peer: standing pit-stop order and the station served first (-1 = auto).</summary>
         public static void RequestOrder(Aircraft receiver, byte order, int station)
         {
             if (order > (byte)PitOrder.Munitions || station < -1 || station > 32) return;
@@ -168,7 +162,7 @@ namespace BoscaliSummer.Modules.Vanguard.Networking
                 foreach (SkywellView view in SkywellBoard.Views.Values)
                 {
                     SkywellView fresh = view;
-                    fresh.StateTenths = (byte)Mathf.Clamp(Mathf.RoundToInt(view.StateAge * 10f), 0, 255); // a late joiner animates from the real age
+                    fresh.StateTenths = (byte)Mathf.Clamp(Mathf.RoundToInt(view.StateAge * 10f), 0, 255);
                     Broadcast(fresh);
                 }
             }
@@ -206,7 +200,7 @@ namespace BoscaliSummer.Modules.Vanguard.Networking
                 !sender.TryGetPlayer<Player>(out Player player) || player == null) return;
             Aircraft aircraft = player.Aircraft;
             if (aircraft == null || aircraft.disabled) return;
-            // Action in the low byte: the old "<< 1" collided adjacent ids with action 2.
+
             if (!throttle.Allow(((ulong)aircraft.persistentID.Id << 8) | message.Action, Time.unscaledTime,
                     message.Action == OrderAction ? OrderInterval : IntentInterval)) return;
             if (message.Action == OrderAction)

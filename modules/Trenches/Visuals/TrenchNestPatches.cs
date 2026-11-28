@@ -3,10 +3,6 @@ using HarmonyLib;
 
 namespace BoscaliSummer.Modules.Trenches.Visuals
 {
-    /// <summary>
-    /// Client half of the nest strip: every peer hides the sandbag ring on a Boscali position
-    /// in its own scene. The vanilla part stays registered, so hit indices never desync.
-    /// </summary>
     [HarmonyPatch]
     internal static class TrenchNestClientPatch
     {
@@ -16,9 +12,6 @@ namespace BoscaliSummer.Modules.Trenches.Visuals
         private static void Postfix(Building __instance) => TrenchNestVisual.Strip(__instance);
     }
 
-    /// <summary>
-    /// Host half of the nest strip, so the listening host's own scene matches its clients.
-    /// </summary>
     [HarmonyPatch]
     internal static class TrenchNestServerPatch
     {

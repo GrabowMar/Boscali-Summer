@@ -3,10 +3,6 @@ using UnityEngine;
 
 namespace NOAvionics
 {
-    /// <summary>
-    /// Icon + label tabs; the latched one carries a 2 px select rail and a shine. Labels shrink, never wrap
-    /// (a 48 px tab used to break "DISPLAY" into "DISPL/AY"). Rows adapt to the labels and available width.
-    /// </summary>
     public sealed class AvTabBar : AvPart
     {
         public const int MaxPerRow = 6;
@@ -15,7 +11,7 @@ namespace NOAvionics
         private readonly Action<int> onSelect;
         private AvSlot slot;
         private bool placed;
-        // Where each tab sits (x, y, width) after the last Place, for the select rail's glide.
+
         private readonly Vector3[] spots;
         private AvTabGlide glide;
         internal event Action HeightChanged;
@@ -49,10 +45,6 @@ namespace NOAvionics
             if (notify) onSelect?.Invoke(index);
         }
 
-        /// <summary>
-        /// Show or hide one tab; a hidden tab takes no width and the rest re-spread over the slot the bar has.
-        /// The console reclaims the body space when the number of rows changes.
-        /// </summary>
         public void SetShown(int index, bool shown)
         {
             if (index < 0 || index >= tabs.Length || hidden[index] == !shown) return;
@@ -123,11 +115,6 @@ namespace NOAvionics
             }
         }
 
-        /// <summary>
-        /// The select rail slides from the old tab to the new one (2026-11-06): the leading edge runs ahead, the trailing edge
-        /// follows, so it stretches and settles like a pulled band. The new tab's own rail is already lit under it; the glide only
-        /// carries the eye there. Skipped under reduced motion.
-        /// </summary>
         private void Glide(int from, int to)
         {
             if (AvFxDriver.ReducedMotion || AvFxDriver.Tier == AvFxTier.Off) return;
@@ -135,7 +122,7 @@ namespace NOAvionics
             {
                 UnityEngine.UI.Image bar = AvLay.Solid(Rect, "Glide", Color.clear);
                 bar.raycastTarget = false;
-                AvLay.Nest((RectTransform)bar.transform, false);   // the band moves every frame of its glide; only its own canvas rebuilds
+                AvLay.Nest((RectTransform)bar.transform, false);
                 glide = bar.gameObject.AddComponent<AvTabGlide>();
                 glide.Bar = bar;
             }
@@ -145,13 +132,11 @@ namespace NOAvionics
             glide.Run(spots[from], spots[to], ink != null ? ink.color : Color.white);
         }
 
-        /// <summary>Every tab takes a console's own accent (see <see cref="AvControl.Accent"/>); null returns them to the scheme.</summary>
         public void SetAccent(Color? accent) { foreach (AvControl t in tabs) t.Accent = accent; }
 
         public override void Restyle() { foreach (AvControl t in tabs) t.Restyle(); }
     }
 
-    /// <summary>Brief select-rail feedback, active only while moving.</summary>
     internal sealed class AvTabGlide : MonoBehaviour
     {
         private const float Seconds = .14f;

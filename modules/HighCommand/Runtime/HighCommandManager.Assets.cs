@@ -9,10 +9,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.HighCommand.Runtime
 {
-    /// <summary>
-    /// The world half of the chain of command: posts, convoys, intel and kill credit.
-    /// Everything here is server-only; clients only ever see snapshots.
-    /// </summary>
     internal sealed partial class HighCommandManager
     {
         internal static HighCommandManager Active { get; private set; }
@@ -29,8 +25,6 @@ namespace BoscaliSummer.Modules.HighCommand.Runtime
 
         private static float MissionTime => NetworkSceneSingleton<MissionManager>.i?.MissionTime ?? 0f;
 
-        // ---- Lookup -----------------------------------------------------------------------
-
         private FactionCommand FindFaction(FactionHQ hq)
         {
             if (hq == null) return null;
@@ -39,7 +33,6 @@ namespace BoscaliSummer.Modules.HighCommand.Runtime
             return null;
         }
 
-        /// <summary>The player-facing name of a base; the scene object name when no display name was recorded.</summary>
         private static string Label(FactionCommand owner, string key) =>
             owner != null && key != null && owner.Labels.TryGetValue(key, out string text) ? text : key;
 
@@ -88,13 +81,10 @@ namespace BoscaliSummer.Modules.HighCommand.Runtime
             return false;
         }
 
-        // ---- Sites ------------------------------------------------------------------------
-
         private void CollectSites(FactionHQ hq, List<string> sites, Dictionary<string, string> labels)
         {
             sites.Clear();
-            // A base with an enemy base next door is no place for a post: it dies to the neighbour's guns every respawn,
-            // and the ammo-dump posts chain-collapse. Contested bases are used only when the faction has nothing else.
+
             for (int pass = 0; pass < 2 && sites.Count == 0; pass++)
             {
                 int inspected = 0;
@@ -113,7 +103,6 @@ namespace BoscaliSummer.Modules.HighCommand.Runtime
 
         private const float ContestedRadius = 4000f;
 
-        /// <summary>A hostile-held airbase stands within <see cref="ContestedRadius"/> of this one.</summary>
         private static bool Contested(Airbase airbase)
         {
             Vector3 at = airbase.center.position;
@@ -151,15 +140,8 @@ namespace BoscaliSummer.Modules.HighCommand.Runtime
             return fallback ?? contested;
         }
 
-        // ---- Posts ------------------------------------------------------------------------
-
-        // The pass over the posts a tick starts and the frames after it finish: (faction, slot) to look at next, -1 when none is in flight.
         private int spawnFaction = -1, spawnSlot;
 
-        /// <summary>
-        /// The missing posts, at most one spawn per call (a placement search and a vanilla spawn): at mission start every post
-        /// is missing, and all of them in one tick was a multi-millisecond frame. Each slot is still tried once per pass.
-        /// </summary>
         private void StepSpawnPass()
         {
             for (; spawnFaction < factions.Count; spawnFaction++, spawnSlot = 0)
@@ -175,7 +157,7 @@ namespace BoscaliSummer.Modules.HighCommand.Runtime
                         owner.RespawnScheduled[slot.Id] = false;
                     }
                     if (assets.Count >= MaximumAssets) continue;
-                    spawnSlot++;   // the next call resumes after this slot
+                    spawnSlot++;
                     SpawnPost(owner, slot);
                     return;
                 }
@@ -192,8 +174,7 @@ namespace BoscaliSummer.Modules.HighCommand.Runtime
 
             Airbase baseTarget = FindBase(owner, slot.SiteName);
             if (baseTarget == null || baseTarget.center == null) return false;
-            // Record the anchor before placement, so a post that is between spawns still has
-            // a place on the map instead of reporting the origin.
+
             if (!owner.HasAnchor[slot.Id])
             {
                 owner.AnchorsGlobal[slot.Id] = baseTarget.center.position.ToGlobalPosition().AsVector3();
@@ -225,7 +206,7 @@ namespace BoscaliSummer.Modules.HighCommand.Runtime
             assets.Add(watch);
             assetLookup[watch.InstanceId] = watch;
             watch.Watch();
-            // A rebuilt post stands somewhere nobody has seen: what was confirmed about the old one is void.
+
             if (kind == AssetKind.Post) intel.Forget(GlobalId(FactionIndex(owner.Hq), slot.Id));
         }
 
@@ -236,12 +217,6 @@ namespace BoscaliSummer.Modules.HighCommand.Runtime
             watch.Unit = null;
         }
 
-        // ---- Damage and death -------------------------------------------------------------
-
-        /// <summary>
-        /// Bounded 1 Hz backstop for the disable event: a tracked asset that is gone or
-        /// disabled without a callback is resolved through the same path.
-        /// </summary>
         private void SweepAssets()
         {
             for (int i = assets.Count - 1; i >= 0; i--)
@@ -264,8 +239,6 @@ namespace BoscaliSummer.Modules.HighCommand.Runtime
             if (lastDamage.Count >= MaximumAssets && !lastDamage.ContainsKey(victim.GetInstanceID())) return;
             lastDamage[victim.GetInstanceID()] = dealer;
 
-            // The first hit of a window is the beat the page shows; further hits only keep
-            // the window open, so a strafing run is one alert, not one per bullet.
             float now = MissionTime;
             bool raised = now >= watch.Slot.AlertUntil;
             watch.Slot.AlertUntil = now + AlertSeconds;
@@ -284,7 +257,7 @@ namespace BoscaliSummer.Modules.HighCommand.Runtime
             int instanceId = watch.InstanceId;
             if (!assetLookup.Remove(instanceId)) return;
             assets.Remove(watch);
-            // The dealer is read before its record is dropped: the damage is recorded before the disable on the vanilla path.
+
             FactionHQ attacker = AttackerOf(instanceId);
             lastDamage.Remove(instanceId);
             watch.Unwatch();
@@ -296,17 +269,14 @@ namespace BoscaliSummer.Modules.HighCommand.Runtime
 
             if (watch.Kind == AssetKind.ConvoyLead)
             {
-                // The commander is in that vehicle: a real death.
                 CreditKill(owner, slot, key, attacker, unit, "KILLED IN TRANSIT");
-                // Native TakeDamage still sends RpcDamage after this callback returns.
-                // TickConvoys retires the disabled lead on its next tick, after that RPC.
+
                 KillCommander(owner, slot, now, "KILLED IN TRANSIT", postDestroyed: false);
                 return;
             }
 
             if (slot.Status == CommanderStatus.InTransit)
             {
-                // The post fell while its commander was away: no death, no bounty.
                 if (attacker != null && attacker != owner.Hq && HasParticipant(attacker))
                     Announce(attacker, StaffWords.AfieldLine(slot.Person.Rank, slot.Person.Name));
                 Broadcast(owner, key, CommanderLogTone.Alert,
@@ -317,10 +287,10 @@ namespace BoscaliSummer.Modules.HighCommand.Runtime
             else
             {
                 string cause = "KILLED AT " + Label(owner, slot.SiteName);
-                CreditKill(owner, slot, key, attacker, unit, cause);      // before KillCommander replaces slot.Person
+                CreditKill(owner, slot, key, attacker, unit, cause);
                 KillCommander(owner, slot, now, cause, postDestroyed: true);
             }
-            intel.Forget(key);                // the post fell: nobody knows where the next one stands
+            intel.Forget(key);
         }
 
         private FactionHQ AttackerOf(int instanceId) =>
@@ -356,20 +326,16 @@ namespace BoscaliSummer.Modules.HighCommand.Runtime
                 slot.Person.Rank + " " + slot.Person.Name + " ASSUMES POST", now);
         }
 
-        /// <summary>
-        /// Pays the bounty for a real death: to a human faction that has not yet taken this office, once per office per killer
-        /// faction per mission. An AI killer, the post's own side or a flipped post pays nothing and spends no ledger entry.
-        /// </summary>
         private void CreditKill(FactionCommand owner, CommandSlot slot, int key, FactionHQ attacker, Unit unit, string cause)
         {
             if (!settings.EconomyEnabled.Value || slot.Person == null || attacker == null || attacker == owner.Hq) return;
-            if (!HasParticipant(attacker)) return;                         // an AI faction is paid nothing and consumes no ledger entry
-            if (unit != null && unit.NetworkHQ != owner.Hq) return;        // a flipped (captured-base) post pays nobody
+            if (!HasParticipant(attacker)) return;
+            if (unit != null && unit.NetworkHQ != owner.Hq) return;
             if (!bounties.TryClaim(attacker.GetInstanceID(), key))
             { Announce(attacker, StaffWords.ClaimedLine(slot.Person.Rank, slot.Person.Name)); return; }
             int funds = BountyFor(slot);
             if (funds <= 0) return;
-            TreasuryCredit.Add(attacker, funds);                                      // no AddScore: score moves escalation
+            TreasuryCredit.Add(attacker, funds);
             BountyPaidTotal += funds;
             FactionCommand killer = FindFaction(attacker);
             if (killer != null)
@@ -378,7 +344,6 @@ namespace BoscaliSummer.Modules.HighCommand.Runtime
             Announce(attacker, StaffWords.KillLine(funds, slot.Person.Rank, slot.Person.Name, cause));
         }
 
-        /// <summary>One native HQ radio line to a faction that has a human pilot (the pattern of the orbital-strike warning).</summary>
         private void Announce(FactionHQ hq, string text)
         {
             if (!settings.EconomyEnabled.Value || hq == null || !HasParticipant(hq)) return;
@@ -387,8 +352,6 @@ namespace BoscaliSummer.Modules.HighCommand.Runtime
             try { messages.RpcHQMessage(hq, BoscaliSummer.Core.Net.NetText.Clip(text, 96)); }
             catch (Exception e) { Plugin.Logger?.LogWarning("[HighCommand] HQ message not delivered: " + e.Message); }
         }
-
-        // ---- Transfers and convoys --------------------------------------------------------
 
         private void TickTransfers(float now)
         {
@@ -563,7 +526,6 @@ namespace BoscaliSummer.Modules.HighCommand.Runtime
                     convoy.Slot.Person.Name + " RETURNED TO " + Label(convoy.Owner, convoy.Slot.SiteName), MissionTime);
         }
 
-        /// <summary>Stops watching the convoy's lead, removes its vehicles and drops it from the list.</summary>
         private void RetireConvoy(Convoy convoy)
         {
             AssetWatch watch = FindAsset(convoy.Owner, convoy.Slot, AssetKind.ConvoyLead);
@@ -597,9 +559,6 @@ namespace BoscaliSummer.Modules.HighCommand.Runtime
             catch { return false; }
         }
 
-        // ---- Intel ------------------------------------------------------------------------
-
-        // The sensing sweep a tick starts: the posts' positions (captured at the start), the tick's time, and how far through the unit list it is (-1: none in flight).
         private int intelCount, intelCursor = -1;
         private float intelNow;
         private const int IntelUnitsPerFrame = 512;
@@ -613,7 +572,7 @@ namespace BoscaliSummer.Modules.HighCommand.Runtime
                 {
                     if (count >= intelPositions.Length) break;
                     CommandSlot slot = factions[o].Tree.Slots[s];
-                    // Only the post building is sensed: a convoy is never recorded, so a confirmed position can never point at a road.
+
                     AssetWatch asset = FindAsset(factions[o], slot, AssetKind.Post);
                     if (asset?.Unit == null) continue;
                     intelOwners[count] = (byte)o;
@@ -630,7 +589,6 @@ namespace BoscaliSummer.Modules.HighCommand.Runtime
             intelCursor = count > 0 ? 0 : -1;
         }
 
-        /// <summary>The next slice of the sweep: every unit (the first 4096) against every post's sensing radius, a slice a frame so the whole sweep lands inside its second.</summary>
         private void StepIntel()
         {
             List<Unit> units = UnitRegistry.allUnits;
@@ -658,7 +616,6 @@ namespace BoscaliSummer.Modules.HighCommand.Runtime
             intelCursor = end >= total ? -1 : end;
         }
 
-        /// <summary>One log beat per observer and post, the first time a patrol reports it.</summary>
         private void ConfirmContact(int observer, int ownerIndex, int globalId, float now)
         {
             if (observer < 0 || observer >= factions.Count ||
@@ -676,13 +633,8 @@ namespace BoscaliSummer.Modules.HighCommand.Runtime
             return -1;
         }
 
-        // ---- Signals ----------------------------------------------------------------------
-
-        /// <summary>The one place a staff event is stated: remembered in the faction's log with its subject and its tone.</summary>
         private void Broadcast(FactionCommand command, int targetId, CommanderLogTone tone, string text, float now) =>
             command.Log.Append(targetId, tone, text, now);
-
-        // ---- Placement and catalogues -----------------------------------------------------
 
         private BuildingDefinition PickPostDefinition()
         {
@@ -743,8 +695,7 @@ namespace BoscaliSummer.Modules.HighCommand.Runtime
             position = default;
             rotation = Quaternion.identity;
             if (!GroundPlacement.Usable(definition)) return false;
-            // A post is more valuable than a tight footprint: a base apron or a slope can leave
-            // the near ring unusable, so widen outwards before declaring the site unspawnable.
+
             for (int ring = 0; ring < rings; ring++)
             {
                 float radius = (90f + radiusOffset) * (1f + ring * 0.9f);

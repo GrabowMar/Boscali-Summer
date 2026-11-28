@@ -5,12 +5,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Support.Runtime.Actions
 {
-    /// <summary>
-    /// Cruise salvo: bounded offboard cruise missiles onto the mark. The seeker's native
-    /// formation spacing separates same-faction missiles; the HQ registry counts the live
-    /// cap. The first missile spawns synchronously so the reply carries its live time of
-    /// flight; the rest stagger out of the expiry watch. The salvo is the setting times the front's POWER, rounded, 1 .. 8.
-    /// </summary>
     internal sealed class CruiseAction : ISupportAction
     {
         private const float ReleaseAltitude = 2500f;
@@ -139,7 +133,7 @@ namespace BoscaliSummer.Modules.Support.Runtime.Actions
                 }
                 for (int i = 0; i < missiles.Length; i++)
                     if (missiles[i] != null && !missiles[i].disabled)
-                        spawner.ServerObjectManager.Destroy(missiles[i].gameObject); // Expiry is not an impact.
+                        spawner.ServerObjectManager.Destroy(missiles[i].gameObject);
             }
             finally
             {

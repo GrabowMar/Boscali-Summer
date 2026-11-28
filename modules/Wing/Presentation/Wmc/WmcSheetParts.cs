@@ -8,16 +8,10 @@ using UnityEngine.UI;
 using BoscaliSummer.Modules.Wing.Domain.Pure;
 namespace BoscaliSummer.Modules.Wing.Presentation
 {
-    // The "one sheet" parts SUPPLY and LOADOUT share (spec 2026-10-04 §SUPPLY × LOADOUT): dense 24–26 px rows, header bars that carry
-    // their own controls, wrapping chip rows, a strip block for INBOUND / ADOPT / the fields, a station map and a store picker. Built from
-    // AvPart + AvFrame/AvText/AvLay (kit gaps); every text box is sized from its text so nothing clips or shrinks below the floor.
-
-    /// <summary>Small helpers the sheet parts share.</summary>
     internal static class WmcSheet
     {
         public const float RowH = 26f, RowGap = 2f, CtlH = 22f;
 
-        /// <summary>A kit text that shrinks toward the floor instead of wrapping.</summary>
         public static TextMeshProUGUI Text(RectTransform parent, string name, AvTextRole role, TextAlignmentOptions align = TextAlignmentOptions.MidlineLeft,
             string text = "")
         {
@@ -27,12 +21,10 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             return t;
         }
 
-        /// <summary>A state class ("ok", "warn", "bad", "info", "inert" or a rail word) as a colour.</summary>
         public static Color Level(string level) =>
             level == "ok" ? WmcState.Color("ready") : level == "bad" ? WmcState.Color("danger") : level == "warn" ? WmcState.Color("caution")
             : level == "info" ? WmcState.Color("info") : level == "inert" ? AvInk.Dim : WmcState.Color(level);
 
-        /// <summary>A button's width from its label (the kit shrinks a long label, but not below the floor).</summary>
         public static float ChipW(string label) => Mathf.Max(44f, (label ?? "").Length * 7.2f + 14f);
 
         public static void PaintRow(AvFrame frame, Image rail, AvState state, string interaction)
@@ -53,8 +45,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
         }
     }
 
-    /// <summary>A section header that carries controls on its right (the airframe pager, the base mode, the fuel steps): the kit's
-    /// section on the left (title, glyph, caption), the controls on the right, one rule under both.</summary>
     internal sealed class WmcHeadBar : AvPart
     {
         private const float MinH = 26f;
@@ -104,7 +94,7 @@ namespace BoscaliSummer.Modules.Wing.Presentation
                 AvLay.Place(controls[i].Rect, x, (s.H - WmcSheet.CtlH) * 0.5f - 1f, widths[i], WmcSheet.CtlH);
                 x -= 2f;
             }
-            // The kit's rule stops at the section; this one carries on under the controls.
+
             AvLay.Place(rule.rectTransform, secW, s.H - 1f, Mathf.Max(0f, s.W - secW), 1f);
         }
 
@@ -116,8 +106,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
         }
     }
 
-    /// <summary>A row of chips that wraps: a choice chip per option (one latched) and fixed action chips after them (EDIT ›). Chip
-    /// widths come from their labels; a line that would overrun starts the next.</summary>
     internal sealed class WmcChipRow : AvPart
     {
         private const float H = 24f, Pitch = 26f, Gap = 2f;
@@ -154,7 +142,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
 
         public int MaxChoices => choices.Length;
 
-        /// <summary>The first <paramref name="labels"/>.Count chips show (the rest hide); <paramref name="selected"/> is latched.</summary>
         public void SetChoices(IList<string> labels, int selected)
         {
             int n = Mathf.Min(labels.Count, choices.Length);
@@ -208,8 +195,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
         }
     }
 
-    /// <summary>Slim strips for what is on the way or ready to take: a state tag, a bold word, a dim line, an optional progress bar, a
-    /// number, and up to a few buttons on the right. SUPPLY's INBOUND rows, ADOPT row and field rows are these.</summary>
     internal sealed class WmcStripBlock : AvPart
     {
         private sealed class Strip
@@ -232,8 +217,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
         private float width;
         private bool paged;
 
-        /// <summary>A block of <paramref name="rowCount"/> strips; with <paramref name="turn"/> it also has a pager line (◂ range ▸) that
-        /// shows while <see cref="SetPaging"/> says there is more than a page; <paramref name="onButton"/> gets (row, button) for a click.</summary>
         public WmcStripBlock(RectTransform parent, string name, int rowCount, Action<int> turn, Action<int, int> onButton, params AvControl.Spec[] buttonSpecs)
         {
             Rect = AvLay.Child(parent, name);
@@ -276,7 +259,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
 
         public AvControl Button(int row, int k) => strips[row].Buttons[k];
 
-        /// <summary>Shows the pager line when there is more than one page; <paramref name="range"/> is its centre word.</summary>
         public void SetPaging(int page, int pages, string range)
         {
             if (pagerPrev == null) return;
@@ -305,8 +287,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             }
         }
 
-        /// <summary><paramref name="bar"/> is 0..1, or negative for no bar; <paramref name="tagState"/> colours the tag, <paramref name="state"/>
-        /// the rail.</summary>
         public void Set(int i, string tag, AvState tagState, string main, string sub, float bar, string number, AvState numState, AvState state)
         {
             Strip s = strips[i];
@@ -431,8 +411,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
         }
     }
 
-    /// <summary>One row: a key, an optional icon, a pick word and its position, and ◂ ▸ (LOADOUT's AIRFRAME and LIVERY).
-    /// With <c>splitArrows</c> the arrows flank the word (◂ word ▸); without, they follow it.</summary>
     internal sealed class WmcPickRow : AvPart
     {
         private const float KeyW = 66f, ArrowW = 34f, H = 26f;
@@ -464,7 +442,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
 
         public AvControl Next { get; }
 
-        /// <summary><paramref name="sprite"/> (null for none) leads the word.</summary>
         public void Set(string word, string position, Sprite sprite)
         {
             pickFull = word ?? "";
@@ -535,14 +512,11 @@ namespace BoscaliSummer.Modules.Wing.Presentation
         }
     }
 
-    /// <summary>LOADOUT's HARDPOINTS: a small top-view station map (the airframe's outline and numbered station boxes) beside the station
-    /// table (the number, the store or what blocks it or EMPTY, link/split on a pair's sides and ✕ to clear). The map and the table select together.</summary>
     internal sealed class WmcStationBoard : AvPart
     {
         public const int MaxStations = 24, RowsPerPage = 8;
         private const float BoxSize = 16f, RowMin = 22f, RowGap = 2f, Clear = 24f, NumW = 20f;
 
-        // The generic top view (x right, y down), the mockup's outline.
         private static readonly float[] OutlineX = { 0, 7, 11, 14, 96, 100, 16, 15, 46, 46, 12, 8, -8, -12, -46, -46, -15, -16, -100, -96, -14, -11, -7 };
         private static readonly float[] OutlineY = { -118, -90, -52, -30, 18, 32, 22, 54, 82, 92, 86, 98, 98, 86, 92, 82, 54, 22, 32, 18, -30, -52, -90 };
 
@@ -577,7 +551,7 @@ namespace BoscaliSummer.Modules.Wing.Presentation
         private readonly bool[] mirrored = new bool[MaxStations];
         private readonly string[] stationStore = new string[MaxStations];
         private readonly bool[] canClear = new bool[MaxStations], enabled = new bool[MaxStations];
-        /// <summary>0 not a pair side, 1 linked, 2 split.</summary>
+
         private readonly int[] linkState = new int[MaxStations];
         private readonly StationMapMath.Spot[] spots = new StationMapMath.Spot[MaxStations * 2];
         private int count, page, selected = -1;
@@ -629,7 +603,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
 
         public int Pages => Mathf.Max(1, (count + RowsPerPage - 1) / RowsPerPage);
 
-        /// <summary>How many stations, and each one's pylon count (a pair is two boxes on the map).</summary>
         public void SetStations(int n, IList<int> pylonCounts, IList<bool> withPrev = null)
         {
             count = Mathf.Clamp(n, 0, MaxStations);
@@ -656,8 +629,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             Rebuild();
         }
 
-        /// <summary>One station's words. <paramref name="stateClass"/> is "ready" (flies), "caution" (a store that will not fly),
-        /// "inert" (empty or blocked).</summary>
         public void Bind(int station, string store, string stateClass, bool clearable, bool canPick, string tip, int link = 0)
         {
             if (station < 0 || station >= MaxStations) return;
@@ -670,7 +641,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             if (slot >= 0 && slot < RowsPerPage) AvHelpTip.Attach(rows[slot].Frame.gameObject, tip);
         }
 
-        /// <summary>Redraws rows and map from what <see cref="Bind"/> last stored.</summary>
         public void Rebuild()
         {
             int first = page * RowsPerPage;
@@ -711,7 +681,7 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             prev.Interactable = page > 0;
             next.Interactable = page < Pages - 1;
             AvText.Set(range, count == 0 ? "" : (first + 1) + "–" + Mathf.Min(count, first + RowsPerPage) + " OF " + count);
-            // No stations, no map: the outline used to stay drawn over whatever followed the (zero-height) board.
+
             if (mapRoot.gameObject.activeSelf != (count > 0)) mapRoot.gameObject.SetActive(count > 0);
             LayoutMap();
             Changed();
@@ -846,9 +816,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
         }
     }
 
-    /// <summary>LOADOUT's store picker, kept open under the stations: a head naming the station and what it holds, then every store the
-    /// station can carry as a two-column grid of cells (name, verdict word). Only stores that can be fitted are listed.
-    /// A pager in the head turns the pages of a long list.</summary>
     internal sealed class WmcStorePicker : AvPart
     {
         public const int PerPage = 12;
@@ -897,7 +864,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             Restyle();
         }
 
-        /// <summary><paramref name="title"/> names the station, <paramref name="holding"/> what it holds now.</summary>
         public void SetHead(string title, string holding)
         {
             headFull = title ?? "";
@@ -905,7 +871,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             Fit();
         }
 
-        /// <summary>One line instead of the grid (a blocked station, nothing to pick); null shows the grid.</summary>
         public void SetBody(string text)
         {
             bodyFull = text ?? "";
@@ -914,7 +879,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             Changed();
         }
 
-        /// <summary>This page's cells; <paramref name="totalStores"/> is the whole list (for the pager).</summary>
         public void SetPaging(int currentPage, int totalStores)
         {
             page = currentPage;
@@ -939,7 +903,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             Changed();
         }
 
-        /// <summary><paramref name="level"/> colours the verdict ("ok", "warn", "bad", "" for dim).</summary>
         public void Bind(int slot, string name, string verdict, string level, bool selected, string tip)
         {
             Cell c = cells[slot];

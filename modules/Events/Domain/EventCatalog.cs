@@ -1,24 +1,9 @@
 namespace BoscaliSummer.Modules.Events.Domain
 {
-    /// <summary>
-    /// The curated event list. Hand-authored, like the rail catalog: the selector only
-    /// returns indices into this array, so a peer never needs the text over the wire.
-    ///
-    /// <para>Every flavor text stays honest about the real seams this module drives: support
-    /// requisition prices, faction funds, morale, per-player allocation and the vanilla convoy
-    /// queue. An entry with both support multipliers at 1.0 is flavor only; a neutral
-    /// price may still pair with a real request-tempo change.</para>
-    ///
-    /// <para>A superevent is scripted: its beats fire from the authored table while it runs,
-    /// and its target ("LOSING"/"LEADING") is resolved from live airbase ownership when the
-    /// host rolls it. Windows are short on purpose — the director's job is to keep the
-    /// theater moving, so an event is a few minutes, not a season.</para>
-    /// </summary>
     internal static class EventCatalog
     {
         public static readonly EventDefinition[] All =
         {
-            // ---- Minor: short, single-price, mostly weather --------------------------------
             new EventDefinition(
                 "ceasefire_rumors", "Ceasefire Rumors",
                 "Unconfirmed reports of a ceasefire are moving through the command nets and nobody is sure what to believe. The rumor shifts attention, but requisition prices are unchanged.",
@@ -60,7 +45,6 @@ namespace BoscaliSummer.Modules.Events.Domain
                 EventCategory.Economic, EventTier.Minor, EventTarget.All,
                 "scrap_drive", 0.9f, 90, 150),
 
-            // ---- Medium: one price, one theater ---------------------------------------------
             new EventDefinition(
                 "global_supply_chain_crisis", "Global Supply Chain Crisis",
                 "Freight lanes are backed up for a thousand kilometres and every replacement part now travels the long way round. Requisitioning support through official channels costs more until the backlog clears.",
@@ -132,7 +116,6 @@ namespace BoscaliSummer.Modules.Events.Domain
                 EventCategory.Economic, EventTier.Medium, EventTarget.All,
                 "captured_depot", 0.7f, 180, 240),
 
-            // ---- Superevents: scripted, targeted, rare ------------------------------------
             new EventDefinition(
                 "allied_intervention", "Allied Intervention",
                 "Coalition trucks are crossing the frontier for the hard-pressed side. Emergency credit opens the route now; a relief convoy and pilot allocations follow.",
@@ -193,7 +176,6 @@ namespace BoscaliSummer.Modules.Events.Domain
                     new EventStep(45, EventEffect.Allocation, 100f, "PILOT ALLOCATIONS ISSUED"),
                 }, 0.85f),
 
-            // Append new rows: catalog indices are carried over the network.
             new EventDefinition(
                 "quartermaster_audit", "Quartermaster Audit",
                 "An urgent inventory check slows procurement paperwork. Support requisitions cost a little more until the books are reconciled.",

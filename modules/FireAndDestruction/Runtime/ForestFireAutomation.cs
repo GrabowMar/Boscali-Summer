@@ -9,7 +9,6 @@ using static BoscaliSummer.Core.Diagnostics.AutomationArgs;
 
 namespace BoscaliSummer.Fire
 {
-    /// <summary>nomodkit hook for the forest fire sim: ignite dense forest, frame it, read the result.</summary>
     public static class ForestFireAutomation
     {
         private static GlobalPosition anchor;
@@ -25,7 +24,7 @@ namespace BoscaliSummer.Fire
             if (action == "ignite")
             {
                 if (!fire.Forest.Ready) return Failure("ForestFireAutomation", "ignite", "forest index not ready");
-                // Densest clump nearest the requested map point, on a 500 m grid out to 30 km.
+
                 float x0 = Number(args, "x", 0f), z0 = Number(args, "z", 0f);
                 int want = (int)Number(args, "clumps", 10f);
                 bool found = false;
@@ -70,7 +69,6 @@ namespace BoscaliSummer.Fire
             return reply;
         }
 
-        /// <summary>Vanilla blast-map value (0..1) under a map point; trees and ground blacken with it.</summary>
         private static float BlastValue(float x, float z)
         {
             BlastManager blast = SceneSingleton<BlastManager>.i;

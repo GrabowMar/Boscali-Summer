@@ -2,7 +2,6 @@ using System;
 
 namespace BoscaliSummer.Modules.Wing.Domain
 {
-    /// <summary>Points to frame on the game's map (spec bezel v2 §6 FIT): a running box over world X/Z.</summary>
     internal struct MapBox
     {
         private float minX, maxX, minZ, maxZ;
@@ -28,13 +27,9 @@ namespace BoscaliSummer.Modules.Wing.Domain
         public float CenterX => (minX + maxX) * 0.5f;
         public float CenterZ => (minZ + maxZ) * 0.5f;
 
-        /// <summary>The longer side, in metres.</summary>
         public float Span => Math.Max(maxX - minX, maxZ - minZ);
     }
 
-    /// <summary>FIT and CENTER on the game's maximized map (spec bezel v2 §6): the zoom that shows a span with a margin, never
-    /// under 8 km, inside the game's 1–40; and the view offset that puts a point at the view's centre. The game draws the map at
-    /// −(stationary + offset) in map units (world × mapDisplayFactor), so an offset that is not zero also stops it following.</summary>
     internal static class MapFit
     {
         public const float Margin = 0.15f, MinSpan = 8000f, MinZoom = 1f, MaxZoom = 40f;
@@ -47,7 +42,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             return z < MinZoom ? MinZoom : z > MaxZoom ? MaxZoom : z;
         }
 
-        /// <summary>The map's view offset that centres world point (<paramref name="x"/>, <paramref name="z"/>).</summary>
         public static (float X, float Y) Offset(float x, float z, float displayFactor, float stationaryX, float stationaryY) =>
             (x * displayFactor - stationaryX, z * displayFactor - stationaryY);
     }

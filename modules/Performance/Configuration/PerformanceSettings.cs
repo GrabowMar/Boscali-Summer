@@ -106,6 +106,5 @@ namespace BoscaliSummer.Modules.Performance.Configuration
         }
     }
 
-    /// <summary>Most MSAA samples allowed; the value is the sample count, Game = no cap.</summary>
     internal enum MsaaCap { Game = 0, X4 = 4, X2 = 2, Off = 1 }
 }

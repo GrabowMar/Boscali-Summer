@@ -77,7 +77,7 @@ namespace BoscaliSummer.Modules.Support
             var perkFan = new OpsPerkFan(manager, calls);
             context.AddService<IOpsPerks>(perkFan);
             var scopeFeed = new StrikeScopeFeed(manager, perkFan);
-            scopeFeed.Register();      // the TAC BOARD's STRIKE page and its PERK and MARK gauges
+            scopeFeed.Register();
             context.OnTeardown(scopeFeed.Unregister);
             satellite.Configure(manager);
 

@@ -19,8 +19,7 @@ namespace BoscaliSummer.Modules.Megaplane
 
             AeroPart bow = nodes["Fuselage_Forward"].GetComponentInParent<AeroPart>(true);
             AeroPart stern = nodes["Fuselage_Aft"].GetComponentInParent<AeroPart>(true);
-            // The forward pair fans below the wing roots. The aft pair clears the hold ramp and tail booms.
-            // These points sit on the two main hull sections, clear of the fighter bay and wing stores.
+
             Vector3 bowPosition = new Vector3(15f, -8.1f, 40f);
             Vector3 sternPosition = new Vector3(14f, -6.85f, -42f);
             Vector3 bowDirection = new Vector3(.84f, -.48f, -.25f);
@@ -40,7 +39,7 @@ namespace BoscaliSummer.Modules.Megaplane
             foreach (FlareEjector ejector in flares)
             {
                 if (!Refit(ejector, typeof(FlareEjector), flarePoints)) continue;
-                // The stock ejector registers this capacity before the player or AI can fire it.
+
                 ejector.ammo = FlareCapacity;
                 AccessTools.Field(typeof(FlareEjector), "ejectionGrouping")?.SetValue(ejector, flarePoints.Length);
                 AccessTools.Field(typeof(FlareEjector), "ejectionInterval")?.SetValue(ejector, FlareInterval);

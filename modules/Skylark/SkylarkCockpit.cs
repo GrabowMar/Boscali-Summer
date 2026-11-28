@@ -7,7 +7,6 @@ using Object = UnityEngine.Object;
 
 namespace BoscaliSummer.Modules.Skylark
 {
-    /// <summary>Rebind native cockpit systems before the inactive template is cloned.</summary>
     internal static class SkylarkCockpit
     {
         internal static void Refit(Aircraft aircraft, Dictionary<string, Transform> nodes)
@@ -19,13 +18,12 @@ namespace BoscaliSummer.Modules.Skylark
             aircraft.cockpit = cockpitPart;
 
             Pilot pilot = aircraft.pilots[0];
-            // Tandem: the donor's second crew takes the rear seat when the art supplies its anchor.
+
             Pilot[] crew = nodes.ContainsKey("pilot_R") ? aircraft.pilots.Take(2).ToArray() : new[] { pilot };
             foreach (Pilot extra in aircraft.pilots.Skip(crew.Length)) extra.gameObject.SetActive(false);
             aircraft.pilots = crew;
             for (int seat = 0; seat < crew.Length; seat++)
             {
-                // Keep the native skeleton/seat, damage registration and dismounted-pilot path.
                 Transform anchor = nodes[seat == 0 ? "pilot" : "pilot_R"];
                 Pilot member = crew[seat];
                 member.transform.SetParent(anchor, false);
@@ -44,8 +42,7 @@ namespace BoscaliSummer.Modules.Skylark
             if (oldScreen == null || screen == null || oldScreen.sharedMaterial == null)
                 throw new InvalidOperationException("Skylark tactical display is missing its native material binding.");
             int cockpitLayer = oldScreen.gameObject.layer;
-            // The donor material is connected to its native TacScreen render texture.
-            // Do not leave the author's static DEMO image on an in-game instrument.
+
             screen.sharedMaterial = oldScreen.sharedMaterial;
             SkylarkTemplate.Set(cockpit, "tacScreenRender", screen);
             SkylarkTemplate.Set(cockpit, "aircraft", aircraft);
@@ -59,7 +56,7 @@ namespace BoscaliSummer.Modules.Skylark
                 SkylarkTemplate.Set(joystick, "range", 12f);
             });
             Transform throttle = MotionPivot(nodes["Throttle"], aircraft, "SkylarkThrottleMotion");
-            // The 0.20 m authored slot has 0.02 m clearance at each end.
+
             throttle.parent.position -= aircraft.transform.forward * .08f;
             SingleRecord(cockpit, "throttles", slider =>
             {
@@ -74,9 +71,6 @@ namespace BoscaliSummer.Modules.Skylark
             BindLighting(cockpit, cockpitPart, nodes, cockpitLayer);
             SkylarkCockpitDetails.Install(aircraft, cockpitPart, nodes, cockpitLayer);
 
-            // Native camera switching controls individual renderers, not their children.
-            // The native warning driver owns its lamp; adding it here would turn it on
-            // whenever the player changes camera even when there is no missile warning.
             var inside = nodes["Cockpit"].GetComponentsInChildren<Renderer>(true)
                 .Where(r => !r.name.EndsWith("_LOD") && r.name != "Cockpit_Ext"
                     && r.name != "MissileWarning_Lamp" && !crew.Any(member => r.transform.IsChildOf(member.transform))).ToList();
@@ -85,8 +79,7 @@ namespace BoscaliSummer.Modules.Skylark
             inside.AddRange(nodes["Canopy_Frame_Int"].GetComponentsInChildren<Renderer>(true).Where(r => !r.name.EndsWith("_LOD")));
             Renderer[] exterior = new[] { "Canopy", "Canopy_Frame", "Cockpit_Ext" }
                 .Select(name => nodes[name].GetComponent<Renderer>()).ToArray();
-            // The native cockpit overlay camera uses its own render layer. A
-            // correct material on an imported Default-layer screen is insufficient.
+
             foreach (Renderer renderer in inside) renderer.gameObject.layer = cockpitLayer;
             screen.gameObject.layer = cockpitLayer;
             nodes["MissileWarning_Lamp"].gameObject.layer = cockpitLayer;
@@ -106,8 +99,7 @@ namespace BoscaliSummer.Modules.Skylark
             offset.rotation = aircraft.transform.rotation;
             Transform motion = new GameObject(name).transform;
             motion.SetParent(offset, false);
-            // The native controllers overwrite local angles/position. Keep imported
-            // mesh orientation and placement on a child of an identity motion pivot.
+
             visual.SetParent(motion, true);
             return motion;
         }
@@ -145,8 +137,7 @@ namespace BoscaliSummer.Modules.Skylark
             Transform glass = nodes["Canopy"];
             glass.gameObject.layer = canopy.gameObject.layer;
             Transform hinge = MotionPivot(nodes["CanopyMount"], aircraft, "SkylarkCanopyHinge");
-            // EjectionSequence derives the launch point from the component's own
-            // transform. Move that hidden donor object to the custom canopy origin.
+
             canopy.transform.SetParent(glass, false);
             canopy.transform.localPosition = Vector3.zero;
             canopy.transform.rotation = aircraft.transform.rotation;
@@ -161,14 +152,14 @@ namespace BoscaliSummer.Modules.Skylark
             BoxCollider collider = glass.gameObject.AddComponent<BoxCollider>();
             collider.center = bounds.center;
             collider.size = bounds.size;
-            collider.enabled = false; // Native Canopy enables collision only after jettison.
+            collider.enabled = false;
             canopy.ejectionCollider = collider;
             SingleRecord(canopy, "canopyHinges", nativeHinge =>
             {
                 SkylarkTemplate.Set(nativeHinge, "transform", hinge);
                 SkylarkTemplate.Set(nativeHinge, "hingeAngle", 55f);
             });
-            // Only shaders implementing the game's cracked-glass property can use it.
+
             SkylarkTemplate.Set(canopy, "glassRenderers", shell.Where(r => r.sharedMaterial != null
                 && r.sharedMaterial.HasProperty("_Cracked_Amount")).ToArray());
             SkylarkTemplate.Set(aircraft, "canopies", new[] { canopy });
@@ -181,7 +172,6 @@ namespace BoscaliSummer.Modules.Skylark
             int next = 0;
             foreach (BuildingLights lighting in cockpit.GetComponentsInChildren<BuildingLights>(true))
             {
-                // Daylight/damage callbacks must never re-enable hidden donor meshes.
                 SkylarkTemplate.Set(lighting, "renderers", Array.Empty<Renderer>());
                 SkylarkTemplate.Set(lighting, "dependentParts", new[] { cockpitPart });
                 foreach (Light light in SkylarkTemplate.Get<Light[]>(lighting, "lights") ?? Array.Empty<Light>())
@@ -193,11 +183,10 @@ namespace BoscaliSummer.Modules.Skylark
                     light.range = .8f;
                     light.color = new Color(.71f, .83f, .92f);
                     light.intensity *= .55f;
-                    // Keep the exterior dark while preserving the donor's daylight and damage callbacks.
+
                     light.cullingMask = 1 << cockpitLayer;
                 }
             }
         }
     }
 }
-

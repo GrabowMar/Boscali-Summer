@@ -8,7 +8,6 @@ using UnityEngine.Rendering;
 
 namespace BoscaliSummer.Modules.Spooktober.Runtime
 {
-    /// <summary>Original Blender meshes, loaded once. HELM v1 format is documented by build_hell_assets.py.</summary>
     internal static class HellMeshes
     {
         private static readonly Dictionary<string, Mesh> meshes = new Dictionary<string, Mesh>(StringComparer.Ordinal);

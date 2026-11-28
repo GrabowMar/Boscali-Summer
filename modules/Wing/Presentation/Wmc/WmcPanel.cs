@@ -13,12 +13,6 @@ using CoreGameAccess = BoscaliSummer.Core.Game.GameAccess;
 using MfdPanelInstaller = BoscaliSummer.Core.Game.MfdPanelInstaller;
 namespace BoscaliSummer.Modules.Wing.Presentation
 {
-    /// <summary>Spec bezel v2 §3: the WMC bezel panel on the maximized map — ROSTER · BEHAVIOUR ‖ SUPPLY (LOADOUT folded into SUPPLY 2026-11-15; the 2026-11-14
-    /// panels fold moved the WING tab to PILOT STUDIO) on a kit v2
-    /// <see cref="AvConsole"/> (display glass included), claimed through <see cref="BezelRegistry.Wmc"/>, refreshed at
-    /// 5 Hz. The header reports wing strength or link status, with fuel, ammo and threat chips on every tab.
-    /// Every tab is an <see cref="IWmcPage"/> that builds into its console page's
-    /// <see cref="AvFlow"/>.</summary>
     internal sealed class WmcPanel : IWingService
     {
         public static WmcPanel Instance { get; private set; }
@@ -50,7 +44,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             context.Map.Placed += overlay.Ping;
         }
 
-        /// <summary>The host is going away (module rollback): drop the static handles to this panel, its map input and their UI.</summary>
         internal void ReleaseInstance()
         {
             context.Map.ReleaseActive();
@@ -58,12 +51,11 @@ namespace BoscaliSummer.Modules.Wing.Presentation
         }
 
         public bool Visible => screen != null && screen.isActive && DynamicMap.mapMaximized;
-        /// <summary>A page with a scope row that gives orders is on show (spec bezel v2 §6: an unarmed right-click MOVE is TACTICAL's,
-        /// FORM's and OPTIONS' only; ROUTE's right-click draws).</summary>
+
         public bool CommandShowing => Visible && shell != null
             && ((shell.CurrentPage == WmcTabs.Roster && tactical != null && tactical.Sub != WmcTactical.SubRoute)
                 || (shell.CurrentPage == WmcTabs.Behaviour && behaviour != null));
-        /// <summary>ROSTER › ORDERS is showing (the map draws the queued plan only then).</summary>
+
         public bool OrdersShowing => Visible && shell != null && shell.CurrentPage == WmcTabs.Roster && tactical != null && tactical.Sub == WmcTactical.SubOrders;
         public WmcContext Context => context;
         public WmcMapOverlay Overlay => overlay;
@@ -88,9 +80,8 @@ namespace BoscaliSummer.Modules.Wing.Presentation
 
         public void Tick(float dt)
         {
-            // Map and HUD marks do not need the panel (spec WMC program §5); they ride on its tick.
             WingMarkers.Tick(WingService.Instance);
-            // R5: a text field lets go after Enter, and never keeps the keyboard once the panel is out of sight.
+
             WmcNameField.TickAll();
             bool visible = Visible;
             if (wasVisible && !visible)
@@ -115,7 +106,7 @@ namespace BoscaliSummer.Modules.Wing.Presentation
                 TryInstall();
                 return;
             }
-            // Every frame: the right button is followed per frame (spec WMC program §5).
+
             context.Map.Update(context, Visible);
             overlay.Tick(context, Visible);
             if (!Visible || Time.unscaledTime < nextRefresh) return;
@@ -123,7 +114,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             Refresh();
         }
 
-        /// <summary>Maximize the map and select the WMC screen, as the player's bezel press would (automation).</summary>
         public void Open()
         {
             if (gaveUp)
@@ -137,8 +127,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             nextRefresh = 0f;
         }
 
-        /// <summary>Latch a tab (automation; the tab bar calls <see cref="AvConsole.SetPage"/> itself). A tab not built yet stays
-        /// where it is.</summary>
         public void Show(int tab)
         {
             if (shell == null || tab < 0 || tab >= WmcTabs.Labels.Length || pages[tab] == null) return;
@@ -208,7 +196,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
                 }
                 if (!MfdBezel.Bind(mfd, buttons, screens, slot, left, screen))
                 {
-                    // Another plugin took the slot in the same frame: retry next second.
                     Reset();
                     return;
                 }
@@ -222,7 +209,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             }
         }
 
-        /// <summary>A hot reload leaves the previous WMC object in the slot; drop it so this one can claim the bezel.</summary>
         private static void RetireStaleScreens()
         {
             foreach (MFDScreen s in UnityEngine.Object.FindObjectsOfType<MFDScreen>())
@@ -232,7 +218,7 @@ namespace BoscaliSummer.Modules.Wing.Presentation
 
         private void Fail(string reason)
         {
-            Reset(); // drops the half-built root (its click plate would stay on screen) and the bezel claim
+            Reset();
             gaveUp = true;
             WingLog.Logger.LogWarning("[WMC] could not install the panel (" + reason + "). The radial menu still gives the orders; the WMC hotkey says why it cannot open.");
         }
@@ -242,13 +228,11 @@ namespace BoscaliSummer.Modules.Wing.Presentation
 
         private MFDScreen Build(MFDScreen template, Button bezel, out float height)
         {
-            // Before anything is built: a bezel without them can never take the screen.
             TextMeshProUGUI label = bezel != null ? bezel.GetComponentInChildren<TextMeshProUGUI>(true) : null;
             Image highlight = MfdPanelInstaller.FindHighlight(bezel);
             height = 0f;
             if (label == null || highlight == null) return null;
 
-            // The console draws its own frame; the invisible plate only keeps clicks off the map beneath.
             RectTransform rootRect = MfdPanelInstaller.MakeRoot(template, "Wmc", false, true, out root, out height);
 
             var contentObject = new GameObject("Content", typeof(RectTransform));
@@ -256,7 +240,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             content.SetParent(rootRect, false);
             AvLay.Fill(content);
 
-            // Spec bezel v2 §3: no metric row; the chips carry the vitals on every tab.
             shell = AvConsole.Build(content, "WMC", "WING", WmcTabs.Labels.Length, AvTokens.PanelWidth, height);
             chips = shell.Chips(3);
             var items = new (AvIcon icon, string label)[WmcTabs.Labels.Length];
@@ -265,7 +248,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             WmcMotion.Attach(root);
             BuildFitButton();
 
-            // Every page is a kit v2 flow page: it builds into the shell's flow for its tab.
             tactical = new WmcTactical();
             behaviour = new WmcBehaviour();
             supply = new WmcSupply();
@@ -296,9 +278,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
         private int fitStep = -1;
         private float fitAt;
 
-        /// <summary>[FIT] at the header's right end: each press one step of
-        /// FIT › ALL › FOLLOW; the label names the next step, and reads FIT again once the map follows you. Hidden when the game's map
-        /// view could not be reached.</summary>
         private void BuildFitButton()
         {
             fitButton = AvControl.Make(shell.Root, new AvControl.Spec("FIT", PressFit, AvButtonStyle.Quiet));
@@ -354,15 +333,13 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             nextRefresh = 0f;
         }
 
-        /// <summary>The context's rows and scope now, bezel or not (the room reads it).</summary>
         public void FillContext() => Fill();
 
         private void Fill()
         {
             WingService wing = WingService.Instance;
             context.Wing = wing;
-            // A client's wing is the host's: its rows arrive as the host's snapshot (spec M6 §8). The role decides, not the
-            // aircraft: a client that has not spawned has none (review M7b-1 I3).
+
             context.Client = WingNet.ClientOnly;
             context.MissionTime = wing?.MissionTime ?? 0f;
             if (!context.Client)
@@ -378,12 +355,11 @@ namespace BoscaliSummer.Modules.Wing.Presentation
                 if (mirror != null)
                     for (int i = 0; i < mirror.Count && i < context.Rows.Length; i++) context.Rows[context.Count++] = mirror[i];
             }
-            // Review focus 1: a selected aircraft that left drops out; the scope follows the selection.
+
             context.Selection.Prune(context.Rows, context.Count);
             context.Rescope();
         }
 
-        /// <summary>One refresh now (automation: a selection made this call reaches the scope before a press).</summary>
         public void Refresh()
         {
             if (shell == null || pages == null) return;
@@ -393,7 +369,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             IWmcPage p = page >= 0 && page < pages.Length ? pages[page] : null;
             if (p != null)
             {
-                // 1.0: a page that fails to refresh is logged once and skipped; it never takes the whole panel down.
                 try
                 {
                     if (page != shownPage) p.Shown(context);
@@ -414,7 +389,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
 
         private string[] shownGuide;
 
-        /// <summary>The footer's how-to lines (standing orders) for the sub-page on screen (<see cref="GuideWords"/>).</summary>
         private static string[] GuideFor(IWmcPage p)
         {
             switch (p)
@@ -426,10 +400,8 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             }
         }
 
-        /// <summary>Title and chips, each rebuilt only when its inputs change (no strings per refresh in steady state).</summary>
         private void RefreshHeader()
         {
-            // The map follows you again (the game's own controls, or FOLLOW): FIT starts over.
             if (fitStep > 0 && Time.unscaledTime - fitAt > 1f && WmcMap.Following) SetFit(0);
             int airborne = 0;
             for (int i = 0; i < context.Count; i++)
@@ -439,7 +411,7 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             }
             int max = WingService.MaxMembers;
             int pending = !context.Client && SpawnService.Instance != null ? SpawnService.Instance.PendingTotal : 0;
-            // Keep the wing's identity and link status visible even while a hover tip owns the footer.
+
             if (Changed(0, context.Count * 100000 + max * 1000 + airborne * 100 + pending * 4 + (context.Client ? 2 : 0) + (context.Stale ? 1 : 0)))
             {
                 shell.SetTitle(WmcHeader.Title(context.Count, max, airborne, pending, context.Client, context.Stale, out _));
@@ -468,7 +440,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             if (chips != null && i < chips.Length) chips[i].Set(text, StateOf(state));
         }
 
-        /// <summary>WmcHeader's state classes (live, warn, danger, info, inert) as kit v2 states; the chip adds the glyph word.</summary>
         private static AvState StateOf(string state)
         {
             switch (state)
@@ -481,8 +452,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             }
         }
 
-        /// <summary>The footer line: the armed-order prompt first, then an alert, else the page's ambient hint. Hover help replaces it
-        /// while a control is hovered: kit v2 controls publish theirs to the console footer themselves (<see cref="AvHelpTip"/>).</summary>
         private string statusAlert, statusPrompt, statusAmbient;
 
         private void WriteStatus(string alert, string prompt, string ambient)

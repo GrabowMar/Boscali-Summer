@@ -6,14 +6,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Autopilot.Presentation
 {
-    /// <summary>
-    /// Paints the controller's state: every plate, outline, disc, glyph and line into ONE vector surface (a single
-    /// <see cref="AvQuadBuffer"/>, so every colour renders the same brightness; lit elements and plates share it), and every word through
-    /// the <see cref="MenuTextPool"/> above it. All numbers are the prototype's (style.css) times the layout scales. Origin top-left, y down;
-    /// the primitives flip to the canvas. Called every frame while the menu or its toast shows, so everything that builds a string, wraps text
-    /// or fits the readout is memoized on the values it depends on (the focused row and its live text, the layout, the controller's mode and
-    /// device); a steady frame allocates nothing, a change allocates once.
-    /// </summary>
     internal sealed partial class MenuPainter
     {
         public const float CloseSec = 0.09f;
@@ -27,7 +19,6 @@ namespace BoscaliSummer.Modules.Autopilot.Presentation
         private MenuPalette P, D;
         private float H, T;
 
-        // dock animation: slide in when the dock first shows, slide the list when its content swaps
         private int dockCat = -1;
         private MenuRow dockSub;
         private bool dockWasShown;
@@ -35,7 +26,6 @@ namespace BoscaliSummer.Modules.Autopilot.Presentation
 
         public MenuPainter(AvQuadBuffer buffer, MenuTextPool pool) { q = buffer; text = pool; }
 
-        /// <summary>The ring plates and readout need the open fade; 0..1.</summary>
         public static float OpenProgress(float openedAt, float now) => Ease(Mathf.Clamp01((now - openedAt) / OpenSec));
 
         private static float Ease(float t) => 1f - (1f - t) * (1f - t) * (1f - t);
@@ -49,9 +39,9 @@ namespace BoscaliSummer.Modules.Autopilot.Presentation
             if (c.Open)
             {
                 PrepareReadout();
-                Fill(0f, 0f, l.W, l.H, P.Scrim); // the whole screen a shade greyer, edge to edge: nothing to cut off
+                Fill(0f, 0f, l.W, l.H, P.Scrim);
                 DockAnimation(now);
-                bool wheel = c.Wheel, docked = c.Cat >= 0 && !wheel; // a controller reads the list off the ring itself
+                bool wheel = c.Wheel, docked = c.Cat >= 0 && !wheel;
                 if (docked) PaintLeaderAndDock(); else dockWasShown = false;
                 PaintOrbit();
                 if (wheel) PaintWheel(); else PaintRing();
@@ -65,8 +55,6 @@ namespace BoscaliSummer.Modules.Autopilot.Presentation
             if (c.Showing) PaintToast();
             text.End();
         }
-
-        // ---------------------------------------------------------------- primitives (menu pixels in, canvas out)
 
         private void Fill(float x, float y, float w, float h, Rgba col) { if (w > 0f && h > 0f) AvStrokes.Fill(q, x, H - y - h, w, h, col); }
 
@@ -84,7 +72,6 @@ namespace BoscaliSummer.Modules.Autopilot.Presentation
 
         private void Ring(float cx, float cy, float r, float w, Rgba col, int segs = 48) => AvStrokes.Ring(q, cx, H - cy, r, segs, w, col);
 
-        /// <summary>The 4 corner brackets of a focused row, inset 4 px.</summary>
         private void Brackets(MenuRect r, Rgba col)
         {
             float a = 4f, arm = 9f, w = 2f;
@@ -94,8 +81,6 @@ namespace BoscaliSummer.Modules.Autopilot.Presentation
             Fill(r.R - a - arm, r.B - a - w, arm, w, col); Fill(r.R - a - w, r.B - a - arm, w, arm, col);
         }
 
-        /// <summary>A glyph from the generated table (the NOA pack's shapes at the pack's stroke), scaled to <paramref name="box"/> pixels square around (cx, cy).
-        /// Each segment runs half a stroke past a corner, so the pack's mitred joins close instead of showing a notch.</summary>
         private void Glyph(string id, float cx, float cy, float box, Rgba col)
         {
             if (id == null || !MenuIcons.Table.TryGetValue(id, out IconPoly[] polys)) return;
@@ -119,7 +104,7 @@ namespace BoscaliSummer.Modules.Autopilot.Presentation
                     float dx = bx - ax, dy = by - ay, len = Mathf.Sqrt(dx * dx + dy * dy);
                     if (len < 0.001f) continue;
                     float ex = dx / len * w * 0.5f, ey = dy / len * w * 0.5f;
-                    bool joinA = p.Closed || i > 0, joinB = p.Closed || i < segs - 1; // an open end keeps the pack's butt cap
+                    bool joinA = p.Closed || i > 0, joinB = p.Closed || i < segs - 1;
                     Line(joinA ? ax - ex : ax, joinA ? ay - ey : ay, joinB ? bx + ex : bx, joinB ? by + ey : by, w, col);
                 }
             }
@@ -127,12 +112,10 @@ namespace BoscaliSummer.Modules.Autopilot.Presentation
 
         private static Color Col(Rgba c) => MenuPalette.ToColor(c);
 
-        /// <summary>The refusal pulse: 1 right after a refused press, fading to 0 over <see cref="MenuController.DenySec"/> (the prototype's 180 ms denypulse).</summary>
         private float DenyK() => c.Denying ? Mathf.Clamp01((c.DenyUntil - c.Now) / MenuController.DenySec) : 0f;
 
         private static Rgba Mix(Rgba a, Rgba b, float k) => new Rgba(a.R + (b.R - a.R) * k, a.G + (b.G - a.G) * k, a.B + (b.B - a.B) * k, a.A + (b.A - a.A) * k);
 
-        /// <summary>A greedy word wrap joined with explicit line breaks, redone only when the text, width, face or scale change.</summary>
         private sealed class Wrapped
         {
             private string text;
@@ -154,15 +137,12 @@ namespace BoscaliSummer.Modules.Autopilot.Presentation
         private static readonly string[] Digits = { "0", "1", "2", "3", "4", "5", "6", "7", "8", "9" };
         private static readonly string[] Ups = new string[40], Downs = new string[40];
 
-        /// <summary>"up3" / "down5" chips without building the string every frame.</summary>
         private static string Chip(string[] cache, char arrow, int n)
         {
             n = Math.Max(0, n);
             if (n >= cache.Length) return arrow + n.ToString();
             return cache[n] ??= arrow + n.ToString();
         }
-
-        // ---------------------------------------------------------------- ring
 
         private void PaintRing()
         {
@@ -174,14 +154,14 @@ namespace BoscaliSummer.Modules.Autopilot.Presentation
                 bool sel = i == c.Cat, off = !cat.Available;
                 MenuPalette p = (dockUp && !sel) || off ? D : P;
                 float x = l.DiscX[i], y = l.DiscY[i], rd = l.Rd;
-                // disc
+
                 Disc(x, y, rd, sel ? P.Hub : p.PlateHi);
                 if (sel) { Ring(x, y, rd + 3f, 6f, P.Glow.WithAlpha(0.10f)); Ring(x, y, rd + 6f, 6f, P.Glow.WithAlpha(0.05f)); }
                 if (off) AvStrokes.DashedRing(q, x, H - y, rd, 20, 0.55f, 2f, p.Ink2);
                 else Ring(x, y, rd, 2f, sel ? P.InkHi : p.Ink);
                 float box = rd * 1.12f;
                 Glyph(cat.Icon, x, y, box, sel ? P.InkHi : off ? p.Ink2 : p.Ink);
-                // plate
+
                 bool two = sel || cat.BadgeShow;
                 MenuRect plate = l.Plate(i, two ? cat.Badge : null);
                 Fill(plate, sel ? P.PlateHi : p.Plate);
@@ -199,21 +179,17 @@ namespace BoscaliSummer.Modules.Autopilot.Presentation
                     text.Draw(cat.Badge, MenuFont.Badge, 13f * T, new MenuRect(plate.L + padX, top + lh, plate.R - padX, top + lh + bh), align, Col(badge));
                 }
                 else text.Draw(cat.Label, MenuFont.Plate, 15f * T, new MenuRect(plate.L + padX, plate.T, plate.R - padX, plate.B), align, labelColor);
-                // number key-cap: the live set is the rows once a dock is up, so the ring digits fade
+
                 MenuRect kc = l.KeyCap[i];
                 float opacity = dockUp ? (sel ? 0.55f : 0.15f) : 1f;
                 Rgba kcInk = sel ? P.InkHi : p.Ink2, kcLine = sel ? P.InkHi : p.Line.WithAlpha(1f);
-                if (!dockUp && deny > 0f) { kcInk = Mix(kcInk, P.Amber, deny); kcLine = Mix(kcLine, P.Amber, deny); } // a refused press (the ring keys are the live set)
-                if (opacity >= 1f) Fill(kc, p.PlateHi); // a faded cap keeps only its outline and digit: a plate fill would be a dark square over the cockpit
+                if (!dockUp && deny > 0f) { kcInk = Mix(kcInk, P.Amber, deny); kcLine = Mix(kcLine, P.Amber, deny); }
+                if (opacity >= 1f) Fill(kc, p.PlateHi);
                 Frame(kc, 1f, P.Fade(kcLine, opacity));
                 text.Draw(cat.Key, MenuFont.Badge, 13f * T, kc, MenuTextPool.Align.Center, Col(P.Fade(kcInk, opacity)));
             }
         }
 
-        // ---------------------------------------------------------------- the controller wheel
-
-        /// <summary>The ring as a controller sees a list: one row per slot (glyph in the disc, label over its state on the plate), BACK on the 0 slot and
-        /// MORE on slot 9 of a long list. The aimed slot is the solid one; amber is a danger row, dim a refused one.</summary>
         private void PaintWheel()
         {
             List<MenuRow> items = c.Items;
@@ -252,7 +228,6 @@ namespace BoscaliSummer.Modules.Autopilot.Presentation
             }
         }
 
-        /// <summary>A controller's stick held on something it can enter: a ring closes clockwise round that icon over <see cref="MenuController.DwellSec"/>.</summary>
         private void PaintDwell(int slot)
         {
             float p = c.Dwell;
@@ -262,9 +237,6 @@ namespace BoscaliSummer.Modules.Autopilot.Presentation
             AvStrokes.Arc(q, x, H - y, r, 90f - 360f * p, 90f, 48, 4f, P.InkHi);
         }
 
-        // ---------------------------------------------------------------- hub + bottom console
-
-        /// <summary>The orbit the discs sit on, and a bold arc on the hub's rim under the open category (a thinner one under a category about to open).</summary>
         private void PaintOrbit()
         {
             Ring(l.Cx, l.Cy, l.R, 1f, P.Hair, 96);
@@ -275,7 +247,6 @@ namespace BoscaliSummer.Modules.Autopilot.Presentation
         private void RimArc(float angle, float width, Rgba col) =>
             AvStrokes.Arc(q, l.Cx, H - l.Cy, l.HubR + 7f * l.Rho, 90f - angle - MenuLayout.SectorDeg, 90f - angle + MenuLayout.SectorDeg, 12, width, col);
 
-        /// <summary>The hub names where you are: the open category's glyph and label, or the aircraft at the ring.</summary>
         private void PaintHub()
         {
             Disc(l.Cx, l.Cy, l.HubR, P.Hub);
@@ -287,7 +258,6 @@ namespace BoscaliSummer.Modules.Autopilot.Presentation
             text.Draw(cat.Label, MenuFont.Badge, 13f * T, MenuRect.Of(l.Cx - l.HubR, top + box, 2f * l.HubR, lh), MenuTextPool.Align.Center, Col(P.InkHi));
         }
 
-        /// <summary>The focused action, spelled out on top of the help bar: what it is and what it does (or why it is refused).</summary>
         private void PaintAction()
         {
             if (!roFocus) return;
@@ -303,7 +273,7 @@ namespace BoscaliSummer.Modules.Autopilot.Presentation
         private string roTitle, roDesc;
         private bool roFocus, roValid, roBlocked;
         private readonly Wrapped emptyWrap = new Wrapped();
-        // what the console words were built from: rebuilt only when one of these changes
+
         private MenuRow roRow;
         private MenuCategory roCat;
         private string roLabelSrc, roDescSrc, roVerbSrc;
@@ -320,8 +290,6 @@ namespace BoscaliSummer.Modules.Autopilot.Presentation
             roTitle = ro.Title; roDesc = ro.Desc;
             roRow = row; roCat = c.Category; roLabelSrc = label; roDescSrc = desc; roVerbSrc = row.Verb; roValid = true;
         }
-
-        // ---------------------------------------------------------------- title, hint, toast, pointer
 
         private void PaintHint()
         {
@@ -346,7 +314,6 @@ namespace BoscaliSummer.Modules.Autopilot.Presentation
         private MenuDevice hintDevice;
         private bool hintValid, hintFromPointer, hintHolding, hintLocked, hintRoot, hintNeedsHold;
 
-        /// <summary>The hint bar's words, rebuilt only when something they say changed (they concatenate and split strings).</summary>
         private MenuHintParts Hint()
         {
             MenuRow row = c.FocusedRow;
@@ -383,7 +350,6 @@ namespace BoscaliSummer.Modules.Autopilot.Presentation
             }
         }
 
-        /// <summary>A controller picking on the ring: a small reticle where the stick points and a dashed line from the hub. The mouse has its own cursor.</summary>
         private void PaintPointer()
         {
             if (c.Device != MenuDevice.Pad || c.DockFocus) return;
@@ -404,8 +370,6 @@ namespace BoscaliSummer.Modules.Autopilot.Presentation
             }
             Fill(px - 1.2f * u, py - 1.2f * u, 2.4f * u, 2.4f * u, P.InkHi);
         }
-
-        // ---------------------------------------------------------------- leader
 
         private void PaintLeaderAndDock()
         {

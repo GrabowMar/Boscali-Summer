@@ -3,7 +3,6 @@ using UnityEngine;
 
 namespace NOAvionics
 {
-    /// <summary>The one hero reading of a page: mono value + unit + caption.</summary>
     public sealed class AvReadout : AvPart
     {
         private readonly TMP_Text value, unit, caption;

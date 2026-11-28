@@ -6,15 +6,8 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 {
-    /// <summary>
-    /// The TAC BOARD's options on the HUD tab, written only through <see cref="ITacBoardSettings"/> (the Hud module owns the board and its config; this console never
-    /// imports it). Three groups: the board itself, its major parts and the extras. SCOPE (ON, OFF) is also the C-menu's HUD row. Client-local: the board takes a change on its next 10 Hz tick, so a pilot sees it
-    /// in flight and there is no preview here. Every control but RESET and the kill feed and map restyle (which stay when the board is off) waits on the board's own switch, as the immersion page waits on its master.
-    /// </summary>
     internal sealed partial class SettingsMfdPanel
     {
-        // Index = the enum's value, so the controls write a choice's index straight to the contract.
-        // SCOPE is listed ON, OFF (the contract enum is Manual, Off, Auto; Manual is retired and reads as Auto): ScopeModes maps a segment back to the enum.
         private static readonly string[] BoardScopeNames = { "ON", "OFF" };
         private static readonly BoardScopeMode[] ScopeModes = { BoardScopeMode.Auto, BoardScopeMode.Off };
         private static readonly string[] BoardScopeBriefs =
@@ -96,12 +89,11 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 board.ResetToDefaults();
                 Echo("TAC BOARD options reset to defaults.");
                 Changed();
-                flow.Ticker.TickNow(); // the controls read the new values now, not at the next 2 Hz tick
+                flow.Ticker.TickNow();
             }, AvButtonStyle.Default, AvIcon.Refresh)).Controls[0];
             reset.Help = "Put every TAC BOARD option back to its default. Nothing else changes.";
         }
 
-        /// <summary>A labelled choice strip (SCOPE, DECLUTTER): one segment per name, the latched one read from <paramref name="get"/>.</summary>
         private AvSegmented BoardStrip(AvFlow flow, int page, string label, string[] names, string[] briefs, Func<int> get, Action<int> set,
             Func<bool> enabled, Func<string> reason)
         {
@@ -128,7 +120,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             return strip;
         }
 
-        /// <summary>A float option as a dial that steps by <paramref name="step"/> inside min..max (a typed value, not a config entry: the contract is the only way in).</summary>
         private SetRingCell BoardRing(AvFlow flow, SetRingRow row, int page, string title, Func<float> get, Action<float> set, float min, float max,
             float step, Func<float, string> text, string help, Func<bool> enabled, Func<string> reason) =>
             Ring(flow, row, page, title, () => text(get()), () => Mathf.Clamp01((get() - min) / (max - min)),

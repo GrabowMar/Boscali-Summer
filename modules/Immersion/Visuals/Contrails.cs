@@ -6,14 +6,6 @@ using UnityEngine.Rendering;
 
 namespace BoscaliSummer.Modules.Immersion.Visuals
 {
-    /// <summary>
-    /// Contrails (2026-10-27): every running jet nozzle above <see cref="FloorAlt"/> (sea level datum) draws a ribbon that
-    /// widens from engine size to a broad band and drifts with the mission wind, then fades over <see cref="Life"/> seconds.
-    /// One particle system per nozzle in Datum space (floating-origin safe), one ribbon particle per <see cref="Spacing"/> m,
-    /// at most <see cref="MaxEmitters"/> live trails. A trail that stops (descent, engine off, destroyed) is left to fade and a
-    /// new one starts on return, so a ribbon never bridges the gap. Wind is set at birth only.
-    /// ponytail: altitude band only, no temperature/humidity test; read Weather's air column if contrails should vary by day.
-    /// </summary>
     internal sealed class Contrails
     {
         private const float FloorAlt = 7500f, FullAlt = 9000f, CeilingAlt = 16000f, Reach = 40000f, Spacing = 40f, Life = 90f;
@@ -57,7 +49,7 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
                     for (int j = 0; j < jets.Length; j++) Step(jets[j], strength, light);
                 }
             }
-            // Anything not fed this frame stops emitting and fades on its own.
+
             for (int i = live.Count - 1; i >= 0; i--)
             {
                 Trail trail = byNozzle[live[i]];
@@ -164,7 +156,6 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
             return system;
         }
 
-        /// <summary>The shared smoke puff material with a band texture: soft across the ribbon, even along it (also the wingtip vapour's).</summary>
         internal static Material Material()
         {
             if (material != null) return material;

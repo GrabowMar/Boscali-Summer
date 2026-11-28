@@ -5,12 +5,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Vanguard.Runtime
 {
-    /// <summary>
-    /// Writes <see cref="VanguardPrices"/> onto the loaded bundle's assets on every peer (the loadout menu, the host's charges
-    /// and the kill rewards all read them), so a price change needs no bundle rebuild. Blueprinter applies its bundle patches
-    /// while the first GameWorld loads, after sceneLoaded, which puts the baked values back: a 1 Hz probe on the MALD-X
-    /// definition re-applies whenever it drifts (sim 2026-10-25, vg-economy). Idempotent. Carries <see cref="VanguardLabels"/> too.
-    /// </summary>
     internal sealed class VanguardPricing : MonoBehaviour, ISceneService
     {
         private float nextProbe;
@@ -30,7 +24,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
 
         private int labelledMounts;
 
-        // Also re-applies once the runtime stores have joined the mount list, so they get their icons.
         private bool Drifted()
         {
             Encyclopedia encyclopedia = GameAccess.EncyclopediaOrNull;

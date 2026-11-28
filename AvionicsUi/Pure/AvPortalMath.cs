@@ -2,10 +2,8 @@ using System.Collections.Generic;
 
 namespace NOAvionics
 {
-    /// <summary>Pure geometry for the Portal widgets (hazard stripes, heat grid, equalizer bars, dial ticks).</summary>
     public static class AvPortalMath
     {
-        /// <summary>Sutherland-Hodgman clip of a convex polygon to an axis-aligned rectangle.</summary>
         public static AvV2[] ClipToRect(AvV2[] poly, float x0, float y0, float x1, float y1)
         {
             var cur = new List<AvV2>(poly);
@@ -43,7 +41,6 @@ namespace NOAvionics
             return new AvV2(a.X + dx * u, y);
         }
 
-        /// <summary>45-degree hazard stripes (band = half the period) covering a rectangle, each clipped to it.</summary>
         public static List<AvV2[]> HazardStripes(float x0, float y0, float x1, float y1, float period)
         {
             var list = new List<AvV2[]>();
@@ -60,7 +57,6 @@ namespace NOAvionics
             return list;
         }
 
-        /// <summary>Stable fake hardware serial for a console id (decoration only): "SN 04A7".</summary>
         public static string Serial(string id)
         {
             uint h = 2166136261u;

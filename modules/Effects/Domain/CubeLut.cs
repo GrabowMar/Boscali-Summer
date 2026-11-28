@@ -3,16 +3,10 @@ using System.Globalization;
 
 namespace BoscaliSummer.Modules.Effects.Domain
 {
-    /// <summary>
-    /// Reads the <c>.cube</c> 3D LUT text format (Resolve, Photoshop, every free LUT pack) and
-    /// resamples it to the strip URP's Color Lookup accepts: <c>size*size</c> wide, <c>size</c>
-    /// high, blue picks the slice, red runs along x inside it, green up y. Engine-free.
-    /// </summary>
     internal static class CubeLut
     {
         public const int MaxSize = 65;
 
-        /// <summary>RGB triples, red fastest, then green, then blue. Null when the text is not a complete 3D LUT.</summary>
         public static float[] Parse(string text, out int size)
         {
             size = 0;
@@ -27,8 +21,6 @@ namespace BoscaliSummer.Modules.Effects.Domain
                 string[] parts = line.Split(blanks, StringSplitOptions.RemoveEmptyEntries);
                 if (char.IsLetter(line[0]))
                 {
-                    // ponytail: TITLE and DOMAIN_MIN/MAX are skipped, so the 0..1 domain is assumed
-                    // (true of display LUTs); honour DOMAIN_* here if a scene-referred LUT ever matters.
                     if (parts[0] != "LUT_3D_SIZE") continue;
                     if (parts.Length < 2 || !int.TryParse(parts[1], out size) || size < 2 || size > MaxSize) return null;
                     data = new float[size * size * size * 3];
@@ -42,7 +34,6 @@ namespace BoscaliSummer.Modules.Effects.Domain
             return data != null && filled == data.Length ? data : null;
         }
 
-        /// <summary>RGBA32 rows for a <c>size*size</c> by <c>size</c> strip, first row = green 0, trilinear resample.</summary>
         public static byte[] Bake(float[] cube, int cubeSize, int size)
         {
             var pixels = new byte[size * size * size * 4];

@@ -2,18 +2,6 @@ using BepInEx.Configuration;
 
 namespace BoscaliSummer.Core.Config
 {
-    /// <summary>
-    /// The settings whose host value is the one that counts. A client joining a server takes
-    /// these values from the host for the length of the session, so its prices, gates, timers
-    /// and panels match what the host enforces; everything else (presentation, sound, keys,
-    /// the HUD, the look of the map) stays the player's own.
-    ///
-    /// <para>Named through the settings objects, so a renamed key cannot quietly drop out of
-    /// the list. Left out
-    /// on purpose: the master switches (read once at startup, so a session value would change
-    /// nothing), <c>Command.GridCellSizeMetres</c> (built once per peer, and only draws the map
-    /// on a client) and the free-text keys the host alone reads.</para>
-    /// </summary>
     internal static class HostAuthority
     {
         public static ConfigEntryBase[] Entries(ModConfiguration s) => new ConfigEntryBase[]
@@ -65,15 +53,9 @@ namespace BoscaliSummer.Core.Config
             s.Weather.TapeMoves, s.Weather.Pace, s.Weather.MinConditions, s.Weather.MaxConditions,
             s.Weather.WindVariability, s.Weather.TurbulenceMultiplier,
 
-            // The host's bypasses decide what it accepts, so a client must predict with them.
             s.Diagnostics.BypassRequirements, s.Diagnostics.DisableOpsCooldowns,
         };
 
-        /// <summary>
-        /// Master switches of the modules the host runs for everyone. They are read at startup,
-        /// so a session cannot change them; the handshake only compares them, so a client whose
-        /// switches differ from the host's is told which ones, instead of meeting empty panels.
-        /// </summary>
         public static ConfigEntryBase[] Switches(ModConfiguration s) => new ConfigEntryBase[]
         {
             s.Progression.Enabled, s.Support.Enabled, s.Command.Enabled, s.HighCommand.Enabled,
@@ -81,7 +63,6 @@ namespace BoscaliSummer.Core.Config
             s.Trenches.Enabled, s.Weather.Enabled,
         };
 
-        /// <summary>The name one entry travels under: section and key, which both peers bind alike.</summary>
         public static string Key(ConfigEntryBase entry) =>
             entry.Definition.Section + "/" + entry.Definition.Key;
     }

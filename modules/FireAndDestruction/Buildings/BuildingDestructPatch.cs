@@ -7,14 +7,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Fire
 {
-    /// <summary>
-    /// Visual aftermath at the native destruction endpoint: release the fallen building's
-    /// impact residue, lay a ground scar (ash for tree rows), and register the
-    /// persistent ruin. Covers every death route — server blast kills, fire burnout and
-    /// client gunfire deaths relayed through the building-states sync — including the
-    /// late-join replay. The prefix captures the footprint before vanilla spawns its
-    /// debris prefab as a child of the dying building.
-    /// </summary>
     [HarmonyPatch]
     internal static class BuildingDestructPatch
     {
@@ -42,7 +34,7 @@ namespace BoscaliSummer.Fire
         {
             __state = null;
             if (__instance == null) return;
-            // The carver probes street level; prepare it first so the capture below can use it.
+
             if (__instance.name.IndexOf("TreeRow", System.StringComparison.OrdinalIgnoreCase) < 0)
                 BuildingCarver.Instance?.PrepareCollapse(__instance);
             __state = Capture(__instance);
@@ -64,18 +56,14 @@ namespace BoscaliSummer.Fire
                 BuildingHitLedger.Instance?.StampGroundScar(
                     __state.ScarPosition, __state.HalfExtents.x * 2f, __state.HalfExtents.y * 2f);
             }
-            // The 8 m dedup inside RegisterRuin absorbs the fire-burnout demolitions that
-            // already registered, and the message echo of this same death on remotes.
-            // Late-join replay runs Destruct with a fresh level clock, so ancient ruins
-            // get their scar and smoulder but no new collapse burst.
+
             bool custom = !__state.TreeRow && BuildingCarver.Instance != null &&
                 BuildingCarver.Instance.Collapse(__state.BuildingId, __state.Wreck, Time.timeSinceLevelLoad >= 10f);
             RuinAftermathManager manager = RuinAftermathManager.Instance;
             manager?.RegisterRuin(
                 __state.RuinPosition, __state.HalfExtents, 0f,
                 GameAccess.IsServer(), Time.timeSinceLevelLoad >= 10f, !custom);
-            // Native colliders and obstacle remain untouched; unknown types retain native visuals.
-            // Replay skips that prefab; only then add a renderer-only copy, without new collision.
+
             if (!custom && !__state.TreeRow && Time.timeSinceLevelLoad < 10f && __state.DestroyedFacade != null)
                 manager?.AttachFacade(__state.RuinPosition, __state.DestroyedFacade, true);
         }
@@ -131,8 +119,7 @@ namespace BoscaliSummer.Fire
                 geometry.HalfExtents = new Vector2(
                     Mathf.Max(3f, bounds.extents.x), Mathf.Max(3f, bounds.extents.z));
                 Vector3 anchor = bounds.center;
-                // Native building meshes extend below their placement pivot as buried foundations,
-                // sometimes far below; prefer the carver's probed street level when it has one.
+
                 float ground = BuildingCarver.Instance != null && BuildingCarver.Instance.TryStreetLevel(building, out float street)
                     ? street : Mathf.Max(building.transform.position.y, bounds.min.y);
                 anchor.y = ground + 0.5f;
@@ -152,8 +139,6 @@ namespace BoscaliSummer.Fire
 
         private static List<RuinDebrisPool.FacadePiece> CaptureDestroyedPrefab(MapBuilding building)
         {
-            // Vanilla skips spawning rubble during early scene/late-join replay. Transform the
-            // prefab's static meshes without instantiating its colliders, particles or scripts.
             GameObject prefab = DestroyedPrefab?.GetValue(building) as GameObject;
             if (prefab == null) return null;
             List<RuinDebrisPool.FacadePiece> pieces = RuinDebrisPool.CaptureFacade(prefab.transform);

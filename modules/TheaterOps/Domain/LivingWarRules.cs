@@ -4,7 +4,6 @@ using BoscaliSummer.Core.Contracts;
 
 namespace BoscaliSummer.Modules.TheaterOps.Domain
 {
-    /// <summary>One front as the review read it: where, what stands around it (3 km presence ring and the reach ring) and what kind of front it is.</summary>
     internal readonly struct WarFrontRead
     {
         internal readonly string Key, Name;
@@ -42,7 +41,6 @@ namespace BoscaliSummer.Modules.TheaterOps.Domain
         internal WarOffer(TheaterOpKind kind, WarFrontRead front, float score) { Kind = kind; Front = front; Score = score; }
     }
 
-    /// <summary>Pure, bounded staff choices. A proposal needs physical forces and a map fix (annex 01 E3), and every constant of the staff's clock lives here.</summary>
     internal static class LivingWarRules
     {
         internal const int MaximumFronts = 8, MaximumOffers = 3, MaximumPlaces = 128, MaximumBasePosts = 32, ReservedBaseSlots = 2;
@@ -50,17 +48,14 @@ namespace BoscaliSummer.Modules.TheaterOps.Domain
             FirstDealSeconds = 15f, StaffPickHumanSeconds = 45f, StaffPickAiSeconds = 5f, PickLockSeconds = 120f,
             CallOffVetoSeconds = 180f, EndVetoSeconds = 120f, RewardCooldownSeconds = 300f,
             FollowRadius = 6000f, FollowStep = 1500f, AssaultRadius = 8000f, DefendRadius = 6000f, ReconRadius = 10000f,
-            // ControlFieldCore.PresenceThreshold in Command; a module may not name another's namespace, so the value is repeated here.
+
             PresenceThreshold = 0.05f;
 
-        /// <summary>Carriers and the force ratio count friendly ground inside ground's own reach (20 km).</summary>
         internal static float ReachRadius => GroundTasking.ReachMeters;
 
-        /// <summary>What an operation of this kind asks of a sortie.</summary>
         internal static FocusRole RoleOf(TheaterOpKind kind) =>
             kind == TheaterOpKind.Assault ? FocusRole.Assault : kind == TheaterOpKind.Defend ? FocusRole.Defend : kind == TheaterOpKind.Recon ? FocusRole.Recon : FocusRole.None;
 
-        /// <summary>Index in the ranking of the best own-base defence that has no card in the deck and is not the live operation's front; -1 when there is none.</summary>
         internal static int UrgentDefence(IReadOnlyList<WarOffer> ranked, IReadOnlyList<DeckCard> deck, string excludeKey)
         {
             for (int i = 0; ranked != null && i < ranked.Count; i++)
@@ -77,12 +72,6 @@ namespace BoscaliSummer.Modules.TheaterOps.Domain
         internal static float RadiusOf(TheaterOpKind kind) =>
             kind == TheaterOpKind.Defend ? DefendRadius : kind == TheaterOpKind.Recon ? ReconRadius : AssaultRadius;
 
-        /// <summary>
-        /// Score above 0 means the front is offered as <paramref name="kind"/>; otherwise <paramref name="reject"/> says why not. First match wins:
-        /// a bad, gone or vetoed front; no presence; a held front with a hostile near is a DEFEND (a base is its own presence); a quiet held front;
-        /// then ASSAULT and RECON, which need steering and a carrier. <paramref name="defence"/> is what the defender's politics adds to the
-        /// assault ratio (SHIELD: 1.5).
-        /// </summary>
         internal static float Evaluate(in WarFrontRead front, TheaterWarPosture posture, in WarCapability cap, bool vetoed,
             out TheaterOpKind kind, out WarReject reject, float defence = 1f)
         {
@@ -109,7 +98,7 @@ namespace BoscaliSummer.Modules.TheaterOps.Domain
                 kind = TheaterOpKind.Recon;
                 return 1f + (front.Objective ? 1f : 0f) + front.Pressure;
             }
-            // Counts are observed local presence, not a combat-power prediction.
+
             int theirs = Math.Max(0, front.ReachHostile);
             if (front.ReachFriendlyGround < theirs * PostureRule.Ratio(posture) * (defence > 1f ? defence : 1f)) { reject = WarReject.PostureRatio; return float.NegativeInfinity; }
             kind = TheaterOpKind.Assault;
@@ -117,10 +106,6 @@ namespace BoscaliSummer.Modules.TheaterOps.Domain
             return 3f + appetite + Math.Min(8, ours) - Math.Min(8, theirs) * .8f + front.Pressure * 2f + (front.Objective ? 2f : 0f);
         }
 
-        /// <summary>
-        /// Ranks the offers (best first, ties by key, at most MaximumFronts) and counts every reject. Only the first MaximumFronts fronts are candidates.
-        /// <paramref name="isVetoed"/> may be null.
-        /// </summary>
         internal static void Choose(IReadOnlyList<WarFrontRead> fronts, TheaterWarPosture posture, in WarCapability cap,
             Func<WarFrontRead, bool> isVetoed, List<WarOffer> ranked, out RejectTally tally, float defence = 1f)
         {

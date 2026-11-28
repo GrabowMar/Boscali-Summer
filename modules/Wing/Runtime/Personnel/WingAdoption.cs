@@ -5,16 +5,10 @@ using BoscaliSummer.Modules.Wing.Domain;
 using BoscaliSummer.Modules.Wing.Configuration;
 namespace BoscaliSummer.Modules.Wing.Runtime
 {
-    /// <summary>Takes command of a faction aircraft already flying (spec M3 §5; SUPPLY's ADOPT, OrderKind.Recruit): the wing adopts it, and the player pays
-    /// Squadron/RecruitmentCostRate of its value from the allocation once per aircraft (<see cref="CallCost.Recruit"/>;
-    /// free with Squadron/SandboxFreeCalls). Nothing is refunded when it goes home: the command was bought, not the
-    /// airframe.</summary>
     internal static class WingAdoption
     {
         private static readonly HashSet<PersistentID> paidAircraft = new HashSet<PersistentID>();
 
-        /// <param name="committed">What the aircraft quoted before this one in the same press cost: each is checked against the balance
-        /// they leave, not the whole allocation.</param>
         public static CallQuote Quote(Aircraft aircraft, float committed = 0f)
         {
             GameManager.GetLocalPlayer(out Player player);

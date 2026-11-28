@@ -7,8 +7,6 @@ using BoscaliSummer.Modules.Wing.Runtime;
 using BoscaliSummer.Modules.Wing.Networking;
 namespace BoscaliSummer.Modules.Wing.Presentation
 {
-    /// <summary>TACTICAL's wing table and its scope (spec 2026-10-04 §4.2): ALL, an element row and a member row set who orders go to
-    /// (shift adds a member).</summary>
     internal sealed partial class WmcTactical
     {
         private const float FlashSeconds = 0.35f;
@@ -42,7 +40,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             last.Rescope();
         }
 
-        /// <summary>Orders go to element <paramref name="e"/> (its row in the table).</summary>
         private void PickElement(int e)
         {
             if (last == null) return;
@@ -59,11 +56,10 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             if (last == null || id == 0u) return;
             if (shift) last.Selection.Toggle(id);
             else last.Selection.SelectOnly(id);
-            // Review P3 I3: an order pressed right after the click goes to what the click chose.
+
             last.Rescope();
         }
 
-        /// <summary>The aircraft in scope flash once (an order went to them).</summary>
         private void FlashScope() => flashUntil = WmcMotion.Reduced ? 0f : Time.unscaledTime + FlashSeconds;
 
         private void OpenSupply() => WmcPanel.Instance?.Show(WmcTabs.Supply);

@@ -4,11 +4,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Chatter.Runtime
 {
-    /// <summary>
-    /// A generated key-up click and squelch tail frame recorded transmissions (a new line re-times the tail, so a cut line gets none). Both follow the military volume
-    /// through the game's interface mixer. Fails closed: one
-    /// exception and the radio is silent until the next mission.
-    /// </summary>
     internal static class ChatterAudio
     {
         private const float MinimumGap = 0.35f;
@@ -52,7 +47,6 @@ namespace BoscaliSummer.Modules.Chatter.Runtime
             keySource.outputAudioMixerGroup = tailSource.outputAudioMixerGroup = sound.InterfaceMixer;
         }
 
-        /// <summary>A line goes on air and holds the channel for <paramref name="seconds"/>.</summary>
         public static void Transmit(float seconds)
         {
             if (unavailable || Application.isBatchMode || !ChatterHost.Receiving || volume <= 0f) return;
@@ -79,7 +73,6 @@ namespace BoscaliSummer.Modules.Chatter.Runtime
             }
         }
 
-        /// <summary>A short rising blip (Core/Fx/Sfx ui-confirm): an order went out to the whole wing.</summary>
         public static void Chime()
         {
             if (unavailable || Application.isBatchMode || !ChatterHost.Receiving || volume <= 0f) return;

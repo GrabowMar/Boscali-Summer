@@ -5,17 +5,8 @@ using UnityEngine;
 using BoscaliSummer.Modules.Wing.Runtime;
 namespace BoscaliSummer.Modules.Wing.Presentation
 {
-    /// <summary>Where a world point is drawn on the maximized map, in the overlay layer's local space. Boscali Summer's 3D map
-    /// relief (on by default) renders the map through its own tilted camera, moves the game's icons there and answers the cursor
-    /// from that camera; drawn flat (world × mapDisplayFactor) WMC's legs and rings landed kilometres away from the icons and the
-    /// clicked point (in-game 2026-09-28: a MOVE leg ran off toward the map's corner). While the relief draws, points go through
-    /// its projection; otherwise, and when Boscali is absent, they stay flat.</summary>
     internal static class WmcMapProjection
     {
-        // Spelled in two halves on purpose: the arch test treats any literal
-        // "BoscaliSummer.Modules.<Sibling>" as a sibling import, while this probe is
-        // deliberately late-bound and fail-closed (see Look). Follow-up: replace it
-        // with a Core/Contracts seam implemented by the Command module.
         private const string ReliefType = "BoscaliSummer.Modules."
             + "Command.Presentation.MapUi.MfdTerrainRelief";
 
@@ -26,7 +17,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
         private static Func<int> revision;
         private static ProjectFn project;
 
-        /// <summary>The relief is drawing now: points are projected, and they move when its camera does.</summary>
         public static bool Relief
         {
             get
@@ -45,10 +35,8 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             }
         }
 
-        /// <summary>Changes whenever the relief's camera moved (orbit, pan, zoom); 0 without the relief.</summary>
         public static int Revision => Relief && revision != null ? revision() : 0;
 
-        /// <summary><paramref name="x"/>, <paramref name="z"/> (world metres) in <paramref name="layer"/>'s local space.</summary>
         public static Vector3 At(DynamicMap map, Transform layer, float x, float z)
         {
             float f = map.mapDisplayFactor;
@@ -59,8 +47,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             return new Vector3(local.x, local.y, 0f);
         }
 
-        // ponytail: reflection into Boscali Summer's internal relief (both mods are the user's); a shared NOAvionics map-projection
-        // hook replaces it if the relief is ever renamed. A miss logs once and leaves the flat map.
         private static void Look()
         {
             looked = true;

@@ -6,14 +6,6 @@ using UnityEngine.UI;
 
 namespace BoscaliSummer.Modules.Events.Presentation
 {
-    /// <summary>
-    /// The field archive: a local recognition and reference library, floating over the map on kit v2's
-    /// <see cref="AvWindow"/> chrome. Under the library's header band and its shelf tabs the window is two
-    /// panes: the open drawer's index on the left, the selected record on the right (a unit's recognition
-    /// card, an event dossier, or a volume typeset as a field-manual page). The game's encyclopedia is read
-    /// when the window opens and dropped when it closes; the model viewer exists only while a unit card is up.
-    /// The window is sized to the screen and each pane scrolls on its own, so nothing is taller than the window.
-    /// </summary>
     internal sealed class EventDeskArchive : MonoBehaviour
     {
         private const float MaxWidth = 1360f;
@@ -21,7 +13,6 @@ namespace BoscaliSummer.Modules.Events.Presentation
         private const float ScreenMargin = 40f;
         private const int SortingOrder = 30003;
 
-        // AvWindow chrome the pane height is carved out of.
         private const float TitleHeight = 30f;
 
         private readonly ArchiveLibrary library = new ArchiveLibrary();
@@ -44,7 +35,6 @@ namespace BoscaliSummer.Modules.Events.Presentation
 
         internal bool IsOpen => open;
 
-        /// <summary>The canvas-unit size of the screen the window is scaled to (1920x1080 reference, Expand).</summary>
         internal static Vector2 ScreenUnits()
         {
             float scale = Mathf.Min(Screen.width / 1920f, Screen.height / 1080f);
@@ -54,10 +44,6 @@ namespace BoscaliSummer.Modules.Events.Presentation
 
         internal static EventDeskArchive Create() => Create(null, ScreenUnits());
 
-        /// <summary>
-        /// Creates the archive under its own scaled overlay canvas, or, for the offline harness, under
-        /// <paramref name="parent"/> (an existing canvas) at the given screen size.
-        /// </summary>
         internal static EventDeskArchive Create(Transform parent, Vector2 screenUnits)
         {
             var go = new GameObject("BoscaliFieldArchive", typeof(RectTransform));
@@ -82,7 +68,6 @@ namespace BoscaliSummer.Modules.Events.Presentation
             return archive;
         }
 
-        /// <summary>Opens the library at a shelf (<see cref="ArchiveShelf"/>) and a record on it.</summary>
         internal void Show(int initialShelf, int record = 0)
         {
             if (!open)
@@ -149,7 +134,7 @@ namespace BoscaliSummer.Modules.Events.Presentation
             float width = Mathf.Clamp(screenUnits.x - 2f * ScreenMargin, 760f, MaxWidth);
             float height = Mathf.Clamp(screenUnits.y - 2f * ScreenMargin, 480f, MaxHeight);
             bool compact = height < 620f;
-            // The host is a proper canvas, so the window builds under it instead of becoming a root canvas.
+
             window = AvWindow.Build(transform, "field-archive", "DIRECTORATE / FIELD ARCHIVE", width, height, SortingOrder);
             window.Closed += Close;
             window.CloseControl.Help = "Close the field archive (Esc).";
@@ -159,14 +144,11 @@ namespace BoscaliSummer.Modules.Events.Presentation
             tabs = p.Add(new ShelfTabsPart(p.Content, compact));
             tabs.Picked = target => SelectShelf(target);
 
-            // Pane height: the body minus the header band, the tab row, the flow's top/bottom pad and the gaps.
             float bodyHeight = height - TitleHeight - AvGridTokens.Footer;
             float paneHeight = Mathf.Max(200f, bodyHeight - 2f * AvGridTokens.Pad - header.Measure(p.Inner) -
                 tabs.Measure(p.Inner) - 2f * AvGridTokens.Gap);
             panes = p.Add(new ArchivePanesPart(p.Content, window.Ticker, p.Inner, paneHeight));
 
-            // The index fills its pane: heading, as many 30 px lines as fit beside the pager line, and the drawer's
-            // foot (its leaders and its label), which a compact window has no room for.
             indexHead = panes.Left.Flow.Add(new IndexHeadPart(panes.Left.Content));
             indexRoom = paneHeight - 2f * AvGridTokens.Pad - indexHead.Measure(0f) - 3f * AvGridTokens.Gap;
             int lines = Mathf.Clamp(Mathf.FloorToInt((indexRoom - (AvGridTokens.Row + 6f) - (compact ? 0f : 72f)) / 32f), 4, 40);
@@ -177,7 +159,6 @@ namespace BoscaliSummer.Modules.Events.Presentation
             indexFoot.Picked = Select;
             indexFoot.SetShown(!compact);
 
-            // One record part per kind of record; only the one in use is shown, and it takes the pane's spare height.
             card = panes.Right.Flow.Add(new UnitCardPart(panes.Right.Content) { ViewHeight = paneHeight - 2f * AvGridTokens.Pad }, 1f);
             dossier = panes.Right.Flow.Add(new EventDossierPart(panes.Right.Content), 1f);
             volume = panes.Right.Flow.Add(new VolumePart(panes.Right.Content), 1f);
@@ -272,7 +253,6 @@ namespace BoscaliSummer.Modules.Events.Presentation
                 index.Reveal(selected);
                 if (showCard)
                 {
-                    // The model first: binding the card then frames it once, at the plate's new shape.
                     ArchiveRecord unit = library.Card(shelf, selected);
                     bool hasModel = false;
                     try
@@ -300,7 +280,6 @@ namespace BoscaliSummer.Modules.Events.Presentation
                 }
             }
 
-            // Lay the panes out now, so a volume can be scrolled to the entry that was picked.
             panes.Relayout();
             if (!showCard && !showDossier && count > 0) panes.Right.ScrollTo(volume.SectionTop(selected));
             else panes.Right.ScrollToTop();
@@ -309,11 +288,6 @@ namespace BoscaliSummer.Modules.Events.Presentation
                 "\nESC CLOSES  ·  UP DOWN STEP THE INDEX  ·  LEFT RIGHT CHANGE DRAWER");
         }
 
-        /// <summary>
-        /// The foot of the index. A unit drawer short enough to leave the room, and filed under codes that each
-        /// name one card, lists the card that leads the shelf in each figure; any drawer short enough for it
-        /// gives each index line a second line of filing detail.
-        /// </summary>
         private void BindFoot(int count)
         {
             float width = panes.Left.Flow.Inner;
@@ -332,20 +306,18 @@ namespace BoscaliSummer.Modules.Events.Presentation
                             "Open the " + record.Name.ToLowerInvariant() + " record: it leads this shelf in " + f.Label.ToLowerInvariant() + ".");
                     }
                 indexFoot.End();
-                // The leaders stay only if the whole drawer and its foot fit the pane without scrolling.
+
                 if (pass == 1 || count * 32f + indexFoot.Measure(width) <= indexRoom) break;
             }
             twoLine = indexFoot.Shown && count * 48f + indexFoot.Measure(width) <= indexRoom;
         }
 
-        /// <summary>Releases the model viewer and tells the card its plate is empty.</summary>
         private void DropPreview()
         {
             DisposePreview();
             card.SetPreview(null, false);
         }
 
-        /// <summary>Releases the viewer's camera, light and render target (also on close, when the card may be gone).</summary>
         private void DisposePreview()
         {
             if (preview == null) return;

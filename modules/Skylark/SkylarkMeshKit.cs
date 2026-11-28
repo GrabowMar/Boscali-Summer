@@ -5,7 +5,6 @@ using UnityEngine.Rendering;
 
 namespace BoscaliSummer.Modules.Skylark
 {
-    /// <summary>Shared URP/Lit materials and lightweight procedural mesh builder for Skylark airframe, gear, internal, and cockpit details.</summary>
     internal static class SkylarkMeshKit
     {
         private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
@@ -42,7 +41,6 @@ namespace BoscaliSummer.Modules.Skylark
         internal static Material ConsoleDark => consoleDark != null ? consoleDark : (consoleDark = Coat("ConsoleDark", new Color(.095f, .11f, .125f), .12f, .28f));
         internal static Material SwitchRed => switchRed != null ? switchRed : (switchRed = Coat("SwitchRed", new Color(.62f, .13f, .12f), .15f, .42f));
 
-        /// <summary>Shared emissive-capable material driven per-renderer via <see cref="SetLamp"/> and <see cref="MaterialPropertyBlock"/>.</summary>
         internal static Material LampBase
         {
             get
@@ -86,7 +84,6 @@ namespace BoscaliSummer.Modules.Skylark
             return material;
         }
 
-        /// <summary>Adds triangles and quads into a single flat-shaded mesh without colliders.</summary>
         internal sealed class Builder
         {
             private readonly List<Vector3> vertices = new List<Vector3>();

@@ -7,7 +7,6 @@ using UnityEngine.Rendering;
 
 namespace BoscaliSummer.Modules.Vanguard.Runtime
 {
-    /// <summary>Authored, shared SA-74N artwork. Blender source and runtime export use +Z nose, metres and the body centre as origin.</summary>
     internal static class Sa74Model
     {
         private const string Prefix = "BoscaliSummer.Vanguard.";

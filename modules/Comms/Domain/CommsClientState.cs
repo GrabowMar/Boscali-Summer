@@ -3,7 +3,6 @@ using System.Collections.Generic;
 
 namespace BoscaliSummer.Modules.Comms.Domain
 {
-    /// <summary>One line in the comms log.</summary>
     internal sealed class CommsFeedLine
     {
         public float Time;
@@ -14,45 +13,33 @@ namespace BoscaliSummer.Modules.Comms.Domain
         public CommsChannel Channel;
         public string Text;
 
-        /// <summary>A position the line refers to, for the log's GO TO; NaN when it has none.</summary>
         public float X = float.NaN;
         public float Z = float.NaN;
 
         public bool HasPosition => !float.IsNaN(X) && !float.IsNaN(Z);
     }
 
-    /// <summary>Something that just arrived and may deserve a HUD notice.</summary>
     internal struct CommsArrival
     {
         public CommsTone Tone;
         public string Text;
 
-        /// <summary>The second line; the manager writes bearing and range instead when <see cref="HasPosition"/>.</summary>
         public string Detail;
 
-        /// <summary>Worth the tick: a teammate's ping or an urgent call, never chatter or the other side.</summary>
         public bool Sound;
 
-        /// <summary>World position the notice is about; NaN when it has none.</summary>
         public float X;
         public float Z;
 
         public bool HasPosition => !float.IsNaN(X) && !float.IsNaN(Z);
     }
 
-    /// <summary>
-    /// Everything one peer knows about COMMS: the part of the map its side may see and a log.
-    /// It only ever changes by applying what the host sent, plus the peer's own mute list.
-    /// Pure, so the whole receive path runs under test.
-    /// </summary>
     internal sealed class CommsClientState
     {
         public const int MaxFeed = 60;
 
-        /// <summary>How long after a map or cockpit request a refusal also goes to the HUD.</summary>
         public const float RefusalWatchSeconds = 4f;
 
-        /// <summary>How old a replayed item pretends to be: past its pulse, so a resync never re-pulses the map.</summary>
         public const float ReplayedAgeSeconds = 3600f;
 
         private readonly List<CommsFeedLine> feed = new List<CommsFeedLine>();
@@ -63,21 +50,17 @@ namespace BoscaliSummer.Modules.Comms.Domain
 
         public CommsBoard Board { get; } = new CommsBoard();
 
-        /// <summary>This peer's own id; posts from it make no HUD noise.</summary>
         public ulong LocalId;
 
-        /// <summary>This peer's side; an ALL post from any other side is announced as such, quietly.</summary>
         public int LocalFaction;
 
         public string Notice { get; private set; }
         public bool NoticeIsError { get; private set; }
         public float NoticeAt { get; private set; } = float.NegativeInfinity;
 
-        /// <summary>Moves whenever something the panel lists changes.</summary>
         public int Revision { get; private set; }
         public IReadOnlyList<CommsFeedLine> Feed => feed;
 
-        /// <summary>Players this peer has heard from, by id, for the mute list.</summary>
         public IReadOnlyDictionary<ulong, string> Seen => seen;
 
         public bool IsMuted(ulong author) => author != LocalId && muted.Contains(author);
@@ -103,18 +86,12 @@ namespace BoscaliSummer.Modules.Comms.Domain
             Revision++;
         }
 
-        /// <summary>
-        /// This player changed sides: drop everything the old side could see now, rather than
-        /// leaving its marks up until the new side's snapshot lands. The log stays; it is a
-        /// record of what was heard.
-        /// </summary>
         public void ForgetSide()
         {
             Board.Clear();
             Revision++;
         }
 
-        /// <summary>Take the arrivals gathered since the last call.</summary>
         public void DrainArrivals(List<CommsArrival> into)
         {
             into.AddRange(arrivals);
@@ -128,7 +105,6 @@ namespace BoscaliSummer.Modules.Comms.Domain
 
         public void Apply(CommsEnvelope e, float now)
         {
-            // Reserved legacy wire values must not restore removed social content.
             if ((e.Event == CommsEvent.Item && e.Kind == (byte)CommsItemKind.Sticker) ||
                 e.Event == CommsEvent.Poll || e.Event == CommsEvent.Rps ||
                 e.Event == CommsEvent.Hunt || e.Event == CommsEvent.Scores ||
@@ -154,11 +130,6 @@ namespace BoscaliSummer.Modules.Comms.Domain
             }
         }
 
-        /// <summary>
-        /// A local message for the status strip: a refusal the peer made itself, or a tip. A
-        /// refusal of something done on the map or in the cockpit also goes to the HUD, where
-        /// the player is looking.
-        /// </summary>
         public void SetNotice(string text, bool error, float now, bool hud = false)
         {
             Notice = CommsText.Clean(text, 60);
@@ -167,14 +138,11 @@ namespace BoscaliSummer.Modules.Comms.Domain
             if (hud && error && Notice.Length > 0) Arrive(0UL, CommsTone.Caution, "COMMS · " + Notice, null, sound: false);
         }
 
-        /// <summary>A map or cockpit request just went up: a refusal in the next few seconds belongs on the HUD.</summary>
         public void WatchRefusal(float now) => refusalWatchUntil = now + RefusalWatchSeconds;
-
-        // ---- Events ------------------------------------------------------------------------
 
         private void ApplyNotice(CommsEnvelope e, float now)
         {
-            if ((e.Flags & CommsFlags.Retry) != 0) return; // for the manager's resync, not for the player
+            if ((e.Flags & CommsFlags.Retry) != 0) return;
             bool error = (e.Flags & CommsFlags.Self) == 0;
             bool hud = error && now <= refusalWatchUntil;
             if (hud) refusalWatchUntil = float.NegativeInfinity;
@@ -206,7 +174,6 @@ namespace BoscaliSummer.Modules.Comms.Domain
             Board.Add(item, false, null);
             Revision++;
 
-            // A call's own mark is announced by the call's line; a replay was announced before.
             if (!isNew || replay || item.IsCall || item.Kind != CommsItemKind.Ping || !CommsCatalog.ValidPing(item.Style)) return;
             PingKind kind = CommsCatalog.Pings[item.Style];
             bool foreign = Foreign(item.Channel, item.Faction);
@@ -251,8 +218,7 @@ namespace BoscaliSummer.Modules.Comms.Domain
                     bool foreign = Foreign(e.Channel, e.Faction);
                     line.Tone = foreign ? CommsTone.Info : call.Tone;
                     line.Text = call.Code + (line.HasPosition ? " · " + CommsText.Grid(line.X, line.Z) : "");
-                    // The call speaks for its own mark: a located call's notice carries bearing
-                    // and range to the caller, an unlocated one says what the code means.
+
                     if (foreign)
                         Arrive(e.Author, CommsTone.Info, "[ALL] " + name + " · " + call.Code, call.Meaning.ToUpperInvariant(), false, line.X, line.Z);
                     else
@@ -269,8 +235,6 @@ namespace BoscaliSummer.Modules.Comms.Domain
             Push(line);
         }
 
-        // ---- Helpers -----------------------------------------------------------------------
-
         private void Push(CommsFeedLine line)
         {
             feed.Add(line);
@@ -286,7 +250,6 @@ namespace BoscaliSummer.Modules.Comms.Domain
             if (arrivals.Count > 16) arrivals.RemoveAt(0);
         }
 
-        /// <summary>An ALL post from another side: heard, but neither loud nor in its own colours.</summary>
         public bool Foreign(CommsChannel channel, int faction) => channel == CommsChannel.All && faction != LocalFaction;
     }
 }

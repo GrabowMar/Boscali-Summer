@@ -2,7 +2,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Spooktober.Runtime
 {
-    /// <summary>Shares the existing charcoal-and-pale-ash wasteland appearance, with its original world-metre UV scale.</summary>
     internal static class HellGroundSurface
     {
         private static Material shared, infection;
@@ -18,7 +17,6 @@ namespace BoscaliSummer.Modules.Spooktober.Runtime
             return shared;
         }
 
-        /// <summary>Transparent territory overlay. UV2 carries arrival seconds and coverage; a property block sets each field's clock.</summary>
         internal static Material InfectionMaterial()
         {
             if (infection != null) return infection;
@@ -28,10 +26,8 @@ namespace BoscaliSummer.Modules.Spooktober.Runtime
             return infection;
         }
 
-        /// <summary>The reused ash shader expects global metres, preserving its original grain scale through origin shifts.</summary>
         internal static Vector2 Uv(GlobalPosition at) => new Vector2(at.x, at.z);
 
-        /// <summary>After every ground consumer is gone; the shader remains owned by SpookAssets.</summary>
         internal static void Release()
         {
             if (shared != null) UnityEngine.Object.Destroy(shared);

@@ -5,9 +5,6 @@ using System.Text;
 
 namespace BoscaliSummer.Core.Util
 {
-    /// <summary>Engine-free JSON reader for mod data files. Produces Dictionary (case-insensitive keys),
-    /// List, string, long, double, bool and null; tolerates // and /* */ comments; rejects nesting deeper
-    /// than 64 and trailing input.</summary>
     internal static class MiniJson
     {
         public static bool TryParse(string json, out object root)
@@ -38,7 +35,6 @@ namespace BoscaliSummer.Core.Util
                       .Replace("\t", "\\t");
         }
 
-        /// <summary>Invariant round-trip float for JSON writers; NaN and infinities are null.</summary>
         public static string Num(float v) => float.IsNaN(v) || float.IsInfinity(v) ? "null" : v.ToString("R", CultureInfo.InvariantCulture);
 
         public static bool TryGetList(Dictionary<string, object> dict, string key, out List<object> list)
@@ -50,7 +46,6 @@ namespace BoscaliSummer.Core.Util
         public static string GetString(Dictionary<string, object> dict, string key) =>
             dict.TryGetValue(key, out object value) ? value?.ToString() : null;
 
-        /// <summary>A finite number that fits a float, else NaN (missing, null, text, infinite).</summary>
         public static float GetNumber(Dictionary<string, object> dict, string key)
         {
             if (!dict.TryGetValue(key, out object value) || value == null) return float.NaN;
@@ -93,7 +88,7 @@ namespace BoscaliSummer.Core.Util
         private static Dictionary<string, object> ParseObject(Scanner s, int depth)
         {
             var dict = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
-            s.Next(); // Consume the object opener.
+            s.Next();
             while (!s.IsEnd)
             {
                 char c = s.Peek();
@@ -119,7 +114,7 @@ namespace BoscaliSummer.Core.Util
         private static List<object> ParseArray(Scanner s, int depth)
         {
             var list = new List<object>();
-            s.Next(); // Consume the array opener.
+            s.Next();
             while (!s.IsEnd)
             {
                 char c = s.Peek();
@@ -192,7 +187,7 @@ namespace BoscaliSummer.Core.Util
                 SkipWhitespaceAndComments();
                 if (pos >= source.Length || source[pos] != '"')
                     throw new FormatException("Expected a quoted string.");
-                pos++; // Consume the opening quote.
+                pos++;
 
                 var sb = new StringBuilder();
                 while (pos < source.Length)

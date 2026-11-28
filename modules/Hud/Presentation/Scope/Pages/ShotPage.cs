@@ -7,21 +7,12 @@ using static BoscaliSummer.Core.Contracts.ScopeTone;
 
 namespace BoscaliSummer.Modules.Hud.Presentation
 {
-    /// <summary>
-    /// SHOT (prototype: <c>pages/shot.js</c>, the top-down plan): our own missiles and bombs from launch to result. Heading up, the aircraft bottom-centre, range rings that
-    /// pick their own scale (5 to 320 km, sliding when it changes). Each delivery is an arrowhead with a fading trail and a line to the place it is heading: dashed while it
-    /// flies on the data-link or its seeker has not locked, solid once it has (an ARH carries an <b>A</b> tag and flashes at its pitbull), a bomb dashed to its splash point; beads
-    /// travel along a dashed line; a shrinking ring around the target counts the time; tags carry the seconds and the phase (BOOST, MID, ACTIVE, TERM, FALL) over the target's name.
-    /// A weapon that lost its living target turns hollow and flies off; results are stamped where they happened (HIT with a burst, MISS, DEFEATED in amber). Under the plan the
-    /// SHOT TIMELINE holds the newest seven shots with a glyph for each result. Fed by <see cref="ShotScope"/> (Hud's own provider over the tracker, the book and the ledger);
-    /// live while a delivery is in the air or a result is fresh. Events (away, pitbull, results) go to the ticker once.
-    /// </summary>
     internal sealed class ShotPage : ScopePageBase
     {
         private const float OX = 220f;
-        /// <summary>The aircraft's y on the plan: 16 above the body's foot (258 on a full page; the FIRES panel is shorter).</summary>
+
         private float OY = 258f;
-        /// <summary>The right edge a tag may reach: the page's width less 2 (was a fixed 438 for a 440 page).</summary>
+
         private float xMax = 438f;
         private const int Cap = 8, Chips = 7;
 
@@ -55,8 +46,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
 
         public override bool HasStrip => live;
 
-        // ------------------------------------------------------------------------------------------------ poll
-
         public override bool Poll(in ScopeEnv env)
         {
             now = env.Now;
@@ -69,7 +58,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             return true;
         }
 
-        /// <summary>Events once: a delivery away, an ARH going active, a result.</summary>
         private void Edges(in ScopeEnv env)
         {
             for (int i = 0; i < d.MissileCount; i++)
@@ -136,7 +124,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
 
         public override ScopeHeadline Headline() => live ? new ScopeHeadline { Text = headlineText, Tone = headlineTone } : default;
 
-        /// <summary>How the last shots ended, and the lead shot's target as a needle only while it is off the plan. The seconds to impact are the headline's and the strip's; the weapon and its rounds are the stores header's.</summary>
         public override int Gauges(GaugeSpec[] into)
         {
             if (!live) return 0;
@@ -154,7 +141,7 @@ namespace BoscaliSummer.Modules.Hud.Presentation
                 if (key != hitsKey)
                 {
                     hitsKey = key; hitsText = ScopeStr.Cat("", hits, "/", shots, null).ToString();
-                    for (int t = 1; t < shots && t <= hitTicks.Length; t++) hitTicks[t - 1] = (float)t / shots;      // one notch between shots
+                    for (int t = 1; t < shots && t <= hitTicks.Length; t++) hitTicks[t - 1] = (float)t / shots;
                 }
                 into[n++] = new GaugeSpec { Id = "hits", Label = "HITS", Kind = GaugeKind.Bar, Value = (float)hits / shots, Text = hitsText, Tone = Ink, Ticks = hitTicks, TickCount = Math.Min(shots - 1, hitTicks.Length), TickTone = Bg };
             }
@@ -167,11 +154,9 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             return n;
         }
 
-        // ------------------------------------------------------------------------------------------------ paint
-
         public override void Paint(ScopeCanvas g, in PagePaint p)
         {
-            live = ScopeFeeds.TryRead(out d);      // a shot can expire between the slower Poll and this frame's paint
+            live = ScopeFeeds.TryRead(out d);
             if (!live) { lead = -1; return; }
             now = p.Now;
             units = p.Units;
@@ -181,7 +166,7 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             xMax = p.W - 2f;
             float k = (OY - 36f) / scale.Km;
             keep.Clear();
-            keep.Add(OX - 12f, OY - 12f, 24f, 24f);      // own ship first: the target names placed below dodge it too (they were placed before it)
+            keep.Add(OX - 12f, OY - 12f, 24f, 24f);
             leadTarget = lead >= 0 ? d.Missiles[lead].Target : -1;
             leadOff = false;
             Grid(g, k);
@@ -190,7 +175,7 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             if (lead >= 0) Shot(g, lead, k);
             g.Jet(OX, OY, 0f, 9f, Ink, true);
             for (int i = 0; i < d.MissileCount; i++) if (!d.Missiles[i].Ghost) TtiRing(g, i, k);
-            if (lead >= 0) Tags(g, lead, k, p.H - 4f);      // the lead's tags first: it always gets a free spot, the rest drop out when none is left
+            if (lead >= 0) Tags(g, lead, k, p.H - 4f);
             for (int i = 0; i < d.MissileCount; i++) if (i != lead) Tags(g, i, k, p.H - 4f);
             int rCount = Math.Min(d.ResultCount, resultMerged.Length);
             Array.Clear(resultMerged, 0, rCount);
@@ -217,7 +202,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             }
         }
 
-        /// <summary>A global place on the plan: pixels from the aircraft's pose.</summary>
         private void Plan(in GPos pos, float k, out float x, out float y)
         {
             d.Frame.Project(pos.X, pos.Z, out float right, out float fwd);
@@ -239,7 +223,7 @@ namespace BoscaliSummer.Modules.Hud.Presentation
                     ReadOnlySpan<char> label = current ? ScopeStr.Cat("", (int)v, "KM") : v == Math.Floor(v) ? ScopeStr.Cat("", (int)v, null) : ScopeStr.Cat("", v, 1, null);
                     g.Text(label, OX - 4f, OY - r + 1f, current ? Ink : Dim, 12f, ScopeAlign.Right);
                     float lw = Mathf.Round(ScopeCanvas.TextW(label));
-                    keep.Add(OX - 4f - lw - 2f, OY - r - 8f, lw + 4f, 16f);      // a ring's label is a keep-out: the target tags and the missile tags dodge it (LAYOUT.md 9: it was under them)
+                    keep.Add(OX - 4f - lw - 2f, OY - r - 8f, lw + 4f, 16f);
                 }
             }
             g.Line(OX, OY, OX, 30f, Faint);
@@ -255,14 +239,13 @@ namespace BoscaliSummer.Modules.Hud.Presentation
         {
             ShotTarget t = d.Targets[i];
             Plan(t.Pos, k, out float x, out float y);
-            if (x < -10f || x > 450f || y < 28f || y > OY + 16f) { if (i == leadTarget) leadOff = true; return; }          // off the plan: the gauge's needle says where
+            if (x < -10f || x > 450f || y < 28f || y > OY + 16f) { if (i == leadTarget) leadOff = true; return; }
             ScopeTone tone = t.Hot ? Hi : Ink;
             if (t.Air) g.Diamond(x, y, 5f, tone, false);
             else g.Box(Mathf.Round(x - 4f), Mathf.Round(y - 4f), 9f, 9f, tone);
             if (t.Hot) g.Brackets(Mathf.Round(x - 10f), Mathf.Round(y - 10f), 20f, 20f, 5f, Hi);
             if (t.Air)
             {
-                // the aspect tick: where it is going (its ground velocity turned into the plan)
                 float vr = t.VelX * d.Frame.Cos - t.VelZ * d.Frame.Sin, vf = t.VelX * d.Frame.Sin + t.VelZ * d.Frame.Cos, len = Mathf.Sqrt(vr * vr + vf * vf);
                 if (len > 20f) g.Line(x + vr / len * 6f, y - vf / len * 6f, x + vr / len * 15f, y - vf / len * 15f, Dim);
             }
@@ -281,7 +264,7 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             ShotMissile m = d.Missiles[i];
             bool isLead = i == lead, ghost = m.Ghost;
             Plan(m.Pos, k, out float mx, out float my);
-            // the trail, oldest first, ending at the marker
+
             int n = 0;
             for (int s = 0; s < m.TrailCount && n < MissilePath.RecentSamples; s++)
             {
@@ -342,7 +325,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             }
         }
 
-        /// <summary>Beads travel from the weapon to its target along the data-link line.</summary>
         private void Flow(ScopeCanvas g, float ax, float ay, float bx, float by)
         {
             int n = (int)Math.Round(Mathf.Sqrt((bx - ax) * (bx - ax) + (by - ay) * (by - ay)) / 26f);
@@ -364,7 +346,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             if (isLead && m.TtiS < 3.2f) g.Ring(x, y, r + 2f, Hi, 0.4f + 0.5f * ScopeCanvas.Pulse(now, 3f));
         }
 
-        /// <summary>Tags last, so they can dodge everything: the phase word over the target's name at the target (the seconds are the headline's and the strip's), the weapon's name (and A) at the weapon when it is far from us.</summary>
         private void Tags(ScopeCanvas g, int i, float k, float yMax)
         {
             ShotMissile m = d.Missiles[i];
@@ -401,15 +382,8 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             }
         }
 
-        /// <summary>
-        /// The label just placed at <paramref name="at"/> found a spot of its own. Seven shots on one corvette group put seven "ACTIVE / SHARD CLASS CORVETTE" tags into the same few spots in game:
-        /// a tag that could only sit on another is left out (THREAT's rule), the lead's never.
-        /// </summary>
         private bool Free(int at) => keep.Count > at && !keep.Overprints(at);
 
-        /// <summary>
-        /// One tag per target: of the missiles aimed at the same target, the lead owns it (else the first). Two missiles on one target stacked two "BOOST FS-20 VORTEX" tags on top of each other in game.
-        /// </summary>
         private bool OwnsTargetTag(int i)
         {
             ShotMissile m = d.Missiles[i];
@@ -452,22 +426,16 @@ namespace BoscaliSummer.Modules.Hud.Presentation
                 g.Ring(x, y, 8f + 14f * ScopeCanvas.EaseOut(u), Amber, (1f - u) * fade);
             }
             else if (r.State == ShotState.Miss) g.Cross(x, y, 7f, Dim, fade, 1f);
-            // the stamp is a placed label: on the short FIRES plan the clamped stamp landed on the own-ship glyph and the ring numerals
+
             string baseWord = r.State == ShotState.Defeated ? "DEFEATED" : r.State == ShotState.Miss ? "MISS" : "HIT";
             ReadOnlySpan<char> word = count > 1 ? ScopeStr.Cat(baseWord, " x", count, null) : baseWord;
-            float sw = Mathf.Round(ScopeCanvas.TextW(word, 14f) + 14f), sh = 22f;      // the Stamp's own bracket box
+            float sw = Mathf.Round(ScopeCanvas.TextW(word, 14f) + 14f), sh = 22f;
             int at = keep.Count;
             keep.Place(LabelSpots.Shot, x, y, sw, sh, default, 2f, xMax, 32f, h - 2f, out float lx, out float ly);
             if (stampIndex > 0 && !Free(at)) return;
             g.Stamp(word, lx + sw / 2f, ly + sh / 2f, tone, 14f, r.State == ShotState.Defeated ? -4f : 0f, fade);
         }
 
-        // ------------------------------------------------------------------------------------------------ strip: the SHOT TIMELINE
-
-        /// <summary>
-        /// The newest seven shots (only the ones that exist) at a pitch of 62 from x 8, no boxes: the glyph (centre x + 4.5), 13 in the name of at most five characters (only where the weapon changes) or, in flight, the seconds to go, and under it a
-        /// 3 high journey track filled as the shot closes. The lead shot is Hi, the others Ink; a result is a glyph and a name with no track.
-        /// </summary>
         public override void PaintStrip(ScopeCanvas g, in PagePaint p)
         {
             if (!live) return;
@@ -479,12 +447,12 @@ namespace BoscaliSummer.Modules.Hud.Presentation
                 ShotCell c = d.Cells[first + i];
                 bool fly = c.State == ShotState.InFlight, isLead = fly && c.Id == leadId;
                 Glyph(g, x + 4.5f, cy, c.State, fly, isLead ? Hi : Ink);
-                // the chain reads by shape: a name only where the weapon changes, in flight the seconds to go instead of it
+
                 float tti = fly ? TtiOf(c.Id) : float.NaN;
                 if (!float.IsNaN(tti)) g.FitText(ScopeStr.Cat("", (int)Math.Ceiling(tti), "S"), x + 13f, cy + 1f, 48f, isLead ? Hi : Ink, 12f, 12f, ScopeAlign.Left);
                 else if (i == 0 || c.Name != d.Cells[first + i - 1].Name)
                     g.FitText(name.Slice(0, ShotMath.ChipName(c.Name, name)), x + 13f, cy + 1f, 48f, fly ? (isLead ? Hi : Ink) : c.State == ShotState.Defeated ? Amber : c.State == ShotState.Miss ? Dim : Ink, 12f, 12f, ScopeAlign.Left);
-                if (fly) g.Bar(x + 1f, 18f, 51f, 3f, c.Frac, isLead ? Hi : Ink);      // the track: the shot's journey, filled as it closes
+                if (fly) g.Bar(x + 1f, 18f, 51f, 3f, c.Frac, isLead ? Hi : Ink);
             }
         }
 
@@ -494,7 +462,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             return float.NaN;
         }
 
-        /// <summary>HIT: a filled Hi diamond; MISS: a hollow dim diamond; DEFEATED: a hollow amber diamond struck through; in flight: an arrowhead.</summary>
         private static void Glyph(ScopeCanvas g, float x, float y, ShotState st, bool fly, ScopeTone flyTone)
         {
             if (fly) { g.Chevron(x, y + 1f, 0f, 5f, flyTone, true); return; }

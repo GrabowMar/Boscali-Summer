@@ -21,17 +21,12 @@ namespace BoscaliSummer.Modules.TheaterOps.Domain
 
     internal struct Veto { internal string Key; internal float X, Z, Until; }
 
-    /// <summary>
-    /// Fronts the pilot called off or the staff finished. A veto holds the key and also every front within a radius of the vetoed fix,
-    /// because a sector key is the nearest airbase and flips to the neighbour at the midpoint, which is exactly where contours lie.
-    /// </summary>
     internal sealed class VetoBook
     {
         internal const int Capacity = 8;
         private readonly Veto[] items = new Veto[Capacity];
         private int count;
 
-        /// <summary>Adds a veto until the mission second <paramref name="until"/>. A key already in the book is refreshed and becomes the newest; a full book evicts its oldest.</summary>
         internal void Add(string key, float x, float z, float until)
         {
             key = key ?? "";
@@ -41,7 +36,6 @@ namespace BoscaliSummer.Modules.TheaterOps.Domain
             items[count++] = new Veto { Key = key, X = x, Z = z, Until = until };
         }
 
-        /// <summary>The same key, or a front within <paramref name="radius"/> of a live veto's fix (edge inclusive). A veto is live while now &lt; Until.</summary>
         internal bool IsVetoed(string key, float x, float z, float now, float radius)
         {
             bool positioned = !float.IsNaN(x) && !float.IsInfinity(x) && !float.IsNaN(z) && !float.IsInfinity(z) && radius > 0f;
@@ -81,16 +75,10 @@ namespace BoscaliSummer.Modules.TheaterOps.Domain
         }
     }
 
-    /// <summary>The staff's deck of up to three operations. Card identity is (Key, Kind) only; an id and a revision are minted once and survive every refresh.</summary>
     internal static class DeckRules
     {
         internal const int Slots = 3;
 
-        /// <summary>
-        /// Keeps the cards whose (Key, Kind) is still ranked (taking the ranked score), drops the rest and any card on <paramref name="excludeKey"/>,
-        /// fills free slots from <paramref name="ranked"/> (best first) skipping the exclude key and every front already in the deck, then marks the staff's choice.
-        /// New cards get Id = nextId++ and Revision = ++revision. True when any (Id, Revision) appeared or disappeared.
-        /// </summary>
         internal static bool Maintain(List<DeckCard> deck, IReadOnlyList<DeckOffer> ranked, string excludeKey, ref int nextId, ref int revision)
         {
             if (deck == null) return false;
@@ -120,14 +108,9 @@ namespace BoscaliSummer.Modules.TheaterOps.Domain
             return changed;
         }
 
-        /// <summary>A DEFEND on one of our airbases: its key is a place key with the '#' prefix.</summary>
         internal static bool IsBaseDefence(TheaterOpKind kind, string key) =>
             kind == TheaterOpKind.Defend && !string.IsNullOrEmpty(key) && key[0] == PlaceNames.BasePrefix;
 
-        /// <summary>
-        /// Cards keep their places, so an own base under attack cannot wait for a free slot: removes the lowest-scoring card that is not itself a base defence
-        /// (the later one on a tie) and returns its key. Null, and nothing removed, when there is no such card.
-        /// </summary>
         internal static string DropWeakest(List<DeckCard> deck)
         {
             int weakest = -1;
@@ -139,7 +122,6 @@ namespace BoscaliSummer.Modules.TheaterOps.Domain
             return key;
         }
 
-        /// <summary>Index of the best Score (a NaN score ranks last; ties keep the lower index), -1 for an empty deck. Reads only.</summary>
         internal static int Recommended(IReadOnlyList<DeckCard> deck)
         {
             int best = -1;

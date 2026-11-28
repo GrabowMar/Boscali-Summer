@@ -6,9 +6,6 @@ using UnityEngine.UI;
 
 namespace BoscaliSummer.Modules.Wing.Presentation
 {
-
-    /// <summary>SUPPLY's pilot line: a small portrait, callsign · name, rank · XP · status, and ◂ ▸ for the next pilot (the card is not a
-    /// click target; only the arrows act).</summary>
     internal sealed class WmcPilotCard : AvPart
     {
         private const float Height = 40f, ArrowW = 34f;
@@ -38,7 +35,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
 
         public AvControl Next { get; }
 
-        /// <summary>Callsign line; rank and status share the second line.</summary>
         public void Set(string name, string rank, string status, AvState s)
         {
             nameFull = name ?? "";
@@ -85,9 +81,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
         }
     }
 
-    /// <summary>SUPPLY's dispatch card, the sheet's top: a state tag with what REQUISITION would send (airframe and price, then its
-    /// pilot · fit · fuel · base line), the next-call figures beside the REQUISITION button, and under them — always in words — why it
-    /// cannot or what being over the limit does. Both prose lines wrap, so nothing is cut.</summary>
     internal sealed class WmcDispatchCard : AvPart
     {
         private const float Pad = 8f, ChipW = 96f, TopH = 20f, ButtonH = 26f;
@@ -116,17 +109,14 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             Restyle();
         }
 
-        /// <summary>REQUISITION, on the card.</summary>
         public AvControl Button { get; }
 
-        /// <summary>The next-call figures beside the button (funds after, what is left).</summary>
         public void SetMeta(string text)
         {
             AvText.Set(meta, text);
             Changed();
         }
 
-        /// <summary><paramref name="level"/> is "warn", "info", "ok" or "" (dim).</summary>
         public void Set(string word, AvState s, string titleText, Sprite sprite, string lineText, string blockerText, string level)
         {
             chip.Set(word, s);

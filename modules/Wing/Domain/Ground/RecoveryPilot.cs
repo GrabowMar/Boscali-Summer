@@ -7,26 +7,8 @@ namespace BoscaliSummer.Modules.Wing.Domain
 
     internal enum RecoveryPhase : byte { Approach, Landing, Ground, Servicing, Departing, Reserve, Released, Done }
 
-    /// <summary>What the engine must do for a recovering member this tick.</summary>
     internal enum RecoveryAction : byte { None, Reserve, Service }
 
-    /// <summary>One member's way home and back (spec M3 §4).
-    /// <list type="bullet">
-    /// <item>Approach: the flight pipeline flies to the approach point — a jet <see cref="ApproachDistance"/> out on the
-    /// landing runway's approach side (landing the way departures roll) at <see cref="ApproachHeight"/> above it, a
-    /// helicopter <see cref="HeloApproachDistance"/> from the field centre on its side at
-    /// <see cref="HeloApproachHeight"/>; each member of the wing one <see cref="StackStep"/> above the one before. Within
-    /// <see cref="ApproachReached"/> of it the engine hands it to the game's landing state — a jet only when the field's
-    /// runway is its turn (<see cref="FieldTraffic.TryClaimLanding"/>); a jet waiting for its turn orbits the point
-    /// (latched while within the orbit's reach, and handed over from anywhere on it), a helicopter hovers there.</item>
-    /// <item>Landing: owned by the game. A failed landing (abort, no runway, overdue after
-    /// <see cref="LandingSeconds"/>) goes back to the approach and waits <see cref="RetrySeconds"/> before it tries
-    /// again; the <see cref="MaxLandingTries"/>th releases it.</item>
-    /// <item>Ground: after touchdown a ground pilot on the field it landed at — a jet taxis to a stand, a helicopter
-    /// stands where it landed. On the stand an RTB member goes back to the reserve; a refit member is serviced for
-    /// <see cref="RefitTimer"/> seconds (the engine refuels and rearms it), then departs again (Departing) and is
-    /// Done once airborne.</item>
-    /// </list></summary>
     internal sealed class RecoveryPilot
     {
         public static float ApproachDistance = 5000f, ApproachHeight = 450f, ApproachReached = 800f;
@@ -38,7 +20,7 @@ namespace BoscaliSummer.Modules.Wing.Domain
         public readonly FieldTraffic Field;
         public RecoveryPhase Phase { get; private set; } = RecoveryPhase.Approach;
         public int FailedLandings { get; private set; }
-        /// <summary>The ground pilot from touchdown on (null before).</summary>
+
         public GroundPilot Ground { get; private set; }
 
         private readonly int owner, stack;
@@ -47,10 +29,8 @@ namespace BoscaliSummer.Modules.Wing.Domain
         private HoldOrbit hold;
         private bool holding, noStand;
 
-        /// <summary>Holding at the approach point for its turn (diagnostics).</summary>
         public bool Holding => holding;
 
-        /// <param name="stack">The member's level in the approach stack (its slot).</param>
         public RecoveryPilot(int owner, FieldTraffic field, AirframeClass cls, RecoveryIntent intent, int stack = 0)
         {
             this.owner = owner;
@@ -60,7 +40,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             this.stack = Math.Max(0, stack);
         }
 
-        /// <summary>A member recalled on the ground (already turned round by its ground pilot): recovered from there.</summary>
         public static RecoveryPilot FromGround(int owner, GroundPilot ground, RecoveryIntent intent, AirframeClass cls = AirframeClass.FixedWing) =>
             new RecoveryPilot(owner, ground.Field, cls, intent) { Ground = ground, Phase = RecoveryPhase.Ground };
 
@@ -81,17 +60,12 @@ namespace BoscaliSummer.Modules.Wing.Domain
             return new Vec3(point.X, threshold.Y + ApproachHeight + StackStep * stack, point.Z);
         }
 
-        /// <summary>The approach for the flight pipeline; <paramref name="handOver"/> once close enough to land, the retry
-        /// wait is over and (a jet) the runway is its turn. Until then it holds at the point.</summary>
-        /// <param name="threatened">A missile guides on the member, or its defence has not yet ended: no hand-over to the game's
-        /// landing, which would not defend it.</param>
         public FlightIntent ApproachIntent(in AircraftState s, AirframeProfile p, float time, float dt, out bool handOver,
             bool threatened = false)
         {
             Vec3 point = ApproachPoint(s);
             Vec3 to = (point - s.Pos).Horizontal;
-            // Holding is latched: the orbit is wider than the reach, so it holds while it stays within the orbit's reach
-            // (review M3c I1), and it may be handed over from anywhere on it.
+
             float reach = holding ? 2f * HoldOrbit.RadiusFor(FormationPilot.OrbitSpeed(p)) + ApproachReached : ApproachReached;
             bool reached = to.Length < reach;
             handOver = reached && !threatened && time >= retryAt && (Vertical || Field.TryClaimLanding(owner, time));
@@ -136,23 +110,17 @@ namespace BoscaliSummer.Modules.Wing.Domain
             Log(events, time, slot, WingEventKind.LandingFailed);
         }
 
-        /// <summary>Down on <paramref name="landedAt"/> (the field the game landed it at): a jet taxis to a stand (none
-        /// free: back to the reserve), a helicopter stands where it is.</summary>
         public void Landed(FieldTraffic landedAt, in AircraftState s, float time, WingEventRing events, int slot)
         {
             Field.ReleaseLanding(owner);
             Ground = new GroundPilot(owner, landedAt, cls, new WingPose(s.Pos, s.Fwd), -1);
-            // A jet with nowhere to stand goes back to the reserve even on a refit: it is not serviced on the runway.
+
             noStand = !Vertical && !Ground.TaxiIn(s, time, events, slot);
             if (Vertical || noStand) Ground.StandHere(new WingPose(s.Pos, s.Fwd), time);
             Phase = RecoveryPhase.Ground;
             Log(events, time, slot, WingEventKind.Landed);
         }
 
-        /// <summary>After the ground pilot's step: on the stand, back to the reserve (RTB) or into servicing (Refit); the
-        /// service is due after the refit time; departing, done once airborne.</summary>
-        /// <summary>An RTB not yet decided on its stand becomes a REFIT (a plan's REFIT after bingo sent the member home); false when it
-        /// is one already or past the stand.</summary>
         public bool Upgrade(RecoveryIntent intent)
         {
             if (intent == Intent || intent != RecoveryIntent.Refit) return false;
@@ -185,8 +153,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             }
         }
 
-        /// <summary>Refuelled and rearmed: out again from the stand (<paramref name="abreast"/>: how many of its type fit
-        /// the runway side by side).</summary>
         public void Serviced(float time, int abreast, WingEventRing events, int slot)
         {
             if (Phase != RecoveryPhase.Servicing) return;
@@ -196,7 +162,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             Log(events, time, slot, WingEventKind.Serviced);
         }
 
-        /// <summary>Leaves the wing: the runway is no longer its to land on.</summary>
         public void Leave() => Field.ReleaseLanding(owner);
 
         private static void Log(WingEventRing events, float time, int slot, WingEventKind kind) =>

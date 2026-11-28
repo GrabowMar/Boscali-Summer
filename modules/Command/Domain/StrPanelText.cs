@@ -4,15 +4,10 @@ using BoscaliSummer.Core.Contracts;
 
 namespace BoscaliSummer.Modules.Command.Domain
 {
-    /// <summary>
-    /// Pure: the captions the Station Board panel composes out of model fields, so a part only copies a string. Nothing here reads a service,
-    /// a clock or the engine; an unknown is a dash or nothing, never a zero.
-    /// </summary>
     internal static class StrPanelText
     {
         private static readonly char[] Space = { ' ' };
 
-        /// <summary>The ink of a banner's slab and frame: the amber of a pick to make, cyan while the staff works, grey when nothing is wrong and nothing is offered.</summary>
         public static StrInkRole BannerInk(StrBoardMode mode, bool stale)
         {
             switch (mode)
@@ -28,7 +23,6 @@ namespace BoscaliSummer.Modules.Command.Domain
             }
         }
 
-        /// <summary>The four digits "mmss" of a countdown flap, or "" for an unknown (negative) time; saturates at 99:59.</summary>
         public static string Flap(int seconds)
         {
             if (seconds < 0) return "";
@@ -36,7 +30,6 @@ namespace BoscaliSummer.Modules.Command.Domain
             return (s / 60).ToString("00", CultureInfo.InvariantCulture) + (s % 60).ToString("00", CultureInfo.InvariantCulture);
         }
 
-        /// <summary>Heading of the hero lane's sortie list: the platform it is tied to, how many, and what finishing more does for the wave.</summary>
         public static string SortiesCaption(StrViewModel vm)
         {
             if (vm == null) return "";
@@ -51,14 +44,12 @@ namespace BoscaliSummer.Modules.Command.Domain
             return text;
         }
 
-        /// <summary>"+2 MORE ON THE MAP", or "" when every tied sortie has its ticket.</summary>
         public static string MoreOnTheMap(StrViewModel vm)
         {
             int more = StrViewBuilder.MoreOnTheMap(vm);
             return more > 0 ? "+" + more.ToString(CultureInfo.InvariantCulture) + " MORE ON THE MAP" : "";
         }
 
-        /// <summary>Second line of the wave strip: group and price (once), or the held reason. "" when the wave desk is not there.</summary>
         public static string WaveLine(StrViewModel vm)
         {
             StrWaveView w = vm?.Wave;
@@ -71,7 +62,6 @@ namespace BoscaliSummer.Modules.Command.Domain
             return text;
         }
 
-        /// <summary>The check or the cross of the price against the faction's funds; nothing while either is unknown.</summary>
         public static string WaveCheck(StrViewModel vm)
         {
             if (vm == null || vm.Wave == null || !vm.Wave.Present) return "";
@@ -83,10 +73,8 @@ namespace BoscaliSummer.Modules.Command.Domain
             }
         }
 
-        /// <summary>What the notch of a platform lane means; the section header carries it.</summary>
         public const string NotchCaption = "NOTCH = HOSTILE SHARE NEARBY";
 
-        /// <summary>The length of the front out of the sensors text ("14.2 KM · 5 PLATFORMS"): its first part, or a dash when the census measured none.</summary>
         public static string FrontLength(string frontText)
         {
             if (string.IsNullOrEmpty(frontText)) return StrWords.Dash;
@@ -94,30 +82,23 @@ namespace BoscaliSummer.Modules.Command.Domain
             return dot < 0 ? frontText : frontText.Substring(0, dot);
         }
 
-        /// <summary>Right caption of the platform section (spec 7 row 8): the notch key and, when the census measured one, "FRONT 14.2 KM". Nothing about a front that was not measured.</summary>
         public static string LaneCaption(StrViewModel vm)
         {
             string length = FrontLength(vm?.FrontText);
             return length == StrWords.Dash ? NotchCaption : NotchCaption + StrWords.Dot + "FRONT " + length;
         }
 
-        /// <summary>REPLAN until the first press arms it, then the platform it will call off.</summary>
         public static string ReplanLabel(StrViewModel vm)
         {
             if (vm == null || !vm.Effort.ReplanArmed) return "REPLAN";
             return vm.Effort.FrontTag.Length > 0 ? "CALLS OFF " + vm.Effort.FrontTag : "CALLS OFF";
         }
 
-        /// <summary>The one line under a ticket's data when ACCEPT is refused; "" otherwise.</summary>
         public static string TicketReason(StrSortieRow row)
         {
             return row != null && row.Offered && !row.Accept.Allowed ? row.Accept.Text : "";
         }
 
-        /// <summary>
-        /// The second line of the map's layer plate: how old the board is and whose it is ("BOARD 4S OLD · BDF"). A board that never arrived claims
-        /// no age and names why instead; an age that cannot be read is said, never printed as a zero.
-        /// </summary>
         public static string LayerLine(StrViewModel vm)
         {
             if (vm == null) return "NO BOARD";
@@ -131,7 +112,6 @@ namespace BoscaliSummer.Modules.Command.Domain
 
         public static string PlateState(StrProposalRow row) => row != null && row.Recommended ? "DEFAULT" : "OPEN";
 
-        /// <summary>"WAVE 1,850 OK" as the word and the price the plate stacks.</summary>
         public static void PlateWave(StrProposalRow row, out string word, out string price)
         {
             string text = row?.WaveText ?? "";
@@ -142,17 +122,14 @@ namespace BoscaliSummer.Modules.Command.Domain
 
         public static string RiskChip(StrProposalRow row) => "RISK " + (row == null || string.IsNullOrEmpty(row.RiskText) ? StrWords.Dash : row.RiskText);
 
-        /// <summary>The count beside the OWN / ENEMY switch.</summary>
         public static string StaffCount(StrStaffView s, bool enemy)
         {
             int n = enemy ? s.EnemyCount : s.OwnCount;
             return enemy ? n + " CONFIRMED" : n + (n == 1 ? " POST" : " POSTS");
         }    }
 
-    /// <summary>The control-id grammar (annex 05 P11): dotted lower case, indices 1-based. One spelling for the panel, the overlay, the sim and the harness.</summary>
     internal static class StrControlIds
     {
-
         public static string Tab(int page) => page == 0 ? "tab.board" : page == 1 ? "tab.sitrep" : page == 2 ? "tab.info" : "tab.supply";
 
         public static string SupplyGive(int percent) => "supply.give." + percent.ToString(CultureInfo.InvariantCulture);
@@ -169,10 +146,6 @@ namespace BoscaliSummer.Modules.Command.Domain
         public static string InfoSide(bool enemy) => enemy ? "info.side.enemy" : "info.side.own";
         public static string InfoPost(int n) => "info.post." + n.ToString(CultureInfo.InvariantCulture);
 
-        /// <summary>
-        /// The board item a tag or lane id names ("map.tag.prop.1", "prop.1", "front.2", "sortie.3", "post.1", "effort"), resolved against the model in model order
-        /// (the order the map tags are numbered in). False when the id is not an item id or the row is not there.
-        /// </summary>
         public static bool TryItem(StrViewModel vm, string id, out StrItemId item)
         {
             item = StrItemId.None;
@@ -195,7 +168,6 @@ namespace BoscaliSummer.Modules.Command.Domain
             }
         }
 
-        /// <summary>The 1-based lane of the index-th front (1-based) that the staff offers, or 0: what the sim's redirect alias presses.</summary>
         public static int RedirectLane(StrViewModel vm, int index)
         {
             if (vm == null || index < 1) return 0;

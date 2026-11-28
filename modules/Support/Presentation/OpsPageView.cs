@@ -11,22 +11,19 @@ using NOAvionics;
 
 namespace BoscaliSummer.Modules.Support.Presentation
 {
-    /// <summary>What a front card stamps on itself. WAITING = no host snapshot yet, OFFLINE = no host link, DEGRADED = a current unresolved condition.</summary>
     internal enum FrontStatus : byte { Waiting, Operational, Degraded, Offline }
 
-    /// <summary>Which phase of the shown programme the card is in: money coming in, or construction running. Never one painted as the other.</summary>
     internal enum ProgrammePhase : byte { None, Funding, Building }
 
-    /// <summary>One front card of the OPS page, already worded.</summary>
     internal struct FrontCardView
     {
         public Front Front;
         public bool Known;
         public FrontStatus Status;
         public int Grade, Superiority;
-        /// <summary>Alert = the current blocker (what is wrong NOW; empty when nothing is).</summary>
+
         public string Word, Directive, Building, BuildNote, Alert;
-        /// <summary>The front's perk power as the card shows it: <c>POWER ×1.25</c> (empty before the host has spoken).</summary>
+
         public string Power;
         public int QueueCount;
         public AvState Tone, AlertTone;
@@ -34,7 +31,6 @@ namespace BoscaliSummer.Modules.Support.Presentation
         public float BuildProgress;
     }
 
-    /// <summary>One perk of the PERKS tab: a call card (brevity code, rung, price, state). Clicking it inspects it; nothing is armed or spent.</summary>
     internal struct PerkRowView
     {
         public SupportActionId Id;
@@ -45,25 +41,22 @@ namespace BoscaliSummer.Modules.Support.Presentation
         public bool Enabled, Armed, Pending, Inspected;
     }
 
-    /// <summary>The pinned order strip: the inspected (or armed) perk in the strip's own lines, and what its buttons may do.</summary>
     internal struct StripView
     {
         public bool Has;
         public string Code, Stamp, Name, Meta, Price, Brief, Gate, Primary;
         public AvState StampTone, GateTone;
         public bool PrimaryEnabled, PrimaryFire, DisarmEnabled;
-        /// <summary>The perk (a <see cref="SupportActionId"/>) the buttons act on.</summary>
+
         public int Id;
     }
 
-    /// <summary>Everything the OPS page paints. Built each refresh by <see cref="OpsPageViews"/> from the manager, the controller and the front mirror.</summary>
     internal sealed class OpsPageView
     {
-
         public int Allocation, PerksReady, PerksTotal, FrontsAhead, Alerts;
         public readonly FrontCardView[] Cards = new FrontCardView[FrontRules.FrontCount];
         public readonly List<PerkRowView> Perks = new List<PerkRowView>(24);
-        /// <summary>Per front: <c>POWER ×1.25 · AHEAD</c>, the caption of each PERKS group (empty before the host has spoken).</summary>
+
         public readonly string[] PowerLine = { "", "", "" };
         public string Words = "";
         public AvState WordsTone = AvState.Ready;
@@ -76,15 +69,10 @@ namespace BoscaliSummer.Modules.Support.Presentation
         public AvState FrontWordsTone = AvState.Inert;
     }
 
-    /// <summary>The pure mapping from the mirror and the tiles onto <see cref="OpsPageView"/>.</summary>
     internal static class OpsPageViews
     {
         private const string Dot = " · ";
 
-        // ---- Fronts -----------------------------------------------------------------------------------------
-
-        /// <param name="online">False when the host link is down: every front stamps OFFLINE (the last mirror reading is still shown).</param>
-        /// <param name="grades">The local pilot's skill grade per front system (index = <see cref="Front"/>); null reads as grade 1.</param>
         public static void Cards(OpsPageView v, FrontStateData d, bool known, float now, bool online = true, int[] grades = null)
         {
             int ahead = 0, alerts = 0;
@@ -109,11 +97,9 @@ namespace BoscaliSummer.Modules.Support.Presentation
                 c.Power = FrontSuperiority.PowerWord(row.Superiority);
                 v.PowerLine[i] = FrontSuperiority.PowerLine(row.Superiority);
                 c.Tone = row.Superiority >= 20 ? AvState.Ready : row.Superiority > -20 ? AvState.Info : row.Superiority > -60 ? AvState.Caution : AvState.Danger;
-                c.Directive = FrontRules.Name(row.Directive); // the lock and its holder live in the front window, where the posture is changed
+                c.Directive = FrontRules.Name(row.Directive);
                 if (row.Superiority >= 20) ahead++;
 
-                // The current blocker: unresolved conditions only, in a fixed priority (no link, enemy superiority).
-                // The newest log row is history: it never makes an alert by itself.
                 int conditions = 0;
                 string blocker = null;
                 AvState bt = AvState.Inert;
@@ -136,7 +122,6 @@ namespace BoscaliSummer.Modules.Support.Presentation
                 c.Status = !online ? FrontStatus.Offline : conditions > 0 ? FrontStatus.Degraded : FrontStatus.Operational;
                 alerts += conditions;
 
-                // The programme being built, else the first one filling, else nothing. Funding and building are different phases.
                 int pick = -1;
                 for (int q = 0; q < row.Queue.Count; q++) if (row.Queue[q].Percent >= 100) { pick = q; break; }
                 if (pick < 0 && row.Queue.Count > 0) pick = 0;
@@ -161,9 +146,6 @@ namespace BoscaliSummer.Modules.Support.Presentation
         private static int BuildLeft(in FrontQueueRow q, FrontStateData d, float now) =>
             (int)Math.Max(0f, Math.Ceiling(q.BuildLeft - (q.Percent >= 100 ? now - d.Now : 0f)));
 
-        // ---- Perks ------------------------------------------------------------------------------------------
-
-        /// <summary>The state column word of a perk row.</summary>
         public static string StateWord(in CallTile t)
         {
             switch (t.State)
@@ -174,7 +156,7 @@ namespace BoscaliSummer.Modules.Support.Presentation
                 case CallState.Offline: return "NO UPLINK";
                 case CallState.LowCredit: return LowAlloc(t.StateWord);
                 case CallState.Cooldown: return C2Cap.StateWord(t).Replace("COOL ", "COOLDOWN ");
-                default: return t.StateWord; // LOCKED carries its reason (NEEDS SPACE SKILL 4)
+                default: return t.StateWord;
             }
         }
 
@@ -189,7 +171,7 @@ namespace BoscaliSummer.Modules.Support.Presentation
             foreach (CallTile t in tiles)
             {
                 CallRow row; CallSheet.TryGet(t.Id, out row);
-                if (t.State == CallState.Ready) ready++; // available to arm: an armed perk is spoken for and a request in flight is not available
+                if (t.State == CallState.Ready) ready++;
                 v.Perks.Add(new PerkRowView
                 {
                     Id = t.Id, Front = row.Front, Rung = row.Grade, Code = Code(t.Id), Name = t.Label, RungWord = t.GradeWord, Price = Ap(t.CostText), State = CallsView.RowWord(StateWord(t)), Tone = Ink(t.State),
@@ -204,10 +186,6 @@ namespace BoscaliSummer.Modules.Support.Presentation
             s == CallState.Ready ? AvState.Ready : s == CallState.Armed ? AvState.Caution : s == CallState.Pending ? AvState.Info
             : s == CallState.Offline || s == CallState.LowCredit ? AvState.Danger : AvState.Inert;
 
-        /// <summary>
-        /// The pinned perk strip and the highlighted row. The strip shows the inspected perk, else the armed one, else the first ready one, else
-        /// the first: it always reads a real perk. Inspecting arms nothing and spends nothing.
-        /// </summary>
         public static void Order(OpsPageView v, IReadOnlyList<CallTile> tiles, AimSource aim, string aimGrid, bool pending, string words,
             SupportActionId? inspected = null)
         {
@@ -227,7 +205,7 @@ namespace BoscaliSummer.Modules.Support.Presentation
             {
                 PerkRowView p = v.Perks[i];
                 p.Inspected = i == shown;
-                if (p.Armed && where.Length == 0 && CallSheet.NeedsAim(p.Id)) p.State = "AIM REQUIRED"; // armed but not ready to fire: the row says what is missing
+                if (p.Armed && where.Length == 0 && CallSheet.NeedsAim(p.Id)) p.State = "AIM REQUIRED";
                 v.Perks[i] = p;
             }
             if (shown >= 0)
@@ -247,7 +225,7 @@ namespace BoscaliSummer.Modules.Support.Presentation
                 else if (t.State == CallState.Ready)
                 {
                     gt = AvState.Ready;
-                    // The cooldown the host will apply: the rung's value, divided by the front's POWER while it is ahead (the cards were mapped before this).
+
                     float power = FrontSuperiority.Power(v.Cards[(int)row.Front].Superiority);
                     gate = "READY" + Dot + FrontRules.Clock(PerkPower.Cooldown(CallSheet.Cooldown(row.Tier), power)) + " COOLDOWN AFTER USE" + (t.Reason.Length > 0 ? Dot + t.Reason : "");
                 }
@@ -260,28 +238,23 @@ namespace BoscaliSummer.Modules.Support.Presentation
                     PrimaryEnabled = isArmed ? aim != AimSource.None || !CallSheet.NeedsAim(t.Id) : t.State == CallState.Ready, PrimaryFire = isArmed, DisarmEnabled = v.Armed
                 };
             }
-            v.Words = words ?? ""; // empty: the panel words its own tab's hint (CallsPanel)
+            v.Words = words ?? "";
             v.WordsTone = v.Armed ? AvState.Caution : pending ? AvState.Info : C2Cap.StartsNegative(words ?? "") ? AvState.Danger : AvState.Ready;
         }
 
-        /// <summary>A strip with nothing to act on: a name, a line and a reason, buttons off.</summary>
         public static StripView Idle(string name, string brief, string gate, AvState tone) => new StripView
         {
             Has = true, Name = name, Brief = brief, Gate = gate, GateTone = tone, StampTone = tone, Primary = "ARM", Code = "", Stamp = "", Meta = "", Price = ""
         };
 
-        // ---- Words and caches (bounded; filled on first use so the 0.2 s tick does not rebuild them) ----------------
-
         private static readonly string[] apCache = new string[128];
 
-        /// <summary>"n AP": allocation points, the personal currency (cached for the usual prices).</summary>
         public static string Ap(int n)
         {
             if (n < 0) n = 0;
             return n < apCache.Length ? apCache[n] ?? (apCache[n] = n + " AP") : n + " AP";
         }
 
-        /// <summary>"10 ALLOC" (a perk tile's cost text) as "10 AP"; text without a leading number passes through.</summary>
         public static string Ap(string costText)
         {
             if (string.IsNullOrEmpty(costText)) return "";
@@ -303,10 +276,6 @@ namespace BoscaliSummer.Modules.Support.Presentation
 
         private static readonly Dictionary<SupportActionId, string> codes = new Dictionary<SupportActionId, string>(24);
 
-        /// <summary>
-        /// A three-letter brevity code derived from the action's name (initials of its words, else its first letters), so a new perk gets one
-        /// without a table: RECON PASS = REC, SAT CAMERA = SCA, SAM NET DOWN = SND.
-        /// </summary>
         public static string Code(SupportActionId id)
         {
             if (codes.TryGetValue(id, out string hit)) return hit;
@@ -327,8 +296,6 @@ namespace BoscaliSummer.Modules.Support.Presentation
             return code;
         }
 
-        // Plain effect lines of the catalogue (SupportCatalog descriptions), radius and duration only where they state them.
-        // ponytail: mirrors the catalogue text; point this at SupportCatalog.Find(id).Description through a manager accessor if the numbers ever move.
         private static readonly Dictionary<SupportActionId, string> briefs = new Dictionary<SupportActionId, string>
         {
             { SupportActionId.Recon, "RADAR BIRD REVEALS GROUND CONTACTS, STATIC AND MOVING · NEEDS A LIVE UPLINK" },

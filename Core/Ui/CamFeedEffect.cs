@@ -12,10 +12,6 @@ namespace BoscaliSummer.Core.Ui
         DroneIr = 3,
     }
 
-    /// <summary>
-    /// Single-pass lightweight UI effect (<c>NOA/UI/CamFeed</c>) shared by TARGET CAM, MISSILE CAM, and DRONE CAM.
-    /// Fails closed (leaves the <see cref="RawImage"/> on its default material) when the shader bundle is absent.
-    /// </summary>
     internal sealed class CamFeedEffect
     {
         public const string ShaderName = "NOA/UI/CamFeed";

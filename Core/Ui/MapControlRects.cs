@@ -2,11 +2,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Core.Ui
 {
-    /// <summary>
-    /// Floating chrome over the big map (the STR card and plate, the event dispatch alert...) registers its rect here, so wheel,
-    /// drag, clicks and armed picks over it stay off the map behind it. Command's map pointer test reads it; any module may
-    /// register. At most <see cref="Capacity"/> rects; a destroyed one is dropped on the way.
-    /// </summary>
     internal static class MapControlRects
     {
         private const int Capacity = 16;
@@ -33,7 +28,6 @@ namespace BoscaliSummer.Core.Ui
             }
         }
 
-        /// <summary>Scene reset: forget every rect.</summary>
         internal static void Reset()
         {
             for (int i = 0; i < count; i++) { rects[i] = null; canvases[i] = null; }
@@ -45,7 +39,7 @@ namespace BoscaliSummer.Core.Ui
             for (int i = count - 1; i >= 0; i--)
             {
                 RectTransform rect = rects[i];
-                if (rect == null) { RemoveAt(i); continue; }           // destroyed: Unity's null check
+                if (rect == null) { RemoveAt(i); continue; }
                 if (!rect.gameObject.activeInHierarchy) continue;
                 Canvas canvas = canvases[i] != null ? canvases[i] : canvases[i] = rect.GetComponentInParent<Canvas>();
                 Camera camera = canvas != null && canvas.renderMode != RenderMode.ScreenSpaceOverlay ? canvas.worldCamera : null;

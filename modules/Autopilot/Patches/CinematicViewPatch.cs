@@ -5,10 +5,6 @@ using HarmonyLib;
 
 namespace BoscaliSummer.Modules.Autopilot.Patches
 {
-    /// <summary>
-    /// With <c>CinematicCamera</c> off, Switch View skips the game's cinematic (TV) camera: the orbit camera's hop to it goes where the TV camera's own
-    /// Switch View would (cockpit, or stays in orbit when the aircraft has no cockpit view). Only that hop is caught; anything else entering the TV camera is untouched.
-    /// </summary>
     [HarmonyPatch(typeof(CameraStateManager), nameof(CameraStateManager.SwitchState))]
     internal static class CinematicViewPatch
     {

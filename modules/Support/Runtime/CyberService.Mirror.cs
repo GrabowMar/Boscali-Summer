@@ -7,15 +7,13 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Support.Runtime
 {
-    /// <summary>The faction-only view of <see cref="CyberService"/>: everything a client may learn is derived here from the host's own desk, never read from a client.</summary>
     internal sealed partial class CyberService
     {
         private sealed partial class FactionCyber
         {
-            /// <summary>The last three intrusion events, newest last, each with a faction-wide sequence number (the console and the HUD notices).</summary>
             public readonly List<KeyValuePair<int, CyberEvent>> Ring = new List<KeyValuePair<int, CyberEvent>>(3);
             public int EventSeq;
-            /// <summary>The viewer-neutral state of the last poll round and the operator ids behind its rows, so a round builds it once per faction.</summary>
+
             public readonly CyberStateData Base = new CyberStateData();
             public readonly List<ulong> BaseIntrusionOps = new List<ulong>(3), BaseEventOps = new List<ulong>(3);
             public int BaseRound;
@@ -27,10 +25,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
             while (f.Ring.Count > CyberWire.MaxEvents) f.Ring.RemoveAt(0);
         }
 
-        /// <summary>
-        /// Fills the viewer's faction view (always the full state). False when the faction has no CYBER (<c>Active</c> stays false). The faction view is
-        /// built once per poll <paramref name="round"/> (0 = never cached) and only the per-viewer fields (Own, Operator) are stamped per member.
-        /// </summary>
         internal bool FillState(Player viewer, CyberStateData into, int round = 0)
         {
             into.Active = false; into.DataCenterUp = false; into.IntrusionCap = 0; into.HeldTotal = 0;
@@ -81,7 +75,7 @@ namespace BoscaliSummer.Modules.Support.Runtime
             foreach (AnchorSlot slot in f.Slots)
             {
                 if (into.Anchors.Count >= CyberWire.MaxAnchors || !f.Anchors.TryPosition(slot.Kind, slot.Index, out float x, out float z)) continue;
-                // A truck packing up rides the wire as health 3, which the client reads back as Live + Packing: the host's own row says the same.
+
                 bool packing = slot.PackUntil > 0f;
                 into.Anchors.Add(new CyberAnchorRow { Kind = slot.Kind, Health = packing ? AnchorHealth.Live : f.Anchors.Health(slot.Kind, slot.Index), Packing = packing, X = x, Z = z,
                     LockUntil = slot.Kind == AnchorKind.EwTruck && f.Anchors.TruckLocked(slot.Index, now) ? f.Anchors.LockUntil(slot.Index) : 0f });
@@ -99,7 +93,7 @@ namespace BoscaliSummer.Modules.Support.Runtime
                 f.BaseIntrusionOps.Add(x.Operator);
                 var held = new int[Math.Min(x.HeldCount, CyberWire.MaxHeld)];
                 for (int i = 0; i < held.Length; i++) held[i] = x.Held[i].NodeId;
-                // Trace is sent in 2 % steps so a rising bar does not make a new message every poll.
+
                 into.Intrusions.Add(new CyberIntrusionRow { Id = x.Id, Truck = x.Truck, HopTarget = x.HopTarget, Own = false, Phase = x.Phase,
                     Trace = (byte)Mathf.Clamp(Mathf.RoundToInt(x.Trace * 0.5f) * 2, 0, 100), HopSeconds = (byte)Mathf.Clamp(Mathf.RoundToInt(x.HopEndsAt - x.HopStartedAt), 0, 255),
                     HopEndsAt = x.HopTarget != 0 ? x.HopEndsAt : 0f, Held = held, Operator = manager.PlayerLabel(f.Owner, x.Operator) });

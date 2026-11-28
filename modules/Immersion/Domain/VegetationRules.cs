@@ -6,8 +6,6 @@ namespace BoscaliSummer.Modules.Immersion.Domain
         public const float ShrubMinScale = .75f;
         public const float ShrubHeightFactor = .75f;
 
-        // For lush in [0,1], the shrub weight stays below the unchanged dominant weight.
-        // The caller also verifies the shared lush map, native slot count and draw radius.
         public static bool CanRedistribute(float dominantMultiplier, float dominantExponent,
             float dominantThreshold, float shrubMultiplier, float shrubExponent, float shrubThreshold) =>
             Finite(dominantMultiplier) && Finite(dominantExponent) && Finite(dominantThreshold) &&

@@ -33,7 +33,7 @@ namespace BoscaliSummer.Modules.Autopilot
             controller.Configure(settings);
             context.AddSceneService<ApproachScopeFeed>(49).Configure(settings, controller);
             var landGauge = new AutopilotScopeGauge();
-            landGauge.Register();      // the TAC BOARD's AUTOPILOT gauge while it flies the landing
+            landGauge.Register();
             context.OnTeardown(landGauge.Unregister);
             context.AddSceneService<Presentation.AceRadialMenuUi>(50).Configure(settings);
             context.AddClientKey("MENU KEY", "The key that opens the interaction menu: hold it and point, or tap it to keep the menu open.",

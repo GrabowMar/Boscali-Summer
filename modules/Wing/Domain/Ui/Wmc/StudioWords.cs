@@ -2,12 +2,8 @@ using static BoscaliSummer.Modules.Wing.Domain.WmcText;
 
 namespace BoscaliSummer.Modules.Wing.Domain
 {
-    /// <summary>Where the studio's draft stands against the saved pilots.</summary>
     internal enum DraftState : byte { New, Saved, Edited, NotSaved }
 
-    /// <summary>The SQUADRON notch's words (research squadron-studio §2.3–§2.5; critic resolution 1: R6's SquadronWords are WING's): the
-    /// chip, the list head, the SERVICE record, why a pilot cannot be discharged, the look steppers' values, the bio counter, asks,
-    /// toasts and the empty and client states. Never "…", "†", U+25xx shapes or arrows.</summary>
     internal static class StudioWords
     {
         public const string IdentityTitle = "IDENTITY", BioTitle = "BIO";
@@ -34,7 +30,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
         public static string BestRank(int missions, int bestXp) =>
             missions <= 0 ? "NO MISSIONS YET" : "BEST RANK " + PilotPerks.RankName(PilotPerks.RankFor(bestXp));
 
-        /// <summary>Why this pilot cannot leave the squadron now, or null when it is free.</summary>
         public static string DischargeWhy(PilotStatus s)
         {
             string w;

@@ -9,7 +9,6 @@ namespace BoscaliSummer.Modules.Command.Domain
     {
         private partial struct Worker
         {
-            // Sector classes of the census, or false when any is unknown: the tile and the SITREP bar share this one denominator (panel-6).
             private static bool SectorShares(in TheaterCensus c, out float own, out float contested, out float hostile, out float unclaimed, out int total)
             {
                 own = contested = hostile = unclaimed = float.NaN; total = 0;
@@ -21,13 +20,11 @@ namespace BoscaliSummer.Modules.Command.Domain
                 return true;
             }
 
-            // ---- rule 10: the four header tiles ------------------------------------------------------------------------------
-
             private void Tiles()
             {
                 TheaterCensus c = f.Census;
                 bool sectors = SectorShares(c, out float own, out _, out _, out _, out int total);
-                // "More than two points" is judged on the counts: the float shares of an exact two-point lead round either way.
+
                 long gap = sectors ? (long)(c.SectorsFriendly - c.SectorsHostile) * 50L : 0L;
                 bool ahead = sectors && gap > total, behind = sectors && -gap > total;
                 PutTile(0, "SECTORS",
@@ -67,8 +64,6 @@ namespace BoscaliSummer.Modules.Command.Domain
                 m.Tiles[i] = new StrTile { Key = key, Value = value, Caption = caption, Bar = bar, State = state, Help = help };
                 Changed = true;
             }
-
-            // ---- rule 11: SITREP ---------------------------------------------------------------------------------------------
 
             private void Sitrep()
             {
@@ -113,7 +108,6 @@ namespace BoscaliSummer.Modules.Command.Domain
                 return metres + StrWords.Dot + n + (n == 1 ? " PLATFORM" : " PLATFORMS") + (unseen > 0 ? StrWords.Dot + unseen + " NOT OBSERVED" : "");
             }
 
-            // A two-sided count: own against tracked hostile. The parts are the allied share and its remainder; a known 0 : 0 has no share.
             private void PairBalance(ref StrBalance dst, string key, int own, int hostile, in TheaterCensus c, string caption)
             {
                 if (own < 0 || hostile < 0) { PutBalance(ref dst, key, StrWords.Dash, CensusCaption(c), float.NaN, float.NaN, float.NaN); return; }

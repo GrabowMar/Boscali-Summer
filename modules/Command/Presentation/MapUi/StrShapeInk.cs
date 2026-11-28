@@ -3,19 +3,10 @@ using NOAvionics;
 
 namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 {
-    /// <summary>
-    /// The glyph shapes of the STR overlay as ink: the one drawer behind the map's marks and the legend's swatches, so the key can never show a
-    /// shape the map does not draw. Lengths are canvas pixels times <c>px</c> (map-local units per canvas pixel); a non-finite input adds nothing.
-    /// </summary>
     internal static class StrShapeInk
     {
-        /// <summary>Half the width of a glyph in canvas pixels, and the stroke width.</summary>
         internal const float GlyphRadius = 7f, StrokeWidth = 1.5f;
 
-        /// <summary>
-        /// A glyph centred on (cx, cy): cross, hollow or solid diamond, hex, box, or the lane notch (legend only). A solid diamond carries a dark
-        /// under-plate so it reads over any terrain. Returns false once the buffer is full.
-        /// </summary>
         internal static bool Glyph(AvQuadBuffer b, StrShape shape, float cx, float cy, float px, Rgba ink, Rgba under)
         {
             float r = GlyphRadius * px, w = StrokeWidth * px;

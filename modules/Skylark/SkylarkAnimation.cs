@@ -4,7 +4,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Skylark
 {
-    /// <summary>Animate the art and allocate native fan authority; native components apply all forces and replicate controls.</summary>
     [DefaultExecutionOrder(-100)]
     internal sealed class SkylarkAnimation : MonoBehaviour
     {
@@ -84,13 +83,10 @@ namespace BoscaliSummer.Modules.Skylark
 
         private void FixedUpdate()
         {
-            // Differential vertical thrust controls pitch/roll in hover. Fade it out as the fans turn forward,
-            // otherwise a cruise roll command produces a large unintended differential-thrust yaw moment.
             float authority = .17f * Mathf.Sin(propulsion.angle * Mathf.Deg2Rad);
             float hoverBlend = Mathf.Pow(Mathf.Sin(propulsion.angle * Mathf.Deg2Rad), 2f)
                 * (1f - Mathf.InverseLerp(35f, 70f, aircraft.speed));
-            // Wing angle of attack is not meaningful during vertical flight. Keep the normal native
-            // alpha limiter in wing-supported flight, but let the hover attitude loop arrest drift promptly.
+
             SkylarkTemplate.Set(flyByWire, "alphaLimiterStrength", alphaLimiter * (1f - hoverBlend));
             for (int i = 0; i < nozzles.Length; i++)
                 if (nozzles[i] != null)
@@ -104,8 +100,6 @@ namespace BoscaliSummer.Modules.Skylark
         {
             if (!balanced && aircraft.partLookup.Count > 0)
             {
-                // Balance the actual native dry/fuel/store masses, so selecting a light asymmetric loadout does not
-                // require a permanent pitch/roll command. Only initialize once; damage must still remove authority.
                 Vector3 center = aircraft.transform.InverseTransformPoint(PhysicsCenter(aircraft));
                 Vector3 front = aircraft.transform.InverseTransformPoint(ducts[0].position);
                 Vector3 rear = aircraft.transform.InverseTransformPoint(ducts[2].position);
@@ -196,8 +190,7 @@ namespace BoscaliSummer.Modules.Skylark
             Rigidbody[] bodies = aircraft.partLookup.Where(p => !p.IsDetached() && p.rb != null).Select(p => p.rb).Distinct().ToArray();
             float mass = bodies.Sum(rb => rb.mass);
             Vector3 moment = Vector3.zero;
-            // Match the interpolated visual transforms used by the fan anchors; mixing worldCenterOfMass
-            // from the physics step with a rendered root produces a false speed-dependent COM displacement.
+
             foreach (Rigidbody body in bodies) moment += body.transform.TransformPoint(body.centerOfMass) * body.mass;
             return mass > 0 ? moment / mass : aircraft.rb.worldCenterOfMass;
         }

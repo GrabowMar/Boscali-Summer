@@ -3,7 +3,6 @@ using UnityEngine;
 
 namespace NOAvionics
 {
-    /// <summary>Framed group with corner brackets, an optional title and its own nested flow.</summary>
     public sealed class AvCard : AvPart
     {
         private const float Inset = 12f, TitleH = 22f;
@@ -21,7 +20,7 @@ namespace NOAvionics
             if (!string.IsNullOrEmpty(titleText)) title = AvText.Make(Rect, "Title", AvTextRole.Head, titleText);
             if (title != null) AvText.Fit(title, false);
             body = AvLay.Child(Rect, "Body");
-            // The nested flow follows the measured card width, with standard flow padding and no gutter.
+
             Flow = new AvFlow(body, ticker, width, 0f);
             Flow.Host = this;
             Restyle();

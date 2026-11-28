@@ -4,15 +4,6 @@ using BoscaliSummer.Modules.Wing.Domain;
 using BoscaliSummer.Core.Math;
 namespace BoscaliSummer.Modules.Wing.Runtime
 {
-    /// <summary>World-space debug lines per wingman (spec §8):
-    /// <list type="bullet">
-    /// <item>green to its slot;</item>
-    /// <item>yellow to the reference it is tracking (rendezvous, pre-slot or slot);</item>
-    /// <item>cyan along its velocity command (1 s of travel);</item>
-    /// <item>red along a collision bias.</item>
-    /// </list>
-    /// Pooled LineRenderers with the built-in <c>Hidden/Internal-Colored</c> shader; positions are converted
-    /// to local every frame.</summary>
     internal static class DebugOverlay
     {
         private const int PerMember = 4;

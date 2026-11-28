@@ -21,10 +21,6 @@ namespace BoscaliSummer.Modules.Vanguard.Networking
         public float Km;
     }
 
-    /// <summary>
-    /// ORCA HUD feed (channel vg.orca). The server reports torpedo events; the launcher's own peer shows them.
-    /// Server-to-client only: no client message is ever handled.
-    /// </summary>
     internal sealed class OrcaNet : MonoBehaviour, ISceneService
     {
         internal const byte ProtocolVersion = 1;
@@ -63,10 +59,9 @@ namespace BoscaliSummer.Modules.Vanguard.Networking
             NetFeed.Poll(ClientHandlers, ref nextRegistration);
         }
 
-        /// <summary>Server: tell the launcher's pilot (local or remote) what its ORCA just did.</summary>
         internal static void Report(Unit launcher, OrcaCall call, Unit subject, float km)
         {
-            if (!(launcher is Aircraft pilot) || pilot.Player == null) return; // AI launchers have no HUD
+            if (!(launcher is Aircraft pilot) || pilot.Player == null) return;
             var notice = new OrcaNotice
             {
                 Protocol = ProtocolVersion, Call = (byte)call, OwnerId = launcher.persistentID.Id,

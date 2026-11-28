@@ -9,15 +9,12 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.HighCommand.Runtime
 {
-    // Sim readback and levers for HighCommandAutomation. Nothing here changes a rule: Confirm only records the sighting a patrol would, and Kill disables the real
-    // building through the vanilla path with a recorded dealer, so the bounty chain under test is the production one.
     internal sealed partial class HighCommandManager
     {
         private FactionHQ SeatHq => GameManager.GetLocalPlayer<Player>(out Player p) && p != null ? p.HQ : null;
         private Convoy damagedConvoy;
         private Unit[] damagedConvoyVehicles;
 
-        /// <summary>Exercises the real lethal impact path, then observes cleanup by the ordinary next host tick.</summary>
         internal Dictionary<string, object> ProofConvoyDamage(bool after)
         {
             if (after)
@@ -60,7 +57,7 @@ namespace BoscaliSummer.Modules.HighCommand.Runtime
                 { critical = part; break; }
             if (critical == null) throw new InvalidOperationException("The native convoy lead has no critical part.");
             damagedConvoyVehicles = damagedConvoy.Vehicles.ToArray();
-            // The old callback unspawned the lead here, before TakeDamage could send its native RpcDamage.
+
             critical.TakeDamage(0f, 0f, 1f, 0f, 1000000f, PersistentID.None);
             return new Dictionary<string, object>
             {
@@ -85,7 +82,7 @@ namespace BoscaliSummer.Modules.HighCommand.Runtime
                 FactionCommand owner = factions[FactionOf(v.Id)];
                 CommandSlot slot = owner.Tree.Find(LocalId(v.Id));
                 Unit building = slot == null ? null : FindAsset(owner, slot, AssetKind.Post)?.Unit;
-                // A scene object name reads like an id (airbase_desert1, Name(Clone)); a base whose own name is already a place name ("The Farm") is fine.
+
                 if (v.Site.IndexOf('_') >= 0 || v.Site.IndexOf("(Clone)", StringComparison.Ordinal) >= 0 || v.Site.StartsWith("airbase", StringComparison.OrdinalIgnoreCase)) siteIsName++;
                 if (building != null)
                 {
@@ -131,7 +128,6 @@ namespace BoscaliSummer.Modules.HighCommand.Runtime
             };
         }
 
-        /// <summary>The sighting a patrol would record: every standing post of every other faction is confirmed for the seat's faction.</summary>
         internal int ProofConfirm()
         {
             FactionHQ seat = SeatHq;
@@ -154,12 +150,11 @@ namespace BoscaliSummer.Modules.HighCommand.Runtime
             return n;
         }
 
-        /// <summary>Kills the standing post of an office with the seat's aircraft as the recorded dealer. away: the commander is on a convoy for the instant of the kill.</summary>
         internal Dictionary<string, object> ProofKill(int office, bool away)
         {
             var reply = new Dictionary<string, object> { { "ok", false } };
             FactionHQ seat = SeatHq;
-            // -1 is the office of the last STRIKE COMMAND POST pick; -3 is the first enemy post of the staff board that is not that office and still stands.
+
             if (office == -1) office = LastPickId;
             else if (office == -3)
             {
@@ -187,7 +182,7 @@ namespace BoscaliSummer.Modules.HighCommand.Runtime
             if (away) slot.Status = CommanderStatus.InTransit;
             post.RecordDamage(pilot.Aircraft.persistentID, 1f);
             post.DisableUnit();
-            if (assetLookup.ContainsKey(watch.InstanceId)) OnAssetDisabled(watch, post);      // the 1 Hz sweep would do the same
+            if (assetLookup.ContainsKey(watch.InstanceId)) OnAssetDisabled(watch, post);
             if (away) slot.Status = status;
             reply["ok"] = true;
             reply["disabled"] = post.disabled ? 1 : 0;

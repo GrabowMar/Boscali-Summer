@@ -4,7 +4,6 @@ using BoscaliSummer.Modules.Cinematography.Runtime;
 
 namespace BoscaliSummer.Cinematics
 {
-    /// <summary>The nomodkit entry point (a sim <c>call</c> op, or <c>nomod live call</c>). <c>{"action":"schema"}</c> lists the commands.</summary>
     public static class CinematicAutomation
     {
         public static Dictionary<string,object> Step(Dictionary<string,object> args)

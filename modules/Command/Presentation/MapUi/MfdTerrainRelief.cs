@@ -18,12 +18,6 @@ using Object = UnityEngine.Object;
 
 namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 {
-    /// <summary>
-    /// A client-local display of baked, real mission elevation. DynamicMap still owns the
-    /// symbols, selection and every game action; while the relief draws, its own
-    /// <see cref="ReliefRig"/> owns pan, zoom and orbit and the native sheet is pinned.
-    /// A missing or mismatched asset leaves the native map untouched.
-    /// </summary>
     internal static class MfdTerrainRelief
     {
         private const string HeightResource = "BoscaliSummer.Command.terrain2_map.bmap";
@@ -34,14 +28,10 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
         private const string NavalMap = "terrain_naval_map";
         private const string OwnPrefix = "BoscaliSummer.Command.";
 
-        /// <summary>A map the mod ships itself (modules/Maps): its chart sprite is <c>bs_&lt;id&gt;_map</c> and the bake embeds
-        /// the matching heightfield and chart. One that is mostly open sea takes the Archipelago's sea styling.</summary>
         private static bool OwnMap(string name) => name != null && name.StartsWith("bs_", StringComparison.Ordinal) &&
             name.EndsWith("_map", StringComparison.Ordinal) &&
             typeof(MfdTerrainRelief).Assembly.GetManifestResourceInfo(OwnPrefix + name + ".bmap") != null;
 
-        /// <summary>Set when the loaded heightfield is an own map with under 15 % of its samples above the sea (an island
-        /// chain); a mountain or fjord map of ours keeps the land styling.</summary>
         private static bool ownSeaStyle;
         private const float OwnSeaLandShare = .15f;
         private static bool SeaStyle => mapAssetName == NavalMap || ownSeaStyle;
@@ -54,11 +44,9 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
         private const float ModelWidth = 900f;
         private const float VerticalScale = 2.6f;
         private const float MaximumAirLift = 120f;
-        // A still view only redraws to pick up a re-baked tint or threat field.
+
         private const float RenderInterval = 1f;
-        // A moving view redraws every frame: since the relief draws its few renderers directly (2026-10-29) a redraw is cheap, and
-        // the old 60 Hz cap left the ground a step behind the cursor and the icons on faster displays (at 30 Hz a pan stepped).
-        // A frame already slower than SlowFrame keeps 30 Hz, so the map never digs the hole deeper.
+
         private const float MovingRenderInterval = 0f, FollowRenderInterval = 1f / 60f;
         private const float SlowMovingRenderInterval = 1f / 30f;
         private const float SlowFrame = .022f;
@@ -66,11 +54,11 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
         private const int MaximumClusters = 64;
         private const int MaximumClusteredIcons = ReliefClusters.Capacity;
         private const int MinimumStack = 3;
-        /// <summary>Stack cell edge on screen, before it snaps to a power of two in metres.</summary>
+
         private const float StackPixels = 40f;
         private const float CameraRadius = 1122f;
         private const float SeaSurfaceLift = .012f;
-        // Just clear the depth surface; a whole model unit lifts contacts about 35 metres above it.
+
         private const float SurfaceClearance = .035f;
         private const float SeaSurfaceAlpha = .30f;
         private const float LandFieldGain = 2f;
@@ -85,8 +73,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
         private static bool[] dryLand;
         private static byte[] shore;
         private static float seaLevel = SeaLevel;
-        // Version-one heightfields use -200 m as an encoding floor, while the game's
-        // Datum.SeaLevel is 0 m. The visible water must use the game datum.
+
         private static float WaterModelHeight => -seaLevel * VerticalScale * ModelWidth / 81920f;
         private static float SeaSurfaceHeight => WaterModelHeight + SeaSurfaceLift;
         private static float highestModelPoint;
@@ -122,7 +109,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
         private static readonly AccessTools.FieldRef<UnitMapIcon, TrackingInfo> NativeTrackingInfo =
             AccessTools.Field(typeof(UnitMapIcon), "trackingInfo") == null ? null
                 : AccessTools.FieldRefAccess<UnitMapIcon, TrackingInfo>("trackingInfo");
-        // Per-frame GetComponent results, re-resolved only when the source object changes.
+
         private static GameObject mapImageSource;
         private static Image mapImageComponent;
         private static RectTransform mapImageRect;
@@ -180,18 +167,18 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
         private static readonly Dictionary<int, int> stackIndex = new Dictionary<int, int>();
         private static readonly List<ClusterMark> clusters = new List<ClusterMark>(MaximumClusters);
         private static readonly List<CountMark> counts = new List<CountMark>(MaximumClusters);
-        /// <summary>The counts' own layer, filed right above the map image: chrome and cards built earlier or later all draw over it.</summary>
+
         private static RectTransform countLayer;
-        // Swapped on every regroup, so only the icons whose state really changed are toggled.
+
         private static HashSet<Image> hiddenIcons = new HashSet<Image>();
         private static HashSet<Image> nextHidden = new HashSet<Image>();
-        /// <summary>This frame's selection as a set: the native list is scanned once, not once per projected icon.</summary>
+
         private static readonly HashSet<MapIcon> selectedForClusters = new HashSet<MapIcon>();
         private static int selectedSeen = -1;
-        // The displayed pose as matrices, for the bulk reprojection: an orthographic view is one affine map.
+
         private static Matrix4x4 modelToUi, modelToImage, modelToParent;
         private static Transform fastParent;
-        // View-space depth row of the same pose (in front of the camera is negative), and whether the camera holds that pose now.
+
         private static Vector4 modelDepth;
         private static bool poseExact;
         private static bool cursorSampleValid;
@@ -247,9 +234,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             Plugin.Settings?.Command?.MapRelief3D?.Value == true &&
             Plugin.Settings?.Command?.MapTerrainImage?.Value == true;
 
-        /// <summary>Answered once a frame: projections ask it thousands of times a frame while the view moves, and each answer is
-        /// three Unity null checks and a native call (2026-10-29 profile). <see cref="Tick"/>, <see cref="Restore"/> and
-        /// <see cref="Release"/> drop the cached answer when they change what it reads.</summary>
         internal static bool IsDrawing
         {
             get
@@ -275,11 +259,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 
         private static TerrainHeightField heightField;
 
-        /// <summary>
-        /// The baked elevation as a plain sampler for the visor terrain ghost. It loads the heightfield on first use, once,
-        /// whether or not the map was ever opened, and shares it with the relief; false while the map is not up yet, and for good
-        /// when this map has no matching baked terrain.
-        /// </summary>
         internal static bool TryGetHeightField(out TerrainHeightField field)
         {
             field = null;
@@ -300,30 +279,21 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             return true;
         }
 
-        /// <summary>
-        /// True while a field handed out by <see cref="TryGetHeightField"/> is still the loaded map's. The visor ghost and the holo
-        /// keep their field between frames; they ask this every frame and fetch again on false, so another map's relief is never drawn.
-        /// </summary>
         internal static bool IsCurrent(TerrainHeightField field)
         {
             if (field == null) return false;
             DynamicMap map = SceneSingleton<DynamicMap>.i;
             Image image = map != null && map.mapImage != null ? MapImageComponent(map.mapImage) : null;
-            // Between scenes there is no map to compare with: keep what is held, the next map decides.
+
             if (image != null && image.sprite != null) DropIfMapChanged(map, image.sprite);
             return ReferenceEquals(field, heightField);
         }
 
-        /// <summary>
-        /// Everything loaded belongs to one map object showing one map sprite. By reference: the map object of a scene that is gone
-        /// compares equal to null in Unity, which used to let the last mission's heights pass as this one's.
-        /// </summary>
         private static void DropIfMapChanged(DynamicMap map, Sprite shown)
         {
             if ((ready || unavailable) && (!ReferenceEquals(owner, map) || !ReferenceEquals(sprite, shown))) Reset();
         }
 
-        /// <summary>Camera from the rig: fixed orbit radius around the focus, rig's ortho size.</summary>
         private static void PlaceCamera()
         {
             if (camera == null || sceneRoot == null) return;
@@ -337,7 +307,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             camera.orthographicSize = rig.Size;
         }
 
-        /// <summary>Ground metres per viewport UI pixel at the current zoom, or 0 while the relief is not drawing.</summary>
         internal static float MetresPerViewportPixel()
         {
             if (!IsDrawing || owner?.mapBackground == null || source == null || ModelSpanX <= 0f) return 0f;
@@ -346,7 +315,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             return 2f * camera.orthographicSize / height * source.MapSize.x / ModelSpanX;
         }
 
-        /// <summary>Projects a relief model-space point into the map viewport's local UI space.</summary>
         internal static bool TryProjectModel(Vector3 modelPoint, out Vector2 viewportLocal)
         {
             viewportLocal = default;
@@ -359,7 +327,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             return true;
         }
 
-        /// <summary>Screen point to the expanded map viewport's 0..1 coordinates; false outside it.</summary>
         internal static bool ViewportPoint(Vector2 screen, out float vx, out float vy)
         {
             vx = vy = .5f;
@@ -376,7 +343,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             return vx >= 0f && vx <= 1f && vy >= 0f && vy <= 1f;
         }
 
-        /// <summary>The terrain under a viewport point, in model space relative to the scene root.</summary>
         internal static bool TryGround(float vx, float vy, out Vector3 ground)
         {
             ground = default;
@@ -404,11 +370,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             return true;
         }
 
-        /// <summary>
-        /// While the relief draws, the invisible native sheet stays at zoom 1 and centred, so
-        /// native pan, wheel zoom and aircraft follow cannot drift it or resize its icons.
-        /// Projection stays transform-exact whatever the sheet does; this only keeps it still.
-        /// </summary>
         internal static void PinNative(DynamicMap map)
         {
             if (!IsDrawing || map != owner || map?.mapImage == null) return;
@@ -419,11 +380,9 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 
         internal static void Tick()
         {
-            // The camera is about to move: projections take the per-point path until the displayed pose is final again.
             poseExact = false;
             if (!Requested)
             {
-                // Map closed: park. Relief switched off: free it.
                 bool on = Plugin.Settings?.Command?.MapRelief3D?.Value == true &&
                     Plugin.Settings?.Command?.MapTerrainImage?.Value == true;
                 if (!on && sceneRoot != null) Release();
@@ -446,8 +405,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 
             if (!ready && !LoadHeightfield()) return;
             bool opening = sceneRoot == null || !sceneRoot.activeSelf;
-            // Opening before prewarm finishes must keep its one-piece budget. The
-            // native map remains usable until the parked relief is complete.
+
             if ((sceneRoot == null || tilesBuilt < TileCount) && !BuildScene()) return;
             if (!sceneRoot.activeSelf) sceneRoot.SetActive(true);
             if (view == null || view.transform.parent != map.mapBackground.transform)
@@ -480,7 +438,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 image.color = imageColor;
             }
             image.enabled = true;
-            drawingFrame = -1;   // the view may have just been made or shown: IsDrawing reads it again
+            drawingFrame = -1;
             view.color = Color.white.WithAlpha(
                 Mathf.Clamp01(Plugin.Settings.Command.MapTerrainOpacity.Value));
             if (view.transform.GetSiblingIndex() != 0) view.transform.SetAsFirstSibling();
@@ -495,8 +453,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             bool cameraMoved = UpdateViewportCamera(map);
             HideNativeGrid();
             CaptureFieldLayers();
-            // The camera also drives projection and click rays. On throttled frames keep
-            // its last rendered pose, so symbols and clicks still match the displayed terrain.
+
             bool renderNow = Time.unscaledTime >= nextRender || (cameraMoved && !cameraWasMoving);
             cameraWasMoving = cameraMoved;
             if (renderNow)
@@ -509,8 +466,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                     Unavailable("Render pipeline cannot render the terrain; using the native map.");
                     return;
                 }
-                // FOLLOW eases the focus every frame for as long as it is on, by a fraction of a pixel: it keeps the 60 Hz cap,
-                // or the relief would redraw a million triangles at the display rate for no visible change (2026-10-29 review).
+
                 nextRender = Time.unscaledTime + (!cameraMoved ? RenderInterval
                     : Time.unscaledDeltaTime > SlowFrame ? SlowMovingRenderInterval
                     : ReliefNavigator.Following ? FollowRenderInterval : MovingRenderInterval);
@@ -531,10 +487,9 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             Matrix4x4 viewportTransform = map.mapBackground.transform.localToWorldMatrix;
             bool hierarchyMoved = imageTransform != lastImageTransform || viewportTransform != lastViewportTransform;
             if (hierarchyMoved) viewRevision++;
-            // From here to the next Tick the camera holds the displayed pose, so every projection (icons, layers, WMC) is one multiply.
+
             poseExact = BuildProjection();
-            // Native UpdateIcons refreshes only a fifth of the roster per frame. Seed
-            // every existing faction-known glyph once when switching to the relief view.
+
             if (opening && map.mapIcons != null)
                 foreach (MapIcon icon in map.mapIcons) ProjectIcon(icon, map.mapDisplayFactor);
             if (renderNow || hierarchyMoved || selectionChanged || Time.unscaledTime >= nextIconRefresh)
@@ -568,7 +523,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 }
                 catch (Exception error)
                 {
-                    // Once broken, the camera path below for the rest of the session.
                     directBroken = true;
                     Plugin.Logger.LogWarning("[MAP] Direct relief draw failed, rendering through the camera: " + error.Message);
                 }
@@ -576,7 +530,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             }
             renderRequest.destination = texture;
             bool srp = GraphicsSettings.currentRenderPipeline != null;
-            // The scene's exponential fog would wash out a relief a kilometre from its camera.
+
             bool fog = RenderSettings.fog;
             RenderTexture active = RenderTexture.active;
             RenderSettings.fog = false;
@@ -610,19 +564,12 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
         private static CommandBuffer drawCommands;
         private static bool directBroken;
 
-        /// <summary>Test seam (MapInputAutomation): render through the camera instead, for a same-pose A/B of the direct draw.</summary>
         internal static bool DirectDrawOff
         {
             get => directBroken;
             set { directBroken = value; nextRender = 0f; }
         }
 
-        /// <summary>
-        /// The relief's few renderers drawn straight into its texture with the camera's matrices, in the order a camera draws them
-        /// (render queue, then transparent back to front). A URP camera render of this small scene also culled the whole world and ran
-        /// the per-camera pipeline: about 2 ms a render, every frame while the view moves and once a second at rest (2026-10-29 profile).
-        /// The scene's fog keywords go off for the draw, as the camera path turned RenderSettings.fog off.
-        /// </summary>
         private static void DrawDirect()
         {
             drawCommands ??= new CommandBuffer { name = "NOAvionics.ReliefDraw" };
@@ -642,8 +589,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 if (!GeometryUtility.TestPlanesAABB(drawPlanes, bounds)) continue;
                 Material material = renderer.sharedMaterial;
                 if (material == null) continue;
-                // Cull before submitting the heightfield: a zoomed view sees only a few of its tiles. Within each queue, opaque
-                // tiles go near to far for early depth rejection; transparent layers keep their back-to-front order.
+
                 int queue = material.renderQueue;
                 float depth = Vector3.Dot(bounds.center - eye, ahead) * (queue > 2500 ? 1f : -1f);
                 int at = drawOrder.Count;
@@ -653,7 +599,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 drawQueue.Insert(at, queue);
             }
             commands.SetRenderTarget(texture);
-            // A camera clears with its colour converted to the project's linear space; a command buffer takes it as given.
+
             Color clear = QualitySettings.activeColorSpace == ColorSpace.Linear ? camera.backgroundColor.linear : camera.backgroundColor;
             commands.ClearRenderTarget(true, true, clear);
             commands.SetViewProjectionMatrices(camera.worldToCameraMatrix, camera.projectionMatrix);
@@ -674,7 +620,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             }
             for (int i = 0; i < FogKeywords.Length; i++)
                 if (fogWasOn[i]) commands.EnableShaderKeyword(FogKeywords[i]);
-            // As the camera path did: whatever the pipeline reads fog from, it is off for this draw.
+
             bool fog = RenderSettings.fog;
             RenderSettings.fog = false;
             try { Graphics.ExecuteCommandBuffer(commands); }
@@ -723,17 +669,13 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             camera.aspect = aspect;
             if (Mathf.Abs(aspect - lastCameraAspect) > .001f) nextRender = 0f;
 
-            // The relief owns its view: zoom 1 fits the whole sheet including high terrain,
-            // and the navigator moves the rig in model space. Ocean beyond the sheet is the
-            // same color as the chart.
             rig.HalfX = ModelSpanX * .5f;
             rig.HalfZ = ModelSpanZ * .5f;
             rig.Top = highestModelPoint;
             rig.Aspect = aspect;
             ReliefNavigator.Tick(rig);
             PlaceCamera();
-            // FloatingOrigin shifts every root in the active scene. Compare/restore the
-            // pose relative to the terrain root, so that shift cannot separate camera and mesh.
+
             bool changed = camera.transform.localPosition != lastCameraPosition ||
                 camera.transform.localRotation != lastCameraRotation ||
                 camera.orthographicSize != lastCameraSize || camera.aspect != lastCameraAspect;
@@ -793,8 +735,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                             if (land[i]) landCount++;
                             if (land[i] && heights[i] > 0f) dryCount++;
                         }
-                        // The mod's own maps carry their seabed in the heightfield, so their land share is counted above
-                        // the water; an island chain (Marisol Islands) has little land by design.
+
                         bool own = OwnMap(mapAssetName);
                         ownSeaStyle = own && dryCount < OwnSeaLandShare * heights.Length;
                         if (landCount < (own || mapAssetName == NavalMap ? 256 : 1024)) return Unavailable("Terrain asset has too little land.");
@@ -812,15 +753,10 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             return true;
         }
 
-        /// <summary>
-        /// A heightfield with no seabed (Archipelago: the whole sea flat at 0 m) left the coast flush with the water, so the land
-        /// read as flooded. Drop such a sea to one flat depth, as Heartland's seabed drops. Flat, not a ramp off the coast: at
-        /// 320 m a sample a stepped shelf drew blocky terraces round every shore (2026-11-06).
-        /// </summary>
         private static void ShelveFlatSea()
         {
             for (int i = 0; i < heights.Length; i++)
-                if (heights[i] < 0f) return;   // real bathymetry
+                if (heights[i] < 0f) return;
             for (int i = 0; i < heights.Length; i++)
                 if (!dryLand[i]) heights[i] = -FlatSeaDepth;
         }
@@ -850,10 +786,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
         private static int tilesBuilt;
         private static bool styleTried;
 
-        /// <summary>
-        /// While the map is closed, build the terrain scene ahead of its first open, one piece per frame, parked
-        /// (inactive). The first open of a mission used to make all of it in one ~0.6 s frame.
-        /// </summary>
         internal static void Prewarm()
         {
             if (unavailable || (sceneRoot != null && tilesBuilt >= TileCount)) return;
@@ -869,10 +801,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             BuildScene();
         }
 
-        /// <summary>
-        /// Builds one piece of the parked terrain scene (style, coast, the scene shell, then a tile) per call.
-        /// False until complete, and for good when unavailable.
-        /// </summary>
         private static bool BuildScene()
         {
             Shader shader = Shader.Find("Sprites/Default");
@@ -905,7 +833,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
         {
             Mesh mesh = MakeTile(tx, tz);
             meshes.Add(mesh);
-            // Cook the collider now, in this step, not on the frame the map first shows it.
+
             Physics.BakeMesh(mesh.GetInstanceID(), false);
             var tile = new GameObject("Terrain", typeof(MeshFilter), typeof(MeshRenderer), typeof(MeshCollider));
             tile.layer = TerrainLayer;
@@ -915,11 +843,10 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             MeshCollider collider = tile.GetComponent<MeshCollider>();
             collider.sharedMesh = mesh;
             colliders.Add(collider);
-            // The shared mesh passes LEqual at the ground's exact depth. Lifting it exposes coloured silhouettes along ridges.
+
             controlRenderers.Add(AddFieldTile(mesh, "Control", controlMaterial, 0f));
         }
 
-        /// <summary>The scene root (parked), materials, grid, sea and camera; the tiles follow.</summary>
         private static void BuildShell(Shader shader)
         {
             peakMeters = highestModelPoint * 81920f / (VerticalScale * ModelWidth) + seaLevel;
@@ -929,11 +856,8 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             sceneRoot.transform.position = new Vector3(0f, -100000f, 0f);
             sceneRoot.layer = TerrainLayer;
 
-            // The ground must write depth: Sprites/Default does not, so far slopes and tiles drew
-            // over near ones and the grid survived only where it sorted after the tiles. The URP
-            // particle unlit shader ships its opaque variant and keeps texture x vertex shade.
             Shader opaque = Shader.Find("Universal Render Pipeline/Particles/Unlit");
-            // The bundled ground shader adds contours, coloured water, a coastline and tilt haze; without it the plain look.
+
             Shader ground = GroundShader();
             groundMaterial = new Material(ground != null ? ground : opaque != null ? opaque : shader) {
                 mainTexture = styleTexture != null ? styleTexture : sprite.texture,
@@ -947,13 +871,11 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 groundMaterial.SetFloat("_PeakMeters", Mathf.Max(200f, peakMeters));
                 groundMaterial.SetFloat("_ContourInk", .12f);
                 groundMaterial.SetFloat("_IndexInk", .24f);
-                // Reuse the shader's depth/coast ramp: teal water separates from blue friendly control
-                // without another layer, texture read or redraw while the map rests.
+
                 groundMaterial.SetColor("_Deep", new Color(.055f, .145f, .195f, 1f));
                 groundMaterial.SetColor("_Shallow", new Color(.14f, .34f, .36f, 1f));
                 groundMaterial.SetColor("_Coast", new Color(.50f, .76f, .72f, 1f));
-                // The shallows reach the same ground distance on every map: 4 samples at Heartland's 160 m a sample, 2 on
-                // Archipelago's 320 m, where 4 drew a blocky 1.3 km halo.
+
                 float sampleMeters = Mathf.Max(source.MapSize.x, source.MapSize.y) / (Samples - 1);
                 groundMaterial.SetFloat("_CoastCells", Mathf.Clamp(4f * 160f / sampleMeters, 1f, 4f));
                 groundMaterial.renderQueue = 2000;
@@ -963,15 +885,10 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 groundMaterial.SetFloat("_Cull", 0f);
                 groundMaterial.renderQueue = 2000;
             }
-            // The land field rides the terrain tiles, whose vertex colour is the baked hillshade: at plain
-            // white the tint was multiplied by that shade and all but vanished on the dark relief, so only
-            // the sea showed whose ground it was. Twice the colour undoes the average shade; the alpha
-            // keeps it a wash over the terrain, lighter than the sea plane. The relief harness gates both.
+
             controlMaterial = new Material(shader) { color = new Color(LandFieldGain, LandFieldGain, LandFieldGain, LandFieldAlpha) };
             controlMaterial.renderQueue = 3100;
-            // Friendly blue over the navy sea was a few percent of blue on blue, so "mine" read as the absence of red. Alpha 1 draws the
-            // raster at its own strength, as the flat map does (the plane was .32); the hue is untouched (red/blue colour-blind safety).
-            // The relief harness measured the sweep .32 / .60 / .80 / 1 and gates the contrast.
+
             seaControlMaterial = FieldMaterial(shader, 1f, 3101);
             gridMaterial = new Material(shader) { mainTexture = Texture2D.whiteTexture,
                 color = Color.Lerp(Color.white, AvStyleHost.FuiColor("select", AvTheme.Accent), .35f).WithAlpha(1f) };
@@ -984,10 +901,8 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             lines.GetComponent<MeshFilter>().sharedMesh = grid;
             lines.GetComponent<MeshRenderer>().sharedMaterial = gridMaterial;
 
-            // Draw translucent water after opaque ground: nearer shore terrain wins the
-            // depth test, while submerged relief remains faintly visible below the plane.
             Shader seaShader = shader;
-            // With the bundled ground shader the seabed already wears the water's colours: the plane only glazes it.
+
             waterMaterial = new Material(seaShader) {
                 mainTexture = Texture2D.whiteTexture,
                 color = new Color(.08f, .18f, .23f, ground != null ? SeaSurfaceAlpha * .5f : SeaSurfaceAlpha) };
@@ -1008,9 +923,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             MeshCollider seaCollider = sea.GetComponent<MeshCollider>();
             seaCollider.sharedMesh = water;
             colliders.Add(seaCollider);
-            // The old heightfield includes encoded seabed. Keep its baked colors off the
-            // water, but draw the control field at sea level as well as on land.
-            // Opaque land depth hides these flat field planes wherever terrain rises above them.
+
             controlRenderers.Add(AddFieldTile(water, "ControlSea", seaControlMaterial, .05f));
 
             var cameraObject = new GameObject("Camera", typeof(Camera));
@@ -1038,7 +951,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             data.antialiasing = AntialiasingMode.None;
             data.volumeLayerMask = 0;
             if (ModuleServices.TryGet(out IRenderTuning renderTuning)) renderTuning.RegisterReliefCamera(camera);
-            // The tilt haze fades toward the view's own background.
+
             if (ground != null) groundMaterial.SetColor("_Haze", camera.backgroundColor);
         }
 
@@ -1046,8 +959,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
         private static AssetBundle groundBundle;
         private static bool groundTried;
 
-        /// <summary>Boscali/ReliefGround from the embedded relief.bundle (tools/Compile-ReliefAssets.ps1), loaded once; null when the
-        /// bundle is missing or the shader is unsupported, and the ground keeps the plain URP look.</summary>
         private static Shader GroundShader()
         {
             if (groundTried) return groundShader;
@@ -1073,7 +984,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             return groundShader;
         }
 
-        /// <summary>The tilt haze for this draw: from the focus out to the view's far edge, stronger the flatter the view.</summary>
         private static void SetHaze()
         {
             if (groundShader == null || groundMaterial == null || groundMaterial.shader != groundShader) return;
@@ -1115,10 +1025,10 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                     var loaded = new Texture2D(2, 2, TextureFormat.RGB24, true);
                     if (!loaded.LoadImage(bytes, false) || loaded.width > 4096 || loaded.height > 4096)
                     { Object.Destroy(loaded); return; }
-                    // Forests, farmland, rock and deserts from the game's own splatmaps, then the CPU copy goes.
+
                     ReliefLandCover.Paint(loaded, mapAssetName, dryLand, Samples);
                     loaded.Apply(true, false);
-                    // Compress once after painting/mip generation: 4K detail stays near the old uncompressed 2K memory budget.
+
                     if (SystemInfo.SupportsTextureFormat(TextureFormat.DXT5)) loaded.Compress(false);
                     loaded.Apply(false, true);
                     loaded.name = "NOAvionics.IntelligenceTerrainStyle";
@@ -1156,7 +1066,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 DataUtility.GetOuterUV(sprite);
             var vertices = new Vector3[side * side];
             var uv = new Vector2[vertices.Length];
-            // Coast distance (x) and baked crest weight (y). Keep them out of vertex RGB, which the control wash also uses.
+
             var coastUv = new Vector2[vertices.Length];
             var colors = new Color32[vertices.Length];
             var triangles = new int[TileCells * TileCells * 6];
@@ -1185,7 +1095,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 byte shade = ReliefLight.Shade(Vector3.Dot(normal, light), slopeDrop,
                     Mathf.Max(heights[sample], 0f), peakMeters, coast, dryLand[sample]);
                 colors[at] = new Color32(shade, shade, shade, 255);
-                // Reuse the normal samples; the shared encoding offset cancels in the curvature calculation.
+
                 float ridge = gx > 0 && gz > 0 && gx < Samples - 1 && gz < Samples - 1
                     ? ReliefLight.Ridge(vertices[at].y * metersPerModel, west * metersPerModel, east * metersPerModel,
                         south * metersPerModel, north * metersPerModel, sampleXMetres, sampleZMetres, coast, dryLand[sample]) : 0f;
@@ -1232,9 +1142,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 
         private static Mesh MakeGroundGrid()
         {
-            // One segment per sample follows the mesh edges exactly, so the depth-tested
-            // lines never dip under a ridge between samples. Every fourth line draws
-            // brighter so the graticule reads major/minor instead of one flat mesh.
             var vertices = new List<Vector3>(18 * 2 * (Samples - 1));
             var indices = new List<int>(vertices.Capacity);
             var colors = new List<Color32>(vertices.Capacity);
@@ -1249,7 +1156,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                     Add(i, fixedSample, i + 1, fixedSample);
                 }
             }
-            // Crisp chart boundary around the outer edge of the relief sheet.
+
             tone = BorderGrid;
             for (int i = 0; i < Samples - 1; i++)
             {
@@ -1298,7 +1205,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             float fx = sx - x, fz = sz - z;
             float southWest = ModelHeight(x, z), southEast = ModelHeight(x + 1, z);
             float northWest = ModelHeight(x, z + 1), northEast = ModelHeight(x + 1, z + 1);
-            // Match MakeTile's diagonal exactly: bilinear interpolation floats above/below its triangle planes.
+
             float surface = fx + fz <= 1f
                 ? southWest + (southEast - southWest) * fx + (northWest - southWest) * fz
                 : northEast + (northWest - northEast) * (1f - fx) + (southEast - northEast) * (1f - fz);
@@ -1339,16 +1246,12 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             return ProjectAt(worldX, worldZ, modelY, out point);
         }
 
-        // The callers checked IsDrawing and the source. While the pose is exact this is one multiply and touches no Unity object: roads,
-        // fronts and the STR ink reproject ~9,000 points a frame while the view moves, and the per-point map/image/rect look-ups (four
-        // native calls each) were most of that work (2026-11-15 profile). The camera path below still checks what it reads.
         private static bool ProjectAt(float worldX, float worldZ, float modelY, out Vector2 point)
         {
             point = default;
             var model = new Vector3(worldX / source.MapSize.x * ModelSpanX, modelY, worldZ / source.MapSize.y * ModelSpanZ);
             if (poseExact)
             {
-                // Same answer as the path below in one multiply: layers reproject thousands of points on every terrain render.
                 if (Vector4.Dot(modelDepth, new Vector4(model.x, model.y, model.z, 1f)) >= 0f) return false;
                 Vector3 at = modelToImage.MultiplyPoint3x4(model);
                 point = new Vector2(at.x, at.y);
@@ -1381,7 +1284,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 if (iconFixes.Count < MaximumClusteredIcons) iconFixes.Add(icon, fix);
                 minisMoved = true;
             }
-            // Most of the roster is buildings that never move: only a real move asks for new miniatures.
+
             else if (Mathf.Abs(fixX - fix.X) > MiniMoveMetres || Mathf.Abs(fixZ - fix.Z) > MiniMoveMetres)
                 minisMoved = true;
             fix.X = fixX;
@@ -1394,22 +1297,18 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 (trackedIcon.unit is Aircraft || trackedIcon.unit is Missile) &&
                 NativeIconPosition != null)
             {
-                // The native map has already chosen the faction-visible track position.
-                // Its Y value is the observed altitude, not the unit's hidden true position.
                 fix.Altitude = NativeIconPosition(icon).y / mapDisplayFactor;
-                // Like the native heading, landing state is refreshed only while this track is observed.
-                // Stale contacts retain their last known state instead of revealing a hidden landing/takeoff.
+
                 TrackingInfo tracking = NativeTrackingInfo == null ? null : NativeTrackingInfo(trackedIcon);
                 bool observed = NativeTrackingInfo != null && (tracking == null || tracking.Observed());
                 if (trackedIcon.unit is Missile) fix.Airborne = true;
                 else if (!observed) fix.Airborne = wasAirborne;
-                // Aircraft.CheckRadarAlt uses this same threshold for its native airborne state, including taxiing.
+
                 else fix.Airborne = ((Aircraft)trackedIcon.unit).radarAlt > .2f;
             }
             if (wasAirborne != fix.Airborne) minisMoved = true;
             if (icon is UnitMapIcon unitIcon && unitIcon.unit?.definition?.mapOrient == true)
             {
-                // Rotate the native, faction-known heading through the same terrain view.
                 float nativeAngle = symbol.eulerAngles.z;
                 if (!headings.TryGetValue(unitIcon, out HeadingMark headingMark))
                 {
@@ -1419,8 +1318,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 if (!(Mathf.Abs(Mathf.DeltaAngle(nativeAngle, headingMark.Projected)) < .01f))
                     headingMark.Native = nativeAngle;
             }
-            // The game's own per-icon update lands here a fifth of the roster a frame: once the pose is final it is one multiply,
-            // as the bulk reprojection already does (the per-point path was 0.4 ms a frame, 2026-10-29 profile).
+
             PlaceProjectedIcon(icon, fix, poseExact);
         }
 
@@ -1463,18 +1361,13 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             }
         }
 
-        /// <summary>
-        /// The displayed camera pose as one matrix from relief model space to UI world space. The view
-        /// is orthographic, so world to viewport is affine and the whole chain folds into a multiply:
-        /// the roster reprojects on every terrain render, and the per-icon transform calls were the cost.
-        /// </summary>
         private static bool BuildProjection()
         {
             if (!IsDrawing || source == null || owner?.mapBackground == null || owner.mapImage == null ||
                 !camera.orthographic) return false;
             RectTransform viewport = owner.mapBackground.rectTransform;
             Rect bounds = viewport.rect;
-            // Clip space runs -1..1 across the viewport; depth is dropped, as the per-point path drops it.
+
             Matrix4x4 toViewport = Matrix4x4.TRS(new Vector3(bounds.center.x, bounds.center.y, 0f),
                 Quaternion.identity, new Vector3(bounds.width * .5f, bounds.height * .5f, 0f));
             Matrix4x4 modelToView = camera.worldToCameraMatrix * Matrix4x4.Translate(sceneRoot.transform.position);
@@ -1493,34 +1386,24 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             return modelToParent;
         }
 
-        /// <summary>Miniature length as a share of the view's half height: steady on screen at any zoom.</summary>
         private const float MiniLength = .03f;
-        /// <summary>A contact must move this far before the miniatures are rewritten for it.</summary>
+
         private const float MiniMoveMetres = 3f;
-        /// <summary>Moving contacts are redrawn at most this often; a sweep catches what no event reports.</summary>
+
         private const float MiniBeat = .2f, MiniSweep = 1f;
         private static float nextMinis, lastMinis, minisSize;
         private static bool minisShown, minisMoved, minisForce;
         private static readonly Dictionary<UnitMapIcon, int> miniKinds = new Dictionary<UnitMapIcon, int>();
-        // Flat glyphs faded out because a miniature stands in for them; swapped per rewrite like the stacks.
+
         private static HashSet<Image> ghosted = new HashSet<Image>();
         private static HashSet<Image> nextGhosted = new HashSet<Image>();
 
-        /// <summary>Something the miniatures show changed outside a contact's own movement: rewrite on the next frame.</summary>
         private static void RedrawMinis()
         {
             minisForce = true;
             nextRender = 0f;
         }
 
-        /// <summary>
-        /// Rewrites the miniature layer from the cached, faction-known fixes just before a terrain
-        /// render, and only when it would look different: a contact moved (at most five times a
-        /// second), the zoom changed (their size follows it), the selection or the stacks changed, or
-        /// the one-second sweep came round. A still map with a parked roster rewrites nothing. A
-        /// contact given a miniature has its flat glyph faded out; the glyph stays in place as the
-        /// click target and as the source of tint and selection.
-        /// </summary>
         private static void UpdateMinis()
         {
             if (!MapSymbology.Enabled || Plugin.Settings?.Command?.MapMinis3D?.Value != true)
@@ -1528,7 +1411,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 if (minisShown) RestoreGlyphs();
                 return;
             }
-            // The SYMBOL SCALE choice sizes the miniatures like the flat glyphs; a change rewrites at once.
+
             float time = Time.unscaledTime, size = camera.orthographicSize * MapSymbology.SizeFactor();
             bool sweep = time >= lastMinis + MiniSweep;
             if (!minisForce && !sweep && Mathf.Approximately(size, minisSize) &&
@@ -1559,12 +1442,12 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 float length = size * MiniLength * (selectedForClusters.Contains(icon) ? 1.16f : 1f);
                 var at = new Vector3(fix.X / source.MapSize.x * ModelSpanX,
                     ground + SurfaceClearance + lift, fix.Z / source.MapSize.y * ModelSpanZ);
-                // Fixed-wing types stand as their own icon's silhouette, one model per airframe.
+
                 Sprite own = glyph == MapGlyph.Aircraft && icon.unit != null && icon.unit.definition != null
                     ? icon.unit.definition.mapIcon : null;
                 if (!MapMinis.Add(own, glyph, at, forward, length, image.color, lift <= .5f)) continue;
                 nextGhosted.Add(image);
-                // The sweep re-asserts the fade in case anything put the glyph's alpha back.
+
                 if (sweep || !ghosted.Contains(image)) image.canvasRenderer.SetAlpha(0f);
             }
             MapMinis.End();
@@ -1575,7 +1458,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             nextGhosted = spare;
         }
 
-        /// <summary>The shape a contact stands as; false keeps its flat glyph (missiles, pilots on foot).</summary>
         private static bool MiniKind(UnitMapIcon icon, out MapGlyph glyph)
         {
             if (!miniKinds.TryGetValue(icon, out int kind))
@@ -1623,8 +1505,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                     if (!(mapIcon is UnitMapIcon icon) || !(icon.unit is Aircraft) ||
                         icon.iconImage == null || !icon.iconImage.isActiveAndEnabled ||
                         !iconFixes.TryGetValue(mapIcon, out IconFix fix) || !fix.Airborne) continue;
-                    // The same height PlaceProjectedIcon gives the glyph (lift is clamped), so the
-                    // trail runs into the icon rather than beside it.
+
                     float ground = GroundHeight(fix.X, fix.Z);
                     float lift = Mathf.Clamp((fix.Altitude - seaLevel) * VerticalScale * ModelWidth / 81920f -
                         ground, 0f, MaximumAirLift);
@@ -1640,13 +1521,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             aircraftTrails.Follow();
         }
 
-        /// <summary>
-        /// Puts one glyph on the terrain. <paramref name="fast"/> uses the matrices of
-        /// <see cref="BuildProjection"/> (the bulk pass); otherwise each point goes through the camera
-        /// and the UI transforms, which is exact at any moment (the native per-icon refresh).
-        /// </summary>
-        /// <param name="bulk">The whole-roster reprojection: only it may skip a folded icon's sizing. The game's own per-icon update
-        /// rewrites scale and heading on every call, so that path sizes folded icons too, or a stack opening flashes them native.</param>
         private static void PlaceProjectedIcon(MapIcon icon, IconFix fix, bool fast, bool bulk = false)
         {
             float groundHeight = GroundHeight(fix.X, fix.Z);
@@ -1676,8 +1550,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 }
             }
             symbol.localPosition = new Vector3(parentPoint.x, parentPoint.y, fix.Depth);
-            // A contact folded into a stack is not drawn. It keeps its place, for box selection and for
-            // the moment its stack opens; size and heading wait until it shows again.
+
             if (bulk && hiddenIcons.Contains(icon.iconImage))
             {
                 PlaceStem(icon, symbol, groundPoint, parentPoint, false);
@@ -1686,7 +1559,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             }
             bool selected = selectedForClusters.Contains(icon);
             if (bulk) symbol.localScale = fix.NativeScale;
-            // Framed contacts size themselves on the shared symbol grid; anything else keeps the old cap.
+
             if (!(icon is UnitMapIcon framed && MapSymbology.Fit(framed, selected)))
             {
                 RectTransform symbolRect = symbol as RectTransform;
@@ -1694,7 +1567,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                     ? Mathf.Max(symbolRect.rect.width, symbolRect.rect.height) : 15f;
                 float size = pixels * Mathf.Max(Mathf.Abs(symbol.lossyScale.x),
                     Mathf.Abs(symbol.lossyScale.y));
-                // An airbase wears the game's own round base icon at one legible size, grown or shrunk to it.
+
                 bool airfield = icon is AirbaseMapIcon;
                 float cap = airfield ? 22f : selected ? 17f : 11f;
                 if ((size > cap || airfield) && size > .01f) symbol.localScale *= cap / size;
@@ -1729,7 +1602,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                     typeof(CanvasRenderer), typeof(Image), typeof(AirbaseHitTarget));
                 go.transform.SetParent(icon.iconImage.transform.parent, false);
                 go.transform.SetAsLastSibling();
-                // Only a click target: the base reads as the game's own icon, not a second frame over it.
+
                 Image image = go.GetComponent<Image>();
                 image.color = Color.clear;
                 image.raycastTarget = true;
@@ -1772,9 +1645,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
         private static MapWaypoint anchoredWaypoint;
         private static GlobalPosition waypointAnchor;
 
-        /// <summary>The game's right-click orders (DynamicMap.MapControls) drop their marker at the mouse into the icon layer once and
-        /// never move it: on the relief the yellow path stayed put while the view panned, zoomed or turned (2026-11-15 report).
-        /// Every relief tick re-places each leg from its world fix; the first leg starts where the ordered unit stood.</summary>
         private static void ProjectWaypoints(DynamicMap map)
         {
             List<MapWaypoint> list = map.waypoints;
@@ -1782,7 +1652,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             if (list == null || fixes == null || list.Count == 0 || list.Count != fixes.Count) return;
             if (list[0] != anchoredWaypoint)
             {
-                // Vanilla anchors the first leg on the selected icon at the click; this runs the same frame, after MapControls.
                 anchoredWaypoint = list[0];
                 waypointAnchor = map.selectedIcons.Count > 0 && map.selectedIcons[0] is UnitMapIcon u && u.unit != null
                     ? u.unit.GlobalPosition() : fixes[0];
@@ -1807,7 +1676,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                     z = w.marker.transform.localPosition.z;
                     w.marker.transform.localPosition = new Vector3(at.x, at.y, z);
                 }
-                // The native zoom refresh (MapWaypoint.UpdateMarker) re-measures the leg from this.
+
                 w.previousWaypoint = new Vector3(previous.x, previous.y, z);
                 previous = at;
             }
@@ -1835,8 +1704,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 
         private static void RefreshSelectedMarkers()
         {
-            // TargetMarker.Update runs before this frame's relief movement and native
-            // icons refresh in batches. Follow the final projected icon in LateUpdate.
             labelFrame = -1;
             staleSelectedMarkers.Clear();
             foreach (KeyValuePair<TargetMarker, MarkerLabels> entry in markerLabels)
@@ -1858,8 +1725,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             if (marker == null || main == null) return;
             RectTransform image = MapImageRect(owner.mapImage);
             if (image == null) return;
-            // DynamicMap writes this in Update, before camera switches and origin shifts.
-            // Sample only the local view's final pose, then use the displayed terrain pose.
+
             GlobalPosition position = main.transform.GlobalPosition();
             marker.localPosition = new Vector3(position.x * owner.mapDisplayFactor,
                 position.z * owner.mapDisplayFactor, marker.localPosition.z);
@@ -1881,8 +1747,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
         {
             if (!IsDrawing || marker?.Icon?.iconImage == null) return;
             marker.transform.position = marker.Icon.iconImage.transform.position;
-            // Keep the game's selected marker and click target; only the verbose
-            // telemetry captions yield when several selected tracks overlap.
+
             if (labelFrame != Time.frameCount)
             {
                 labelFrame = Time.frameCount;
@@ -1966,7 +1831,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             position = default;
             if (!IsDrawing || map != owner) return false;
             if (!ViewportPoint(Input.mousePosition, out float u, out float v)) return false;
-            // Native bounds and coordinates use the same terrain ray while the rendered pose is held.
+
             if (!poseExact || !cursorSampleValid || cursorSampleViewport.x != u || cursorSampleViewport.y != v)
             {
                 cursorSampleHit = TryGround(u, v, out Vector3 point);
@@ -1993,7 +1858,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 TryElevation(position, out elevation);
         }
 
-        /// <summary>Approximate terrain elevation at a world point, read off the relief's own height sample.</summary>
         internal static bool TryElevation(GlobalPosition position, out float elevation)
         {
             elevation = 0f;
@@ -2010,7 +1874,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             for (int i = 0; i < labels.childCount; i++)
             {
                 GameObject child = labels.GetChild(i).gameObject;
-                // GameObject.name allocates a string; decide each child once, not every frame.
+
                 if (!nativeGrid.ContainsKey(child))
                 {
                     if (otherLabels.Contains(child)) continue;
@@ -2028,9 +1892,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 
         private static void DeclutterIcons()
         {
-            // Groupings are stable: regroup on a changed roster or selection, on a
-            // beat for driving units, and shortly after the view settles — a moving
-            // view never churns them. Badges still follow and hover stays live.
             if (owner?.mapBackground == null || owner.mapIcons == null)
             {
                 ClearClusters();
@@ -2049,10 +1910,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 RefreshClusterBadges();
         }
 
-        /// <summary>
-        /// An OPS-built anchor (launch pad, data center, EW truck, camp, launcher; Support names them "BoscaliSummer:Support:&lt;Kind&gt;:", guards
-        /// "...Guard:"). It sits beside an airbase and its own guards, so a stack swallowed it and the player never saw the build land.
-        /// </summary>
         private static bool OpsAnchor(Unit unit)
         {
             string name = unit != null ? unit.NetworkUniqueName : null;
@@ -2073,10 +1930,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             lastRecluster = 0f;
         }
 
-        /// <summary>
-        /// The faction a contact stacks with. Not its tint: the game dims and highlights icons, and a
-        /// colour key dropped a contact out of its stack every time it did.
-        /// </summary>
         private static int SideKey(UnitMapIcon icon, Image image)
         {
             Unit unit = icon.unit;
@@ -2085,12 +1938,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             return ((tone.r >> 4) << 8) | ((tone.g >> 4) << 4) | (tone.b >> 4);
         }
 
-        /// <summary>
-        /// Regroups ground contacts into stacks on <see cref="ReliefClusters"/>' world grid, from their
-        /// faction-known fixes rather than their screen places, so a pan or an orbit cannot reshuffle
-        /// them. Aircraft, airbases and the selection are never folded in. Only icons whose state
-        /// changed are toggled: re-enabling the whole roster four times a second cost a canvas rebuild.
-        /// </summary>
         private static void ReclusterIcons(int icons)
         {
             hoveredStackCount = 0;
@@ -2135,7 +1982,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             }
             clusteredCount = active;
 
-            // Stacks in view take the counts first; one that gets no count keeps its members shown.
             nextHidden.Clear();
             Vector2 mouse = Input.mousePosition;
             int badges = 0;
@@ -2180,7 +2026,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             HashSet<Image> spare = hiddenIcons;
             hiddenIcons = nextHidden;
             nextHidden = spare;
-            // A contact that just unfolded needs its size and heading, and the miniatures their new roster.
+
             if (changed)
             {
                 nextIconRefresh = 0f;
@@ -2215,8 +2061,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                     continue;
                 }
                 Vector2 screen = RectTransformUtility.WorldToScreenPoint(uiCamera, head.transform.position);
-                // A stack panned out of the map keeps its grouping but not its count: the count is a
-                // child of the viewport and would otherwise ride out over the panels.
+
                 bool inView = MapUiPointer.Contains(viewport, screen);
                 bool hovered = inView && (screen - mouse).sqrMagnitude < 35f * 35f;
                 if (hovered) hoveredStackCount = cluster.Members.Count;
@@ -2246,8 +2091,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             Vector2 local = default;
             bool show = inView && RectTransformUtility.ScreenPointToLocalPointInRectangle(viewport,
                 screen, uiCamera, out local);
-            // An STR pin outranks a tally: the counts' layer sits over the map image, where the pins live, so a count that lands on a pin
-            // stands down instead of printing over its number (2026-11-15).
+
             if (show && StrMapOverlay.Active != null &&
                 StrMapOverlay.Active.ContainsTag(screen + new Vector2(14f, 10f) * viewport.lossyScale.x)) show = false;
             if (mark.Root.gameObject.activeSelf != show) mark.Root.gameObject.SetActive(show);
@@ -2260,7 +2104,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             var go = new GameObject("NOAvionics.ContactCount", typeof(RectTransform), typeof(CanvasRenderer));
             RectTransform rect = go.GetComponent<RectTransform>();
             rect.SetParent(CountLayer(viewport), false);
-            // A quiet tally beside the stack, not a block: small, borderless, half-glass.
+
             rect.sizeDelta = new Vector2(20f, 14f);
             AvFrame fill = go.AddComponent<AvFrame>();
             fill.Chamfer = AvChamfer.Diagonal(2f);
@@ -2275,8 +2119,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             return mark;
         }
 
-        // A count made straight under the viewport the first time a stack appeared was the viewport's last child, so it painted over the
-        // STR card, the plate and the decks built before it (2026-11-15). One layer, filed once after the map image, keeps them all under the chrome.
         private static RectTransform CountLayer(RectTransform viewport)
         {
             if (countLayer != null && countLayer.parent == viewport) return countLayer;
@@ -2323,7 +2165,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             drawingFrame = -1;
             cursorSampleValid = false;
             MfdMapOrbitControls.Restore();
-            // Do not leave relief coordinates behind while native icons return in batches.
+
             if (owner != null)
             {
                 foreach (KeyValuePair<MapIcon, IconFix> entry in iconFixes)
@@ -2421,14 +2263,11 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             lastCameraRotation = Quaternion.identity;
             lastCameraSize = lastCameraAspect = 0f;
             lastImageTransform = lastViewportTransform = default;
-            // Park, do not rebuild: the tiles and their colliders cost ~0.5 s to make, which was
-            // the hitch on every map open. Only the render texture's GPU memory goes; it comes
-            // back on the next render. Release() frees everything.
+
             if (sceneRoot != null) sceneRoot.SetActive(false);
             if (texture != null) texture.Release();
         }
 
-        /// <summary>Restore and free the parked terrain scene: scene reset, setting off, or a failed render.</summary>
         internal static void Release()
         {
             Restore();
@@ -2455,7 +2294,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             drawDepth.Clear();
             drawPasses.Clear();
             sceneRenderers.Clear();
-            drawCommands?.Clear();   // no commands left pointing at destroyed renderers and the freed texture
+            drawCommands?.Clear();
         }
 
         internal static void Reset()
@@ -2494,7 +2333,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
         public bool TryProject(float worldX, float worldZ, out float mapX, out float mapY)
         {
             mapX = mapY = 0f;
-            // No map/image/rect look-up per point: the relief projects into the map image it draws for, and its rect was never read.
+
             if (!MfdTerrainRelief.TryProject(worldX, worldZ, default, out Vector2 at)) return false;
             mapX = at.x;
             mapY = at.y;
@@ -2536,7 +2375,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
     [HarmonyPatch(typeof(UnitMapIcon), nameof(UnitMapIcon.UpdateIcon))]
     internal static class MfdReliefUnitIconPatch
     {
-        // After Wing's WingMapTint.MapIconColorPatch: its badge measures the icon before Fit rescales and ProjectIcon moves it.
         [HarmonyPostfix]
         [HarmonyAfter("com.marci.boscalisummer.module.wing")]
         private static void Postfix(UnitMapIcon __instance, float mapDisplayFactor)
@@ -2549,7 +2387,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
     [HarmonyPatch(typeof(AirbaseMapIcon), nameof(AirbaseMapIcon.UpdateIcon))]
     internal static class MfdReliefAirbaseIconPatch
     {
-        // This argument controls visibility in the native airbase update. Set it before the refresh to avoid toggling the icon off and on.
         [HarmonyPrefix]
         private static void Prefix(ref bool mapMaximized) => mapMaximized |= Runtime.MapHoldKey.ShowOverlays;
 

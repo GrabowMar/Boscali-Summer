@@ -5,10 +5,6 @@ using UnityEngine.UI;
 
 namespace BoscaliSummer.Modules.Scenario.Presentation
 {
-    /// <summary>
-    /// The pilot's reply wheel (the script's <c>reply</c>): a prompt over two lines, PARAGON in blue on top (key Y or 1) and RENEGADE in red under it (key N or 2), with a bar
-    /// that runs down the time left. It takes no input itself: the host reads the keys. Built the first time a script asks for one.
-    /// </summary>
     internal sealed partial class ScenarioStageView
     {
         private const float ReplyWidth = 1040f, ReplyPad = 24f;
@@ -21,7 +17,6 @@ namespace BoscaliSummer.Modules.Scenario.Presentation
 
         private bool ReplyShown => replyUntil >= 0f;
 
-        /// <summary>Shows the offer until game time <paramref name="until"/>; a null paragon line takes it down.</summary>
         internal void Reply(string prompt, string paragon, string renegade, float from, float until)
         {
             if (paragon == null) { replyUntil = -1f; Paint(); return; }

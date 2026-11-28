@@ -2,11 +2,6 @@ using System;
 
 namespace BoscaliSummer.Modules.Command.Domain
 {
-    /// <summary>
-    /// Pure math and formatting for the in-flight Quick Map (<c>MapHoldKey</c>): zoom stepping, open/close animation easing,
-    /// heading-up forward look-ahead, clean round range-ring step sizing, North-marker perimeter projection, and compact telemetry formatting.
-    /// No Unity types, compiled directly into <c>BoscaliSummer.Tests</c>.
-    /// </summary>
     internal static class QuickMapMath
     {
         public const float MinZoom = 0.50f, MaxZoom = 4.00f, DefaultZoom = 1.15f;
@@ -20,7 +15,6 @@ namespace BoscaliSummer.Modules.Command.Domain
         private static readonly float[] MetricSteps = { 1000f, 2000f, 5000f, 10000f, 20000f, 40000f, 80000f };
         private static readonly float[] ImperialNmSteps = { 1f, 2f, 5f, 10f, 20f, 40f, 80f };
 
-        /// <summary>Steps Quick Map zoom by <paramref name="notches"/> (positive = zoom in, negative = zoom out), clamped to [<see cref="MinZoom"/>, <see cref="MaxZoom"/>].</summary>
         public static float StepZoom(float current, float notches)
         {
             float baseZoom = float.IsFinite(current) && current > 0f ? current : DefaultZoom;
@@ -28,7 +22,6 @@ namespace BoscaliSummer.Modules.Command.Domain
             return Clamp(baseZoom * MathF.Pow(ZoomFactor, notches), MinZoom, MaxZoom);
         }
 
-        /// <summary>Smooth open/close curve over normalized progress <paramref name="t"/> in [0, 1].</summary>
         public static float Ease(float t, bool opening)
         {
             float u = Clamp(t, 0f, 1f);
@@ -40,14 +33,12 @@ namespace BoscaliSummer.Modules.Command.Domain
             return u * u;
         }
 
-        /// <summary>Metres ahead of the nose to offset the map center in heading-up mode so ownship sits ~32% from the bottom; 0 in North-Up or on invalid inputs.</summary>
         public static float LookAheadMetres(float sidePx, float mapDisplayFactor, float mapScale, bool northUp)
         {
             if (northUp || !ValidPositive(sidePx) || !ValidPositive(mapDisplayFactor) || !ValidPositive(mapScale)) return 0f;
             return sidePx * DecenterShare / (mapDisplayFactor * mapScale);
         }
 
-        /// <summary>Picks a clean round range-ring step (in metres) yielding 1 to 3 concentric rings ahead of ownship inside the Quick Map.</summary>
         public static float RingStepMetres(float sidePx, float mapDisplayFactor, float mapScale, bool northUp, bool imperial, out int ringCount, out float pxPerRing)
         {
             ringCount = 0;
@@ -74,10 +65,6 @@ namespace BoscaliSummer.Modules.Command.Domain
             return chosen;
         }
 
-        /// <summary>
-        /// Intersects a ray toward geographic North from the center of a square centered at (0, 0) (Unity UI Y-up coordinates) with half-extent <paramref name="halfSide"/>.
-        /// Positive <paramref name="turnedCcwDeg"/> (clockwise aircraft heading in degrees) rotates North counter-clockwise from up.
-        /// </summary>
         public static void NorthEdgePoint(float halfSide, float turnedCcwDeg, float cornerClear,
             out float ex, out float ey, out float inX, out float inY, out float lblX, out float lblY)
         {
@@ -104,7 +91,6 @@ namespace BoscaliSummer.Modules.Command.Domain
             }
         }
 
-        /// <summary>Clockwise compass bearing in [0, 359] for horizontal offset (<paramref name="dx"/> east, <paramref name="dz"/> north).</summary>
         public static int BearingDeg(float dx, float dz)
         {
             if (!float.IsFinite(dx) || !float.IsFinite(dz)) return 0;

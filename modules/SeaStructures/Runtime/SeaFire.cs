@@ -5,12 +5,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.SeaStructures.Runtime
 {
-    /// <summary>
-    /// The platform's fire set, borrowed from the donor warship's own FuelTank prefabs (the Megaplane pattern):
-    /// its leak smoke, flame and fireball are already authored and pooled by the game, so a hit section burns
-    /// like a native ship. The fire particles' own damage is zeroed: the damage model, not a stray overlap
-    /// sphere, decides what a burning point costs.
-    /// </summary>
     internal sealed class SeaFire
     {
         private static readonly AccessTools.FieldRef<FuelTank, GameObject> FireFx = AccessTools.FieldRefAccess<FuelTank, GameObject>("fireEffect");
@@ -41,7 +35,6 @@ namespace BoscaliSummer.Modules.SeaStructures.Runtime
 
         internal bool HasFire => fire != null || smoke != null;
 
-        /// <summary>Hang a flame (or smoke when <paramref name="flame"/> is false) on a damage point.</summary>
         internal GameObject Attach(Transform parent, Vector3 local, float scale, bool flame, UnitPart part = null)
         {
             GameObject prefab = flame ? fire : smoke;
@@ -66,10 +59,6 @@ namespace BoscaliSummer.Modules.SeaStructures.Runtime
             return fx;
         }
 
-        /// <summary>One authored fireball at a world point. Warship donors carry no <see cref="FuelTank"/>
-        /// (that component belongs to aircraft), so the bundled fx-fuel-fireball serves every blast; the
-        /// native branch stays for a donor that ever does bring a tank. Either way the borrowed rule
-        /// holds: whatever particles this spawns deal no damage of their own.</summary>
         internal GameObject Ball(Vector3 world, float scale)
         {
             if (ball != null && Datum.origin != null)

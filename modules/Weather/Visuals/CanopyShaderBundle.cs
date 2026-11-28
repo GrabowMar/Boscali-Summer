@@ -4,11 +4,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Weather.Visuals
 {
-    /// <summary>
-    /// Loads the embedded canopy-rain shader bundle (weatherrain.bundle, built by
-    /// tools/Compile-WeatherAssets.ps1) exactly once via AssetBundle.LoadFromMemory.
-    /// Byte-capped and fail-closed: null when the resource, bundle, or shader is missing.
-    /// </summary>
     internal static class CanopyShaderBundle
     {
         private const string ResourceName = "BoscaliSummer.Weather.weatherrain.bundle";
@@ -30,11 +25,6 @@ namespace BoscaliSummer.Modules.Weather.Visuals
         private static bool attempted;
         private static bool prewarmed;
 
-        /// <summary>
-        /// Compiles our small bundle shaders on an 8x8 target so first use does not hitch.
-        /// Returns milliseconds spent, or -1 when nothing was warmed. WarmupAllShaders was measured
-        /// at 61 s - never again; this warms only what we own.
-        /// </summary>
         internal static long Prewarm()
         {
             if (prewarmed) return 0;
@@ -100,7 +90,6 @@ namespace BoscaliSummer.Modules.Weather.Visuals
             return flightCloudShader;
         }
 
-        /// <summary>Upsamples the half-resolution clouds over the scene (WeatherCloudPass).</summary>
         internal static Shader GetFlightCloudCompositeShader()
         {
             GetShader();
@@ -115,7 +104,6 @@ namespace BoscaliSummer.Modules.Weather.Visuals
             return cloudPhaseMask;
         }
 
-        /// <summary>The sun-shafts smear (SunShaftsPass).</summary>
         internal static Shader GetSunShaftsShader()
         {
             GetShader();
@@ -128,14 +116,12 @@ namespace BoscaliSummer.Modules.Weather.Visuals
             return sunDiscShader;
         }
 
-        /// <summary>The additive night-sky particle glow (SkyPhenomena).</summary>
         internal static Shader GetSkyGlowShader()
         {
             GetShader();
             return skyGlowShader;
         }
 
-        /// <summary>The wind- and storm-driven sea (OceanDressing).</summary>
         internal static Shader GetOceanShader()
         {
             Shader enhanced = SurfaceShaderBundle.Ocean;

@@ -10,17 +10,6 @@ using BoscaliSummer.Modules.Wing.Presentation;
 
 namespace BoscaliSummer.Modules.Wing.Runtime
 {
-    /// <summary>
-    /// Wing's provider of the WING page's feed (<see cref="WingBoardScope"/>, HUD v8): every wingman against the local player, in the player's frame (x right, y ahead, heading up),
-    /// with its slot, state word, fuel, munitions, target and the missile on it; the formation's name; the player's own order acknowledgements and autopilot. Computed on demand, once
-    /// per frame at most, from the aircraft's transforms (a few vector operations per wingman); the snapshot-derived state words every fifth of a second.
-    /// <list type="bullet">
-    /// <item>Host and solo: the live wing (<see cref="WingService"/>): everything above.</item>
-    /// <item>Client with a wing snapshot mirror (<see cref="WingNet.Mirror"/>, fresh): the rows (state, fuel, munitions, slot error) and the real positions of the synced aircraft; NO slots,
-    /// targets, threats, hull or fields (the snapshot carries none of them: <see cref="WingBoardScope.Client"/>). Today the host sends its snapshot to its own local player only, so a
-    /// remote client has no mirror and no feed: the page hides there.</item>
-    /// </list>
-    /// </summary>
     internal sealed class WingScopeFeed : IWingService
     {
         private const int Cap = 8, AckShown = 3;
@@ -72,7 +61,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             nextSlow = 0f;
         }
 
-        /// <summary>Refreshed on demand (the page reads every frame while it shows, the board's poll ten times a second): once per frame however many readers there are.</summary>
         private bool Read(out WingBoardScope data)
         {
             if (stamp != Time.frameCount)
@@ -118,8 +106,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             valid = used > 0;
         }
 
-        // ------------------------------------------------------------------------------------------------ the live wing (host and solo)
-
         private void Host(WingService wing, Vec3 at, Vec3 fwd, Vec3 right, bool slow)
         {
             if (slow)
@@ -132,7 +118,7 @@ namespace BoscaliSummer.Modules.Wing.Runtime
                     SnapshotMember s = wing.SnapshotOf(m);
                     var duty = (MemberDuty)s.Duty;
                     var flags = (SnapshotFlags)s.Flags;
-                    // The snapshot's duty names ONE thing (engaged before recovering before defending): the word asks the live member, so a fighting or homeward wingman with a missile on it still reads DEFEND.
+
                     states[n] = BoardRules.State(m.Brain.Mind.Current == BehaviourId.Defend || m.ThreatMissile != null, duty == MemberDuty.Recovering, m.Recovery != null && m.Recovery.Intent == RecoveryIntent.Refit,
                         duty == MemberDuty.Engaged, (flags & SnapshotFlags.Winchester) != 0, duty == MemberDuty.Grounded, duty == MemberDuty.Settled, (flags & SnapshotFlags.FallingBehind) != 0, StationMath.Error(s.Err10));
                     WingBoardMember row = members[n];
@@ -149,7 +135,7 @@ namespace BoscaliSummer.Modules.Wing.Runtime
                     n++;
                 }
                 used = n;
-                wing.PruneStation();      // SnapshotOf samples every wingman's closure; with no WMC panel open nothing else forgets the ones that left
+                wing.PruneStation();
             }
             FormationSelection selection = wing.Selection;
             if (selection != null)
@@ -169,7 +155,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
                 Relative(pos - at, fwd, right, out row.X, out row.Y);
                 row.HeadingDeg = Heading(m.Aircraft.transform.forward.ToVec3(), fwd, right);
 
-                // The slot it is meant to hold, and how far it is from it (not for a member on the ground or landing).
                 row.HasSlot = false;
                 WingFrame frame = wing.FrameOf(m);
                 if (frame != null && m.Brain.Slot >= 0 && m.Brain.Slot < frame.Count && row.State != WingState.Ground && row.State != WingState.Land)
@@ -180,7 +165,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
                     row.SlotErrM = (slot - pos).Length;
                 }
 
-                // Fighting: the target the wing gave it.
                 Unit target = m.Engaged ? m.AssignedTarget : null;
                 row.HasTarget = target != null && !target.disabled;
                 if (row.HasTarget)
@@ -193,7 +177,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
                     row.TargetName = targetNames[i];
                 }
 
-                // A missile guiding on it.
                 Missile missile = m.ThreatMissile;
                 row.HasThreat = missile != null && !missile.disabled;
                 if (row.HasThreat)
@@ -208,7 +191,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
                     row.ThreatReply = m.ThreatChoice == "IR" ? "FLARES" : "CHAFF";
                 }
 
-                // Going home: the field and how far it is.
                 AirbaseSample field = m.Recovery?.Field?.Field;
                 row.HasField = field != null && (row.State == WingState.Rtb || row.State == WingState.Refit);
                 if (row.HasField)
@@ -220,8 +202,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
                 members[i] = row;
             }
         }
-
-        // ------------------------------------------------------------------------------------------------ the client's mirror
 
         private void Mirror(WingMirror mirror, Vec3 at, Vec3 fwd, Vec3 right)
         {
@@ -236,7 +216,7 @@ namespace BoscaliSummer.Modules.Wing.Runtime
                 row.Number = s.Slot + 2;
                 if (nameNumber[n] != row.Number || names[n] == null) { nameNumber[n] = row.Number; names[n] = "#" + row.Number; callsignFor[n] = null; }
                 row.Name = names[n];
-                // A client sees the snapshot's single duty only: DEFEND is reported when nothing outranks it there.
+
                 row.State = BoardRules.State(duty == MemberDuty.Defending, duty == MemberDuty.Recovering, false, duty == MemberDuty.Engaged,
                     (flags & SnapshotFlags.Winchester) != 0, duty == MemberDuty.Grounded, duty == MemberDuty.Settled, (flags & SnapshotFlags.FallingBehind) != 0, StationMath.Error(s.Err10));
                 row.Damaged = (flags & SnapshotFlags.Damaged) != 0;
@@ -254,19 +234,14 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             cache.Shape = null;
         }
 
-        // ------------------------------------------------------------------------------------------------ helpers
-
-        /// <summary>The player's frame: x right of the nose, y ahead (metres, heading up).</summary>
         private static void Relative(Vec3 v, Vec3 fwd, Vec3 right, out float x, out float y)
         {
             x = Vec3.Dot(v, right);
             y = Vec3.Dot(v, fwd);
         }
 
-        /// <summary>A heading relative to the player's nose, compass degrees clockwise.</summary>
         private static float Heading(Vec3 forward, Vec3 fwd, Vec3 right) => (float)(Math.Atan2(Vec3.Dot(forward, right), Vec3.Dot(forward, fwd)) * 180.0 / Math.PI);
 
-        /// <summary><c>#2</c> or <c>#2 REAPER</c> with the pilot's callsign, rebuilt only when the seat or the callsign changes.</summary>
         private string NameOf(int i, WingMember m)
         {
             string call = WingPilotRoster.Of(m)?.Callsign;
@@ -281,7 +256,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
 
         private static string UnitName(Unit u) => (u.definition != null && !string.IsNullOrWhiteSpace(u.definition.unitName) ? u.definition.unitName : u.unitName)?.Trim().ToUpperInvariant() ?? "TARGET";
 
-        /// <summary>The player's own newest order results (within a minute and a half), newest first; strings built only when a new one arrives.</summary>
         private void Acks(float now)
         {
             AckFeed feed = WingAcks.Feed;
@@ -303,7 +277,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             cache.AckCount = n;
         }
 
-        /// <summary>The player's autopilot as two short words (<c>NAV 2/5</c>, <c>ALT5000</c>): the Wing module's own gauge (<see cref="PlayerAutopilotGauge"/>), read for the page.</summary>
         private void Autopilot()
         {
             cache.HasAutopilot = PlayerAutopilotGauge.Read(out GaugeSpec g);

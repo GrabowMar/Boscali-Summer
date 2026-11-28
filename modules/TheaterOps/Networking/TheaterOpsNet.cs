@@ -12,17 +12,12 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.TheaterOps.Networking
 {
-    /// <summary>Client intent: send me the host's theatre priorities. Answered privately.</summary>
     [NetworkMessage]
     internal struct TheaterPriorityQuery
     {
         public byte Protocol;
     }
 
-    /// <summary>
-    /// One faction's main effort, or its clear (Active 0). The host sends one per change and
-    /// answers a query with one per set faction, so the wire shape carries no list to grow.
-    /// </summary>
     [NetworkMessage]
     internal struct TheaterPriorityState
     {
@@ -36,9 +31,6 @@ namespace BoscaliSummer.Modules.TheaterOps.Networking
         public float Z;
     }
 
-    /// <summary>
-    /// Replicates the host's theater main effort read-only to the clients of its faction.
-    /// </summary>
     internal sealed class TheaterOpsNet : MonoBehaviour
     {
         internal const byte ProtocolVersion = 3;
@@ -69,7 +61,6 @@ namespace BoscaliSummer.Modules.TheaterOps.Networking
             InstallSerializers();
         }
 
-        /// <summary>Drops the transport and asks again on the next scene.</summary>
         public void ResetScene()
         {
             ServerHandlers.Release();
@@ -95,8 +86,6 @@ namespace BoscaliSummer.Modules.TheaterOps.Networking
             ServerHandlers.Swap(server);
             if (ClientHandlers.Swap(client)) queried = false;
 
-            // The host answers only the asker's own faction, so a client that had no faction yet
-            // (the usual state at connect) or switched sides asks again once it has one.
             if (ClientHandlers.Current != null && queried && !GameAccess.IsServer() && now >= nextFactionCheck)
             {
                 nextFactionCheck = now + 1f;
@@ -104,9 +93,6 @@ namespace BoscaliSummer.Modules.TheaterOps.Networking
                 if (!ReferenceEquals(localHq, queriedHq)) queried = false;
             }
 
-            // One query per connection and faction. Silence is a valid answer (the host has
-            // nothing set), so there is no retry storm; a reconnect re-registers the client
-            // handler and asks again, and a change after that is pushed to the faction.
             if (ClientHandlers.Current != null && !queried && !GameAccess.IsServer() &&
                 now - lastClientQuery >= ClientQueryInterval)
             {
@@ -126,10 +112,6 @@ namespace BoscaliSummer.Modules.TheaterOps.Networking
 
         private const int MaximumRecipients = 64;
 
-        /// <summary>
-        /// A faction's main effort goes only to that faction's own players: an opposing client
-        /// never receives the other side's effort. Bounded and allocation-free.
-        /// </summary>
         private static void SendToFaction<T>(NetworkServer server, string faction, T message)
         {
             IReadOnlyList<INetworkPlayer> players = server.AuthenticatedPlayers;
@@ -146,7 +128,6 @@ namespace BoscaliSummer.Modules.TheaterOps.Networking
             }
         }
 
-        /// <summary>Host broadcast: one faction set, replaced or cleared.</summary>
         internal void BroadcastState(string faction, PriorityDirective? directive)
         {
             if (!GameAccess.IsServer()) return;
@@ -162,8 +143,6 @@ namespace BoscaliSummer.Modules.TheaterOps.Networking
                 !nextQuery.Allow(PlayerIdentity.Of(player), Time.unscaledTime, QueryInterval))
                 return;
 
-            // The effort is the querying player's own faction's business; another side's is
-            // never answered.
             if (player.HQ != null && player.HQ.faction != null)
             {
                 string own = player.HQ.faction.factionName;
@@ -260,7 +239,6 @@ namespace BoscaliSummer.Modules.TheaterOps.Networking
                 state.Z = r.ReadSingle();
                 return state;
             }));
-
         }
     }
 }

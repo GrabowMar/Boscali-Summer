@@ -5,17 +5,15 @@ using BoscaliSummer.Modules.Support.Domain.Space;
 
 namespace BoscaliSummer.Modules.Support.Domain.Cyber
 {
-    /// <summary>Typed host verdict of a CYBER verb. Wire values; never renumber. Every value has words.</summary>
     internal enum CyberOutcome : byte
     {
         None = 0, Started = 1, HopStarted = 2, Burned = 3, Dropped = 4,
         NoTarget = 5, OutOfReach = 6, NodeBusy = 7, StillHopping = 8, IntrusionCap = 9, HeldCap = 10, TruckDown = 11, TruckLocked = 12,
         LowCredit = 13, Frozen = 14, RateLimited = 15, Unavailable = 16, BoardFull = 17, NoBoard = 18, AlreadyPosted = 19,
-        /// <summary>Protocol 42: the defence verb PURGE.</summary>
+
         PurgeStarted = 20, NothingToPurge = 21, PurgeCooling = 22
     }
 
-    /// <summary>The operator verbs a host command maps onto (HOLD is a state, not a verb). PURGE defends the faction's own network.</summary>
     internal enum CyberVerb : byte { Hop = 0, Burn = 1, Drop = 2, Purge = 3 }
 
     internal static class CyberWords
@@ -65,7 +63,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Cyber
 
     internal enum CyberEventKind : byte { HopStarted = 1, NodeHeld = 2, Released = 3, Traced = 4 }
 
-    /// <summary>A real intrusion event: the console, the notices and the effect book all hang off this.</summary>
     internal readonly struct CyberEvent
     {
         public readonly CyberEventKind Kind;
@@ -84,7 +81,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Cyber
         public UpkeepCharge(ulong op, int held, int ticks) { Operator = op; Held = held; Ticks = ticks; }
     }
 
-    /// <summary>One faction's intrusions: who holds what, the limits, the trace clock. Reach and fog are the desk's job.</summary>
     internal sealed class CyberNetwork
     {
         public const int MaxIntrusions = 3;
@@ -103,7 +99,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Cyber
             return null;
         }
 
-        /// <summary>Nodes held plus hops in flight, across the faction (the 4-node cap counts both).</summary>
         public int Engaged
         {
             get
@@ -164,7 +159,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Cyber
             return CyberOutcome.HopStarted;
         }
 
-        /// <summary>Releases one held node (BURN or DROP). False when this operator does not hold it.</summary>
         public bool ReleaseNode(ulong op, int nodeId, IntrusionEnd why)
         {
             CyberIntrusion intrusion = Of(op);
@@ -175,7 +169,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Cyber
             return true;
         }
 
-        /// <summary>Ends the operator's whole intrusion; every held node is released.</summary>
         public bool End(ulong op, IntrusionEnd why)
         {
             CyberIntrusion intrusion = Of(op);
@@ -185,7 +178,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Cyber
             return true;
         }
 
-        /// <summary>A real node vanished (its unit died): drop it from whoever held or was hopping to it.</summary>
         public void Lose(int nodeId)
         {
             for (int i = 0; i < active.Count; i++)
@@ -197,13 +189,12 @@ namespace BoscaliSummer.Modules.Support.Domain.Cyber
                     x.Release(nodeId, IntrusionEnd.NodeLost);
                     events.Add(new CyberEvent(CyberEventKind.Released, x.Operator, x.Id, nodeId, node.Kind, IntrusionEnd.NodeLost));
                 }
-                // The only hop target was cancelled above and nothing is held: the intrusion has nothing left to do, so it ends (an intrusion with a hop in flight or a held node never reads Idle).
+
                 else if (x.Phase == IntrusionPhase.Idle) x.Finish(IntrusionEnd.NodeLost);
             }
             Sweep();
         }
 
-        /// <summary>PURGE: the victim cut this node out of every intrusion holding it; each one takes the trace kick. Returns how many holds ended.</summary>
         public int Evict(int nodeId, float kick)
         {
             int n = 0;
@@ -271,31 +262,26 @@ namespace BoscaliSummer.Modules.Support.Domain.Cyber
     {
         float Now { get; }
         int Humans { get; }
-        /// <summary>The faction key this desk acts for.</summary>
+
         int Owner { get; }
-        /// <summary>Takes CR from the operator's wallet. None when paid; LowCredit (detail = need) or Frozen otherwise.</summary>
+
         CyberOutcome TrySpend(ulong op, int cr, out int detail);
         void Refund(ulong op, int cr);
-        /// <summary>Posts the BURN package on the TASKED board. None when posted; BoardFull, NoBoard (no SPACE desk) or AlreadyPosted otherwise.</summary>
+
         CyberOutcome PostPackage(ulong op, in CyberNode node, in PackageDef def, bool exploit, float effort);
     }
 
-    /// <summary>A real unit or airbase the runtime looked at this refresh, with its fog verdict.</summary>
     internal readonly struct NodeObservation
     {
         public readonly NodeSeed Seed;
         public readonly int Victim;
-        /// <summary>A fresh real sighting by the faction this refresh (never host truth).</summary>
+
         public readonly bool Sighted;
-        /// <summary>The unit behind it is destroyed or gone.</summary>
+
         public readonly bool Gone;
         public NodeObservation(NodeSeed seed, int victim, bool sighted, bool gone) { Seed = seed; Victim = victim; Sighted = sighted; Gone = gone; }
     }
 
-    /// <summary>
-    /// One faction's CYBER host path: fog, reach, limits, cost, hold effects, BURN packages. Every unknown, hidden or foreign node id answers
-    /// the same <see cref="CyberOutcome.NoTarget"/>, so a node id is never an oracle for what the enemy has.
-    /// </summary>
     internal sealed class CyberDesk
     {
         private readonly ICyberPorts ports;
@@ -308,7 +294,7 @@ namespace BoscaliSummer.Modules.Support.Domain.Cyber
         private readonly HashSet<int> engagedIds = new HashSet<int>();
         private readonly HashSet<int> seenIds = new HashSet<int>();
         private const int MaxIntrusionsHint = CyberNetwork.MaxIntrusions;
-        /// <summary>Where each node id stood at its last fresh sighting (fog: a lingering or held node never moves with host truth).</summary>
+
         private readonly Frozen[] frozen = new Frozen[NodeIdTable.Capacity + 1];
         private struct Frozen { public bool Set; public float X, Z, Front; }
 
@@ -325,23 +311,17 @@ namespace BoscaliSummer.Modules.Support.Domain.Cyber
         public NodeIdTable Ids { get; } = new NodeIdTable();
         public NodeReveal Reveal { get; } = new NodeReveal();
         public IReadOnlyList<CyberNode> Visible => visible;
-        /// <summary>
-        /// Cross-faction trace multiplier (an enemy holding this faction's DATA CENTER node, x1.3). Effects live in the HOLDER's desk, so the runtime
-        /// folds every other faction's book into this port; the desk only multiplies. Null reads as 1.
-        /// </summary>
+
         public Func<float, float> EnemyTraceFactor { get; set; }
 
-        /// <summary>The enemy SOF front's counter pressure on trace (1 = none, 1.3 = SOF leads by 40 or more). The host sets it.</summary>
         public float CounterTrace { get; set; } = 1f;
-        /// <summary>Raised once per intrusion event after the desk has applied it (console lines, notices, the mirror's event ring).</summary>
+
         public event Action<CyberEvent> Happened;
 
-        // ---- Defence: enemy holds on this faction's own network (protocol 42) -----------------------
-
         private readonly List<CyberBreach> breaches = new List<CyberBreach>(CyberRules.MaxBreaches);
-        /// <summary>The enemy holds on this faction's own units as the host found them this second (the runtime fills it from every other faction's desk).</summary>
+
         public IReadOnlyList<CyberBreach> Breaches => breaches;
-        /// <summary>The running PURGE lands at this mission second (0 = none); the next one may start at <see cref="PurgeReadyAt"/>.</summary>
+
         public float PurgeEndsAt { get; private set; }
         public float PurgeReadyAt { get; private set; }
 
@@ -351,7 +331,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Cyber
             for (int i = 0; found != null && i < found.Count && breaches.Count < CyberRules.MaxBreaches; i++) breaches.Add(found[i]);
         }
 
-        /// <summary>PURGE: <see cref="CyberRules.PurgeSeconds"/> later every enemy hold on our network is cut (the runtime evicts them from the holders' desks). Costs CR; one at a time, then a cooldown.</summary>
         public CyberResult Purge(ulong op)
         {
             float now = ports.Now;
@@ -365,7 +344,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Cyber
             return new CyberResult(CyberOutcome.PurgeStarted, 0, CyberRules.PurgeCost, (int)CyberRules.PurgeSeconds);
         }
 
-        /// <summary>True once, when the running PURGE lands (the runtime then evicts every hold it still finds).</summary>
         public bool TakePurgeDue(float now)
         {
             if (PurgeEndsAt <= 0f || now < PurgeEndsAt) return false;
@@ -373,7 +351,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Cyber
             return true;
         }
 
-        /// <summary>A victim's PURGE landed on a node this faction holds: every hold on it ends PURGED and its intrusion takes the trace kick.</summary>
         public int Evict(int nodeId)
         {
             int n = Network.Evict(nodeId, CyberRules.PurgeTraceKick);
@@ -381,12 +358,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Cyber
             return n;
         }
 
-        // ---- Fog ---------------------------------------------------------------------------------
-
-        /// <summary>
-        /// Rebuilds the visible node list from this refresh's observations: a sighted node is stamped, a destroyed one is lost, a node is
-        /// listed while visible (fresh sighting, held, or 30 s after a release), capped at 16 closest to the front (held nodes always stay).
-        /// </summary>
         public void Refresh(IReadOnlyList<NodeObservation> observed)
         {
             float now = ports.Now;
@@ -401,7 +372,7 @@ namespace BoscaliSummer.Modules.Support.Domain.Cyber
             for (int i = 0; observed != null && i < observed.Count; i++)
             {
                 NodeObservation o = observed[i];
-                // An id is handed out only when the node first becomes visible, so ids never reveal how many unsighted nodes exist.
+
                 if (!Ids.TryGet(o.Seed.Kind, o.Seed.Key, out int id))
                 {
                     if (!o.Sighted || o.Gone) continue;
@@ -416,12 +387,12 @@ namespace BoscaliSummer.Modules.Support.Domain.Cyber
                     frozen[id] = new Frozen { Set = true, X = o.Seed.X, Z = o.Seed.Z, Front = o.Seed.FrontDistance };
                 }
                 if (!Reveal.Visible(id, now, engagedIds.Contains(id))) continue;
-                // Position is frozen at the last sighted refresh: an unsighted (lingering or held) node never shows where it is now.
+
                 Frozen at = frozen[id];
                 float nx = at.Set ? at.X : o.Seed.X, nz = at.Set ? at.Z : o.Seed.Z, nf = at.Set ? at.Front : o.Seed.FrontDistance;
                 candidates.Add(new CyberNode(id, o.Seed.Kind, nx, nz, o.Seed.Kind == NodeKind.Relay ? 0u : o.Seed.Key, nf, o.Victim));
             }
-            // A node we hold or are hopping to that is no longer among the real candidates (its unit died, its airbase changed hands) is lost.
+
             foreach (int id in engagedIds) if (!seenIds.Contains(id)) Network.Lose(id);
             CyberGraph.Select(candidates, engagedIds, CyberGraph.MaxNodes, visible);
             Pump(now);
@@ -433,9 +404,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Cyber
             node = default; return false;
         }
 
-        // ---- Verbs ---------------------------------------------------------------------------------
-
-        /// <summary>HOP: starts the operator's intrusion from a truck in reach, or goes deeper from a node it holds. Starting costs CR; deeper is free.</summary>
         public CyberResult Hop(ulong op, int nodeId)
         {
             float now = ports.Now;
@@ -473,14 +441,13 @@ namespace BoscaliSummer.Modules.Support.Domain.Cyber
             return new CyberResult(CyberOutcome.Started, nodeId, cost);
         }
 
-        /// <summary>BURN: releases a held node and posts its package on the board. Refused (nothing released) when the board is full.</summary>
         public CyberResult Burn(ulong op, int nodeId)
         {
             float now = ports.Now;
             CyberIntrusion mine = Network.Of(op);
             if (mine == null || !mine.TryHeld(nodeId, out HeldNode held)) return new CyberResult(CyberOutcome.NoTarget);
             if (!CyberPackages.TryOf(held.Kind, out PackageDef def)) return new CyberResult(CyberOutcome.Unavailable);
-            // The node may have left the list (a lingering fog entry); a held node stays listed, so a miss means it is gone.
+
             if (!TryNode(nodeId, out CyberNode node)) return new CyberResult(CyberOutcome.NoTarget);
             bool exploit = CyberRules.Exploit(node.Kind);
             float effort = Math.Clamp(mine.Hops, 1, TaskedBoard.MaxMarks);
@@ -491,7 +458,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Cyber
             return new CyberResult(CyberOutcome.Burned, nodeId);
         }
 
-        /// <summary>DROP: releases one held node (<paramref name="nodeId"/> &gt; 0) or the whole intrusion (0). No package.</summary>
         public CyberResult Drop(ulong op, int nodeId)
         {
             float now = ports.Now;
@@ -510,9 +476,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Cyber
             return new CyberResult(CyberOutcome.Dropped, nodeId);
         }
 
-        // ---- Time ----------------------------------------------------------------------------------
-
-        /// <summary>Call at about 1 Hz: trace, arrivals, upkeep, effect expiry.</summary>
         public void Tick()
         {
             float now = ports.Now;
@@ -531,7 +494,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Cyber
             Pump(now);
         }
 
-        /// <summary>Own data center standing -20 %, an enemy holding its data center node +30 %.</summary>
         public float TraceFactor(float now)
         {
             float f = Anchors.DataCenterUp ? CyberRules.DataCenterTraceFactor : 1f;
@@ -539,7 +501,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Cyber
             return CyberRules.ClampFactor(f * (float.IsNaN(enemy) || enemy < 1f ? 1f : enemy) * Effects.TraceCut(ports.Owner, now) * (float.IsNaN(CounterTrace) || CounterTrace < 1f ? 1f : CounterTrace));
         }
 
-        /// <summary>The scene ended: every intrusion ends and every effect clears.</summary>
         public void Reset()
         {
             Network.Clear(); Effects.Clear(); visible.Clear(); trucks.Clear(); Ids.Clear(); Reveal.Clear(); Array.Clear(frozen, 0, frozen.Length);

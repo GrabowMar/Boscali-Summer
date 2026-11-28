@@ -20,22 +20,15 @@ using UnityEngine.Rendering.Universal;
 
 namespace BoscaliSummer.Modules.Weather.Runtime
 {
-    /// <summary>
-    /// Coordinates dynamic weather progression, native environment modulation,
-    /// multiplayer synchronization, procedural rain subsystems, and data queries for the ENV bezel panel.
-    /// </summary>
-    // After CameraStateManager (order 2): its LateUpdate moves the camera and shifts the
-    // floating origin. Positioning clouds, shadows and rain before that drew them against
-    // the old origin for one frame on every shift: a ~1 km flash while flying.
     [DefaultExecutionOrder(100)]
     internal sealed partial class WeatherManager : MonoBehaviour, ISceneService, IFlightEnvironmentView, IWeatherView
     {
         private WeatherSettings settings;
         private bool? captureRainVisuals;
-        // NoAtmoFX draws rain and canopy rain when SET > COMPAT hands rain over.
+
         private bool RainVisualsEnabled => captureRainVisuals ??
             (settings != null && settings.RainVisualsEnabled.Value && !BoscaliSummer.Core.Game.ForeignMods.RainYielded);
-        // NoAtmoFX draws the sky when SET > COMPAT hands it over: our clouds, sun shafts and bolts stand down (rain audio stays).
+
         private static bool SkyYielded => BoscaliSummer.Core.Game.ForeignMods.SkyYielded;
         internal void SetCaptureRainVisuals(bool? enabled) => captureRainVisuals = enabled;
         private bool? captureDarkNights;
@@ -44,8 +37,6 @@ namespace BoscaliSummer.Modules.Weather.Runtime
         private WeatherNet network;
         private ManualLogSource logger;
 
-        // Capture (spec 9.4): the baseline and the key are taken once the mission environment is applied, not at
-        // scene load. capturedMap detects a map swap with no scene load.
         private UnityEngine.Object capturedMap;
         private float captureWaitSince = -1f;
         private bool captureWaitLogged;
@@ -53,7 +44,6 @@ namespace BoscaliSummer.Modules.Weather.Runtime
         private float lastTapeTime = -1f;
         internal bool IsCaptured => baselineCaptured && fieldKey != null;
 
-        // Baseline captured from the mission at scene start, restored at teardown
         private bool baselineCaptured;
         private float baselineConditions;
         private float baselineCloudHeight;
@@ -61,7 +51,6 @@ namespace BoscaliSummer.Modules.Weather.Runtime
         private float baselineWindTurbulence;
         private float baselineWindSpeed;
 
-        // Current and target weather properties
         private float currentConditions;
         private float targetConditions;
         private float currentCloudHeight;
@@ -71,13 +60,11 @@ namespace BoscaliSummer.Modules.Weather.Runtime
         private float currentTurbulence;
         private float targetTurbulence;
 
-        // Native outputs (spec 8.1): the current values ease toward the targets at the fixed rates of NativeWeather; the targets come from the role's reference.
-        // A client's first targets are the host's message (a late joiner's preload); once its own field is built it derives them itself (ownNatives).
         private bool ownNatives;
-        // Handshake and sun-gate counters for the sims (spec 9.4, 10.5). sunActiveSeen is -1 until the native sun has been looked at once.
+
         private int syncSeen, syncAdopted, syncIgnored, syncBuffered;
         private int sunActiveSeen = -1, sunFlips;
-        // Preload: targets are known (host field built, or first client sync) and applied.
+
         private bool targetsReady;
         private bool settled;
         private float lastBroadcastTime;
@@ -97,7 +84,6 @@ namespace BoscaliSummer.Modules.Weather.Runtime
         private ForecastStep[] cachedForecast;
         private float lastForecastSampleTime = -999f;
 
-        // Procedural rain visuals
         private GameObject rainRoot;
         private ProceduralRainEmitter rainEmitter;
         private RainSoundscape rainSound;
@@ -154,14 +140,10 @@ namespace BoscaliSummer.Modules.Weather.Runtime
                     camera.GetInstanceID());
         }
 
-        // Held weather (console or automation). Explicit targets are the automation's fixed
-        // conditions; a console hold still derives fog, light and wind from the cloud field.
         private bool isManualOverride;
         private bool consoleAuto;
         private MetOfficeWindow console;
         private float? forcedRainIntensity;
-
-        /// <summary>The installed manager, for the automation hook; null outside a mod session.</summary>
 
         internal static WeatherManager Live { get; private set; }
 
@@ -188,10 +170,6 @@ namespace BoscaliSummer.Modules.Weather.Runtime
 
         public bool IsEnabled => settings != null && settings.Enabled.Value;
 
-        /// <summary>
-        /// The field at a global point for sky-dependent sensors (Support's SPACE feed reads it through IWeatherView). False while the
-        /// module is off or the field is not built: callers must not assume a clear sky. Read-only; changes no weather behaviour.
-        /// </summary>
         bool IWeatherView.TrySample(float globalX, float globalZ, out WeatherViewSample sample)
         {
             sample = default;
@@ -204,10 +182,6 @@ namespace BoscaliSummer.Modules.Weather.Runtime
             return true;
         }
 
-        /// <summary>
-        /// Whether a global point is inside cloud: the drawn volume where it runs, else the field's deck (cover and bounds).
-        /// The host's heat-seeker rule reads it (<c>CloudSeekerPatch</c>).
-        /// </summary>
         internal bool InCloudAt(GlobalPosition at)
         {
             if (flightClouds != null && flightClouds.Active)
@@ -245,7 +219,7 @@ namespace BoscaliSummer.Modules.Weather.Runtime
             environmentGeneration = environmentGeneration == int.MaxValue ? 1 : environmentGeneration + 1;
             CloseConsole();
             network?.ResetScene();
-            MissionTimeSource.Reset(); // a new mission restarts at zero; only Support reset the shared clock before, and it can be disabled
+            MissionTimeSource.Reset();
             RestoreNativeWeather();
             TeardownRainSystems();
             terrainRain.Reset();
@@ -293,7 +267,6 @@ namespace BoscaliSummer.Modules.Weather.Runtime
             pendingSync.Clear();
             lastTapeTime = -1f;
             warned.Clear();
-            // Capture happens in Update, after the mission environment is applied.
         }
 
         private void OnDestroy()
@@ -366,11 +339,6 @@ namespace BoscaliSummer.Modules.Weather.Runtime
             }
         }
 
-        // Spec 9.4: nothing is captured at scene load. LevelInfo.LoadedMapSettings is set by LevelInfo.ApplyMapSettings,
-        // which applies the mission environment (LoadFromMission, then LoadEnvironment) in the same synchronous call,
-        // so its presence means conditions, cloud height and wind now hold the mission's values. The one exception is
-        // GameState.Encyclopedia, where ApplyMapSettings sets the map but applies no environment: never capture there.
-        // Waits unbounded; says so after 10 s of real time.
         private void TryCapture(LevelInfo level)
         {
             if (GameManager.gameState == GameState.Encyclopedia) return;
@@ -418,18 +386,16 @@ namespace BoscaliSummer.Modules.Weather.Runtime
             bool server = GameAccess.IsServer();
             if (server && fieldKey == null)
             {
-                // The key is built once per scene (RestoreNativeWeather leaves it alone, so toggling Enabled keeps it).
                 uint seed = ResolveSeed();
                 missionSeed = unchecked((int)seed);
-                // A map with a climate (map builder v2, 6.2): the mission's class stays the centre of a biased pick, the climate's set pieces may join, and the key carries the
-                // climate so every peer generates the same biased tape. A vanilla map has climate 0 and takes none of this.
+
                 byte climate = isManualOverride ? WeatherClimate.None : WeatherClimate.Id(WeatherClimate.Local);
                 WeatherKey fresh = NewFieldKey(missionTime, settings.TapeMoves.Value,
                     WeatherClimate.RemapClass(climate, (byte)StateTable.FromConditions(baselineConditions), seed), seed, climate);
                 if (climate != WeatherClimate.None) fresh = fresh.WithSets((byte)(fresh.Sets | WeatherClimate.Sets(climate, seed)));
                 fieldKey = PlaceOpening(fresh);
                 fieldReady = true;
-                lastBroadcastTime = -999f; // the first broadcast is the next gated frame, never from in here
+                lastBroadcastTime = -999f;
                 network?.ArmResends();
                 string map = MissionManager.CurrentMission?.MapKey.Path ?? "?";
                 logger?.LogInfo("[Weather] captured: seed " + seed + " (" + settings.SeedMode.Value + "), class " +
@@ -444,7 +410,6 @@ namespace BoscaliSummer.Modules.Weather.Runtime
             }
             else if (!server && pendingSync.TryTake(out WeatherSyncMessage held))
             {
-                // A sync that arrived before this client captured is replayed now.
                 ApplyNetworkSync(held);
             }
         }
@@ -453,9 +418,7 @@ namespace BoscaliSummer.Modules.Weather.Runtime
         {
             NuclearOption.SavedMission.Mission mission = MissionManager.CurrentMission;
             MissionSeedInputs inputs = default;
-            // NullMission and Free Flight collapse to one constant (spec 9.4). Free Flight is a real mission
-            // (MissionSaveLoad.LoadDefault: key "Free Flight" in MissionGroup.Default) whose map the player picks, so it
-            // is recognised by name or by group; otherwise Mission mode would hash the map path into a per-map seed.
+
             bool defaultMission = mission == null ||
                 ReferenceEquals(mission, NuclearOption.SavedMission.Mission.NullMission) ||
                 WeatherSeed.IsFreeFlightName(mission.Name) ||
@@ -471,7 +434,6 @@ namespace BoscaliSummer.Modules.Weather.Runtime
             return WeatherSeed.Resolve(settings.SeedMode.Value, settings.FixedSeed.Value, RollEntropy(), inputs);
         }
 
-        // The one place the host clock is read (spec 9.6.5): it rolls a seed that then travels in the key.
         private static ulong RollEntropy() => unchecked((ulong)DateTime.UtcNow.Ticks * 0x9E3779B97F4A7C15UL ^
             (ulong)System.Diagnostics.Stopwatch.GetTimestamp() ^ ((ulong)Environment.TickCount << 40));
 
@@ -501,7 +463,7 @@ namespace BoscaliSummer.Modules.Weather.Runtime
         private void Update()
         {
             LevelInfo level = LevelInfo.i;
-            // The loaded map's climate, null on a vanilla map: read here once a frame, on the main thread, for the capture below and for every field and effect.
+
             WeatherClimate.Local = level != null ? MapClimate.Current() : null;
             TryPrewarmShaders();
             if (level == null) { environmentSnapshot = default; TeardownRainSystems(); return; }
@@ -518,11 +480,6 @@ namespace BoscaliSummer.Modules.Weather.Runtime
                 return;
             }
 
-            // A map swap with no scene load leaves a capture of a world that is gone. Vanilla's ApplyMapSettings has
-            // just applied the NEW environment, so clear the flag first: ResetForScene starts with
-            // RestoreNativeWeather, which would otherwise write the OLD map's baseline over it and the next capture
-            // would record those stale values as the new baseline. Also checked while the module was disabled
-            // (RestoreNativeWeather had already cleared the flag, capturedMap is still the old map).
             if (!ReferenceEquals(capturedMap, null) && !ReferenceEquals(level.LoadedMapSettings, capturedMap))
             {
                 logger?.LogInfo("[Weather] map changed; capturing again.");
@@ -535,8 +492,6 @@ namespace BoscaliSummer.Modules.Weather.Runtime
                 if (!baselineCaptured) return;
             }
 
-            // Never build the field on a local clock while the mission clock is still loading:
-            // the whole sky would jump when the real clock appears a moment later.
             if (!MissionTimeSource.TryNow(out float missionTime)) return;
             RekeyAfterClockReset(missionTime);
             UpdateField(missionTime);
@@ -545,12 +500,9 @@ namespace BoscaliSummer.Modules.Weather.Runtime
             if (settings != null && !InputFieldChecker.InsideInputField && ConsoleKeyPressed())
                 ToggleConsole();
 
-            // Spec 8.1: native weather follows the field whenever it is built, held or moving, so Hold freezes D and never the camera-following natives.
             UpdateNativeTargets();
             if (targetsReady)
             {
-                // Preload: the first known targets apply at once, so a mission (or a late
-                // joiner) opens on the model's weather instead of drifting into it.
                 if (!settled) SnapToTargets(level);
                 ApplySmoothModulation(level);
             }
@@ -562,12 +514,10 @@ namespace BoscaliSummer.Modules.Weather.Runtime
                 currentTurbulence = level.windTurbulence;
             }
 
-            // The key goes out on a fixed beat, held or moving, so a late joiner never waits for a change.
             if (WeatherHeartbeat.Due(GameAccess.IsServer(), fieldReady, fieldKey != null, Time.unscaledTime, lastBroadcastTime))
                 BroadcastSync(missionTime);
         }
 
-        // Per-frame lighting shared by the glass, ground and streak passes.
         private Vector3 sunDirection = Vector3.up;
         private Color sunColor = Color.black;
         private Color terrainSunColor = Color.black;
@@ -577,7 +527,7 @@ namespace BoscaliSummer.Modules.Weather.Runtime
         private void UpdateLighting()
         {
             LevelInfo level = LevelInfo.i;
-            // Invariant 6: the native sun must not flip while a front crosses (conditions never pass 0.6). The sims read the count.
+
             if (level != null && level.sun != null)
             {
                 int active = level.sun.gameObject.activeSelf ? 1 : 0;
@@ -590,15 +540,11 @@ namespace BoscaliSummer.Modules.Weather.Runtime
             terrainSunColor = light.Colour;
             Color c = light.Colour * viewTransmission;
             sunColor = new Color(c.r, c.g, c.b, 1f);
-            // The canopy refracts the base camera's opaque copy only when the pipeline makes one.
+
             var pipeline = GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
             sceneRefraction = pipeline != null && pipeline.supportsCameraOpaqueTexture;
         }
 
-        /// <summary>
-        /// Phase-0 spike: load the embedded bundle and prewarm shaders on the first frame (menu),
-        /// so first rain never pays a compile hitch mid-flight. Logs its own cost; fail-closed.
-        /// </summary>
         private void TryPrewarmShaders()
         {
             if (prewarmAttempted || Application.isBatchMode || settings == null ||
@@ -634,10 +580,6 @@ namespace BoscaliSummer.Modules.Weather.Runtime
             return Field != null ? localRainIntensity : WeatherForecast.RainIntensityFromConditions(currentConditions);
         }
 
-        // Capture and fixtures only (spec 9.4): it reads the frame heading and the system speed from the mission
-        // baseline. Every later change to a live key goes through WeatherKey.Rebased.
-        // The mission-led opening (spec 5.5.3). Slice 4a holds D at the offset Solve gives, so only the held cases apply (class-only, pinned story, sky pin):
-        // placeFront is false until slice 5 moves the tape and passes the key's Dynamic flag here.
         private static WeatherKey PlaceOpening(WeatherKey key) =>
             TapeCuts.Place(key);
 
@@ -652,8 +594,6 @@ namespace BoscaliSummer.Modules.Weather.Runtime
                 systemSpeed: TapePace.Speed(settings.Pace.Value, baselineWindSpeed), climate: climate);
         }
 
-
-        // One cached field serves native weather targets, local rain, clouds and the ENV screen.
         private void UpdateField(float missionTime)
         {
             fieldUpdated = false;
@@ -665,8 +605,6 @@ namespace BoscaliSummer.Modules.Weather.Runtime
             float wantSpeed = TapePace.Speed(settings.Pace.Value, baselineWindSpeed);
             if (GameAccess.IsServer() && !isManualOverride && TapeReconcile.Needed(fieldKey, wantDynamic, wantSpeed))
             {
-                // A rebase carries the key's speed and hold state (spec 9.3). A Pace-only change takes this path too: the key must carry the new speed.
-                // Slice 4a holds D, so the offset stays where the opening put it (TapeSwitch.Held).
                 fieldKey = TapeSwitch.Held(fieldKey, fieldKey.Rebased(missionTime, wantDynamic, wantSpeed));
                 lastForecastSampleTime = -999f;
                 BroadcastSync(missionTime);
@@ -687,8 +625,6 @@ namespace BoscaliSummer.Modules.Weather.Runtime
             fieldUpdated = true;
         }
 
-        // Spec 9.4: a mission clock that steps backwards (restart, replay) must not drag the tape with it. The host
-        // re-keys so the tape position is where it was and the epoch is the new time, and tells everyone.
         private void RekeyAfterClockReset(float missionTime)
         {
             if (!GameAccess.IsServer() || fieldKey == null || lastTapeTime < 0f || missionTime >= lastTapeTime) return;
@@ -702,8 +638,6 @@ namespace BoscaliSummer.Modules.Weather.Runtime
 
         private void BroadcastSync(float missionTime)
         {
-            // The targets in the message are the server's natives, from which a client derives the mission wind (NativeWeather.MissionFromTargets): until they exist (the frames after the capture) nothing is
-            // sent, and the heartbeat, still due because lastBroadcastTime is untouched, tries again every frame until the first send.
             if (GameAccess.IsServer() && !ownNatives) return;
             lastBroadcastTime = Time.unscaledTime;
             if (network == null || fieldKey == null) return;
@@ -742,7 +676,6 @@ namespace BoscaliSummer.Modules.Weather.Runtime
             }
             syncAdopted++;
 
-            // The targets of the message are the late joiner's preload (spec 8.1); once this client derives its own from the field they are ignored.
             if (!ownNatives)
             {
                 targetConditions = message.TargetConditions;
@@ -752,7 +685,7 @@ namespace BoscaliSummer.Modules.Weather.Runtime
                 targetsReady = true;
             }
             missionSeed = unchecked((int)message.FieldSeed);
-            // Keep the same instance while nothing changed, so consumers see one stable key (spec 10.1).
+
             fieldKey = WeatherKeyWire.Reuse(fieldKey, key);
             fieldReady = true;
             nextFieldUpdate = 0f;
@@ -763,14 +696,11 @@ namespace BoscaliSummer.Modules.Weather.Runtime
 
         private readonly HashSet<string> warned = new HashSet<string>();
 
-        /// <summary>Logs a wire or clock problem once per scene; passed to <see cref="WeatherKeyWire.ToKey"/> as its warn callback.</summary>
         private void WarnOnce(string text)
         {
             if (warned.Add(text)) logger?.LogWarning("[Weather] " + text);
         }
 
-        // Spec 8.1: the targets come from the role's reference (NativeWeather.Server on the server, NativeWeather.Client once a client's own field is built). The server's depend on
-        // the key and the clock alone; a client's follow its camera and its aircraft. Run once per field update, so a held tape still follows the camera.
         private void UpdateNativeTargets()
         {
             if (!fieldUpdated || !field.IsBuilt) return;
@@ -782,8 +712,6 @@ namespace BoscaliSummer.Modules.Weather.Runtime
             {
                 if (!ownNatives && targetsReady)
                 {
-                    // Spec 9.4: a client builds nothing from its own LevelInfo. Its wind baseline comes from the first message it adopted (targetWind / targetTurbulence still hold the host's
-                    // natives here): the mission wind is the target over the factor of this client's own Regional(), whatever its LevelInfo held at capture (the host's SyncVars may have landed first).
                     baseline = NativeWeather.MissionFromTargets(field.Regional(), baseline, targetWind.x, targetWind.z, targetTurbulence);
                     baselineWindVelocity = new Vector3(baseline.WindX, baseline.WindY, baseline.WindZ);
                     baselineWindTurbulence = baseline.Turbulence;
@@ -799,7 +727,6 @@ namespace BoscaliSummer.Modules.Weather.Runtime
             targetsReady = true;
         }
 
-        /// <summary>Where the followed aircraft is in the world plane (the local one when nothing is followed), else the camera.</summary>
         private Vector2 AircraftPosition()
         {
             CameraStateManager cameras = SceneSingleton<CameraStateManager>.i;
@@ -820,7 +747,6 @@ namespace BoscaliSummer.Modules.Weather.Runtime
             currentWind = new Vector3(next.WindX, next.WindY, next.WindZ);
             currentTurbulence = next.Turbulence;
 
-            // Update vanilla skybox periodically on major shifts
             bool skybox = Time.unscaledTime - lastSkyboxUpdateTime > 3.0f;
             ApplyNative(level, false, skybox);
         }
@@ -837,8 +763,6 @@ namespace BoscaliSummer.Modules.Weather.Runtime
                 ", cloud base " + Mathf.RoundToInt(currentCloudHeight) + " m.");
         }
 
-        /// <summary>Writes the current state into native LevelInfo; a forced skybox rebuild
-        /// lands the sky, fog and light on this frame instead of on the next 3 s refresh.</summary>
         private void ApplyNative(LevelInfo level, bool force, bool skybox = true)
         {
             WriteNative(level, force, skybox);
@@ -848,7 +772,7 @@ namespace BoscaliSummer.Modules.Weather.Runtime
         private void WriteNative(LevelInfo level, bool force, bool skybox)
         {
             if (!baselineCaptured) return;
-            level.conditions = Mathf.Min(NativeWeather.ConditionsCap, currentConditions);   // the eased value is capped already; the min keeps a stray write from opening vanilla's grey-and-no-sun gate
+            level.conditions = Mathf.Min(NativeWeather.ConditionsCap, currentConditions);
             level.cloudHeight = currentCloudHeight;
             level.windVelocity = currentWind;
             level.windSpeed = new Vector3(currentWind.x, 0f, currentWind.z).magnitude;
@@ -872,7 +796,6 @@ namespace BoscaliSummer.Modules.Weather.Runtime
             return false;
         }
 
-        /// <summary>Host: resend the key now, for a peer that just joined.</summary>
         internal void ResendSync()
         {
             if (!GameAccess.IsServer() || fieldKey == null || !MissionTimeSource.TryNow(out float missionTime)) return;
@@ -884,8 +807,7 @@ namespace BoscaliSummer.Modules.Weather.Runtime
             if (!IsCaptured || !RequireClock("manual override", out float missionTime)) return false;
             isManualOverride = true;
             forcedRainIntensity = forcedRain;
-            // Spec 10.4: a held key pinned to the class that conditions names, with the altitude as OpeningBase. The wind argument is retired with the explicit targets:
-            // the natives follow the pinned sky by role (the mission wind stays the mission's).
+
             fieldKey = PlaceOpening(ForceWeatherMap.Key(fieldKey, missionTime, null, conditions, cloudHeight, null, null));
             fieldReady = true;
             nextFieldUpdate = 0f;
@@ -898,7 +820,6 @@ namespace BoscaliSummer.Modules.Weather.Runtime
             return true;
         }
 
-        /// <summary>Builds the field now, derives the natives and applies them without easing (a forced call asked for the snap).</summary>
         private void SnapNatives(float missionTime)
         {
             LevelInfo level = LevelInfo.i;
@@ -914,7 +835,6 @@ namespace BoscaliSummer.Modules.Weather.Runtime
             isManualOverride = false;
             forcedRainIntensity = null;
 
-            // AUTO is the only way to unpin: a pinned sky goes back to the class tape and is placed again like a capture.
             bool wasPinned = fieldKey.SkyPin < SkyLibrary.Count;
             WeatherKey resumed = TapeSwitch.Held(fieldKey, fieldKey.Rebased(missionTime, consoleAuto || settings.TapeMoves.Value,
                 TapePace.Speed(settings.Pace.Value, baselineWindSpeed)));
@@ -926,7 +846,6 @@ namespace BoscaliSummer.Modules.Weather.Runtime
             NotifyPlayer("CHANGING WEATHER RESUMED", null);
         }
 
-        /// <summary>Metres from the theater centre along the tape to the nearest marker line, or -1 without one (the nextFrontKm readout).</summary>
         private float NextMarkerKm()
         {
             WeatherField f = Field;
@@ -936,7 +855,6 @@ namespace BoscaliSummer.Modules.Weather.Runtime
             return best * 0.001f;
         }
 
-        /// <summary>The kind of the marker within 40 km of the camera along the tape, or -1 (the localFrontKind readout).</summary>
         private int LocalMarkerKind()
         {
             WeatherField f = Field;
@@ -948,11 +866,6 @@ namespace BoscaliSummer.Modules.Weather.Runtime
 
         internal bool CanCommand => GameAccess.IsServer();
 
-
-        /// <summary>
-        /// Pins the whole sky to one library sky (index 0-46, spec 4.4) or, with <see cref="WeatherKey.None"/>, unpins it and resumes the
-        /// changing weather. The sims call it through WeatherAutomation.PinSky. Host only; the pin travels in the key like any other edit.
-        /// </summary>
         internal bool PinSky(byte sky)
         {
             if (!CanCommand || fieldKey == null || !MissionTimeSource.TryNow(out float now)) return false;
@@ -965,7 +878,6 @@ namespace BoscaliSummer.Modules.Weather.Runtime
             return true;
         }
 
-        /// <summary>Back to changing weather, starting from the state on screen.</summary>
         internal void ResumeChanging()
         {
             if (!CanCommand) return;
@@ -973,7 +885,6 @@ namespace BoscaliSummer.Modules.Weather.Runtime
             ClearManualOverride();
         }
 
-        /// <summary>One preset (mission scripts through IWeatherDirector, sims, the console's AUTO = ResetAll): a held state with its set-pieces and placement, sent as one key.</summary>
         internal bool ApplyScenario(WeatherScenario scenario)
         {
             if (!CanCommand || fieldKey == null || !MissionTimeSource.TryNow(out float now)) return false;
@@ -989,7 +900,7 @@ namespace BoscaliSummer.Modules.Weather.Runtime
                 x = here.x; z = here.z;
                 forward = camera.transform.forward;
             }
-            // A scenario is a new tape (a pin or a story): place it like a capture (slice 4a: the held cases of Solve).
+
             fieldKey = PlaceOpening(WeatherScenarios.Apply(scenario, fieldKey.Rebased(now, false),
                 camera != null, x, z, forward.x, forward.z));
             RekeyAndSync(now);
@@ -997,7 +908,6 @@ namespace BoscaliSummer.Modules.Weather.Runtime
             return true;
         }
 
-        /// <summary>New sites for the clouds and set-piece storms, same weather.</summary>
         internal void RerollLayout()
         {
             if (!CanCommand || fieldKey == null || !MissionTimeSource.TryNow(out float now)) return;

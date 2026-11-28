@@ -9,7 +9,6 @@ using Object = UnityEngine.Object;
 
 namespace BoscaliSummer.Modules.Megaplane
 {
-    /// <summary>Free-flight starting conditions and an independent contact witness for the sandbox.</summary>
     public static class MegaplaneCrashProbe
     {
         private const string PeerName = "Groza crash check ";
@@ -57,8 +56,7 @@ namespace BoscaliSummer.Modules.Megaplane
                     var box = a.GetComponentsInChildren<MegaplaneHitbox>().First(h => h.Owner != null && h.Owner.name == owner);
                     box.TakeDamage(0f, 0f, 1f, 0f, 120f, PersistentID.None);
                 }
-                // Leave an attached panel at reduced native health. Its damaged skin must
-                // remain visible on wreckage reconstructed by a player arriving afterward.
+
                 var witness = a.GetComponentsInChildren<MegaplaneHitbox>().First(h => h.Owner != null && h.Owner.name == "wingtip_R");
                 witness.TakeDamage(0f, 0f, 1f, 0f, 72f, PersistentID.None);
                 var crown = a.GetComponentsInChildren<MegaplaneHitbox>().First(h => h.Owner != null && h.Owner.name == "bridgeCrown");
@@ -261,8 +259,6 @@ namespace BoscaliSummer.Modules.Megaplane
 
             if (soft)
             {
-                // Roll onto the ground from the original spawn. Moving a loaded aircraft between distant
-                // positions would register acceleration in the native pilot/G monitor before any wheel contact.
                 var approach = a.GetComponent<GentleApproach>();
                 if (approach == null) throw new InvalidOperationException("Gear preparation is required");
                 approach.Record = record;
@@ -439,7 +435,6 @@ namespace BoscaliSummer.Modules.Megaplane
             Vector3 eye = look + radius * (-along*1.1f + right*1.1f + Vector3.up*1.22f);
             if (close)
             {
-                // A cut face carries the actual shell profile. Favor a face visible from above the ground.
                 var faces = meshes.Where(m => m.name.StartsWith("Fuselage_",StringComparison.Ordinal) && m.name.Contains("__")).ToArray();
                 Vector3 Outward(MeshRenderer m) => m.transform.forward * (m.name.EndsWith("__Fore",StringComparison.Ordinal) ? 1f : -1f);
                 var face = faces.OrderByDescending(m => m.bounds.extents.magnitude + 18f*Outward(m).y).FirstOrDefault();
@@ -526,8 +521,6 @@ namespace BoscaliSummer.Modules.Megaplane
             private Vector3 initialRelative;
             private Quaternion previousAngle;
 
-            // Observe the independently rendered nacelle and wing every frame. These values
-            // test what a player sees in addition to the planned ground-travel distances.
             private void LateUpdate()
             {
                 if (!Started || Profile != "forebody") return;

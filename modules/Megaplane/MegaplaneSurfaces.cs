@@ -3,20 +3,14 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Megaplane
 {
-    /// <summary>The Groza's control surfaces carry each origin on its hinge
-    /// line (build_megaplane wing()/tail()), and this drives them from the same replicated stick the flight model
-    /// reads, so every peer animates the same deflections. Ailerons follow roll, roll spoilers pop on the down-going
-    /// wing (747 practice), the elevator follows pitch, both rudders yaw together, and the flaps deploy with the
-    /// networked gear/lift configuration at approach angles. Rates are sized for a 6,500 t airframe: fast enough to
-    /// read, slow enough to feel massive. Visual only; nothing here touches the flight model.</summary>
     internal sealed class MegaplaneSurfaces : MonoBehaviour
     {
         private const float AileronMax = 12f, ElevatorMax = 10f, RudderMax = 10f, FlapInnerMax = 25f, FlapOuterMax = 20f, SpoilerMax = 45f;
-        private const float SurfaceRate = 40f;   // deg/s commanded deflection
-        private const float FlapSeconds = 9f;   // a 60 m flap set takes its time
+        private const float SurfaceRate = 40f;
+        private const float FlapSeconds = 9f;
         private Aircraft aircraft;
         private readonly Dictionary<Transform, AeroPart> actuatorOwners = new Dictionary<Transform, AeroPart>();
-        private float flap;   // 0 up .. 1 approach config (gear/lift flag, as the lift jets do)
+        private float flap;
         private readonly List<(Transform t, Quaternion rest, Vector3 axis, float sign)> ailerons = new List<(Transform, Quaternion, Vector3, float)>();
         private readonly List<(Transform t, Quaternion rest, Vector3 axis, float sign)> spoilers = new List<(Transform, Quaternion, Vector3, float)>();
         private readonly List<(Transform t, Quaternion rest, float sign)> rudders = new List<(Transform, Quaternion, float)>();
@@ -60,12 +54,11 @@ namespace BoscaliSummer.Modules.Megaplane
             float dt = Time.deltaTime;
             flap = Mathf.MoveTowards(flap, aircraft.NetworkgearDeployed && !aircraft.disabled ? 1f : 0f, dt / FlapSeconds);
             float roll = Mathf.Clamp(input.roll, -1f, 1f), pitch = Mathf.Clamp(input.pitch, -1f, 1f), yaw = Mathf.Clamp(input.yaw, -1f, 1f);
-            // a 6,500 t wing leans in: the surfaces lag the stick the way the airframe lags it in MegaplaneFlight
+
             float rate = SurfaceRate * dt;
             foreach ((Transform t, Quaternion rest, Vector3 axis, float sign) in ailerons) Deflect(t, rest, axis, AileronMax * roll * sign, rate);
             foreach ((Transform t, Quaternion rest, Vector3 axis, float sign) in spoilers)
             {
-                // the wing going DOWN dumps its spoilers (747 roll practice), and both pop shallow in approach config
                 Deflect(t, rest, axis, SpoilerMax * Mathf.Max(0f, roll * sign) + 8f * flap, rate);
             }
             foreach ((Transform t, Quaternion rest, float _) in rudders) Deflect(t, rest, Vector3.up, -RudderMax * yaw, rate);
@@ -80,8 +73,6 @@ namespace BoscaliSummer.Modules.Megaplane
             AeroPart owner = actuatorOwners[t];
             if (owner != null)
             {
-                // A pierced actuator still moves, but loses travel and responds slowly.
-                // A broken-off surface keeps its last deflection on the debris.
                 if (owner.IsDetached() || owner.hitPoints <= 0f) return;
                 float response = Mathf.InverseLerp(0f, 85f, owner.hitPoints);
                 degrees *= Mathf.Lerp(.25f, 1f, response);

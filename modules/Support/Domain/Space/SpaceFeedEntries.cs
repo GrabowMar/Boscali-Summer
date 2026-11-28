@@ -4,7 +4,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
 {
     internal enum FeedEntryKind : byte { Contact, Mark }
 
-    /// <summary>One selectable target on the feed: a host-revealed contact, or a MARK whose reveal has lapsed (a fixed point).</summary>
     internal readonly struct FeedEntry
     {
         public readonly int Id;
@@ -23,10 +22,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
 
     internal static class SpaceFeedEntries
     {
-        /// <summary>
-        /// The selectable targets: live reveals first (in mirror order, MARKed ones flagged), then MARKs whose reveal lapsed as
-        /// fixed points. Bounded to the wire's contact cap; expired reveals drop out.
-        /// </summary>
         public static void Build(IReadOnlyList<FeedContact> contacts, IReadOnlyList<FeedMark> marks, float now, List<FeedEntry> into)
         {
             into.Clear();
@@ -63,12 +58,8 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
             return pct.Length > 0 && move.Length > 0 ? pct + " " + move : pct.Length > 0 ? pct : move.Length > 0 ? move : "UNKNOWN";
         }
 
-        /// <summary>Only a live, un-MARKed reveal can be confirmed.</summary>
         public static bool CanConfirm(in FeedEntry e) => e.Kind == FeedEntryKind.Contact && !e.Marked;
 
-        /// <summary>
-        /// The MARK ids a SEND posts: the selected MARK first, then the rest in order, at most six. Returns how many were written.
-        /// </summary>
         public static int SendIds(IReadOnlyList<FeedMark> marks, int selectedId, int[] ids)
         {
             int n = 0, count = marks?.Count ?? 0;

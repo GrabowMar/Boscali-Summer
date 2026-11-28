@@ -9,23 +9,12 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.SeaStructures.Runtime
 {
-    /// <summary>
-    /// Every live structure, on every peer. A deterministic plan splits the model into many native hit points:
-    /// each point has its own <see cref="UnitPart"/> and pool, draws only its own pieces, and tears up locally as
-    /// its health falls. A point break can take its children and mountings (a section spine); when every required
-    /// point is gone the host disables the ship and every peer turns what is left into a burning wreck that lists,
-    /// settles and sinks. Native per-part damage replication is the only network model.
-    /// </summary>
     internal sealed class SeaStructure : MonoBehaviour
     {
         public static readonly List<SeaStructure> All = new List<SeaStructure>();
         private const float WreckSeconds = 240f, WreckDepth = 130f, WreckTilt = 7f;
         private const int MaxChunksPerStructure = 120;
-        // Blast sizing: the bundled fireball is authored at 90 m flash / 42 m fireball at scale 1, so
-        // these multipliers keep a blast proportionate to what actually broke. A detail point pops at
-        // 0.5 (a 21 m fireball), a whole spine at up to 1.6 (67 m) — the vehicle-explosion scale
-        // range the rest of the mod already uses. The finale rolls a handful of larger balls over
-        // the biggest sections still standing instead of one ball per damage point in a single frame.
+
         private const float BreakBallFactor = 0.02f, BreakBallMin = 0.5f, BreakBallMax = 1.6f;
         private const float BallWindow = 0.6f;
         private const int BallsPerWindow = 4, FinalBalls = 6;
@@ -34,7 +23,7 @@ namespace BoscaliSummer.Modules.SeaStructures.Runtime
         private static readonly Color Soot = new Color(0.24f, 0.22f, 0.20f);
         private static readonly FieldInfo TurretDisabled = AccessTools.Field(typeof(Turret), "disabled");
 
-        public int Kind; // serialized: survives the template being instantiated
+        public int Kind;
 
         private sealed class View
         {
@@ -78,7 +67,6 @@ namespace BoscaliSummer.Modules.SeaStructures.Runtime
         private float wreckAt;
         private SeaWreck wreckView;
 
-        /// <summary>Sections with missing pieces, pieces missing in all, and damage points gone.</summary>
         public void Wear(out int sections, out int pieces, out int gone)
         {
             sections = pieces = gone = 0;
@@ -155,10 +143,7 @@ namespace BoscaliSummer.Modules.SeaStructures.Runtime
         private void Start()
         {
             if (Ship == null || health == null) return;
-            // Seat the platform at its replicated sea-level startPosition on every peer. On remote clients, Mirage
-            // initially instantiates at the host's local coordinates (wrong FloatingOrigin frame) and Airbase.Awake
-            // caches SavedAirbase.Center there; making the client Rigidbody kinematic also stops NetworkPIDSmoother
-            // from fighting a FreezeAll body.
+
             if (GameManager.gameState != GameState.Encyclopedia)
             {
                 Vector3 local = Ship.startPosition.ToLocalPosition();
@@ -178,8 +163,7 @@ namespace BoscaliSummer.Modules.SeaStructures.Runtime
                         airbase.SavedAirbase.SelectionPosition = airbase.aircraftSelectionTransform.GlobalPosition();
                 }
             }
-            // Awake has reset every native pool to 100; apply the plan's capacities before any hit lands.
-            // A client that somehow already took damage keeps its replicated value.
+
             for (int i = 0; i < views.Length; i++)
             {
                 View view = views[i];
@@ -199,7 +183,7 @@ namespace BoscaliSummer.Modules.SeaStructures.Runtime
             if (Ship.disabled) { Explode(); return; }
             if (seeded) return;
             seeded = true;
-            // The spawn position is replicated, so every peer breaks this structure up the same way.
+
             int at = Mathf.RoundToInt(Ship.startPosition.x) * 31 + Mathf.RoundToInt(Ship.startPosition.z);
             foreach (View view in views) if (view != null) view.Seed = at + view.Plan.Section * 7919 + view.Plan.Parent;
         }
@@ -210,7 +194,7 @@ namespace BoscaliSummer.Modules.SeaStructures.Runtime
             View view = Find(index);
             if (view == null || view.Gone) return;
             float fraction = health.Fraction(index);
-            if (fraction >= view.Last - 0.0001f) return; // damage only; the wreck is latched
+            if (fraction >= view.Last - 0.0001f) return;
             if (view.Filter != null)
             {
                 int fallen = SeaMesh.PointFallen(layout.Sections[view.Plan.Section], view.Plan.Pieces, fraction);
@@ -243,8 +227,7 @@ namespace BoscaliSummer.Modules.SeaStructures.Runtime
             if (view.Plan.Spine && layout.Sections[view.Plan.Section].Pad && Ship != null) SeaFacility.Disable(gameObject);
 
             if (!GameAccess.IsServer()) return;
-            // Everything standing on a broken point goes with it: the host passes the same fate through the
-            // game's own lethal damage so the parts replicate on every peer.
+
             foreach (UnitPart on in view.Part.GetComponentsInChildren<UnitPart>(true))
                 if (on != view.Part && on.hitPoints > 0f) on.TakeDamage(0f, 0f, 1f, 0f, on.hitPoints + 1f, default);
         }
@@ -265,8 +248,7 @@ namespace BoscaliSummer.Modules.SeaStructures.Runtime
         {
             if (exploded && wreck != null) return;
             exploded = true;
-            // Sections come down in place; the fireballs are a short rolling series over the largest
-            // of them, biggest first. The plan is pure, so every peer picks the same spots.
+
             var standing = new List<View>();
             foreach (View view in views)
             {
@@ -299,9 +281,6 @@ namespace BoscaliSummer.Modules.SeaStructures.Runtime
             }
         }
 
-        /// <summary>A single catastrophic hit that wipes many points in one frame must not turn into
-        /// dozens of simultaneous fireballs: a short window paces the storm while patient point-by-point
-        /// kills keep a full blast on every break. Debris, fires and the finale are unaffected.</summary>
         private bool AllowBreakBall()
         {
             if (windowAt < 0f || Time.time - windowAt > BallWindow)
@@ -319,7 +298,7 @@ namespace BoscaliSummer.Modules.SeaStructures.Runtime
             if (wreck != null || layout == null) return;
             Mesh mesh = SeaArt.ToMesh(SeaMesh.Wreck(layout), layout.Key + ":wreck");
             var go = new GameObject(layout.Key + " wreck");
-            // Ride the floating origin like the game's own debris; the world pose still matches the ship.
+
             go.transform.SetParent(Datum.origin != null ? Datum.origin : transform.parent, false);
             go.transform.SetPositionAndRotation(transform.position, transform.rotation);
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
@@ -383,7 +362,6 @@ namespace BoscaliSummer.Modules.SeaStructures.Runtime
             }
             if (view.Filter != null)
             {
-                // Sag only once the point is visibly failing; a fresh hit keeps its silhouette.
                 float sag = Mathf.Clamp01((0.5f - fraction) * 2f) * 1.6f;
                 float side = ((view.Seed >> 5) & 7) - 3.5f;
                 Quaternion turn = Quaternion.Euler(sag * 0.35f * side, 0f, sag * 0.2f * side);
@@ -423,7 +401,6 @@ namespace BoscaliSummer.Modules.SeaStructures.Runtime
             foreach (Collider c in under.GetComponentsInChildren<Collider>(true)) c.enabled = false;
         }
 
-        /// <summary>No gun on a broken section or a dead station may keep firing from empty air.</summary>
         private static void Silence(Transform under)
         {
             if (TurretDisabled != null)

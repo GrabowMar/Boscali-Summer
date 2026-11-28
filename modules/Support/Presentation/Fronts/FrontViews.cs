@@ -15,70 +15,61 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Support.Presentation.Fronts
 {
-    /// <summary>The theatre in metres, centred on the map origin: world X east and Z north map onto 0..1 with y down (north up).</summary>
     internal readonly struct MapFrame
     {
         public readonly float W, H;
         public MapFrame(float w, float h) { W = Math.Max(1000f, w); H = Math.Max(1000f, h); }
         public float U(float x) => GeoSpace.U(x, W);
         public float V(float z) => GeoSpace.V(z, H);
-        /// <summary>The inverse of <see cref="U"/> and <see cref="V"/>: world metres east and north of the map origin.</summary>
+
         public float X(float u) => (u - 0.5f) * W;
         public float Z(float v) => (0.5f - v) * H;
     }
 
-    /// <summary>The non-mirror inputs of one refresh, gathered by the controller (so the mapping below needs no game).</summary>
     internal struct FrontInputs
     {
         public int Allocation;
-        /// <summary>Funds per minute the faction's share tick moves into its three fronts (0 when unknown); each front takes its priority share of it.</summary>
+
         public float Trickle;
-        /// <summary>The local pilot's skill grade per front system (index = <see cref="Front"/>, 1..6): what unlocks its perks. Null reads as grade 1.</summary>
+
         public int[] Grades;
         public float Now, CostScale;
         public string Faction, Callsign;
         public DateTime Utc;
         public MapFrame Frame;
-        /// <summary>Bit i set while the faction's satellite i is not up (never launched or lost), and bit i set once it was launched this scene (from the OPS mirror).</summary>
+
         public byte BirdsDown, BirdsLaunched;
         public int[] EnemyTrackIds;
-        /// <summary>Whether the faction owns satellite i.</summary>
+
         public bool[] HasBird;
-        /// <summary>Friendly orbital elements and the strongest enemy's coarse tracking fixes.</summary>
+
         public GeoBird[] Geo, EnemyGeo;
         public OrbitCollection[] Collections;
-        /// <summary>The map point the pilot is aiming a perk at (calls aim / targeting pod), when there is one.</summary>
+
         public bool AimKnown;
         public float AimU, AimV;
         public bool SpaceLinked;
         public SpaceFamilyState Family;
         public int RadarSeconds;
         public bool RadarUnavailable;
-        /// <summary>What the shown front has built as the mirrors tell it (<see cref="FrontViews.World"/>); WorldKnown false leaves the offer refusals to the host.</summary>
+
         public FrontWorld World;
         public bool WorldKnown;
-        /// <summary>When the faction's FOB ends (its OPS row; 0 when none is up or the OPS mirror is unknown): the FOB card's time left.</summary>
+
         public float FobUntil;
-        /// <summary>Airbases read from the game (null in tests that do not care).</summary>
+
         public IList<AirbaseFix> Airbases;
-        /// <summary>The allocation price of a perk (the controller passes the manager's quote).</summary>
+
         public Func<SupportActionId, int> Price;
     }
 
-    /// <summary>
-    /// The pure mapping from the faction mirrors onto the plain-data views the front window paints. The controller gathers inputs and
-    /// calls these; the offline harness calls the same functions with fixture mirrors, so the words and geometry are exercised there.
-    /// </summary>
     internal static partial class FrontViews
     {
-        /// <summary>The row painted before the host has said anything: shared, never edited, recognised by reference. The panels show a dash and WAITING FOR HOST for it, never a made-up figure.</summary>
         public static readonly FrontRow Waiting = new FrontRow();
         public static bool IsWaiting(FrontRow r) => ReferenceEquals(r, Waiting);
 
-        /// <summary>A picked node or team whose object left the snapshot: nothing is picked until the pilot picks again (0 / -1 stay "nothing picked yet" and may pre-select the first).</summary>
         public const int Gone = -2;
 
-        /// <summary>A RECON ground point rides <see cref="IFrontActions.TeamMission"/>'s target slot as -(packed point) - 1: a real target id is positive, so the two never meet.</summary>
         public static int PointId(float x, float z) => -SofCodes.PackPoint(x, z) - 1;
 
         public static bool TryPoint(int id, out float x, out float z)
@@ -87,7 +78,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             return id < 0 && SofCodes.TryUnpackPoint(-id - 1, out x, out z);
         }
 
-        /// <summary>Per front: its ladder (infrastructure, then the asset it carries), then its operation; each is queued with automatic placement.</summary>
         private static readonly ProgrammeId[][] OfferSet =
         {
             new[] { ProgrammeId.UplinkSite, ProgrammeId.LaunchSatellite, ProgrammeId.Asat },
@@ -95,7 +85,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             new[] { ProgrammeId.Camp, ProgrammeId.TrainTeam, ProgrammeId.Fob },
         };
 
-        /// <summary>Airbase map marks: world metres onto the plate, a short upper-case name, capped so the label pool never overflows.</summary>
         public static void Airbases(List<MapAirbaseView> into, IList<AirbaseFix> src, in MapFrame frame)
         {
             into.Clear();
@@ -104,7 +93,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                 into.Add(new MapAirbaseView { U = frame.U(src[i].X), V = frame.V(src[i].Z), Name = ShortName(src[i].Name), Side = src[i].Side });
         }
 
-        /// <summary>"Airbase Kestrel Ridge" becomes "KESTREL" ; long names are cut to 10 characters.</summary>
         public static string ShortName(string raw)
         {
             string s = (raw ?? "").Trim().ToUpperInvariant();
@@ -112,8 +100,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             if (s.Length > 10) { int sp = s.IndexOf(' '); s = sp >= 3 && sp <= 10 ? s.Substring(0, sp) : s.Substring(0, 10); }
             return s;
         }
-
-        // ---- Common (rail) --------------------------------------------------------------------------------------------
 
         public static void Common(FrontRoomView v, Front f, FrontStateData d, bool known, in FrontInputs c)
         {
@@ -128,7 +114,7 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             v.Queue.Clear(); v.Offers.Clear(); v.Perks.Clear();
             FrontRow row = known && d != null ? d.Fronts[(int)f] : Waiting;
             v.Row = row;
-            // This front's share of the minute's trickle, as far as it still fits under the budget cap.
+
             v.FundsRate = IsWaiting(row) ? 0 : (int)Math.Round(Math.Min(c.Trickle * row.PriorityPct / 100f, Math.Max(0f, FrontRules.BudgetCap - row.Budget)));
             v.FocusGrid =row.HasFocus ? OpsKit.Grid(row.FocusX, row.FocusZ) : "";
             v.PowerLine = IsWaiting(row) ? "" : FrontSuperiority.PowerLine(row.Superiority);
@@ -142,7 +128,7 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                 FrontQueueRow q = row.Queue[i];
                 float cost = FrontRules.Cost(q.Id, c.CostScale);
                 float build = Math.Max(1f, FrontRules.BuildSeconds(q.Id));
-                bool building = i == 0 && q.Percent >= 100 && !q.Waiting; // only the head ever builds: a waiting programme a donor filled is FUNDED, not BUILDING
+                bool building = i == 0 && q.Percent >= 100 && !q.Waiting;
                 int left = (int)Math.Max(0f, Math.Ceiling(q.BuildLeft - (building ? c.Now - stamp : 0f)));
                 v.Queue.Add(new FrontQueueView
                 {
@@ -154,7 +140,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             QueuedCounts queued = FrontLadder.Queued(row.Queue);
             foreach (ProgrammeId id in OfferSet[(int)f])
             {
-                // A SATELLITE offer launches the lowest kind neither up nor queued (only the queue counts while the OPS mirror is unknown).
                 byte kind = id == ProgrammeId.LaunchSatellite ? FrontLadder.FreeKind((c.WorldKnown ? c.World.BirdsUp : 0) | queued.Birds) : (byte)0;
                 v.Offers.Add(Offer(f, id, kind, row, queued, c));
             }
@@ -169,10 +154,8 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                     Gate = FootprintGate(r.Id, c), Reason = PerkReason(r, v.Grade, price, c)
                 });
             }
-
         }
 
-        /// <summary>Why a perk is not usable right now ("" when it is): the pilot's skill grade (<see cref="CallGate"/>), the satellite it needs, then the allocation price.</summary>
         private static string PerkReason(in CallRow r, int grade, int price, in FrontInputs c)
         {
             if (!CallGate.Open(r, grade)) return CallGate.LockWord(r);
@@ -185,16 +168,10 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             return price > c.Allocation ? "NEEDS " + price + " AP · YOU HAVE " + c.Allocation : "";
         }
 
-        /// <summary>The local pilot's grade in a front's system (1 when the window passed none).</summary>
         internal static int GradeOf(in FrontInputs c, Front f) => c.Grades != null && (int)f < c.Grades.Length ? Math.Max(1, c.Grades[(int)f]) : 1;
 
-        /// <summary>One superiority term's lean from the host (<see cref="FrontSuperiority.Terms"/>): 0 even, 1 ahead, 2 behind.</summary>
         public static int Lean(FrontRow r, int term) => (r.Terms >> (2 * term)) & 3;
 
-        /// <summary>
-        /// The FRONT tab's three superiority terms (<see cref="FrontSuperiority.Compute"/>'s summands, in its order) with our own count each, read from the room
-        /// payload <see cref="Orbit"/>, <see cref="Network"/> or <see cref="Shadow"/> just built for the shown front.
-        /// </summary>
         public static void Terms(FrontRoomView v)
         {
             string[] t = v.Terms;
@@ -203,7 +180,7 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                 case Front.Space:
                     t[0] = "SATELLITES UP " + v.BirdsUp + " / " + FrontRules.BirdCap;
                     t[1] = "PADS LIVE " + v.PadsUp + " / " + FrontRules.PadCap;
-                    // ponytail: no own jam flag is mirrored, so the lean words it (EVEN reads NO even when both sides jam); mirror the flag if that matters.
+
                     int jam = Lean(v.Row, 2);
                     t[2] = "JAMMING THEIR SATELLITES · " + (jam == 1 ? "YES" : jam == 2 ? "NO · THEY JAM YOURS" : "NO");
                     break;
@@ -214,8 +191,8 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                     foreach (InfraCenterView c in n.Centers) if (c.State == InfraState.Up || c.State == InfraState.Damaged) live++;
                     foreach (InfraTruckView k in n.Trucks)
                     {
-                        if (k.State == InfraState.Up || k.State == InfraState.Damaged) live++; // a packing truck is offline (FrontService.Sample)
-                        trace = Math.Max(trace, k.Trace); // the highest session trace, as the host weighs it
+                        if (k.State == InfraState.Up || k.State == InfraState.Damaged) live++;
+                        trace = Math.Max(trace, k.Trace);
                     }
                     t[0] = "ENEMY NODES HELD " + n.HeldTotal;
                     t[1] = "DATA CENTERS + TRUCKS " + live;
@@ -230,24 +207,18 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             }
         }
 
-        /// <summary>A build as a press offers it: name, cost, build time, and the refusal (WAITING FOR THE HOST before the first front snapshot).</summary>
         private static FrontOfferView Offer(Front f, ProgrammeId id, byte kind, FrontRow row, in QueuedCounts queued, in FrontInputs c) => new FrontOfferView
         {
             Id = id, Kind = kind, Name = FrontWords.Programme(id, kind), Cost = FrontRules.Cost(id, c.CostScale), BuildSeconds = (int)FrontRules.BuildSeconds(id),
             Refusal = IsWaiting(row) ? "WAITING FOR THE HOST" : Refusal(f, id, kind, row, queued, c)
         };
 
-        /// <summary>The client's best reading of why a build cannot be queued (the ladder against the mirrored world and queue); "" when the world is unknown. The host judges again on the press.</summary>
         public static string Refusal(Front f, ProgrammeId id, byte kind, FrontRow row, in QueuedCounts queued, in FrontInputs c)
         {
             if (row.Queue.Count >= FrontRules.MaxQueue) return FrontWords.Refusal(FrontOutcome.QueueFull, f);
             return c.WorldKnown ? FrontWords.Refusal(FrontLadder.Check(f, id, kind, c.World, queued), f) : "";
         }
 
-        /// <summary>
-        /// What a front has built, read from the mirrors the client has (null = not received): pads and birds from OPS, data centers and trucks from CYBER (a packing truck still holds
-        /// its data center, as on the host), camps, teams and held buildings from SOF, the FOB from its OPS row. False when the front's own mirror is missing.
-        /// </summary>
         public static bool World(Front f, OpsStateData ops, CyberStateData cyber, SofStateData sof, float now, out FrontWorld w)
         {
             w = default;
@@ -269,11 +240,9 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             return f == Front.Space ? ops != null : f == Front.Cyber ? cyber != null : sof != null;
         }
 
-        /// <summary>The satellite a perk needs over its aim point: RECON PASS and OVERWATCH = RADAR, SAT CAMERA = OPTICAL, ORBITAL ROD and STARFALL = KINETIC. -1 for a perk that needs none.</summary>
         public static int PerkBird(SupportActionId id) =>
             id == SupportActionId.SatCamera ? 0 : id == SupportActionId.Recon || id == SupportActionId.Overwatch ? 1 : id == SupportActionId.Artillery || id == SupportActionId.Starfall ? 2 : -1;
 
-        /// <summary>The state word when the current aim lies outside the footprint of the bird the perk needs ("" otherwise, or with no aim).</summary>
         public static string FootprintGate(SupportActionId id, in FrontInputs c)
         {
             int k = PerkBird(id);
@@ -282,7 +251,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             return bird.Covers(c.Now, c.AimU, c.AimV, GeoSpace.Footprint(Kinds[k], bird.Bus)) ? "" : SupportWords.OutsideFootprint(GeoSpace.Names[k]);
         }
 
-        /// <summary>One line per perk for the FRONT tab's perk list.</summary>
         public static string PerkEffect(SupportActionId id)
         {
             switch (id)
@@ -309,15 +277,12 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             }
         }
 
-        // ---- ORBIT ----------------------------------------------------------------------------------------------------
-
         private static readonly BirdKind[] Kinds = { BirdKind.Optical, BirdKind.Radar, BirdKind.Kinetic };
         private static readonly string[] Names = { "DARKSTAR", "WATCHTOWER", "SPEARPOINT" };
-        /// <summary>Footprint radius per bird as a share of the theatre width (optical / radar swath, kinetic strike reach).</summary>
+
         internal static float[] Reach => GeoSpace.Reach;
         private static readonly float[] OwnU = { 0.38f, 0.55f, 0.46f }, OwnV = { 0.42f, 0.58f, 0.50f }, FoeU = { 0.74f, 0.66f, 0.84f }, FoeV = { 0.26f, 0.40f, 0.22f };
 
-        /// <summary>The host's satellite state, with a position-only placeholder before the first snapshot.</summary>
         internal static GeoBird GeoOf(GeoBird[] src, int k, bool own) =>
             src != null && k < src.Length ? src[k] : new GeoBird(own ? OwnU[k] : FoeU[k], own ? OwnV[k] : FoeV[k], 100f);
 
@@ -339,7 +304,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             };
         }
 
-        /// <summary>Projects the host's orbital elements, ground objectives and reported hostile tracks for the theatre plot.</summary>
         public static void Orbit(FrontRoomView v, in FrontInputs c)
         {
             v.Birds.Clear(); v.Sites.Clear();
@@ -352,7 +316,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             Sites(v, c);
             for (int k = 0; k < Kinds.Length; k++)
             {
-                // A bird never launched is not in orbit (its card says NOT LAUNCHED); a launched one that is down stays on the plate as lost.
                 bool has = c.HasBird != null && c.HasBird[k], lost = (c.BirdsDown & c.BirdsLaunched & (1 << k)) != 0;
                 if (!has && !lost) continue;
                 OrbitTrackView b = Track(k, true, GeoOf(c.Geo, k, true), c, v);
@@ -373,6 +336,5 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             }
             Satellites(v, c, SupportManager.Active?.OpsMirror.Sites);
         }
-
     }
 }

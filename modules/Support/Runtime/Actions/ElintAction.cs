@@ -2,13 +2,6 @@ using System;
 
 namespace BoscaliSummer.Modules.Support.Runtime.Actions
 {
-    /// <summary>
-    /// ELINT sweep. The faction's station, overhead with a SIGINT array, listens around the
-    /// mark; the host reveals enemy ground and ship units whose radar is switched on and
-    /// working (at most 48, native tracking RPC, vanilla decay). A radar that is off, broken
-    /// or airborne is not heard. The footprint grows with the orbit band and a neighbouring
-    /// relay; the sweep spends station energy and starts its recharge.
-    /// </summary>
     internal sealed class ElintAction : ISupportAction
     {
         public SupportResult Execute(in SupportContext context)

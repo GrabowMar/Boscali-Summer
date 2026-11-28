@@ -4,14 +4,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Immersion.Visuals
 {
-    /// <summary>
-    /// Night city lights (2026-11-06, after EVE's dusk-faded city lights and the street lighting in Kelly's Client
-    /// Effects): every map building gets a few lit windows and some get a sodium street lamp, placed from a hash of
-    /// its position so the town looks the same every night. Lights fade in with the sun 6 degrees above the horizon
-    /// and are out once it is 4 degrees under (<see cref="LightPoints.NightLevel"/>). Built in 3 km chunks within
-    /// <see cref="Reach"/> of the camera, two chunks a tick; a destroyed building goes dark (its chunk is rebuilt).
-    /// ponytail: lights never switch off late at night; vary by mission hour if towns should sleep.
-    /// </summary>
     internal sealed class CityLights
     {
         private const float Cell = 3000f, Reach = 30000f, Drop = 36000f;
@@ -39,7 +31,7 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
         internal void Tick(Vector3 eye, bool enabled, float night)
         {
             if (!enabled || Datum.origin == null) { Reset(); return; }
-            if (night <= .01f && !indexed) return;   // nothing to build by day
+            if (night <= .01f && !indexed) return;
             if (!indexed) Index();
             int budget = BuildsPerTick;
             foreach (Chunk c in chunks.Values)

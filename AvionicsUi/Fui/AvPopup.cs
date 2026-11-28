@@ -6,7 +6,6 @@ using UnityEngine.EventSystems;
 
 namespace NOAvionics
 {
-    /// <summary>One choice in an <see cref="AvPopup"/>.</summary>
     public readonly struct AvPopupEntry
     {
         public readonly string Text;
@@ -23,11 +22,6 @@ namespace NOAvionics
         }
     }
 
-    /// <summary>
-    /// Kit v2 pick list (the pick list every console uses). A full-page click-catcher closes it; at most
-    /// <see cref="MaxRows"/> rows show, longer lists page with a "MORE…" row. Only one popup is open at a time.
-    /// <c>area</c> is in the page root's top-left space with y already negative downward (as v1 took it).
-    /// </summary>
     public sealed class AvPopup
     {
         public const int MaxRows = 7;
@@ -58,7 +52,7 @@ namespace NOAvionics
             list = AvLay.Child(rt, "PopupList");
             ground = AvFrame.Add(list, "Ground", AvChamfer.Diagonal(6f));
             AvLay.Fill(ground.rectTransform);
-            ground.raycastTarget = true;   // clicks between rows must not reach the catcher
+            ground.raycastTarget = true;
             root.SetActive(false);
         }
 

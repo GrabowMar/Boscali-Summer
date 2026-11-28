@@ -9,14 +9,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Hud.Runtime
 {
-    /// <summary>
-    /// All-station countermeasure counts for the board's CM tiles (2026-10-10): flares, chaff and jammers with their IR /
-    /// RDR / JAM tag, rounds left and full load, grouped by display name exactly as the game groups its stations. Vanilla
-    /// shows only the ACTIVE type. This reads the registered dispensers and any virtual stations in the aircraft hierarchy.
-    /// The grouping is rescanned every few seconds (pods come and go),
-    /// the rounds are summed every tick. Read-only: never selects a station (<c>ChooseCountermeasure</c> would change the
-    /// pilot's active one).
-    /// </summary>
     internal sealed class CountermeasureWatch
     {
         private const float RescanSeconds = 5f;
@@ -24,9 +16,8 @@ namespace BoscaliSummer.Modules.Hud.Runtime
         private static readonly Comparison<Countermeasure> ByName = (a, b) =>
             a == null || b == null ? (a == null ? (b == null ? 0 : 1) : -1) : string.CompareOrdinal(a.displayName, b.displayName);
 
-        // jamIntensityPrev is what Fire() last pushed into the aircraft's ECM, zeroed by Update() 0.1 s after the last pulse; jammingIntensity is the serialized maximum (always > 0, the old always-ON bug).
         private static readonly AccessTools.FieldRef<RadarJammer, float> JamIntensity = NativeRefs.Field<RadarJammer, float>("jamIntensityPrev");
-        /// <summary>A jammer is jamming while its intensity is above this.</summary>
+
         private const float JamOn = 0.01f;
 
         private readonly CmStation[] stations = new CmStation[HudCm.MaxStations];
@@ -62,17 +53,16 @@ namespace BoscaliSummer.Modules.Hud.Runtime
                 frame.Cm[partStation[i]].Ammo += parts[i].ammo;
                 if (parts[i] is RadarJammer jammer && NativeRefs.Get(JamIntensity, jammer) > JamOn) frame.Cm[partStation[i]].Active = true;
             }
-            // A jammer's rounds are one charge; its readiness is the aircraft's capacitor.
+
             float charge = Mathf.Clamp01(aircraft.GetPowerSupply() != null ? aircraft.GetPowerSupply().GetCharge() : 0f);
             for (int i = 0; i < stationCount; i++)
                 if (frame.Cm[i].Chargeable) frame.Cm[i].Charge = charge;
-            // The pilot's selected dispenser is the group of the game's active countermeasure (stations group by display name).
+
             for (int i = 0; active != null && i < stationCount; i++)
                 frame.Cm[i].Selected = names[i] == active.displayName;
             frame.CmCount = stationCount;
         }
 
-        /// <summary>Scan once per aircraft; rescan when a stored part was destroyed, and slowly anyway (a pod, or the chaff dispenser, is fitted after the first look).</summary>
         private bool NeedsScan(float now)
         {
             if (now >= nextScan) return true;
@@ -119,7 +109,6 @@ namespace BoscaliSummer.Modules.Hud.Runtime
         private readonly CmStation[] sorted = new CmStation[HudCm.MaxStations];
         private readonly string[] sortedNames = new string[HudCm.MaxStations];
 
-        /// <summary>The stations in the order the game's Next Countermeasure steps through them, so the board's rows read top to bottom as the key cycles (the scan found them by name).</summary>
         private void InCycleOrder(Aircraft aircraft)
         {
             int known = AircraftReadout.CountermeasureOrder(aircraft, cycle);
@@ -135,7 +124,6 @@ namespace BoscaliSummer.Modules.Hud.Runtime
             for (int i = 0; i < parts.Count; i++) if (partStation[i] >= 0) partStation[i] = moved[partStation[i]];
         }
 
-        /// <summary>The full load. A jammer is one charge, and an unreported capacity is unknown (0).</summary>
         private static int MaxOf(Countermeasure part) =>
             part is FlareEjector flares ? flares.GetMaxAmmo()
             : part is ChaffEjector chaff ? chaff.GetMaxAmmo()

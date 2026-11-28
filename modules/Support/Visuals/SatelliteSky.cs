@@ -8,20 +8,15 @@ using BoscaliSummer.Modules.Support.Domain.Space;
 
 namespace BoscaliSummer.Modules.Support.Visuals
 {
-    /// <summary>
-    /// Three persistent typed birds (<see cref="SatelliteModels"/>: telescope, side-looking radar, rod magazine), lit by the sun, sensor face to nadir,
-    /// wings turned to the sun. Client-local meshes have no collider or targeting identity.
-    /// </summary>
     internal sealed class SatelliteSky : MonoBehaviour, ISceneService
     {
         private const float DisplayRange = 60000f;
         private const float ApparentSize = 0.0022f;
         private const float MinimumSpan = 40f;
 
-        // Directions for the art preview and until the peer has received orbital elements.
         private static readonly Vector3[] Directions = { new Vector3(0.55f, 1.15f, -0.75f).normalized,
             new Vector3(-0.15f, 1.35f, -0.6f).normalized, new Vector3(-0.7f, 1.1f, -0.85f).normalized };
-        /// <summary>Looks up from the ground scene to the satellite at acquisition time.</summary>
+
         internal static Vector3 LineOfSight(BirdKind bird, GlobalPosition origin, float missionSeconds) =>
             Track((int)bird, missionSeconds, origin);
 
@@ -42,7 +37,7 @@ namespace BoscaliSummer.Modules.Support.Visuals
 
         private static readonly int BaseColor = Shader.PropertyToID("_BaseColor");
 #if !PUBLIC_RELEASE
-        /// <summary>Dev only (OpsFxDemo "birds"): all three birds show whatever the local faction owns, for look checks from a spectator camera.</summary>
+
         internal static bool DemoAll;
 #endif
 
@@ -65,10 +60,6 @@ namespace BoscaliSummer.Modules.Support.Visuals
         private void OnEnable() => RenderPipelineManager.beginCameraRendering += Place;
         private void OnDisable() => RenderPipelineManager.beginCameraRendering -= Place;
 
-        /// <summary>
-        /// The birds hang at a fixed range from the camera along their sky direction (stars, not places: a fixed world point slid, grew and fell past the
-        /// far plane as the player flew). Placed as the main camera starts rendering, after it and any floating-origin shift have moved this frame.
-        /// </summary>
         private void Place(ScriptableRenderContext context, Camera camera)
         {
             var csm = SceneSingleton<CameraStateManager>.i;
@@ -101,7 +92,7 @@ namespace BoscaliSummer.Modules.Support.Visuals
                 foreach (Material m in materials)
                 {
                     if (m == null) continue;
-                    // Only the textures SatelliteModels made; an unset _BaseMap returns the shared default, which must never be destroyed.
+
                     Texture map = m.HasProperty("_BaseMap") ? m.GetTexture("_BaseMap") : null;
                     if (map != null && map.name.StartsWith("BoscaliSat", System.StringComparison.Ordinal)) Destroy(map);
                     Destroy(m);
@@ -124,7 +115,7 @@ namespace BoscaliSummer.Modules.Support.Visuals
             try { Frame(); }
             catch (System.Exception e)
             {
-                failedUntil = Time.unscaledTime + 2f; // latch: log once per fault, then back off instead of faulting every frame
+                failedUntil = Time.unscaledTime + 2f;
                 Plugin.Logger?.LogError("[Support.Space] Satellite sky failed: " + e);
                 Hide();
             }
@@ -141,7 +132,7 @@ namespace BoscaliSummer.Modules.Support.Visuals
             if (SupportManager.MissionNow() >= nextState)
             {
                 nextState = SupportManager.MissionNow() + 5f;
-                // Host: the faction's actual SPACE state. Client: the mirror of it, so the sky matches the host.
+
                 present = false;
                 if (GameManager.GetLocalPlayer<Player>(out Player player) && player != null && support.TryGetSpaceFamily(player.HQ, out _))
                     for (int i = 0; i < has.Length; i++) { has[i] = support.HasSpaceBird(player.HQ, (BirdKind)i); present |= has[i]; }
@@ -162,7 +153,7 @@ namespace BoscaliSummer.Modules.Support.Visuals
             Camera cam = csm != null ? csm.mainCamera : Camera.main;
             GlobalPosition eye = cam != null ? cam.transform.position.ToGlobalPosition() : default;
             float now = SupportManager.MissionNow();
-            // Dusk and night: the bird still in sunlight shows as a glint that flares as the panels catch the sun; by day the lit hull is enough.
+
             float dusk = Mathf.Clamp01(night * 1.6f);
             glintBlock ??= new MaterialPropertyBlock();
             for (int i = 0; i < birds.Length; i++)
@@ -178,7 +169,6 @@ namespace BoscaliSummer.Modules.Support.Visuals
                 if (birds[i].gameObject.activeSelf != visible) birds[i].gameObject.SetActive(visible);
                 if (visible)
                 {
-                    // The wings turn about their boom (local X) until the cells face the sun.
                     Vector3 s = birds[i].InverseTransformDirection(toSun);
                     wings[i].localRotation = Quaternion.AngleAxis(Mathf.Atan2(s.z, s.y) * Mathf.Rad2Deg, Vector3.right);
                 }
@@ -187,7 +177,7 @@ namespace BoscaliSummer.Modules.Support.Visuals
                 float flare = 0.3f + 0.7f * Mathf.Pow(Mathf.Max(0f, Mathf.Sin(now * 0.7f + i * 2.4f)), 10f);
                 bool glinting = dusk > 0.02f;
                 if (glint.gameObject.activeSelf != glinting) glint.gameObject.SetActive(glinting);
-                if (!glinting) continue; // hidden: no transform or colour writes (they are all rewritten the frame it shows)
+                if (!glinting) continue;
                 glint.position = birds[i].position;
                 glint.rotation = cam.transform.rotation;
                 float span = apparent * (3f + 4f * flare);

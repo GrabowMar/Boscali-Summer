@@ -5,11 +5,6 @@ using BoscaliSummer.Core.Ui;
 
 namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 {
-    /// <summary>
-    /// The rows other features publish to SET (<see cref="ClientSettingsBoard"/>): each row's section picks its tab
-    /// and its place there, so Command never reaches into a sibling's settings. A section the table does not list
-    /// lands at the foot of PERF, where every row used to go. The CCompat sections close VISUALS, and only when their other mod is installed.
-    /// </summary>
     internal sealed partial class SettingsMfdPanel
     {
         private static readonly (string Section, int Tab, AvIcon Icon)[] ClientSections =
@@ -55,7 +50,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             return i < 0 ? CPerf : ClientSections[i].Tab;
         }
 
-        /// <summary>Every published row for <paramref name="tab"/>, one section at a time: switches, then dials, then choices.</summary>
         private void BuildBoardRows(AvFlow flow, int page, int tab)
         {
             IReadOnlyList<ClientSetting> rows = clientSettings?.Rows;
@@ -70,7 +64,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             {
                 bool any = false;
                 foreach (ClientSetting row in rows) any |= row.Section == section && (tab != CCompat || row.Gate != null && row.Gate() == null);
-                if (!any) continue;   // the feature that owns it is not installed (a compat section: its mod is not detected)
+                if (!any) continue;
                 int index = ClientSectionIndex(section);
                 flow.Section(index < 0 ? AvIcon.Settings : ClientSections[index].Icon, section, null);
 
@@ -94,7 +88,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             }
         }
 
-        /// <summary>Puts every published row on <paramref name="tab"/> back to its default. Nothing on another tab moves.</summary>
         private void BoardResetButton(AvFlow flow, int tab, string what)
         {
             if (clientSettings == null || clientSettings.Rows.Count == 0) return;

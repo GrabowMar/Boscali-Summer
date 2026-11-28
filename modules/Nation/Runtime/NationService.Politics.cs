@@ -9,8 +9,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Nation.Runtime
 {
-    // POLITICS v2 on the host (war support from captures and kills, the cabinet, decisions, the staff, the hold on TheaterOps) and, on every
-    // peer, the cabinet card handed to the Events dispatch and the political headlines for the log.
     internal sealed partial class NationService
     {
         private const int FortifyShells = 4;
@@ -24,9 +22,6 @@ namespace BoscaliSummer.Modules.Nation.Runtime
         private int newsPosted;
         private float nextPresent;
 
-        // ---- War support from the war ------------------------------------------------------------
-
-        /// <summary>Airbases changing hands: the loser -10 and FALL OF, the winner +10 and VICTORY AT (and GENERAL OFFENSIVE's +15 on its objective).</summary>
         private void PollAirbases(float now)
         {
             Dictionary<string, Airbase> lookup = FactionRegistry.airbaseLookup;
@@ -58,8 +53,6 @@ namespace BoscaliSummer.Modules.Nation.Runtime
             }
         }
 
-        /// <summary>Host: one kill message (NationKillPatch). Aircraft: +1 to the side that shot it, -2 to a side whose human pilot fell, and a loss
-        /// for HEAVY LOSSES. A plant, depot or air-defence site: +3 to the side that destroyed it, -3 to a side that lost a plant.</summary>
         internal static void NoteKill(PersistentID killerId, PersistentID killedId)
         {
             if (live == null || !live.layerOn || !GameAccess.IsServer()) return;
@@ -100,8 +93,6 @@ namespace BoscaliSummer.Modules.Nation.Runtime
                 theirs.SabotagedPlant = 0;
             }
         }
-
-        // ---- The cabinet, the decisions and the staff --------------------------------------------
 
         private void Politics(Side side, in NationWorld w, float now, bool staff)
         {
@@ -148,7 +139,6 @@ namespace BoscaliSummer.Modules.Nation.Runtime
             return outcome;
         }
 
-        /// <summary>What the books cannot do themselves: money, warheads, the other side's war support, offensives, waves, strongpoints, a raid.</summary>
         private void Act(Side side, in PoliticsEffect e, float now)
         {
             FactionHQ hq = side.Owner;
@@ -178,7 +168,6 @@ namespace BoscaliSummer.Modules.Nation.Runtime
                 Plugin.Logger?.LogInfo("[Nation] " + hq.name + " " + by + ": no front to launch from toward " + MfdAirbaseFormatter.Format(at) + ".");
         }
 
-        /// <summary>A free reinforcement wave: the faction's largest convoy group, paid by nobody (it still draws on the vehicle reserve).</summary>
         private static void FreeWave(FactionHQ hq)
         {
             List<Faction.ConvoyGroup> groups = hq.faction != null ? hq.faction.GetConvoyGroups() : null;
@@ -196,7 +185,6 @@ namespace BoscaliSummer.Modules.Nation.Runtime
             catch (Exception e) { Plugin.Logger?.LogWarning("[Nation] free wave not sent: " + e.Message); }
         }
 
-        /// <summary>SABOTAGE: the enemy's busiest plant stops for five minutes; destroying it while it is down pays +5.</summary>
         private void Sabotage(Side side, Side enemy, float now)
         {
             Plant target = null;
@@ -210,7 +198,6 @@ namespace BoscaliSummer.Modules.Nation.Runtime
             side.SabotagedUntil = target.RaidedUntil;
         }
 
-        /// <summary>The closest pair of land airbases across the line: ours (the most threatened) and theirs (the next objective).</summary>
         private bool Closest(Side side, out Airbase ours, out Airbase theirs)
         {
             ours = theirs = null;
@@ -255,7 +242,7 @@ namespace BoscaliSummer.Modules.Nation.Runtime
             if (enemy != null && side.Politics.InForce(DecisionId.Defector, now) && ModuleServices.TryGet(out ITheaterWarPolicy policy) &&
                 policy.TryMainEffort(enemy.Owner, out string effort)) intel = (effort ?? "").ToUpperInvariant();
             v.EnemyIntel = intel;
-            // What moves with time or with the other side and never marks the book: the client hears of it on change, not only on the heartbeat.
+
             int key;
             unchecked
             {
@@ -265,7 +252,6 @@ namespace BoscaliSummer.Modules.Nation.Runtime
             if (!policyKeys.TryGetValue(side.Owner, out int was) || was != key) { policyKeys[side.Owner] = key; side.Politics.Dirty = true; }
         }
 
-        /// <summary>Hands every faction back to the vanilla war (AI cap, skill, posture band) when the layer stops.</summary>
         private void ReleasePolicy()
         {
             if (!GameAccess.IsServer() || !ModuleServices.TryGet(out ITheaterWarPolicy policy)) return;
@@ -275,8 +261,6 @@ namespace BoscaliSummer.Modules.Nation.Runtime
                     catch (Exception e) { Plugin.Logger?.LogWarning("[Nation] war policy not released: " + e.Message); }
             policyKeys.Clear();
         }
-
-        // ---- Every peer: the card on the dispatch, the headlines in the log ------------------------
 
         private void Present()
         {
@@ -298,7 +282,6 @@ namespace BoscaliSummer.Modules.Nation.Runtime
             presented = 0;
         }
 
-        /// <summary>Doctrines, decisions and answers of both sides into the log's NEWS, once each; the first view only sets the marks.</summary>
         private void News(NationView v)
         {
             string us = GameAccess.TryGetLocalFaction(out FactionHQ hq) && hq.faction != null ? hq.faction.factionName.ToUpperInvariant() : "WE";
@@ -325,13 +308,6 @@ namespace BoscaliSummer.Modules.Nation.Runtime
             PoliticsWire.Post(headline);
         }
 
-        // ---- Sim hook ---------------------------------------------------------------------------------
-
-        /// <summary>
-        /// Sim hook: every faction's nation and politics as plain values. Args: "verb" (+ "a", "b") presses a verb as the local player,
-        /// "answer" answers the local open card with that option, "decide" takes that decision; dev builds also take "open" (a card id the local
-        /// side's cabinet opens now) and "convoy" (draws convoys of that group until the reserve refuses one).
-        /// </summary>
         public static Dictionary<string, object> Probe(Dictionary<string, object> args)
         {
             var result = new Dictionary<string, object> { ["ok"] = live != null && live.layerOn };
@@ -380,7 +356,6 @@ namespace BoscaliSummer.Modules.Nation.Runtime
             if (args != null && args.TryGetValue("convoy", out object convoy) && GameAccess.TryGetLocalFaction(out FactionHQ mine) &&
                 mine.faction.TryGetConvoyGroup(Convert.ToInt32(convoy), out Faction.ConvoyGroup group) && live.sides.TryGetValue(mine, out Side own))
             {
-                // Draw convoys of this group until the reserve refuses one: proves the draw and the NOT PRODUCED gate together.
                 int sent = 0;
                 while (sent < 8 && Covers(mine, group)) { mine.AddConvoy(group); sent++; }
                 int left = 0;

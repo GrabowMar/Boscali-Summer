@@ -11,7 +11,6 @@ using UnityEngine.UI;
 
 namespace BoscaliSummer.Modules.Spooktober.Presentation
 {
-    /// <summary>Three complete case-file images. Live encounter information and controls stay below the paperwork.</summary>
     internal static class SpookMenuPage
     {
         private static readonly string[] Captions = { "EYES ONLY · THREE ENCOUNTERS", "IT HEARS YOUR RADIO", "DO NOT LOOK BACK", "COUNT YOUR WINGMEN" };
@@ -62,7 +61,6 @@ namespace BoscaliSummer.Modules.Spooktober.Presentation
                     },
                     () =>
                     {
-                        // A slow tick may still show the previous encounter. Never banish a different card's monster.
                         if (SpookBosses.Active != theme.Boss && !(theme.Boss == SpookBoss.Kaiju && SpookBosses.KaijuBodyOut)) return;
                         SpookAudio.Play(SpookAudio.Stamp, .6f);
                         string reply = SpookBosses.Dismiss();
@@ -123,12 +121,11 @@ namespace BoscaliSummer.Modules.Spooktober.Presentation
             if (data != null && PngSprites.TryLoad(data, 4096, "SpookDossier." + file, out texture, out Sprite sprite))
             {
                 texture.hideFlags = HideFlags.HideAndDontSave;
-                UnityEngine.Object.Destroy(sprite); // the full case file is one RawImage
+                UnityEngine.Object.Destroy(sprite);
             }
             return dossiers[boss] = texture;
         }
 
-        /// <summary>The entire dossier is one image. Only the separate live action strip uses UI text and controls.</summary>
         private sealed class EvidenceCard : AvPart
         {
             private const float Pad = 12f, Gap = 8f, StatusHeight = 24f;

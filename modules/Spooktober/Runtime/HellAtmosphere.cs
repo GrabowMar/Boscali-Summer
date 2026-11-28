@@ -4,7 +4,6 @@ using UnityEngine.Rendering.Universal;
 
 namespace BoscaliSummer.Modules.Spooktober.Runtime
 {
-    /// <summary>Local, fading volcanic grade. A separate volume leaves weather, native exposure and night vision in control.</summary>
     internal static class HellAtmosphere
     {
         private static GameObject holder;
@@ -37,14 +36,14 @@ namespace BoscaliSummer.Modules.Spooktober.Runtime
                 holder.layer = native.gameObject.layer;
                 profile = ScriptableObject.CreateInstance<VolumeProfile>();
                 profile.hideFlags = HideFlags.DontSave;
-                // Split toning precedes native global saturation, preserving the game's G-LOC and exposure behavior.
+
                 var tone = profile.Add<SplitToning>();
                 tone.shadows.Override(new Color(.47f, .435f, .48f));
                 tone.highlights.Override(new Color(.57f, .465f, .43f));
                 tone.balance.Override(-8f);
                 volume = holder.AddComponent<Volume>();
                 volume.isGlobal = true;
-                volume.priority = .9f; // below the game's night vision; postExposure is never overridden
+                volume.priority = .9f;
                 volume.sharedProfile = profile;
             }
             volume.weight = weight;

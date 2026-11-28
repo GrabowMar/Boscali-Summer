@@ -2,13 +2,6 @@ using UnityEngine;
 
 namespace NOAvionics
 {
-    /// <summary>
-    /// The HUD's own screen-space overlay: one root canvas with no raycaster (the HUD never
-    /// takes input), a <see cref="CanvasGroup"/> for whole-HUD fades, an <see cref="AvReveal"/>
-    /// to drive them, and three stacked full-stretch layers a block can build into
-    /// (<see cref="Static"/> for the frame, <see cref="Data"/> for readouts, <see cref="Motion"/>
-    /// for anything that moves every frame).
-    /// </summary>
     public sealed class AvHudHost
     {
         private int lastScreenWidth = -1;
@@ -40,10 +33,6 @@ namespace NOAvionics
             return Build(root, canvas);
         }
 
-        /// <summary>
-        /// The same host nested inside an existing canvas (<paramref name="parent"/>): no render mode, sorting or scale of its own, so it inherits the parent canvas's
-        /// visibility and scale; its root stretches over the parent at identity scale, so a full-screen holder moved into it keeps its place. Do not call <see cref="Refresh"/> on it.
-        /// </summary>
         public static AvHudHost Nested(RectTransform parent, string name)
         {
             var root = new GameObject(name, typeof(RectTransform), typeof(Canvas), typeof(CanvasGroup));
@@ -100,10 +89,6 @@ namespace NOAvionics
             rt.localScale = Vector3.one;
         }
 
-        /// <summary>
-        /// Recomputes the canvas scale from the current screen and safe area. A no-op, and
-        /// returns false, unless the scale, the screen size or the safe area actually moved.
-        /// </summary>
         public bool Refresh(float sizeStep)
         {
             int w = Screen.width;
@@ -129,7 +114,6 @@ namespace NOAvionics
             if (Canvas.enabled != visible) Canvas.enabled = visible;
         }
 
-        /// <summary>Bottom-left anchored/pivoted placement, the HUD's own coordinate convention.</summary>
         public static void Place(RectTransform rt, float x, float y, float w, float h)
         {
             rt.anchorMin = Vector2.zero;

@@ -17,11 +17,6 @@ namespace BoscaliSummer.Modules.Radio.Runtime
         Am
     }
 
-    /// <summary>
-    /// The three bands the receiver covers, and the only place their edges, increments and
-    /// modulation are written down. FM is wideband stereo broadcast, VHF AIR is the AM
-    /// aviation band (25 kHz channels, three-decimal megahertz), MW is medium-wave AM.
-    /// </summary>
     internal static class RadioBands
     {
         public const int FmMinKilohertz = 87500;
@@ -67,13 +62,8 @@ namespace BoscaliSummer.Modules.Radio.Runtime
         }
     }
 
-    /// <summary>
-    /// A dial position, kept in integer kilohertz so a station's identity survives a rebuild
-    /// exactly. FM and VHF read out in MHz, MW in kHz, exactly as the bands are spoken on air.
-    /// </summary>
     internal readonly struct RadioDial : IEquatable<RadioDial>
     {
-
         public RadioBand Band { get; }
         public int Kilohertz { get; }
 
@@ -111,19 +101,13 @@ namespace BoscaliSummer.Modules.Radio.Runtime
         public override int GetHashCode() => ((int)Band * 397) ^ Kilohertz;
     }
 
-    /// <summary>
-    /// Fine and coarse dial movement, kept pure so a tuning step is testable without the
-    /// receiver. Stations are exactly on the grid, so a fine step lands on or between them.
-    /// </summary>
     internal static class RadioDialTuning
     {
-        /// <summary>The FINE knob splits each band's channel step this many ways.</summary>
         private const int FineDivisor = 5;
 
         public static RadioDial Step(RadioDial dial, int direction) =>
             Move(dial, direction, RadioBands.Step(dial.Band));
 
-        /// <summary>A reduced increment for the FINE knob.</summary>
         public static RadioDial FineStep(RadioDial dial, int direction) =>
             Move(dial, direction, Math.Max(1, RadioBands.Step(dial.Band) / FineDivisor));
 
@@ -134,12 +118,6 @@ namespace BoscaliSummer.Modules.Radio.Runtime
             return RadioDial.At(dial.Band, khz);
         }
 
-        /// <summary>
-        /// The nearest position on the band's channel grid, clamped to the band.
-        ///
-        /// A click on the band scope can land anywhere on the ruler; the grid is where the
-        /// stations are, so a click tunes to the closest channel instead of between two.
-        /// </summary>
         public static RadioDial Nearest(RadioBand band, int kilohertz)
         {
             int step = Math.Max(1, RadioBands.Step(band));
@@ -176,7 +154,6 @@ namespace BoscaliSummer.Modules.Radio.Runtime
             }
             if (found >= 0) return found;
 
-            // Nothing beyond the dial: wrap to the band's other end.
             for (int i = 0; i < dials.Count; i++)
             {
                 if (dials[i].Band != from.Band) continue;
@@ -191,11 +168,6 @@ namespace BoscaliSummer.Modules.Radio.Runtime
         }
     }
 
-    /// <summary>
-    /// Assigns dial positions. The three built-in stations keep canonical frequencies an
-    /// operator would recognise; every other station gets a stable slot derived from its
-    /// name, so the same folder always lands on the same frequency.
-    /// </summary>
     internal static class RadioDialAllocation
     {
         public const int FmSlotCount =
@@ -220,11 +192,6 @@ namespace BoscaliSummer.Modules.Radio.Runtime
             }
         }
 
-        /// <summary>
-        /// A deterministic FM slot for a user station. Collisions probe forward, bounded by
-        /// the number of slots; the catalogue ceiling is far below that, so the probe always
-        /// terminates inside the band.
-        /// </summary>
         public static RadioDial Allocate(string name, HashSet<int> usedSlots)
         {
             usedSlots ??= new HashSet<int>();

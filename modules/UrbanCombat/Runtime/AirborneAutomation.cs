@@ -9,11 +9,6 @@ using static BoscaliSummer.Core.Diagnostics.AutomationArgs;
 
 namespace BoscaliSummer.Garrisons
 {
-    /// <summary>
-    /// Explicit nomodkit single-player test hook (tests/ingame/airborne*.json); inert outside a sim
-    /// run. Plays HALO sticks and rope work straight from the plans, so a scenario needs no loadout
-    /// UI, and parks the camera on them for captures.
-    /// </summary>
     public static class AirborneAutomation
     {
         public static Dictionary<string, object> Step(Dictionary<string, object> args)
@@ -42,14 +37,12 @@ namespace BoscaliSummer.Garrisons
             }
         }
 
-        /// <summary>Test only: parks the helicopter frozen at a height over the ground or the nearest roof.</summary>
         private static Dictionary<string, object> Hover(Aircraft lead, float height, bool overBuilding, bool nearEnemyBase = false)
         {
             if (lead == null || lead.rb == null) return Failure("AirborneAutomation", "hover", "no friendly aircraft");
             Vector3 spot = lead.transform.position;
             if (nearEnemyBase)
             {
-                // 1.2 km off the nearest land base another faction holds: a drop here used to join (and flip to) that base.
                 Airbase enemy = null;
                 float bestSq = float.MaxValue;
                 foreach (Airbase b in UnityEngine.Object.FindObjectsOfType<Airbase>())
@@ -198,9 +191,6 @@ namespace BoscaliSummer.Garrisons
             return n;
         }
 
-        // ---- landing zone (tests/ingame/landing-zone.json): store ops on the lead, a real
-        // controller drop against a far designated aimpoint, and where the stick actually goes.
-
         private static GlobalPosition dropZone, dropAim;
         private static bool dropRecorded;
 
@@ -322,8 +312,6 @@ namespace BoscaliSummer.Garrisons
             return "none";
         }
 
-        // Sim spawns hang the airframe (and its bay mounts) off a separate root, so troops are
-        // resolved through the hardpoints' spawned prefabs, not the aircraft hierarchy.
         private static MountedTroops BayTroops(Aircraft lead)
         {
             var field = HarmonyLib.AccessTools.Field(typeof(Hardpoint), "spawnedPrefab");
@@ -371,7 +359,6 @@ namespace BoscaliSummer.Garrisons
             };
         }
 
-        /// <summary>A real Ibis drop through the controller (the troops weapon trigger's path): server outcome after the descent.</summary>
         private static Dictionary<string, object> RopeDrop(Aircraft lead)
         {
             AirAssaultController controller = AirAssaultController.Instance;
@@ -383,8 +370,6 @@ namespace BoscaliSummer.Garrisons
             return new Dictionary<string, object> { ["ok"] = true, ["aboard"] = aboard, ["left"] = Aboard(lead) };
         }
 
-        /// <summary>Drop-made camps (seeded AA excluded): how many, how many emplacements stand, and how many stand under
-        /// another faction than the one that dropped them (the bug: a camp joined to an enemy base flipped to it).</summary>
         private static Dictionary<string, object> Camps(Aircraft lead)
         {
             int camps = 0, own = 0, emplacements = 0, wrong = 0;

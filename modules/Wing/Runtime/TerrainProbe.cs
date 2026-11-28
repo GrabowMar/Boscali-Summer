@@ -4,8 +4,6 @@ using UnityEngine;
 using BoscaliSummer.Core.Math;
 namespace BoscaliSummer.Modules.Wing.Runtime
 {
-    /// <summary>Ground height (terrain and statics) under global points, by a downward ray. Sea level (0) where
-    /// nothing is hit or the ground is below the sea.</summary>
     internal static class TerrainProbe
     {
         public static readonly float[] LookAheadSeconds = { 0f, 2f, 5f, 10f }, FarSeconds = { 15f, 20f, 30f };
@@ -20,8 +18,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             return 0f;
         }
 
-        /// <summary>Ground to land on under <paramref name="at"/> (review M4c I5): false over water or where nothing is hit;
-        /// the ground's height and its surface normal's up component (1 level, less on a slope).</summary>
         public static bool Landing(Vec3 at, out float groundY, out float normalY)
         {
             Vector3 local = at.ToLocal();
@@ -35,10 +31,8 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             return groundY > 0.5f;
         }
 
-        /// <summary>Highest ground under the aircraft and 2, 5 and 10 s ahead on its horizontal path.</summary>
         public static float LookAhead(Vec3 pos, Vec3 vel) => LookAhead(pos, vel, out _);
 
-        /// <summary><see cref="LookAhead(Vec3, Vec3)"/> that also hands back <see cref="Near"/>, which is its first two samples.</summary>
         public static float LookAhead(Vec3 pos, Vec3 vel, out float near)
         {
             Vec3 h = vel.Horizontal;
@@ -52,7 +46,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             return top;
         }
 
-        /// <summary>Highest ground 15, 20 and 30 s ahead on the horizontal path (a task's lead).</summary>
         public static float LookAheadFar(Vec3 pos, Vec3 vel)
         {
             Vec3 h = vel.Horizontal;

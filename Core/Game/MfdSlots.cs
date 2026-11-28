@@ -1,9 +1,5 @@
 namespace BoscaliSummer.Core.Game
 {
-    /// <summary>
-    /// Stable labels for Boscali Summer's maximised-map MFD screens. Each value is both
-    /// an <c>MFDScreen.shortName</c> and its shared <c>NOAvionics.BezelRegistry</c> claim key.
-    /// </summary>
     internal static class MfdSlots
     {
         public const string Ops = "OPS";

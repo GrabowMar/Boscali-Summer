@@ -4,21 +4,13 @@ using NOAvionics;
 
 namespace BoscaliSummer.Modules.Progression.Runtime
 {
-    /// <summary>
-    /// Draws an <see cref="EmblemDesign"/> from signed distances: every edge is anti-aliased
-    /// analytically, so one design is equally clean as a 128 px card sprite and as a 256 px tail
-    /// marking. Pure arithmetic, no engine types; the test suite renders it directly.
-    /// Space is x right, y up, both -1..1; a distance is negative inside its shape.
-    /// </summary>
     internal static class EmblemRaster
     {
-        // Rim bands, measured inward from the outer edge: keyline, rim in the ink tincture, inner keyline.
         private const float RimKey = 0.036f, RimInk = 0.102f, RimInner = 0.132f;
         private const float Keyline = 0.030f;
         private const float Far = 1e6f;
         private const int GoldTincture = 1, RedTincture = 2;
 
-        /// <summary>Where a shape carries its charge, top stars and base line.</summary>
         private readonly struct Layout
         {
             public readonly float Cy, Scale, StarY, StarSpread, BaseY;
@@ -28,23 +20,19 @@ namespace BoscaliSummer.Modules.Progression.Runtime
 
         private static readonly Layout[] Layouts =
         {
-            new Layout(0.10f, 0.55f, 0.54f, 0.40f, -0.50f),  // SHIELD
-            new Layout(0.00f, 0.60f, 0.58f, 0.32f, -0.60f),  // ROUNDEL
-            new Layout(0.26f, 0.41f, 0.56f, 0.46f, -0.32f),  // DELTA
-            new Layout(0.18f, 0.49f, 0.64f, 0.32f, -0.30f),  // BANNER
-            new Layout(0.00f, 0.58f, 0.56f, 0.34f, -0.58f),  // HEX
-            new Layout(0.00f, 0.45f, 0.46f, 0.17f, -0.50f),  // DIAMOND
-            new Layout(0.00f, 0.60f, 0.60f, 0.40f, -0.62f),  // PATCH
-            new Layout(-0.08f, 0.54f, 0.48f, 0.26f, -0.66f), // ARCH
-            new Layout(0.06f, 0.45f, 0.40f, 0.36f, -0.40f),  // ARROWHEAD
-            new Layout(0.00f, 0.50f, 0.47f, 0.27f, -0.48f),  // SAWBLADE
-            new Layout(0.12f, 0.43f, 0.66f, 0.20f, -0.56f),  // COFFIN
+            new Layout(0.10f, 0.55f, 0.54f, 0.40f, -0.50f),
+            new Layout(0.00f, 0.60f, 0.58f, 0.32f, -0.60f),
+            new Layout(0.26f, 0.41f, 0.56f, 0.46f, -0.32f),
+            new Layout(0.18f, 0.49f, 0.64f, 0.32f, -0.30f),
+            new Layout(0.00f, 0.58f, 0.56f, 0.34f, -0.58f),
+            new Layout(0.00f, 0.45f, 0.46f, 0.17f, -0.50f),
+            new Layout(0.00f, 0.60f, 0.60f, 0.40f, -0.62f),
+            new Layout(-0.08f, 0.54f, 0.48f, 0.26f, -0.66f),
+            new Layout(0.06f, 0.45f, 0.40f, 0.36f, -0.40f),
+            new Layout(0.00f, 0.50f, 0.47f, 0.27f, -0.48f),
+            new Layout(0.12f, 0.43f, 0.66f, 0.20f, -0.56f),
         };
 
-        /// <summary>
-        /// Fills <paramref name="rgba"/> (size x size x 4, straight alpha, bottom row first) with the design.
-        /// <paramref name="shaded"/> adds the soft top light of an enamel badge; paint on metal stays flat.
-        /// </summary>
         public static void Render(EmblemDesign design, EmblemFinish finish, int size, bool shaded, byte[] rgba)
         {
             if (rgba == null || size <= 0 || rgba.Length < size * size * 4) throw new ArgumentException("emblem buffer too small");
@@ -52,7 +40,7 @@ namespace BoscaliSummer.Modules.Progression.Runtime
             Layout layout = Layouts[design.Shape];
             bool numbered = design.Number > 0, bars = design.Accent == EmblemDesign.AccentBars;
             float cy = layout.Cy, scale = layout.Scale;
-            // The charge makes room for whatever shares the field with it.
+
             if (numbered || bars) { cy += 0.20f * scale; scale *= 0.84f; }
             if (design.Accent == EmblemDesign.AccentStars) { cy -= 0.14f * scale; scale *= 0.86f; }
             if (design.Accent == EmblemDesign.AccentLaurel) scale *= 0.80f;
@@ -63,18 +51,15 @@ namespace BoscaliSummer.Modules.Progression.Runtime
             Rgba ink = EmblemDesign.Paint(design.Ink, finish);
             Rgba key = finish == EmblemFinish.LowVis ? new Rgba(0.22f, 0.22f, 0.22f) : new Rgba(0.05f, 0.05f, 0.06f);
 
-            // The mark is traced art in four inks. Its ivory takes the ink tincture (lifted when that is dark, so
-            // the drawing still reads); its gold stays gold and its red takes the second tincture, each falling
-            // back to a shade of the ink where that colour is already the field or the ink; its lines are keyline.
             bool dark = EmblemDesign.Luminance(EmblemDesign.Paint(design.Ink, EmblemFinish.Colour)) < 0.25f;
-            float lift = finish == EmblemFinish.LowVis ? 0.40f : 0.50f;     // low-vis never goes as stark as white
+            float lift = finish == EmblemFinish.LowVis ? 0.40f : 0.50f;
             Rgba ivory = dark ? new Rgba(ink.R * 0.45f + lift, ink.G * 0.45f + lift, ink.B * 0.45f + lift) : ink;
             Rgba gold = design.Ink != GoldTincture && design.Field != GoldTincture ? EmblemDesign.Paint(GoldTincture, finish)
                 : new Rgba(ivory.R * 0.62f + key.R * 0.38f, ivory.G * 0.62f + key.G * 0.38f, ivory.B * 0.62f + key.B * 0.38f);
             Rgba red = design.Second != design.Field && design.Second != design.Ink ? second
                 : design.Ink != RedTincture && design.Field != RedTincture ? EmblemDesign.Paint(RedTincture, finish)
                 : new Rgba(ivory.R * 0.40f + key.R * 0.60f, ivory.G * 0.40f + key.G * 0.60f, ivory.B * 0.40f + key.B * 0.60f);
-            // The drawing carries its own outline, so it sits a little larger with only a fine keyline round it.
+
             scale *= 1.12f;
             int o = 0;
             for (int row = 0; row < size; row++)
@@ -104,7 +89,7 @@ namespace BoscaliSummer.Modules.Progression.Runtime
                         goldEdge = Math.Max(goldEdge * scale, figure); redEdge = Math.Max(redEdge * scale, figure);
                         lineEdge = Math.Max(lineEdge * scale, figure);
                     }
-                    // Trim and number are one shape in the ink tincture and share one keyline.
+
                     float trim = Accent(design, layout, x, y, cy, scale, edge);
                     if (numbered) trim = Math.Min(trim, Digits(design.Number, x, y - baseY));
                     Mix(ref r, ref g, ref b, key, Cover(Math.Min(trim - Keyline, figure - Keyline * 0.4f), px));
@@ -128,9 +113,6 @@ namespace BoscaliSummer.Modules.Progression.Runtime
             }
         }
 
-        // ---- Outer shapes ----------------------------------------------------------------
-
-        // Corners are cut, not rounded: a badge is stencilled on metal, not embroidered.
         private const float Corner = 0.012f;
         private static readonly float[] ShieldPoints = Mirror(new[]
             { 0f, 0.92f, 0.42f, 0.80f, 0.84f, 0.92f, 0.80f, 0.06f, 0.44f, -0.58f, 0f, -0.94f });
@@ -156,15 +138,14 @@ namespace BoscaliSummer.Modules.Progression.Runtime
                 case 4: return Poly(HexPoints, x, y) - Corner;
                 case 5: return Poly(DiamondPoints, x, y) - Corner;
                 case 6: return Poly(PatchPoints, x, y) - Corner;
-                // A bullet: straight flanks into a pointed arch.
+
                 case 7: return Math.Max(y > -0.20f ? Len(Math.Abs(x) + 0.355f, y + 0.20f) - 1.175f : Math.Abs(x) - 0.82f, -0.90f - y);
                 case 8: return Poly(ArrowheadPoints, x, y) - Corner;
                 case 9:
                 {
-                    // Twelve raked teeth; the distance is approximate, which a one-pixel edge never shows.
                     const float tooth = (float)(Math.PI / 6.0);
                     float turn = ((float)Math.Atan2(y, x) + (float)Math.PI) / tooth, disc = Len(x, y) - 0.77f;
-                    // Inside the disc the rim runs round; the teeth are all keyline, standing on it.
+
                     if (disc < 0f) return disc - RimKey * 0.5f;
                     return Math.Max((disc - 0.20f * (turn - (float)Math.Floor(turn))) * 0.85f, -RimKey * 0.5f);
                 }
@@ -172,8 +153,6 @@ namespace BoscaliSummer.Modules.Progression.Runtime
                 default: return Poly(ShieldPoints, x, y) - Corner;
             }
         }
-
-        // ---- Field divisions: positive where the second tincture goes -----------------------
 
         private static float Division(int division, float x, float y)
         {
@@ -212,8 +191,6 @@ namespace BoscaliSummer.Modules.Progression.Runtime
             float span = Math.Min(into, 1f - into) * pitch;
             return ((int)cell & 1) == 1 ? span : -span;
         }
-
-        // ---- Accents and the squadron number ------------------------------------------------------
 
         private const int Leaves = 6;
         private static readonly float[] LeafCos = new float[Leaves], LeafSin = new float[Leaves], LeafAxisCos = new float[Leaves], LeafAxisSin = new float[Leaves];
@@ -258,11 +235,9 @@ namespace BoscaliSummer.Modules.Progression.Runtime
             }
         }
 
-        // Seven-segment numerals drawn as round-capped strokes: a stencil that stays whole at any size.
         private const float DigitWidth = 0.125f, DigitHeight = 0.270f, DigitGap = 0.080f, DigitStroke = 0.026f;
         private static readonly byte[] Segments = { 0x3F, 0x06, 0x5B, 0x4F, 0x66, 0x6D, 0x7D, 0x07, 0x7F, 0x6F };
 
-        /// <summary>The number centred on the origin: one or two digits.</summary>
         private static float Digits(int number, float x, float y)
         {
             if (Math.Abs(x) > 0.40f || Math.Abs(y) > 0.24f) return Far;
@@ -285,8 +260,6 @@ namespace BoscaliSummer.Modules.Progression.Runtime
             return best - DigitStroke;
         }
 
-        // ---- Distance primitives ------------------------------------------------------------------
-
         private static float Len(float x, float y) => (float)Math.Sqrt(x * x + y * y);
 
         private static float Box(float x, float y, float halfX, float halfY)
@@ -302,7 +275,6 @@ namespace BoscaliSummer.Modules.Progression.Runtime
             return Len(wx - ex * t, wy - ey * t);
         }
 
-        /// <summary>Exact distance to a closed polygon given as x,y pairs (either winding).</summary>
         private static float Poly(float[] points, float x, float y)
         {
             int count = points.Length / 2;
@@ -321,7 +293,6 @@ namespace BoscaliSummer.Modules.Progression.Runtime
             return sign * (float)Math.Sqrt(best);
         }
 
-        /// <summary>Five-pointed star of outer radius <paramref name="radius"/>; <paramref name="inner"/> is the notch as a share of it.</summary>
         private static float Star(float x, float y, float radius, float inner)
         {
             const float kx = 0.809016994f, ky = -0.587785252f;
@@ -337,7 +308,6 @@ namespace BoscaliSummer.Modules.Progression.Runtime
             return Len(x - bx * h, y - by * h) * Math.Sign(y * bx - x * by);
         }
 
-        /// <summary>Completes a half outline (axis point, down the right side, axis point) with its mirror image.</summary>
         private static float[] Mirror(float[] half)
         {
             int count = half.Length / 2;

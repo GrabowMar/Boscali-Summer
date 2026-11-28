@@ -12,31 +12,16 @@ using BoscaliSummer.Modules.Wing.Domain.Pure;
 using BoscaliSummer.Modules.Wing.Runtime;
 namespace BoscaliSummer.Modules.Wing.Presentation
 {
-    /// <summary>Compact wing strip on the game's HUD canvas (spec §8; restyled with the kit's tokens, spec 2026-10-04 §2):
-    /// <list type="bullet">
-    /// <item>the shape, spacing, doctrine and how many wingmen are in their slot;</item>
-    /// <item>the autopilot annunciator;</item>
-    /// <item>one row per wingman: a state lamp, phase (JOIN/SLOT/HOLD/BEHIND…), slot error with a slot-keeping bar, and
-    /// the limit that binds it;</item>
-    /// <item>up to two ack chips (WILCO green, UNABLE red) for three seconds under the rows.</item>
-    /// </list>
-    /// Look (2026-10-12, the TAC BOARD's visor language): no slab -- ink in the game's own HUD theme (<see cref="ThemeManager"/>) over a soft feathered shade,
-    /// four corner brackets round the strip and the title's hairline shelf (ending in a node and a 45 degree stub), square status lamps like the native status rows;
-    /// caution and warning rows are bold. The edge rail lights in the worst
-    /// member's tone -- amber for BEHIND/RTB/REFIT/MNVR or bingo inside two minutes, red for GCAS/COLL/DEFEND.
-    /// Not configurable: it shows whenever there is a wing, an engaged autopilot or a held wing key.
-    /// While the wing key is held the same box shows the Call Ladder instead (<see cref="WingCallLadder"/>). Refreshes at 5 Hz
-    /// (at once when the ladder moves).</summary>
     internal sealed class WingHudPanel : IWingService
     {
         private const float Width = 250f, MaxWidth = 500f, LineHeight = 17f, Pad = 8f, ChipHeight = 16f;
         private const float LampSize = 6f, LampGap = 6f, BarWidth = 40f, BarHeight = 3f, BarColumn = BarWidth + 10f;
-        /// <summary>Slot error that fills the slot-keeping bar; in-slot under <see cref="InSlotM"/>.</summary>
+
         private const float BarFullM = 400f, InSlotM = 60f;
         private const float BingoWarnSeconds = 120f;
-        /// <summary>Bottom-left corner, right of the TAC MAP (classic plate x 0..320), growing upward (2026-11-06, user: "next to map not on top of it").</summary>
+
         private static readonly Vector2 Anchor = new Vector2(372f, 24f);
-        /// <summary>The shade stands this far outside the strip (its feathered edge is <see cref="HudSprites.FeatherEdge"/> wide, so the strip's own edge is under the full part) at this alpha; the brackets' arm and stroke.</summary>
+
         private const float ShadeMargin = 44f, BracketArm = 8f, ChromeStroke = 1.5f;
 
         public string Name => "HUD";
@@ -60,7 +45,7 @@ namespace BoscaliSummer.Modules.Wing.Presentation
         private readonly TMP_Text[] ladder = new TMP_Text[WingCallLadder.MaxLines];
         private readonly string[] ladderLines = new string[WingCallLadder.MaxLines];
         private float nextRefresh;
-        // Size() reads preferredWidth (a text layout); it only runs when a string, the height or the ladder/strip mode changed.
+
         private bool stripSized;
         private float sizedHeight;
         private int ladderVersion = -1;
@@ -81,7 +66,7 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             CombatHUD hud = SceneSingleton<CombatHUD>.i;
             WingService wing = WingService.Instance;
             PlayerAutopilot ap = PlayerAutopilot.Instance;
-            // The TAC BOARD's WING page already lists the roster: the strip keeps only the autopilot line and the Call Ladder then (Hud module off: no board, no page).
+
             boardShowsWing = ModuleServices.TryGet(out IHudBoard board) && board.ShowsWing;
             bool show = !BoscaliSummer.Core.Game.ForeignMods.HudOverlaysYielded && hud != null &&
                 WingHudShow.ShouldShow(hud.isActiveAndEnabled, wing != null ? wing.Members.Count : 0, boardShowsWing,
@@ -122,14 +107,14 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             root.anchorMin = root.anchorMax = Vector2.zero;
             root.pivot = Vector2.zero;
             root.anchoredPosition = Anchor;
-            // No slab: a feathered patch of shade a little larger than the strip (the ink is read through it, not on a plate), then the corner brackets and the title's shelf (PaintChrome).
+
             background = HudSprites.Child(root, "Shade", HudSprites.Feather, sliced: true);
             background.rectTransform.offsetMin = new Vector2(-ShadeMargin, -ShadeMargin);
             background.rectTransform.offsetMax = new Vector2(ShadeMargin, ShadeMargin);
             background.color = HudSprites.BackdropColor;
             chrome = AvVector.Create(root, "Chrome", 24, BoscaliSummer.Core.Contracts.HudGlow.Stroke, BoscaliSummer.Core.Contracts.HudGlow.Alpha);
             chromeKey = 0;
-            // A kit accent rail down the left edge says it is the wing's.
+
             rail = WingUi.Rule(root, new Rect(0f, -4f, 2f, LineHeight * 2f), AvTheme.Accent);
             rail.raycastTarget = false;
             float inner = Width - Pad - 6f;
@@ -149,7 +134,7 @@ namespace BoscaliSummer.Modules.Wing.Presentation
                 bars[i].type = Image.Type.Filled;
                 bars[i].fillMethod = Image.FillMethod.Horizontal;
                 bars[i].fillOrigin = 0;
-                // Right-pinned: Size() widens the strip and the bar follows the right edge.
+
                 RectTransform t = tracks[i].rectTransform;
                 t.anchorMin = t.anchorMax = new Vector2(1f, 1f);
                 t.pivot = new Vector2(1f, 0.5f);
@@ -160,7 +145,7 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             {
                 chipFrames[i] = WingUi.Panel(root, new Rect(Pad, 0f, 120f, ChipHeight), Color.clear);
                 chipFrames[i].raycastTarget = false;
-                chipFrames[i].Fill = false;      // a chip is two corner brackets round a bold word, not a tinted box
+                chipFrames[i].Fill = false;
                 chipFrames[i].Stroke = 1f;
                 chipFrames[i].Bracket = 4f;
                 chipFrames[i].BracketColor = Color.clear;
@@ -193,7 +178,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
         private static Color Caution => VanillaHudStyle.Caution;
         private static Color Danger => VanillaHudStyle.WarningRed;
 
-        /// <summary>0 normal, 1 caution, 2 danger, from what the row says.</summary>
         private static int Severity(string phase, string binding, float bingoSeconds)
         {
             if (binding == "GCAS" || binding == "COLL" || phase == "DEFEND") return 2;
@@ -210,7 +194,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
 
         private void Refresh(WingService wing, PlayerAutopilot ap)
         {
-            // The strip stands on the HUD's one backdrop (HudSprites.Backdrop, the pilot's BACKGROUNDS), as the board and the centre alerts do.
             if (background != null && background.color != HudSprites.BackdropColor) background.color = HudSprites.BackdropColor;
             SetLadder(false);
             bool changed = !stripSized;
@@ -241,7 +224,7 @@ namespace BoscaliSummer.Modules.Wing.Presentation
                 worst = Mathf.Max(worst, severity);
                 if (phase == "SLOT" && error < InSlotM) inSlot++;
                 rows[i].color = severity == 2 ? Danger : severity == 1 ? Caution : Ink;
-                FontStyles style = severity > 0 ? FontStyles.Bold : FontStyles.Normal;      // caution and warning are bold
+                FontStyles style = severity > 0 ? FontStyles.Bold : FontStyles.Normal;
                 if (rows[i].fontStyle != style) rows[i].fontStyle = style;
                 lamps[i].color = LampColor(phase, severity);
                 Color barColor = error < InSlotM ? Ink : error < BarFullM * 0.5f ? InkDim : Caution;
@@ -260,7 +243,7 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             Color lit = worst == 2 ? Danger : worst == 1 ? Caution : Ink;
             rail.color = lit;
             title.color = Ink;
-            autopilot.color = Ink;      // data over the sky, never DIM
+            autopilot.color = Ink;
 
             float height = LineHeight * (2 + n) + 8f;
             int shown = WingAcks.Feed.Chips(Time.unscaledTime, chips);
@@ -270,7 +253,7 @@ namespace BoscaliSummer.Modules.Wing.Presentation
                 chipFrames[i].gameObject.SetActive(on);
                 chipText[i].gameObject.SetActive(on);
                 if (!on) continue;
-                // Word and colour: WILCO green, UNABLE red.
+
                 Color state = chips[i].Accepted ? Ink : Danger;
                 chipText[i].text = chips[i].Chip();
                 chipText[i].color = state;
@@ -296,7 +279,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             return true;
         }
 
-        /// <summary>The Call Ladder in the strip's place: the same box, the same anchor, taller as the choices need.</summary>
         private void RefreshLadder()
         {
             SetLadder(true);
@@ -308,7 +290,7 @@ namespace BoscaliSummer.Modules.Wing.Presentation
                 ladder[i].gameObject.SetActive(on);
                 if (!on) continue;
                 ladder[i].text = ladderLines[i];
-                // The last line is the readback when an ack chip is live: green WILCO, red UNABLE.
+
                 bool readback = i == n - 1 && i > 0 && shown > 0 && ladderLines[i] == chips[0].Chip();
                 ladder[i].color = i == 0 || !readback ? Ink : chips[0].Accepted ? Ink : Danger;
             }
@@ -339,9 +321,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             }
         }
 
-        /// <summary>The strip is as wide as its longest shown line plus the bar column, <see cref="Width"/> to
-        /// <see cref="MaxWidth"/> (review fix: a full shape name, the AP line or a member row with bingo and a binding
-        /// overflowed the fixed 250 px).</summary>
         private void Size(float height)
         {
             float need = 0f, rowNeed = 0f;
@@ -361,9 +340,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             PaintChrome(w, height);
         }
 
-        /// <summary>
-        /// The strip's chrome in the board's language: the HUD's standard caption shelf hairline under the title. Rebuilt only when the box, the shelf or the ink changes.
-        /// </summary>
         private void PaintChrome(float w, float height)
         {
             TMP_Text caption = ladderShown ? ladder[0] : title;

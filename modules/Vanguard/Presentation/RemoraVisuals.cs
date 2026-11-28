@@ -5,11 +5,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Vanguard.Presentation
 {
-    /// <summary>
-    /// Every peer: REMORA rails go empty as its rounds leave (RemoraBoard), elevons deflect with bank and roll rate
-    /// read from the synced transform, and a synced drop in flares left bursts hot decoys behind the drone.
-    /// Missing joints are skipped. Wings unfold in WeaponArticulation.
-    /// </summary>
     internal sealed class RemoraVisuals : MonoBehaviour
     {
         private Missile missile;
@@ -19,8 +14,8 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
         private float bank, rollRate;
         private ParticleSystem flares;
         private int seenFlares = -1;
-        private bool manta; // XQ-90 MANTA: four rounds on two rails, a bigger flare burst
-        private Gun gun;            // REMORA nose gun: clients replay the host's rounds as tracers (RemoraView.Shots)
+        private bool manta;
+        private Gun gun;
         private BulletSim bullets;
         private Transform gunAim;
         private int seenShots = -1;
@@ -41,7 +36,7 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
                     case "ElevonL": v.elevonL = joint; break;
                     case "ElevonR": v.elevonR = joint; break;
                 }
-            // Hinge about the airframe's span axis in each parent frame (the visual root carries the FBX +90X).
+
             if (v.elevonL != null)
             {
                 v.restL = v.elevonL.localRotation;
@@ -61,7 +56,6 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
             }
         }
 
-        /// <summary>Rail of round 0 (MissileL) / 1 (MissileR), or null when the model has none.</summary>
         public static Transform Pylon(Missile missile, int pylon)
         {
             var v = missile.GetComponent<RemoraVisuals>();
@@ -70,7 +64,6 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
 
         private static float Bank(Transform t) => Mathf.Asin(Mathf.Clamp(-t.right.y, -1f, 1f)) * Mathf.Rad2Deg;
 
-        // One pooled burst emitter per drone: world-space hot cores that fall behind the airframe.
         private static ParticleSystem FlareParticles(Transform parent)
         {
             if (GlowFx.Glow == null) return null;

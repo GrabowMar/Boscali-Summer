@@ -2,16 +2,13 @@ using System;
 
 namespace BoscaliSummer.Modules.Wing.Networking
 {
-    /// <summary>What a member is doing, as a snapshot carries it (spec M6 §8).</summary>
     internal enum MemberDuty : byte { Formation, Engaged, Recovering, Defending, Grounded, Settled }
 
     [Flags]
     internal enum SnapshotFlags : byte { None = 0, FallingBehind = 1, Bingo = 2, Joker = 4, Winchester = 8, Damaged = 16 }
 
-    /// <summary>Spec M6 §8: a member as its snapshot entry.</summary>
     internal static class SnapshotBuilder
     {
-        /// <summary>A 0–1 fraction as 0–255 (NaN and anything below 0 → 0, above 1 → 255).</summary>
         public static byte Fraction(float f) => f >= 1f ? (byte)255 : f > 0f ? (byte)(f * 255f + 0.5f) : (byte)0;
 
         public static SnapshotMember Member(uint id, int slot, byte behaviour, MemberDuty duty, float fuel, float ammo,
@@ -29,8 +26,6 @@ namespace BoscaliSummer.Modules.Wing.Networking
         }
     }
 
-    /// <summary>Spec M6 §8: a client's copy of its wing — the newest snapshot of its owner (an older or repeated tick is
-    /// ignored: the unreliable channel reorders), stale after <see cref="StaleSeconds"/> without one.</summary>
     internal sealed class WingMirror
     {
         public static float StaleSeconds = 3f;

@@ -7,8 +7,6 @@ using BoscaliSummer.Core.Services;
 using BoscaliSummer.Modules.Wing.Domain;
 namespace BoscaliSummer.Modules.Wing.Presentation
 {
-    /// <summary>A top-left, y-down drawing surface over one kit <see cref="AvQuadBuffer"/> (the kit's meshes are bottom-left, y-up):
-    /// the squadron insignia, rank chevrons, ribbons and the barcode are all drawn with it. No texture, no font.</summary>
     internal readonly struct WingInk
     {
         private static readonly float[] Xs = new float[48], Ys = new float[48];
@@ -26,7 +24,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
 
         public void Rect(float x, float y, float w, float h, Color c) => AvStrokes.Fill(buffer, x, height - y - h, w, h, c.ToRgba());
 
-        /// <summary>A polyline through (xs[i], ys[i]) (top-left space).</summary>
         public void Poly(float[] xs, float[] ys, int n, bool closed, float w, Color c)
         {
             n = Mathf.Min(n, Xs.Length);
@@ -40,8 +37,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
 
         public void Diamond(float cx, float cy, float r, float w, Color c) => AvStrokes.Diamond(buffer, cx, height - cy, r, w, c.ToRgba());
 
-        /// <summary>Rank stripes: 1 Rookie, 2 Wingman, 3 Veteran, 3 with a bar above for Ace, 3 with a diamond above for Legend.
-        /// Centred on (cx, cy), about <paramref name="size"/> wide.</summary>
         public void Rank(float cx, float cy, float size, WingRank rank, Color c)
         {
             int stripes = rank == WingRank.Rookie ? 1 : rank == WingRank.Wingman ? 2 : 3;
@@ -57,7 +52,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             if (rank == WingRank.Legend) Diamond(cx, top - pitch * 1.1f, size * 0.16f, 1.2f, c);
         }
 
-        /// <summary>The squadron's shield: outline, a chevron and a star (a diamond), in <paramref name="edge"/> and <paramref name="accent"/>.</summary>
         public void Insignia(float x, float y, float w, float h, Color edge, Color accent)
         {
             float[] px = { x, x + w, x + w, x + w * 0.5f, x };
@@ -71,7 +65,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             Diamond(cx, y + h * 0.2f, w * 0.12f, 1.2f, accent);
         }
 
-        /// <summary>A paper clip on the portrait's top edge.</summary>
         public void Clip(float x, float y, Color c)
         {
             float[] px = { x, x, x + 9f, x + 9f, x + 3f, x + 3f, x + 6f };
@@ -79,7 +72,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             Poly(px, py, 7, false, 1.2f, c);
         }
 
-        /// <summary>One ribbon: a field of <paramref name="field"/> with two stripes of <paramref name="stripe"/>.</summary>
         public void Ribbon(float x, float y, float w, float h, Color field, Color stripe)
         {
             Rect(x, y, w, h, field);
@@ -87,7 +79,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             Rect(x + w * 0.58f, y, w * 0.12f, h, stripe);
         }
 
-        /// <summary>Barcode bars (widths in units, one unit of gap after each) from x; returns the width drawn.</summary>
         public float Barcode(float x, float y, float h, int[] widths, int n, float unit, Color c)
         {
             float cx = x;
@@ -100,8 +91,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
         }
     }
 
-    /// <summary>The player's generated insignia on a card: an image over the card's vector shield. <see cref="Show"/> says whether there is
-    /// one, and the card draws its shield only when there is not. The service is looked up once, and again every few seconds while it is missing.</summary>
     internal sealed class WingInsigniaImage
     {
         private const float RetrySeconds = 5f;
@@ -116,7 +105,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             image.enabled = false;
         }
 
-        /// <summary>Centred on its rectangle (the kit's corner pivot would pin the fitted sprite to the top-left).</summary>
         public void Place(float x, float y, float w, float h)
         {
             RectTransform t = image.rectTransform;
@@ -125,7 +113,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             t.anchoredPosition = new Vector2(x + w * 0.5f, -(y + h * 0.5f));
         }
 
-        /// <summary>Shows the current insignia; false when there is none, so the card draws its shield.</summary>
         public bool Show()
         {
             if (source == null && Time.unscaledTime >= retryAt)

@@ -22,7 +22,7 @@ namespace BoscaliSummer.Modules.Skylark
             {
                 if (!nodes.TryGetValue(layer.Name, out Transform node)) continue;
                 MeshFilter filter = node.GetComponent<MeshFilter>();
-                // Never warp just one side of the glass sandwich.
+
                 if (filter == null || filter.sharedMesh == null || !filter.sharedMesh.isReadable) return;
                 meshes.Add((filter, layer.Surface));
             }
@@ -46,14 +46,12 @@ namespace BoscaliSummer.Modules.Skylark
                 Vector3 point = toAir.MultiplyPoint3x4(vertices[i]);
                 float aboveSill = point.y - sill;
                 float station = (point.z - eyeStation) / size;
-                // In the fixed cockpit meshes only the rear bulkhead meets this contour.
+
                 if (aboveSill <= 0f || (surface == Surface.Bulkhead && station > -.50f)) continue;
                 float compression = Compression(station, surface);
                 point.y -= compression * aboveSill;
                 vertices[i] = toMesh.MultiplyPoint3x4(point);
 
-                // Transform the authored vertex normals and tangents through the same warp.
-                // Rebuilding normals across the split glass UV islands would show seams in reflections.
                 float slopeY = 1f - compression;
                 const float sample = .001f;
                 float slopeZ = -aboveSill * (Compression(station + sample, surface) - Compression(station - sample, surface)) / (2f * sample * size);
@@ -88,12 +86,10 @@ namespace BoscaliSummer.Modules.Skylark
         {
             if (surface == Surface.Spine)
             {
-                // Leave the rear fuselage joint alone and meet the reduced canopy at the front lip.
                 float blend = Mathf.InverseLerp(-1.55f, -.70f, station);
                 return .25f * blend + .02f * Mathf.Sin(Mathf.PI * blend);
             }
-            // Give the seated pilot the tallest part. Taper the glass more toward the back
-            // and ahead of the eye line, where the broad windscreen used to dominate the nose.
+
             float aft = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-.64f, -.22f, station));
             float fore = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.20f, .96f, station));
             return .135f + .115f * aft + .235f * fore;

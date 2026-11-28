@@ -5,12 +5,10 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Hud.Runtime
 {
-    /// <summary>Who sits in the seat, in the words the visor etches and the boot's closing line uses: the pilot's callsign and the airframe's type, capitals, short. Read when the aircraft changes, not per frame.</summary>
     internal static class VisorIdentity
     {
         public const int CallsignMax = 14, AirframeMax = 18;
 
-        /// <summary>The SQD profile's callsign, else the name the game's chat writes for the local player; "PILOT" when neither is known.</summary>
         public static string Callsign()
         {
             string name = null;
@@ -19,7 +17,6 @@ namespace BoscaliSummer.Modules.Hud.Runtime
             return Clean(name, CallsignMax, "PILOT");
         }
 
-        /// <summary>The airframe's type as the game names it ("FS-20 VORTEX"); the unit's own name when the definition has none; "" when unknown.</summary>
         public static string Airframe(Aircraft aircraft)
         {
             if (aircraft == null) return "";

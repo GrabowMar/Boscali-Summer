@@ -10,19 +10,14 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Vanguard.Runtime
 {
-    /// <summary>
-    /// ASQ-X WATCHTOWER: a hidden recon pod cloned from the jamming pod. While one hangs on a live aircraft it gives that aircraft
-    /// IRST (aircraft ahead, host), ESM (radars that emit, host), MAWS (early IR missile warning, on the pilot's own peer) and a
-    /// drone relay (<see cref="LinkScale"/>, every peer). Detections go to the owner's FactionHQ tracking, so they show on the map as is.
-    /// </summary>
     internal static class WatchtowerPod
     {
         public static readonly Type[] PatchTypes = new Type[0];
 
         private static readonly AccessTools.FieldRef<MissileWarning, float> DetectionRange = Ref();
-        /// <summary>Aircraft carrying at least one pod, with the pod count; filled on every peer by the pods themselves.</summary>
+
         private static readonly Dictionary<Aircraft, int> Fitted = new Dictionary<Aircraft, int>();
-        /// <summary>Warning systems whose range a pod raised, with the range to give back.</summary>
+
         private static readonly Dictionary<MissileWarning, float> Raised = new Dictionary<MissileWarning, float>();
 
         public static void Register(ModuleContext context)
@@ -35,7 +30,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             context.AddSceneService<WatchtowerService>(60);
         }
 
-        /// <summary>The launcher's drone link scale: <see cref="PodRules.RelayScale"/> when a hardpoint set holds the WATCHTOWER, else 1.</summary>
         public static float LinkScale(Unit launcher)
         {
             WeaponMount pod = RuntimeStores.Mount(VanguardKeys.WatchtowerMount);
@@ -77,7 +71,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             foreach (Aircraft aircraft in Fitted.Keys) into.Add(aircraft);
         }
 
-        /// <summary>MAWS: the pilot's own aircraft hears IR missiles from <see cref="PodRules.MawsRangeM"/> (the vanilla list admits them inside detectionRange with a clear line).</summary>
         internal static void RaiseWarning(Aircraft aircraft)
         {
             MissileWarning warning = aircraft.GetMissileWarningSystem();
@@ -95,7 +88,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
         }
     }
 
-    /// <summary>Runs the pods' senses: MAWS arming on every peer (1 Hz), IRST and ESM on the host.</summary>
     internal sealed class WatchtowerService : MonoBehaviour, ISceneService
     {
         private readonly List<Aircraft> carriers = new List<Aircraft>();
@@ -135,7 +127,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             catch (Exception error) { PatchGuard.Report("Vanguard.Watchtower", error); }
         }
 
-        /// <summary>Enemy aircraft ahead of the nose inside IRST range with a clear line: the owner's faction tracks them.</summary>
         private void Irst(Aircraft aircraft)
         {
             Vector3 pos = aircraft.transform.position, forward = aircraft.transform.forward;
@@ -147,7 +138,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
                     hq.RpcUpdateTrackingInfo(unit.persistentID);
         }
 
-        /// <summary>Enemy units with a radar on inside ESM range: the owner's faction tracks them, no line needed.</summary>
         private void Esm(Aircraft aircraft)
         {
             FactionHQ hq = aircraft.NetworkHQ;
@@ -158,7 +148,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
         }
     }
 
-    /// <summary>The WATCHTOWER on one hardpoint. A Weapon only so the game spawns and attaches it with the mount; it never gets a station.</summary>
     internal sealed class WatchtowerUnit : Weapon, IHiddenPod
     {
         private Aircraft carrier;
@@ -173,7 +162,7 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             WatchtowerPod.Add(aircraft);
         }
 
-        public override float GetMass() => 0f; // info is null on this mount
+        public override float GetMass() => 0f;
 
         private void OnDestroy()
         {

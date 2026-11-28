@@ -7,21 +7,15 @@ using Newtonsoft.Json.Linq;
 
 namespace BoscaliSummer.Modules.Scenario.Runtime
 {
-    /// <summary>
-    /// Builds a scripted mission: a copy of the base mission's JSON with the script's world statements written in as the game's own units, objectives and outcomes
-    /// (the same shapes the mission editor saves), so the game runs and networks them like any mission. Everything the script does not name is copied value for
-    /// value, fields this code has never heard of included. A statement that names something the mission does not have is reported and left out.
-    /// </summary>
     internal static class MissionPatcher
     {
         private const string StartName = "Mission Start";
         private static readonly string[] UnitLists = { "aircraft", "vehicles", "ships", "buildings", "scenery", "containers", "missiles", "pilots" };
 
-        /// <summary>The scripted mission's JSON. Problems go to <paramref name="errors"/>; throws when <paramref name="baseJson"/> is not a mission at all.</summary>
         internal static string Apply(string baseJson, ScenarioDef script, List<string> errors)
         {
             JObject root;
-            // Dates stay text: a date-shaped string must come out exactly as it went in.
+
             using (var reader = new JsonTextReader(new StringReader(baseJson ?? "")) { DateParseHandling = DateParseHandling.None })
                 root = JObject.Load(reader);
             if (!(root["missionSettings"] is JObject settings) || settings["description"]?.Type != JTokenType.String)
@@ -40,8 +34,7 @@ namespace BoscaliSummer.Modules.Scenario.Runtime
                             if ((string)faction["factionName"] == SideNames.Of(locked)) faction["preventJoin"] = true;
 
             var build = new Build(root, script, errors);
-            // PMC and Pirates are no factions of the base game: a script that uses one brings it, modelled on the mission's first faction but with nothing
-            // in store. Nobody joins the pirates.
+
             foreach (ScenarioSide extra in new[] { ScenarioSide.Pmc, ScenarioSide.Pirates })
             {
                 if (!script.Uses(extra)) continue;
@@ -66,7 +59,7 @@ namespace BoscaliSummer.Modules.Scenario.Runtime
 
             string about = script.About.Length > 0 ? script.About : settings["description"].Value<string>();
             if (errors.Count > 0) about += "\n\nSCRIPT PROBLEMS: " + errors.Count + ". They are listed in BepInEx/LogOutput.log.";
-            // The marker goes last: it is how every peer, a multiplayer client included, knows which script runs.
+
             settings["description"] = about + "\n\n" + ScenarioDef.Marker(script.Id);
             return root.ToString(Formatting.None);
         }
@@ -128,7 +121,6 @@ namespace BoscaliSummer.Modules.Scenario.Runtime
                     made.Add(new KeyValuePair<ScenarioObjective, JObject>(objective, target));
                 }
 
-                // Second pass: an outcome may name an objective written further down the script.
                 foreach (KeyValuePair<ScenarioObjective, JObject> pair in made)
                 {
                     ScenarioObjective objective = pair.Key;
@@ -162,10 +154,6 @@ namespace BoscaliSummer.Modules.Scenario.Runtime
                     if (token is JObject item && item["UniqueName"]?.Type == JTokenType.String) into[(string)item["UniqueName"]] = item;
             }
 
-            /// <summary>
-            /// Copies every unit a spawn outcome of the base mission brings in, under new names. No outcome names the copies, so the game puts them in the
-            /// world when the mission starts; the outcome's own units still arrive when the mission says so.
-            /// </summary>
             private void AddCopy(ScenarioCopy copy)
             {
                 if (!outcomes.TryGetValue(copy.Outcome, out JObject outcome) || (string)outcome["Type"] != "SpawnUnit" || !(outcome["UnitsToSpawn"] is JArray names))
@@ -196,7 +184,6 @@ namespace BoscaliSummer.Modules.Scenario.Runtime
                 JObject copy;
                 if (unit.Kind != null)
                 {
-                    // A unit made from nothing, with the fields the mission editor saves for its kind.
                     list = unit.Kind == "aircraft" ? "aircraft" : unit.Kind == "ship" ? "ships" : "vehicles";
                     home = root[list] as JArray;
                     if (home == null) { Error(unit.Line, "the base mission has no list of " + list); return; }
@@ -249,7 +236,7 @@ namespace BoscaliSummer.Modules.Scenario.Runtime
                 copy["UniqueName"] = unit.Name;
                 if (unit.Side != ScenarioSide.Any) copy["faction"] = SideNames.Of(unit.Side);
                 copy["globalPosition"] = new JObject { ["x"] = unit.X, ["y"] = unit.Y, ["z"] = unit.Z };
-                // Compass heading to a rotation about the vertical axis.
+
                 double half = unit.Heading * Math.PI / 360.0;
                 copy["rotation"] = new JObject { ["x"] = 0.0, ["y"] = Math.Sin(half), ["z"] = 0.0, ["w"] = Math.Cos(half) };
                 if (copy["playerControlled"] != null) copy["playerControlled"] = false;
@@ -362,7 +349,6 @@ namespace BoscaliSummer.Modules.Scenario.Runtime
                 }
             }
 
-            /// <summary>The names the mission has, as a JSON list; each one it does not have is reported and dropped.</summary>
             private JArray Known(IEnumerable<string> names, Func<string, bool> exists, int line, string what)
             {
                 var known = new JArray();
@@ -374,7 +360,6 @@ namespace BoscaliSummer.Modules.Scenario.Runtime
                 return known;
             }
 
-            /// <summary><c>hold</c> takes objectives out of what the base mission starts with; <c>begin</c> adds the script's own.</summary>
             private void Starts(JArray outcomeList)
             {
                 if (script.Hold.Count == 0 && script.Begin.Count == 0) return;

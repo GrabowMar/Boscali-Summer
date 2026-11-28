@@ -2,8 +2,6 @@ using System;
 
 namespace BoscaliSummer.Modules.Wing.Domain
 {
-
-    /// <summary>Keep tactical member interaction independent of weapon-target selection.</summary>
     internal static class MapSelectionPolicy
     {
         public static bool IsBehindMap(int sortPriority, int renderPriority,
@@ -25,11 +23,8 @@ namespace BoscaliSummer.Modules.Wing.Domain
         }
     }
 
-    /// <summary>Roster pilot cycling and automatic selection advancement.</summary>
     public static class PilotSelectionPolicy
     {
-        /// <summary>Choose the next free index with wraparound; if none are free, advance one index
-        /// cyclically.</summary>
         public static int NextIndex(int startIndex, int totalCount, Func<int, bool> isFree)
         {
             if (totalCount <= 0) return -1;

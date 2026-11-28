@@ -3,7 +3,6 @@ using BoscaliSummer.Modules.Spooktober.Domain;
 
 namespace BoscaliSummer.Modules.Spooktober.Runtime
 {
-    /// <summary>This player's progress, read once from the hidden config entry and written back on <see cref="Save"/>.</summary>
     internal static class SpookStore
     {
         private static SpooktoberSettings settings;
@@ -16,7 +15,6 @@ namespace BoscaliSummer.Modules.Spooktober.Runtime
             Current = SpookProgress.Load(s.Progress.Value);
         }
 
-        /// <summary>Persist <see cref="Current"/>.</summary>
         public static void Save()
         {
             if (settings != null) settings.Progress.Value = Current.Save();

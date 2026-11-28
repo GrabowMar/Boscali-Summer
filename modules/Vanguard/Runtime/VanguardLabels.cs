@@ -5,12 +5,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Vanguard.Runtime
 {
-    /// <summary>
-    /// Vanilla-style names and icons for every VANGUARD store, written at runtime because the bundle cannot be rebuilt. Names follow
-    /// the game's own pattern ("AAM-29 Scythe": designation + title-case name; short name = designation; mounts add " xN"). Icons
-    /// are the embedded <c>Assets/Models/*_Icon.png</c>: thin white lines on black, side view, nose left, 512x256 like
-    /// <c>weaponIcon_AAM1</c>. Display only, the same on every peer; jsonKeys never change. Run from <see cref="VanguardPricing"/>.
-    /// </summary>
     internal static class VanguardLabels
     {
         private struct Label
@@ -19,7 +13,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             public Label(string name, string shortName, string icon) { Name = name; Short = shortName; Icon = icon; }
         }
 
-        // WeaponInfo asset name -> label. Icon null keeps the baked sprite.
         private static readonly Dictionary<string, Label> Labels = new Dictionary<string, Label>
         {
             ["WI_VG_MaldX"] = new Label("ADM-160X Bait", "ADM-160X", "MaldX"),
@@ -47,7 +40,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
         private static readonly Regex Count = new Regex(@" x\d+$");
         private static readonly Dictionary<string, Sprite> Sprites = new Dictionary<string, Sprite>();
 
-        /// <summary>The name the MALD-X definition should carry; <see cref="VanguardPricing"/> probes it to spot Blueprinter's restore.</summary>
         public static string MaldXName => Labels["WI_VG_MaldX"].Name;
 
         public static void Apply(Encyclopedia e)
@@ -63,7 +55,7 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
                 Match count = Count.Match(mount.mountName ?? "");
                 mount.mountName = mount.info.weaponName + (count.Success ? count.Value : "");
             }
-            foreach (WeaponInfo info in Resources.FindObjectsOfTypeAll<WeaponInfo>()) Write(info); // the drone guns live on prefabs only
+            foreach (WeaponInfo info in Resources.FindObjectsOfTypeAll<WeaponInfo>()) Write(info);
         }
 
         private static bool Write(WeaponInfo info)
@@ -82,7 +74,7 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             Sprite sprite = null;
             byte[] png = EmbeddedResources.ReadAll(typeof(VanguardLabels).Assembly, "BoscaliSummer.Vanguard.Icons." + name + "_Icon.png", 1024 * 1024);
             var texture = new Texture2D(2, 2, TextureFormat.RGB24, false) { name = "weaponIcon_VG_" + name, wrapMode = TextureWrapMode.Clamp };
-            if (png != null && texture.LoadImage(png, false)) // readable: the HUD stores board bakes its mask from the pixels
+            if (png != null && texture.LoadImage(png, false))
             {
                 sprite = Sprite.Create(texture, new Rect(0, 0, texture.width, texture.height), new Vector2(0.5f, 0.5f));
                 sprite.name = texture.name;

@@ -18,8 +18,6 @@ namespace BoscaliSummer.Fire
             WeaponInfo info,
             bool visualOnly)
         {
-            // Runs on every tracer's trajectory trace: a fault here must not stop the bullet
-            // simulation, only skip the ignition for this one round.
             try
             {
                 if (!__state && ___impacted && info != null && !visualOnly)
@@ -27,7 +25,7 @@ namespace BoscaliSummer.Fire
                     int salt = Mathf.RoundToInt(info.muzzleVelocity) ^ Mathf.RoundToInt(info.pierceDamage * 0.1f);
                     ImpactFireManager.Instance?.SubmitImpact(
                         ___position, false, salt);
-                    // Client-local breach marks; every peer stamps its own outside authority.
+
                     BuildingHitLedger.Instance?.SubmitGunHit(___position);
                 }
             }
@@ -53,8 +51,7 @@ namespace BoscaliSummer.Fire
             float ___blastYield)
         {
             if (!armed) return;
-            // Runs on every client for every missile detonation; a fault must not swallow the
-            // detonation RPC, only the fire and scorch this mod adds on top of it.
+
             try
             {
                 Vector3 world = relativeUnit != null
@@ -63,9 +60,7 @@ namespace BoscaliSummer.Fire
                 GlobalPosition worldPosition = world.ToGlobalPosition();
                 ImpactFireManager.Instance?.SubmitImpact(
                     worldPosition, true, Mathf.RoundToInt(___blastYield));
-                // Local cosmetic only, so it does not go through SubmitImpact: that early-returns
-                // on !IsServer() and on FiresEnabled, whereas this patch runs on every client and
-                // a scorch decal needs no authority.
+
                 ImpactScorchManager.Instance?.SubmitExplosion(worldPosition, ___blastYield);
             }
             catch (Exception e)
@@ -75,9 +70,6 @@ namespace BoscaliSummer.Fire
         }
     }
 
-    // GroundVehicle does not expose a separate explosion callback. UnitDisabled is
-    // invoked by the authoritative damage system immediately before wreck spawning,
-    // which makes the false -> true transition the least invasive destruction hook.
     [HarmonyPatch(typeof(GroundVehicle), nameof(GroundVehicle.UnitDisabled))]
     internal static class GroundVehicleDestructionPatch
     {

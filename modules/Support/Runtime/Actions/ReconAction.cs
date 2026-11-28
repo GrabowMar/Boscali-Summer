@@ -5,30 +5,20 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Support.Runtime.Actions
 {
-    /// <summary>Which contacts a sweep is allowed to stamp into native faction tracking.</summary>
     internal enum RevealFilter : byte
     {
         All = 0,
         Ground = 1,
         Air = 2,
 
-        /// <summary>Ground and ship units whose radar is switched on and working.</summary>
         Emitters = 3
     }
 
-    /// <summary>
-    /// RECON PASS (the former RADAR SCAN, merged with MTI SWEEP). The faction's station, overhead with a spy imager, images the scene; the host
-    /// reveals the static and the moving ground contacts in it through the native tracking RPC (at most
-    /// 48; sightings decay under vanilla rules). Aircraft are never imaged.
-    /// The scene grows with the orbit band and a neighbouring relay; the scan spends station
-    /// energy and starts its recharge.
-    /// </summary>
     internal sealed class ReconAction : ISupportAction
     {
         private const int MaximumReveals = 48;
 
-        /// <summary>Radial speed above which a SAR target smears rather than focuses, m/s.</summary>
-        public const float StationaryThreshold = 4f; // the SAR smear speed; informational only since RECON PASS reveals movers too
+        public const float StationaryThreshold = 4f;
 
         public SupportResult Execute(in SupportContext context)
         {
@@ -68,7 +58,7 @@ namespace BoscaliSummer.Modules.Support.Runtime.Actions
                 if (filter == RevealFilter.Air && !(unit is Aircraft)) continue;
                 if (filter == RevealFilter.Ground && unit is Aircraft) continue;
                 if (filter == RevealFilter.Emitters && !Emitting(unit)) continue;
-                float speed = Math.Abs(unit.speed); // native speed is signed
+                float speed = Math.Abs(unit.speed);
                 if (speed > maximumSpeed || speed < minimumSpeed) continue;
                 Vector3 position = unit.transform.position;
                 if ((position - centre).sqrMagnitude > radiusSquared) continue;
@@ -96,7 +86,6 @@ namespace BoscaliSummer.Modules.Support.Runtime.Actions
             return revealed;
         }
 
-        /// <summary>A surface unit whose radar is on and working: what an ELINT receiver hears.</summary>
         private static bool Emitting(Unit unit) =>
             !(unit is Aircraft) && unit.radar is Radar radar && radar != null && radar.activated && radar.IsOperational();
     }

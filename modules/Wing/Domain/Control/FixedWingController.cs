@@ -3,19 +3,6 @@ using System;
 using BoscaliSummer.Core.Math;
 namespace BoscaliSummer.Modules.Wing.Domain
 {
-    /// <summary>Inner loops through the game's fly-by-wire:
-    /// <list type="bullet">
-    /// <item>bank → roll-rate command → roll stick (a rate loop at or below corner speed, blending toward
-    /// direct stick above it; the PI trim covers both);</item>
-    /// <item>load factor → pitch stick, with a feedforward that inverts the FBW g-command
-    /// <c>q = stick·gLimit·g / max(V, 0.75·Vc)</c>;</item>
-    /// <item>sideslip → yaw;</item>
-    /// <item>energy rate → throttle, with a hysteretic airbrake at exactly zero throttle. While the brake is
-    /// open the measurement includes its drag, so the energy loop and the release test use the energy rate
-    /// captured at idle just before it opened.</item>
-    /// </list>
-    /// One instance per aircraft for its lifetime. <see cref="Track"/> keeps it bumpless while another
-    /// owner flies.</summary>
     internal sealed class FixedWingController
     {
         public static float RollStickSlew = 4f, PitchStickSlew = 3f, ThrottleSlew = 1f;
@@ -39,7 +26,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             if (dt <= 0f) dt = 1f / 60f;
             float schedule = GainSchedule(s, p);
 
-            // Roll: bank error → roll-rate command (+ command-rate feedforward) → stick.
             float rateMax = 0.8f * p.RollRateMaxDps;
             float commandRate = bankPrimed ? Scalar.Wrap180(cmd.BankDeg - previousBankCmd) / dt : 0f;
             previousBankCmd = cmd.BankDeg;
@@ -51,15 +37,12 @@ namespace BoscaliSummer.Modules.Wing.Domain
             roll.Ki = 0.5f / p.RollRateMaxDps * schedule;
             float rollOut = roll.Update(rateCmd, s.P, dt, rateCmd / p.RollRateMaxDps);
 
-            // Pitch: load factor with the FBW g-command inverted as feedforward.
             pitch.Kp = 0.08f * schedule;
             pitch.Ki = 0.15f * schedule;
             float pitchOut = pitch.Update(cmd.Nz, s.Nz, dt, PitchFeedforward(cmd.Nz, s, p));
 
-            // Yaw toward the air-relative velocity (coordination).
             float yawOut = yaw.Update(s.SideslipDeg, 0f, dt);
 
-            // Energy rate → throttle around a drag-model trim.
             float trim = TrimThrottle(s, p, cmd.Nz);
             float ceiling = cmd.AfterburnerAllowed && p.HasAfterburner ? 1f : DryThrottleMax;
             energy.OutMin = ThrottleFloor - trim;
@@ -97,8 +80,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             };
         }
 
-        /// <summary>Align every loop with the output another owner applied (native AI, the player's stick,
-        /// a handover) so the next Step continues without a bump.</summary>
         public void Track(in AircraftState s, in ControlOutput applied, AirframeProfile p)
         {
             float schedule = GainSchedule(s, p);
@@ -119,7 +100,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             airbrakeOn = AirbrakeMinOnSeconds;
         }
 
-        /// <summary>Gain scale (RefQ/q)^0.3, clamped to [0.3, 3].</summary>
         public static float GainSchedule(in AircraftState s, AirframeProfile p)
         {
             float refQ = 0.5f * Isa.SeaLevelDensity * p.RefAirspeed * p.RefAirspeed;
@@ -127,8 +107,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             return Scalar.Clamp((float)Math.Pow(refQ / q, 0.3), 0.3f, 3f);
         }
 
-        /// <summary>Throttle that holds speed in steady flight at load factor <paramref name="nz"/>:
-        /// parasitic drag ∝ V², induced ∝ n²/V², split 70/30 at the reference speed.</summary>
         public static float TrimThrottle(in AircraftState s, AirframeProfile p, float nz)
         {
             float ratio = Math.Max(0.3f, s.Tas / Math.Max(1f, p.RefAirspeed));
@@ -136,8 +114,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             return Scalar.Clamp(trim, ThrottleFloor, 1f);
         }
 
-        /// <summary>Stick for load factor <paramref name="nz"/> through the FBW g-command (flight assist on):
-        /// rate = stick·gLimit·g / max(V, 0.75·Vc), scaled by clamp(qR, 0.3, 1) below corner speed.</summary>
         private static float PitchFeedforward(float nz, in AircraftState s, AirframeProfile p)
         {
             float v = Math.Max(30f, s.Tas);

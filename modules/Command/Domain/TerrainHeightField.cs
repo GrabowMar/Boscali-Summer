@@ -2,20 +2,12 @@ using System;
 
 namespace BoscaliSummer.Modules.Command.Domain
 {
-    /// <summary>
-    /// The map's baked real elevation as a read-only sampler in the game's global frame: a square sheet of
-    /// <c>side</c> x <c>side</c> samples centred on the global origin, one every <see cref="MetresPerSample"/> metres,
-    /// heights in metres above the game datum. Water sits at <see cref="SeaLevel"/> and is the floor of every answer;
-    /// a sample is land only where the mask says dry ground. Beyond the sheet there is only sea. The MFD relief hands
-    /// out the arrays it loaded; the visor terrain ghost reads them. No Unity types, so it is unit-tested.
-    /// </summary>
     internal sealed class TerrainHeightField
     {
         private readonly float[] heights;
         private readonly bool[] dry;
         private readonly float half, halfZ;
 
-        /// <param name="metresPerSampleZ">North-south spacing when it differs (the naval map is 163.84 x 81.92 km on the same square sheet); 0 = square.</param>
         internal TerrainHeightField(float[] heights, bool[] dryLand, int side, float metresPerSample, float seaLevel, float metresPerSampleZ = 0f)
         {
             if (metresPerSampleZ == 0f) metresPerSampleZ = metresPerSample;
@@ -35,13 +27,9 @@ namespace BoscaliSummer.Modules.Command.Domain
         internal int Side { get; }
         internal float MetresPerSample { get; }
         internal float MetresPerSampleZ { get; }
-        /// <summary>Elevation of the water surface, and the lowest height <see cref="Sample"/> returns.</summary>
+
         internal float SeaLevel { get; }
 
-        /// <summary>
-        /// Bilinear elevation at a global position. A sea sample counts as <see cref="SeaLevel"/> (not its encoding
-        /// floor), so a shore does not sag into the water; off the sheet it is <see cref="SeaLevel"/> too.
-        /// </summary>
         internal float Sample(float globalX, float globalZ)
         {
             float sx = (globalX + half) / MetresPerSample, sz = (globalZ + halfZ) / MetresPerSampleZ;
@@ -54,7 +42,6 @@ namespace BoscaliSummer.Modules.Command.Domain
             return south + (north - south) * fz;
         }
 
-        /// <summary>True where the nearest sample is dry ground; false over water and off the sheet.</summary>
         internal bool IsLand(float globalX, float globalZ)
         {
             float sx = (globalX + half) / MetresPerSample, sz = (globalZ + halfZ) / MetresPerSampleZ;

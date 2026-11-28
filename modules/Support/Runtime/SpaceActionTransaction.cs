@@ -2,7 +2,6 @@ using BoscaliSummer.Modules.Support.Domain.Space;
 
 namespace BoscaliSummer.Modules.Support.Runtime
 {
-    /// <summary>Exact faction/scene receipt; a queued coroutine cannot masquerade as a launch.</summary>
     internal sealed class SpaceActionTransaction
     {
         private readonly SpaceService service;
@@ -29,7 +28,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
             service.TryGetState(owner, out SpaceState current) && ReferenceEquals(current, state) &&
             state.CanCommit(receipt, SupportManager.MissionNow(), seconds);
 
-        /// <summary>Call immediately after a real native spawn; false requires deleting that spawn.</summary>
         public bool ReportPhysicalLaunch()
         {
             if (!Commit()) return false;

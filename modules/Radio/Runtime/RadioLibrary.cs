@@ -22,7 +22,6 @@ namespace BoscaliSummer.Modules.Radio.Runtime
 
         public static bool UsesVanillaTracks(int localTrackCount) =>
             localTrackCount == 0;
-
     }
 
     internal sealed class RadioTrack
@@ -51,11 +50,6 @@ namespace BoscaliSummer.Modules.Radio.Runtime
         }
     }
 
-    /// <summary>
-    /// Builds a bounded, deterministic catalogue from the local radio directory. Only the
-    /// root and its immediate child directories are stations; links and deeper trees are
-    /// ignored so the scanner cannot escape the user-visible import boundary.
-    /// </summary>
     internal sealed class RadioLibrary
     {
         public const int MaximumChannels = 32;
@@ -159,8 +153,6 @@ namespace BoscaliSummer.Modules.Radio.Runtime
             totalTracks += tracks.Length;
         }
 
-        // Station folders may hold album subfolders; walk them (no links, bounded depth).
-        // The root's own subfolders are stations, so the root is read flat.
         private static IEnumerable<string> StationFiles(string directory, bool nested)
         {
             var pending = new Queue<KeyValuePair<string, int>>();

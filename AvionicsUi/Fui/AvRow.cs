@@ -6,7 +6,6 @@ using UnityEngine.UI;
 
 namespace NOAvionics
 {
-    /// <summary>List row: state rail · name / sub (wraps) · mono value · up to 3 trailing controls.</summary>
     public sealed class AvRow : AvPart
     {
         private const float PadX = 10f, PadY = 6f, ValueW = 88f, TrailW = 56f, ColumnGap = 8f;
@@ -31,7 +30,7 @@ namespace NOAvionics
             name = AvText.Make(Rect, "Name", AvTextRole.Label, "", TextAlignmentOptions.TopLeft, true);
             sub = AvText.Make(Rect, "Sub", AvTextRole.ProseSmall, "", TextAlignmentOptions.TopLeft, true);
             value = AvText.Make(Rect, "Value", AvTextRole.DataStrong, "", TextAlignmentOptions.TopRight);
-            AvText.Fit(value, false); // the value column is fixed: long words shrink, never spill
+            AvText.Fit(value, false);
             if (onClick != null)
             {
                 hit = AvHit.On(frame);
@@ -41,7 +40,6 @@ namespace NOAvionics
             Restyle();
         }
 
-        /// <summary>Hover help shown in the console footer.</summary>
         public string Help { set { frame.raycastTarget = true; AvHelpTip.Attach(frame.gameObject, value, name); } }
 
         public bool Armed { get => armed; set { if (armed == value) return; armed = value; Restyle(); } }
@@ -58,14 +56,12 @@ namespace NOAvionics
             if (sub.text != (s ?? "")) { sub.text = s ?? ""; grew = true; }
             if (value.text != (v ?? ""))
             {
-                // The value column only narrows the text when it appears or disappears.
                 grew |= value.text.Length == 0 || string.IsNullOrEmpty(v);
                 value.text = v ?? "";
             }
             if (st != state) { state = st; Restyle(); }
             if (!grew) return;
-            // Re-arrange inside the current slot right away: a value that appears without changing the row's
-            // height would otherwise never be placed (the flow only re-lays when the height moves).
+
             if (placed) Place(lastSlot);
             Changed();
         }
@@ -81,14 +77,12 @@ namespace NOAvionics
 
         private float BadgeSpace => BadgeSlot || (badge != null && badge.enabled) ? BadgeW + 6f : 0f;
 
-        /// <summary>Reserve the badge slot even without an image, so mixed rows align their names.</summary>
         public bool BadgeSlot
         {
             get => badgeSlot;
             set { if (badgeSlot == value) return; float before = BadgeSpace; badgeSlot = value; if (before != BadgeSpace) LayoutChanged(); }
         }
 
-        /// <summary>Optional small image before the name (station logos, portraits). Null hides it.</summary>
         public void SetBadge(Texture texture)
         {
             float before = BadgeSpace;
@@ -146,7 +140,7 @@ namespace NOAvionics
         {
             bool stacked = Stacked(width);
             float main = MainHeight(TextWidth(width)), actions = ActionsHeight(ActionWidth(width), stacked);
-            // Inline keys need only a hair of air above and below: a one-line row with keys is as tall as one without.
+
             if (!stacked) return Mathf.Max(AvGridTokens.Row, Mathf.Max(main + 2f * PadY, actions + 4f));
             return Mathf.Max(AvGridTokens.Row, main + ColumnGap + actions + 2f * PadY);
         }
@@ -162,7 +156,7 @@ namespace NOAvionics
             float x0 = PadX + 4f + BadgeSpace;
             if (badge != null && badge.enabled) AvLay.Place(badge.rectTransform, PadX + 4f,
                 stacked ? PadY + (main - BadgeW) * 0.5f : (s.H - BadgeW) * 0.5f, BadgeW, BadgeW);
-            // A one-line row with keys beside it sits on the keys' centre line; everything else reads from the top.
+
             bool centred = !stacked && trailing.Count > 0 && sub.text.Length == 0;
             float textY = centred ? Mathf.Max(2f, (s.H - nh) * 0.5f) : PadY;
             AvLay.Place(name.rectTransform, x0, textY, w, nh);
@@ -190,7 +184,6 @@ namespace NOAvionics
 
         public override void Restyle()
         {
-            // A pooled list row is restyled on every rebind; skip when neither the sheet nor the row's look inputs moved.
             int look = (interactable ? 0 : 1) | (armed ? 2 : 0) | (hover ? 4 : 0) | ((int)state << 3);
             if (look == styledLook && styledGen == AvStyleHost.FuiGeneration && styledTrailing == trailing.Count) return;
             styledLook = look; styledGen = AvStyleHost.FuiGeneration; styledTrailing = trailing.Count;

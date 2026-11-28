@@ -11,11 +11,6 @@ namespace BoscaliSummer.Modules.Hud.Domain
         public float Bar;
     }
 
-    /// <summary>
-    /// Bounded data handles. Acquiring or updating a feed never creates Unity objects. Since the TAC BOARD (HUD v8) nothing draws
-    /// held lines: they are signals that a feed is live (<see cref="HasLive"/>) until each owner publishes a typed scope feed
-    /// instead; transient notices go to the <see cref="NoticeTicker"/>.
-    /// </summary>
     internal sealed class HudFeedStore
     {
         public const int Capacity = 16;
@@ -43,7 +38,6 @@ namespace BoscaliSummer.Modules.Hud.Domain
         public void Reset()
         { foreach (Line line in lines) line.Valid = false; lines.Clear(); ticker.Clear(); }
 
-        /// <summary>The notice the ticker shows now, if any.</summary>
         public bool Ticker(out TickerLine line) => ticker.Peek(clock(), out line);
 
         private static string Clip(string value, int max) => string.IsNullOrEmpty(value) ? "" : value.Length <= max ? value : value.Substring(0, max - 1) + "…";

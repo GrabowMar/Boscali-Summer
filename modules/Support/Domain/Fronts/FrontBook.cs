@@ -3,11 +3,10 @@ using System.Collections.Generic;
 
 namespace BoscaliSummer.Modules.Support.Domain.Fronts
 {
-    /// <summary>What the host sees of the world when a programme is queued or finished. Counts are the faction's own.</summary>
     internal struct FrontWorld
     {
         public int PadsLive;
-        /// <summary>Bit per bird kind (0 optical, 1 radar, 2 kinetic) on station.</summary>
+
         public byte BirdsUp;
         public int DataCentersLive, TrucksLive, CampsLive, Teams;
         public bool HasHeldBuilding, FobUp;
@@ -18,26 +17,21 @@ namespace BoscaliSummer.Modules.Support.Domain.Fronts
     internal readonly struct DonateResult
     {
         public readonly DonateStatus Status;
-        /// <summary>What the bar took (capped at the remaining cost); the caller refunds the rest.</summary>
+
         public readonly float Accepted;
         public DonateResult(DonateStatus status, float accepted) { Status = status; Accepted = accepted; }
     }
 
-    /// <summary>
-    /// Wire values: append only. <see cref="Failed"/> (A = the programme, B = a <see cref="FrontOutcome"/> naming why) is written when the owning adapter refused a finished programme's effect.
-    /// <see cref="Siphon"/> (A = funds taken) is the caster's CYBER line, <see cref="Siphoned"/> (A = funds lost) the line on the front the enemy drained.
-    /// </summary>
     internal enum FrontLogCode : byte { Queued = 1, Started = 2, Done = 3, Directive = 4, Priority = 5, Focus = 6, Rebuild = 7, Counter = 8, Effect = 9, Failed = 10, Siphon = 11, Siphoned = 12 }
 
-    /// <summary>A finished programme waiting for its owner to apply the effect; <see cref="FrontBook.Settle"/> answers it exactly once.</summary>
     internal sealed class FrontEvent
     {
         public Front Front;
         public ProgrammeId Id;
-        /// <summary>What the programme captured while it was funded (its cost when it was queued): the exact amount a refused effect gives back.</summary>
+
         public float Cost;
         public bool Settled;
-        /// <summary>Where the programme was placed (kind = satellite loadout; owner 0 = faction pool).</summary>
+
         public byte Kind, Owner;
         public int TargetTrack;
         public bool HasPoint;
@@ -54,9 +48,9 @@ namespace BoscaliSummer.Modules.Support.Domain.Fronts
         public int TargetTrack;
         public bool HasPoint;
         public float X, Z;
-        /// <summary>Not started and its prerequisite is not live yet (set at Enqueue, refreshed by Tick).</summary>
+
         public bool Waiting;
-        /// <summary>Mission second the build ends, or -1 while it is not started.</summary>
+
         public float BuildEnd = -1f;
         public bool Started => BuildEnd >= 0f;
         public float Remaining => Math.Max(0f, Cost - Funded);
@@ -66,7 +60,7 @@ namespace BoscaliSummer.Modules.Support.Domain.Fronts
     {
         public int Superiority;
         public float Budget;
-        /// <summary>Superiority terms, 2 bits each: 0 even, 1 ahead, 2 behind.</summary>
+
         public byte Terms;
         public FrontDirective Directive;
         public float PriorityWeight = 1f / 3f;
@@ -85,7 +79,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Fronts
         }
     }
 
-    /// <summary>Host-owned state of one faction's three fronts: pure, deterministic, every operation takes the mission clock.</summary>
     internal sealed class FrontBook
     {
         private readonly FrontSide[] sides = new FrontSide[FrontRules.FrontCount];
@@ -97,7 +90,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Fronts
 
         private ushort nextRow = 1;
 
-        /// <summary>Mission second a human last queued on each front; NaN until the first Tick.</summary>
         public readonly float[] LastHumanQueue = { float.NaN, float.NaN, float.NaN };
 
         public FrontBook() : this(FrontRules.SeedFunds) { }
@@ -112,13 +104,10 @@ namespace BoscaliSummer.Modules.Support.Domain.Fronts
 
         public void SetSuperiority(Front f, int value) => sides[(int)f].Superiority = Math.Clamp(value, -100, 100);
 
-        // ---- Funding --------------------------------------------------------------------------
-
-        /// <summary>Moves share x funds into the fronts' budgets by priority weight (each stops at the budget cap). Returns what the faction must be debited: what actually moved.</summary>
         public float ShareTick(float factionFunds, float share, float now, float cap = float.PositiveInfinity)
         {
             float taken = float.IsFinite(factionFunds) && factionFunds > 0f ? Math.Min(factionFunds, factionFunds * FrontRules.ClampShare(share)) : 0f;
-            if (!float.IsNaN(cap)) taken = Math.Min(taken, Math.Max(0f, cap)); // a trickle, not a tide: vanilla treasuries run to the hundreds of thousands
+            if (!float.IsNaN(cap)) taken = Math.Min(taken, Math.Max(0f, cap));
             float moved = 0f;
             if (taken > 0f)
             {
@@ -133,7 +122,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Fronts
             return moved;
         }
 
-        /// <summary>The cap is hard (ruling R22): every budget above <see cref="FrontRules.BudgetCap"/> is cut back to it. Returns the total cut, for the host to give back to the faction treasury.</summary>
         public float TrimToCap()
         {
             float excess = 0f;
@@ -157,16 +145,12 @@ namespace BoscaliSummer.Modules.Support.Domain.Fronts
             return new DonateResult(DonateStatus.Ok, take);
         }
 
-        // ---- Queue ----------------------------------------------------------------------------
-
-        /// <summary>The book's verdict on queueing this build now, as a wire code (None when <see cref="Enqueue"/> would take it): queue room, the ladder, the satellite kind.</summary>
         public FrontOutcome RefusalCode(Front f, ProgrammeId id, byte kind, in FrontWorld w)
         {
             if (sides[(int)f].Queue.Count >= FrontRules.MaxQueue) return FrontOutcome.QueueFull;
             return FrontLadder.Check(f, id, kind, w, Queued(f));
         }
 
-        /// <summary>What this side already has queued (started or not), as the ladder counts it.</summary>
         public QueuedCounts Queued(Front f) => Queued(sides[(int)f], null);
 
         private static QueuedCounts Queued(FrontSide s, FrontProgrammeEntry except)
@@ -176,7 +160,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Fronts
             return q;
         }
 
-        /// <summary>Queues a programme (None) or says why not. <paramref name="human"/> restarts the quartermaster's idle clock.</summary>
         public FrontOutcome Enqueue(Front f, ProgrammeId id, byte kind, bool hasPoint, float x, float z, byte owner, bool human, in FrontWorld w, float now, int targetTrack = 0)
         {
             FrontOutcome r = RefusalCode(f, id, kind, w);
@@ -186,7 +169,7 @@ namespace BoscaliSummer.Modules.Support.Domain.Fronts
             {
                 Id = id, Cost = FrontRules.Cost(id, CostScale), Build = FrontRules.BuildSeconds(id), Row = nextRow, Kind = id == ProgrammeId.LaunchSatellite ? kind : (byte)0, Owner = owner,
                 HasPoint = hasPoint && float.IsFinite(x) && float.IsFinite(z), X = x, Z = z, TargetTrack = id == ProgrammeId.Asat ? targetTrack : 0,
-                Waiting = !FrontLadder.Ready(id, w) // the mirror shows WAITS from the first snapshot, not from the next Tick
+                Waiting = !FrontLadder.Ready(id, w)
             });
             if (++nextRow == 0) nextRow = 1;
             if (human) LastHumanQueue[(int)f] = now;
@@ -194,11 +177,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Fronts
             return FrontOutcome.None;
         }
 
-        /// <summary>
-        /// A human's picked spot for a build the quartermaster already queued without one (same programme, pool-owned, no point): that row takes the spot, keeping its
-        /// funding and build progress, so the pick is what gets built. Without this the automatic row was built first at its automatic spot and the pick queued behind it
-        /// (or was refused by the cap the automatic row filled). False when no such row waits.
-        /// </summary>
         public bool AdoptPick(Front f, ProgrammeId id, float x, float z, float now)
         {
             if (!float.IsFinite(x) || !float.IsFinite(z)) return false;
@@ -214,13 +192,10 @@ namespace BoscaliSummer.Modules.Support.Domain.Fronts
             return false;
         }
 
-        /// <summary>Human factions: the quartermaster steps in only after a quiet spell with an empty queue. AI factions: whenever the queue is empty.</summary>
         public bool QuartermasterDue(Front f, float now, bool humanFaction) =>
             sides[(int)f].Queue.Count == 0 && (!humanFaction || now - LastHumanQueue[(int)f] >= FrontRules.QuartermasterIdleSeconds);
 
         public void SetTerms(Front f, byte packed) => sides[(int)f].Terms = packed;
-
-        // ---- Time -----------------------------------------------------------------------------
 
         private static bool Structural(FrontOutcome o)
         {
@@ -233,7 +208,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Fronts
             }
         }
 
-        /// <summary>Drops every unstarted row the world can no longer carry (its prerequisite is gone or its cap filled), returning its funding.</summary>
         private void Prune(in FrontWorld w, float now)
         {
             for (int i = 0; i < sides.Length; i++)
@@ -259,10 +233,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Fronts
             }
         }
 
-        /// <summary>
-        /// Prunes, pays the heads (a waiting head gives way to the first ready row), starts funded builds, completes finished ones. Each completion is returned for the host to turn into its world effect,
-        /// and the host answers each with <see cref="Settle"/>; the DONE line waits for that answer.
-        /// </summary>
         public List<FrontEvent> Tick(float now, in FrontWorld w)
         {
             var events = new List<FrontEvent>();
@@ -283,10 +253,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Fronts
             return events;
         }
 
-        /// <summary>
-        /// The owning adapter answered a finished programme. <see cref="FrontOutcome.None"/>: it accepted the effect, DONE is logged. Anything else is why it refused it: a FAILED line is logged and
-        /// the cost the programme captured goes back to the front's budget. Once per event: a second answer changes nothing.
-        /// </summary>
         public void Settle(FrontEvent e, FrontOutcome failure, float now)
         {
             if (e == null || e.Settled) return;
@@ -324,8 +290,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Fronts
             }
         }
 
-        // ---- Settings -------------------------------------------------------------------------
-
         public bool SetDirective(Front f, FrontDirective d, ulong playerKey, string name, float now, out string reason)
         {
             FrontSide s = sides[(int)f];
@@ -337,7 +301,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Fronts
             return true;
         }
 
-        /// <summary>Faction-wide funding priority for SPACE, CYBER, SOF (normalised; a zero total is refused).</summary>
         public bool SetPriority(float[] weights, ulong playerKey, string name, float now, out string reason)
         {
             reason = "";
@@ -366,9 +329,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Fronts
 
         public void ClearFocus(Front f) => sides[(int)f].HasFocus = false;
 
-        // ---- Helpers --------------------------------------------------------------------------
-
-        /// <summary>A host-written line (a counter switching on or off, a launch landing on station).</summary>
         public void NoteLog(Front f, FrontLogCode code, int a, int b, float now) => AddLog(sides[(int)f], code, a, b, now);
 
         private static FrontProgrammeEntry Find(FrontSide s, ushort row)
@@ -392,7 +352,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Fronts
             s.Log.Add(new FrontLogRow { Code = (byte)code, A = (short)Math.Clamp(a, short.MinValue, short.MaxValue), B = (short)Math.Clamp(b, short.MinValue, short.MaxValue), Time = now });
         }
 
-        /// <summary>The faction-only mirror of the book at <paramref name="now"/>.</summary>
         public FrontStateData Snapshot(byte protocol, int seq, float now)
         {
             var d = new FrontStateData { Protocol = protocol, Seq = seq, Now = now };
@@ -409,7 +368,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Fronts
                 foreach (FrontProgrammeEntry e in s.Queue)
                     r.Queue.Add(new FrontQueueRow
                     {
-                        // 100 means paid in full (the build is, or is about to be, running): a bar 99.6 % funded must not round up into BUILDING, or the card claims a build the host has not started.
                         Id = e.Id, Percent = (byte)(e.Started || e.Remaining <= 0.0001f ? 100 : Math.Clamp(Math.Floor(e.Funded / e.Cost * 100f), 0, 99)),
                         BuildLeft = (ushort)Math.Clamp(Math.Round(e.Started ? e.BuildEnd - now : e.Build), 0, ushort.MaxValue),
                         Row = e.Row, Kind = e.Kind, Owner = e.Owner, HasPoint = e.HasPoint, X = e.X, Z = e.Z, Waiting = e.Waiting, TargetTrack = e.TargetTrack

@@ -2,13 +2,6 @@ using System.Collections.Generic;
 
 namespace BoscaliSummer.Modules.TheaterOps.Domain
 {
-    /// <summary>
-    /// The staff's own voice: a bounded newest-first ring of what the director decided and
-    /// why. Pure text; the host writes it when a decision lands and replicates the ring so
-    /// every peer reads the same narration. Anything over the text ceiling is cut, never
-    /// wrapped: a log line that does not fit its row is a line half told. A line identical
-    /// to the newest is refused, so a standing defense does not fill the ring with itself.
-    /// </summary>
     internal sealed class StaffLog
     {
         internal const int MaximumEntries = 8;

@@ -3,21 +3,15 @@ using System.Text.RegularExpressions;
 
 namespace BoscaliSummer.Core.Game
 {
-    /// <summary>
-    /// Converts raw airbase scene object names and unit keys into clean, immersion-friendly
-    /// military designations and extracts operational telemetry for MFD displays.
-    /// </summary>
     internal static class MfdAirbaseFormatter
     {
         private static readonly Regex CloneSuffix = new Regex(@"\s*\(Clone\)$", RegexOptions.Compiled);
         private static readonly Regex UnitAirbasePrefix = new Regex(@"^<UNIT_AIRBASE>\+\+", RegexOptions.Compiled);
 
-        /// <summary>Format an Airbase component into a clean tactical callsign / name.</summary>
         public static string Format(Airbase airbase)
         {
             if (airbase == null) return "AIRBASE";
 
-            // 1. If mission designer provided an explicit DisplayName on SavedAirbase
             try
             {
                 if (airbase.SavedAirbase != null && !string.IsNullOrWhiteSpace(airbase.SavedAirbase.DisplayName))
@@ -27,10 +21,8 @@ namespace BoscaliSummer.Core.Game
             }
             catch
             {
-                // Fallback to raw object inspection
             }
 
-            // 2. Try unit-attached airbase name (carriers, ships)
             try
             {
                 if (airbase.TryGetAttachedUnit(out Unit unit) && unit != null)
@@ -43,10 +35,8 @@ namespace BoscaliSummer.Core.Game
             }
             catch
             {
-                // Fallback
             }
 
-            // 3. Fallback to MapTower or Airbase GameObject name
             try
             {
                 if (airbase.MapTower != null && !string.IsNullOrWhiteSpace(airbase.MapTower.UniqueName))
@@ -56,13 +46,11 @@ namespace BoscaliSummer.Core.Game
             }
             catch
             {
-                // Fallback
             }
 
             return FormatRaw(airbase.name);
         }
 
-        /// <summary>Format a raw identifier string into a clean title.</summary>
         public static string FormatRaw(string raw)
         {
             if (string.IsNullOrWhiteSpace(raw)) return "AIRBASE";
@@ -73,13 +61,11 @@ namespace BoscaliSummer.Core.Game
 
             if (string.IsNullOrEmpty(s)) return "AIRBASE";
 
-            // If it already has clean spaced words without underscores or camelcase squish, preserve
             if (s.Contains(" ") && !s.Contains("_"))
             {
                 return s;
             }
 
-            // Known pattern: airbase_island5 -> Island 05 Airfield
             Match mIsland = Regex.Match(s, @"^airbase_island(\d+)$", RegexOptions.IgnoreCase);
             if (mIsland.Success)
             {
@@ -87,7 +73,6 @@ namespace BoscaliSummer.Core.Game
                 return "Island " + (num > 0 ? num.ToString("00") : mIsland.Groups[1].Value) + " Airfield";
             }
 
-            // Known cardinal directions: airbase_NE, airbase_north, etc.
             Match mCardinal = Regex.Match(s, @"^airbase_([A-Za-z]+)$", RegexOptions.IgnoreCase);
             if (mCardinal.Success)
             {
@@ -111,7 +96,6 @@ namespace BoscaliSummer.Core.Game
                 }
             }
 
-            // Carrier designations: AssaultCarrier1 -> Assault Carrier 01
             Match mCarrier = Regex.Match(s, @"^(AssaultCarrier|SmallCarrier|Carrier)(\d+)$", RegexOptions.IgnoreCase);
             if (mCarrier.Success)
             {
@@ -126,16 +110,12 @@ namespace BoscaliSummer.Core.Game
                 return prefix + num;
             }
 
-            // Clean underscores
             string clean = s.Replace("_", " ");
 
-            // Split camelCase words
             clean = Regex.Replace(clean, @"([a-z])([A-Z])", "$1 $2");
 
-            // Split letters and numbers (e.g. HIGHWAYSTRIP2 -> HIGHWAYSTRIP 2)
             clean = Regex.Replace(clean, @"([a-zA-Z])(\d+)", "$1 $2");
 
-            // Capitalize individual words
             string[] words = clean.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
             for (int i = 0; i < words.Length; i++)
             {
@@ -153,7 +133,6 @@ namespace BoscaliSummer.Core.Game
 
             string result = string.Join(" ", words);
 
-            // Pad single digits at the end into two digits (e.g. "Highway Strip 2" -> "Highway Strip 02")
             Match mTrailingDigit = Regex.Match(result, @"^(.*)\b(\d)$");
             if (mTrailingDigit.Success)
             {
@@ -163,10 +142,6 @@ namespace BoscaliSummer.Core.Game
             return result;
         }
 
-        /// <summary>
-        /// Generates a secondary operational telemetry readout for an airbase
-        /// (e.g., "2 RUNWAYS • HANGARS READY", "1 HELIPAD • CARRIER").
-        /// </summary>
         public static string OperationalTelemetry(Airbase airbase)
         {
             if (airbase == null) return "NO TELEMETRY";

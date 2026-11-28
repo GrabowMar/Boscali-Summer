@@ -53,7 +53,7 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
             bindAttempts--;
             nextBind = Time.unscaledTime + 1f;
             Renderer[] cockpit = GameAccess.GetCockpitRenderers(aircraft);
-            if (cockpit == null) return; // Unsupported aircraft skip safely; no whole-assembly name guesses.
+            if (cockpit == null) return;
             for (int i = 0; i < cockpit.Length && panels.Count < MaxPanels; i++)
             {
                 Renderer renderer = cockpit[i];

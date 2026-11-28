@@ -30,13 +30,11 @@ namespace BoscaliSummer.Core.Config
         }
     }
 
-    /// <summary>SET maintenance touches only this mod's config and generated cache, never player data folders.</summary>
     internal static class SettingsMaintenance
     {
         private static readonly PropertyInfo OrphanedEntries = typeof(ConfigFile).GetProperty("OrphanedEntries",
             BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
 
-        // Saved content is stored in the shared settings file too; restoring options must not erase it.
         private static readonly HashSet<ConfigDefinition> SavedContent = new HashSet<ConfigDefinition>
         {
             new ConfigDefinition("Spooktober", "Progress"),
@@ -47,7 +45,6 @@ namespace BoscaliSummer.Core.Config
             new ConfigDefinition("Squadron", "Emblem")
         };
 
-        /// <param name="cacheRoot">The BepInEx cache base, or a temporary base for checks. Only its BoscaliSummer child is touched.</param>
         public static MaintenanceResult ClearCache(string cacheRoot = null)
         {
             int files = 0, failures = 0;
@@ -72,7 +69,6 @@ namespace BoscaliSummer.Core.Config
             return new MaintenanceResult(message, failures, clearedFiles: files, clearedStacks: stacks);
         }
 
-        /// <summary>The caller must reject a remote session: its host-value ledger owns temporary config overrides.</summary>
         public static MaintenanceResult FactoryReset(ConfigFile config)
         {
             if (config == null) return new MaintenanceResult("Settings are unavailable.", 1);
@@ -104,7 +100,6 @@ namespace BoscaliSummer.Core.Config
             }
             catch (Exception error)
             {
-                // Retained ConfigEntry objects stay bound to their modules; never use ConfigFile.Clear().
                 foreach (KeyValuePair<ConfigEntryBase, object> pair in entries) pair.Key.BoxedValue = pair.Value;
                 orphans.Clear();
                 foreach (KeyValuePair<ConfigDefinition, string> pair in previousOrphans) orphans.Add(pair);

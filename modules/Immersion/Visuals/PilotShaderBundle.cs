@@ -23,7 +23,6 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
         { Load(); return firstPerson[Index(style)] ?? firstPerson[0]; }
         private static int Index(PilotModelStyle style) => (uint)style < 4 ? (int)style : 0;
 
-        /// <summary>The authored body's own textures; they ship with (and only match) the authored first-person mesh.</summary>
         internal static bool GetBodyTextures(out Texture2D albedo, out Texture2D normal, out Texture2D mask)
             => GetBodyTextures(PilotModelStyle.Standard, out albedo, out normal, out mask);
 
@@ -72,7 +71,7 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
                     if (shader.name == "Boscali/PilotCanopyReflection") reflection = shader;
                     if (shader.name == "Boscali/VisorOverlay") visor = shader;
                 }
-                // Optional model art must never take working pilot/visor shaders down with it.
+
                 try
                 {
                     byte[] modelData = EmbeddedResources.ReadAll(typeof(PilotShaderBundle).Assembly,

@@ -4,19 +4,8 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Megaplane
 {
-    /// <summary>Component damage for the KY-44. Wing panels and flaps, individual engine pods, pressure hull plates,
-    /// stabilizers and systems each carry native part health. Hits reach an island through its art
-    /// hitboxes; when its hit points run out the host breaks it off with the native networked DetachPart (every peer drops the
-    /// piece on its own rigidbody, sub-islands go with it, guns on it fall silent through Turret.criticalParts). What is left
-    /// sets the handling read by <see cref="MegaplaneFlight"/>: wing lift per side (a weak side drops and drags the carrier
-    /// into a turn), pods per side, tailplane pitch authority, fin/rudder yaw authority. Losing most of one wing or the core
-    /// disables the carrier; it then glides down in a long burning dive, shedding pieces, instead of dropping like a stone.</summary>
     internal sealed partial class MegaplaneDamage : MonoBehaviour
     {
-        // Share of a side's lift carried by each island (donor chain engine > gearbay > {nacelle, wing1b > {flap, wing1a,
-        // wing2 > {wingtip, aileron}}}), mapped to the five wing sections (assets/.../breaks.py): engine = root (to x 35,
-        // with the inboard pod), gearbay = inner, wing1b = mid, wing2 = outer, wingtip = tip;
-        // wing1a and innerFlap are the two trailing flaps. Individual pods only affect propulsion.
         private static readonly Dictionary<string, float> Lift = new Dictionary<string, float>
         { { "engine", .30f }, { "gearbay", .23f }, { "wing1b", .17f }, { "wing2", .12f }, { "wingtip", .04f },
           { "wing1a", .06f }, { "aileron", .04f }, { "innerFlap", .04f } };
@@ -28,7 +17,7 @@ namespace BoscaliSummer.Modules.Megaplane
         private AeroPart[] parts;
         private AeroPart[] forebody;
         private float[] sectionMass;
-        private (string stem, string side)[] keys;   // parsed once: Update walked EndsWith/SubString per part per frame
+        private (string stem, string side)[] keys;
         private readonly HashSet<Transform> scaled = new HashSet<Transform>();
         private readonly HashSet<AeroPart> dirty = new HashSet<AeroPart>();
         private float nextBreak, nextCheck;
@@ -67,26 +56,22 @@ namespace BoscaliSummer.Modules.Megaplane
             }
         }
 
-        /// <summary>Host: hit points of an island after a hit (hitbox path). Breaks it off once they are gone.</summary>
         internal void AfterHit(AeroPart part)
         {
             if (part == null || part.hitPoints > 0f || !aircraft.IsServer || part.IsDetached()) return;
-            // a body section shot through kills the carrier (native criticalPart) and then breaks away, as a wing panel does
+
             if (Detachable(part)) Break(part);
             else if (Critical.Contains(part.name))
             {
                 if (!aircraft.disabled) { aircraft.Networkdisabled = true; aircraft.ReportKilled(); }
                 Break(part, true);
             }
-            // the flight-deck section hangs off the root island in the donor chain: without the forward body under it, it goes too
-            if (part.name == "body_F") Break(parts.FirstOrDefault(p => p != null && p.name == "fuselage_F"), true);
 
+            if (part.name == "body_F") Break(parts.FirstOrDefault(p => p != null && p.name == "fuselage_F"), true);
         }
 
-        /// <summary>Host: break an island off through the native networked path.</summary>
         internal void Break(AeroPart part, bool dying = false)
         {
-            // dying: any section may go, body sections included: the carrier comes apart in the air
             if (part == null || part.IsDetached() || !(Detachable(part) || dying && part.parentUnit != null && part.gameObject != part.parentUnit.gameObject)) return;
             Vector3 pos = part.transform.position, out_ = pos - aircraft.rb.worldCenterOfMass;
             out_.y = 0f;
@@ -96,7 +81,6 @@ namespace BoscaliSummer.Modules.Megaplane
             aircraft.DetachPart(part.id, v, pos - aircraft.transform.position);
         }
 
-        // Also called when a parent wing departs with its child panels still attached.
         private void LoseMount(UnitPart part)
         {
             if (!aircraft.IsServer) return;
@@ -112,7 +96,6 @@ namespace BoscaliSummer.Modules.Megaplane
                 Break(parts.FirstOrDefault(p => p != null && p.name == "innerFlap_" + part.name[part.name.Length - 1]));
         }
 
-        // Every peer: a piece leaving overlaps the hull it came from; without this the two convex sets shove each other apart.
         private void Separate(UnitPart part)
         {
             if (Restoring) return;
@@ -122,7 +105,7 @@ namespace BoscaliSummer.Modules.Megaplane
                 if (!set.Contains(hull))
                     foreach (Collider c in piece) Physics.IgnoreCollision(c, hull);
             ScaleEffects(part.transform);
-            // The airframe feels it: a lurch toward the side that lost the piece (more the further out), a nose bob.
+
             if (aircraft.LocalSim && aircraft.rb != null && !aircraft.rb.isKinematic)
             {
                 Vector3 at = transform.InverseTransformPoint(part.transform.position);
@@ -135,7 +118,6 @@ namespace BoscaliSummer.Modules.Megaplane
 
         private void Update()
         {
-            // Servicing directly restores native health without broadcasting a damage event.
             if (Time.time >= nextSkinCheck)
             {
                 nextSkinCheck = Time.time + .5f;
@@ -159,7 +141,7 @@ namespace BoscaliSummer.Modules.Megaplane
                 bool up = p != null && !p.IsDetached();
                 if (!up) detachedMass += sectionMass[i];
                 string side = keys[i].side, stem = keys[i].stem;
-                // As vanilla wingEffectiveness: a holed panel still lifts, from half at 0 hp to all of it undamaged.
+
                 if (side != null && Lift.TryGetValue(stem, out float w) && up) { w *= Mathf.Lerp(.5f, 1f, p.hitPoints * .01f); if (side == "L") l += w; else r += w; }
                 if (stem == "hstab" && !up) pitch = 0f;
                 if (stem == "vstab1" || stem == "nozzle" || stem == "rudder")
@@ -168,7 +150,7 @@ namespace BoscaliSummer.Modules.Megaplane
                     float authority = stem == "rudder" ? Mathf.Lerp(.4f, 1f, local) : local;
                     if (side == "L") yawL = Mathf.Min(yawL, authority); else yawR = Mathf.Min(yawR, authority);
                 }
-                // Hit points lower authority a little before anything comes off.
+
                 if (up && stem == "hstab") pitch = Mathf.Lerp(.6f, 1f, p.hitPoints * .01f);
             }
             LiftL = l; LiftR = r; PitchAuthority = pitch; YawAuthority = (yawL + yawR) * .5f;
@@ -184,8 +166,6 @@ namespace BoscaliSummer.Modules.Megaplane
             if (!aircraft.disabled) Overload();
             if (aircraft.disabled && shed < 4 && Time.time > nextBreak)
             {
-                // Airflow opens already torn forebody skin first. If the bridge is sound,
-                // the longest unsupported span peels away as in the original breakup.
                 if (nextBreak > 0f)
                 {
                     AeroPart next = null;
@@ -202,13 +182,11 @@ namespace BoscaliSummer.Modules.Megaplane
             }
         }
 
-        /// <summary>As vanilla joints lose break force with hit points, a shot-up panel fails under load: below half its hit
-        /// points it carries less g, down to 1 g at zero. Banking hard (or the turbulence of a fishtail) tears it off.</summary>
         private void Overload()
         {
             float rightUp = transform.right.y;
-            float g = 1f / Mathf.Sqrt(Mathf.Max(1f - rightUp * rightUp, .05f));   // level-turn load factor from the bank
-            g += Mathf.Abs(aircraft.rb.angularVelocity.x) * .8f;                     // pitching adds to it
+            float g = 1f / Mathf.Sqrt(Mathf.Max(1f - rightUp * rightUp, .05f));
+            g += Mathf.Abs(aircraft.rb.angularVelocity.x) * .8f;
             foreach (AeroPart p in parts)
             {
                 if (p == null || p.hitPoints >= 50f || p.IsDetached() || !Detachable(p)) continue;
@@ -217,13 +195,11 @@ namespace BoscaliSummer.Modules.Megaplane
             }
         }
 
-        // Resize native particle instances on this carrier only. A child airframe island must retain its scale.
         private void LateUpdate()
         {
             RequestInitialDamage();
             if (dirty.Count == 0) return;
-            // Remote-owner collision commands and native direct hits enter at ApplyDamage.
-            // Finish once the current damage RPC is sent; a break cannot overtake its hit.
+
             foreach (AeroPart p in parts)
                 if (dirty.Remove(p) && p != null)
                 {
@@ -251,8 +227,6 @@ namespace BoscaliSummer.Modules.Megaplane
 
 namespace BoscaliSummer.Modules.Megaplane
 {
-    /// <summary>Native bullets do not skip their shooter: a 380 m carrier's own guns traverse past its booms, fins and wings.
-    /// Its own rounds never count as hits on itself (the fins came off in flight from the aft guns).</summary>
     [HarmonyLib.HarmonyPatch(typeof(Unit), nameof(Unit.RegisterHit))]
     internal static class MegaplaneSelfHitPatch
     {

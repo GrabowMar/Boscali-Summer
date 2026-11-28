@@ -7,13 +7,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.DynamicOperations.Runtime
 {
-    /// <summary>
-    /// DynamicOperations' provider of the OBJECTIVE page of the TAC BOARD (<see cref="ObjectiveScope"/>): the pilot's selected accepted contract as the zone HUD
-    /// already picks it (<see cref="ContractSelection"/>: the selected card, marked, within its vicinity), the host's phases, blocker and payout from the same
-    /// snapshot every peer holds, the faction's known air defence from <see cref="IThreatPicture"/> (asked at 1 Hz, only while a contract is up: asking is what
-    /// makes a client build its picture) and the local aircraft's position, heading and radar height. Answers from cache, once per frame, allocation-free in steady
-    /// state. Host and client alike: the snapshot is the host's, sent to everyone.
-    /// </summary>
     internal sealed class ObjectiveScopeFeed
     {
         private const float RingEvery = 1f, MultiplierEvery = 2f;
@@ -65,7 +58,7 @@ namespace BoscaliSummer.Modules.DynamicOperations.Runtime
 
             ObjectiveTasking tasking = view.Tasking;
             Vector3 forward = me.transform.forward;
-            // A selected contract whose contact is lost has no place (HasMarker false): it stays, as a plate, so the pilot reads CONTACT LOST and the host's blocker instead of the page vanishing.
+
             bool marker = c.HasMarker;
             float agl = me.radarAlt, distance = marker ? ContractMarkerMath.Distance(at.x, at.z, c.X, c.Z) : 0f;
             ObjectivePhase[] phases = tasking != null ? tasking.Phases : null;
@@ -93,7 +86,6 @@ namespace BoscaliSummer.Modules.DynamicOperations.Runtime
             return true;
         }
 
-        /// <summary>The faction's known air defence near the zone and the pilot, refreshed once a second.</summary>
         private void Rings(Aircraft me, in ContractCard c, GlobalPosition at)
         {
             float now = Time.unscaledTime;
@@ -109,7 +101,6 @@ namespace BoscaliSummer.Modules.DynamicOperations.Runtime
             ringCount = ObjectiveScopeRules.PickRings(all, n, c.X, c.Z, at.x, at.z, rings, rank);
         }
 
-        /// <summary>The world's contract multiplier for the pilot's faction (0 when the mood view is not there).</summary>
         private float Multiplier(Aircraft me)
         {
             float now = Time.unscaledTime;

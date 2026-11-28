@@ -104,8 +104,6 @@ namespace BoscaliSummer.Modules.Autopilot.Presentation
             if (right.Length > 0) text.Draw(right, MenuFont.Badge, 13f * T, new MenuRect(f.L + pad, f.T, f.R - pad, f.B), MenuTextPool.Align.Right, TC(P.Txt, dockA));
         }
 
-        // ---------------------------------------------------------------- one row
-
         private void PaintRow(DockRow dr, MenuRow row, MenuCategory cat)
         {
             MenuRect r = Shift(dr.Rect, listX);
@@ -118,7 +116,6 @@ namespace BoscaliSummer.Modules.Autopilot.Presentation
             if (back) iconless = cat.Iconless || (c.Sub != null && c.Sub.Iconless);
             float t = T, a = listA;
 
-            // colours of this row
             Rgba label = P.Txt, state = P.Ink2, icon = P.Ink, num = P.Ink2, right = P.Ink;
             if (!back)
             {
@@ -139,27 +136,24 @@ namespace BoscaliSummer.Modules.Autopilot.Presentation
                 if (blocked) { Fill(r, A(P.Ink.WithAlpha(0.14f), a)); AvStrokes.DashedLine(q, r.L, H - r.T, r.R, H - r.T, 4f, 3f, 1f, A(P.InkDim, a)); AvStrokes.DashedLine(q, r.L, H - r.B, r.R, H - r.B, 4f, 3f, 1f, A(P.InkDim, a)); bracket = P.InkDim; }
                 else if (amber) { Fill(r, A(P.Amber.WithAlpha(0.14f), a)); Frame(r, 1f, A(P.Amber, a)); bracket = P.Amber; num = P.Amber; }
                 else { Fill(r, A(P.InkHi, a)); label = icon = num = right = P.OnInk; state = P.OnInk2; }
-                // HOLD flick: the brackets close on the row once release will run it; every other way of focusing shows them at once
+
                 if (c.Mode != MenuMode.Hold || !c.FocusFromPointer || c.Armed || blocked || amber) Brackets(r, A(bracket, a));
             }
             else if (!back && dr.Index == c.Predicted)
             {
-                // the row last run here: a chevron in the margin, where the keys land first
                 float my = r.T + r.H / 2f, mh = 5f * T;
                 Line(r.L + 1f, my - mh, r.L + 1f + 4f * T, my, 1.5f * T, A(P.InkHi, a));
                 Line(r.L + 1f + 4f * T, my, r.L + 1f, my + mh, 1.5f * T, A(P.InkHi, a));
             }
             if (!back && row.Kind == MenuKind.Picker && row.Selected) Fill(r.L, r.T, 3f, r.H, A(focus && !amber ? P.OnInk : P.InkHi, a));
 
-            // number gutter
             float kcX = r.L + 5f * t, kcH = 26f * t, kcY = r.T + (r.H - kcH) / 2f;
             int digit = dr.Index - c.Dock.Offset + 1;
             string number = back ? "0" : dr.Index >= 0 ? (digit < Digits.Length ? Digits[digit] : digit.ToString()) : "";
-            float deny = DenyK(); // a refused press: the row gutters are the live set while a dock is up
+            float deny = DenyK();
             Fill(kcX + 22f * t - 1f, kcY, 1f, kcH, A(deny > 0f ? Mix(P.Hair, P.Amber, deny) : P.Hair, a));
             text.Draw(number, MenuFont.Badge, 13f * t, MenuRect.Of(kcX, kcY, 22f * t - 1f, kcH), MenuTextPool.Align.Center, TC(deny > 0f ? Mix(num, P.Amber, deny) : num, a));
 
-            // icon
             float x = kcX + 22f * t + 9f * t;
             if (!iconless)
             {
@@ -168,14 +162,12 @@ namespace BoscaliSummer.Modules.Autopilot.Presentation
                 x += 36f * t + 9f * t;
             }
 
-            // right edge
             float rightW = back ? BackBadgeW() : l.RowRightWidth(row);
             float rx = r.R - 10f * t - rightW;
             float textW = Math.Max(0f, rx - (rightW > 0f ? 9f * t : 0f) - x);
             if (back) PaintBackBadge(rx, r, a, right);
             else PaintRight(row, rx, r, a, right, focus, blocked);
 
-            // text
             float lh = 17f * t * MenuFonts.LinePitch, sh = 13f * t * MenuFonts.LinePitch, top = r.T + (r.H - (lh + sh + t)) / 2f;
             string labelText = back ? "BACK" : row.Label;
             text.Draw(labelText, back ? MenuFont.Plate : MenuFont.Row, (back ? 15f : 17f) * t, MenuRect.Of(x, top, textW, lh), MenuTextPool.Align.Left, TC(label, a));
@@ -197,7 +189,6 @@ namespace BoscaliSummer.Modules.Autopilot.Presentation
             }
         }
 
-        /// <summary>The prototype's .dv: at least 30 px, wider when the device glyph (BKSP) needs it, 5 px padding each side.</summary>
         private float BackBadgeW() => Math.Max(30f * T, text.Width(MenuHint.BackGlyph(c.Device), MenuFont.Badge) * T + 10f * T);
 
         private void PaintBackBadge(float rx, MenuRect r, float a, Rgba col)
@@ -232,7 +223,6 @@ namespace BoscaliSummer.Modules.Autopilot.Presentation
             }
         }
 
-        /// <summary>Square 2 px pip: solid = selected / armed, hollow = ready, hatched = empty or cooling down.</summary>
         private void Pip(float x, float cy, float size, bool solid, bool hatched, Rgba col)
         {
             float y = cy - size / 2f;

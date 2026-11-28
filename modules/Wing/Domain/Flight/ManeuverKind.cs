@@ -1,6 +1,5 @@
 namespace BoscaliSummer.Modules.Wing.Domain
 {
-    /// <summary>Scripted aerobatic or tactical manoeuvres a wingman can fly on command.</summary>
     internal enum ManeuverKind
     {
         BreakLeft,

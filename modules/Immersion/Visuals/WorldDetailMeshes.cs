@@ -3,13 +3,10 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Immersion.Visuals
 {
-    /// <summary>Small authored meshes; build once, then share between instanced draws.</summary>
     internal static class WorldDetailMeshes
     {
         internal const int ShrubWide = 0, ShrubLoose = 1, ShrubTall = 2, Rock = 3, Log = 4, ShrubCount = 3;
 
-        // Pale grass-coloured clumps rooted in the turf: the old dark broadleaf bushes on bare
-        // trunks read as foreign objects against the game's dry grass.
         internal static Mesh[] Build() => new[]
         {
             Grass(1701, 7, 4, .42f, .72f, "Tussock"),
@@ -42,7 +39,7 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
                 float angle = sprig * 2.399963f + random.Range(-.2f, .2f);
                 float reach = Mathf.Sqrt((sprig + .5f) / sprigs);
                 Vector3 outward = new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle));
-                // A low mound with no trunk: sprigs sit on a dome that meets the ground at its rim.
+
                 Vector3 centre = outward * radius * reach +
                     Vector3.up * height * (1f - reach * reach * .6f) * random.Range(.6f, 1f);
                 Vector3 normal = (outward * reach * 1.2f + Vector3.up +
@@ -57,7 +54,6 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
 
         private static void Skirt(Builder mesh, ref Seed random, int count, float spread, float height)
         {
-            // Short outward-leaning tufts feather the clump into the surrounding grass.
             for (int tuft = 0; tuft < count; tuft++)
             {
                 float angle = (tuft + random.Range(-.25f, .25f)) * Mathf.PI * 2f / count;
@@ -86,7 +82,7 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
             Vector3 up = Vector3.Cross(normal, right).normalized;
             Vector3 across = (right * Mathf.Cos(twist) + up * Mathf.Sin(twist)) * size * .5f;
             Vector3 along = (-right * Mathf.Sin(twist) + up * Mathf.Cos(twist)) * size * .5f;
-            // Upper atlas tile: a twiggy sprig of small pale leaves. Lower tile: a fan of grass blades.
+
             float v0 = narrow ? .015625f : .515625f, v1 = narrow ? .484375f : .984375f;
             Vector3 lightingNormal = (normal + Vector3.up * .8f).normalized;
             mesh.Quad(centre - across - along, centre + across - along, centre + across + along,
@@ -128,8 +124,7 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
             const int sides = 8, rings = 4;
             var mesh = new Builder();
             var random = new Seed(4591);
-            // A low faceted fieldstone. WorldDetailDressing sinks it 0.2 m, so the widest ring
-            // is underground and the stone rises out of the turf rather than sitting on it.
+
             float[] radii = { 1f, .95f, .72f, .38f };
             float[] heights = { -.1f, .22f, .42f, .55f };
             var ring = new Vector3[rings * sides];
@@ -147,7 +142,7 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
                 {
                     Vector3 a = ring[r * sides + side], b = ring[r * sides + (side + 1) % sides];
                     Vector3 c = ring[(r + 1) * sides + side], d = ring[(r + 1) * sides + (side + 1) % sides];
-                    // Alternating diagonals keep the facets from lining up into bands.
+
                     if (((r + side) & 1) == 0) { StoneFacet(mesh, ref random, a, b, c); StoneFacet(mesh, ref random, b, d, c); }
                     else { StoneFacet(mesh, ref random, a, b, d); StoneFacet(mesh, ref random, a, d, c); }
                 }
@@ -169,11 +164,9 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
 
         private static int StoneVertex(Builder mesh, Vector3 position, Vector3 normal, float shade)
         {
-            // Soil and moss stain at the ground line, clean stone on the crown.
             Color tint = Color.Lerp(new Color(.6f, .6f, .46f), new Color(1f, .98f, .93f),
                 Mathf.Clamp01((position.y - .15f) / .3f)) * shade;
-            // Half facet, half rounded and lifted toward the sky: a pure facet normal puts a white
-            // plane next to a black one, which reads as folded paper rather than weathered stone.
+
             Vector3 rounded = (position - new Vector3(0f, .1f, 0f)).normalized + Vector3.up * .5f;
             return mesh.Vertex(position, (normal * .5f + rounded.normalized * .5f).normalized, tint,
                 new Vector2(.875f + position.x * .15f, .5f + (position.z + position.y * .7f) * .4f));
@@ -267,7 +260,6 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
                 triangles.Add(a); triangles.Add(b); triangles.Add(c);
             }
 
-            /// <summary>Upright grass card on the lower atlas tile; shaded mostly upward like turf.</summary>
             internal void Card(Vector3 bottomLeft, Vector3 bottomRight, Vector3 topRight, Vector3 topLeft,
                 Color low, Color high)
             {
@@ -294,7 +286,7 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
                 var mesh = new Mesh { name = name, hideFlags = HideFlags.HideAndDontSave };
                 mesh.SetVertices(Positions); mesh.SetNormals(normals); mesh.SetColors(colours);
                 mesh.SetUVs(0, uvs); mesh.SetTriangles(triangles, 0); mesh.RecalculateBounds();
-                Bounds bounds = mesh.bounds; bounds.Expand(.1f); mesh.bounds = bounds; // 5 cm wind margin.
+                Bounds bounds = mesh.bounds; bounds.Expand(.1f); mesh.bounds = bounds;
                 return mesh;
             }
         }

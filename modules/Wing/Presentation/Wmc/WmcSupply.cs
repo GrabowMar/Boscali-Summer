@@ -5,11 +5,8 @@ using BoscaliSummer.Modules.Wing.Domain;
 using BoscaliSummer.Modules.Wing.Runtime;
 namespace BoscaliSummer.Modules.Wing.Presentation
 {
-    /// <summary>SUPPLY shows one dispatch draft above its airframe catalogue, crew and base selectors, or equipment editor.
-    /// The host requisitions the aircraft, field, pilot, fit and fuel shown on the card. Clients can inspect the same sections.</summary>
     internal sealed partial class WmcSupply : IWmcPage
     {
-        /// <summary>A client sees every control disabled with this one reason.</summary>
         private static readonly string ClientWhy = ShopRules.WingReason(WingBlock.Client, default);
 
         private AvFlow flow;
@@ -18,7 +15,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
         private readonly WmcLoadout loadout = new WmcLoadout();
         private bool relayout;
 
-        // This refresh's snapshot: Shown takes a forced one, Refresh reuses it.
         private WmcContext last;
         private bool snapFresh;
         private Aircraft caller;
@@ -54,20 +50,15 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             WmcLoadout.BuildMine(sections.Flow(Equipment), index);
         }
 
-        /// <summary>A step header's caption: the state word, with the glyph a caution or danger carries.</summary>
         private static string StepCaption(string text, string cls) => AvStates.Glyph(WmcState.Of(cls)) + text;
 
-        /// <summary>The wing, the selected airframe's quote and its launch field, once a panel refresh: Shown takes a forced one and
-        /// Refresh reuses it, so a pick, a toggle or an order made since the last refresh is always seen (review R4b: a per-frame
-        /// reuse hid same-frame changes). The lists refill at most once a second, or at once when the page is shown; nothing picked yet
-        /// takes the quick call's own airframe.</summary>
         private void Snapshot(WmcContext c, bool force)
         {
             last = c;
             snapFresh = force;
             client = c.Client;
             WingService w = c.Wing;
-            // The player requisitions; without a player aircraft (automation) the anchor stands in, as the order does.
+
             caller = WingRequisition.CallerOf(w, client);
             hq = WingRequisition.HqOf(caller);
             WingRequisition.RefreshLists(caller, force);
@@ -82,7 +73,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
 
         public void Refresh(WmcContext c)
         {
-            // One snapshot a refresh (Shown takes a forced one first when the page comes on screen).
             if (!ReferenceEquals(last, c) || !snapFresh) Snapshot(c, false);
             snapFresh = false;
             RefreshInbound();
@@ -104,14 +94,11 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             hint = SupplyWords.Hint(client, inboundCount);
         }
 
-        /// <summary>SUPPLY came on screen: the lists refill now (the snapshot is forced).</summary>
         public void Shown(WmcContext c)
         {
             Snapshot(c, true);
             pinSet = false;
         }
-
-        // ---------------------------------------------------------------- the DISPATCH card
 
         private WmcDispatchCard dispatch;
         private AvControl requisition;
@@ -130,8 +117,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             requisition = dispatch.Button;
         }
 
-        /// <summary>The card says what REQUISITION would send and, under it, why it cannot or what being over the faction's AI
-        /// limit does — always in words, always in view (the footer does not repeat it).</summary>
         private void RefreshPin()
         {
             WingPilot pilot = client ? null : WingPilotRoster.Upcoming;
@@ -168,7 +153,7 @@ namespace BoscaliSummer.Modules.Wing.Presentation
                 string line = ShopRules.DispatchLine(pilot != null ? WmcText.Cut(pilot.Callsign, PilotPick.CallsignChars) : null, SupplyWords.Fit(fit),
                     WingRequisition.FuelPercent, field != null ? BaseName.Short(WingRequisition.NameOf(field)) : null);
                 blocker = ShopRules.Blocker(quote, wing, air);
-                // A known take-off limit at the chosen fuel, not a block: the requisition still goes (the user's ruling 2026-10-19).
+
                 string runway = field != null
                     ? SupplyWords.ShortRunway(selected.unitName, SupplyWords.Code(selected.code, selected.unitName), WingRequisition.RunwayOf(field),
                         WingRequisition.FuelPercent)
@@ -187,9 +172,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             relayout = true;
         }
 
-        /// <summary>What the card shows is what the order carries (review focus 1): its airframe, field, pilot, fit and fuel. A
-        /// double click sends one requisition (the second press inside <see cref="RequisitionQuiet"/> is ignored); a deliberate
-        /// second press sends the next pilot the card shows.</summary>
         private void Requisition()
         {
             if (last == null || Time.unscaledTime < requisitionQuiet) return;

@@ -3,21 +3,11 @@ using System;
 using BoscaliSummer.Core.Math;
 namespace BoscaliSummer.Modules.Wing.Domain
 {
-    /// <summary>The virtual anchor of a wing task (spec M4 §2.1): a kinematic aircraft the formation forms on. It flies a
-    /// leg (the line from one point to the next) or an orbit round a point with coordinated turns (bank ≤
-    /// <see cref="MaxBankDeg"/>, rolling at <see cref="RollRateDps"/>), climbs and descends at up to
-    /// <see cref="MaxGammaDeg"/>, and changes speed at <see cref="SpeedRate"/>; a helicopter-only wing's lead can stop
-    /// over a point (<see cref="FlyHover"/>: within <see cref="HoverFace"/> it slides to the point, as a helicopter moves
-    /// without turning — its velocity slewing at <see cref="SpeedRate"/> toward the braking-limited velocity to the point —
-    /// while it yaws to the task's heading, and climbs or descends at up to <see cref="HoverClimbRate"/>). The lateral law is a vector field: the course is the path's direction turned
-    /// toward the path by atan(cross-track / <see cref="Capture"/>) (for an orbit, by atan(2·radial error / radius)), and
-    /// the bank follows the course error (plus the orbit's own bank).</summary>
     internal sealed class TaskLead
     {
         public static float MaxBankDeg = 25f, OrbitBankDeg = 20f, RollRateDps = 30f, SpeedRate = 2f;
         public static float MaxGammaDeg = 5f, GammaRateDps = 2f, ClimbTau = 20f;
-        /// <summary>More than this below its height, the lead may climb at up to <see cref="UrgentGammaDeg"/> (terrain rising
-        /// ahead, review M4a I4).</summary>
+
         public static float UrgentClimbMetres = 50f, UrgentGammaDeg = 15f;
         public static float CourseGain = 1.5f, Capture = 1500f, OrbitTurnInMaxDeg = 70f;
         public static float HoverBrake = 1f, HoverStop = 5f, HoverFace = 30f, HoverYawDps = 20f, MinOrbitRadius = 300f;
@@ -27,8 +17,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
 
         public TaskLead(Vec3 position, Vec3 velocity, bool canHover) : this(position, velocity, canHover, Vec3.Zero, 0f) { }
 
-        /// <summary>A lead taking over from an anchor: its velocity (climb included), its nose when it barely moves, and its
-        /// bank (review M4a I2).</summary>
         public TaskLead(Vec3 position, Vec3 velocity, bool canHover, Vec3 fwd, float bankDeg)
         {
             Position = position;
@@ -55,7 +43,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             ? track * Speed + Vec3.Up * climb
             : Vec3.FromHeading(HeadingDeg, Speed * Cos(GammaDeg)) + Vec3.Up * (Speed * Sin(GammaDeg));
 
-        /// <summary>The orbit radius at <paramref name="speed"/> for <see cref="OrbitBankDeg"/> of bank.</summary>
         public static float OrbitRadius(float speed) =>
             Math.Max(MinOrbitRadius, speed * speed / (Scalar.G * (float)Math.Tan(OrbitBankDeg * Scalar.Deg2Rad)));
 
@@ -101,8 +88,7 @@ namespace BoscaliSummer.Modules.Wing.Domain
                 sliding = true;
                 slide = Velocity.Horizontal;
             }
-            // The velocity itself slews toward the braking-limited velocity to the point (review M4a C1: snapping the track
-            // toward the point while only the speed slewed reversed the lead every tick when it started on the point).
+
             Vec3 want = d > 0.01f ? to * (speed / d) : Vec3.Zero;
             Vec3 change = want - slide;
             float most = SpeedRate * dt;

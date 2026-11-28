@@ -40,13 +40,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Core
 {
-    /// <summary>
-    /// The mod's composition root and module host in one place. <see cref="Start"/> builds
-    /// the module list from the master switches, installs every module, then applies its
-    /// Harmony patches; <see cref="Dispose"/> undoes all of it in reverse. Modules never
-    /// touch each other directly: they publish services and settings boards here, and
-    /// resolve each other late through <see cref="ModuleServices"/>.
-    /// </summary>
     internal sealed class BoscaliMod : IDisposable
     {
         private sealed class LoadedModule
@@ -75,7 +68,7 @@ namespace BoscaliSummer.Core
             runtimeRoot.hideFlags = HideFlags.HideAndDontSave;
             UnityEngine.Object.DontDestroyOnLoad(runtimeRoot);
             sceneLifecycle = runtimeRoot.AddComponent<SceneLifecycle>();
-            // Glass reflections and cloud noise also serve effects when dynamic Weather is disabled.
+
             if (!Application.isBatchMode)
             {
                 services.Add<ICanopyGlassView>(new BoscaliSummer.Modules.Weather.Visuals.CanopyGlassView());
@@ -89,7 +82,7 @@ namespace BoscaliSummer.Core
         public static BoscaliMod Start(ManualLogSource logger, ModConfiguration settings)
         {
             GameAccess.Initialise();
-            // Outside a mission the last confirmed selection applies; each mission start re-selects.
+
             MissionProfile.SetDisabled(MissionProfile.Parse(settings.MissionDisabledModules.Value));
             var mod = new BoscaliMod(logger, settings);
             try
@@ -121,19 +114,12 @@ namespace BoscaliSummer.Core
             }
         }
 
-        /// <summary>
-        /// The startup roster. Registration order is display order on the SET pages.
-        /// </summary>
         private static IModule[] Compose(ModConfiguration settings)
         {
-            // Session always installs: the multiplayer handshake every other module leans on.
-            // The common HUD element installs before every presentation module below, which
-            // each resolve it late and work without it.
             var modules = new List<IModule>
             {
                 new MissionProfileModule(),
-                // Mission scripts: the scripted missions in the picker, their dialogue and hints.
-                // The third side scripted missions can seat the pilot on.
+
                 new BoscaliSummer.Modules.Pmc.PmcModule(),
                 new BoscaliSummer.Modules.Scenario.ScenarioModule(),
                 new BoscaliSummer.Modules.Gamemodes.GamemodesModule(),
@@ -144,40 +130,39 @@ namespace BoscaliSummer.Core
                 new PlayerSpawnPriorityModule(),
                 new RadioModule()
             };
-            // The inexpensive monitor is always installed so SET can switch it live.
+
             if (!Application.isBatchMode)
             {
                 modules.Add(new PerformanceModule());
-                // Keep the client service available so SET can enable the master live.
+
                 modules.Add(new ImmersionModule());
-                // Default off; installed so SET can switch the display grade live.
+
                 modules.Add(new BoscaliSummer.Modules.Effects.EffectsModule());
-                // Shares the sky and the overlapping effects with NoAtmoFX and Kelly's Client Effects (SET > COMPAT).
+
                 modules.Add(new BoscaliSummer.Modules.Compatibility.CompatibilityModule());
             }
             if (settings.QoL.Enabled.Value && !Application.isBatchMode)
                 modules.Add(new QoLModule());
             if (settings.Autopilot.Enabled.Value && !Application.isBatchMode)
                 modules.Add(new AutopilotModule());
-            // The radio installs before its publishers (Wing, Support), which resolve it late and stay silent without it.
+
             modules.Add(new BoscaliSummer.Modules.Chatter.ChatterModule());
-            // Wing publishes IWingSquad, which Squad and the WMC page resolve.
+
             modules.Add(new WingModule());
             if (settings.Progression.Enabled.Value)
             {
                 modules.Add(new SquadModule());
                 modules.Add(new ProgressionModule());
             }
-            // Support needs progression; the ordinary avionics remain available without it.
+
             if (settings.Support.Enabled.Value) modules.Add(new SupportModule());
             if (settings.Command.Enabled.Value) modules.Add(new CommandModule());
             if (settings.Command.Enabled.Value) modules.Add(new StrategicCommandModule());
             if (settings.DynamicOperations.Enabled.Value) modules.Add(new DynamicOperationsModule());
             if (settings.HighCommand.Enabled.Value) modules.Add(new HighCommandModule());
-            // Always installed so SET SERVER can switch it; it only runs in the sandbox missions it names.
+
             modules.Add(new BoscaliSummer.Modules.Nation.NationModule());
-            // Intel publishes IThreatPicture ahead of TheaterOps, whose director reads it
-            // late; neither depends on the other.
+
             if (settings.Intel.Enabled.Value) modules.Add(new IntelModule());
             if (settings.TheaterOps.Enabled.Value)
             {
@@ -190,19 +175,19 @@ namespace BoscaliSummer.Core
             if (settings.Events.Enabled.Value) modules.Add(new EventsModule());
             if (settings.Comms.Enabled.Value) modules.Add(new CommsModule());
             if (settings.CombatAdjust.Enabled.Value) modules.Add(new BoscaliSummer.Modules.CombatAdjust.CombatAdjustModule());
-            // Definition and prefab registration must match peers even when the local platform spawner is disabled.
+
             modules.Add(new BoscaliSummer.Modules.SeaStructures.SeaStructureContentModule());
-            // Every peer must know the mod's maps, or it cannot follow the host onto one.
+
             modules.Add(new BoscaliSummer.Modules.Maps.MapsModule());
             if (settings.SeaStructures.Enabled.Value) modules.Add(new BoscaliSummer.Modules.SeaStructures.SeaStructuresModule());
             if (settings.Weather.Enabled.Value) modules.Add(new WeatherModule());
 #if !PUBLIC_RELEASE
-            // The camera nomodkit films with: a development tool, idle until a script commands it.
+
             if (!Application.isBatchMode) modules.Add(new BoscaliSummer.Modules.Cinematography.CinematographyModule());
 #endif
             if (BoscaliSummer.Modules.Vanguard.VanguardModule.Available) modules.Add(new BoscaliSummer.Modules.Vanguard.VanguardModule());
             modules.Add(new BoscaliSummer.Modules.Skylark.SkylarkModule());
-            // Registers on every peer (network prefab), like the Skylark.
+
             modules.Add(new BoscaliSummer.Modules.Megaplane.MegaplaneModule());
             return modules.ToArray();
         }
@@ -219,7 +204,7 @@ namespace BoscaliSummer.Core
         private void OnMissionProfileChanged()
         {
             if (disposed) return;
-            // A module goes when the player switched it off, or when a module it needs went.
+
             var keep = new HashSet<string>(StringComparer.Ordinal);
             foreach (LoadedModule loaded in loadedModules)
                 if (MissionProfile.AllowsModule(loaded.Metadata.Id)) keep.Add(loaded.Metadata.Id);
@@ -230,7 +215,7 @@ namespace BoscaliSummer.Core
                     if (keep.Contains(loaded.Metadata.Id) && !keep.IsSupersetOf(loaded.Metadata.Dependencies))
                         changed = keep.Remove(loaded.Metadata.Id);
             }
-            // Remove all gameplay patches before tearing down any of their services.
+
             for (int i = loadedModules.Count - 1; i >= 0; i--)
                 if (!keep.Contains(loadedModules[i].Metadata.Id)) loadedModules[i].Harmony.UnpatchSelf();
             for (int i = loadedModules.Count - 1; i >= 0; i--)
@@ -261,7 +246,6 @@ namespace BoscaliSummer.Core
                 requested[i] = modules[i]?.Metadata ??
                     throw new ArgumentException("Module entries cannot be null.", nameof(modules));
 
-            // A module whose dependency is switched off in settings is left out, not fatal.
             var existing = new HashSet<string>(StringComparer.Ordinal);
             foreach (LoadedModule loaded in loadedModules) existing.Add(loaded.Metadata.Id);
             string[] missing = ModuleGraph.MissingDependencies(requested, existing);
@@ -324,8 +308,6 @@ namespace BoscaliSummer.Core
                 }
             }
 
-            // Hot-loading a cockpit option must not restart an ongoing match or clear world state.
-            // Existing services reset only at the actual mission/scene boundary.
             var addedIds = new HashSet<string>(StringComparer.Ordinal);
             foreach (LoadedModule candidate in candidates) addedIds.Add(candidate.Metadata.Id);
             sceneLifecycle.ResetModules(addedIds);
@@ -400,9 +382,6 @@ namespace BoscaliSummer.Core
                 Type patchType = patchTypes[i];
                 try
                 {
-                    // A patch class's static initializers otherwise run on the first call of the patched
-                    // native method, where a throw becomes a TypeInitializationException inside game code
-                    // on every call (issue #9: no gun pipper). Run them here so the module rolls back instead.
                     System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor(patchType.TypeHandle);
                     harmony.PatchAll(patchType);
                 }

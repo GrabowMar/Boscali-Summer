@@ -9,7 +9,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.CombatAdjust.Runtime
 {
-    /// <summary>Dev-only, hosted native missile collision regression. Changes only three disposable missiles.</summary>
     public static class MissileWaterProof
     {
         private static readonly FieldInfo ImpactFuse = AccessTools.Field(typeof(Missile), "impactFuse");
@@ -67,8 +66,7 @@ namespace BoscaliSummer.Modules.CombatAdjust.Runtime
                 if (missile == null || !missile.IsServer || missile.rb == null || missile.rb.isKinematic)
                     throw new InvalidOperationException("Native missile did not spawn as a dynamic server identity.");
                 missiles.Add(missile);
-                // Native StartMissile defers an owner-relative position update until FixedUpdate.
-                // Let it finish before the impact call; these missiles do not fly or seek meanwhile.
+
                 missile.enabled = false;
             }
             spawnedAt = Time.timeSinceLevelLoad;
@@ -120,7 +118,7 @@ namespace BoscaliSummer.Modules.CombatAdjust.Runtime
                 Application.SetStackTraceLogType(LogType.Warning, StackTraceLogType.Full);
                 Application.SetStackTraceLogType(LogType.Error, StackTraceLogType.Full);
                 Application.SetStackTraceLogType(LogType.Log, StackTraceLogType.Full);
-                Detect.Invoke(missile, null); // Actual installed native method, including the locally invoked RpcDetonate.
+                Detect.Invoke(missile, null);
             }
             finally
             {

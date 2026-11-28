@@ -6,9 +6,6 @@ using UnityEngine.UI;
 using BoscaliSummer.Modules.Wing.Domain;
 namespace BoscaliSummer.Modules.Wing.Presentation
 {
-    /// <summary>What the cursor is over on the maximized map (the 0.9 map layer's rule, spec WMC program §5): a point inside
-    /// the map rectangle, the unit of a map icon on top, and never a click through a foreground panel such as the WMC
-    /// bezel.</summary>
     internal static class WmcMapPointer
     {
         private static readonly List<RaycastResult> hits = new List<RaycastResult>();
@@ -20,7 +17,7 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             overIcon = false;
             if (map == null || !map.TryGetCursorCoordinates(out point)) return false;
             EventSystem events = EventSystem.current;
-            // Without an EventSystem (a rebuild) the map rectangle is authoritative.
+
             if (events == null) return true;
             var pointer = new PointerEventData(events) { position = Input.mousePosition };
             hits.Clear();
@@ -29,7 +26,7 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             foreach (RaycastResult hit in hits)
             {
                 if (hit.gameObject == null || !(hit.module is GraphicRaycaster raycaster)) continue;
-                // Transparent map areas expose HUD hits behind the map; only what is in front can block.
+
                 if (mapRaycaster != null && MapSelectionPolicy.IsBehindMap(raycaster.sortOrderPriority, raycaster.renderOrderPriority,
                         mapRaycaster.sortOrderPriority, mapRaycaster.renderOrderPriority)) continue;
                 MapIcon icon = hit.gameObject.GetComponentInParent<MapIcon>();
@@ -49,8 +46,7 @@ namespace BoscaliSummer.Modules.Wing.Presentation
                 return overMap;
             }
             hits.Clear();
-            // Empty map areas count even when their artwork is no raycast target. The game turns hit-testing off on the icons
-            // it has selected (the player's targets): those are found by distance instead (review P4 I4).
+
             unit = NearestSelected(map, out overIcon);
             return true;
         }

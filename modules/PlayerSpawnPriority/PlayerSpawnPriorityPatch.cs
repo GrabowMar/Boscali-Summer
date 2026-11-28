@@ -38,7 +38,6 @@ namespace BoscaliSummer.Modules.PlayerSpawnPriority
                     (occupant.transform.position - spawn.position).sqrMagnitude <= radius * radius))
                     return;
 
-                // The request is already past Spawner.AllowedToSpawn and loadout vetting.
                 __instance.ServerObjectManager.Destroy(occupant.gameObject);
                 __instance.Networkavailable = true;
             }

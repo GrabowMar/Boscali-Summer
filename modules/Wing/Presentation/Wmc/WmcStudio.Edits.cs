@@ -4,11 +4,8 @@ using BoscaliSummer.Modules.Wing.Domain;
 using BoscaliSummer.Modules.Wing.Runtime;
 namespace BoscaliSummer.Modules.Wing.Presentation
 {
-    // SQUADRON › STUDIO's edits: fields commit to the draft they were opened for; SAVE reads them first.
     internal sealed partial class WmcStudio
     {
-        // ---------------------------------------------------------------- edits
-
         private bool IsCurrent(string id) =>
             draft != null && id == draftSerial.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
@@ -51,7 +48,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             Edited();
         }
 
-        /// <summary>SAVE reads the fields first, so a click straight from a field keeps what was typed (0.9's rule).</summary>
         private void ReadFields()
         {
             if (draft == null || callsignField == null) return;

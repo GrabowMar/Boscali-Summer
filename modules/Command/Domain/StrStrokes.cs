@@ -3,29 +3,21 @@ using NOAvionics;
 
 namespace BoscaliSummer.Modules.Command.Domain
 {
-    /// <summary>Everything one lane bar needs: its rectangle, the value, the trend and the five inks.</summary>
     internal struct StrLane
     {
-        /// <summary>Track rectangle in canvas units, +Y up.</summary>
         public float X, Y, W, H;
-        /// <summary>Hostile share 0..1. NaN draws the hatched "not observed" track and no notch.</summary>
+
         public float Value;
-        /// <summary>Change of Value over the last review, -1..1. NaN draws no ghost trail.</summary>
+
         public float Trend;
-        /// <summary>Own end, hostile end, notch, ghost trail and sleeper tick colours.</summary>
+
         public Rgba Own, Hostile, Notch, Ghost, Tick;
     }
 
-    /// <summary>
-    /// Stroke helpers the shared kit does not have, with the kit's conventions: canvas units, +Y up, a non-finite input adds
-    /// nothing and returns true, false once the buffer is full. The kit file is not edited (it has a sibling copy in the Wing build).
-    /// </summary>
     internal static class StrStrokes
     {
-        /// <summary>Most quads LaneBar writes for a track up to 440 wide and 12 high.</summary>
         public const int LaneQuads = 64;
 
-        /// <summary>Most centre-line points an offensive takes; more are ignored.</summary>
         public const int MaxCurve = 17;
 
         private static readonly float[] bodyX = new float[MaxCurve], bodyY = new float[MaxCurve], bodyS = new float[MaxCurve];
@@ -34,7 +26,6 @@ namespace BoscaliSummer.Modules.Command.Domain
         private const float HatchSpacing = 8f, HatchWidth = 1.5f, TickWidth = 1f, NotchWidth = 2.5f, NotchHead = 4f, GhostWidth = 1.5f;
         private const int MaxGhostDashes = 20;
 
-        /// <summary>Dashed segment whose pattern starts phase canvas units into the dash cycle (so a caller can march it).</summary>
         public static bool DashedLine(AvQuadBuffer b, float ax, float ay, float bx, float by,
                                       float dash, float gap, float phase, float width, Rgba c)
         {
@@ -46,7 +37,7 @@ namespace BoscaliSummer.Modules.Command.Domain
             if (len < 1e-4f) return true;
 
             float cycle = dash + gap;
-            if (len / cycle > 8192f) return true;   // a pattern finer than that is a smear, not a line
+            if (len / cycle > 8192f) return true;
             float p = phase % cycle;
             if (p < 0f) p += cycle;
 
@@ -60,7 +51,6 @@ namespace BoscaliSummer.Modules.Command.Domain
             return true;
         }
 
-        /// <summary>Solid shaft and a solid triangular head ending exactly at (bx, by); the head is one quad.</summary>
         public static bool Arrow(AvQuadBuffer b, float ax, float ay, float bx, float by,
                                  float width, float head, Rgba c)
         {
@@ -71,7 +61,6 @@ namespace BoscaliSummer.Modules.Command.Domain
             return ok & Head(b, bx, by, baseX, baseY, ux, uy, h, c);
         }
 
-        /// <summary>Dashed shaft (with phase) and a solid head ending exactly at (bx, by).</summary>
         public static bool DashedArrow(AvQuadBuffer b, float ax, float ay, float bx, float by,
                                        float dash, float gap, float phase, float width, float head, Rgba c)
         {
@@ -82,15 +71,12 @@ namespace BoscaliSummer.Modules.Command.Domain
             return ok & Head(b, bx, by, baseX, baseY, ux, uy, h, c);
         }
 
-        /// <summary>45 degree lines rising to the right, spacing apart measured across the lines, clipped to the rectangle.</summary>
         public static bool HatchRect(AvQuadBuffer b, float x, float y, float w, float h,
                                      float spacing, float width, Rgba c)
         {
             if (Bad(x) || Bad(y) || Bad(w) || Bad(h) || Bad(spacing) || Bad(width)) return true;
             if (w <= 0f || h <= 0f || spacing <= 0f || width <= 0f) return true;
 
-            // The lines are y = x + k. The intercepts run from the bottom-right corner to the top-left one; a half step
-            // keeps the first and last line off the corner points, where they would have no length.
             float x1 = x + w, y1 = y + h;
             float kMin = y - x1, kMax = y1 - x;
             int n = Math.Max(1, (int)Math.Ceiling((kMax - kMin) / (spacing * Root2)));
@@ -105,7 +91,6 @@ namespace BoscaliSummer.Modules.Command.Domain
             return true;
         }
 
-        /// <summary>Hexagon outline, point up: the strike target glyph.</summary>
         public static bool Hex(AvQuadBuffer b, float cx, float cy, float r, float width, Rgba c)
         {
             if (Bad(cx) || Bad(cy) || Bad(r) || Bad(width) || r <= 0f) return true;
@@ -120,13 +105,11 @@ namespace BoscaliSummer.Modules.Command.Domain
             return ok;
         }
 
-        /// <summary>The tug-of-war lane: gradient track, sleeper ticks every 10 percent, notch with a triangle head, dashed ghost trail; hatched when Value is NaN.</summary>
         public static bool LaneBar(AvQuadBuffer b, in StrLane lane)
         {
             if (Bad(lane.X) || Bad(lane.Y) || Bad(lane.W) || Bad(lane.H) || lane.W <= 0f || lane.H <= 0f) return true;
             float x0 = lane.X, y0 = lane.Y, x1 = x0 + lane.W, y1 = y0 + lane.H;
 
-            // Not observed: no side, no notch, no trail; the hatch says "no data" without claiming a number.
             if (!float.IsFinite(lane.Value))
                 return HatchRect(b, x0, y0, lane.W, lane.H, HatchSpacing, HatchWidth, lane.Tick);
 
@@ -157,10 +140,6 @@ namespace BoscaliSummer.Modules.Command.Domain
             return ok;
         }
 
-        /// <summary>
-        /// A HOI4 battle-plan arrow along a centre line ending at its last point: a body that swells from the tail half width to the
-        /// neck half width, a head head-half wide and 1.5 times that long, a fill and an outline. Main thread only (shared scratch).
-        /// </summary>
         public static bool Offensive(AvQuadBuffer b, float[] xs, float[] ys, int n, float tail, float neck, float head, float width, Rgba fill, Rgba line)
         {
             if (xs == null || ys == null) return true;
@@ -174,7 +153,6 @@ namespace BoscaliSummer.Modules.Command.Domain
             }
             if (total < 1e-3f) return true;
 
-            // The body runs to the neck, the head's length short of the tip, cut mid-segment where it falls.
             float headLen = Math.Min(head * 1.5f, total * 0.45f), neckAt = total - headLen, s = 0f;
             int m = 0;
             bodyX[m] = xs[0]; bodyY[m] = ys[0]; bodyS[m++] = 0f;
@@ -204,7 +182,7 @@ namespace BoscaliSummer.Modules.Command.Domain
                 if (tl < 1e-6f) return ok;
                 float along = neckAt > 1e-6f ? bodyS[k] / neckAt : 1f;
                 float half = tail + (neck - tail) * along;
-                // The body firms up toward the head, so the push reads as a direction even without the chevrons.
+
                 var ink = new Rgba(fill.R, fill.G, fill.B, fill.A * (0.8f + 0.2f * along));
                 float nx = -ty / tl * half, ny = tx / tl * half;
                 float lx = bodyX[k] + nx, ly = bodyY[k] + ny, rx = bodyX[k] - nx, ry = bodyY[k] - ny;
@@ -218,7 +196,6 @@ namespace BoscaliSummer.Modules.Command.Domain
                 plx = lx; ply = ly; prx = rx; pry = ry; pInk = ink;
             }
 
-            // The head: a triangle from the neck to the tip, its base square to the last stretch.
             float nkX = bodyX[m - 1], nkY = bodyY[m - 1], hx = tipX - nkX, hy = tipY - nkY, hl = Len(hx, hy);
             if (hl < 1e-6f) return ok;
             float hnx = -hy / hl * head, hny = hx / hl * head;
@@ -232,10 +209,6 @@ namespace BoscaliSummer.Modules.Command.Domain
             return ok;
         }
 
-        /// <summary>
-        /// Three chevrons marching along a centre line toward its end, phase 0..1 of a cycle, size the chevron's half span. They keep out
-        /// of the last fifth (the head) and fade in and out at the ends of their run.
-        /// </summary>
         public static bool Chevrons(AvQuadBuffer b, float[] xs, float[] ys, int n, float phase, float size, float width, Rgba c)
         {
             if (xs == null || ys == null) return true;
@@ -272,7 +245,6 @@ namespace BoscaliSummer.Modules.Command.Domain
 
         private static float Len(float dx, float dy) => (float)Math.Sqrt(dx * dx + dy * dy);
 
-        // The head is a triangle written as one quad with the tip repeated; its base is the arrow's last h units.
         private static bool Head(AvQuadBuffer b, float tipX, float tipY, float baseX, float baseY, float ux, float uy, float h, Rgba c)
         {
             float hw = h * 0.5f, nx = -uy * hw, ny = ux * hw;

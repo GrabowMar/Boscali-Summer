@@ -3,12 +3,11 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Megaplane
 {
-    /// <summary>Separate soot columns from surviving powerplants and hull. At sea only the impact throws spray.</summary>
     internal sealed class MegaplaneWreckSmoke : MonoBehaviour
     {
         private const float LastEmission = 200f;
         private const int Budget = 360;
-        private readonly MeshFilter[] sources = new MeshFilter[3]; // Hull and a pod from each wing.
+        private readonly MeshFilter[] sources = new MeshFilter[3];
         private readonly bool[] overLand = new bool[3];
         private MegaplaneWreck wreck;
         private ParticleSystem smoke;
@@ -30,8 +29,7 @@ namespace BoscaliSummer.Modules.Megaplane
             host.ChooseSources(Quaternion.Inverse(impact.Rotation) * (impact.Contact - impact.Origin));
             host.CheckGround();
             if (impact.Age < .4f) host.ImpactCloud();
-            // Carry an existing column into a late join. Warm only the last few seconds
-            // at the settled source positions and never replay the initial contact burst.
+
             if (impact.Age > 12f)
             {
                 float start = Mathf.Max(0f, impact.Age - 16f);
@@ -106,8 +104,7 @@ namespace BoscaliSummer.Modules.Megaplane
                 MeshFilter source = sources[i];
                 if (source == null || source.sharedMesh == null) continue;
                 Vector3 point = source.transform.TransformPoint(source.sharedMesh.bounds.center);
-                // Water contact can throw a hull section onto a beach and a dry strike can
-                // toss one offshore. Check each actual source against the ground and water.
+
                 overLand[i] = point.y > Datum.LocalSeaY + 100f ||
                     Physics.Raycast(point + Vector3.up * 140f, Vector3.down, out RaycastHit hit, 265f,
                         PhysicsLayers.StaticsMask, QueryTriggerInteraction.Ignore) &&
@@ -128,7 +125,7 @@ namespace BoscaliSummer.Modules.Megaplane
             {
                 CheckGround();
                 nextGround = wreck.Settled ? LastEmission : age + .70f;
-                // Once all wet pieces have sunk, the short-lived spray can die by itself.
+
                 if (wreck.Settled && !overLand[0] && !overLand[1] && !overLand[2])
                 {
                     smoke.Stop(false, ParticleSystemStopBehavior.StopEmitting);

@@ -10,7 +10,6 @@ using UnityEngine.Rendering;
 
 namespace BoscaliSummer.Modules.Spooktober.Runtime
 {
-    /// <summary>Temporary, reversible occupation: win the ground fight, corrupt the base, keep a garrison to hold it.</summary>
     internal static class HellTerritory
     {
         internal sealed class Zone
@@ -114,7 +113,7 @@ namespace BoscaliSummer.Modules.Spooktober.Runtime
                 }
                 zone.Center = airbase.center.position.ToGlobalPosition();
                 bool owned = HellSide.Side.Owns(airbase.CurrentHQ);
-                if (zone.Controlled && !owned) Release(zone, false); // native recapture already chose its new owner
+                if (zone.Controlled && !owned) Release(zone, false);
                 if (owned && !zone.Controlled)
                 {
                     ReconcileDepots(zone);
@@ -134,12 +133,11 @@ namespace BoscaliSummer.Modules.Spooktober.Runtime
                     }
                     catch
                     {
-                        // Native capture changes CurrentHQ before notifying buildings; callbacks can fail after that change.
                         try { Restore(zone); }
                         catch (Exception rollback) { Plugin.Logger.LogError("[Spooktober] Hell capture rollback " + zone.Label + ": " + rollback); }
                         zone.Controlled = false;
                         zone.Progress = 0f;
-                        throw; // preserve the original native failure for the director and its normal cleanup
+                        throw;
                     }
                     if (HellSide.Side.Owns(airbase.CurrentHQ))
                     {
@@ -192,7 +190,7 @@ namespace BoscaliSummer.Modules.Spooktober.Runtime
             {
                 if (!(unit is GroundVehicle) || unit.disabled || unit.NetworkHQ == null) continue;
                 Vector3 delta = unit.transform.position - center;
-                if (Mathf.Abs(delta.y) > 120f) continue; // the pocket dimension above a base has its own ground forces
+                if (Mathf.Abs(delta.y) > 120f) continue;
                 delta.y = 0f;
                 if (delta.sqrMagnitude > square) continue;
                 if (HellSide.Side.Owns(unit.NetworkHQ)) attackers++;
@@ -203,7 +201,7 @@ namespace BoscaliSummer.Modules.Spooktober.Runtime
         private static void Release(Zone zone, bool restore)
         {
             if (restore) Restore(zone);
-            else ReconcileDepots(zone); // another faction may have recaptured it through the native capture service
+            else ReconcileDepots(zone);
             if (zone.Controlled)
             {
                 Liberated++;
@@ -222,7 +220,7 @@ namespace BoscaliSummer.Modules.Spooktober.Runtime
             if (HellSide.Side.Owns(zone.Base.CurrentHQ))
                 try { ((ICapturable)zone.Base).OnCapture(zone.Original); }
                 catch (Exception error) { failure = error; }
-            // A null owner returns before native building assignment. Also finish partial rollback if a building callback failed.
+
             FactionHQ owner = zone.Base.CurrentHQ;
             if (HellSide.Side.Owns(owner)) owner = zone.Original;
             if (zone.Base.buildings != null)
@@ -239,8 +237,7 @@ namespace BoscaliSummer.Modules.Spooktober.Runtime
         {
             if (owner != null) { building.NetworkHQ = owner; return; }
             FactionHQ previousOwner = building.NetworkHQ;
-            // Native Building.HQChanged dereferences the new HQ while damaged, even when restoring a neutral place.
-            // Keep the damage state, but suppress that invalid notification during the synchronous null-owner assignment.
+
             bool damaged = building.needsRepair;
             building.needsRepair = false;
             try { building.NetworkHQ = null; }
@@ -248,7 +245,7 @@ namespace BoscaliSummer.Modules.Spooktober.Runtime
             if (building.NetworkHQ == null && previousOwner != null)
             {
                 previousOwner.NotifyRepaired(building);
-                // Unit.HQChanged(null) skips faction callbacks; native rearmer searches do not recheck ownership.
+
                 foreach (Rearmer rearmer in building.GetComponentsInChildren<Rearmer>(true))
                     previousOwner.RearmMissionController?.DeregisterRearmer(rearmer);
             }
@@ -283,8 +280,7 @@ namespace BoscaliSummer.Modules.Spooktober.Runtime
             bool hasDepot = false;
             foreach (Building building in zone.Base.buildings) if (building is VehicleDepot) { hasDepot = true; break; }
             if (!hasDepot) return;
-            // Native HQChanged does not move depotSorted; otherwise the old side spends its supply spawning Hell vehicles.
-            // Resolve every list before mutation so a game-layout mismatch leaves existing registrations intact for rollback.
+
             var lists = new List<List<(VehicleDepot depot, float distance)>>();
             foreach (FactionHQ hq in DepotOwners()) lists.Add(Depots(hq));
             foreach (Building building in zone.Base.buildings)
@@ -328,7 +324,6 @@ namespace BoscaliSummer.Modules.Spooktober.Runtime
             }
         }
 
-        /// <summary>Build once. Ant arrival/coverage is vertex data; the shader owns the finite reveal.</summary>
         private static void Ground(Zone zone)
         {
             if (zone.Ground != null) return;
@@ -364,7 +359,7 @@ namespace BoscaliSummer.Modules.Spooktober.Runtime
                     var sample = zone.Infection.Sample(nx, nz);
                     arrival[index] = new Vector2(sample.Arrival * (HellInfection.Duration - 2f), sample.Coverage);
                     bool near = sample.Coverage > 0f;
-                    // Include one empty cell round the field so alpha reaches zero before a mesh boundary.
+
                     float step = 2f / (side - 1);
                     for (int oz = -1; oz <= 1 && !near; oz++)
                         for (int ox = -1; ox <= 1 && !near; ox++)
@@ -418,7 +413,7 @@ namespace BoscaliSummer.Modules.Spooktober.Runtime
                 if (!valid[a] || !valid[b] || !valid[c]) return;
                 float min = Mathf.Min(vertices[a].y, Mathf.Min(vertices[b].y, vertices[c].y));
                 float max = Mathf.Max(vertices[a].y, Mathf.Max(vertices[b].y, vertices[c].y));
-                if (max - min > 60f) return; // do not bridge a cliff or roof with a sheet
+                if (max - min > 60f) return;
                 triangles.Add(a); triangles.Add(b); triangles.Add(c);
             }
         }
@@ -435,7 +430,7 @@ namespace BoscaliSummer.Modules.Spooktober.Runtime
                     if (GameAssets.i == null || hit.collider.sharedMaterial == GameAssets.i.terrainMaterial) return true;
                     if (IsRoadSurface(hit.collider)) { paved = true; return true; }
                 }
-                from = hit.point + Vector3.down * .05f; // skip buildings; the crust follows terrain and paved roads
+                from = hit.point + Vector3.down * .05f;
             }
             return false;
         }
@@ -480,7 +475,6 @@ namespace BoscaliSummer.Modules.Spooktober.Runtime
             HellInfectionDamage.Clear(!restoreOwnership);
             foreach (Zone zone in Active)
             {
-                // A native callback can throw after changing ownership, before Controlled is committed.
                 if (restoreOwnership)
                     try { Restore(zone); }
                     catch (Exception error) { Plugin.Logger.LogError("[Spooktober] Hell territory restore " + zone.Label + ": " + error); }

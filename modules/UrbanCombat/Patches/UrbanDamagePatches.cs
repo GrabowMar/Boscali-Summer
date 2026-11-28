@@ -6,10 +6,6 @@ using HarmonyLib;
 
 namespace BoscaliSummer.Garrisons
 {
-    /// <summary>
-    /// Stages occupied shells as they take damage: scarred nests look burnt, ravaged ones
-    /// stop counting as siege strongpoints. Unoccupied shells miss one dictionary lookup.
-    /// </summary>
     [HarmonyPatch]
     internal static class ShellDamagePatch
     {
@@ -23,12 +19,6 @@ namespace BoscaliSummer.Garrisons
         }
     }
 
-    /// <summary>
-    /// Server-side strongpoint rule: an occupied shell under URBAN SIEGE has a structure
-    /// pool sized by its roof that only explosions wear, weighted by warhead blast power,
-    /// so bombs level it and missiles barely scratch it. Worn hits assert stepped HP and
-    /// skip vanilla; the final one levels the shell through vanilla's destroy path.
-    /// </summary>
     [HarmonyPatch]
     internal static class StrongpointDamagePatch
     {
@@ -51,10 +41,6 @@ namespace BoscaliSummer.Garrisons
         }
     }
 
-    /// <summary>
-    /// Records each server shockwave's blast power for the damage call vanilla makes on the
-    /// same target right after it (MapBuilding's own TakeShockwave is empty).
-    /// </summary>
     [HarmonyPatch]
     internal static class ShellShockwavePatch
     {
@@ -67,11 +53,6 @@ namespace BoscaliSummer.Garrisons
         }
     }
 
-    /// <summary>
-    /// Client-side guard: local damage is skipped on known strongpoint shells so client
-    /// guns never kill through the local copy and send the destroy command. Applies to
-    /// every occupied shell whatever the URBAN SIEGE toggle; the server decides.
-    /// </summary>
     [HarmonyPatch]
     internal static class StrongpointClientGuardPatch
     {
@@ -93,11 +74,6 @@ namespace BoscaliSummer.Garrisons
         }
     }
 
-    /// <summary>
-    /// Server-side guard on the client destroy command: an occupied shell is rejected,
-    /// closing the no-authority client-kill hole. Applies whatever the URBAN SIEGE
-    /// toggle; ordinary buildings keep the vanilla path untouched.
-    /// </summary>
     [HarmonyPatch]
     internal static class DestroyCommandGuardPatch
     {
@@ -124,10 +100,6 @@ namespace BoscaliSummer.Garrisons
         }
     }
 
-    /// <summary>
-    /// Kills the rooftop nest the instant its shell is destroyed instead of waiting for
-    /// the 2 s lifecycle tick. Server-only; clients follow through vanilla despawn.
-    /// </summary>
     [HarmonyPatch]
     internal static class ShellDestructPatch
     {

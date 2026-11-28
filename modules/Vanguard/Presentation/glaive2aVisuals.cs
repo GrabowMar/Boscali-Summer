@@ -6,7 +6,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Vanguard.Runtime
 {
-    // GLAIVE-2A presentation, every peer: arm unfold / rotor spin from the phase clock, client turret slew, launcher HUD.
     internal sealed partial class SentinelDrone
     {
         private const string HudOwner = "vanguard.glaive2a";
@@ -23,13 +22,13 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
                 return;
             }
             float now = Time.time, dt = Time.deltaTime;
-            if (!missile.IsServer) Pose(dt); // the host poses in its physics tick
+            if (!missile.IsServer) Pose(dt);
             float unfold = Unfold(now), spin = Spin(now);
             for (int i = 0; i < 4; i++)
             {
                 if (arms[i] != null) arms[i].localRotation = Quaternion.AngleAxis(armSwing[i] * unfold, armAxis[i]) * armRest[i];
                 if (rotors[i] == null) continue;
-                // Diagonal pairs counter-rotate (FL+RR one way, FR+RL the other).
+
                 rotorAngle[i] = (rotorAngle[i] + SentinelProfile.RotorRate * spin * dt * (i == 0 || i == 3 ? 1f : -1f)) % 360f;
                 rotors[i].localRotation = Quaternion.AngleAxis(rotorAngle[i], rotorAxis[i]) * rotorRest[i];
             }
@@ -43,7 +42,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             return dropAt < 0f ? unfold : unfold * (1f - SentinelProfile.Unfold(now - dropAt));
         }
 
-        // Only the launching pilot sees the line; one line per live sentry.
         private void Hud(float now)
         {
             if (now < nextHud) return;

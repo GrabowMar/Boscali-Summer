@@ -3,7 +3,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Megaplane
 {
-    /// <summary>Fit the matching broken faces to the flying aircraft and its departing native debris.</summary>
     internal sealed class MegaplaneAirframeSeams : MonoBehaviour
     {
         private sealed class Joint
@@ -56,7 +55,6 @@ namespace BoscaliSummer.Modules.Megaplane
 
         private void LateUpdate()
         {
-            // Native detach propagates to children before reparenting the falling assembly.
             if (!changed) return;
             changed = false;
             if (crash != null && crash.Impacted) return;

@@ -5,8 +5,6 @@ using UnityEngine;
 using BoscaliSummer.Modules.Wing.Domain;
 namespace BoscaliSummer.Modules.Wing.Presentation
 {
-    // SUPPLY LOADOUT editor HARDPOINTS: a station map beside the station table (each side of a pair has its own row, only ✕ empties
-    // one, a blocked station names what blocks it), and the store picker kept open below for the selected station.
     internal sealed partial class WmcLoadout
     {
         private const string EmptyStationText = "— EMPTY —";
@@ -28,11 +26,10 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             picker = Fold(f, new WmcStorePicker(f.Content, PickStore, TurnStores));
         }
 
-        /// <summary>The stations in words, the map and the picker for the selected station; the head counts stations once, as the metric does.</summary>
         private void RefreshHardpoints()
         {
             int stations = layout != null ? layout.Stations : 0;
-            // The card above names the airframe and fit; the head counts what is fitted.
+
             string note = layout != null ? LoadoutWords.Stations(summary) + " FITTED" : "";
             if (layout != null && summary.Blocked > 0)
                 note += " · " + AvNum.Fixed(summary.Blocked, 0) + " BLOCKED";
@@ -48,7 +45,7 @@ namespace BoscaliSummer.Modules.Wing.Presentation
                 mirroredStations.Add(layout.MirrorsPrevious(st));
             }
             hpBoard.SetStations(n, pylonCounts, mirroredStations);
-            // The selection: kept while it exists, else the first station that takes a store (the table turns to its page).
+
             if (selStation < 0 || selStation >= n)
             {
                 selStation = -1;
@@ -64,14 +61,12 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             RefreshPicker(n);
         }
 
-        /// <summary>A fitted station always opens (to change it); an empty one another store blocks takes nothing.</summary>
         private bool CanPick(int st)
         {
             if (layout == null || st < 0 || st >= layout.Stations) return false;
             return !(st < setOptions.Length && setOptions[st].IsEmpty && layout.BlockedBy(KnownKeys(), st) >= 0);
         }
 
-        /// <summary>A station's words: its store (or what blocks it, or EMPTY), and ✕ while a store is fitted.</summary>
         private void BindStation(int st)
         {
             int pylons = layout.PylonsAt(st);
@@ -97,12 +92,8 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             hpBoard.Bind(st, storeText, flies ? "ready" : fitted ? "caution" : "inert", fitted && !client, can, tip, link);
         }
 
-        // ---------------------------------------------------------------- saving
-
         private readonly List<string> standard = new List<string>();
 
-        /// <summary>Saves the edited keys. The first change starts the custom loadout (from the standard stores as edited); keys that
-        /// still equal the standard stores save nothing.</summary>
         private void Commit()
         {
             if (current != null)
@@ -117,22 +108,15 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             if (!same) current = WingLoadoutTemplates.Start(airframe, keys);
         }
 
-        // ---------------------------------------------------------------- symmetry pairs (the game's own link / split)
-
-        /// <summary>Pairs the player split, by their lower station; cleared with the airframe. <see cref="splitVersion"/> moves with it, so
-        /// the page redraws.</summary>
         private readonly HashSet<int> splitPairs = new HashSet<int>();
         private int splitVersion;
 
-        /// <summary>A pair is linked (a pick or ✕ fits both sides) until split, and only while both sides hold the same store: a saved
-        /// asymmetric fit opens split.</summary>
         private bool Linked(int st)
         {
             int p = layout != null ? layout.Partner(st) : -1;
             return p >= 0 && !splitPairs.Contains(Mathf.Min(st, p)) && layout.KeyOf(keys, st) == layout.KeyOf(keys, p);
         }
 
-        /// <summary>Split a linked pair; link a split one, the other side taking this side's store.</summary>
         private void ToggleLink(int st)
         {
             if (!Editable || st < 0 || st >= layout.Stations) return;
@@ -153,7 +137,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             WmcPanel.Instance?.Refresh();
         }
 
-        /// <summary>The keys with unknown stores left out (they never reach the launch, so they block nothing).</summary>
         private List<string> KnownKeys()
         {
             knownKeys.Clear();
@@ -163,7 +146,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
 
         private readonly List<string> knownKeys = new List<string>();
 
-        /// <summary>A click on the map or the table: the station is selected and the table turns to its page.</summary>
         private void SelectStation(int st)
         {
             if (layout == null || st < 0 || st >= layout.Stations) return;
@@ -180,8 +162,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             WmcPanel.Instance?.Refresh();
         }
 
-        // ---------------------------------------------------------------- the store picker
-
         private struct PickerEntry
         {
             public string Key, Name, Verdict, Level, Tip;
@@ -190,8 +170,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
 
         private readonly List<PickerEntry> entries = new List<PickerEntry>();
 
-        /// <summary>The stores the selected station can carry that fly, then nuclear ones the mission holds back (pickable, they launch
-        /// empty until they clear); EMPTY ends the list. A station another store blocks says so instead; a client sees why it cannot edit.</summary>
         private void RefreshPicker(int stations)
         {
             entries.Clear();
@@ -221,7 +199,7 @@ namespace BoscaliSummer.Modules.Wing.Presentation
                 foreach (WingLoadoutCatalog.StoreOption o in stores)
                 {
                     StoreVerdict v = StoreRules.Check(WingLoadoutCatalog.FactsOf(o, hq), mission);
-                    // Only what can be fitted is listed: a store the build lacks, the game switched off or the mission restricts is not.
+
                     if (!StoreRules.Pickable(v) || (v == StoreVerdict.Ok ? 0 : 1) != pass) continue;
                     entries.Add(new PickerEntry
                     {
@@ -249,7 +227,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             WmcPanel.Instance?.Refresh();
         }
 
-        /// <summary>A cell of the picker (its index in the whole list): the store, or EMPTY.</summary>
         private void PickStore(int i)
         {
             if (!Editable || selStation < 0 || i < 0 || i >= entries.Count) return;
@@ -265,7 +242,7 @@ namespace BoscaliSummer.Modules.Wing.Presentation
                 WingToast.Show(StoreWords.Why(StoreVerdict.Blocked, 0));
                 return;
             }
-            // A blocked other side stays as it was; the pair then reads split.
+
             if (linked) emptied += Mathf.Max(0, layout.Pick(keys, layout.Partner(selStation), entries[i].Key, KnownKeys()));
             Commit();
             if (emptied > 0)

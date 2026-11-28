@@ -9,7 +9,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
 {
     internal enum ApCommand : byte { Level, Heading, Altitude, VerticalSpeed, Speed, Off }
 
-    /// <summary>Player commands shared by the radial and the hotkeys.</summary>
     internal static class WingCommands
     {
         public static void Autopilot(ApCommand c)
@@ -27,8 +26,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             }
         }
 
-        /// <summary>Wingmen always launch from a field (the picked one, else the nearest friendly one).</summary>
-        /// <summary>Wingmen always launch from a field (the picked one, else the nearest friendly one).</summary>
         public static void Call(int n) => WingOrders.Run(new WingOrder { Kind = OrderKind.Call, Number = n });
 
         public static void NextField()
@@ -56,17 +53,14 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             if (w?.Selection != null) SetSpacing((SpacingPreset)(((int)w.Selection.Spacing + 1) % 4));
         }
 
-        /// <summary>The whole wing home to the reserve (spec M3 §4).</summary>
         public static void Rtb() => Rtb(default);
 
         public static void Rtb(WingScope scope) => WingOrders.Run(WingOrder.Of(OrderKind.Rtb, scope));
 
         public static void Refit(WingScope scope) => WingOrders.Run(WingOrder.Of(OrderKind.Refit, scope));
 
-
         public static void Dismiss() => WingOrders.Run(WingOrder.Of(OrderKind.Dismiss));
 
-        /// <summary>The grid orders TACTICAL's grid and the call ladder run the same way. Detach and Dismiss differ per caller and stay at the call sites.</summary>
         public static void RunGrid(GridOrder order, WingScope scope)
         {
             switch (order)
@@ -92,7 +86,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
 
         public static float MoveAheadMetres = 10000f, PatrolHalfMetres = 10000f, OrderHeightMin = 50f, ScoutAheadMetres = 20000f;
 
-        /// <summary>The wing orbits the point below the player (spec M4 §2.4).</summary>
         public static void OrbitHere() => OrbitHere(default);
 
         public static void OrbitHere(WingScope scope) => Order(p => WingTask.Orbit(Point(p, 0f, 0f)), scope);
@@ -123,12 +116,11 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             f = f.SqrLength > 1e-4f ? f.Normalized : Vec3.Forward;
             Vec3 there = at + f * forward + new Vec3(f.Z, 0f, -f.X) * right;
             Waypoint w = Waypoint.At(there.X, there.Z);
-            // The player's height only when flying: from the runway the wing keeps its own (review M4a I2d).
+
             w.Altitude = p.radarAlt > OrderHeightMin ? at.Y : float.NaN;
             return w;
         }
 
-        /// <summary>A task built from the player's aircraft, for the whole wing (spec M4 §2.4).</summary>
         private static void Order(Func<Aircraft, WingTask> make, WingScope scope)
         {
             if (!Ready(out WingService w)) return;
@@ -146,13 +138,10 @@ namespace BoscaliSummer.Modules.Wing.Presentation
 
         public static float GoHighMetres = 300f, GoLowMetres = -150f;
 
-        /// <summary>Spec M5 §10.1.</summary>
         public static void Stack(float metres, string what) => WingOrders.Run(new WingOrder { Kind = OrderKind.Stack, Number = metres, Text = what });
 
-        /// <summary>Spec M5 §10.4: Buster (no afterburner) or Gate (afterburner allowed).</summary>
         public static void Afterburner(bool allowed) => WingOrders.Run(new WingOrder { Kind = OrderKind.Afterburner, Flag = allowed });
 
-        /// <summary>Spec M5 §10.2: the second element attacks your targets; the first stays with you.</summary>
         public static void BuddyAttack()
         {
             if (!Ready(out WingService w) || w.Player == null) return;
@@ -162,7 +151,7 @@ namespace BoscaliSummer.Modules.Wing.Presentation
                 WingToast.Show("Buddy attack: select a target first");
                 return;
             }
-            // The second pair of the shape attacks; the first stays with you (spec M5 §10.2).
+
             var pair = new List<uint>();
             foreach (WingMember m in w.Members)
                 if (m.Sendable && w.PairOf(m) == 1 && (object)m.Aircraft != null) pair.Add(m.Aircraft.persistentID.Id);
@@ -174,7 +163,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             WingOrders.Run(new WingOrder { Kind = OrderKind.Attack, Units = Ids(targets), Scope = WingScope.OfMembers(pair.ToArray()) });
         }
 
-        /// <summary>The player's selected enemy targets, split across the wing (spec M5, M5b).</summary>
         public static void AttackTarget() => AttackTarget(default);
 
         public static void AttackTarget(WingScope scope)
@@ -189,7 +177,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             WingOrders.Run(new WingOrder { Kind = OrderKind.Attack, Units = Ids(targets), Scope = scope });
         }
 
-        /// <summary>At most <see cref="WingOrder.MaxUnits"/> units as persistent ids.</summary>
         private static uint[] Ids(List<Unit> units)
         {
             int n = Math.Min(units.Count, WingOrder.MaxUnits);
@@ -198,7 +185,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             return ids;
         }
 
-        /// <summary>Spec M5 §9.2: one missile from every wingman with your target in envelope.</summary>
         public static void Splash() => Splash(default);
 
         public static void Splash(WingScope scope)
@@ -215,10 +201,8 @@ namespace BoscaliSummer.Modules.Wing.Presentation
 
         public static void ClearMySix() => WingOrders.Run(WingOrder.Of(OrderKind.ClearSix));
 
-        /// <summary>Spec M7 §1.5: the first wingman flying with the wing calls the nearest air threat's BRA from you.</summary>
         public static void BogeyDope() => WingOrders.Run(WingOrder.Of(OrderKind.BogeyDope));
 
-        /// <summary>The Bogey Dope answer on the radio (false with the reason when nobody can answer).</summary>
         public static bool BogeyDopeCall(WingService w, out string answer)
         {
             WingChatter radio = WingChatter.Instance;
@@ -243,7 +227,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
 
         public static void EscortMe() => WingOrders.Run(WingOrder.Of(OrderKind.EscortMe));
 
-        /// <summary>The configured airframe to call, or null for the player's own type.</summary>
         public static AircraftDefinition CallAirframe()
         {
             string name = WingSettings.Instance.CallAirframe.Value;

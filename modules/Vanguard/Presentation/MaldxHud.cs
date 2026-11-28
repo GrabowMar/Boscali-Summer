@@ -4,10 +4,6 @@ using BoscaliSummer.Modules.Vanguard.Networking;
 
 namespace BoscaliSummer.Modules.Vanguard.Presentation
 {
-    /// <summary>
-    /// MALD-X notices on channel vg.maldx (every peer, from MaldxNet events). Launch and loss go to the launching
-    /// pilot; exposures to every pilot of the bait's side (the map icon comes from the game's tracking database).
-    /// </summary>
     internal static class MaldxHud
     {
         private const string Channel = "vg.maldx";

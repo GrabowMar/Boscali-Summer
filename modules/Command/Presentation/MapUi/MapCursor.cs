@@ -6,13 +6,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 {
-    /// <summary>
-    /// The cursor tells what the mouse would do now. Off the big map it is the themed arrow. On it, a drag shows its gesture
-    /// (orbit, pan, box add / drop); an armed tool shows the placing reticle; a dense stack shows the stack glyph; a contact or
-    /// airbase under the pointer shows select brackets (or drop mark when already selected); Shift / Ctrl / Alt modifiers preview
-    /// their drag mode; a commanding selection over ground shows the move diamond; bare ground shows the map crosshair.
-    /// It only reads the input rules (<see cref="MfdMapInteractions"/>, <see cref="ReliefNavigator"/>), never decides one.
-    /// </summary>
     internal static class MapCursor
     {
         private const float HoverRefresh = .1f;
@@ -35,7 +28,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             ModCursor.Base = on ? CursorShape.Arrow : CursorShape.None;
             if (MapUiPointer.WindowHoldsMouse())
             {
-                // A big window or the C menu owns the pointer: the shape the window claims, else the base arrow; a pad menu's blank is left alone.
                 if (ModCursor.Window != CursorShape.None) ModCursor.Set(ModCursor.Window);
                 else if (ModCursor.Current != CursorShape.Blank) ModCursor.Restore();
                 leftOnMap = false;
@@ -74,12 +66,11 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             if (Input.GetMouseButtonDown(0)) { leftDown = mouse; leftOnMap = overMap; }
             if (!Input.GetMouseButton(0)) leftOnMap = false;
 
-            // A drag keeps its glyph wherever the pointer wanders.
             if (ReliefNavigator.Turning) return CursorShape.Orbit;
             if (ReliefNavigator.Grabbing) return CursorShape.Grab;
             MapBoxMode dragging = MfdMapInteractions.BoxDragging;
             if (dragging != MapBoxMode.None) return dragging == MapBoxMode.Drop ? CursorShape.BoxDrop : CursorShape.BoxAdd;
-            // The flat map pans natively on a left drag that does not box.
+
             if (leftOnMap && !MfdTerrainRelief.IsDrawing && !MapTool.IsClick(leftDown, mouse)) return CursorShape.Grab;
 
             if (!overMap)
@@ -102,7 +93,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             return right == MapRightClick.Wing || right == MapRightClick.Native ? CursorShape.Move : CursorShape.Ground;
         }
 
-        // The icon scans walk the map icons: redo only when the pointer moves, or ten times a second for moving contacts.
         private static void RefreshHover(DynamicMap map, Vector2 mouse)
         {
             if ((mouse - hoverAt).sqrMagnitude > 1f || Time.unscaledTime >= hoverUntil)

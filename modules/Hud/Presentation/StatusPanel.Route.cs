@@ -9,10 +9,6 @@ using static BoscaliSummer.Core.Contracts.ScopeTone;
 
 namespace BoscaliSummer.Modules.Hud.Presentation
 {
-    // The ROUTE slot (HUD zones, 2026-11-16): the left column's 281 x 133 face under the NOTICE line, showing the first live of APPROACH, DOCK, CARGO, OBJECTIVE (ScopePick.Route) as a compact card: the page header's shelf (its caption, and the page's headline as the status), four rows and a bar line. It reads what the four
-    // full pages read (ScopeFeeds, the pages' own number formats and rules) and draws none of their plots: APPROACH has a small ILS cross, DOCK a small funnel dial, OBJECTIVE a small bearing dial, CARGO none. The board shows none
-    // of the four (2026-11-16): this face is ROUTE. The pages stay polled every present, with the board on or off (Present / PollRoutePages), so the slot sees them live either way. It lives in the cue tree's gate (HUD up, corners on, not suppressed), has its own root, follows the sway and redraws only when
-    // the numbers it shows, its place or the canvas moved (a signature, checked at the 10 Hz tick). Rows with no source in the scope (DOCK FLOW, CARGO OBJ, OBJECTIVE ETA) are not drawn.
     internal sealed partial class StatusPanel
     {
         private const int RouteQuads = 480;
@@ -21,23 +17,21 @@ namespace BoscaliSummer.Modules.Hud.Presentation
         private AvVector routeVector;
         private ScopeText routeText;
         private ScopeCanvas routeCanvas;
-        /// <summary>The first live face as of the last present, and whether there is one.</summary>
+
         private ScopePage routeFace;
         private bool routeLive;
         private AvUnits routeUnits;
-        /// <summary>What the last paint drew: whether it is up, the face, its top, the canvas size and the signature of the values.</summary>
+
         private bool routeDrawn;
         private ScopePage routeFaceDrawn;
         private float routeTop;
         private Vector2 routeCanvasSeen;
         private int routeSig;
 
-        /// <summary>The offline check reads these: the face drawn (when one is up), and where its top fell.</summary>
         internal bool RouteDrawn => routeDrawn;
         internal ScopePage RouteFaceDrawn => routeFaceDrawn;
         internal float RouteTop => routeTop;
 
-        /// <summary>Which face is live, from what every page's last poll said.</summary>
         private void UpdateRoute()
         {
             int mask = 0;
@@ -48,7 +42,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             routeLive = ScopePick.Route((ushort)mask, out routeFace);
         }
 
-        /// <summary>With the board switched off nothing polls the pages: the four faces' pages still do, silently (the board's notices stay with the board).</summary>
         private void PollRoutePages(float clock)
         {
             if (pages == null) return;
@@ -60,13 +53,12 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             UpdateRoute();
         }
 
-        /// <summary>Every frame (<paramref name="tick"/> false) and at the end of every present (true), with the corners in charge, after the cue stack: place the face under the NOTICE line and draw it when its values moved.</summary>
         private void RouteFrame(bool tick)
         {
             if (!routeLive || canvasRect == null) { HideRoute(); return; }
             float canvasW = canvasRect.rect.width;
             ZoneRect zone = HudZones.Ref(HudZone.Route, canvasW / baseUnit);
-            // A fixed home: the zone's top. The NOTICE line yields to it (PaintCues, HudZones.NoticeFits); the slot never slides.
+
             float top = Mathf.Round(zone.Y);
             Vector2 canvasSize = canvasRect.rect.size;
             bool moved = !routeDrawn || routeFaceDrawn != routeFace || top != routeTop || canvasSize != routeCanvasSeen;
@@ -85,7 +77,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             routeDrawn = false;
         }
 
-        /// <summary>Nothing of the slot is up (corners off, or a paint failed).</summary>
         private void StandDownRoute()
         {
             HideRoute();
@@ -123,7 +114,7 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             else if (routeFace == ScopePage.Cargo) { ok = ScopeFeeds.TryRead(out cargo) && CargoManifestRules.Present(cargo); sig = ok ? CargoSig(cargo) : 0; }
             else { ok = ScopeFeeds.TryRead(out objective) && objective.Id != 0; sig = ok ? ObjectiveSig(objective) : 0; }
             if (!ok) { HideRoute(); return; }
-            // The shelf's status is the face's page headline (refit 5.4); its beat counts while it flashes (and on DOCK's ENGAGE, whose call box pulses).
+
             ScopeHeadline hl = HeadlineOf(pages[(int)routeFace]);
             int beat = (int)(Time.unscaledTime * FlashHz * 2f) & 1;
             bool beats = hl.Flash && (hl.Tone == Amber || hl.Tone == Red) || routeFace == ScopePage.Dock && dock.Phase == DockPhase.Engage;
@@ -137,7 +128,7 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             ScopeCanvas g = routeCanvas;
             g.Furniture = furniture;
             g.Begin(Palette(), baseUnit, Whole(canvasH), pixel);
-            g.Origin(zone.X, top);      // everything below is in the slot's own units (RouteLayout)
+            g.Origin(zone.X, top);
             HeaderShelf(g, RouteLayout.W, RouteCaption(routeFace), hl.Text, hl.Tone, hl.Flash, beat == 0);
             if (routeFace == ScopePage.Approach) PaintApproach(g, approach);
             else if (routeFace == ScopePage.Dock) PaintDock(g, dock, beat);
@@ -163,17 +154,10 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             routeSig = 0;
         }
 
-        // ------------------------------------------------------------------------------------------------ shared parts
-
         private const float RowMid = RouteLayout.RowH * 0.5f;
 
-        /// <summary>The card's caption (refit 5.4, design call D6): what the shelf says before the page's headline.</summary>
         private static string RouteCaption(ScopePage face) => face == ScopePage.Approach ? "APP" : face == ScopePage.Dock ? "DOCK" : face == ScopePage.Cargo ? "DROP" : "OBJ";
 
-        /// <summary>
-        /// A row: the label (LABEL DIM) at the left of <paramref name="r"/>, the value (BODY bold in <paramref name="tone"/>) and its unit (LABEL DIM, 4 after it) at the right edge. The value and the unit may be scratch spans:
-        /// they are drawn by this very call.
-        /// </summary>
         private static void RouteRow(ScopeCanvas g, in BoardRect r, string label, ReadOnlySpan<char> value, ReadOnlySpan<char> unit, ScopeTone tone)
         {
             float y = r.Y + RowMid, x = r.Right;
@@ -182,7 +166,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             g.Text(value, x, y, tone, HudType.Body, ScopeAlign.Right, true);
         }
 
-        /// <summary>A <see cref="RouteRow"/> of a distance in the player's units, its figure and its unit apart.</summary>
         private static void RouteDistance(ScopeCanvas g, in BoardRect r, string label, float metres, AvUnits u, ScopeTone tone)
         {
             ReadOnlySpan<char> s = ScopeStr.Distance("", metres, u, 8);
@@ -190,7 +173,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             RouteRow(g, r, label, s.Slice(0, k), s.Slice(k), tone);
         }
 
-        /// <summary>How many leading characters of <paramref name="s"/> are its figure (digits, '.', ',' and '-'): the rest is its unit.</summary>
         private static int Figure(ReadOnlySpan<char> s)
         {
             int k = 0;
@@ -198,7 +180,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             return k;
         }
 
-        /// <summary>The card's one hero figure: <paramref name="s"/>'s figure EMPHASIS bold in <paramref name="tone"/> at (<paramref name="x"/>, middle <paramref name="y"/>), its unit LABEL DIM 4 after it. Returns the width.</summary>
         private static float Hero(ScopeCanvas g, float x, float y, ReadOnlySpan<char> s, ScopeTone tone)
         {
             int k = Figure(s);
@@ -207,9 +188,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             return w;
         }
 
-        // ------------------------------------------------------------------------------------------------ APPROACH
-
-        /// <summary>Pixels per dot of the ILS cross: two dots either side of the centre, the scales' ends 2.6 dots out (<see cref="ApproachMath.LocDots"/>).</summary>
         private const float ApproachDot = 20f;
 
         private static int ApproachSig(in ApproachScope d)
@@ -217,7 +195,7 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             unchecked
             {
                 int h = (int)d.Stage * 4 + (d.Pad ? 1 : 0) + (d.HasIls ? 2 : 0);
-                h = h * 31 + (int)Math.Round(ApproachMath.LocDots(d.LocDeg) * ApproachDot);      // a pixel of the diamond
+                h = h * 31 + (int)Math.Round(ApproachMath.LocDots(d.LocDeg) * ApproachDot);
                 h = h * 31 + (int)Math.Round(ApproachMath.GsDots(d.GsDeg) * ApproachDot);
                 h = h * 31 + (int)(d.DistanceM / 20f);
                 h = h * 31 + (int)Math.Round(d.SinkMps * 10f);
@@ -226,10 +204,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             }
         }
 
-        /// <summary>
-        /// APPROACH, mostly a picture: the ILS cross at the left, and beside it the runway (or pad), the distance to the threshold (the hero), the sink rate, and a bar that fills as the distance closes (from 10 km; a pad
-        /// from 2 km: the INTERCEPT stage's own scale). The shelf's status is the page's headline (GEAR, FAST, a deviation, else the stage).
-        /// </summary>
         private void PaintApproach(ScopeCanvas g, in ApproachScope d)
         {
             AvUnits u = routeUnits;
@@ -242,10 +216,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             g.Bar(r0.X, RouteLayout.BarY, r0.W, 3f, ApproachMath.StageProgress(ApproachStage.Intercept, d.Pad, d.DistanceM, 0f, 0f, 0f, 0f), Ink);
         }
 
-        /// <summary>
-        /// The cross: the centre ring is the aircraft, the diamond where the path lies against it (right of and below the centre when the aircraft is left and high, as the old page's funnel had it), amber once a
-        /// deviation is a caution. Over a pad the mark is the pad itself, nose up, the cross's arm standing for the distance left (never less than 50 m). In the flare and on the roll-out there is no beam to show.
-        /// </summary>
         private static void ApproachCross(ScopeCanvas g, in ApproachScope d)
         {
             const float R = 52f;
@@ -271,9 +241,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             }
         }
 
-        // ------------------------------------------------------------------------------------------------ DOCK
-
-        /// <summary>The numbers the face shows, a little finer than it shows them (feet are three to the metre; the probe moves a pixel per 0.6 m).</summary>
         private static int DockSig(in DockScope d)
         {
             unchecked
@@ -290,10 +257,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             }
         }
 
-        /// <summary>
-        /// DOCK: the funnel dial at the left (the funnel's one home), and beside it the tanker, the range (the hero; the fuel taken while it transfers), CLOSING and OFFSET. On ENGAGE the last row is the call to hold, an
-        /// outline pulsing on <paramref name="beat"/> (refit C6); while it transfers a bar fills toward the target (FLOW has no source in <see cref="DockScope"/>).
-        /// </summary>
         private void PaintDock(ScopeCanvas g, in DockScope d, int beat)
         {
             AvUnits u = routeUnits;
@@ -309,7 +272,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             RouteRow(g, RouteLayout.RowBesideDial(2), "CLOSING", ScopeStr.Cat("", cv, cv < 10f ? 1 : 0, null), DockPage.ClosureUnitOf(u), fast ? Amber : Ink);
             if (d.Phase == DockPhase.Engage)
             {
-                // The call box (refit C6): an outline in HI pulsing on the beat, no fill.
                 string call = d.ServiceZone ? "HOLD STEADY" : "HOLD BRAKE";
                 float cw = g.Text(call, r3.X + 5f, r3.Y + RowMid, Hi, HudType.Value, ScopeAlign.Left, true);
                 g.Box(r3.X, r3.Y + RowMid - 13f, cw + 10f, 26f, Hi, beat == 0 ? 1f : 0.4f);
@@ -322,7 +284,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             }
         }
 
-        /// <summary>The dial: the metre rings' outer bound, the funnel ring at the page's scale, the contact point and the probe (the page's bullseye at half size, no silhouette, no directors).</summary>
         private static void DockDial(ScopeCanvas g, in DockScope d, bool bad)
         {
             const float R = 50f, S = R / DockMath.BullseyeR;
@@ -340,8 +301,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             if (off) g.Ring(cx + dx, cy + dy, 3f, Amber); else g.Ring(cx + dx, cy + dy, 3f, dn, 1f, 1f, dn, 1f);
         }
 
-        // ------------------------------------------------------------------------------------------------ CARGO (DROP)
-
         private static int CargoSig(in CargoScope d)
         {
             float t = CargoManifestRules.WindowSeconds(d);
@@ -350,12 +309,11 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             return unchecked(((((((flags * 31 + (int)d.Kind) * 31 + d.Ammo) * 31 + d.Max) * 31 + window) * 31 + (int)(d.DistanceM / 5f)) * 31 + (int)Math.Round(d.BearingDeg)) * 31 + (int)(d.ReachM / 10f));
         }
 
-        /// <summary>DROP, full width (glyphs at 8, words at 22): the light with what holds the drop and the seconds until the zone comes into reach, the distance (the hero) with its steer, REACH while known, and the load.</summary>
         private void PaintCargo(ScopeCanvas g, in CargoScope d)
         {
             const float TextX = 22f, W = RouteLayout.W;
             AvUnits u = routeUnits;
-            // Row 0: the jump light, the hint, and the seconds until the zone comes into reach (or that it is not closing).
+
             float y = RouteLayout.Row(0).Y + RowMid;
             CargoLight light = CargoManifestRules.Light(d);
             ScopeTone lt = light == CargoLight.Green ? Hi : light == CargoLight.Amber ? Amber : Red;
@@ -366,7 +324,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             else if (cleared && t > 0f) rw = g.Text(OpsScopeWords.Clock(t), W, y, Hi, HudType.Value, ScopeAlign.Right, true);
             g.FitText(CargoManifestRules.Hint(d), TextX, y, W - TextX - rw - (rw > 0f ? 8f : 0f), Ink, HudType.Body, HudType.Label);
 
-            // Row 1: the distance and the steer to the zone.
             if (d.HasZone)
             {
                 float ny = RouteLayout.Row(1).Y + RowMid;
@@ -377,18 +334,13 @@ namespace BoscaliSummer.Modules.Hud.Presentation
                 g.Chevron(W - dw - 10f, ny, d.BearingDeg, 5f, st, true);
             }
 
-            // Row 2: how far a release from here reaches, while it is known.
             if (d.HasZone && d.HasReach) RouteDistance(g, Gutter(RouteLayout.Row(2), TextX), "REACH", d.ReachM, u, CargoManifestRules.InRange(d) ? Hi : Ink);
 
-            // Row 3: the load.
             RouteRow(g, Gutter(RouteLayout.Row(3), TextX), CargoManifestRules.KindWord(d.Kind), ScopeStr.Cat("", d.Ammo, "/", d.Max, null), default, Ink);
         }
 
         private static BoardRect Gutter(in BoardRect r, float x) => new BoardRect(r.X + x, r.Y, r.W - x, r.H);
 
-        // ------------------------------------------------------------------------------------------------ OBJECTIVE
-
-        /// <summary>The nearest known air-defence ring of any kind to the pilot, -1 when none.</summary>
         private static int NearestRing(in ObjectiveScope d)
         {
             int best = -1;
@@ -414,17 +366,12 @@ namespace BoscaliSummer.Modules.Hud.Presentation
                 (int)Math.Round(ObjectiveMath.Relative(ObjectiveMath.Bearing(d.X - d.OwnX, d.Z - d.OwnZ), d.OwnHeading) / 3f)) * 31 + (int)Math.Ceiling(d.Left)) * 31 + (int)(d.Radius / 10f)) * 31 + threat);
         }
 
-        /// <summary>
-        /// OBJECTIVE: the contract's title, the distance (the hero) with the deadline and a small bearing dial (its ring is the in-zone home), the nearest known air-defence ring, the zone and the hold's progress (a bar on the
-        /// bar line). What keeps the hold from counting is the shelf's status (the page's headline). The deadline stands in for ETA: the scope has no travel time.
-        /// </summary>
         private void PaintObjective(ScopeCanvas g, in ObjectiveScope d)
         {
             const float W = RouteLayout.W, DialX = W - 20f;
             AvUnits u = routeUnits;
             g.FitText(d.Title, 0f, RouteLayout.Row(0).Y + RowMid, W - 44f, Ink, HudType.Body, HudType.Label);
 
-            // Row 1: the distance to the zone's edge (its centre once inside), the deadline and the bearing dial.
             float ny = RouteLayout.Row(1).Y + RowMid, own = ObjectiveMath.Distance(d.OwnX, d.OwnZ, d.X, d.Z);
             bool inZone = own <= d.Radius;
             if (d.HasMarker)
@@ -447,7 +394,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
                 g.Text("DUE", rx - cw - 4f, ny, Dim, HudType.Label, ScopeAlign.Right);
             }
 
-            // Row 2: the nearest known ring and how far it is (AMBER inside its reach).
             int ring = NearestRing(d);
             if (ring >= 0)
             {
@@ -455,7 +401,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
                 RouteDistance(g, RouteLayout.Row(2), ObjectiveMath.Kind(d.Rings[ring].Kind), e.DistanceM, u, e.Inside ? Amber : Ink);
             }
 
-            // Row 3: the zone's radius, and the hold's progress (its bar on the bar line).
             float y3 = RouteLayout.Row(3).Y + RowMid;
             float zw = g.Text("ZONE", 0f, y3, Dim, HudType.Label);
             g.Text(ScopeStr.Distance("", d.Radius, u, 8), zw + 6f, y3, Ink, HudType.Body);

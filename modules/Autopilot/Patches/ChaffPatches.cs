@@ -6,7 +6,6 @@ using HarmonyLib;
 
 namespace BoscaliSummer.Modules.Autopilot.Patches
 {
-    /// <summary>The chaff dispenser is one more stop of the game's Next Countermeasure cycle on the local aircraft (GitHub issue 10).</summary>
     [HarmonyPatch(typeof(CountermeasureManager), nameof(CountermeasureManager.NextCountermeasure))]
     internal static class ChaffNextPatch
     {
@@ -25,7 +24,6 @@ namespace BoscaliSummer.Modules.Autopilot.Patches
         }
     }
 
-    /// <summary>While chaff is the selected countermeasure the countermeasure button runs the dispenser; the game's own trigger stays down.</summary>
     [HarmonyPatch(typeof(Aircraft), nameof(Aircraft.Countermeasures))]
     internal static class ChaffTriggerPatch
     {
@@ -44,7 +42,6 @@ namespace BoscaliSummer.Modules.Autopilot.Patches
         }
     }
 
-    /// <summary>Every flare (any aircraft's) burns bigger and stays a few pixels on screen at range: easier to spot (2026-10-27). Looks only.</summary>
     [HarmonyPatch(typeof(IRFlare), nameof(IRFlare.LaunchFlare))]
     internal static class FlareLookPatch
     {
@@ -58,7 +55,6 @@ namespace BoscaliSummer.Modules.Autopilot.Patches
         }
     }
 
-    /// <summary>Everything that asks the game which countermeasure is active (its cockpit indicator, the TAC BOARD, the C menu) hears chaff while it is selected.</summary>
     [HarmonyPatch(typeof(CountermeasureManager), nameof(CountermeasureManager.GetActiveCountermeasure))]
     internal static class ChaffActivePatch
     {

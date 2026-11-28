@@ -11,13 +11,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Gamemodes.Runtime
 {
-    /// <summary>
-    /// Additional native picker entries, built from the player's installed missions without editing them: WarBox on each
-    /// shipped map.
-    /// Fuzzball (airborne team deathmatch) and Heavyweight (cargo run and interception) are no longer built here from
-    /// Escalation: they are played on the mod's desert map, whose missions the Maps module lists ("Tassara - Fuzzball").
-    /// This module still runs both matches. TODO: more maps of their own.
-    /// </summary>
     internal sealed class GamemodeMissions
     {
         private readonly Group group;
@@ -34,7 +27,6 @@ namespace BoscaliSummer.Modules.Gamemodes.Runtime
 
         internal IReadOnlyList<MissionGroup> Groups() => groups;
 
-        /// <summary>The picker label of one of this group's missions.</summary>
         internal string Label(MissionKey key)
         {
             int n = ReferenceEquals(key.Group, group) ? GamemodeMissionBuilder.WarBoxOf(key.Key) : -1;
@@ -46,7 +38,6 @@ namespace BoscaliSummer.Modules.Gamemodes.Runtime
             int n = GamemodeMissionBuilder.WarBoxOf(id);
             if (n < 0)
             {
-                // Fuzzball and Heavyweight live on the desert map: its mission is in the mod's one picker group.
                 GameModeKind kind = GamemodeMissionBuilder.FromId(id);
                 if (kind == GameModeKind.None) return null;
                 MissionGroup.Init();

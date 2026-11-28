@@ -3,10 +3,6 @@ using System.Text;
 
 namespace BoscaliSummer.Modules.Wing.Domain
 {
-    /// <summary>Purchase fit choice or immutable snapshot of fitted stores.</summary>
-    /// <summary>Serializable template identity, airframe key, name, and ordered store keys. Empty keys
-    /// mean bare pylons. Resolve keys only when building; unavailable stores become empty stations. Prefer
-    /// jsonKey, with namespaced asset-name fallback for older mods.</summary>
     internal sealed class LoadoutTemplateRecord
     {
         public string Id;
@@ -27,22 +23,16 @@ namespace BoscaliSummer.Modules.Wing.Domain
             if (mountKeys != null) MountKeys.AddRange(mountKeys);
         }
 
-        /// <summary>Pylon key, or null for a bare or missing entry; newly added airframe stations remain
-        /// empty.</summary>
         public string KeyAt(int index) =>
             index >= 0 && index < MountKeys.Count ? MountKeys[index] : null;
     }
 
-    /// <summary>Serializes a flat template list as airframe|id|name|key1,key2,,key4 records separated by
-    /// semicolons, with percent-escaped delimiters. Malformed records are dropped independently so other
-    /// templates remain usable.</summary>
     internal static class LoadoutTemplateCodec
     {
         private const char RecordSeparator = ';';
         private const char FieldSeparator = '|';
         private const char KeySeparator = ',';
 
-        /// <summary>Record fields: airframe key, stable ID, name, and pylon keys.</summary>
         private const int FieldCount = 4;
 
         public static string Encode(IEnumerable<LoadoutTemplateRecord> records)
@@ -54,7 +44,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             {
                 if (record == null) continue;
 
-                // Skip records lacking identity before writing undecodable data.
                 if (string.IsNullOrEmpty(record.Id) || string.IsNullOrEmpty(record.AirframeKey))
                     continue;
 
@@ -90,7 +79,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
         {
             if (string.IsNullOrEmpty(chunk)) return null;
 
-            // Limit field splitting so raw delimiters cannot shift the expected key-list position.
             string[] fields = chunk.Split(new[] { FieldSeparator }, FieldCount);
             if (fields.Length != FieldCount) return null;
 
@@ -105,7 +93,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
                 Name = Unescape(fields[2]),
             };
 
-            // An empty key field means zero pylons, not one empty-name pylon.
             if (fields[3].Length > 0)
             {
                 string[] keys = fields[3].Split(KeySeparator);
@@ -119,8 +106,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             return record;
         }
 
-        /// <summary>Escape percent before delimiters so literal percent signs cannot become escape
-        /// sequences.</summary>
         internal static string Escape(string value)
         {
             if (string.IsNullOrEmpty(value)) return "";
@@ -138,7 +123,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
                 .Replace(",", "%2C");
         }
 
-        /// <summary>Decode delimiters before percent to preserve literal escape-like text.</summary>
         internal static string Unescape(string value)
         {
             if (string.IsNullOrEmpty(value)) return "";

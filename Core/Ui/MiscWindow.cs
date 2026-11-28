@@ -10,11 +10,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Core.Ui
 {
-    /// <summary>
-    /// Standalone floating window for MISC / EXTRAS (ARES SPAWN, POWERS, CHEATS and Spooktober),
-    /// toggled by a configurable keybind so players can still reach MISC options when the tactical
-    /// map extension (Command / AVIONICS) is turned off.
-    /// </summary>
     internal sealed class MiscWindow : MonoBehaviour, ISceneService
     {
         private const float TitleHeight = 30f;
@@ -148,7 +143,7 @@ namespace BoscaliSummer.Core.Ui
             }
 
             float consoleHeight = WindowHeight - TitleHeight - AvGridTokens.Footer - Pad * 2f;
-            // Empty id: never collides with MiscMfdPanel's MFD console registration when Command is also on.
+
             AvConsole c = AvConsole.Build(consoleHost, "", "EXTRAS", System.Math.Max(1, tabs.Count), AvTokens.PanelWidth, consoleHeight);
             c.Chips(1)[0].Set("CHEATING · THESE ACTIONS ALTER THE MISSION", AvState.Caution);
             AvTabBar bar = tabs.Count > 1 ? c.Tabs(tabs.ToArray()) : null;

@@ -7,10 +7,8 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Spooktober.Presentation
 {
-    /// <summary>The menu's clock and its own message row. Never writes the console's functional footer.</summary>
     internal sealed class SpookConsole
     {
-        /// <summary>Real time. The offline check drives it by hand (the override is not in the public build).</summary>
 #if !PUBLIC_RELEASE
         internal static Func<float> Clock = () => Time.unscaledTime;
 #else
@@ -30,7 +28,6 @@ namespace BoscaliSummer.Modules.Spooktober.Presentation
             console.Ticker.Add(-1, AvTickRate.Slow, Tick);
         }
 
-        /// <param name="menu">The boss menu's row: it shows the standing spawn hint between messages.</param>
         public void RegisterMessage(int page, AvFlow flow, bool menu = false)
         {
             messages[page] = flow.Add(new AvNote(flow.Content) { CollapseEmpty = true });
@@ -38,7 +35,6 @@ namespace BoscaliSummer.Modules.Spooktober.Presentation
             Tick();
         }
 
-        /// <summary>Shows <paramref name="text"/> in this page's Spooktober message row for a few seconds.</summary>
         public void Say(string text, float seconds)
         {
             line = text;
@@ -47,7 +43,6 @@ namespace BoscaliSummer.Modules.Spooktober.Presentation
             Tick();
         }
 
-        // Every fourth 7-second slot the menu's hint gives way to one of these.
         private static readonly string[] Whispers =
         {
             "...is someone else on this net?",

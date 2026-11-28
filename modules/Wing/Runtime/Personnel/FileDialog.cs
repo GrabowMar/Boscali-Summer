@@ -3,8 +3,6 @@ using System.Runtime.InteropServices;
 
 namespace BoscaliSummer.Modules.Wing.Runtime
 {
-    /// <summary>The Windows open / save file dialog (comdlg32; Proton's Wine has it too). Modal: the game waits while it is open.
-    /// Null when cancelled or when the dialog cannot run.</summary>
     internal static class FileDialog
     {
         private const string ImageFilter = "Images (*.png;*.jpg;*.jpeg)\0*.png;*.jpg;*.jpeg\0All files\0*.*\0\0";

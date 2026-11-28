@@ -3,7 +3,6 @@ using BoscaliSummer.Core.Contracts;
 
 namespace BoscaliSummer.Modules.TheaterOps.Domain
 {
-    /// <summary>Small, deterministic formation rules over Command's existing front trace.</summary>
     internal static class FrontlineTactics
     {
         internal const int GroupSize = 6;
@@ -66,6 +65,5 @@ namespace BoscaliSummer.Modules.TheaterOps.Domain
 
         internal static int PincerAxis(int rank, int viableGroups) =>
             viableGroups < 2 ? 0 : rank == 0 ? -1 : rank == 1 ? 1 : 0;
-
     }
 }

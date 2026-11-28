@@ -10,12 +10,6 @@ using UnityEngine.UI;
 
 namespace BoscaliSummer.Modules.Support.Presentation.Fronts
 {
-    /// <summary>
-    /// The NETWORK room's NODES tab (spec 6.3), top to bottom: the session strip (your route as chips, truck › held nodes › the hop in flight, the trace bar and
-    /// the time until you are traced, DROP ALL; idle: how to start); a breach bar with PURGE while an enemy holds part of our net; filter chips ALL / MINE / ENEMY /
-    /// IN REACH; one list of every node the mirror carries, ours and theirs, the picked row open in place (what holding it does, the HOP quote, HOP / BURN / DROP,
-    /// or for one of ours what it does and PURGE when breached); when the list leaves room, how a session runs; ZERO-DAY at the foot. Every press is a request.
-    /// </summary>
     internal sealed partial class NetworkRoom
     {
         private const float NodeTop = 28f, NodeRowH = 26f, ChipH = 18f, ChipStep = 24f, ChipGap = 18f, KeyW = 52f, LineH = 15f, OpsH = 88f, GuideH = 92f;
@@ -23,7 +17,7 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
 
         private enum NodeFilter : byte { All, Mine, Enemy, Reach }
         private static readonly string[] FilterWord = { "ALL", "MINE", "ENEMY", "IN REACH" };
-        /// <summary>Why the enemy's side of the list is empty: the network map shows a node only while a sighting of it is fresh (<see cref="NodeReveal"/>).</summary>
+
         private static readonly string Unsighted = "NO ENEMY NODE SIGHTED · A RADAR, SAM C2, RELAY, UPLINK OR DATA CENTER SHOWS HERE FOR " + (int)NodeReveal.VisibleSeconds +
             " S AFTER YOUR SIDE SEES IT";
 
@@ -32,20 +26,18 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
         private float nodesW, nodesH;
         private NodeFilter filter;
 
-        // The session strip: the route's chips (1 the truck, 2 a held node, 3 the node being hopped).
         private TMP_Text sessHead, sessRight, sessLine, traceWord, traceEta;
         private readonly TMP_Text[] chipText = new TMP_Text[MaxChips];
         private readonly string[] chipWord = new string[MaxChips];
         private readonly byte[] chipKind = new byte[MaxChips];
         private readonly float[] chipX = new float[MaxChips], chipY = new float[MaxChips], chipW = new float[MaxChips];
-        private readonly int[] walk = new int[MaxChips], chipAt = new int[MaxChips]; // chipAt: the node row behind a chip, -1 for the truck
+        private readonly int[] walk = new int[MaxChips], chipAt = new int[MaxChips];
         private int chipCount, chainAnchor;
         private AvControl dropAll, purgeAll;
         private TMP_Text breachLine;
-        private int breachRow, breachHelpFor = int.MinValue; // the first breached node of ours in the list (0: none), and the mode the bar's help was set for
+        private int breachRow, breachHelpFor = int.MinValue;
         private string purgeHelp;
 
-        // Filters and rows.
         private readonly AvControl[] filterChips = new AvControl[4];
         private readonly int[] filterCount = new int[4];
         private readonly Image[] rowHits = new Image[MaxNodes];
@@ -54,13 +46,12 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
         private TMP_Text listMore, listEmpty;
         private int scroll, listCount, lastOpen;
         private bool listMoreBelow, handPicked;
-        // The enemy id the room last picked by itself and the controller's pick it saw then: until the view moves on, that id is not sent again.
+
         private int autoSent, autoFrom = int.MinValue;
 
-        // The open row's body.
         private readonly TMP_Text[] bodyKey = new TMP_Text[BodyLines], bodyVal = new TMP_Text[BodyLines];
         private readonly string[] bodyK = new string[BodyLines], bodyV = new string[BodyLines];
-        private int bodyN, bodyButtons; // 0 none, 1 HOP / BURN / DROP, 2 PURGE
+        private int bodyN, bodyButtons;
         private string bodyNext = "";
         private Color bodyInk;
         private TMP_Text bodyNextText;
@@ -68,7 +59,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
         private string hopHelpShown, poorNote;
         private int poorCost = -1, poorHave = -1;
 
-        // OPERATIONS and the guide.
         private TMP_Text opsHead, opsFunds, zdLine, zdFoot, guideHead, guideText;
         private AvControl zdQueue;
 
@@ -81,7 +71,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             nodesG = FrontVector.Add(b, "Glyphs");
             AvLay.Place(nodesG.rectTransform, 0f, 0f, cw, ch);
 
-            // Controls before the row hits: a press by words finds a button before a row that happens to say the same word.
             float fw = (secW - 18f) / 4f;
             string[] filterHelp =
             {
@@ -98,7 +87,7 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             dropAll.SetStyle(AvButtonStyle.Danger);
             string purgeHelp = "Cut every enemy hold on our own network: lands " + (int)CyberRules.PurgeSeconds + " s after the press, costs " + CyberRules.PurgeCost + " AP, then " +
                 (int)CyberRules.PurgeCooldownSeconds + " s to recharge. Each cut intrusion's trace jumps " + (int)CyberRules.PurgeTraceKick + " %.";
-            // The breach bar's one control: OPEN DC-n when a listed node of ours is breached (its row carries PURGE), else PURGE itself (a hold on a node the list does not carry).
+
             purgeAll = Small(b, "PURGE", SecX + secW - 10f - 140f, 0f, 140f, () => Do(() => { if (breachRow != 0) Pick(breachRow, false); else actions.Purge(); }), purgeHelp);
             purgeAll.SetStyle(AvButtonStyle.Danger);
             this.purgeHelp = purgeHelp;
@@ -158,7 +147,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             listMore = FrontKit.Mono(b, "ListMore", SecX + 10f, 0f, secW - 20f, 14f, 10f, TextAlignmentOptions.MidlineLeft);
             listEmpty = Wrapped(b, "ListEmpty", SecX + 10f, 0f, secW - 20f, 30f, 10.5f);
 
-            // How a session runs: shown in the room the list leaves above OPERATIONS.
             guideHead = SecHead(b, "GuideHead", guideY, secW);
             guideHead.text = "HOW A SESSION RUNS";
             guideText = Wrapped(b, "Guide", SecX + 10f, guideY + 24f, secW - 20f, GuideH - 28f, 10.5f);
@@ -181,8 +169,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             });
         }
 
-        // ---- Picks and the filter -------------------------------------------------------------------------------------
-
         private static bool Passes(NodeFilter f, in NetNodeView nd) =>
             f == NodeFilter.All || (f == NodeFilter.Mine ? nd.Own
                 : !nd.Own && (f == NodeFilter.Enemy || nd.State == NetNodeState.InReach || nd.Owner == "YOU" && (nd.State == NetNodeState.Held || nd.State == NetNodeState.Hopping)));
@@ -193,10 +179,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             return i >= 0 && Passes(filter, n.Nodes[i]);
         }
 
-        /// <summary>
-        /// A row or map pick. One of ours is room-local (the host never hears of it); the enemy's goes to the controller. A row header clicked again closes it
-        /// (<paramref name="toggle"/>); a map click always opens. A row the filter hides brings ALL back, so the pick opens where it can be seen.
-        /// </summary>
         private void Pick(int id, bool toggle)
         {
             if (last == null) return;
@@ -213,8 +195,8 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             }
             if (id == selected)
             {
-                if (selOwn != 0) { selOwn = 0; Repaint(); }      // the controller's pick already: open it again
-                else if (toggle) actions.SelectNode(id);         // the same id again drops it
+                if (selOwn != 0) { selOwn = 0; Repaint(); }
+                else if (toggle) actions.SelectNode(id);
                 return;
             }
             selOwn = 0;
@@ -222,7 +204,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             actions.SelectNode(id);
         }
 
-        /// <summary>A filter chip: a pick it hides is dropped and the first row it shows is picked instead (never a hidden one).</summary>
         private void SetFilter(NodeFilter f)
         {
             filter = f;
@@ -234,7 +215,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             Repaint();
         }
 
-        /// <summary>Picks the first row the filter shows (the list's order: your route, then what a hop reaches). False when it shows none.</summary>
         private bool AutoPick(NetworkRoomView n)
         {
             int count = Order(n);
@@ -245,7 +225,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                 if (nd.Own) selOwn = nd.Id;
                 else if (nd.Id != n.SelectedId && !(nd.Id == autoSent && n.SelectedId == autoFrom))
                 {
-                    // A second paint of the same stale view must not send it again: the controller would read the same id twice as a toggle off.
                     autoSent = nd.Id; autoFrom = n.SelectedId;
                     actions.SelectNode(nd.Id);
                 }
@@ -254,16 +233,11 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             return false;
         }
 
-        /// <summary>
-        /// Until the pilot picks by hand the room picks for them (the view leaves the first pick at 0): the best row the filter shows whenever nothing is open, also
-        /// after its own pick left the net. A hand pick is never swapped for another.
-        /// </summary>
         private void AutoPickOnce(NetworkRoomView n)
         {
             if (!handPicked && n.Active && selOwn == 0 && (n.SelectedId == 0 || n.SelectedId == FrontViews.Gone)) AutoPick(n);
         }
 
-        /// <summary>The list's order: your route, hops in flight, what a hop reaches now, then by hops away, others' holds, out of reach; ours after, breached first.</summary>
         private static int Rank(in NetNodeView nd) =>
             nd.Own ? (nd.Breached ? 80 : 90)
             : nd.State == NetNodeState.Held ? (nd.Owner == "YOU" ? 0 : 40)
@@ -272,7 +246,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             : nd.Hops >= 2 ? 10 + nd.Hops
             : 50;
 
-        /// <summary>Fills <see cref="order"/> with the row indices in list order (stable); returns the count.</summary>
         private int Order(NetworkRoomView n)
         {
             int count = Math.Min(n.Nodes.Count, MaxNodes);
@@ -285,8 +258,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             return count;
         }
 
-        // ---- Paint ------------------------------------------------------------------------------------------------------
-
         private static void Put(RectTransform t, float x, float y, float w, float h)
         {
             Vector2 p = t.anchoredPosition, s = t.sizeDelta;
@@ -295,7 +266,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
 
         private static void Show(GameObject go, bool on) { if (go.activeSelf != on) go.SetActive(on); }
 
-        /// <summary>Lines a wrapped mono text takes at 10.5 px (a word that does not fit moves down whole, hence the slack).</summary>
         private static int Lines(string s, float w) => string.IsNullOrEmpty(s) ? 1 : Math.Max(1, Mathf.CeilToInt(s.Length * Adv / (w - 24f)));
 
         private void PaintNodes(FrontRoomView v)
@@ -309,7 +279,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             float y = PaintStrip(n, g, NodeTop, secW) + 6f;
             y = PaintBreach(n, g, y, secW);
 
-            // Filter chips with their counts.
             int count = Order(n);
             for (int f = 0; f < filterCount.Length; f++) filterCount[f] = 0;
             for (int i = 0; i < count; i++) for (int f = 0; f < filterCount.Length; f++) if (Passes((NodeFilter)f, n.Nodes[i])) filterCount[f]++;
@@ -323,17 +292,14 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             }
             y += 32f;
 
-            // The rows the filter shows; the open one (one of ours, else the controller's pick when it shows) takes its body.
             listCount = 0;
             for (int k = 0; k < count; k++) if (Passes(filter, n.Nodes[order[k]])) vis[listCount++] = order[k];
             int open = selOwn != 0 ? selOwn : n.SelectedId > 0 && Shows(n, n.SelectedId) ? n.SelectedId : 0;
             float bodyH = open != 0 ? Body(v, n, open, secW) : 0f;
-            bool follow = open != lastOpen; // a new pick is brought into view (a wheel may take it out again)
+            bool follow = open != lastOpen;
             lastOpen = open;
             scroll = Mathf.Clamp(scroll, 0, Math.Max(0, listCount - 1));
 
-            // Measure first (the well is drawn under the rows): the rows that fit above OPERATIONS at the foot. A new open row that the measure leaves out (it grew by
-            // its body) moves the window to the smallest scroll that shows it whole.
             float bottom = nodesH - 8f - OpsH - 8f, ry;
             int shown = Measure(n, scroll, open, bodyH, y + 4f, bottom, out listMoreBelow, out ry);
             int oi = -1;
@@ -351,8 +317,7 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                 : filter == NodeFilter.Mine ? "NONE OF OURS STANDS · BUILD A DATA CENTER ON INFRASTRUCTURE"
                 : "NO NODE MATCHES " + FilterWord[(int)filter] + " · ALL SHOWS EVERY ONE";
             int noteLines = note.Length > 0 ? Math.Min(3, Lines(note, secW - 20f)) : 0;
-            // Everything stacks from the top like the other rooms' first tabs: the well as tall as its rows, the guide under it when it fits, OPERATIONS next (never
-            // lower than the foot).
+
             float wellEnd = Math.Min(bottom, ry + (more ? 18f : 0f) + (noteLines > 0 ? noteLines * LineH + 12f : 0f) + 2f);
             float guideY = wellEnd + 8f;
             bool guide = guideY + GuideH + 8f + OpsH + 8f <= nodesH;
@@ -387,7 +352,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                 FrontKit.Set(listEmpty, note, PhosDim);
             }
 
-            // How a session runs, under the rows when it fits; OPERATIONS under that.
             Show(guideText.gameObject, guide);
             Show(guideHead.gameObject, guide);
             if (guide)
@@ -400,7 +364,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             g.Flush();
         }
 
-        /// <summary>How many rows from <paramref name="from"/> fit between <paramref name="top"/> and <paramref name="bottom"/> (the first always does), whether more follow, and where they end.</summary>
         private int Measure(NetworkRoomView n, int from, int open, float bodyH, float top, float bottom, out bool below, out float end)
         {
             float ry = top;
@@ -417,7 +380,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             return shown;
         }
 
-        /// <summary>One row: the hex (ours bright and solid, theirs by state), name and place, the reach word; the open row framed with its body under it.</summary>
         private void Row(NetworkRoomView n, in NetNodeView nd, int slot, float y, float h, bool isOpen, float secW, FrontVector g)
         {
             Image hit = rowHits[slot];
@@ -467,7 +429,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             FrontKit.Set(reach, Fit(reach, word, 262f), rk);
         }
 
-        /// <summary>A row's reach state, worded (the shape beside it says the same): IN REACH VIA EW-1 · 2 HOPS · OUT OF REACH · 41 KM · HELD · BREACHED.</summary>
         private string ReachWord(NetworkRoomView n, in NetNodeView nd, float now, out Color k)
         {
             if (nd.Own)
@@ -499,7 +460,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             return nd.SourceKm >= 0f ? "OUT OF REACH · " + Mathf.RoundToInt(nd.SourceKm) + " KM" : "OUT OF REACH";
         }
 
-        /// <summary>What a hop to an in-reach node starts from: the truck's tag or the held node's.</summary>
         private static string Via(NetworkRoomView n, in NetNodeView nd)
         {
             if (nd.FromAnchor >= 0 && nd.FromAnchor < n.Anchors.Count) return n.Anchors[nd.FromAnchor].Label;
@@ -521,18 +481,12 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             return false;
         }
 
-        // ---- The open row ----------------------------------------------------------------------------------------------
-
         private void Line(string key, string val)
         {
             if (bodyN >= BodyLines) return;
             bodyK[bodyN] = key; bodyV[bodyN++] = val ?? "";
         }
 
-        /// <summary>
-        /// The open row's words and its height. An enemy node: what holding it does, the HOP quote, BURN (and DROP when your session holds it), the next step (or the
-        /// poor-allocation refusal) and HOP / BURN / DROP. One of ours: what it does, where, its state, and PURGE when an enemy holds it.
-        /// </summary>
         private float Body(FrontRoomView v, NetworkRoomView n, int open, float secW)
         {
             bodyN = 0; bodyButtons = 0;
@@ -598,7 +552,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             return h + 4f;
         }
 
-        /// <summary>Lays the open row's words and buttons out from <paramref name="top"/> (the row's header bottom).</summary>
         private void PlaceBody(float top, float secW, FrontVector g)
         {
             float valW = secW - 28f - KeyW, by = top + 4f;
@@ -635,7 +588,7 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             else if (bodyButtons == 2)
             {
                 Put(purge.Rect, SecX + 14f, by, bw, 24f);
-                OpsKit.Label(purge, last.Network.PurgeLabel); // the countdown or the recharge rides the button
+                OpsKit.Label(purge, last.Network.PurgeLabel);
                 OpsKit.Enable(purge, last.Network.CanPurge);
             }
         }
@@ -647,9 +600,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             Show(hop.Rect.gameObject, false); Show(burn.Rect.gameObject, false); Show(drop.Rect.gameObject, false); Show(purge.Rect.gameObject, false);
         }
 
-        // ---- Session strip --------------------------------------------------------------------------------------------
-
-        /// <summary>How many nodes deep a node's route runs (walking FromNode back to an anchor).</summary>
         private static int Depth(NetworkRoomView n, int i)
         {
             int d = 1;
@@ -662,7 +612,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             return d;
         }
 
-        /// <summary>The chips of your route: the truck it entered from, then the held nodes down to the target (the node being hopped, else your deepest held node).</summary>
         private void ChainOf(NetworkRoomView n)
         {
             chipCount = 0; chainAnchor = -1;
@@ -700,7 +649,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             }
         }
 
-        /// <summary>One chip: tinted body, a socket bar on its left edge, a frame (dashed while the hop is still in flight) and the hop's fill.</summary>
         private static void Chip(FrontVector g, float x, float y, float w, Color k, bool dashed, float fill)
         {
             g.Rect(x, y, w, ChipH, k.WithAlpha(0.13f));
@@ -712,10 +660,8 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             g.Rect(x + w - 1.2f, y, 1.2f, ChipH, k);
         }
 
-        /// <summary>The trace's zone ink: calm under 25 %, caution to 60 %, then trace red.</summary>
         private static Color TraceInk(float pct) => pct >= 60f ? TraceRed : pct >= 25f ? Amber : Phos;
 
-        /// <summary>The strip on top: live, the route, the trace and DROP ALL with the next step; idle, one line on how to start. Returns its bottom.</summary>
         private float PaintStrip(NetworkRoomView n, FrontVector g, float y, float secW)
         {
             float x = SecX, x0 = x + 10f, x1 = x + secW - 10f;
@@ -737,7 +683,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                 return y + h;
             }
 
-            // The chips, wrapping to a second row when the route outgrows the column.
             ChainOf(n);
             float cx = x0, cy = y + 26f;
             int rows = 1;
@@ -780,7 +725,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                 FrontKit.Set(t, chipWord[i], k);
             }
 
-            // The trace: its words, a bar with the 25 / 60 % zone ticks, the time until traced.
             float trace = n.Trace, bw = x1 - x0;
             Color tk = TraceInk(trace);
             Put(traceWord.rectTransform, x0, traceY, 220f, 16f);
@@ -801,7 +745,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             return y + h2;
         }
 
-        /// <summary>While an enemy holds part of our net (or a PURGE is landing): the holds and PURGE. Returns the y under it.</summary>
         private float PaintBreach(NetworkRoomView n, FrontVector g, float y, float secW)
         {
             bool on = n.Breaches > 0 || n.ThreatWord == "PURGING";
@@ -833,9 +776,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             return y + h + 6f;
         }
 
-        // ---- OPERATIONS -----------------------------------------------------------------------------------------------
-
-        /// <summary>ZERO-DAY: queued like a build (front funds pay, then it runs), greyed with its refusal; a queued one shows its funding or its countdown.</summary>
         private void PaintOps(FrontRoomView v, NetworkRoomView n, FrontVector g, float opsY, float secW)
         {
             Slab(g, SecX, opsY, secW, OpsH, Amber);

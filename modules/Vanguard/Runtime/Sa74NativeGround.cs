@@ -8,7 +8,6 @@ using UnityEngine.Rendering.Universal;
 
 namespace BoscaliSummer.Modules.Vanguard.Runtime
 {
-    /// <summary>Scales the cloned vanilla soot spawner; its native Start/EffectManager still own projection and lifetime.</summary>
     internal static class Sa74NativeGround
     {
         private static readonly AccessTools.FieldRef<Shockwave, float> Yield = AccessTools.FieldRefAccess<Shockwave, float>("yieldKilotons");
@@ -49,7 +48,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             }
         }
 
-        /// <summary>Call immediately after Instantiate, before SetOwner changes the native reference yield.</summary>
         internal static void Prepare(GameObject blast, float targetKilotons, bool groundBurst)
         {
             if (blast == null || targetKilotons <= 0f) return;
@@ -70,10 +68,10 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             foreach (DecalSpawner spawner in blast.GetComponentsInChildren<DecalSpawner>(true))
             {
                 Material material = MaterialRef(spawner);
-                // The shipped 250 kt effect carries decalSize=6000 and the native "scorchmark" material.
+
                 if (material == null || material.name.IndexOf("scorch", StringComparison.OrdinalIgnoreCase) < 0) continue;
                 soot = material;
-                // A surface-water or airborne visual donor must not paint a dry scorch disk on a distant seabed.
+
                 if (!groundBurst) { spawner.enabled = false; continue; }
                 Size(spawner) *= scale;
                 ConfiguredCount++;
@@ -91,7 +89,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
         }
     }
 
-    /// <summary>Retires only overlapping upper-cap native presentation; keeps vanilla ground effects running.</summary>
     [DefaultExecutionOrder(2050)]
     internal sealed class Sa74NativeGroundLifetime : MonoBehaviour
     {
@@ -145,7 +142,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             var condensation = new List<Renderer>();
             foreach (MushroomCloud mushroom in GetComponentsInChildren<MushroomCloud>(true))
             {
-                // The authored cap has both a MeshRenderer and a separate particle renderer. Hide only its actual serialized cloudParticles receiver.
                 object cloudOwner = AccessTools.Field(typeof(MushroomCloud), "cloud")?.GetValue(mushroom);
                 ParticleSystem capParticles = cloudOwner != null ? AccessTools.Field(cloudOwner.GetType(), "cloudParticles")?.GetValue(cloudOwner) as ParticleSystem : null;
                 ParticleSystemRenderer capRenderer = capParticles != null ? capParticles.GetComponent<ParticleSystemRenderer>() : null;
@@ -206,7 +202,7 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
                 }
             }
             bool hidden = retired || replaced || Sa74Particles.DrawsPressure(siteId);
-            // Stock condensation rings are pressure dressing too; their native clock must not leave young white disks in aged state.
+
             for (int i = 0; i < rings.Length; i++)
             {
                 Renderer ring = rings[i];
@@ -235,7 +231,7 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
         private void OnDestroy()
         {
             Sa74NativeGround.Untrack(this);
-            // Native Start reparents this projector under Datum, outside the cloned explosion root.
+
             if (dustObject != null) Destroy(dustObject);
             if (mushroomParticles == null || Datum.origin == null) return;
             foreach (ParticleSystem particles in mushroomParticles)
@@ -243,7 +239,7 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
                 if (particles == null) continue;
                 Transform frame = particles.main.customSimulationSpace;
                 if (frame != null && frame != Datum.origin && frame.parent == Datum.origin && frame.childCount == 0)
-                    Destroy(frame.gameObject); // Empty stem simulation frame created by native MushroomCloud.Start.
+                    Destroy(frame.gameObject);
             }
         }
     }

@@ -14,13 +14,11 @@ using static BoscaliSummer.Core.Diagnostics.AutomationArgs;
 
 namespace BoscaliSummer.Modules.Events.Runtime
 {
-    /// <summary>Reads the shared event notice and presses its rendered controls. Cabinet creation and answers stay on Nation's real probe.</summary>
     public static class EventNoticeAutomation
     {
         private static int checkpointRoot, checkpointSerial;
         private static float checkpointOpened, checkpointClose, checkpointCollapse, checkpointLeft;
 
-        /// <summary>Wait for host snapshot, Nation presentation and the shared notice fade to finish, independent of their phased ticks.</summary>
         public static bool Ready(Dictionary<string, object> args)
         {
             Dictionary<string, object> state = Read(null);
@@ -30,7 +28,6 @@ namespace BoscaliSummer.Modules.Events.Runtime
                 state.TryGetValue("alpha", out object alpha) && Convert.ToSingle(alpha) >= 0.99f;
         }
 
-        /// <summary>The displayed notice has finished closing; optionally require the real cabinet card's acknowledged answer too.</summary>
         public static bool Closed(Dictionary<string, object> args)
         {
             Dictionary<string, object> state = Read(null);
@@ -45,7 +42,7 @@ namespace BoscaliSummer.Modules.Events.Runtime
             if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("NOMODKIT_SIM_SCENARIO")) ||
                 GameManager.gameState != GameState.SinglePlayer || !GameAccess.IsServer())
                 return Failure("EventNoticeAutomation", "guard", "requires a hosted single-player nomodkit scenario");
-            // All scene services live on BoscaliSummer.Core (HideAndDontSave); Object.FindObjectOfType omits that owner.
+
             SuperEventAlert alert = Resources.FindObjectsOfTypeAll<SuperEventAlert>().FirstOrDefault(c => c != null && c.isActiveAndEnabled);
             if (alert == null) return Failure("EventNoticeAutomation", "Read", "no shared event notice service");
             try
@@ -133,7 +130,6 @@ namespace BoscaliSummer.Modules.Events.Runtime
         private static T Field<T>(object owner, string name) =>
             (T)owner.GetType().GetField(name, BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public).GetValue(owner);
 
-        // Pooled labels use SetCharArray; GetParsedText observes rendered glyphs without consuming TMP's backing-string flag.
         private static string Parsed(TMP_Text label) => label != null ? label.GetParsedText() : "";
     }
 }

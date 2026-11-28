@@ -10,11 +10,6 @@ using BoscaliSummer.Modules.Wing.Networking;
 using BoscaliSummer.Modules.Wing.Configuration;
 namespace BoscaliSummer.Modules.Wing.Presentation
 {
-    /// <summary>BEHAVIOUR (remade 2026-11-05; replaces STANCES + SORTIE): one page for tuning the wing's AI to the situation, top to
-    /// bottom in the order it is used. NOW FLYING says in words what the scope does right now. SCENARIOS are the presets (stances): one
-    /// tap flies one for the scope; the one it flies is lit, and SAVE NEW / UPDATE keep the live tuning as a preset. TUNE changes the
-    /// scope's AI at once, a setting at a time (the lit or nearest preset's own value is outlined). WING RULES are the whole wing's
-    /// after-action rules, set at once. OVERRIDES (only while an aircraft flies settings of its own) lists them. Plans are queued and run on ORDERS.</summary>
     internal sealed class WmcBehaviour : IWmcPage
     {
         private const int MaxOverrides = WcSnapshot.MaxMembers;
@@ -49,7 +44,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
         private long plateKey = long.MinValue, overrideKey = long.MinValue;
         private string saysShown;
 
-        /// <summary>The preset the scope flies exactly (null: none, or a mixed scope), and the nearest one with the axes it differs in.</summary>
         private Stance lit, nearest;
         private int nearMask;
         private byte[] live;
@@ -70,7 +64,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             flow = pageFlow;
             scope = flow.Add(new WmcScopeBar(flow.Content, "APPLY TO"));
 
-            // ---- what the scope does right now, in words
             nowSection = flow.Section(AvIcon.Activity, "WING PROFILE", "");
             says = flow.Add(new WmcLines(flow.Content, 1));
 
@@ -93,7 +86,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             keyRow = profiles.Add(new WmcTuneRow(profiles.Content, "WING KEY", keys, PickKey));
             for (int i = 0; i < keys.Length; i++) keyRow.Options[i].Help = "Wing key + " + (i + 1) + " flies the lit profile.";
 
-            // ---- live tuning of the scope's AI
             tuneSection = tuning.Section(AvIcon.AdjustmentsHorizontal, "TUNE", "");
             Add("SHOOT AT", new[] { "HOLD", "AIR", "GROUND", "BOTH", "COVER" },
                 new[]
@@ -122,7 +114,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
                     "Incoming radar missile while ours is in the air: hold heading (chaff) until it is 3 s out, then break.",
                 }, Kind.Missiles, DoctrineAxis.Guard);
 
-            // ---- the whole wing's rules
             tuning.Section(AvIcon.Radio, "WING RULES", "WHOLE WING");
             Add("FALL BACK", new[] { "NEVER", "1.5 : 1", "2 : 1", "3 : 1" },
                 new[]
@@ -142,7 +133,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
                 new[] { "No wingman radio calls.", "Emergencies, tactical and status calls only.", "Everything, chatter included." },
                 Kind.Radio, DoctrineAxis.Guard);
 
-            // ---- aircraft flying settings of their own
             overrideSection = tuning.Section(AvIcon.Target, "OVERRIDES", "");
             overrides = tuning.Add(new OverrideView(tuning.Content, ticker, MaxOverrides, BindOverride));
             overrides.Prime(MaxOverrides);
@@ -162,8 +152,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             plateKey = overrideKey = long.MinValue;
             saysShown = null;
         }
-
-        // ---------------------------------------------------------------- refresh
 
         public void Refresh(WmcContext c)
         {
@@ -268,7 +256,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             }
         }
 
-        /// <summary>The choice the row latches now: the scope's setting (-1 mixed or unknown) or the wing's rule.</summary>
         private static int Value(Row r, WmcContext c, WingConfig cfg)
         {
             switch (r.Kind)
@@ -288,7 +275,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             }
         }
 
-        /// <summary>The lit or nearest preset's own value for the row (outlined when the scope has moved off it); -1 for the wing rules.</summary>
         private int BaseValue(Row r)
         {
             if (nearest == null) return -1;
@@ -300,7 +286,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             }
         }
 
-        /// <summary>The fall-back ratio as its row's choice (the nearest of 0 · 1.5 · 2 · 3).</summary>
         private static int FallBackIndex(WingConfig cfg)
         {
             if (cfg == null) return -1;
@@ -318,8 +303,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             string help = on ? tip : why;
             if (help != null && b.Help != help) b.Help = help;
         }
-
-        // ---------------------------------------------------------------- picks
 
         private void Pick(Row r, int i)
         {
@@ -344,7 +327,7 @@ namespace BoscaliSummer.Modules.Wing.Presentation
                     if (cfg != null && c.CanOrder) cfg.AfterBingo.Value = (BingoAction)i;
                     break;
                 case Kind.Missiles:
-                    // Guard first: the doctrine flies BREAK while the guard is off, so the response is set after it.
+
                     WmcPostureActions.Axis(c, DoctrineAxis.Guard, i == 0 ? 0 : 1);
                     if (i > 0) WmcPostureActions.Axis(c, DoctrineAxis.Response, i - 1);
                     break;
@@ -374,7 +357,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             Saved();
         }
 
-        /// <summary>The live tuning as a stance: the scope's 8 axes and the wing's three rules.</summary>
         private Stance FromLive()
         {
             WingConfig cfg = WingSettings.Instance;
@@ -470,9 +452,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             return -1;
         }
 
-        // ---------------------------------------------------------------- OVERRIDES
-
-        /// <summary>Every aircraft that keeps doctrine of its own (it outlives its element's next scenario), each with a CLEAR.</summary>
         private void RefreshOverrides(WmcContext c)
         {
             WingService w = c.CanOrder ? c.Wing : null;
@@ -528,8 +507,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             WmcUi.Order(last, () => WingOrders.Run(new WingOrder { Kind = OrderKind.ClearDoctrine, Scope = WingScope.OfMembers(member) }));
         }
 
-        /// <summary>The OVERRIDES lines (a pooled <see cref="AvList"/> that holds the most a wing can have); with none, the part and
-        /// its header are hidden and take no room.</summary>
         private sealed class OverrideView : AvPart
         {
             private readonly AvList list;

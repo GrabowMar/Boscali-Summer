@@ -7,13 +7,8 @@ using BoscaliSummer.Modules.Wing.Configuration;
 using BoscaliSummer.Core.Game;
 namespace BoscaliSummer.Modules.Wing.Domain
 {
-    /// <summary>The host's side of SUPPLY (spec WMC rebuild §SUPPLY; design wmc-rebuild/supply-shop-rules §5): the draft the page
-    /// edits (airframe, per-airframe fit, fuel, base mode, bases turned OFF), snapshots of the game for <see cref="ShopRules"/>,
-    /// the catalogue and field lists (refilled at most once a second), and what a requisition over the faction's AI limit does
-    /// (user decision 2026-09-25: ×3 COST, MATCH ENEMY, RTB ONE).</summary>
     internal static class WingRequisition
     {
-        /// <summary>The catalogue and the field list are refilled at most this often (FindObjectsOfType allocates).</summary>
         public static float ListSeconds = 1f;
 
         public static AircraftDefinition Selected;
@@ -26,13 +21,12 @@ namespace BoscaliSummer.Modules.Wing.Domain
         private static readonly HarmonyLib.AccessTools.FieldRef<FactionHQ, List<Aircraft>> ActiveAi =
             HarmonyLib.AccessTools.FieldRefAccess<FactionHQ, List<Aircraft>>("activeAIAircraft");
 
-        /// <summary>Listed airframes (<see cref="ShopRules.Listed"/>), in the game's order.</summary>
         public static readonly List<AircraftDefinition> Catalogue = new List<AircraftDefinition>();
-        /// <summary>Friendly or unowned fields with a takeoff runway, nearest first.</summary>
+
         public static readonly List<Airbase> Fields = new List<Airbase>();
         private static float listedAt = float.NegativeInfinity;
         private static ShopBase[] bases = new ShopBase[8];
-        /// <summary>MATCH ENEMY's enemy AI slots handed out this mission (review R4a: never more than the faction is over).</summary>
+
         private static int enemyBonus;
         private static readonly List<Airbase> ownFields = new List<Airbase>();
 
@@ -49,9 +43,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             enemyBonus = 0;
         }
 
-        // ---- the draft
-
-        /// <summary>Null: AUTO (the game arms it); <see cref="CallSpec.YourLoadout"/>; else the airframe's custom loadout (its record id).</summary>
         public static string FitOf(AircraftDefinition definition) =>
             definition != null && fits.TryGetValue(definition, out string fit) ? fit : null;
 
@@ -62,8 +53,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             else fits[definition] = fit;
         }
 
-        /// <summary>The aircraft that requisitions: the player's (the anchor stands in under automation); with none, the HUD's own, so a
-        /// client or a grounded host still reads the lists.</summary>
         public static Aircraft CallerOf(WingService w, bool client)
         {
             Aircraft caller = w == null || client ? null : w.Player != null ? w.Player : w.Leader;
@@ -72,8 +61,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             return hud != null ? hud.aircraft : null;
         }
 
-        /// <summary>The airframe nothing has picked yet: the quick call's own (Wing/CallAirframe, else the caller's type) when SUPPLY lists
-        /// it, so REQUISITION is two clicks.</summary>
         public static void SelectDefault(Aircraft caller)
         {
             if (Selected != null || caller == null || Catalogue.Count == 0) return;
@@ -97,14 +84,9 @@ namespace BoscaliSummer.Modules.Wing.Domain
             else off.Add(KeyOf(a));
         }
 
-        // ---- lists
-
-        /// <summary>The caller's faction, else the local player's: LOADOUT and SUPPLY list airframes before a sortie too.</summary>
         public static FactionHQ HqOf(Aircraft caller) =>
             caller != null ? caller.NetworkHQ : GameManager.GetLocalHQ(out FactionHQ local) ? local : null;
 
-        /// <summary>Refills the catalogue and the field list at most once every <see cref="ListSeconds"/> (or now with
-        /// <paramref name="force"/>). ponytail: FindObjectsOfType allocates once a refill, only while SUPPLY shows or an order runs.</summary>
         public static void RefreshLists(Aircraft caller, bool force = false)
         {
             if (!force && Time.time - listedAt < ListSeconds) return;
@@ -120,8 +102,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
                 if (d != null && ShopRules.Listed(For(d, hq), sandbox)) Catalogue.Add(d);
         }
 
-        // ---- snapshots
-
         public static ShopWing Wing(Aircraft caller)
         {
             WingService wing = WingService.Instance;
@@ -129,7 +109,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             FactionHQ hq = HqOf(caller);
             var w = new ShopWing
             {
-                // No aircraft yet: the host still runs SUPPLY (NotFlying says why), only a client is a client.
                 Host = caller != null ? caller.IsServer : !WingNet.ClientOnly,
                 Flying = caller != null && !caller.disabled,
                 HasFaction = hq != null,
@@ -159,7 +138,7 @@ namespace BoscaliSummer.Modules.Wing.Domain
             {
                 Value = d.value,
                 RankRequired = d.aircraftParameters != null ? d.aircraftParameters.rankRequired : 0,
-                // The game keys mission restrictions by jsonKey (review of 0.9: it matched unitName and never hit).
+
                 Restricted = hq != null && hq.restrictedAircraft != null && hq.restrictedAircraft.Contains(d.jsonKey),
                 Vtol = kind == 2,
                 Placeholder = kind == 3 || AirframeCatalogPolicy.IsHiddenFromPanels(d.unitName, d.code, d.jsonKey),
@@ -172,7 +151,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             return a;
         }
 
-        /// <summary>0 rotary or tiltwing, 1 jet, 2 VTOL (no AI state to adopt), 3 no usable prefab; cached per airframe.</summary>
         private static byte KindOf(AircraftDefinition d)
         {
             if (kinds.TryGetValue(d, out byte k)) return k;
@@ -186,9 +164,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
 
         public static bool IsJet(AircraftDefinition d) => d != null && KindOf(d) == 1;
 
-        // ---- fields
-
-        /// <summary>The field a requisition of <paramref name="d"/> launches from under the base mode (-1 in the list: none).</summary>
         public static Airbase PickField(Aircraft caller, AircraftDefinition d)
         {
             if (caller == null || d == null) return null;
@@ -210,20 +185,16 @@ namespace BoscaliSummer.Modules.Wing.Domain
 
         public static bool HangarReady(Airbase f, AircraftDefinition d)
         {
-            // Review R4a: only an owned field's hangars spawn (SpawnService); an unowned one launches from its service points.
             if (f.hangars == null || f.CurrentHQ == null) return false;
             foreach (Hangar h in f.hangars)
                 if (h != null && !h.Disabled && h.Available && h.CanSpawnAircraft(d)) return true;
             return false;
         }
 
-        /// <summary>A field's row status: OFF, AIR START (a carrier for a jet: it spawns in the air astern), SHORT (its departure runway is shorter than the airframe
-        /// needs at the chosen fuel, <see cref="TakeoffRuns"/>), READY (a hangar can spawn it), else APRON (a service-point spawn).</summary>
         public static string Status(Airbase f, AircraftDefinition d) =>
             !IsOn(f) ? "OFF" : IsJet(d) && f.AttachedAirbase ? "AIR START" : d != null && TakeoffRuns.Short(d.unitName, RunwayOf(f), FuelPercent) ? "SHORT"
             : d != null && HangarReady(f, d) ? "READY" : "APRON";
 
-        /// <summary>The length of the runway Wing departs from there (the first usable for takeoff, as FieldTraffic picks it); 0: none.</summary>
         public static float RunwayOf(Airbase f)
         {
             if (f == null || f.runways == null) return 0f;
@@ -248,17 +219,12 @@ namespace BoscaliSummer.Modules.Wing.Domain
             return null;
         }
 
-        // ---- over the faction's AI limit
-
-        /// <summary>The faction's live AI aircraft, as the game counts them (our wingmen included), plus launches whose aircraft
-        /// has not appeared yet.</summary>
         public static int FactionAi(FactionHQ hq)
         {
             List<Aircraft> live = ActiveAi(hq);
             return (live != null ? live.Count : 0) + (SpawnService.Instance != null ? SpawnService.Instance.Unspawned : 0);
         }
 
-        /// <summary>The game's limit (FactionHQ.DeployAIAircraft).</summary>
         public static float Limit(FactionHQ hq)
         {
             int enemies = 0;
@@ -268,19 +234,13 @@ namespace BoscaliSummer.Modules.Wing.Domain
             return hq.AIAircraftLimit + enemies * hq.addAIPerEnemyPlayer - friends * hq.reduceAIPerFriendlyPlayer;
         }
 
-        /// <summary>The landing state the game flies the pilot's class with (planes the jet one, helicopters and tiltwings the
-        /// helo one — as <c>NativeLandingBridge.Begin</c> picks); null when the pilot has none to go home with.</summary>
         private static PilotBaseState LandingStateFor(Pilot p) =>
             p.pilotType == Pilot.PilotType.Plane ? p.AILandingState
             : p.pilotType == Pilot.PilotType.Helo || p.pilotType == Pilot.PilotType.Tiltwing ? p.AIHeloLandingState
             : null;
 
-        /// <summary>RTB ONE: the faction's AI aircraft nearest one of its fields that may be sent home — never a wingman, the
-        /// leader, a player, a launch of ours, a dead or ejected pilot, one on the ground, one already landing or one with no
-        /// landing state for its class.</summary>
         public static Aircraft RtbCandidate(FactionHQ hq)
         {
-            // A reused list: SUPPLY snapshots at 5 Hz, and RTB ONE over the limit asks every time.
             List<Airbase> own = ownFields;
             own.Clear();
             foreach (Airbase f in Fields)
@@ -294,7 +254,7 @@ namespace BoscaliSummer.Modules.Wing.Domain
                 Pilot p = AircraftReadout.PrimaryPilot(a);
                 bool landing = p != null && p.currentState != null &&
                                (ReferenceEquals(p.currentState, p.AILandingState) || ReferenceEquals(p.currentState, p.AIHeloLandingState));
-                // Not a wing member or leader, a delivery still pending, or a pilot out: those are never sacrificed to make room.
+
                 if (a.disabled || a.NetworkHQ != hq || a.Player != null || landing || a.radarAlt < 10f ||
                     (wing != null && (wing.IsMember(a) || ReferenceEquals(wing.Leader, a))) ||
                     (SpawnService.Instance != null && SpawnService.Instance.IsPending(a)) ||
@@ -313,9 +273,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             return best;
         }
 
-        /// <summary>What <paramref name="n"/> launches over the limit did, in words (the executor's answer), from the wing as it
-        /// stood before them: MATCH ENEMY lets every enemy faction field as many more AI aircraft as the faction is now over (none
-        /// for a lost one's replacement); RTB ONE sends that many of the faction's own AI to land.</summary>
         public static string ApplyOverLimit(OverLimitMode mode, FactionHQ hq, int n, in ShopWing w)
         {
             switch (mode)

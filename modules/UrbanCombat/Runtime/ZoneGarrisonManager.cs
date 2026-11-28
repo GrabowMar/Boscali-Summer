@@ -53,9 +53,6 @@ namespace BoscaliSummer.Garrisons
 
         public static ZoneGarrisonManager Instance { get; private set; }
 
-        // Set by UrbanCombatModule.Install; the static gates the patches read reach them through the live instance.
-        // Every static reader below either checks Instance first or goes through SiegeActive / SiegeScale, which
-        // treat "no manager" as "siege off" (the module is not installed, so nothing is garrisoned).
         private UrbanCombatSettings urban;
         private DiagnosticSettings diagnostics;
         private static UrbanCombatSettings Urban => Instance != null ? Instance.urban : null;
@@ -75,7 +72,6 @@ namespace BoscaliSummer.Garrisons
 
         internal static bool ArmorActive => SiegeActive && Urban.SiegeArmorBonus.Value;
 
-        /// <summary>The configured scale; 1 (the entry's default) when no manager is live, where tier and nests are 0 anyway.</summary>
         internal static float SiegeScale => Urban != null ? Urban.SiegeDefenseScale.Value : 1f;
 
         internal static int TierFor(Airbase airbase)
@@ -121,7 +117,6 @@ namespace BoscaliSummer.Garrisons
             if (marking != null) marking.SetShellDamage(frac);
         }
 
-        /// <summary>Test seam for StrongpointAutomation: any shell that currently holds a live nest, and that nest.</summary>
         internal static MapBuilding AnyStrongpointShell(out Building nest)
         {
             nest = null;
@@ -135,10 +130,6 @@ namespace BoscaliSummer.Garrisons
             return null;
         }
 
-        /// <summary>
-        /// Cheap candidacy probe so the damage patch checks siege strongpoint status before
-        /// doing the armour maths: siegeless scenes and unoccupied shells never count.
-        /// </summary>
         internal static bool MightBeStrongpointHit(MapBuilding shell)
         {
             if (shell == null || Instance == null || !SiegeActive) return false;
@@ -146,9 +137,6 @@ namespace BoscaliSummer.Garrisons
             return go != null && GarrisonOccupancy.IsOccupied(go);
         }
 
-        // Last shockwave the server saw. Vanilla's FragTrace calls TakeShockwave and then
-        // TakeDamage on the same target in the same frame, so the damage prefixes read the
-        // warhead's blast power (yield^(1/3)) from here; bullets and fire never set it.
         private static object shockTarget;
         private static int shockFrame = -1;
         private static float shockPower;
@@ -169,10 +157,8 @@ namespace BoscaliSummer.Garrisons
             return hit ? shockPower : 0f;
         }
 
-        /// <summary>Set while the manager itself damages a shell or carrier, so its guards let it through.</summary>
         internal static bool SelfDamage;
 
-        /// <summary>Shell TakeDamage verdict. True runs vanilla (not a strongpoint).</summary>
         internal static bool ApplyShellHit(MapBuilding shell)
         {
             float power = ShockFor(shell, out Vector3 origin);
@@ -195,7 +181,7 @@ namespace BoscaliSummer.Garrisons
                 };
                 Instance.strongpoints[id] = record;
             }
-            // One explosion traces every collider of the shell and of its nest: count it once.
+
             int frame = Time.frameCount;
             if (record.LastFrame == frame && (record.LastOrigin - origin).sqrMagnitude < 1f) return false;
             StrongpointHitPolicy.Verdict verdict = StrongpointHitPolicy.Decide(record.Damage, record.Structure, power);
@@ -214,8 +200,7 @@ namespace BoscaliSummer.Garrisons
                     Plugin.Logger.LogInfo($"[Strongpoint] {go.name} worn {record.Damage:0.00}/{record.Structure:0} (blast power {power:0.0}).");
                 return false;
             }
-            // Final or overkill: level the shell through vanilla's own destroy path; the
-            // Destruct postfix then removes the nest.
+
             record.Damage = record.Structure;
             GameAccess.SetMapBuildingHitPoints(shell, 0f);
             SelfDamage = true;
@@ -237,10 +222,6 @@ namespace BoscaliSummer.Garrisons
             if (strongpoints.Count >= 128) strongpoints.Clear();
         }
 
-        /// <summary>
-        /// Lowers the nest's dugout part to the worn fraction so every peer reads the stage
-        /// from replicated part HP. Nests without a dugout part carry no stage.
-        /// </summary>
         private static void TickCarrier(GameObject shell, float fraction)
         {
             if (shell == null || Instance == null) return;
@@ -289,7 +270,6 @@ namespace BoscaliSummer.Garrisons
                 Plugin.Logger.LogInfo("[GARRISON] Nest lost with destroyed shell " + go.name + ".");
         }
 
-
         private void SeedShellState(GameObject shell, Building defense, int key,
             BuildingDefinition definition, Airbase airbase, string nameHead, string nameTail)
         {
@@ -310,14 +290,8 @@ namespace BoscaliSummer.Garrisons
             };
         }
 
-        /// <summary>Rooftop emplacements one standing shell fields over its life, the first included.</summary>
         private const int MaxNestSpawns = 3;
 
-        /// <summary>
-        /// A nest killed on a standing shell is replaced on the same roof after a short random
-        /// delay, up to <see cref="MaxNestSpawns"/> in all, so a garrisoned building keeps
-        /// fighting until it is levelled. True keeps the slot; false releases it.
-        /// </summary>
         private bool HoldForRespawn(GarrisonRecord record, int index, GameObject shell)
         {
             if (!BoscaliMission.FortificationsAllowed || !Urban.GarrisonsEnabled.Value ||
@@ -328,7 +302,6 @@ namespace BoscaliSummer.Garrisons
             if (spawner == null) return false;
             if (state.RespawnAt <= 0f)
             {
-                // Clear the wreck now so the roof probe finds the bare roof when the delay ends.
                 DestroyNetworked(record.Defenses[index]);
                 record.Defenses[index] = null;
                 state.Defense = null;
@@ -349,7 +322,7 @@ namespace BoscaliSummer.Garrisons
             GarrisonVisual.Apply(spawned);
             record.Defenses[index] = spawned;
             state.Defense = spawned;
-            // The new nest wears the building's damage so far: carrier stage and charred marking.
+
             if (strongpoints.TryGetValue(shell.GetInstanceID(), out StrongpointRecord worn))
                 TickCarrier(shell, StrongpointHitPolicy.Fraction(worn.Damage, worn.Structure));
             state.LastStage = int.MinValue;
@@ -399,7 +372,6 @@ namespace BoscaliSummer.Garrisons
             Airbase airbase, FactionHQ owner, NuclearOption.Networking.Player requester, int shells) =>
             requester != null && requester.HQ == owner && Fortify(airbase, owner, shells);
 
-        /// <summary>HOLD THE LINE (Nation): the same strongpoints for the faction's own policy, no requesting pilot.</summary>
         bool IZoneFortificationService.TryFortifyFor(Airbase airbase, FactionHQ owner, int shells) => Fortify(airbase, owner, shells);
 
         private bool Fortify(Airbase airbase, FactionHQ owner, int shells)
@@ -414,8 +386,7 @@ namespace BoscaliSummer.Garrisons
             if (defense == null || defense.unitPrefab == null) return false;
             List<GameObject> candidates = FindCandidates(airbase, out _);
             if (candidates.Count == 0 && RefreshCatalogue()) candidates = FindCandidates(airbase, out _);
-            // Base-of-operations doctrine raises how many shells one order secures;
-            // Occupy still enforces the zone and theater ceilings.
+
             int placed = 0;
             int wanted = Mathf.Clamp(shells, 1, RooftopPlacement.MaxPerZone);
             for (int i = 0, tries = 0; i < Mathf.Min(candidates.Count, 128) && placed < wanted && tries < MaxRoofTries; i++)
@@ -427,10 +398,6 @@ namespace BoscaliSummer.Garrisons
             return placed > 0;
         }
 
-        /// <summary>
-        /// An air-assault occupation: its own record keyed by the shell, like a seizure, and no
-        /// airbase membership, so vanilla never re-owns the nest and no zone floor counts it.
-        /// </summary>
         public bool TryOccupyBuilding(GameObject shell, FactionHQ owner)
         {
             if (!BoscaliMission.FortificationsAllowed || shell == null || !Urban.GarrisonsEnabled.Value || IsCriticalName(shell.name)) return false;
@@ -440,10 +407,6 @@ namespace BoscaliSummer.Garrisons
             return Occupy(shell, owner, null, shell.GetInstanceID(), "Assault:");
         }
 
-        /// <summary>
-        /// Exfil (server): ends the nearest shell-keyed occupation (air assault or seizure)
-        /// <paramref name="owner"/> holds within <paramref name="radius"/>; zone garrisons stay.
-        /// </summary>
         public bool TryReleaseOccupation(Vector3 near, float radius, FactionHQ owner, out Vector3 centre)
         {
             centre = default;
@@ -492,8 +455,7 @@ namespace BoscaliSummer.Garrisons
                 defense.unitPrefab, position.ToGlobalPosition(), rotation, owner, airbase,
                 RooftopPlacement.BuildMarkerName(nameHead, roofExtents), false, null);
             if (core == null) return false;
-            // Air-assault rooftop occupations (no airbase membership) carry their squad's capture
-            // strength so troops dropped onto enemy towns actively capture the area.
+
             if (airbase == null)
                 core.ModifyCaptureStrength(TroopDeploymentMath.DefaultSquadSize);
             NestRegistry.Add(core);
@@ -521,7 +483,7 @@ namespace BoscaliSummer.Garrisons
         }
 
         private readonly List<PendingCapture> pending = new List<PendingCapture>();
-        /// <summary>Game-start air defence: one zone a frame, so the spawns do not land in one hitch.</summary>
+
         private readonly Queue<Airbase> airDefenseQueue = new Queue<Airbase>();
         private readonly Queue<CaptureJob> captureJobs = new Queue<CaptureJob>();
         private const int MaxCaptureJobs = 16;
@@ -551,7 +513,7 @@ namespace BoscaliSummer.Garrisons
             public MapBuilding Map;
             public int Key;
             public int LastStage;
-            // What a lost nest respawns as: same emplacement, owner zone and marker name.
+
             public BuildingDefinition Definition;
             public Airbase Airbase;
             public string NameHead;
@@ -578,7 +540,6 @@ namespace BoscaliSummer.Garrisons
         private float nextCatalogueAt;
         private readonly List<int> emptyKeys = new List<int>();
 
-        /// <summary>Each TryPlace costs up to ~440 raycasts; this bounds one capture's frame.</summary>
         private const int MaxRoofTries = 48;
         private const int MaxCatalogue = 4096;
 
@@ -600,8 +561,6 @@ namespace BoscaliSummer.Garrisons
             }
             finally
             {
-                // A teardown fault still reaches SceneLifecycle's log, but must not leave the
-                // previous scene's bookkeeping (or a skipped initial scan) behind.
                 records.Clear();
                 seizedKeys.Clear();
                 generations.Clear();
@@ -645,7 +604,7 @@ namespace BoscaliSummer.Garrisons
             if (!initialScanComplete && Time.unscaledTime >= initialScanAt)
             {
                 RebuildShellCatalogue();
-                // The map can still be loading at +3 s; retry instead of marking every zone barren.
+
                 if (shellCatalogue.Count == 0 && ++initialScanTries < 10)
                 {
                     initialScanAt = Time.unscaledTime + 3f;
@@ -677,7 +636,7 @@ namespace BoscaliSummer.Garrisons
                 PendingCapture item = pending[i];
                 pending.RemoveAt(i);
                 ApplyCapture(item);
-                break; // At most one zone in a frame.
+                break;
             }
 
             if (captureJobs.Count > 0)
@@ -742,7 +701,7 @@ namespace BoscaliSummer.Garrisons
 
             int generation = generations.TryGetValue(key, out int old) ? old + 1 : 1;
             generations[key] = generation;
-            // Only shells inside the capture circle make a town; the 2.5 km fallback only finds nest sites.
+
             int tier = SiegeActive && !fallback ? SiegeMath.ComputeTier(candidates.Count) : 0;
             urbanTiers[key] = tier;
             urbanIndexAt = 0f;
@@ -772,7 +731,6 @@ namespace BoscaliSummer.Garrisons
             };
             if (captureJobs.Count >= MaxCaptureJobs)
             {
-                // Past the cap a zone still garrisons at once rather than being dropped.
                 while (StepCaptureJob(job)) { }
                 FinalizeCaptureJob(job);
                 return;
@@ -780,17 +738,13 @@ namespace BoscaliSummer.Garrisons
             captureJobs.Enqueue(job);
         }
 
-        /// <summary>
-        /// One candidate of a capture job: cheap skips return at once, a roof search costs
-        /// a try. Returns false when the job is done (candidates, count or try budget spent).
-        /// </summary>
         private bool StepCaptureJob(CaptureJob job)
         {
             if (job.Next >= Mathf.Min(job.Candidates.Count, 128) ||
                 job.Record.Defenses.Count >= job.Count || job.Tries >= MaxRoofTries ||
                 CountDefenses() >= RooftopPlacement.MaxBuildings)
                 return false;
-            // Try the remaining catalogue candidates when a roof is too small or stepped.
+
             GameObject shell = job.Candidates[job.Next++];
             if (shell == null || GarrisonOccupancy.IsOccupied(shell)) { job.OccupiedSkips++; return true; }
             if (!FitsNest(shell)) { job.RoofSkips++; return true; }
@@ -861,7 +815,7 @@ namespace BoscaliSummer.Garrisons
                         (shellBuilding == null || !shellBuilding.disabled) &&
                         defense != null && !defense.disabled && defense.NetworkHQ == record.Owner)
                         continue;
-                    // A dead (not captured) nest on a standing shell: the building fields another.
+
                     if (shell != null && shell.activeInHierarchy && (shellBuilding == null || !shellBuilding.disabled) &&
                         (defense == null || defense.disabled) && HoldForRespawn(record, i, shell))
                         continue;
@@ -877,8 +831,7 @@ namespace BoscaliSummer.Garrisons
                 }
                 if (record.Defenses.Count == 0 && !HasCaptureJob(entry.Key)) emptyKeys.Add(entry.Key);
             }
-            // An emptied record must not keep a zone "garrisoned" (ScheduleCapture skips it), nor a
-            // dead seizure's shell owned by its first faction for the rest of the scene.
+
             for (int i = 0; i < emptyKeys.Count; i++)
             {
                 records.Remove(emptyKeys[i]);
@@ -890,7 +843,7 @@ namespace BoscaliSummer.Garrisons
         private void ClearRecord(int key)
         {
             if (!records.TryGetValue(key, out GarrisonRecord record)) return;
-            // Detach first so a failed teardown can never pin the record into every later reset.
+
             records.Remove(key);
             CancelCaptureJob(key);
             for (int i = 0; i < record.Defenses.Count; i++) DestroyNetworked(record.Defenses[i]);
@@ -900,7 +853,7 @@ namespace BoscaliSummer.Garrisons
                 shellStates.Remove(shell);
                 if (shell != null) shellBounds.Remove(shell.GetInstanceID());
                 if (shell != null) strongpoints.Remove(shell.GetInstanceID());
-                // Unity's == (not ?.) catches shells the scene unload already destroyed.
+
                 if (shell == null) continue;
                 Building shellBuilding = shell.GetComponentInParent<Building>();
                 if (shellBuilding != null && shellBuilding.NetworkHQ == record.Owner)
@@ -943,8 +896,6 @@ namespace BoscaliSummer.Garrisons
             Vector3 center = airbase.center != null ? airbase.center.position : airbase.transform.position;
             GatherCandidates(airbase, center, radius, seen, result);
 
-            // Rural highway zones often contain no structures inside the literal capture
-            // circle. Use only the nearest surrounding settlement as a bounded fallback.
             float usedRadius = radius;
             if (result.Count == 0 && radius < 2500f)
             {
@@ -1010,8 +961,7 @@ namespace BoscaliSummer.Garrisons
             HashSet<int> seen, List<GameObject> result)
         {
             if (shell == null) return;
-            // Cheap far-away rejection first: the exact test below uses the shell's bounds centre, which sits
-            // within a few tens of metres of its origin, so 500 m of margin never drops a shell that passes it.
+
             Vector3 origin = shell.transform.position - center;
             origin.y = 0f;
             float reach = radius + 500f;
@@ -1031,10 +981,6 @@ namespace BoscaliSummer.Garrisons
             result.Add(shell);
         }
 
-        /// <summary>
-        /// On-demand rebuild for a barren search: at most every 30 s, so a barren zone or a
-        /// repeated order never turns into per-request scene scans.
-        /// </summary>
         private bool RefreshCatalogue()
         {
             if (Time.unscaledTime < nextCatalogueAt) return false;
@@ -1083,8 +1029,7 @@ namespace BoscaliSummer.Garrisons
             if (!shellBounds.TryGetValue(id, out bounds))
             {
                 bounds = CalculateBounds(shell);
-                // Static shells translate with Datum's floating origin. Cache the
-                // centre relative to the shell so later captures probe its current roof.
+
                 bounds.center -= shell.transform.position;
                 shellBounds[id] = bounds;
             }

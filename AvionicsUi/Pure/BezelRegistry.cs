@@ -3,15 +3,8 @@ using System.Collections;
 
 namespace NOAvionics
 {
-    /// <summary>
-    /// Cross-assembly occupancy of maximised-map MFD bezel slots.
-    ///
-    /// Kept in <see cref="AppDomain.SetData"/> from when separate plugins each compiled a copy of this
-    /// type, so any plugin that still does needs no shared DLL and no hard dependency. Values are BCL-only; never store a custom type in the domain.
-    /// </summary>
     public static class BezelRegistry
     {
-
         public const string Wmc = "WMC";
 
         public const string PreferredLeft = "left";
@@ -22,11 +15,6 @@ namespace NOAvionics
 
         public delegate bool SlotFree(bool leftColumn, int index);
 
-        /// <summary>
-        /// Reserve a physical slot. <paramref name="isFree"/> is the caller's view of
-        /// the live VirtualMFD lists; this registry additionally skips slots another
-        /// plugin has already committed, which is what stops a same-frame double claim.
-        /// </summary>
         public static bool TryClaim(
             string id, bool preferLeft, int leftCount, int rightCount,
             SlotFree isFree, out bool left, out int slot)

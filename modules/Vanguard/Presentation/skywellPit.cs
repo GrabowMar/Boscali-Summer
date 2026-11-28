@@ -4,10 +4,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Vanguard.Presentation
 {
-    /// <summary>
-    /// SKYWELL PIT STOP on every peer: job-change bookkeeping, the tether, lamps. Everything is derived from the published
-    /// <see cref="SkywellView"/>; no per-frame traffic.
-    /// </summary>
     internal sealed partial class SkywellVisuals
     {
         private static readonly Color Teal = new Color(0.10f, 0.85f, 0.80f);
@@ -19,10 +15,6 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
         private static readonly MaterialPropertyBlock TetherBlock = new MaterialPropertyBlock();
         private Material tetherMaterial;
 
-        /// <summary>
-        /// A job (or receiver, or state) just changed: restart the job clock, and pick the magazine slot a hand-off takes its round from.
-        /// A round handed over (the magazine count dropped) flashes the gripper's lamp.
-        /// </summary>
         private static void PitSync(Rig rig, SkywellView v)
         {
             bool receiverChanged = v.Receiver != rig.LastReceiver;
@@ -30,7 +22,7 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
             {
                 if (!receiverChanged && v.JobIndex > rig.LastIndex) rig.CommitFlash = Time.time;
                 rig.JobStart = Time.time;
-                rig.ArmClock = 0f; // the arm's clock starts when the tender is in place for the new job
+                rig.ArmClock = 0f;
                 bool handoff = v.Job == PitJobKind.Handoff || v.Job == PitJobKind.Cassette;
                 int slot = SkywellMagazine.NextSlot(v.Rounds);
                 rig.CarrySlot = handoff && SkywellTender.Serving(v.State) && slot < SkywellMagazine.Rounds ? slot : -1;
@@ -44,7 +36,6 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
             rig.LastRounds = v.Rounds;
         }
 
-        /// <summary>Deck chase, tender and fan lamps, boom tip and gripper; red blink on a hot break.</summary>
         private static void PoseGlow(Rig rig, SkywellView v, bool hot)
         {
             float t = Time.time;
@@ -64,7 +55,7 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
             else rig.GlowTender.Set(Teal, 0.5f);
 
             float power = SkywellTender.FanPower(s, SkywellTender.Progress(s, v.StateAge));
-            bool strobe = Mathf.Repeat(t, 1f) < 0.1f; // 1 Hz strobe, 0.1 s on
+            bool strobe = Mathf.Repeat(t, 1f) < 0.1f;
             for (int i = 0; i < 4; i++)
             {
                 if (power < 0.05f) rig.GlowFans[i].Clear();
@@ -81,12 +72,6 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
             else rig.GlowGripper.Set(Teal, 0.15f);
         }
 
-        /// <summary>
-        /// Fuel + power tether from the deck winch to the tender's TetherPoint, with a catenary-ish sag (a taut tow barely sags, a slack
-        /// tether on station sags a few percent of its length). While a receiver is served the line sags until it comes level into the
-        /// tender's nose from ahead: under the receiver's nose, never across the airframe.
-        /// </summary>
-        /// <returns>The line's length, m (0 when it is not shown).</returns>
         private float PoseTether(Rig rig, Transform tt, TenderState state, float p, Aircraft receiver, float attach, float dt)
         {
             bool show = rig.Winch.Ok && state != TenderState.Stowed && attach < 0.99f;
@@ -121,7 +106,6 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
             return length;
         }
 
-        /// <summary>The tether turns blue-steel while fuel flows.</summary>
         private static void TintTether(Rig rig, float connected)
         {
             if (Mathf.Abs(connected - rig.TetherBlue) <= 0.02f) return;

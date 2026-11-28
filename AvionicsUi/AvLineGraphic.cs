@@ -3,7 +3,6 @@ using UnityEngine.UI;
 
 namespace NOAvionics
 {
-    /// <summary>Polyline with optional gradient fill-under, one mesh (UILineRenderer-class, own code). Capped at 512 points.</summary>
     public sealed class AvLineGraphic : MaskableGraphic
     {
         public const int MaxPoints = 512;
@@ -45,7 +44,7 @@ namespace NOAvionics
             {
                 Vector2 a = P(r, i - 1), b = P(r, i);
                 Vector2 d = (b - a).normalized, n = new Vector2(-d.y, d.x) * h;
-                a -= d * h; b += d * h;  // overlap ends so joins have no cracks
+                a -= d * h; b += d * h;
                 int c = vh.currentVertCount;
                 vh.AddVert(a - n, LineColor, Vector4.zero); vh.AddVert(a + n, LineColor, Vector4.zero);
                 vh.AddVert(b + n, LineColor, Vector4.zero); vh.AddVert(b - n, LineColor, Vector4.zero);

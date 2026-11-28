@@ -5,11 +5,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 {
-    /// <summary>
-    /// STR owns its three layer switches and board status. Expanded layout hosts them in the map
-    /// drawer; stock layout retains its floating plate. The passive shape legend remains on the map. Both register with
-    /// the pointer guard, and reparenting refreshes the plate's cached canvas without changing its actions or gates.
-    /// </summary>
     internal sealed class StrMapChrome
     {
         private const float PlateH = 28f, ToggleH = 20f, LegendRow = 18f, LegendPad = 6f, SwatchW = 24f;
@@ -54,7 +49,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 swatches[i] = AvVector.Create(legend, "Swatch " + i, 8);
                 RectTransform sw = swatches[i].rectTransform;
                 sw.anchorMin = sw.anchorMax = new Vector2(0f, 1f);
-                sw.pivot = Vector2.zero;   // the drawing origin is the swatch's bottom-left corner
+                sw.pivot = Vector2.zero;
                 sw.sizeDelta = new Vector2(SwatchW, LegendRow);
                 labels[i] = AvText.Make(legend, "Label " + i, AvTextRole.Micro, "", TextAlignmentOptions.MidlineLeft);
                 AvText.Fit(labels[i], false);
@@ -63,13 +58,11 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             legend.gameObject.SetActive(false);
         }
 
-        /// <summary>Height along the bottom edge the legend takes (with its margins), for the card to stay clear of; 0 while it is hidden.</summary>
         internal float BottomReserve => legend.gameObject.activeSelf ? legendHeight + 10f + 6f : 0f;
 
         internal RectTransform Plate => plate;
         internal RectTransform Legend => legend;
 
-        /// <summary>Shows or hides both pieces; the legend also stays hidden while the plan has no shapes to explain.</summary>
         internal void SetShown(bool on)
         {
             shown = on;
@@ -87,7 +80,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             frame = AvFrame.Add(rect, "Frame", AvChamfer.Diagonal(5f));
             AvLay.Fill(frame.rectTransform);
             frame.Stroke = 1f;
-            frame.raycastTarget = true;   // the chrome takes its own clicks; the pointer guard keeps wheel and drag off the map behind it
+            frame.raycastTarget = true;
             return rect;
         }
 
@@ -106,7 +99,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             return toggle;
         }
 
-        /// <summary>The plate shows the three layer switches and the board's age on one row.</summary>
         internal void BindPlate(StrViewModel vm, in StrUiState ui)
         {
             Bind(fronts, "layer.fronts", "FRONTS", ui.ShowFronts, "STR layer: platform badges and lane bars of every front. Lit = shown.");
@@ -124,7 +116,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             RefreshLayout(true);
         }
 
-        /// <summary>The drawer's slot can change without a new board revision. Keep this a cheap geometry check.</summary>
         internal void RefreshLayout(bool force = false)
         {
             if (plate == null) return;
@@ -139,10 +130,9 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             bool moved = plate.parent != host;
             if (moved)
             {
-                // The pointer guard caches its canvas, so a canvas change needs a fresh registration.
                 MapUiPointer.Unregister(plate);
                 plate.SetParent(host, false);
-                // Inside a scroll viewport its full rect may extend over the map; the drawer guards only its visible bounds.
+
                 if (!docked) MapUiPointer.Register(plate);
             }
             if (plate.gameObject.activeSelf != shown) plate.gameObject.SetActive(shown);
@@ -189,7 +179,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
         private void Bind(StrButton button, string id, string text, bool on, string help) =>
             button.Bind(controls, id, text, () => new StrAct(StrWhy.None, ""), help, on);
 
-        // Toggles pack 2 px apart so the three read as one switch; the width is the control's own (label, plus the icon when it has one).
         private static float Place(StrButton button, float x, float y)
         {
             float w = Mathf.Ceil(button.Control.PreferredWidth) + 4f;
@@ -197,7 +186,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             return x + w + 2f;
         }
 
-        /// <summary>The legend: one swatch and caption per shape the plan contains, flowed across the viewport width and wrapped to a second row when it must.</summary>
         internal void BindLegend(StrOverlayPlan plan, float width)
         {
             int signature = plan.LegendCount;

@@ -7,24 +7,18 @@ using BoscaliSummer.Modules.Support.Domain.Space;
 
 namespace BoscaliSummer.Modules.Support.Domain.Ops
 {
-    /// <summary>Which desk an OVERLORD action belongs to. Wire value (2 bits); never renumber.</summary>
     internal enum WatchDomain : byte { Cyber = 0, Sof = 1, Ops = 2 }
 
-    /// <summary>
-    /// One reason per kind of action. Wire value (6 bits on a log row); never renumber. The two argument bytes of a row (<see cref="WatchLogRow.A"/>, <see cref="WatchLogRow.B"/>)
-    /// fill the blanks of <see cref="WatchWords.Reason"/>, so the words are built from a few bytes and never travel as free text.
-    /// </summary>
     internal enum WatchCode : byte
     {
         None = 0,
         CyberHop = 1, CyberDeeper = 2, CyberBurnTrace = 3, CyberBurnPilots = 4, CyberDropTrace = 5, CyberDropYield = 6, CyberBurnYield = 7,
         SofRaise = 8, SofLase = 9, SofRecon = 10, SofSabotage = 11, SofPush = 12, SofHold = 13, SofResume = 14, SofExfil = 15, SofExfilDone = 16,
         OpPlan = 17, OpFund = 18,
-        /// <summary>Defence (protocol 42).</summary>
+
         CyberPurge = 19, SofSweep = 20
     }
 
-    /// <summary>One OVERLORD action as its own faction's console reads it: a sequence number, the desk, the reason code and two small arguments.</summary>
     internal struct WatchLogRow
     {
         public int Seq;
@@ -33,7 +27,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Ops
         public byte A, B;
     }
 
-    /// <summary>The last three OVERLORD actions of one faction, newest last, each with a faction-wide sequence number. Host side; the mirror carries it to the faction only.</summary>
     internal sealed class WatchLogRing
     {
         public const int Capacity = 3;
@@ -57,7 +50,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Ops
         public void Clear() { rows.Clear(); seq = 0; }
     }
 
-    /// <summary>The words of an OVERLORD action, one function for the host log, the sim transcripts and the faction console. Pure.</summary>
     internal static class WatchWords
     {
         public static string Reason(WatchCode code, int a, int b)
@@ -97,12 +89,10 @@ namespace BoscaliSummer.Modules.Support.Domain.Ops
         private static string Anchor(int sub) => sub == (int)AnchorSub.Uplink ? "UPLINK" : sub == (int)AnchorSub.EwTruck ? "EW TRUCK" : sub == (int)AnchorSub.DataCenter ? "DATA CENTER" : "CAMP";
     }
 
-    /// <summary>The think cadence every OVERLORD brain shares: when it next thinks, and the cheap poll a host adapter uses while nothing can happen. OVERLORD is always on: a human's live intrusion or team is respected asset by asset, not by silencing the domain.</summary>
     internal abstract class WatchBrainBase
     {
         protected float nextThinkAt;
 
-        /// <summary>Do not think again for <paramref name="seconds"/> (the adapter's cheap poll while nothing can happen).</summary>
         public void Defer(float now, float seconds)
         {
             if (SpaceRules.MissionTime(now) && float.IsFinite(seconds) && seconds > 0f) nextThinkAt = Math.Max(nextThinkAt, now + seconds);
@@ -111,10 +101,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Ops
         public virtual void Reset() { nextThinkAt = 0f; }
     }
 
-    /// <summary>
-    /// The rate bounds of OVERLORD for one faction. A faction with humans is bounded per domain (one action every 10 s in CYBER and one in SOF); a faction with no humans runs
-    /// both domains through one limiter (one domain action every 30 s).
-    /// </summary>
     internal sealed class WatchPacer
     {
         public const float DomainGapSeconds = 10f, AiGapSeconds = 30f;
@@ -127,14 +113,10 @@ namespace BoscaliSummer.Modules.Support.Domain.Ops
         public bool CanAct(WatchDomain domain, bool aiFaction, float now)
         {
             if (!SpaceRules.MissionTime(now) || (int)domain > 1) return false;
-            if (aiFaction && urgent[1 - (int)domain] && !urgent[(int)domain]) return false; // the shared limiter is kept free for the other domain's action that cannot wait
+            if (aiFaction && urgent[1 - (int)domain] && !urgent[(int)domain]) return false;
             return aiFaction ? now - lastAi >= AiGapSeconds : now - last[(int)domain] >= DomainGapSeconds;
         }
 
-        /// <summary>
-        /// A domain's next action cannot wait a whole AI gap (a trace about to fill, a team about to be pinned): while this is set the other domain may not take the shared limiter, unless it is urgent
-        /// itself. Only an AI faction shares a limiter; a faction with humans has one per domain, so it never needs this.
-        /// </summary>
         public void SetUrgent(WatchDomain domain, bool value) { if ((int)domain <= 1) urgent[(int)domain] = value; }
 
         public void NoteAct(WatchDomain domain, bool aiFaction, float now)
@@ -143,7 +125,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Ops
             if (aiFaction) lastAi = now; else last[(int)domain] = now;
         }
 
-        /// <summary>Seconds until this faction may act again in the domain (0 when it may act now): what a trace projection must assume OVERLORD waits before it can drop.</summary>
         public float WaitSeconds(WatchDomain domain, bool aiFaction, float now)
         {
             if (!SpaceRules.MissionTime(now) || (int)domain > 1) return 0f;

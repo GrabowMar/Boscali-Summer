@@ -12,12 +12,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Garrisons
 {
-    /// <summary>
-    /// Local presentation of the selected zone: HUD bearing, green smoke, and centre-box
-    /// release-window calls (the big map's fix is COMMS ink, read through <see cref="ILandingZone"/>),
-    /// plus live HUD & tactical map group icons for active friendly HALO paratrooper sticks.
-    /// No presentation object changes a drop or sends network traffic.
-    /// </summary>
     [DefaultExecutionOrder(1001)]
     internal sealed class LandingZoneCue : MonoBehaviour, ISceneService
     {
@@ -86,8 +80,7 @@ namespace BoscaliSummer.Garrisons
             if (Application.isBatchMode) { Forget(); return; }
             if (!ModuleServices.TryGet(out ILandingZone zoneSvc) || !zoneSvc.TryGetLocal(out GlobalPosition zone)) { Forget(); return; }
             if (!GameManager.GetLocalAircraft(out Aircraft me) || me == null || me.disabled || me.HasEjected()) { Forget(); return; }
-            // A new aircraft or a moved zone starts the cue again, so the pilot hears the
-            // standing state once instead of waiting for the next crossing.
+
             if (!seen || seenAircraft != me || seenX != zone.x || seenY != zone.y || seenZ != zone.z)
             {
                 seen = true;
@@ -143,7 +136,7 @@ namespace BoscaliSummer.Garrisons
 
         private void LateUpdate()
         {
-            if (!HudLayer.Enabled) Cue(default, false);      // A/B switch off: the old LateUpdate placement
+            if (!HudLayer.Enabled) Cue(default, false);
             UpdateMapSticks();
         }
 
@@ -189,7 +182,7 @@ namespace BoscaliSummer.Garrisons
                 if (LandingZoneMarkerMath.Place(point.x, point.y, projected, direction.x, direction.y,
                     halfW, halfH, out float x, out float y, out float bearing, out bool pinned))
                 {
-                    Rgba ink = HudInk.Range(VanillaHudStyle.Colours.AllClear.ToRgba(), lzRange);      // desaturates and dims with the zone's distance
+                    Rgba ink = HudInk.Range(VanillaHudStyle.Colours.AllClear.ToRgba(), lzRange);
                     hudMarker.Show(new Vector2(x, y), hudCaption, new Color(ink.R, ink.G, ink.B, ink.A), pinned, bearing);
                 }
                 else hudMarker.SetVisible(false);
@@ -317,7 +310,6 @@ namespace BoscaliSummer.Garrisons
             stickTracks.Commit();
         }
 
-        /// <summary>One line on the centre box when the window opens or closes, and a repeat of the release line while it stays open.</summary>
         private static void Announce(ref bool? state, ref float insideAt, bool inside, string text)
         {
             float now = Time.unscaledTime;

@@ -9,11 +9,8 @@ using Object = UnityEngine.Object;
 
 namespace BoscaliSummer.Modules.SeaStructures.Runtime
 {
-    /// <summary>The native identity and one working vertical flight facility of each static platform.</summary>
     internal static class SeaFacility
     {
-        // The native faction list matches ShipType.ToString() to UnitType.typeName. This reserved value is local definition data,
-        // not a new network message; the matching row receives its human label in SeaFacilityCategoryPatch below.
         internal const ShipType PlatformType = (ShipType)0x4253;
         internal const string CategoryLabel = "SEA PLATFORMS";
         private static readonly FieldInfo AirbaseSettings = AccessTools.Field(typeof(Airbase), "airbaseSettings");
@@ -32,7 +29,7 @@ namespace BoscaliSummer.Modules.SeaStructures.Runtime
             if (definition == null || definition.aircraftParameters == null || !definition.aircraftParameters.verticalLanding) return false;
             float length = definition.length, width = definition.width, height = definition.height;
             if (!float.IsFinite(length) || !float.IsFinite(width) || !float.IsFinite(height) || length <= 0f || width <= 0f || height <= 0f) return false;
-            // Match the native vertical landing query (aircraft.maxRadius), and keep a metre inside the authored deck edges.
+
             if (Mathf.Max(length, width, height) * .5f >= LandingRadius(kind)) return false;
             return kind == SeaKind.SeaFort ? length <= 44f && width <= 20f : length * length + width * width <= 25f * 25f;
         }
@@ -53,7 +50,7 @@ namespace BoscaliSummer.Modules.SeaStructures.Runtime
                 ? "A fixed offshore defensive fortress with native gun and missile batteries and a compact helicopter/VTOL landing deck."
                 : "A fixed offshore oil platform with defensive weapons and a helicopter/VTOL landing deck.";
             definition.shipType = PlatformType;
-            // Native attached-airbase hangar readouts recognize SHP. The specific identity comes from this definition, not its donor.
+
             definition.code = "SHP";
             definition.shipInfo = new ShipInfo { mass = definition.mass, topSpeed = 0f };
             definition.mapOrient = false;
@@ -64,12 +61,11 @@ namespace BoscaliSummer.Modules.SeaStructures.Runtime
             Transform point = new GameObject("Sea platform vertical landing point").transform;
             point.SetParent(pad, false);
             point.position = padSection.At + Vector3.up * .05f;
-            // The fort approaches outboard to the west; the rig's deck approaches away from its south-west quarters.
+
             point.rotation = Quaternion.Euler(0f, layout.Kind == SeaKind.SeaFort ? 270f : 225f, 0f);
             airbase.center = point;
             airbase.aircraftSelectionTransform = point;
-            // The donor's fixed preview camera sits in its old hull. Native selection gives this transform priority over
-            // the aircraft's floor anchor, so author an independent view above and outboard of the new flight deck.
+
             Transform previewCamera = new GameObject("Sea platform aircraft preview camera").transform;
             previewCamera.SetParent(pad, false);
             previewCamera.position = padSection.At + (layout.Kind == SeaKind.SeaFort
@@ -112,7 +108,7 @@ namespace BoscaliSummer.Modules.SeaStructures.Runtime
             }
             GameAssets assets = GameAccess.GameAssetsOrNull;
             if (assets != null) category.typeSprite = assets.hangarSprite_helipad;
-            // Same fixed order on every peer, following the existing Skylark/runtime-store network-definition registry pattern.
+
             foreach (GameObject template in templates)
             {
                 if (template == null) continue;

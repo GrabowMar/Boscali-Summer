@@ -1,6 +1,5 @@
 namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 {
-    // Local observations only: no backfill and no simulated resource production.
     internal sealed class MfdResourceHistory
     {
         internal const int Capacity = 60;
@@ -12,10 +11,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
         internal float Value(int series, int index) => values[series, (start + index) % Capacity];
         internal float Time(int index) => times[(start + index) % Capacity];
 
-        /// <summary>
-        /// Whether a new observation is due at <paramref name="now"/>. Callers use this to
-        /// avoid reading expensive game state between the 5-second samples.
-        /// </summary>
         internal bool Due(float now)
         {
             if (!float.IsFinite(now)) return false;
@@ -44,10 +39,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             return true;
         }
 
-        /// <summary>
-        /// Copies the newest unbroken run of finite samples of one series into <paramref name="into"/> and returns its length.
-        /// A missing observation ends a run, so a trace never bridges a gap; <paramref name="runStart"/> is the index of the run's first sample.
-        /// </summary>
         internal int FiniteRun(int series, float[] into, out int runStart, out float lo, out float hi)
         {
             int run = 0;

@@ -9,19 +9,12 @@ using BoscaliSummer.Modules.Wing.Configuration;
 using BoscaliSummer.Core.Math;
 namespace BoscaliSummer.Modules.Wing.Presentation
 {
-    /// <summary>The map's route layer (spec WMC program §5): every element's task path in the element's colour, the route
-    /// draft while WMC is open, numbered points with distance and ETA, orbit rings and an order ping — pooled objects in the
-    /// map's icon layer, moved at 5 Hz and when the zoom changes, hidden while the map is minimized. The plan layer (spec bezel v2
-    /// §6), while PLAN › ELEMENTS shows or a plan runs: each lane's steps chained from its element, pending ones faded, finished
-    /// ones gone, each anchored "B2 CAP · AFTER B1", the selected step wide with its legs numbered; and a CAP or SWEEP drag's live
-    /// ring with its radius. Every point goes through <see cref="WmcMapProjection"/>: flat on the game's map, through the camera of
-    /// Boscali Summer's 3D relief while it draws (its rings as polygons, redrawn whenever that camera moves).</summary>
     internal sealed class WmcMapOverlay
     {
         private const float LineWidth = 2f, NodeSize = 9f, LabelWidth = 190f, LabelHeight = 16f, PingSeconds = 1.2f;
         private const int RingSegments = 32;
         private static readonly Color DraftColor = new Color(1f, 1f, 1f, 0.85f);
-        // Element C is violet (spec bezel v2 §6): amber read as a caution rail. A letter badge always goes with the colour.
+
         private static readonly Color[] Elements =
         {
             new Color(0.22f, 1f, 0.40f), new Color(0.30f, 0.85f, 1f), new Color(0.72f, 0.58f, 1f), new Color(1f, 0.45f, 0.85f),
@@ -31,7 +24,7 @@ namespace BoscaliSummer.Modules.Wing.Presentation
         private readonly List<RouteRing> rings = new List<RouteRing>();
         private readonly List<Color> legColors = new List<Color>();
         private readonly List<Color> ringColors = new List<Color>();
-        /// <summary>Who attacks what: member, its target and the member's colour, one entry per tether.</summary>
+
         private readonly List<Unit> tetherFrom = new List<Unit>(), tetherTo = new List<Unit>();
         private readonly List<Color> tetherColors = new List<Color>();
         private readonly List<Image> lines = new List<Image>();
@@ -51,7 +44,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
 
         public static Color ElementColor(int e) => Elements[e >= 0 && e < Elements.Length ? e : 0];
 
-        /// <summary>The map moved or zoomed (DynamicMap.onMapChanged); scales are checked on the next tick.</summary>
         public void Dirty() => dirty = true;
 
         public void Ping(GlobalPosition at)
@@ -60,7 +52,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             pingStart = Time.unscaledTime;
         }
 
-        /// <summary>Every frame while the panel is installed.</summary>
         public void Tick(WmcContext c, bool wmcVisible)
         {
             DynamicMap map = SceneSingleton<DynamicMap>.i;
@@ -82,8 +73,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             DrawGhost(map, c.Map);
         }
 
-        /// <summary>After Boscali's relief has committed this frame's view (its LateUpdate runs first): a moved relief redraws
-        /// here, or the legs and rings placed in <see cref="Tick"/> trail the ground by a render while it pans.</summary>
         public void LateTick()
         {
             DynamicMap map = SceneSingleton<DynamicMap>.i;
@@ -91,7 +80,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             if (WmcMapProjection.Revision != drawnRevision) Draw(map);
         }
 
-        /// <summary>A CAP or SWEEP right-drag: the ring it would guard and its radius, every frame.</summary>
         private void DrawGhost(DynamicMap map, WmcMapInput input)
         {
             if (!input.Dragging)
@@ -114,7 +102,7 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             }
             float inverse = Inverse(map);
             Vector3 at = At(map, input.DragX, input.DragZ);
-            // On the relief the drag's circle is drawn round (the ring it leaves is the true shape).
+
             float radius = Mathf.Max((At(map, input.DragX + input.DragRadius, input.DragZ) - at).magnitude,
                 (At(map, input.DragX, input.DragZ + input.DragRadius) - at).magnitude);
             ghost.rectTransform.localPosition = at;
@@ -174,7 +162,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
                 CollectPlan(w, plans, -1, -1);
         }
 
-        /// <summary>The plan layer: each lane's steps from where its element is, in its colour.</summary>
         private void CollectPlan(WingService w, WingPlans plans, int selLane, int selStep)
         {
             WingPlan plan = plans.Plan;
@@ -189,7 +176,7 @@ namespace BoscaliSummer.Modules.Wing.Presentation
                 for (int i = 0; i < steps.Count; i++)
                 {
                     PlanStep p = steps[i];
-                    StepState st = live ? r.State(e, i) : StepState.Pending;   // an aborted plan keeps its runner, not its states
+                    StepState st = live ? r.State(e, i) : StepState.Pending;
                     bool gone = live && (st == StepState.Done || st == StepState.Skipped), selected = e == selLane && i == selStep;
                     if (!gone)
                     {
@@ -209,8 +196,7 @@ namespace BoscaliSummer.Modules.Wing.Presentation
                             RouteView.Task(PlanCompile.Order(p, e).Task, 0, new Vec3(x0, 0f, z0), speed, legs, rings);
                         string tag = PlanRules.Name(e, i) + " " + PlanWords.Kind(p.Kind) + " · " + PlanWords.Start(plan, e, i)
                                      + (st == StepState.Held ? " · HELD" : st == StepState.Blocked ? " · BLOCKED" : "");
-                        // Review P2: a SWEEP draws its circuit unlabelled and an orbit where the element already is draws no leg: a
-                        // zero-length leg at the step's point carries its anchor.
+
                         bool anchored = false;
                         for (int j = first; j < legs.Count; j++) anchored |= legs[j].Number > 0;
                         if (!anchored && p.Points != null && p.Points.Length > 0)
@@ -219,7 +205,7 @@ namespace BoscaliSummer.Modules.Wing.Presentation
                         for (int j = first; j < legs.Count; j++)
                         {
                             RouteLeg l = legs[j];
-                            // Anchored once, at the step's last point; the selected step keeps its numbered legs.
+
                             if (j == legs.Count - 1) l.Text = tag;
                             else if (!selected) l.Number = 0;
                             l.Wide = selected;
@@ -291,7 +277,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
                 RouteRing g = rings[i];
                 if (relief)
                 {
-                    // A circle on the tilted relief is an ellipse: a polygon of projected points.
                     Vector3 prev = At(map, g.X + g.Radius, g.Z);
                     for (int k = 1; k <= RingSegments; k++)
                     {
@@ -308,8 +293,7 @@ namespace BoscaliSummer.Modules.Wing.Presentation
                 if (r.color != color) r.color = color;
                 Show(r.gameObject);
             }
-            // Tethers join the two icons where the map draws them, so an enemy end is its faction-known fix and a
-            // hidden track draws none.
+
             for (int i = 0; i < tetherFrom.Count; i++)
             {
                 if (!IconAt(tetherFrom[i], out Vector3 from) || !IconAt(tetherTo[i], out Vector3 to)) continue;
@@ -317,7 +301,7 @@ namespace BoscaliSummer.Modules.Wing.Presentation
                 color.a = 0.55f;
                 Segment(line++, from, to, inverse, color);
             }
-            // Review focus 5: anything past this refresh's counts goes (a merged or finished element leaves nothing).
+
             for (int i = line; i < lines.Count; i++) HideObject(lines[i]);
             for (int i = node; i < nodes.Count; i++)
             {
@@ -350,7 +334,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             Show(img.gameObject);
         }
 
-        /// <summary>A label's content: rebuilt only when point, tenth of a km, whole second or action change.</summary>
         private static long Key(in RouteLeg l)
         {
             long km = float.IsNaN(l.Km) ? 0xFFFFF : (long)(l.Km * 10f) & 0xFFFFF;
@@ -390,7 +373,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             shown = false;
         }
 
-        /// <summary>Drops the pools (a new map, or the panel reset); the objects go with their layer.</summary>
         public void Destroy()
         {
             foreach (Image i in lines) if (i != null) Object.Destroy(i.gameObject);
@@ -426,7 +408,7 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             {
                 Image img = MakeImage("WmcRouteLine", null);
                 img.rectTransform.pivot = new Vector2(0f, 0.5f);
-                // Lines under the icons.
+
                 img.rectTransform.SetAsFirstSibling();
                 lines.Add(img);
             }
@@ -497,7 +479,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
 
         internal static Sprite Ring() => ring != null ? ring : ring = Circle("WmcRing", 64, 2f);
 
-        /// <summary>An anti-aliased white disc (<paramref name="stroke"/> 0) or ring, made once.</summary>
         private static Sprite Circle(string name, int size, float stroke)
         {
             var tex = new Texture2D(size, size, TextureFormat.RGBA32, false)

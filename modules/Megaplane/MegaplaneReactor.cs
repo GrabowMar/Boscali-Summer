@@ -3,7 +3,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Megaplane
 {
-    /// <summary>Fictional plant failure for the Groza. Only the host advances the plant or disables the carrier.</summary>
     internal sealed class MegaplaneReactor : MonoBehaviour
     {
         internal const byte Flash = 11, Spent = 12;
@@ -14,7 +13,7 @@ namespace BoscaliSummer.Modules.Megaplane
         private Vector3 plantPosition;
         private float flashUntil;
         internal float Heat { get; private set; }
-        internal byte State { get; private set; }  // 0..10 heat bands, then flash and spent
+        internal byte State { get; private set; }
         internal int Flashes { get; private set; }
         internal uint UnitId => carrier.persistentID.Id;
         internal bool Installed { get; private set; }
@@ -50,7 +49,7 @@ namespace BoscaliSummer.Modules.Megaplane
             float cooling = Mathf.Max(MegaplaneFlight.PodHealth(left), MegaplaneFlight.PodHealth(right));
             bool critical = core.hitPoints <= 35f;
             bool spreading = critical && surrounding.Count(p => p != null && !p.IsDetached() && p.hitPoints < 50f) >= 2;
-            // A serviceable cooling circuit can arrest the rise. A spreading central fire takes longer.
+
             float rate = critical && cooling < .5f ? Mathf.Lerp(1f / 20f, 1f / 34f, cooling * 2f)
                        : spreading ? 1f / 48f : -1f / 12f;
             Heat = Mathf.Clamp01(Heat + rate * Time.deltaTime);

@@ -39,7 +39,7 @@ namespace BoscaliSummer.Modules.DynamicOperations.Runtime
         {
             foreach (Candidate candidate in candidates) { candidate.Unit = null; candidate.Base = null; candidate.Count = 0; }
             bool hasEngineers = false;
-            // One shared 4096-unit pass for all additional families, rather than a scan per family.
+
             for (int i = 0; i < count; i++)
             {
                 Unit unit = units[i];
@@ -126,7 +126,7 @@ namespace BoscaliSummer.Modules.DynamicOperations.Runtime
             Operation op = target.Mission;
             if (!op.IsLive) return;
             bool valid = ExtendedValid(hq, target);
-            // Refresh only observed enemy positions; the strike site freezes at the last known sample.
+
             bool visible = MarkerPosition(hq, target);
             bool observation = op.Kind == OperationKind.Recon || op.Kind == OperationKind.SortieReport;
             bool survey = observation || op.Kind == OperationKind.DamageAssessment || op.Kind == OperationKind.BattlefieldSurvey;
@@ -138,7 +138,6 @@ namespace BoscaliSummer.Modules.DynamicOperations.Runtime
                 if (observation && !FreshContact(hq, target.Unit)) present = false;
                 if (observer != target.Observer)
                 {
-                    // A different aircraft starts its own continuous observation/cover interval.
                     op.Observe(now, 0f, valid, true, target.Life.Neutralized, false);
                     target.Observer = observer;
                 }
@@ -163,7 +162,6 @@ namespace BoscaliSummer.Modules.DynamicOperations.Runtime
 
         private Aircraft FindObserver(FactionHQ hq, Target target, bool lineOfSight)
         {
-            // Prefer the previous observer so two players cannot alternate and lose continuous progress.
             int initialQueries = sightlineQueries;
             if (OnStation(hq, target.Observer, target, lineOfSight)) return target.Observer;
             for (int i = 0; i < Math.Min(64, hq.factionPlayers.Count); i++)
@@ -207,7 +205,7 @@ namespace BoscaliSummer.Modules.DynamicOperations.Runtime
                 return Finite(target.Position);
             }
             if (target.Mission.Kind == OperationKind.DamageAssessment && target.Life.Neutralized) return Finite(target.Position);
-            // A confirmed command post is a fixed building: its marker is the faction's own confirmation, not a live track.
+
             if (target.Mission.Kind == OperationKind.StrikePost) return target.Unit != null && Finite(target.Position);
             if (ReferenceEquals(target.Unit, null)) return true;
             if (target.Unit == null) return false;
@@ -259,8 +257,7 @@ namespace BoscaliSummer.Modules.DynamicOperations.Runtime
                     op.Kind != (repair ? OperationKind.RepairCover : OperationKind.SupplyEscort) ||
                     target.Unit != (repair ? recipient : source) || !OnStation(source.NetworkHQ, target.Observer, target, false)) continue;
                 target.Serviced = true;
-                // Latch completion at the native service event, before a single-use truck can disappear
-                // or an observer can change. Payment stays in the ordinary once-only board tick.
+
                 op.Observe(NetworkSceneSingleton<MissionManager>.i.MissionTime, 0f, true, true, false, true, serviced: true);
             }
         }

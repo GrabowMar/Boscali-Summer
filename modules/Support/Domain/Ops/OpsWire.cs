@@ -4,7 +4,6 @@ using BoscaliSummer.Modules.Support.Domain.Space;
 
 namespace BoscaliSummer.Modules.Support.Domain.Ops
 {
-    /// <summary>One of the faction's own operations (own faction only: an enemy never receives a row, only <see cref="OpsPingRow"/>).</summary>
     internal struct OpsRow
     {
         public OpDomain Domain;
@@ -14,17 +13,16 @@ namespace BoscaliSummer.Modules.Support.Domain.Ops
         public byte Percent, WorkPercent;
         public int Goal, TargetId, MyCr;
         public float X, Z;
-        /// <summary>Host mission second: the countdown end while EXECUTE, the effect end while DONE (SAM net back, ASAT strike, FOB expiry), 0 otherwise.</summary>
+
         public float EndsAt;
     }
 
-    /// <summary>What an enemy faction is allowed to know. The attacker's name rides along (<see cref="OpsRules"/> never sends a bar or a contributor).</summary>
     internal struct OpsPingRow
     {
         public OpKind Kind;
         public OpPingPhase Phase;
         public int Seq;
-        /// <summary>A Loss ping names the satellite that died (0 OPTICAL, 1 RADAR, 2 KINETIC).</summary>
+
         public byte Detail;
         public float Until;
         public string Name;
@@ -38,10 +36,8 @@ namespace BoscaliSummer.Modules.Support.Domain.Ops
         public OpKind Op;
     }
 
-    /// <summary>An uplink site of the viewer's own faction: standing, destroyed, or destroyed with the UPLINK SITE programme queued or building.</summary>
     internal enum SiteState : byte { Up, Down, Rebuilding }
 
-    /// <summary>One of the faction's own uplink sites (at most two): its slot, its last known ground point in world metres and how it stands.</summary>
     internal struct OpsSiteRow
     {
         public byte Slot;
@@ -49,7 +45,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Ops
         public float X, Z;
     }
 
-    /// <summary>An ASAT in its scripted ascent, visible to every faction (a smoke column and a rising light): the launch point and the seconds it has left.</summary>
     internal struct OpsFlightRow
     {
         public int Id;
@@ -57,21 +52,17 @@ namespace BoscaliSummer.Modules.Support.Domain.Ops
         public byte Seconds;
     }
 
-    /// <summary>
-    /// One faction's OPERATIONS state, always a full snapshot. Own rows and own satellite state go to the owning faction only; pings are the enemies' operations
-    /// as the viewer may hear them; flights are everyone's. Times are host mission seconds; on the wire an expiry is the quantized seconds left from <see cref="Now"/>.
-    /// </summary>
     internal sealed class OpsStateData : FactionStateData<OpsStateData>
     {
         public bool Active, CyberOps, SofOps;
-        /// <summary>Bit i set while the faction's satellite i (OPTICAL, RADAR, KINETIC) is dead; <see cref="BirdPercent"/> is its rebuild progress.</summary>
+
         public byte BirdsDown;
-        /// <summary>Bits for untracked classes in the strongest observed opponent's constellation.</summary>
+
         public byte EnemyBirdsDown;
-        /// <summary>Bit i set once the faction's own satellite i has been launched at least once this scene (protocol 44; own birds only).</summary>
+
         public byte BirdsLaunched;
         public readonly byte[] BirdPercent = new byte[SpaceRules.BirdCount];
-        /// <summary>Exact own telemetry at indices 0..2 and stationary enemy sector estimates at 3..5.</summary>
+
         public readonly GeoBird[] Geo = new GeoBird[OpsWire.GeoCount];
         public readonly int[] EnemyTrackIds = new int[SpaceRules.BirdCount];
         public int IncomingBird = -1;
@@ -85,9 +76,9 @@ namespace BoscaliSummer.Modules.Support.Domain.Ops
         public readonly List<OpsPingRow> Pings = new List<OpsPingRow>();
         public readonly List<OpsEventRow> Events = new List<OpsEventRow>();
         public readonly List<OpsFlightRow> Flights = new List<OpsFlightRow>();
-        /// <summary>The viewer's own uplink sites (the ORBIT room marks them); never another faction's: a revealed enemy site is a CYBER node of kind Uplink.</summary>
+
         public readonly List<OpsSiteRow> Sites = new List<OpsSiteRow>();
-        /// <summary>The last OVERLORD actions of the viewer's own faction (a reason code and two arguments each): the console reads them. Never another faction's.</summary>
+
         public readonly List<WatchLogRow> Log = new List<WatchLogRow>();
 
         public override OpsStateData Clone()
@@ -104,7 +95,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Ops
             return c;
         }
 
-        /// <summary>The fields that decide whether anything changed since the last send (everything but Seq and Now).</summary>
         public override bool SameAs(OpsStateData o)
         {
             if (o == null || Active != o.Active || CyberOps != o.CyberOps || SofOps != o.SofOps || BirdsDown != o.BirdsDown || EnemyBirdsDown != o.EnemyBirdsDown || BirdsLaunched != o.BirdsLaunched ||
@@ -143,7 +133,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Ops
         }
     }
 
-    /// <summary>Engine-free OPERATIONS state codec. Every reader returns an inert value (Protocol 0 or the foreign byte alone) instead of throwing.</summary>
     internal static class OpsWire
     {
         public const int MaxRows = OpsDesk.Slots, MaxPings = 4, MaxEvents = 8, MaxFlights = 4, MaxSites = 2, MaxName = 12, MaxLog = WatchLogRing.Capacity;
@@ -167,7 +156,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Ops
         public static bool SameSector(in GeoBird a, in GeoBird b) =>
             AsatRules.TrackSector(a.ToU) == AsatRules.TrackSector(b.ToU) && AsatRules.TrackSector(a.ToV) == AsatRules.TrackSector(b.ToV);
 
-        /// <summary>Coordinates quantize to grid cells. Orbit clocks and reserve retain their source precision.</summary>
         public static bool SameGeo(in GeoBird a, in GeoBird b) =>
             SameCell(a.FromU, b.FromU) && SameCell(a.FromV, b.FromV) && SameCell(a.ToU, b.ToU) && SameCell(a.ToV, b.ToV) &&
             a.Fuel == b.Fuel && a.Bus == b.Bus && a.Payload == b.Payload && a.OrbitRevision == b.OrbitRevision &&
@@ -201,7 +189,7 @@ namespace BoscaliSummer.Modules.Support.Domain.Ops
             w.WriteByte(s.Protocol);
             w.WriteByte((byte)((s.Active ? FlagActive : 0) | (s.CyberOps ? FlagCyber : 0) | (s.SofOps ? FlagSof : 0)));
             s.WriteHeader(w);
-            if (!s.Active) { WriteLog(w, s); return; } // OVERLORD's log still reaches the faction console when OPERATIONS is off
+            if (!s.Active) { WriteLog(w, s); return; }
             w.WriteByte((byte)((s.BirdsDown & 7) | ((s.EnemyBirdsDown & 7) << 3)));
             w.WriteByte(s.BirdsLaunched);
             for (int i = 0; i < s.BirdPercent.Length; i++) w.WriteByte(s.BirdPercent[i]);
@@ -404,7 +392,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Ops
         private static OpsStateData Bad() => new OpsStateData();
     }
 
-    /// <summary>The client's copy of its own faction's OPERATIONS state (see <see cref="FactionMirror{T}"/>).</summary>
     internal sealed class OpsMirror : FactionMirror<OpsStateData>
     {
         protected override bool Bounds(OpsStateData d) =>
@@ -430,10 +417,8 @@ namespace BoscaliSummer.Modules.Support.Domain.Ops
             return copy;
         }
 
-        /// <summary>The viewer's own uplink sites as the host last told it (at most two; empty until a state arrives). A revealed enemy site is a CYBER node of kind Uplink, not a row here.</summary>
         public IReadOnlyList<OpsSiteRow> Sites => Known && State.Active ? (IReadOnlyList<OpsSiteRow>)State.Sites : Array.Empty<OpsSiteRow>();
 
-        /// <summary>The client's own view of a satellite: false while an ASAT strike has it dead. Unknown mirror = alive.</summary>
         public bool BirdUp(BirdKind bird) => !Known || !State.Active || (byte)bird >= SpaceRules.BirdCount || (State.BirdsDown & (1 << (byte)bird)) == 0;
     }
 
@@ -447,10 +432,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Ops
         public static readonly OpsNotice None = new OpsNotice(OpsNoticeKind.None, "");
     }
 
-    /// <summary>
-    /// The pilot's OPERATIONS HUD notice, derived only from the mirror: an own EXECUTE (T-60), BROKEN or executed event, or an enemy ping (what the enemy is doing).
-    /// One every 3 s, silent on first sight of a mirror, and QUIET drops them.
-    /// </summary>
     internal sealed class OpsNoticeTracker : NoticeTrackerBase
     {
         private int lastEvent = -1, lastPing = -1;

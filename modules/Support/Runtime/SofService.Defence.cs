@@ -5,11 +5,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Support.Runtime
 {
-    /// <summary>
-    /// The other side of SOF (protocol 42). Every host second each faction gets the enemy teams it can detect: within 3 km of one of its own sites (camps, airbases, uplinks, EW trucks and
-    /// data centers) or already in contact with its forces (exposure 50 % or more). A new one is announced over the native HQ radio; a landing SWEEP hunts every detected team it still finds
-    /// and tells the team's own faction.
-    /// </summary>
     internal sealed partial class SofService
     {
         private const float SiteRefreshSeconds = 10f;
@@ -17,7 +12,7 @@ namespace BoscaliSummer.Modules.Support.Runtime
         private sealed partial class FactionSof
         {
             public readonly List<SofHostile> Found = new List<SofHostile>(SofRules.MaxHostiles);
-            /// <summary>When each detected hostile (attacker key * 8 ^ slot) was first seen near our sites.</summary>
+
             public readonly Dictionary<int, float> Seen = new Dictionary<int, float>();
             public bool Fresh;
             public readonly List<Vector2> Sites = new List<Vector2>(24);
@@ -40,7 +35,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
             }
         }
 
-        /// <summary>Where this faction's own sites stand: camps, airbases it holds, its uplinks, EW trucks and data centers.</summary>
         private void CollectSites(FactionSof f)
         {
             f.Sites.Clear();

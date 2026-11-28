@@ -6,7 +6,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
 {
     internal static class Sa74Exposure
     {
-        // One gameplay pulse on the authoritative detonation. Snapshot visible parts before damage can remove cover.
         internal static int Apply(Vector3 burst, float radius, PersistentID owner)
         {
             if (!GameAccess.IsServer()) return 0;
@@ -24,7 +23,7 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
                 if (fraction >= 1f) continue;
                 if (Physics.Linecast(eye, target, out RaycastHit cover, PhysicsLayers.StaticsMask, QueryTriggerInteraction.Ignore)
                     && cover.collider != collider && cover.collider.GetComponentInParent<IDamageable>() != part) continue;
-                // A fixed fraction of the part's health gives aircraft, ships and scenery a consistent game rule.
+
                 float health = part is UnitPart nativePart ? Mathf.Max(1f, nativePart.hitPoints) : 100f;
                 exposed.Add(part, Mathf.Max(1f, health * Mathf.Lerp(.78f, .14f, fraction)));
             }
@@ -33,7 +32,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             foreach (var entry in exposed)
                 if (entry.Key is Component component && component != null)
                 {
-                    // A component can be detached or despawned by an earlier hit on its parent.
                     try { entry.Key.TakeDamage(0f, 0f, 1f, 0f, entry.Value, owner); affected++; }
                     catch (System.Exception error) { failure = error; }
                 }

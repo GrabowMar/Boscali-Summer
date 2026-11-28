@@ -3,22 +3,17 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Megaplane
 {
-    /// <summary>Retractable undercarriage of the art (build_megaplane details/detail_gear.py): "Gear_*" legs have their origin on
-    /// the retraction hinge and are modelled down; they swing 90 deg about their lateral axis into the bays, forward unless
-    /// the name ends in "_Aft". "GearDoor_*_L/_R" have their origin on the outboard hinge line and are modelled closed; they
-    /// open 90 deg down and outboard (the fighter-bay door convention). Follows the networked gearDeployed flag, so every
-    /// peer animates the same: doors open, legs travel, and on retraction legs stow before the doors close.</summary>
     internal sealed class MegaplaneGear : MonoBehaviour
     {
-        private const float LegRate = 1f / 9f, DoorRate = 1f / 3f;   // a 6,500 t undercarriage takes its time
+        private const float LegRate = 1f / 9f, DoorRate = 1f / 3f;
         private Aircraft aircraft;
         private Transform[] legs, doors;
         private Quaternion[] legRest, doorRest;
         private float[] legSign, doorSign;
         private bool initialized;
 
-        internal float Leg { get; private set; }   // 0 stowed .. 1 down
-        internal float Door { get; private set; }  // 0 closed .. 1 open
+        internal float Leg { get; private set; }
+        internal float Door { get; private set; }
         internal int Legs => legs?.Length ?? 0;
 
         private void Awake()
@@ -29,7 +24,7 @@ namespace BoscaliSummer.Modules.Megaplane
             doors = all.Where(t => t.name.StartsWith("GearDoor_") && (t.name.EndsWith("_L") || t.name.EndsWith("_R"))).ToArray();
             legRest = legs.Select(t => t.localRotation).ToArray();
             doorRest = doors.Select(t => t.localRotation).ToArray();
-            legSign = legs.Select(t => t.name.EndsWith("_Aft") ? 1f : -1f).ToArray();   // -90 about +X swings the foot forward
+            legSign = legs.Select(t => t.name.EndsWith("_Aft") ? 1f : -1f).ToArray();
             doorSign = doors.Select(t => t.name.EndsWith("_L") ? -1f : 1f).ToArray();
         }
 
@@ -37,7 +32,7 @@ namespace BoscaliSummer.Modules.Megaplane
         {
             if (aircraft == null || legs.Length == 0) return;
             bool down = aircraft.NetworkgearDeployed;
-            if (!initialized)   // spawn in the commanded pose (air starts: stowed)
+            if (!initialized)
             {
                 Leg = Door = down ? 1f : 0f;
                 initialized = true;

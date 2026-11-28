@@ -2,16 +2,14 @@ using System.Collections.Generic;
 
 namespace BoscaliSummer.Modules.Support.Domain.Cyber
 {
-    /// <summary>Wire values: never renumber (core §13).</summary>
     internal enum NodeKind : byte { Radar = 0, SamC2 = 1, Relay = 2, Uplink = 3, DataCenter = 4 }
 
-    /// <summary>One visible, targetable network node of an enemy faction. <see cref="Victim"/> is the faction key that owns the real thing behind it.</summary>
     internal readonly struct CyberNode
     {
         public readonly int Id, Victim;
         public readonly NodeKind Kind;
         public readonly float X, Z, FrontDistance;
-        /// <summary>The native PersistentID.Id of the unit behind the node (0 for an airbase relay).</summary>
+
         public readonly uint UnitId;
 
         public CyberNode(int id, NodeKind kind, float x, float z, uint unitId, float frontDistance, int victim)
@@ -20,7 +18,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Cyber
         }
     }
 
-    /// <summary>What the runtime reads out of a real enemy unit; the builder never sees the engine.</summary>
     internal enum SourceClass : byte { Other = 0, Radar = 1, SamRadar = 2, SamLauncher = 3 }
 
     internal readonly struct SourceUnit
@@ -32,7 +29,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Cyber
         { UnitId = unitId; Class = cls; X = x; Z = z; FrontDistance = frontDistance; }
     }
 
-    /// <summary>A node the runtime already knows the kind of (an enemy relay airbase, uplink site or data center).</summary>
     internal readonly struct SourcePoint
     {
         public readonly uint Key;
@@ -51,7 +47,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Cyber
         { Kind = kind; Key = key; X = x; Z = z; FrontDistance = frontDistance; }
     }
 
-    /// <summary>Spec §1.2: SAM C2 = a SAM radar plus up to 3 launchers within 3 km; RADAR = any other radar; points pass through.</summary>
     internal static class CyberNodeBuilder
     {
         public const float SamClusterRadius = 3000f;
@@ -95,10 +90,8 @@ namespace BoscaliSummer.Modules.Support.Domain.Cyber
                 if (float.IsFinite(points[i].X) && float.IsFinite(points[i].Z))
                     into.Add(new NodeSeed(points[i].Kind, points[i].Key, points[i].X, points[i].Z, points[i].FrontDistance));
         }
-
     }
 
-    /// <summary>Small opaque node ids per faction: (kind, key) maps to the same id for the whole mission. 0 is never an id.</summary>
     internal sealed class NodeIdTable
     {
         public const int Capacity = 256;
@@ -128,7 +121,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Cyber
         public void Clear() { ids.Clear(); keys.Clear(); }
     }
 
-    /// <summary>Fog: a node is visible while a real sighting is fresh, while it is held, and briefly after a release. Mission seconds.</summary>
     internal sealed class NodeReveal
     {
         public const float VisibleSeconds = 90f, AfterReleaseSeconds = 30f;
@@ -157,7 +149,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Cyber
             return linger.TryGetValue(id, out float until) && now < until;
         }
 
-        /// <summary>Drops every stamp of <paramref name="id"/> (the id was released and may name another target later).</summary>
         public void Forget(int id) { seen.Remove(id); linger.Remove(id); }
 
         public void Clear() { seen.Clear(); linger.Clear(); }

@@ -7,13 +7,6 @@ using BoscaliSummer.Core.Math;
 
 namespace BoscaliSummer.Modules.Trenches.Runtime
 {
-    /// <summary>
-    /// Turns a Command front trace into natural trench positions: a Bezier chain through the
-    /// sparse contour, an owned-side offset chosen for defensible ground (relief over the
-    /// ground either side, dry, near its intended depth), trimmed where the terrain refuses
-    /// to be dug, then grown stage by stage into a field belt. All array sizes are fixed; the
-    /// pure rules live in <see cref="TrenchTraceMath"/>.
-    /// </summary>
     internal static class TrenchPlanner
     {
         public const float MaximumLineLength = 2400f;
@@ -38,7 +31,6 @@ namespace BoscaliSummer.Modules.Trenches.Runtime
         private static readonly float[] runLengths = new float[MaximumRuns];
         private static readonly List<Vector3> anchorScratch = new List<Vector3>(64);
 
-        /// <summary>One planning attempt that can run across frames; see <see cref="StepPlan"/>.</summary>
         internal sealed class PlanJob
         {
             public bool Planned;
@@ -56,20 +48,6 @@ namespace BoscaliSummer.Modules.Trenches.Runtime
 
         private static readonly System.Diagnostics.Stopwatch planClock = new System.Diagnostics.Stopwatch();
 
-        /// <summary>
-        /// Starts planning one window. The work is the same as planning it in one call, but
-        /// <see cref="StepPlan"/> runs it a station at a time inside a frame budget: one
-        /// attempt probes every station at every depth for ground, forest and roads, which
-        /// took up to 80 ms in a single frame. Only one job may run at a time, and belt growth
-        /// must wait while it does: they share this class's buffers.
-        /// The window is one position-length stretch of a trace, starting at raw trace point
-        /// <paramref name="windowStartStation"/>. A refused position (ground, ownership or length) leaves
-        /// <see cref="PlanJob.Planned"/> false; <see cref="PlanJob.NextStation"/> is 0 once the trace is
-        /// exhausted, so one bad stretch never stalls the scan. A band the terrain refuses
-        /// (a beachhead) retries once deeper landward before the window is given up.
-        /// <paramref name="foliageAt"/> and <paramref name="roadDistanceAt"/> nudge the route
-        /// toward forest edges and off road surfaces; null keeps the relief-only siting.
-        /// </summary>
         public static PlanJob BeginPlanWindow(int lineId, string name, FactionHQ owner, float pressure,
             FrontlineTracePoint[] points, int pointOffset, int pointCount, int windowStartStation,
             ITerritoryIngress territory,
@@ -82,7 +60,6 @@ namespace BoscaliSummer.Modules.Trenches.Runtime
             return job;
         }
 
-        /// <summary>Advances a job until it finishes or the budget is spent; true once finished.</summary>
         public static bool StepPlan(PlanJob job, double budgetMs)
         {
             planClock.Restart();
@@ -122,15 +99,6 @@ namespace BoscaliSummer.Modules.Trenches.Runtime
                 yield break;
             }
 
-            // A window is one position: the raw contour points it spans, up to
-            // MaximumLineLength of front, resampled at the curve station spacing. Resampling
-            // the whole trace at once (the first shape of this planner) had to widen the
-            // spacing to traceLength / MaximumCurvePoints to fit the station buffer — about
-            // 150m on a real fifty-kilometre front — so a "curve" degenerated into a handful
-            // of straight slabs and the minimum run collapsed to a single station.
-            // A start past the last segment is the trace's end, never window 0 again: replanning
-            // the head came back with a next station behind the cursor, so the scan skipped to the
-            // next trace and the tail it was meant to try was lost. A one-segment tail still plans.
             if (windowStartStation < 0) windowStartStation = 0;
             if (windowStartStation >= pointCount - 1)
             {
@@ -161,9 +129,6 @@ namespace BoscaliSummer.Modules.Trenches.Runtime
             float spacing = Math.Max(TrenchTraceMath.CurveSpacing,
                 (traceArc[last] - traceArc[first]) / Math.Max(1, count - 1));
 
-            // Two depth bands: the fire depth, then one band deeper landward. A beachhead
-            // refuses every candidate at the fire depth (wet ground) or fragments into
-            // unbuildable shreds; the second band digs it instead of dropping the window.
             int runStart = 0, runCount = 0;
             float depthCenter = TrenchTraceMath.FireDepth;
             bool placed = false;
@@ -177,7 +142,6 @@ namespace BoscaliSummer.Modules.Trenches.Runtime
                 job.Refusal = search.Refusal;
                 if (!search.Ok)
                 {
-                    // Only refused ground retries deeper: a missing side never resolves landward.
                     if (pass > 0 || job.Refusal != TrenchRefusal.NoGround) yield break;
                     continue;
                 }
@@ -222,9 +186,7 @@ namespace BoscaliSummer.Modules.Trenches.Runtime
                 Anchors = SampleAnchors(curve, AnchorSpacing)
             };
             int faction = owner.GetInstanceID();
-            // Nests stand in ditch that is already dug, so they answer to the floor a dug line
-            // survives at, not the dig floor: on a hot front the field drifts below -0.25 and
-            // every reinforcement failed "outside the position", leaving Saps lines at two guns.
+
             built.Validator = p => TrenchTerrain.TryGround(p, out _) &&
                 territory.TryGetHoldStrength(faction, p.x, p.z, out float hold) &&
                 TrenchTraceMath.HoldsOwnSide(hold) && WithinCorridor(built, p);
@@ -232,16 +194,6 @@ namespace BoscaliSummer.Modules.Trenches.Runtime
             job.Planned = true;
         }
 
-        /// <summary>
-        /// Owned-side offset search over the window's resampled stations (window-local
-        /// indices — never offset by the window start, or the position is fitted to the
-        /// wrong stretch of front and reads stale stations past the buffer's end). Five
-        /// candidate depths around <paramref name="depthCenter"/>, scored by defensible
-        /// ground — relief over the land either side, hollows penalised — plus distance from
-        /// the intended line, smoothed by the undulation penalty so the position settles onto
-        /// a crest or knoll instead of the lowest hollow it can reach. Foliage and road
-        /// probes nudge the route toward forest edges and off road surfaces when present.
-        /// </summary>
         private static IEnumerator<bool> SearchOffsetsSteps(SearchResult result, ITerritoryIngress territory, FactionHQ owner, int count,
             float depthCenter, Func<float, float, bool> foliageAt,
             Func<float, float, float> roadDistanceAt, float[] airfieldX, float[] airfieldZ, int airfieldCount)
@@ -256,7 +208,6 @@ namespace BoscaliSummer.Modules.Trenches.Runtime
                 if (!TryInward(territory, owner, stationX[s], stationZ[s], nx, nz,
                     out float ix, out float iz))
                 {
-                    // Stale rows from a previous plan must never be routed through.
                     for (int k = 0; k < TrenchTraceMath.DepthSearchLevels; k++)
                     {
                         height[s, k] = float.NaN;
@@ -267,9 +218,7 @@ namespace BoscaliSummer.Modules.Trenches.Runtime
                 anySide = true;
                 inwardX[s] = ix;
                 inwardZ[s] = iz;
-                // The relief reference is sampled once per station (a fixed probe forward
-                // into no man's land and one behind the line) rather than once per candidate,
-                // so the choice between depths is driven by each candidate's own ground.
+
                 float forwardY = ProbeHeight(stationX[s] - ix * TrenchTraceMath.ReliefProbeDistance,
                     stationZ[s] - iz * TrenchTraceMath.ReliefProbeDistance);
                 float backY = ProbeHeight(stationX[s] + ix * TrenchTraceMath.ReliefProbeDistance,
@@ -279,8 +228,7 @@ namespace BoscaliSummer.Modules.Trenches.Runtime
                     float depth = depthCenter + (k - sector) * TrenchTraceMath.DepthSearchStep;
                     float groundX = stationX[s] + ix * depth;
                     float groundZ = stationZ[s] + iz * depth;
-                    // The chosen depth must stay on the faction's own side of the front, so a
-                    // ragged trace leaves a gap instead of digging into the enemy's ground.
+
                     if (TrenchTraceMath.NearAirfield(groundX, groundZ, airfieldX, airfieldZ, airfieldCount) ||
                         !Diggable(territory, faction, groundX, groundZ) ||
                         !TrenchTerrain.TryGround(groundX, groundZ, out Vector3 ground))
@@ -324,7 +272,7 @@ namespace BoscaliSummer.Modules.Trenches.Runtime
             for (int s = 0; s < count; s++)
             {
                 if (route[s] < 0) continue;
-                if (s > 0 && TrenchTraceMath.LevelJump(route[s - 1], route[s])) continue;   // a restarted stretch: break the run, never jog across
+                if (s > 0 && TrenchTraceMath.LevelJump(route[s - 1], route[s])) continue;
                 valid[s] = true;
                 float depth = depthCenter +
                     (route[s] - sector) * TrenchTraceMath.DepthSearchStep;
@@ -335,7 +283,6 @@ namespace BoscaliSummer.Modules.Trenches.Runtime
             result.Ok = true;
         }
 
-        /// <summary>True when a forest stand touches the ground near a candidate.</summary>
         private static bool NearFoliage(Func<float, float, bool> foliageAt, float x, float z)
         {
             float d = TrenchTraceMath.FoliageEdgeProbeDistance;
@@ -343,11 +290,6 @@ namespace BoscaliSummer.Modules.Trenches.Runtime
                 foliageAt(x, z + d) || foliageAt(x, z - d);
         }
 
-        /// <summary>
-        /// The side of the trace this faction actually holds: the sign of Command's signed
-        /// control field, which still separates the sides inside the wide contested band a
-        /// real front digs its fieldworks in.
-        /// </summary>
         private static ITerritoryIngress inwardTerritory;
         private static int inwardFaction;
         private static readonly Func<float, float, float> inwardProbe = ProbeInwardHold;
@@ -364,11 +306,6 @@ namespace BoscaliSummer.Modules.Trenches.Runtime
             return TrenchTraceMath.TryResolveInward(x, z, nx, nz, inwardProbe, out ix, out iz);
         }
 
-        /// <summary>
-        /// Ground this faction may dig: its own side or the near edge of its contested band.
-        /// Firmer than the floor a dug line survives at (<see cref="TrenchTraceMath.HoldsOwnSide"/>),
-        /// so a fresh position is not abandoned by the next sample of a moving front.
-        /// </summary>
         private static bool Diggable(ITerritoryIngress territory, int faction, float x, float z)
             => territory.TryGetHoldStrength(faction, x, z, out float hold) &&
                 TrenchTraceMath.CanDig(hold);
@@ -376,16 +313,9 @@ namespace BoscaliSummer.Modules.Trenches.Runtime
         private static bool Diggable(ITerritoryIngress territory, int faction, Vector3 ground)
             => Diggable(territory, faction, ground.x, ground.z);
 
-        /// <summary>Height of the terrain at a point, or NaN where the probe refuses (water, cliff).</summary>
         private static float ProbeHeight(float x, float z)
             => TrenchTerrain.TryGround(x, z, out Vector3 ground) ? ground.y : float.NaN;
 
-        /// <summary>
-        /// Growing a belt as a job for <see cref="StepPlan"/>: a belt probes the
-        /// ground at every station down the depth ladder, which cost up to 8 ms in one
-        /// frame. <see cref="PlanJob.Planned"/> is the result. The line only changes in the
-        /// job's last step, and the job shares this class's buffers with window planning.
-        /// </summary>
         public static PlanJob BeginGrowBelt(TrenchLine line, ITerritoryIngress territory,
             float[] airfieldX = null, float[] airfieldZ = null, int airfieldCount = 0)
         {
@@ -418,7 +348,7 @@ namespace BoscaliSummer.Modules.Trenches.Runtime
                         IEnumerator<bool> building = BuildBeltSteps(support, line, territory, airfieldX, airfieldZ, airfieldCount);
                         while (building.MoveNext()) yield return false;
                         if (!support.Ok) yield break;
-                        line.Support = support.Trace; // null once the stage advances without it
+                        line.Support = support.Trace;
                     }
                     if (line.Links == null) BuildLinks(line);
                     line.SupportAnchors = SampleAnchors(line.Support, AnchorSpacing);
@@ -449,16 +379,10 @@ namespace BoscaliSummer.Modules.Trenches.Runtime
                     yield break;
 
                 default:
-                    yield break; // A finished position adds nothing else.
+                    yield break;
             }
         }
 
-        /// <summary>
-        /// The belt trace the current stage adds, tried down the depth ladder: doctrine depth
-        /// first, then shallower rungs, so a position on a narrow band still gets a rear line
-        /// closer in. Ok with a null trace once the stage has refused often enough to
-        /// advance without it: the belt never holds the defender budget hostage.
-        /// </summary>
         private static IEnumerator<bool> BuildBeltSteps(BeltResult result, TrenchLine line, ITerritoryIngress territory,
             float[] airfieldX, float[] airfieldZ, int airfieldCount)
         {
@@ -475,17 +399,12 @@ namespace BoscaliSummer.Modules.Trenches.Runtime
             result.Ok = NoteBeltRefusal(line);
         }
 
-        /// <summary>Counts one refusal; true when the stage may now advance without its trace.</summary>
         private static bool NoteBeltRefusal(TrenchLine line)
         {
             line.BeltRefusals++;
             return TrenchTraceMath.AdvancesWithoutBelt(line.BeltRefusals);
         }
 
-        /// <summary>
-        /// A trace parallel to the fire line, further onto the owned side, trimmed to the
-        /// ground that accepts it. A rear trace may be shorter than the fire line.
-        /// </summary>
         private static IEnumerator<bool> BuildBeltTraceSteps(BeltResult result, TrenchLine line, ITerritoryIngress territory,
             float extraDepth, float[] airfieldX, float[] airfieldZ, int airfieldCount)
         {
@@ -523,7 +442,6 @@ namespace BoscaliSummer.Modules.Trenches.Runtime
             result.Ok = true;
         }
 
-        /// <summary>Short communication trenches joining the fire and support traces.</summary>
         private static void BuildLinks(TrenchLine line)
         {
             var links = new List<Vector3[]>(TrenchTraceMath.MaximumLinkTraces);
@@ -545,7 +463,6 @@ namespace BoscaliSummer.Modules.Trenches.Runtime
             line.Links = links.ToArray();
         }
 
-        /// <summary>Two listening posts pushed out of the fire line toward the enemy.</summary>
         private static bool TryBuildSaps(TrenchLine line, ITerritoryIngress territory,
             float[] airfieldX = null, float[] airfieldZ = null, int airfieldCount = 0)
         {
@@ -563,8 +480,7 @@ namespace BoscaliSummer.Modules.Trenches.Runtime
                 if (!Diggable(territory, faction, head)) continue;
                 if (TrenchTraceMath.NearAirfield(head.x, head.z, airfieldX, airfieldZ, airfieldCount)) continue;
                 Vector3 mid = anchor + forward * (TrenchTraceMath.SapDepth * 0.5f);
-                // A refused midpoint drops the sap, as a link does: the wire carries plan view only,
-                // so a client whose probe refuses the same ground had nothing to put there but y=0.
+
                 if (!TrenchTerrain.TryGround(mid, out Vector3 midGround)) continue;
                 spurs.Add(new[] { anchor, midGround, head });
             }
@@ -599,7 +515,6 @@ namespace BoscaliSummer.Modules.Trenches.Runtime
             return false;
         }
 
-        /// <summary>Anchors roughly every <paramref name="spacing"/> metres of ditch.</summary>
         public static Vector3[] SampleAnchors(Vector3[] curve, float spacing)
         {
             if (curve == null || curve.Length == 0) return Array.Empty<Vector3>();

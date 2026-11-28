@@ -4,7 +4,6 @@ using NOAvionics;
 
 namespace BoscaliSummer.Modules.Hud.Domain
 {
-    /// <summary>One tick of one own missile, as the HUD needs it. Pure value type, no UnityEngine.</summary>
     internal struct MissileTrack
     {
         public int Id;
@@ -16,27 +15,17 @@ namespace BoscaliSummer.Modules.Hud.Domain
         public float AgeS;
     }
 
-    /// <summary>
-    /// Missile tracker copy rules (pure): which tracks earn a HUD line, what each line says,
-    /// and the C-menu status. Distances reuse <see cref="AvUnitTable"/> breakpoints exactly so
-    /// missile previews read like the rest of the HUD.
-    /// </summary>
     internal static class MissileTracks
     {
-        /// <summary>Missile lines shown at once. The board has four rows shared with every
-        /// feed; missiles take at most three so a warning always has room.</summary>
         public const int MaxShown = 3;
 
-        /// <summary>Blind (no target) past this age reads as caution, not routine.</summary>
         public const float BlindCautionAgeS = 5f;
 
-        // Main-thread scratch for the readings below: a new char[48] per missile per tick was the board's biggest churn.
         private static readonly char[] Scratch = new char[64];
 
         public static HudTone ToneFor(in MissileTrack t) =>
             !t.HasTarget && t.AgeS > BlindCautionAgeS ? HudTone.Caution : HudTone.Info;
 
-        /// <summary>"MSL 0.8KM · TGT 2.1KM" (head splits to value 0.8KM + label MSL).</summary>
         public static string LineText(in MissileTrack t, AvUnits units)
         {
             char[] buf = Scratch;
@@ -54,7 +43,6 @@ namespace BoscaliSummer.Modules.Hud.Domain
             return new string(buf, 0, len);
         }
 
-        /// <summary>"AIM-120 → MIG-29" for the capacitor bar under the cells.</summary>
         public static string DetailText(in MissileTrack t)
         {
             string name = Clip(t.Name, 14);
@@ -62,7 +50,6 @@ namespace BoscaliSummer.Modules.Hud.Domain
             return name + " → " + Clip(t.TargetName, 14);
         }
 
-        /// <summary>Fraction of the ownship-to-target journey the missile has covered.</summary>
         public static float BarFor(in MissileTrack t)
         {
             if (!t.HasTarget || float.IsNaN(t.OwnM) || float.IsNaN(t.TargetM)) return 0f;
@@ -71,7 +58,6 @@ namespace BoscaliSummer.Modules.Hud.Domain
             return Math.Max(0f, Math.Min(1f, t.OwnM / total));
         }
 
-        /// <summary>"2 MSL · CLOSEST 1.2KM" for the C-menu status line.</summary>
         public static string Status(int count, float closestOwnM, AvUnits units)
         {
             if (count <= 0) return string.Empty;

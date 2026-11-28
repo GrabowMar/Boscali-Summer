@@ -3,12 +3,6 @@ using UnityEngine.UI;
 
 namespace BoscaliSummer.Modules.QoL.Visuals
 {
-    /// <summary>
-    /// What the goggles feel like on the face (2026-10-27): flipping them down covers the eyes and the
-    /// picture opens from the middle as the tube comes up, flipping them up is a quick blink, and while they are on a few bright specks
-    /// scintillate across the tube (stray radiation on the photocathode), busier for the first second while the tube warms. One overlay
-    /// canvas above the HUD (they are the pilot's eyes), built on first use; nothing is drawn while the goggles are off and idle.
-    /// </summary>
     internal sealed class NvgOverlay
     {
         private const float OpenSeconds = 0.45f, BlinkClose = 0.1f, BlinkOpen = 0.25f, WarmSeconds = 1f;
@@ -43,7 +37,7 @@ namespace BoscaliSummer.Modules.QoL.Visuals
             Ensure(parent);
             canvas.enabled = true;
             float half = ((RectTransform)canvas.transform).rect.height * 0.5f;
-            // Each lid is a little taller than half the screen so its soft edge still covers when shut.
+
             top.sizeDelta = bottom.sizeDelta = new Vector2(0f, half * 1.25f);
             float travel = half * 1.25f * (1f - closed);
             top.anchoredPosition = new Vector2(0f, travel);
@@ -52,12 +46,12 @@ namespace BoscaliSummer.Modules.QoL.Visuals
             bottom.gameObject.SetActive(closed > 0f);
 
             bool warming = now < warmUntil;
-            // Sparse single-frame flashes, with a frame-rate independent arrival rate across the tube.
+
             float chance = !specksOn ? 0f : (warming ? 16f : 2f) * Mathf.Min(Time.unscaledDeltaTime, 0.1f) / Specks;
             for (int i = 0; i < Specks; i++)
             {
                 Image speck = specks[i];
-                bool lit = Random.value < chance; // render-only
+                bool lit = Random.value < chance;
                 speck.enabled = lit;
                 if (!lit) continue;
                 speck.rectTransform.anchorMin = speck.rectTransform.anchorMax = new Vector2(Random.value, Random.value);
@@ -67,7 +61,6 @@ namespace BoscaliSummer.Modules.QoL.Visuals
             }
         }
 
-        /// <summary>0 open, 1 shut: shut at the flip-down and easing open, or the quick blink at the flip-up.</summary>
         private float Lids(float now)
         {
             float t = now - phaseStart;
@@ -129,13 +122,12 @@ namespace BoscaliSummer.Modules.QoL.Visuals
             rect.anchorMin = new Vector2(0f, anchor.y);
             rect.anchorMax = new Vector2(1f, anchor.y);
             rect.pivot = anchor;
-            // A lid is 62.5 % of the screen tall: half, plus the soft edge that overlaps its partner when shut.
+
             rect.sizeDelta = new Vector2(0f, Screen.height * 0.625f);
             rect.localScale = flip ? new Vector3(1f, -1f, 1f) : Vector3.one;
             return rect;
         }
 
-        /// <summary>Opaque at the top, a soft lower fifth: the lid's leading edge.</summary>
         private static Sprite LidSprite()
         {
             const int h = 64;

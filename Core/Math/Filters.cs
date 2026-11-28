@@ -1,8 +1,5 @@
-
 namespace BoscaliSummer.Core.Math
 {
-    /// <summary>First-order low-pass with exact discretisation. The first sample initialises it; a
-    /// non-positive time constant passes the input through.</summary>
     internal struct FirstOrder
     {
         public float Value;
@@ -27,7 +24,6 @@ namespace BoscaliSummer.Core.Math
         }
     }
 
-    /// <summary>True once a condition has held continuously for the required time.</summary>
     internal struct Persistence
     {
         public float Elapsed;
@@ -41,7 +37,6 @@ namespace BoscaliSummer.Core.Math
 
     internal static class Slew
     {
-        /// <summary>Move <paramref name="current"/> toward <paramref name="target"/> by at most rate·dt.</summary>
         public static float Step(float current, float target, float rate, float dt)
         {
             float max = rate * dt;

@@ -2,10 +2,8 @@ using System.Text;
 
 namespace BoscaliSummer.Modules.Wing.Domain
 {
-    /// <summary>Enum names as words for a toast or an ack line.</summary>
     internal static class LogRows
     {
-        /// <summary>"NoTarget" → "no target".</summary>
         internal static string Words(string pascal)
         {
             var sb = new StringBuilder(pascal.Length + 4);

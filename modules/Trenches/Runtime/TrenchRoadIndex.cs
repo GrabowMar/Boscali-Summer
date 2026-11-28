@@ -6,20 +6,13 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Trenches.Runtime
 {
-    /// <summary>
-    /// Cached distance-to-road query over the game's road network, so the ditch sidesteps
-    /// the surface and the anti-tank team watches crossings. Road polylines are densified
-    /// to 16m samples in a 32m cell index (same shape as the fire module's forest index,
-    /// over game data this module reads itself); the index rebuilds when the network
-    /// changes and stays empty where there is no road network.
-    /// </summary>
     internal static class TrenchRoadIndex
     {
         private const float CellSize = 32f;
         private const float SampleStep = 16f;
         private const int MaximumRoads = 2048;
         private const int MaximumSamples = 8192;
-        private const int MaximumRings = 10; // 320m of watch distance, then the query stops
+        private const int MaximumRings = 10;
 
         private struct CellSpan
         {
@@ -44,7 +37,6 @@ namespace BoscaliSummer.Modules.Trenches.Runtime
             Ready = false;
         }
 
-        /// <summary>Rebuilds the index when the network is new or changed; fails closed.</summary>
         public static bool EnsureBuilt()
         {
             RoadNetwork network = NetworkSceneSingleton<LevelInfo>.i?.roadNetwork;
@@ -59,11 +51,6 @@ namespace BoscaliSummer.Modules.Trenches.Runtime
             return Ready;
         }
 
-        /// <summary>
-        /// Distance to the nearest road sample within <paramref name="maxDistance"/>: false
-        /// where the index is empty or no road reaches that far. Ring-capped, so a 300m
-        /// watch query never scans the whole theater.
-        /// </summary>
         public static bool TryDistance(float x, float z, float maxDistance, out float distance)
         {
             distance = float.NaN;

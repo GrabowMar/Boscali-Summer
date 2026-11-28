@@ -5,11 +5,6 @@ using NOAvionics;
 
 namespace BoscaliSummer.Core.Ui
 {
-    /// <summary>
-    /// The country strip: the same four tiles on every war, country and news console (STR, MIS, OPS, FAC, EVN), so the header reads the
-    /// same wherever a pilot opens it: WAR SUPPORT · DOCTRINE · FUNDS · PLANTS. Each tile reads what is already published and prints a dash
-    /// when its source is off. FUNDS is the one place the faction's money shows outside FAC ECONOMY; rows elsewhere link to FAC instead.
-    /// </summary>
     internal static class CountryStrip
     {
         public static AvMetric[] Mount(AvConsole console)

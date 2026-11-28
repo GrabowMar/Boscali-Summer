@@ -8,11 +8,8 @@ using static BoscaliSummer.Core.Diagnostics.AutomationArgs;
 
 namespace BoscaliSummer.Vanguard
 {
-    /// <summary>ALE-X KITE hooks for tests/ingame/vg-alex.json: fit the pod, press the trigger, cut, and the status keys (numeric only).</summary>
     public static partial class VanguardAutomation
     {
-        // `alexfit`: the lead carries the ALE-X pod (and nothing else) on the first hardpoint set that offers it,
-        // set the way Equip does it. The pod rebuilds the lead's weapon stations, so wait a second before pressing.
         private static Dictionary<string, object> AlexFit(Aircraft lead)
         {
             if (lead == null) return Failure("VanguardAutomation", "alexfit", "no friendly aircraft");
@@ -27,9 +24,6 @@ namespace BoscaliSummer.Vanguard
             return state;
         }
 
-        // `alexpress` (calls = N): select the pod and call the REAL WeaponManager.Fire N times in this frame, the way a
-        // held trigger calls it once per frame. The press path (AlexPressPatch) must act once and swallow the rest,
-        // also with the pod empty (press_ready 0), where vanilla would never reach LaunchMount.
         private static Dictionary<string, object> AlexPress(Aircraft lead, int calls)
         {
             if (lead == null) return Failure("VanguardAutomation", "alexpress", "no friendly aircraft");
@@ -51,7 +45,6 @@ namespace BoscaliSummer.Vanguard
             return state;
         }
 
-        // `cut`: the cut itself, straight through the door AlexFire / AlexNet use (no trigger, no Ready gate).
         private static Dictionary<string, object> AlexCut(Aircraft lead)
         {
             if (lead == null) return Failure("VanguardAutomation", "cut", "no friendly aircraft");
@@ -61,8 +54,6 @@ namespace BoscaliSummer.Vanguard
             return state;
         }
 
-        // alex_<counter> mirrors every "alex.<counter>" (the scenario's dotted paths cannot reach a dotted key),
-        // alex_state = KiteState (-1 none), plus the lead's decoy line, pips and geometry.
         private static void AlexStatus(Dictionary<string, object> state, Aircraft lead)
         {
             foreach (KeyValuePair<string, int> counter in VanguardStats.Counters)

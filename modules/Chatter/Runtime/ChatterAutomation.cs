@@ -7,10 +7,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Chatter.Runtime
 {
-    /// <summary>
-    /// Hooks for unattended in-game tests (nomodkit's <c>call</c> op, tests/ingame/chatter.json): put known lines of every net on the radio so a capture shows the strip,
-    /// and read back what the director did. Nothing here runs unless a nomodkit scenario calls it.
-    /// </summary>
     public static class ChatterAutomation
     {
         private static readonly string[] Personas = { "veteran", "rookie", "hothead", "ice", "joker", "book" };
@@ -26,7 +22,6 @@ namespace BoscaliSummer.Modules.Chatter.Runtime
             return failure == null;
         }
 
-        /// <summary><c>step</c>: wing, exchange, stations, enemy or notice. Returns how many of the step's calls the radio accepted.</summary>
         public static Dictionary<string, object> Demo(Dictionary<string, object> args)
         {
             if (!Guard(out ChatterHost host, out Dictionary<string, object> failure)) return failure;
@@ -73,7 +68,6 @@ namespace BoscaliSummer.Modules.Chatter.Runtime
             return new Dictionary<string, object> { ["ok"] = true, ["step"] = step, ["accepted"] = accepted };
         }
 
-        /// <summary>Hold the comms strip dark (<c>on</c>, the default) or let it show again (<c>off</c>): spoken lines still reach the voices, prompts and the MFD log. Capture prep, the same idea as Hud's option hook.</summary>
         public static Dictionary<string, object> Quiet(Dictionary<string, object> args)
         {
             if (!Guard(out ChatterHost host, out Dictionary<string, object> failure)) return failure;
@@ -85,7 +79,6 @@ namespace BoscaliSummer.Modules.Chatter.Runtime
         private static int simYes, simNo;
         private static int acceptanceSerial;
 
-        /// <summary>Live acceptance of the battlefield receiver. cold restarts the bank and immediately queues a required base report.</summary>
         public static Dictionary<string, object> Acceptance(Dictionary<string, object> args)
         {
             if (!Guard(out ChatterHost host, out Dictionary<string, object> failure)) return failure;
@@ -187,11 +180,6 @@ namespace BoscaliSummer.Modules.Chatter.Runtime
             };
         }
 
-        /// <summary>
-        /// The YES/NO questions (2026-11-15). <c>step</c>: ask (COMMAND asks about a made-up contract; its answer only counts), allied (an allied pilot's splash call),
-        /// yes / no (the pilot's key), state. Every step returns the state: open, asked, answered, last answer, the counted yes/no, and the voices (built-in packs,
-        /// clips decoded, lines voiced).
-        /// </summary>
         public static Dictionary<string, object> Question(Dictionary<string, object> args)
         {
             if (!Guard(out ChatterHost host, out Dictionary<string, object> failure)) return failure;
@@ -218,7 +206,6 @@ namespace BoscaliSummer.Modules.Chatter.Runtime
             };
         }
 
-        /// <summary>The radio's state: packs, lines aired and dropped, what waits, and the last lines as the log has them.</summary>
         public static Dictionary<string, object> Read(Dictionary<string, object> args)
         {
             if (!Guard(out ChatterHost host, out Dictionary<string, object> failure)) return failure;

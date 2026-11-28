@@ -8,13 +8,10 @@ using HarmonyLib;
 using BoscaliSummer.Modules.Wing.Domain;
 using BoscaliSummer.Core.Contracts;
 using BoscaliSummer.Core.Game;
-#pragma warning disable IDE0051 // Harmony invokes the explicitly registered survivor hooks.
+#pragma warning disable IDE0051
 
 namespace BoscaliSummer.Modules.Wing.Runtime
 {
-    /// <summary>In-tree squadron services: pilot presentation, saved-pilot lookup,
-    /// host-owned adversary flights and survivor tracking. Boscali consumers reach them through
-    /// IWingSquad (see WingSquadService); the nested patch classes stay registered in WingModule.</summary>
     internal static class WingSquad
     {
         internal const int MaxAircraft = 24;
@@ -45,8 +42,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             return PilotPortrait.ForIdentity(identity, role, faction);
         }
 
-        /// <summary>Borrow a portrait for an explicit appearance selection. Callers must
-        /// never destroy it.</summary>
         internal static Sprite PortraitForSelection(int body, int face, int hair, int uniform,
                                                   int accessory, int backdrop, bool preview = false)
         {
@@ -60,7 +55,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             return PilotPortrait.ForSelection(selection);
         }
 
-        /// <summary>Spawn at a host-selected global ingress. The companion owns territory policy.</summary>
         internal static Aircraft[] SpawnWingAt(Aircraft target, FactionHQ enemyHq, int seed, int tier,
                                            int count, string callsign, float ingressX, float ingressZ)
         {
@@ -158,8 +152,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             return changed;
         }
 
-        /// <summary>Release hunt preference to native mission AI, or remove spawned aircraft without
-        /// kill rewards during transactional rollback / scene teardown.</summary>
         internal static void ReleaseWing(Aircraft[] wing, bool destroy)
         {
             if (wing == null || wing.Length > MaxAircraft) return;
@@ -188,8 +180,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
                 "enemy:" + Limit(callsign, 32) + ":" + Limit(context, 64), message, BoscaliSummer.Core.Chatter.ChatterPriority.Tactical);
         }
 
-        /// <summary>Enroll while still seated, then read native evidence after ejection.
-        /// 0 unknown, 1 living dismounted pilot, 2 returned, 3 dead, 4 captured.</summary>
         internal static int SurvivorStatus(PersistentID aircraftId)
         {
             if (!survivors.TryGetValue(aircraftId, out Survivor record))
@@ -203,8 +193,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             return record.Native == null && record.Outcome == 1 ? 0 : record.Outcome;
         }
 
-        /// <summary>Commit a living ace's return after the new aircraft spawn succeeds. Retire the
-        /// old survivor through Mirage so one pilot cannot remain downed and fly simultaneously.</summary>
         internal static bool RecoverSurvivor(PersistentID aircraftId)
         {
             int status = SurvivorStatus(aircraftId);
@@ -291,8 +279,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
 
         internal static void Reset()
         {
-            // The companion may receive its scene callback after Wing Command; retain
-            // ownership until all spawned AI have been removed through Mirage.
             stale.Clear();
             stale.AddRange(owned.Keys);
             ReleaseWing(stale.ToArray(), destroy: true);
@@ -320,8 +306,7 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             if (!aircraft.IsServer || hq == null || target == null || target.disabled ||
                 target.HasEjected() || target.Player == null || target.NetworkHQ == hq ||
                 !owned.TryGetValue(aircraft, out Aircraft marked) || marked != target) return null;
-            // The hunt supplies persistent faction intelligence. Refresh every director tick
-            // and target evaluation; native weapon range, line of sight and locks still apply.
+
             TrackingInfo tracking = hq.GetTrackingData(target.persistentID);
             if (tracking == null)
             {
@@ -342,14 +327,13 @@ namespace BoscaliSummer.Modules.Wing.Runtime
                 AircraftDefinition definition = catalogue[i];
                 if (definition?.unitPrefab == null ||
                     definition.unitPrefab.GetComponentInChildren<AutopilotPlane>(true) == null) continue;
-                // Ace selection is independent of the player shop's hidden-airframe filter.
+
                 string name = definition.unitName ?? "";
                 if (name.Equals(wanted, StringComparison.OrdinalIgnoreCase) ||
                     name.StartsWith(wanted + " ", StringComparison.OrdinalIgnoreCase)) return definition;
             }
             return null;
         }
-
 
         private static Loadout InterceptLoadout(AircraftDefinition definition)
         {
@@ -387,7 +371,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             stale.Clear();
         }
 
-        /// <summary>Aces spawned here hunt the aircraft they were sent after (the game's own target choice otherwise).</summary>
         [HarmonyPatch(typeof(CombatAI), nameof(CombatAI.ChooseHQTarget))]
         internal static class AceTargetPatch
         {

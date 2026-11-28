@@ -6,7 +6,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 {
-    /// <summary>The THIS PILOT / SERVER switch and the two consoles it flips between.</summary>
     internal sealed partial class SettingsMfdPanel
     {
         private void BuildConsoles(RectTransform body, float height)
@@ -19,7 +18,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 
         private AvConsole BuildConsole(RectTransform body, float height, bool server)
         {
-            // SERVER is one page, so it has no tab bar.
             AvConsole c = AvConsole.Build(body, "SET", "SETTINGS", server ? 1 : 5, AvTokens.PanelWidth, height);
 
             var mode = new ModeSwitch(c.Root, SwitchMode);
@@ -59,7 +57,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             ApplyMode(server);
         }
 
-        /// <summary>Show one console and hide the other (the hidden one stops ticking).</summary>
         private void ApplyMode(bool server)
         {
             CancelMaintenance();
@@ -70,9 +67,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             con.Ticker.TickNow();
         }
 
-        /// <summary>
-        /// Scope selector shared by the local and server settings pages.
-        /// </summary>
         private sealed class ModeSwitch : AvPart
         {
             private readonly AvControl pilot, server;
@@ -96,7 +90,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             {
                 pilot.Latched = !serverMode;
                 server.Latched = serverMode;
-                // A remote client cannot change server rules: say so on the button before it is even opened.
+
                 bool locked = !host;
                 if (serverGlyph != null && locked != lockedIcon)
                 {

@@ -2,7 +2,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Core.Contracts
 {
-    /// <summary>Drone roster, pilot link and sensor feed shared by the map and interaction menu.</summary>
     internal interface IDroneCommand
     {
         bool Striking { get; }

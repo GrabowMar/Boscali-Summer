@@ -8,39 +8,33 @@ using BoscaliSummer.Modules.Support.Runtime;
 
 namespace BoscaliSummer.Modules.Support.Domain.Space
 {
-    // Engine-free SPACE wire payloads and codec. SupportNet wraps these in Mirage messages and adapts NetworkWriter/Reader to
-    // the two byte interfaces; nothing here ever allocates from a claimed count, and every reader returns an inert value
-    // (Protocol 0, or the foreign Protocol byte alone) instead of throwing.
-
     internal enum SpaceCommandKind : byte
     {
         None = 0, OpenFeed = 1, Mark = 2, SendTasked = 3, ClaimTasked = 4, FeedActivity = 5, CloseFeed = 6,
-        /// <summary>CYBER verbs (protocol 33). Target = an opaque node id (0 = the whole intrusion for a drop). CyberSync asks for a fresh CYBER state.</summary>
+
         CyberHop = 7, CyberBurn = 8, CyberDrop = 9, CyberSync = 10,
-        /// <summary>SOF verbs (protocol 34). SofRaise carries nothing; SofOrder Target = team slot | verb << 2; SofMission Ids = { slot | kind << 2, target id or packed point }; SofDivert Ids = { slot, packed point }. SofSync asks for a fresh SOF state.</summary>
+
         SofRaise = 11, SofOrder = 12, SofMission = 13, SofDivert = 14, SofSync = 15,
-        /// <summary>OPERATIONS verbs (protocol 35). OpFund Target = domain | tier &lt;&lt; 1 (tier 0 = 25 CR, 1 = 50 CR); OpPlan Ids = { kind, target } (a bird 0..2, a SAM C2 node id or a held building id); OpCancel Target = domain. OpSync asks for a fresh OPERATIONS state.</summary>
+
         OpFund = 16, OpPlan = 17, OpCancel = 18, OpSync = 19,
-        /// <summary>FRONT verbs. FrontDirective Target = front | directive &lt;&lt; 2; FrontPriority Ids = { space, cyber, sof } weights; FrontFocus Ids = { front | clear &lt;&lt; 2, packed point }; FrontQueue Ids = { front | programme &lt;&lt; 2 | kind &lt;&lt; 6, packed point (0 = automatic), optional ASAT track id }; FrontDonate Ids = { front | row &lt;&lt; 2, allocation }. FrontSync asks for a fresh FRONT state.</summary>
+
         FrontDirective = 20, FrontPriority = 21, FrontFocus = 22, FrontQueue = 23, FrontDonate = 24, FrontSync = 25,
-        /// <summary>GEO verb (protocol 39). RelocateBird Ids = { bird 0..2, packed map point (<see cref="GeoSpace.Pack"/>) }; the host judges fuel, burn state and distance.</summary>
+
         RelocateBird = 26,
-        /// <summary>Defence verbs (protocol 42). Both carry nothing (Target 0): CyberPurge evicts every enemy hold on the faction's own network after a countdown; SofSweep sends a QRF against every hostile team detected near the faction's sites.</summary>
+
         CyberPurge = 27, SofSweep = 28,
-        /// <summary>Truck relocation (protocol 44; 27 and 28 were already taken). TruckMove Ids = { truck index, packed point (SofCodes.PackPoint) }; the host judges the 20 km data center reach.</summary>
+
         TruckMove = 29,
-        /// <summary>RephaseBird Ids = { bird, advance bit }; BookPass Ids = { sensor bird, packed point }; CancelPass Target = sensor bird.</summary>
+
         RephaseBird = 30, BookPass = 31, CancelPass = 32,
-        /// <summary>SendOrbitalIntel Target = one opaque faction contact id.</summary>
+
         SendOrbitalIntel = 33
     }
 
-    /// <summary>What the feed may say about a contact before its MARK verdict. Never the truth: see <see cref="SpaceProbable"/>.</summary>
     internal enum ProbableClass : byte { Unknown = 0, Hostile = 1, Neutral = 2, Friendly = 3 }
 
     internal interface ISpaceWriter { void WriteByte(byte value); }
 
-    /// <summary>A writer that only counts: the exact encoded size of a message, for the one-buffer budget.</summary>
     internal sealed class ByteCounter : ISpaceWriter
     {
         public int Bytes;
@@ -49,21 +43,19 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
 
     internal interface ISpaceReader
     {
-        /// <summary>Bytes left in the message. Readers bound every array by this before allocating.</summary>
         int Remaining { get; }
         bool TryReadByte(out byte value);
     }
 
-    /// <summary>Client request. No faction, classification, price, effort or coordinate field exists: the host derives them all.</summary>
     internal readonly struct SpaceCommand
     {
         public const int MaxIds = TaskedBoard.MaxMarks;
         public readonly byte Protocol;
         public readonly SpaceCommandKind Kind;
         public readonly int RequestId;
-        /// <summary>Opaque faction contact id (Mark) or TASKED post id (ClaimTasked).</summary>
+
         public readonly int Target;
-        /// <summary>Opaque faction contact ids to post (SendTasked only; at most <see cref="MaxIds"/>).</summary>
+
         public readonly int[] Ids;
 
         public SpaceCommand(byte protocol, SpaceCommandKind kind, int requestId, int target = 0, int[] ids = null)
@@ -83,7 +75,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
 
         public bool IsCyberVerb => Kind == SpaceCommandKind.CyberHop || Kind == SpaceCommandKind.CyberBurn || Kind == SpaceCommandKind.CyberDrop || Kind == SpaceCommandKind.CyberPurge;
 
-        /// <summary>Stable digest of what the request asks for. A replayed request id with another payload is refused.</summary>
         public int Fingerprint()
         {
             unchecked
@@ -101,7 +92,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
         }
     }
 
-    /// <summary>Host verdict for one mutating request. A MARK carries a <see cref="MarkVerdict"/> byte, SEND/CLAIM a <see cref="TaskedOutcome"/>.</summary>
     internal readonly struct SpaceReply
     {
         public const int MaxClaimant = 20;
@@ -110,7 +100,7 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
         public readonly int RequestId, CallId, Charged, Detail;
         public readonly byte Outcome;
         public readonly bool Replayed;
-        /// <summary>Callsign of the pilot who holds the call (ClaimedByOther only; printable ASCII, empty when unknown).</summary>
+
         public readonly string Claimant;
 
         public SpaceReply(byte protocol, SpaceCommandKind kind, int requestId, byte outcome, int callId = 0,
@@ -123,18 +113,18 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
         public SpaceReply AsReplay() => new SpaceReply(Protocol, Kind, RequestId, Outcome, CallId, Charged, Detail, true, Claimant);
         public MarkVerdict Verdict => (MarkVerdict)Outcome;
         public TaskedOutcome Tasked => (TaskedOutcome)Outcome;
-        /// <summary>CYBER verbs carry a <see cref="CyberOutcome"/> byte; <see cref="CallId"/> is the node id.</summary>
+
         public CyberOutcome CyberVerdict => (CyberOutcome)Outcome;
-        /// <summary>SOF verbs carry a <see cref="SofOutcome"/> byte; <see cref="CallId"/> is the team slot.</summary>
+
         public SofOutcome SofVerdict => (SofOutcome)Outcome;
-        /// <summary>The queued claim has not resolved yet: a later push carries the final verdict.</summary>
+
         public bool Pending => Kind == SpaceCommandKind.ClaimTasked && Outcome == (byte)TaskedOutcome.Queued;
     }
 
     internal struct FeedContact
     {
         public int Id;
-        /// <summary>Native ground PersistentID.Id (uint) for renderer resolution. Never an aircraft; 0 when the contact has none.</summary>
+
         public uint UnitId;
         public float X, Z, Expires;
         public ProbableClass Class;
@@ -158,7 +148,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
             Id == o.Id && SpaceMirror.SamePoint(X, o.X) && SpaceMirror.SamePoint(Z, o.Z) && Moving == o.Moving && Source == o.Source && SpaceMirror.SameExpiry(Expires, o.Expires);
     }
 
-    /// <summary>One of a post's fixed ground points: the host snapshot taken at SEND, valid for the post's whole 600 s.</summary>
     internal struct FeedPoint
     {
         public float X, Z;
@@ -170,18 +159,18 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
     {
         public int CallId;
         public SupportActionId Action;
-        /// <summary>The post's OPS domain, derived from its action (also carried on the wire and checked there).</summary>
+
         public TaskedDomain Domain => TaskedKinds.DomainOf(Action);
-        /// <summary>Launching is a held, physically launching call only; the 2 s reservation window is not shown as launching.</summary>
+
         public bool WatchOfficer, Own, Launching;
-        /// <summary>The post's snapshot ground points (1..6, fixed at SEND). The first is where the rod flies.</summary>
+
         public FeedPoint[] Points;
-        /// <summary>CR this viewer pays to claim it now (host quote, 0 when free) and the share that goes to contributors.</summary>
+
         public int Price, Payoff;
         public float Expires;
-        /// <summary>Callsign holding the call while it launches (printable ASCII; empty otherwise).</summary>
+
         public string Claimant;
-        /// <summary>Callsign of the human who posted it, for another viewer's OPERATOR card (empty for OVERLORD and for the viewer's own).</summary>
+
         public string Maker;
 
         public bool SameAs(in FeedPost o)
@@ -196,16 +185,10 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
         }
     }
 
-    /// <summary>
-    /// One SPACE state message. <see cref="Full"/> replaces the client mirror; otherwise the rows are upserts and the removed
-    /// lists name ids to drop. <see cref="Generation"/> is host-wide monotonic and bumps on every full, faction change and
-    /// scene reset, so a delayed packet from an earlier subscription can never restore stale or old-faction state.
-    /// Times are host mission seconds; on the wire a row's expiry is the quantized seconds left from <see cref="Now"/>.
-    /// </summary>
     internal sealed class SpaceStateData
     {
         public byte Protocol;
-        /// <summary>The stable wire identity of the faction this message was built for and the host's scene epoch (see <see cref="FactionIdentity"/>); on every full and delta.</summary>
+
         public uint Faction;
         public ushort Epoch;
         public bool Full, Active, Feed;
@@ -213,27 +196,21 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
         public float Now;
         public SpaceFamilyState Family;
         public byte UplinksLive, UplinksTotal, LiveMarks;
-        /// <summary>Why this viewer cannot claim a TASKED call right now (None when they can); <see cref="GateDetail"/> is its number.</summary>
+
         public TaskedOutcome Gate;
-        /// <summary>
-        /// A quantity for the gate word (a price short, say). For COOLDOWN and FROZEN it is a host mission-time deadline in
-        /// seconds, so the client counts down locally and a cooling member does not get a packet every second.
-        /// </summary>
+
         public int GateDetail;
-        /// <summary>
-        /// The newest live TASKED post of the faction, always sent (a pilot with the feed closed still hears about it): its id (0 none),
-        /// action, target count, who made it (WATCH OFFICER or a human, with that human's callsign unless it is the viewer's own).
-        /// </summary>
+
         public int NewestPost;
         public SupportActionId NewestAction;
         public byte NewestTargets;
         public bool NewestWatchOfficer, NewestOwn;
         public string NewestMaker = "";
-        /// <summary>Host mission-time second the RADAR bird can take another scan (0 = ready now); the client counts down locally.</summary>
+
         public int RadarReadyAt;
-        /// <summary>The faction's ENEMY INTENT line, host-derived words only (empty when unknown).</summary>
+
         public string Intent = "";
-        /// <summary>Not serialized: a message that did not fit one buffer is sent in two; the sender sends this one right after.</summary>
+
         public SpaceStateData Follow;
         public readonly List<FeedContact> Contacts = new List<FeedContact>();
         public readonly List<int> RemovedContacts = new List<int>();
@@ -248,20 +225,18 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
     internal static class SpaceWire
     {
         public const int MaxContacts = 48, MaxMarks = 12, MaxPosts = 12;
-        /// <summary>Wire coordinates are signed 24-bit decimetres: +-838 km at 0.1 m, three bytes each. -8388608 is the invalid marker.</summary>
+
         public const float CoordinateLimit = 838860f;
         private const int InvalidCoordinate = -8388608;
-        /// <summary>Largest state message the sender emits in one piece (Mirage pools 1300 B writer buffers).</summary>
+
         public const int StateBudget = 1200;
         public const int MaxMaker = 16, MaxIntent = 56;
-        /// <summary><see cref="SpaceStateData.RadarReadyAt"/> value for "the RADAR scan cannot be taken": disabled by the host or no live uplink.</summary>
+
         public const int RadarUnavailable = int.MaxValue;
-        /// <summary>Largest real deadline a reader accepts (mission seconds); anything above it, short of the marker, is clamped.</summary>
+
         public const int MaxDeadline = 100000000;
         private const int MinContactBytes = 11, MinMarkBytes = 10, MinPostBytes = 17, MaxExpiryDeciseconds = 65535;
         private const byte FlagFull = 1, FlagActive = 2, FlagFeed = 4;
-
-        // ---- Command ---------------------------------------------------------------------------
 
         public static void WriteCommand(ISpaceWriter w, in SpaceCommand c)
         {
@@ -304,7 +279,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
             }
         }
 
-        /// <summary>A foreign protocol returns the Protocol byte alone; any malformed payload returns Protocol 0.</summary>
         public static SpaceCommand ReadCommand(ISpaceReader r, byte protocol)
         {
             if (!r.TryReadByte(out byte version)) return default;
@@ -351,8 +325,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
             }
         }
 
-        // ---- Reply -----------------------------------------------------------------------------
-
         public static void WriteReply(ISpaceWriter w, in SpaceReply v)
         {
             w.WriteByte(v.Protocol);
@@ -388,11 +360,9 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
                 kindByte >= (byte)SpaceCommandKind.OpFund ? (int)OpsWords.MaxOutcome :
                 kindByte >= (byte)SpaceCommandKind.SofRaise ? (int)SofOutcomeWords.MaxOutcome :
                 kindByte >= (byte)SpaceCommandKind.CyberHop ? (int)CyberWords.MaxOutcome : (int)TaskedOutcome.MarkExpired;
-            if (outcome > max) return default; // an unknown verdict is never guessed at
+            if (outcome > max) return default;
             return new SpaceReply(version, (SpaceCommandKind)kindByte, request, outcome, call, charged, detail, replay == 1, claimant);
         }
-
-        // ---- State -----------------------------------------------------------------------------
 
         public static void WriteState(ISpaceWriter w, SpaceStateData s)
         {
@@ -416,7 +386,7 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
             }
             WriteVar(w, (uint)Math.Max(0, s.RadarReadyAt));
             WriteText(w, s.Intent, MaxIntent);
-            if (!s.Active || !s.Feed) return; // headline only: no rows are ever sent to a passive faction member
+            if (!s.Active || !s.Feed) return;
             int n = Math.Min(s.Contacts.Count, MaxContacts);
             w.WriteByte((byte)n);
             for (int i = 0; i < n; i++)
@@ -427,7 +397,7 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
                 WriteCoordinate(w, c.X); WriteCoordinate(w, c.Z);
                 w.WriteByte((byte)((byte)c.Class | (c.Moving ? 4 : 0) | (c.Source == BirdKind.Radar ? 8 : 0) | (c.Booked ? 16 : 0)));
                 w.WriteByte(c.Percent);
-                WriteExpiry1(w, c.Expires, s.Now); // fifths of a second cover the longest reveal (45 s) in one byte
+                WriteExpiry1(w, c.Expires, s.Now);
             }
             WriteIds(w, s.RemovedContacts, MaxContacts);
             n = Math.Min(s.Marks.Count, MaxMarks);
@@ -539,18 +509,14 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
 
         private static SpaceStateData Bad() => new SpaceStateData();
 
-        /// <summary>True when the wire can carry this coordinate (finite, inside +-838 km). Hosts filter rows with this.</summary>
         public static bool Codable(float value) => float.IsFinite(value) && Math.Abs(value) <= CoordinateLimit;
 
-        /// <summary>Exact encoded size of a state message, for the one-buffer budget.</summary>
         public static int StateSize(SpaceStateData s)
         {
             var counter = new ByteCounter();
             WriteState(counter, s);
             return counter.Bytes;
         }
-
-        // ---- Primitives ------------------------------------------------------------------------
 
         internal static void WriteVar(ISpaceWriter w, uint value)
         {
@@ -564,7 +530,7 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
             for (int shift = 0; shift < 35; shift += 7)
             {
                 if (!r.TryReadByte(out byte b)) return false;
-                if (shift == 28 && (b & 0xF0) != 0) return false; // would overflow 32 bits
+                if (shift == 28 && (b & 0xF0) != 0) return false;
                 value |= (uint)(b & 0x7F) << shift;
                 if ((b & 0x80) == 0) return true;
             }
@@ -595,7 +561,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
 
         internal static void WriteCoordinate(ISpaceWriter w, float value)
         {
-            // A value the wire cannot carry is written as the invalid marker so the reader refuses the whole message.
             int v = float.IsFinite(value) && Math.Abs(value) <= CoordinateLimit ? (int)Math.Round(value * 10d) : InvalidCoordinate;
             w.WriteByte((byte)v); w.WriteByte((byte)(v >> 8)); w.WriteByte((byte)(v >> 16));
         }
@@ -605,7 +570,7 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
             value = 0;
             if (!r.TryReadByte(out byte a) || !r.TryReadByte(out byte b) || !r.TryReadByte(out byte c)) return false;
             int v = a | (b << 8) | (c << 16);
-            if ((v & 0x800000) != 0) v |= unchecked((int)0xFF000000); // sign-extend the 24-bit value
+            if ((v & 0x800000) != 0) v |= unchecked((int)0xFF000000);
             if (v == InvalidCoordinate) return false;
             value = v / 10f;
             return true;
@@ -679,7 +644,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
             return true;
         }
 
-        /// <summary>Printable ASCII only, bounded: a callsign can carry nothing the reader would refuse.</summary>
         public static string Clean(string text, int max)
         {
             if (string.IsNullOrEmpty(text)) return "";

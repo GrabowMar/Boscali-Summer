@@ -8,18 +8,12 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Events.Networking
 {
-    /// <summary>
-    /// Host-to-client event state. It carries only the catalog index and mission timestamps
-    /// (title and flavor text are looked up locally, like the chain of command never ships
-    /// generated text). Index -1 = calm.
-    /// </summary>
     [NetworkMessage]
     internal struct ActiveEventChanged
     {
         public byte Protocol;
         public sbyte CatalogIndex;
 
-        /// <summary>Faction the event is aimed at as a name hash; 0 = all theater.</summary>
         public int TargetFactionHash;
         public float StartedAtMissionTime;
         public float EndsAtMissionTime;
@@ -28,7 +22,6 @@ namespace BoscaliSummer.Modules.Events.Networking
 
     internal sealed class EventsNet : MonoBehaviour
     {
-        /// <summary>Version 6 is state only: the response intent, reply and faction mirror are gone.</summary>
         internal const byte ProtocolVersion = 6;
 
         private EventsManager manager;
@@ -44,7 +37,6 @@ namespace BoscaliSummer.Modules.Events.Networking
             RefreshClient();
         }
 
-        /// <summary>The event mirror resets with the scene; an unchanged transport keeps its handler.</summary>
         public void ResetScene()
         {
             RefreshClient();
@@ -69,8 +61,7 @@ namespace BoscaliSummer.Modules.Events.Networking
                 client?.Started.RemoveListener(BindClient);
                 ClientHandlers.Release();
                 client = next;
-                // Started runs after Mirage creates MessageHandler, including on a reconnect of this client.
-                // Its late-listener replay also covers a module enabled on an existing connection.
+
                 client?.Started.AddListener(BindClient);
             }
             BindClient();

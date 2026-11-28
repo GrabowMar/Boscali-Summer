@@ -11,15 +11,8 @@ using Object = UnityEngine.Object;
 
 namespace BoscaliSummer.Modules.Maps.Runtime
 {
-    /// <summary>
-    /// Dev tooling for the map generator, called from sim scenarios (the "call" op) and never by the game.
-    /// <see cref="Catalogue"/> writes what the generator needs to know about the game's own content: every building and
-    /// scenery definition with its size and role, every airbase of the shipped maps with its runway, and the buildings
-    /// the shipped missions stand on those maps (so a generated airfield can be laid out like a shipped one).
-    /// </summary>
     public static class MapAutomation
     {
-        /// <summary>Logs the picker's tabs and every mission of the mod's one tab by its label, for a sim to match.</summary>
         public static Dictionary<string, object> Picker(Dictionary<string, object> args)
         {
             MissionGroup.Init();
@@ -37,8 +30,6 @@ namespace BoscaliSummer.Modules.Maps.Runtime
             return new Dictionary<string, object> { ["tabs"] = ours.Length, ["missions"] = listed.Length, ["list"] = string.Join(" | ", listed) };
         }
 
-        /// <summary>Checks a hosted game mode. Args: <c>ships</c> and <c>vehicles</c>, the least number of each that must
-        /// be in the world; <c>airbases</c>, unique name to owning faction ("" for nobody). Logs "Mode check passed" or an error.</summary>
         public static Dictionary<string, object> Mode(Dictionary<string, object> args)
         {
             int Least(string key) => args != null && args.TryGetValue(key, out object v) && v != null ? Convert.ToInt32(v) : 0;
@@ -61,11 +52,6 @@ namespace BoscaliSummer.Modules.Maps.Runtime
             return new Dictionary<string, object> { ["ok"] = wrong.Count == 0, ["ships"] = ships, ["vehicles"] = vehicles, ["wrong"] = string.Join("; ", wrong) };
         }
 
-        /// <summary>The airfield AI acceptance probe: with no args it reports, for every aircraft in the world,
-        /// whether it is airborne (over 50 m or climbing), its altitude, speed and the state its pilot is in. A sim
-        /// spawns aircraft in hangars of an `airbase` and, minutes later, calls this and asserts they flew. The
-        /// verdict is the scenario's `result_above` check; this only measures, so it never returns ok=false (which
-        /// the call op treats as an error).</summary>
         public static Dictionary<string, object> Departure(Dictionary<string, object> args)
         {
             var lines = new List<string>();
@@ -86,11 +72,6 @@ namespace BoscaliSummer.Modules.Maps.Runtime
             return new Dictionary<string, object> { ["airborne"] = airborne, ["fleet"] = fleet, ["list"] = string.Join(" | ", lines) };
         }
 
-        /// <summary>The donor vanilla airstrip that MapBuilder copies, taken apart for the airfield work: every child
-        /// of every vanilla land airbase with its transform, meshes (name, vertices, bounds in metres) and materials
-        /// (shader, textures, tiling), written to a JSON file. Nothing is spawned or changed. Both the source
-        /// prefabs AND the live scene instances are dumped — the game bakes some meshes at load, and only the live
-        /// ones carry what the shaders actually read.</summary>
         public static Dictionary<string, object> Donor(Dictionary<string, object> args)
         {
             string path = args != null && args.TryGetValue("path", out object given) && given != null ? given.ToString() : Path.Combine(Path.GetTempPath(), "bs_map_donor.json");
@@ -118,9 +99,6 @@ namespace BoscaliSummer.Modules.Maps.Runtime
             return new Dictionary<string, object> { ["ok"] = true, ["path"] = path, ["airbases"] = airbases.Count, ["live"] = live.Count };
         }
 
-        /// <summary>Scene performance facts: every renderer grouped by material — draw calls, triangles,
-        /// vertices — plus LOD groups and the totals, written to a JSON file. The measurement step of the
-        /// game-optimization discipline: whole-scene limits matter more than single assets.</summary>
         public static Dictionary<string, object> Perf(Dictionary<string, object> args)
         {
             string path = args != null && args.TryGetValue("path", out object given) && given != null ? given.ToString() : Path.Combine(Path.GetTempPath(), "bs_map_perf.json");
@@ -179,17 +157,12 @@ namespace BoscaliSummer.Modules.Maps.Runtime
             };
         }
 
-        /// <summary>A mesh's vertex colours, or null when it has none or was imported without Read/Write — a
-        /// non-readable mesh answers every runtime attribute query with an exception, so its data is read from
-        /// the serialized assets instead (donor_airfield.py).</summary>
         private static Color32[] ReadColours(Mesh mesh)
         {
             if (!mesh.isReadable) return null;
             try { return mesh.colors32; } catch { return null; }
         }
 
-        /// <summary>A mesh's first texture-coordinate channel as Vector2s (null when it has none), for readable
-        /// meshes only — see <see cref="ReadColours"/>.</summary>
         private static Vector2[] ReadUv(Mesh mesh, out int channel, out int dims)
         {
             channel = -1; dims = 0;
@@ -213,24 +186,18 @@ namespace BoscaliSummer.Modules.Maps.Runtime
             catch { return null; }
         }
 
-        /// <summary>A mesh's vertex positions, for readable meshes only — see <see cref="ReadColours"/>.</summary>
         private static Vector3[] ReadVertices(Mesh mesh)
         {
             if (!mesh.isReadable) return null;
             try { return mesh.vertices; } catch { return null; }
         }
 
-        /// <summary>One submesh's triangle indices, for readable meshes only — see <see cref="ReadColours"/>.</summary>
         private static int[] ReadTriangles(Mesh mesh, int submesh)
         {
             if (mesh.isReadable) return mesh.GetTriangles(submesh);
             return new int[0];
         }
 
-        /// <summary>One node of the hierarchy: its name, local position and rotation, its renderer's bounds and
-        /// materials (with every shader property the material carries), its mesh's vertex-colour and UV facts,
-        /// and its children. The leaves that matter are the meshes; their bounds say what they are, their
-        /// colours and UVs say how the game paints them.</summary>
         private static JObject Parts(Transform at)
         {
             var node = new JObject { ["name"] = at.name, ["pos"] = new JArray(at.localPosition.x, at.localPosition.y, at.localPosition.z),
@@ -240,15 +207,14 @@ namespace BoscaliSummer.Modules.Maps.Runtime
             if (filter != null && render != null && filter.sharedMesh != null)
             {
                 Mesh mesh = filter.sharedMesh;
-                // The base meshes carry no UVs and no colours: those live in the renderer's additional
-                // vertex streams, a second mesh of per-vertex attributes over the same vertex count.
+
                 Mesh streams = render.additionalVertexStreams;
                 if (streams != null) node["streams"] = new JObject { ["mesh"] = streams.name, ["vertices"] = streams.vertexCount };
                 Bounds bounds = mesh.bounds;
                 var meshNode = new JObject { ["name"] = mesh.name, ["vertices"] = mesh.vertexCount,
                                              ["bounds"] = new JArray(bounds.size.x, bounds.size.y, bounds.size.z),
                                              ["submeshes"] = mesh.subMeshCount };
-                var colours = mesh.isReadable ? mesh.colors32 : ReadColours(mesh);   // how the game paints markings: vertex colour + alpha clip
+                var colours = mesh.isReadable ? mesh.colors32 : ReadColours(mesh);
                 if (colours != null && colours.Length > 0)
                 {
                     Color32 lo = colours[0], hi = colours[0];
@@ -274,10 +240,7 @@ namespace BoscaliSummer.Modules.Maps.Runtime
                     }
                     meshNode["uv0"] = new JArray(lo.x, lo.y, hi.x, hi.y);
                 }
-                // Which UV channel the game's meshes carry, and the atlas rects they paint from: every distinct
-                // quantised UV rectangle of every submesh with the world size of one instance — the glyph inventory
-                // an airfield generator composes runways from. A non-readable mesh answers every attribute query
-                // with an empty array (why the first dumps saw no UVs at all); its data is acquired read-only.
+
                 meshNode["uvChannel"] = used;
                 meshNode["uvDims"] = dims;
                 if (used >= 0 && mesh.subMeshCount <= 8 && mesh.vertexCount <= 40000)
@@ -348,7 +311,6 @@ namespace BoscaliSummer.Modules.Maps.Runtime
             return node;
         }
 
-        /// <summary>Args: <c>path</c>, the JSON file to write (default: bs_map_catalogue.json in the temp folder).</summary>
         public static Dictionary<string, object> Catalogue(Dictionary<string, object> args)
         {
             string path = args != null && args.TryGetValue("path", out object given) && given != null ? given.ToString() : Path.Combine(Path.GetTempPath(), "bs_map_catalogue.json");

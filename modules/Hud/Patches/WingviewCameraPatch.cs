@@ -5,14 +5,6 @@ using HarmonyLib;
 
 namespace BoscaliSummer.Modules.Hud.Patches
 {
-    /// <summary>
-    /// One postfix on vanilla's own orbit-camera update
-    /// (docs/superpowers/specs/2026-09-28-wingview-third-person-design.md, "Camera"). Runs after
-    /// vanilla has placed the camera and read this frame's pan/tilt input, so
-    /// <see cref="Runtime.WingviewCameraState"/> either lets that placement stand (yielding to
-    /// look-at-target or free-look) or overwrites it with Wingview's own pose. The field pattern
-    /// mirrors the deleted <c>ThirdPersonOrbitPatch</c> (git history) exactly.
-    /// </summary>
     [HarmonyPatch(typeof(CameraOrbitState), nameof(CameraOrbitState.UpdateState))]
     internal static class WingviewCameraPatch
     {

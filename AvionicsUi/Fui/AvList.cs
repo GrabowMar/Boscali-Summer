@@ -3,7 +3,6 @@ using UnityEngine;
 
 namespace NOAvionics
 {
-    /// <summary>Paged, pooled row list with a pager line ("PREV  1–5 OF 23  NEXT"). Pool ceiling 64 rows.</summary>
     public sealed class AvList : AvPagedStack<AvRow>
     {
         public const int MaxPageSize = 64;
@@ -14,7 +13,6 @@ namespace NOAvionics
         {
         }
 
-        /// <summary>Item index of a clicked row (rows are clickable only when this is set).</summary>
         public Action<int> RowClicked;
 
         private static AvRow NewRow(RectTransform parent, int slot)
@@ -24,7 +22,6 @@ namespace NOAvionics
             return row;
         }
 
-        // The rows repaint as they bind; the list has no restyle of its own.
         public override void Restyle() { }
     }
 }

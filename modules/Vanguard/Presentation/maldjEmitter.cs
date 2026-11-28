@@ -4,14 +4,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Vanguard.Presentation
 {
-    /// <summary>
-    /// MALD-J on every peer: tracks the jammer in <see cref="MaldjField"/>, unfolds "WingL"/"WingR" over 0.3-0.8 s,
-    /// raises the dorsal "Mast" 60 deg over 1.0-1.6 s and pulses every "Glow*" renderer while jamming
-    /// (MaterialPropertyBlock, shared material untouched). The FBX holds the STOWED pose of every articulated part
-    /// (MECHANICS.md part contract), so the wings are owned here, not by WeaponArticulation (which treats the FBX
-    /// pose as deployed). Driven only by the synced transform and timeSinceSpawn. Missing parts fail soft: the jammer
-    /// still jams.
-    /// </summary>
     internal sealed class MaldjEmitter : MonoBehaviour
     {
         private static readonly int EmissionColor = Shader.PropertyToID("_EmissionColor");
@@ -19,15 +11,15 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
 
         private Missile missile;
         private Transform mast;
-        private Quaternion mastStowed; // relative to the missile
+        private Quaternion mastStowed;
         private float mastSign = -1f;
         private bool mastDone;
         private Transform wingL, wingR;
-        private Quaternion wingLStowed, wingRStowed; // local rotations from the FBX
-        private Vector3 wingLAxis, wingRAxis;        // the missile's up, in each wing's parent frame
+        private Quaternion wingLStowed, wingRStowed;
+        private Vector3 wingLAxis, wingRAxis;
         private bool wingsDone;
         private Renderer[] glows;
-        private Color glowBase = new Color(0.08f, 0.4f, 0.46f) * 0.8f; // Vanguard_Glow default
+        private Color glowBase = new Color(0.08f, 0.4f, 0.46f) * 0.8f;
 
         public static void Attach(Missile missile)
         {
@@ -35,7 +27,7 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
             var emitter = missile.gameObject.AddComponent<MaldjEmitter>();
             emitter.missile = missile;
             if (!MaldjField.Jammers.Contains(missile)) MaldjField.Jammers.Add(missile);
-            VanguardStats.Bump("maldj.denied", 0); // the sim reads these as 0 before the lobe is live
+            VanguardStats.Bump("maldj.denied", 0);
             VanguardStats.Bump("maldj.launched", 0);
             Transform visual = missile.transform.Find("VanguardVisual");
             if (visual != null) emitter.FindParts(visual);
@@ -66,7 +58,7 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
             if (mast == null) return;
             Transform body = missile.transform;
             mastStowed = Quaternion.Inverse(body.rotation) * mast.rotation;
-            // Raise the free end upward whichever way the hinge was modelled: the tip is the mesh centre off the pivot.
+
             MeshFilter mesh = mast.GetComponentInChildren<MeshFilter>(true);
             Vector3 tip = mesh != null && mesh.sharedMesh != null
                 ? body.InverseTransformPoint(mesh.transform.TransformPoint(mesh.sharedMesh.bounds.center)) - body.InverseTransformPoint(mast.position)
@@ -86,8 +78,6 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
             float age = missile.timeSinceSpawn;
             if (wingL != null && !wingsDone)
             {
-                // Port sweeps out about the missile's up and starboard the other way: the reverse of the fold
-                // WeaponArticulation and the builder's StowWings apply to a deployed-pose model.
                 float sweep = MaldjShadow.WingSweepDegrees * MaldjShadow.WingDeploy(age);
                 wingL.localRotation = Quaternion.AngleAxis(sweep, wingLAxis) * wingLStowed;
                 wingR.localRotation = Quaternion.AngleAxis(-sweep, wingRAxis) * wingRStowed;

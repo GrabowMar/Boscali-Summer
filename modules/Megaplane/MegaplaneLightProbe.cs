@@ -6,7 +6,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Megaplane
 {
-    /// <summary>Sample the lamp actually being drawn on each wing, including after its native owner separates.</summary>
     public sealed class MegaplaneLightProbe : MonoBehaviour
     {
         private readonly MaterialPropertyBlock block = new MaterialPropertyBlock();
@@ -50,7 +49,6 @@ namespace BoscaliSummer.Modules.Megaplane
 
         private bool Glow(MeshRenderer fixture)
         {
-            // Both wingtip fixtures have a structural housing in the first slot and a glass lens in the second.
             fixture.GetPropertyBlock(block, 1);
             Color emission = block.isEmpty ? fixture.sharedMaterials[1].GetColor("_EmissionColor") : block.GetColor("_EmissionColor");
             return fixture.enabled && !fixture.forceRenderingOff && emission.maxColorComponent > .01f;

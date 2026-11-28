@@ -6,16 +6,8 @@ using static BoscaliSummer.Core.Contracts.ScopeTone;
 
 namespace BoscaliSummer.Modules.Hud.Presentation
 {
-    /// <summary>
-    /// CARGO / AIRDROP, the drop computer for a carried load (a HALO stick, troops, a glider, cargo). Left, the drop plot, heading up with the aircraft in the middle: the zone at its real bearing and range,
-    /// the reach of a release from here as a ring (solid once the zone is inside it), the steer line and a steer word; a zone past the rim rides it. Right: the jump light (RED holds the drop, AMBER: no zone,
-    /// the load follows its designation, GREEN: clear to drop) with its reason or the seconds until the zone comes into reach, the focused load with its stick drawn (fireteams of four jumpers, gliders,
-    /// crates), the release checklist that says why the light is not green, the height above the zone and the ground speed, and the other loads aboard. It reports and never commands: the load is chosen
-    /// in WEAPONS and released with the native fire control. Fed by <see cref="CargoScope"/> (<c>CargoFeed</c>).
-    /// </summary>
     internal sealed class CargoPage : ScopePageBase
     {
-        // The plot (its middle and rim) and the right-hand column.
         private const float CX = 104f, CY = 166f, R = 96f, X0 = 222f, Right = 432f;
         private const float LightY = 46f, ReasonY = 64f, LoadY = 94f, StickY = 116f, CheckY = 146f, CheckPitch = 18f, FiguresY = 228f, RowPitch = 18f;
         private const float RuleLoad = 78f, RuleChecks = 130f, RuleFigures = 212f, Bottom = 290f;
@@ -61,14 +53,11 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             y = CY + dy;
         }
 
-        // ------------------------------------------------------------------------------------------------ the drop plot
-
         private void Plot(ScopeCanvas g, AvUnits units)
         {
             g.Ring(CX, CY, R, Dim, 0.85f);
             if (!d.UsesLandingZone || !d.ZoneAvailable && !d.HasZone)
             {
-                // A load that keeps the game's own aim: nothing to plot.
                 g.Text("NO DROP PLOT", CX, CY - 8f, Ink, 14f, ScopeAlign.Center, true);
                 g.Text("THE GAME AIMS", CX, CY + 12f, Dim, 12f, ScopeAlign.Center);
                 g.Text("THIS LOAD", CX, CY + 28f, Dim, 12f, ScopeAlign.Center);
@@ -81,7 +70,7 @@ namespace BoscaliSummer.Modules.Hud.Presentation
                 At(b, R - (b % 90 == 0 ? 6f : 3f), out float bx, out float by);
                 g.Line(ax, ay, bx, by, Dim, 0.9f);
             }
-            g.Dashed(CX, CY - 12f, CX, CY - R, Faint, 0.9f);      // the track
+            g.Dashed(CX, CY - 12f, CX, CY - R, Faint, 0.9f);
             g.Text("HDG UP", 6f, 264f, Faint);
             g.Jet(CX, CY, 0f, 8f, Ink, true);
             if (!d.HasZone)
@@ -93,14 +82,14 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             }
 
             float range = CargoManifestRules.PlotRangeM(d.DistanceM, d.HasReach ? d.ReachM : float.NaN), k = R / range;
-            g.Text(ScopeStr.Distance("", range, units, 8), CX, CY + R + 10f, Dim, 12f, ScopeAlign.Center);      // the rim's range, under it: the zone is seldom dead astern
+            g.Text(ScopeStr.Distance("", range, units, 8), CX, CY + R + 10f, Dim, 12f, ScopeAlign.Center);
             bool inside = CargoManifestRules.InRange(d);
             if (d.HasReach)
             {
                 float rr = Math.Min(d.ReachM * k, R);
                 if (inside) g.Ring(CX, CY, rr, Hi, 1f, 1.5f);
                 else g.Ring(CX, CY, rr, Ink, 0.9f, 1f, Ink, 0f, 5f, 3f);
-                if (rr > 18f && rr < R - 10f) g.Text("REACH", CX, CY + rr + 8f, inside ? Hi : Dim, 12f, ScopeAlign.Center);      // under the ring: the zone is mostly ahead
+                if (rr > 18f && rr < R - 10f) g.Text("REACH", CX, CY + rr + 8f, inside ? Hi : Dim, 12f, ScopeAlign.Center);
             }
             float dz = d.DistanceM * k;
             if (dz <= R - 8f)
@@ -114,7 +103,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             }
             else
             {
-                // Past the rim: a pointer on it at the zone's bearing, and its range inside.
                 At(d.BearingDeg, R, out float x, out float y);
                 g.Tri(x, y, d.BearingDeg, 6f, Amber);
                 At(d.BearingDeg, R - 20f, out float lx, out float ly);
@@ -125,9 +113,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             else g.Text(ScopeStr.Cat(d.BearingDeg > 0f ? "DZ RIGHT " : "DZ LEFT ", off, "°"), CX, 46f, off > 90 ? Amber : Ink, 12f, ScopeAlign.Center, true);
         }
 
-        // ------------------------------------------------------------------------------------------------ the right-hand column
-
-        /// <summary>The jump light and, under it, why it is not green, or how long until the zone comes into reach.</summary>
         private void JumpLight(ScopeCanvas g)
         {
             CargoLight light = CargoManifestRules.Light(d);
@@ -135,7 +120,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             g.Ring(X0 + 9f, LightY, 8f, tone, 1f, 1.5f, tone, 0.9f);
             g.Text(CargoManifestRules.LightWord(light), X0 + 24f, LightY, tone, 14f, ScopeAlign.Left, true);
 
-            // Under it the next action; short of the zone with nothing else holding the drop, how long until it is in reach.
             bool cleared = CargoManifestRules.LoadCheck(d) == CargoCheck.Pass && CargoManifestRules.SafetyCheck(d) == CargoCheck.Pass;
             float t = CargoManifestRules.WindowSeconds(d);
             if (cleared && t > 0f && float.IsPositiveInfinity(t)) g.Text("NOT CLOSING - TURN TO DZ", X0, ReasonY, Amber, 12f);
@@ -147,7 +131,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             else g.FitText(CargoManifestRules.Hint(d), X0, ReasonY, Right - X0, light == CargoLight.Green ? Ink : tone, 12f, 12f, ScopeAlign.Left);
         }
 
-        /// <summary>The focused load: its station, name and rounds, then the stick drawn.</summary>
         private void Load(ScopeCanvas g)
         {
             g.Line(X0, RuleLoad, Right, RuleLoad, Dim, 0.8f);
@@ -159,7 +142,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             Stick(g);
         }
 
-        /// <summary>The load drawn: jumpers in fireteams of four, gliders, crates; filled while aboard, outlined once gone; past the room a count.</summary>
         private void Stick(ScopeCanvas g)
         {
             bool people = d.Kind == CargoKind.Paratroopers || d.Kind == CargoKind.Troops, glider = d.Kind == CargoKind.Glider;
@@ -188,7 +170,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             g.Text(CargoManifestRules.KindWord(d.Kind), Right, cy, Dim, 12f, ScopeAlign.Right);
         }
 
-        /// <summary>The release checklist: the load, its safety, the zone and the reach, each passed (a tick), failed (a cross, amber) or not this load's business (a dash).</summary>
         private void Checklist(ScopeCanvas g, AvUnits units)
         {
             g.Line(X0, RuleChecks, Right, RuleChecks, Dim, 0.8f);
@@ -226,7 +207,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
 
         private static ScopeTone Tone(CargoCheck check) => check == CargoCheck.Pass ? Hi : check == CargoCheck.Fail ? Amber : Dim;
 
-        /// <summary>The height above the zone and the ground speed, then the other loads aboard (their station, name and rounds; the selected one BRIGHT).</summary>
         private void Figures(ScopeCanvas g, AvUnits units)
         {
             g.Line(X0, RuleFigures, Right, RuleFigures, Dim, 0.8f);

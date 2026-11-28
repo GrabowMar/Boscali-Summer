@@ -6,24 +6,12 @@ namespace BoscaliSummer.Modules.Wing.Domain
 {
     internal enum NodeKind : byte { Road, HangarExit, HoldShort, Threshold, RunwayExit, Service }
 
-    /// <summary>An airbase's taxi network as nodes and polyline edges (spec M3 §2.1).
-    /// <list type="bullet">
-    /// <item>Road ends become nodes; ends within the merge radius are one node (as the game's own network merges
-    /// them); each road is one edge carrying its polyline. Every edge can be travelled both ways.</item>
-    /// <item>Synthetic nodes: a hangar exit <see cref="HangarExitDistance"/> in front of each hangar's spawn; a node on
-    /// each service point (where hangar-less launches stand); a node on each runway exit (the game marks them on the
-    /// centreline: the connector to the nearest road is the way off the runway); per
-    /// runway end usable for takeoff a threshold (where the roll starts) and a hold-short (the runway's entry point
-    /// nearest that end, else one computed off the runway toward the field centre), joined by the lineup edge. A
-    /// synthetic node that lands on no road end is snapped onto the nearest edge, splitting it.</item>
-    /// <item>A field without roads joins each hangar exit and service point straight to each hold-short.</item>
-    /// </list></summary>
     internal sealed class TaxiGraph
     {
         public static float HangarExitDistance = 40f, HoldShortBack = 60f, HoldShortSide = 40f, EntrySearchRadius = 400f;
-        /// <summary>A hold-short on a taxi road is at least this far outside the runway.</summary>
+
         public static float HoldShortClear = 30f;
-        /// <summary>An entry point this close to the runway's edge (or on it: carriers) is not a place to hold short.</summary>
+
         public static float EntryClearance = 5f;
 
         private readonly List<Vec3> positions = new List<Vec3>();
@@ -45,12 +33,11 @@ namespace BoscaliSummer.Modules.Wing.Domain
         public int EdgeFrom(int e) => from[e];
         public int EdgeTo(int e) => to[e];
         public float EdgeLength(int e) => lengths[e];
-        /// <summary>The edge's polyline from <see cref="EdgeFrom"/> to <see cref="EdgeTo"/>.</summary>
+
         public Vec3[] EdgePoints(int e) => points[e];
         public IReadOnlyList<int> EdgesOf(int node) => adjacency[node];
         public int OtherEnd(int e, int node) => from[e] == node ? to[e] : from[e];
 
-        /// <summary>Distance along an edge at its nearest horizontal projection, measured from EdgeFrom.</summary>
         public float ProgressOnEdge(int edge, Vec3 pos)
         {
             Vec3[] path = points[edge];
@@ -67,20 +54,14 @@ namespace BoscaliSummer.Modules.Wing.Domain
             return progress;
         }
 
-        /// <summary>The exit node of hangar <paramref name="hangarIndex"/>, −1 when the field has no such hangar.</summary>
         public int HangarExit(int hangarIndex) => hangarIndex >= 0 && hangarIndex < hangarExits.Length ? hangarExits[hangarIndex] : -1;
 
-        /// <summary>The hold-short before rolling on runway <paramref name="runway"/> in the given direction (−1: none).</summary>
         public int HoldShort(int runway, bool reverse) => runway >= 0 && runway < holdShorts.GetLength(0) ? holdShorts[runway, reverse ? 1 : 0] : -1;
 
-        /// <summary>The line-up from that hold-short to its threshold: the hold-short's road onward to the runway end where it runs
-        /// there, else the two points (null: none).</summary>
         public Vec3[] Lineup(int runway, bool reverse) => runway >= 0 && runway < lineups.GetLength(0) ? lineups[runway, reverse ? 1 : 0] : null;
 
-        /// <summary>Every runway exit node (the way off a runway after a landing).</summary>
         public IReadOnlyList<int> RunwayExits => runwayExits;
 
-        /// <summary>The node of service point <paramref name="i"/>, −1 when the field has no such point.</summary>
         public int ServiceNode(int i) => i >= 0 && i < serviceNodes.Length ? serviceNodes[i] : -1;
 
         public int NearestNode(Vec3 p)
@@ -99,7 +80,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             return best;
         }
 
-        /// <summary>The polyline of a route (as <see cref="TaxiRouter.Route"/> returns it), each edge in travel order.</summary>
         public Vec3[] PathPoints(IReadOnlyList<int> nodes, IReadOnlyList<int> edges)
         {
             var path = new List<Vec3> { positions[nodes[0]] };
@@ -174,11 +154,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             return all;
         }
 
-        /// <summary>The runway's entry point nearest the threshold (within <see cref="EntrySearchRadius"/>, off the runway by
-        /// <see cref="EntryClearance"/>), else the taxi road point nearest it that is <see cref="HoldShortClear"/> outside
-        /// the runway (where the taxiway comes in), else a point <see cref="HoldShortBack"/> before the threshold and clear
-        /// of the runway edge on the side of the field centre. <paramref name="lineup"/>: a road hold-short's road onward to the
-        /// runway end (its points short of the runway), when it gets within <see cref="HoldShortClear"/> of the threshold.</summary>
         private static Vec3 HoldShortPosition(AirbaseSample field, RunwaySample runway, bool reverse, Vec3 threshold, float merge, out List<Vec3> lineup)
         {
             lineup = new List<Vec3>();
@@ -211,7 +186,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
                 }
             if (have)
             {
-                // Whichever road from there runs on to the runway end (at airstrip_city2 three meet at the hold-short).
                 foreach (Vec3[] road in field.Roads)
                     for (int k = 0; k < road.Length && lineup.Count == 0; k++)
                         if ((road[k] - found).Length <= merge) Onward(road, k, runway, threshold, lineup);
@@ -223,9 +197,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             return threshold - dir * HoldShortBack + side * (0.5f * runway.Width + HoldShortSide);
         }
 
-        /// <summary>The road's points after <paramref name="at"/>, toward its end nearer the threshold and short of the runway; none
-        /// unless they get within <see cref="HoldShortClear"/> of the threshold (wing-taxi sweep 2026-10-18, highwaystrip1: the road
-        /// curls on from the hold-short to the runway end, and straight across was a verge that jets crawled through and clipped).</summary>
         private static void Onward(Vec3[] road, int at, RunwaySample runway, Vec3 threshold, List<Vec3> into)
         {
             into.Clear();
@@ -241,8 +212,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             return AddNode(p, NodeKind.Road);
         }
 
-        /// <summary>A synthetic node: an existing node when one is within the merge radius (it takes the kind), else a
-        /// new node snapped onto the nearest edge.</summary>
         private int Synthetic(Vec3 p, NodeKind kind)
         {
             for (int n = 0; n < positions.Count; n++)
@@ -274,8 +243,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             if (b != a) adjacency[b].Add(from.Count - 1);
         }
 
-        /// <summary>Joins <paramref name="node"/> to the nearest point of any edge with a straight connector, splitting
-        /// that edge there (or using its end node when the point is within the merge radius of it).</summary>
         private void Snap(int node)
         {
             Vec3 p = positions[node];
@@ -341,8 +308,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
         }
     }
 
-    /// <summary>Shortest routes over a <see cref="TaxiGraph"/> (A* on edge length plus an optional extra cost per edge and
-    /// the node it is entered from: in use against the travel direction, blocked, or an edge to avoid).</summary>
     internal static class TaxiRouter
     {
         public static bool Route(TaxiGraph g, int start, int goal, Func<int, int, float> extraCost, List<int> nodes, List<int> edges)

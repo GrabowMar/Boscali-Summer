@@ -11,7 +11,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Gamemodes.Runtime
 {
-    /// <summary>Sandbox evidence and explicitly requested native air-combat fixtures.</summary>
     public static class GamemodeAutomation
     {
         public static Dictionary<string, object> AirCombat(Dictionary<string, object> args)
@@ -74,8 +73,7 @@ namespace BoscaliSummer.Modules.Gamemodes.Runtime
                 foreach (Hangar hangar in source.hangars) if (hangar != null) hangars++;
             result["sourceHangars"] = hangars;
             GameObject hud = GameObject.Find("BoscaliStatusPanel");
-            // Read generated glyphs: TMP's player-build .text getter consumes the dirty backing-string flag after SetCharArray,
-            // so reading the same unchanged pooled label twice otherwise returns an empty serialized m_text.
+
             string hudWords = hud != null ? string.Join("|", hud.GetComponentsInChildren<TMP_Text>(false).Select(t => t.GetParsedText())) : "";
             result["hudStatusText"] = hudWords;
             MissionDashboardStatus report = default;

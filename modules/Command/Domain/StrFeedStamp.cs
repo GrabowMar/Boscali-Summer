@@ -4,14 +4,6 @@ using BoscaliSummer.Core.Contracts;
 
 namespace BoscaliSummer.Modules.Command.Domain
 {
-    /// <summary>
-    /// The change stamp of one tick of feeds (StrFeeds.Stamp): StrViewBuilder returns without touching the model when the stamp, the whole
-    /// second and the interface state are all equal, so every feed the board shows must move the stamp. Objects enter by identity (a snapshot, each
-    /// sortie card and a command result are never mutated after they are published; the list holding the cards is not), values by value. Left out on purpose: the
-    /// decaying seconds (the builder keys those by whole second itself, so a tick that only aged a report still builds once a second, not
-    /// four times) and the census age (nothing displays it). The own position enters in 100 m cells, so a flying pilot rebuilds the distance
-    /// words when they can change, not on every tick. No allocation.
-    /// </summary>
     internal static class StrFeedStamp
     {
         private const float OwnCellMetres = 100f;
@@ -72,7 +64,6 @@ namespace BoscaliSummer.Modules.Command.Domain
 
         private static int Mix(int h, int v) { unchecked { return (h * 31) ^ v; } }
 
-        // Funds and cooldowns as the board prints them: whole numbers, so a fraction that shows nowhere builds nothing.
         private static int Whole(float v) => !float.IsFinite(v) ? int.MinValue : (int)Math.Ceiling(Math.Max(-2e9f, Math.Min(2e9f, v)));
 
         private static int Id(object o) => o == null ? 0 : RuntimeHelpers.GetHashCode(o);

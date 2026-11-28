@@ -2,7 +2,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Spooktober.Runtime
 {
-    /// <summary>One-time local clearance for a sampled ground grid; no terrain or collider is changed.</summary>
     internal static class HellGroundEnvelope
     {
         internal static int Raise(Vector3[] vertices, bool[] valid, int side, Matrix4x4 localToWorld, float rayTop, float clearance)
@@ -18,8 +17,8 @@ namespace BoscaliSummer.Modules.Spooktober.Runtime
                     Vector3 wc = localToWorld.MultiplyPoint3x4(vertices[c]), wd = localToWorld.MultiplyPoint3x4(vertices[d]);
                     float min = Mathf.Min(Mathf.Min(wa.y, wb.y), Mathf.Min(wc.y, wd.y));
                     float max = Mathf.Max(Mathf.Max(wa.y, wb.y), Mathf.Max(wc.y, wd.y));
-                    if (max - min > 60f) continue; // retain existing cliff/hole separation
-                    Vector3 middle = (wb + wc) * .5f; // shared diagonal of the two rendered triangles
+                    if (max - min > 60f) continue;
+                    Vector3 middle = (wb + wc) * .5f;
                     samples++;
                     if (!HellTerritory.Surface(new Vector3(middle.x, rayTop, middle.z), out RaycastHit hit, out _) || hit.normal.y < .5f) continue;
                     float deficit = hit.point.y + clearance - middle.y;

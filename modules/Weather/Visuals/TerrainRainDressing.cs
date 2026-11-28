@@ -7,7 +7,6 @@ using BoscaliSummer.Modules.Weather.Domain;
 
 namespace BoscaliSummer.Modules.Weather.Visuals
 {
-    // Map-owned discovery is incremental and finite. Native materials and meshes stay untouched.
     internal sealed class TerrainRainDressing : IClientEffect
     {
         private struct Surface
@@ -68,10 +67,6 @@ namespace BoscaliSummer.Modules.Weather.Visuals
         }
         internal float Wetness => wetness;
 
-        /// <summary>
-        /// World-space lighting for glints and sheen. Black colours (the default) leave the
-        /// pass as pure damp darkening, which is what the standalone fixture measures.
-        /// </summary>
         internal void SetLighting(Vector3 sunDirWorld, Color sun, Color sky, float fog, float time)
         {
             sunDirection = sunDirWorld.sqrMagnitude > 0.0001f ? sunDirWorld.normalized : Vector3.up;
@@ -97,7 +92,6 @@ namespace BoscaliSummer.Modules.Weather.Visuals
             if (map == null || camera == null) return;
             if (!wetEnabled && wetActive)
             {
-                // Turning wet ground off must not leave stale moisture when it is enabled again.
                 for (int i = 0; i < surfaces.Count; i++)
                 {
                     var s = surfaces[i]; s.Initialized = false; s.Wet = 0f; surfaces[i] = s;
@@ -106,7 +100,7 @@ namespace BoscaliSummer.Modules.Weather.Visuals
                 material = null;
             }
             wetActive = wetEnabled;
-            // Ground follows mission precipitation, not whether the aircraft is sheltered/above clouds.
+
             wetness = wetEnabled ? Mathf.MoveTowards(wetness, Mathf.Clamp01(rain),
                 Mathf.Max(0f, deltaTime) * (rain > wetness ? 1f / 35f : 1f / 180f)) : 0f;
             detailEnabled &= detailShader != null && detailShader.isSupported && detailTexture != null;
@@ -127,7 +121,7 @@ namespace BoscaliSummer.Modules.Weather.Visuals
                 ? AtmosphericSurfaceMath.GroundDrawRange(camera.transform.position.y - Datum.LocalSeaY) : 0f;
             float selectRange = Mathf.Max(drawRange, detailRange);
             if (selectRange <= 0f) return;
-            // Which eight chunks are nearest and in view is a walk over every surface (bounds, visibility, frustum): redo it 30 times a second, draw them every frame.
+
             bool select = Time.unscaledTime >= nextSelect;
             if (select)
             {
@@ -160,7 +154,7 @@ namespace BoscaliSummer.Modules.Weather.Visuals
             properties.SetVector(WetFadeId, new Vector4(drawRange * 0.65f, drawRange, 0f, 0f));
             if (detailRange > 0f) DrawDetail(camera, detailShader, detailTexture, detailRange, detailStrength, detailQuality);
             if (!wetEnabled || material == null) return;
-            uint indexBudget = 300000; // At most 100,000 extra triangles on dense maps.
+            uint indexBudget = 300000;
             int sampleBudget = 2;
             if (field != null) wetness = 0f;
             for (int i = 0; i < 8 && nearest[i] >= 0; i++)
@@ -178,7 +172,7 @@ namespace BoscaliSummer.Modules.Weather.Visuals
                         {
                             s.Wet = 0f;
                             float start = Mathf.Max(field.Key.Epoch, missionTime - 180f);
-                            // The history field is built non-moving, so its rain does not depend on the step time: build and sample once.
+
                             float oldRain = 0f;
                             for (float time = start; time < missionTime; time += 15f)
                             {
@@ -199,7 +193,7 @@ namespace BoscaliSummer.Modules.Weather.Visuals
                     }
                     wetness = Mathf.Max(wetness, s.Wet);
                 }
-                // A map with a climate: ground above the freezing level takes snow, not water, so the wet look fades out with the surface's altitude (6.5 C per km).
+
                 float liquid = seaLevelC.HasValue
                     ? 1f - WeatherClimate.Snow(seaLevelC.Value - 0.0065f * Mathf.Max(0f, s.Renderer.bounds.center.GlobalY())) : 1f;
                 float surfaceWet = (field != null ? s.Wet : wetness) * liquid;
@@ -225,8 +219,7 @@ namespace BoscaliSummer.Modules.Weather.Visuals
             }
             properties.SetFloat(DetailStrengthId, strength);
             properties.SetVector(DetailFadeId, new Vector4(range * 0.55f, range, 0.25f, 1.5f));
-            // At full quality at most four existing submeshes / 30,000 triangles receive detail.
-            // Lower/adaptive tiers reduce both distance and geometry; no native object is changed.
+
             uint budget = (uint)(90000f * quality);
             int limit = Mathf.Max(1, Mathf.FloorToInt(4f * quality));
             for (int i = 0; i < 8 && nearest[i] >= 0 && DetailDrawCount < limit; i++)
@@ -239,7 +232,7 @@ namespace BoscaliSummer.Modules.Weather.Visuals
                 GlobalPosition origin = transform.GlobalPosition();
                 Vector3 position = transform.position;
                 Matrix4x4 matrix = s.Renderer.localToWorldMatrix;
-                // Renderer matrices can differ from Transform matrices under static batching.
+
                 float x = origin.x + matrix.m03 - position.x, z = origin.z + matrix.m23 - position.z;
                 properties.SetVector(DetailOriginId, new Vector4(
                     Mathf.Repeat(x, 64f) / 64f, Mathf.Repeat(z, 64f) / 64f, 0f, 0f));
@@ -266,7 +259,7 @@ namespace BoscaliSummer.Modules.Weather.Visuals
                 int last = pending.Count - 1;
                 Transform node = pending[last]; pending.RemoveAt(last); inspected++;
                 if (node == null) continue;
-                // Prioritize native terrain branches over large building trees; shader still decides eligibility.
+
                 int children = Mathf.Min(node.childCount, 1024 - pending.Count);
                 for (int pass = 0; pass < 2; pass++)
                     for (int i = children - 1; i >= 0; i--)
@@ -282,7 +275,7 @@ namespace BoscaliSummer.Modules.Weather.Visuals
                 for (int i = 0; i < slots.Count && i < 16 && i < filter.sharedMesh.subMeshCount; i++)
                 {
                     Material source = slots[i];
-                    // Exact installed-game shader contract; never infer terrain from an object name.
+
                     if (source == null || source.shader == null || source.shader.name != "Shader Graphs/TerrainShader") continue;
                     surfaces.Add(new Surface { Renderer = renderer, Mesh = filter.sharedMesh, Slot = i,
                         Indices = filter.sharedMesh.GetIndexCount(i) });

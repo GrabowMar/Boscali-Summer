@@ -38,7 +38,6 @@ namespace BoscaliSummer.Modules.Vanguard.Networking
         public byte FireWeapon;
     }
 
-    /// <summary>The server resolves the authenticated player for each order and owns sharing and pilot leases.</summary>
     internal sealed class VanguardNet : MonoBehaviour, ISceneService
     {
         internal const byte ProtocolVersion = 7;
@@ -226,8 +225,6 @@ namespace BoscaliSummer.Modules.Vanguard.Networking
             if (resend) nextResend = now + ResendInterval;
             foreach (DroneRoster.Entry entry in DroneRoster.LiveEntries)
             {
-                // A paused or stalled host frame stops both the sender and receiver. The local station can
-                // resume the same seat after the hitch, while remote peers still have a heartbeat deadline.
                 DronePilot station = DronePilot.Active;
                 bool hosted = entry.Pilot != null && entry.Pilot.IsHostPlayer && station != null && station.Current == entry.Missile;
                 bool released = entry.Occupied && (!entry.ValidPilot || (!hosted && entry.InputExpired(now)));
@@ -240,7 +237,7 @@ namespace BoscaliSummer.Modules.Vanguard.Networking
         {
             if (!TrySender(sender, message.Protocol, out Player player) || message.Action > (byte)DroneAction.Release) return;
             DroneAction action = (DroneAction)message.Action;
-            // A pilot can return immediately, even just after taking the seat.
+
             if (action != DroneAction.Release && !throttle.Allow(DroneRoster.PlayerId(player), Time.unscaledTime, OrderInterval)) return;
             if (action >= DroneAction.Share)
             {
@@ -354,10 +351,8 @@ namespace BoscaliSummer.Modules.Vanguard.Networking
         }
     }
 
-    /// <summary>What every Vanguard net service repeats: the 2 Hz handler poll and the host-to-clients send.</summary>
     internal static class NetFeed
     {
-        /// <summary>Client side: at most every half second, moves the registrations onto the live connection (or off a dead one).</summary>
         internal static void Poll(HandlerSlot slot, ref float next)
         {
             if (Time.unscaledTime < next) return;
@@ -365,7 +360,6 @@ namespace BoscaliSummer.Modules.Vanguard.Networking
             slot.Swap(GameAccess.NetworkManagerOrNull?.Client?.MessageHandler);
         }
 
-        /// <summary>Both sides (a service that also takes client intents): same cadence; true on the frames it ran, so the caller can prune its throttle then.</summary>
         internal static bool Poll(HandlerSlot server, HandlerSlot client, ref float next)
         {
             if (Time.unscaledTime < next) return false;
@@ -376,7 +370,6 @@ namespace BoscaliSummer.Modules.Vanguard.Networking
             return true;
         }
 
-        /// <summary>Host to every authenticated client but its own peer (the host shows its own side directly).</summary>
         internal static void Broadcast<T>(T message)
         {
             NetworkServer server = GameAccess.NetworkManagerOrNull?.Server;

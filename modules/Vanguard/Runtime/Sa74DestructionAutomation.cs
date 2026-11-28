@@ -9,7 +9,6 @@ using static BoscaliSummer.Core.Diagnostics.AutomationArgs;
 
 namespace BoscaliSummer.Vanguard
 {
-    /// <summary>Native networked buildings straddling the old/new blast edges; artificial ages test the supplement.</summary>
     public static class Sa74DestructionAutomation
     {
         private static Building near, distant, outside;

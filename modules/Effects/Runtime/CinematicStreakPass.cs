@@ -6,7 +6,6 @@ using UnityEngine.Rendering.Universal;
 
 namespace BoscaliSummer.Modules.Effects.Runtime
 {
-    /// <summary>Optional horizontal light streaks from bright HDR lights, before the world's post-processing.</summary>
     internal sealed class CinematicStreakPass : ScriptableRenderPass, IDisposable
     {
         private static readonly int Frame = Shader.PropertyToID("_BoscaliStreakFrame");
@@ -24,7 +23,6 @@ namespace BoscaliSummer.Modules.Effects.Runtime
 
         internal CinematicStreakPass() { renderPassEvent = RenderPassEvent.AfterRenderingTransparents; }
 
-        /// <summary>The caller owns the material. A null target/material or zero strength unhooks the pass.</summary>
         internal void Bind(Camera target, Material streakMaterial, float amount, float postExposure, bool optimize = false)
         {
             if (target == null || streakMaterial == null || !(amount > 0f))
@@ -48,8 +46,7 @@ namespace BoscaliSummer.Modules.Effects.Runtime
             if (rendering == null || rendering != camera || material == null || strength <= 0f) return;
             if (GameAccess.TryGetNightVisionState(out bool selected, out bool active) && (selected || active)) return;
             UniversalAdditionalCameraData data = rendering.GetUniversalAdditionalCameraData();
-            // The game applies post-processing on its final overlay camera. The world
-            // base camera still supplies the HDR lights this pass operates on.
+
             if (data == null || data.renderType != CameraRenderType.Base || !rendering.allowHDR ||
                 data.scriptableRenderer == null) return;
             data.scriptableRenderer.EnqueuePass(this);
@@ -70,8 +67,6 @@ namespace BoscaliSummer.Modules.Effects.Runtime
             low.width = Mathf.Max(1, (frame.width + 3) / 4);
             low.height = Mathf.Max(1, (frame.height + 3) / 4);
 
-            // Threshold in display exposure, while every pixel stays in scene-linear HDR.
-            // Ordinary white clouds stay below it; lights and afterburners can exceed it.
             float threshold = 4f * Mathf.Pow(2f, -exposure);
             material.SetVector(Parameters, new Vector4(threshold, threshold * 8f, strength, 1.5f));
             CommandBuffer cmd = CommandBufferPool.Get("Boscali Cinematic Light Streaks");
@@ -79,8 +74,7 @@ namespace BoscaliSummer.Modules.Effects.Runtime
             {
                 ScriptableRenderer renderer = renderingData.cameraData.renderer;
                 RenderTexture source = renderer.cameraColorTargetHandle.rt;
-                // A bindMS target has no sampleable resolved surface. Keep the copy path
-                // for different sampling/layouts, including fractional quarter-size footprints.
+
                 bool direct = optimize && material.passCount >= 4 && source != null &&
                     source.IsCreated() && !source.bindTextureMS && !source.useDynamicScale && !source.useMipMap &&
                     source.memorylessMode == RenderTextureMemoryless.None &&
@@ -96,8 +90,6 @@ namespace BoscaliSummer.Modules.Effects.Runtime
                 cmd.GetTemporaryRT(Blur, low, FilterMode.Bilinear);
                 if (direct)
                 {
-                    // Keep the necessary MSAA resolve, but avoid copying its full HDR
-                    // result into another texture before the quarter-resolution extract.
                     if (source.antiAliasing > 1) cmd.ResolveAntiAliasedSurface(source);
                     cmd.Blit(source, Extract, material, 0);
                 }
@@ -110,8 +102,6 @@ namespace BoscaliSummer.Modules.Effects.Runtime
                 cmd.SetGlobalTexture(StreakTexture, Blur);
                 if (direct)
                 {
-                    // Blend into the existing scene. Load is required; ColorMask RGB
-                    // leaves the camera's alpha and individual MSAA samples intact.
                     cmd.SetRenderTarget(renderer.cameraColorTargetHandle, RenderBufferLoadAction.Load, RenderBufferStoreAction.Store);
                     cmd.SetViewport(new Rect(0f, 0f, frame.width, frame.height));
                     cmd.DrawProcedural(Matrix4x4.identity, material, 3, MeshTopology.Triangles, 3);

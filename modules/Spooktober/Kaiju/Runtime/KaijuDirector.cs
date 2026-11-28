@@ -8,11 +8,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Spooktober.Kaiju.Runtime
 {
-    /// <summary>
-    /// One kaiju per mission. The host summons it (F1 button or the sim hook) in front of its own aircraft, runs the
-    /// <see cref="KaijuBrain"/> and streams the pose ten times a second; clients build their own <see cref="KaijuBody"/>
-    /// from the first state they hear and follow the stream.
-    /// </summary>
     internal sealed class KaijuDirector : MonoBehaviour, ISceneService, IKaijuBoss
     {
         public static KaijuDirector Instance { get; private set; }
@@ -26,7 +21,6 @@ namespace BoscaliSummer.Modules.Spooktober.Kaiju.Runtime
         public KaijuBrain Brain => brain;
         public KaijuBody Body => brain != null ? brain.Body : remote;
 
-        // IKaijuBoss: what other modules (Spooktober) see through the Core contract.
         GameObject IKaijuBoss.Body => Body != null ? Body.gameObject : null;
         public bool Dead => Body != null && Body.Action == KaijuAction.Death;
         public int Generation => Body != null ? Body.Gen : -1;
@@ -52,7 +46,7 @@ namespace BoscaliSummer.Modules.Spooktober.Kaiju.Runtime
 
         public void ResetForScene()
         {
-            brain = null; // the body lives under Datum.origin and goes with the scene
+            brain = null;
             if (remote != null) Destroy(remote.gameObject);
             remote = null;
             lastAction = KaijuNet.Gone;
@@ -60,7 +54,7 @@ namespace BoscaliSummer.Modules.Spooktober.Kaiju.Runtime
 
         private void Update()
         {
-            KaijuAssets.EnsureRegistered(); // backstop for KaijuPrefabPatch; a no-op once registered
+            KaijuAssets.EnsureRegistered();
             if (brain == null) return;
             if (!GameAccess.IsServer() || !MissionManager.IsRunning)
             {
@@ -130,8 +124,6 @@ namespace BoscaliSummer.Modules.Spooktober.Kaiju.Runtime
             });
         }
 
-        /// <summary>Client side of the stream. The action clock is only reset when the action changes or restarts, so
-        /// network jitter never restarts a clip.</summary>
         public void Receive(KaijuState s)
         {
             if (s.Action == KaijuNet.Gone)
@@ -161,8 +153,6 @@ namespace BoscaliSummer.Modules.Spooktober.Kaiju.Runtime
             lastElapsed = s.Elapsed;
         }
 
-        /// <summary>Hardpoints belong to the side opposing the host's player, so they are always enemy-lockable in
-        /// single player and co-op. The kaiju itself attacks every aircraft.</summary>
         private static FactionHQ EnemyHq()
         {
             GameManager.GetLocalHQ(out FactionHQ mine);

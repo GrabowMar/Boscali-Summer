@@ -3,17 +3,12 @@ using UnityEngine.UI;
 
 namespace NOAvionics
 {
-    /// <summary>
-    /// The scroll scaffolding behind the kit's scrolling surfaces: a vertical-only <see cref="UnityEngine.UI.ScrollRect"/> on a host rect,
-    /// a masked viewport, an optional content rect, and the kit scrollbar (auto-hiding, no keyboard navigation) at the right edge.
-    /// </summary>
     public sealed class AvScrollView
     {
         private Image track, thumb;
         public ScrollRect Scroll { get; }
         public RectTransform Viewport { get; }
 
-        /// <summary>The single content rect, or null when the owner swaps pages under the viewport itself.</summary>
         public RectTransform Content { get; }
 
         public Scrollbar Bar { get; }
@@ -24,7 +19,7 @@ namespace NOAvionics
             Scroll.horizontal = false; Scroll.movementType = ScrollRect.MovementType.Clamped; Scroll.scrollSensitivity = AvSmoothScroll.Step;
             Viewport = AvLay.Child(host, "Viewport");
             Viewport.gameObject.AddComponent<RectMask2D>();
-            Viewport.gameObject.AddComponent<Image>().color = Color.clear;   // wheel hits the gaps between rows too
+            Viewport.gameObject.AddComponent<Image>().color = Color.clear;
             if (withContent)
             {
                 Content = AvLay.Child(Viewport, "Content");
@@ -37,12 +32,10 @@ namespace NOAvionics
             AvInput.StripNavigation(Bar);
         }
 
-        /// <summary>Sizes the viewport to the host's <paramref name="width"/> x <paramref name="height"/> and seats the scrollbar at its right edge.</summary>
         public void Place(float width, float height)
         {
             AvLay.Place(Viewport, 0f, 0f, width, height);
-            // Overlay the panel edge: no blank column is deducted from the flow. The wide invisible
-            // target overlaps only the outer few pixels of a card, outside its text/control padding.
+
             AvLay.Place((RectTransform)Bar.transform, width - 12f, 2f, 12f, Mathf.Max(0f, height - 4f));
         }
 

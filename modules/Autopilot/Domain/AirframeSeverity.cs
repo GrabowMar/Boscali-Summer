@@ -1,6 +1,5 @@
 namespace BoscaliSummer.Modules.Autopilot.Domain
 {
-    /// <summary>Read-only 0..1 damage from vanilla part HP. Never writes wear.</summary>
     internal static class AirframeSeverity
     {
         public static float FromParts(int count, float hitPoints, float startHitPoints, int detached)

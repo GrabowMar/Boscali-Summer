@@ -2,7 +2,6 @@ using System.Globalization;
 
 namespace BoscaliSummer.Modules.Pmc.Runtime
 {
-    /// <summary>Reads the "r,g,b[,a]" colour setting, always with '.' decimals whatever the Windows locale.</summary>
     internal static class PmcColor
     {
         public static bool TryParse(string text, out float r, out float g, out float b, out float a)

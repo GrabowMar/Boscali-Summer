@@ -4,7 +4,6 @@ using UnityEngine.Rendering;
 
 namespace BoscaliSummer.Modules.Megaplane
 {
-    /// <summary>The four watch desks share one atlas. Each aircraft selects its own instrument pages.</summary>
     internal sealed class MegaplaneCrewDisplays : MonoBehaviour
     {
         private static readonly int BaseTransform = Shader.PropertyToID("_BaseMap_ST");
@@ -55,7 +54,7 @@ namespace BoscaliSummer.Modules.Megaplane
             bool online = carrier != null && !carrier.disabled && bridge != null && !bridge.IsDetached();
             int sector = !online ? -1 : Mathf.FloorToInt((carrier.transform.eulerAngles.y + 22.5f) / 45f) % 8;
             Page(0, sector);
-            Page(1, online ? 0 : -1); // Printed-style interphone directory.
+            Page(1, online ? 0 : -1);
             Page(2, online && plant != null ? MegaplaneSystemsDisplay.PlantPage(plant.State) : -1);
             Page(3, online ? CargoPage() : -1);
         }

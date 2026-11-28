@@ -3,10 +3,6 @@ using BoscaliSummer.Core.Math;
 
 namespace BoscaliSummer.Modules.DynamicOperations.Domain
 {
-    /// <summary>
-    /// One accepted contract as the HUDs draw it: the board's own words plus the geometry the
-    /// marker needs, copied out of the snapshot so nothing live is retained across frames.
-    /// </summary>
     internal readonly struct ContractCard
     {
         public readonly int Id;
@@ -25,7 +21,6 @@ namespace BoscaliSummer.Modules.DynamicOperations.Domain
         public readonly bool LastKnown;
         private readonly string titleLine;
 
-        /// <summary>The host could mark a position for it; a lost contact cannot be drawn.</summary>
         public readonly bool HasMarker;
 
         private ContractCard(SecondaryObjectiveView view)
@@ -64,10 +59,8 @@ namespace BoscaliSummer.Modules.DynamicOperations.Domain
         public bool Inside(float distance) =>
             HasMarker && Radius > 0f && float.IsFinite(distance) && distance <= Radius;
 
-        // default(ContractCard) never ran the constructor; build on demand there.
         public string TitleLine => titleLine ?? OperationMarkerCopy.Title(Id, Title);
 
-        /// <summary>Family, what the contract asks for, and the clock; distance from the viewer.</summary>
         public string Detail(float distance, bool metric) => OperationMarkerCopy.Detail(
             Family, distance, Radius, Seconds, Progress,
             OperationMarkerCopy.Field(Inside(distance), Returning), metric);
@@ -75,18 +68,10 @@ namespace BoscaliSummer.Modules.DynamicOperations.Domain
         public override string ToString() => Id + " " + Title;
     }
 
-    /// <summary>
-    /// Screen and map geometry for a contract marker. Pure: the test project links this file.
-    /// </summary>
     internal static class ContractMarkerMath
     {
         public static float Distance(float ax, float az, float bx, float bz) => Scalar.Distance2D(ax, az, bx, bz);
 
-        /// <summary>
-        /// How many canvas units one metre covers at this distance, for a vertical field of
-        /// view centred on the camera. The same relation the vanilla area ring uses, so a
-        /// contract area drawn by the mod matches a vanilla area drawn beside it.
-        /// </summary>
         public static float PixelsPerMetre(float viewportHeight, float fieldOfViewDegrees, float distance)
         {
             if (!float.IsFinite(viewportHeight) || viewportHeight <= 0f) return 0f;
@@ -98,10 +83,6 @@ namespace BoscaliSummer.Modules.DynamicOperations.Domain
             return (float)(viewportHeight * 0.5 / (distance * tan));
         }
 
-        /// <summary>
-        /// Keep a point inside the box, reporting whether it had to move. Used for a marker
-        /// whose target is off screen: it sits on the frame edge instead of vanishing.
-        /// </summary>
         public static bool TryClampToBox(float x, float y, float halfWidth, float halfHeight,
             out float clampedX, out float clampedY)
         {
@@ -110,7 +91,6 @@ namespace BoscaliSummer.Modules.DynamicOperations.Domain
             return clampedX != x || clampedY != y;
         }
 
-        /// <summary>Where a direction from the centre leaves the box; the off-screen marker spot.</summary>
         public static bool TryEdgePoint(float dirX, float dirY, float halfWidth, float halfHeight,
             out float x, out float y)
         {

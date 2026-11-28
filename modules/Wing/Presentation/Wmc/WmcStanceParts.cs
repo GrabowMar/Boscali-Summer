@@ -8,7 +8,6 @@ using BoscaliSummer.Modules.Wing.Domain;
 using BoscaliSummer.Modules.Wing.Domain.Pure;
 namespace BoscaliSummer.Modules.Wing.Presentation
 {
-    /// <summary>Words for a stance's four combat settings (TARGETS · RANGE · RADAR · WEAPONS) in the width of a stance slot.</summary>
     internal static class StanceSlotWords
     {
         public static readonly string[] Targets = { "HOLD", "AIR", "GND", "BOTH", "COVER" };
@@ -18,7 +17,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
 
         private static string Pick(string[] words, byte v) => v < words.Length ? words[v] : "?";
 
-        /// <summary>"AIR · 12K · SILENT" (HOLD · 6K · ON for a quiet stance); a weapons limit is added: "· MSL".</summary>
         public static string Summary(byte[] axes)
         {
             if (axes == null || axes.Length < Stance.AxisCount) return "";
@@ -29,9 +27,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
         }
     }
 
-    /// <summary>ORDERS' six stance slots (mockup board/orders.html .slots): 3 × 2 plates, each the wing-key hint (W+1 … W+6), the stance's
-    /// name and its settings in a line. The slot the scope flies is lit; with settings changed from it, an amber * follows its name.
-    /// Kit gap: a plate with three lines of text is not a kit control, so it is drawn from kit primitives.</summary>
     internal sealed class WmcStanceSlots : AvPart
     {
         public const int Count = StanceBook.Slots;
@@ -50,8 +45,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
         private readonly bool book;
         private int shown;
 
-        /// <summary><paramref name="isBook"/>: BEHAVIOUR's stance book — <paramref name="count"/> plates of which the first
-        /// <see cref="SetShown"/> take room, each with its own hint (<see cref="SetHint"/>), no slim row.</summary>
         public WmcStanceSlots(RectTransform parent, Action<int> picked, Action<int, AvHit> bind, int count = Count, bool isBook = false)
         {
             Rect = AvLay.Child(parent, "StanceSlots");
@@ -82,7 +75,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
 
         private TMP_Text Text(string name, AvTextRole role, TextAlignmentOptions align) => WmcSheet.Text(Rect, name, role, align);
 
-        // The second row is one line tall while all three of its slots are empty: the order keys below sit 18 px higher.
         private bool SlimRow => !book && !slots[3].Filled && !slots[4].Filled && !slots[5].Filled;
 
         public override float Measure(float width)
@@ -93,7 +85,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             return rows == 0 ? 0f : rows * (CellH + Gap) - Gap;
         }
 
-        /// <summary>The first <paramref name="n"/> plates show (the book). True when that changed (the caller relayouts).</summary>
         public bool SetShown(int n)
         {
             n = Mathf.Clamp(n, 0, slots.Length);
@@ -108,7 +99,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             return true;
         }
 
-        /// <summary>Plate <paramref name="i"/>'s key column: the hint ("W+2", or nothing).</summary>
         public void SetHint(int i, string hint) => AvText.Set(slots[i].Hint, hint);
 
         private int Columns(float width) => book ? Mathf.Clamp(Mathf.FloorToInt((width + Gap) / (180f + Gap)), 1, 3) : 3;
@@ -133,7 +123,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             }
         }
 
-        /// <summary>Slot <paramref name="i"/>: its stance's name and settings, and whether it is the one flown (<paramref name="on"/>).</summary>
         public void Set(int i, string name, string detail, bool filled, bool on)
         {
             Slot s = slots[i];
@@ -167,9 +156,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
         }
     }
 
-    /// <summary>One FINE-TUNE row (mockup .sg-r): the setting's name (an amber * when it differs from the stance) and its choices as a
-    /// strip. The current choice is latched; the stance's own value, when the scope has moved off it, is outlined (armed) so RESET's
-    /// result reads before it is pressed. Like <see cref="AvSegmented"/>, with that outline.</summary>
     internal sealed class WmcTuneRow : AvPart
     {
         private const float RowH = 32f, LabelW = 78f;
@@ -205,7 +191,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             for (int i = 0; i < options.Length; i++) AvLay.Place(options[i].Rect, LabelW + i * (w + 2f), 2f, w, s.H - 4f);
         }
 
-        /// <summary>The current choice (-1: mixed), the stance's own (-1: none, or the same) and whether this setting is edited.</summary>
         public void Show(int current, int baseValue, bool isEdited)
         {
             for (int i = 0; i < options.Length; i++)

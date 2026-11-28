@@ -8,10 +8,8 @@ using static BoscaliSummer.Core.Diagnostics.AutomationArgs;
 
 namespace BoscaliSummer.Modules.QoL.Runtime
 {
-    /// <summary>Explicit client-local hooks for nomodkit night-vision acceptance scenarios.</summary>
     public static class NightVisionAutomation
     {
-        /// <summary>Args, all optional: on (bool, goggles), look ("Vanilla" / "WhitePhosphor" / "Fused"), gain (0 AUTO .. 3 HIGH).</summary>
         public static Dictionary<string, object> Set(Dictionary<string, object> args)
         {
             NightVisionLook look = NightVisionLook.Live;

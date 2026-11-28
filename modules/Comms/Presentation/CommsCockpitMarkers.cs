@@ -14,13 +14,6 @@ using BoscaliSummer.Core.Math;
 
 namespace BoscaliSummer.Modules.Comms.Presentation
 {
-    /// <summary>
-    /// Pings, projected into the cockpit. A teammate's "SAM THREAT" is worth most when it can
-    /// be found without opening the map, so each live ping gets a small marker on its ground
-    /// position with its kind, who called it and the range; a ping behind or off screen is
-    /// pinned to the frame edge with an arrow pointing the way. Drawn on its own overlay
-    /// canvas in the vanilla HUD font; nothing vanilla is touched.
-    /// </summary>
     internal sealed class CommsCockpitMarkers : MonoBehaviour, ISceneService
     {
         private const int MaxMarkers = 6;
@@ -92,7 +85,7 @@ namespace BoscaliSummer.Modules.Comms.Presentation
                 return;
             }
             bool layer = HudLayer.Enabled && HudLayer.Ensure();
-            if (canvas.Root != null && layer != canvas.InLayer) ResetForScene();      // the A/B switch moved: rebuild on the other parent
+            if (canvas.Root != null && layer != canvas.InLayer) ResetForScene();
             if (canvas.Root == null) Build(layer);
             if (canvas.Root == null) return;
 
@@ -108,7 +101,6 @@ namespace BoscaliSummer.Modules.Comms.Presentation
             Render(view.Cam, view);
         }
 
-        /// <summary>The newest live pings from players who are not muted, newest first.</summary>
         private void Collect()
         {
             pings.Clear();
@@ -120,18 +112,13 @@ namespace BoscaliSummer.Modules.Comms.Presentation
                 CommsItem item = items[i];
                 if (item.Kind != CommsItemKind.Ping || item.Expires <= now || state.IsMuted(item.Author) ||
                     !CommsCatalog.ValidPing(item.Style)) continue;
-                // Your own call rides on your own aircraft: a marker there would only point at you.
+
                 if (item.IsCall && item.Author == manager.LocalId) continue;
                 if (float.IsNaN(item.Height)) item.Height = GroundHeight(item.X, item.Z);
                 pings.Add(item);
             }
         }
 
-        /// <summary>
-        /// The ground (or deck) under a map point, in global metres: looked up once per ping,
-        /// the way the OPS call-ins find theirs. A miss on terrain that is not loaded yet
-        /// answers sea level for now and leaves the ping to be asked again.
-        /// </summary>
         private static float GroundHeight(float x, float z)
         {
             Vector3 local = new GlobalPosition(x, 0f, z).ToLocalPosition();
@@ -156,7 +143,7 @@ namespace BoscaliSummer.Modules.Comms.Presentation
             bool metric = VanillaHudStyle.Metric;
             float minimumFontSize = AvTypeScale.Floor / Mathf.Max(.1f, canvas.Scale);
             int captionCount = 0;
-            // Reserve every fixed glyph before placing any caption, including older calls.
+
             for (int i = 0; i < markers.Length; i++)
             {
                 projected[i] = false;
@@ -179,7 +166,7 @@ namespace BoscaliSummer.Modules.Comms.Presentation
                 float fade = Mathf.Clamp01((ping.Expires - now) / 5f);
                 Color colour = CommsMesh.Tone(ping.Faction == manager.LocalFaction ? kind.Tone : CommsTone.Caution);
                 colour.a *= fade;
-                Rgba ranged = HudInk.Range(colour.ToRgba(), range);      // desaturates and dims with the ping's distance
+                Rgba ranged = HudInk.Range(colour.ToRgba(), range);
                 colour = new Color(ranged.R, ranged.G, ranged.B, ranged.A);
                 string code = ping.IsCall && !string.IsNullOrEmpty(ping.Text) ? ping.Text : kind.Code;
                 Vector2 at = positions[i];
@@ -190,8 +177,6 @@ namespace BoscaliSummer.Modules.Comms.Presentation
             }
         }
 
-        // Keep glyphs on their exact projected positions. Only captions move: newest first,
-        // within the screen, with a short leader when older calls share the same sightline.
         private Vector2 PlaceCaption(Vector2 at, int count)
         {
             Rect screen = canvas.Root.rect;
@@ -226,7 +211,6 @@ namespace BoscaliSummer.Modules.Comms.Presentation
         private static Rect CaptionBounds(Vector2 top) =>
             new Rect(top.x - CaptionWidth * .5f, top.y - CaptionHeight, CaptionWidth, CaptionHeight);
 
-        /// <summary>Screen position in canvas units, clamped to the frame when off screen or behind.</summary>
         private bool Project(Camera camera, HudView hud, Vector3 world, float halfWidth, float halfHeight,
             out Vector2 at, out float bearing, out bool clamped)
         {
@@ -270,7 +254,6 @@ namespace BoscaliSummer.Modules.Comms.Presentation
             for (int i = 0; i < markers.Length; i++) markers[i] = new Marker(canvas.Root, font, nativeStyle ? style.FontMaterial : null);
         }
 
-        /// <summary>One projected ping: its glyph, a caption, and an edge arrow when pinned.</summary>
         private sealed class Marker
         {
             private readonly RectTransform root;
@@ -283,7 +266,6 @@ namespace BoscaliSummer.Modules.Comms.Presentation
             private bool textMetric;
             private long textStep = long.MinValue;
 
-            // Changes exactly when CommsText.Distance would print a different string (same bands, same rounding).
             private static long DistanceStep(float metres, bool metric)
             {
                 if (float.IsNaN(metres) || float.IsInfinity(metres)) return -1;
@@ -310,14 +292,14 @@ namespace BoscaliSummer.Modules.Comms.Presentation
                 leader = AvLay.Solid(parent, "Caption leader", Color.clear);
                 leader.raycastTarget = false;
                 leader.rectTransform.anchorMin = leader.rectTransform.anchorMax = leader.rectTransform.pivot = new Vector2(.5f, .5f);
-                leader.rectTransform.SetAsFirstSibling(); // every caption paints over every leader
+                leader.rectTransform.SetAsFirstSibling();
                 leader.enabled = false;
                 glyph = Glyph(root, "Glyph", 24f);
                 arrow = Glyph(root, "Arrow", 18f);
 
                 captionBack = AvLay.Solid(root, "Caption backing", Color.clear);
                 captionBack.raycastTarget = false;
-                captionBack.enabled = false;      // AR-helmet look: no filled plate behind the words
+                captionBack.enabled = false;
                 captionBack.rectTransform.anchorMin = captionBack.rectTransform.anchorMax = new Vector2(.5f, .5f);
                 captionBack.rectTransform.pivot = new Vector2(.5f, 1f);
                 captionBack.rectTransform.sizeDelta = new Vector2(CaptionWidth, CaptionHeight);
@@ -362,7 +344,6 @@ namespace BoscaliSummer.Modules.Comms.Presentation
                 if (arrow.gameObject.activeSelf != clamped) arrow.gameObject.SetActive(clamped);
                 if (clamped)
                 {
-                    // The arrow glyph points up-right at rest; turn it onto the bearing.
                     arrow.Set("arrow", colour, 1.4f, underStroke: true);
                     arrow.SetRotation(bearing - 45f);
                     Vector2 outward = new Vector2(Mathf.Cos(bearing * Mathf.Deg2Rad), Mathf.Sin(bearing * Mathf.Deg2Rad));

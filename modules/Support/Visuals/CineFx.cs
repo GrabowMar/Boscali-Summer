@@ -4,23 +4,17 @@ using UnityEngine.Rendering;
 
 namespace BoscaliSummer.Modules.Support.Visuals
 {
-    /// <summary>
-    /// The shared kit behind the rod, EMP and flare effects: procedural billowy smoke / glow / ring textures, the four particle materials built on them, a layer builder with
-    /// sane defaults and the little world helpers (wind, daylight, origin-safe positions). Every layer is a Local-space particle system under a root that hangs on
-    /// <c>Datum.origin</c>, so a floating-origin shift carries the whole effect along; callers emit with <see cref="ToSim"/> positions. Nothing here allocates per frame.
-    /// </summary>
     internal static class CineFx
     {
         private static Texture2D smokeSheet, glowTexture, ringTexture;
         private static Material smoke, glow, ringAlpha, ringAdd;
 
-        /// <summary>Billowy alpha-blended smoke / dust (2 x 2 sheet of four puffs; layers pick a random tile).</summary>
         public static Material Smoke => smoke != null ? smoke : smoke = Make("Cine.Smoke", false, SmokeSheet, 1f);
-        /// <summary>Additive hot core glow (fire, flares, sparks, flashes).</summary>
+
         public static Material Glow => glow != null ? glow : glow = Make("Cine.Glow", true, GlowTexture, 1.6f);
-        /// <summary>Soft expanding ring, alpha-blended (dust / pressure fronts).</summary>
+
         public static Material RingAlpha => ringAlpha != null ? ringAlpha : ringAlpha = Make("Cine.RingAlpha", false, RingTexture, 1f);
-        /// <summary>Soft expanding ring, additive (ionisation shells, condensation shimmer).</summary>
+
         public static Material RingAdd => ringAdd != null ? ringAdd : ringAdd = Make("Cine.RingAdd", true, RingTexture, 1.3f);
 
         public static void Reset()
@@ -40,8 +34,6 @@ namespace BoscaliSummer.Modules.Support.Visuals
             if (m.HasProperty("_Color")) m.SetColor("_Color", new Color(gain, gain, gain, 1f));
             return m;
         }
-
-        // ---- procedural textures -------------------------------------------------------------------------------------------
 
         private static Texture2D SmokeSheet
         {
@@ -64,7 +56,7 @@ namespace BoscaliSummer.Modules.Support.Visuals
                             float n = Fbm(u * 1.9f + seed, v * 1.9f + seed * 0.7f);
                             float a = Mathf.Clamp01((n - 0.22f) * 2.3f) * mask;
                             a = Mathf.Pow(a, 0.85f);
-                            // baked lobe shading: brighter towards the upper left, darker in the folds
+
                             float lit = Fbm(u * 1.9f + seed - 0.12f, v * 1.9f + seed * 0.7f + 0.12f);
                             float shade = Mathf.Clamp01(0.62f + (n - lit) * 3.2f + 0.2f * (1f - r));
                             px[(oy + y) * res + ox + x] = new Color(shade, shade, shade, a);
@@ -124,7 +116,6 @@ namespace BoscaliSummer.Modules.Support.Visuals
             }
         }
 
-        // the shader smoothstep for the texture edge fades; Mathf.SmoothStep(from, to, t) is an eased lerp, and used as one it scaled the ring alpha by ~0.002 (invisible rings) and the glow centre by 0.2
         private static float Smooth(float e0, float e1, float x) { float t = Mathf.Clamp01((x - e0) / (e1 - e0)); return t * t * (3f - 2f * t); }
 
         private static Texture2D NewTexture(string name, int res) =>
@@ -137,12 +128,6 @@ namespace BoscaliSummer.Modules.Support.Visuals
             return sum / 0.9375f;
         }
 
-        // ---- layers --------------------------------------------------------------------------------------------------------
-
-        /// <summary>
-        /// A manually driven layer: no emission, no shape, Local space, fading colour over life. Call <c>Emit</c> with <see cref="ToSim"/> positions. The default fade is
-        /// in, hold, out; override <c>colorOverLifetime</c> for anything specific.
-        /// </summary>
         public static ParticleSystem Layer(Transform root, string name, Material material, int max,
             ParticleSystemRenderMode mode = ParticleSystemRenderMode.Billboard, bool sheet = false, float lengthScale = 2f, float velocityScale = 0.03f)
         {
@@ -176,7 +161,6 @@ namespace BoscaliSummer.Modules.Support.Visuals
             return ps;
         }
 
-        /// <summary>Fade in over 0 to <paramref name="rise"/>, hold, fade out from <paramref name="fall"/> (all alpha only, colour white).</summary>
         public static Gradient Fade(float rise = 0.06f, float fall = 0.55f, float peak = 1f)
         {
             var g = new Gradient();
@@ -230,9 +214,6 @@ namespace BoscaliSummer.Modules.Support.Visuals
             v.x = velocity.x; v.y = velocity.y; v.z = velocity.z;
         }
 
-        // ---- world helpers -------------------------------------------------------------------------------------------------
-
-        /// <summary>A world position in the local particle space of a layer under <c>Datum.origin</c>.</summary>
         public static Vector3 ToSim(Vector3 world) => Datum.origin != null ? Datum.origin.InverseTransformPoint(world) : world;
 
         public static Vector3 Wind()
@@ -243,16 +224,12 @@ namespace BoscaliSummer.Modules.Support.Visuals
             return w.sqrMagnitude < 0.25f ? new Vector3(2.5f, 0f, 1f) : Vector3.ClampMagnitude(w, 14f);
         }
 
-        /// <summary>0 at night, 1 in full daylight.</summary>
         public static float Day01()
         {
             LevelInfo level = NetworkSceneSingleton<LevelInfo>.i;
             return level != null ? Mathf.InverseLerp(0.03f, 0.35f, level.GetAmbientLight()) : 1f;
         }
 
-        // ---- recorded audio ----------------------------------------------------------------------------------------------
-
-        /// <summary>Local presentation only; the game's effects slider and shared voice limit own every one-shot.</summary>
         public static void Play(AudioSource source, float delay = 0f)
         {
             var mixer = SoundManager.i != null ? SoundManager.i.EffectsMixer : null;

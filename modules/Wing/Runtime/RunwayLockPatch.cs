@@ -2,9 +2,6 @@ using HarmonyLib;
 
 namespace BoscaliSummer.Modules.Wing.Runtime
 {
-    /// <summary>While a Wing Command departure holds a runway, the game's takeoff check says "not available" to every
-    /// other aircraft (the user's "reserve the runway exclusively"; native landings are never denied, since a native
-    /// lander without a runway ejects its pilot in mid-air).</summary>
     [HarmonyPatch(typeof(Airbase.Runway), nameof(Airbase.Runway.IsAvailableForTakeoff))]
     internal static class RunwayLockPatch
     {

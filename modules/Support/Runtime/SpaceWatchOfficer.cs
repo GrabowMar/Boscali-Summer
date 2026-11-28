@@ -7,14 +7,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Support.Runtime
 {
-    /// <summary>
-    /// WATCH OFFICER OVERLORD, the host adapter. It runs only on the host (SpaceService only ticks there) and does nothing a human
-    /// could not: it reads the contacts the faction has already revealed, MARKs them and SENDs them through the same host paths,
-    /// and asks for a RADAR SCAN through the same bird reservation. All decisions live in the pure
-    /// <see cref="WatchOfficerPolicy"/>; this class gathers the facts and carries the plan out. Fog of war holds: OVERLORD never
-    /// reads an unrevealed unit, and with no contact it can only scan a public map objective, never invent a target.
-    /// It has no wallet and earns nothing; its posts carry no effort shares and a fired post's fee goes to HQ FUND.
-    /// </summary>
     internal sealed class SpaceWatchOfficer
     {
         private const int MaximumFactions = 8;
@@ -35,7 +27,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
             if (run != null) run.RestUntil[(int)bird] = now + Math.Max(GeoSpace.DirectorGap, GeoOrbit.PeriodSeconds(bird));
         }
 
-        /// <summary>One host frame. Cheap while nothing is due: each faction's policy throttles itself to one think per two mission seconds.</summary>
         public void Tick(float missionNow)
         {
             if (service == null || manager == null || !SpaceRules.MissionTime(missionNow)) return;
@@ -44,32 +35,24 @@ namespace BoscaliSummer.Modules.Support.Runtime
             {
                 FactionRun run = RunFor(factions[i]);
                 if (run == null) continue;
-                run.Host.Pump(missionNow, run.Brain.Policy, 1.5); // 1.5 ms of an OVERLORD scan per frame
+                run.Host.Pump(missionNow, run.Brain.Policy, 1.5);
                 RepositionBirds(factions[i], run, missionNow);
                 if (!run.Brain.Policy.Due(missionNow)) continue;
                 if (run.Host.Humans == 0)
                 {
-                    // A faction with no human has no OVERLORD: its scan would stamp the AI faction's native tracking database
-                    // (RpcUpdateTrackingInfo), handing the enemy AI free intel, and nothing consumes an AI TASKED board.
-                    // The pure policy still staffs zero humans (the offline sim runs it).
-                    run.Brain.Policy.Defer(missionNow, 2f); // nobody home: look again in two seconds, not every frame
+                    run.Brain.Policy.Defer(missionNow, 2f);
                     continue;
                 }
-                if (manager.Fronts != null) run.Brain.Policy.Bias = manager.Fronts.BiasFor(factions[i], Domain.Fronts.Front.Space); // the SPACE directive and focus pin steer the director
+                if (manager.Fronts != null) run.Brain.Policy.Bias = manager.Fronts.BiasFor(factions[i], Domain.Fronts.Front.Space);
                 try { run.Brain.Step(run.Host, missionNow); }
                 catch (Exception e)
                 {
-                    // One faction's fault never stops another's; the throttle gives the same fault thirty seconds before it repeats.
                     run.Brain.Policy.NoteScanFailed(missionNow);
                     Plugin.Logger?.LogWarning("[Support.Overlord] " + run.Host.Name + " step failed: " + e.Message);
                 }
             }
         }
 
-        /// <summary>
-        /// The SPACE director moves a bird that does not cover where the faction's effort is: the focus pin, else the centre of the contacts it has revealed. A bird burns at most
-        /// once per <see cref="GeoSpace.DirectorGap"/> and only with fuel above <see cref="GeoSpace.DirectorMinFuel"/> %; every faction (AI included) does it.
-        /// </summary>
         private void RepositionBirds(FactionHQ owner, FactionRun run, float now)
         {
             if (now < run.NextGeoLook) return;
@@ -121,7 +104,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
             public FactionRun(SpaceService service, SupportManager manager, FactionHQ owner) { Host = new Host(service, manager, owner); }
         }
 
-        /// <summary>The live-game side of one faction's OVERLORD.</summary>
         private sealed class Host : IWatchHost
         {
             private const float MapRefreshSeconds = 10f;
@@ -165,8 +147,7 @@ namespace BoscaliSummer.Modules.Support.Runtime
                 for (int i = 0; i < reveals.Count && targets.Count < SpaceContacts.MaxReveals; i++)
                 {
                     SpaceContact c = reveals[i];
-                    // Only what the faction could MARK itself: a live reveal, host-classified enemy ground, not already MARKed, and a
-                    // unit the host still admits. Nothing else is ever read.
+
                     if (c.Classification != ContactClass.EnemyGround || contacts.TryMark(c.Id, now, out _)) continue;
                     if (!observations.TryApprovedUnit(c.Id, now, out Unit unit) || unit == null) continue;
                     UnitDefinition definition = unit.definition;
@@ -214,10 +195,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
                 return Mathf.Sqrt(best);
             }
 
-            /// <summary>
-            /// Public map facts only: the faction's own bases (how near a contact is to the front) and the enemy-held bases, nearest
-            /// to ours first, as places a scan may legitimately look. No enemy unit position is read.
-            /// </summary>
             private void RefreshMap(float now)
             {
                 if (now < nextMapRefresh) return;
@@ -243,11 +220,11 @@ namespace BoscaliSummer.Modules.Support.Runtime
                     int at = siteRank.Count;
                     while (at > 0 && siteRank[at - 1] > rank) at--;
                     if (at >= MaximumSites) continue;
-                    // The optical verdict is per site (its own sky), sampled with the map every ten seconds.
+
                     sites.Insert(at, new WatchSite(airbase.GetInstanceID(), p.x, p.z)); siteRank.Insert(at, rank);
                     if (sites.Count > MaximumSites) { sites.RemoveAt(sites.Count - 1); siteRank.RemoveAt(siteRank.Count - 1); }
                 }
-                for (int i = 0; i < sites.Count; i++)   // the sky sample only for the sites that made the cut
+                for (int i = 0; i < sites.Count; i++)
                     sites[i] = new WatchSite(sites[i].Key, sites[i].X, sites[i].Z, OpticalDay(sites[i].X, sites[i].Z));
             }
 
@@ -297,7 +274,7 @@ namespace BoscaliSummer.Modules.Support.Runtime
                     return false;
                 }
                 if (walk == null) { transaction.Cancel(); return false; }
-                // The unit walk is pumped in slices after committing the reserved pass.
+
                 pending = new PendingScan { Walk = walk, Radar = radar, SiteKey = site.Key };
                 return true;
             }
@@ -305,7 +282,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
             private struct PendingScan { public SpaceObservations.OpenWalk Walk; public bool Radar; public int SiteKey; }
             private PendingScan pending;
 
-            /// <summary>Advances the scan in flight one slice (or to its end when <paramref name="budgetMs"/> is infinite).</summary>
             public void Pump(float now, WatchOfficerPolicy policy, double budgetMs)
             {
                 PendingScan p = pending;

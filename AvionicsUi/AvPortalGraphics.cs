@@ -27,7 +27,6 @@ namespace NOAvionics
         }
     }
 
-    /// <summary>Framed bar filled with 45-degree hazard stripes up to Value (progress, cooldown, risk).</summary>
     public sealed class AvHazardGraphic : MaskableGraphic
     {
         public Color FillColor = Color.white, FrameColor = new Color(1f, 1f, 1f, 0.3f);
@@ -54,11 +53,10 @@ namespace NOAvionics
 
 namespace NOAvionics
 {
-    /// <summary>Static console rules: one under the header, one beside the id plate, one over the footer. No motion.</summary>
     public sealed class AvDecorGraphic : MaskableGraphic
     {
         public float RulerTop = 32f;
-        /// <summary>The rule beside the id plate; off when the header has no title to part from the plate.</summary>
+
         public bool PlateRule = true;
 
         protected override void OnPopulateMesh(VertexHelper vh)
@@ -74,17 +72,11 @@ namespace NOAvionics
         }
     }
 
-    /// <summary>
-    /// The console body's graticule: faint registration crosses on a fixed pitch (every fourth one larger) in whatever part of the
-    /// body the current page leaves empty, so it reads as a powered display, not a gap. The grid is fixed to the body, so rows
-    /// only appear or vanish as content grows; the mesh is rebuilt only when the body is resized or <see cref="Top"/> moves.
-    /// </summary>
     public sealed class AvGroundGraphic : MaskableGraphic
     {
         private const float Pitch = 32f, Arm = 2.5f, Inset = 12f, Clear = 10f;
         private float top;
 
-        /// <summary>Height of the current page's content from the body top; no cross is drawn above it (plus a small clearance).</summary>
         public float Top
         {
             get => top;

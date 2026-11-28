@@ -6,11 +6,6 @@ using UnityEngine.Video;
 
 namespace BoscaliSummer.Modules.Scenario.Presentation
 {
-    /// <summary>
-    /// A mission script's prerendered video, fallback transmission plate (normal dialogue uses COMMS), title cards, hints and dips to black, plus the countdown and the ace
-    /// bar (ScenarioStageView.Combat.cs). One overlay canvas above the game's, switched off whenever nothing shows. It takes no input: nothing here can
-    /// be clicked.
-    /// </summary>
     internal sealed partial class ScenarioStageView : MonoBehaviour
     {
         private const int SortingOrder = 30004;
@@ -22,7 +17,6 @@ namespace BoscaliSummer.Modules.Scenario.Presentation
         private TextMeshProUGUI cardTitle, cardText, callsign, role, line, hint;
         private RectTransform dialogue, hintBox;
 
-        // The dip runs on real time; everything else on game time, so a paused game holds the words with the story.
         private float flash = -100f;
         private float cardFrom, cardUntil = -1f, lineFrom, lineUntil = -1f, hintFrom, hintUntil = -1f;
 
@@ -99,7 +93,6 @@ namespace BoscaliSummer.Modules.Scenario.Presentation
             rect.sizeDelta = size;
         }
 
-        /// <summary>A speaker's line, typed on and held for <paramref name="seconds"/> of game time.</summary>
         internal void Say(string who, string whoRole, Color tint, string words, float seconds)
         {
             callsign.text = who ?? "";
@@ -120,12 +113,11 @@ namespace BoscaliSummer.Modules.Scenario.Presentation
             Paint();
         }
 
-        /// <summary>A title card: <paramref name="title"/> large (it may be null) with <paramref name="words"/> under it.</summary>
         internal void Card(string title, string words, float seconds)
         {
             cardTitle.text = title ?? "";
             cardText.text = words ?? "";
-            // Words alone sit in the middle of the band; under a title they sit below it.
+
             cardText.rectTransform.anchoredPosition = new Vector2(0f, string.IsNullOrEmpty(title) ? 0f : -52f);
             cardFrom = Time.time;
             cardUntil = cardFrom + seconds;
@@ -146,13 +138,8 @@ namespace BoscaliSummer.Modules.Scenario.Presentation
         private Image videoBack;
         private TextMeshProUGUI videoSkip;
 
-        /// <summary>A video is on screen, or loading to be.</summary>
         internal bool VideoPlaying { get; private set; }
 
-        /// <summary>
-        /// Plays a video file over the whole screen, letterboxed on black, with its own sound; it runs on real time, so a paused game does not hold it.
-        /// A file Unity cannot play is reported through <paramref name="failed"/> and ends at once.
-        /// </summary>
         internal void PlayVideo(string path, System.Action<string> failed)
         {
             if (video == null)
@@ -198,7 +185,6 @@ namespace BoscaliSummer.Modules.Scenario.Presentation
             Paint();
         }
 
-        /// <summary>Ends the video (its end, a skip, a mission that ends under it) with a dip through black.</summary>
         internal void StopVideo()
         {
             if (!VideoPlaying) return;
@@ -207,7 +193,6 @@ namespace BoscaliSummer.Modules.Scenario.Presentation
             Dip();
         }
 
-        /// <summary>A quick fade through black, starting black now.</summary>
         internal void Dip() => flash = Time.unscaledTime;
 
         private void Update() => Paint();
@@ -252,7 +237,6 @@ namespace BoscaliSummer.Modules.Scenario.Presentation
             Destroy(videoTexture);
         }
 
-        /// <summary>1 inside [from, until], easing over <paramref name="edge"/> seconds at both ends, 0 outside.</summary>
         private static float Window(float now, float from, float until, float edge)
         {
             if (now < from || now > until) return 0f;

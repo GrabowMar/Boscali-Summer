@@ -3,7 +3,6 @@ using UnityEngine;
 
 namespace NOAvionics
 {
-    /// <summary>Metric tile: key / mono value / unit / gauge. Lives on the console's live canvas.</summary>
     public sealed class AvMetric : AvPart
     {
         private readonly AvFrame frame;
@@ -21,8 +20,8 @@ namespace NOAvionics
             value = AvText.Make(Rect, "Value", AvTextRole.Display);
             unit = AvText.Make(Rect, "Unit", AvTextRole.Micro, "", TextAlignmentOptions.MidlineRight);
             symbol = AvIcons.Make(Rect, Symbol(keyText), 22f, Color.white);
-            hasSymbol = Symbol(keyText) != AvIcon.Activity;   // a tile whose key names no subject carries no ornament
-            frame.raycastTarget = true;  // the tile owns the hover tip for its unit or data source
+            hasSymbol = Symbol(keyText) != AvIcon.Activity;
+            frame.raycastTarget = true;
             AvText.Fit(key, false); AvText.Fit(value, false); AvText.Fit(unit, false);
             var go = new GameObject("Gauge", typeof(RectTransform), typeof(CanvasRenderer));
             go.transform.SetParent(Rect, false);
@@ -41,9 +40,7 @@ namespace NOAvionics
         {
             base.Place(s);
             lastSlot = s; placed = true;
-            // Boxes match each role's rendered line height (Display 24 -> 32, Micro 11 -> 15).
-            // The unit shares the key line, or the value line, and is left off when neither has room:
-            // the tile cannot grow, and a clipped unit fails the overflow gate.
+
             if (!unit.gameObject.activeSelf) unit.gameObject.SetActive(true);
             float avail = s.W - 12f, kw = AvText.Width(key) + 4f, uw = unit.text.Length == 0 ? 0f : AvText.Width(unit) + 4f, vw = AvText.Width(value) + 6f;
             MetricLine line = AvFlowMath.PlaceMetric(avail, kw, uw, vw);
@@ -67,13 +64,12 @@ namespace NOAvionics
                 AvLay.Place(value.rectTransform, 6f, 14f, avail, 32f);
             }
             AvLay.Place((RectTransform)gauge.transform, 6f, s.H - 4f, s.W - 12f, 3f);
-            // Decorative symbol uses only spare space; it never displaces a number or unit.
+
             symbol.gameObject.SetActive(hasSymbol && !line.UnitByValue && vw + 28f < avail);
             AvLay.Place(symbol.rectTransform, s.W - 29f, 19f, 22f, 22f);
             SyncHelp(line.UnitShown);
         }
 
-        /// <summary>A hidden unit still has to be readable on hover, unless the caller already wrote the tip.</summary>
         private void SyncHelp(bool unitShown)
         {
             AvHelpTip tip = Rect.GetComponent<AvHelpTip>();
@@ -98,7 +94,7 @@ namespace NOAvionics
                 string uu = AvStates.Glyph(st) + (u ?? "");
                 if (uu != shownUnit) { shownUnit = uu; unit.text = uu; text = true; }
             }
-            if (text && placed) Place(lastSlot);   // the key/unit/value split depends on the text widths
+            if (text && placed) Place(lastSlot);
             gauge.Value = fill01;
             if (st != state) { state = st; Restyle(); }
         }

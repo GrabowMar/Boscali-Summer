@@ -9,10 +9,6 @@ using static BoscaliSummer.Core.Diagnostics.AutomationArgs;
 
 namespace BoscaliSummer.Vanguard
 {
-    /// <summary>
-    /// Explicit nomodkit single-player test hook (tests/ingame/vanguard.json); inert outside a sim run.
-    /// Launches Vanguard missiles straight from the spawner so a scenario needs no loadout UI.
-    /// </summary>
     public static partial class VanguardAutomation
     {
         private static readonly Dictionary<string, Missile> Launched = new Dictionary<string, Missile>();
@@ -32,11 +28,11 @@ namespace BoscaliSummer.Vanguard
             if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("NOMODKIT_SIM_SCENARIO")) ||
                 GameManager.gameState != GameState.SinglePlayer || !GameAccess.IsServer())
                 return Failure("VanguardAutomation", "Step", "requires a hosted single-player nomodkit scenario");
-            // "seated": the player's own aircraft (the drone link follows the local aircraft), not the first one of the faction
+
             Aircraft lead = Has(args, "seated") && GameManager.GetLocalAircraft(out Aircraft seat) && seat != null ? seat : FindAircraft(Text(args, "faction") ?? "Boscali");
             Aircraft bandit = FindAircraft(Text(args, "enemy") ?? "Primeva");
-            if (bandit != null && bandit.NetworkHQ != null) enemyHq = bandit.NetworkHQ; // REMORA STRIKE may kill the bandit before batch-2 steps; a dropped link must not erase it either
-            if (lead != null && lead.NetworkHQ != null) friendHq = lead.NetworkHQ; // likewise for a lead the test's own targets shoot down
+            if (bandit != null && bandit.NetworkHQ != null) enemyHq = bandit.NetworkHQ;
+            if (lead != null && lead.NetworkHQ != null) friendHq = lead.NetworkHQ;
             if (lead != null && lead != trackedLead)
             {
                 trackedLead = lead;
@@ -73,7 +69,7 @@ namespace BoscaliSummer.Vanguard
                 case "ship": return SpawnTestShip(lead, Number(args, "range", 14000f), Text(args, "type") ?? "Frigate1", (int)Number(args, "from", 0f));
                 case "threat": return Threat(bandit, lead, Number(args, "range", 5000f), Text(args, "seeker") ?? "ARH", Number(args, "climb", 200f));
                 case "strike":
-                    if (lead != null && lead.radar != null) lead.radar.activated = true; // ARCHER fires only on a faction track
+                    if (lead != null && lead.radar != null) lead.radar.activated = true;
                     Modules.Vanguard.Runtime.DroneOrders.Order(lead, Text(args, "at") == "ground" ? groundTarget : Text(args, "at") == "ship" ? testShip : (Unit)bandit);
                     return Status(lead);
                 case "rammode":
@@ -103,8 +99,6 @@ namespace BoscaliSummer.Vanguard
             }
         }
 
-        // ---- showcase: inert copies of every Vanguard prefab, lit by the game, for model review captures
-
         private static readonly string[] ShowcaseMounts = { "VG_Remora_ARM1_single", "VG_Aegis_Pod", "VG_Lance_Pod" };
         private const float Spacing = 7f;
         private static GameObject showcase;
@@ -132,7 +126,6 @@ namespace BoscaliSummer.Vanguard
             return new Dictionary<string, object> { ["ok"] = true, ["shown"] = prefabs.Count };
         }
 
-        // Instantiate under an inactive holder so no Awake runs, then strip everything but visuals.
         private static GameObject Inert(GameObject prefab, Transform parent)
         {
             var holder = new GameObject("hold");
@@ -143,7 +136,7 @@ namespace BoscaliSummer.Vanguard
                 {
                     if (c is Transform || c is MeshFilter || c is Renderer) continue;
                     try { UnityEngine.Object.DestroyImmediate(c); }
-                    catch (Exception) { /* a dependent component goes first; next pass gets this one */ }
+                    catch (Exception) {  }
                 }
             g.transform.SetParent(parent, false);
             UnityEngine.Object.Destroy(holder);
@@ -172,10 +165,8 @@ namespace BoscaliSummer.Vanguard
             return new Dictionary<string, object> { ["ok"] = true };
         }
 
-        // ---- SKYWELL: an AI Tarantula with the kit ahead of the lead; the lead (AI) is drained and called in.
-
         private static Aircraft tanker, receiver;
-        /// <summary>Stations each drained aircraft lost rounds from (bit per station index): the sim checks every one of them got its handoff.</summary>
+
         private static readonly Dictionary<Aircraft, int> Drained = new Dictionary<Aircraft, int>();
         private static readonly System.Reflection.FieldInfo LeakRate =
             typeof(FuelTank).GetField("leakRate", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public);
@@ -190,8 +181,8 @@ namespace BoscaliSummer.Vanguard
                 else if (!noReceiver && a.definition.unitName.IndexOf(receiverType, StringComparison.OrdinalIgnoreCase) >= 0) receiver = a;
             }
             WeaponMount kit = MountOf(VanguardKeys.SkywellMount);
-            if (tanker == null || kit == null) return Failure("VanguardAutomation", "equip", "need the tanker type and the kit"); // an FS-20 is optional: a seated player is armed with pitarm (and equip says norx)
-            // Rear cargo bay (nearest the ramp) if the airframe has one, else the first cargo / mission bay.
+            if (tanker == null || kit == null) return Failure("VanguardAutomation", "equip", "need the tanker type and the kit");
+
             HardpointSet[] sets = tanker.weaponManager.hardpointSets;
             int bay = Array.FindIndex(sets, h => h.name.IndexOf("Rear", StringComparison.OrdinalIgnoreCase) >= 0);
             if (bay < 0) bay = Array.FindIndex(sets, h => h.name.IndexOf("Cargo", StringComparison.OrdinalIgnoreCase) >= 0 ||
@@ -209,14 +200,13 @@ namespace BoscaliSummer.Vanguard
         {
             CameraStateManager camera = SceneSingleton<CameraStateManager>.i;
             if (tanker == null || camera == null) return Failure("VanguardAutomation", "skyview", "equip first");
-            // Eye offsets from the TENDER in tanker axes (x right, y up, z forward). The camera looks just above the tender, at the gap between
-            // it and the belly it works under, so both stay in frame wherever the receiver flies (a fixed point of the zone shows empty sky).
+
             SkyChase.Offset = angle == "off" ? (Vector3?)null
                 : angle == "rear" ? new Vector3(7f, -2f, -34f)
                 : angle == "close" ? new Vector3(11f, 0.5f, 8f)
                 : angle == "below" ? new Vector3(-10f, -13f, -15f) : new Vector3(27f, 1f, 2f);
             SkyChase.Target = tanker;
-            if (SkyChase.Offset == null) camera.SetFollowingUnit(tanker); // back to the game's own follow camera
+            if (SkyChase.Offset == null) camera.SetFollowingUnit(tanker);
             else
             {
                 SkyChase.Free(camera);
@@ -228,17 +218,12 @@ namespace BoscaliSummer.Vanguard
                 ["rig"] = Modules.Vanguard.Presentation.SkywellVisuals.Probe };
         }
 
-        /// <summary>
-        /// Sim-only chase camera on the tender. The game's camera manager goes into its free state once (what the nomodkit camera op does;
-        /// SetCameraPosition every frame re-enters the state and rebuilds the reflection probe each time), then the pose is written every
-        /// frame after the manager's own LateUpdate, the floating-origin shift and the tender's pose.
-        /// </summary>
         [DefaultExecutionOrder(2000)]
         private sealed class SkyChase : MonoBehaviour
         {
             public static Aircraft Target;
             public static Vector3? Offset;
-            private const float LookUp = 1.5f; // above the tender root: the gap between it and the receiver's belly
+            private const float LookUp = 1.5f;
 
             public static void Free(CameraStateManager camera)
             {
@@ -252,7 +237,7 @@ namespace BoscaliSummer.Vanguard
             {
                 CameraStateManager camera = SceneSingleton<CameraStateManager>.i;
                 if (camera == null || Target == null || Offset == null) return;
-                if (camera.currentState != camera.freeState) Free(camera); // the game took the camera back
+                if (camera.currentState != camera.freeState) Free(camera);
                 Transform t = Target.transform;
                 if (!Modules.Vanguard.Presentation.SkywellVisuals.TenderWorld(Target.persistentID.Id, out Vector3 tender))
                     tender = Modules.Vanguard.Runtime.SkywellBoard.Mount(Target).position + t.rotation * SkywellZone.Tow;
@@ -262,7 +247,6 @@ namespace BoscaliSummer.Vanguard
             }
         }
 
-        // Drains the fuel to `fuel`, then fires up to `rounds` rounds from each of the first `stations` armed stations.
         private static Dictionary<string, object> Drain(Aircraft lead, float fuel, int stations, int rounds)
         {
             if (lead == null) return Failure("VanguardAutomation", "drain", "no friendly aircraft");
@@ -293,18 +277,14 @@ namespace BoscaliSummer.Vanguard
             return null;
         }
 
-        // ---- landing zone (tests/ingame/landing-zone.json): set/clear the lead's zone and read
-        // where each live glider actually is relative to it, the designated target, and a probe point.
-
         private static float hawProbeMin = -1f;
-        private static GlobalPosition lastZone; // last point set through this seam: the default probe
+        private static GlobalPosition lastZone;
         private static bool lastZoneSet;
-        private static GlobalPosition probeLaunch; // the lead's zone at the last launch: where that glider was aimed
+        private static GlobalPosition probeLaunch;
         private static bool probeLaunchSet;
 
         private static float FlatDist(GlobalPosition a, GlobalPosition b) => new Vector2(a.x - b.x, a.z - b.z).magnitude;
 
-        /// <summary>The static (terrain, building) height under a map point; 0 when the cast finds nothing.</summary>
         private static float GroundY(GlobalPosition point)
         {
             Vector3 local = point.ToLocalPosition();
@@ -327,8 +307,7 @@ namespace BoscaliSummer.Vanguard
                 case "status":
                     break;
                 case "kill":
-                    // Respawn-clean, registry-wide: give the lead a zone, then disable whichever
-                    // friendly aircraft holds one (the scene scan may no longer see a landed one).
+
                     if (lead != null) LandingZones.Order(lead, new GlobalPosition(Number(args, "x", 0f), 0f, Number(args, "z", 0f)));
                     foreach (Aircraft a in UnitRegistry.allAircraft)
                         if (!a.disabled && LandingZones.TryGet(a, out _)) { a.DisableUnit(); break; }
@@ -423,11 +402,6 @@ namespace BoscaliSummer.Vanguard
             return new Dictionary<string, object> { ["ok"] = true, ["missiles"] = missiles, ["mounts"] = mounts };
         }
 
-        /// <summary>
-        /// Live prices and payouts: each VANGUARD unit value and per-round price as loaded, then the allocation vanilla's own
-        /// FactionHQ.ReportKillAction pays the local player for the launched <paramref name="key"/> munition and for the bandit
-        /// (a vanilla fighter). Nothing is destroyed; the payouts are real allocation, so run this last.
-        /// </summary>
         private static Dictionary<string, object> Economy(string key, Aircraft bandit)
         {
             var result = new Dictionary<string, object> { ["ok"] = true };
@@ -452,7 +426,6 @@ namespace BoscaliSummer.Vanguard
             return result;
         }
 
-        /// <summary>The Encyclopedia mount with this jsonKey (the last one, as the fit loops took it), or null.</summary>
         private static WeaponMount MountOf(string jsonKey)
         {
             WeaponMount found = null;
@@ -461,7 +434,6 @@ namespace BoscaliSummer.Vanguard
             return found;
         }
 
-        /// <summary>The lead carries <paramref name="mount"/> alone, on hardpoint set <paramref name="set"/>; the stations rebuild over the next seconds.</summary>
         private static void CarryAlone(Aircraft lead, int set, WeaponMount mount)
         {
             var weapons = new List<WeaponMount>(new WeaponMount[lead.weaponManager.hardpointSets.Length]);
@@ -482,9 +454,9 @@ namespace BoscaliSummer.Vanguard
             MissileDefinition def = Find(m => m.jsonKey == key);
             if (def == null) return Failure("VanguardAutomation", "launch", "unknown missile " + key);
             Transform t = lead.transform;
-            // Stagger launches sideways: back-to-back spawns at one point collide once they turn tangible (1.5 s).
+
             Vector3 slot = t.right * (((launchCount++ % 3) - 1) * 20f);
-            // The 10 m MANTA starts well clear of the lead's wings.
+
             Vector3 clear = key == VanguardKeys.Manta ? -t.up * 10f - t.forward * 30f : -t.up * 3f + t.forward * 10f;
             Missile missile = NetworkSceneSingleton<Spawner>.i.SpawnMissile(def, t.position + clear + slot,
                 t.rotation, lead.rb.velocity, target, lead);
@@ -502,7 +474,6 @@ namespace BoscaliSummer.Vanguard
             return Status(lead);
         }
 
-        // An enemy Hexhound (or `type`, e.g. RadarSAM1) on dry, flat ground `range` ahead of the lead (sweeps +/-60 deg and +6 km until one fits).
         private static Dictionary<string, object> Ground(Aircraft lead, float range, string type)
         {
             if (lead == null || enemyHq == null) return Failure("VanguardAutomation", "ground", "need lead and an enemy HQ");
@@ -516,7 +487,7 @@ namespace BoscaliSummer.Vanguard
                 {
                     Vector3 dir = Quaternion.Euler(0f, b, 0f) * fwd;
                     Vector3 desired = lead.transform.position + dir * d;
-                    desired.y = Datum.LocalSeaY + 1400f; // DryGround probes from +500 m: start above any hill
+                    desired.y = Datum.LocalSeaY + 1400f;
                     if (!GroundPlacement.TryPlace(def, desired, Quaternion.LookRotation(-dir), out Vector3 point)) continue;
                     groundTarget = NetworkSceneSingleton<Spawner>.i.SpawnVehicle(def.unitPrefab, point.ToGlobalPosition(),
                         Quaternion.LookRotation(-dir), Vector3.zero, enemyHq, "VG_TestTarget", 1f, true, null);
@@ -525,7 +496,6 @@ namespace BoscaliSummer.Vanguard
             return Failure("VanguardAutomation", "ground", "no dry flat ground ahead");
         }
 
-        // An enemy ship (default Argus frigate) on deep water near `range` from the lead (sweeps 16 bearings).
         private static Dictionary<string, object> SpawnTestShip(Aircraft lead, float range, string type, int from)
         {
             if (lead == null || enemyHq == null) return Failure("VanguardAutomation", "ship", "need lead and an enemy HQ");
@@ -535,7 +505,7 @@ namespace BoscaliSummer.Vanguard
                 for (int b = from; b < from + 360; b += 22)
                 {
                     Vector3 p = lead.transform.position + Quaternion.Euler(0f, b, 0f) * lead.transform.forward * d;
-                    p.y = Datum.LocalSeaY + 3000f; // probe from above any hill
+                    p.y = Datum.LocalSeaY + 3000f;
                     bool land = Physics.Raycast(p, Vector3.down, out RaycastHit hit, 3500f, (int)PhysicsLayers.StaticsMask) &&
                         hit.point.y > Datum.LocalSeaY - 15f;
                     if (land) continue;
@@ -547,11 +517,10 @@ namespace BoscaliSummer.Vanguard
             return Failure("VanguardAutomation", "ship", "no deep water near the lead");
         }
 
-        // An enemy radar AAM fired at the lead from behind, for the decoy / drone / AEGIS checks.
         private static Dictionary<string, object> Threat(Aircraft bandit, Aircraft lead, float range, string seeker, float climb)
         {
             if (lead == null || bandit == null) return Failure("VanguardAutomation", "threat", "need lead and bandit");
-            bool ir = seeker == "IR"; // IR threats ignore lures, so the AEGIS check cannot be stolen by MALD/REMORA
+            bool ir = seeker == "IR";
             MissileDefinition def = Find(m => m.jsonKey.StartsWith("AAM", StringComparison.Ordinal) &&
                 (ir ? m.unitPrefab.GetComponent<IRSeeker>() != null : m.unitPrefab.GetComponent<ARHSeeker>() != null));
             if (def == null) return Failure("VanguardAutomation", "threat", "no " + seeker + " air-to-air missile");
@@ -572,7 +541,6 @@ namespace BoscaliSummer.Vanguard
             return Status(lead);
         }
 
-        // MANTA loadout rule: with a MANTA on the lead's first two-station pair, the partner station is blocked and no other station is.
         private static Dictionary<string, object> MantaFit(Aircraft lead)
         {
             WeaponMount manta = Modules.Vanguard.Runtime.RuntimeStores.Mount(VanguardKeys.MantaMount);
@@ -615,11 +583,11 @@ namespace BoscaliSummer.Vanguard
             state["ugvsSpawned"] = Modules.Vanguard.Runtime.VanguardStats.UgvsSpawned;
             state["turretsDeployed"] = Modules.Vanguard.Runtime.VanguardStats.TurretsDeployed;
             state["turretShots"] = Modules.Vanguard.Runtime.VanguardStats.TurretShots;
-            state["ugvsAlive"] = 0; // Compatibility telemetry: ground-vehicle delivery is retired.
+            state["ugvsAlive"] = 0;
             state["refuels"] = Modules.Vanguard.Runtime.VanguardStats.Refuels;
             state["rearms"] = Modules.Vanguard.Runtime.VanguardStats.Rearms;
             foreach (var counter in Modules.Vanguard.Runtime.VanguardStats.Counters) state[counter.Key] = counter.Value;
-            // Sim check paths split on '.', so each counter is mirrored as <key>_<event> as well.
+
             foreach (var counter in Modules.Vanguard.Runtime.VanguardStats.Counters) state[counter.Key.Replace('.', '_')] = counter.Value;
             Modules.Vanguard.Runtime.SentinelDrone.Report(state, Launched);
             AlexStatus(state, lead);

@@ -8,10 +8,6 @@ using UnityEngine.UI;
 
 namespace BoscaliSummer.Modules.Command.Presentation
 {
-    /// <summary>
-    /// A job on MIS JOBS. The title, source and reward sit above a separate row of actions. A contract or sortie opens in place into its
-    /// order, phase list, plot and ABORT; the plot and the action bar are shared, handed to whichever card is open.
-    /// </summary>
     internal sealed class JobCard : AvPart
     {
         private const float Pad = 12f, Gap = 6f;
@@ -29,7 +25,7 @@ namespace BoscaliSummer.Modules.Command.Presentation
         private float placedWidth;
 
         internal bool Expanded { get; private set; }
-        /// <summary>A contract or sortie the host briefed: it opens into its detail.</summary>
+
         internal bool Expandable => entry != null;
         internal JobRow Row => row;
 
@@ -60,8 +56,6 @@ namespace BoscaliSummer.Modules.Command.Presentation
             Restyle();
         }
 
-        /// <param name="km">"12.4 KM 087°" from the ownship, or empty when either end is unknown.</param>
-        /// <param name="contract">The host's card behind a contract or sortie row (its detail), null for any other source.</param>
         internal void Set(JobRow job, string km, SecondaryObjectiveView contract, bool isFresh, bool expanded)
         {
             bool hasAct = !string.IsNullOrEmpty(job.Act);
@@ -102,7 +96,6 @@ namespace BoscaliSummer.Modules.Command.Presentation
             }
         }
 
-        /// <summary>Hands the shared plot and action bar to this card (it must be the open one).</summary>
         internal void Attach(MissionTaskPlot sharedPlot, MissionTaskActions sharedActions)
         {
             if (plot != sharedPlot)
@@ -155,7 +148,6 @@ namespace BoscaliSummer.Modules.Command.Presentation
             if (place) AvLay.Place(title, Pad, y, inner, titleHeight);
             y += titleHeight + 4f;
 
-            // Price and location share a line while both fit. Long descriptions get the full width.
             float payWidth = Mathf.Min(inner, AvText.Width(money) + 2f);
             bool stacked = AvText.Width(line) + Gap + payWidth > inner;
             float lineWidth = stacked ? inner : Mathf.Max(1f, inner - payWidth - Gap);
@@ -262,7 +254,6 @@ namespace BoscaliSummer.Modules.Command.Presentation
 
         internal static string Clean(string value) => MfdSecondaryObjectives.Humanize(MfdSecondaryObjectives.PlainObjective(value ?? ""));
 
-        /// <summary>The grey source chip.</summary>
         internal static string Kind(JobKind kind) =>
             kind == JobKind.Sortie ? "SORTIE" : kind == JobKind.StrikePackage ? "STRIKE PACKAGE" : "CONTRACT";
     }

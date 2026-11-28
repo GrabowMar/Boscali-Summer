@@ -2,33 +2,28 @@ using System.Collections.Generic;
 
 namespace BoscaliSummer.Modules.Wing.Domain
 {
-    /// <summary>What a plan step does (spec WMC rebuild §PLAN). ORDERS' queue makes Move, Orbit, Cap, Sweep, Land and Cargo steps.</summary>
     internal enum PlanKind : byte { Move, Route, Orbit, Cap, Sweep, Attack, Land, Cargo, Rtb, Refit, FormUp }
 
-    /// <summary>When a step starts: with EXECUTE, T+ seconds after it, or AFTER another lane's step (+ a delay). A step never
-    /// starts before the one before it in its lane is done.</summary>
     internal enum PlanStart : byte { Exec, TPlus, After }
 
-    /// <summary>When a step ends: its task completed (ARRIVE), after seconds (TIME), at bingo, or Winchester.</summary>
     internal enum PlanEnd : byte { Arrive, Time, Bingo, Winchester }
 
     internal sealed class PlanStep
     {
         public PlanKind Kind;
         public Waypoint[] Points = new Waypoint[0];
-        /// <summary>CAP and SWEEP: the guarded radius, m (0: the order's default).</summary>
+
         public float Radius;
-        /// <summary>ATTACK: the targets' ids.</summary>
+
         public uint[] Targets = new uint[0];
         public PlanStart Start = PlanStart.Exec;
-        /// <summary>T+: seconds after EXECUTE; AFTER: seconds after the other step is done.</summary>
+
         public float Delay = 0f;
         public int AfterLane = -1, AfterStep = -1;
         public PlanEnd End = PlanEnd.Arrive;
         public float EndSeconds;
     }
 
-    /// <summary>A wing plan: a lane of steps per element (A–D), up to <see cref="MaxSteps"/> each.</summary>
     internal sealed class WingPlan
     {
         public const int Lanes = ElementRoster.MaxElements, MaxSteps = 12;
@@ -43,10 +38,8 @@ namespace BoscaliSummer.Modules.Wing.Domain
         }
     }
 
-    /// <summary>A plan's names and its checks (spec WMC rebuild §PLAN PlanRules.Validate).</summary>
     internal static class PlanRules
     {
-        /// <summary>"B2": lane B's second step.</summary>
         public static string Name(int lane, int step) => ElementRoster.Letter(lane) + (step + 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
 
         public static List<string> Validate(WingPlan plan)
@@ -88,9 +81,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             return errors;
         }
 
-        /// <summary>Whether a player's order of this kind to a plan element holds its lane (spec WMC rebuild §PLAN): the
-        /// orders that change what the element does. Settings, reactions, ECM, radio, one member's ejection and AIR SAR (it sends one
-        /// helicopter whatever the scope) do not.</summary>
         public static bool Holds(OrderKind kind)
         {
             switch (kind)
@@ -114,7 +104,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             }
         }
 
-        /// <summary>Whether step (l, s) — or anything it waits for — waits for (tl, ts): the step before it in its lane, and its AFTER.</summary>
         private static bool WaitsFor(WingPlan plan, int l, int s, int tl, int ts, int depth)
         {
             if (l == tl && s == ts) return true;
@@ -127,8 +116,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
         }
     }
 
-    /// <summary>A step as the order its element is given (spec WMC rebuild §PLAN PlanCompile), marked as the plan's. Lane A is
-    /// element A, never the wing: a wing-scoped task merges every other element back into A.</summary>
     internal static class PlanCompile
     {
         public static WingOrder Order(PlanStep p, int element)

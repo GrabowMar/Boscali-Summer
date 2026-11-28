@@ -36,7 +36,7 @@ namespace BoscaliSummer.Modules.AirSurvival.Patches
                 return;
 
             float now = Time.timeSinceLevelLoad;
-            if (now < lastNow) aircraftStates.Clear(); // scene clock restarted
+            if (now < lastNow) aircraftStates.Clear();
             lastNow = now;
             int id = aircraft.persistentID.GetHashCode();
             if (!aircraftStates.TryGetValue(id, out FlareState state))

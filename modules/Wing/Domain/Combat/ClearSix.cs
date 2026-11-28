@@ -3,8 +3,6 @@ using System;
 using BoscaliSummer.Core.Math;
 namespace BoscaliSummer.Modules.Wing.Domain
 {
-    /// <summary>"Clear my six" (plan §Tasking and combat, the DCS/BMS pack): an aircraft in the leader's rear quarter —
-    /// more than <see cref="RearAngleDeg"/> off its nose, horizontally — and within range.</summary>
     internal static class ClearSix
     {
         public static float RearAngleDeg = 110f, RangeMetres = 6000f;

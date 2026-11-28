@@ -6,7 +6,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Command.Presentation
 {
-    /// <summary>A tug-of-war balance bar of the BOARD's FORCE BALANCE: own, middle (contested or neutral) and hostile parts of one track, the words under it. An unknown is the hatched track. The caption (LEAD, LAG, EVEN) shows only where it says something the label and the counts do not.</summary>
     internal sealed class StrBalanceBar : StrPart
     {
         private const float BarH = 5f;
@@ -102,7 +101,6 @@ namespace BoscaliSummer.Modules.Command.Presentation
         }
     }
 
-    /// <summary>The ALERT LEVEL row (D2): five DEFCON lamps with the host's level lit, its word, and the rule that set it. Level 0 lights nothing and says NOT MEASURED.</summary>
     internal sealed class StrAlertRow : StrPart
     {
         private const float Gap = 4f, CellH = 36f;

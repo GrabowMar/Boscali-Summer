@@ -9,11 +9,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Vanguard.Presentation
 {
-    /// <summary>
-    /// What one SRB-2 TORCH bottle looks and sounds like, on every peer: the vanilla booster's plume, smoke trail, lights and
-    /// roar (cloned with the casing in <see cref="TorchBoost"/>), a hot IR source while it burns, an ignition flash, a dust
-    /// kick close to the ground, the casing falling away at burnout, and a camera thump and rumble for the pilot alone.
-    /// </summary>
     internal sealed class TorchFx : MonoBehaviour
     {
         private static readonly System.Reflection.FieldInfo TrailLife = AccessTools.Field(typeof(TrailEmitter), "emitLifetime");
@@ -23,12 +18,11 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
         private AudioSource[] sound;
         private float[] rates, glow, volume;
         private Renderer[] casings;
-        private Transform art; // the baked bottle (StoreArt), or null: then the vanilla booster casing on this object is the bottle
+        private Transform art;
         private IRSource heat;
         private Aircraft craft;
         private float flash, dustAt;
 
-        /// <summary>Puts a freshly cloned booster at rest: nothing plays, burns or emits until the bottle is lit.</summary>
         public static void Quiet(GameObject bottle)
         {
             foreach (ParticleSystem system in bottle.GetComponentsInChildren<ParticleSystem>(true))
@@ -71,7 +65,7 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
             foreach (AudioSource source in sound) source.Play();
             foreach (TrailEmitter trail in trails)
             {
-                TrailLife?.SetValue(trail, TorchProfile.BurnSeconds + 5f); // the trail switches itself off after a fixed emit time
+                TrailLife?.SetValue(trail, TorchProfile.BurnSeconds + 5f);
                 trail.rb = aircraft.rb;
                 trail.StartTrail();
             }
@@ -81,7 +75,6 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
             Dust();
         }
 
-        /// <summary>Per frame while burning, with the thrust fraction.</summary>
         public void Tick(float throttle)
         {
             flash = Mathf.MoveTowards(flash, 0f, Time.deltaTime * 2.5f);
@@ -96,7 +89,6 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
             Dust();
         }
 
-        /// <summary>Burnout: the plume and lamps stop, the smoke already in the air drifts on, the heat source goes.</summary>
         public void Out()
         {
             if (smoke == null) return;
@@ -108,14 +100,13 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
             heat = null;
         }
 
-        /// <summary>The spent casing leaves the pylon: hide the mounted one and let a local copy tumble away.</summary>
         public void Separate()
         {
             if (casings.Length == 0 || !casings[0].enabled || craft == null) return;
             GameObject drop;
             if (art != null)
             {
-                drop = Instantiate(art.gameObject, art.position, art.rotation); // the whole baked bottle, LODs and all
+                drop = Instantiate(art.gameObject, art.position, art.rotation);
                 drop.name = "TorchCasing";
             }
             else
@@ -138,7 +129,6 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
             Destroy(drop, TorchProfile.CasingLife);
         }
 
-        /// <summary>Rearmed: a fresh bottle is back on the pylon.</summary>
         public void Restore()
         {
             if (casings != null) foreach (Renderer casing in casings) casing.enabled = true;
@@ -158,10 +148,6 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
         }
     }
 
-    /// <summary>
-    /// The pilot's TORCH line on channel vg.torch (4 Hz): "BURN 5.2 S" over the bottle count and thrust, with a LIT and a
-    /// SPENT notice. Only the aircraft the player flies.
-    /// </summary>
     internal sealed class TorchHud : MonoBehaviour, ISceneService
     {
         private const string Owner = "vanguard.torch";

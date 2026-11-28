@@ -2,18 +2,10 @@ using System.Collections.Generic;
 
 namespace BoscaliSummer.Modules.Command.Domain
 {
-    /// <summary>
-    /// The game's terrain tiles are cut out under city ground meshes, so a baked heightfield
-    /// reads those cut-outs as sea-level water: pits with sheer walls in the tilted relief.
-    /// A water region that never reaches the sheet edge and whose shore stands clear of the
-    /// sea is such a cut-out; it is filled smoothly from its rim. Real lakes and lagoons keep
-    /// a shore at sea level and stay water.
-    /// </summary>
     internal static class ReliefHoles
     {
         private const int Relaxations = 256;
 
-        /// <summary>Fills raised enclosed holes in place; returns the number of cells filled.</summary>
         internal static int FillRaised(float[] heights, bool[] land, int side, float seaLevel,
             float minimumRimRise)
         {
@@ -52,7 +44,7 @@ namespace BoscaliSummer.Modules.Command.Domain
                     heights[at] = shore;
                     land[at] = true;
                 }
-                // Gauss-Seidel relaxation towards the rim: a smooth floor, never a new peak.
+
                 for (int pass = 0; pass < Relaxations; pass++)
                 foreach (int at in region)
                     heights[at] = (heights[at - 1] + heights[at + 1] +

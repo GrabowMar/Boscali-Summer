@@ -8,7 +8,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Vanguard.Presentation
 {
-    /// <summary>One pressure arrival per observed event, followed by a long original roar and dust-wind tail.</summary>
     [DefaultExecutionOrder(1950)]
     internal sealed class Sa74BlastAudio : MonoBehaviour, ISceneService
     {
@@ -84,7 +83,6 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
             EnsureAudio();
         }
 
-        /// <summary>Call once from ApplySite. Aged recovery states never replay a pressure arrival.</summary>
         internal static void Observe(Sa74Fallout.Site site, bool fresh)
         {
             Sa74BlastAudio owner = instance;
@@ -144,7 +142,7 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
                 }
                 float delta = age - arrival.LastAge;
                 arrival.LastAge = age;
-                // Fixture scrubbing/clock rewinds cannot turn an old view into another audible detonation.
+
                 if (delta < -.15f || delta > Mathf.Max(.75f, Time.deltaTime * 2f + .15f))
                 {
                     if (arrival.Voice >= 0) sources[arrival.Voice].Stop();
@@ -166,7 +164,7 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
                     int free = -1;
                     for (int i = 0; i < MaximumVoices && free < 0; i++) if (!sources[i].isPlaying) free = i;
                     arrival.Resolved = true;
-                    // This replaces the native nuclear blast: ordinary Foley must never consume its three dedicated voices.
+
                     if (free < 0) { Skipped++; continue; }
                     arrival.Voice = free;
                     Played++; LastEvent = arrival.Site.Id; LastDelay = ArrivalSeconds(distance);
@@ -210,7 +208,6 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
         internal static void CountNativeSuppressed() => NativeSuppressed++;
     }
 
-    /// <summary>SA-74N has one dedicated delayed voice; other nuclear/conventional effects keep their original audio.</summary>
     [HarmonyPatch(typeof(ExplosionAudio), "Start")]
     internal static class Sa74NativeBlastAudioPatch
     {

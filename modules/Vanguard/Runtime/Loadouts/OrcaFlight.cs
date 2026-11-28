@@ -4,26 +4,19 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Vanguard.Runtime
 {
-    /// <summary>
-    /// ORCA "SLEEPER" (server). A locked ship gets the glide + attack run. Anything else - no lock, a non-ship lock,
-    /// or the ship dying before the splash - glides to a drop point, sinks and sleeps as a mine; the first hostile
-    /// hull inside WakeRange wakes it for a rising run. A run that loses its ship goes back to sleep.
-    /// </summary>
     internal sealed partial class VanguardFlight
     {
         private bool orcaArmed;
-        private bool sleeper;          // no attack run: the air phase flies to orcaAim and the splash puts it to sleep
+        private bool sleeper;
         private bool asleep;
         private GlobalPosition orcaAim;
         private float restDepth = OrcaSleeper.SleepDepth;
         private float runDepth = WaterRun.Depth;
-        private float sleptAge = -1f;  // missile age at the first sleep; the SleepSeconds budget counts from here
+        private float sleptAge = -1f;
         private float nextScan;
 
         private float OrcaLifetime() => sleptAge < 0f ? 400f : sleptAge + OrcaSleeper.SleepSeconds + 120f;
 
-        // Air phase: glide along the ship's predicted track and reach the water EntryRange short of it,
-        // or (sleeper) glide to the drop point and pitch into the sea on top of it.
         private void PlanTorpedo(GlobalPosition pos)
         {
             if (!orcaArmed) ArmOrca();
@@ -33,7 +26,7 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
                 else PlanSwim(pos);
                 return;
             }
-            if (!sleeper && !(target is Ship live && !live.disabled)) Retask(orcaAim); // ship died in flight: mine its last spot
+            if (!sleeper && !(target is Ship live && !live.disabled)) Retask(orcaAim);
             Vector3 tVel = Vector3.zero;
             GlobalPosition aim = sleeper ? orcaAim : TargetPosition(out tVel);
             if (!sleeper) orcaAim = aim;
@@ -52,7 +45,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             }
             else
             {
-                // Inside the entry range: dive into the sea just ahead, not at the ship (that line meets the water at the hull).
                 Vector3 dir = flat > 1f ? new Vector3(to.x, 0f, to.z) / flat : missile.transform.forward;
                 point = pos + dir * 300f;
                 point.y = -20f;
@@ -60,8 +52,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             missile.SetAimpoint(point, tVel);
         }
 
-        // First plan tick: a live ship lock keeps the attack run; otherwise pick the drop point (the locked unit's
-        // position, else DropRange ahead) and attack a hostile hull near it, or plant a sleeper there.
         private void ArmOrca()
         {
             orcaArmed = true;
@@ -78,7 +68,7 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             sleeper = hull == null;
             orcaAim = aim;
             target = hull;
-            missile.SetTarget(hull); // a sleeper must not warn the unit that happened to be locked
+            missile.SetTarget(hull);
         }
 
         private Ship NearestHostileShip(GlobalPosition at, float radius)
@@ -88,7 +78,7 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             float bestSq = radius * radius;
             foreach (FactionHQ hq in FactionRegistry.GetAllHQs())
             {
-                if (hq == null || hq == own) continue; // friendly hulls never wake or draw it
+                if (hq == null || hq == own) continue;
                 foreach (PersistentID id in hq.factionUnits)
                 {
                     if (!UnitRegistry.TryGetUnit(id, out Unit unit) || !(unit is Ship ship) || ship.disabled) continue;
@@ -122,7 +112,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             OrcaNet.Report(launcher, OrcaCall.Set, null, km);
         }
 
-        // Asleep (5 Hz plan, scans at 1 Hz): the first hostile hull inside WakeRange wakes it; the budget runs out -> scuttle.
         private void PlanSleep(GlobalPosition pos)
         {
             float age = missile.timeSinceSpawn;
@@ -148,7 +137,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             OrcaNet.Report(launcher, OrcaCall.Awake, hull, 0f);
         }
 
-        // Water phase (5 Hz): home on the ship; lead it until StopLeadRange; snake-search when the track is lost.
         private void PlanSwim(GlobalPosition pos)
         {
             Vector3 here = missile.transform.position;
@@ -158,7 +146,7 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             bool tracking = target is Ship ship && !ship.disabled;
             Vector3 to = tracking ? target.GlobalPosition() - pos : Vector3.zero;
             Vector3 flatTo = new Vector3(to.x, 0f, to.z);
-            if (tracking && Vector3.Angle(swimHeading, flatTo) > 75f && flatTo.magnitude < 600f) tracking = false; // overran it
+            if (tracking && Vector3.Angle(swimHeading, flatTo) > 75f && flatTo.magnitude < 600f) tracking = false;
             if (tracking)
             {
                 lostFor = 0f;
@@ -174,7 +162,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             searchFor = searchFor < 0f ? 0f : searchFor + PlanInterval;
             if (searchFor > WaterRun.SearchTime)
             {
-                // A miss becomes a mine while the sleep budget lasts.
                 if (sleptAge < 0f || !OrcaSleeper.Expired(missile.timeSinceSpawn - sleptAge)) Sleep();
                 else Detonate();
                 return;
@@ -182,7 +169,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             swimHeading = Quaternion.Euler(0f, WaterRun.SnakeYaw(searchFor, seed) * PlanInterval, 0f) * swimHeading;
         }
 
-        /// <summary>Called from Missile.DetectCollisions. True when the torpedo owns this physics tick (underwater).</summary>
         public bool SwimTick()
         {
             if (missile.disabled) return false;
@@ -202,7 +188,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             }
             if (asleep)
             {
-                // Coast to a stop and settle at the rest depth; gravity is cancelled as in the run.
                 Vector3 hold = OrcaSleeper.Settle(new Vector3(rb.velocity.x, 0f, rb.velocity.z), dt);
                 hold.y = rb.velocity.y + (WaterRun.VerticalAccel(y, rb.velocity.y, restDepth) - Physics.gravity.y) * dt;
                 rb.velocity = hold;
@@ -230,7 +215,7 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
                 return true;
             }
             Vector3 v = swimHeading * WaterRun.RunSpeed(new Vector2(rb.velocity.x, rb.velocity.z).magnitude, dt);
-            // Gravity is cancelled underwater; otherwise the spring settles 2.45 m deep of the run depth.
+
             v.y = rb.velocity.y + (WaterRun.VerticalAccel(y, rb.velocity.y, runDepth) - Physics.gravity.y) * dt;
             rb.velocity = v;
             rb.angularVelocity = Vector3.zero;

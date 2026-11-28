@@ -7,15 +7,13 @@ namespace BoscaliSummer.Modules.TheaterOps.Domain
     {
         internal bool HaveReport, Steering;
         internal int Groups, Rally, Line, Assault, Contact, Withdraw;
-        internal float NearestToFixMeters;               // -1 unknown
+        internal float NearestToFixMeters;
     }
 
-    /// <summary>The operation's phase and progress, derived from what the ground groups report rather than from a timer (annex 01 E4).</summary>
     internal static class OpPhaseRules
     {
         internal const float HoldingRadius = 2500f;
 
-        /// <summary>First match wins. With no report the phase is Awaiting and the note None (nothing is known, so nothing is blamed).</summary>
         internal static TheaterPhase Derive(TheaterOpKind kind, in PhaseInput r, out TheaterPhaseNote note)
         {
             note = TheaterPhaseNote.None;
@@ -36,7 +34,6 @@ namespace BoscaliSummer.Modules.TheaterOps.Domain
             }
         }
 
-        /// <summary>0..1 for the lane bar, -1 when it cannot be measured: sector ASSAULT is the gain toward the hold level, DEFEND the quiet time over ClearSeconds, RECON observed or not.</summary>
         internal static float Progress(TheaterOpKind kind, FrontSource source, bool hasHold, float holdNow, float initial, float clearSeconds, bool observed)
         {
             switch (kind)

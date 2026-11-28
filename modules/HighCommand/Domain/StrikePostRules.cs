@@ -2,24 +2,17 @@ using System;
 
 namespace BoscaliSummer.Modules.HighCommand.Domain
 {
-    /// <summary>One confirmed standing enemy post as the picker sees it. Public fields: the manager refills one reusable array.</summary>
     internal struct PostCandidate
     {
         public int Id, Tier;
-        /// <summary>Metres from the reference point (the operation fix, else the nearest owned airbase); NaN when it could not be measured.</summary>
+
         public float Distance;
-        /// <summary>The attacker's faction already took this office's bounty.</summary>
+
         public bool Claimed;
     }
 
-    /// <summary>Which confirmed enemy post the next STRIKE COMMAND POST sortie offers.</summary>
     internal static class StrikePostRules
     {
-        /// <summary>
-        /// Index of the nearest candidate within maxMetres (NaN, zero or negative: no limit) that is not claimed and not skipped.
-        /// Ties go to the higher office (the lower Tier: theater before component before base), then the lower id. An unmeasured
-        /// distance counts as infinitely far. -1 when none qualifies.
-        /// </summary>
         public static int Pick(PostCandidate[] candidates, int count, float maxMetres, Predicate<int> skip)
         {
             if (candidates == null) return -1;

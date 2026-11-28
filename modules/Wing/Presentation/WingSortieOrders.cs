@@ -6,8 +6,6 @@ using BoscaliSummer.Modules.Wing.Runtime;
 
 namespace BoscaliSummer.Modules.Wing.Presentation
 {
-    /// <summary>The Wing module's side of SEND WING: refuses with words, tasks through <see cref="WingOrders"/>, steps a 1 Hz tally. One tasking at a time; an explicit
-    /// pilot press only (nothing else calls Send). The only automatic wing order is one FormUp when a tasking ends as Done.</summary>
     internal sealed class WingSortieOrders : IWingSortieOrders, IWingService
     {
         private readonly WingSortieTally tally = new WingSortieTally();
@@ -16,15 +14,12 @@ namespace BoscaliSummer.Modules.Wing.Presentation
         private bool own, attacking;
         private float accumulated;
 
-        /// <summary>The live instance, for the WingOrders funnel hook; null outside a mission.</summary>
         public static WingSortieOrders Current { get; private set; }
 
-        /// <summary>FormUps this service issued itself (the sim reads it: exactly one per ended tasking).</summary>
         internal int AutoFormUps { get; private set; }
-        /// <summary>Largest horizontal distance of a sendable wingman from the tasked point since Send, metres.</summary>
+
         internal float OrbitMax { get; private set; }
 
-        /// <summary>The sortie the last tasking was for (the sim reads its status).</summary>
         internal int LastSortieId => tally.SortieId;
 
         public string Name => "Sorties";
@@ -32,7 +27,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
         public void Deactivate() { tally.Clear(); target = null; if (Current == this) Current = null; }
         public void FixedTick(float dt) { }
 
-        /// <summary>Called by <see cref="WingOrders.Run"/> for every accepted player order: one that changes what the wing does ends the tasking as Recalled (no FormUp).</summary>
         internal static void OnPlayerOrder(WingOrder order)
         {
             WingSortieOrders s = Current;
@@ -90,7 +84,7 @@ namespace BoscaliSummer.Modules.Wing.Presentation
                 scout.Scout = true;
                 wingOrder = WingOrder.Tasked(scout, WingScope.Wing);
             }
-            tally.End(WingSortieState.Recalled);                       // the new order replaces the old tasking; no FormUp
+            tally.End(WingSortieState.Recalled);
             own = true;
             OrderResult r;
             try { r = WingOrders.Run(wingOrder); }
@@ -150,7 +144,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             if (tally.Ended && tally.State == WingSortieState.Done) FormUp();
         }
 
-        /// <summary>The single automatic wing order: undoes the pilot's own press once. A refusal (no anchor) is logged by the executor and never retried.</summary>
         private void FormUp()
         {
             AutoFormUps++;

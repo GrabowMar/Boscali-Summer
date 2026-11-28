@@ -7,7 +7,6 @@ using UnityEngine.Rendering;
 
 namespace BoscaliSummer.Fire
 {
-    /// <summary>Six bounded ruins, six fractured concrete sections each. All motion is local to Datum.</summary>
     internal sealed class RuinDebrisPool
     {
         internal struct FacadePiece
@@ -128,7 +127,7 @@ namespace BoscaliSummer.Fire
                     renderer.shadowCastingMode = ShadowCastingMode.Off; renderer.receiveShadows = true;
                     renderers.Add(renderer);
                 }
-            // Unknown structures fully collapse to the section field; no intact facade or dark fake bay.
+
             pile.Shell = shell;
             if (renderers.Count > 8) pile.Trim = renderers.GetRange(8, renderers.Count - 8).ToArray();
             return shell;

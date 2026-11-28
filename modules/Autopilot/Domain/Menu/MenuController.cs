@@ -15,11 +15,10 @@ namespace BoscaliSummer.Modules.Autopilot.Domain
         public PressSource Source;
         public int Digit;
         public float StartedAt;
-        /// <summary>0..1: how much of the 0.8 s has passed.</summary>
+
         public float Progress;
     }
 
-    /// <summary>What the player ran last in each category, kept by the host across opens: the menu's guess at what they want next.</summary>
     internal sealed class MenuRecall
     {
         private readonly Dictionary<string, string> rowByCat = new Dictionary<string, string>();
@@ -31,21 +30,11 @@ namespace BoscaliSummer.Modules.Autopilot.Domain
         public string RowIn(string cat) => rowByCat.TryGetValue(cat, out string id) ? id : null;
     }
 
-    /// <summary>
-    /// The v7 input state machine, grown from the prototype (app.js): HOLD pointing with dead zone, angular hysteresis
-    /// and the category lock; release at the hub to latch; digits that act on ONE level; hat; wheel; RMB / Backspace back one level; Esc;
-    /// hold-to-confirm danger rows; the 50 ms rest rule on release; pointer ownership after a key. The mouse is the real cursor in both modes.
-    /// A controller drives a wheel: the stick's direction is always the selection, holding it there for <see cref="DwellSec"/> enters it (category,
-    /// BACK, MORE, submenu, or runs an action row with the menu staying open; the view draws <see cref="Dwell"/> as a ring closing round the icon)
-    /// and releasing the button also runs the aimed row; a hat
-    /// turns the wheel instead (see <see cref="Wheel"/>). Pure: one <see cref="MenuInput"/> in,
-    /// state + <see cref="Commands"/> out. The view reads the public state; the host runs Execute commands.
-    /// </summary>
     internal sealed class MenuController
     {
         public const float HoldSec = 0.18f, DangerSec = 0.8f, FlashSec = 0.15f, ToastSec = 1.2f, DenySec = 0.18f, ArmSec = 0.05f;
         public const float NearPx = 14f, SwitchRestSec = 0.12f, AimRestSec = 0.03f, EdgeRepeatSec = 0.14f;
-        /// <summary>Design px/s at 1080p: a pointer slower than this over a category is settling on it, not crossing it.</summary>
+
         public const float SlowPxPerSec = 240f;
         public const float StickDeadzone = 0.25f, StickPick = 0.5f, StickQuietSec = 0.12f, DwellSec = 0.4f;
 
@@ -67,12 +56,12 @@ namespace BoscaliSummer.Modules.Autopilot.Domain
         private int hover = -1;
         private MenuDevice dockDevice;
         private string refusal;
-        // the row a key or click just ran while the open key is still down: letting go of the key must not run it a second time
+
         private string spent;
         private float refusalUntil;
-        // the stick: it picks a category on the ring; back at the centre it enters it and the ring becomes the wheel of that list's rows
+
         private bool stickRows, stickWait;
-        // a held stick ran a row during this press: letting go of the button keeps the menu (LATCHED) instead of running or closing
+
         private bool padRan;
         private int wheelPage, dwellKey = -1;
         private float stickQuietUntil, dwellSince;
@@ -83,15 +72,14 @@ namespace BoscaliSummer.Modules.Autopilot.Domain
             Commands = new List<MenuCommand>(4);
         }
 
-        // ---- state the view reads ------------------------------------------------------------------------------------
         public List<MenuCommand> Commands { get; }
         public bool Open { get; private set; }
         public MenuMode Mode { get; private set; }
-        /// <summary>C went down less than 0.18 s ago and has not moved far: the mode is still being decided.</summary>
+
         public bool Pending { get; private set; }
         public int Cat { get; private set; } = -1;
         public MenuRow Sub { get; private set; }
-        /// <summary>-1 nothing, -2 the BACK row, else the index in <see cref="Items"/>.</summary>
+
         public int Focus { get; private set; } = -1;
         public bool DockFocus { get; private set; }
         public int Offset { get; private set; }
@@ -104,9 +92,9 @@ namespace BoscaliSummer.Modules.Autopilot.Domain
         public MenuToast Toast;
         public float DenyUntil { get; private set; }
         public int Edge { get; private set; }
-        /// <summary>The configurable open key as the hint bar names it (RELEASE C); set by the host.</summary>
+
         public string OpenKeyName { get; set; } = "C";
-        /// <summary>The main dock's geometry for the current category / level; valid while <see cref="Cat"/> >= 0.</summary>
+
         public DockLayout Dock => dock;
         public MenuModel Model => model;
         public float Now { get; private set; }
@@ -115,7 +103,7 @@ namespace BoscaliSummer.Modules.Autopilot.Domain
 
         public bool Showing => Toast.Text != null && Now < Toast.Until;
         public bool Denying => Now < DenyUntil;
-        /// <summary>Why the last press was refused, for the hint bar; null once it has been up as long as a toast or the category changed.</summary>
+
         public string Refusal => Now < refusalUntil ? refusal : null;
         public MenuCategory Category => Cat >= 0 ? model.Categories[Cat] : null;
         private bool HoldLike => Mode == MenuMode.Hold && (cDown || Pending);
@@ -145,8 +133,6 @@ namespace BoscaliSummer.Modules.Autopilot.Domain
 
         public int Cap => layout.Cap(Items, Sub != null);
 
-        /// <summary>HOLD: releasing the open key now runs the focused row: the pointer put the focus there and it has stayed 50 ms, or the arrows or the
-        /// wheel stepped onto it (a list that has only just been drilled into is not a choice yet). The view brackets the row only then.</summary>
         public bool Armed
         {
             get
@@ -157,10 +143,8 @@ namespace BoscaliSummer.Modules.Autopilot.Domain
             }
         }
 
-        /// <summary>Index in the open top-level list of the row last run in this category, or -1: the keys land on it first and the view marks it.</summary>
         public int Predicted { get; private set; } = -1;
 
-        /// <summary>The category of the last run row while it is still available: a press at the ring goes straight back to it.</summary>
         public MenuCategory Recalled
         {
             get
@@ -172,17 +156,14 @@ namespace BoscaliSummer.Modules.Autopilot.Domain
 
         public void SetLayout(MenuLayout l) { layout = l; Resync(); }
 
-        /// <summary>Re-fills the dock after the model took a rebuild (a category turning available, a changed row count) or the layout changed, and keeps the focused row in view.</summary>
         public void Resync()
         {
             if (!Open || Cat < 0) return;
             if (DockFocus && Focus >= 0) EnsureVisible(); else RefreshDock();
         }
 
-        /// <summary>Close from outside: focus lost, aircraft gone, map opened.</summary>
         public void Cancel() { if (Open) CloseMenu(); }
 
-        // ---- the frame ---------------------------------------------------------------------------------------------------
         public void Step(in MenuInput inp)
         {
             Now = inp.Time;
@@ -215,14 +196,13 @@ namespace BoscaliSummer.Modules.Autopilot.Domain
                 if (inp.Lmb) Click(inp);
                 if (inp.StickX * inp.StickX + inp.StickY * inp.StickY > StickDeadzone * StickDeadzone) Stick(inp); else StickRest();
                 CheckHoldSource(inp);
-                if (Open && Cat >= 0 && Device != dockDevice) RefreshDock(); // the footer shows for keys and pad, not for the mouse
+                if (Open && Cat >= 0 && Device != dockDevice) RefreshDock();
             }
             Update(inp.Time);
         }
 
         private void SetDevice(in MenuInput inp) => Device = inp.FromPad ? MenuDevice.Pad : MenuDevice.Key;
 
-        // ---- open / close ------------------------------------------------------------------------------------------------
         private void OpenMenu(MenuMode mode)
         {
             Open = true; Mode = mode; Pending = false; Cat = -1; Sub = null; Focus = -1; DockFocus = false; Offset = 0;
@@ -268,7 +248,7 @@ namespace BoscaliSummer.Modules.Autopilot.Domain
                     cDown = true; Pending = true; cTime = Now;
                     return;
                 }
-                // latched on a controller the one button is also the confirm: the press belongs to the aimed row (HatPress); with nothing aimed it closes
+
                 if (!(inp.FromPad && Cat >= 0 && DockFocus)) CloseMenu();
                 return;
             }
@@ -277,14 +257,12 @@ namespace BoscaliSummer.Modules.Autopilot.Domain
             if (!Open) return;
             Pending = false;
             if (Mode != MenuMode.Hold) return;
-            // let go at the hub without having pointed anywhere: the menu stays for clicks; anything that moved is a hold
+
             if (Device == MenuDevice.Pad) PadRelease();
             else if (!moved && Cat < 0) Latch(inp);
             else ReleaseExec();
         }
 
-        /// <summary>The controller button came up: an aimed action row runs and the menu stays, latched; a danger row keeps the menu (latched) for its
-        /// held press; anything else (nothing aimed, BACK, a refused row) just closes, as the native wheel does.</summary>
         private void PadRelease()
         {
             MenuRow row = DockFocus ? FocusedRow : null;
@@ -302,7 +280,6 @@ namespace BoscaliSummer.Modules.Autopilot.Domain
             RefreshDock();
         }
 
-        /// <summary>Release C on a submenu or BACK row: HOLD turns LATCHED with the cursor where the real mouse is and no hover pass, so the focus Drill picked (the active child) stays.</summary>
         private void LatchInPlace()
         {
             Mode = MenuMode.Latched; cDown = false; Locked = false;
@@ -316,7 +293,6 @@ namespace BoscaliSummer.Modules.Autopilot.Domain
             else { PtrX = layout.Cx; PtrY = layout.Cy; }
         }
 
-        // ---- focus, category, scroll -------------------------------------------------------------------------------------
         private void SetFocus(int i, bool fromPointer)
         {
             if (i != Focus) { focusTime = Now; spent = null; }
@@ -386,20 +362,17 @@ namespace BoscaliSummer.Modules.Autopilot.Domain
             return true;
         }
 
-        // ---- the controller wheel ----------------------------------------------------------------------------------------
         public const int WheelSlots = 10, WheelBackSlot = 9, WheelMoreSlot = 8, WheelPageRows = 8;
         public const int SlotEmpty = -1, SlotBack = -2, SlotMore = -3;
 
-        /// <summary>A controller has entered a category: the ring shows that list's rows (the dock is not drawn) and the stick or hat aims at them.</summary>
         public bool Wheel => Open && Device == MenuDevice.Pad && stickRows && Cat >= 0 && Category.Available && Items.Count > 0;
-        /// <summary>The ring slot the stick or hat points at, or -1.</summary>
+
         public int WheelAim { get; private set; } = -1;
-        /// <summary>The last controller input was a hat step (the game's button mode), not a stick: the hint names the hat.</summary>
+
         public bool PadSteps { get; private set; }
-        /// <summary>0..1: how long the stick has held on something it can enter (the aimed category, or the wheel's BACK, MORE or submenu slot); 0 when it has not.</summary>
+
         public float Dwell => dwellKey < 0 || dwellKey != DwellTarget() ? 0f : Math.Clamp((Now - dwellSince) / DwellSec, 0f, 1f);
 
-        /// <summary>What a held stick would enter right now: the category index at the ring, 100 + the slot in the wheel, or -1 (an action row only runs on release).</summary>
         private int DwellTarget()
         {
             if (!Open || Device != MenuDevice.Pad || PadSteps || stickWait) return -1;
@@ -409,10 +382,8 @@ namespace BoscaliSummer.Modules.Autopilot.Domain
             return way ? 100 + WheelAim : -1;
         }
 
-        /// <summary>A row a held stick may enter or run: anything but a refused row or one that wants its own held press (EJECT).</summary>
         private static bool DwellRuns(MenuRow r) => !r.IsBlocked && !r.NeedsHold && r.Kind != MenuKind.Danger;
 
-        /// <summary>What a ring slot holds in the wheel: a row index, <see cref="SlotBack"/> (always the 0 slot), <see cref="SlotMore"/> (slot 9 of a list longer than nine) or <see cref="SlotEmpty"/>.</summary>
         public int WheelSlot(int slot)
         {
             if (slot == WheelBackSlot) return SlotBack;
@@ -438,7 +409,6 @@ namespace BoscaliSummer.Modules.Autopilot.Domain
             else { DockFocus = false; SetFocus(-1, false); }
         }
 
-        /// <summary>Enter what the wheel aims at (BACK, MORE, a submenu) or run the aimed action row, menu kept open; true when something happened.</summary>
         private bool EnterAimed()
         {
             int w = WheelAim >= 0 ? WheelSlot(WheelAim) : SlotEmpty;
@@ -451,7 +421,6 @@ namespace BoscaliSummer.Modules.Autopilot.Domain
             return true;
         }
 
-        /// <summary>A hat step from a controller: left / right turn the wheel, up goes in, down comes out.</summary>
         private void HatStep(int dx, int dy)
         {
             Device = MenuDevice.Pad; PadSteps = true; KeyOwns(); moved = true; Hold = null;
@@ -476,7 +445,6 @@ namespace BoscaliSummer.Modules.Autopilot.Domain
             else { Back(false); if (Wheel) AimSlot(-1); }
         }
 
-        // ---- back / drill ------------------------------------------------------------------------------------------------
         private void Back(bool fromPointer)
         {
             if (!fromPointer) KeyOwns();
@@ -493,8 +461,8 @@ namespace BoscaliSummer.Modules.Autopilot.Domain
             else if (Cat >= 0)
             {
                 Cat = -1; Focus = -1; DockFocus = false; Offset = 0; Edge = 0; hover = -1;
-                stickRows = false; WheelAim = -1; stickWait = true; // the stick that backed out still points somewhere: it picks again only after a rest
-                // the real cursor is still out where the category was: HOLD would pick it straight back, so the ring waits for a hover or a click
+                stickRows = false; WheelAim = -1; stickWait = true;
+
                 if (Mode == MenuMode.Hold && Device != MenuDevice.Pad) Mode = MenuMode.Latched;
                 Commands.Add(new MenuCommand(MenuCommandKind.Back));
             }
@@ -505,13 +473,12 @@ namespace BoscaliSummer.Modules.Autopilot.Domain
         {
             if (row.Children == null) return;
             Hold = null; Sub = row; DockFocus = true; Offset = 0; Edge = 0;
-            owner = Owner.None; // the focus below is the list's own guess, not the player's: a release must not run it
+            owner = Owner.None;
             int sel = row.Children.FindIndex(c => c.Selected);
             SetFocus(sel >= 0 ? sel : 0, false);
             RefreshDock(); EnsureVisible();
         }
 
-        // ---- executing ---------------------------------------------------------------------------------------------------
         private void Exec(MenuRow row, ExecSource src)
         {
             if (row == MenuRow.BackRow)
@@ -531,8 +498,8 @@ namespace BoscaliSummer.Modules.Autopilot.Domain
             string icon = row.IconNow ?? row.Icon;
             string context = Category != null ? Category.Label : "";
             Commands.Add(new MenuCommand(MenuCommandKind.Execute, row));
-            if (!row.NeedsHold && Category != null) recall.Note(Category.Id, (Sub ?? row).Id); // never predict EJECT
-            // running a row never closes the menu (user ruling 2026-10-13): the row flashes, the toast shows under the hub, and a release turns LATCHED
+            if (!row.NeedsHold && Category != null) recall.Note(Category.Id, (Sub ?? row).Id);
+
             if (Mode == MenuMode.Hold && src == ExecSource.Release) LatchInPlace();
             FlashId = row.Id; flashUntil = Now + FlashSec; spent = row.Id;
             Toast = new MenuToast { Text = text, Icon = icon, Context = context, Until = Now + ToastSec };
@@ -551,8 +518,6 @@ namespace BoscaliSummer.Modules.Autopilot.Domain
             Commands.Add(new MenuCommand(MenuCommandKind.Pulse));
         }
 
-        /// <summary>Release C runs the focused row only if it is <see cref="Armed"/>. Let go too early, or on a category with no row yet, the menu stays
-        /// (LATCHED, as it stands) for a click; let go back at the hub or out in the open it closes.</summary>
         private void ReleaseExec()
         {
             if (Armed) Exec(FocusedRow, ExecSource.Release);
@@ -560,7 +525,6 @@ namespace BoscaliSummer.Modules.Autopilot.Domain
             else CloseMenu();
         }
 
-        // ---- keys: ring, list, digits --------------------------------------------------------------------------------------
         private void Rotate(int dir)
         {
             KeyOwns(); Hold = null;
@@ -596,7 +560,6 @@ namespace BoscaliSummer.Modules.Autopilot.Domain
         {
             if (Cat < 0)
             {
-                // at the ring a press goes back to where the last action was; a second press runs it
                 MenuCategory last = Recalled;
                 if (last == null) return;
                 SetCat(model.Categories.IndexOf(last));
@@ -638,14 +601,13 @@ namespace BoscaliSummer.Modules.Autopilot.Domain
             else { Device = MenuDevice.Key; MoveFocus(d); }
         }
 
-        // ---- pointer ----------------------------------------------------------------------------------------------------------
         private void PointerMove(in MenuInput inp)
         {
             float fromX = PtrX, fromY = PtrY;
             PtrX = inp.PointerX; PtrY = inp.PointerY;
             if (!PointerOwns()) return;
             Device = MenuDevice.Mouse;
-            // a hand that is still moving fast is on its way somewhere; one that has slowed down (or stopped) has arrived
+
             float dt = Now - lastPtrTime, sx = PtrX - fromX, sy = PtrY - fromY;
             lastPtrTime = Now;
             if (dt <= 0f || Math.Sqrt(sx * sx + sy * sy) > SlowPxPerSec * layout.Rho * dt) slowSince = Now;
@@ -654,7 +616,6 @@ namespace BoscaliSummer.Modules.Autopilot.Domain
             if (aimed) unaimedSince = Now;
         }
 
-        /// <summary>Another category's disc or plate under the pointer becomes the hover candidate; <see cref="Update"/> switches to it by intent.</summary>
         private void HoverCandidate(int cat)
         {
             int was = hover;
@@ -662,7 +623,6 @@ namespace BoscaliSummer.Modules.Autopilot.Domain
             if (hover >= 0 && was != hover) { unaimedSince = Now; slowSince = Now; }
         }
 
-        /// <summary>Menu aim: the pointer's last step heads for the open dock, so a category it crosses on the way is not a choice.</summary>
         private bool AimedAtDock(float fromX, float fromY)
         {
             float dx = PtrX - fromX, dy = PtrY - fromY;
@@ -678,7 +638,7 @@ namespace BoscaliSummer.Modules.Autopilot.Domain
             float mag = (float)Math.Sqrt(inp.StickX * inp.StickX + inp.StickY * inp.StickY);
             if (stickWait || mag < StickPick || Now < stickQuietUntil) return;
             KeyOwns(); moved = true;
-            // the reticle rides the ring where the stick points
+
             PtrX = layout.Cx + inp.StickX / mag * layout.R; PtrY = layout.Cy + inp.StickY / mag * layout.R;
             ownX = PtrX; ownY = PtrY;
             float angle = MenuLayout.AngleOf(inp.StickX, inp.StickY);
@@ -692,8 +652,6 @@ namespace BoscaliSummer.Modules.Autopilot.Domain
             if (target != dwellKey) { dwellKey = target; dwellSince = Now; }
         }
 
-        /// <summary>The stick is back at the centre: the dwell is dropped and nothing is entered. The wheel's slot is un-aimed, so letting go of the button
-        /// at the centre never runs anything and, LATCHED, a press there closes; only a row waiting for its held press (EJECT) keeps the aim.</summary>
         private void StickRest()
         {
             stickWait = false; dwellKey = -1;
@@ -703,8 +661,6 @@ namespace BoscaliSummer.Modules.Autopilot.Domain
             if (Mode == MenuMode.Hold || !holdRow) AimSlot(-1);
         }
 
-        /// <summary>The stick has held on a category, BACK, MORE or a submenu for <see cref="DwellSec"/>: go in. The stick still points where the new page
-        /// has other slots, so it picks again only after a rest at the centre.</summary>
         private void DwellEnter()
         {
             dwellKey = -1;
@@ -732,7 +688,6 @@ namespace BoscaliSummer.Modules.Autopilot.Domain
             {
                 if (r > MenuLayout.LockOut * layout.R)
                 {
-                    // committed, but not stuck: pointing at another category from any side re-aims, by the same intent rule as LATCHED
                     Hit h = HitAt(PtrX, PtrY);
                     hover = was;
                     HoverCandidate(h.Type == HitType.Category ? h.Index : -1);
@@ -758,19 +713,18 @@ namespace BoscaliSummer.Modules.Autopilot.Domain
                     if (y >= row.Rect.T && y < row.Rect.B) return new Hit { Type = HitType.Row, Index = row.Index };
                 return new Hit { Type = HitType.Dock };
             }
-            // the plate as drawn (it hugs its own text), not the widest one: empty air beside a short plate is not that category
+
             int cat = -1;
             for (int i = 0; cat < 0 && i < layout.Count; i++)
             {
                 MenuCategory c = model.Categories[i];
                 if (layout.PlateContains(i, i == Cat || c.BadgeShow ? c.Badge : null, x, y)) cat = i;
             }
-            // a plate wins where it reaches into a neighbour's cell; everywhere else round the ring the nearest disc takes it
+
             if (cat < 0) cat = layout.DiscAt(x, y);
             return cat >= 0 ? new Hit { Type = HitType.Category, Index = cat } : default;
         }
 
-        /// <summary>Focus from the pointer inside the dock: rows by Y; between rows or just past the list the focused row holds on, else the nearest row within reach takes it.</summary>
         private void FocusFromPtr(float x, float y)
         {
             Edge = 0;
@@ -801,8 +755,6 @@ namespace BoscaliSummer.Modules.Autopilot.Domain
             SetFocus(near, true);
         }
 
-        /// <summary>LATCHED hover: the first peek and clicks are instant; once a category is open, another one switches after 60 ms under the pointer,
-        /// unless the pointer is heading for the dock: then it must rest there 120 ms (passing over it does not switch).</summary>
         private void LatchedHover()
         {
             Hit h = HitAt(PtrX, PtrY);
@@ -839,7 +791,6 @@ namespace BoscaliSummer.Modules.Autopilot.Domain
             else if (h.Type == HitType.More) ScrollBy(h.Dir * (Cap - 1));
             else if (h.Type == HitType.None)
             {
-                // the hub is the way back; out in the open (clear of the ring, its plates and the dock) a click closes, as on any scrim
                 float dx = PtrX - layout.Cx, dy = PtrY - layout.Cy, slop = MenuLayout.SlopPx * layout.Lg, reach = layout.R + layout.Rd + slop;
                 float hub = layout.HubR + MenuLayout.DiscSlopPx * layout.Rho;
                 if (dx * dx + dy * dy <= hub * hub) Back(true);
@@ -847,7 +798,6 @@ namespace BoscaliSummer.Modules.Autopilot.Domain
             }
         }
 
-        // ---- time ---------------------------------------------------------------------------------------------------------------
         private void CheckHoldSource(in MenuInput inp)
         {
             if (Hold == null) return;
@@ -861,7 +811,7 @@ namespace BoscaliSummer.Modules.Autopilot.Domain
                 case PressSource.Digit: held = inp.DigitHeld == Hold.Digit; break;
                 default: held = true; break;
             }
-            // a hold started this very frame may not have its level reported yet
+
             if (!held && Now > Hold.StartedAt) Hold = null;
         }
 
@@ -869,7 +819,6 @@ namespace BoscaliSummer.Modules.Autopilot.Domain
         {
             if (Open)
             {
-                // the danger hold dies the moment focus leaves its row (arrows, hat, wheel, drag, rotate, back) or the menu closes
                 if (Hold != null && FocusedRow != Hold.Row) Hold = null;
                 if (Pending && cDown && t - cTime >= HoldSec) Pending = false;
                 if (dwellKey >= 0 && Dwell >= 1f) DwellEnter();
@@ -879,14 +828,13 @@ namespace BoscaliSummer.Modules.Autopilot.Domain
                     Hold.Progress = Math.Clamp(p, 0f, 1f);
                     if (p >= 1f) { MenuRow row = Hold.Row; Hold = null; Exec(row, ExecSource.Hold); }
                 }
-                // another category under the pointer (LATCHED, or HOLD once committed) switches after 30 ms when the pointer is not heading for the
-                // dock, or once it has slowed down on it for 120 ms; crossing it fast on the way to a row does nothing
+
                 if (Open && hover >= 0 && (t - slowSince >= SwitchRestSec || (!aimed && t - unaimedSince >= AimRestSec)))
                 {
                     int hv = hover; hover = -1;
                     if (hv != Cat) SetCat(hv);
                 }
-                // resting on a chip or on the first / last row's edge band keeps scrolling
+
                 if (Open && Edge != 0 && t - edgeTime >= EdgeRepeatSec)
                 {
                     edgeTime = t;

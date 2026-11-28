@@ -95,8 +95,6 @@ namespace BoscaliSummer.Modules.Command.Runtime
             return Failure("MapInputAutomation", "panel-key", "no available rail key " + code);
         }
 
-        // These hooks dispatch the rendered button handlers. They do not emulate physical
-        // Rewired mouse input; the pointer predicates are reported separately below.
         private static Dictionary<string, object> ControlsAction(DynamicMap map, Dictionary<string, object> args)
         {
             string action = Text(args, "do"), selected = SelectionKey(map), modes = SelectionModes();
@@ -186,8 +184,7 @@ namespace BoscaliSummer.Modules.Command.Runtime
             state["selectionIds"] = SelectionKey(map);
             state["selectionModes"] = SelectionModes();
             Rect controls = ScreenBounds(root);
-            // DynamicMap's own masked rect is the viewport. The map image is zoomable
-            // content and its background intentionally bleeds beyond the viewport.
+
             Rect viewport = ScreenBounds(map.GetComponent<RectTransform>());
             Canvas canvas = map.maximizedMapCanvas;
             Transform footerTransform = canvas != null ? canvas.transform.Find("NOAvionics.MapFooter") : null;
@@ -202,8 +199,7 @@ namespace BoscaliSummer.Modules.Command.Runtime
             Vector2 header = new Vector2(controls.center.x, controls.yMax - Mathf.Min(12f, controls.height * .5f));
             state["controlsHeaderGuard"] = shown && MapUiPointer.OverControls(header);
             state["mapCentreUnblocked"] = DynamicMap.mapMaximized && viewport.height > 0f && !MapUiPointer.OverControls(viewport.center);
-            // Just above the collapsed header is space returned to the map. A hidden body
-            // must not remain registered here and swallow raw map drag/wheel input.
+
             Vector2 reclaimed = new Vector2(controls.center.x, controls.yMax + 24f);
             state["controlsReclaimedUnblocked"] = shown && MfdMapControls.Folded && viewport.Contains(reclaimed) && !MapUiPointer.OverControls(reclaimed);
         }

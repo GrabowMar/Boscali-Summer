@@ -9,7 +9,7 @@ namespace BoscaliSummer.Modules.Support.Domain.Sof
     {
         public AnchorHealth Health;
         public float X, Z;
-        /// <summary>Restore fund bar 0..100 (0 while the camp stands).</summary>
+
         public byte Rebuild;
     }
 
@@ -19,17 +19,17 @@ namespace BoscaliSummer.Modules.Support.Domain.Sof
         public TeamState State;
         public Insertion Insert;
         public bool Push, Hold, Wounded, LiftWaiting, Carried, Lasing, HasDest, Exploit;
-        /// <summary>The viewer is the operator commanding this team.</summary>
+
         public bool Mine;
-        /// <summary>An enemy QRF hunts the team (protocol 42).</summary>
+
         public bool Hunted;
-        /// <summary>The operator who tasked the team (their callsign); empty while the team is autonomous, in OVERLORD's pool.</summary>
+
         public string Controller;
         public float X, Z, DestX, DestZ, TargetX, TargetZ;
         public byte Exposure, Ammo, Odds;
         public MissionKind Mission;
         public int TargetId;
-        /// <summary>Host mission second at which the current phase ends (deploy, on-site end, recovery, lost-timer); 0 when none.</summary>
+
         public float EndsAt;
     }
 
@@ -51,7 +51,7 @@ namespace BoscaliSummer.Modules.Support.Domain.Sof
     internal struct SofEnemyRow
     {
         public float X, Z;
-        /// <summary>Detected near our own sites (a SWEEP can reach it) rather than only seen by our bird; our QRF hunts it (protocol 42).</summary>
+
         public bool Near, Hunted;
     }
 
@@ -63,16 +63,12 @@ namespace BoscaliSummer.Modules.Support.Domain.Sof
         public MissionKind Mission;
     }
 
-    /// <summary>
-    /// One faction's SOF state, always a full snapshot (never a delta). Members of the owning faction only. Own teams, own camps, revealed targets, held
-    /// buildings and revealed enemy teams (a position only). Times are host mission seconds; on the wire an expiry is the quantized seconds left from <see cref="Now"/>.
-    /// </summary>
     internal sealed class SofStateData : FactionStateData<SofStateData>
     {
         public bool Active;
         public byte TeamCap, TapIntrusions;
         public float TapUntil;
-        /// <summary>Our QRF reaches its targets at (0 = none rolling) and may roll again at (0 = now).</summary>
+
         public float SweepEndsAt, SweepReadyAt;
         public readonly List<SofCampRow> Camps = new List<SofCampRow>();
         public readonly List<SofTeamRow> Teams = new List<SofTeamRow>();
@@ -89,7 +85,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Sof
             return c;
         }
 
-        /// <summary>The fields that decide whether anything changed since the last send (everything but Seq and Now).</summary>
         public override bool SameAs(SofStateData o)
         {
             if (o == null || Active != o.Active || TeamCap != o.TeamCap || TapIntrusions != o.TapIntrusions || !SpaceMirror.SameExpiry(TapUntil, o.TapUntil) ||
@@ -129,7 +124,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Sof
         }
     }
 
-    /// <summary>Engine-free SOF state codec (protocol 34; defence fields protocol 42). Every reader returns an inert value (Protocol 0 or the foreign byte alone) instead of throwing.</summary>
     internal static class SofWire
     {
         public const int MaxCamps = CampRules.MaxCamps, MaxTeams = SofRules.MaxTeams, MaxTargets = SofDesk.MaxVisible, MaxHeld = SofRules.HeldCap, MaxEnemies = 4, MaxEvents = 3, MaxController = 16;
@@ -271,7 +265,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Sof
         private static SofStateData Bad() => new SofStateData();
     }
 
-    /// <summary>The client's copy of its own faction's SOF state (see <see cref="FactionMirror{T}"/>).</summary>
     internal sealed class SofMirror : FactionMirror<SofStateData>
     {
         protected override bool Bounds(SofStateData d) =>
@@ -290,7 +283,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Sof
             return copy;
         }
 
-        /// <summary>The point a lasing team holds (the AIM: TEAM source for any CALL). False when no team lases.</summary>
         public bool TryLase(out string callsign, out float x, out float z)
         {
             callsign = ""; x = z = 0f;
@@ -303,7 +295,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Sof
 
     internal enum SofNoticeKind : byte { None, Pinned, Lost, Success }
 
-    /// <summary>The pilot's SOF HUD notice, derived only from the faction mirror: TEAM PINNED, TEAM LOST and mission success events, one every 3 s, silent on first sight of a mirror.</summary>
     internal sealed class SofNoticeTracker : NoticeTrackerBase
     {
         private int lastSeq = -1;
@@ -329,11 +320,8 @@ namespace BoscaliSummer.Modules.Support.Domain.Sof
         }
     }
 
-    /// <summary>The page words that need no engine.</summary>
     internal static class SofPageWords
     {
-
-        /// <summary>Who commands a team, for its card: YOU, CTRL plus the operator's callsign, or AUTO while OVERLORD's pool holds it.</summary>
         public static string Control(in SofTeamRow t) => t.Mine ? "YOU" : string.IsNullOrEmpty(t.Controller) ? "AUTO" : "CTRL " + t.Controller;
 
         public static string EventLine(in SofEventRow e)

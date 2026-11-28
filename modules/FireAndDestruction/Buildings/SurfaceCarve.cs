@@ -6,7 +6,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Fire
 {
-    /// <summary>One native building mesh copied offline (the game ships them CPU-unreadable).</summary>
     internal sealed class NativeSurface
     {
         internal Vector3[] P, N;
@@ -15,7 +14,6 @@ namespace BoscaliSummer.Fire
         internal Bounds Bounds;
     }
 
-    /// <summary>Decodes tools/Extract-BuildingMeshes.py output once, off the main thread.</summary>
     internal static class NativeSurfaceLibrary
     {
         private static Dictionary<string, NativeSurface> map;
@@ -29,7 +27,7 @@ namespace BoscaliSummer.Fire
         {
             surface = null;
             BeginLoad();
-            // A hit before warm-up reads as missing meshes; never block the caller on the load.
+
             if (!loading.IsCompleted) return false;
             if (loading.IsFaulted) return false;
             return map != null && map.TryGetValue(name, out surface);
@@ -77,14 +75,8 @@ namespace BoscaliSummer.Fire
 
     internal struct Lobe { internal Vector3 C; internal float R; }
 
-    /// <summary>A storey slab exposed by a breach: centre on the slab plane and the unit direction into the building.</summary>
     internal struct Slab { internal Vector3 C, Inward; internal float R; }
 
-    /// <summary>
-    /// Signed removal field in one part's local space: positive means the material is gone.
-    /// Holes are unions of noisy spheres; the ruin break line and Voronoi section borders are
-    /// noise-warped, so nothing follows a grid.
-    /// </summary>
     internal sealed class CarveField
     {
         internal enum Kind { Keep, Section, Fresh }
@@ -127,7 +119,7 @@ namespace BoscaliSummer.Fire
             for (int i = from; i < to; i++)
             {
                 Lobe lobe = Lobes[i];
-                Vector3 v = p - lobe.C; v.y *= 1.25f; // Breaches run along storeys more than across them.
+                Vector3 v = p - lobe.C; v.y *= 1.25f;
                 float d = v.magnitude;
                 if (d > lobe.R * 1.6f + 1.5f) { best = Mathf.Max(best, lobe.R * 1.6f + 1.5f - d - 2f); continue; }
                 best = Mathf.Max(best, lobe.R * (1f + 0.5f * n1) + 0.8f * n2 - d);
@@ -145,7 +137,6 @@ namespace BoscaliSummer.Fire
             }
         }
 
-        /// <summary>Trilinear value noise in [-1, 1].</summary>
         internal static float Noise(Vector3 p)
         {
             int x = Mathf.FloorToInt(p.x), y = Mathf.FloorToInt(p.y), z = Mathf.FloorToInt(p.z);
@@ -157,12 +148,6 @@ namespace BoscaliSummer.Fire
         }
     }
 
-    /// <summary>
-    /// Cuts a native surface with a removal field. Triangles subdivide only where the cut can
-    /// pass (Lipschitz bound), leaves are cut with marching triangles. Every kept triangle gets
-    /// an inset interior twin and every cut segment a thick broken-concrete band joining them,
-    /// so openings are real geometry with depth and no detached rim.
-    /// </summary>
     internal sealed class SurfaceCutter
     {
         private struct V { internal Vector3 P, N; internal Vector2 U; internal float F; }
@@ -180,13 +165,11 @@ namespace BoscaliSummer.Fire
         private readonly Vector3[] slabInner = new Vector3[29], slabOuter = new Vector3[29];
         private readonly bool[] slabValid = new bool[29];
 
-        // ponytail: six spare cutters (a few MB of grown lists) instead of ~1 MB of garbage per hit.
         private static readonly Stack<SurfaceCutter> Spare = new Stack<SurfaceCutter>(6);
         internal static SurfaceCutter Rent() { lock (Spare) return Spare.Count > 0 ? Spare.Pop() : new SurfaceCutter(); }
-        /// <summary>Main thread, once the result is uploaded and nothing still reads it.</summary>
+
         internal void Return() { lock (Spare) if (Spare.Count < 6) Spare.Push(this); }
 
-        /// <summary>Carve every native triangle. Submeshes: native slots, interior, broken edges.</summary>
         internal void Run(NativeSurface surface, CarveField removal, bool interior)
         {
             field = removal;
@@ -214,17 +197,12 @@ namespace BoscaliSummer.Fire
             if (removal?.Slabs != null) foreach (Slab slab in removal.Slabs) SlabRing(slab);
         }
 
-        /// <summary>
-        /// Storey slab behind a breach: a jagged broken inner edge, clipped to stay behind the
-        /// facade and inside the footprint, so floors cross the opening instead of open ground.
-        /// </summary>
         private void SlabRing(Slab slab)
         {
             const int segments = 28;
             Vector3[] inner = slabInner, outer = slabOuter;
             bool[] valid = slabValid;
-            // The native collider can sit off the real facade; if the slab centre fell outside the
-            // shell, walk it in along the inward direction before measuring anything.
+
             if (float.IsInfinity(MeshHit(slab.C, -slab.Inward)))
             {
                 float enter = MeshHit(slab.C, slab.Inward);
@@ -237,7 +215,7 @@ namespace BoscaliSummer.Fire
                 var d = new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle));
                 float r0 = slab.R * (0.45f + 0.3f * CarveField.Noise(new Vector3(angle * 2.3f, slab.C.y * 0.7f, field.Seed))
                     + 0.1f * CarveField.Noise(new Vector3(angle * 7f, field.Seed, 1.7f)));
-                // Each spoke stops just inside the real shell (flat, curved or set back alike).
+
                 float r1 = Mathf.Min(slab.R * 1.4f + 1.5f, MeshHit(slab.C, d) - Thickness - 0.05f);
                 valid[i] = r1 > r0 + 0.2f;
                 inner[i] = slab.C + d * r0;
@@ -261,7 +239,6 @@ namespace BoscaliSummer.Fire
 
         private static V Vertex(NativeSurface s, int i) => new V { P = s.P[i], N = s.N[i], U = s.U[i], F = float.NaN };
 
-        /// <summary>Nearest two-sided hit of a ray with the native shell; +inf when it misses.</summary>
         private float MeshHit(Vector3 origin, Vector3 direction)
         {
             float best = float.PositiveInfinity;
@@ -285,7 +262,6 @@ namespace BoscaliSummer.Fire
             return best;
         }
 
-        /// <summary>True when the whole triangle survived; such subtrees collapse back to one triangle.</summary>
         private bool Carve(int slot, V a, V b, V c, int depth, bool interior)
         {
             Vector3 centre = (a.P + b.P + c.P) / 3f;
@@ -299,8 +275,7 @@ namespace BoscaliSummer.Fire
                     Emit(slot, a, b, c, interior); return true;
                 }
                 int positions = Positions.Count, own = Triangles[slot].Count, inner = Triangles[InteriorSlot].Count;
-                // Each midpoint belongs to several children. Evaluate its noisy field once,
-                // then carry the value with the vertex instead of repeating it at every leaf.
+
                 Value(ref a); Value(ref b); Value(ref c);
                 V ab = Mid(a, b), bc = Mid(b, c), ca = Mid(c, a);
                 bool whole = Carve(slot, a, ab, ca, depth + 1, interior);
@@ -321,7 +296,7 @@ namespace BoscaliSummer.Fire
             int kept = (ka ? 1 : 0) + (kb ? 1 : 0) + (kc ? 1 : 0);
             if (kept == 3) { Emit(slot, a, b, c, interior); return true; }
             if (kept == 0) return false;
-            // Rotate so 'a' is the odd vertex while preserving winding.
+
             if (ka == kb) { Rotate(ref a, ref b, ref c, ref fa, ref fb, ref fc); Rotate(ref a, ref b, ref c, ref fa, ref fb, ref fc); }
             else if (ka == kc) Rotate(ref a, ref b, ref c, ref fa, ref fb, ref fc);
             V p = Lerp(a, b, fa / (fa - fb)), q = Lerp(a, c, fa / (fa - fc));
@@ -354,7 +329,7 @@ namespace BoscaliSummer.Fire
             Add(slot, a.P, b.P, c.P, a.N, b.N, c.N, a.U, b.U, c.U);
             if (!interior) return;
             Vector3 ia = a.P - a.N * Thickness, ib = b.P - b.N * Thickness, ic = c.P - c.N * Thickness;
-            // Interior faces look inward; storey bands give the void floors without extra geometry.
+
             Add(InteriorSlot, ia, ic, ib, -a.N, -c.N, -b.N, InteriorUv(ia), InteriorUv(ic), InteriorUv(ib));
         }
 
@@ -392,7 +367,6 @@ namespace BoscaliSummer.Fire
 
         internal int TriangleCount => Positions.Count / 3;
 
-        /// <summary>Main thread only. Optionally recentres vertices on 'origin'.</summary>
         internal void Apply(Mesh mesh, Vector3 origin)
         {
             mesh.Clear();
@@ -401,8 +375,7 @@ namespace BoscaliSummer.Fire
             mesh.SetVertices(Positions); mesh.SetNormals(Normals); mesh.SetUVs(0, Uvs);
             mesh.subMeshCount = Triangles.Length;
             for (int s = 0; s < Triangles.Length; s++) mesh.SetTriangles(Triangles[s], s, false);
-            // The worker already enclosed every emitted vertex, including inset interiors.
-            // Reuse that envelope instead of scanning the uploaded vertex buffer on the main thread.
+
             Bounds bounds = Bounds;
             bounds.center -= origin;
             mesh.bounds = bounds;

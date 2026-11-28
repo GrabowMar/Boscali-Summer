@@ -16,12 +16,6 @@ namespace BoscaliSummer.Modules.Intel.Domain
         public float LastLaunch;
     }
 
-    /// <summary>
-    /// Where a faction has been shot at from: surface launch origins of anti-air missiles
-    /// that entered its tracking, on a 500 m grid, with the missile's own envelope. This is
-    /// how an IR belt that never emits becomes known. Origins age out 300 s after their last
-    /// launch (mobile launcher) or 900 s (fixed); at most 64, the oldest makes room.
-    /// </summary>
     internal sealed class LaunchMemory
     {
         public const int Capacity = 64;

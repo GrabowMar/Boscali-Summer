@@ -6,10 +6,6 @@ using BoscaliSummer.Core.Util;
 
 namespace BoscaliSummer.Modules.Radio.Runtime
 {
-    /// <summary>
-    /// The three stations air music, adverts and news. Base Broadcast always uses the mercenary set.
-    /// Generated audio is unpacked into the local cache once and decoded on demand.
-    /// </summary>
     internal static class RadioBroadcastSegments
     {
         private const string Prefix = "BoscaliSummer.RadioAssets.Broadcast.";
@@ -24,11 +20,9 @@ namespace BoscaliSummer.Modules.Radio.Runtime
         private static Dictionary<string, Dictionary<string, List<Segment>>> sets;
         private static readonly Dictionary<string, string> unpacked = new Dictionary<string, string>(StringComparer.Ordinal);
 
-        /// <summary>The break that follows song number <paramref name="breakIndex"/>, in play order; empty when the station has no talk.</summary>
         public static List<RadioStationTrack> Break(string stationId, string playerFaction, int breakIndex) =>
             Build(stationId, playerFaction, BreakPlan.Kinds(breakIndex));
 
-        /// <summary>The station's own song number <paramref name="pick"/> (ElevenLabs music, walked in order); null when it has none.</summary>
         public static RadioStationTrack Song(string stationId, string playerFaction, int pick)
         {
             List<RadioStationTrack> one = Build(stationId, playerFaction, new[] { ("song", pick) });
@@ -52,7 +46,6 @@ namespace BoscaliSummer.Modules.Radio.Runtime
             return result;
         }
 
-        /// <summary>br / ps for civil stations; bb-pmc for Base Broadcast for every listener.</summary>
         internal static string SetFor(string stationId, string playerFaction)
         {
             switch (stationId)
@@ -77,7 +70,7 @@ namespace BoscaliSummer.Modules.Radio.Runtime
                 if (line.Length == 0 || line[0] == '#') continue;
                 string[] cells = line.Split('\t');
                 if (cells.Length < 3) continue;
-                // file = <set>-<kind>[-<n>].mp3; the set may itself contain a dash (bb-pala).
+
                 string[] parts = Path.GetFileNameWithoutExtension(cells[0]).Split('-');
                 int kindAt = Array.FindLastIndex(parts, BreakPlan.IsKind);
                 if (kindAt <= 0) continue;
@@ -91,7 +84,6 @@ namespace BoscaliSummer.Modules.Radio.Runtime
             return sets;
         }
 
-        /// <summary>The clip as a file Unity can decode (unpacked into the cache once), or null when it is not embedded.</summary>
         private static string Unpack(string file)
         {
             if (unpacked.TryGetValue(file, out string known) && File.Exists(known)) return known;
@@ -112,9 +104,6 @@ namespace BoscaliSummer.Modules.Radio.Runtime
         }
     }
 
-    /// <summary>
-    /// A single advert or news item after each song. Each pool advances before repeating.
-    /// </summary>
     internal static class BreakPlan
     {
         private static readonly string[] Rotation = { "ad", "news", "ad", "ad", "news" };

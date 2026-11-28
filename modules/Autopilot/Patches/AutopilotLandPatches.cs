@@ -3,8 +3,6 @@ using HarmonyLib;
 
 namespace BoscaliSummer.Modules.Autopilot.Patches
 {
-    /// <summary>Takes over the local player's fixed-step input pass while the landing autopilot
-    /// is engaged, so the native autopilot writes the same inputs the player would.</summary>
     [HarmonyPatch(typeof(PilotPlayerState), "FixedUpdateState")]
     internal static class AutopilotLandInputPatch
     {

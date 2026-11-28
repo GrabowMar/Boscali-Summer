@@ -4,14 +4,6 @@ using UnityEngine.Rendering;
 
 namespace BoscaliSummer.Modules.Immersion.Visuals
 {
-    /// <summary>
-    /// Glare around the sun as an eye sees it: a tight core, a short halo and a few soft rays, no veil, camera-lens streak or ghosts. It takes
-    /// the sun's colour and strength through the air (white and fierce overhead, a dim orange glow at sunset) and
-    /// goes out behind terrain, buildings and cloud. Drawn by the URP lens flare the game ships for its fireballs.
-    /// - Fades smoothly beyond the rendered view and skips the physics raycast once the glare is out of sight.
-    /// - One raycast at 10 Hz on the StaticsMask.
-    /// Uses a proxy GameObject positioned in beginCameraRendering inside the camera far clip.
-    /// </summary>
     internal sealed class SunGlare
     {
         private const float CheckInterval = 0.1f;
@@ -22,10 +14,9 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
         private static readonly Color HaloTint = new Color(1f, 0.93f, 0.82f, 1f), RayTint = new Color(1f, 0.97f, 0.92f, 1f);
         private static LensFlareDataSRP data;
         private static Texture2D rays;
-        // The ray picture is 262k atan2/sqrt samples (a 34 ms frame the first time the sun came into view): painted on a worker, ahead of need.
+
         private static System.Threading.Tasks.Task<Color32[]> rayPixels;
 
-        /// <summary>Starts painting the ray picture off the main thread; call early (idempotent).</summary>
         internal static void Prewarm() => rayPixels ??= System.Threading.Tasks.Task.Run(RayPixels);
 
         private Light sun;
@@ -36,11 +27,10 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
         private float nextCheck;
         private Camera flightCamera;
 
-        /// <summary>Automation: multiplier on the flare intensity.</summary>
         public float Gain { get; set; } = 1f;
 
         public float Intensity => frameIntensity * viewFade;
-        /// <summary>0-1 sun visibility after the horizon, terrain and cloud transmission; it also fades while the view faces away from the sun.</summary>
+
         internal float Visibility => visibility * viewFade;
 
         public void Tick(LevelInfo level, Camera camera, bool on, float dt, float transmission = 1f)
@@ -73,7 +63,7 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
             {
                 flare = Proxy().AddComponent<LensFlareComponentSRP>();
                 flare.useOcclusion = false;
-                // Let the glare enter/leave the edge continuously; the shared screen fade limits its reach.
+
                 flare.allowOffScreen = true;
                 flare.attenuationByLightShape = false;
                 flare.maxAttenuationDistance = 1000f;
@@ -93,10 +83,9 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
                 blocked = Physics.Raycast(eye, toSun, RayLength, PhysicsLayers.StaticsMask, QueryTriggerInteraction.Ignore);
             }
 
-            // Rays need a clean line to the disc: thin cloud leaves a glow, not a starburst, so cloud counts cubed.
             float through = Mathf.Clamp01(transmission);
             float target = blocked ? 0f : SunDiscMath.AboveHorizon(elevation) * through * through * through;
-            // The eye loses the sun at once behind a ridge and takes a moment to be dazzled again.
+
             visibility = Mathf.MoveTowards(visibility, target, (target < visibility ? 10f : 4f) * dt);
 
             SunDiscMath.Transmission(elevation, camera.transform.GlobalPosition().y, out float r, out float g, out float b);
@@ -106,12 +95,11 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
             elements[0].tint = HaloTint * air;
             elements[1].tint = RayTint * air;
             elements[2].tint = RayTint * air;
-            // Glare follows how bright the disc looks, not its radiance: a square-root response keeps a low sun's glow.
+
             frameIntensity = visibility * Gain * Mathf.Sqrt(0.2126f * r + 0.7152f * g + 0.0722f * b);
             flare.intensity = frameIntensity * viewFade;
         }
 
-        /// <summary>Use the rendered view, including camera-parent scale or an explicit view override.</summary>
         internal static float ViewFade(Camera camera, Vector3 toSun)
         {
             Vector3 direction = camera.worldToCameraMatrix.MultiplyVector(toSun);
@@ -137,11 +125,9 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
         private void PlaceForCamera(ScriptableRenderContext context, Camera camera)
         {
             if (proxy == null || flare == null || !flare.enabled || sun == null || camera == null || flightCamera == null) return;
-            // The cockpit view is a camera stack: the flight camera draws the world, and post-processing (which draws
-            // the flare) runs on an overlay camera parented to it. The flare has to be on for that one.
+
             bool view = camera == flightCamera || camera.transform.IsChildOf(flightCamera.transform);
-            // OnEnable/OnDisable mutate SRP's flare registry and allocate. Keep registration stable across the stack;
-            // SRP skips zero-intensity flares before doing any projection, occlusion or element draws.
+
             flare.intensity = view ? frameIntensity * ViewFade(camera, -sun.transform.forward) : 0f;
             if (!view || flare.intensity <= 0f) return;
             int mask = camera.cullingMask;
@@ -158,7 +144,7 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
             Vector3 toSun = -sun.transform.forward;
             float forwardDepth = -camera.worldToCameraMatrix.MultiplyVector(toSun).z;
             float distance = Mathf.Clamp(ProxyDistance, near, far) / Mathf.Max(forwardDepth, 1e-5f);
-            // Anchor to the rendered eye: a floating-origin/view override can move it independently of the transform.
+
             proxy.transform.position = camera.cameraToWorldMatrix.MultiplyPoint3x4(Vector3.zero) + toSun * distance;
         }
 
@@ -184,7 +170,6 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
             rays = null;
         }
 
-        /// <summary>A short halo, a few soft rays and a tight core. Built once and shared across scenes.</summary>
         private static LensFlareDataSRP Data()
         {
             if (data != null) return data;
@@ -192,7 +177,6 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
             data.name = "BoscaliSummer.SunGlare";
             data.hideFlags = HideFlags.DontSave;
 
-            // The halo spans its whole radius (edgeOffset 1) but stays small: a wide one reads as a grey wash.
             var halo = new LensFlareDataElementSRP
             {
                 flareType = SRPLensFlareType.Circle,
@@ -227,11 +211,6 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
             return data;
         }
 
-        /// <summary>
-        /// The eye's own starburst, kept sparse: eight soft rays spread round the disc with some jitter, each of
-        /// its own length and strength, fading toward the tip. Fixed seed, so the pattern belongs to the pilot
-        /// and never shimmers.
-        /// </summary>
         private static Texture2D Rays()
         {
             if (rays != null) return rays;
@@ -243,7 +222,7 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
                 filterMode = FilterMode.Trilinear,
                 hideFlags = HideFlags.DontSave
             };
-            rays.SetPixels32(rayPixels.Result); // waits only if the sun is seen before the worker is done
+            rays.SetPixels32(rayPixels.Result);
             rays.Apply(true, true);
             return rays;
         }

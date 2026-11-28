@@ -6,12 +6,6 @@ using UnityEngine.Rendering.Universal;
 
 namespace BoscaliSummer.Modules.Hud.Runtime
 {
-    /// <summary>
-    /// The targeting-pod look (remade 2026-11-27): keeps vanilla's lightweight <c>ColorAdjustments</c> (auto-exposure and IR desaturation)
-    /// and disables any heavy multi-pass post effects (<c>FilmGrain</c>, <c>Vignette</c>, <c>Bloom</c>, <c>ChromaticAberration</c>) on
-    /// <c>TargetCam.screenVolume</c>; all lens/sensor effects run in one UI shader pass (<c>NOA/UI/CamFeed</c>) on the HUD card.
-    /// Client-local, idempotent per target camera.
-    /// </summary>
     internal static class TargetCamLook
     {
         private static readonly AccessTools.FieldRef<TargetCam, Volume> VolumeRef = Ref();
@@ -27,7 +21,7 @@ namespace BoscaliSummer.Modules.Hud.Runtime
         {
             if (cam == null || ReferenceEquals(cam, styled) || VolumeRef == null) return;
             Volume volume = VolumeRef(cam);
-            if (volume == null) return;      // not initialised yet (no authority, or before OnStartClient)
+            if (volume == null) return;
             styled = cam;
             VolumeProfile profile = volume.profile;
             if (profile == null) return;
@@ -48,10 +42,6 @@ namespace BoscaliSummer.Modules.Hud.Runtime
             catch (System.Exception) { return null; }
         }
 
-        /// <summary>
-        /// Vanilla's target-screen text (name, RNG/ALT/SPD, GRID, MODE, Mag) is drawn by a UI camera into the same picture the third-person TGT card
-        /// shows, under the card's own header: off while the card is up (outside the cockpit nobody sees the tac screen), back on otherwise.
-        /// </summary>
         public static void SetOverlay(TargetCam cam, bool shown)
         {
             if (cam == null || ScreenUiRef == null || CanvasRef == null) return;

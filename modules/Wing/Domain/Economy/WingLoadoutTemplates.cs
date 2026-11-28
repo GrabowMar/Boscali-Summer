@@ -5,14 +5,8 @@ using BoscaliSummer.Modules.Wing.Runtime;
 using BoscaliSummer.Modules.Wing.Configuration;
 namespace BoscaliSummer.Modules.Wing.Domain
 {
-    /// <summary>LOADOUT's custom loadouts and liveries (spec WMC rebuild §LOADOUT), kept in the BepInEx config across missions: one custom
-    /// loadout per airframe, a record with a stable id (the config still holds the old several-templates-per-airframe list: the first
-    /// saved for an airframe is the custom loadout; the others drop at the next save), and one livery per airframe saved as a token
-    /// (<see cref="LiveryChoice"/>) and resolved per faction at each spawn — the saved one while the faction still offers it, else
-    /// the faction's own random livery, as the game's AI wears. <see cref="Revision"/> moves on every change.</summary>
     internal static class WingLoadoutTemplates
     {
-        /// <summary>The name a custom loadout is saved under (the record keeps the old config format).</summary>
         private const string CustomName = "CUSTOM";
 
         private static readonly List<LoadoutTemplateRecord> records = new List<LoadoutTemplateRecord>();
@@ -21,27 +15,19 @@ namespace BoscaliSummer.Modules.Wing.Domain
         private static Dictionary<string, string> liveries = new Dictionary<string, string>();
         private static bool loaded;
 
-        /// <summary>The saved livery's key per airframe and faction (found: the faction still offers it), so a launch does not rescan
-        /// the skin folders; cleared when <see cref="Revision"/> moves and past <see cref="SavedLiveryCeiling"/> entries.</summary>
         private static readonly Dictionary<(AircraftDefinition, Faction), (bool found, LiveryKey key)> savedLiveries =
             new Dictionary<(AircraftDefinition, Faction), (bool, LiveryKey)>();
         private static int savedLiveriesRevision = -1;
         private const int SavedLiveryCeiling = 64;
 
-        /// <summary>Moves on every saved change (templates and liveries): pages rebuild only when it does.</summary>
         public static int Revision { get; private set; }
 
-        /// <summary>One livery the faction may wear: STANDARD (no token) first.</summary>
         public struct LiveryOption
         {
             public LiveryKey Key;
             public string Label, Token;
         }
 
-        // ---- liveries
-
-        /// <summary>STANDARD, then the liveries <paramref name="faction"/> may wear (the game's own list). Without a faction only STANDARD:
-        /// the game would list every faction's paint. The first call scans the skin folders; callers cache per airframe.</summary>
         public static void Liveries(AircraftDefinition definition, Faction faction, List<LiveryOption> into)
         {
             into.Clear();
@@ -76,7 +62,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             return key != null && liveries.TryGetValue(key, out string token) ? token : null;
         }
 
-        /// <summary>Saves the airframe's livery; null is STANDARD.</summary>
         public static void SetLivery(AircraftDefinition definition, string token)
         {
             EnsureLoaded();
@@ -86,7 +71,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             else liveries[key] = token;
             try
             {
-                // A sim run keeps its liveries and loadouts in memory: the player's .cfg is not the scenario's (audit 2026-09-28).
                 if (!WingConfig.SimRun) WingSettings.Instance.LoadoutLiveries.Value = LiveryChoice.Encode(liveries);
             }
             catch (Exception e)
@@ -96,8 +80,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             Revision++;
         }
 
-        /// <summary>What a launch of <paramref name="definition"/> for <paramref name="hq"/> wears: the saved livery while the faction still
-        /// offers it, else the faction's random one (a fresh pick per aircraft, as the game's AI).</summary>
         public static LiveryKey LiveryFor(AircraftDefinition definition, FactionHQ hq)
         {
             Faction faction = hq != null ? hq.faction : null;
@@ -127,9 +109,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             return p != null && faction != null ? new LiveryKey(p.GetRandomLiveryForFaction(faction)) : default;
         }
 
-        // ---- lifecycle
-
-        /// <summary>Loads the config once (outside the mission reset, so a mission change never loses an edit).</summary>
         private static void EnsureLoaded()
         {
             if (loaded) return;
@@ -170,9 +149,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             Revision++;
         }
 
-        // ---- queries
-
-        /// <summary>The airframe's custom loadout, or null when it has none.</summary>
         public static LoadoutTemplateRecord CustomFor(AircraftDefinition definition)
         {
             EnsureLoaded();
@@ -192,10 +168,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             return null;
         }
 
-        // ---- editing
-
-        /// <summary>The airframe's custom loadout, started from <paramref name="mountKeys"/> when it has none (null for an airframe without a
-        /// key).</summary>
         public static LoadoutTemplateRecord Start(AircraftDefinition definition, IEnumerable<string> mountKeys)
         {
             LoadoutTemplateRecord have = CustomFor(definition);
@@ -207,7 +179,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             return record;
         }
 
-        /// <summary>Writes every set's store at once (a station pick writes its pair and empties the stations it blocks).</summary>
         public static void SetMounts(LoadoutTemplateRecord record, IReadOnlyList<string> keys)
         {
             EnsureLoaded();
@@ -223,7 +194,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
         private static string KeyOf(AircraftDefinition definition) =>
             definition != null && !string.IsNullOrEmpty(definition.jsonKey) ? definition.jsonKey : null;
 
-        /// <summary>A stable id, so SUPPLY's CUSTOM fit names the record.</summary>
         private static string NewId()
         {
             for (int attempt = 0; attempt < 64; attempt++)

@@ -2,7 +2,6 @@ using BepInEx.Configuration;
 
 namespace BoscaliSummer.Modules.SeaStructures.Configuration
 {
-    /// <summary>Sea structures: how many the host builds when a mission starts.</summary>
     internal sealed class SeaStructureSettings
     {
         public ConfigEntry<bool> Enabled { get; }

@@ -3,10 +3,6 @@ using BoscaliSummer.Core.Ui;
 
 namespace BoscaliSummer.Modules.TheaterOps.Configuration
 {
-    /// <summary>
-    /// The two things a host decides about the staff while a mission runs, declared beside the settings they write so PatchProbe can check
-    /// the table without the module's managers. This is the one THEATER OPS table: HostSettingsTable.Toggle throws on a duplicate id.
-    /// </summary>
     internal static class TheaterOpsHostSettings
     {
         internal const string RtsOwnsOrders = "GROUND CONTROL RTS OWNS GROUND ORDERS";

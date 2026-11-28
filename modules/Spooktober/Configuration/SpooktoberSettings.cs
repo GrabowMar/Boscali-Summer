@@ -7,7 +7,7 @@ namespace BoscaliSummer.Modules.Spooktober.Configuration
     internal sealed class SpooktoberSettings
     {
         public readonly ConfigEntry<bool> Enabled;
-        /// <summary>The player's saved progress (<see cref="SpookProgress.Save"/>). Not in ConfigMenu and tagged Browsable = false, so the F1 window hides it even in the expert view.</summary>
+
         public readonly ConfigEntry<string> Progress;
         public readonly ConfigEntry<float> AceDamageScale, AcePhantomRangeKm, AceBlinkCooldown, AceRepairPerSecond, AceGunDamageScale;
 
@@ -15,7 +15,7 @@ namespace BoscaliSummer.Modules.Spooktober.Configuration
         {
             Enabled = config.Bind("Spooktober", "Enabled", true,
                 "Seasonal easter egg: a boss menu (MISC › SPOOKTOBER) with the kaiju, the fallen ace and Hell's Army.");
-            // Browsable = false rides ahead of ConfigMenu's own hint, which leaves Browsable unset in the ExpertSettings view, so it stays hidden.
+
             Progress = config.Bind("Spooktober", "Progress", "", new ConfigDescription(
                 "Which bosses this player has beaten (written by the game; delete the value to start over).", null,
                 new ConfigurationManagerAttributes { Browsable = false }));
@@ -33,7 +33,6 @@ namespace BoscaliSummer.Modules.Spooktober.Configuration
                 "How hard the fallen ace's gun rounds hit (1 = the game's own). Host only; applies from the next ace spawn.", new AcceptableValueRange<float>(0.5f, 5f)));
         }
 
-        /// <summary>The ace's defaults with the four knobs applied (range in metres).</summary>
         public AceTuning Tuning()
         {
             AceTuning t = AceTuning.Default;

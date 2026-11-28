@@ -10,16 +10,6 @@ using UnityEngine.Rendering;
 
 namespace BoscaliSummer.Modules.Command.Runtime
 {
-    /// <summary>
-    /// The visor's terrain ghost: a very faint wire relief of the real ground around and below the player's aircraft, so the pilot
-    /// always senses the surroundings. One mesh and one material live for the scene; the mesh is the <see cref="TerrainGhostGrid"/>
-    /// (heights rebuilt when the aircraft enters another cell, colours at most twice a second), drawn additively and without a depth
-    /// test by the main gameplay camera, or, in the cockpit view, by the cockpit overlay camera instead (never both in one frame),
-    /// so the glass and the cockpit's opaque parts do not cover it: see <see cref="GhostCockpitMath"/>. The grid is placed from the
-    /// cell's global position every frame, after the floating origin has shifted, or it would flash. Strength is the pilot's TerrainGhost setting times a slow fade that is open only
-    /// while the aircraft flies and the HUD overlays are up. Fails open: no baked terrain for the map, or no shader, and it draws nothing.
-    /// </summary>
-    // Native CameraStateManager (order 2) shifts the floating origin first.
     [DefaultExecutionOrder(100)]
     internal sealed class TerrainGhostOverlay : MonoBehaviour, ISceneService
     {
@@ -28,9 +18,9 @@ namespace BoscaliSummer.Modules.Command.Runtime
         private const float MinSpeed = 30f;
         private const float MinHeight = 2f;
         private const float RetryInterval = 2f;
-        // After the cloud and smoke particle queues (2958 to 3001), before the overlay band: the ghost sits on the finished scene.
+
         private const int Queue = 3500;
-        // Which camera the last frame drew on, as the sim hook reports it.
+
         private const string None = "none", MainCamera = "main", CockpitView = "cockpit";
         private static readonly GhostTint FallbackInk = new GhostTint(56, 222, 82);
 
@@ -53,7 +43,6 @@ namespace BoscaliSummer.Modules.Command.Runtime
         private Camera cockpitCamera;
         private string drawnOn = None;
 
-        /// <summary>The sim hook's strength in place of the saved setting; memory only, cleared with the scene.</summary>
         internal float? StrengthOverride { get; set; }
 
         internal void Configure(CommandSettings value)
@@ -72,7 +61,7 @@ namespace BoscaliSummer.Modules.Command.Runtime
                 fade = 0f;
                 return;
             }
-            // Another map's heights (the last mission's, or the map image changed under us): drop them and fetch this map's.
+
             if (field != null && !MfdTerrainRelief.IsCurrent(field))
             {
                 field = null;
@@ -82,7 +71,6 @@ namespace BoscaliSummer.Modules.Command.Runtime
             bool flying = LocalAircraft(out Aircraft plane);
             if (plane != null)
             {
-                // Loaded while the aircraft still sits on the ramp, not as a hitch in flight.
                 if (field == null) Acquire();
                 GlobalPosition at = plane.GlobalPosition();
                 planeX = at.x;
@@ -108,7 +96,6 @@ namespace BoscaliSummer.Modules.Command.Runtime
             Camera cockpit = CockpitOverlay(cameras, out int cockpitLayer);
             if (cockpit != null)
             {
-                // Same screen position, inside the overlay camera's 5 m of depth: inverse(V_cockpit) x Scale x V_main x M.
                 GhostCockpitMath.Scales(cockpit.fieldOfView, camera.fieldOfView, cockpit.farClipPlane, out float lateral, out float depth);
                 model = cockpit.cameraToWorldMatrix * Matrix4x4.Scale(new Vector3(lateral, lateral, depth)) * camera.worldToCameraMatrix * model;
                 target = cockpit;
@@ -119,10 +106,6 @@ namespace BoscaliSummer.Modules.Command.Runtime
                 ShadowCastingMode.Off, false, null, LightProbeUsage.Off);
         }
 
-        /// <summary>
-        /// The cockpit overlay camera while it is rendering (the cockpit view), through the game's own reference, cached and found again
-        /// once destroyed; null in every other view, or when it sees no layer to draw on (the main camera draws the ghost then).
-        /// </summary>
         private Camera CockpitOverlay(CameraStateManager cameras, out int layer)
         {
             layer = 0;
@@ -133,7 +116,6 @@ namespace BoscaliSummer.Modules.Command.Runtime
             return layer >= 0 ? overlay : null;
         }
 
-        /// <summary>The living local aircraft, and whether it is airborne and fast enough for the ghost to be wanted.</summary>
         private static bool LocalAircraft(out Aircraft plane)
         {
             plane = null;
@@ -174,7 +156,7 @@ namespace BoscaliSummer.Modules.Command.Runtime
                 new VertexAttributeDescriptor(VertexAttribute.Color, VertexAttributeFormat.UNorm8, 4));
             mesh.SetVertexBufferData(vertices, 0, 0, vertices.Length);
             mesh.SetIndices(TerrainGhostGrid.BuildIndices(), MeshTopology.Lines, 0, false);
-            // Vertices stay in the grid's own frame under the cell centre; the box only has to keep the draw from being culled.
+
             mesh.bounds = new Bounds(Vector3.zero, new Vector3(2f * TerrainGhostGrid.Radius, 30000f, 2f * TerrainGhostGrid.Radius));
             return true;
         }
@@ -204,7 +186,6 @@ namespace BoscaliSummer.Modules.Command.Runtime
 
         private static byte Byte(float v) => (byte)(Mathf.Clamp01(v) * 255f + .5f);
 
-        /// <summary>The overlay as the sim hook reports it. Asks for the heightfield and the material first, so a probe before the first draw still answers them.</summary>
         internal Dictionary<string, object> State()
         {
             if (settings != null && !Application.isBatchMode)

@@ -4,17 +4,12 @@ using System.Collections.Generic;
 using BoscaliSummer.Core.Util;
 namespace BoscaliSummer.Modules.Wing.Domain
 {
-    /// <summary>Airframe profile overrides in layers: shipped (<c>airframes.json</c>), then calibrated, then
-    /// user. Each layer maps a unit name (case-insensitive, or <c>"*"</c> for every airframe) to
-    /// <see cref="AirframeProfile"/> field overrides. <see cref="Build"/> derives from native numbers, then
-    /// applies each layer's <c>"*"</c> entry and its exact entry, in layer order: later layers win.</summary>
     internal sealed class ProfileLibrary
     {
         private readonly List<string> sources = new List<string>();
         private readonly List<Dictionary<string, Dictionary<string, object>>> layers =
             new List<Dictionary<string, Dictionary<string, object>>>();
 
-        /// <summary>Returns load errors; a malformed layer or entry is skipped.</summary>
         public List<string> AddLayer(string source, string json)
         {
             var errors = new List<string>();

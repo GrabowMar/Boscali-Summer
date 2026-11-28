@@ -8,20 +8,8 @@ using UnityEngine.UI;
 
 namespace BoscaliSummer.Core.Game
 {
-    /// <summary>
-    /// Installs one mod screen on the vanilla MFD: the once-a-second install attempt, the
-    /// claim (<see cref="MfdBezel"/>) or appended host slot (<see cref="MfdScreenHost"/>),
-    /// the root rect cloned from a stock screen, the bezel label and highlight, the bind, and
-    /// the teardown. A panel keeps its own pages and refresh; it only supplies the build
-    /// callback that fills the root.
-    /// </summary>
     internal sealed class MfdPanelInstaller
     {
-        /// <summary>
-        /// Builds the panel content under <paramref name="host"/> (the screen root, or its
-        /// Content wrapper when <see cref="Wrap"/> is set) and returns the rect vanilla shows
-        /// and hides with the bezel button; null means the host itself.
-        /// </summary>
         public delegate RectTransform BuildFn(RectTransform host, float height);
 
         private readonly string id;
@@ -38,36 +26,25 @@ namespace BoscaliSummer.Core.Game
             this.preferLeft = preferLeft;
         }
 
-        /// <summary>Appended host slot instead of one of the six free vanilla buttons.</summary>
         public bool Host;
 
-        /// <summary>Mount the content under a full-size "Content" child of the root.</summary>
         public bool Wrap;
 
-        /// <summary>Keep the root inside the canvas. A screen that never clamped keeps it off.</summary>
         public bool Clamp = true;
 
-        /// <summary>An invisible raycast plate on the root, so clicks never reach the map beneath.</summary>
         public bool Plate;
 
-        /// <summary>The cockpit-facing <c>MFDScreen.shortName</c> when it is not the claim id.</summary>
         public string ShortName;
 
-        /// <summary>Fills the screen root; set once (a method group converted per frame would allocate).</summary>
         public BuildFn Builder;
 
         public ManualLogSource Log;
         public MFDScreen Screen;
-        /// <summary>The claimed bezel button; pressing it shows <see cref="Screen"/> (automation).</summary>
+
         public Button Bezel;
         public GameObject Root;
         public bool Failed;
 
-        /// <summary>
-        /// The panel's per-frame gate: false while it failed, or the MFD is unavailable (which
-        /// fails it), or the screen is not installed yet. An install is attempted at most
-        /// once a second, and the frame that attempts it returns false.
-        /// </summary>
         public bool Tick()
         {
             if (Failed) return false;
@@ -79,8 +56,6 @@ namespace BoscaliSummer.Core.Game
             return false;
         }
 
-        // One resolved MFD for every installer, and one failed scan per second between them: nine panels used to
-        // each run the scene-wide FindObjectOfType in the same second while the cockpit had no MFD yet.
         private static VirtualMFD sharedMfd;
         private static float nextScan;
 
@@ -112,7 +87,6 @@ namespace BoscaliSummer.Core.Game
                     : MfdBezel.TryClaim(id, preferLeft, mfd, out buttons, out screens, out slot, out left);
                 if (!claimed)
                 {
-                    // A host slot only fails on a missing adapter; a claim fails on a crowded bezel.
                     Failed = true;
                     Log?.LogWarning(tag + " MFD unavailable: " + (Host ? "could not add a host button." : "no free bezel slot."));
                     return;
@@ -152,7 +126,6 @@ namespace BoscaliSummer.Core.Game
             }
         }
 
-        /// <summary>The screen for <paramref name="bezel"/>, or null when the bezel has no label or highlight.</summary>
         public MFDScreen Build(MFDScreen template, Button bezel)
         {
             TextMeshProUGUI label = bezel != null ? bezel.GetComponentInChildren<TextMeshProUGUI>(true) : null;
@@ -181,7 +154,6 @@ namespace BoscaliSummer.Core.Game
             return screen;
         }
 
-        /// <summary>Drop the slot reservation, the screen root and every reference; the next Tick may install again.</summary>
         public void Reset()
         {
             Release();
@@ -199,13 +171,6 @@ namespace BoscaliSummer.Core.Game
             else MfdBezel.Release(id);
         }
 
-        /// <summary>
-        /// A screen root in the stock screen's bay: the template's anchors, pivot and scale, the
-        /// height the map's left bay gives it (<see cref="AvLay.BayHeight"/>; the stock column is
-        /// shorter than the bay), and the kit panel width. Position is deliberately not
-        /// copied: <c>MFDScreen.ShowScreen</c> assigns <c>VirtualMFD.showPos</c> (zero) straight
-        /// to localPosition, so a screen is placed by its parent and anchors.
-        /// </summary>
         public static RectTransform MakeRoot(
             MFDScreen template, string name, bool clamp, bool plate,
             out GameObject root, out float height)
@@ -233,7 +198,6 @@ namespace BoscaliSummer.Core.Game
             return rect;
         }
 
-        /// <summary>The bezel button's highlight image: the first child image, else the button's own.</summary>
         public static Image FindHighlight(Button button)
         {
             if (button == null) return null;

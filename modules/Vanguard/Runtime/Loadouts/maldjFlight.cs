@@ -5,16 +5,14 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Vanguard.Runtime
 {
-    /// <summary>MALD-J "SHADOW" flight: straight and level at 200 m/s so the jam lobe stays on what it was launched at.</summary>
     internal sealed partial class VanguardFlight
     {
-        private Vector3 jamBearing; // fixed on the first plan
+        private Vector3 jamBearing;
 
         private void PlanJammer(GlobalPosition pos)
         {
             if (jamBearing == Vector3.zero)
             {
-                // Toward the launch target (the pilot's lock, or an AI launcher's current target), else the nose.
                 Vector3 to = target != null && !target.disabled ? target.GlobalPosition() - pos : bearing;
                 to.y = 0f;
                 jamBearing = to.sqrMagnitude > 1f ? to.normalized : bearing;
@@ -26,7 +24,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             missile.SetAimpoint(point, Vector3.zero);
         }
 
-        // Secondary effect: close-in vanilla jam on enemy HQ radars in the lobe (Unit.Jam is a server RPC).
         private void JamNoise()
         {
             if (!missile.IsServer || !MaldjShadow.Jamming(missile.timeSinceSpawn)) return;
@@ -51,10 +48,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
         }
     }
 
-    /// <summary>
-    /// Live MALD-J jammers on THIS peer (tracked from Missile.StartMissile, so clients have them too) and the shadow
-    /// test the radar filter (MaldjShadowPatch) and the HUD share. Positions come from the synced missile transforms.
-    /// </summary>
     internal static class MaldjField
     {
         public static readonly List<Missile> Jammers = new List<Missile>();
@@ -70,7 +63,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             return unit != null ? unit.GlobalPosition() : radar.transform.GlobalPosition();
         }
 
-        /// <summary>Best state any jammer on the aircraft's side gives it against a radar at <paramref name="radar"/>.</summary>
         public static ShadowState Check(GlobalPosition radar, Aircraft aircraft, out float range)
         {
             Vector3 radarToAircraft = aircraft.GlobalPosition() - radar;
@@ -88,11 +80,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             return best;
         }
 
-        /// <summary>
-        /// Radar filter: true when this radar must not see this aircraft. Counts denials and burn-throughs only for
-        /// requests inside the radar's own range (it queues checks out to 2x range), and a burn-through only while the
-        /// radar is not blinded by close-in noise (CanSeeRadarReturn returns !IsJammed, so a jammed radar sees nothing).
-        /// </summary>
         public static bool Hides(Radar radar, Aircraft aircraft, float dist)
         {
             ShadowState state = Check(ScanPosition(radar), aircraft, out _);
@@ -104,7 +91,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             return state == ShadowState.Shadowed;
         }
 
-        /// <summary>Radar position inside the lobe of a jamming MALD-J launched by <paramref name="owner"/>.</summary>
         public static bool InLobeOf(Unit owner, GlobalPosition radar)
         {
             for (int i = 0; i < Jammers.Count; i++)

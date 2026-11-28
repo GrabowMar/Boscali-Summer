@@ -12,7 +12,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Gamemodes.Runtime
 {
-    /// <summary>Mission-owned host state. Clients only receive its bounded presentation snapshot.</summary>
     internal sealed class GamemodeRuntime : MonoBehaviour, ISceneService, IMissionDashboardView
     {
         private sealed class Load
@@ -141,7 +140,7 @@ namespace BoscaliSummer.Modules.Gamemodes.Runtime
         {
             var bases = FactionRegistry.airbaseLookup;
             bool found = false;
-            foreach (string[] route in Routes)   // source, then the two fields a load is sent to in turn (one field twice: a single road)
+            foreach (string[] route in Routes)
                 if (bases.TryGetValue(route[0], out source) && bases.TryGetValue(route[1], out destinations[0]) && bases.TryGetValue(route[2], out destinations[1]))
                 {
                     found = true;
@@ -158,7 +157,6 @@ namespace BoscaliSummer.Modules.Gamemodes.Runtime
             return true;
         }
 
-        /// <summary>The mode's road on each map it is played on: Heartland, and the mod's desert (Camp Tifa to Bir Anzar).</summary>
         private static readonly string[][] Routes =
         {
             new[] { "Maris Airport", "K92 Highway Strip", "South Boscali General Aviation" },
@@ -187,7 +185,7 @@ namespace BoscaliSummer.Modules.Gamemodes.Runtime
                     {
                         Airbase airbase = pair.Key;
                         if (airbase == null) continue;
-                        // The same physical source and destinations change hands, preserving route distance and terrain.
+
                         FactionHQ owner = airbase == source || airbase == destinations[0] || airbase == destinations[1] ? transport :
                             pair.Value == null ? null : attack;
                         ((ICapturable)airbase).Capture.ForceCapture(owner);
@@ -197,7 +195,7 @@ namespace BoscaliSummer.Modules.Gamemodes.Runtime
             }
             if (match.Phase != GamemodePhase.Finished || resultSent) return;
             resultSent = true;
-            // Native has Victory/Defeat only. A tied match remains an explicit draw on our result panel.
+
             if (match.Winner >= 0) teams[match.Winner]?.DeclareEndGame(EndType.Victory);
         }
 
@@ -206,7 +204,7 @@ namespace BoscaliSummer.Modules.Gamemodes.Runtime
             loads.Clear(); deliveries.Clear();
             var spawner = NetworkSceneSingleton<Spawner>.i;
             if (spawner == null || !spawner.IsServer) return;
-            // The native active list drops disabled units; include their still-present wrecks too.
+
             var units = new List<Unit>();
             foreach (PersistentUnit persistent in UnitRegistry.persistentUnitLookup.Values)
                 if (persistent.unit != null) units.Add(persistent.unit);
@@ -218,7 +216,6 @@ namespace BoscaliSummer.Modules.Gamemodes.Runtime
                 }
         }
 
-        /// <summary>A source load is actual mounted container cargo on a landed, player-owned aircraft.</summary>
         private void ObserveLoads()
         {
             deadLoads.Clear();
@@ -241,7 +238,7 @@ namespace BoscaliSummer.Modules.Gamemodes.Runtime
                             load.Payloads.TryGetValue(cargo.cargo, out int count);
                             load.Payloads[cargo.cargo] = count + 1;
                         }
-                // An empty airframe may still be completing its native loadout; try it again next tick.
+
                 if (load.Payloads.Count > 0) loads[aircraft] = load;
                 else loads.Remove(aircraft);
             }
@@ -277,7 +274,6 @@ namespace BoscaliSummer.Modules.Gamemodes.Runtime
                 if (item.Settled < 0 || now - item.Settled < 5f) continue;
                 if (match.TryDeliverCargo(now, item.Manifest, "delivered:" + item.Manifest, item.Team, Field(item.Destination), 1))
                 {
-                    // The recipient consumes the physical crate, so it cannot be slung back and scored again.
                     NetworkSceneSingleton<Spawner>.i.ServerObjectManager.Destroy(cargo.gameObject);
                     deliveries.RemoveAt(i);
                 }

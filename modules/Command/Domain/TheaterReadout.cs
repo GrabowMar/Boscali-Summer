@@ -5,21 +5,8 @@ using NOAvionics;
 
 namespace BoscaliSummer.Modules.Command.Domain
 {
-    /// <summary>
-    /// The arithmetic and copy behind the strategic readouts, kept free of Unity so it can
-    /// be tested without a game install.
-    ///
-    /// <para>Formatting lives here rather than at each label because the same figure is
-    /// written from several pages, and "58%" and "58.0%" appearing on adjacent rows is the
-    /// kind of thing that makes an instrument look approximate.</para>
-    /// </summary>
     internal static class TheaterReadout
     {
-
-        /// <summary>
-        /// The one allied-share definition: friendly / (friendly + hostile), the same number as <c>TerritoryControlRatio</c>.
-        /// NaN unless both counts are known (not negative) and their sum is above zero, so an empty board never reads as a confident 0 or 100.
-        /// </summary>
         public static float AlliedShare(int friendly, int hostile)
         {
             if (friendly < 0 || hostile < 0) return float.NaN;
@@ -27,20 +14,14 @@ namespace BoscaliSummer.Modules.Command.Domain
             return total == 0 ? float.NaN : friendly / (float)total;
         }
 
-        /// <summary>A ratio as whole percent. NaN and infinity read as an unknown dash.</summary>
         public static string Percent(float ratio) => AvNum.PercentWhole(ratio);
 
-        /// <summary>A length in metres as kilometres, one decimal. The front's honest figure.</summary>
         public static string Kilometres(float metres)
         {
             if (!float.IsFinite(metres)) return "—";
             return (Math.Max(0f, metres) / 1000f).ToString("0.0", CultureInfo.InvariantCulture) + " km";
         }
 
-        /// <summary>
-        /// Seconds since an event as a short age stamp. The log needs "how long ago" at a
-        /// glance, so the unit changes with the magnitude rather than printing 738 seconds.
-        /// </summary>
         public static string Age(float seconds)
         {
             if (!float.IsFinite(seconds)) return "—";
@@ -50,7 +31,6 @@ namespace BoscaliSummer.Modules.Command.Domain
             return (value / 3600).ToString(CultureInfo.InvariantCulture) + "h";
         }
 
-        /// <summary>Distinct known enemy air-defence sites among the first count rings (two cones at one site are one site); -1 while the picture is not ready, so the board prints a dash, never a zero.</summary>
         public static int KnownSites(bool ready, AirDefenceRing[] rings, int count)
         {
             if (!ready || rings == null) return -1;

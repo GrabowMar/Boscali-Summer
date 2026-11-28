@@ -6,31 +6,23 @@ namespace BoscaliSummer.Garrisons
 {
     internal enum HaloPhase { Aboard, Exit, Glide, Deploy, Canopy, Landed, Gone }
 
-    /// <summary>One jumper at one instant: where the pelvis is and how the body and canopy look.</summary>
     internal struct HaloSample
     {
         public HaloPhase Phase;
         public Vector3 Position;
-        /// <summary>Horizontal unit heading.</summary>
+
         public Vector3 Heading;
-        /// <summary>Body pitch in degrees: 0 upright under canopy, 80 belly-to-earth in the glide.</summary>
+
         public float Pitch;
-        /// <summary>0 packed, 0.5 snivel (slider holding it narrow), 1 fully open.</summary>
+
         public float Canopy;
-        /// <summary>Toggle input, -1 hard left to 1 hard right.</summary>
+
         public float Steer;
         public float Flare;
         public float Land;
         public bool Smoke;
     }
 
-    /// <summary>
-    /// The whole HALO stick, decided at release from replicated inputs only (exit point and
-    /// velocity, the designated target, the ground), so every peer and the server's outcome agree
-    /// without any network traffic. Pure: no physics, sampled analytically at any time.
-    /// Fireteams of four exit in pairs, form a wingsuit V, glide on the bearing to their own slot
-    /// around the target, pull canopies staggered by team so they stack, S-turn down and flare.
-    /// </summary>
     internal sealed class HaloGlidePlan
     {
         public const int TeamSize = 4;
@@ -40,10 +32,10 @@ namespace BoscaliSummer.Garrisons
         public const float GlideSink = 18f;
         public const float GlideRatio = 2.5f;
         public const float GlideMaxSpeed = GlideSink * GlideRatio;
-        /// <summary>Canopy pull height over the slot: low enough that the ride down is seconds, not a minute under an open canopy.</summary>
+
         public const float PullHeight = 150f;
         public const float TeamStack = 25f;
-        /// <summary>Below this height above the ground there is no glide: canopies open off the ramp.</summary>
+
         public const float LowDropHeight = 400f;
         public const float DeploySeconds = 3f;
         public const float DeployLoss = 30f;
@@ -54,7 +46,7 @@ namespace BoscaliSummer.Garrisons
         public const float SlotRing = 28f;
         public const float MemberRing = 6f;
         public const float LandingHold = 4f;
-        /// <summary>Standing pelvis height of the jumper model above its soles.</summary>
+
         public const float PelvisHeight = 0.95f;
         public const int MaxJumpers = 16;
 
@@ -77,10 +69,10 @@ namespace BoscaliSummer.Garrisons
 
         public int Count => jumpers.Length;
         public bool LowDrop { get; }
-        /// <summary>Ground point the first team lands on: where the server resolves the stick.</summary>
+
         public Vector3 StickLanding { get; }
         public float TotalSeconds { get; }
-        /// <summary>When the first jumper touches down: the stick has reached the ground.</summary>
+
         public float FirstLandingSeconds { get; }
 
         private HaloGlidePlan(Team[] teams, Jumper[] jumpers, bool low)
@@ -95,10 +87,6 @@ namespace BoscaliSummer.Garrisons
             FirstLandingSeconds = first;
         }
 
-        /// <param name="exit">Ramp exit point at release.</param>
-        /// <param name="exitVelocity">Aircraft velocity at release.</param>
-        /// <param name="aim">Designated target point, or null to glide down the aircraft's heading.</param>
-        /// <param name="groundAt">Height of the ground (or roof) under a point.</param>
         public static HaloGlidePlan Build(Vector3 exit, Vector3 exitVelocity, Vector3? aim, Func<Vector3, float> groundAt, int count)
         {
             count = Mathf.Clamp(count, 1, MaxJumpers);
@@ -112,7 +100,7 @@ namespace BoscaliSummer.Garrisons
             {
                 float at = (i / 2) * ExitInterval;
                 Vector3 door = exit + exitVelocity * at + right * (i % 2 == 0 ? -0.6f : 0.6f);
-                // Slipstream carries the jumper on and down while they stabilise.
+
                 Vector3 form = door + flat * (low ? 0.8f : 1.3f) + Vector3.down * (low ? 25f : ExitDrop);
                 jumpers[i] = new Jumper
                 {
@@ -124,7 +112,7 @@ namespace BoscaliSummer.Garrisons
             int teamCount = (count + TeamSize - 1) / TeamSize;
             var teams = new Team[teamCount];
             Vector3 leadForm0 = jumpers[0].Form;
-            // Without a target the stick flies its full reach down the heading.
+
             Vector3 centre = aim ?? Flat(leadForm0) + heading * 1e6f;
             Vector3 centreBearing = Flat(centre - leadForm0);
             float baseAngle = Mathf.Atan2(centreBearing.x, centreBearing.z);
@@ -135,7 +123,6 @@ namespace BoscaliSummer.Garrisons
                 Vector3 slot = Flat(centre);
                 if (k > 0)
                 {
-                    // The first team takes the target itself; the rest ring it, starting abeam.
                     float a = baseAngle + Mathf.PI * 0.5f + 2f * Mathf.PI * (k - 1) / Math.Max(1, teamCount - 1);
                     slot += new Vector3(Mathf.Sin(a), 0f, Mathf.Cos(a)) * SlotRing;
                 }
@@ -146,7 +133,6 @@ namespace BoscaliSummer.Garrisons
                 float pullAt;
                 if (low)
                 {
-                    // No glide: pull off the ramp and let the canopy carry what it can.
                     pull = lead.Form;
                     pullAt = lead.ExitAt + ExitSeconds;
                     float canopyReach = CanopyRun * 2f;
@@ -177,7 +163,7 @@ namespace BoscaliSummer.Garrisons
                 };
                 float glideSeconds = Math.Max(0.01f, pullAt - teams[k].LeadFormAt);
                 teams[k].GlideVelocity = low ? Vector3.zero : (pull - lead.Form) / glideSeconds;
-                // Later teams ring wherever the first one can actually reach.
+
                 if (k == 0) centre = Flat(teams[0].Slot);
             }
 
@@ -187,7 +173,7 @@ namespace BoscaliSummer.Garrisons
                 Team t = teams[j.Team];
                 int rank = (j.Rank + 1) / 2;
                 float side = j.Rank % 2 == 1 ? 1f : -1f;
-                // Wingsuit V: lead at the point, wingmen stepped back and slightly high.
+
                 j.Offset = j.Rank == 0 ? Vector3.zero : t.Right * (side * 7f * rank) - t.Approach * (9f * rank) + Vector3.up * (2f * rank);
                 j.PullAt = Math.Max(t.PullAt + 0.7f * j.Rank, j.ExitAt + ExitSeconds);
                 j.Pull = low ? j.Form : LeadPath(t, j.PullAt) + j.Offset;
@@ -223,7 +209,7 @@ namespace BoscaliSummer.Garrisons
                 s.Phase = HaloPhase.Exit;
                 s.Position = Hermite(j.Exit, j.ExitVelocity * ExitSeconds, j.Form, endVelocity * ExitSeconds, u);
                 s.Heading = Heading(j.ExitVelocity, team.Approach);
-                // Tumbling off the ramp into a stable belly-down arch.
+
                 s.Pitch = Mathf.Lerp(10f, LowDrop ? 30f : 80f, Smooth(u)) + Mathf.Sin(u * 9f + j.Weave) * 25f * (1f - u);
                 return s;
             }
@@ -268,7 +254,7 @@ namespace BoscaliSummer.Garrisons
                 s.Heading = Heading(CanopyVelocity(j, team, 1f), team.Approach);
                 s.Land = Smooth(u * 6f);
                 s.Flare = 1f - s.Land;
-                // The canopy deflates and folds down behind the jumper.
+
                 s.Canopy = 1f - Smooth(u * 2.5f);
                 return s;
             }
@@ -277,7 +263,6 @@ namespace BoscaliSummer.Garrisons
             return s;
         }
 
-        // S-turns that burn off height and die out for a straight final into the slot.
         private const float WeaveAmplitude = 35f;
         private static float WeaveArg(Jumper j, float u) => 2f * Mathf.PI * 1.5f * u + j.Weave;
         private static float WeaveWeight(float u) => 1f - Smooth((u - 0.6f) / 0.3f);

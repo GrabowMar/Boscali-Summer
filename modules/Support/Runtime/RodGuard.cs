@@ -5,17 +5,11 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Support.Runtime
 {
-    /// <summary>
-    /// Live-game side of a rod's safety and warning rules: the friendly standoff over every friendly player aircraft and the
-    /// native warning to the threatened factions. The arithmetic lives in <see cref="SpaceStandoff"/> and <see cref="RodTiming"/>.
-    /// </summary>
     internal static class RodGuard
     {
-        /// <summary>Flight time the warning is planned with; learns from rods that really landed.</summary>
         public static readonly RodFlightEstimate Flight = new RodFlightEstimate();
         private static MissileDefinition estimateFor;
 
-        /// <summary>Measured flights belong to one rod prefab: a different resolved definition starts the estimate over.</summary>
         public static void Track(MissileDefinition definition)
         {
             if (ReferenceEquals(estimateFor, definition)) return;
@@ -23,7 +17,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
             Flight.Reset();
         }
 
-        /// <summary>A new scene forgets the measured flights.</summary>
         public static void Reset()
         {
             estimateFor = null;
@@ -31,7 +24,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
             Said.Clear();
         }
 
-        /// <summary>The resolved shell's motor facts for the launch log, so a live fixture can check the flight-time floor.</summary>
         public static string Describe(MissileDefinition definition)
         {
             try
@@ -48,10 +40,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
 
         public static float StandoffRadius() => SpaceStandoff.Radius(TheaterFrame.Resolve().magnitude);
 
-        /// <summary>
-        /// True when any friendly player aircraft is inside the scaled standoff of the impact point. Every player of the owner's
-        /// faction counts, modded or not: the aircraft is a native object. An unreadable position fails closed.
-        /// </summary>
         public static bool FriendlyNear(FactionHQ owner, GlobalPosition impact)
         {
             if (owner == null) return true;
@@ -67,10 +55,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
             return false;
         }
 
-        /// <summary>
-        /// Warns every other faction that has a player, through the native HQ radio message: vanilla clients play the radio cue
-        /// and print it on the game-message line, so an unmodded peer is warned too. Returns the number of factions told.
-        /// </summary>
         public static int Warn(FactionHQ owner, string text)
         {
             MessageManager messages = NetworkSceneSingleton<MessageManager>.i;
@@ -85,7 +69,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
             return told;
         }
 
-        /// <summary>Tells one faction over the native HQ radio (vanilla clients hear and read it too). False when it has no player or there is no message manager.</summary>
         public static bool Tell(FactionHQ hq, string text)
         {
             MessageManager messages = NetworkSceneSingleton<MessageManager>.i;
@@ -95,7 +78,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
             catch (System.Exception e) { Plugin.Logger?.LogWarning("[Support] HQ message not delivered: " + e.Message); return false; }
         }
 
-        /// <summary>The last HQ radio lines this host sent ("faction|text|sent" or "|unheard" when nobody was there), newest last: what the sims check. Cleared with the scene.</summary>
         internal static readonly System.Collections.Generic.List<string> Said = new System.Collections.Generic.List<string>(32);
 
         private static void Note(FactionHQ hq, string text, bool sent)

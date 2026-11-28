@@ -7,23 +7,8 @@ using UnityEngine.UI;
 
 namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 {
-    /// <summary>
-    /// The MFD index: one column on the right of the maximised map with a key for every
-    /// screen the display can show.
-    ///
-    /// <para>The rail owns its keys. The game's bezel buttons are stowed out of sight inside
-    /// the rail (<see cref="Stowage"/>) and stay exactly as the game made them; a key press is
-    /// forwarded to the stowed button's own <c>onClick</c>, so vanilla, the single-panel
-    /// patch and every hosted screen still see the press they always saw. Nothing vanilla is
-    /// repainted, which is why nothing has to be put back and why the game rewriting a bezel
-    /// label can no longer disturb the rail.</para>
-    ///
-    /// <para>Every colour comes from the live kit sheet, and the rail carries its own
-    /// <see cref="AvTicker"/>: a scheme change repaints it on the next frame, like any console.</para>
-    /// </summary>
     internal static class MfdRail
     {
-        /// <summary>The rail's object name on the map canvas; <see cref="MapUiPointer"/> guards its rectangle.</summary>
         public const string RailName = "NOAvionics.Rail";
 
         private static RectTransform rail;
@@ -33,14 +18,8 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
         private static readonly List<MfdRailKey> keys = new List<MfdRailKey>();
         private static readonly List<Slot> slots = new List<Slot>(16);
 
-        /// <summary>The keys in display order.</summary>
         public static IReadOnlyList<MfdRailKey> Keys => keys;
 
-        /// <summary>
-        /// The inactive holder the game's bezel buttons wait in while the rail stands in for
-        /// them. An inactive parent keeps them off screen whatever the game does to their own
-        /// active flag on each map open.
-        /// </summary>
         public static RectTransform Stowage => stowage;
 
         public static bool TryGetRail(out RectTransform rect)
@@ -49,7 +28,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             return rail != null && rail.gameObject.activeInHierarchy;
         }
 
-        /// <summary>Opens the screen behind <paramref name="code"/> unless it is already up (a second press would close it); false when no such key.</summary>
         public static bool Open(string code)
         {
             for (int i = 0; i < keys.Count; i++)
@@ -61,10 +39,8 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             return false;
         }
 
-        /// <summary>False when even bare 44px keys would not fit; the caller then leaves the stock bezel alone.</summary>
         public static bool Fits(float railHeight, int keyCount) => MfdRailPlan.Resolve(railHeight, keyCount, 0).Fits;
 
-        /// <summary>Bezel slots that drive a screen. A spare slot is a live button with nothing behind it.</summary>
         public static int Count(List<Button> buttons, List<MFDScreen> screens)
         {
             if (buttons == null || screens == null) return 0;
@@ -75,14 +51,12 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             return count;
         }
 
-        /// <summary>Build (or move) the rail on the maximised map canvas.</summary>
         public static RectTransform Ensure(Canvas canvas, MfdLayout.Columns columns)
         {
             if (canvas == null) return null;
 
             if (rail == null)
             {
-                // A rail this session did not build has none of the parts the statics point at.
                 Transform stale = canvas.transform.Find(RailName);
                 if (stale != null) Kill(stale.gameObject);
 
@@ -109,10 +83,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             return rail;
         }
 
-        /// <summary>
-        /// Build the keys from the bezel's live slots, in the catalog's order. Safe to call
-        /// on every structure pass: nothing is rebuilt unless a screen appeared or went.
-        /// </summary>
         public static int Build(
             List<Button> left, List<MFDScreen> leftScreens,
             List<Button> right, List<MFDScreen> rightScreens)
@@ -123,7 +93,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             Collect(slots, left, leftScreens);
             Collect(slots, right, rightScreens);
 
-            // Insertion sort: stable, so codes the catalog does not know keep the game's order.
             for (int i = 1; i < slots.Count; i++)
             {
                 Slot slot = slots[i];
@@ -136,7 +105,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 slots[j + 1] = slot;
             }
 
-            // The same bezel as last time keeps its keys, and with them a pointer's hover.
             bool same = slots.Count == keys.Count;
             for (int i = 0; same && i < slots.Count; i++)
                 same = keys[i].Source == slots[i].Button && keys[i].Screen == slots[i].Screen && keys[i].Entry.Code == slots[i].Entry.Code;
@@ -178,14 +146,12 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 
         private static string CodeOf(Button button, MFDScreen screen)
         {
-            // The merged faction screen keeps a native HQ code underneath; the rail shows the merge.
             if (screen == FactionMfdMergePatch.Screen) return "FAC";
             if (!string.IsNullOrEmpty(screen.shortName)) return screen.shortName;
             TMP_Text label = button.GetComponentInChildren<TMP_Text>(true);
             return label == null ? null : label.text;
         }
 
-        /// <summary>Light the key whose screen is on the panel. Runs on the rail's own 10 Hz tick and after a press.</summary>
         public static void Refresh()
         {
             for (int i = 0; i < keys.Count; i++)
@@ -208,7 +174,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             MfdRailPlan plan = MfdRailPlan.Resolve(height, keys.Count, groups);
             float y = MfdRailPlan.Pad;
 
-            // MISC stands on the rail's bottom edge, its group label over it; the spare height opens above it.
             int count = keys.Count;
             bool pinned = count > 1 && keys[count - 1].Entry.Code == "MISC";
             float pinTop = height - MfdRailPlan.Pad - plan.KeyHeight;
@@ -230,7 +195,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             laidSize = rail.sizeDelta;
         }
 
-        /// <summary>Map closed: hide the rail and keep its keys; the next open shows it again instead of rebuilding (~20 ms).</summary>
         public static void Park()
         {
             if (rail == null) return;
@@ -238,16 +202,12 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             rail.gameObject.SetActive(false);
         }
 
-        // The patch hands every bezel button back before it parks or resets. If one is still
-        // here, hiding or destroying it with the rail would strand the game's button, so it is
-        // released onto the canvas instead.
         private static void ReleaseStowed()
         {
             while (stowage != null && stowage.childCount > 0)
                 stowage.GetChild(0).SetParent(rail.parent, worldPositionStays: false);
         }
 
-        /// <summary>Forget the rail; the next map open builds its own.</summary>
         public static void Reset()
         {
             if (rail != null)
@@ -263,7 +223,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             slots.Clear();
         }
 
-        // Hidden first: Destroy lands at the end of the frame, and a rebuild in the same frame must not draw both.
         private static void Kill(GameObject go)
         {
             go.SetActive(false);
@@ -273,7 +232,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 
         internal static Color Role(string role, Color fallback) => AvStyleHost.FuiColor(role, fallback);
 
-        /// <summary>The plate and the group labels; repaints the keys with itself.</summary>
         private sealed class Chrome : AvPart
         {
             private readonly AvFrame plate;
@@ -332,10 +290,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
         }
     }
 
-    /// <summary>
-    /// One key of the MFD index: glyph, the game's short code and the word the code stands for.
-    /// The open screen owns the bright edge and filled row. Idle rows share the rail's glass plane.
-    /// </summary>
     internal sealed class MfdRailKey
     {
         private const string Class = "rail-key";
@@ -391,7 +345,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             Restyle();
         }
 
-        /// <summary>Forward the press to the stowed bezel button, whose own binding opens or closes the screen.</summary>
         public void Press()
         {
             RefreshAvailability();
@@ -402,8 +355,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 
         public void RefreshAvailability()
         {
-            // The native button is intentionally stowed under an inactive parent; its interactable
-            // flag, not hierarchy activity, tells us whether the command can be used.
             bool next = Source != null && Source.enabled && Source.interactable;
             if (available == next) return;
             available = next;
@@ -430,7 +381,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             float textWidth = w - TextLeft - 6f;
             if (Entry.HasName && Entry.Name != Entry.Code)
             {
-                // Lead with the destination. The smaller code still matches the native bezel.
                 MfdChromeLay.Place(name.rectTransform, new Rect(TextLeft, -h * .10f, textWidth, h * .46f));
                 MfdChromeLay.Place(code.rectTransform, new Rect(TextLeft, -h * .55f, textWidth, h * .34f));
             }
@@ -453,7 +403,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 
             bool active = available && (Latched || hover || pressed);
             Color fill = active ? AvStyleHost.Resolve(style.Background, MfdRail.Role("surface-raised", AvTheme.Surface)) : Color.clear;
-            // Selected + hovered remains selected; the brighter edge supplies immediate feedback.
+
             if (Latched && hover && available) edge = Color.Lerp(edge, ink, .25f);
             frame.Paint(fill, active ? edge : Color.clear);
             selection.color = Latched ? accent.WithAlpha(available ? accent.a : accent.a * .4f)

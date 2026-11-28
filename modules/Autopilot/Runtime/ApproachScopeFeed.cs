@@ -8,14 +8,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Autopilot.Runtime
 {
-    /// <summary>
-    /// Autopilot's provider of the APPROACH page's feed (<see cref="ApproachScope"/>, HUD v8): where the local aircraft is against the runway it is landing on, the ILS
-    /// deviations, the speed it should fly and the configuration. While the landing autopilot flies, the runway, the chain stage and the speed target are the controller's own
-    /// (<see cref="AutopilotLandController.TryHudLanding"/>); by hand it is the nearest friendly field's landing runway, taken from its nearer end (so the localizer's sign is right
-    /// from either side) and held for a second at a time, gear out and not climbing within twelve kilometres, or rolling out on that runway after an approach. A vertical lander
-    /// over a pad gets the pad's place instead of a runway. Answers from the aircraft and the runway's transforms (a few vector operations, no scans except the once-a-second
-    /// runway pick, no allocation); it is called every frame while the page shows. Client-local: everything is read from the local aircraft and the synced airbase.
-    /// </summary>
     internal sealed class ApproachScopeFeed : MonoBehaviour, ISceneService
     {
         private const float PickSeconds = 1f, NearM = 12000f, RollMinMps = 8f, RollGraceSeconds = 60f, ClimbMps = 2f, ForwardFlightMps = 25f;
@@ -24,7 +16,6 @@ namespace BoscaliSummer.Modules.Autopilot.Runtime
         private AutopilotLandController controller;
         private ScopeProvider<ApproachScope> provider;
 
-        // The hand-flown pick: the field, its landing runway and which end is the threshold (kept unless the other end is clearly nearer).
         private Airbase field;
         private Airbase.Runway runway;
         private bool reverse, hasPick;
@@ -75,7 +66,6 @@ namespace BoscaliSummer.Modules.Autopilot.Runtime
             }
             if (use.Runway == null || use.GetStart() == null || use.GetEnd() == null) return false;
 
-            // The runway frame: origin at the threshold, +along down the landing direction, +cross to its right.
             Vector3 raw = use.GetDirection(), dir = new Vector3(raw.x, 0f, raw.z);
             if (dir.sqrMagnitude < 0.01f) return false;
             dir.Normalize();
@@ -106,7 +96,7 @@ namespace BoscaliSummer.Modules.Autopilot.Runtime
                 {
                     airborneAt = Time.unscaledTime;
                     if (flat > NearM || vel.y > ClimbMps) return false;
-                    // A helicopter hovering about a field is not on an approach: a vertical lander only gets the runway funnel in forward flight.
+
                     AircraftParameters flown = a.GetAircraftParameters();
                     if (flown != null && flown.verticalLanding && ground < ForwardFlightMps) return false;
                 }
@@ -154,7 +144,6 @@ namespace BoscaliSummer.Modules.Autopilot.Runtime
             return true;
         }
 
-        /// <summary>A vertical lander flying to (or over) a pad: the pad's place in the aircraft's heading frame; no runway, no ILS.</summary>
         private bool ReadPad(Aircraft a, in AutolandView view, out ApproachScope d)
         {
             d = default;
@@ -195,10 +184,8 @@ namespace BoscaliSummer.Modules.Autopilot.Runtime
             d.Airbrake = inputs != null && inputs.brake > 0.5f;
         }
 
-        /// <summary>The nearest friendly field's landing runway with its nearer end as the threshold, re-picked once a second (the end only flips when the other is clearly nearer).</summary>
         private bool PickRunway(Aircraft a, out Airbase.Runway.RunwayUsage use)
         {
-            // On the ground the pick is frozen: re-picking mid roll-out would flip the threshold end once the aircraft is past ~61 % of the runway.
             if (hasPick && runway != null && field != null && a.IsLanded())
             {
                 use = new Airbase.Runway.RunwayUsage(runway, reverse);
@@ -223,7 +210,7 @@ namespace BoscaliSummer.Modules.Autopilot.Runtime
                         float toStart = (r.Start.position - p).sqrMagnitude, toEnd = (r.End.position - p).sqrMagnitude;
                         bool toEndNearer = toEnd < toStart;
                         bool keep = ReferenceEquals(before, r);
-                        // Threshold = the nearer end: reverse means the end is the start of the landing run.
+
                         bool wantReverse = keep ? (reverse ? toStart >= toEnd * 0.64f : toEnd < toStart * 0.64f) : toEndNearer;
                         reverse = wantReverse;
                         field = f;
@@ -256,7 +243,7 @@ namespace BoscaliSummer.Modules.Autopilot.Runtime
                 namedRunwayField = f;
                 string n = use.GetName();
                 n = string.IsNullOrWhiteSpace(n) ? null : n.Trim().ToUpperInvariant();
-                runwayName = n != null && n.StartsWith("RUNWAY ", StringComparison.Ordinal) ? "RWY " + n.Substring(7) : n;     // the game's "Runway 27" as the board's "RWY 27"
+                runwayName = n != null && n.StartsWith("RUNWAY ", StringComparison.Ordinal) ? "RWY " + n.Substring(7) : n;
             }
             return runwayName;
         }

@@ -4,14 +4,10 @@ using System.Text;
 
 namespace BoscaliSummer.Modules.Wing.Domain
 {
-    /// <summary>Text for the wing HUD panel: member phase, slot error and the most urgent binding limit, plus the
-    /// autopilot annunciator. Invariant formatting and metric units (m, km/h, m/s). Called by the HUD at ≤ 5 Hz,
-    /// never on the flight hot path.</summary>
     internal static class WingHudText
     {
         public static string Phase(BehaviourId behaviour, bool fallingBehind)
         {
-            // Evading a missile outranks falling behind (the rejoin planner keeps running under the defence).
             if (fallingBehind && behaviour != BehaviourId.Defend && behaviour != BehaviourId.React) return "BEHIND";
             switch (behaviour)
             {
@@ -24,7 +20,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             }
         }
 
-        /// <summary>GCAS, then a collision nudge, then the first axis a constraint bound.</summary>
         public static string Binding(in BindingReport r)
         {
             if (r.GcasActive) return "GCAS";
@@ -38,18 +33,15 @@ namespace BoscaliSummer.Modules.Wing.Domain
 
         public static float BingoShowSeconds = 600f;
 
-        /// <summary>A helicopter landing here: LAND on the way down, DOWN on the ground, LIFT on the way up (spec M4 §5).</summary>
         public static string Settle(SettlePhase phase) =>
             phase == SettlePhase.Approach || phase == SettlePhase.Descend ? "LAND"
             : phase == SettlePhase.Down ? "DOWN"
             : phase == SettlePhase.LiftOff ? "LIFT"
             : null;
 
-        /// <summary>FIGHT while engaged, RTB/REFIT while recovering (spec M5 §6.2), else null (the formation phase).</summary>
         public static string Duty(bool engaged, bool recovering, RecoveryIntent intent) =>
             engaged ? "FIGHT" : recovering ? (intent == RecoveryIntent.Refit ? "REFIT" : "RTB") : null;
 
-        /// <summary>"B m:ss" to bingo under <see cref="BingoShowSeconds"/>, else empty.</summary>
         public static string BingoTime(float seconds)
         {
             if (!(seconds < BingoShowSeconds)) return "";
@@ -67,8 +59,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
         public static string Autopilot(in HoldSpec h, bool lateralOverride, bool verticalOverride) =>
             Autopilot(h, lateralOverride, verticalOverride, -1, 0);
 
-        /// <summary>The annunciator; NAV names the leg flown (<paramref name="navIndex"/> of <paramref name="navCount"/>, 0-based)
-        /// when it is known.</summary>
         public static string Autopilot(in HoldSpec h, bool lateralOverride, bool verticalOverride, int navIndex, int navCount)
         {
             var sb = new StringBuilder();

@@ -2,8 +2,6 @@ using System.Globalization;
 
 namespace BoscaliSummer.Modules.Wing.Domain
 {
-    /// <summary>The words of BEHAVIOUR › SORTIE (spec bezel v2 §5): a step's START, KIND and state, the armed map tool's cue, and the
-    /// plan bar. Safe glyphs only (· and +).</summary>
     internal static class PlanWords
     {
         public static string Start(WingPlan plan, int lane, int step)
@@ -15,7 +13,7 @@ namespace BoscaliSummer.Modules.Wing.Domain
                 case PlanStart.After:
                     return "AFTER " + PlanRules.Name(p.AfterLane, p.AfterStep) + (p.Delay > 0f ? " +" + WmcText.Clock(p.Delay) : "");
                 default:
-                    // Later steps chain in their lane: they go when the one before is done.
+
                     if (step > 0) return "AFTER " + PlanRules.Name(lane, step - 1);
                     return "EXEC";
             }
@@ -30,7 +28,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             }
         }
 
-        /// <summary>WAIT before EXECUTE; then RUN, DONE, HELD, BLOCKED, SKIP, NEXT for the step after the one running.</summary>
         public static string State(PlanRunner r, int lane, int step)
         {
             if (r == null) return "WAIT";
@@ -47,7 +44,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             }
         }
 
-        /// <summary>"STRIKE NORTH · DRAFT · 7 STEPS".</summary>
         public static string Bar(WingPlan plan, bool running, bool completed)
         {
             int n = 0;

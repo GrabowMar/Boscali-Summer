@@ -4,23 +4,15 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Vanguard.Runtime
 {
-    /// <summary>
-    /// ALE-X KITE flight (server). The decoy leaves its pod's exit point with no fiber out and the reel pays line
-    /// at TowedTrail.ReelSpeed: 60 m idle, 150 m with a radar missile on the host inside 10 km, 250 m inside 4 km.
-    /// It rides host-relative (no steady lag, origin-shift safe). Layers: SUPPRESS (turret locks, AlexSuppress),
-    /// DEFLECT (aimpoint pull, AlexDeflect), SEDUCE (retarget, kept on the decoy). A second fire press, a snap
-    /// (> SnapG, or under MinAgl) or an AI host's own rule CUTS the fiber: the decoy flies on at the host's
-    /// velocity, decelerating, keeps its captured missiles for FreeSeconds, then self-destructs.
-    /// </summary>
     internal sealed partial class VanguardFlight
     {
         private const float PublishInterval = 0.25f;
         private KiteState kite = KiteState.Deploy;
         private KiteCut kiteReason;
-        private float kiteLine;                       // fiber paid out, m
+        private float kiteLine;
         private float kiteTarget = TowedTrail.IdleLine;
-        private float kiteThreat = TowedTrail.NoThreat; // nearest radar missile on the host or on the kite, m
-        private Vector3 kiteRel;                      // decoy minus pod exit point, world axes
+        private float kiteThreat = TowedTrail.NoThreat;
+        private Vector3 kiteRel;
         private Vector3 kitePrevRel;
         private float kiteFreeAt;
         private Vector3 kiteFreeVel;
@@ -31,8 +23,7 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
         private bool kiteSuppressing;
         private readonly List<Missile> captured = new List<Missile>();
         private readonly List<Missile> kitePulled = new List<Missile>();
-        // Host load, measured on the server from positions: Aircraft.gForce is only written where the aircraft
-        // is simulated, i.e. on the owning client for player-flown jets.
+
         private GlobalPosition towPrevPos;
         private Vector3 towPrevVel;
         private float towSampleAt = -1f;
@@ -47,7 +38,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             VanguardStats.Bump("alex.deployed");
         }
 
-        // The decoy is gone (shot, hit by its own captured missile, self-destructed, host lost).
         private void KiteGone(Unit unit)
         {
             missile.onDisableUnit -= KiteGone;
@@ -57,7 +47,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             VanguardStats.Bump(kite == KiteState.Free ? "alex.free_ended" : "alex.lost");
         }
 
-        /// <summary>Cut the fiber. False when already cut or not a tow decoy.</summary>
         internal bool CutKite(KiteCut reason)
         {
             if (role != VanguardRole.Towed || kite == KiteState.Free || missile.disabled) return false;
@@ -77,7 +66,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             return true;
         }
 
-        // Ride the fiber: pod exit point plus a host-relative offset that follows the reel and the host's turns.
         private void HoldTow()
         {
             if (missile.disabled) return;
@@ -109,7 +97,7 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             kiteRel = TowedTrail.Follow(kiteRel, TowedTrail.Offset(h.forward, h.up, kiteLine), dt);
             Rigidbody rb = missile.rb;
             Vector3 hostVelocity = host.rb != null ? host.rb.velocity : rb.velocity;
-            // The anchor is read before this physics step moves the host; the target is where it will be after it.
+
             rb.MovePosition(TowAnchor.RootFor(missile, host) + kiteRel + hostVelocity * dt);
             rb.velocity = hostVelocity + (kiteRel - kitePrevRel) / dt;
             rb.angularVelocity = Vector3.zero;
@@ -117,7 +105,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             if (now >= kiteNextPublish) PublishKite();
         }
 
-        // Cut loose: straight on at the host's last velocity, slowing, until FreeSeconds are up.
         private void FlyFree(float now)
         {
             float free = now - kiteFreeAt;
@@ -141,7 +128,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             if (now >= kiteNextPublish) PublishKite();
         }
 
-        // 4 Hz velocity samples from global positions (origin-shift safe); g from the change between samples.
         private void SampleHostLoad(Aircraft host)
         {
             float now = Time.timeSinceLevelLoad;
@@ -162,8 +148,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             towSampleAt = now;
         }
 
-        // 0.5 s: keep captured missiles on the decoy (also after the cut); then, while on the fiber, read the radar
-        // missiles tracking the host: they set the reel, the DEFLECT pull and the SEDUCE roll.
         private void SeduceTowed()
         {
             float now = Time.timeSinceLevelLoad;
@@ -207,7 +191,7 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             kiteThreat = nearest;
             kitePips = AlexKite.PipMask(AlexSuppress.Recent(host, 1.5f), kitePulled.Count > 0, inSeduceRange || captured.Count > 0);
             VanguardStats.Counters["alex.pips_seen"] = VanguardStats.Get("alex.pips_seen") | kitePips;
-            // An AI host has no fire button: it cuts once the kite has had time to hold a missile.
+
             if (host.Player == null && AlexKite.AiCuts(captured.Count, kiteFirstCapture < 0f ? 0f : now - kiteFirstCapture))
                 CutKite(KiteCut.Auto);
         }

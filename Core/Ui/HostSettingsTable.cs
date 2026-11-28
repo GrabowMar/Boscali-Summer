@@ -6,15 +6,6 @@ using BoscaliSummer.Core.Contracts;
 
 namespace BoscaliSummer.Core.Ui
 {
-    /// <summary>
-    /// The usual shape of a module's <see cref="IHostSettingsView"/>: rows bound straight to
-    /// the module's own config entries, so the config file stays the single owner of every
-    /// value and a change made here is visible to the rest of the mod immediately.
-    ///
-    /// <para>Declared by the owning module, one line per setting. Ranges come from the
-    /// entry's own <c>AcceptableValueRange</c>; an entry without one still reads but does not
-    /// step, rather than inventing a bound.</para>
-    /// </summary>
     internal sealed class HostSettingsTable : IHostSettingsView
     {
         private readonly List<HostSettingView> rows = new List<HostSettingView>();
@@ -93,7 +84,6 @@ namespace BoscaliSummer.Core.Ui
             return this;
         }
 
-        /// <summary>A fixed set of choices (an enum) stepped with the same -/+ control.</summary>
         public HostSettingsTable Choice<T>(
             int id, ConfigEntry<T> entry, string label, string help, Func<string> unavailable = null)
             where T : struct, Enum

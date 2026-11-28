@@ -7,7 +7,6 @@ using NuclearOption.Networking;
 
 namespace BoscaliSummer.Modules.SeaStructures
 {
-    /// <summary>Sea structures: armed oil platforms and sea fortresses with localized multi-point damage and lasting wrecks.</summary>
     internal sealed class SeaStructuresModule : IModule
     {
         private static readonly ModuleMetadata Module = new ModuleMetadata("sea", "Sea structures");
@@ -19,7 +18,6 @@ namespace BoscaliSummer.Modules.SeaStructures
             context.AddSceneService<SeaStructureService>(79).Configure(context.Settings.SeaStructures);
     }
 
-    /// <summary>Definition indices and network prefabs must agree even when a peer disables automatic platform spawning.</summary>
     internal sealed class SeaStructureContentModule : IModule
     {
         public ModuleMetadata Metadata => new ModuleMetadata("sea-content", "Sea platform content");
@@ -36,14 +34,11 @@ namespace BoscaliSummer.Modules.SeaStructures
         [HarmonyBefore("com.nikkorap.blueprinter")]
         private static void Postfix(Encyclopedia __instance)
         {
-            // These slots must precede Blueprinter's entries on both fast-loading and normal peers.
             try { SeaTemplates.EnsureDefinitions(__instance); }
             catch (Exception e) { PatchGuard.Report("SeaStructures.Definitions", e); }
         }
     }
 
-    /// <summary>Registers the structure prefabs at the moment the game registers its own, so a client that joins
-    /// mid-mission can resolve structures that already exist.</summary>
     [HarmonyPatch(typeof(NetworkManagerNuclearOption), "RegisterPrefabs")]
     internal static class SeaPrefabPatch
     {

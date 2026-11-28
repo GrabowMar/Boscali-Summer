@@ -2,14 +2,8 @@ using UnityEngine;
 
 namespace BoscaliSummer.Core.Game
 {
-    /// <summary>
-    /// Where a mod-spawned vehicle or building may stand: dry, level terrain with room for its
-    /// whole footprint. Shared by the operation rewards and the high-command assets so every
-    /// server-side spawn is placed by the same rule.
-    /// </summary>
     internal static class GroundPlacement
     {
-        /// <summary>A definition sane enough to spawn: a prefab, allowed in this mission, and a small finite footprint.</summary>
         public static bool Usable(UnitDefinition definition) => definition != null && definition.unitPrefab != null &&
             definition.IsAllowed(MissionManager.AllowEventContent) &&
             Finite(definition.spawnOffset) && definition.spawnOffset.sqrMagnitude <= 400f &&
@@ -18,10 +12,6 @@ namespace BoscaliSummer.Core.Game
             float.IsFinite(definition.length) && definition.length > 0f && definition.length <= 25f &&
             float.IsFinite(definition.height) && definition.height > 0f && definition.height <= 20f;
 
-        /// <summary>
-        /// Settle the footprint at <paramref name="desired"/>: every corner on dry terrain within a
-        /// metre of the centre's height and nothing already occupying the volume.
-        /// </summary>
         public static bool TryPlace(UnitDefinition definition, Vector3 desired, Quaternion rotation, out Vector3 position)
         {
             position = default;
@@ -41,12 +31,11 @@ namespace BoscaliSummer.Core.Game
             return Finite(position);
         }
 
-        /// <summary>The terrain point under <paramref name="desired"/>, if it is near-level land clear of the sea.</summary>
         public static bool DryGround(Vector3 desired, out Vector3 point)
         {
             point = default;
             if (!Finite(desired) || GameAssets.i?.terrainMaterial == null) return false;
-            // An aircraft overhead (the Ibis hovering over its own rope drop) is not the ground: look past it.
+
             Vector3 from = desired + Vector3.up * 500f;
             RaycastHit hit = default;
             bool landed = false;

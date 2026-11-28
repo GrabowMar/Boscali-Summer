@@ -6,7 +6,6 @@ using UnityEngine.UI;
 
 namespace BoscaliSummer.Modules.Radio.Presentation
 {
-    /// <summary>One control of a <see cref="RadioStripPart"/>: its spec, its share of the width and whether a wider gap precedes it.</summary>
     internal readonly struct RadioStripItem
     {
         public readonly AvControl.Spec Spec;
@@ -21,11 +20,6 @@ namespace BoscaliSummer.Modules.Radio.Presentation
         }
     }
 
-    /// <summary>
-    /// One line of mixed-width buttons, grouped by wider gaps: the receiver's band keys, dial keys and
-    /// transport, or the deck's transport, modes and stop. Icon-only keys are narrow, worded keys wide;
-    /// the line splits the width by weight, so nothing wraps to a second row.
-    /// </summary>
     internal sealed class RadioStripPart : AvPart
     {
         private const float InGap = 3f, GroupGap = 9f;
@@ -76,7 +70,6 @@ namespace BoscaliSummer.Modules.Radio.Presentation
         }
     }
 
-    /// <summary>A one-pixel box around a rect, built from four solids (the kit frame is chamfered and themed, this one takes the station colour).</summary>
     internal sealed class RadioOutline
     {
         private readonly Image top, bottom, left, right;
@@ -100,11 +93,6 @@ namespace BoscaliSummer.Modules.Radio.Presentation
         }
     }
 
-    /// <summary>
-    /// BROADCAST DESK head card: the station's crest and dial, its name and state slab, the show and its host,
-    /// what is on air now (a song with its clock, or the station's own talk) and the break that comes next.
-    /// The card takes the station's colour, so each faction's station reads as its own.
-    /// </summary>
     internal sealed class RadioOnAirPart : AvPart
     {
         private const float H = 132f, Crest = 86f, Pad = 10f, ClockW = 92f;
@@ -215,7 +203,7 @@ namespace BoscaliSummer.Modules.Radio.Presentation
             crestOutline.Color = tint;
             crestCode.color = tint;
             station.color = Color.Lerp(tint, Color.white, 0.55f);
-            // The slab is the only filled block on the card: the station colour while on air, grey otherwise.
+
             slabBack.color = slabLive ? tint : AvTheme.Dim.WithAlpha(0.6f);
             slab.color = Color.black;
             show.color = Color.Lerp(tint, AvTheme.Dim, 0.45f);
@@ -228,5 +216,4 @@ namespace BoscaliSummer.Modules.Radio.Presentation
             next.color = nextIn.color = AvStyleHost.FuiInk("row-sub", AvTheme.Dim);
         }
     }
-
 }

@@ -2,10 +2,6 @@ using BoscaliSummer.Core.Contracts;
 
 namespace BoscaliSummer.Modules.HighCommand.Domain
 {
-    /// <summary>
-    /// One faction's bounded staff log: the last few things that happened to its staff, newest
-    /// first. The console reads it as a feed; the snapshot builder filters it per observer.
-    /// </summary>
     internal sealed class CommandLog
     {
         public const int Capacity = 6;
@@ -30,7 +26,6 @@ namespace BoscaliSummer.Modules.HighCommand.Domain
             if (count < Capacity) count++;
         }
 
-        /// <summary>Newest first; out of range reads as an empty entry.</summary>
         public CommandLogEntry this[int index]
         {
             get
@@ -47,7 +42,6 @@ namespace BoscaliSummer.Modules.HighCommand.Domain
             : text;
     }
 
-    /// <summary>A stored log line. Time is mission seconds, the same clock as sight records.</summary>
     internal struct CommandLogEntry
     {
         public int TargetId;

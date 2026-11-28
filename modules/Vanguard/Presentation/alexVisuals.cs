@@ -5,11 +5,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Vanguard.Presentation
 {
-    /// <summary>
-    /// Every peer: the ALE-X body's moving parts. FinL / FinR / FinT pop out of their stowed FBX pose at release,
-    /// Strobe (a Glow lens) flashes while the decoy radiates (faster once cut loose), and the host pod's Reel and
-    /// TailCone are driven through <see cref="AlexPodRig"/>. A joint the model does not have is skipped.
-    /// </summary>
     internal sealed class AlexKiteVisual : MonoBehaviour
     {
         private static readonly Color StrobeColor = new Color(2.4f, 1.1f, 0.35f);
@@ -19,7 +14,7 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
         {
             public Transform Joint;
             public Quaternion Rest;
-            public Vector3 Axis; // body axis in the joint's parent frame
+            public Vector3 Axis;
             public float Sign;
         }
 
@@ -56,7 +51,6 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
             }
         }
 
-        // The FBX holds the stowed pose; the fin turns about the body axis, toward the side it belongs on.
         private void AddFin(Transform joint, Vector3 outward)
         {
             Vector3 axis = missile.transform.forward;
@@ -94,7 +88,6 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
                 if (strobe[i] != null) strobe[i].SetPropertyBlock(block);
         }
 
-        // The pod opens its tail while the fiber is out; the drum spins with the fiber's growth rate.
         private void DrivePod(bool free)
         {
             Unit host = missile.owner;
@@ -110,14 +103,10 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
             float dt = Mathf.Max(Time.deltaTime, 1e-3f);
             if (previousLine >= 0f) lineRate = Mathf.Lerp(lineRate, (line - previousLine) / dt, 0.25f);
             previousLine = line;
-            pod.Drive(!free, free ? 0f : AlexKite.ReelSpin(lineRate)); // a cut decoy has no fiber on the drum
+            pod.Drive(!free, free ? 0f : AlexKite.ReelSpin(lineRate));
         }
     }
 
-    /// <summary>
-    /// The ALE-X pod on a host: TailCone (aft door, hinge on top) opens while a decoy is out, Reel (cable drum)
-    /// spins while the fiber pays out or reels in. Several decoys may drive one pod; it closes by itself when none does.
-    /// </summary>
     internal sealed class AlexPodRig : MonoBehaviour
     {
         private Transform cone, reel;
@@ -126,11 +115,10 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
         private float open, angle, spin;
         private bool wantOpen;
 
-        /// <summary>The rig of the host's ALE-X pod nearest <paramref name="near"/>, or null when it has no such joints.</summary>
         public static AlexPodRig For(Unit host, Vector3 near)
         {
             Transform best = null;
-            float bestSqr = 16f; // the decoy leaves from the pod's tail: within 4 m of its cells
+            float bestSqr = 16f;
             for (int i = 0; i < host.weaponStations.Count; i++)
             {
                 WeaponStation station = host.weaponStations[i];
@@ -158,8 +146,6 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
             return rig.cone != null || rig.reel != null ? rig : null;
         }
 
-        // Axes are the pod's lateral axis expressed in each joint's parent frame, so the FBX's own axis
-        // conventions do not matter (the pivots sit on the hinge / spin axis by contract).
         private void Bind(Transform visual, Vector3 podRight)
         {
             foreach (Transform joint in visual.GetComponentsInChildren<Transform>(true))

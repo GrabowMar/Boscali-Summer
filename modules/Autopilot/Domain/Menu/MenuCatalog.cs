@@ -4,28 +4,15 @@ using BoscaliSummer.Core.Contracts;
 
 namespace BoscaliSummer.Modules.Autopilot.Domain
 {
-    /// <summary>
-    /// The catalog as a pure function of a <see cref="MenuWorld"/> snapshot: ten categories at fixed angles, each one job and every
-    /// control in exactly one place. Combat sits on the right half in priority order (1 WEAPONS what you fire, 2 TARGETS the selection,
-    /// 3 DEFENCE staying alive, 4 WING the wingmen, 5 SUPPORT ops and the camera mark); the aircraft and its comfort on the left
-    /// (6 COMMS team calls, 7 COCKPIT the radio and the cabin, 8 VIEW the camera, 9 HUD everything the visor draws, 0 FLIGHT the airframe),
-    /// so WEAPONS and FLIGHT flank the top. Inside a category the rows a fight needs come first (the controller wheel shows nine
-    /// before it pages). Verb-first labels state the outcome of a press (LOWER GEAR flips to RAISE GEAR),
-    /// NOUN: VALUE state lines, hybrid availability (a category that has nothing dims in place with a reason; inside a
-    /// category a row that cannot exist right now is absent, one that is only blocked for a moment stays dimmed with
-    /// its reason) and a ring badge per category. <c>Build</c>'s bind callback attaches the game call to each runnable row.
-    /// Copy rules: UPPER CASE, label at most 22 characters, state at most 30, description at most 48 and never a middle dot.
-    /// </summary>
     internal static class MenuCatalog
     {
         public const int MaxLabel = 22, MaxState = 30;
-        /// <summary>The SCOPE menu order (the enum is Manual, Off, Auto), mapped in the Runtime adapter.</summary>
+
         public static readonly string[] BoardScopes = { "ON", "OFF" };
-        /// <summary>Cycle rows over a 0..1 or size option: the names a press steps through and the value each one sets.</summary>
+
         public static readonly string[] BoardShades = { "OFF", "LOW", "MED", "HIGH" }, BoardSizes = { "SMALL", "NORMAL", "LARGE" }, Ghosts = { "OFF", "FAINT", "CLEAR" };
         public static readonly float[] ShadeSteps = { 0f, 0.35f, 0.7f, 1f }, SizeSteps = { 0.8f, 1f, 1.2f }, GhostSteps = { 0f, 0.35f, 0.8f };
 
-        /// <summary>The board's major elements and the cabin effects. The Runtime adapter maps each part slug to its option; a world lists the parts that are on.</summary>
         public static readonly MenuSwitch[] BoardParts =
         {
             new MenuSwitch("stores", "STORES + POWER", "WEAPON, POWER AND COUNTERMEASURE PANELS"),
@@ -33,7 +20,7 @@ namespace BoscaliSummer.Modules.Autopilot.Domain
             new MenuSwitch("notices", "NOTICES", "LEFT NOTICE LINE; NEEDS MAP + FEED ON"),
             new MenuSwitch("corners", "MAP + FEED", "MAP FRAME AND KILL FEED, ALSO WITH BOARD OFF"),
         };
-        /// <summary>HUD > AR OVERLAYS: what the helmet draws on the world and how the HUD reacts; each stays with the board off.</summary>
+
         public static readonly MenuSwitch[] ArParts =
         {
             new MenuSwitch("alerts", "COMBAT ALERTS", "WARNING BANNER, THREAT RING, HIT CALLOUTS"),
@@ -42,12 +29,10 @@ namespace BoscaliSummer.Modules.Autopilot.Domain
             new MenuSwitch("fx", "HUD REACTIONS", "LOCK SPIN-IN, GLITCH WHEN HIT", enable: true),
         };
 
-        /// <summary>The menu order of the SCOPE cycle (ON, OFF) against the contract enum: ON is Auto, and so is the retired Manual or a value outside the enum, as BoardOptions.Sanitize reads them.</summary>
         public static int ScopeIndex(BoardScopeMode mode) => mode == BoardScopeMode.Off ? 1 : 0;
 
         public static BoardScopeMode ScopeAt(int index) => index == 1 ? BoardScopeMode.Off : BoardScopeMode.Auto;
 
-        /// <summary>Index of the step nearest <paramref name="value"/>: where a cycle row over a float option stands.</summary>
         public static int Nearest(float[] steps, float value)
         {
             int best = 0;
@@ -61,7 +46,7 @@ namespace BoscaliSummer.Modules.Autopilot.Domain
         {
             var b = new Builder(bind);
             var model = new MenuModel { AircraftName = MenuText.Upper(w.Aircraft, MaxLabel) };
-            // ring order, clockwise from the top: the list order is the order the ring rotates through
+
             model.Categories.Add(Weapons(w, b));
             model.Categories.Add(Targets(w, b));
             model.Categories.Add(Defence(w, b));
@@ -83,8 +68,6 @@ namespace BoscaliSummer.Modules.Autopilot.Domain
                 }
             return model;
         }
-
-        // ------------------------------------------------------------------ plumbing
 
         private sealed class Builder
         {
@@ -113,8 +96,6 @@ namespace BoscaliSummer.Modules.Autopilot.Domain
             c.BadgeShow = show;
             c.BadgeAlert = alert;
         }
-
-        // ------------------------------------------------------------------ WEAPONS
 
         private static string StationName(WorldStation s) => MenuText.Upper(s.Name, 14);
 
@@ -188,7 +169,7 @@ namespace BoscaliSummer.Modules.Autopilot.Domain
                 c.Rows.Add(b.Reg(MenuRow.Submenu("weapons/select", "station-select", "SELECT STATION",
                     "ACTIVE: " + StationName(now) + " " + StationAmmo(now), "CHOOSE A HARDPOINT", Cut(w.Aircraft, 14) + D + MenuText.Plural(n, "STATION", "STATIONS"), "STATIONS", picks)));
             }
-            // drone strike orders are fire control too: straight after the stations, before the gun and bay switches
+
             MenuRow drones = DroneLink(w);
             if (drones != null) c.Rows.Add(b.Reg(drones));
             if (w.HasMultipleGuns)
@@ -239,7 +220,6 @@ namespace BoscaliSummer.Modules.Autopilot.Domain
 
         private static MenuRow Cargo(MenuWorld w)
         {
-            // loads themselves are selected via NEXT STATION / SELECT STATION; this branch owns only the drop zone
             int loads = 0;
             foreach (WorldStation station in w.Stations) if (station.Cargo != CargoKind.None) loads++;
             if (loads == 0 || !w.CargoZoneAvailable || !w.CargoZoneCapable) return null;
@@ -262,7 +242,6 @@ namespace BoscaliSummer.Modules.Autopilot.Domain
                 "SET OR CLEAR THE AIRDROP LANDING ZONE", "DROP ZONE", "DROP ZONE", kids);
         }
 
-        /// <summary>Shortcuts for drone orders, pilot link, sensor feed and the map roster (flat depth-3 submenu).</summary>
         private static MenuRow DroneLink(MenuWorld w)
         {
             int n = w.DroneNames.Count;
@@ -311,9 +290,6 @@ namespace BoscaliSummer.Modules.Autopilot.Domain
                 "WATCH, PILOT AND SHARE YOUR VANGUARD DRONES", "DRONES", "DRONES", kids);
         }
 
-        // ------------------------------------------------------------------ HUD (the AR visor: the TAC BOARD in the top right)
-
-        /// <summary>One on/off row of a switch list: SHOW / HIDE for something drawn, ENABLE / DISABLE for a behaviour.</summary>
         private static MenuRow Switch(string prefix, MenuSwitch s, bool on)
         {
             string turnOn = s.Enable ? "ENABLE " : "SHOW ", turnOff = s.Enable ? "DISABLE " : "HIDE ";
@@ -336,7 +312,7 @@ namespace BoscaliSummer.Modules.Autopilot.Domain
         }
 
         public static readonly string[] SkylarkDrives = { "AUTO", "EV", "HYBRID" }, SkylarkVectors = { "DRONE", "PLANE" };
-        private const int SkylarkPlane = 1; // SkylarkVectors index
+        private const int SkylarkPlane = 1;
 
         private static int Clamp(int index, string[] values) => Math.Max(0, Math.Min(values.Length - 1, index));
 
@@ -349,12 +325,12 @@ namespace BoscaliSummer.Modules.Autopilot.Domain
                 c.Rows.Add(b.Reg(MenuRow.Toggle("hud/board", "hud", w.BoardOn,
                     F("SHOW TAC BOARD", "CURRENT: OFF", "RESTORE THE TAC BOARD", "TAC BOARD ON"),
                     F("HIDE TAC BOARD", "CURRENT: ON", "GO BACK TO STOCK PANELS", "TAC BOARD OFF"), checkbox: false)));
-                // One SCOPE row (2026-11-16): ON shows the board's panels (RWR, FIRES, WING) while each has something to say, OFF shows none.
+
                 MenuRow scope = MenuRow.Cycle("hud/scope", "station-select", "SET SCOPE", "SCOPE: ", BoardScopes, Clamp(w.BoardScope, BoardScopes), "SCOPE: ");
                 if (!w.BoardOn) scope.Blocked = "TAC BOARD: OFF";
                 c.Rows.Add(b.Reg(scope));
             }
-            // world-locked AR overlays and terrain grid stay active even when TAC BOARD is OFF
+
             if (w.TerrainAvailable)
                 c.Rows.Add(b.Reg(MenuRow.Cycle("hud/grid", "shape", "SET TERRAIN GRID", "TERRAIN GRID: ", Ghosts, Clamp(w.TerrainGhost, Ghosts), "TERRAIN GRID: ")));
             if (w.BoardAvailable)
@@ -382,8 +358,6 @@ namespace BoscaliSummer.Modules.Autopilot.Domain
             return c;
         }
 
-        // ------------------------------------------------------------------ FLIGHT
-
         private static MenuCategory Flight(MenuWorld w, Builder b)
         {
             var c = Cat("flight", "FLIGHT", 342f, "0", "OWN AIRCRAFT");
@@ -402,7 +376,7 @@ namespace BoscaliSummer.Modules.Autopilot.Domain
                     F("AUTOLAND", "AUTOLAND: READY", "FLY THE APPROACH TO THE NEAREST STRIP", "AUTOLAND ENGAGED"),
                     F("CANCEL AUTOLAND", "AUTOLAND: ENGAGED", "ABORT THE APPROACH, TAKE THE STICK", "AUTOLAND CANCELLED", MenuTone.Active), checkbox: false);
                 land.IconOn = "autoland-cancel";
-                // The native landing autopilot cannot fly the VS-4 to touchdown (sim: it wanders or flies into the ground); DRONE hover lands it.
+
                 if (!w.AutolandEngaged) land.Blocked = w.SkylarkActive ? "VS-4: DESCEND IN DRONE HOVER" : w.AutolandBlock;
                 c.Rows.Add(b.Reg(land));
             }
@@ -420,7 +394,7 @@ namespace BoscaliSummer.Modules.Autopilot.Domain
                 MenuRow hover = MenuRow.Toggle("flight/hover", "auto-hover", w.Hover,
                     F("ENABLE AUTO-HOVER", "AUTO-HOVER: OFF", "HOLD POSITION AND ALTITUDE", "AUTO-HOVER ON"),
                     F("DISABLE AUTO-HOVER", "AUTO-HOVER: ON", "RETURN VTOL CONTROL TO THE STICK", "AUTO-HOVER OFF"));
-                // SkylarkFlightMode disables auto-hover in PLANE, where the pilot flies the wing and approach vectoring.
+
                 if (w.SkylarkActive && w.SkylarkVector == SkylarkPlane && !w.Hover) hover.Blocked = "VS-4 PLANE: SWITCH TO DRONE MODE";
                 c.Rows.Add(b.Reg(hover));
             }
@@ -444,8 +418,6 @@ namespace BoscaliSummer.Modules.Autopilot.Domain
             return c;
         }
 
-        // ------------------------------------------------------------------ WING
-
         private static MenuCategory Wing(MenuWorld w, Builder b)
         {
             var c = Cat("wing", "WING", 126f, "4", "WING" + D + MenuText.Plural(w.Wingmen, "SHIP", "SHIPS"));
@@ -464,7 +436,6 @@ namespace BoscaliSummer.Modules.Autopilot.Domain
             return c;
         }
 
-        /// <summary>FORMATION: the formations that suit the wing, scrolling, one dock group per family (families run together, game order inside).</summary>
         private static MenuRow ShapeMenu(MenuWorld w)
         {
             var families = new List<string>(4);
@@ -474,7 +445,7 @@ namespace BoscaliSummer.Modules.Autopilot.Domain
                 foreach (WorldShape s in w.Shapes)
                 {
                     if (s.Family != family) continue;
-                    // the game's own name keeps its qualifier: FINGER FOUR (STRONG RIGHT) is a row FINGER FOUR with the state STRONG RIGHT
+
                     int paren = s.Name.EndsWith(")", StringComparison.Ordinal) ? s.Name.IndexOf(" (", StringComparison.Ordinal) : -1;
                     string label = paren > 0 ? s.Name.Substring(0, paren) : s.Name, note = paren > 0 ? s.Name.Substring(paren + 2, s.Name.Length - paren - 3) : family;
                     MenuRow pick = MenuRow.Pick("wing/shape/" + MenuText.Slug(s.Name), "shape", Cut(label, MaxLabel), Cut(note, MaxState), "ACTIVE" + D + Cut(note, MaxState - 9),
@@ -487,7 +458,6 @@ namespace BoscaliSummer.Modules.Autopilot.Domain
             return MenuRow.Submenu("wing/shape", "shape", "FORMATION", current, "CHOOSE THE WING FORMATION", "WING", "FORMATIONS", kids, iconless: true);
         }
 
-        /// <summary>A formation as a ring badge, at most <see cref="MenuModel.BadgeChars"/>: no qualifier, FOUR as 4, then the longest words cut to fit.</summary>
         internal static string ShortShape(string name)
         {
             string text = MenuText.Upper(name, 64);
@@ -504,8 +474,6 @@ namespace BoscaliSummer.Modules.Autopilot.Domain
             }
             return string.Join(" ", words);
         }
-
-        // ------------------------------------------------------------------ COMMS
 
         private struct CallSpec
         {
@@ -559,8 +527,6 @@ namespace BoscaliSummer.Modules.Autopilot.Domain
             return c;
         }
 
-        // ------------------------------------------------------------------ COCKPIT (cabin, lights & radio)
-
         private static MenuRow In(string group, MenuRow row) { row.Group = group; return row; }
 
         private static MenuCategory Cockpit(MenuWorld w, Builder b)
@@ -605,8 +571,6 @@ namespace BoscaliSummer.Modules.Autopilot.Domain
             else Badge(c, w.ReceiverOn ? MenuText.FirstWord(w.Station, MenuModel.BadgeChars) : "CABIN");
             return c;
         }
-
-        // ------------------------------------------------------------------ SUPPORT
 
         private static MenuCategory Support(MenuWorld w, Builder b)
         {
@@ -680,8 +644,6 @@ namespace BoscaliSummer.Modules.Autopilot.Domain
             return c;
         }
 
-        // ------------------------------------------------------------------ VIEW (camera & optics)
-
         private static MenuCategory View(MenuWorld w, Builder b)
         {
             var c = Cat("view", "VIEW", 270f, "8", "CAMERA" + D + "OPTICS");
@@ -718,7 +680,6 @@ namespace BoscaliSummer.Modules.Autopilot.Domain
                     new[] { "AUTO", "LOW", "MED", "HIGH" }, Math.Clamp(w.NvgGain, 0, 3), "NVG GAIN: ")));
             if (w.MissileViewAvailable)
             {
-                // no missile in flight is transient: the row keeps its place and number, dimmed
                 MenuRow view = MenuRow.Action("view/mslview", "missile-view", "MISSILE POV", Cut(w.MissileStatus, MaxState), "RIDE THE MISSILE NOSE CAMERA", "MISSILE POV");
                 if (!w.CanEnterMissileView) view.Blocked = "NO MISSILE IN FLIGHT";
                 c.Rows.Add(b.Reg(view));
@@ -733,8 +694,6 @@ namespace BoscaliSummer.Modules.Autopilot.Domain
             else Badge(c, w.CameraFollowing ? "COCKPIT" : "");
             return c;
         }
-
-        // ------------------------------------------------------------------ DEFENCE
 
         private static MenuCategory Defence(MenuWorld w, Builder b)
         {
@@ -753,7 +712,7 @@ namespace BoscaliSummer.Modules.Autopilot.Domain
                 c.Rows.Add(b.Reg(chaff));
             }
             if (w.HasCountermeasures && w.Countermeasure.Length > 0 && w.NextCountermeasure.Length > 0)
-                // the label names where a press leads: SWITCH TO RADAR JAMMER, and the hub says IR FLARES → RADAR JAMMER
+
                 c.Rows.Add(b.Reg(MenuRow.Cycle("defence/cm", "countermeasure-cycle", "SWITCH TO", "ACTIVE: ", new[] { Cut(w.Countermeasure, 12), Cut(w.NextCountermeasure, 12) }, 0, "COUNTERMEASURE: ")));
             if (w.HasRadar)
                 c.Rows.Add(b.Reg(MenuRow.Toggle("defence/radar", "radar", w.RadarOn,
@@ -772,14 +731,12 @@ namespace BoscaliSummer.Modules.Autopilot.Domain
             }
             if (w.HasFlares && w.Airborne && w.Flares <= 0) Badge(c, "FLR 0", show: true, alert: true);
             else if (w.HasChaff && w.Airborne && w.Chaff <= 0) Badge(c, "CHF 0", show: true, alert: true);
-            else if (w.CountermeasureIndex > 0 && w.Countermeasure.Length > 0) Badge(c, w.Countermeasure.Substring(w.Countermeasure.LastIndexOf(' ') + 1), show: true); // JAMMER
+            else if (w.CountermeasureIndex > 0 && w.Countermeasure.Length > 0) Badge(c, w.Countermeasure.Substring(w.Countermeasure.LastIndexOf(' ') + 1), show: true);
             else if (w.HasRadar && !w.RadarOn) Badge(c, "SILENT", show: true);
             else if (w.HasFlares && w.FlaresMax > 0) Badge(c, "FLR " + w.Flares);
             else Badge(c, w.HasCountermeasures ? "READY" : "");
             return c;
         }
-
-        // ------------------------------------------------------------------ TARGETS
 
         private static MenuCategory Targets(MenuWorld w, Builder b)
         {

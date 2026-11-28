@@ -7,7 +7,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Megaplane
 {
-    /// <summary>Measures what the renderer and particle systems actually display in sandbox captures.</summary>
     public static class MegaplaneVisualProbe
     {
         public static object Inspect(Dictionary<string, object> args)
@@ -45,8 +44,7 @@ namespace BoscaliSummer.Modules.Megaplane
         {
             if (!a.IsServer || MegaplaneModule.Is(a)) throw new ArgumentException("A stock reference aircraft is required.");
             var field = AccessTools.Field(typeof(UnitPart),"damageMaterial");
-            // Follow the stock damage table. The Darkreach's registered skin renderer
-            // can still be outside the current camera LOD when this view is first set.
+
             UnitPart part = a.damageables.Select(x => x.Damageable).OfType<UnitPart>().First(p => p.name == "wing2_L");
             Renderer renderer = ((DamageMaterial)field.GetValue(part)).renderers.First(r => r != null && r.sharedMaterial != null);
             if (args.TryGetValue("impact",out var damage))

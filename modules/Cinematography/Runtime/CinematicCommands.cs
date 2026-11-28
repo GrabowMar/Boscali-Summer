@@ -86,7 +86,6 @@ namespace BoscaliSummer.Modules.Cinematography.Runtime
             return Reply(ok,action,error);
         }
 
-        /// <summary>Builds one ready-made move and appends it to the edit.</summary>
         private bool AddRig(string action,Dictionary<string,object> args,CameraStateManager rig,out string error)
         {
             error=null;
@@ -108,7 +107,7 @@ namespace BoscaliSummer.Modules.Cinematography.Runtime
                     if(radius<1 || radius>100000 || Math.Abs(height)>50000) { error="Orbit radius 1-100000, height within 50000";return false; }
                     shot=ShotRigs.Orbit(centre,radius,height,duration,Number(args,"from",0),Number(args,"to",180));
                     shot.anchorId=actor;
-                    // The orbit keeps its compass bearings while the unit turns under it.
+
                     shot.options.stabilizeAnchor=actor!=null;
                     break;
                 case "follow":

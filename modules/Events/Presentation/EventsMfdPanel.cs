@@ -14,33 +14,21 @@ using UnityEngine.UI;
 
 namespace BoscaliSummer.Modules.Events.Presentation
 {
-    /// <summary>
-    /// "EVN" — active dispatch, archive and field documentation. Kit v2 console: chrome
-    /// (metrics/tabs/footer) from <see cref="AvConsole"/>, page content from <see cref="AvFlow"/>
-    /// sections, rows and the module's own <see cref="EventHeroPart"/> / <see cref="EventCaseFilePart"/> parts.
-    /// </summary>
     internal sealed partial class EventsMfdPanel : MonoBehaviour, ISceneService
     {
         private const float RefreshInterval = 0.25f;
         private const int TabDispatch = 0;
         private const int TabDesk = 1;
 
-        /// <summary>
-        /// The scripted-beat rows the active card and the full-screen broadcast both reserve.
-        /// One cap for both, so a four-beat entry cannot silently drop its last beat.
-        /// </summary>
         internal const int MaximumEventSteps = 4;
 
-        /// <summary>The clock starts saying ENDING this many seconds out.</summary>
         private const float EndingSeconds = 60f;
 
-        /// <summary>Below this the clock and its rail go danger, not caution.</summary>
         private const float CriticalSeconds = 20f;
 
         private EventsSettings settings;
         private EventsManager events;
 
-        // The six vanilla slots are for WMC and the claimed screens; this screen owns an appended one.
         private readonly MfdPanelInstaller installer =
             new MfdPanelInstaller(MfdSlots.Events, "EVN", "BoscaliEvents.Screen", preferLeft: false) { Host = true };
         private MFDScreen screen => installer.Screen;
@@ -118,8 +106,6 @@ namespace BoscaliSummer.Modules.Events.Presentation
             if (installer.Failed || events == null || settings == null) return;
             if (!settings.Enabled.Value)
             {
-                // Disabling the director mid-scene releases the hosted slot instead of
-                // leaving a frozen screen on the bezel.
                 if (screen != null) ResetForScene();
                 return;
             }
@@ -140,10 +126,8 @@ namespace BoscaliSummer.Modules.Events.Presentation
 
         private RectTransform BuildScreen(RectTransform rootRect, float height)
         {
-            // The root is clamped before the console exists. Clamping console.Root afterwards baked
-            // the canvas correction into the child as a negative offset and shifted the whole page left.
             console = AvConsole.Build(rootRect, MfdSlots.Events, "EVENTS", 2, AvTokens.PanelWidth, height);
-            // The country strip on top; the dispatch's own COST · RESET · LEFT · FILED read on DISPATCH's first line.
+
             CountryStrip.Mount(console);
             console.Tabs((AvIcon.AlertTriangle, "DISPATCH"), (AvIcon.Bookmark, "DESK"));
 
@@ -156,20 +140,15 @@ namespace BoscaliSummer.Modules.Events.Presentation
             return console.Root;
         }
 
-        // ---- Pages -------------------------------------------------------------------------
-
         private void BuildDispatchPage(AvFlow p)
         {
-            // The cabinet's answer card (FOR THE CABINET) and the latest decisions, above the live dispatch (EventsMfdPanel.Cabinet).
             BuildCabinet(p);
-            // The live dispatch under one readout line (what the header tiles used to say). A quiet theater shows one standby row and
-            // leaves the rest to the console ground.
+
             liveSection = p.Section(AvIcon.AlertTriangle, "LIVE DISPATCH", "");
             HelpOn(liveSection, "COST: the support price multiplier the running event sets on requisitions. RESET: how fast your support requests come back off cooldown. LEFT: time until it ends. FILED: dispatches finished, out of the history capacity.");
             hero = p.Add(new EventHeroPart(p.Content));
             hero.BindCalm("STANDING BY FOR DIRECTOR REPORT");
 
-            // The director's three rings need no section header: each ring names itself and carries its own tip.
             directorPosture = new AvGauge(p.Content, "POSTURE");
             directorBases = new AvGauge(p.Content, "BASES");
             directorSupers = new AvGauge(p.Content, "SUPERS");
@@ -181,7 +160,6 @@ namespace BoscaliSummer.Modules.Events.Presentation
             directorBases.Set(0f, "—", AvState.Inert);
             directorSupers.Set(0f, "—", AvState.Inert);
 
-            // While the theater is quiet one line says what the director holds on call: the authored catalog, counted by tier.
             onCallRow = p.Add(new AvRow(p.Content));
             onCallRow.Help = "ON CALL: the dispatches in the director's authored catalog by tier. Their dossiers are in the EVENTS drawer on DESK.";
             EventDefinition[] catalog = EventCatalog.All;
@@ -202,7 +180,6 @@ namespace BoscaliSummer.Modules.Events.Presentation
 
         private void BuildDeskPage(AvFlow p)
         {
-            // A two-column directory keeps long shelf names legible beside their record counts.
             archiveSection = p.Section(AvIcon.Database, "FIELD ARCHIVE", "RECORDS HELD");
             tiles = new ArchiveTilePart[ArchiveShelf.Count];
             for (int i = 0; i < tiles.Length; i++)
@@ -214,7 +191,6 @@ namespace BoscaliSummer.Modules.Events.Presentation
             }
             for (int i = 0; i < tiles.Length; i += 2) p.Row(tiles[i], tiles[i + 1]);
 
-            // The case file takes the page's spare height only while it has a poster to show.
             deskCase = p.Add(new EventCaseFilePart(p.Content));
             deskCase.Help = "CASE FILE: the running dispatch, or the last one filed: poster, tier, target, price effect and time left. Older dossiers are in the EVENTS drawer.";
             BindNoCase();
@@ -227,7 +203,6 @@ namespace BoscaliSummer.Modules.Events.Presentation
             deskCaseAction.SetShown(false);
         }
 
-        /// <summary>The desk before the director has issued anything this mission.</summary>
         private void BindNoCase() =>
             deskCase.Bind("NO CASE FILED", "AWAITING DIRECTOR REPORT",
                 "A case opens when the director issues a dispatch. The last one closed stays on file.",
@@ -246,8 +221,6 @@ namespace BoscaliSummer.Modules.Events.Presentation
                 if (all[i].Id == id) return i;
             return -1;
         }
-
-        // ---- Refresh ---------------------------------------------------------------------
 
         private void Refresh()
         {
@@ -268,7 +241,6 @@ namespace BoscaliSummer.Modules.Events.Presentation
             float secondsLeft = current != null ? current.EndsAtMissionTime - now : 0f;
             AvState effectState = EffectState(summary, aimedAtLocal);
 
-            // One readout line: COST and RESET are this side's prices (x1.00 is normal), LEFT the dispatch's clock, FILED the finished count.
             string log = "FILED " + (historyOff ? "OFF" : AvNum.Fixed(history.Count, 0) + "/" + AvNum.Fixed(historyCapacity, 0));
             liveSection.SetCaption(current == null ? "NO ACTIVE EVENT · " + log
                 : "COST " + MultiplierLabel(multiplier) + (aimedAtLocal ? " YOU" : " THEM") + " · RESET " + MultiplierLabel(cooldown) +
@@ -298,7 +270,6 @@ namespace BoscaliSummer.Modules.Events.Presentation
 
             if (current != null)
             {
-                // One effect line replaces the three pills; the price and reset numbers are on the LIVE DISPATCH line.
                 string tempo = aimedAtLocal && !string.IsNullOrEmpty(current.TempoSummary) ? current.TempoSummary : "";
                 hero.SetEffect(EffectText(current, summary, aimedAtLocal) + (tempo.Length > 0 ? " · " + tempo : "") +
                     " · " + (aimedAtLocal ? "YOUR SIDE" : "NOT YOUR SIDE"), effectState);
@@ -306,7 +277,7 @@ namespace BoscaliSummer.Modules.Events.Presentation
             }
 
             onCallRow.SetShown(current == null);
-            // Only the open page is refreshed (the desk counts walk the whole encyclopedia); a tab switch catches up within one interval.
+
             if (console.CurrentPage == TabDispatch) RefreshTimeline(current, history, now, historyOff);
             if (console.CurrentPage == TabDesk) RefreshDesk(current, history, now);
             string cabinet = RefreshCabinet();
@@ -323,7 +294,7 @@ namespace BoscaliSummer.Modules.Events.Presentation
         private void RefreshTimeline(ActiveEventView current, IReadOnlyList<ActiveEventView> history, float now, bool historyOff)
         {
             int shown = Mathf.Min(history.Count, Mathf.Min(historyCapacity, EventTimelinePart.Capacity));
-            // A scripted superevent needs the room for its beats, so the rows step back to three while it runs.
+
             int limit = current != null && current.IsSuper && current.Steps.Count > 0 ? 3 : VisibleLogRows;
             int rows = Mathf.Min(shown, limit);
             timeline.SetNote(historyOff ? "HISTORY OFF" : "NO DISPATCHES FILED");
@@ -359,7 +330,7 @@ namespace BoscaliSummer.Modules.Events.Presentation
                 }
                 archiveSection.SetCaption(AvNum.Thousands(held) + " RECORDS HELD");
             }
-            // A filed case shows its 16:9 poster; an empty file stays one row over the console ground.
+
             bool wide = file != null;
             if (deskCase.Wide != wide)
             {
@@ -384,7 +355,6 @@ namespace BoscaliSummer.Modules.Events.Presentation
             }
         }
 
-        /// <summary>The director posture as three rings: posture, ground custody, supers fired.</summary>
         private void RefreshDirector()
         {
             TheaterBalance balance = events.Balance;
@@ -409,7 +379,6 @@ namespace BoscaliSummer.Modules.Events.Presentation
                 AvNum.Fixed(balance.LeaderBases, 0) + ":" + AvNum.Fixed(balance.LoserBases, 0), AvState.Info);
         }
 
-        /// <summary>The card's effect line, from this player's point of view.</summary>
         private static string EffectText(ActiveEventView view, string summary, bool aimedAtLocal)
         {
             if (!aimedAtLocal) return "NO EFFECT ON YOUR SIDE";
@@ -418,13 +387,9 @@ namespace BoscaliSummer.Modules.Events.Presentation
                 : summary;
         }
 
-        /// <summary>
-        /// The hero's plain-language effect, visible without hovering, or a cancellation notice.
-        /// </summary>
         private static string Consequence(ActiveEventView view, bool aimedAtLocal) =>
             view != null && !view.TargetResolved ? "TARGET LOST · ORDERS CANCELLED" : ConsequenceHelp(view, aimedAtLocal);
 
-        /// <summary>Plain words for what the live effect means, for hover help.</summary>
         private static string ConsequenceHelp(ActiveEventView view, bool aimedAtLocal)
         {
             if (view == null) return "";
@@ -458,7 +423,6 @@ namespace BoscaliSummer.Modules.Events.Presentation
             return "MINOR";
         }
 
-        /// <summary>The narrow column form of the target label, for the history rows.</summary>
         private static string ShortTarget(string target)
         {
             if (target == "HARD-PRESSED SIDE") return "LOSING SIDE";
@@ -466,7 +430,6 @@ namespace BoscaliSummer.Modules.Events.Presentation
             return target;
         }
 
-        /// <summary>Colour a tier's rail: weather recedes, a medium warns, a super is an alert.</summary>
         internal static AvState TierState(string tier) =>
             tier == "SUPEREVENT" ? AvState.Danger
             : tier == "MEDIUM" ? AvState.Caution
@@ -475,14 +438,12 @@ namespace BoscaliSummer.Modules.Events.Presentation
         private static bool IsNeutral(string summary) =>
             string.IsNullOrEmpty(summary) || summary == "NO EFFECT";
 
-        /// <summary>The state a live effect carries; the word always says the same (R1).</summary>
         private static AvState EffectState(string summary, bool aimedAtLocal)
         {
             if (!aimedAtLocal || IsNeutral(summary)) return AvState.Inert;
             return summary[0] == '+' ? AvState.Danger : AvState.Ready;
         }
 
-        /// <summary>Compact age/duration; event windows are minutes, not hours, at this scale.</summary>
         private static string Duration(float seconds)
         {
             double total = Math.Max(0, Math.Ceiling(seconds));

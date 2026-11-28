@@ -7,27 +7,17 @@ using UnityEngine.Rendering;
 
 namespace BoscaliSummer.Modules.Vanguard.Presentation
 {
-    /// <summary>
-    /// CG-9 HAMILCAR on every peer (design/vanguard-remake/hamilcar.md section 4; joints: hamilcar-model-v6.md section 3):
-    /// the folding outer wing panels, the propeller, the visor and the ramp follow HamilcarProfile.Pose; the Hexhound in
-    /// the pod (the sibling "Payload") rolls off the nose and is hidden the moment the live unit takes over; the empty
-    /// shell sinks away at the end. The Wing joint (centre section, booms, tail) is a fixed frame and is never turned.
-    /// The host reads the exact phase off its flight. A client has no flight and reads the same phases off what the glider
-    /// is seen doing. The launching pilot also gets the vg.hamilcar line and notices (HamilcarHud).
-    /// </summary>
     internal sealed class HamilcarVisuals : MonoBehaviour
     {
-        private const float ProbeSeconds = 0.2f; // 5 Hz: a client's look at the ground, and the launcher's HUD line
-        private const float SeenSlack = 0.3f;    // m and m/s: a synced position a little off still reads as down and stopped
+        private const float ProbeSeconds = 0.2f;
+        private const float SeenSlack = 0.3f;
         private const float HuskSink = 1f, HuskSinkSeconds = 3f;
-        // Roll-off, from hamilcar-model-v6.md: the deck the wheels stand on (top z 0.20) above the ground under the keel, then
-        // metres of travel from the seat (y 0) to the ramp hinge (y 1.56) and to the foot of the 0.97 m ramp once it has
-        // dropped 100 deg from upright, 10 deg below level: 1.56 + 0.97 x cos 10 deg = 2.515 (the model measures 2.514).
+
         private const float Deck = 0.20f + HamilcarProfile.RestHeight, RampTop = 1.56f, RampFoot = RampTop + 0.97f * 0.985f;
-        private const float WheelRadius = 0.324f; // Hexhound wheel, as measured for the cradle (VanguardBuilder.hamilcar.cs)
+        private const float WheelRadius = 0.324f;
 
         private static readonly string[] AxleNames = { "axle1", "axle2", "axle3" };
-        private static bool warned; // one rig warning a session, not one a glider
+        private static bool warned;
 
         private Missile missile;
         private VanguardFlight flight;
@@ -37,7 +27,7 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
         private RigJoint outerL, outerR, visor, ramp, prop;
         private float propAngle;
         private readonly RigJoint[] axles = new RigJoint[AxleNames.Length];
-        // Outer axles ahead of and behind the Hexhound's origin, measured off the rig; one without axles follows the track as a point.
+
         private float axleFront = 0.01f, axleRear = -0.01f;
         private float rolled, rollGround;
         private HamilcarPhase phase;
@@ -52,10 +42,8 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
         private Light bayLight;
         private AudioSource sfx;
 
-        /// <summary>Sim hook: the cradle Hexhound was handed over to the live unit (or never drew).</summary>
         internal bool PayloadHidden { get; private set; }
 
-        /// <summary>Sim hook: the cradle Hexhound's renderers that draw right now (active, enabled, with a mesh).</summary>
         internal int PayloadRenderers
         {
             get
@@ -86,7 +74,7 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
             visual = body.Find("VanguardVisual");
             if (visual != null) visualRest = visual.localPosition;
             Transform[] parts = visual != null ? visual.GetComponentsInChildren<Transform>(true) : new Transform[0];
-            // Model +X is the glider's right, +Y its forward, +Z its up. The stow axes are kept in that Unity frame already.
+
             outerL = RigJoint.Find(parts, "WingOuterL", body.TransformDirection(HamilcarProfile.OuterAxisL), ref missing);
             outerR = RigJoint.Find(parts, "WingOuterR", body.TransformDirection(HamilcarProfile.OuterAxisR), ref missing);
             visor = RigJoint.Find(parts, "Visor", body.right, ref missing);
@@ -115,7 +103,7 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
                 Plugin.Logger?.LogWarning("[Vanguard] HAMILCAR rig has no " + missing + ": those parts stay still");
             }
             if (!Application.isBatchMode) SetupFx();
-            // Stowed from the very first frame: it leaves the hold with the outer panels folded back beside the booms.
+
             Apply(HamilcarProfile.Pose(HamilcarPhase.Release, glider.timeSinceSpawn, 0f));
         }
 
@@ -143,7 +131,6 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
             sfx.dopplerLevel = 0f;
             sfx.playOnAwake = false;
 
-            // shortcut: world-space slide dust/sparks live 1.4 s on the glider transform; parent under Datum.origin if long-lived ground FX are added.
             if (SmokeFx.Puff != null)
                 slideDust = CreateParticleLayer("SlideDust", SmokeFx.Puff, 128, ParticleSystemSimulationSpace.World, ParticleSystemRenderMode.Billboard, -0.08f);
             if (GlowFx.Glow != null)
@@ -246,7 +233,7 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
                 return;
             }
             float age = missile.timeSinceSpawn, phaseAge;
-            if (flight == null) VanguardRegistry.TryGet(missile, out flight); // made after Attach, and only where the glider is simulated
+            if (flight == null) VanguardRegistry.TryGet(missile, out flight);
             if (flight != null)
             {
                 flight.HamilcarState(out phase, out phaseAge, out float rangeToSpot, out flightShort, out _);
@@ -349,9 +336,6 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
             }
         }
 
-        // A client's estimate: the same phase machine, fed by what the glider is seen doing. Height stands in for the
-        // distance to touchdown (the approach is a fixed line down from the gate, and the two thresholds sit just under the
-        // floors the flight holds in Glide and Final). Speed comes from GlobalPosition, so an origin shift is not a jump.
         private float Observe(float age)
         {
             float now = Time.time;
@@ -367,7 +351,7 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
                     hit.point.y > Datum.LocalSeaY;
                 agl = at.y - (ground ? hit.point.y : Datum.LocalSeaY);
             }
-            // Standing still under the flare height is down, whatever the synced height says.
+
             float height = speed <= SeenSlack && agl < HamilcarProfile.FlareHeight ? 0f : agl - SeenSlack;
             float distance = height > HamilcarProfile.GateHeight - 2f ? HamilcarProfile.GateRange + 1f
                 : height > HamilcarProfile.FlareHeight - 0.5f ? HamilcarProfile.FlareRange + 1f : 0f;
@@ -382,29 +366,23 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
 
         private void Apply(HamilcarPose pose)
         {
-            // Unity turns the other way round from the model's right-handed angles (the rule is written out at
-            // HamilcarProfile.OuterStow). Each outer panel swings aft onto its edge beside its boom; the Wing joint stays put.
             outerL.Turn(HamilcarProfile.OuterStow * pose.Fold);
             outerR.Turn(HamilcarProfile.OuterStow * pose.Fold);
-            visor.Turn(-85f * pose.Visor); // nose up
-            ramp.Turn(100f * pose.Ramp);   // from upright down onto the ground
-            // Turn takes an absolute angle, so the propeller keeps a running one (rpm x 6 = deg/s); a still propeller writes nothing.
+            visor.Turn(-85f * pose.Visor);
+            ramp.Turn(100f * pose.Ramp);
+
             if (pose.Spin > 0f) prop.Turn(propAngle = Mathf.Repeat(propAngle + HamilcarProfile.PropRpm * 6f * pose.Spin * Time.deltaTime, 360f));
             Roll(pose.Roll * HamilcarProfile.RollOff);
         }
 
-        // Height of the wheel track over the ground under the keel, t metres ahead of the seat: deck, ramp, then the ground found ahead.
         private float Track(float t) =>
             Deck * (1f - Mathf.InverseLerp(RampTop, RampFoot, t)) + rollGround * Mathf.InverseLerp(RampFoot, HamilcarProfile.RollOff, t);
 
-        // The Hexhound drives off the nose along the glider's forward. Its outer axles ride the track, so it noses down the
-        // ramp and levels out on the ground; the wheels turn with the distance.
         private void Roll(float metres)
         {
             if (metres == rolled || payload == null) return;
             if (rolled == 0f)
             {
-                // One look at the ground it rolls onto: the glider is pinned by now, so the answer holds for the whole roll.
                 Vector3 end = body.TransformPoint(payloadRest + Vector3.forward * HamilcarProfile.RollOff);
                 if (Physics.Raycast(end + Vector3.up * 5f, Vector3.down, out RaycastHit hit, 12f, (int)PhysicsLayers.StaticsMask))
                     rollGround = Mathf.Clamp(body.InverseTransformPoint(hit.point).y + HamilcarProfile.RestHeight, -1f, 1f);
@@ -421,16 +399,15 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
         {
             if (!PayloadHidden)
             {
-                PayloadHidden = true; // the live Hexhound takes over here
+                PayloadHidden = true;
                 if (payload != null) payload.gameObject.SetActive(false);
                 if (mine) HamilcarHud.Notice(HudTone.Info, HamilcarProfile.DownText, HamilcarProfile.DownDetail);
             }
-            // The empty shell sinks away over its last seconds. Nothing is put back: the unit is removed.
+
             float sink = Mathf.InverseLerp(VanguardFlight.HamilcarHusk - HuskSinkSeconds, VanguardFlight.HamilcarHusk, husked);
             if (sink > 0f && visual != null) visual.localPosition = visualRest + body.InverseTransformVector(Vector3.down * (HuskSink * sink));
         }
 
-        // The launching pilot's line at 5 Hz (the board keeps a line 1.5 s after its last Set). An AI launcher has no HUD.
         private void Hud()
         {
             nextHud = Time.unscaledTime + ProbeSeconds;
@@ -449,7 +426,6 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
             }
         }
 
-        // SHORT, once at release: the flight's own verdict on the host, the same sum from the synced target on a client.
         private void ShortNotice(GlobalPosition here)
         {
             if (!UnitRegistry.TryGetUnit(missile.targetID, out Unit target) || target == null) return;
@@ -460,16 +436,13 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
                     HamilcarProfile.ShortDetail(new Vector2(aim.x - centre.x, aim.z - centre.z).magnitude));
         }
 
-        // Gone before the Hexhound was out: lost. The host's flight outlives its registry entry and says whether it gave the
-        // glider up itself (no landing zone, water under the belly) or something killed it.
         private void Gone()
         {
             enabled = false;
             if (!mine) return;
             if (flight != null) flight.HamilcarState(out phase, out _, out _, out _, out _);
             if (phase == HamilcarPhase.Husk) return;
-            // ponytail: a client only sees it vanish. A glider given up for want of a landing zone goes at LostHeight, so that
-            // height is the tell; a phase byte from the host would settle it if the guess ever misleads.
+
             bool gaveUp = flight != null ? phase == HamilcarPhase.Lost
                 : phase < HamilcarPhase.Slide && Mathf.Abs(agl - HamilcarProfile.LostHeight) < 6f;
             HamilcarHud.Notice(HudTone.Warning, HamilcarProfile.LostText, HamilcarProfile.LostDetail(!gaveUp));

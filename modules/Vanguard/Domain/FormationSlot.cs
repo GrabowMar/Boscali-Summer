@@ -2,7 +2,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Vanguard.Domain
 {
-    /// <summary>REMORA wing slots: alternating starboard/port echelon behind the launcher.</summary>
     internal static class FormationSlot
     {
         public static Vector3 Local(int slot)
@@ -12,7 +11,6 @@ namespace BoscaliSummer.Modules.Vanguard.Domain
             return new Vector3(side * (45f + 30f * rank), 5f * rank, -55f - 35f * rank);
         }
 
-        /// <summary>MANTA slots: the same echelon, wider, higher and further back, so the big drone never sits where a REMORA does.</summary>
         public static Vector3 BigLocal(int slot)
         {
             int rank = slot / 2;
@@ -20,7 +18,6 @@ namespace BoscaliSummer.Modules.Vanguard.Domain
             return new Vector3(side * (120f + 60f * rank), 12f + 6f * rank, -80f - 50f * rank);
         }
 
-        /// <summary>Lowest slot no live drone holds, so a lost wingman's slot is refilled first.</summary>
         public static int FirstFree(System.Collections.Generic.ICollection<int> used)
         {
             int slot = 0;
@@ -28,7 +25,6 @@ namespace BoscaliSummer.Modules.Vanguard.Domain
             return slot;
         }
 
-        /// <param name="span">Launcher span: a launcher wider than 60 m (the KY-44) pushes every slot clear of its own wings.</param>
         public static Vector3 World(Vector3 position, Vector3 forward, Vector3 right, Vector3 up, int slot, bool big, float span = 0f)
         {
             Vector3 local = big ? BigLocal(slot) : Local(slot);

@@ -7,25 +7,19 @@ using BoscaliSummer.Modules.Support.Domain.Space;
 
 namespace BoscaliSummer.Modules.Support.Domain.Sof
 {
-    /// <summary>What OVERLORD needs from the live game that the SOF desk does not know. The runtime implements it over the real enemy world; the offline sims over a scripted one.</summary>
     internal interface ISofWatchWorld
     {
-        /// <summary>Connected humans of the faction.</summary>
         int Humans { get; }
 
-        /// <summary>RECON reveals ground units through a native sighting (the same path a SPACE scan uses), so a faction with no humans may not run it.</summary>
         bool AllowRecon { get; }
 
-        /// <summary>The vanilla value and weight class of a revealed ground contact; false when the host cannot resolve the unit.</summary>
         bool TryGround(in SofTarget target, out float value, out WatchKind kind);
 
-        /// <summary>The faction's CYBER holds a node within 12 km of the point (the odds' ring boost).</summary>
         bool CyberNear(float x, float z);
     }
 
     internal enum SofWatchAction : byte { None = 0, Raise = 1, Mission = 2, Order = 3, Sweep = 4 }
 
-    /// <summary>Why OVERLORD did nothing on a think. None when it acted.</summary>
     internal enum SofWatchWhy : byte { None, NotDue, Paced, Suspended, NoCamp, NoSlot, NoWork, Waiting, Resting, Failed }
 
     internal readonly struct SofWatchPlan
@@ -49,12 +43,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Sof
         internal static SofWatchPlan Idle(SofWatchWhy why) => new SofWatchPlan(SofWatchAction.None, why);
     }
 
-    /// <summary>
-    /// WATCH OFFICER OVERLORD for SOF (spec section 4), one faction. It works the same <see cref="SofDesk"/> a human operator does, as the reserved identity: it keeps at most one team of its own
-    /// in the field, taken from the pool the TEAM builds raise (it raises none itself: ruling R8), sends it to LASE or RECON a high-value revealed contact near the front or to SABOTAGE a revealed enemy anchor when the
-    /// odds are at least 55 %, and steers it with PUSH, HOLD and EXFIL by its exposure. It sees only <see cref="SofDesk.Visible"/> (what the faction has really sighted) and it never orders the helicopter
-    /// lift: the lift is for human pilots. It has no wallet: missions are free. Bounded by the pacer.
-    /// </summary>
     internal sealed class SofWatchBrain : WatchBrainBase
     {
         public const float ThinkSeconds = 2f, HighValueScore = 10f, NearFrontMeters = 20000f, MaxEtaSeconds = 900f, SabotageCooldownSeconds = 600f,
@@ -72,7 +60,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Sof
         private float lastExposure = -1f, lastExposureAt;
         private int lastSlot = -1;
 
-        /// <summary>The SOF front's directive and focus pin (the host sets it every tick; neutral = RECON, the rule as it always was).</summary>
         public DirectorBias Bias = DirectorBias.Neutral(Front.Sof);
 
         public int Raises, Missions, Orders, Sweeps, Failures, Thinks;
@@ -87,8 +74,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Sof
             Raises = Missions = Orders = Sweeps = Failures = Thinks = 0;
             Last = default;
         }
-
-        // ---- The think -------------------------------------------------------------------------
 
         public SofWatchPlan Step(SofDesk desk, ISofWatchWorld world, WatchPacer pacer, bool aiFaction, float now)
         {
@@ -109,8 +94,8 @@ namespace BoscaliSummer.Modules.Support.Domain.Sof
             SofWatchPlan sweep = SweepPlan(desk, now);
             if (sweep.Action != SofWatchAction.None) return sweep;
             SofTeam team = Mine(desk);
-            pacer.SetUrgent(WatchDomain.Sof, false); // refreshed below only while a team is in danger: a stale reservation would hold CYBER off the shared limiter
-            if (team == null) return SofWatchPlan.Idle(SofWatchWhy.Waiting); // ruling R8: no free raise, pool teams come only from TEAM builds
+            pacer.SetUrgent(WatchDomain.Sof, false);
+            if (team == null) return SofWatchPlan.Idle(SofWatchWhy.Waiting);
             if (team.Slot != lastSlot) { lastSlot = team.Slot; lastExposure = -1f; }
             float prior = lastExposure, priorAt = lastExposureAt;
             lastExposure = team.Exposure; lastExposureAt = now;
@@ -123,11 +108,10 @@ namespace BoscaliSummer.Modules.Support.Domain.Sof
                 case TeamState.Ready:
                     return ReadyPlan(desk, world, team, now);
                 default:
-                    return SofWatchPlan.Idle(SofWatchWhy.Waiting); // raising, recovering, pinned (the COVER post is up) or carried by a human pilot
+                    return SofWatchPlan.Idle(SofWatchWhy.Waiting);
             }
         }
 
-        /// <summary>Defence first: a QRF rolls on hostile teams near our sites when one can. HOLD rolls it at once; otherwise OVERLORD lets the first one stay <see cref="SweepAfterSeconds"/> (the raider's window; an operator can always sweep sooner).</summary>
         private SofWatchPlan SweepPlan(SofDesk desk, float now)
         {
             int n = desk.Hostiles.Count;
@@ -138,10 +122,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Sof
             return new SofWatchPlan(SofWatchAction.Sweep, SofWatchWhy.None, 0, MissionKind.None, 0, TeamVerb.Cancel, 0f, 0f, WatchCode.SofSweep, n, 0);
         }
 
-        /// <summary>
-        /// OVERLORD's team: a pool team (TRAIN TEAM, or one back from an operator). A team an operator has tasked answers to that operator and is never picked here; a Lost one
-        /// (still active while it lingers) is skipped so it never blocks the next pool team (ruling R17).
-        /// </summary>
         private SofTeam Mine(SofDesk desk)
         {
             for (int i = 0; i < desk.Teams.Length; i++)
@@ -152,14 +132,12 @@ namespace BoscaliSummer.Modules.Support.Domain.Sof
             return null;
         }
 
-        // ---- Missions --------------------------------------------------------------------------
-
         private SofWatchPlan ReadyPlan(SofDesk desk, ISofWatchWorld world, SofTeam team, float now)
         {
             bool away = BaseDistance(desk, team) > StrandedMeters;
             if (team.Ammo + 0.01f < SofDesk.AmmoPerMission)
                 return away ? Exfil(team, WatchCode.SofExfilDone, (int)Math.Round(team.Ammo)) : SofWatchPlan.Idle(SofWatchWhy.Waiting);
-            // A hot team does not start a new mission: out in the field it goes home to cool off, at the camp it waits until the exposure has fallen.
+
             if (team.Exposure > ReadyMaxExposure) return away ? Exfil(team, WatchCode.SofExfilDone, (int)Math.Round(team.Ammo)) : SofWatchPlan.Idle(SofWatchWhy.Waiting);
             SofWatchPlan pick = Choose(desk, world, team, now);
             if (pick.Action != SofWatchAction.None) return WithSlot(pick, team.Slot);
@@ -172,11 +150,10 @@ namespace BoscaliSummer.Modules.Support.Domain.Sof
             return new SofWatchPlan(p.Action, p.Why, slot, p.Mission, p.TargetId, p.Verb, p.X, p.Z, p.Code, a, p.B);
         }
 
-        /// <summary>The best mission for this team from what the faction has revealed: SABOTAGE an anchor at 55 % or better, else LASE a high-value contact near the front, else RECON a contact near the front.</summary>
         private SofWatchPlan Choose(SofDesk desk, ISofWatchWorld world, SofTeam team, float now)
         {
             IReadOnlyList<SofTarget> visible = desk.Visible;
-            // SABOTAGE: the highest odds, then the more valuable anchor, then the nearer one.
+
             if (now - sabotageAt >= SabotageCooldownSeconds * Bias.SabotageCooldownScale)
             {
                 int bestIndex = -1, bestOdds = 0, bestRank = 0;
@@ -186,7 +163,7 @@ namespace BoscaliSummer.Modules.Support.Domain.Sof
                     if (t.Kind != TargetKind.Anchor || Backed(t.Id) || !Reachable(team, t) || RevealedNear(visible, world, t, RiskRadiusMeters, false) > MaxRevealedNear) continue;
                     int odds = SofRules.Odds(team.Exposure, RevealedNear(visible, world, t, ArmourRadiusMeters, true), false, SofRules.Exploit(t.Kind, t.Sub), world.CyberNear(t.X, t.Z));
                     if (odds < Bias.MinSabotageOdds) continue;
-                    int rank = odds + Bias.OddsBonus(t.X, t.Z); // the focus pin ranks a target higher, it never lowers the bar
+                    int rank = odds + Bias.OddsBonus(t.X, t.Z);
                     if (bestIndex < 0 || rank > bestRank || (rank == bestRank && AnchorRank(t.Sub) > AnchorRank(visible[bestIndex].Sub)) ||
                         (rank == bestRank && AnchorRank(t.Sub) == AnchorRank(visible[bestIndex].Sub) && t.Id < visible[bestIndex].Id)) { bestIndex = i; bestOdds = odds; bestRank = rank; }
                 }
@@ -196,7 +173,7 @@ namespace BoscaliSummer.Modules.Support.Domain.Sof
                     return new SofWatchPlan(SofWatchAction.Mission, SofWatchWhy.None, team.Slot, MissionKind.Sabotage, t.Id, TeamVerb.Cancel, t.X, t.Z, WatchCode.SofSabotage, ((int)t.Sub << 2) | (team.Slot & 3), bestOdds);
                 }
             }
-            // LASE or RECON: ground contacts only, ranked like SPACE ranks a MARK (value x weight x nearness to the front).
+
             int pickIndex = -1; float pickScore = float.NegativeInfinity;
             for (int i = 0; i < visible.Count; i++)
             {
@@ -213,7 +190,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Sof
                 return new SofWatchPlan(SofWatchAction.Mission, SofWatchWhy.None, team.Slot, MissionKind.Lase, g.Id, TeamVerb.Cancel, g.X, g.Z, WatchCode.SofLase, team.Slot, km);
             if (world.AllowRecon && Bias.AllowRecon)
             {
-                // RECON takes a point, not a unit: the team stops 900 m short of the contact (inside the 1 km exposure circle but well inside the 2 km reveal radius), instead of walking onto it.
                 float px = g.X, pz = g.Z, d = SofRules.Distance(team.X, team.Z, g.X, g.Z);
                 if (d > ReconStandOffMeters) { float k = (d - ReconStandOffMeters) / d; px = team.X + (g.X - team.X) * k; pz = team.Z + (g.Z - team.Z) * k; }
                 if (!ReconRecent(px, pz, now))
@@ -222,10 +198,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Sof
             return SofWatchPlan.Idle(SofWatchWhy.NoWork);
         }
 
-        /// <summary>
-        /// Revealed ground contacts within <paramref name="radius"/> of the target (itself excluded), or only the armoured ones. It reads what the faction has really sighted and nothing else:
-        /// the enemy units OVERLORD has not seen are discovered the hard way, by the team's exposure.
-        /// </summary>
         private static int RevealedNear(IReadOnlyList<SofTarget> visible, ISofWatchWorld world, in SofTarget at, float radius, bool armouredOnly)
         {
             int n = 0;
@@ -244,32 +216,28 @@ namespace BoscaliSummer.Modules.Support.Domain.Sof
         private static bool Reachable(SofTeam team, in SofTarget t) =>
             SofRules.Distance(team.X, team.Z, t.X, t.Z) / SofRules.SpeedMetresPerSecond <= MaxEtaSeconds * SofRules.PushSpeedFactor;
 
-        // ---- Steering --------------------------------------------------------------------------
-
         private SofWatchPlan SteerPlan(SofTeam team, float prior, float priorAt, WatchPacer pacer, bool aiFaction, float now)
         {
             bool rising = prior >= 0f && team.Exposure > prior + RisingEpsilon;
             int exposure = (int)Math.Round(team.Exposure);
-            // Where the exposure will stand by the time OVERLORD may act again: its climb so far, over the think cadence plus the pacer's wait (30 s shared for an AI faction).
+
             float rate = prior >= 0f && now > priorAt ? (team.Exposure - prior) / (now - priorAt) : 0f;
             float projected = team.Exposure + Math.Max(0f, rate) * (ThinkSeconds + 1f + pacer.WaitSeconds(WatchDomain.Sof, aiFaction, now));
-            // A team that would be pinned inside one full AI gap needs the shared limiter now, and so does one on its last 1.6 km to a target (the exposure circle starts 1 km out and can climb
-            // several points a second): CYBER may not take the limiter from under it.
+
             bool moving = team.State == TeamState.Moving || team.State == TeamState.OnSite;
             bool approaching = team.State == TeamState.Moving && team.HasDest && SofRules.Distance(team.X, team.Z, team.DestX, team.DestZ) <= ApproachMeters;
             pacer.SetUrgent(WatchDomain.Sof, aiFaction && moving && (approaching || (team.Exposure >= UrgentFloor && rising && team.Exposure + rate * (ThinkSeconds + 1f + WatchPacer.AiGap()) >= ProjectedExfil)));
-            // A team that can still reach its target, hold there and end under the ceiling at the exposure rate it is climbing now is not withdrawn at 40 %: a lightly defended target is reachable.
-            // The projected-95 % safety below still withdraws it whenever the pin is about to land inside one pacing wait.
+
             bool committed = Committed(team, rate);
             if (team.State != TeamState.Returning && ((team.Exposure >= ExfilAt && rising && !committed) || (team.Exposure >= ProjectedFloor && projected >= ProjectedExfil)))
                 return Exfil(team, WatchCode.SofExfil, exposure);
             if (team.HoldOn && team.Exposure <= ResumeBelow) return Verb(team, TeamVerb.Hold, WatchCode.SofResume, exposure);
-            // Inside a defended circle a push costs more exposure per metre than walking (x1.5 rate for x1.5 speed against a fixed recovery): slow down while climbing, and recover on site.
+
             if (team.PushOn && rising && committed) return Verb(team, TeamVerb.Push, WatchCode.SofResume, exposure);
             if (team.State == TeamState.OnSite && !team.HoldOn && rising && committed && team.Exposure >= OnSiteHoldAt) return Verb(team, TeamVerb.Hold, WatchCode.SofHold, exposure);
-            // A climbing exposure is about to be a withdrawal: the slot is kept for that rather than spent on slowing down.
+
             if (team.PushOn && !rising && team.Exposure >= PushStopAbove) return Verb(team, TeamVerb.Push, WatchCode.SofResume, exposure);
-            // HOLD only lets exposure fall (twice as fast) when nothing is near: a rising exposure means enemies are in range and standing still would only pin the team, so that case withdrew above.
+
             if (team.State == TeamState.Moving && !team.HoldOn && !rising && team.Exposure >= HoldAt) return Verb(team, TeamVerb.Hold, WatchCode.SofHold, exposure);
             bool far = team.HasDest && SofRules.Distance(team.X, team.Z, team.DestX, team.DestZ) >= PushMinMeters;
             if ((team.State == TeamState.Moving || team.State == TeamState.Returning) && !team.PushOn && !team.HoldOn && team.Exposure <= PushBelow && far)
@@ -282,7 +250,7 @@ namespace BoscaliSummer.Modules.Support.Domain.Sof
             if (team.Mission == MissionKind.None || (team.State != TeamState.Moving && team.State != TeamState.OnSite)) return false;
             float eta = team.State == TeamState.Moving && team.HasDest
                 ? SofRules.Distance(team.X, team.Z, team.DestX, team.DestZ) / (SofRules.SpeedMetresPerSecond * (team.PushOn ? SofRules.PushSpeedFactor : 1f)) : 0f;
-            // On site OVERLORD HOLDs (twice the recovery), so the exposure that matters is the one the team brings to the target, plus a margin for the reaction time.
+
             return team.Exposure + Math.Max(0f, rate) * eta + CommitMargin <= CommitCeiling;
         }
 
@@ -297,8 +265,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Sof
             for (int i = 0; i < desk.Held.Count; i++) best = Math.Min(best, SofRules.Distance(team.X, team.Z, desk.Held[i].X, desk.Held[i].Z));
             return float.IsInfinity(best) ? SofRules.Distance(team.X, team.Z, team.HomeX, team.HomeZ) : best;
         }
-
-        // ---- Execute ---------------------------------------------------------------------------
 
         private SofWatchPlan Execute(SofDesk desk, in SofWatchPlan plan, WatchPacer pacer, bool aiFaction, float now)
         {
@@ -332,8 +298,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Sof
             }
             return new SofWatchPlan(plan.Action, SofWatchWhy.None, plan.Slot, plan.Mission, plan.TargetId, plan.Verb, plan.X, plan.Z, plan.Code, plan.A, plan.B, r.Outcome);
         }
-
-        // ---- Memory ----------------------------------------------------------------------------
 
         private bool Backed(int id) => backoff.TryGetValue(id, out float until) && until > clock;
 

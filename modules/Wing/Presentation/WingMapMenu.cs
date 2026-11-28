@@ -6,12 +6,6 @@ using NOAvionics;
 
 namespace BoscaliSummer.Modules.Wing.Presentation
 {
-    /// <summary>
-    /// <see cref="IMapWingMenu"/>: the wing's lines on the map's right-click card. A wingman gets its badge, callsign and
-    /// state on top of the card and its own four orders; an enemy track gets ATTACK; bare ground gets GO HERE / ORBIT HERE.
-    /// Orders go to the WMC selection while WMC is open and has one, else the whole wing, through <see cref="WingOrders"/>
-    /// like every other caller (acks, refusals and networking behave the same).
-    /// </summary>
     internal sealed class WingMapMenu : IMapWingMenu
     {
         public bool TakesRightClick => WmcMapInput.TakesRightClick;
@@ -58,19 +52,17 @@ namespace BoscaliSummer.Modules.Wing.Presentation
                     () => WingOrders.Run(new WingOrder { Kind = OrderKind.Attack, Units = new[] { id }, Scope = scope }));
                 return;
             }
-            // The wing keeps its own height (NaN), as WMC's own right-click MOVE does: a map click says where, not how high.
+
             Waypoint at = Waypoint.At(ground.x, ground.z);
             Add(actions, "MOVE HERE", AvIcon.MapPin, () => WingOrders.Run(WingOrder.Tasked(WingTask.Move(at), scope)), true);
             Add(actions, "ORBIT HERE", AvIcon.Refresh, () => WingOrders.Run(WingOrder.Tasked(WingTask.Orbit(at), scope)), true);
         }
 
-        // The card's group label for the actions being added (one Fill at a time, on the main thread).
         private static string group;
 
         private static void Add(List<MapMenuAction> actions, string label, AvIcon icon, System.Action invoke, bool half = false) =>
             actions.Add(new MapMenuAction { Label = label, Group = group, Icon = icon, Invoke = invoke, Half = half });
 
-        /// <summary>The WMC selection while WMC is open and has one, else the whole wing.</summary>
         private static void Scope(out WingScope scope, out string who)
         {
             WmcPanel panel = WmcPanel.Instance;
@@ -109,7 +101,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             return null;
         }
 
-        /// <summary>Another faction's track; the clicked icon is already one the local faction sees.</summary>
         private static bool Hostile(Unit unit) =>
             unit != null && !unit.disabled && unit.NetworkHQ != null &&
             GameManager.GetLocalHQ(out FactionHQ hq) && hq != null && unit.NetworkHQ != hq;

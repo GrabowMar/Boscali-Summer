@@ -15,20 +15,7 @@ using BoscaliSummer.Core.Math;
 
 namespace BoscaliSummer.Modules.Comms.Presentation
 {
-    /// <summary>
-    /// The shared comms on the tactical map. Everything is parented to the map image, so it
-    /// pans and zooms with the terrain, and drawn in map-local units (world metres times the
-    /// map's display factor), so a circle drawn around a SAM site stays around it at any zoom.
-    /// Strokes and glyphs are counter-scaled to a constant screen width, like the trench and
-    /// front-line layers beside them.
-    ///
-    /// <para>Two meshes: <see cref="CommsInkGraphic"/> holds what rarely changes (drawings,
-    /// labels) and rebuilds on a board revision or a zoom step;
-    /// <see cref="CommsPulseGraphic"/> holds what moves (fresh pings breathing, the stroke
-    /// under the pen, the ruler) and rebuilds every frame only while something is moving.
-    /// Neither takes raycasts: the map's own icons stay clickable through the ink.</para>
-    /// </summary>
-    [DefaultExecutionOrder(101)] // After the map commits the displayed relief pose, or the ink trails a pan by a render.
+    [DefaultExecutionOrder(101)]
     internal sealed class CommsMapLayer : MonoBehaviour, ISceneService
     {
         private const int MaxTags = 48;
@@ -83,10 +70,6 @@ namespace BoscaliSummer.Modules.Comms.Presentation
 
         private void OnDestroy() => ResetForScene();
 
-        /// <summary>
-        /// The local pilot's landing zone, drawn with the comms ink so it sits on the map exactly like a ping.
-        /// Urban Combat owns the zone; this reads it through the Core contract and draws nothing without it.
-        /// </summary>
         internal static bool TryLandingZone(out float x, out float z)
         {
             x = z = 0f;
@@ -172,8 +155,6 @@ namespace BoscaliSummer.Modules.Comms.Presentation
             pulse = Layer<CommsPulseGraphic>(rect, "Pulse");
             pulse.Bind(manager, map);
 
-            // Comms read above the terrain overlays laid down before them. Command's front
-            // line re-asserts itself as the last sibling, and that is fine: it is thin.
             root.transform.SetAsLastSibling();
             root.SetActive(DynamicMap.mapMaximized);
             logger?.LogInfo("[COMMS] Tactical map layer initialized.");
@@ -195,9 +176,6 @@ namespace BoscaliSummer.Modules.Comms.Presentation
             return graphic;
         }
 
-        // ---- Tags --------------------------------------------------------------------------
-
-        /// <summary>Names under pings, the words of text labels, and the ruler.</summary>
         private void LayoutTags(CommsClientState state, float factor, float zoom)
         {
             usedTags = 0;
@@ -210,7 +188,6 @@ namespace BoscaliSummer.Modules.Comms.Presentation
                 Tag(CommsProjection.At(zoneX, zoneZ, factor), inverse, "LANDING ZONE", CommsMesh.Tone(CommsTone.Friendly),
                     new Vector2(0f, -22f), 11f, bold: true);
 
-            // Newest first, so a fresh ping always gets its name when the tags run out.
             IReadOnlyList<CommsItem> items = state.Board.Items;
             for (int i = items.Count - 1; i >= 0 && usedTags < MaxTags; i--)
             {
@@ -247,8 +224,6 @@ namespace BoscaliSummer.Modules.Comms.Presentation
             for (int i = usedTags; i < tags.Count; i++) tags[i].SetVisible(false);
         }
 
-        // Only caption plates move. Reserve every visible COM glyph before placing the
-        // newest-first caption pool; older calls must not land under a newer caption.
         private void PlaceTags(CommsClientState state, float factor)
         {
             Canvas canvas = root.GetComponentInParent<Canvas>();
@@ -310,7 +285,6 @@ namespace BoscaliSummer.Modules.Comms.Presentation
         }
     }
 
-    /// <summary>One counter-scaled caption on the map, on a dark plate so it reads over snow and sea alike.</summary>
     internal sealed class CommsMapTag
     {
         private const float Width = 260f;
@@ -343,7 +317,7 @@ namespace BoscaliSummer.Modules.Comms.Presentation
             plate.Stroke = 1f;
             plate.Bracket = 4f;
             plate.raycastTarget = false;
-            // Portal: hairline frame plus corner brackets in the caption's own tone.
+
             plate.Paint(AvStyleHost.FuiColor("ground", AvTheme.Ground).WithAlpha(0.7f), AvTheme.Hairline.WithAlpha(0.45f));
             plate.rectTransform.anchorMin = plate.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
             plate.rectTransform.pivot = new Vector2(0.5f, 0.5f);
@@ -370,7 +344,7 @@ namespace BoscaliSummer.Modules.Comms.Presentation
             if (text != value)
             {
                 text = value;
-                // Captions are player text, so they keep case: a prose role (or the strong mono for emphasis), never a caps role.
+
                 AvTextRole role = bold ? AvTextRole.DataStrong : size >= 12.5f ? AvTextRole.Prose : AvTextRole.ProseSmall;
                 AvType.Apply(label, role);
                 label.text = value;
@@ -436,10 +410,6 @@ namespace BoscaliSummer.Modules.Comms.Presentation
         }
     }
 
-    /// <summary>
-    /// The settled ink: strokes and text-label anchors. Rebuilt on a
-    /// board or panel revision and on zoom steps, never per frame.
-    /// </summary>
     internal sealed class CommsInkGraphic : MaskableGraphic
     {
         private const int MaxVertices = 60000;
@@ -475,8 +445,6 @@ namespace BoscaliSummer.Modules.Comms.Presentation
                 CommsMesh.Glyph(vh, "lz", zone, 11f * px, 1.35f * px, friendly, under: true);
             }
 
-            // Label anchors first, then strokes newest first, all out of one vertex budget: a
-            // heavy doodler can only lose their own oldest lines, never anyone's labels.
             for (int i = items.Count - 1; i >= 0 && vh.currentVertCount < MaxVertices; i--)
             {
                 CommsItem item = items[i];
@@ -497,7 +465,6 @@ namespace BoscaliSummer.Modules.Comms.Presentation
                 Stroke(vh, item.Points, factor, half + UnderExtra * px, CommsMesh.Under);
                 Stroke(vh, item.Points, factor, half, CommsMesh.Ink(item.Style, 235));
             }
-
         }
 
         private static void Stroke(VertexHelper vh, int[] points, float factor, float halfWidth, Color32 ink)
@@ -517,11 +484,6 @@ namespace BoscaliSummer.Modules.Comms.Presentation
                 StrokeCodec.Restore(points[index + 1]), factor);
     }
 
-    /// <summary>
-    /// What moves: pings breathing for their first seconds and fading at the end, the stroke
-    /// or shape under the pen, the ruler and a highlighted log position. Rebuilt each frame
-    /// only while one of those is on the map.
-    /// </summary>
     internal sealed class CommsPulseGraphic : MaskableGraphic
     {
         private const int MaxVertices = 60000;
@@ -540,7 +502,6 @@ namespace BoscaliSummer.Modules.Comms.Presentation
             SetVerticesDirty();
         }
 
-        /// <summary>Whether this frame needs a rebuild: something animates, or last frame drew and may need clearing.</summary>
         public bool Animating(float now)
         {
             if (manager == null) return false;
@@ -558,7 +519,7 @@ namespace BoscaliSummer.Modules.Comms.Presentation
             {
                 CommsItem item = items[i];
                 if (item.Kind != CommsItemKind.Ping || manager.State.IsMuted(item.Author)) continue;
-                // A call's ping rides on its caller's aircraft, so it moves for as long as it lives.
+
                 if (item.IsCall || now - item.Created < PulseSeconds || item.Expires - now < FadeSeconds) return true;
             }
             return false;
@@ -575,7 +536,6 @@ namespace BoscaliSummer.Modules.Comms.Presentation
             float now = Time.unscaledTime;
             CommsClientState state = manager.State;
 
-            // Newest first under one vertex budget: Unity UI blanks a mesh past 65k vertices.
             IReadOnlyList<CommsItem> items = state.Board.Items;
             for (int i = items.Count - 1; i >= 0 && vh.currentVertCount < MaxVertices; i--)
             {
@@ -584,7 +544,7 @@ namespace BoscaliSummer.Modules.Comms.Presentation
                 PingKind kind = CommsCatalog.Pings[item.Style];
                 Vector2 at = CommsProjection.At(item.X, item.Z, factor);
                 float fade = Mathf.Clamp01((item.Expires - now) / FadeSeconds);
-                // The other side's ALL pings wear one colour everywhere: tags, markers and here.
+
                 CommsTone ink = item.Faction != manager.LocalFaction ? CommsTone.Caution : kind.Tone;
                 Color32 tone = CommsMesh.Fade(CommsMesh.Tone(ink), fade);
                 float age = now - item.Created;

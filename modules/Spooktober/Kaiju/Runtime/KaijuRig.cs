@@ -3,11 +3,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Spooktober.Kaiju.Runtime
 {
-    /// <summary>
-    /// Facts about the kaiju model (Kaiju.fbx, native scale, metres, model space = bind pose, +Z forward): the weak spots
-    /// measured on the body surface in the Unity MCP editor, the capsule colliders, and the clip timings, which mirror
-    /// modules/Spooktober/Kaiju/Assets/Editor/KaijuAssetsBuilder.cs.
-    /// </summary>
     internal static class KaijuRig
     {
         internal readonly struct Spot
@@ -52,7 +47,6 @@ namespace BoscaliSummer.Modules.Spooktober.Kaiju.Runtime
 
         public static int HeartIndex => Spots.Length - 1;
 
-        /// <summary>Solid body: capsule from bone to bone, radius in native metres.</summary>
         public static readonly (string from, string to, float radius)[] Segments =
         {
             ("Root_M", "Chest_M", 10f), ("Chest_M", "Neck0_M", 9f), ("Neck0_M", "Neck3_M", 6f), ("Neck3_M", "Head_M", 5f),
@@ -64,17 +58,12 @@ namespace BoscaliSummer.Modules.Spooktober.Kaiju.Runtime
             ("Tail0_M", "Tail2_M", 5f), ("Tail2_M", "Tail4_M", 4f), ("Tail4_M", "joint1_M", 3f), ("joint1_M", "joint3_M", 2f),
         };
 
-        /// <summary>
-        /// A leg for <see cref="KaijuBody"/>'s ground IK: root-mid-end bones (hip-knee-ankle or shoulder-elbow-wrist), the bones
-        /// that touch the ground (the lowest one is the contact), and its walk offset: KaijuAssetsBuilder.Walk runs each leg
-        /// Offset of a cycle behind the hind-left leg, and a leg swings for the first 35 % of its own cycle.
-        /// </summary>
         internal readonly struct Limb
         {
             public readonly string Root, Mid, End;
             public readonly string[] Contact;
             public readonly float Offset;
-            /// <summary>Forelimbs are arms: they bear weight only when walking or standing, not while swiping or roaring.</summary>
+
             public readonly bool Fore;
 
             public Limb(string root, string mid, string end, float offset, bool fore, params string[] contact)
@@ -82,13 +71,11 @@ namespace BoscaliSummer.Modules.Spooktober.Kaiju.Runtime
                 Root = root; Mid = mid; End = end; Offset = offset; Fore = fore; Contact = contact;
             }
 
-            /// <summary>Walk-cycle phase when this foot lands (the end of its swing).</summary>
             public float Landing => Mathf.Repeat(0.35f - Offset, 1f);
-            /// <summary>True while the foot is on the ground at this walk-cycle phase.</summary>
+
             public bool Planted(float phase) => Mathf.Repeat(phase + Offset, 1f) >= 0.35f;
         }
 
-        /// <summary>Lateral sequence, LF-LH-RF-RH: the same order and offsets as KaijuAssetsBuilder.Walk.</summary>
         public static readonly Limb[] Limbs =
         {
             new Limb("Hip_L", "Knee_L", "Ankle_L", 0.00f, false, "Toes_L"),
@@ -97,11 +84,10 @@ namespace BoscaliSummer.Modules.Spooktober.Kaiju.Runtime
             new Limb("Shoulder_R", "Elbow_R", "Wrist_R", 0.75f, true, "IndexFinger3_R", "MiddleFinger3_R", "RingFinger3_R", "PinkyFinger3_R"),
         };
 
-        public const float SpikeRelease = 1.55f, SwipeHitStart = 0.95f, SwipeHitEnd = 1.35f; // clip seconds
+        public const float SpikeRelease = 1.55f, SwipeHitStart = 0.95f, SwipeHitEnd = 1.35f;
 
         public static string State(KaijuAction a) => a == KaijuAction.Rise ? "Walk" : a.ToString();
 
-        /// <summary>Animator speed: scale makes the authored timing too brisk for a mountain, so most actions run slow.</summary>
         public static float Playback(KaijuAction a) => a switch
         {
             KaijuAction.Walk or KaijuAction.Rise or KaijuAction.Roar or KaijuAction.Spike or KaijuAction.Flinch => 0.8f,
@@ -110,7 +96,6 @@ namespace BoscaliSummer.Modules.Spooktober.Kaiju.Runtime
             _ => 1f,
         };
 
-        /// <summary>Real seconds an action lasts; Walk/Idle/Rise are open-ended (0).</summary>
         public static float Duration(KaijuAction a)
         {
             float clip;

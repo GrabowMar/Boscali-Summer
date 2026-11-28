@@ -6,28 +6,23 @@ using HarmonyLib;
 using BoscaliSummer.Modules.Wing.Domain;
 using BoscaliSummer.Modules.Wing.Runtime;
 using BoscaliSummer.Modules.Wing.Configuration;
-// Harmony calls postfixes by reflection.
+
 #pragma warning disable IDE0051
 
 namespace BoscaliSummer.Modules.Wing.Presentation
 {
-    /// <summary>Wing marks on map icons (spec WMC program §5): a ring in the member's element colour with its badge, command
-    /// brackets on the WMC selection, target and downed-pilot rings — kept apart from the game's own icon colours, which
-    /// stay authoritative.</summary>
     internal static class WingMapTint
     {
-        // The icon's own selected flag: DynamicMap updates selectedIcons after its colour callback.
         private static readonly AccessTools.FieldRef<MapIcon, bool> nativeSelected = AccessTools.FieldRefAccess<MapIcon, bool>("isSelected");
         private static bool warned;
 
-        /// <summary>The game's colours back, then the current mark (none for a unit that lost it).</summary>
         public static void Restore(Unit unit)
         {
             if (unit == null || SceneSingleton<DynamicMap>.i == null) return;
             try
             {
                 if (!DynamicMap.TryGetMapIcon(unit, out UnitMapIcon icon) || icon == null) return;
-                // The unit repaint keeps the game's filter dimming and player highlight (MapIcon.UpdateColor does not).
+
                 icon.UpdateColor();
                 Apply(icon);
             }
@@ -37,7 +32,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             }
         }
 
-        /// <summary>The mark again without repainting the game's fade state (icons are recreated and repainted at will).</summary>
         public static void Reassert(Unit unit)
         {
             if (unit == null || SceneSingleton<DynamicMap>.i == null) return;
@@ -64,8 +58,7 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             WingMarkers.Role role = WingMarkers.RoleOf(icon.unit, out int element, out int number);
             WmcPanel panel = WmcPanel.Instance;
             bool wmc = panel != null && panel.Visible;
-            // The WMC selection is by clicks on wing icons: keep them clickable while WMC is open, even when the game has
-            // them selected.
+
             bool isPlayer = SceneSingleton<CombatHUD>.i != null && ReferenceEquals(SceneSingleton<CombatHUD>.i.aircraft, icon.unit);
             icon.iconImage.raycastTarget = MapSelectionPolicy.IconReceivesPointer(isPlayer, nativeSelected(icon), role == WingMarkers.Role.Member, wmc);
             HighlightMode mode = WingSettings.Instance.MapMarkers.Value;
@@ -77,7 +70,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             WingMarkerBadge.Apply(icon.iconImage, p, WingMarkers.ColorOf(role, element), status);
         }
 
-        /// <summary>The mark survives the game's repaint on setup, reuse and colour changes.</summary>
         [HarmonyPatch]
         internal static class MapIconColorPatch
         {
@@ -85,8 +77,7 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             private static IEnumerable<MethodBase> TargetMethods()
             {
                 yield return AccessTools.Method(typeof(MapIcon), nameof(MapIcon.UpdateColor));
-                // 0.34.3 overrides UpdateColor here; 0.34.2 repaints through UnitMapIcon_UpdateColor. A null target fails the whole
-                // Wing module (issue #30), so take whichever this build declares, looked up quietly.
+
                 const BindingFlags Own = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
                 MethodBase repaint = typeof(UnitMapIcon).GetMethod("UpdateColor", Own, null, Type.EmptyTypes, null)
                     ?? typeof(UnitMapIcon).GetMethod("UnitMapIcon_UpdateColor", Own, null, Type.EmptyTypes, null);
@@ -102,7 +93,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             }
         }
 
-        /// <summary>Airbases stay on the map while WMC is open or a member is landing or going home.</summary>
         [HarmonyPatch(typeof(DynamicMap), "ShouldShowAirbase")]
         internal static class ShowAirbasePatch
         {

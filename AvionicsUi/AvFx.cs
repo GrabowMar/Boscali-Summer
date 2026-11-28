@@ -4,11 +4,6 @@ using UnityEngine.UI;
 
 namespace NOAvionics
 {
-    /// <summary>
-    /// Packs an effect into this Graphic's vertices: UV1 = (u, v, aspect, 0), UV2 = (id, start, intensity, param).
-    /// Starting an effect dirties the vertices once; the animation itself runs on the GPU from _NOA_Now.
-    /// Without the bundle (or at FxTier.Off) the Graphic keeps its default material and nothing is packed.
-    /// </summary>
     [RequireComponent(typeof(Graphic))]
     public sealed class AvFx : BaseMeshEffect
     {
@@ -24,7 +19,7 @@ namespace NOAvionics
         {
             if (g == null) return null;
             AvFx fx = g.GetComponent<AvFx>();
-            if (fx == null) fx = g.gameObject.AddComponent<AvFx>(); // not ??: the Editor returns a fake-null for missing components
+            if (fx == null) fx = g.gameObject.AddComponent<AvFx>();
             fx.ApplyMaterial();
             return fx;
         }
@@ -48,7 +43,6 @@ namespace NOAvionics
 
         private void SettingsChanged()
         {
-            // Suppressed one-shot feedback must not replay when motion is enabled later.
             if (AvFxPacking.IsTimed(kind) && AvFxPacking.Resolve(kind, AvFxDriver.Tier, AvFxDriver.ReducedMotion) == AvFxKind.None)
             { kind = heldKind; intensity = heldIntensity; param = heldParam; start = -1000f; }
             Dirty();
@@ -100,8 +94,6 @@ namespace NOAvionics
             }
         }
 
-        // The shared driver visits only effects that are actually drawing, not every idle control.
-        // Finishing a transient effect restores UI/Default once, so quiet panels batch normally.
         internal static bool TickActive(float now)
         {
             bool drawing = false;
@@ -126,7 +118,7 @@ namespace NOAvionics
             AvFxKind effective = AvFxPacking.Resolve(kind, AvFxDriver.Tier, AvFxDriver.ReducedMotion);
             Rect r = ((RectTransform)transform).rect;
             float aspect = AvFxPacking.Aspect(r.width, r.height);
-            // Only the UV channels change: retain shared vertices and the original index buffer.
+
             UIVertex v = default;
             for (int i = 0; i < vh.currentVertCount; i++)
             {

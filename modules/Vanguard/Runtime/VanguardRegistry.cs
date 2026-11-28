@@ -3,7 +3,6 @@ using BoscaliSummer.Modules.Vanguard.Domain;
 
 namespace BoscaliSummer.Modules.Vanguard.Runtime
 {
-    /// <summary>Server-side table of live Vanguard missiles. Entries leave when the missile is disabled.</summary>
     internal static class VanguardRegistry
     {
         private static readonly Dictionary<Missile, VanguardFlight> Flights = new Dictionary<Missile, VanguardFlight>();
@@ -25,7 +24,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             missile.onDisableUnit += OnDisabled;
         }
 
-        // Next REMORA slot on this launcher: the first one no live drone of it holds (a lost wingman's slot refills).
         public static int NextDroneSlot(Unit launcher)
         {
             var used = new HashSet<int>();
@@ -34,7 +32,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             return FormationSlot.FirstFree(used);
         }
 
-        // ALE-X: one decoy on the fiber per aircraft. A new deployment cuts the old one loose (it flies on, see CutKite).
         public static void CutTowed(Unit launcher)
         {
             if (launcher == null) return;
@@ -53,11 +50,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
         }
     }
 
-    /// <summary>
-    /// Designation bus (radial VANGUARD: DESIGNATE / RELEASE via IDroneCommand -> VanguardNet, or the sim `strike`).
-    /// Every Vanguard loadout that follows the pilot's target reads <see cref="StrikeTarget(Unit)"/>. AI launchers
-    /// (no Player) designate their current target. Dead launchers and targets drop out on read.
-    /// </summary>
     internal static class DroneOrders
     {
         private struct Cue
@@ -72,10 +64,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
 
         public static Unit StrikeTarget(Unit launcher) => StrikeTarget(launcher, out _);
 
-        /// <summary>
-        /// The live designation. <paramref name="cue"/> is &gt; 0 for a pilot order and changes with every new order
-        /// (even onto the same target); 0 when the target is an AI launcher's own pick.
-        /// </summary>
         public static Unit StrikeTarget(Unit launcher, out int cue)
         {
             cue = 0;
@@ -89,7 +77,7 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
                 }
                 Cues.Remove(launcher);
             }
-            // AI pilots keep their pick at the head of the weapon manager's target list (AIPilotCombatModes).
+
             if (!(launcher is Aircraft ai) || ai.disabled || ai.Player != null || ai.weaponManager == null) return null;
             List<Unit> picks = ai.weaponManager.GetTargetList();
             Unit pick = picks != null && picks.Count > 0 ? picks[0] : null;
@@ -116,10 +104,8 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
 
         private static bool Alive(Unit unit) => unit != null && !unit.disabled;
 
-        // RAM MODE (C menu, host): launchers whose REMORAs ram instead of firing.
         private static readonly HashSet<Unit> Rammers = new HashSet<Unit>();
-        // Target claims (host, every REMORA / MANTA): what each drone is shooting at or ramming right now, so drones spread over the
-        // targets instead of all firing at the same inbound missile (2026-10-27). A drone holds one claim; escort drops it.
+
         private static readonly Dictionary<Missile, Unit> Claims = new Dictionary<Missile, Unit>();
         private static readonly List<Missile> StaleClaims = new List<Missile>();
 
@@ -131,8 +117,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             if (on) Rammers.Add(launcher); else Rammers.Remove(launcher);
         }
 
-        /// <summary>Another live drone, or a round another drone fired, is already shooting at or ramming <paramref name="target"/>.
-        /// <paramref name="own"/>: the asker's rounds in flight, which never block it.</summary>
         public static bool Claimed(Unit target, Missile by, List<Missile> own = null)
         {
             if (target == null) return false;
@@ -141,7 +125,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             return false;
         }
 
-        /// <summary><paramref name="by"/> now works <paramref name="target"/> (null: back on escort, the claim goes).</summary>
         public static void Claim(Missile by, Unit target)
         {
             if (by == null) return;
@@ -151,5 +134,4 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             if (target == null || by.disabled) Claims.Remove(by); else Claims[by] = target;
         }
     }
-
 }

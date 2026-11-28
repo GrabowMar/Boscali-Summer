@@ -4,7 +4,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Command.Presentation
 {
-    /// <summary>Passive contact and aircraft glyphs for the MIS task plot.</summary>
     internal static class MissionTaskGraphics
     {
         internal static Color Ink => AvInk.Ink;
@@ -80,12 +79,10 @@ namespace BoscaliSummer.Modules.Command.Presentation
             }
         }
 
-        // These bounded primitives draw passive identification art in the shared palette.
         internal static void Disc(AvVector v,float x,float y,float radius,Color color)
         {
             var c=color.ToRgba();
             for(int i=0;i<32;i++) { float a=i*Mathf.PI/16,b=(i+1)*Mathf.PI/16; v.Buffer.Add(x,y,x+radius*Mathf.Cos(a),y+radius*Mathf.Sin(a),x+radius*Mathf.Cos(b),y+radius*Mathf.Sin(b),x,y,c,c,c,c); }
         }
-
     }
 }

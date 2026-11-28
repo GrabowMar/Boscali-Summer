@@ -3,9 +3,6 @@ using static BoscaliSummer.Modules.Wing.Domain.WmcText;
 
 namespace BoscaliSummer.Modules.Wing.Domain
 {
-    /// <summary>WING's words (spec WMC rebuild §WING): one status word per pilot on the row, the dossier stamp and the tiles; the slot line
-    /// that says where the pilot is; the SAR and RELEASE buttons with their reasons; the empty and client states. Capped at the source,
-    /// never with "…" or "†".</summary>
     internal static class SquadronWords
     {
         public const int SlotChars = 90;
@@ -37,8 +34,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             }
         }
 
-        /// <summary>The roster table's status tag (word + colour on the row): FLYING #n, NEXT UP, a downed pilot's SAR state, LOCAL SAR with
-        /// its m:ss while the search runs, MIA, CAPTURED, KIA. Short enough for the tag column.</summary>
         public static string Tag(PilotStatus s, bool next, int number, float localLeft)
         {
             switch (s)
@@ -51,7 +46,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             }
         }
 
-        /// <summary>The squadron header's counts: "8 PILOTS · 2 FLYING · 1 NEXT UP · 1 SAR · 1 MIA · 1 CAPTURED" (zero counts left out).</summary>
         public static string CountLine(int pilots, int flying, int next, int sar, int mia, int captured, int kia)
         {
             if (pilots <= 0) return "NO PILOTS";
@@ -80,8 +74,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             }
         }
 
-        // ---- the pinned AIRFRAME ASSIGNMENT bar
-
         public static string Airframe(string current, string lastFlew) =>
             !string.IsNullOrEmpty(current) ? current : !string.IsNullOrEmpty(lastFlew) ? "LAST FLEW " + lastFlew : "NO AIRFRAME YET";
 
@@ -91,7 +83,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
 
         public static string FreeSlot(bool next) => next ? "NEXT UP · FLIES THE NEXT LAUNCH" : "FREE · WMC SUPPLY SEATS THE NEXT UP FIRST";
 
-        /// <summary>A downed pilot's options: AIR SAR only when a helicopter can go (review R6: an all fixed-wing wing has none).</summary>
         public static string DownedSlot(string localCost, bool air) =>
             Cap((air ? "DOWNED · AIR SAR SENDS A HELICOPTER · LOCAL SAR " : "DOWNED · NO HELICOPTER CAN GO · LOCAL SAR ") + localCost);
 
@@ -107,8 +98,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             Cap("KIA" + (string.IsNullOrEmpty(cause) ? "" : " · " + cause.ToUpperInvariant())
                 + (string.IsNullOrEmpty(killer) ? "" : " · BY " + killer.ToUpperInvariant()));
 
-        // ---- the dossier
-
         public static string Record(int kills, int sorties) =>
             N(kills) + (kills == 1 ? " KILL · " : " KILLS · ") + N(sorties) + (sorties == 1 ? " SORTIE" : " SORTIES");
 
@@ -122,11 +111,8 @@ namespace BoscaliSummer.Modules.Wing.Domain
         public static string ReleaseAsk(string callsign, int number) =>
             "Release #" + N(number) + " " + callsign + " to the game's AI? The pilot reads FREE; the jet flies on. Press RELEASE again";
 
-        // ---- search and rescue
-
         public static string AirLabel(int rescuer) => rescuer > 0 ? "#" + N(rescuer) + " GOING" : "AIR SAR";
 
-        /// <summary>Why AIR SAR cannot go for this pilot (the helicopter and ground checks come from the wing).</summary>
         public static string AirWhy(PilotStatus s, bool client)
         {
             if (client) return ClientWhy;
@@ -140,7 +126,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
         public static string LocalLabel(bool asking, string countdown) =>
             !string.IsNullOrEmpty(countdown) ? countdown + " LEFT" : asking ? "LOCAL SAR?" : "LOCAL SAR";
 
-        /// <summary>Why LOCAL SAR cannot search for this pilot (funds and the waiting window come from the search itself).</summary>
         public static string LocalWhy(PilotStatus s, bool client)
         {
             if (client) return ClientWhy;
@@ -159,7 +144,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
         public static string LocalAsk(string callsign, string cost, string duration) =>
             "Local search for " + callsign + ": " + cost + ", back in " + duration + ". Press LOCAL SAR again";
 
-        /// <summary>The first pilot down, named with the trouble (review R6: not a button that may be off; WING's bar says which one can go).</summary>
         public static string Alert(PilotStatus s, string callsign) =>
             s == PilotStatus.Downed ? callsign + " DOWNED — SAR NEEDED"
             : s == PilotStatus.Missing ? callsign + " MIA — NO SIGNAL" : null;

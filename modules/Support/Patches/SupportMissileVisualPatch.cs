@@ -14,7 +14,6 @@ namespace BoscaliSummer.Modules.Support.Patches
 
         private static bool Prepare() => TargetMethod() != null;
 
-        // After FireAndDestruction's MissileImpactPatch: it reads `armed` by value before this prefix disarms rods, EMPs and flares.
         [HarmonyAfter("com.marci.boscalisummer.module.fire-and-destruction")]
         private static void Prefix(
             Missile __instance,
@@ -33,20 +32,17 @@ namespace BoscaliSummer.Modules.Support.Patches
 
                 if (unique.StartsWith("BoscaliSummer:Support:Rod:", StringComparison.Ordinal))
                 {
-                    // Align precisely to terrain ground level if statics are near
                     if (Physics.Raycast(world + Vector3.up * 25f, Vector3.down, out var groundHit, 500f, PhysicsLayers.StaticsMask))
                     {
                         world = groundHit.point;
                     }
 
-                    // Inform descent effect that detonation has been triggered so it won't duplicate on destruction
                     var descent = __instance.GetComponent<Visuals.KineticRodDescentEffect>();
                     if (descent != null)
                     {
                         descent.MarkDetonated();
                     }
 
-                    // Disarm vanilla warhead to prevent tiny conventional bomb VFX from popping inside the rod effect
                     armed = false;
                     foreach (var r in __instance.GetComponentsInChildren<Renderer>())
                     {
@@ -58,7 +54,6 @@ namespace BoscaliSummer.Modules.Support.Patches
                 }
                 else if (unique.StartsWith("BoscaliSummer:Support:Emp:", StringComparison.Ordinal))
                 {
-                    // Disarm vanilla warhead to suppress conventional missile explosion
                     armed = false;
                     foreach (var r in __instance.GetComponentsInChildren<Renderer>())
                     {
@@ -75,14 +70,12 @@ namespace BoscaliSummer.Modules.Support.Patches
                 }
                 else if (unique.StartsWith("BoscaliSummer:Support:Flare:", StringComparison.Ordinal))
                 {
-                    // Disarm vanilla warhead to suppress conventional missile explosion
                     armed = false;
                     foreach (var r in __instance.GetComponentsInChildren<Renderer>())
                     {
                         r.enabled = false;
                     }
 
-                    // Every peer reads the host's values from the replicated name, not local settings.
                     Runtime.SupportEffectPolicy.FlareBarrage(unique, out float radius, out float duration, out int count);
                     var tracker = __instance.GetComponent<Runtime.Actions.FlareMissileFlightTracker>();
                     if (tracker != null) tracker.MarkDetonated();
@@ -115,7 +108,6 @@ namespace BoscaliSummer.Modules.Support.Patches
 
         private static void Postfix(Missile __instance, bool __state)
         {
-            // Vanilla must set Networkdisabled before damage can call Missile.Detonate again.
             if (__state && __instance != null && __instance.disabled)
             {
                 Runtime.SupportEffectPolicy.RodScales(__instance.UniqueName, out float damage, out float radius);

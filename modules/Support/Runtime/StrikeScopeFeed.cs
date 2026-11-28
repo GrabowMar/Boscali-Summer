@@ -12,13 +12,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Support.Runtime
 {
-    /// <summary>
-    /// Support's provider of the STRIKE / OPS page of the TAC BOARD (<see cref="StrikeScope"/>), and of the board's PERK and MARK gauges. It answers from what the
-    /// module already holds, once per frame at most, allocating nothing steady-state: the local pilot's own strikes (<see cref="SupportManager.ActiveStrikes"/>,
-    /// filled on every peer from the host's accepted reply), the OPS perk fan (<see cref="OpsPerkFan"/>), the pilot's own RECON PASS or SAT CAMERA window (the
-    /// reply's serials), his own CYBER intrusion and his SOF team (the faction mirrors the host pushes to every member), his allocation and the kinetic bird.
-    /// Hosts and clients both serve it: nothing here reads host-only state.
-    /// </summary>
     internal sealed class StrikeScopeFeed
     {
         private const int Candidates = 16, MarkLifetime = 120;
@@ -47,7 +40,7 @@ namespace BoscaliSummer.Modules.Support.Runtime
         private bool live;
         private int frame = -1, radarSerial = -1, cameraSerial = -1, satContacts, rodCost;
         private float satOpenedAt = float.NegativeInfinity, nextCosts, lastNow;
-        // The own intrusion's trace rate, measured from the mirror: the snapshot the window began at, and the host's pace against the rules' (the trace factor).
+
         private int traceFor = -1, traceSig;
         private float traceBase, traceBaseAt, traceFactor = 1f;
         private bool satCamera;
@@ -61,7 +54,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
             for (int i = 0; i < callsigns.Length; i++) callsigns[i] = SofRules.Callsign(i);
         }
 
-        /// <summary>Make this the provider of the STRIKE page and of the PERK and MARK gauges.</summary>
         public void Register()
         {
             ScopeFeeds.Register<StrikeScope>(Read);
@@ -75,8 +67,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
             ScopeGauges.Unregister("perk", ReadPerk);
             ScopeGauges.Unregister("mark", ReadMark);
         }
-
-        // ------------------------------------------------------------------------------------------------ the page feed
 
         public bool Read(out StrikeScope data)
         {
@@ -95,7 +85,7 @@ namespace BoscaliSummer.Modules.Support.Runtime
             if (m == null || !GameManager.GetLocalAircraft(out Aircraft me) || me == null || me.disabled) return false;
             GlobalPosition at = me.transform.position.ToGlobalPosition();
             float now = SupportManager.MissionNow();
-            if (now < lastNow - 1f)      // the mission clock restarted (a new mission, a scene reset): nothing of the last one is open any more
+            if (now < lastNow - 1f)
             {
                 satOpenedAt = float.NegativeInfinity;
                 satContacts = 0;
@@ -116,7 +106,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
             return true;
         }
 
-        /// <summary>The pilot's strikes that are in the air, just landed or in effect: the page's tracks, in the order they were called.</summary>
         private int Strikes(SupportManager m, GlobalPosition at, float now)
         {
             IReadOnlyList<ActiveStrikeInfo> list = m.ActiveStrikes;
@@ -151,10 +140,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
             return n;
         }
 
-        /// <summary>
-        /// The strip: what is armed, what is cooling, what is ready. The perk fan rebuilds its tiles (and their words) on every ask, so the feed asks four times a second at most and
-        /// answers from its own arrays in between; a perk armed, fired or ready shows within a quarter of a second.
-        /// </summary>
         private int Perks()
         {
             RefreshPerks();
@@ -185,10 +170,9 @@ namespace BoscaliSummer.Modules.Support.Runtime
             }
         }
 
-        /// <summary>The window the pilot's own RECON PASS or SAT CAMERA opened: seen as a new serial on the accepted reply, open for the host's 20 s observation.</summary>
         private void Window(SupportManager m, float now, ref StrikeScope scope)
         {
-            if (radarSerial < 0) { radarSerial = m.RadarScanSerial; cameraSerial = m.CameraSerial; }      // the first look is a baseline, not an opening
+            if (radarSerial < 0) { radarSerial = m.RadarScanSerial; cameraSerial = m.CameraSerial; }
             else
             {
                 if (m.RadarScanSerial != radarSerial) { radarSerial = m.RadarScanSerial; satOpenedAt = now; satCamera = false; satContacts = m.RadarScanContacts; }
@@ -202,7 +186,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
             scope.SatContacts = satContacts;
         }
 
-        /// <summary>The pilot's own intrusion from the faction's CYBER mirror: held nodes in the order they fell, the hop target after them, the hop's clock and the trace.</summary>
         private void Intrusion(SupportManager m, float now, ref StrikeScope scope)
         {
             CyberMirror mirror = m.CyberMirror;
@@ -231,15 +214,11 @@ namespace BoscaliSummer.Modules.Support.Runtime
             }
         }
 
-        /// <summary>
-        /// How much faster (or slower) than the rules' own rates the host's trace really burns (the data center, enemy and effect boosts scale it, 0.25 to 3): the trace of the snapshots
-        /// the mirror has delivered over a window of a few seconds against what the rules say it should have gained. 1 until the first window is complete.
-        /// </summary>
         private float MeasureTrace(in CyberIntrusionRow row, bool hopping, int held, float snapshotAt)
         {
             int sig = (hopping ? 16 : 0) + held;
             if (row.Id != traceFor) { traceFor = row.Id; traceFactor = 1f; traceSig = sig; traceBase = row.Trace; traceBaseAt = snapshotAt; }
-            else if (sig != traceSig) { traceSig = sig; traceBase = row.Trace; traceBaseAt = snapshotAt; }      // the rules' rate changed: start a new window
+            else if (sig != traceSig) { traceSig = sig; traceBase = row.Trace; traceBaseAt = snapshotAt; }
             else if (snapshotAt - traceBaseAt >= StrikeScopeRules.TraceWindow)
             {
                 traceFactor = StrikeScopeRules.TraceFactor(row.Trace - traceBase, snapshotAt - traceBaseAt, StrikeScopeRules.TraceRate(hopping, held), traceFactor);
@@ -257,7 +236,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
             return false;
         }
 
-        /// <summary>Allocation against the prices of the strikes (refreshed once a second), and the kinetic bird's fuel.</summary>
         private void Economy(SupportManager m, ref StrikeScope scope, float now)
         {
             if (!GameManager.GetLocalPlayer<Player>(out Player player) || player == null) return;
@@ -278,7 +256,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
             }
         }
 
-        /// <summary>The pilot's own SOF team on a mission: its callsign and mission and what is left of its phase out of the longest it has been seen to have.</summary>
         private void Team(SupportManager m, float now, ref StrikeScope scope)
         {
             SofMirror mirror = m.SofMirror;
@@ -300,15 +277,12 @@ namespace BoscaliSummer.Modules.Support.Runtime
             }
         }
 
-        // ------------------------------------------------------------------------------------------------ the gauges
-
         private string Seconds(float s)
         {
             int n = Mathf.Clamp(Mathf.CeilToInt(s), 0, seconds.Length - 1);
             return seconds[n] ?? (seconds[n] = n.ToString(System.Globalization.CultureInfo.InvariantCulture));
         }
 
-        /// <summary>PERK: the perk that is armed, else the one that will be ready first, as a cooldown ring. Nothing cooling and nothing armed: no gauge.</summary>
         public bool ReadPerk(out GaugeSpec gauge)
         {
             gauge = default;
@@ -330,7 +304,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
             return true;
         }
 
-        /// <summary>MARK: the camera mark's age against its two minutes of life, and the call armed for it. No mark, no gauge.</summary>
         public bool ReadMark(out GaugeSpec gauge)
         {
             gauge = default;

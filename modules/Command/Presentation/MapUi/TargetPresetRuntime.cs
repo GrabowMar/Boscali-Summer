@@ -5,11 +5,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 {
-    /// <summary>
-    /// Game-side presets: binds the pure library to the config, reads the live native
-    /// selector, and applies or captures filter state. Scene-independent by design —
-    /// presets survive mission reloads; only the selector they apply to is per-scene.
-    /// </summary>
     internal static class TargetPresetRuntime
     {
         public static readonly int BuiltInCount = MfdTargetPresets.Names.Length;
@@ -22,7 +17,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 
         public static TargetPresetLibrary Library => library;
 
-        /// <summary>Bumped on every persisted change so the panel can cache its catalog.</summary>
         public static int Version => version;
 
         public static bool WheelEnabled => settings == null || settings.TargetPresetWheel.Value;
@@ -33,8 +27,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             library = TargetPresetLibrary.Decode(config.TargetPresets.Value, config.TargetPresetSlots.Value);
             version++;
         }
-
-        // ------------------------------------------------------------------ catalog
 
         public static int CatalogCount => BuiltInCount + library.Count;
 
@@ -64,8 +56,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             return custom < 0 ? -1 : BuiltInCount + custom;
         }
 
-        // -------------------------------------------------------------------- apply
-
         public static bool Ready(TargetListSelector selector) =>
             selector != null && selector.toggleFollowHUD != null && selector.toggleLaser != null &&
             selector.toggleFactionItems != null && selector.toggleFactionItems.Count > 0 &&
@@ -94,8 +84,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
         {
             if (!Ready(selector) || preset == null) return;
 
-            // HUD linking owns the filters: unlink first so its ResetFilters cannot
-            // overwrite the preset we are about to set.
             if (selector.toggleFollowHUD.status) selector.toggleFollowHUD.Set(false);
             ApplyFaction(selector, preset);
             ApplyEntries(selector.toggleUnitTypesItems, preset.Classes);
@@ -124,8 +112,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 entry.Set(TargetPresetRules.Includes(EntryTokens(entry), presetTokens));
             }
         }
-
-        // ------------------------------------------------------------------- active
 
         public static string ActiveName(TargetListSelector selector)
         {
@@ -182,8 +168,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             }
             return false;
         }
-
-        // ------------------------------------------------------------------ capture
 
         public static TargetPresetSaveResult SaveCurrent(TargetListSelector selector, string name, bool overwrite)
         {
@@ -245,11 +229,8 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             return true;
         }
 
-        // --------------------------------------------------------------- quick slots
-
         public static string QuickSlotName(int slot) => library.SlotName(slot);
 
-        /// <summary>The bound shortcut for a quick slot, or None when the module is not configured.</summary>
         public static KeyCode Key(int slot)
         {
             if (settings == null) return KeyCode.None;
@@ -276,8 +257,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             Persist();
             return true;
         }
-
-        // ------------------------------------------------------------------ internals
 
         private static TargetPresetSnapshot BuildBuiltIn(TargetListSelector selector, MfdTargetPreset kind)
         {
@@ -313,7 +292,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             return preset;
         }
 
-        /// <summary>Stable identities for an entry: unit-type names and vehicle-type names.</summary>
         private static string[] EntryTokens(TargetListSelector_ToggleButton entry)
         {
             if (entry == null) return new string[0];

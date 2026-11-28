@@ -6,7 +6,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Support.Runtime
 {
-    /// <summary>The host seams the new OPS FRONTS perks go through. The perk starters hand the effect to the CYBER, SPACE and SOF services.</summary>
     internal sealed partial class SupportManager
     {
         bool ISupportHost.StartCyberPerk(FactionHQ owner, SupportActionId package, GlobalPosition target, float power, float durationBonus) =>
@@ -23,7 +22,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
 
         FrontSides ISupportHost.Facts(FactionHQ owner) => fronts.Facts(owner);
 
-        /// <summary>The faction's own satellites that are up and whose footprint holds the point (the SAT CAMERA's room bonus counts the ones besides its own).</summary>
         int ISupportHost.BirdsCovering(FactionHQ owner, GlobalPosition at)
         {
             if (!TryGetSpaceStateCoarse(owner, out SpaceState state)) return 0;
@@ -41,7 +39,7 @@ namespace BoscaliSummer.Modules.Support.Runtime
         }
 
 #if !PUBLIC_RELEASE
-        /// <summary>TEST ONLY (<see cref="OpsAutomation"/>): the units OVERWATCH follows for <paramref name="owner"/> (host).</summary>
+
         internal void CopyFollowed(FactionHQ owner, System.Collections.Generic.List<Unit> into) => space?.ObservationsFor(owner)?.CopyFollowed(into);
 #endif
 

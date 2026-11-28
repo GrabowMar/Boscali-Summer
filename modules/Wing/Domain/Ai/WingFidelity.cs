@@ -1,22 +1,17 @@
 namespace BoscaliSummer.Modules.Wing.Domain
 {
-    /// <summary>Mission mode selecting full behaviour or reduced optional work and geometry
-    /// cadence.</summary>
     internal enum WingMode
     {
         Smart,
         Performance,
     }
 
-    /// <summary>Snapshots AI/Mode at mission start for shared feature gates and timing. Member brains own
-    /// decisions; fidelity never edits intent or aircraft controls.</summary>
     internal static class WingFidelity
     {
         private static bool performance;
 
         public static WingMode Mode { get; private set; } = WingMode.Smart;
 
-        /// <summary>Freeze the selected mode for the next mission.</summary>
         public static void Begin(WingMode mode)
         {
             Mode = mode;
@@ -24,11 +19,8 @@ namespace BoscaliSummer.Modules.Wing.Domain
             WingFrameGate.Reset();
         }
 
-        /// <summary>Multiplier for mode-scaled periodic and UI intervals.</summary>
         public static float IntervalScale => performance ? 2.5f : 1f;
 
-        /// <summary>Scale a base interval by mode. Missile evasion, takeover interaction, and radio
-        /// anti-spam use independent fixed timers.</summary>
         public static float Interval(float seconds) => seconds * IntervalScale;
     }
 }

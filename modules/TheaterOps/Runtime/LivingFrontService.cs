@@ -11,7 +11,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.TheaterOps.Runtime
 {
-    /// <summary>Who sent a staff command: the id the lock compares and the callsign it prints. A staff pick has the default actor.</summary>
     internal readonly struct IntentActor
     {
         internal readonly ulong Id;
@@ -19,7 +18,6 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
         internal IntentActor(ulong id, string callsign) { Id = id; Callsign = callsign ?? ""; }
     }
 
-    /// <summary>The host's typed answer to a command (annex 01 E7).</summary>
     internal readonly struct IntentReply
     {
         internal readonly TheaterCommandCode Code;
@@ -28,11 +26,6 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
         internal IntentReply(TheaterCommandCode code, string detail = "", float lockSeconds = 0f) { Code = code; Detail = detail ?? ""; LockSeconds = lockSeconds; }
     }
 
-    /// <summary>
-    /// One host-run staff per faction. It reads real units and front geometry, keeps a live deck of up to three operations, runs the pilot's pick
-    /// and reports it all in one immutable snapshot (annex 01). It is also the ground service's window on the war (IGroundWarSource) and reads the ground report back
-    /// for the phase, the forces and the NoForces rule.
-    /// </summary>
     internal sealed partial class LivingFrontService : MonoBehaviour, ISceneService, ITheaterWarView, ITheaterAirStationView,
         ITheaterWarHost, IOperationFocusSource, IGroundWarSource
     {
@@ -62,7 +55,7 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
         private readonly Dictionary<string, FactionWar> wars = new Dictionary<string, FactionWar>(MaximumFactions);
         private readonly List<FactionHQ> hqs = new List<FactionHQ>(MaximumFactions);
         private readonly FaultLedger holdFaults = new FaultLedger();
-        // Resolved at each read: the mission prompt can switch a provider off between reviews.
+
         private static ITerritoryIngress Territory => ModuleServices.TryGet(out ITerritoryIngress s) ? s : null;
         private static IThreatPicture Picture => ModuleServices.TryGet(out IThreatPicture s) ? s : null;
         private static IAircraftTaskExclusion Excluded => ModuleServices.TryGet(out IAircraftTaskExclusion s) ? s : null;
@@ -76,7 +69,7 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
         private TheaterCommandResult hostCommand;
         private float hostCommandAt;
         private FactionHQ viewHq;
-        // The guard bodies are cached delegates over these fields, so a review and a hold read allocate nothing.
+
         private FactionWar reviewWar, holdWar, vetoWar;
         private float reviewNow, vetoNow;
         private Action reviewBody, holdBody;
@@ -98,22 +91,21 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
             internal FrontSource Source;
             internal TheaterCarrier Carrier;
             internal bool CarrierBased, HasHold;
-            /// <summary>A pilot drew it: the fix stays on the drawn objective (it does not follow the front) and the hold is read there.</summary>
+
             internal bool Drawn;
             internal float X, Z, OriginX, OriginZ, Started, InitialHold, HoldNow, PhaseSince, Progress = -1f;
             internal TheaterPhase Phase;
             internal TheaterPhaseNote PhaseNote;
             internal Sustained Gain, Loss, Clear, NotLive, NoForces;
-            /// <summary>The ground report as of the last review, never mutated after it is built (the snapshot shares it).</summary>
+
             internal TheaterForcesView Forces = new TheaterForcesView();
-            // Who picked it and until when other pilots are locked out. A staff pick locks nobody.
+
             internal ulong PickedById;
             internal string PickedBy = "";
             internal bool PickedByStaff;
             internal float LockUntil;
         }
 
-        /// <summary>What the staff remembers of a front between reviews: its pressure (for the trend) and its status (for the log line when it flips).</summary>
         internal struct FrontMemo { internal float Pressure; internal TheaterFrontStatus Status; }
 
         internal sealed class FactionWar
@@ -134,7 +126,7 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
             internal Operation Active;
             internal int Revision, NextId = 1, ObjectiveCursor;
             internal float NextReview, NextHold, FirstDealAt = -1f, OfferDeadline, SensedAt = -1f, LastVetoUntil;
-#pragma warning disable CS0649 // set only by the dev-build WarProof seam
+#pragma warning disable CS0649
             internal float FrozenUntil;
 #pragma warning restore CS0649
             internal bool DeadlineArmed, InReview, GroundSeen, HasObjectives;
@@ -143,11 +135,11 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
             internal TheaterCensus Census = TheaterCensus.Unmeasured;
             internal TheaterResultView LastResult;
             internal float LastResultAt;
-            /// <summary>The picture the pilot sees and the wire carries: built by the host after every review and accepted command, received on a client.</summary>
+
             internal TheaterWarSnapshot Published;
-            /// <summary>Host: the mission clock when published. Client: the unscaled clock at receipt.</summary>
+
             internal float PublishedAt;
-            // Proof counters (WarProof reads them; nothing else does).
+
             internal int HostileFixes, PostsHit;
             internal int StaffPicks, PilotPicks, StaffOverrides, Redirects, TrendWrites, RewardPaidTotal, ResultFunds;
             internal float FirstDeckAt = -1f, StaffPickedAt = -1f, AgeAtRefreshMax = -1f;
@@ -188,11 +180,10 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
 
         private void Update()
         {
-            // After the end screen nothing runs: no review, no reward, no message, no directive (annex 01 E10).
             if (!Authoritative || MissionOver) return;
             float now = Time.timeSinceLevelLoad;
-            if (rollGate.Due(now, 1f, 0.625f)) RollCall();   // 1 Hz slot .625 (table in HighCommandManager)
-            // The control field advances only when somebody reads it, so a running operation reads its origin once a second.
+            if (rollGate.Due(now, 1f, 0.625f)) RollCall();
+
             foreach (FactionWar running in wars.Values)
                 if (running.Active != null && now >= running.NextHold)
                 {
@@ -200,10 +191,10 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
                     holdWar = running;
                     Guard.Run(holdFaults, now, holdBody, LogFault, "hold read");
                 }
-            // A review waits for its unit scan, which takes a few frames on a big mission (the lists are shared: one review at a time).
+
             if (scanWar != null) { FinishScanStep(now); return; }
             if (hqs.Count == 0) return;
-            // One faction per frame keeps the unit and front scans bounded.
+
             if (cursor >= hqs.Count) cursor = 0;
             FactionHQ hq = hqs[cursor++];
             if (hq == null || hq.faction == null) return;
@@ -213,7 +204,6 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
             if (now >= war.NextReview && now >= war.FrozenUntil) { BeginScan(war, now); FinishScanStep(now); }
         }
 
-        /// <summary>One slice of the scan in flight; the review follows in the frame the scan ends (the first slice shares the frame it began in).</summary>
         private void FinishScanStep(float now)
         {
             if (!StepScan(ScanUnitsPerFrame)) return;
@@ -259,7 +249,6 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
 
         private static void LogFault(string text) => Plugin.Logger?.LogWarning(text);
 
-        /// <summary>One guarded review. A fault backs the next one off, ends an operation past its ceiling without sensing, and publishes the unhealthy picture.</summary>
         private void Review(FactionWar war, float now)
         {
             reviewWar = war; reviewNow = now;
@@ -272,10 +261,9 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
             EnforceCeiling(war, now);
             if (!war.Faults.Healthy && war.SensedAt >= 0f)
                 try { Publish(war, now); }
-                catch (Exception) { /* the last good picture stays up and its age keeps growing, which is the honest state of a faulting staff */ }
+                catch (Exception) {  }
         }
 
-        /// <summary>Every 10 s, except that the first deck is due at 15 s and the staff's pick at its deadline, both finer than the cadence (so this runs after the review armed it).</summary>
         private static float NextReviewAfter(FactionWar war, float now)
         {
             float next = now + LivingWarRules.ReviewSeconds;
@@ -283,10 +271,6 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
             return war.DeadlineArmed && war.Active == null ? Math.Min(next, Math.Max(now + 1f, war.OfferDeadline)) : next;
         }
 
-        /// <summary>
-        /// Order matters: Collect before Publish before AdvanceOperation before Maintain before the staff pick, so a card the operation just consumed is
-        /// excluded in the same pass and a freshly ended operation's key is already vetoed when the deck is refilled.
-        /// </summary>
         private void RunFaction()
         {
             FactionWar war = reviewWar;
@@ -310,7 +294,6 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
             finally { war.InReview = false; }
         }
 
-        /// <summary>The 600 s ceiling holds even when sensing faults: an operation past it ends STALLED without a Collect.</summary>
         private void EnforceCeiling(FactionWar war, float now)
         {
             if (war.Active == null || now - war.Active.Started < LivingWarRules.OperationLimitSeconds) return;
@@ -344,7 +327,6 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
 
         private static bool HasHuman(FactionHQ hq) => hq != null && hq.factionPlayers != null && hq.factionPlayers.Count > 0;
 
-        /// <summary>Read-only view of every faction's staff for the sim proof hooks; the view properties advance nothing, this does not either.</summary>
         internal IReadOnlyDictionary<string, FactionWar> Wars => wars;
     }
 }

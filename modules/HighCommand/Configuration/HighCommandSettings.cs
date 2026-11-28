@@ -2,11 +2,6 @@ using BepInEx.Configuration;
 
 namespace BoscaliSummer.Modules.HighCommand.Configuration
 {
-    /// <summary>
-    /// Chain-of-command tuning. The feature is LARP plus economy: cohesion never mutates
-    /// vanilla AI, spawn or damage behaviour, it only decides what a faction is paid and
-    /// what the staff console tells the player.
-    /// </summary>
     internal sealed class HighCommandSettings
     {
         public ConfigEntry<bool> Enabled { get; }

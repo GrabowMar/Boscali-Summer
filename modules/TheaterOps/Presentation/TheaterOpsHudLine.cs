@@ -5,16 +5,12 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.TheaterOps.Presentation
 {
-    /// <summary>
-    /// A compact view of the same host-authored operation and staff choices shown on STR. The TAC BOARD draws no held lines, so the staff line is a notice on its ticker, pushed once
-    /// each time the words (or their tone) change and not again while they hold.
-    /// </summary>
     internal sealed class TheaterOpsHudLine : MonoBehaviour, ISceneService
     {
         private const float RefreshSeconds = 1f;
 
 #if !PUBLIC_RELEASE
-        // Proof only (WaveProof reads them): how many cockpit callouts this peer raised, and the text of the newest.
+
         internal static int SortieNotices, CountedNotices, WaveNotices;
         internal static string LastSortieNotice = "";
 #endif
@@ -61,10 +57,6 @@ namespace BoscaliSummer.Modules.TheaterOps.Presentation
             board.Notice("theater", tone, text, detail);
         }
 
-        /// <summary>
-        /// A newly ended operation says how it ended, once. The first snapshot only sets the baseline, so joining late announces nothing; calling off or
-        /// redirecting is the pilot's own act and is not announced.
-        /// </summary>
         private void AnnounceResult()
         {
             TheaterWarSnapshot snapshot = war != null && war.Available ? war.Snapshot : null;
@@ -79,10 +71,6 @@ namespace BoscaliSummer.Modules.TheaterOps.Presentation
                 TheaterWords.Result(result.Kind, result.Name, result.Outcome, result.Funds, ""), TheaterWords.Why(result.Why));
         }
 
-        /// <summary>
-        /// Every faction pilot hears a finished sortie, derived on each peer from the snapshot's newest outcome (channel "sorties", apart from the
-        /// staff line, so neither replaces the other). The first snapshot only sets the watermark: a late joiner is not shown history.
-        /// </summary>
         private void AnnounceSortie()
         {
             TheaterWarSnapshot snapshot = war != null && war.Available ? war.Snapshot : null;

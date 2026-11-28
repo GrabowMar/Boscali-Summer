@@ -5,15 +5,10 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Vanguard.Presentation
 {
-    /// <summary>
-    /// Every peer, from the synced transform only: at the splash (global y &lt;= 0) the WingKit is thrown off and the
-    /// motor effects quench; under water the Rotor spins with the run speed and a running torpedo draws a foam
-    /// trail on the surface. A sleeper hangs still, so it shows neither. Runs after the floating-origin shift.
-    /// </summary>
     [DefaultExecutionOrder(1000)]
     internal sealed class OrcaVisuals : MonoBehaviour
     {
-        private const float SampleSeconds = 0.25f; // network positions arrive in steps: measure speed over a window
+        private const float SampleSeconds = 0.25f;
         private const float KitLife = 6f;
         private const float FoamLife = 5f;
         private static Material foamMaterial;
@@ -47,7 +42,7 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
                     case "WingR": right = joint; break;
                     case "Rotor": view.rotor = joint; break;
                 }
-            // Fail soft: models without the clip-on kit joint shed the two wings instead.
+
             if (wingKit != null) view.kit.Add(wingKit);
             else
             {
@@ -57,7 +52,7 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
             if (view.rotor != null)
             {
                 view.rotorRest = view.rotor.localRotation;
-                // Spin about the body axis in the joint's parent frame, whatever axes the FBX import baked.
+
                 view.rotorAxis = view.rotor.parent.InverseTransformDirection(missile.transform.forward);
             }
         }
@@ -92,15 +87,13 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
             if (kit.Count > 0) VanguardStats.Bump("orca.kitDetached");
             foreach (Transform part in kit) ThrowOff(part);
             kit.Clear();
-            // Vanilla quenches a missile's motor in water inside DetectCollisions, which the torpedo skips.
+
             foreach (TrailEmitter trail in missile.GetComponentsInChildren<TrailEmitter>(true)) trail.StopTrail();
             foreach (ParticleSystem ps in missile.GetComponentsInChildren<ParticleSystem>(true)) ps.Stop(true, ParticleSystemStopBehavior.StopEmitting);
             foreach (Light light in missile.GetComponentsInChildren<Light>(true)) light.enabled = false;
             foreach (AudioSource source in missile.GetComponentsInChildren<AudioSource>(true)) source.Stop();
         }
 
-        // The kit pops up off the splash, tumbles and drops back into the sea. Parented to the floating origin so
-        // shifts carry it; its LOD1/2 meshes are hidden because the torpedo's LODGroup no longer follows it.
         private void ThrowOff(Transform part)
         {
             if (part == null) return;
@@ -154,13 +147,12 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
             foam = null;
         }
 
-        // Flat foam patches on the surface, simulated in the floating-origin frame so shifts never smear them.
         private static ParticleSystem MakeFoam()
         {
             if (Datum.origin == null || noFoamShader) return null;
             if (foamMaterial == null)
             {
-                Shader shader = Shader.Find("Sprites/Default"); // alpha-blended, vertex colour; null on a headless server
+                Shader shader = Shader.Find("Sprites/Default");
                 noFoamShader = shader == null;
                 if (noFoamShader) return null;
                 foamMaterial = new Material(shader) { name = "ORCA foam", mainTexture = SoftDot() };

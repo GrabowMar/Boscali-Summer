@@ -6,11 +6,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
 {
     internal static class SupportTargeting
     {
-        /// <summary>
-        /// Map click to a world point. EMP and kinetic strikes need an XZ, not a buildable
-        /// pad: slope and nearby units used to reject the first click as InvalidTarget, and
-        /// the missile then never left the ground.
-        /// </summary>
         public static bool TryMapPoint(GlobalPosition target, out Vector3 point)
         {
             Vector3 local = target.ToLocalPosition();
@@ -26,11 +21,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
             return true;
         }
 
-        /// <summary>
-        /// The gates every delivered strike (EMP, flare barrage, PRSM) passes in this order: a resolved delivery missile (else <paramref name="unavailable"/> is logged),
-        /// a spawner, a map point, the pilot's range and a free Strike slot. Accepted means every gate passed and the slot is reserved (the caller must release it).
-        /// </summary>
-        /// <summary>Strike reach for this caller: the configured range, longer from a command platform (Skylark C2 mast).</summary>
         public static float MaxRange(in SupportContext context) =>
             context.Settings.MaximumRange.Value * (CommandPlatform.Is(context.Player) ? CommandPlatform.RangeFactor : 1f);
 
@@ -60,7 +50,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
             return false;
         }
 
-        /// <summary>Distance to the nearest airbase held by someone else: the front proxy (the same fallback SPACE uses without territory data).</summary>
         public static float FrontDistanceOf(FactionHQ owner, Vector3 point)
         {
             float nearest = float.PositiveInfinity;

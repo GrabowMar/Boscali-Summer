@@ -4,10 +4,6 @@ using BoscaliSummer.Modules.Vanguard.Domain;
 
 namespace BoscaliSummer.Modules.Vanguard.Presentation
 {
-    /// <summary>
-    /// HAMILCAR launcher HUD on vg.hamilcar: one held line per glider while it flies (it goes stale once the caller stops
-    /// setting it) and the DOWN / SHORT / LOST notices. The words live in HamilcarProfile; HamilcarVisuals decides when.
-    /// </summary>
     internal static class HamilcarHud
     {
         private const string Owner = "vanguard.hamilcar";

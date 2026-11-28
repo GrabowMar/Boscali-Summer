@@ -5,7 +5,6 @@ using BoscaliSummer.Modules.Chatter.Runtime;
 
 namespace BoscaliSummer.Modules.Chatter
 {
-    /// <summary>The radio: the chatter packs, the one channel every net shares, the HUD strip and the command net. Publishers reach it through <see cref="IChatter"/>.</summary>
     internal sealed class ChatterModule : IModule
     {
         private static readonly ModuleMetadata Module = new ModuleMetadata("chatter", "Chatter");

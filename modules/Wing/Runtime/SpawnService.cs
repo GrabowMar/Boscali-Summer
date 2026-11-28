@@ -10,42 +10,30 @@ using BoscaliSummer.Core.Math;
 using BoscaliSummer.Core.Game;
 namespace BoscaliSummer.Modules.Wing.Runtime
 {
-    /// <summary>Air-starts wingmen (spec §8, M2 §7), host only. Any class but VTOL (the game gives a VTOL no AI state).
-    /// <list type="bullet">
-    /// <item>Jets and tiltwings: 2 km behind and 150 m below the leader, spread toward each slot's side, at least
-    /// 300 m above the terrain, flying the leader's velocity but never slower than 1.5x their own loaded minimum.</item>
-    /// <item>Helicopters: 1 km behind and 50 m above the leader (at least 150 m over the terrain), level, at the
-    /// leader's speed up to their cruise.</item>
-    /// <item>The game initialises each spawn with its own AI. One physics tick after that AI state is entered,
-    /// the aircraft is adopted by the wing.</item>
-    /// </list></summary>
-    /// <summary>A requisition to launch from a field (spec WMC rebuild §SUPPLY): every choice SUPPLY made. Unset fields keep
-    /// the radial call's: the roster's next pilot, the game's own loadout, a full tank, the list price.</summary>
     internal struct LaunchRequest
     {
         public Airbase Field;
         public AircraftDefinition Type;
         public int Count;
-        /// <summary>The first aircraft's pilot (null: the roster's upcoming pilot); refused by name when not free.</summary>
+
         public WingPilot Pilot;
-        /// <summary>The custom LOADOUT's record id; with <see cref="OwnLoadout"/> false and no id, the game's AUTO pick.</summary>
+
         public string Template;
         public bool OwnLoadout;
-        /// <summary>(0, 1]; 0: full.</summary>
+
         public float Fuel;
-        /// <summary>SUPPLY's quote (the surcharge included); negative: the list value.</summary>
+
         public float Price;
         public bool Sandbox;
     }
 
-    /// <summary>One INBOUND row (spec WMC rebuild §SUPPLY): a launch on its way to the wing.</summary>
     internal struct InboundRow
     {
         public AircraftDefinition Type;
         public WingPilot Pilot;
         public Airbase Field;
         public InboundPhase Phase;
-        /// <summary>Seconds to the slot while joining; NaN otherwise.</summary>
+
         public float Eta;
     }
 
@@ -58,10 +46,8 @@ namespace BoscaliSummer.Modules.Wing.Runtime
         public string Name => "Spawn";
         public int Pending => pending.Count;
 
-        /// <summary>Launches not yet in the wing: air starts and field launches.</summary>
         public int PendingTotal => pending.Count + groundPending.Count;
 
-        /// <summary>Field launches whose aircraft has not appeared yet (the faction's AI count misses them).</summary>
         public int Unspawned
         {
             get
@@ -73,7 +59,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             }
         }
 
-        /// <summary>An aircraft of ours on its way into the wing.</summary>
         public bool IsPending(Aircraft a)
         {
             if (pending.Contains(a)) return true;
@@ -86,11 +71,9 @@ namespace BoscaliSummer.Modules.Wing.Runtime
         private readonly HashSet<Aircraft> settling = new HashSet<Aircraft>();
         private readonly Dictionary<Aircraft, float> pendingSince = new Dictionary<Aircraft, float>();
         public static float AdoptTimeoutSeconds = 10f, FallbackRotaryCruise = 60f;
-        /// <summary>A carrier hangar spawns after its door sequence; give up waiting after this.</summary>
+
         public static float HangarSpawnTimeoutSeconds = 30f;
 
-        /// <summary>A field launch in flight: the hangar it was asked of (null for a service-point spawn), the aircraft
-        /// once it exists, and where its ground pilot starts.</summary>
         private sealed class GroundLaunch
         {
             public Hangar Hangar;
@@ -103,15 +86,13 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             public WingLedger.Charge Charge;
             public float Since;
             public bool Settling;
-            /// <summary>Reserved at the charge; seated on joining, given back when the launch is dropped.</summary>
+
             public WingPilot Pilot;
             public Airbase Field;
-            /// <summary>Air-started off a carrier (issue #37): joins from the air, no ground pilot.</summary>
+
             public bool Air;
         }
 
-        /// <summary>A launch that joined and is still on its way (taxi, departure, rejoin): INBOUND lists it until it reaches
-        /// its slot (<see cref="InboundRules.StillInbound"/>).</summary>
         private struct Joining
         {
             public int MemberId;
@@ -148,7 +129,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
                 Pilot p = AircraftReadout.PrimaryPilot(a);
                 if (p == null || p.currentState == null)
                 {
-                    // The game has not initialised it yet; give up (it keeps whatever the game does) after a timeout.
                     if (pendingSince.TryGetValue(a, out float since) && Time.time - since > AdoptTimeoutSeconds)
                     {
                         WingLog.Logger.LogWarning($"[Spawn] {a.definition.unitName} never initialised its AI; not adopted");
@@ -157,7 +137,7 @@ namespace BoscaliSummer.Modules.Wing.Runtime
                     }
                     continue;
                 }
-                if (settling.Add(a)) continue;                       // wait one more physics tick
+                if (settling.Add(a)) continue;
                 settling.Remove(a);
                 pending.RemoveAt(i);
                 pendingSince.Remove(a);
@@ -166,7 +146,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             }
         }
 
-        /// <summary>A VTOL leader's default escort: the first fixed-wing type in the catalogue.</summary>
         private static AircraftDefinition DefaultEscort()
         {
             Encyclopedia encyclopedia = Encyclopedia.i;
@@ -180,17 +159,14 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             return null;
         }
 
-        /// <summary>Air-start up to <paramref name="n"/> wingmen of <paramref name="definition"/> (null: the player's
-        /// type, or the leader's when there is no player aircraft; a VTOL's default escort). Returns how many were spawned.</summary>
         public int Call(int n, AircraftDefinition definition)
         {
             WingService wing = WingService.Instance;
-            // Around the aircraft the wing forms on, or the player while it escorts a vehicle or a ship. Unity-null
-            // aware: a destroyed leader falls back to the player.
+
             Aircraft player = wing?.Player;
             Aircraft leader = wing?.Leader;
             if (leader == null) leader = player;
-            // The player calls: their altitude gates the call and their type is the default.
+
             Aircraft caller = player != null ? player : leader;
             if (wing?.Selection == null || leader == null)
             {
@@ -202,7 +178,7 @@ namespace BoscaliSummer.Modules.Wing.Runtime
                 WingToast.Show("Only the host can call wingmen");
                 return 0;
             }
-            // A leader that can hover (a VTOL, or any vectored-thrust lander such as the VT-7 or the Skylark) calls from a hover, so it only has to clear the ground.
+
             bool hovers = ProfileReader.IsVtol(caller) || caller.GetComponent<DuctedThrustSystem>() != null;
             float minAgl = hovers ? 30f : MinLeaderAgl;
             if (caller.radarAlt < minAgl)
@@ -212,8 +188,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             }
             if (definition == null && hovers)
             {
-                // A hovering leader's own type cannot fly formation (no AI state for a VTOL; AI-flown vectored-thrust air-starts beside a
-                // hover fell out of the sky in sims): its default escort is the first fixed-wing type in the catalogue.
                 definition = DefaultEscort();
                 if (definition != null) WingToast.Show("Escort: " + definition.unitName);
             }
@@ -223,7 +197,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             if (template == null || template.pilots == null || template.pilots.Length == 0 || template.pilots[0] == null ||
                 template.pilots[0].pilotType == Pilot.PilotType.VTOL)
             {
-                // A VTOL would never even get an AI state to adopt.
                 WingToast.Show("VTOL aircraft cannot fly formation");
                 return 0;
             }
@@ -234,7 +207,7 @@ namespace BoscaliSummer.Modules.Wing.Runtime
                 WingToast.Show("Spawner unavailable");
                 return 0;
             }
-            // Field launches take wing room too (review R4 research: an air call during one could overfill the wing).
+
             int room = WingService.MaxMembers - wing.Members.Count - pending.Count - groundPending.Count;
             n = Math.Min(n, room);
             if (n <= 0)
@@ -276,7 +249,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             return spawned;
         }
 
-        /// <summary>A helicopter's cruise speed from the prefab's parameters, through the same derivation as its profile.</summary>
         private static float RotaryCruise(Aircraft template)
         {
             float maxSpeed = 0f;
@@ -289,15 +261,12 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             {
                 WingLog.Verbose("[Spawn] helicopter parameters unreadable on the prefab: " + e.Message);
             }
-            // Unknown: a utility helicopter's cruise, not the jet-shaped default a profile derives without a max speed.
+
             return maxSpeed > 0f
                 ? AirframeProfile.Derive(new ProfileInputs { Class = AirframeClass.Rotary, MaxSpeed = maxSpeed }).CruiseSpeed
                 : FallbackRotaryCruise;
         }
 
-        /// <summary>Loaded minimum speed of the called type, from its published stall speed (or its landing and
-        /// takeoff speeds) through the same derivation as the profile. Reads the prefab only, so the profile cache
-        /// is never filled from a prefab.</summary>
         private static float LoadedMinimum(AircraftDefinition definition, Aircraft template)
         {
             AircraftParameters ap = template.GetAircraftParameters();
@@ -309,10 +278,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             }).MinimumSpeed(1f);
         }
 
-        /// <summary>Launch up to <paramref name="n"/> wingmen of <paramref name="definition"/> from <paramref name="airbase"/>
-        /// (spec M3 §3): each through a free hangar that can spawn the type, as the game does (doors, supply), or, on a
-        /// field without one, at its service points. They start on the ground and taxi out. Each is paid for first
-        /// (<see cref="WingLedger"/>; <paramref name="sandbox"/> or Squadron/SandboxFreeCalls: free). Returns how many.</summary>
         public int LaunchFromField(Airbase airbase, AircraftDefinition definition, int n, bool sandbox = false)
         {
             int launched = LaunchFromField(new LaunchRequest { Field = airbase, Type = definition, Count = n, Price = -1f, Sandbox = sandbox },
@@ -321,10 +286,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             return launched;
         }
 
-        /// <summary>Launch <see cref="LaunchRequest.Count"/> wingmen as <paramref name="r"/> asks (spec M3 §3, WMC rebuild
-        /// §SUPPLY): the fit and fuel go to the spawn, each launch reserves its pilot and is paid for when it spawns (a stored
-        /// airframe first), and <paramref name="answer"/> says what happened, in the executor's words (<paramref name="refusal"/>:
-        /// why the rest did not go; <paramref name="seated"/>: the first seated). Returns how many.</summary>
         public int LaunchFromField(in LaunchRequest r, out string answer, out string refusal, out string seated)
         {
             refusal = seated = null;
@@ -332,7 +293,7 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             AircraftDefinition definition = r.Type;
             Airbase airbase = r.Field;
             WingService wing = WingService.Instance;
-            // The player calls; without a player aircraft (automation) the anchor stands in.
+
             Aircraft player = wing?.Player != null ? wing.Player : wing?.Leader;
             if (wing?.Selection == null || airbase == null || definition == null || player == null)
             {
@@ -360,8 +321,7 @@ namespace BoscaliSummer.Modules.Wing.Runtime
                 answer = "VTOL aircraft cannot fly formation";
                 return 0;
             }
-            // ponytail: jets on carrier decks are M3d (no deck taxi network yet; spike S6), so a jet called from a carrier
-            // air-starts astern of the ship instead (issue #37).
+
             bool airStart = airbase.AttachedAirbase && ProfileReader.ClassOf(template) == AirframeClass.FixedWing;
             FieldTraffic traffic = airStart ? null : FieldRegistry.For(airbase);
             if (traffic == null && !airStart)
@@ -392,7 +352,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
                     }
                     if (k == 0 && r.Pilot != null)
                     {
-                        // The card named this pilot: refused by name rather than another one seated silently.
                         if (!WingPilotRoster.IsFree(r.Pilot))
                         {
                             refused = r.Pilot.Callsign + " is not free";
@@ -401,14 +360,13 @@ namespace BoscaliSummer.Modules.Wing.Runtime
                         WingPilotRoster.Select(r.Pilot);
                     }
                     pilot = WingPilotRoster.ReserveForRequisition();
-                    // A fresh loadout per aircraft (never a shared scratch); null lets the game arm it (AUTO).
+
                     Loadout loadout = WingLoadoutCatalog.Build(definition, r.Template ?? (r.OwnLoadout ? CallSpec.YourLoadout : null));
-                    // R5: the airframe's LOADOUT livery while the faction still offers it, else its own random one (never builtin 0).
+
                     LiveryKey livery = WingLoadoutTemplates.LiveryFor(definition, hq);
-                    // Review R4a: a chosen fit passes the game's own mount checks here, per aircraft (the field's warheads).
+
                     if (loadout != null) WingLoadoutCatalog.Vet(loadout, definition, airbase, hq);
-                    // Review R4a: a hangar at a field nobody owns has no faction to spawn for (the game throws); an unowned field
-                    // launches from its service points.
+
                     GroundLaunch launch = airStart
                         ? FromAirStart(airbase, definition, template, hq, player, loadout, fuel, livery,
                             wing.Members.Count + pending.Count + groundPending.Count)
@@ -425,7 +383,7 @@ namespace BoscaliSummer.Modules.Wing.Runtime
                         break;
                     }
                     bool viaHangar = launch.Hangar != null;
-                    // A sandbox hangar's draw goes back: the sandbox never moves the faction's stock.
+
                     if (viaHangar && sandbox && hq != null) hq.ModifyUnitSupply(definition, 1);
                     launch.Charge = WingLedger.Take(quote, hq, definition, viaHangar, sandbox);
                     launch.Pilot = pilot;
@@ -448,8 +406,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             return launched;
         }
 
-        /// <summary>Launches on their way to the wing, into <paramref name="into"/> (allocation-free for the 5 Hz page); returns
-        /// how many there are in all (more than fit: the page says so).</summary>
         public int Inbound(InboundRow[] into)
         {
             int n = 0, total = 0;
@@ -506,8 +462,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             }
         }
 
-        /// <summary>A launch that will not join: its money and airframe settled (<see cref="WingLedger.Refund"/>), its pilot
-        /// back on the roster and picked again.</summary>
         private static void Drop(GroundLaunch g, Aircraft aircraft)
         {
             WingLedger.Refund(g.Charge, aircraft);
@@ -522,8 +476,7 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             {
                 Hangar h = airbase.hangars[i];
                 if (h == null || used.Contains(h) || h.Disabled || !h.Available || !h.CanSpawnAircraft(definition)) continue;
-                // A hangar the field does not own in fact (FieldBounds dropped it: kilometres away) is never launched from; the taxi
-                // graph knows its hangars by their place in the field's sample.
+
                 int sample = FieldBounds.SampleOf(traffic.Field, i);
                 if (sample < 0) continue;
                 GameObject before = GameAccess.GetHangarSpawnedObject(h);
@@ -539,15 +492,12 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             return null;
         }
 
-        /// <summary>A field without a usable hangar: the aircraft appears at rest on the first free service-point spot
-        /// (clear of members, pending launches and other aircraft on the field).</summary>
         private GroundLaunch FromServicePoint(Airbase airbase, AircraftDefinition definition, FieldTraffic traffic, FactionHQ hq, Aircraft player,
             Loadout loadout, float fuel, LiveryKey livery, bool taxiRequired)
         {
             if (!ServiceSpots.Pick(traffic, SpotTaken(traffic), out ServiceSpot spot, taxiRequired)) return null;
             Vec3 at = spot.WingPose.Pos;
-            // Service points float above the pavement (2.3 m at airstrip_city2 spot 0): rest on the surface nearest the
-            // point's height — never the first from above, which under a roof is the roof (as SafeRelocate does).
+
             Vector3 local = at.ToLocal();
             RaycastHit[] hits = Physics.RaycastAll(local + Vector3.up * SafeRelocate.SurfaceProbeHeight, Vector3.down,
                                                    2f * SafeRelocate.SurfaceProbeHeight);
@@ -564,13 +514,11 @@ namespace BoscaliSummer.Modules.Wing.Runtime
                 rotation, Vector3.zero, null, hq, "WingCommand_" + Guid.NewGuid().ToString("N").Substring(0, 8),
                 player.skill, player.bravery);
             if (a == null) return null;
-            // R5: AUTO from a service point gets the game's own AI pick, as a hangar spawn does (else the aircraft flies loadouts[1]).
+
             if (loadout == null && a.weaponManager != null) a.Networkloadout = a.weaponManager.SelectAIAircraftWeapons(airbase);
             return new GroundLaunch { Aircraft = a, Traffic = traffic, Spawn = spot.WingPose, StartNode = spot.StartNode, TaxiPrefix = spot.TaxiPrefix };
         }
 
-        /// <summary>Issue #37: a jet called from a carrier spawns in the air 2 km astern of the ship on its heading, at least
-        /// 300 m up (<see cref="AirStart"/>), and joins straight from there. Stock is taken by hand (no hangar draw).</summary>
         private static GroundLaunch FromAirStart(Airbase carrier, AircraftDefinition definition, Aircraft template, FactionHQ hq, Aircraft player,
             Loadout loadout, float fuel, LiveryKey livery, int slot)
         {
@@ -580,7 +528,7 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             Transform t = carrier.transform;
             Rigidbody rb = carrier.GetComponentInParent<Rigidbody>();
             Vec3 bow = t.forward.ToVec3().Horizontal;
-            // The ship's track at no less than 2 m/s, so a ship at rest still gives its heading (not world north).
+
             Vec3 track = (bow.SqrLength > 1e-4f ? bow.Normalized : Vec3.Forward) * Math.Max(rb != null ? rb.velocity.magnitude : 0f, 2f);
             Vec3 at = t.GlobalPosition().ToVec3();
             Vec3 v0 = AirStart.Velocity(track, LoadedMinimum(definition, template));
@@ -591,7 +539,7 @@ namespace BoscaliSummer.Modules.Wing.Runtime
                 Quaternion.LookRotation(fwd.ToUnity()), v0.ToUnity(), null, hq,
                 "WingCommand_" + Guid.NewGuid().ToString("N").Substring(0, 8), player.skill, player.bravery);
             if (a == null) return null;
-            // AUTO gets the game's own AI pick, as a hangar spawn does.
+
             if (loadout == null && a.weaponManager != null) a.Networkloadout = a.weaponManager.SelectAIAircraftWeapons(carrier);
             return new GroundLaunch { Aircraft = a, Air = true, Spawn = new WingPose(pos, fwd) };
         }
@@ -604,14 +552,12 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             return false;
         };
 
-        /// <summary>Hangar spawns appear in the hangar's private spawnedObject (at once, or after a carrier's doors); every
-        /// launch is adopted one physics tick after the game initialised its AI, before native taxi can act.</summary>
         private void StepGroundLaunches()
         {
             for (int i = groundPending.Count - 1; i >= 0; i--)
             {
                 GroundLaunch g = groundPending[i];
-                // Never seen (a true null): an aircraft destroyed after it appeared is a destroyed object, handled below as spent.
+
                 if ((object)g.Aircraft == null)
                 {
                     GameObject spawned = g.Hangar != null ? GameAccess.GetHangarSpawnedObject(g.Hangar) : null;
@@ -652,7 +598,7 @@ namespace BoscaliSummer.Modules.Wing.Runtime
                     continue;
                 }
                 groundPending.RemoveAt(i);
-                // Where it appeared against where it was launched: a gap says the spawn, not the taxi, went wrong.
+
                 Vec3 at = g.Aircraft.GlobalPosition().ToVec3();
                 float off = (at - g.Spawn.Pos).Horizontal.Length;
                 if (off > 300f)
@@ -677,7 +623,7 @@ namespace BoscaliSummer.Modules.Wing.Runtime
         private void Clear()
         {
             pending.Clear();
-            // The mission ends: no refunds (the allocation goes with it), but the pilots are nobody's any more.
+
             foreach (GroundLaunch g in groundPending) WingPilotRoster.ReleaseReservation(g.Pilot);
             groundPending.Clear();
             joining.Clear();

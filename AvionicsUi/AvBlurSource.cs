@@ -5,12 +5,6 @@ using UnityEngine.Rendering;
 
 namespace NOAvionics
 {
-    /// <summary>
-    /// Opt-in frosted glass for floating windows. After the last camera renders (before overlay UI),
-    /// copy the camera target at quarter resolution, at most 30 Hz, and run four dual-Kawase passes (down to 1/16, back up).
-    /// Nothing is allocated or grabbed while no window holds a reference. If the grab fails the
-    /// source reports unsupported and windows use the glass shader's frost mode instead (spec §7.3).
-    /// </summary>
     public static class AvBlurSource
     {
         private const float Interval = 1f / 30f;
@@ -24,7 +18,6 @@ namespace NOAvionics
 
         private static bool enabled;
 
-        /// <summary>The player's setting. Takes effect immediately, also while a window is open.</summary>
         public static bool Enabled
         {
             get => enabled;
@@ -92,14 +85,14 @@ namespace NOAvionics
                 var cmd = new CommandBuffer { name = "NOA.UI.Blur" };
                 cmd.BeginSample("NOA.UI.Blur");
                 cmd.Blit(BuiltinRenderTextureType.CameraTarget, a);
-                // Frosted glass wants a wide, smooth spread: two octaves down, two up. No frost noise: grain reads as static in game.
-                blur.SetFloat("_Offset", 2f);   // the material's own _Offset property hides a global
+
+                blur.SetFloat("_Offset", 2f);
                 cmd.Blit(a, b, blur, 0);
                 cmd.Blit(b, c, blur, 0);
                 cmd.Blit(c, b, blur, 1);
                 cmd.Blit(b, a, blur, 1);
                 cmd.EndSample("NOA.UI.Blur");
-                // Immediate: URP has already submitted ctx when endCameraRendering fires, so a queued buffer grabbed black.
+
                 Graphics.ExecuteCommandBuffer(cmd);
                 cmd.Release();
                 grabOk = true;
@@ -132,7 +125,6 @@ namespace NOAvionics
             };
         }
 
-        // Diagnostics only: is the grabbed picture black (grab reads the wrong target) or real?
         private static double MeanLuma(RenderTexture c)
         {
             if (!grabOk || c == null) return -1.0;

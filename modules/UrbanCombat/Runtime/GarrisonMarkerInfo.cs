@@ -3,21 +3,12 @@ using System.Globalization;
 
 namespace BoscaliSummer.Garrisons
 {
-    /// <summary>
-    /// Engine-free encoding of an occupied shell's measured flat-roof patch at the end of
-    /// the spawned defense's networked unique name. Every client rebuilds the same
-    /// shell-scaled marker from it without a cosmetic network message.
-    /// </summary>
     internal static class GarrisonMarkerInfo
     {
         private const string Token = "$m";
         private const string RoofSegment = "Roof:";
         private const string TierPrefix = ":t";
 
-        /// <summary>
-        /// Zone nests carry their urban tier as a `:tN` segment just before the marker
-        /// suffix (`...Roof:Zone:2:1:t2$m...`). Fortify/seize/assault nests carry no tier.
-        /// </summary>
         public static bool TryReadTier(string name, out int tier)
         {
             tier = 0;
@@ -36,11 +27,6 @@ namespace BoscaliSummer.Garrisons
             return tier >= 0 && tier <= 9;
         }
 
-        /// <summary>
-        /// Reads the sanitized zone name from a zone nest (`...Roof:Zone:gen:slot...`).
-        /// Fortify/seize/assault nests (`Roof:Assault:...`, `Roof:Seize:...`) have no zone
-        /// membership and return false.
-        /// </summary>
         public static bool TryReadZone(string name, string prefix, out string zone)
         {
             zone = null;
@@ -60,10 +46,6 @@ namespace BoscaliSummer.Garrisons
                 !zone.Equals("Seize", StringComparison.Ordinal);
         }
 
-        /// <summary>
-        /// Sanitizes an airbase name for the nest-name zone segment. Colons would split
-        /// the segment parse, so they and spaces become underscores.
-        /// </summary>
         public static string SanitizeZone(string value) =>
             (value ?? "Airbase").Replace(':', '_').Replace(' ', '_');
 

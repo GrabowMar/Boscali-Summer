@@ -7,16 +7,10 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Support.Runtime
 {
-    /// <summary>
-    /// The SOF perks a pilot buys with allocation: RECON TEAM and SABOTAGE STRIKE (OPS FRONTS S0) and DIRECT ACTION (protocol 41). The first two reuse the team-mission effects (the 20 s reveal pulses and the
-    /// vanilla-damage sabotage) but need no team: the faction only has to have a live camp. DIRECT ACTION sends a ready team on the desk's SABOTAGE path from where it stands.
-    /// </summary>
     internal sealed partial class SofService
     {
-        /// <summary>RECON TEAM: reveal radius and seconds (SOF RECON values: 2 km, 300 s), before the front POWER.</summary>
         internal const float PerkReconRadius = 2000f, PerkReconSeconds = 300f;
 
-        /// <summary>SABOTAGE STRIKE: the farthest an enemy anchor may be from the aim.</summary>
         internal const float PerkSabotageReach = 1000f;
 
         private bool HasLiveCamp(FactionSof f) => f != null && f.Camps != null && f.Camps.LiveCount() > 0;
@@ -28,10 +22,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
             return SupportResult.Accepted;
         }
 
-        /// <summary>
-        /// SABOTAGE STRIKE: the nearest enemy anchor within <see cref="PerkSabotageReach"/> of the aim is attacked. One roll decides it (<see cref="PerkPower.SabotageOdds"/>: 70 % x the front's power, +5 % per live own camp);
-        /// a lost roll still spends the call (<paramref name="succeeded"/> false) and leaves the anchor standing.
-        /// </summary>
         internal SupportResult PerkSabotage(FactionHQ owner, GlobalPosition at, float power, out bool succeeded)
         {
             succeeded = false;
@@ -61,10 +51,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
             return succeeded ? SupportResult.Accepted : SupportResult.SpawnFailed;
         }
 
-        /// <summary>
-        /// DIRECT ACTION: a ready team (the pilot's own, else one of OVERLORD's pool) raids the revealed SAM, radar or anchor nearest the aim within 2 km: <see cref="SofDesk.Raid"/>
-        /// holds it on site for 45 s / power, then rolls <see cref="DirectAction.OddsPercent"/>. NoReadyTeam / NoHighValue say what is missing; the price goes back with either.
-        /// </summary>
         internal SupportResult PerkDirectAction(Player pilot, GlobalPosition at, float power)
         {
             FactionHQ owner = pilot != null ? pilot.HQ : null;
@@ -81,7 +67,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
             return SupportResult.Accepted;
         }
 
-        /// <summary>A revealed enemy anchor, or a ground unit that is a SAM or a radar.</summary>
         private static bool HighValue(FactionSof f, SofTarget t)
         {
             if (t.Kind == TargetKind.Anchor) return true;

@@ -8,8 +8,6 @@ namespace BoscaliSummer.Modules.Wing.Domain.Pure
         public int Index;
     }
 
-    /// <summary>Wing key + key (user ruling 2026-10-04): 1-6 a stance slot, a letter the command-card key in
-    /// <see cref="OrderKeys"/> order, digits the open Call Ladder. Nothing while a text field is typed in.</summary>
     internal static class ChordResolver
     {
         public const string OrderKeys = "QWERASDFZXCVTYUIGHJKBNM,";

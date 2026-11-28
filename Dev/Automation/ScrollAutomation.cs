@@ -11,23 +11,13 @@ using UnityEngine;
 using UnityEngine.EventSystems;
 using static BoscaliSummer.Core.Diagnostics.AutomationArgs;
 
-// Preserve the hook name used by nomodkit scenarios; this driver spans multiple modules.
 namespace BoscaliSummer.Modules.Command.Runtime
 {
-    /// <summary>
-    /// Hook for the unattended smooth-scroll check: <c>Wheel {notches}</c> picks the open kit scroller with the most travel, raycasts
-    /// at its viewport centre like the input module does, sends the wheel to whatever owns the hit and samples the content position
-    /// for 30 frames; <c>Read</c> returns those samples. Dev tooling.
-    /// </summary>
     public static partial class ScrollAutomation
     {
         private static readonly List<float> samples = new List<float>();
         private static string hit = "";
 
-        /// <summary>
-        /// Maximises the map and presses the rail keys named in <c>codes</c> (comma list, the click path) in turn until one shows a
-        /// console page taller than its viewport; that page stays up.
-        /// </summary>
         public static Dictionary<string, object> Open(Dictionary<string, object> args)
         {
             DynamicMap map = SceneSingleton<DynamicMap>.i;
@@ -37,7 +27,7 @@ namespace BoscaliSummer.Modules.Command.Runtime
                 {
                     if (key.Entry.Code != code || key.Screen == null) continue;
                     if (!key.Screen.isActive) key.Source.onClick.Invoke();
-                    // "page": show that page of every open console (SET COMPAT is client page 6) instead of the longest.
+
                     int page = (int)Number(args, "page", -1);
                     if (page >= 0) return new Dictionary<string, object> { ["ok"] = true, ["code"] = code, ["shown"] = ShowPage(page) };
                     float overflow = ShowLongestPage();
@@ -46,7 +36,6 @@ namespace BoscaliSummer.Modules.Command.Runtime
             return Failure("ScrollAutomation", "Open", "no screen in the list has an overflowing page");
         }
 
-        /// <summary>Presses a rendered, enabled kit button. Optional code scopes a console; nth disambiguates repeated navigation labels.</summary>
         public static Dictionary<string, object> Press(Dictionary<string, object> args)
         {
             string label = Text(args, "label") ?? "";
@@ -61,8 +50,7 @@ namespace BoscaliSummer.Modules.Command.Runtime
                     !string.Equals(c.Label, label, System.StringComparison.OrdinalIgnoreCase) || seen++ != nth) continue;
                 AvHit target = c.GetComponentInChildren<AvHit>();
                 if (target == null) return Failure("ScrollAutomation", "Press", "shown button has no AvHit handler: " + c.name);
-                // Native Rewired UI can have no EventSystem.current. Match the real window input path;
-                // PointerEventData accepts that null context and the same AvHit still owns refusal/click semantics.
+
                 var data = BoscaliSummer.Core.Ui.WindowPointer.Data();
                 target.OnPointerDown(data); target.OnPointerUp(data); target.OnPointerClick(data);
                 return new Dictionary<string, object> { ["ok"] = true, ["label"] = c.Label, ["latched"] = c.Latched };
@@ -70,7 +58,6 @@ namespace BoscaliSummer.Modules.Command.Runtime
             return Failure("ScrollAutomation", "Press", "no shown button labelled " + label);
         }
 
-        /// <summary>Reads the actually visible console, including SET's client/server instances with the same ID.</summary>
         public static Dictionary<string, object> ReadView(Dictionary<string, object> args)
         {
             string code = Text(args, "code") ?? "";
@@ -79,7 +66,6 @@ namespace BoscaliSummer.Modules.Command.Runtime
             return View(c);
         }
 
-        /// <summary>Requests a window size for a rendered sandbox scenario after the game has applied its startup settings.</summary>
         public static Dictionary<string, object> SetResolution(Dictionary<string, object> args)
         {
             float width = Number(args, "width", 0f), height = Number(args, "height", 0f);
@@ -90,11 +76,10 @@ namespace BoscaliSummer.Modules.Command.Runtime
             if (Application.isBatchMode) return Failure("ScrollAutomation", "SetResolution", "A rendered window is required.");
 
             Screen.SetResolution((int)width, (int)height, FullScreenMode.Windowed);
-            // Unity applies the request after the frame. The scenario waits for Screen.width and Screen.height.
+
             return new Dictionary<string, object> { ["ok"] = true };
         }
 
-        /// <summary>Positions a console for repeatable screenshots; input routing is tested separately by Wheel.</summary>
         public static Dictionary<string, object> Position(Dictionary<string, object> args)
         {
             string code = Text(args, "code") ?? "";
@@ -107,7 +92,6 @@ namespace BoscaliSummer.Modules.Command.Runtime
             return View(c);
         }
 
-        /// <summary>Read-only rail/page inventory. Hidden tabs are reported, never forced open.</summary>
         public static Dictionary<string, object> Inventory(Dictionary<string, object> args)
         {
             var keys = new List<object>();
@@ -299,7 +283,6 @@ namespace BoscaliSummer.Modules.Command.Runtime
             return shown;
         }
 
-        // Shows the page that overflows its viewport most on every open console; returns that overflow in px.
         private static float ShowLongestPage()
         {
             var all = (IList)typeof(AvConsole).GetField("all", BindingFlags.NonPublic | BindingFlags.Static).GetValue(null);

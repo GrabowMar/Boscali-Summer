@@ -7,7 +7,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Command.Presentation
 {
-    /// <summary>The open contract's host action under its detail: RELEASE an offer, or ABORT an accepted one behind a confirm. ACCEPT, SELECT and LOCATE are the card's row buttons.</summary>
     internal sealed class MissionTaskActions : AvPart
     {
         private readonly AvControl close;

@@ -10,10 +10,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Scenario.Runtime
 {
-    /// <summary>
-    /// Puts the scripted missions in the game's own mission picker: one picker group per script <c>group</c>, one mission per script the pilot may start. A mission
-    /// is built when it is asked for, from the installed copy of its base mission, so no mission file is shipped and none of the pilot's files is touched.
-    /// </summary>
     internal sealed class ScenarioMissions
     {
         private readonly ScenarioLibrary library;
@@ -34,14 +30,13 @@ namespace BoscaliSummer.Modules.Scenario.Runtime
             log = logger;
         }
 
-        /// <summary>The picker groups as of now. The picker asks often; scripts are only re-read after a file changed.</summary>
         public IReadOnlyList<MissionGroup> Groups()
         {
             library.Refresh();
             if (revision == library.Revision) return groups;
             revision = library.Revision;
             built.Clear();
-            // A group object the picker already holds stays the same object for as long as some script names it.
+
             var wanted = new List<string>();
             foreach (ScenarioDef script in library.Scripts)
                 if (!wanted.Contains(script.Group)) wanted.Add(script.Group);
@@ -51,10 +46,6 @@ namespace BoscaliSummer.Modules.Scenario.Runtime
             return groups;
         }
 
-        /// <summary>
-        /// The script of a mission, or null for a mission without one: by the marker in its description (which is all a multiplayer client has), else by the
-        /// picker entry it was loaded from.
-        /// </summary>
         public ScenarioDef ScriptOf(Mission mission)
         {
             if (mission == null) return null;
@@ -64,10 +55,8 @@ namespace BoscaliSummer.Modules.Scenario.Runtime
             return key.Group != null && groups.Contains(key.Group) ? Script(key.Group.Name, key.Key) : null;
         }
 
-        /// <summary>Loads a scripted mission by script id, the way the picker would: for the game's <c>-mission scenario:&lt;id&gt;</c> launch argument.</summary>
         public Mission Launch(string id)
         {
-            // A launch argument is read before any menu has made the game build its mission groups.
             MissionGroup.Init();
             ScenarioDef script = library.Find(id);
             if (script == null)
@@ -133,7 +122,6 @@ namespace BoscaliSummer.Modules.Scenario.Runtime
             return false;
         }
 
-        /// <summary>The base mission by name: one that ships with the game first, then one of the pilot's own.</summary>
         private static bool TryBase(string name, out string json)
         {
             foreach (MissionGroup source in BaseSources())
@@ -145,7 +133,6 @@ namespace BoscaliSummer.Modules.Scenario.Runtime
             return false;
         }
 
-        /// <summary>Where a base mission is looked for: the game's groups, then the mod's map missions ("Tassara - Fuzzball" lives in "Boscali Summer Maps").</summary>
         private static IEnumerable<MissionGroup> BaseSources()
         {
             yield return MissionGroup.BuiltIn;
@@ -155,7 +142,7 @@ namespace BoscaliSummer.Modules.Scenario.Runtime
             MissionGroup[] all = MissionGroup.AllGroups;
             if (all != null)
                 foreach (MissionGroup group in all)
-                    // The game's list holds only the one "Boscali Summer" tab (BoscaliMission.OneGroup), which forwards every provider's missions, the map ones included.
+
                     if (group != null && (group.Name == "Boscali Summer Maps" || group.Name == "Boscali Summer")) yield return group;
         }
 
@@ -181,7 +168,7 @@ namespace BoscaliSummer.Modules.Scenario.Runtime
             public override IEnumerable<MissionKey> GetMissions()
             {
                 owner.Fill(Name, keys, this);
-                // A copy: the picker's "All" group reads this lazily and may ask again before it is done.
+
                 return keys.ToArray();
             }
 

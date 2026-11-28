@@ -10,11 +10,6 @@ using static BoscaliSummer.Core.Diagnostics.AutomationArgs;
 
 namespace BoscaliSummer.Modules.Command.Runtime
 {
-    /// <summary>
-    /// Hook for the unattended MIS check: <c>Open {page}</c> maximises the map, presses the MIS rail key (the click path) and
-    /// shows that page (0 JOBS, 1 BRIEF, 2 GAMEMODE); <c>Pick {index}</c> clicks a job card, <c>Act {index}</c> its act button; <c>Read</c>
-    /// reports the page and its text. Dev tooling.
-    /// </summary>
     public static class MisAutomation
     {
         public static Dictionary<string, object> Open(Dictionary<string, object> args)
@@ -22,7 +17,7 @@ namespace BoscaliSummer.Modules.Command.Runtime
             DynamicMap map = SceneSingleton<DynamicMap>.i;
             if (map != null && !DynamicMap.mapMaximized) map.Maximize();
             MfdRailKey key = null;
-            // "code": another rail key (FAC for the faction console); the page index is that console's tab.
+
             string code = args != null && args.TryGetValue("code", out object given) && given != null ? given.ToString() : "MIS";
             VanillaMfdPanelId panel = code == "FAC" ? VanillaMfdPanelId.Bdf : VanillaMfdPanelId.Mis;
             foreach (MfdRailKey k in MfdRail.Keys) if (k.Entry.Code == code) key = k;
@@ -38,7 +33,6 @@ namespace BoscaliSummer.Modules.Command.Runtime
 
         public static Dictionary<string, object> Pick(Dictionary<string, object> args) => Click(args, false);
 
-        /// <summary><c>Act {index}</c>: presses that job card's act button (ACCEPT, SELECT, FIRE) as drawn.</summary>
         public static Dictionary<string, object> Act(Dictionary<string, object> args) => Click(args, true);
 
         private static Dictionary<string, object> Click(Dictionary<string, object> args, bool act)

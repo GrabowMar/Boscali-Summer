@@ -5,10 +5,6 @@ using UnityEngine.Rendering;
 
 namespace BoscaliSummer.Modules.CombatAdjust.Visuals
 {
-    /// <summary>
-    /// A smoke screen (armour) or a chaff/decoy burst (ships): one self-removing soft-puff particle system parented to Datum.origin, so it
-    /// rides the floating origin like LandingSmoke. Cosmetic and local to each peer; the host's cloud is what blocks seekers.
-    /// </summary>
     internal static class SmokeCloudVisual
     {
         public static GameObject Screen(GlobalPosition centre) =>
@@ -34,7 +30,7 @@ namespace BoscaliSummer.Modules.CombatAdjust.Visuals
             var main = particles.main;
             main.playOnAwake = false;
             main.loop = false;
-            // Emit in the first tenth, live 80-90 %: the last puff fades out as the blocking cloud ends (Triggers.CloudGoneAt), not later.
+
             main.duration = seconds * 0.1f;
             main.stopAction = ParticleSystemStopAction.Destroy;
             main.startLifetime = new ParticleSystem.MinMaxCurve(seconds * 0.8f, seconds * 0.9f);
@@ -44,7 +40,7 @@ namespace BoscaliSummer.Modules.CombatAdjust.Visuals
             main.startColor = new ParticleSystem.MinMaxGradient(light, dark);
             main.gravityModifier = -0.01f;
             main.maxParticles = puffs + 16;
-            // Local to Datum.origin: the cloud moves with the floating origin instead of jumping.
+
             main.simulationSpace = ParticleSystemSimulationSpace.Local;
             main.cullingMode = ParticleSystemCullingMode.PauseAndCatchup;
 
@@ -57,7 +53,6 @@ namespace BoscaliSummer.Modules.CombatAdjust.Visuals
             shape.radius = 3f;
             shape.rotation = new Vector3(-90f, 0f, 0f);
 
-            // The burst throws the puffs out, then they hang where they stopped.
             var limit = particles.limitVelocityOverLifetime;
             limit.enabled = true;
             limit.limit = 0.4f;
@@ -85,7 +80,7 @@ namespace BoscaliSummer.Modules.CombatAdjust.Visuals
 
             go.SetActive(true);
             particles.Play(true);
-            // Safety net in case the stop action never fires.
+
             Object.Destroy(go, seconds + 12f);
             return go;
         }

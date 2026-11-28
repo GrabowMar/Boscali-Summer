@@ -10,9 +10,6 @@ using UnityEngine.SceneManagement;
 
 namespace BoscaliSummer.Modules.Spooktober.Runtime
 {
-    /// <summary>
-    /// GHOST, the fallen ace's side (<see cref="SpookSide"/> keyed "GHOST"), plus the single-player guard every Spooktober side shares.
-    /// </summary>
     internal static class GhostSide
     {
         internal const string Key = "GHOST";
@@ -21,7 +18,6 @@ namespace BoscaliSummer.Modules.Spooktober.Runtime
 
         internal static bool IsGhost(FactionHQ candidate) => Side.Owns(candidate);
 
-        /// <summary>This scene's GHOST HQ exists.</summary>
         internal static bool Made => Side.Made;
 
         internal static FactionHQ Ensure() => Side.Ensure();
@@ -29,14 +25,10 @@ namespace BoscaliSummer.Modules.Spooktober.Runtime
         internal static void Forget() => Side.Forget();
 
 #if !PUBLIC_RELEASE
-        /// <summary>Sim seam (SpooktoberAutomation fake_join): a single-player sim cannot connect a real client.</summary>
+
         internal static bool FakeRemote;
 #endif
 
-        /// <summary>True while any client other than the host's own is connected (the server lists every connection, the host's
-        /// own pipe included, from the moment it connects). Spooktober sides are single player / host-without-clients only (ruling
-        /// R15): a client has no scene object for the HQ's fresh sceneId, so Mirage would throw SpawnObjectException there.
-        /// Allocation-free: the directors ask every frame while a side exists.</summary>
         internal static bool RemoteClients()
         {
 #if !PUBLIC_RELEASE
@@ -47,24 +39,15 @@ namespace BoscaliSummer.Modules.Spooktober.Runtime
         }
     }
 
-    /// <summary>HELL, Hell's Army's side: violet, hostile to every other HQ, single player only like GHOST.</summary>
     internal static class HellSide
     {
         internal const string Key = "HELL";
 
         internal static readonly SpookSide Side = new SpookSide(Key, HellArmy.MapInk);
 
-        // Vanilla targeting uses HQ inequality, including neutral factions and HQs created later in the mission.
         internal static bool IsHostile(FactionHQ candidate) => Side.Made && candidate != null && !Side.Owns(candidate);
     }
 
-    /// <summary>
-    /// A Spooktober side made mid-mission. The game treats every other HQ as an enemy, so its units fight BDF and PALA alike.
-    /// The host makes the HQ on first ask: a Mirage scene object with a fresh sceneId, native rearm controller, a stats tracker
-    /// (Gun.SpawnBullet costs every round against it) and the mission entry its server setup reads. It is kept out of <c>FactionRegistry.HQLookup</c>, so the
-    /// join screen and the leaderboard never list it. Radars only scan the HQs in HQLookup, so the other sides see it by eye (or by
-    /// a director's track feed) only. Host and single player only: a client has no scene object for its sceneId.
-    /// </summary>
     internal sealed class SpookSide
     {
         private static readonly FieldInfo SceneIdField = AccessTools.Field(typeof(NetworkIdentity), "_sceneId");
@@ -83,13 +66,10 @@ namespace BoscaliSummer.Modules.Spooktober.Runtime
 
         internal bool Owns(FactionHQ candidate) => candidate != null && faction != null && candidate.faction == faction;
 
-        /// <summary>This scene's HQ exists.</summary>
         internal bool Made => hq != null;
 
         internal FactionHQ HQ => hq;
 
-        /// <summary>This scene's HQ, made and spawned on first ask. Server only; null on a client, with remote clients connected
-        /// (logged once), or on failure.</summary>
         internal FactionHQ Ensure()
         {
             if (hq != null) return hq;
@@ -103,7 +83,6 @@ namespace BoscaliSummer.Modules.Spooktober.Runtime
             }
             if (!hooked)
             {
-                // A new scene took the HQ with it; the registries and the mission entry go here.
                 SceneManager.sceneLoaded += (scene, mode) =>
                 {
                     if (mode != LoadSceneMode.Single) return;
@@ -133,15 +112,12 @@ namespace BoscaliSummer.Modules.Spooktober.Runtime
                 made.faction = faction;
                 made.missionStatsTracker = stats;
                 stats.hq = made;
-                // Native HQ prefabs serialize this companion; AddComponent<FactionHQ> does not create it.
-                // Rearmer initialize/repair/disable/faction changes and Unit.RequestRearm all require it.
-                // Add before Spawn so Mirage includes its SyncLists and starts its native mission scheduler.
+
                 made.RearmMissionController = go.AddComponent<RearmMissionController>();
-                // Sync settings stay Mirage's default (public NetworkBehaviour.SyncSettings); PmcSide's reflection on
-                // "_syncSettings"/"syncSettings" finds no such field in this Mirage build and sets nothing.
+
                 if (!FactionRegistry.factions.Contains(faction)) FactionRegistry.factions.Add(faction);
                 FactionRegistry.factionLookup[Key] = faction;
-                // The HQ's server setup reads (and would add) the mission's entry for it; nobody may join this side.
+
                 Mission mission = MissionManager.CurrentMission;
                 if (mission != null)
                 {
@@ -149,7 +125,7 @@ namespace BoscaliSummer.Modules.Spooktober.Runtime
                     entry.preventJoin = true;
                 }
                 som.Spawn(identity);
-                // Spawning registered it in HQLookup (FactionHQ.OnStartClient); the two-slot join screen must not see it.
+
                 FactionRegistry.HQLookup.Remove(faction);
                 hq = made;
                 Plugin.Logger.LogInfo("[Spooktober] " + Key + " HQ made and spawned, net id " + identity.NetId + "; factions " +
@@ -166,10 +142,8 @@ namespace BoscaliSummer.Modules.Spooktober.Runtime
             }
         }
 
-        /// <summary>Destroys the HQ (unless its scene already did) and takes the side out of the registries and the mission. Safe to repeat.</summary>
         internal void Forget()
         {
-            // Mirage's NetworkIdentity.OnDestroy despawns it on the server at the end of the frame.
             if (hq != null) UnityEngine.Object.Destroy(hq.gameObject);
             hq = null;
             if (faction == null) return;
@@ -193,11 +167,10 @@ namespace BoscaliSummer.Modules.Spooktober.Runtime
             return id;
         }
 
-        /// <summary>The session's faction; one flat sprite in its colour fills every logo slot (an empty slot shows a grey placeholder).</summary>
         private Faction Build()
         {
             Faction made = ScriptableObject.CreateInstance<Faction>();
-            // A scene change unloads assets no scene holds; the session needs this one, and its logo, to survive.
+
             made.hideFlags = HideFlags.DontUnloadUnusedAsset;
             made.name = Key;
             made.factionName = Key;

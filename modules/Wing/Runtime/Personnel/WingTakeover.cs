@@ -12,9 +12,6 @@ using BoscaliSummer.Modules.Wing.Presentation;
 using BoscaliSummer.Modules.Wing.Configuration;
 namespace BoscaliSummer.Modules.Wing.Runtime
 {
-    /// <summary>Offers surviving wing aircraft after player loss, spawning a fresh player copy through the
-    /// native ownership/cockpit/HUD path. Uses WingUi cards on a dedicated canvas. Declining keeps the wing: it holds
-    /// overhead and forms on the player's next aircraft.</summary>
     internal static class WingTakeover
     {
         private const float PanelWidth = 720f;
@@ -25,11 +22,8 @@ namespace BoscaliSummer.Modules.Wing.Runtime
         private const float CardStride = CardHeight + CardGap;
         private const float CardsTop = 118f;
 
-        /// <summary>Maximum prebuilt cards; candidates can only disappear while the prompt is
-        /// open.</summary>
         private const int MaxCards = 8;
 
-        /// <summary>Fuel at or under this fraction shows amber on a card.</summary>
         private const float LowFuel = 0.2f;
 
         private static WingService wing;
@@ -49,7 +43,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
 
         public static bool Active => active;
 
-        /// <summary>Open recovery when the player's aircraft is lost at <paramref name="lostAt"/>.</summary>
         public static bool Begin(WingService registry, Aircraft previousLeader, GlobalPosition lostAt)
         {
             if (!CanOffer(registry)) return false;
@@ -59,27 +52,23 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             lossPosition = lostAt;
             active = true;
 
-            // Open the tactical map for the native post-loss context and immediate cursor access.
             try
             {
                 DynamicMap map = SceneSingleton<DynamicMap>.i;
                 if (map != null && !DynamicMap.mapMaximized) map.Maximize();
             }
-            catch { /* Numeric shortcuts remain usable without the map. */ }
+            catch {  }
 
             Build();
             WingLog.Verbose($"[Takeover] leader lost; offering {CandidateCount()} aircraft");
             return true;
         }
 
-        /// <summary>Whether the guarded player-death/ejection call can suppress defeat.</summary>
         public static bool CanSuppressPlayerLoss()
         {
             return CanOffer(WingService.Instance);
         }
 
-        /// <summary>The loss was held back for a takeover that could not be offered after all (review M3c I4): the defeat
-        /// goes through now.</summary>
         public static void FinishSuppressedDefeat()
         {
             if (!defeatSuppressed || active) return;
@@ -103,8 +92,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
                 return;
             }
 
-            // Support numbered keyboard choices while the cursor remains captured — but not while a field has the keyboard
-            // (a callsign typed in STUDIO is not a choice: the R in RIPTIDE would end the game).
             bool typing = WmcNameField.Typing || NuclearOption.MissionEditorScripts.InputFieldChecker.InsideInputField;
             CurrentCandidates();
             for (int i = 0; i < candidates.Count && i < MaxCards; i++)
@@ -124,7 +111,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
                 return;
             }
 
-            // Close the prompt if native respawn or another system changes the local aircraft first.
             if (GameManager.GetLocalAircraft(out Aircraft local) &&
                 local != null && local != lostLeader && !local.disabled)
             {
@@ -144,10 +130,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             WingLog.Verbose("[Takeover] player acquired " + leader.unitName + " through the normal game flow");
         }
 
-        // Recovery panel.
-
-        /// <summary>Reusable aircraft card; refresh values without rebuilding controls under the
-        /// cursor.</summary>
         private sealed class Card
         {
             public GameObject Root;
@@ -170,7 +152,7 @@ namespace BoscaliSummer.Modules.Wing.Runtime
 
             var canvas = canvasRoot.GetComponent<Canvas>();
             canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-            // Keep this modal choice above map and HUD.
+
             canvas.sortingOrder = 5000;
 
             var scaler = canvasRoot.GetComponent<CanvasScaler>();
@@ -239,7 +221,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
 
                 var card = new Card { Root = go };
 
-                // Make the whole card clickable; labels must not intercept raycasts.
                 WingUi.HitButton(rt, new Rect(0f, 0f, cardWidth, CardHeight), () =>
                 {
                     if (card.Bound != null) TakeControl(card.Bound);
@@ -269,8 +250,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             }
         }
 
-        /// <summary>Build keyboard hints and decline control; Refresh positions them below the current
-        /// card rows.</summary>
         private static void BuildFooter()
         {
             footerHint = WingUi.Label(content, "[1-8]  SELECT AIRCRAFT",
@@ -372,8 +351,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             nextRefresh = 0f;
         }
 
-        // Aircraft offers.
-
         private static void CurrentCandidates()
         {
             candidates.Clear();
@@ -435,8 +412,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
                 if (!wing.TakenOver(member))
                     throw new InvalidOperationException("selected aircraft left the wing during replacement");
 
-                // Destroy the replaced AI object without DisableUnit to avoid false kill and supply
-                // loss. No state switch occurs, so this path must handle taxi cleanup itself.
                 NetworkManagerNuclearOption.i.ServerObjectManager.Destroy(
                     target.Identity, !target.Identity.IsSceneObject);
 
@@ -450,8 +425,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
                 WingLog.Logger.LogError("[Takeover] aircraft replacement failed: " + ex);
                 WingToast.Show("Aircraft replacement failed; see LogOutput.log");
 
-                // Player ownership commits in the spawn callback. After later cleanup failure, retain
-                // the valid replacement and remove old AI commandability.
                 if (wing != null && replacement != null &&
                     GameManager.GetLocalAircraft(out Aircraft current) && current == replacement)
                 {
@@ -478,8 +451,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             return false;
         }
 
-        /// <summary>Copy the mutable Loadout container while sharing immutable WeaponMount definitions so
-        /// aircraft initialisation cannot alter each other's equipment.</summary>
         private static Loadout CloneLoadout(Loadout source)
         {
             if (source == null) return null;
@@ -492,7 +463,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             };
         }
 
-        /// <summary>A member flying with the wing (not on a field, not on its way home).</summary>
         private static bool IsCandidate(WingMember member)
         {
             return member != null && member.Alive && !member.Released && !member.OnGround && member.Recovery == null &&
@@ -522,7 +492,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             if (finishDefeat) GameManager.FinishGame(GameResolution.Defeat);
         }
 
-        /// <summary>Close the prompt and release its references.</summary>
         private static void Close()
         {
             active = false;
@@ -547,8 +516,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
         }
     }
 
-    /// <summary>Suppress defeat only inside the native local-player death/ejection calls. Objective and
-    /// scripted defeats remain unguarded.</summary>
     [HarmonyPatch]
     internal static class WingTakeoverPatches
     {

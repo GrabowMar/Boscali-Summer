@@ -11,16 +11,15 @@ using Object = UnityEngine.Object;
 
 namespace BoscaliSummer.Modules.Skylark
 {
-    /// <summary>A native Vagrant systems clone. No replacement flight integrator, weapon system or network protocol.</summary>
     internal static class SkylarkTemplate
     {
         internal const string Key = "BS_Skylark";
         internal const int PrefabHash = 0x42534B31;
         private const string ArtRoot = "assets/blueprinter/mods/boscalisummer/skylark/";
         internal const float EmptyMass = 3100f, FuelCapacity = 1000f, MaxThrust = 62000f;
-        // Fan arm length (Duct_FL to Duct_RL) of the first art generation: every authored size below scales with measured/reference.
+
         private const float ReferenceArm = 5.7611f;
-        /// <summary>How much larger the loaded art is than the first generation (1 for the old bundle).</summary>
+
         internal static float Scale { get; private set; } = 1f;
         internal static AircraftDefinition Definition { get; private set; }
         internal static string LastError { get; private set; }
@@ -70,7 +69,7 @@ namespace BoscaliSummer.Modules.Skylark
                 encyclopedia.IndexLookup.Add(turret);
                 Encyclopedia.WeaponLookup.Add(SkylarkWeapons.TurretKey, turret);
                 Definition.mass = Definition.unitPrefab.GetComponentsInChildren<UnitPart>(true).Sum(p => p.mass);
-                // An existing client may already have indexed its prefabs. A later client indexes encyclopedia.aircraft itself.
+
                 var manager = GameAccess.NetworkManagerOrNull;
                 if (manager != null && manager.ClientObjectManager != null)
                     manager.ClientObjectManager.RegisterPrefab(Definition.unitPrefab.GetComponent<NetworkIdentity>());
@@ -107,20 +106,18 @@ namespace BoscaliSummer.Modules.Skylark
             definition.unitName = "VS-4 Skylark";
             definition.description = "A low-observable single-seat quad-fan VTOL scout and precision attacker. Four vectoring fans give it the tightest turn and quickest hover of any VTOL, and its faceted airframe is hard to see on radar. It trades payload, endurance and top speed for surprise and access to small landing sites.";
             definition.value = 26f;
-            definition.radarSize = 0.03f;   // faceted, canted, shrouded fans, coated canopy: the low-observable pick
+            definition.radarSize = 0.03f;
             definition.manpower = 1;
-            definition.spawnOffset = new Vector3(0, 1.03f, 0); // replaced by the measured wheel height once the gear is fitted
+            definition.spawnOffset = new Vector3(0, 1.03f, 0);
             definition.restRotation = Vector3.zero;
             definition.unitPrefab = go;
-            // Encyclopedia figures (km/h): 753 = the measured 209 m/s level plateau; max weight = what the turbine alone lifts vertically
-            // (BOOST lifts about 15 % more); maneuverability is the fly-by-wire g limit.
+
             definition.aircraftInfo = new AircraftInfo { emptyWeight = EmptyMass, maxWeight = 6300f, maxSpeed = 753f, stallSpeed = 150f, maneuverability = 7.5f };
             definition.aircraftParameters = Object.Instantiate(donor.aircraftParameters);
             AircraftParameters p = definition.aircraftParameters;
-            // Airfoil.id is nonserialized and indexes native prebuilt aerodynamic charts.
-            // Keep the registered immutable profiles; Instantiate would otherwise reset their IDs to zero.
+
             p.airfoils = donor.aircraftParameters.airfoils;
-            // One authored finish: retain a valid native backend key without advertising donor UV liveries.
+
             p.liveries = new List<AircraftParameters.Livery> { new AircraftParameters.Livery
             {
                 name = "Skylark tactical grey", faction = null,
@@ -186,7 +183,7 @@ namespace BoscaliSummer.Modules.Skylark
             foreach (Renderer r in nativeRenderers) r.enabled = false;
             foreach (LODGroup lod in root.GetComponentsInChildren<LODGroup>(true)) Object.DestroyImmediate(lod);
             foreach (Collider c in root.GetComponentsInChildren<Collider>(true)) c.enabled = false;
-            // These are the donor's damage islands. All component and joint references remain native and clone-safe.
+
             var mapping = new Dictionary<string, string>
             {
                 { "fuselage_R", "Fuselage_Engine" }, { "cockpit_R", "Intake_L" }, { "cockpit_F", "Fuselage_Cockpit" },
@@ -203,8 +200,7 @@ namespace BoscaliSummer.Modules.Skylark
             foreach (AeroPart part in parts)
             {
                 if (part.gameObject == aircraft.gameObject) continue;
-                // Native SwivelTransform aims in its owning damage part's frame. All custom lift/control
-                // frames are rebound below, so donor wing dihedral must not skew the rear fan axes.
+
                 part.transform.rotation = root.rotation;
                 part.transform.position = mapping.TryGetValue(part.name, out string name) ? nodes[name].position : originalPositions[part] * 0.65f;
             }
@@ -213,8 +209,7 @@ namespace BoscaliSummer.Modules.Skylark
                 if (mapping.TryGetValue(part.name, out string name)) nodes[name].SetParent(part.transform, true);
                 part.SetWingArea(part.WingArea * 0.32f * Scale * Scale);
                 part.dragArea *= 0.55f * Scale * Scale;
-                // New convex skins supply the new rigidbody mass centroids. Donor +/-1m control-surface offsets
-                // would count the relocated hinge's lever arm twice.
+
                 Set(part, "centerOfLift", Vector3.zero);
                 Set(part, "centerOfMass", null);
                 if (part.name == "elevator_R" || part.name == "nozzle_main") part.SetWingArea(0);
@@ -226,9 +221,7 @@ namespace BoscaliSummer.Modules.Skylark
             }
             float scale = EmptyMass / parts.Sum(part => part.mass);
             foreach (AeroPart part in parts) part.mass *= scale;
-            // The single-seat quad-fan structure cannot inherit the tandem Vagrant's aft mass layout.
-            // Keep empty mass fixed while placing machinery/avionics in the modeled body and cockpit,
-            // with symmetric control surfaces and equal fan/support masses. This gives useful nose-wheel load.
+
             void Reassign(string name, float mass, string recipient = Key)
             {
                 AeroPart source = parts.First(p => p.name == name), target = parts.First(p => p.name == recipient);
@@ -250,7 +243,7 @@ namespace BoscaliSummer.Modules.Skylark
                     Renderer renderer = node.GetComponent<Renderer>();
                     if (renderer != null) renderer.enabled = false;
                 }
-            // Body mass follows the explicit Blender datum, not the Vagrant's engine location.
+
             Set(aircraft.GetComponent<AeroPart>(), "centerOfMass", nodes["CenterOfMass"]);
             SkylarkExterior.Refit(root, nodes);
             SkylarkGeometry.Refit(aircraft, nodes);
@@ -286,7 +279,6 @@ namespace BoscaliSummer.Modules.Skylark
                 Transform motion;
                 if (tail)
                 {
-                    // Native ControlSurface rotates around local X; the authored V-tail uses local Z as its hinge.
                     motion = Empty(mesh + "_NativeHinge", part.transform, visual.position);
                     Vector3 axis = visual.TransformDirection(Vector3.forward);
                     Vector3 forward = Vector3.ProjectOnPlane(aircraft.transform.forward, axis).normalized;
@@ -301,7 +293,7 @@ namespace BoscaliSummer.Modules.Skylark
                 else
                 {
                     motion = visual;
-                    // Authored elevon X points inboard/-X. Native FBW positive roll demands -Z angular velocity.
+
                     Set(surface, "rollRange", mesh.EndsWith("L") ? 26f : -26f);
                     Set(surface, "pitchRange", 14.5f);
                 }
@@ -330,17 +322,15 @@ namespace BoscaliSummer.Modules.Skylark
             Set(fbw, "maxPitchAngularVel", 1.4f);
             Set(fbw, "yawTightness", 1.3f);
             object hover = Get<object>(filter, "autoHover");
-            Set(hover, "hoverBaseThrottle", .5f); // Pilot neutral/climb input, not equilibrium engine throttle.
-            Set(hover, "customAxis1Position", 0f); // 90-degree system: zero axis is vertical.
-            Set(hover, "customAxisSlowDown", 0f); // Brake by airframe attitude; no unmodeled >90-degree fan travel.
-            // Aircraft.autopilot is populated by the child's Awake, which has not run on this inactive template.
+            Set(hover, "hoverBaseThrottle", .5f);
+            Set(hover, "customAxis1Position", 0f);
+            Set(hover, "customAxisSlowDown", 0f);
+
             Set(Get<object>(aircraft.GetComponentInChildren<global::Autopilot>(true), "hoverController"), "hoverThrottle", .76f);
         }
 
         private static void RefitPropulsion(Aircraft aircraft, Dictionary<string, Transform> nodes)
         {
-            // The Vagrant's hidden reaction jets are replaced by the quad fan differential/vectoring system.
-            // Retaining them would apply a second set of moments at donor airframe locations.
             foreach (ReactionControlSystem rcs in aircraft.GetComponentsInChildren<ReactionControlSystem>(true)) Object.DestroyImmediate(rcs);
             DuctedThrustSystem system = aircraft.GetComponent<DuctedThrustSystem>();
             JetNozzle donor = Get<JetNozzle[]>(system, "nozzles")[0];
@@ -404,7 +394,6 @@ namespace BoscaliSummer.Modules.Skylark
             return t;
         }
 
-        /// <summary>Fits the gear and returns how far the lowest wheel's tread hangs below the root.</summary>
         private static float RefitGear(Aircraft aircraft, Dictionary<string, Transform> nodes)
         {
             float lowest = 0f;
@@ -429,7 +418,7 @@ namespace BoscaliSummer.Modules.Skylark
                 Transform stop = Empty("SkylarkBumpStop_" + side, hinge, wheel.position + Vector3.up * (travel - radius));
                 Transform unsprung = Empty("SkylarkUnsprung_" + side, hinge, wheel.position);
                 Transform axle = Empty("SkylarkAxle_" + side, unsprung, wheel.position);
-                // Native LandingGear spins local +X; imported FBX wheel X points left.
+
                 Transform spin = Empty("SkylarkWheelSpin_" + side, axle, wheel.position);
                 wheel.SetParent(spin, true);
                 BoxCollider collision = unsprung.gameObject.AddComponent<BoxCollider>();
@@ -477,7 +466,7 @@ namespace BoscaliSummer.Modules.Skylark
         {
             Renderer[] tyres = wheel.GetComponentsInChildren<Renderer>(true);
             if (tyres.Length == 0) return fallback;
-            Vector3 extents = LocalBounds(root, tyres).extents; // the axle is X: the other two extents are the tyre radius
+            Vector3 extents = LocalBounds(root, tyres).extents;
             float radius = (extents.y + extents.z) * .5f;
             return radius > .1f && radius < .6f ? radius : fallback;
         }
@@ -487,14 +476,12 @@ namespace BoscaliSummer.Modules.Skylark
             UnitPart nose = nodes["Fuselage_Nose"].GetComponentInParent<UnitPart>(true);
             foreach (TargetDetector detector in aircraft.GetComponentsInChildren<TargetDetector>(true))
             {
-                // The base detector is native pilot vision, not a nose-mounted IRST sensor.
-                // Its empty damage callback must not leave vision following a detached nose.
                 UnitPart owner = detector is Radar ? nose : nodes["Fuselage_Cockpit"].GetComponentInParent<UnitPart>(true);
                 Transform mount = Empty(detector is Radar ? "SkylarkRadar" : "SkylarkPilotVision", owner.transform,
                     detector is Radar ? nodes["Fuselage_Radome"].position : nodes["CamPoint"].position);
                 Set(detector, "scanner", mount);
                 Set(detector, "part", owner);
-                // Preserve the donor's range, magnification, scan interval, signal threshold and power consumption.
+
                 EmptyArray(detector, "rotators");
             }
             TargetCam camera = aircraft.targetCam;

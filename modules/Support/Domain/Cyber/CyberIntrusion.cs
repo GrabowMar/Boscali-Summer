@@ -14,7 +14,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Cyber
         public HeldNode(int nodeId, NodeKind kind, float since) { NodeId = nodeId; Kind = kind; Since = since; }
     }
 
-    /// <summary>One enemy hold on this faction's own network: who holds it (their faction key and their node id), what and where it is, since when.</summary>
     internal readonly struct CyberBreach
     {
         public readonly int Attacker, NodeId;
@@ -23,7 +22,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Cyber
         public CyberBreach(int attacker, int nodeId, NodeKind kind, float x, float z, float since) { Attacker = attacker; NodeId = nodeId; Kind = kind; X = x; Z = z; Since = since; }
     }
 
-    /// <summary>What one <see cref="CyberIntrusion.Advance"/> did: a node arrived, the trace bar filled, how many 10 s upkeep ticks fell due.</summary>
     internal readonly struct IntrusionStep
     {
         public readonly int Arrived;
@@ -32,13 +30,12 @@ namespace BoscaliSummer.Modules.Support.Domain.Cyber
         public IntrusionStep(int arrived, bool traced, int upkeepTicks) { Arrived = arrived; Traced = traced; UpkeepTicks = upkeepTicks; }
     }
 
-    /// <summary>Spec §1.3 numbers. Percent per second for trace; mission seconds for time; CR for money.</summary>
     internal static class CyberRules
     {
         public const int StartCost = 6, StartCostExploit = 5, UpkeepSeconds = 10, UpkeepPerNode = 0, MaxHeldPerFaction = 4, MaxHeldPerIntrusion = 4;
         public const float TraceMax = 100f, HeldTraceRate = 0.5f, DataCenterTraceFactor = 0.8f, DataCenterUpkeepFactor = 0.75f;
         public const float ExploitHopFactor = 0.75f, MaxAdvanceSeconds = 5f, MinTraceFactor = 0.25f, MaxTraceFactor = 3f;
-        /// <summary>PURGE (protocol 42): the defender pays 4 CR, every enemy hold on its network is cut 20 s later, each cut intrusion's trace jumps 25 %, then 90 s of cooldown.</summary>
+
         public const int PurgeCost = 4, MaxBreaches = 6;
         public const float PurgeSeconds = 20f, PurgeCooldownSeconds = 90f, PurgeTraceKick = 25f;
 
@@ -52,12 +49,10 @@ namespace BoscaliSummer.Modules.Support.Domain.Cyber
 
         public const float HopTraceRate = 1.5f;
 
-        /// <summary>CYBER beats SPACE (the ring): a UPLINK node is an EXPLOIT target.</summary>
         public static bool Exploit(NodeKind kind) => kind == NodeKind.Uplink;
 
         public static int StartCostOf(bool exploit) => exploit ? StartCostExploit : StartCost;
 
-        /// <summary>CR charged every <see cref="UpkeepSeconds"/> for <paramref name="held"/> nodes; a standing data center takes a quarter off.</summary>
         public static int Upkeep(int held, bool dataCenterUp)
         {
             if (held <= 0) return 0;
@@ -69,7 +64,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Cyber
             !float.IsFinite(f) ? 1f : Math.Max(MinTraceFactor, Math.Min(MaxTraceFactor, f));
     }
 
-    /// <summary>One operator's intrusion: hop, hold, burn, drop, trace. Pure state; the desk decides who may do what.</summary>
     internal sealed class CyberIntrusion
     {
         private readonly List<HeldNode> held = new List<HeldNode>(CyberRules.MaxHeldPerIntrusion);
@@ -120,14 +114,12 @@ namespace BoscaliSummer.Modules.Support.Domain.Cyber
 
         public void CancelHop() { HopTarget = 0; }
 
-        /// <summary>A PURGE cut one of this intrusion's holds: the defenders saw where it came from. The trace jumps but never fills here; the next second of holding does that through the normal trace path.</summary>
         public void Kick(float amount)
         {
             if (Ended || !(amount > 0f)) return;
             Trace = Math.Min(CyberRules.TraceMax - 0.01f, Trace + amount);
         }
 
-        /// <summary>Integrates trace and upkeep up to <paramref name="now"/> (at most 5 s per call, so a hitch cannot trace a pilot out). <paramref name="traceFactor"/> scales every trace gain.</summary>
         public IntrusionStep Advance(float now, float traceFactor)
         {
             if (Ended || float.IsNaN(now) || now <= last) return default;
@@ -178,7 +170,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Cyber
             return ticks;
         }
 
-        /// <summary>Removes one held node. The intrusion ends when nothing is held and no hop runs.</summary>
         public bool Release(int nodeId, IntrusionEnd why)
         {
             for (int i = 0; i < held.Count; i++)
@@ -191,7 +182,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Cyber
             return false;
         }
 
-        /// <summary>Ends the whole intrusion (held nodes and hop).</summary>
         public void Finish(IntrusionEnd why)
         {
             if (Ended) return;

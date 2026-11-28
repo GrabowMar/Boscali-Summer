@@ -4,16 +4,8 @@ using System.IO.Compression;
 
 namespace BoscaliSummer.Modules.Progression.Runtime
 {
-    /// <summary>
-    /// The insignia's centre marks: drawings traced into signed distances by tools/Build-EmblemArt.py and
-    /// embedded as emblem-art.bin. A mark is four planes (the whole figure, its gold, its red, its line work),
-    /// so it takes the badge's own tinctures and stays sharp at any size. Engine-free; the pure suite draws it.
-    /// A mark is unpacked the first time it is drawn and the oldest is dropped past <see cref="Held"/>.
-    /// Order in the file is the stored encoding, as in <see cref="EmblemDesign.ChargeNames"/>: append only.
-    /// </summary>
     internal static class EmblemMarks
     {
-        /// <summary>What a sample outside every plane reads: well clear of any edge.</summary>
         public const float Far = 1e6f;
 
         private const int Header = 7, Held = 12;
@@ -24,10 +16,6 @@ namespace BoscaliSummer.Modules.Progression.Runtime
         private static int cells, plane, count = -1, held;
         private static float unit;
 
-        /// <summary>
-        /// Signed distances at a point of mark <paramref name="mark"/>'s -1..1 box, negative inside:
-        /// the figure, its gold areas, its red areas and its line work. Gold and red each include the lines.
-        /// </summary>
         public static void Sample(int mark, float x, float y, out float figure, out float gold, out float red, out float line)
         {
             figure = gold = red = line = Far;
@@ -55,7 +43,7 @@ namespace BoscaliSummer.Modules.Progression.Runtime
             if (mark < 0 || mark >= count) return null;
             byte[] ready = planes[mark];
             if (ready != null) return ready;
-            // A badge is drawn on the main thread and on a paint worker; one of them unpacks, the other waits.
+
             lock (Gate)
             {
                 if (planes[mark] != null) return planes[mark];
@@ -84,7 +72,6 @@ namespace BoscaliSummer.Modules.Progression.Runtime
             }
         }
 
-        /// <summary>Finds the art embedded next to this type, whichever assembly that is. Missing art draws nothing.</summary>
         private static void Open()
         {
             lock (Gate)
@@ -112,7 +99,7 @@ namespace BoscaliSummer.Modules.Progression.Runtime
                         {
                             found = packed[4];
                             plane = cells * cells;
-                            unit = 2f / (cells * 16f);      // one byte step: a sixteenth of a cell, a cell being 2 / cells
+                            unit = 2f / (cells * 16f);
                             planes = new byte[found][];
                             order = new int[Held];
                         }

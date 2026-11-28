@@ -4,7 +4,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Immersion.Visuals
 {
-    // Cosmetic damage cues only. Weather is the sole owner of water and cold moisture.
     internal sealed class SurfaceImmersion
     {
         private const int MaxSurfaces = 16;

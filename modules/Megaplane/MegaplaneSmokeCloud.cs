@@ -5,7 +5,6 @@ using UnityEngine.Rendering;
 
 namespace BoscaliSummer.Modules.Megaplane
 {
-    /// <summary>Groza soot, impact dust and spray use the same four textured billows and floating-origin space.</summary>
     internal static class MegaplaneSmokeCloud
     {
         private static Material material;

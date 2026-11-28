@@ -6,12 +6,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Vanguard.Runtime
 {
-    /// <summary>
-    /// Baked art of the five runtime-built stores: the embedded vanguard-stores.bundle (nomodkit/mods/boscalisummer/tools/Compile-VanguardStoreArt.ps1,
-    /// generator Assets/Editor/VanguardStoreArtBuilder.cs). Each prefab "&lt;Name&gt;" is the model at its own origin in Unity
-    /// space (+Z nose, +Y up; pods' top at y = 0), FBX joint names kept, one LODGroup on the root, MANTA deployed (wings flat).
-    /// Visual only and the same on every peer. Loaded once; a missing or broken bundle leaves every caller on its vanilla look.
-    /// </summary>
     internal static class StoreArt
     {
         public const string Torch = "Torch", Sunspear = "Sunspear", Stormcell = "Stormcell", Watchtower = "Watchtower", Manta = "Manta";
@@ -19,16 +13,12 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
         private static readonly string[] Names = { Torch, Sunspear, Stormcell, Watchtower, Manta };
         private static Dictionary<string, GameObject> prefabs;
 
-        /// <summary>The bundle prefab (do not modify it), or null when the bundle is missing/broken: callers then keep
-        /// today's vanilla-part look.</summary>
         public static GameObject Prefab(string name)
         {
             if (prefabs == null) prefabs = Load();
             return name != null && prefabs.TryGetValue(name, out GameObject prefab) && prefab != null ? prefab : null;
         }
 
-        /// <summary>A copy of the prefab under <paramref name="parent"/> at local identity, named "StoreArt_" + name, on the
-        /// parent's layer; null when <see cref="Prefab"/> is null.</summary>
         public static GameObject Spawn(string name, Transform parent)
         {
             GameObject prefab = Prefab(name);
@@ -43,7 +33,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             return copy;
         }
 
-        /// <summary>Bounds of the meshes under <paramref name="of"/> (minus <paramref name="skip"/>) in <paramref name="space"/>'s frame.</summary>
         public static bool Bounds(Transform space, Transform of, out Bounds bounds, Func<MeshFilter, bool> skip = null)
         {
             bounds = new Bounds();
@@ -62,11 +51,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             return any;
         }
 
-        /// <summary>
-        /// Swaps a template's donor meshes under <paramref name="root"/> for the model: every mesh renderer and LOD group goes
-        /// (except <paramref name="keep"/>), and the model sits where the old shape sat, top to top and centred on its footprint,
-        /// the shipped props' seating rule. Null (nothing touched) when the bundle has no such model.
-        /// </summary>
         public static GameObject Replace(Transform root, string name, Func<MeshFilter, bool> keep = null)
         {
             if (Prefab(name) == null) return null;
@@ -84,7 +68,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             return art;
         }
 
-        /// <summary>Joint by name under a model copy, or null.</summary>
         public static Transform Joint(Transform art, string name)
         {
             foreach (Transform t in art.GetComponentsInChildren<Transform>(true)) if (t.name == name) return t;
@@ -106,7 +89,7 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
                 foreach (GameObject go in bundle.LoadAllAssets<GameObject>())
                 {
                     if (Array.IndexOf(Names, go.name) < 0) continue;
-                    // Point bundled materials at the game's own URP shaders; the bundle's copies may miss its variants.
+
                     foreach (Renderer r in go.GetComponentsInChildren<Renderer>(true))
                         foreach (Material m in r.sharedMaterials)
                             if (m != null && m.shader != null && Shader.Find(m.shader.name) is Shader native) m.shader = native;

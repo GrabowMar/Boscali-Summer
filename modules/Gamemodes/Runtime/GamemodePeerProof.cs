@@ -54,7 +54,7 @@ namespace BoscaliSummer.Modules.Gamemodes.Runtime
             RequirePeer();
             if (Server) throw new InvalidOperationException("Run the authority probe on the client");
             Aircraft target = Find(TargetName) ?? throw new InvalidOperationException("Spawn fixture first");
-            // Native DisableUnit sends no server command for a non-owning client.
+
             target.DisableUnit();
             return Snapshot();
         }
@@ -66,7 +66,7 @@ namespace BoscaliSummer.Modules.Gamemodes.Runtime
             if (target.disabled) throw new InvalidOperationException("Fixture target was already disabled");
             GamemodeStatus before = GamemodeRuntime.Active.Snapshot();
             target.RecordDamage(attacker.persistentID, 1000f);
-            target.DisableUnit(); // Native ReportKilled and outgoing RPC feed mode credit.
+            target.DisableUnit();
             GamemodeStatus after = GamemodeRuntime.Active.Snapshot();
             return JsonConvert.SerializeObject(new { before0 = before.Score0, before1 = before.Score1,
                 after0 = after.Score0, after1 = after.Score1, disabled = target.disabled,

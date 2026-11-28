@@ -2,10 +2,6 @@ using System;
 
 namespace BoscaliSummer.Modules.Support.Runtime.Actions
 {
-    /// <summary>
-    /// DIRECT ACTION (SOF R5): a ready team (the pilot's own, or one of OVERLORD's) raids the revealed SAM, radar or enemy anchor nearest the aim within 2 km. The raid runs 45 s / POWER on the SOF desk's
-    /// SABOTAGE path (<see cref="SofService.PerkDirectAction"/>), then one roll: 0.55 x power + 0.05 per own team afield, 20 % .. 95 %. Success destroys the target; failure wounds the team.
-    /// </summary>
     internal sealed class RaidAction : ISupportAction
     {
         public SupportResult Execute(in SupportContext context)

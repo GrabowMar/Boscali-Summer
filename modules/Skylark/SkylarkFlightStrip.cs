@@ -5,7 +5,6 @@ using UnityEngine.Rendering;
 
 namespace BoscaliSummer.Modules.Skylark
 {
-    // A separate standby instrument leaves the native tactical and warning displays unobstructed.
     internal sealed class SkylarkFlightStrip : MonoBehaviour
     {
         private static readonly Color Normal = new Color(.66f, .84f, .83f);
@@ -36,7 +35,7 @@ namespace BoscaliSummer.Modules.Skylark
             if (lit == null || font == null) return;
 
             Bounds bounds = screenMesh.sharedMesh.bounds;
-            // Use the authored display's local frame so the bezel moves with the rest of the panel.
+
             float size = bounds.size.x / .98139f;
             var panel = new GameObject("SkylarkFlightStrip", typeof(MeshFilter), typeof(MeshRenderer), typeof(SkylarkFlightStrip));
             Transform mount = panel.transform;
@@ -77,7 +76,6 @@ namespace BoscaliSummer.Modules.Skylark
                 strip.readouts[i] = text;
             }
 
-            // Subtle column dividers, corner fasteners, and a compact live battery reserve bar under column 3.
             var trim = new SkylarkMeshKit.Builder();
             for (int d = 0; d < 3; d++)
                 trim.Box(new Vector3((d - 1f) * .151f, 0f, -.0126f), new Vector3(.0022f, .048f, .002f));
@@ -103,7 +101,6 @@ namespace BoscaliSummer.Modules.Skylark
 
         private static Mesh MakeHousing()
         {
-            // Chamfered graphite lip around a recessed, matte instrument face. All dimensions are in metres.
             Vector2[] outline =
             {
                 new Vector2(-.310f, -.026f), new Vector2(-.301f, -.036f), new Vector2(.301f, -.036f), new Vector2(.310f, -.026f),

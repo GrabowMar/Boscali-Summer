@@ -8,12 +8,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Vanguard.Presentation
 {
-    /// <summary>
-    /// SKYWELL on the common HUD element and the radial menu. A receiver pilot is walked into the service zone with director cues
-    /// (UP / DOWN, LEFT / RIGHT, CLOSE / DROP BACK, SLOW / FAST, like a tanker's belly lights), then HOLD STEADY while the tender comes
-    /// under the belly, the pit stop job by job with its service bars (skywellHudPit.cs), SERVICE COMPLETE and, if the zone is left
-    /// early, ZONE LOST; a tanker pilot sees deploy state, the tether-speed warning, receiver state and stock.
-    /// </summary>
     internal sealed partial class SkywellHud : MonoBehaviour, ISceneService, ISkywellControl
     {
         private const string Owner = "vanguard.skywell";
@@ -24,8 +18,8 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
         private IHudBoard board;
         private IHudLine line;
         private float next;
-        private uint serving;           // tanker whose tender serves the local aircraft
-        private float engageFrom = 1f;  // tender's distance to its pose when it was sent (bar)
+        private uint serving;
+        private float engageFrom = 1f;
 
         public void ResetForScene()
         {
@@ -44,8 +38,6 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
         }
 
         private void OnDestroy() => ResetForScene();
-
-        // ---- radial
 
         public bool Carried => Local(out Aircraft a) && SkywellBoard.KitStation(a) != null;
 
@@ -69,8 +61,6 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
 
         private static bool Local(out Aircraft a) => GameManager.GetLocalAircraft(out a) && a != null && !a.disabled;
 
-        // ---- HUD
-
         private void Update()
         {
             if (Time.unscaledTime < next) return;
@@ -85,7 +75,7 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
                 if (SkywellBoard.KitStation(me) != null) shown = Tanker(me);
                 else
                 {
-                    shown = Receiver(me); // sets pitAvailable: served, or any deployed friendly kit within cue range
+                    shown = Receiver(me);
                     RefreshSlots(me);
                 }
             }
@@ -139,13 +129,12 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
                 if (v.Receiver == id && SkywellTender.Serving(v.State)) return pitAvailable = Served(me, v);
             if (serving != 0)
             {
-                // The kit publishes who it let go and why, so a next receiver started within the same second cannot take this notice away.
                 SkywellBoard.Views.TryGetValue(serving, out SkywellView gone);
                 byte why = gone.Released == id ? gone.ReleaseKind : PitRelease.None;
                 if (why == PitRelease.HotBreak)
                 {
                     Notice("SKYWELL  HOT BREAK  MISSILE INBOUND", HudTone.Warning);
-                    // The server refuses this jet for a while: show it.
+
                     SkywellBoard.HotLockUntil = Time.timeSinceLevelLoad + SkywellService.HotBreakCooldown;
                 }
                 else if (why == PitRelease.ZoneLost) Notice("SKYWELL  ZONE LOST", HudTone.Warning);
@@ -157,7 +146,7 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
                 else Notice("SKYWELL  CONTACT LOST", HudTone.Info);
                 lastFlags.Remove(serving);
                 serving = 0;
-                priority = -1; // one-shot
+                priority = -1;
                 pitLine?.Release();
                 pitLine = null;
             }
@@ -174,13 +163,12 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
                 serving = v.Tanker;
                 engageFrom = Mathf.Max(gap, 1f);
                 ResetStop();
-                order = (byte)v.Order; // the server's standing order wins when the stop begins
+                order = (byte)v.Order;
             }
             Edges(v, false, me);
             SkywellBoard.Rel(tanker, me, out Vector3 rel, out float relSpeed, out float relForward, out float roll);
             if (!SkywellZone.Contains(rel, relSpeed, roll))
             {
-                // The tender lets go after 2 s outside: tell the pilot the way back in.
                 Line()?.Set(HudTone.Warning, "SKYWELL  LEAVING ZONE", SkywellZone.Director(rel, relSpeed, relForward, roll), 0f);
                 if (v.State != TenderState.Service) pitLine?.Release();
                 return true;
@@ -201,10 +189,6 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
             return true;
         }
 
-        /// <summary>
-        /// Nearest free deployed friendly kit: director cues into the service zone. PIT STOP is available from any deployed
-        /// friendly kit in cue range, busy or not, so a pilot queued behind another jet can already choose an order.
-        /// </summary>
         private bool Approach(Aircraft me)
         {
             Aircraft best = null;
@@ -228,7 +212,7 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
             if (SkywellZone.Contains(rel, relSpeed, roll))
             {
                 float lockLeft = SkywellBoard.HotLockUntil - Time.timeSinceLevelLoad;
-                float waitLeft = bestView.CooldownLeft(me.persistentID.Id); // the server's own cooldown on this jet (served, zone lost, timeout)
+                float waitLeft = bestView.CooldownLeft(me.persistentID.Id);
                 bool needs = SkywellService.NeedsService((PitOrder)order, bestView.FuelKg, bestView.Rounds, me);
                 if ((bestView.Flags & PitFlags.HotBreak) != 0 || lockLeft > 0f)
                     Line()?.Set(HudTone.Warning, "SKYWELL  HOT BREAK  CLEARING", lockLeft > 0f ? "RE-ENTER IN " + Mathf.CeilToInt(lockLeft) + " s" : "STAND BY", 0f);

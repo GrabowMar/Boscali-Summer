@@ -6,12 +6,6 @@ using Object = UnityEngine.Object;
 
 namespace BoscaliSummer.Modules.Maps.Runtime
 {
-    /// <summary>
-    /// The scenery kit <c>mapkit.bskit</c> (rocks, ice, trees, huts, towers ...): opened on first use, from
-    /// <c>&lt;plugin folder&gt;/Maps/mapkit.bskit</c> when that file exists, else from the embedded copy. It serves every
-    /// map of the mod. A missing or broken kit is
-    /// reported once and then reads as empty.
-    /// </summary>
     internal static class MapKitCatalog
     {
         private const int MaxBytes = 16 * 1024 * 1024;
@@ -51,12 +45,11 @@ namespace BoscaliSummer.Modules.Maps.Runtime
         {
             Texture2D atlas = kind == "palm" ? palmFoliage : kind == "acacia" ? scrubFoliage : null;
             if (atlas == null || !mesh.isReadable) return null;
-            // Older loose kits have tiling UVs. Only the authored cutout meshes carry this wood-channel marker.
+
             Vector2[] uv = mesh.uv;
             return uv.Length > 0 && uv[0].x >= -3f && uv[0].x <= -2f && uv[0].y == 17f ? atlas : null;
         }
 
-        /// <summary>The kit's kinds; never null, empty when there is no kit.</summary>
         public static KitManifest Manifest
         {
             get
@@ -66,7 +59,6 @@ namespace BoscaliSummer.Modules.Maps.Runtime
             }
         }
 
-        /// <summary>The inactive template of a kind's variant, to Instantiate; null when the kit lacks it.</summary>
         public static GameObject Prototype(string kind, int variant)
         {
             Open();
@@ -74,16 +66,12 @@ namespace BoscaliSummer.Modules.Maps.Runtime
             return found != null ? found.gameObject : null;
         }
 
-        /// <summary>A texture or material of the kit by name; null when the kit lacks it.</summary>
         public static T Asset<T>(string name) where T : Object
         {
             Open();
             return bundle != null && !string.IsNullOrEmpty(name) ? bundle.LoadAsset<T>(name) : null;
         }
 
-        /// <summary>Lays the game's own surfaces over the modelled shapes: concrete paving, hangar sheet, gabion,
-        /// rock albedo and normal textures of the running game on the kit's KitModel material (its vertex alpha picks
-        /// one per face). Missing textures are skipped gracefully so the kit degrades cleanly across game updates.</summary>
         public static void Dress()
         {
             if (dressed) return;
@@ -98,7 +86,7 @@ namespace BoscaliSummer.Modules.Maps.Runtime
                 ", detailKw " + (material.IsKeywordEnabled("_DETAIL") ? "on" : "off") + ".");
             string[] wanted = { "concrete_paving_b", "hangar_b", "gabion_b", "rocky_b" };
             string[] slots = { "_TexA", "_TexB", "_TexC", "_TexD" };
-            float[] gain = { 2.45f, 2.1f, 2.3f, 2.2f }; // one over each texture's mean, so the model keeps its colours
+            float[] gain = { 2.45f, 2.1f, 2.3f, 2.2f };
             string[] wantedNormals = { "concrete_paving_n", "hangar_n", "gabion_n", "rocky_n" };
             string[] normalSlots = { "_TexAN", "_TexBN", "_TexCN", "_TexDN" };
             var found = new Texture2D[4];
@@ -114,13 +102,13 @@ namespace BoscaliSummer.Modules.Maps.Runtime
             if (found[0] == null && found[1] == null && found[2] == null && found[3] == null)
             {
                 Plugin.Logger?.LogInfo("[Maps] Scenery kit keeps its plain colours for now: the game has not loaded base textures yet.");
-                return; // looked for again with the next map
+                return;
             }
             Vector4 gains = Vector4.one;
             for (int i = 0; i < 4; i++)
             {
                 Texture2D tex = found[i];
-                if (i == 3 && tex == null) tex = found[0]; // rock falls back to concrete if rocky_b isn't resident
+                if (i == 3 && tex == null) tex = found[0];
                 if (tex != null && material.HasProperty(slots[i]))
                 {
                     material.SetTexture(slots[i], tex);
@@ -137,8 +125,6 @@ namespace BoscaliSummer.Modules.Maps.Runtime
                 string.Join(", ", wantedNormals.Where((w, i) => foundNormals[i] != null)) + "].");
         }
 
-        /// <summary>When the mod is torn down: the lookups read as empty again; objects already made from the kit keep
-        /// their meshes and textures.</summary>
         public static void Close()
         {
             if (bundle != null) bundle.Unload(false);

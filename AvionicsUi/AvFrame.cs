@@ -3,14 +3,8 @@ using UnityEngine.UI;
 
 namespace NOAvionics
 {
-    /// <summary>
-    /// The FUI frame: square fill + fine stroke + optional corner brackets,
-    /// all in ONE mesh and one draw. Colours are vertex colours so a state change dirties only this
-    /// Graphic's vertices; the Graphic's own colour stays white so it batches with its siblings.
-    /// </summary>
     public sealed class AvFrame : MaskableGraphic
     {
-        // Kept for existing module builders; frames now have one standardized rectangular silhouette.
         public AvChamfer Chamfer;
         public float Stroke = 0.8f;
         public float Bracket;
@@ -36,7 +30,6 @@ namespace NOAvionics
             SetVerticesDirty();
         }
 
-        /// <summary>Paints the card style <paramref name="classes"/> from the sheet, the given tokens standing in where it names none.</summary>
         public void PaintCard(string classes, Color fill, Color stroke)
         {
             AvStyle c = AvStyleHost.FuiStyle(classes);
@@ -60,7 +53,6 @@ namespace NOAvionics
             }
             if (Bracket > 0f && BracketColor.a > 0f)
             {
-                // Registration ticks stay square and leave the top-right clear for controls.
                 float t = Mathf.Max(1f, s), L = Mathf.Min(Bracket, Mathf.Min(r.width, r.height) * 0.4f);
                 AvMesh.Quad(vh, r.xMin, r.yMax - t, r.xMin + L, r.yMax, BracketColor);
                 AvMesh.Quad(vh, r.xMin, r.yMax - L, r.xMin + t, r.yMax - t, BracketColor);
@@ -68,6 +60,5 @@ namespace NOAvionics
                 AvMesh.Quad(vh, r.xMax - t, r.yMin + t, r.xMax, r.yMin + L, BracketColor);
             }
         }
-
     }
 }

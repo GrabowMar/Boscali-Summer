@@ -7,11 +7,6 @@ using BoscaliSummer.Modules.Wing.Runtime;
 using BoscaliSummer.Core.Game;
 namespace BoscaliSummer.Modules.Wing.Presentation
 {
-    /// <summary>SQUADRON › STUDIO (spec bezel v2 §5; the room's SQUADRON moved onto the bezel): a pilot picker (saved pilots, then this
-    /// mission's unsaved ones), the studio that edits one pilot as a draft (identity, radio, look, bio; nothing is written until SAVE,
-    /// and a rename saves in place), SAVE · REVERT, RECRUIT / DISCHARGE and the lifetime SERVICE line. Saved pilots join every mission as
-    /// ROOKIEs (the 2026-09-25 decision). The draft lives here and survives tab switches (critic §14.5: a switch cannot be refused);
-    /// only NEW, CLONE, another pilot, DELETE and REVERT replace it, and those ask first when it holds edits.</summary>
     internal sealed partial class WmcStudio
     {
         private sealed class Entry
@@ -34,7 +29,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
         private bool client, scanClient;
         private int storeVersion = int.MinValue, rosterVersion = int.MinValue;
 
-        // The draft: what the studio edits, where it came from, and its place among the rows.
         private string selected;
         private CustomPilotRecord draft, draftStart;
         private string draftOriginal;
@@ -47,9 +41,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
 
         public string Hint => StudioWords.Hint;
 
-        /// <summary>The studio in <paramref name="pageFlow"/> (a sub-page's flow, or a page's): pilot picker, NEW · CLONE · DELETE and
-        /// IMPORT · EXPORT · FOLDER, the look, identity and bio, the problem line, SAVE · REVERT · RECRUIT / DISCHARGE and the SERVICE
-        /// line. The picker's list opens the toolkit popup; <see cref="UsePopup"/> hands it the page's own (else one is made in the flow).</summary>
         public void Build(AvFlow pageFlow, AvTicker ticker, int pageIndex)
         {
             flow = pageFlow;
@@ -60,7 +51,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             FillFields();
         }
 
-        /// <summary>The page's popup, and the page content it is parented to (the popup opens inside the visible body).</summary>
         public void UsePopup(AvPopup shared, RectTransform content)
         {
             popup = shared;
@@ -69,7 +59,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
 
         public void Hide()
         {
-            // A field lets go of the keyboard when the studio leaves the screen; the draft stays.
             WmcNameField.BlurAny();
             AvPopup.CloseAny();
         }
@@ -82,7 +71,7 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             {
                 Entry e = Find(focusRequest.Callsign);
                 focusRequest = null;
-                // Review R7: STUDIO › asks before dropping unsaved edits, as a pilot pick does (a second STUDIO › drops them).
+
                 bool same = e != null && !draftNew && string.Equals(e.Callsign, selected, System.StringComparison.OrdinalIgnoreCase);
                 if (e != null && !same)
                 {
@@ -101,13 +90,8 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             }
         }
 
-        /// <summary>ROSTER's STUDIO ›: the studio opens on this pilot.</summary>
         public void Focus(WingPilot p) => focusRequest = p;
 
-        // ---------------------------------------------------------------- the rows' pilots
-
-        /// <summary>Saved pilots in store order (each with its live copy this mission), then this mission's unsaved pilots; rebuilt only
-        /// when the store or the roster moved. A client lists its own saved pilots only.</summary>
         private void Scan(WmcContext c)
         {
             client = c != null && c.Client;
@@ -127,8 +111,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
                 if (store.Find(p.Callsign) == null) entries.Add(new Entry { Live = p, Callsign = p.Callsign });
             pickerKey = studioKey = recordKey = int.MinValue;
 
-            // The draft follows its pilot: a row that went away gives way to the first; a source changed elsewhere (the interop, a
-            // save, a delete) reloads a draft the player has not touched — never while a field has the keyboard.
             if (draftNew) return;
             Entry sel = Find(selected);
             if (sel == null)
@@ -158,8 +140,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             return -1;
         }
 
-        // ---------------------------------------------------------------- the draft
-
         private void Select(Entry e)
         {
             selected = e.Callsign;
@@ -181,7 +161,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             NewDraft();
         }
 
-        /// <summary>A new draft (another pilot, NEW, CLONE, REVERT): field commits for the old one are dropped, the fields refill.</summary>
         private void NewDraft()
         {
             draftSerial++;
@@ -192,7 +171,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             FillFields();
         }
 
-        /// <summary>This mission's unsaved pilot as a draft: its identity and the face the game already shows (frozen).</summary>
         private static CustomPilotRecord FromLive(WingPilot p)
         {
             var r = new CustomPilotRecord
@@ -207,8 +185,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
         private int stateRevision = -1, stateStore = int.MinValue, stateRoster = int.MinValue;
         private DraftState stateShown;
 
-        /// <summary>NEW (never saved), SAVED (as stored), EDITED (differs from its source) or NOT SAVED (this mission's pilot as it is);
-        /// worked out once per edit or source change.</summary>
         private DraftState StateOf()
         {
             if (draftRevision == stateRevision && storeVersion == stateStore && rosterVersion == stateRoster) return stateShown;
@@ -223,7 +199,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             return stateShown;
         }
 
-        /// <summary>The draft holds work a switch would drop: edits against its source, or a NEW / CLONE that was touched or cloned.</summary>
         private bool Dirty => draft != null && (draftNew ? touched || cloned : StateOf() == DraftState.Edited);
 
         private void Edited()
@@ -234,7 +209,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             WmcPanel.Instance?.Refresh();
         }
 
-        /// <summary>A callsign the studio must not hand out: saved, or flying this mission.</summary>
         private static bool Taken(string callsign) => WingSavedPilots.IsSaved(callsign) || WingPilotRoster.ContainsCallsign(callsign);
     }
 }

@@ -2,17 +2,10 @@ using System;
 
 namespace BoscaliSummer.Modules.Autopilot.Domain
 {
-    /// <summary>The one polyline that ties the hub to the selected disc and the disc's plate to its dock (prototype renderLeader).</summary>
     internal static class MenuLeader
     {
         public const int MaxPoints = 6;
 
-        /// <summary>
-        /// Writes x,y pairs into <paramref name="pts"/> (room for <see cref="MaxPoints"/> * 2) and returns the point count:
-        /// hub to the disc centre, out of the plate on its dock side, a
-        /// 45 degree jog when the dock attachment is not level with the plate, then to the dock edge. The dock keeps its fixed top, so the
-        /// attachment point is the disc's height clamped to the dock.
-        /// </summary>
         public static int Compute(MenuLayout l, int cat, MenuCategory c, DockLayout dock, float[] pts)
         {
             float t = l.T, rho = l.Rho;

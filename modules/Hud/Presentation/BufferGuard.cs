@@ -3,7 +3,6 @@ using NOAvionics;
 
 namespace BoscaliSummer.Modules.Hud.Presentation
 {
-    /// <summary>Logs once per surface when a vector buffer filled and dropped strokes (<c>AvQuadBuffer</c> drops silently).</summary>
     internal static class BufferGuard
     {
         private static readonly HashSet<string> Warned = new HashSet<string>();

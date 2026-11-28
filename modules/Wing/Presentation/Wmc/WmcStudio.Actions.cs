@@ -4,11 +4,8 @@ using BoscaliSummer.Modules.Wing.Domain;
 using BoscaliSummer.Modules.Wing.Runtime;
 namespace BoscaliSummer.Modules.Wing.Presentation
 {
-    // SQUADRON › STUDIO's pilot actions: open a pilot (asking before dropping edits), NEW, CLONE, DELETE, IMPORT, EXPORT, RECRUIT and
-    // DISCHARGE.
     internal sealed partial class WmcStudio
     {
-        /// <summary>A pilot from the picker; with unsaved edits the first press asks, the second drops them.</summary>
         private void Open(int entry)
         {
             if (entry < 0 || entry >= entries.Count) return;
@@ -24,7 +21,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             WmcPanel.Instance?.Refresh();
         }
 
-        /// <summary>NEW: a random pilot as a fresh draft at once (user ruling 2026-11-06: no unsaved-edits ask).</summary>
         private void NewPilot()
         {
             WmcNameField.BlurAny();
@@ -53,7 +49,7 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             draftLive = null;
             draftNew = true;
             NewDraft();
-            // Review R7: a CLONE is the player's pilot even before an edit; a row click asks before dropping it.
+
             cloned = true;
             WmcPanel.Instance?.Refresh();
         }
@@ -87,8 +83,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             WingToast.Show(ok ? StudioWords.ExportToast(n) : "EXPORT failed: see the log");
         }
 
-        /// <summary>FLY AS: this saved pilot becomes the player's pilot and stays so (the SQD dossier shows them). It only sets: picking
-        /// another pilot's FLY AS is the way to change it.</summary>
         private void ToggleMe()
         {
             if (draft == null || draftNew || draftOriginal == null || WingSavedPilots.IsMe(draftOriginal)) return;
@@ -97,7 +91,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             WmcPanel.Instance?.Refresh();
         }
 
-        // PNG portraits: written at once under the callsign (Pilots/Portraits/<CALLSIGN>.png), not held by SAVE.
         private void LoadPng()
         {
             if (draft == null) return;

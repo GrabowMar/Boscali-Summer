@@ -6,9 +6,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Support.Runtime
 {
-    /// <summary>
-    /// Applies completed operations. ASAT puts a real launcher on the ground, then contests one forecast pass of a tracked satellite.
-    /// </summary>
     internal sealed partial class OpsService
     {
         private sealed class Flight
@@ -54,7 +51,7 @@ namespace BoscaliSummer.Modules.Support.Runtime
         {
             TickFlights(now);
             TickLaunchers(now);
-            // A FOB that ended early (the building was retaken) stops showing as up.
+
             foreach (var pair in factions)
             {
                 OpSlot s = pair.Value.Desk.Slot(OpDomain.Sof);
@@ -62,10 +59,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
             }
         }
 
-        /// <summary>
-        /// A finished programme runs its effect directly. ZERO-DAY takes the faction's nearest revealed SAM C2 node and FOB uses the picked building while it is still held, else the
-        /// first building the faction holds. False when there is nothing to hit.
-        /// </summary>
         internal bool RunProgramme(FactionHQ owner, ProgrammeId id, int heldId = 0)
         {
             if (!Enabled || owner == null || !factions.TryGetValue(owner, out FactionOps f)) return false;
@@ -81,12 +74,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
             }
         }
 
-        // ---- FOB -------------------------------------------------------------------------------------
-
-        /// <summary>
-        /// The FORWARD OPERATING BASE goes live on the held building: 20 minutes (a second FOB renews it), +2 team capacity, teams raised there, and a rearm vehicle (vanilla Rearmer) and a fuel vehicle (vanilla Refueler) beside it when
-        /// the encyclopedia allows them. A field spawn point for players is not built (vanilla spawns only at airbases); the page says so. Retaking the building ends it (SofService.TickFob).
-        /// </summary>
         private bool FireFob(FactionOps f, in OpTarget target)
         {
             if (sof == null || !sof.StartFob(f.Owner, target.Id, out float until))
@@ -96,18 +83,16 @@ namespace BoscaliSummer.Modules.Support.Runtime
                 return false;
             }
             f.Desk.SetEffectEnd(OpDomain.Sof, until);
-            f.Desk.AddPing(OpKind.Fob, OpPingPhase.Execute, 30f); // victim 0: a FOB ping reaches every other faction
+            f.Desk.AddPing(OpKind.Fob, OpPingPhase.Execute, 30f);
             RodGuard.Warn(f.Owner, "ENEMY FORWARD BASE LIVE — THEIR SOF TEAMS NOW RAISE IN THE FIELD");
             return true;
         }
-
-        // ---- ASAT ------------------------------------------------------------------------------------
 
         private bool LauncherUp(FactionOps f) => f.Launcher != null && !UplinkSpawner.Down(f.Launcher, f.Owner);
 
         private void DiscardLauncher(FactionOps f)
         {
-            if (!ReferenceEquals(f.Launcher, null) && cyber != null) cyber.Spawner.DiscardGroup(f.Launcher); // a destroyed launcher still owns its spawner slot
+            if (!ReferenceEquals(f.Launcher, null) && cyber != null) cyber.Spawner.DiscardGroup(f.Launcher);
             f.Launcher = null;
         }
 
@@ -171,7 +156,7 @@ namespace BoscaliSummer.Modules.Support.Runtime
             if (enemy == null) return false;
             for (int i = 0; i < SpaceRules.BirdCount; i++)
             {
-                var kind = (BirdKind)(i < 2 ? 1 - i : i); // prefer radar in automatic doctrine
+                var kind = (BirdKind)(i < 2 ? 1 - i : i);
                 int id = TrackId(enemy, state, kind);
                 if (id == 0 || (requestedTrackId != 0 && id != requestedTrackId)) continue;
                 targetTrack = id;

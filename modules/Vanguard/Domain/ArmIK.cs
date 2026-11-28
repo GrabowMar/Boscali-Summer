@@ -2,15 +2,8 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Vanguard.Domain
 {
-    /// <summary>Two-bone arm maths: in a vertical plane (angles in degrees) and in 3D (joint positions).</summary>
     internal static class ArmIK
     {
-
-        /// <summary>
-        /// Elbow position of a two-bone arm that reaches from <paramref name="shoulder"/> toward <paramref name="target"/>, the elbow
-        /// pushed toward <paramref name="pole"/>. A target out of reach is clamped to the arm's reach along the same line; the end
-        /// effector then sits at <paramref name="end"/>.
-        /// </summary>
         public static Vector3 Elbow(Vector3 shoulder, Vector3 target, Vector3 pole, float upper, float lower, out Vector3 end)
         {
             Vector3 d = target - shoulder;

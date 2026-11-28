@@ -10,7 +10,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Skylark
 {
-    // Sandbox fixtures and observations only. Purchase, spawn vetting, service and sensors remain native.
     public static class SkylarkServiceAcceptance
     {
         private static Hangar purchasedHangar;
@@ -53,7 +52,7 @@ namespace BoscaliSummer.Modules.Skylark
             float before = player.Allocation;
             int ownedBefore = player.OwnedAirframeTypeCount(definition, true);
             float grant = Mathf.Max(0f, 100f - before);
-            if (grant > 0f) player.AddAllocation(grant); // Explicit fixture funding, reported separately from purchase debit.
+            if (grant > 0f) player.AddAllocation(grant);
             float funded = player.Allocation;
             player.CmdPurchaseAirframe(definition);
             float afterPurchase = player.Allocation;
@@ -145,7 +144,7 @@ namespace BoscaliSummer.Modules.Skylark
             foreach (TargetDetector old in watchedDetectors) if (old != null) old.onDetectTarget -= Detected;
             watchedDetectors.Clear();
             watchedAircraft = (Aircraft)args["idUnit"]; watchedTarget = (Unit)args["targetUnit"];
-            // Native complex physics reparents damage islands outside the aircraft root.
+
             watchedDetectors.AddRange(watchedAircraft.partLookup
                 .SelectMany(p => p.GetComponentsInChildren<TargetDetector>(true))
                 .Concat(watchedAircraft.GetComponentsInChildren<TargetDetector>(true)).Distinct()

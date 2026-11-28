@@ -6,7 +6,6 @@ using UnityEngine.Rendering;
 
 namespace BoscaliSummer.Modules.Immersion.Visuals
 {
-    /// <summary>Camera-local authored details: at most five instanced draws, no per-prop objects.</summary>
     internal sealed class WorldDetailDressing
     {
         private const int CellSize = 32, Ring = 3, MaxCells = 49, PerCell = 6, MaxVisible = 192, MaxBlasts = 256;
@@ -91,7 +90,7 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
                     if (Math.Abs(cells[i].X - cx) > Ring || Math.Abs(cells[i].Z - cz) > Ring)
                     { spare.Push(cells[i]); cells.RemoveAt(i); }
             }
-            if (!complete) BuildNextCell(); // Six placement rays; the occasional height probe adds one.
+            if (!complete) BuildNextCell();
             if (datum != Datum.originPosition)
             {
                 datum = Datum.originPosition;
@@ -161,7 +160,7 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
                         if (!placement.Begin(center, CellSize))
                         {
                             if (placement.Retryable) spare.Push(cell);
-                            else cells.Add(cell); // An over-budget cell stays empty rather than rescanning forever.
+                            else cells.Add(cell);
                             return;
                         }
                         cells.Add(cell);
@@ -176,7 +175,7 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
                             Vector3 global = at.AsVector3();
                             if (Burned(global)) continue;
                             int kind = j < 3 ? (int)(h % 3u) : j < 5 ? WorldDetailMeshes.Rock : WorldDetailMeshes.Log;
-                            // Fewer logs than plants/rocks; size differences are deterministic per site.
+
                             if (kind == WorldDetailMeshes.Log && (h & 3u) != 0u) continue;
                             float scale = kind < 3 ? Mathf.Lerp(.8f, 1.45f, Unit(Hash(h + 4))) :
                                 kind == WorldDetailMeshes.Rock ? Mathf.Lerp(.7f, 1.65f, Unit(Hash(h + 4))) : 1f;
@@ -239,7 +238,6 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
             if (solid != null) UnityEngine.Object.Destroy(solid);
             foliage = solid = null;
             Visible = DrawCalls = 0;
-            // Blast history belongs to the map, so toggle/reset cannot regrow cleared detail.
         }
         private static uint Hash(uint value) { unchecked { value ^= value >> 16; value *= 0x7feb352du; value ^= value >> 15; value *= 0x846ca68bu; return value ^ (value >> 16); } }
         private static float Unit(uint value) => (value & 65535u) / 65535f;

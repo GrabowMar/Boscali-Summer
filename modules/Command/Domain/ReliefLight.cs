@@ -3,15 +3,8 @@ using BoscaliSummer.Core.Math;
 
 namespace BoscaliSummer.Modules.Command.Domain
 {
-    /// <summary>
-    /// The relief map's baked grey shade: one hillshade value per heightfield sample,
-    /// multiplied with the intel texture by an unlit material. Pure so the look stays
-    /// testable. Broad, soft lighting keeps valleys readable under tactical overlays;
-    /// steep ground has a restrained slope shadow and high ground a slight lift.
-    /// </summary>
     internal static class ReliefLight
     {
-        /// <summary>Samples of shore glow falloff; beyond reads as open ground or sea.</summary>
         internal const int CoastReach = 6;
         private const float Base = 158f;
         private const float Gain = 84f;
@@ -19,10 +12,6 @@ namespace BoscaliSummer.Modules.Command.Domain
         private const float Maximum = 246f;
         private const float PeakLift = 16f;
 
-        /// <summary>
-        /// Distance of every cell to the nearest cell of the opposite medium: 0 touches
-        /// the shoreline, <see cref="CoastReach"/> is open ground or sea. Empty on bad input.
-        /// </summary>
         internal static byte[] CoastDistance(bool[] land, int side)
         {
             if (land == null || side < 3 || land.Length != side * side)
@@ -66,11 +55,6 @@ namespace BoscaliSummer.Modules.Command.Domain
             return distance;
         }
 
-        /// <summary>
-        /// Shades one ground vertex, 0..255 grey. Facing is dot(normal, light);
-        /// slopeDrop is metres of elevation change per heightfield sample; heights
-        /// are metres above the sea. The beach rim catches light on the land side.
-        /// </summary>
         internal static byte Shade(float facing, float slopeDrop, float heightAboveSea,
             float peakHeight, int coast, bool land)
         {
@@ -91,10 +75,6 @@ namespace BoscaliSummer.Modules.Command.Domain
             return (byte)Math.Round(light);
         }
 
-        /// <summary>
-        /// Crest weight from positive height curvature, normalized to a 160 m reference cell on each axis.
-        /// Water, shore rims, planes and valleys receive no highlight; the caller excludes sheet boundaries.
-        /// </summary>
         internal static float Ridge(float center, float west, float east, float south, float north,
             float cellXMetres, float cellZMetres, int coast, bool dryLand)
         {
@@ -103,7 +83,6 @@ namespace BoscaliSummer.Modules.Command.Domain
                 !float.IsFinite(south) || !float.IsFinite(north) ||
                 !float.IsFinite(cellXMetres) || !float.IsFinite(cellZMetres)) return 0f;
 
-            // Double intermediates also keep extreme finite inputs from turning a flat surface into NaN.
             double sx = 160.0 / cellXMetres, sz = 160.0 / cellZMetres;
             double crest = .25 * ((2.0 * center - west - east) * sx * sx +
                                   (2.0 * center - south - north) * sz * sz);

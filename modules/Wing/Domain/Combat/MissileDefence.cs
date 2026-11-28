@@ -3,21 +3,17 @@ using System;
 using BoscaliSummer.Core.Math;
 namespace BoscaliSummer.Modules.Wing.Domain
 {
-    /// <summary>How the game's countermeasures see a missile: flares for infrared, chaff and a notch for the rest.</summary>
     internal enum WingMissileSeeker : byte { Radar, Infrared }
 
-    /// <summary>The nearest missile guiding on a member (spec M5 §7.1).</summary>
     internal struct MissileThreat
     {
         public bool Present;
-        /// <summary>Which missile (the caller's serial): a new one chooses its own notch side.</summary>
+
         public int Id;
         public Vec3 Pos, Vel;
         public WingMissileSeeker Seeker;
     }
 
-    /// <summary>What the defence asks of the flight: the reference to fly, the throttle (idle or full) and the
-    /// countermeasure trigger.</summary>
     internal struct DefenceCommand
     {
         public bool Active, Idle, Full, Countermeasures;
@@ -25,36 +21,27 @@ namespace BoscaliSummer.Modules.Wing.Domain
         public float ImpactSeconds;
     }
 
-    /// <summary>Spec M5 §7.2: the game's own missile evasion for a member flying with the wing. After a reaction of 1 s
-    /// (precision 1) to 4 s (precision 0): infrared → idle and flares on the home reference; radar → a notch
-    /// perpendicular to the line of sight on the side nearer the heading (kept for the threat), <see cref="NotchDescent"/>
-    /// low, full throttle, blended <see cref="EarlyBlend"/> from home while impact is beyond
-    /// <see cref="EarlyImpactSeconds"/>, chaff inside <see cref="ChaffImpactSeconds"/> once within
-    /// <see cref="ChaffAlignDeg"/> of the notch, a <see cref="PullUpHeight"/> pull inside
-    /// <see cref="PullUpImpactSeconds"/>. With the threat gone it stays active on the home reference, trigger off, for
-    /// <see cref="ClearSeconds"/> (a threat back within it needs no new reaction), then ends.</summary>
     internal sealed class MissileDefence
     {
         public static float MinReaction = 1f, MaxReaction = 4f, ClearSeconds = 1f;
         public static float NotchDistance = 1000f, NotchDescent = 300f, EarlyImpactSeconds = 7f, EarlyBlend = 0.3f;
         public static float ChaffImpactSeconds = 8f, ChaffAlignDeg = 20f, PullUpImpactSeconds = 2f, PullUpHeight = 1000f;
-        /// <summary>The aggression the member flies Defend with (the envelope's bank and load ceilings).</summary>
+
         public static float DefendAggression = 1f;
-        /// <summary>Idle only above this × the loaded minimum speed and never under GCAS (review M5c I5).</summary>
+
         public static float IdleMinSpeedFactor = 1.3f;
-        /// <summary>Another missile replaces the one defended against only when this much closer (review M5c I2).</summary>
+
         public static float SwitchCloserFraction = 0.8f;
-        /// <summary>RESPONSE PRESS holds course against a radar missile only while its impact is further off than this.</summary>
+
         public static float PressBreakSeconds = 3f;
 
         private float seen, clear;
         private int lastId;
 
         public bool Active { get; private set; }
-        /// <summary>The notch side for the current threat (0: none chosen).</summary>
+
         public int Side { get; private set; }
 
-        /// <summary>Forget the defence (the member leaves formation flight: recovery, combat, release).</summary>
         public void End()
         {
             Active = false;
@@ -63,22 +50,14 @@ namespace BoscaliSummer.Modules.Wing.Domain
             lastId = 0;
         }
 
-        /// <summary>Keep defending against the current missile unless another is clearly closer (squared distances).</summary>
         public static bool KeepCurrent(float currentSqr, float nearestSqr) =>
             nearestSqr >= SwitchCloserFraction * SwitchCloserFraction * currentSqr;
 
         public static float ReactionFor(float precision) => MaxReaction - (MaxReaction - MinReaction) * Scalar.Clamp01(precision);
 
-        /// <summary>The member holds its course (home) with countermeasures only, no break: MSL GUARD OFF against any missile;
-        /// RESPONSE PRESS against a radar missile while its own radar-guided missile flies, until impact is
-        /// <see cref="PressBreakSeconds"/> away.</summary>
         public static bool HoldsCourse(bool guardOff, bool pressing, WingMissileSeeker seeker, float impactSeconds) =>
             guardOff || pressing && seeker == WingMissileSeeker.Radar && impactSeconds > PressBreakSeconds;
 
-        /// <param name="reactionDelta">EarlyWarning: seconds off the reaction (never below 0).</param>
-        /// <param name="breakRange">BreakTurn: a missile inside this range is reacted to at once (0: none).</param>
-        /// <param name="guardOff">MSL GUARD OFF (<see cref="HoldsCourse"/>).</param>
-        /// <param name="pressing">RESPONSE PRESS with the member's own radar-guided missile in flight.</param>
         public DefenceCommand Step(in MissileThreat t, in AircraftState s, in RefState home, float precision, float dt,
             float reactionDelta = 0f, float breakRange = 0f, bool guardOff = false, bool pressing = false)
         {
@@ -93,7 +72,7 @@ namespace BoscaliSummer.Modules.Wing.Domain
                 return default;
             }
             clear = 0f;
-            // A new missile chooses its own notch side (review M5c I1); the reaction is not restarted.
+
             if (t.Id != lastId) Side = 0;
             lastId = t.Id;
             if (!Active)

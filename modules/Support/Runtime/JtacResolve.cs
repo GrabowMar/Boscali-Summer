@@ -2,11 +2,6 @@ using System.Collections.Generic;
 
 namespace BoscaliSummer.Modules.Support.Runtime
 {
-    /// <summary>
-    /// One candidate for a JTAC mark: a hostile unit's position. Pure data so the
-    /// selection is testable without the game; the action maps the winning index
-    /// back to its unit.
-    /// </summary>
     internal readonly struct MarkCandidate
     {
         public readonly float X;
@@ -19,20 +14,12 @@ namespace BoscaliSummer.Modules.Support.Runtime
         }
     }
 
-    /// <summary>
-    /// JTAC mark resolution. The SOF team lases the nearest hostile unit (buildings
-    /// included) inside the mark radius; empty ground resolves to no one and the
-    /// action answers <see cref="SupportResult.NoMarkTarget"/>.
-    /// </summary>
     internal static class JtacResolve
     {
-        /// <summary>Mark radius at best intel quality, metres (D9).</summary>
         public const float MarkRadius = 500f;
 
-        /// <summary>Most candidates examined per mark; the scan is bounded.</summary>
         public const int MaxCandidates = 64;
 
-        /// <summary>Index of the nearest candidate within radius of the mark, or -1.</summary>
         public static int SelectNearest(IReadOnlyList<MarkCandidate> candidates, float x, float z, float radius)
         {
             if (candidates == null || radius <= 0f) return -1;
@@ -52,6 +39,5 @@ namespace BoscaliSummer.Modules.Support.Runtime
             }
             return found;
         }
-
     }
 }

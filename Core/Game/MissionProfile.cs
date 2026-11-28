@@ -3,13 +3,8 @@ using System.Collections.Generic;
 
 namespace BoscaliSummer.Core.Game
 {
-    /// <summary>
-    /// Optional module choices plus required exclusions for the mission being played.
-    /// Gamemode rules remain enforced when the player changes an optional selection.
-    /// </summary>
     internal static class MissionProfile
     {
-        /// <summary>Modules that change the mission itself; the "immersion only" preset switches these off.</summary>
         public static readonly string[] BattlefieldModules =
         {
             "fire-and-destruction", "urban-combat", "player-spawn-priority", "squad", "progression", "support",
@@ -20,11 +15,9 @@ namespace BoscaliSummer.Core.Game
         private static HashSet<string> disabled = new HashSet<string>(StringComparer.Ordinal);
         private static HashSet<string> requiredDisabled = new HashSet<string>(StringComparer.Ordinal);
 
-        /// <summary>The selection changed; the module host loads and unloads to match.</summary>
         public static event Action Changed;
         public static event Action Preparing;
 
-        /// <summary>The plumbing every other module leans on; never offered as a switch.</summary>
         public static bool IsCore(string id) =>
             id == "mission-profile" || id == "scenario" || id == "gamemodes" || id == "pmc" || id == "session" || id == "hud" || id == "performance" ||
             id == "compatibility" || id == "sea-content" || id == "megaplane";
@@ -35,7 +28,6 @@ namespace BoscaliSummer.Core.Game
 
         internal static bool RequiredOff(string id) => requiredDisabled.Contains(id) && !IsCore(id);
 
-        /// <summary>Mission rules remain in force even if the pilot changes an optional module selection.</summary>
         public static void SetRequiredDisabled(IEnumerable<string> ids)
         {
             var next = new HashSet<string>(ids ?? Array.Empty<string>(), StringComparer.Ordinal);
@@ -45,12 +37,10 @@ namespace BoscaliSummer.Core.Game
             Changed?.Invoke();
         }
 
-        /// <summary>Free Flight keeps the terrain and civilian buildings clear of mod fortifications.</summary>
         public static bool AllowsFortifications(string missionName) =>
             !string.IsNullOrWhiteSpace(missionName) &&
             !string.Equals(missionName.Trim(), "Free Flight", StringComparison.OrdinalIgnoreCase);
 
-        /// <summary>The module whose switch governs an embedded Boscali asset, or null for native and workshop content.</summary>
         public static string ContentOwner(string key)
         {
             if (key == null) return null;

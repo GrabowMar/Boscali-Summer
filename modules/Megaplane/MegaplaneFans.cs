@@ -3,13 +3,8 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Megaplane
 {
-    /// <summary>Spins the engine fans of the art: "Fan_Pod_*" nodes (blades + spiral-painted spinner, origin on the spin axis,
-    /// build_megaplane pod()) turn about the aircraft's forward axis. Each fan spools toward the speed available
-    /// from its own engine. Damaged engines slow independently and a detached fan coasts down on the falling pod.</summary>
     internal sealed class MegaplaneFans : MonoBehaviour
     {
-        // On-screen rate, not real rpm: a 15 m fan at its real ~600 rpm (3,600 deg/s) strobes at frame rate and reads as
-        // standing still or turning backwards. These rates keep the spiral readable.
         private const float BigRate = 420f, SmallRate = 640f, Idle = .22f, SpoolUp = .12f, SpoolDown = .08f;
         private Aircraft aircraft;
         private MegaplaneReactor reactor;
@@ -35,7 +30,7 @@ namespace BoscaliSummer.Modules.Megaplane
             fans = GetComponentsInChildren<Transform>(true).Where(t => t.name.StartsWith("Fan_Pod_")).ToArray();
             engines = fans.Select(t => t.GetComponentInParent<AeroPart>(true)).ToArray();
             rest = fans.Select(t => t.localRotation).ToArray();
-            rate = fans.Select(t => t.name.EndsWith("1") || t.name.EndsWith("2") ? BigRate : SmallRate).ToArray();   // pods 1-2 big, 3-4 small
+            rate = fans.Select(t => t.name.EndsWith("1") || t.name.EndsWith("2") ? BigRate : SmallRate).ToArray();
             angle = new float[fans.Length];
             rotorSpeed = new float[fans.Length];
         }
@@ -55,7 +50,7 @@ namespace BoscaliSummer.Modules.Megaplane
                 rotorSpeed[i] = Mathf.MoveTowards(rotorSpeed[i], target, change * Time.deltaTime);
                 sum += rotorSpeed[i];
                 angle[i] = Mathf.Repeat(angle[i] + rate[i] * rotorSpeed[i] * Time.deltaTime, 360f);
-                // the art keeps every node unrotated, so local forward is the engine axis (Blender +Y -> Unity +Z)
+
                 f.localRotation = rest[i] * Quaternion.AngleAxis(angle[i], Vector3.forward);
             }
             Spool = sum / fans.Length;

@@ -12,21 +12,11 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 {
-    /// <summary>
-    /// The SET console (kit v2). A THIS PILOT / SERVER switch under the header picks one of two
-    /// consoles: THIS PILOT has five icon tabs (PANELS, MAP, HUD, VISUALS, PERF) of settings stored on this
-    /// machine; SERVER is one page of host-authoritative rules, read-only (locked, with the reason on every
-    /// row) for a remote client. Both consoles are built once and only one is shown, so scroll
-    /// position and page survive a switch and the hidden one does not tick.
-    /// </summary>
     internal sealed partial class SettingsMfdPanel : MonoBehaviour, ISceneService
     {
-        // Page indices are per console (each console has its own ticker and page set). CCompat is not a page:
-        // it only tags the compat-mod sections, which close VISUALS when such a mod is installed.
         private const int CPanels = 0, CMap = 1, CHud = 2, CVisuals = 3, CPerf = 4, CCompat = 5;
         private const int SRules = 0;
 
-        /// <summary>The last mode the pilot picked; kept for the session, across map opens and scene reloads.</summary>
         private static bool lastServerMode;
 
         private CommandSettings settings;
@@ -72,10 +62,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 
         private void OnSettingChanged(object sender, SettingChangedEventArgs args)
         {
-            // Live world-state side effects (display glass, map deck, news ticker, overlay
-            // sync) must still react when F1 or another session changes a key, whether or not
-            // this panel is even installed. The console's own row values re-read the config
-            // on their own next Slow tick, so no "dirty" flag is needed for those.
             string section = args.ChangedSetting.Definition.Section;
             if (section != "Command") return;
             switch (args.ChangedSetting.Definition.Key)
@@ -95,8 +81,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             ApplyPending();
             if (screen == null)
             {
-                // A torn-down dock slot can destroy the screen root without a scene reset;
-                // release the stale reservation so the panel can install again.
                 if (claimed) ReleaseClaim();
                 VirtualMFD mfd = MapMfdLookup.Resolve(SceneSingleton<DynamicMap>.i?.maximizedMapCanvas);
                 if (mfd == null) return;
@@ -113,9 +97,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             bool visible = screen != null && screen.isActive && mapOpen;
             if (!visible && maintenanceAction != MaintenanceAction.None) CancelMaintenance();
 
-            // Vanilla's close path is authoritative for showing. This keeps the surface in
-            // step with the screen's own state, so a close path that skips CloseScreen can no
-            // longer leave the settings panel floating over the cockpit.
             if (surface != null && surface.activeSelf != visible) surface.SetActive(visible);
         }
 
@@ -153,10 +134,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 
             RectTransform rect = MfdPanelInstaller.MakeRoot(template, "BoscaliSummer.SET", true, false, out root, out float height);
 
-            // The dock naming convention ("Content" marks a mod-built panel, vs. a stock
-            // screen's "DisplayPanel") predates kit v2 and is enforced elsewhere
-            // (MfdPanelDock.IsStockScreen); it is unrelated to AvConsole's own chrome, which
-            // is built as a nested child of this wrapper.
             var content = new GameObject("Content", typeof(RectTransform));
             content.transform.SetParent(rect, false);
             var body = (RectTransform)content.transform;
@@ -194,7 +171,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             c.Footer.Set(echo ?? AmbientStatus(server), echo != null ? AvState.Info : AvState.Inert);
         }
 
-        /// <summary>Confirm the action on the footer for a moment. Text, not colour alone.</summary>
         private void Echo(string text)
         {
             actionEcho = text;
@@ -225,15 +201,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
         }
 
         private void Changed() => ApplyPending();
-
-        // ------------------------------------------------------------------ row helpers
-        //
-        // Every SET control is one of a few compact shapes, all built from kit v2 primitives and refreshed at
-        // the console's 2 Hz "Slow" tier while their page is open:
-        //   * ToggleCell  - a SetToggleBar (stripe + name + ON/OFF + slide track), one thin bar per line; the sentence lives on hover.
-        //   * Ring        - a thin SetRingCell bar with - / + for a level (percent, seconds, a named step), packed by
-        //                   a SetRingRow so hidden dials never leave a hole.
-        //   * Stepper     - the classic "name - value +" AvRow, kept for values that are words or file names.
 
         private SetToggleBar ToggleCell(AvFlow flow, int page, string title, string help, Func<bool> get,
             Action<bool> set, Func<bool> enabled = null, Func<string> reason = null)
@@ -288,7 +255,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             return cell;
         }
 
-        /// <summary>A level stored as a float config entry, as a dial that steps by <paramref name="step"/> inside min..max.</summary>
         private SetRingCell EntryRing(AvFlow flow, SetRingRow row, int page, string title, ConfigEntry<float> entry,
             float min, float max, float step, Func<float, string> text, string help, Func<bool> enabled = null, Func<string> reason = null) =>
             Ring(flow, row, page, title, () => text(entry.Value), () => Mathf.Clamp01((entry.Value - min) / (max - min)),
@@ -354,11 +320,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             AvUiSound.Reset();
         }
 
-        /// <summary>
-        /// Drop the bezel reservation and every reference into the screen tree without
-        /// touching the service itself. A torn-down dock slot can destroy the root before a
-        /// scene reset; releasing here lets the next Update install a fresh panel.
-        /// </summary>
         private void ReleaseClaim()
         {
             maintenanceAction = MaintenanceAction.None;

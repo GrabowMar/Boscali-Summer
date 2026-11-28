@@ -13,33 +13,23 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Command.Presentation
 {
-    /// <summary>
-    /// The STR bezel: the Station Board (design D1). Tabs BOARD and STATUS under four pinned tiles; a function of <see cref="StrViewModel"/>, bound to the
-    /// hub's model each time its revision changes. No part reads a service, a clock or a status string, and a press goes to the hub through
-    /// <see cref="Controls"/>, the one command path. It only exists beside the maximised relief map.
-    /// </summary>
     internal sealed partial class StrMfdPanel : MonoBehaviour, ISceneService
     {
         private const float Width = AvTokens.PanelWidth;
         private const int PageBoard = 0, PageStatus = 1, PageCount = 2;
         private const int MaxLanes = StrViewModel.MaxFronts;
 
-        // ---- Dependencies ----------------------------------------------------------------
-
         private CommandSettings settings;
         private IStrHub hub;
         private ManualLogSource log;
-
-        // ---- Screen ----------------------------------------------------------------------
 
         private readonly MfdPanelInstaller installer =
             new MfdPanelInstaller(MfdSlots.Str, "STR", "BoscaliStrategic.Screen", preferLeft: true);
         private MFDScreen screen => installer.Screen;
         private AvConsole console;
-        // NATION: the desk shows the nation layer while the service says it is active; the key moves when a shown value does (whole seconds) and forces one rebind.
+
         private int nationKey;
 
-        // The parts of each page: only the open page binds; a page that missed a revision is stale until it is shown (OnPageChanged).
         private readonly List<StrPart>[] pageParts = { new List<StrPart>(24), new List<StrPart>(4) };
         private readonly string[] tabIds = new string[PageCount];
         private readonly Func<StrAct>[] tabActs = new Func<StrAct>[PageCount];
@@ -49,25 +39,19 @@ namespace BoscaliSummer.Modules.Command.Presentation
         private int boundRevision = -1;
         private float nextLog;
 
-        // BOARD
         private AvSection lanesSection;
         private readonly StrFrontLane[] lanes = new StrFrontLane[MaxLanes];
-        // STATUS
+
         private readonly AvRow[] sensors = new AvRow[3];
 
-        /// <summary>The scene's panel, for the automation hooks.</summary>
         internal static StrMfdPanel Active { get; private set; }
 
-        /// <summary>The kit console; the harness reads its pages and ticker.</summary>
         internal AvConsole Console => console;
 
-        /// <summary>Control ids for the sim and the harness (annex 05 P11): an id maps to a gate read at press time and a press action.</summary>
         internal StrControls Controls { get; } = new StrControls();
 
         internal bool ScreenActiveForAutomation => screen != null && screen.isActive;
         internal int PageForAutomation => console != null ? console.CurrentPage : -1;
-
-        // ==================================================================================
 
         internal void Configure(CommandSettings config, IStrHub strHub, ManualLogSource logger)
         {
@@ -113,7 +97,6 @@ namespace BoscaliSummer.Modules.Command.Presentation
 
         private void OnDestroy() => OnDisable();
 
-        /// <summary>Automation: the bezel press plus a page switch, the way a player opens the tab (map already maximised).</summary>
         internal void OpenForAutomation(int page)
         {
             if (screen != null && !screen.isActive && installer.Bezel != null) installer.Bezel.onClick.Invoke();
@@ -125,13 +108,12 @@ namespace BoscaliSummer.Modules.Command.Presentation
         {
             if (installer.Failed || settings == null || !settings.Enabled.Value) return;
             if (!installer.Tick()) return;
-            // A closed screen costs nothing.
+
             if (!screen.isActive) return;
             TickNation();
             TickBind();
         }
 
-        /// <summary>Binds when the hub built something new; the revision only advances after a bind that succeeded, and a failure logs at most every five seconds.</summary>
         private void TickBind()
         {
             if (console == null || hub == null) return;
@@ -151,8 +133,6 @@ namespace BoscaliSummer.Modules.Command.Presentation
                 }
             }
         }
-
-        // ---- Installation ----------------------------------------------------------------
 
         private RectTransform BuildScreen(RectTransform rootRect, float height)
         {
@@ -190,7 +170,7 @@ namespace BoscaliSummer.Modules.Command.Presentation
         {
             Add(PageBoard, p, new StrNationTicker(p.Content, Controls, hub));
             Add(PageBoard, p, new StrBannerPart(p.Content, Controls, hub));
-            // WAR PLAN: with the nation layer on, the plan row (it keeps its lock) stands in for the posture row.
+
             Add(PageBoard, p, new StrPolicyRow(p.Content, Controls, hub, StrPolicyRow.Kind.Plan));
             Add(PageBoard, p, new StrHeroLane(p.Content, Controls, hub));
             for (int i = 0; i < StrViewModel.MaxProposals; i++) Add(PageBoard, p, new StrProposalTicket(p.Content, Controls, hub, i));
@@ -215,12 +195,8 @@ namespace BoscaliSummer.Modules.Command.Presentation
             Add(PageStatus, p, new StrChainPart(p.Content, Controls, hub));
         }
 
-        // ---- Binding ---------------------------------------------------------------------
-
-        /// <summary>Binds the hub's current model to every page now (the harness and the automation use it; a press by id needs the ids of both pages).</summary>
         internal void BindNow() => Bind(true);
 
-        // The open page only; the other one is stale until it is shown (OnPageChanged).
         private void Bind(bool all)
         {
             if (console == null || hub == null) return;
@@ -238,7 +214,7 @@ namespace BoscaliSummer.Modules.Command.Presentation
             }
             if (all || open == PageBoard) { BindLanesSection(vm); BindOrders(); }
             if (all || open == PageStatus) BindSensors(vm);
-            // The standing flavour line only repeats the hover help; a live result (a lock, a pick, a prompt) still shows under the status.
+
             string note = ReferenceEquals(vm.FooterNote, StrWords.Flavour(vm.Mode)) ? "" : vm.FooterNote;
             if (!string.Equals(vm.FooterStatus, footerStatus) || !string.Equals(note, footerNote))
             {
@@ -249,7 +225,6 @@ namespace BoscaliSummer.Modules.Command.Presentation
             boundRevision = hub.Revision;
         }
 
-        // A page that was stale catches up the moment it opens.
         private void OnPageChanged(int page)
         {
             if ((staleMask & (1 << page)) == 0) return;
@@ -257,7 +232,6 @@ namespace BoscaliSummer.Modules.Command.Presentation
             TickBind();
         }
 
-        // The lane heading shows only when some lane does.
         private void BindLanesSection(StrViewModel vm)
         {
             StrPagePlan plan = StrPagePlan.For(vm.Mode);
@@ -268,19 +242,16 @@ namespace BoscaliSummer.Modules.Command.Presentation
             if (any) lanesSection.SetCaption(StrPanelText.LaneCaption(vm));
         }
 
-        // ---- Nation ----------------------------------------------------------------------
-
         private float nextNation;
 
         private void TickNation()
         {
-            // 4 Hz is plenty for a countdown in whole seconds; the keys below walk the plant and decision lists.
             if (Time.unscaledTime < nextNation) return;
             nextNation = Time.unscaledTime + 0.25f;
-            int key = unchecked(StrNation.Refresh() * 31 + OrdersKey(StrNation.View));   // ORDERS IN FORCE rebinds with the nation
+            int key = unchecked(StrNation.Refresh() * 31 + OrdersKey(StrNation.View));
             if (key == nationKey) return;
             nationKey = key;
-            // The parts read the nation through StrNation; only the BOARD shows it, so on STATUS the board is just marked stale.
+
             if (console != null && console.CurrentPage == PageBoard) boundRevision = -1;
             else staleMask |= 1 << PageBoard;
         }

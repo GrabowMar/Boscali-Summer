@@ -9,10 +9,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Weather.Networking
 {
-    /// <summary>
-    /// Mirage network bridge for weather synchronization between host and remote clients.
-    /// Periodic compact model key and native targets, plus immediate setting changes.
-    /// </summary>
     internal sealed class WeatherNet : MonoBehaviour
     {
         public const byte ProtocolVersion = 9;
@@ -34,8 +30,6 @@ namespace BoscaliSummer.Modules.Weather.Networking
             InstallSerializers();
         }
 
-        /// <summary>Two resends, one and four seconds out, cover a peer whose handler registers after the first one
-        /// lands. Called when a peer joins and when the host creates its key.</summary>
         public void ArmResends()
         {
             resyncAt = Time.unscaledTime + 1f;
@@ -63,8 +57,6 @@ namespace BoscaliSummer.Modules.Weather.Networking
             ClientHandlers.Swap(client);
         }
 
-        // A joining peer gets the key within seconds instead of on the next 8 s refresh.
-        // Two resends cover a peer whose handler registers after the first one lands.
         private void WatchPeers(NetworkServer server)
         {
             int peers = server?.AuthenticatedPlayers?.Count ?? 0;
@@ -165,9 +157,6 @@ namespace BoscaliSummer.Modules.Weather.Networking
                 message.FieldClimate = r.ReadByte();
                 return message;
             }));
-
         }
-
     }
-
 }

@@ -4,9 +4,6 @@ using BoscaliSummer.Modules.Wing.Domain;
 using BoscaliSummer.Modules.Wing.Runtime;
 namespace BoscaliSummer.Modules.Wing.Presentation
 {
-    /// <summary>TACTICAL's alerts (spec 2026-10-04 §4.2): the wing's alerts, worst first. The footer's ALERT carries the urgent one in
-    /// full; the collapsed wing table's summary line carries the worst word ("MISSILE #3 +2"); the full table's columns show fuel, ammo
-    /// and damage.</summary>
     internal sealed partial class WmcTactical
     {
         private readonly Alert[] alerts = new Alert[AlertList.Max];
@@ -21,7 +18,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
                 + " · " + AlertList.Detail(a);
         }
 
-        /// <summary>The worst alert as one word for the table's summary line ("ALL CLEAR", "MISSILE #3 +2").</summary>
         private string AlertWord(out AvState state)
         {
             if (alertCount <= 0)
@@ -37,7 +33,7 @@ namespace BoscaliSummer.Modules.Wing.Presentation
         private void RefreshAlertList(WmcContext c)
         {
             alertCount = AlertList.Fill(c.Rows, c.Count, c.Client ? null : c.Wing?.Events, c.MissionTime, alerts);
-            // The footer's ALERT line carries only the urgent one; the text is rebuilt only when the top alert changes.
+
             int key = alertCount > 0 && alerts[0].Kind <= AlertKind.Damaged ? AlertKeyOf(alerts[0]) : 0;
             if (key != alertKey)
             {

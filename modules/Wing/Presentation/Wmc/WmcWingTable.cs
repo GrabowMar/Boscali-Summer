@@ -10,11 +10,6 @@ using BoscaliSummer.Modules.Wing.Networking;
 using BoscaliSummer.Core.Math;
 namespace BoscaliSummer.Modules.Wing.Presentation
 {
-    /// <summary>The dense wing table (spec 2026-10-04 §4.2; mockup board/orders.html): a header row, one row per element (letter, name, its
-    /// task) and one per member (number, callsign, type, task, fuel, ammo, damage). It is also TACTICAL's scope: ALL, an element
-    /// row or a member row sets who orders go to (shift adds a member), and what the scope holds is outlined. Full on ORDERS; on
-    /// FORMATION and ROUTE it collapses to one summary line that a tap expands. Kit gap: no table part, so the rows are drawn from kit
-    /// primitives (<see cref="AvFrame"/>, <see cref="AvText"/>, <see cref="AvHit"/>) the way the FLIGHT list was.</summary>
     internal sealed class WmcWingTable : AvPart
     {
         public const int MaxMembers = WcSnapshot.MaxMembers, MaxElements = ElementRoster.MaxElements;
@@ -52,11 +47,10 @@ namespace BoscaliSummer.Modules.Wing.Presentation
         private AvState alertState = AvState.Ready;
         private WmcContext last;
 
-        /// <summary>Set by the owner: ALL, an element row, a member row (index into the rows; shift adds), the summary line, SUPPLY.</summary>
         public Action AllPicked, SummaryPicked, SupplyPicked, CallPicked;
         public Action<int> ElementPicked;
         public Action<int, bool> RowPicked;
-        /// <summary>Until this unscaled time the scope's rows flash (an order went to them).</summary>
+
         public float FlashUntil;
 
         public WmcWingTable(RectTransform parent)
@@ -96,7 +90,7 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             for (int i = 0; i < rows.Length; i++) rows[i] = MakeCell("Row" + i, false, i);
             seats = new WmcRequisitionCard(Rect, () => CallPicked?.Invoke(), () => SupplyPicked?.Invoke()) { Parent = this };
             seats.Rect.gameObject.SetActive(false);
-            // The summary line starts hidden: until the first mode change it sat unplaced over the table (a dark square and stray words).
+
             Apply();
             Restyle();
         }
@@ -107,7 +101,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
         public bool Collapsed => collapsed;
         private int shownRows, shownHeads;
 
-        /// <summary>Whether the full table is hidden behind its summary line; a collapsible table always draws the summary line.</summary>
         public void SetMode(bool collapsibleTable, bool isCollapsed)
         {
             bool c = collapsibleTable && isCollapsed;
@@ -207,8 +200,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             Arrange(s.W);
         }
 
-        /// <summary>The summary line, header, rows and seat row inside the table's block. A regroup at the same row count leaves the
-        /// table's height alone, so the flow does not place it again: <see cref="Refresh"/> arranges the rows itself.</summary>
         private void Arrange(float width)
         {
             measuredWidth = width;
@@ -346,7 +337,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             }
         }
 
-        /// <summary>Rebuilds the table from the refresh's rows. Text and layout only change when a row's content does.</summary>
         public void Refresh(WmcContext c, string alert, AvState alertAs)
         {
             last = c;
@@ -401,11 +391,11 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             for (int i = 0; i < n; i++)
                 if (kind[i] == KindHead) FillHead(heads[which[i]], which[i], c);
             for (int i = 0; i < n; i++) shapeKey = shapeKey * 31 + kind[i] * 8 + which[i];
-            // The seat row is the empty wing's call to action only: with wingmen, SUPPLY and the live count say there is room.
+
             bool wantSeats = c.Count == 0;
             if (seats.Rect.gameObject.activeSelf != wantSeats) seats.Rect.gameObject.SetActive(wantSeats);
             seatsOn = wantSeats;
-            // Show exactly the cells named; hide the rest.
+
             int hn = 0, rn = 0;
             Span<bool> headOn = stackalloc bool[MaxElements];
             Span<bool> rowOn = stackalloc bool[MaxMembers];
@@ -505,7 +495,7 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             AvText.Set(v.Task, MemberLine.Task(m, code));
             string state = WingRows.State(m);
             v.Task.color = WmcState.Color(selected ? "live" : WmcStyle.Rail(state) == "inert" ? "info" : WmcStyle.Rail(state));
-            // Fuel reads like ammo: a number, or the call word in its colour (never the colour alone).
+
             var flags = (SnapshotFlags)m.Flags;
             string fuelRail = MemberLine.FuelRail(m.Flags);
             AvText.Set(v.Fuel, (flags & SnapshotFlags.Bingo) != 0 ? "BINGO" : (flags & SnapshotFlags.Joker) != 0 ? "JOKER"

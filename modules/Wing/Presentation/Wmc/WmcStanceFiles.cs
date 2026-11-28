@@ -8,13 +8,10 @@ using BoscaliSummer.Modules.Wing.Configuration;
 
 namespace BoscaliSummer.Modules.Wing.Presentation
 {
-    /// <summary>The player's stances on disk (<c>stances.user.json</c> under the data root, written through a temporary file), read
-    /// once. A file that cannot be read keeps the built-ins, is logged, and is kept aside as <c>.bad</c> before a SAVE replaces it
-    /// (the same rule as plans.user.json).</summary>
     internal static class WmcStanceFiles
     {
         private static StanceBook book;
-        /// <summary>The file exists but could not be read (locked, no access): SAVE must not overwrite it with the built-ins.</summary>
+
         private static bool unreadable;
 
         private static string FilePath => Path.Combine(WingConfig.RecordsRoot, "stances.user.json");
@@ -32,7 +29,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             }
         }
 
-        /// <summary>Writes the book; false (logged) when the write failed.</summary>
         public static bool Save()
         {
             StanceBook b = Book;

@@ -2,14 +2,8 @@ using System;
 
 namespace BoscaliSummer.Modules.Weather.Domain
 {
-    /// <summary>
-    /// The weather key on the wire (spec 9.1). <see cref="Fields"/> is the key as plain primitives; the Mirage
-    /// message carries them flat, and <c>WeatherNet</c> only serialises that message. A client builds its key from
-    /// the fields alone, never from its own <c>LevelInfo</c>, so every peer holds the same bits.
-    /// </summary>
     internal static class WeatherKeyWire
     {
-        /// <summary>A moving key is adopted only if the host's mission clock is within this many seconds of ours.</summary>
         public const double MaxClockSkewSeconds = 10.0;
 
         public struct Fields
@@ -34,11 +28,6 @@ namespace BoscaliSummer.Modules.Weather.Domain
             SetOriginCell = key.SetOriginCell, Climate = key.Climate,
         };
 
-        /// <summary>
-        /// Builds the key a peer holds. <c>Story</c>, <c>SkyPin</c> and <c>MissionClass</c> pass 255 through; any other
-        /// value must be below its table count, else it falls back to auto/none and <paramref name="warn"/> is told
-        /// (the caller logs once). Never a clamp to Count-1: that turned 255 into Storm. A climate this build does not know is no climate (the key cleans it).
-        /// </summary>
         public static WeatherKey ToKey(in Fields f, Action<string> warn = null)
         {
             byte story = Sentinel(f.Story, WeatherKey.StoryCount, "story", warn);
@@ -49,13 +38,9 @@ namespace BoscaliSummer.Modules.Weather.Domain
                 f.SetOriginSquall, f.SetOriginSupercell, f.SetOriginCell, f.Climate);
         }
 
-        /// <summary>A held key needs no clock check. A moving key is adopted only with a local clock that agrees with
-        /// the host's; otherwise the client keeps its previous key and the next resend retries.</summary>
         public static bool CanAdopt(bool dynamic, bool haveClock, double localMissionTime, uint messageSeconds) =>
             !dynamic || (haveClock && Math.Abs(localMissionTime - messageSeconds) <= MaxClockSkewSeconds);
 
-        /// <summary>Instance stability (spec 10.1): a value-equal resend returns the receiver's current key, so
-        /// every consumer sees one stable object and nothing that compares references can mistake a heartbeat for a change.</summary>
         public static WeatherKey Reuse(WeatherKey current, WeatherKey incoming) =>
             incoming != null && incoming.Equals(current) ? current : incoming;
 

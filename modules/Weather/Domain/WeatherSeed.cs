@@ -3,10 +3,8 @@ using BoscaliSummer.Core.Math;
 
 namespace BoscaliSummer.Modules.Weather.Domain
 {
-    /// <summary>Where the weather seed comes from (spec 9.4): a fresh roll each launch, the mission itself, or a fixed number.</summary>
     internal enum WeatherSeedMode { Random, Mission, Fixed }
 
-    /// <summary>The mission fields a Mission-mode seed is hashed from. <c>default</c> is the NullMission / Free Flight constant.</summary>
     internal readonly struct MissionSeedInputs
     {
         public readonly string MissionName, MapKey;
@@ -25,17 +23,10 @@ namespace BoscaliSummer.Modules.Weather.Domain
         }
     }
 
-    /// <summary>
-    /// Seed resolution. Pure: the host reads the clock once and passes it in as <c>entropy</c>; the result travels in
-    /// the key, so no other peer ever rolls anything. A seed is never 0.
-    /// </summary>
     internal static class WeatherSeed
     {
         public const int MaxFixed = 16777215;
 
-        /// <summary>Vanilla's default mission (<c>MissionSaveLoad.LoadDefault</c>) is a real mission named "Free Flight"
-        /// whose map the player picks. Mission mode treats it like NullMission, or it would hash the map path and give a
-        /// different seed per map (spec 9.4: both collapse to one constant).</summary>
         public static bool IsFreeFlightName(string name) =>
             name != null && string.Equals(name.Trim(), "Free Flight", StringComparison.OrdinalIgnoreCase);
 
@@ -49,7 +40,6 @@ namespace BoscaliSummer.Modules.Weather.Domain
             };
         }
 
-        /// <summary>SplitMix64 finaliser folded to 32 bits: neighbouring clock values give unrelated seeds.</summary>
         public static uint Mix(ulong entropy)
         {
             unchecked
@@ -63,7 +53,6 @@ namespace BoscaliSummer.Modules.Weather.Domain
             }
         }
 
-        /// <summary>Stable across runs and machines: no clock, no string.GetHashCode.</summary>
         public static uint FromMission(in MissionSeedInputs mission)
         {
             int name = (int)Deterministic.HashString(mission.MissionName ?? string.Empty);

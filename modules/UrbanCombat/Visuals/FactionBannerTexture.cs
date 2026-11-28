@@ -5,16 +5,6 @@ using BoscaliSummer.Core.Math;
 
 namespace BoscaliSummer.Garrisons
 {
-    /// <summary>
-    /// Local, procedural two-colour banner for occupied-building flags: a solid field in the
-    /// faction colour plus one deterministic geometric device and a dark hoist/edge border, so
-    /// a hostile flag reads by shape as well as colour at distance (URBAN_COMBAT.md, legibility
-    /// model: "color never carries meaning alone"; B4 faction identity). The device and its
-    /// contrast are derived from the faction's own identity/colour, never bundled, downloaded
-    /// or persisted, and cached per faction for the session (mirrors
-    /// Progression/Presentation/EmblemRenderer's cache shape, kept local since UrbanCombat may
-    /// not import a sibling feature).
-    /// </summary>
     internal static class FactionBannerTexture
     {
         private const int Width = 64;
@@ -26,9 +16,6 @@ namespace BoscaliSummer.Garrisons
             new Dictionary<string, Texture2D>(StringComparer.Ordinal);
         private static readonly Queue<string> insertionOrder = new Queue<string>(MaximumCached);
 
-        /// <summary>Stable key for a banner: the faction's own name when the game provides
-        /// one, otherwise its colour, so unlisted/modded factions still get a consistent
-        /// design instead of falling back to a blank flag.</summary>
         public static string Identity(FactionHQ owner)
         {
             string name = owner != null && owner.faction != null ? owner.faction.factionName : null;
@@ -95,9 +82,6 @@ namespace BoscaliSummer.Garrisons
         private static bool Contains(string text, string fragment) =>
             text.IndexOf(fragment, StringComparison.OrdinalIgnoreCase) >= 0;
 
-        // Painted banners for the two stock factions, laid out for the hanging facade banner:
-        // texture x runs down the cloth (0 = top), texture y across it. Paint functions take
-        // banner space in banner widths: across -0.5..0.5, down 0..BannerAspect.
         private const int PaintedLength = 192;
         private const int PaintedWidth = 72;
         private const float BannerAspect = 2.8f;
@@ -110,7 +94,6 @@ namespace BoscaliSummer.Garrisons
             for (int y = 0; y < PaintedWidth; y++)
                 for (int x = 0; x < PaintedLength; x++)
                 {
-                    // 2x2 supersampling keeps the emblem edges clean at banner scale.
                     Color sum = Color.clear;
                     for (int s = 0; s < 4; s++)
                     {
@@ -137,7 +120,6 @@ namespace BoscaliSummer.Garrisons
         private static bool OnBorder(float across, float down) =>
             Mathf.Abs(across) > 0.46f || down < 0.04f || down > BannerAspect - 0.04f;
 
-        // BDF: white / green / blue bands (the badge's wings) behind its black-edged notched shield.
         private static readonly Color BdfBlue = new Color(0.04f, 0.22f, 0.52f);
         private static readonly Color BdfGreen = new Color(0.22f, 0.40f, 0.04f);
 
@@ -154,14 +136,12 @@ namespace BoscaliSummer.Garrisons
                 if (y > 0.80f + 0.18f * x && y < 0.93f + 0.18f * x) return BdfBlue;
                 return BdfGreen;
             }
-            // Thin black seams between the bands, like the badge's outlined wings.
+
             float band = down / BannerAspect * 3f;
             if (band > 0.5f && band < 2.5f && Mathf.Abs(band - Mathf.Round(band)) < 0.025f) return Ink;
             return band < 1f ? Paper : band < 2f ? BdfGreen : BdfBlue;
         }
 
-        // Shield in its own box (x -1..1, y 0..1 down) with a V notch on top and a point below;
-        // scale shrinks it about its centre for the outline.
         private static bool Shield(float x, float y, float scale)
         {
             x /= scale;
@@ -171,8 +151,6 @@ namespace BoscaliSummer.Garrisons
             return Mathf.Abs(x) <= half;
         }
 
-        // PALA: crimson field; black-edged ring with three white points; inside it an inverted
-        // triangle whose six apex-up cells are white; two black bars low on the cloth.
         private static readonly Color PalaRed = new Color(0.52f, 0.02f, 0.03f);
 
         private static Color Pala(float across, float down)
@@ -184,8 +162,6 @@ namespace BoscaliSummer.Garrisons
             float x = across / radius, y = -(down - centre) / radius;
             for (int k = 0; k < 3; k++)
             {
-                // Points at 90, 210 and 330 degrees, between the triangle's corners; their black
-                // bases sit over the ring.
                 float a = (90f + 120f * k) * Mathf.Deg2Rad;
                 float along = x * Mathf.Cos(a) + y * Mathf.Sin(a);
                 float side = Mathf.Abs(-x * Mathf.Sin(a) + y * Mathf.Cos(a));
@@ -200,15 +176,14 @@ namespace BoscaliSummer.Garrisons
             if (r > 1.04f) return PalaRed;
             if (r > 0.98f || (r > 0.74f && r < 0.80f)) return Ink;
             if (r >= 0.80f) return PalaRed;
-            // Inverted triangle inscribed in the ring's inner edge: corners at 30, 150, 270 degrees.
+
             const float inner = 0.74f;
             float t = (inner * 0.5f - y) / (inner * 1.5f);
             float s = 1f - t;
             float half = s * inner * 0.866f;
             if (t < 0f || t > 1f || Mathf.Abs(x) > half) return Paper;
             if (t < 0.04f || Mathf.Abs(x) > half - 0.07f) return Ink;
-            // Triangular lattice from the bottom corner: cells with frac(a) + frac(b) >= 1 point
-            // the other way from the parent, i.e. apex up (6 of 16 for a four-way split).
+
             const int n = 4;
             float p = s * n, q = x / (inner * 0.866f) * n;
             float la = (p + q) * 0.5f, lb = (p - q) * 0.5f;
@@ -216,24 +191,21 @@ namespace BoscaliSummer.Garrisons
             return fa + fb >= 1f ? Paper : PalaRed;
         }
 
-        /// <summary>Five simple heraldic devices (bend, chevron, canton cross, fess, saltire),
-        /// picked deterministically from the faction identity so allies and late joiners all
-        /// see the same flag and two factions almost never collide by shape.</summary>
         private static bool InDevice(int pattern, float u, float v)
         {
             switch (pattern)
             {
-                case 0: // Bend: diagonal stripe from the hoist foot to the fly head.
+                case 0:
                     return Mathf.Abs(u - v) < 0.16f;
-                case 1: // Chevron: solid wedge pointing out from the hoist.
+                case 1:
                     return u < (v >= 0.5f ? (v - 0.5f) * 2f : (0.5f - v) * 2f);
-                case 2: // Canton with a cross cut out of it.
+                case 2:
                     if (u > 0.42f || v < 0.52f) return false;
                     bool crossCut = Mathf.Abs(u - 0.21f) < 0.045f || Mathf.Abs(v - 0.76f) < 0.06f;
                     return !crossCut;
-                case 3: // Fess: a broad horizontal band across the centre.
+                case 3:
                     return v > 0.36f && v < 0.64f;
-                default: // Saltire: a diagonal cross corner to corner.
+                default:
                     return Mathf.Abs(u - v) < 0.13f || Mathf.Abs(u + v - 1f) < 0.13f;
             }
         }

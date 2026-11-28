@@ -6,10 +6,6 @@ using BoscaliSummer.Modules.Compatibility.Runtime;
 
 namespace BoscaliSummer.Modules.Compatibility
 {
-    /// <summary>
-    /// Sharing the game with other client mods built on the same ground as Boscali (2026-11-06): NoAtmoFX and the
-    /// plugins of Kelly's Client Effects that still load beside us. Client-only, no patches; SET > COMPAT.
-    /// </summary>
     internal sealed class CompatibilityModule : IModule
     {
         private static readonly ModuleMetadata Module = new ModuleMetadata("compatibility", "Compatibility");

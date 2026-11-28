@@ -37,7 +37,6 @@ namespace BoscaliSummer.Core.Lifecycle
 
         private void SceneLoaded(Scene scene, LoadSceneMode mode)
         {
-            // An additive load joins the running mission; resetting there would wipe host world state.
             if (mode == LoadSceneMode.Additive) return;
             ResetAll();
         }
@@ -45,11 +44,10 @@ namespace BoscaliSummer.Core.Lifecycle
         internal void ResetAll()
         {
             Reset(null);
-            // Every scene-owned voice has stopped; its old clip-length reservation must not mute the next mission.
+
             FxVoiceBus.Clear();
         }
 
-        /// <summary>Initialize newly installed modules without clearing services in the running mission.</summary>
         internal void ResetModules(ISet<string> moduleIds)
         {
             if (moduleIds == null) throw new ArgumentNullException(nameof(moduleIds));

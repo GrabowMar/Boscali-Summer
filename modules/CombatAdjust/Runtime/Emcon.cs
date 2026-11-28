@@ -3,11 +3,6 @@ using BoscaliSummer.Modules.CombatAdjust.Domain;
 
 namespace BoscaliSummer.Modules.CombatAdjust.Runtime
 {
-    /// <summary>
-    /// SAM EMCON (host). A ground radar an anti-radiation missile comes for switches off (<c>Radar.activated</c>, a plain unsynced field) and
-    /// back on after; vanilla does the rest: ARMSeeker.TrackCurrentTarget returns null for a dark radar, so the missile drifts on its last
-    /// estimate and re-evaluates emitters every 4.5 s. A dark radar also stops searching, so the site is blind while it hides.
-    /// </summary>
     internal sealed class Emcon
     {
         private const float ReachMetres = 25000f, Chance = 0.65f;
@@ -28,8 +23,7 @@ namespace BoscaliSummer.Modules.CombatAdjust.Runtime
             foreach (Missile m in missiles.Live)
             {
                 if (m == null || m.disabled || !missiles.TryGet(m, out MissileBook.Entry e) || e.Kind != SeekerKind.AntiRadiation) continue;
-                // Vanilla ARMSeeker.Seek calls SetTarget(null) the moment the radar goes dark, so targetID cannot say the missile is
-                // still coming: the radar it darkened stays hunted for the missile's whole life (the 45 s cap still bounds it).
+
                 if (e.EmconRadar != 0) hunted.Add(e.EmconRadar);
                 if (e.EmconJudged) continue;
                 if (!m.targetID.IsValid || !UnitRegistry.TryGetUnit(m.targetID, out Unit u) || u == null || u.disabled) continue;
@@ -56,12 +50,11 @@ namespace BoscaliSummer.Modules.CombatAdjust.Runtime
             book.Due(now, dark, light);
             foreach (uint id in dark) { Set(id, false); CombatStats.RadarsDark++; }
             foreach (uint id in light) Set(id, true);
-            // Vanilla may switch a radar back on (re-attach, AI); hold it dark while it should be.
+
             foreach (uint id in scratch)
                 if (book.ShouldBeDark(id, now)) Set(id, false);
         }
 
-        /// <summary>Switches back on every radar this module switched off (rule off, scene end, teardown).</summary>
         public void ReleaseAll()
         {
             light.Clear();

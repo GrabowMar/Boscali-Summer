@@ -13,19 +13,10 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Support.Presentation.Fronts
 {
-    /// <summary>
-    /// The one owner of the three OPS front windows. It builds the <see cref="FrontRoomView"/> from the faction mirrors (through the pure
-    /// <see cref="FrontViews"/>), paints it into one <see cref="OpsFrontWindow"/> while it is open, and turns every press into a request on the
-    /// <see cref="SupportManager"/> client verbs (or the SPACE feed). It decides nothing: the host judges, charges and replies; the reply is worded here
-    /// with <see cref="FrontWords"/> (front verbs) or arrives through <see cref="CallsController"/> (CYBER and SOF verbs).
-    ///
-    /// <para>The OPS, CYBER and SOF faction feeds are pulled only while the window is open (the front feed is always on: perk readiness needs it).</para>
-    /// </summary>
     internal sealed class FrontController : MonoBehaviour, ISceneService, IFrontActions
     {
-        // PressGap only swallows a double event of one press; 0.35 s refused real quick presses ("STAND BY") and read as a slow panel.
         private const float Refresh = 0.2f, PressGap = 0.12f, WordsHold = 8f;
-        // The footer's resting line: how to use the room on screen, in the order the clicks happen (the latest answer replaces it for a few seconds).
+
         private static readonly string[] Resting =
         {
             "LAUNCH plots the first crossing. In OPERATE, pick a grid to book a pass or open DOWNLINK. Esc backs out.",
@@ -55,7 +46,7 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
 
         public bool IsOpen => open && window != null && window.IsOpen;
         public Front Current => current;
-        /// <summary>The last front verdict in words (the footer shows it for a few seconds).</summary>
+
         public string LastWords => words;
         public float LastWordsAt => wordsAt;
         public AvState LastWordsTone => wordsTone;
@@ -87,15 +78,12 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             WantFeeds(false);
         }
 
-        // ---- Open / close -----------------------------------------------------------------------------------------------
-
-        /// <summary>Opens the window on <paramref name="front"/>, or switches the open window to it. False when no operator exists or the window could not open.</summary>
         public bool Open(Front front)
         {
             if (manager == null) return false;
             if (IsOpen) { SelectFront(front); return true; }
             if (!SpaceCockpitThreatProbe.TryRead(out CockpitThreatSnapshot snap) || !snap.ValidOperator) { Say("NEGATIVE: NO OPERATOR · SPAWN OR TAKE A SEAT", AvState.Danger); return false; }
-            requireOwnship = snap.ValidOwnship; // the entry context: a ground operator never needs an aircraft, an airborne one always does
+            requireOwnship = snap.ValidOwnship;
             if (window == null)
             {
                 window = OpsFrontWindow.Create(transform, this);
@@ -104,9 +92,9 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             }
             current = front;
             int faction = CurrentFaction();
-            if (faction != lastFaction) ClearSelections(); // another faction's ids mean something else; the same faction keeps its picks across opens and room switches
+            if (faction != lastFaction) ClearSelections();
             lastFaction = faction;
-            // The room covers the map but the manager still reads right-clicks there: an armed perk or post must not fire from inside the room.
+
             if (calls != null && (calls.Armed != null || calls.TaskedArmedId != 0 || calls.SteeringCruise)) calls.Disarm();
             WantFeeds(true);
             bool shown;
@@ -148,15 +136,12 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             feed.ReportWatch = open && window != null && window.OrbitWatchShown;
         }
 
-        /// <summary>Picks belong to one faction and one scene: either changing drops them all (a vanished id is cleared by the views, nothing else).</summary>
         private void ClearSelections()
         {
             selectedNode = 0; selectedTeam = -1; selectedTarget = 0;
             ShadowRoomView sof = view.Shadow;
             sof.HasPoint = false; sof.Reason = ""; sof.AimSeen = 0; sof.PickedId = 0;
         }
-
-        // ---- Frame ------------------------------------------------------------------------------------------------------
 
         private const float BadGraceSeconds = 4f;
         private float badSince = -1f;
@@ -167,14 +152,13 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             WantFeeds(open);
             if (!open) return;
             if (window == null || !window.IsOpen) { OnClosed(); return; }
-            // Closing the MFD (map minimised) closes the room with it; only the transition counts, so automation may still open it map-down.
+
             bool mapUp = DynamicMap.mapMaximized;
             if (mapWasUp && !mapUp) { mapWasUp = false; Close(); return; }
             mapWasUp = mapUp;
-            ShowFeed(); // a tab switch or ENLARGE lands here the frame it happens
+            ShowFeed();
             try
             {
-                // A probe or faction read can blink for a frame (respawn handover, ownship swap): only a stretch of bad reads is a real death, despawn or faction change.
                 bool bad = !SpaceCockpitThreatProbe.TryRead(out CockpitThreatSnapshot snap) || !snap.ValidOperator || (requireOwnship && !snap.ValidOwnship) || CurrentFaction() != lastFaction;
                 if (!bad) badSince = -1f;
                 else
@@ -192,7 +176,7 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             }
             catch (Exception e)
             {
-                failedUntil = Time.unscaledTime + 2f; // a transient mirror glitch backs off and retries; it must not close the window
+                failedUntil = Time.unscaledTime + 2f;
                 if (!refreshFaulted) Plugin.Logger?.LogError("OPS front window refresh failed: " + e);
                 refreshFaulted = true;
                 nextRefresh = failedUntil;
@@ -211,8 +195,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             if (GameManager.GetLocalPlayer(out Player player) && player != null && player.HQ != null) return manager.FactionKeyOf(player.HQ);
             return 0;
         }
-
-        // ---- The view ---------------------------------------------------------------------------------------------------
 
         private void Build()
         {
@@ -237,24 +219,22 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                     break;
                 case Front.Cyber:
                     FrontViews.Network(view, c, manager.CyberMirror.State, manager.CyberMirror.Known, selectedNode);
-                    if (view.Network.Active) selectedNode = view.Network.SelectedId; // a blink with no snapshot keeps the pick
+                    if (view.Network.Active) selectedNode = view.Network.SelectedId;
                     if (pendingRequest != 0 && ((pendingKind >= SpaceCommandKind.CyberHop && pendingKind <= SpaceCommandKind.CyberDrop) || pendingKind == SpaceCommandKind.CyberPurge))
                     {
-                        // A sent verb waits for its receipt: say so on the session line (the receipt words land in the footer).
                         view.Network.Next = (pendingKind == SpaceCommandKind.CyberHop ? "HOP" : pendingKind == SpaceCommandKind.CyberBurn ? "BURN" : pendingKind == SpaceCommandKind.CyberPurge ? "PURGE" : "DROP") + " PENDING · " + Mathf.Max(0, (int)(Time.unscaledTime - pendingAtWall)) + " S · WAITING FOR THE HOST";
                         view.Network.NextTone = AvState.Info;
                     }
                     break;
                 default:
                     FrontViews.Shadow(view, c, manager.SofMirror.State, manager.SofMirror.Known, manager.CyberMirror.Known ? manager.CyberMirror.State : null, selectedTeam, selectedTarget);
-                    // Bug 9: a mirror that stopped running drops the picks too; only a blink before the host speaks keeps them.
+
                     if (manager.SofMirror.Known) { selectedTeam = view.Shadow.SelectedSlot; selectedTarget = view.Shadow.SelectedTargetId; }
                     break;
             }
             FrontViews.Terms(view);
         }
 
-        /// <summary>The theatre frame the view projects with (the ORBIT room measures its pad pick in it).</summary>
         internal static MapFrame Frame()
         {
             Vector2 span = TheaterFrame.Resolve();
@@ -291,7 +271,7 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                 c.Faction = player.HQ != null && player.HQ.faction != null ? player.HQ.faction.factionName : "";
                 c.Callsign = Callsign(player);
                 if (player.HQ != null) for (int k = 0; k < 3; k++) hasBird[k] = manager.HasSpaceBird(player.HQ, (BirdKind)k);
-                // The faction's minute share as FrontBook.ShareTick takes it, read with this peer's share settings (the host's are not on the wire).
+
                 float funds = player.HQ != null ? player.HQ.factionFunds : 0f;
                 if (manager.Settings != null && float.IsFinite(funds) && funds > 0f)
                     c.Trickle = Math.Min(funds * FrontRules.ClampShare(manager.Settings.FrontShare.Value), Math.Max(0f, manager.Settings.FrontShareCap.Value));
@@ -303,7 +283,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
         private readonly List<AirbaseFix> airbaseFixes = new List<AirbaseFix>(32);
         private readonly Dictionary<int, string> airbaseNames = new Dictionary<int, string>(32);
 
-        /// <summary>The theatre's fixed airbases (carriers move and hold no ground) with who holds each, from the vanilla registry.</summary>
         private List<AirbaseFix> ReadAirbases(FactionHQ mine)
         {
             airbaseFixes.Clear();
@@ -319,7 +298,7 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                     FactionHQ hq = a.CurrentHQ;
                     airbaseFixes.Add(new AirbaseFix { X = p.x, Z = p.z, Name = name, Side = hq == null ? AirbaseSide.Neutral : hq == mine ? AirbaseSide.Own : AirbaseSide.Enemy });
                 }
-                catch (Exception) { /* a base torn down mid-frame: skip it this refresh */ }
+                catch (Exception) {  }
             }
             return airbaseFixes;
         }
@@ -336,7 +315,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             string text = Resting[Mathf.Clamp((int)current, 0, Resting.Length - 1)]; AvState tone = AvState.Inert;
             if (pendingRequest != 0)
             {
-                // Sent and not answered yet: say so at once, so a press is never met with silence.
                 window.Window.Footer.Set("SENDING" + (pendingWhat.Length > 0 ? " " + pendingWhat : "") + " · WAITING FOR THE HOST · " + Mathf.Max(0, (int)(Time.unscaledTime - pendingAtWall)) + " S", AvState.Info);
                 return;
             }
@@ -349,14 +327,11 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             window.Window.Footer.Set(text, tone);
         }
 
-        // ---- Replies ----------------------------------------------------------------------------------------------------
-
         private void OnReply(SpaceReply reply)
         {
             if (pendingRequest == 0 || reply.RequestId != pendingRequest) return;
             if (pendingKind != SpaceCommandKind.None)
             {
-                // A CYBER or SOF verb: CallsController words the verdict (it is never a FrontOutcome); here the receipt only releases the gate, for the matching kind and id.
                 if (reply.Kind != pendingKind) return;
                 pendingRequest = 0;
                 nextRefresh = 0f;
@@ -370,10 +345,9 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             wordsTone = FrontWords.Good(code) ? AvState.Ready : AvState.Danger;
             wordsAt = SupportManager.MissionNow();
             AvUiSound.Play(FrontWords.Good(code) ? AvUiCue.Confirm : AvUiCue.Caution);
-            nextRefresh = 0f; // the mirror usually follows in the same frame: repaint at once
+            nextRefresh = 0f;
         }
 
-        /// <param name="kind">The CYBER or SOF command whose receipt releases the gate; None for a front verb (worded here).</param>
         private bool Sent(Front front, int request, string refusal, SpaceCommandKind kind = SpaceCommandKind.None, string what = "")
         {
             if (pendingRequest != 0) { Say("NEGATIVE: WAITING FOR THE HOST", AvState.Danger); return false; }
@@ -392,12 +366,10 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
         private bool Gate()
         {
             if (pendingRequest != 0) { Say("NEGATIVE: WAITING FOR THE HOST", AvState.Danger); return false; }
-            if (Time.unscaledTime < nextPress) { Say("STAND BY · ONE PRESS AT A TIME", AvState.Info); return false; } // never a silent drop
+            if (Time.unscaledTime < nextPress) { Say("STAND BY · ONE PRESS AT A TIME", AvState.Info); return false; }
             nextPress = Time.unscaledTime + PressGap;
             return manager != null;
         }
-
-        // ---- IFrontActions: front verbs ---------------------------------------------------------------------------------
 
         public void SetDirective(Front front, FrontDirective directive)
         {
@@ -408,7 +380,7 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
         public bool Queue(Front front, ProgrammeId id, byte kind, bool hasPoint = false, float u = 0f, float v = 0f)
         {
             if (!Gate()) return false;
-            MapFrame frame = Frame(); // the map uv the room picked, in world metres
+            MapFrame frame = Frame();
             return Sent(front, manager.FrontQueue(front, id, kind, hasPoint, frame.X(u), frame.Z(v)), "NOT A " + FrontRules.Name(front) + " PROGRAMME", SpaceCommandKind.None, "QUEUE " + FrontWords.Programme(id, kind));
         }
 
@@ -434,26 +406,18 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             ShowFeed();
         }
 
-        // ---- IFrontActions: NETWORK -------------------------------------------------------------------------------------
-
         public void SelectNode(int nodeId) { selectedNode = selectedNode == nodeId ? FrontViews.Gone : nodeId; nextRefresh = 0f; }
 
         public void Hop(int nodeId) { if (nodeId > 0 && Gate()) Sent(Front.Cyber, manager.CyberHop(nodeId), "NO HOST LINK", SpaceCommandKind.CyberHop, "HOP"); }
         public void Burn(int nodeId) { if (nodeId > 0 && Gate()) Sent(Front.Cyber, manager.CyberBurn(nodeId), "NO HOST LINK", SpaceCommandKind.CyberBurn, "BURN"); }
         public void Drop(int nodeId) { if (nodeId > 0 && Gate()) Sent(Front.Cyber, manager.CyberDrop(nodeId), "NO HOST LINK", SpaceCommandKind.CyberDrop, "DROP"); }
-        /// <summary>The host reads a DROP of node 0 as the end of the whole session (every held node released, no package).</summary>
+
         public void DropAll() { if (Gate()) Sent(Front.Cyber, manager.CyberDrop(0), "NO HOST LINK", SpaceCommandKind.CyberDrop, "DROP ALL"); }
         public void Purge() { if (Gate()) Sent(Front.Cyber, manager.CyberPurge(), "NO HOST LINK", SpaceCommandKind.CyberPurge, "PURGE"); }
         public void Sweep() { if (Gate()) Sent(Front.Sof, manager.SofSweep(), "NO HOST LINK", SpaceCommandKind.SofSweep, "SWEEP"); }
 
-        // ---- IFrontActions: SHADOW --------------------------------------------------------------------------------------
-
         public void SelectTeam(int slot) { selectedTeam = slot; nextRefresh = 0f; }
 
-        /// <summary>
-        /// Ruling D-R5: a pick never toggles (the same id keeps it; 0 is the explicit CLEAR) and a different target within <see cref="PickGap"/> of the last change is
-        /// ignored, so a double event (a row and the marker under the same press) never flips the pick away.
-        /// </summary>
         public void SelectTarget(int targetId)
         {
             nextRefresh = 0f;
@@ -483,17 +447,15 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             bool sent;
             if (kind == MissionKind.Recon)
             {
-                // RECON also takes a ground point (the draft click on the SHADOW map), carried in the target slot as FrontViews.PointId.
                 if (FrontViews.TryPoint(targetId, out float px, out float pz)) sent = Sent(Front.Sof, manager.SofMission(slot, kind, 0, px, pz), "NO HOST LINK", SpaceCommandKind.SofMission, SofWords.Kind(kind));
                 else if (!have) { Say("NEGATIVE: PICK A TARGET OR CLICK A MAP POINT FIRST", AvState.Danger); return; }
                 else sent = Sent(Front.Sof, manager.SofMission(slot, kind, 0, target.X, target.Z), "NO HOST LINK", SpaceCommandKind.SofMission, SofWords.Kind(kind));
             }
             else if (!have) { Say("NEGATIVE: PICK A TARGET FIRST", AvState.Danger); return; }
             else sent = Sent(Front.Sof, manager.SofMission(slot, kind, targetId, 0f, 0f), "NO HOST LINK", SpaceCommandKind.SofMission, SofWords.Kind(kind));
-            if (sent && kind == MissionKind.Recon && targetId < 0) view.Shadow.HasPoint = false; // the RECON point is spent with its order
+            if (sent && kind == MissionKind.Recon && targetId < 0) view.Shadow.HasPoint = false;
         }
 
-        /// <summary>An order names a team that must still be on the roster and not be commanded by another operator; a press never reaches a different team, and a vanished one drops the draft.</summary>
         private bool TeamOk(int slot)
         {
             foreach (SofTeamRow t in manager.SofMirror.State.Teams)
@@ -514,11 +476,8 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             return false;
         }
 
-        // ---- IFrontActions: shared --------------------------------------------------------------------------------------
-
         public void Touch() { if (current == Front.Space) feed?.Touch(); }
 
-        /// <summary>Sends a ground-track transfer order to the host.</summary>
         public void RelocateBird(int birdKind, float u, float v)
         {
             Touch();

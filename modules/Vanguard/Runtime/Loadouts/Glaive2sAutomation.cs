@@ -9,11 +9,6 @@ using static BoscaliSummer.Core.Diagnostics.AutomationArgs;
 
 namespace BoscaliSummer.Vanguard
 {
-    /// <summary>
-    /// GLAIVE-2S sim hook (tests/ingame/vg-glaive2s.json, vanguard.json): BoscaliSummer.Vanguard.VanguardAutomation.Glaive2s.
-    /// Launch with Step {action:"launch",key:"VG_Glaive2S",at:"ground"}; this adds numeric drone telemetry under
-    /// "glaive2s", a second target + designation ("handoff") and a chase camera ("view").
-    /// </summary>
     public static partial class VanguardAutomation
     {
         public static Dictionary<string, object> Glaive2s(Dictionary<string, object> args)
@@ -34,7 +29,6 @@ namespace BoscaliSummer.Vanguard
             }
         }
 
-        /// <summary>Everything GLAIVE-2S adds to the sim hook lives here so it cannot collide with other loadouts' partials.</summary>
         private static class Glaive2sSim
         {
             private static Unit handOffTarget;
@@ -52,7 +46,7 @@ namespace BoscaliSummer.Vanguard
                     g[k] = VanguardStats.Get("glaive2s." + k);
                 GlaiveDrone drone = Spectre();
                 g["alive"] = drone != null ? 1 : 0;
-                // A destroyed target's wreck despawns within seconds: the last place each was seen stands in for it.
+
                 if (groundTarget != null) { firstAt = groundTarget.GlobalPosition(); firstSeen = true; }
                 if (handOffTarget != null) { secondAt = handOffTarget.GlobalPosition(); secondSeen = true; }
                 if (drone != null)
@@ -82,7 +76,6 @@ namespace BoscaliSummer.Vanguard
                 return new Vector2(d.x, d.z).magnitude;
             }
 
-            // A second enemy Hexhound `offset` metres from the first target, then designate it (radial DESIGNATE path).
             public static Dictionary<string, object> HandOff(Aircraft lead, float offset)
             {
                 enemyHq ??= FindAircraft("Primeva")?.NetworkHQ;
@@ -91,7 +84,7 @@ namespace BoscaliSummer.Vanguard
                     return Failure("VanguardAutomation", "handoff", "need lead, an enemy HQ and a first ground target or a drone on station");
                 if (!Encyclopedia.Lookup.TryGetValue("UGV1_grenade", out UnitDefinition def))
                     return Failure("VanguardAutomation", "handoff", "UGV1_grenade not in Encyclopedia.Lookup");
-                // The drone may have destroyed the first target and the game despawned its wreck: the orbit centre stands in.
+
                 Vector3 origin = groundTarget != null ? groundTarget.transform.position : drone.Centre.ToLocalPosition();
                 for (int b = 0; b < 360; b += 30)
                 {
@@ -109,7 +102,6 @@ namespace BoscaliSummer.Vanguard
                 return Failure("VanguardAutomation", "handoff", "no dry flat ground near the first target");
             }
 
-            /// <summary>Sim-only chase camera outboard of the orbit (starboard, above), looking past the drone at its centre.</summary>
             [DefaultExecutionOrder(2000)]
             public sealed class Chase : MonoBehaviour
             {

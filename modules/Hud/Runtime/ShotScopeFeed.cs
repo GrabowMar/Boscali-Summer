@@ -4,13 +4,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Hud.Runtime
 {
-    /// <summary>
-    /// Hud's own provider of the SHOT page's feed (<see cref="ShotScope"/>): our own deliveries in the air (the game's <c>Unit.onRegisterMissile</c> via <see cref="MissileTracker"/>,
-    /// filtered to real deliveries) with the phase they are in, where they are heading, the time to the target and their trails (<see cref="ShotBook"/>: global samples), the
-    /// targets they fly at, the results of the last seconds and the timeline of the last eight shots (<see cref="ShotLedger"/>), and the selected weapon. Answers from the book
-    /// once per frame at most (the page repaints every frame while it shows). Live while a delivery is in the air or a result is fresh. Client-local: a remote player's shots
-    /// are not ours and never show; everything read is synced to clients (positions, <c>targetID</c>, <c>seekerMode</c>).
-    /// </summary>
     internal sealed class ShotScopeFeed
     {
         private const int MaxShots = ShotLedger.Capacity, MaxTargets = 6, MaxResults = 8, NameCache = 8;
@@ -34,7 +27,6 @@ namespace BoscaliSummer.Modules.Hud.Runtime
             this.ledger = ledger;
         }
 
-        /// <summary>The HUD's aircraft (<c>HudBoard</c>, every board tick).</summary>
         public void Update(Aircraft hud)
         {
             aircraft = hud;
@@ -64,7 +56,7 @@ namespace BoscaliSummer.Modules.Hud.Runtime
             targetCount = 0;
             int n = 0;
             float needM = 0f;
-            // the book keeps launch order (the oldest first): the order the page draws in
+
             for (int r = 0; r < book.Recs.Count && n < MaxShots; r++)
             {
                 ShotRec rec = book.Recs[r];
@@ -130,14 +122,11 @@ namespace BoscaliSummer.Modules.Hud.Runtime
                 range = los.magnitude;
                 Vector3 tv = target.rb != null ? target.rb.velocity : Vector3.zero;
                 closure = range > 1f ? -Vector3.Dot(tv - velocity, los / range) : float.NaN;
-                // a guided bomb falls to its target's height; a missile closes along the line of sight
+
                 tti = rec.Bomb ? ShotMath.FallTime(g.y - tg.y, velocity.y) : ShotMath.TimeToGo(range, closure);
             }
             else if (rec.Bomb)
             {
-                // A bomb with nothing to steer to lands where gravity puts it.
-                // ponytail: the ground's height is taken under our own aircraft (the game keeps no radar altitude for a falling bomb on clients) and drag is ignored; over hills or from
-                // high and fast the splash point is a little off. Cast a ray under the bomb and fold in WeaponInfo.dragCoef if that shows.
                 float height = Mathf.Max(0f, g.y - (og.y - aircraft.radarAlt)), fall = ShotMath.FallTime(height, velocity.y), reach = Flat(velocity.x, velocity.z) * fall;
                 aim = new GPos(g.x + velocity.x * fall, g.y - height, g.z + velocity.z * fall);
                 hasAim = true;
@@ -145,7 +134,7 @@ namespace BoscaliSummer.Modules.Hud.Runtime
                 tti = fall;
             }
             ShotPhase phase = ShotMath.PhaseOf(rec.Bomb, m.EngineOn(), m.timeSinceSpawn, m.boosterIsAttached, ShotBook.Locked(rec, m, target != null), range);
-            // how far the plan has to reach: this weapon and where it is going
+
             needM = Mathf.Max(needM, Flat(g.x - og.x, g.z - og.z));
             if (hasAim) needM = Mathf.Max(needM, Flat(aim.X - og.x, aim.Z - og.z));
 
@@ -157,14 +146,13 @@ namespace BoscaliSummer.Modules.Hud.Runtime
                 Id = rec.Id, Short = rec.Short, Full = rec.Full, Kind = rec.Bomb ? ShotKind.Bomb : ShotKind.Missile, Phase = phase, Arh = rec.Arh, Pitbull = rec.EverPitbull,
                 PitbullS = rec.EverPitbull ? now - rec.PitbullAt : 999f, Ghost = rec.Lost, GhostS = rec.Lost ? now - rec.LostAt : 0f, Pos = new GPos(g.x, g.y, g.z),
                 HeadingDeg = ThreatMath.Norm360(Mathf.Atan2(velocity.x, velocity.z) * Mathf.Rad2Deg - frame.HeadingDeg),
-                // a weapon that lost its target flies at nothing we would call a target (a flare, a decoy)
+
                 Target = target != null && !rec.Lost ? TargetIndex(target, true) : -1, HasAim = hasAim, Aim = aim, RangeM = range, ClosureMps = closure, TtiS = tti,
                 Progress = hasAim ? ShotMath.Progress(Vector3.Distance(new Vector3(g.x, g.y, g.z), new Vector3(rec.Launch.X, rec.Launch.Y, rec.Launch.Z)), range) : 0f,
                 Trail = rec.TrailOut, TrailCount = tn,
             };
         }
 
-        /// <summary>The target's slot in the target list (made if new); its place and ground velocity are read now.</summary>
         private int TargetIndex(Unit u, bool hot)
         {
             int id = u.GetInstanceID();
@@ -178,7 +166,6 @@ namespace BoscaliSummer.Modules.Hud.Runtime
             return targetCount++;
         }
 
-        /// <summary>The unit's name in capitals, built once per unit (a small ring of the last few).</summary>
         private string NameOf(Unit u, int id)
         {
             for (int i = 0; i < NameCache; i++) if (nameIds[i] == id && names[i] != null) return names[i];
@@ -187,7 +174,6 @@ namespace BoscaliSummer.Modules.Hud.Runtime
             return names[at] = u.definition != null && !string.IsNullOrEmpty(u.definition.unitName) ? u.definition.unitName.ToUpperInvariant() : "TGT";
         }
 
-        /// <summary>The pilot's selected targets that no delivery flies at yet: the plan shows them dim so the pilot sees where the next shot would go.</summary>
         private void AddSelectedTargets()
         {
             var list = aircraft.weaponManager != null ? aircraft.weaponManager.GetTargetList() : null;

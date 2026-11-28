@@ -19,24 +19,16 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Support.Runtime
 {
-    /// <summary>
-    /// Validates and dispatches support requests. Everything an action does lives in the
-    /// action; this class owns only authority, economy, bounded concurrency and the client's
-    /// view of its own request.
-    /// </summary>
         internal sealed partial class SupportManager : MonoBehaviour, ISceneService, ISupportHost, ICameraTargetService
         {
         private const int MaximumStrikeJobs = 2;
         private const int RequestsPerSecond = 2;
         private const int MaximumContactReplies = 16;
 
-        /// <summary>Release travel, in pixels, still read as a click rather than a map drag.</summary>
         private const float ClickSlopPixels = 8f;
 
-        /// <summary>How long a client waits for a reply before reporting the host silent.</summary>
         private const float ReplyTimeout = CallRequestTracker.TimeoutSeconds;
 
-        /// <summary>Concurrent strike jobs per faction, per <see cref="SupportPool"/>.</summary>
         private readonly Dictionary<FactionHQ, int[]> strikeJobs = new Dictionary<FactionHQ, int[]>();
         private readonly int[] fallbackJobs = new int[2];
         private const int MaximumFactionPools = 8;
@@ -49,7 +41,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
         private readonly Dictionary<int, CruiseLegMirror> cruiseLegs = new Dictionary<int, CruiseLegMirror>();
         private int pendingWaypoint = -1;
 
-        /// <summary>The live manager, or null; set in Configure, cleared only on destroy (survives scene resets).</summary>
         internal static SupportManager Active { get; private set; }
 
         private SupportSettings settings;
@@ -67,7 +58,7 @@ namespace BoscaliSummer.Modules.Support.Runtime
         private int nextRequestId;
         private float pendingSince;
         private bool pending;
-        /// <summary>Per perk: the mission time the local pilot may use it again (the host sent the length with the accepted reply).</summary>
+
         private readonly Dictionary<SupportActionId, float> localCooldownUntil = new Dictionary<SupportActionId, float>();
 
         private string inboundStrikeName;
@@ -79,16 +70,13 @@ namespace BoscaliSummer.Modules.Support.Runtime
         private readonly List<ActiveStrikeInfo> activeStrikes = new List<ActiveStrikeInfo>(8);
 
         private Action<GlobalPosition> localPick;
-        /// <summary>The local pilot's own strikes in the air or just landed (what the map overlay reads), for the TAC BOARD's STRIKE page.</summary>
+
         internal IReadOnlyList<ActiveStrikeInfo> ActiveStrikes => activeStrikes;
 
-        /// <summary>How many waypoint legs the pilot's own cruise strike <paramref name="requestId"/> has confirmed (0 when none are known).</summary>
         internal int CruiseLegCount(int requestId) => cruiseLegs.TryGetValue(requestId, out CruiseLegMirror mirror) ? mirror.Legs.Count : 0;
 
-        /// <summary>The confirmed waypoint legs of the pilot's own cruise strike <paramref name="requestId"/> (null when none are known).</summary>
         internal IReadOnlyList<GlobalPosition> CruiseLegs(int requestId) => cruiseLegs.TryGetValue(requestId, out CruiseLegMirror mirror) ? mirror.Legs : null;
 
-        /// <summary>The local pilot's cruise strike still in flight (the first called), and how many legs its confirmed route holds.</summary>
         internal bool TryFlyingCruise(out int requestId, out int legs)
         {
             requestId = 0; legs = 0;
@@ -104,17 +92,15 @@ namespace BoscaliSummer.Modules.Support.Runtime
             return false;
         }
 
-        /// <summary>Client: sends one steering leg for the flying cruise. The host validates the strike and its owner; the answer lands in <see cref="ReceiveCruiseLegs"/>.</summary>
         internal bool RequestWaypoint(GlobalPosition leg)
         {
             if (!TryFlyingCruise(out int requestId, out _) || network == null) return false;
-            pendingWaypoint = requestId; // held before the send: a server peer answers inside it
+            pendingWaypoint = requestId;
             if (network.RequestWaypoint(requestId, leg, false)) return true;
             pendingWaypoint = -1;
             return false;
         }
 
-        /// <summary>Client: drops every queued leg of the flying cruise; the missiles fly direct again.</summary>
         internal bool ClearCruiseLegs()
         {
             if (!TryFlyingCruise(out int requestId, out _) || network == null) return false;
@@ -126,15 +112,13 @@ namespace BoscaliSummer.Modules.Support.Runtime
 
         public SupportSettings Settings => settings;
 
-        /// <summary>Latest accepted radar scan of the local player, for the imager.</summary>
         public int RadarScanSerial { get; private set; }
         public GlobalPosition RadarScanTarget { get; private set; }
         public int RadarScanContacts { get; private set; }
 
-        /// <summary>Latest accepted SAT CAMERA of the local player: where the optical bird last looked.</summary>
         public int CameraSerial { get; private set; }
         public GlobalPosition CameraTarget { get; private set; }
-        /// <summary>How many contacts that SAT CAMERA revealed.</summary>
+
         public int CameraContacts { get; private set; }
 
         public float GetEffectRadius(SupportActionId action)
@@ -163,9 +147,9 @@ namespace BoscaliSummer.Modules.Support.Runtime
                 case SupportActionId.DirectAction:
                     return 2000f;
                 case SupportActionId.Starfall:
-                    return 600f; // half the line: five rods 300 m apart, the aim in the middle
+                    return 600f;
                 case SupportActionId.Fortify:
-                    return 650f; // Selection radius; the overlay resolves the actual owned zone.
+                    return 650f;
                 default:
                     return 1000f;
             }
@@ -263,7 +247,7 @@ namespace BoscaliSummer.Modules.Support.Runtime
             state = null;
             return space != null && space.TryGetState(owner, out state);
         }
-        /// <summary>The viewer faction's bird in its geostationary slot: the host's state on the host, the OPS mirror's on a client. False until it is known.</summary>
+
         internal bool TryOwnGeo(FactionHQ owner, int bird, out GeoBird geo)
         {
             geo = default;
@@ -274,7 +258,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
             return true;
         }
 
-        /// <summary>Display read of the host's SPACE state (quotes, panels, sky): the 1 Hz world state, no native re-sample.</summary>
         internal bool TryGetSpaceStateCoarse(FactionHQ owner, out SpaceState state)
         {
             state = null;
@@ -355,22 +338,14 @@ namespace BoscaliSummer.Modules.Support.Runtime
             SupportMapMode.GestureArmed = false;
         }
 
-
-        /// <summary>
-        /// Gameplay clock: pauses and acceleration follow the mission; MP uses its shared start. Guarded: a multiplayer
-        /// peer (host included) whose MissionManager is missing or has not started (multiplayerStartTime unset, so the raw
-        /// value is lobby time) keeps the last good value; the result is finite, never decreases within a scene, and
-        /// re-baselines if a transient ever latched high.
-        /// </summary>
         internal static float MissionNow() => MissionTimeSource.Now();
 
         private void Update()
         {
-            Vector2 theatre = TheaterFrame.Resolve(); // cached; host and clients measure GEO footprints and burns in the same ground km
+            Vector2 theatre = TheaterFrame.Resolve();
             GeoBird.Aspect = theatre.y / Mathf.Max(1f, theatre.x);
             UpdateSpaceMirror();
 
-            // Prune expired active strikes
             float now = MissionNow();
             for (int i = activeStrikes.Count - 1; i >= 0; i--)
             {
@@ -378,9 +353,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
                     activeStrikes.RemoveAt(i);
             }
 
-            // Publish the armed state for Wing Command to read (BoscaliLink), so a wing
-            // point-order and a support call-in never both fire on one right-click.
-            // Drop leg mirrors whose strike left the board, one per tick, allocation-free.
             if (cruiseLegs.Count > 0)
             {
                 int stale = 0;
@@ -397,7 +369,7 @@ namespace BoscaliSummer.Modules.Support.Runtime
             bool anyArmed = ArmedAction.HasValue || localPick != null;
             SupportMapMode.GestureArmed = anyArmed && mapGesture.Armed;
             mapGesture.Advance(Time.frameCount);
-            // Transport timeouts run on wall time: a frozen or paused MP mission clock must not hold a request pending forever.
+
             float wall = Time.unscaledTime;
             if (pending && wall - pendingSince > ReplyTimeout)
             {
@@ -407,7 +379,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
 
             if (anyArmed)
             {
-                // Stays armed when the map closes: every perk arms through this pick and a pod or a team laser can still aim it.
                 if (Core.Ui.MapTool.CancelPressed())
                 {
                     CancelArmed();
@@ -416,9 +387,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
 
                 if (Time.frameCount > ArmedFrame + 1 && mapGesture.Armed)
                 {
-                    // Commit on release, not press, and only when the pointer barely moved.
-                    // A right-drag pans the maximised map; it must not also drop a strike at
-                    // the point where the drag began.
                     if (Input.GetMouseButtonDown(1))
                     {
                         Vector3 down = Input.mousePosition;
@@ -452,13 +420,9 @@ namespace BoscaliSummer.Modules.Support.Runtime
             }
         }
 
-        // ---- Client view -----------------------------------------------------------------
-
-        /// <summary>The local pilot's vanilla allocation: what a perk costs is paid from it (the host re-checks on every request).</summary>
         public float LocalAllocation =>
             GameManager.GetLocalPlayer<Player>(out Player player) && player != null && float.IsFinite(player.Allocation) ? player.Allocation : 0f;
 
-        /// <summary>The allocation price of one perk for the local player (the host runs the same QuoteFor).</summary>
         internal CallQuote Quote(SupportActionId id)
         {
             SupportActionDefinition def = catalog != null ? catalog.Find(id) : null;
@@ -467,16 +431,12 @@ namespace BoscaliSummer.Modules.Support.Runtime
             return QuoteFor(def, player);
         }
 
-        /// <summary>
-        /// Why the local pilot cannot use this perk right now, or "" when nothing blocks it: the pilot's grade in the perk's
-        /// system first (NEEDS SPACE SKILL 4, from <see cref="CallGate"/>), then the satellite it needs.
-        /// </summary>
         internal string LockReason(SupportActionId id)
         {
             if (!CallSheet.TryGet(id, out CallRow row) || catalog == null) return "";
             SupportActionDefinition def = catalog.Find(id);
             if (def == null || !GameManager.GetLocalPlayer<Player>(out Player player) || player == null) return "";
-            // Ranking up opens nothing by itself: a pick waits to be spent in SQD > SKILLS, so say so.
+
             if (!IsAuthorised(def))
                 return CallGate.LockWord(row) + (ModuleServices.TryGet(out IProgressionView view) && view != null && view.AvailablePoints > 0
                     ? " · PICK READY IN SQD" : "");
@@ -485,11 +445,9 @@ namespace BoscaliSummer.Modules.Support.Runtime
             return "";
         }
 
-        /// <summary>The OPS mirror's bird bits a requirement reads (bit = BirdKind).</summary>
         private static int BirdMask(SpaceBirdRequirement r) =>
             r == SpaceBirdRequirement.Optical ? 1 : r == SpaceBirdRequirement.Radar ? 2 : r == SpaceBirdRequirement.Kinetic ? 4 : r == SpaceBirdRequirement.OpticalOrRadar ? 3 : 0;
 
-        /// <summary>Client view: the OPS mirror says the satellite the perk needs is alive (true while the mirror is unknown).</summary>
         private bool BirdsUpFor(SpaceBirdRequirement r) => r switch
         {
             SpaceBirdRequirement.Optical => opsMirror.BirdUp(BirdKind.Optical),
@@ -499,49 +457,34 @@ namespace BoscaliSummer.Modules.Support.Runtime
             _ => true
         };
 
-        /// <summary>The live front state replaces the default (neutral POWER, no facts).</summary>
         internal void ConfigureFronts(IFrontPower source) => fronts = source ?? new DefaultFrontPower();
 
-        /// <summary>True when this peer is the host or has a live client link to one.</summary>
         public bool Online => GameAccess.IsServer() || GameAccess.NetworkManagerOrNull?.Client?.Active == true;
 
-        /// <summary>Seconds until the local pilot may use this perk again (the host enforces its own clock).</summary>
         public float LocalCooldownRemaining(SupportActionId id) =>
             DisableCooldowns || !localCooldownUntil.TryGetValue(id, out float until) ? 0f : Mathf.Max(0f, until - MissionNow());
 
-        /// <summary>Client: the local pilot's grade opens the perk (<see cref="CallGate"/>, the rule the host applies); the dev bypass opens everything.</summary>
         public bool IsAuthorised(SupportActionDefinition action) =>
             BypassRequirements || !CallSheet.TryGet(action.Id, out CallRow row) || CallGate.Open(row, LocalGrade(row.FrontWord));
 
-        /// <summary>The local pilot's grade in an OPS system (SPACE, CYBER, SOF), from the Progression view (1 before it answers); the sim's test-only floor lifts it.</summary>
         private static int LocalGrade(string system) =>
             Math.Max(OpsAutomation.GradeFloor,
                 ModuleServices.TryGet<IProgressionView>(out IProgressionView view) && view != null ? view.Grade(system) : 1);
 
         private readonly int[] localGrades = new int[FrontRules.FrontCount];
 
-        /// <summary>The local pilot's grade per front system (index = <see cref="Front"/>), refreshed on each call, for the OPS page cards and the front window.</summary>
         internal int[] LocalGrades()
         {
             for (int i = 0; i < localGrades.Length; i++) localGrades[i] = LocalGrade(FrontRules.Name((Front)i));
             return localGrades;
         }
 
-        /// <summary>
-        /// Price for the local player, including the support-cost perk. The server runs the
-        /// same method, so the panel never advertises a number the host will not honour.
-        /// </summary>
         public float Cost(SupportActionDefinition action)
         {
             GameManager.GetLocalPlayer<Player>(out Player player);
             return QuoteFor(action, player).Cost;
         }
 
-        /// <summary>
-        /// The cooldown the host will apply to this player's next use of one perk: the rung's table value (R1 30 s .. R5 300 s),
-        /// per pilot and per perk. Scaled by the requester's re-tasking perk, and shortened by the front's POWER while it is above 1 (seconds / power);
-        /// used for both the check and the reply, so the countdown a client shows is the one the host enforced.
-        /// </summary>
         private float CooldownFor(Player player, SupportActionId action)
         {
             if (DisableCooldowns || player == null || !CallSheet.TryGet(action, out CallRow row)) return 0f;
@@ -549,10 +492,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
             return PerkPower.Cooldown(seconds, fronts.Power(player.HQ, row.Front));
         }
 
-        /// <summary>
-        /// The Events module's live world modifier for one player, resolved late so neither
-        /// module has to install first. Exactly 1 when Events is absent or the theater is calm.
-        /// </summary>
         internal static float EventsCostMultiplier(Player player) =>
             (CommandPlatform.Is(player) ? CommandPlatform.CostFactor : 1f) *
             (player != null && ModuleServices.TryGet<IActiveEventsView>(out IActiveEventsView events)
@@ -583,12 +522,10 @@ namespace BoscaliSummer.Modules.Support.Runtime
             return true;
         }
 
-        /// <summary>Arms a right-click on the map that only reports the point back; nothing is sent.</summary>
         public bool ArmLocalPick(string label, Action<GlobalPosition> onPick)
         {
             if (onPick == null) return false;
-            // One pick at a time: a second owner (a FOCUS pin over an armed perk, or the reverse) is refused instead of silently replacing
-            // the first. Owners re-arming their own pick Disarm first (CallsController).
+
             if (localPick != null) { Status = "MAP INPUT BUSY — finish or ESC the armed pick first."; return false; }
             if (!TryArmMap(label + " · RIGHT-CLICK MAP")) return false;
             localPick = onPick;
@@ -628,13 +565,8 @@ namespace BoscaliSummer.Modules.Support.Runtime
             RequestAt(action, target);
         }
 
-        /// <summary>True when the last RequestAt could not leave this machine (no host link).</summary>
         public bool LastRequestOffline { get; private set; }
 
-        /// <summary>
-        /// Submits one request. <paramref name="begun"/> receives the request id BEFORE the network send, because a
-        /// server peer evaluates and answers synchronously inside this call.
-        /// </summary>
         public int RequestAt(SupportActionId action, GlobalPosition target, Action<int> begun = null)
         {
             LastRequestOffline = false;
@@ -652,13 +584,13 @@ namespace BoscaliSummer.Modules.Support.Runtime
             }
 
             float cost = Cost(def);
-            if (cost <= 0f && action != SupportActionId.JtacUnlase) // UNLASE is free by design
+            if (cost <= 0f && action != SupportActionId.JtacUnlase)
             {
                 Status = SupportWords.Refusal(SupportResult.CapabilityUnavailable);
                 return 0;
             }
 
-            bool free = action == SupportActionId.JtacUnlase; // no cooldown, no charge
+            bool free = action == SupportActionId.JtacUnlase;
             if (free && !IsAuthorised(def))
             {
                 Status = CallWords.Refusal(CallRefusal.Unavailable);
@@ -694,7 +626,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
             return id;
         }
 
-        /// <summary>Called when the request could not leave this machine at all.</summary>
         internal void ReportOffline()
         {
             pending = false;
@@ -726,7 +657,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
             }
         }
 
-        /// <summary>The newest host verdict for this pilot's own call (what the automation reads back): the perk, its result and the count the host echoed (contacts, rods, funds taken).</summary>
         internal SupportActionId LastReplyAction { get; private set; }
         internal SupportResult LastReplyResult { get; private set; }
         internal int LastReplyContacts { get; private set; }
@@ -798,12 +728,10 @@ namespace BoscaliSummer.Modules.Support.Runtime
             }
         }
 
-        // ---- Server ----------------------------------------------------------------------
-
         internal SupportResult Evaluate(Player player, SupportRequestMessage request)
         {
             if (player == null || player.HQ == null) return SupportResult.InvalidTarget;
-            // Master switch: nothing below (rate limit, price, cooldown, effect) runs while OPS is off. SPACE commands and TASKED check it in their own services.
+
             if (settings == null || !settings.Enabled.Value) return SupportResult.Disabled;
             if (!float.IsFinite(request.X) || !float.IsFinite(request.Y) || !float.IsFinite(request.Z) ||
                 Math.Abs(request.X) > 10000000f || Math.Abs(request.Y) > 10000000f || Math.Abs(request.Z) > 10000000f)
@@ -818,7 +746,7 @@ namespace BoscaliSummer.Modules.Support.Runtime
             int scene = sceneGeneration;
 
             if (ledger.WasAccepted(playerId, request.RequestId)) return SupportResult.Duplicate;
-            // Transport abuse limits keep wall time; gameplay cooldowns use mission time.
+
             if (!DisableCooldowns && ledger.IsRateLimited(playerId, Time.unscaledTime, RequestsPerSecond, 1f)) return SupportResult.RateLimited;
             if (!action.Enabled) return SupportResult.Disabled;
             if (!bypass && !HostAuthorised(player, action)) return SupportResult.NotUnlocked;
@@ -830,13 +758,13 @@ namespace BoscaliSummer.Modules.Support.Runtime
                 if (!HasRequiredBird(spaceState, action.RequiredBird)) return SupportResult.CapabilityUnavailable;
                 if (action.SpaceTask.HasValue && !spaceState.CanStart(action.SpaceTask.Value, now)) return SupportResult.BirdNotReady;
             }
-            // A perk that needs a satellite over its target: the bird's footprint must hold the aim (a relocation moves it).
+
             if (!bypass && TryGeoBird(action.RequiredBird, out BirdKind geoBird))
             {
                 Vector2 span = TheaterFrame.Resolve();
                 if (!spaceState.Covers(geoBird, now, GeoSpace.U(request.X, span.x), GeoSpace.V(request.Z, span.y))) return SupportResult.OutOfCoverage;
             }
-            // JTAC UNLASE is free and gate-less: it is the recovery half of a paid mark, not a perk of its own.
+
             bool free = action.Id == SupportActionId.JtacUnlase;
             if (!free && !DisableCooldowns && ledger.IsCoolingDown(playerId, (byte)action.Id, now, CooldownFor(player, action.Id)))
                 return SupportResult.Cooldown;
@@ -862,7 +790,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
             bool snapped = false, sar = false;
             if (action.Id == SupportActionId.Artillery || action.Id == SupportActionId.Prsm || action.Id == SupportActionId.Cruise)
             {
-                // Spec 3.7: operator MARKs are map marks; a strike aimed within 300 m of a fresh own-faction mark lands on it, tight.
                 if (space != null && space.TryNearestMark(player.HQ, request.X, request.Z, now, out SpaceMark mark))
                 {
                     aim = new GlobalPosition(mark.X, request.Y, mark.Z);
@@ -901,7 +828,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
             return SupportResult.Accepted;
         }
 
-        /// <summary>RECON PASS = RADAR, SAT CAMERA = OPTICAL, ORBITAL ROD = KINETIC need their bird over the aim; PRSM and CRUISE (either bird) do not.</summary>
         internal static bool TryGeoBird(SpaceBirdRequirement requirement, out BirdKind bird)
         {
             bird = requirement == SpaceBirdRequirement.Radar ? BirdKind.Radar : requirement == SpaceBirdRequirement.Kinetic ? BirdKind.Kinetic : BirdKind.Optical;
@@ -917,21 +843,16 @@ namespace BoscaliSummer.Modules.Support.Runtime
             _ => requirement == SpaceBirdRequirement.None
         };
 
-        /// <summary>Host: the player's grade in the perk's system opens it (<see cref="CallGate"/>); the sim's test-only floor lifts the grade.</summary>
         private bool HostAuthorised(Player player, SupportActionDefinition action) =>
             !CallSheet.TryGet(action.Id, out CallRow row) ||
             CallGate.Open(row, Math.Max(OpsAutomation.GradeFloor, perks.Grade(PlayerIdentity.Of(player), row.FrontWord)));
 
         internal float ServerCooldownFor(Player player, SupportActionId action) => CooldownFor(player, action);
 
-        /// <summary>Seconds left on this player's host cooldown of one perk; what a Cooldown refusal tells the client.</summary>
         internal float ServerCooldownRemaining(Player player, SupportActionId action) =>
             player == null || DisableCooldowns ? 0f
                 : ledger.CooldownRemaining(PlayerIdentity.Of(player), (byte)action, MissionNow(), CooldownFor(player, action));
 
-        // ---- Allocation (the perk currency) -------------------------------------------------
-
-        /// <summary>Host: takes the price from the pilot's vanilla allocation. False (nothing taken) when they cannot afford it.</summary>
         internal bool TrySpendAllocation(Player player, float cost)
         {
             if (player == null) return false;
@@ -940,28 +861,22 @@ namespace BoscaliSummer.Modules.Support.Runtime
             return true;
         }
 
-        /// <summary>Host: gives a failed perk's price back (also the pay for operator work).</summary>
         internal void RefundAllocation(Player player, float amount)
         {
             if (player != null && amount > 0f) player.SetAllocation(AllocationRules.AfterRefund(player.Allocation, amount));
         }
 
-        /// <summary>
-        /// Price for one player. No action prices itself from the target, so both the panel and the host reach the same number.
-        /// </summary>
         internal CallQuote QuoteFor(SupportActionDefinition action, Player player)
         {
             if (player == null || !CallSheet.TryGet(action.Id, out CallRow row)) return new CallQuote(0, "");
-            // The host reads its own SPACE state; a client reads the faction mirror, so both quote the same +40 % when degraded.
+
             bool degraded = action.RequiredBird != SpaceBirdRequirement.None &&
                 TryGetSpaceFamily(player.HQ, out SpaceFamilyState family) && family == SpaceFamilyState.Degraded;
-            // Every factor is readable on a client too (the Events and Progression mirrors, and the host's replicated PerkPriceScale), so the panel quotes what the host charges.
+
             var inputs = new PriceInputs(degraded, "UPLINK DOWN", row.Front == Front.Cyber && CyberExploit(player.HQ),
                 EventsCostMultiplier(player), settings.PerkPriceScale.Value);
             return CallPricing.Quote(row.Tier, inputs);
         }
-
-        // ---- Host services ---------------------------------------------------------------
 
         private int[] JobsFor(FactionHQ owner)
         {
@@ -984,7 +899,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
 
         void ISupportHost.Release(FactionHQ owner, SupportPool pool)
         {
-            // Cleanup must never recreate a pool after ResetForScene.
             if (owner == null || !strikeJobs.TryGetValue(owner, out int[] jobs)) return;
             int index = (int)pool;
             if (index >= 0 && index < jobs.Length && jobs[index] > 0) jobs[index]--;
@@ -1024,15 +938,11 @@ namespace BoscaliSummer.Modules.Support.Runtime
             return contacts;
         }
 
-        // ---- Cruise tasking ----------------------------------------------------------------
-
         internal CruiseTasking Tasking => cruiseTasking ?? (cruiseTasking =
             new CruiseTasking(routine => ((ISupportHost)this).Run(routine), BroadcastLegs));
 
-        /// <summary>Server: validates a leg intent; every event broadcasts the strike's legs.</summary>
         internal void ApplyWaypoint(Player player, int requestId, GlobalPosition leg, bool clear)
         {
-            // The strike is found by the transport identity plus the id: a same-faction pilot cannot steer another's missiles.
             ulong requester = player != null ? PlayerIdentity.Of(player) : PlayerIdentity.None;
             CruiseTasking.Strike strike = requester != PlayerIdentity.None ? Tasking.Find(requester, requestId) : null;
             if (strike == null || player.HQ == null || player.HQ != strike.Owner)
@@ -1089,7 +999,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
             if (GameAccess.IsServer()) ReceiveCruiseLegs(message);
         }
 
-        /// <summary>The host's answer to this pilot's own waypoint request: the verdict and the confirmed leg count after it.</summary>
         internal event Action<SupportResult, int> CruiseReplied;
 
         internal void ReceiveCruiseLegs(CruiseLegsMessage message)
@@ -1129,11 +1038,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
                     known.Value.Radius, message.Tti, def != null ? def.Name : "CRUISE", linger);
             }
         }
-
-        // ---- Camera target service ---------------------------------------------------------
-        //
-        // QoL owns the observation mark and support owns delivery. The target panel consumes
-        // this seam instead of reaching into either module.
 
         private static IObservationSource Observations =>
             ModuleServices.TryGet(out IObservationSource observations) ? observations : null;

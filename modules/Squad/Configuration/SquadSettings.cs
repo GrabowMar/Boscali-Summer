@@ -26,7 +26,7 @@ namespace BoscaliSummer.Modules.Squad.Configuration
                 "perks and score progress. Ejection alone is not death. Native aircraft respawning remains available.");
             EnemyAceHunts = config.Bind("Squad", "EnemyAceHunts", true,
                 "Enemy aces lead escalating wings that hunt a player once enemy heat is full. Requires Wing Command's Squad API. Host authoritative.");
-            // New key (was DamageThreshold, 25 part damage): heat is now kill score, so the old saved value must not carry over.
+
             HeatThreshold = config.Bind("Squad", "HeatThreshold", 24f,
                 new ConfigDescription("Enemy HEAT needed before an ace wing is sent after a player. Each kill adds its vanilla kill score " +
                     "(square root of the unit's value, split by damage share); one kill fills at most 40% of the bar. " +
@@ -44,7 +44,7 @@ namespace BoscaliSummer.Modules.Squad.Configuration
                 new ConfigDescription("Spawn the selected ace tier against your current aircraft, bypassing " +
                     "damage, grace and cooldown. Replaces your previous debug wings, never a normal hunt. " +
                     "Uses normal hunt rewards, chatter and music. Clear removes only your debug wings without kill rewards.",
-                    // Whether the entry is advanced is not decided here: ConfigMenu sorts the whole config file in one place.
+
                     null, new ConfigurationManagerAttributes { CustomDrawer = DrawDebugActions }));
         }
 

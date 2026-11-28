@@ -10,7 +10,6 @@ using static BoscaliSummer.Core.Diagnostics.AutomationArgs;
 
 namespace BoscaliSummer.Vanguard
 {
-    /// <summary>Native carriage/release acceptance fixture; never available outside a nomodkit host scenario.</summary>
     public static class Sa74Automation
     {
         private static Aircraft carrier;

@@ -3,11 +3,8 @@ using System;
 using BoscaliSummer.Core.Math;
 namespace BoscaliSummer.Modules.Wing.Domain
 {
-    /// <summary>TACTICAL › FORMATION's MANEUVER row, in its order (spec WMC rebuild R3). Not <see cref="ManeuverKind"/>: those
-    /// are the dormant scripted-stick recipes.</summary>
     internal enum ReactionKind : byte { BreakLeft, BreakRight, PullUp, Split, Beam }
 
-    /// <summary>One member's maneuver order: SPLIT's side (+1 right, −1 left) and BEAM's threat position.</summary>
     internal struct ReactionOrder
     {
         public ReactionKind Kind;
@@ -16,37 +13,23 @@ namespace BoscaliSummer.Modules.Wing.Domain
         public Vec3 Threat;
     }
 
-    /// <summary>A reaction flown through the member's own pipeline (design wmc-rebuild/maneuver.md §2): a reference velocity
-    /// along a direction fixed at the start, at the speed held (never below home's), and an altitude — so the terrain floor,
-    /// GCAS, the envelope and the collision bias all still apply. No sticks are scripted.
-    /// <list type="bullet">
-    /// <item>BRK L / BRK R: 90° off the track, level.</item>
-    /// <item>SPLIT: 60° off to its side, level (ponytail: no vertical split — the floor makes one unreliable low down).</item>
-    /// <item>PULL UP: straight on, climbing <see cref="PullUpHeight"/>.</item>
-    /// <item>BEAM: perpendicular to the threat's line of sight, on the side nearer the heading (review R3b I1: no bias toward
-    /// home — for a member in its slot that is a few metres of slot error, which picked the side at random); ponytail: the
-    /// bearing is fixed at the start (no refresh) and comes from the faction's tracks only.</item>
-    /// </list></summary>
     internal sealed class ReactionManeuver
     {
         public static float BreakSeconds = 8f, SplitSeconds = 8f, PullUpSeconds = 10f, BeamSeconds = 20f, MaxSeconds = 120f;
-        /// <summary>A new maneuver waits this long into the current one.</summary>
+
         public static float MinDwell = 4f;
         public static float PullUpHeight = 500f, PullUpDone = 50f, SplitAngleDeg = 60f;
-        /// <summary>Flown at full effort (the bank ceiling's top).</summary>
+
         public static float Aggression = 1f;
 
         private Vec3 goal;
         private float goalY, duration;
 
         public bool Active { get; private set; }
-        /// <summary>The last maneuver begun (kept after it ends: the radio line reads it).</summary>
+
         public ReactionKind Kind { get; private set; }
         public float Elapsed { get; private set; }
 
-        /// <summary>Null when a member may fly <paramref name="kind"/> now; else why not. Height gates are the catalog's
-        /// (breaks 120 m, a notch 80 m; a pull-up climbs, so none); the speed must clear both the catalog's fraction of the
-        /// top speed and the speed-protect floor, or the pull-up's climb is clamped to nothing.</summary>
         public static string Refusal(ReactionKind kind, in AircraftState s, float agl, AirframeProfile p, bool hasThreat)
         {
             if (kind == ReactionKind.Beam && !hasThreat) return "no threat to beam";
@@ -103,8 +86,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             Active = true;
         }
 
-        /// <summary>This tick's reference; <paramref name="done"/> once its time is up (a pull-up also within
-        /// <see cref="PullUpDone"/> of its height).</summary>
         public RefState Step(in AircraftState s, in RefState home, float dt, out bool done)
         {
             Elapsed += dt;
@@ -139,8 +120,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             }
         }
 
-        /// <summary>SPLIT's side for one member: away from the middle of those ordered (a pair turns apart), else away from
-        /// the lead, across the lead's track; straight in line, by seat parity.</summary>
         public static int SplitSide(Vec3 pos, Vec3 centroid, bool haveCentroid, Vec3 leaderPos, Vec3 leaderTrack, int seat)
         {
             Vec3 t = leaderTrack.Horizontal;

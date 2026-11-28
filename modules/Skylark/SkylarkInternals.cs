@@ -3,11 +3,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Skylark
 {
-    /// <summary>
-    /// Internal airframe and propulsion hardware revealed by damaged panels or open doors:
-    /// canted AESA radar array, HV traction-battery busbars, avionics LRUs, turbogenerator stator
-    /// and thermal exhaust core, intake splitter vanes, fan trunnions, and C2 mast well/head.
-    /// </summary>
     internal static class SkylarkInternals
     {
         internal static void Refit(Transform aircraft, Dictionary<string, Transform> nodes, float size)
@@ -30,7 +25,7 @@ namespace BoscaliSummer.Modules.Skylark
 
             var frame = new SkylarkMeshKit.Builder();
             frame.HollowRing(cant * new Vector3(0f, 0f, -.01f), cant * Vector3.forward, .135f, .165f, .04f, 8);
-            frame.Box(new Vector3(0f, -.02f, -.09f), new Vector3(.20f, .14f, .08f)); // T/R feed chassis
+            frame.Box(new Vector3(0f, -.02f, -.09f), new Vector3(.20f, .14f, .08f));
             frame.AttachInAircraftFrame("Internal_AesaChassis", aircraft, radar, radar.position + aircraft.forward * (.06f * size), size, SkylarkMeshKit.DarkAlloy, nodes, castShadows: false);
         }
 
@@ -41,7 +36,7 @@ namespace BoscaliSummer.Modules.Skylark
                 var bus = new SkylarkMeshKit.Builder();
                 bus.Box(new Vector3(-.18f, .18f, .05f), new Vector3(.032f, .026f, .62f));
                 bus.Box(new Vector3(.18f, .18f, .05f), new Vector3(.032f, .026f, .62f));
-                bus.Box(new Vector3(0f, .19f, .28f), new Vector3(.38f, .028f, .036f)); // cross-tie busbar
+                bus.Box(new Vector3(0f, .19f, .28f), new Vector3(.38f, .028f, .036f));
                 bus.AttachInAircraftFrame("Internal_HvBusbars", aircraft, battery, battery.position, size, SkylarkMeshKit.HvOrange, nodes, castShadows: false);
 
                 var cells = new SkylarkMeshKit.Builder();
@@ -122,7 +117,7 @@ namespace BoscaliSummer.Modules.Skylark
                 if (!nodes.TryGetValue("Duct_" + suffix, out Transform duct)) continue;
                 int layer = duct.gameObject.layer;
                 float sign = suffix.EndsWith("L") ? -1f : 1f;
-                // Duct local Z is the thrust axis (aircraft up when in hover), local X is lateral tilt axis.
+
                 var trunnion = new SkylarkMeshKit.Builder();
                 trunnion.HollowRing(new Vector3(0f, 0f, -.04f * size), Vector3.forward, .18f * size, .25f * size, .09f * size, 12);
                 trunnion.Cylinder(new Vector3(-sign * 1.05f * size, 0f, 0f), new Vector3(-sign * .90f * size, 0f, 0f), .095f * size, .085f * size, 10);
@@ -133,14 +128,14 @@ namespace BoscaliSummer.Modules.Skylark
         private static void BuildMastDetail(Transform aircraft, Dictionary<string, Transform> nodes, float size)
         {
             if (!nodes.TryGetValue("C2_Mast", out Transform mast)) return;
-            // Well collar on parent spine + blade antenna fins & active-TX beacon on the mast head.
+
             var collar = new SkylarkMeshKit.Builder();
             collar.HollowRing(Vector3.zero, Vector3.up, .078f, .115f, .045f, 10);
             collar.AttachInAircraftFrame("Fittings_MastCollar", aircraft, mast.parent, mast.position + aircraft.up * (.01f * size), size, SkylarkMeshKit.Ceramic, castShadows: false);
 
             var head = new SkylarkMeshKit.Builder();
-            head.Box(new Vector3(0f, .18f, 0f), new Vector3(.024f, .10f, .14f)); // blade antenna fin
-            head.Box(new Vector3(0f, .10f, -.03f), new Vector3(.13f, .035f, .07f)); // cross-arm datalink bar
+            head.Box(new Vector3(0f, .18f, 0f), new Vector3(.024f, .10f, .14f));
+            head.Box(new Vector3(0f, .10f, -.03f), new Vector3(.13f, .035f, .07f));
             head.AttachInAircraftFrame("Fittings_MastHead", aircraft, mast, mast.position, size, SkylarkMeshKit.DarkAlloy, castShadows: false);
 
             var beacon = new SkylarkMeshKit.Builder();

@@ -2,7 +2,6 @@ using System;
 
 namespace BoscaliSummer.Modules.Weather.Audio
 {
-    /// <summary>Bounded listener presentation, not weather or propagation authority.</summary>
     internal static class EnvironmentAudioMath
     {
         internal static (float gain, float cutoff) Rain(float rain, bool cockpit, float speedMps,
@@ -13,11 +12,6 @@ namespace BoscaliSummer.Modules.Weather.Audio
                 + 0.025f * (float)Math.Sin((float.IsFinite(time) ? time : 0f) * 1.13f + 2.1f);
             if (cockpit)
             {
-                // Impact energy changes with slipstream; falling water never changes pitch.
-                // Suspended cloud droplets strike only with forward speed: hovering in cloud
-                // is silent, while fast flight through it patters like light rain.
-                // The base sits above engine/rotor masking: hover in heavy rain peaks near
-                // -12 dBFS through the 0.78-capped patter clip instead of vanishing at -19.
                 float speed = Unit((float.IsFinite(speedMps) ? speedMps : 0f) / 250f);
                 float rainGain = (float)Math.Pow(rain, 0.7f) * (0.40f + speed * 0.14f);
                 float cloudGain = (float)Math.Pow(cloudMoisture, 0.7f) * speed * 0.38f;
@@ -25,8 +19,7 @@ namespace BoscaliSummer.Modules.Weather.Audio
                 return (water * exposure * variation,
                     4200f + speed * 1100f);
             }
-            // Most audible rainfall strikes nearby surfaces. The free-air bed is quieter;
-            // a roof removes local impacts but leaves filtered rain audible around it.
+
             float height = float.IsNaN(heightAboveGroundM) || float.IsInfinity(heightAboveGroundM)
                 ? 1000f : Math.Max(0f, heightAboveGroundM);
             float proximity = 1f / (1f + height / 45f);

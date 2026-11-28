@@ -5,10 +5,6 @@ using HarmonyLib;
 
 namespace BoscaliSummer.Fire
 {
-    /// <summary>
-    /// Extends battlefield wreckage lifetime so destroyed aircraft smolder, burn,
-    /// and smoke with realistic secondary fire sites rather than disappearing after 30 seconds.
-    /// </summary>
     [HarmonyPatch(typeof(Aircraft), "UnitDisabled")]
     internal static class AircraftWreckPersistencePatch
     {

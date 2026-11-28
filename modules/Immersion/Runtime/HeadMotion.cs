@@ -3,11 +3,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Immersion.Runtime
 {
-    /// <summary>
-    /// Rotational head movement in the cockpit.
-    /// Measures specific force and angular velocity on the cockpit rigidbody in FixedUpdate,
-    /// runs a critically damped spring per axis in Update, and outputs a local rotation offset.
-    /// </summary>
     internal sealed class HeadMotion
     {
         private const float MaxForceG = 15f;
@@ -90,7 +85,7 @@ namespace BoscaliSummer.Modules.Immersion.Runtime
             {
                 Vector3 f = Time.unscaledTime < debugUntil ? debugForce : force;
                 (tp, ty, tr) = ImmersionMath.HeadTarget(f.x, f.y, f.z, -rateDeg.z, rateDeg.y, strength);
-                // Final event + weather composition is clamped by the manager.
+
                 tp *= 0.28f;
                 ty *= 0.28f;
                 tr *= 0.28f;

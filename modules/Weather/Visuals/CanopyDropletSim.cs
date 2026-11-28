@@ -4,17 +4,12 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Weather.Visuals
 {
-    // Owns one persistent droplet layer per canopy pane (ping-pong 256x256 RGBA32,
-    // hard-capped at MaxPanes pairs = 4 MiB). Keyed by renderer+submesh so a lost
-    // pane never donates its puddles to a sibling. All panes step with the same dt
-    // and parameters; only the projected flow differs, which is the physically
-    // correct per-pane difference (librain-style shared model, auto-calibrated).
     internal sealed class CanopyDropletSim
     {
         internal const int MaxPanes = 8;
         internal const int StateSize = 256;
         private const float StepSeconds = 1f / 30f;
-        private const float MaxFlowTiles = 1.5f;     // mirrors the shader's runoff cap
+        private const float MaxFlowTiles = 1.5f;
         private const float MaxTexelsPerBlit = 2f;
         private const int MaxSubsteps = 8;
 
@@ -52,8 +47,7 @@ namespace BoscaliSummer.Modules.Weather.Visuals
             if (pendingTime + 0.000001f < StepSeconds) return false;
             float step = Mathf.Min(pendingTime, 0.05f);
             pendingTime -= step;
-            // At the 1.5 tiles/s runoff cap one 30 Hz blit moved water ~13 texels, more
-            // than a bead's width: beads hopped and left copies. Substep to <= 2 texels.
+
             float fastest = 0f;
             for (int i = 0; i < surfaces.Count && i < flowsTiles.Length; i++)
                 fastest = Mathf.Max(fastest, Mathf.Min(flowsTiles[i].magnitude, MaxFlowTiles));
@@ -88,7 +82,7 @@ namespace BoscaliSummer.Modules.Weather.Visuals
                 if (pane.Read == null || pane.Write == null)
                 {
                     ReleaseTargets(pane);
-                    pane.Disabled = true; // a refused allocation must not retry each tick
+                    pane.Disabled = true;
                     continue;
                 }
                 updateMaterial.SetTexture(MainTexId, pane.Read);
@@ -149,7 +143,6 @@ namespace BoscaliSummer.Modules.Weather.Visuals
 
         private static RenderTexture AllocTarget()
         {
-            // ponytail: ARGB32 is universal and lean; go half-float if banding shows.
             var target = new RenderTexture(StateSize, StateSize, 0,
                 RenderTextureFormat.ARGB32, RenderTextureReadWrite.Linear)
             {

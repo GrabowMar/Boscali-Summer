@@ -2,25 +2,16 @@ using BoscaliSummer.Core.Contracts;
 
 namespace BoscaliSummer.Modules.Command.Domain
 {
-    /// <summary>
-    /// Layout captions of the board: short banner words, tables of fixed vocabularies, the checklist labels and the glyphs.
-    /// Sentences about engine reasons, ground reasons, wave blocks, outcomes and command results stay in TheaterWords.
-    /// </summary>
     internal static class StrWords
     {
-        /// <summary>The unknown mark of every surface: an em dash, never a zero.</summary>
         public const string Dash = "—";
-        /// <summary>Separator of the status strips and chips.</summary>
+
         public const string Dot = " · ";
-        // Glyphs: the kit font asset holds the arrow, the degree sign and the dot; the cross (and the triangle up) reach the game through the kit's own
-        // AvStates.Glyph, which prints them in game. The check mark, the level bar and the triangle down are in no font the game has (the first in-game
-        // capture drew a box for the bar), so a yes is the word OK and the trend words carry a sign: never a box (annex 05 P9 risk).
+
         public const string Yes = "OK", No = "✕", Arrow = "→", Degree = "°";
 
-        /// <summary>The word an empty office card carries: the post nobody holds.</summary>
         public static string OfficeOf(int tier) => tier == 0 ? "THEATER" : tier == 1 ? "COMPONENT" : "BASE";
 
-        /// <summary>The slab word above a banner; empty for Operation (its banner only shows when the report is stale).</summary>
         public static string Chip(StrBoardMode mode)
         {
             switch (mode)
@@ -55,7 +46,6 @@ namespace BoscaliSummer.Modules.Command.Domain
             }
         }
 
-        /// <summary>The fixed part of the status strip; the builder appends the faction, platform count, countdown and age it knows.</summary>
         public static string Status(StrBoardMode mode)
         {
             switch (mode)
@@ -73,7 +63,6 @@ namespace BoscaliSummer.Modules.Command.Domain
             }
         }
 
-        /// <summary>The second footer line when nothing more urgent is to be said; unique per mode.</summary>
         public static string Flavour(StrBoardMode mode)
         {
             switch (mode)
@@ -91,7 +80,6 @@ namespace BoscaliSummer.Modules.Command.Domain
             }
         }
 
-        /// <summary>Headline of a Reduced board from its reason: NO GROUND WAR HERE, GROUND STEERING OFF, RTS HAS THE GROUND.</summary>
         public static string ReducedHead(TheaterEmptyReason reason)
         {
             switch (reason)
@@ -102,17 +90,14 @@ namespace BoscaliSummer.Modules.Command.Domain
             }
         }
 
-        /// <summary>The line every stale war report carries: its age and what waits. An unknown age is not guessed.</summary>
         public static string StaleReport(float ageSeconds) =>
             (!float.IsFinite(ageSeconds) || ageSeconds < 0f ? "REPORT STALE" : "REPORT " + ((int)System.Math.Floor(ageSeconds)).ToString(System.Globalization.CultureInfo.InvariantCulture) + " S OLD")
             + Dot + "ORDERS WAIT FOR THE HOST";
 
-        /// <summary>The NoAnswer board's own why and do lines (the engine has no such reason).</summary>
         public static string NoAnswerWhy() => "No report after 30 s. The host may not run LIVING FRONT, or it runs a different build.";
 
         public static string NoAnswerDo() => "Ask the host to enable LIVING FRONT in F1 and match builds. SITREP and LOG show dashes until it answers.";
 
-        /// <summary>Caption of route step 1..n for an operation kind; empty outside the route.</summary>
         public static string Route(TheaterOpKind kind, int step)
         {
             if (step == 1) return "FORMING";
@@ -121,10 +106,8 @@ namespace BoscaliSummer.Modules.Command.Domain
             return "";
         }
 
-        /// <summary>Steps of the route strip: three for an assault, two otherwise.</summary>
         public static int RouteSteps(TheaterOpKind kind) => kind == TheaterOpKind.Assault ? 3 : 2;
 
-        /// <summary>Sortie family chip: CONTROL, STRIKE, COVER, EW, INSERT, RECOVER, RECON, SUPPLY.</summary>
         public static string Family(ObjectiveFamily family)
         {
             switch (family)
@@ -141,7 +124,6 @@ namespace BoscaliSummer.Modules.Command.Domain
             }
         }
 
-        /// <summary>DEFCON word: 5 NORMAL, 4 ELEVATED, 3 HIGH, 2 SEVERE, 1 MAXIMUM, anything else NOT MEASURED.</summary>
         public static string Alert(int level)
         {
             switch (level)
@@ -155,7 +137,6 @@ namespace BoscaliSummer.Modules.Command.Domain
             }
         }
 
-        /// <summary>Short caption of a wave block for the strip; the sentence is TheaterWords.Wave.</summary>
         public static string WaveBlockCaption(WaveBlock block)
         {
             switch (block)

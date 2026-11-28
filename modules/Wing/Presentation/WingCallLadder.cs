@@ -10,10 +10,6 @@ using NOAvionics;
 
 namespace BoscaliSummer.Modules.Wing.Presentation
 {
-    /// <summary>The Call Ladder (spec 2026-10-04 §2): while the wing key is held it replaces the HUD strip with a numbered menu.
-    /// WHO (the wing, an element, a member) then DO (the command card's orders, one group of four a page) then, for an order
-    /// that needs one, WHERE (the nearest threats, MY TARGET, HERE, MAP CLICK). Navigation is <see cref="LadderState"/>; this
-    /// builds the lists, words the lines and sends. Host only, as every order.</summary>
     internal static class WingCallLadder
     {
         private enum WhereKind : byte { Threat, MyTarget, Here, Map }
@@ -29,18 +25,14 @@ namespace BoscaliSummer.Modules.Wing.Presentation
 
         public static readonly LadderState State = new LadderState();
 
-        /// <summary>The ladder is engaged (Enter, or a letter chord on an order that needs a point); digits then walk it. Otherwise
-        /// the held wing key shows the stance list and digits 1-6 pick a stance.</summary>
         public static bool Open { get; private set; }
 
-        /// <summary>Bumped by every change the HUD must redraw at once.</summary>
         public static int Version { get; private set; }
 
         private static readonly WingScope[] whoScope = new WingScope[MaxWho];
         private static readonly string[] whoLabel = new string[MaxWho];
         private static int whoCount;
-        /// <summary>WHO as picked (review fix): Send re-finds it by label, so a wingman lost meanwhile aborts instead of the order
-        /// silently going to the whole wing or to the aircraft that shifted into its index.</summary>
+
         private static string pickedWho;
         private static readonly WhereChoice[] where = new WhereChoice[MaxWhere];
         private static int whereCount;
@@ -49,7 +41,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
         private static readonly StringBuilder sb = new StringBuilder(96);
         private static readonly string numberOpen = "<color=#" + ColorUtility.ToHtmlStringRGB(AvTheme.Accent) + ">";
 
-        /// <summary>The wing key went up (or text is being typed): the ladder closes and forgets.</summary>
         public static void Close()
         {
             if (!Open && State.Step == LadderStep.Who && State.Who < 0) return;
@@ -65,8 +56,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             State.Reset();
             Version++;
         }
-
-        // ------------------------------------------------------------------ the digits
 
         public static void Press(int digit)
         {
@@ -107,10 +96,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
 
         private static int PerPage(LadderStep step, int total) => step == LadderStep.Do ? PerDoPage : LadderState.AutoPerPage(total);
 
-        // -------------------------------------------------------------- the letter chords
-
-        /// <summary>Wing key + a command-card letter (<see cref="ChordResolver.OrderKeys"/> order, the grid's cell order): an order
-        /// that needs nothing goes to the whole wing at once; one that needs a point or an enemy opens the ladder at its WHERE.</summary>
         public static void RunOrderKey(int cellIndex)
         {
             if (cellIndex < 0 || cellIndex >= OrderGrid.Rows * OrderGrid.Columns) return;
@@ -132,7 +117,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             RunNow(cell, WingScope.Wing);
         }
 
-        /// <summary>Wing key + 1-6: the stance slot for the whole wing (host only).</summary>
         public static void RunStance(int slot)
         {
             if (!Ready(out string why))
@@ -149,10 +133,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             WmcStanceActions.Run(WingScope.Wing, s);
         }
 
-        // ------------------------------------------------------------------- the lists
-
-        /// <summary>The helo swap, as the command card's: only when every live wingman is a helicopter or tiltwing (a mixed wing
-        /// keeps RTB and REFIT).</summary>
         private static bool Helos()
         {
             WingService w = WingService.Instance;
@@ -170,7 +150,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
         private static GridCell CellAt(int index) =>
             OrderGrid.At(index / OrderGrid.Columns, index % OrderGrid.Columns, Helos());
 
-        /// <summary>WING, then each element in use (when there are two or more), then every member by number.</summary>
         private static void BuildWho()
         {
             whoCount = 0;
@@ -220,8 +199,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
                 where[whereCount++] = new WhereChoice { Kind = WhereKind.Here, Label = "HERE" };
             where[whereCount++] = new WhereChoice { Kind = WhereKind.Map, Label = "MAP CLICK" };
         }
-
-        // --------------------------------------------------------------------- sending
 
         private static bool Ready(out string why)
         {
@@ -289,8 +266,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             }
         }
 
-        /// <summary>MAP CLICK: opens the map (and the WMC screen) when it is not showing, makes the ladder's WHO the WMC's selection
-        /// and arms the order's map mode, so the next right-click places it as TACTICAL's grid would.</summary>
         private static void ArmMap(GridCell cell, WingScope scope)
         {
             WmcPanel panel = WmcPanel.Instance;
@@ -322,7 +297,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             c.Map.Arm(c, cell.Map);
         }
 
-        /// <summary>An order that needs nothing more, to <paramref name="scope"/> (the same calls as TACTICAL's grid).</summary>
         private static void RunNow(GridCell cell, WingScope scope)
         {
             if (!Ready(out string why))
@@ -351,10 +325,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             }
         }
 
-        // --------------------------------------------------------------------- the lines
-
-        /// <summary>The ladder's text for the HUD: a header, the numbered choices, the back line and the readback (the newest ack
-        /// chip). Returns how many of <paramref name="into"/> are used.</summary>
         public static int Lines(string[] into, float now)
         {
             int n = 0;

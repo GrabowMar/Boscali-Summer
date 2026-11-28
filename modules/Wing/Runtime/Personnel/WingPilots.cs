@@ -5,87 +5,65 @@ using BoscaliSummer.Modules.Wing.Domain;
 using BoscaliSummer.Modules.Wing.Presentation;
 using BoscaliSummer.Modules.Wing.Configuration;
 using BoscaliSummer.Core.Game;
-// Use Unity's random generator for roster creation.
+
 using Random = UnityEngine.Random;
 
 namespace BoscaliSummer.Modules.Wing.Runtime
 {
-    /// <summary>Squadron pilot record. The roster owns callsign generation.</summary>
     internal sealed class WingPilot
     {
         public string Name;
         public string Callsign;
-        /// <summary>Native faction remembered when seated; cosmetic only, never a gameplay owner.</summary>
+
         public int PortraitFaction = -1;
 
-        /// <summary>Person-specific radio style, independent of airframe and combat tuning.</summary>
         public ChatterPersona Persona;
 
-        /// <summary>Stable dialogue lookup tag, independent of display callsign. Missing tags fall back to
-        /// callsign for provider compatibility.</summary>
         public string DialogueTag;
 
-        /// <summary>Flavour text shown on the Wing tab.</summary>
         public string Background;
 
         public int Xp;
         public int Kills;
         public int Sorties;
 
-        /// <summary>Marks a deceased pilot as permanently unavailable.</summary>
         public bool Lost;
         public PilotRecoveryStatus RecoveryStatus;
         public readonly List<PilotPerk> Perks = new List<PilotPerk>();
         public string LastAircraft;
         public string LossCause;
         public string KilledBy;
-        /// <summary>Semantic appearance choices. Renderer-only atlas IDs are resolved at draw time.</summary>
+
         public PortraitSelection? PortraitSelection;
         public bool HasCustomPortrait => PortraitSelection.HasValue;
 
         public WingRank Rank => WingPilotRoster.RankFor(Xp);
     }
 
-    /// <summary>Squadron pilots and XP. Recovery returns pilots to the free pilots without losing
-    /// records within the current mission. Each rank awards a unique survival perk; Pilot/RankEffect
-    /// disables effects without discarding earned records.</summary>
     internal static class WingPilotRoster
     {
-
         private static readonly HashSet<WingPilot> reserved = new HashSet<WingPilot>();
         private static readonly Dictionary<PersistentID, WingPilot> assigned =
             new Dictionary<PersistentID, WingPilot>();
         private static readonly Dictionary<PersistentID, WingPilot> losses =
             new Dictionary<PersistentID, WingPilot>();
 
-        /// <summary>All squadron pilots in join order, including losses; lost records stay visible but unavailable for
-        /// assignment.</summary>
         private static readonly List<WingPilot> roster = new List<WingPilot>();
 
-        /// <summary>Pilot selected for the next aircraft. Assignment advances to an available successor;
-        /// lost pilots cannot be selected.</summary>
         private static WingPilot selectedPilot;
 
-        /// <summary>Bumped on every roster change (a pick, a seat, a reservation, XP, a kill or sortie, a loss, a search): SUPPLY
-        /// and WING rebuild only when it moved.</summary>
         public static int Version { get; private set; }
 
-        /// <summary>A change made outside the roster that WING shows (a survivor seen, a search organized).</summary>
         internal static void Touch() => Version++;
 
-        /// <summary>Bumped only when a pilot's look (identity or portrait) changes: portraits are looked up again then, not on every
-        /// kill (critic resolution 13).</summary>
         public static int LookVersion { get; private set; }
 
-        /// <summary>The squadron in join order (WING's rows: stable, KIA in place), into a reused list.</summary>
         public static void Roster(List<WingPilot> into)
         {
             into.Clear();
             into.AddRange(roster);
         }
 
-        /// <summary>The pilot the next launch seats (spec WMC rebuild §SUPPLY step 1): the selection while it is free, else the
-        /// most senior free pilot (ties by roster order); null: a new pilot is drafted.</summary>
         public static WingPilot Upcoming
         {
             get
@@ -103,7 +81,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
 
         private static readonly Comparison<WingPilot> ByXp = CompareByXp;
 
-        /// <summary>The free pilots, most senior first, into a reused list.</summary>
         public static void FreePilots(List<WingPilot> into)
         {
             into.Clear();
@@ -112,10 +89,8 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             into.Sort(ByXp);
         }
 
-        /// <summary>Whether the roster already contains this callsign.</summary>
         public static bool ContainsCallsign(string callsign) => FindByCallsign(callsign) != null;
 
-        /// <summary>Look up a callsign; return null if absent.</summary>
         public static WingPilot FindByCallsign(string callsign)
         {
             if (string.IsNullOrWhiteSpace(callsign)) return null;
@@ -127,23 +102,18 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             return null;
         }
 
-        /// <summary>Whether the pilot is on the roster, alive and eligible for selection.</summary>
         public static bool IsSelectable(WingPilot pilot) =>
             pilot != null && !pilot.Lost && pilot.RecoveryStatus == PilotRecoveryStatus.None && roster.Contains(pilot);
 
-        /// <summary>Whether the pilot currently occupies an aircraft.</summary>
         public static bool IsFlying(WingPilot pilot) =>
             pilot != null && assigned.ContainsValue(pilot);
 
-        /// <summary>Whether a pending delivery reserves this pilot.</summary>
         public static bool IsReserved(WingPilot pilot) =>
             pilot != null && reserved.Contains(pilot);
 
-        /// <summary>Whether the pilot can occupy a seat now.</summary>
         public static bool IsFree(WingPilot pilot) =>
             IsSelectable(pilot) && !IsFlying(pilot) && !IsReserved(pilot);
 
-        /// <summary>Choose the next pilot, excluding losses.</summary>
         public static void Select(WingPilot pilot)
         {
             if (!IsSelectable(pilot)) return;
@@ -151,8 +121,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             Version++;
         }
 
-        /// <summary>Advance with wraparound to a free pilot, or the next selectable pilot if none are
-        /// free.</summary>
         public static void AdvanceSelected(WingPilot from = null)
         {
             List<WingPilot> selectable = SelectablePilots();
@@ -170,8 +138,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             Version++;
         }
 
-        /// <summary>Reserve the pilot SUPPLY's card shows (<see cref="Upcoming"/>; none free: a new one) for a launch, then
-        /// advance the selection.</summary>
         public static WingPilot ReserveForRequisition()
         {
             WingPilot pick = Upcoming ?? Create();
@@ -184,7 +150,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             return pick;
         }
 
-        /// <summary>Release a failed or rolled-back purchase's pilot reservation.</summary>
         public static void ReleaseReservation(WingPilot pilot, bool restoreSelection = false)
         {
             if (pilot == null) return;
@@ -205,17 +170,13 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             assigned.Clear();
             losses.Clear();
             roster.Clear();
-            // Start without a selected pilot; recruitment is manual or triggered by purchase.
+
             selectedPilot = null;
             Version++;
         }
 
-        // Pilot assignment.
-
-        /// <summary>Whether any aircraft has a squadron pilot assigned (the cheap gate before a perk lookup).</summary>
         internal static bool AnyAssigned => assigned.Count > 0;
 
-        /// <summary>Assigned squadron pilot for this aircraft, or null.</summary>
         public static WingPilot Of(Aircraft aircraft)
         {
             if (aircraft == null) return null;
@@ -228,8 +189,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
         internal static WingPilot Of(PersistentID id) =>
             assigned.TryGetValue(id, out WingPilot pilot) ? pilot : null;
 
-        /// <summary>Assign the reserved preferred pilot, otherwise <see cref="Upcoming"/> (the selection while free, else the
-        /// most senior free pilot), or a new pilot. Advance selection after seating the chosen pilot.</summary>
         public static WingPilot Assign(Aircraft aircraft, WingPilot preferred = null)
         {
             if (aircraft == null) return null;
@@ -269,8 +228,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             LookVersion++;
         }
 
-        /// <summary>Settle by durable aircraft ID after roster removal. Retain the seat assignment during
-        /// RTB so the pilot cannot fly two aircraft at once.</summary>
         internal static void Retire(PersistentID id, bool survived)
         {
             if (!assigned.TryGetValue(id, out WingPilot pilot)) return;
@@ -315,11 +272,8 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             Version++;
         }
 
-
-        /// <summary>RECRUIT stops here (the portrait cache holds 256 looks: a roster far past this blanks them).</summary>
         public const int MaxRoster = 48;
 
-        /// <summary>Recruit a pilot into the ground roster; null (and a toast) when the squadron is full.</summary>
         public static WingPilot RecruitManual()
         {
             if (roster.Count >= MaxRoster)
@@ -332,7 +286,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             return pilot;
         }
 
-        /// <summary>A new mission's squadron (R7): the last one forgotten, then every saved pilot enlisted in the store's order.</summary>
         public static void StartMission(IReadOnlyList<CustomPilotRecord> saved)
         {
             Reset();
@@ -340,8 +293,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             for (int i = 0; i < saved.Count; i++) Enlist(saved[i]);
         }
 
-        /// <summary>A saved pilot joins this mission: identity and look only, a ROOKIE with no XP, kills, sorties or perks (the
-        /// 2026-09-25 decision). Null when the callsign is already on the roster.</summary>
         public static WingPilot Enlist(CustomPilotRecord record)
         {
             if (record == null || string.IsNullOrWhiteSpace(record.Callsign) || ContainsCallsign(record.Callsign)) return null;
@@ -360,8 +311,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             return pilot;
         }
 
-        /// <summary>The studio's edit on a live pilot, a rename included (the seat, the record and the XP stay). Refused when another
-        /// pilot of this mission already has the new callsign.</summary>
         public static bool UpdateIdentity(WingPilot live, CustomPilotRecord record)
         {
             if (live == null || record == null || string.IsNullOrWhiteSpace(record.Callsign)) return false;
@@ -372,11 +321,8 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             return true;
         }
 
-        /// <summary>The saved pilots' callsigns (the store sets it): a drafted pilot never takes one.</summary>
         public static Func<string, bool> SavedTaken { get; set; }
 
-        /// <summary>The studio's identity on a live pilot (name, radio, dialogue, background, portrait); never the mission record
-        /// (XP, kills, sorties), which the mission earns (R6 ruling: XP starts at 0 each mission).</summary>
         public static void ApplyIdentity(WingPilot live, CustomPilotRecord record)
         {
             if (live == null || record == null) return;
@@ -389,8 +335,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             LookVersion++;
         }
 
-        /// <summary>Discharge a free pilot (R6 ruling: never one flying, reserved, downed, missing or searched for, who could come back
-        /// as a ghost).</summary>
         public static bool RemoveFromSquadron(WingPilot pilot)
         {
             if (!IsFree(pilot)) return false;
@@ -422,9 +366,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             return pilot;
         }
 
-        // Experience awards.
-
-        /// <summary>Award XP to an assigned pilot when progression is enabled.</summary>
         public static void Award(Aircraft aircraft, int xp, string reason)
         {
             if (xp <= 0 || !WingSettings.Instance.PilotProgression.Value) return;
@@ -475,11 +416,8 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             WingToast.Show(pilot.Callsign + " — " + message);
         }
 
-        /// <summary>A wing pilot was credited with a kill (shooter, victim id, victim type).</summary>
         public static event System.Action<Aircraft, uint, string> Killed;
 
-        /// <summary>A kill by a wing pilot: counted and awarded when <paramref name="award"/> (pilot progression), and
-        /// always announced (spec M7 §3: the radio listens; Personnel does not reach into the wing).</summary>
         public static void NoteKill(Aircraft aircraft, uint victimId, string victimType, bool award)
         {
             WingPilot pilot = Of(aircraft);
@@ -494,7 +432,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             Killed?.Invoke(aircraft, victimId, victimType);
         }
 
-        /// <summary>Award a completed sortie on base recovery.</summary>
         public static void NoteSortie(Aircraft aircraft)
         {
             WingPilot pilot = Of(aircraft);
@@ -509,7 +446,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
 
         public static string RankName(WingRank rank) => PilotPerks.RankName(rank);
 
-        /// <summary>Selectable pilots in descending seniority.</summary>
         public static List<WingPilot> SelectablePilots()
         {
             var list = new List<WingPilot>();

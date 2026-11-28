@@ -7,17 +7,6 @@ using BoscaliSummer.Core.Game;
 using UnityEngine;
 namespace BoscaliSummer.Modules.DynamicOperations.Runtime
 {
-    /// <summary>
-    /// The locally selected accepted contract on the common HUD element: its title above
-    /// the current host instruction and clock, a thin vanilla-style bar under the text, and a notice the moment
-    /// the pilot enters or leaves the objective area. Colours come from the live vanilla theme.
-    /// A contract whose contact the host lost stays listed as CONTACT LOST, because that is the
-    /// state the pilot most needs to see.
-    ///
-    /// <para>Lines are held per slot rather than per contract, so a mission that issues a hundred
-    /// contracts still costs one line. The board's own visibility rule keeps the element off
-    /// the screen while the map is open or the pilot is not flying.</para>
-    /// </summary>
     internal sealed class OperationZoneHud : MonoBehaviour, ISceneService
     {
         private const string Owner = "dynamic-operations";
@@ -116,7 +105,6 @@ namespace BoscaliSummer.Modules.DynamicOperations.Runtime
             wanted = shown > 0;
         }
 
-        /// <summary>One cockpit notice per scan for offers the operation tied; ids only grow, so a watermark never fills up and goes silent.</summary>
         private void AnnounceOffers()
         {
             IReadOnlyList<SecondaryObjectiveView> offers = manager.Objectives;
@@ -137,7 +125,6 @@ namespace BoscaliSummer.Modules.DynamicOperations.Runtime
 
         private void Write(int row, in ContractCard card, float distance, bool isInside, bool metric)
         {
-            // Acquire is idempotent and re-creates a line the store evicted, so a cached handle can never go dead.
             lines[row] = board.Acquire(Owner, Channel, CardKeys[row]);
             if (lines[row] == null) return;
 
@@ -159,10 +146,6 @@ namespace BoscaliSummer.Modules.DynamicOperations.Runtime
                 OperationMarkerCopy.Bar(distance, card.Radius, isInside, card.Progress));
         }
 
-        /// <summary>
-        /// Announce the area boundary once per crossing. The notice is the pilot's cue; the line
-        /// above already carries the standing state, so nothing is said twice on the same line.
-        /// </summary>
         private void Watch(int row, in ContractCard card, bool isInside, float distance)
         {
             if (shownIds[row] != card.Id)

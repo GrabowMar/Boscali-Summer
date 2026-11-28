@@ -7,10 +7,6 @@ using BoscaliSummer.Garrisons;
 
 namespace BoscaliSummer.Modules.UrbanCombat.Runtime
 {
-    /// <summary>
-    /// Monitors friendly airbases and fortified garrisons for incoming hostile strike
-    /// packages, driving base defense alerts and cockpit OPS emergency tickers.
-    /// </summary>
     internal sealed class BaseDefenseAlarmService : MonoBehaviour, IBaseDefenseAlarmService, ISceneService
     {
         private const float PollInterval = 2.0f;
@@ -123,7 +119,7 @@ namespace BoscaliSummer.Modules.UrbanCombat.Runtime
                     ? threatenedBase.name.Replace("(Clone)", "").Trim().ToUpperInvariant()
                     : "AIRFIELD";
                 ActiveAlertTicker = $"[BASE ALERT // {baseName} UNDER INGRESS THREAT · SCRAMBLE SQUADRON]";
-                // The pilot hears it once per attack on the board's ticker (a sticky warning), not every poll.
+
                 if (!IsBaseUnderAttack || announcedBase != baseName)
                 {
                     announcedBase = baseName;

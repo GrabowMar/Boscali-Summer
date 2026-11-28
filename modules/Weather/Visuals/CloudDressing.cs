@@ -3,10 +3,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Weather.Visuals
 {
-    /// <summary>
-    /// Client-local tuning of the game's cloud layer. Also keeps it as a visual fallback
-    /// when the optional volumetric render pass is unavailable.
-    /// </summary>
     internal sealed class CloudDressing
     {
         private const BindingFlags PrivateInstance = BindingFlags.Instance | BindingFlags.NonPublic;
@@ -72,12 +68,11 @@ namespace BoscaliSummer.Modules.Weather.Visuals
                 return;
             }
 
-            // Broader fair-weather shapes; cell cores build deeper cloud masses.
             UpdateShape(cellCore);
             ParticleLimitField.SetValue(layer, Mathf.Max(1, Mathf.RoundToInt(particleLimit * 0.6f)));
             owner = level;
             applied = true;
-            // CloudLayer recalculates this only when the graphics cloud-detail setting changes.
+
             var main = system.main;
             main.maxParticles = ScaledLimit((int)ParticleLimitField.GetValue(layer));
         }
@@ -140,8 +135,6 @@ namespace BoscaliSummer.Modules.Weather.Visuals
                 nativeHidden = true;
             }
 
-            // Stop native particle generation and its independent sun/moon cookie writer.
-            // LevelInfo still reads this altitude when applying atmospheric lighting.
             hiddenLayer.enabled = false;
             Vector3 position = hiddenLayer.transform.position;
             position.y = Datum.LocalSeaY + level.cloudHeight;
@@ -149,8 +142,6 @@ namespace BoscaliSummer.Modules.Weather.Visuals
             for (int i = 0; i < hiddenRenderers.Length; i++)
                 if (hiddenRenderers[i] != null) hiddenRenderers[i].enabled = false;
 
-            // The native async weather loop survives component disable and reactivates
-            // distant-cloud/lightning objects. Component suppression survives those toggles.
             if (hiddenLightning != null) hiddenLightning.enabled = false;
             if (hiddenFlash != null) hiddenFlash.enabled = false;
         }
@@ -174,8 +165,7 @@ namespace BoscaliSummer.Modules.Weather.Visuals
                 if (hiddenRenderers[i] != null) hiddenRenderers[i].enabled = rendererWasEnabled[i];
                 hiddenRenderers[i] = null;
             }
-            // A flash is a transient event; do not resurrect a flash from before takeover.
-            // Re-enabling Lightning gives its own OnEnable/Update control of the light.
+
             if (hiddenLightning != null) hiddenLightning.enabled = lightningWasEnabled;
             if (hiddenLayer != null) hiddenLayer.enabled = layerWasEnabled;
             hiddenLayer = null;
@@ -185,8 +175,6 @@ namespace BoscaliSummer.Modules.Weather.Visuals
             nativeHidden = false;
         }
 
-        // Native CloudLayer already samples its cloud mask and altitude for this emitter.
-        // Reuse that result for cockpit moisture instead of sampling textures again.
         internal bool InCloud(LevelInfo level)
         {
             if (level == null || LayerField == null || FlyThroughField == null) return false;

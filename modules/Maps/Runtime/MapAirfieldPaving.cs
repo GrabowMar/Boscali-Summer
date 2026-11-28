@@ -8,7 +8,6 @@ using Object = UnityEngine.Object;
 
 namespace BoscaliSummer.Modules.Maps.Runtime
 {
-    /// <summary>The installed game's runway and lighting on a flat pad, with its off-runway apron removed.</summary>
     internal static class MapAirfieldPaving
     {
         private static bool RunwayMaterial(Material material) => material != null && material.name == "runway1";
@@ -143,10 +142,6 @@ namespace BoscaliSummer.Modules.Maps.Runtime
             }
         }
 
-        /// <summary>
-        /// Runtime-renderable stock meshes may have no CPU copy. Read their installed graphics buffers once per
-        /// runway while building the map. Preserve the original vertex layouts and restrict only triangle indices.
-        /// </summary>
         private static Mesh CopyVertexBuffers(Mesh original, out Vector3[] points, out int[][] indices)
         {
             points = null;

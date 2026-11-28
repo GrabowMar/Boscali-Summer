@@ -10,17 +10,10 @@ using UnityEngine.Rendering;
 
 namespace BoscaliSummer.Fire
 {
-    /// <summary>
-    /// Custom structural damage on the game's own building meshes. Hits carve noisy holes
-    /// (worker thread) and drop the removed surface as thick tumbling chunks; death leaves a
-    /// jagged stub, drops Voronoi sections into a rising rubble mound and hides the native
-    /// wreck renderers. Visual only: native HP, colliders and obstacles are never touched.
-    /// </summary>
     internal sealed class BuildingCarver : MonoBehaviour, ISceneService
     {
         private const int MaxOwners = 12, MaxRuins = 6, MaxMoving = 36, MaxLobes = 48, GroundGrid = 6;
-        // Beyond FarCull the native renderers stand in and far hits skip fragments; chunks and shadows drop sooner.
-        // Hold is the groan before a collapse lets go; Sag is how far the sections settle in it.
+
         private const float FarCull = 1600f, ChunkCull = 600f, ShadowCull = 300f, Hold = 0.6f, Sag = 0.35f;
 
         private sealed class Part
@@ -47,11 +40,11 @@ namespace BoscaliSummer.Fire
             internal Transform Building, Wreck;
             internal MapBuilding Support;
             internal readonly List<Renderer> WreckList = new List<Renderer>();
-            internal Bounds Bounds; // Datum-local
+            internal Bounds Bounds;
             internal float GroundX0, GroundX1, GroundZ0, GroundZ1, Ground;
             internal readonly float[] Lattice = new float[GroundGrid * GroundGrid];
             internal readonly float[] Raw = new float[GroundGrid * GroundGrid];
-            internal readonly List<Vector3> Lip = new List<Vector3>(); // Mound-local outer vertices that rest on real ground.
+            internal readonly List<Vector3> Lip = new List<Vector3>();
             internal bool Dead;
             internal float At, BreakBase, BreakAmp, MoundBorn = -1f;
             internal GameObject Mound;
@@ -69,7 +62,7 @@ namespace BoscaliSummer.Fire
             internal Vector3 Start, Velocity, Axis, Outward;
             internal Quaternion Rotation;
             internal Renderer Drawn;
-            internal Vector3[] Hull; // Shared by spray chunks; scaled by HullScale.
+            internal Vector3[] Hull;
             internal float HullScale = 1f;
             internal float Born, Spin, Radius, ExtentY, Delay, MaxTilt;
             internal bool Section, Landed, Dusted, Released, Shared, Pending;
@@ -81,7 +74,7 @@ namespace BoscaliSummer.Fire
             internal Task<SurfaceCutter> Task;
             internal Action<SurfaceCutter> Apply;
             internal double Ms;
-            internal bool Pooled; // Apply reads the cutter synchronously, so it can go back after.
+            internal bool Pooled;
         }
 
         private sealed class Batch
@@ -119,7 +112,6 @@ namespace BoscaliSummer.Fire
         internal int MaxAppliesPerFrame { get; private set; }
         internal int CarveCount { get; private set; }
 
-        // Set by FireAndDestructionModule.Install.
         private FireAndDestructionSettings fire;
         internal void Configure(FireAndDestructionSettings settings) => fire = settings;
 
@@ -134,13 +126,11 @@ namespace BoscaliSummer.Fire
         private void OnDestroy() { Clear(); if (Instance == this) Instance = null; }
         public void ResetForScene() { Clear(); if (isActiveAndEnabled) Start(); }
 
-        // ---------- public seams ----------
-
         internal double LastHitMs { get; private set; }
 
         internal bool Hit(MapBuilding building, Vector3 point, Vector3 normal, float diameter)
         {
-            if (diameter < 1f) return false; // Cannon chips stay in the particle pool.
+            if (diameter < 1f) return false;
             var clock = System.Diagnostics.Stopwatch.StartNew();
             Owner owner = Get(building);
             if (owner == null) return false;
@@ -149,10 +139,6 @@ namespace BoscaliSummer.Fire
             return true;
         }
 
-        /// <summary>
-        /// Scene-load warm-up: run the whole hit path once on a real building and undo it in the
-        /// same frame, so JIT and first-use costs land in the loading screen, not the first strike.
-        /// </summary>
         private System.Collections.IEnumerator WarmUp()
         {
             while (NativeSurfaceLibrary.Count == 0) yield return null;
@@ -170,10 +156,8 @@ namespace BoscaliSummer.Fire
         }
         internal double WarmUpMs { get; private set; }
 
-        /// <summary>Called before the native object dies so the full surface survives the frame.</summary>
         internal bool PrepareCollapse(MapBuilding building) => Get(building) != null;
 
-        /// <summary>Probed street level (world Y) of a carved building; its pivot and bounds can sit far underground.</summary>
         internal bool TryStreetLevel(MapBuilding building, out float worldY)
         {
             worldY = 0f;
@@ -194,23 +178,21 @@ namespace BoscaliSummer.Fire
         }
 
         internal double CollapseMs { get; private set; }
-        /// <summary>Slowest collapse reveal; all geometry has already uploaded in budgeted jobs.</summary>
+
         internal double MaxJoinMs { get; private set; }
 
         private bool CollapseOwner(Owner owner, GameObject nativeWreck, bool animate)
         {
             owner.Dead = true; owner.At = Time.timeSinceLevelLoad;
             if (!owner.Near) Show(owner, true);
-            // Out of sight the ruin appears finished: no sections, no fragment jobs, no rising mound.
+
             bool show = animate && Seen(owner);
             float top = owner.Bounds.max.y, height = Mathf.Max(3f, top - owner.Ground);
-            // Low base, wide swing: some bays drop to the ground, some walls stand a third of the height.
+
             owner.BreakBase = owner.Ground + Mathf.Clamp(height * 0.13f, 2f, 8f);
             owner.BreakAmp = Mathf.Clamp(height * 0.22f, 2f, 12f);
             if (nativeWreck != null)
             {
-                // Hide only the wreck's meshes; its colliders and obstacle stay native.
-                // Held back while the sections fall, then the vanilla skeleton stands in the rubble.
                 foreach (MeshRenderer renderer in nativeWreck.GetComponentsInChildren<MeshRenderer>(true))
                 { Hide(owner, renderer); owner.WreckList.Add(renderer); owner.WreckRenderers++; }
                 owner.Wreck = nativeWreck.transform;
@@ -263,9 +245,9 @@ namespace BoscaliSummer.Fire
             }
             BuildMound(owner);
             if (!show) { owner.MoundBorn = -100f; owner.Mound.transform.localScale = Vector3.one; RevealWreck(owner); }
-            // The groan: a rumble through the airframe while the sections shudder (no extra pieces: zero added cost).
+
             else WorldEffectCamera.Shake(Datum.origin.TransformPoint(owner.Bounds.center), ShakeReach(owner), 0.3f);
-            // Pockets of fire smoulder in the heap; late-join replays stay cold.
+
             if (animate)
                 for (int i = 0, n = height > 28f ? 3 : 2; i < n; i++)
                 {
@@ -273,8 +255,7 @@ namespace BoscaliSummer.Fire
                     at.y = GroundAt(owner, at) + 1.5f;
                     fires.Ignite(Datum.origin.TransformPoint(at).ToGlobalPosition(), 0.6f + 0.15f * i);
                 }
-            // The building it stood on (a podium) is crushed when the sections hit it. Native damage on
-            // the host only, so the kill replicates and runs this same collapse for the support.
+
             if (animate && owner.Support != null && BoscaliSummer.Core.Game.GameAccess.IsServer())
                 StartCoroutine(Crush(owner, owner.Support));
             while (CountRuins() > MaxRuins)
@@ -292,7 +273,7 @@ namespace BoscaliSummer.Fire
             yield return new WaitForSeconds(1.1f);
             if (support == null) yield break;
             support.TakeDamage(0f, 0f, 1f, 0f, 100000f, default);
-            // Chunks resting on that roof fall again and sweep down to whatever is below now.
+
             float now = Time.timeSinceLevelLoad;
             foreach (Moving m in moving)
                 if (!m.Section && m.Landed && m.Root != null)
@@ -300,7 +281,7 @@ namespace BoscaliSummer.Fire
                     m.Landed = false; m.Born = now; m.Velocity = Vector3.zero; m.Spin = 40f;
                     m.Start = m.Last = m.Root.transform.localPosition; m.Rotation = m.Root.transform.localRotation;
                 }
-            // The upper stub and heap stood on that roof; they go down with it, under the dust.
+
             if (!owners.Contains(upper)) yield break;
             foreach (Part part in upper.Parts) { Destroy(part.Root); Destroy(part.Mesh); Destroy(part.PendingMesh); }
             upper.Parts.Clear();
@@ -309,7 +290,6 @@ namespace BoscaliSummer.Fire
             upper.Mound = null; upper.MoundMesh = null;
         }
 
-        /// <summary>A blast near a custom ruin bites the stub again. True when it landed on one.</summary>
         internal bool Poke(Vector3 point, float power)
         {
             Vector3 local = Datum.origin.InverseTransformPoint(point);
@@ -325,13 +305,11 @@ namespace BoscaliSummer.Fire
             return false;
         }
 
-        // ---------- carving ----------
-
         private void Carve(Owner owner, Vector3 worldPoint, Vector3 normal, float radius, bool warm = false)
         {
             owner.At = Time.timeSinceLevelLoad;
-            if (owner.Lobes.Count + 3 > MaxLobes) return; // Saturated: dust and decals only.
-            // A far hit still opens the hole (it is there when you fly in) but throws nothing nobody sees.
+            if (owner.Lobes.Count + 3 > MaxLobes) return;
+
             bool seen = warm || Seen(owner);
             if (normal.sqrMagnitude < 0.01f) normal = Vector3.up;
             normal.Normalize();
@@ -344,8 +322,7 @@ namespace BoscaliSummer.Fire
             owner.Lobes.Add(new Lobe { C = c, R = radius * R(0.75f, 0.9f) });
             owner.Lobes.Add(new Lobe { C = c + t1 * radius * R(-0.7f, 0.7f) + t2 * radius * R(0.1f, 0.5f), R = radius * R(0.4f, 0.6f) });
             owner.Lobes.Add(new Lobe { C = c + t1 * radius * R(-0.6f, 0.6f) - t2 * radius * R(0.3f, 0.7f), R = radius * R(0.35f, 0.55f) });
-            // Blast power (breach radius 1.5..7 m) drives everything: heavy warheads tear ragged
-            // satellite holes, throw more and faster pieces and flash brighter.
+
             float power = Mathf.Clamp01((radius * 2f - 3f) / 11f);
             int satellites = power > 0.55f ? 2 : power > 0.3f ? 1 : 0;
             for (int s = 0; s < satellites && owner.Lobes.Count + 1 <= MaxLobes; s++)
@@ -360,14 +337,14 @@ namespace BoscaliSummer.Fire
                 sites[s] = c + (t1 * Mathf.Cos(angle) + t2 * Mathf.Sin(angle)) * radius * R(0.35f, 0.6f);
             }
             if (seen) Flash(worldPoint + normal * 1.5f, power);
-            // Medium and heavy warheads leave the storey burning just behind the breach.
+
             if (power > 0.2f) fires.Ignite((worldPoint - normal * 1.2f).ToGlobalPosition(), power);
             if (seen) Spray(owner,Datum.origin.InverseTransformPoint(worldPoint) + normal * 0.5f, normal, 3 + Mathf.RoundToInt(power * 6f), 4f + power * 9f, 0.25f + power * 0.35f);
             Vector3 inward = -normal; inward.y = 0f;
             if (inward.sqrMagnitude > 0.25f && !owner.Dead)
             {
                 inward.Normalize();
-                // Storey slabs cross the breach, measured up from the probed street level.
+
                 for (float y = owner.Ground + 0.05f; y < owner.Bounds.max.y - 2f; y += 3.3f)
                     if (Mathf.Abs(y - c.y) < radius * 0.95f)
                         owner.Slabs.Add(new Slab { C = new Vector3(c.x, y + owner.Slabs.Count * 0.004f, c.z), Inward = inward, R = radius });
@@ -409,7 +386,7 @@ namespace BoscaliSummer.Fire
                 field.Sites = new Vector3[sites.Length];
                 for (int i = 0; i < sites.Length; i++) field.Sites[i] = toLocal.MultiplyPoint3x4(sites[i]);
             }
-            // Falling sections are dust-covered and brief; the stub's break line needs less detail than a breach.
+
             field.Leaf = mode == CarveField.Kind.Section ? 1.6f : broken ? 1.0f : 0.75f;
             if (mode == CarveField.Kind.Keep && owner.Slabs.Count > 0 && part == owner.Parts[0])
             {
@@ -423,7 +400,6 @@ namespace BoscaliSummer.Fire
             return field;
         }
 
-        /// <summary>Every cut has interior. Pooled cutters go back after Apply; batched ones are held by Join closures.</summary>
         private void Launch(NativeSurface surface, CarveField field, bool pooled, Action<SurfaceCutter> apply)
         {
             var job = new Job { Apply = apply, Pooled = pooled };
@@ -444,13 +420,13 @@ namespace BoscaliSummer.Fire
             if (--batch.Remaining > 0 || !owners.Contains(owner)) return;
             var clock = System.Diagnostics.Stopwatch.StartNew();
             foreach (Action action in batch.Ready) action();
-            // Keep the facade intact while meshes upload, then release every section together.
+
             foreach (Moving section in batch.Sections)
                 if (moving.Contains(section) && section.Root != null)
                 { section.Pending = false; section.Born = Time.timeSinceLevelLoad; section.Drawn.enabled = true; }
             batch.Ready.Clear(); batch.Sections.Clear();
             MaxJoinMs = Math.Max(MaxJoinMs, clock.Elapsed.TotalMilliseconds);
-            if (owner.MoundBorn > -50f) owner.MoundBorn = Time.timeSinceLevelLoad + Hold; // Heap rises once the sections let go.
+            if (owner.MoundBorn > -50f) owner.MoundBorn = Time.timeSinceLevelLoad + Hold;
         }
 
         private static float EyeDistanceSq(Bounds local)
@@ -476,7 +452,6 @@ namespace BoscaliSummer.Fire
 
         private static float ShakeReach(Owner owner) => 600f + 25f * (owner.Bounds.max.y - owner.Ground);
 
-        /// <summary>Near: the carved copy draws. Far, still standing: the native LOD renderers stand in.</summary>
         private static void Show(Owner owner, bool near)
         {
             owner.Near = near;
@@ -484,17 +459,16 @@ namespace BoscaliSummer.Fire
             for (int i = 0; i < owner.Hidden.Count; i++) if (owner.Hidden[i] != null) owner.Hidden[i].enabled = !near && owner.HiddenState[i];
         }
 
-        /// <summary>Twice a second: distance swaps for owners, culling and shadows for settled debris.</summary>
         private void Cull()
         {
             Camera camera = SceneSingleton<CameraStateManager>.i?.mainCamera ?? Camera.main;
-            if (camera == null || Datum.origin == null) return; // Scene loading: no world yet.
+            if (camera == null || Datum.origin == null) return;
             Vector3 eye = Datum.origin.InverseTransformPoint(camera.transform.position);
             foreach (Owner owner in owners)
             {
                 bool near = owner.Bounds.SqrDistance(eye) < FarCull * FarCull;
                 if (!owner.Dead) { if (near != owner.Near) Show(owner, near); continue; }
-                // A ruin far away is the native wreck alone; never mid-collapse.
+
                 near |= owner.MoundBorn > -50f;
                 if (near == owner.Near) continue;
                 owner.Near = near;
@@ -509,8 +483,6 @@ namespace BoscaliSummer.Fire
                 if (!m.Shared) m.Drawn.shadowCastingMode = d < ShadowCull * ShadowCull ? ShadowCastingMode.On : ShadowCastingMode.Off;
             }
         }
-
-        // ---------- owners ----------
 
         private Owner Get(MapBuilding building)
         {
@@ -540,7 +512,7 @@ namespace BoscaliSummer.Fire
                 for (int i = 0; i < surface.Sub.Length; i++) part.Materials[i] = i < native.Length ? native[i] : edge;
                 part.Materials[surface.Sub.Length] = interior;
                 part.Materials[surface.Sub.Length + 1] = edge;
-                // The immutable native mesh stands in until the first cut is ready. No synchronous copy/upload on hit.
+
                 part.Filter = part.Root.AddComponent<MeshFilter>();
                 part.Filter.sharedMesh = shared;
                 var drawn = part.Root.AddComponent<MeshRenderer>();
@@ -549,7 +521,7 @@ namespace BoscaliSummer.Fire
                 drawn.receiveShadows = renderer.receiveShadows;
                 part.Drawn = drawn;
                 owner.Parts.Add(part);
-                // LOD siblings share the base name; hide them with LOD0 so no intact copy shows through.
+
                 foreach (MeshFilter sibling in filters)
                     if (sibling.sharedMesh != null && sibling.sharedMesh.name.StartsWith(shared.name, StringComparison.Ordinal))
                         Hide(owner, sibling.GetComponent<Renderer>());
@@ -568,10 +540,6 @@ namespace BoscaliSummer.Fire
             return owner;
         }
 
-        /// <summary>
-        /// Street level from rays just outside the footprint: native meshes extend below their
-        /// pivot and some sit on podiums, so neither the pivot nor bounds.min is the ground.
-        /// </summary>
         private void ProbeGround(Owner owner, MapBuilding building)
         {
             owner.Building = building.transform;
@@ -594,20 +562,18 @@ namespace BoscaliSummer.Fire
                     MapBuilding below = outside || lastHit == null ? null : lastHit.GetComponentInParent<MapBuilding>();
                     if (below != null && below != building) { supports.TryGetValue(below, out int n); supports[below] = n + 1; }
                 }
-            // The base is what the building actually rests on (terrain, plaza or a podium roof);
-            // the street beside it only stands in when nothing was found underneath.
+
             List<float> basis = under.Count > 0 ? under : street;
             basis.Sort();
             owner.Ground = basis.Count == 0 ? Datum.origin.InverseTransformPoint(building.transform.position).y : basis[basis.Count / 2];
-            // A podium holds it up only if it carries most of the footprint and lifts it clear of the street.
+
             street.Sort();
             float streetLevel = street.Count > 0 ? street[street.Count / 2] : owner.Ground;
             owner.Support = null;
             foreach (var entry in supports)
                 if (entry.Value * 2 >= under.Count && owner.Ground > streetLevel + 3f) owner.Support = entry.Key;
             supports.Clear();
-            // Raw keeps real drops (podium edges) so the mound can stop at them; Lattice is the
-            // smoothed resting surface that never climbs onto a neighbouring roof.
+
             for (int k = 0; k < owner.Lattice.Length; k++)
             {
                 owner.Raw[k] = float.IsNaN(owner.Lattice[k]) ? owner.Ground : owner.Lattice[k];
@@ -615,7 +581,6 @@ namespace BoscaliSummer.Fire
             }
         }
 
-        /// <summary>Highest static surface under a Datum-local point, ignoring the building and its wreck. NaN when nothing.</summary>
         private float Surface(Owner owner, Vector3 local, float fromY, float length)
         {
             local.y = fromY;
@@ -632,7 +597,6 @@ namespace BoscaliSummer.Fire
             return float.IsNegativeInfinity(best) ? float.NaN : Datum.origin.InverseTransformPoint(new Vector3(0f, best, 0f)).y;
         }
 
-        /// <summary>First static surface on a Datum-local segment, ignoring the building and its wreck.</summary>
         private bool Sweep(Owner owner, Vector3 from, Vector3 to, out float hitY)
         {
             hitY = 0f;
@@ -652,10 +616,8 @@ namespace BoscaliSummer.Fire
 
         private static float GroundAt(Owner o, Vector3 local) => Sample(o, o.Lattice, local);
 
-        /// <summary>True where the real surface lies level with the base, so rubble can rest there.</summary>
         private static bool Supported(Owner o, Vector3 local)
         {
-            // Lowest raw corner of the lattice cell: a drop anywhere in the cell unsupports it.
             float u = Mathf.Clamp01(Mathf.InverseLerp(o.GroundX0, o.GroundX1, local.x)) * (GroundGrid - 1);
             float v = Mathf.Clamp01(Mathf.InverseLerp(o.GroundZ0, o.GroundZ1, local.z)) * (GroundGrid - 1);
             int i = Mathf.Min((int)u, GroundGrid - 2), j = Mathf.Min((int)v, GroundGrid - 2);
@@ -708,8 +670,6 @@ namespace BoscaliSummer.Fire
             owners.Remove(owner);
         }
 
-        // ---------- moving pieces ----------
-
         private Moving Acquire()
         {
             if (moving.Count >= MaxMoving)
@@ -744,10 +704,6 @@ namespace BoscaliSummer.Fire
             spare.Push(piece.Root);
         }
 
-        /// <summary>
-        /// Ballistic concrete chunks on a shared mesh: no carving, no allocation per chunk mesh. They
-        /// sweep-land on real surfaces, so heavy hits and collapses scatter debris across the street.
-        /// </summary>
         private void Spray(Owner owner, Vector3 local, Vector3 direction, int count, float speed, float size)
         {
             if (chunkMeshes == null) return;
@@ -761,7 +717,7 @@ namespace BoscaliSummer.Fire
                 piece.Root.GetComponent<MeshFilter>().sharedMesh = piece.Mesh;
                 piece.Root.layer = 0;
                 single[0] = i % 3 == 0 && owner.Parts.Count > 0 ? owner.Parts[0].Materials[0] : edge;
-                piece.Drawn.sharedMaterials = single; // Pooled roots may still carry a fragment's slots.
+                piece.Drawn.sharedMaterials = single;
                 piece.Drawn.shadowCastingMode = ShadowCastingMode.Off;
                 float scale = size * R(0.5f, 1.6f);
                 piece.Root.transform.localScale = Vector3.one * scale;
@@ -777,7 +733,6 @@ namespace BoscaliSummer.Fire
             }
         }
 
-        /// <summary>Three pooled point lights: a 0.3 s orange blast flash, brighter for heavier warheads.</summary>
         private void Flash(Vector3 world, float power)
         {
             if (flashes == null) return;
@@ -802,7 +757,7 @@ namespace BoscaliSummer.Fire
             piece.Mesh = new Mesh { name = "Structural fragment" };
             cut.Apply(piece.Mesh, centre);
             piece.Root.GetComponent<MeshFilter>().sharedMesh = piece.Mesh;
-            // A broken-off piece shows raw concrete behind its facade, not the dark gutted interior.
+
             var materials = (Material[])part.Materials.Clone();
             materials[part.Surface.Sub.Length] = edge;
             piece.Drawn.sharedMaterials = materials;
@@ -841,7 +796,7 @@ namespace BoscaliSummer.Fire
             Vector3 outward = piece.Start - owner.Bounds.center; outward.y = 0f;
             piece.Outward = outward.sqrMagnitude > 0.01f ? outward.normalized : Vector3.right;
             piece.Axis = Vector3.Cross(Vector3.up, piece.Outward);
-            // Lower sections buckle first; the failure travels up the remaining structure.
+
             float storey = Mathf.InverseLerp(owner.Ground, owner.Bounds.max.y, piece.Start.y);
             piece.Delay = Hold + storey * 0.55f + (float)random.NextDouble() * 0.18f;
             piece.MaxTilt = 6f + (float)random.NextDouble() * 26f;
@@ -853,7 +808,7 @@ namespace BoscaliSummer.Fire
             float now = Time.timeSinceLevelLoad;
             long applyStart = System.Diagnostics.Stopwatch.GetTimestamp();
             int applied = 0;
-            // One mesh can exceed the time target; never add a whole burst of uploads to that same frame.
+
             for (int i = 0; i < jobs.Count && applied < 2 && (applied == 0 || (System.Diagnostics.Stopwatch.GetTimestamp() - applyStart) * MillisecondsPerTick < 2.0);)
             {
                 Job job = jobs[i];
@@ -903,7 +858,6 @@ namespace BoscaliSummer.Fire
                 time -= piece.Delay;
                 if (time < 0f)
                 {
-                    // The structure groans first: a shudder and a slow sag that build toward the release.
                     float creep = 1f + time / piece.Delay;
                     Vector3 shudder = new Vector3(Mathf.Sin(now * 53f + piece.Delay * 17f), 0f, Mathf.Cos(now * 47f + piece.Delay * 11f));
                     t.localPosition = piece.Start + shudder * (0.14f * creep) - Vector3.up * (Sag * creep * creep);
@@ -911,7 +865,6 @@ namespace BoscaliSummer.Fire
                 }
                 if (!piece.Released)
                 {
-                    // Upper floors let go in a burst of pulverised concrete at their own height.
                     piece.Released = true;
                     piece.Start -= Vector3.up * Sag;
                     RuinAftermathManager.Instance?.SectionDust(t.position.ToGlobalPosition(), Mathf.Clamp(piece.Radius * 0.35f, 3f, 9f));
@@ -925,9 +878,9 @@ namespace BoscaliSummer.Fire
                     piece.Dusted = true;
                     Vector3 at = t.localPosition; at.y = ground;
                     RuinAftermathManager.Instance?.LandingDust(Datum.origin.TransformPoint(at).ToGlobalPosition());
-                    // The first mass to hit the street is felt, once per building.
+
                     if (!piece.Owner.Thudded) { piece.Owner.Thudded = true; WorldEffectCamera.Shake(Datum.origin.TransformPoint(at), ShakeReach(piece.Owner), 0.7f); }
-                    // The section shatters on impact and throws rubble across the street (after this loop).
+
                     sprays.Add((piece.Owner, at + Vector3.up * 1.5f, (piece.Outward + Vector3.up * 0.2f).normalized, Mathf.Clamp(piece.Radius * 0.6f, 0.5f, 1.4f)));
                 }
                 if (piece.Start.y + piece.ExtentY - drop < ground - 2f || time > 9f) Retire(piece);
@@ -935,8 +888,7 @@ namespace BoscaliSummer.Fire
             }
             Vector3 position = piece.Start + piece.Velocity * time + 0.5f * Physics.gravity * time * time;
             Quaternion rotation = Quaternion.AngleAxis(piece.Spin * time, piece.Axis) * piece.Rotation;
-            // Sweep the fall since last frame: a chunk lands on the first roof, kerb or street it meets.
-            // The fallback floor follows real drops (off a podium edge), never the smoothed rubble base.
+
             float floor = Mathf.Min(GroundAt(piece.Owner, position), Sample(piece.Owner, piece.Owner.Raw, position));
             Vector3 belly = Vector3.up * (piece.Radius * 0.3f);
             if (piece.Last == Vector3.zero) piece.Last = piece.Start;
@@ -944,7 +896,6 @@ namespace BoscaliSummer.Fire
             piece.Last = position;
             if (position.y - piece.Radius * 0.3f <= floor || time > 8f)
             {
-                // Heavy throws can leave the sampled ground grid: one exact ray settles where it really is.
                 float exact = Surface(piece.Owner, position, position.y + 2f, 400f);
                 if (!float.IsNaN(exact) && exact < position.y + 1f) floor = exact;
                 else if (!float.IsNaN(exact)) floor = Mathf.Max(floor, exact);
@@ -958,8 +909,6 @@ namespace BoscaliSummer.Fire
             t.localPosition = position; t.localRotation = rotation;
         }
 
-        // ---------- rubble mound ----------
-
         private void BuildMound(Owner owner)
         {
             Part part = owner.Parts[0];
@@ -968,7 +917,7 @@ namespace BoscaliSummer.Fire
             Vector3 scale = source.localScale;
             float hx = Mathf.Max(3f, footprint.extents.x * scale.x), hz = Mathf.Max(3f, footprint.extents.z * scale.z);
             float height = Mathf.Clamp((owner.Bounds.max.y - owner.Ground) * 0.28f, 2.5f, 10f);
-            float bulk = Mathf.Clamp(Mathf.Sqrt(hx * hz) / 12f, 0.7f, 2.2f); // Debris scales with the building.
+            float bulk = Mathf.Clamp(Mathf.Sqrt(hx * hz) / 12f, 0.7f, 2.2f);
             Vector3 centre = source.localPosition + source.localRotation * Vector3.Scale(footprint.center, scale);
             centre.y = owner.Ground;
             var root = new GameObject("BoscaliSummer.RubbleMound") { layer = part.Root.layer };
@@ -982,13 +931,12 @@ namespace BoscaliSummer.Fire
                 float s = Mathf.Pow(Mathf.Pow(Mathf.Abs(x) / hx, 4f) + Mathf.Pow(Mathf.Abs(z) / hz, 4f), 0.25f);
                 float n = CarveField.Noise(new Vector3(x * 0.12f, seed, z * 0.12f)), m = CarveField.Noise(new Vector3(x * 0.35f, z * 0.35f, seed));
                 float fine = CarveField.Noise(new Vector3(x * 1.1f, seed * 1.7f, z * 1.1f));
-                // Several heaps, not a plateau: low-frequency peaks, broken surface, ragged spill edge.
+
                 float h = height * Scalar.SmoothStep(1.35f, 0.45f, s + 0.22f * n + 0.08f * m) * Mathf.Max(0.15f, 0.6f + 0.45f * n + 0.25f * m) + 0.18f * fine;
                 float ground = GroundAt(owner, centre + yaw * new Vector3(x, 0f, z)) - centre.y;
                 return ground + h - 0.35f;
             }
-            // Rubble rests inside the walls and on level ground around them; it stops at a drop
-            // (a podium edge) instead of hanging over it as a skirt.
+
             bool Rests(float x, float z) =>
                 (Mathf.Abs(x) <= hx && Mathf.Abs(z) <= hz) || Supported(owner, centre + yaw * new Vector3(x, 0f, z));
             const int grid = 20;
@@ -1017,12 +965,10 @@ namespace BoscaliSummer.Fire
                 }
             var random = new System.Random(owner.Seed);
             float R(float lo, float hi) => lo + (hi - lo) * (float)random.NextDouble();
-            // Broken facade blocks wear the building's own trim texture; pancaked floor slabs lie
-            // tilted and half-buried in bare concrete. Denser and bigger toward the heap core.
+
             int count = Mathf.Clamp(Mathf.RoundToInt(hx * hz * 0.07f), 70, 180);
             for (int k = 0; k < count; k++)
             {
-                // Most debris piles inside the walls; a third is flung into a ragged outer field.
                 bool far = k % 10 < 3;
                 float angle = R(0f, Mathf.PI * 2f), reach = far ? R(1.15f, 1.7f) : R(0f, 1.1f);
                 float x = Mathf.Cos(angle) * reach * hx, z = Mathf.Sin(angle) * reach * hz;
@@ -1071,8 +1017,6 @@ namespace BoscaliSummer.Fire
             }
         }
 
-        // ---------- materials ----------
-
         private bool EnsureMaterials()
         {
             if (interior != null) return true;
@@ -1084,7 +1028,7 @@ namespace BoscaliSummer.Fire
                 for (int x = 0; x < w; x++)
                 {
                     float v = y / (float)h, grain = CarveField.Noise(new Vector3(x * 0.4f, y * 0.4f, 0f)) * 0.03f;
-                    // One storey: slab edge at the bottom, a soot shadow under the next slab.
+
                     float shade = v < 0.09f ? 0.36f : v > 0.9f ? 0.05f : 0.1f + 0.05f * Mathf.Sin(v * 9f);
                     shade = Mathf.Clamp01(shade + grain);
                     pixels[y * w + x] = (Color32)new Color(shade, shade * 0.97f, shade * 0.93f, 1f);
@@ -1119,7 +1063,7 @@ namespace BoscaliSummer.Fire
         {
             StopAllCoroutines();
             fires.Clear();
-            jobs.Clear(); // Running tasks finish harmlessly; their results are dropped.
+            jobs.Clear();
             while (owners.Count > 0) Release(owners[owners.Count - 1]);
             while (moving.Count > 0) Retire(moving[moving.Count - 1]);
             while (spare.Count > 0) { GameObject root = spare.Pop(); if (root != null) Destroy(root); }
@@ -1135,8 +1079,6 @@ namespace BoscaliSummer.Fire
             MaxCarveMs = MaxApplyMs = LastCarveMs = MaxJoinMs = MaxApplyFrameMs = 0; CarveCount = MaxAppliesPerFrame = 0;
         }
 
-        // ---------- evidence ----------
-
         internal void ResetMetrics() { MaxCarveMs = MaxApplyMs = MaxJoinMs = MaxApplyFrameMs = 0; MaxAppliesPerFrame = 0; }
 
         private int StubTriangles()
@@ -1146,13 +1088,12 @@ namespace BoscaliSummer.Fire
             return n;
         }
 
-        /// <summary>Largest gap between the mound's outer lip and the physical ground under it (floating rubble).</summary>
         private float MoundBaseError()
         {
             float worst = 0f;
             foreach (Owner o in owners)
             {
-                if (o.Mound == null || o.MoundBorn > -50f) continue; // Only judge a fully risen mound.
+                if (o.Mound == null || o.MoundBorn > -50f) continue;
                 foreach (Vector3 lip in o.Lip)
                 {
                     Vector3 world = o.Mound.transform.TransformPoint(lip);
@@ -1174,7 +1115,7 @@ namespace BoscaliSummer.Fire
                 if (o.Dead) ruins++;
                 lobes += o.Lobes.Count;
                 foreach (Renderer r in o.WreckList) if (r != null && r.enabled) wreckRenderers++;
-                // Colliders counted at collapse versus now: the visual swap must never touch them.
+
                 if (o.Wreck != null && o.Wreck.GetComponentsInChildren<Collider>(true).Length != o.WreckColliders) wreckColliders = -1;
                 foreach (Renderer r in o.Hidden) if (r != null && !r.enabled) hidden++;
                 foreach (Part p in o.Parts) { roots.Add(p.Root.transform); triangles += p.Mesh.triangles.Length / 3; }
@@ -1188,13 +1129,13 @@ namespace BoscaliSummer.Fire
                 fragments++;
                 if (!m.Landed) continue;
                 landed++;
-                // Real contact check: lowest hull point against a physics ray at the same spot.
+
                 Transform t = m.Root.transform;
                 float lowest = float.MaxValue;
                 foreach (Vector3 v in m.Hull) lowest = Mathf.Min(lowest, (t.rotation * (v * m.HullScale) + t.position).y);
                 if (Physics.Raycast(new Vector3(t.position.x, lowest + 3f, t.position.z), Vector3.down, out RaycastHit hit, 40f, PhysicsLayers.StaticsMask, QueryTriggerInteraction.Ignore))
                 { groundError = Mathf.Max(groundError, Mathf.Abs(lowest - hit.point.y)); checkedGround++; }
-                else groundError = 99f; // No surface under a landed fragment is itself a failure.
+                else groundError = 99f;
             }
             foreach (Transform root in roots)
                 collisionFree &= root.GetComponentsInChildren<Collider>(true).Length == 0 && root.GetComponentsInChildren<Rigidbody>(true).Length == 0;

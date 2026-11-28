@@ -6,13 +6,6 @@ using BoscaliSummer.Modules.Wing.Domain;
 using BoscaliSummer.Modules.Wing.Runtime;
 namespace BoscaliSummer.Modules.Wing.Presentation
 {
-    /// <summary>SQUADRON (spec bezel v2 §5; was WMC's WING tab, PILOT STUDIO hosts it since the 2026-11-14 panels fold through
-    /// <see cref="Runtime.WingSquadService.BuildSquadron"/>), in two sub-pages on kit v2 (the 2026-10-05
-    /// Personnel File redesign): ROSTER is the squadron header and table (rank insignia, callsign, name, kills, sorties, a status tag) above a
-    /// personnel file card for the selected pilot (portrait, rotated status stamp, rank ladder with XP, record, ribbon rack, the assignment
-    /// line, four perk badges, AIR SAR · LOCAL SAR · RELEASE); STUDIO is the pilot studio with a live aircrew ID card. A row inspects only
-    /// (R6 ruling): SUPPLY's pilot card picks who flies, and turning the roster's page does not change the pilot on the file. The roster is
-    /// the host's; a client sees the empty table. The aircraft themselves are WMC's (ROSTER table, SUPPLY, LOADOUT).</summary>
     internal sealed partial class WmcWing
     {
         public const int SubRoster = 0, SubStudio = 1;
@@ -29,12 +22,10 @@ namespace BoscaliSummer.Modules.Wing.Presentation
         private int sub = -1;
         private bool relayout;
 
-        // This refresh's snapshot: Refresh takes it first, everything after reuses it.
         private WmcContext last;
         private WingService wing;
         private bool client;
 
-        // The roster as the rows show it, rebuilt only when the roster's version moves.
         private readonly List<WingPilot> roster = new List<WingPilot>();
         private PilotStatus[] status = new PilotStatus[0];
         private int[] number = new int[0];
@@ -68,15 +59,12 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             ShowSub(SubRoster);
         }
 
-        /// <summary>The pilot studio (kit v2) builds into its sub-page's flow; its picker's list opens the page's popup (which puts
-        /// itself on top when it opens).</summary>
         private void BuildStudio(AvFlow f)
         {
             studioPage.Build(f, ticker, pageIndex);
             studioPage.UsePopup(new AvPopup(flow.Content, flow.Width), flow.Content);
         }
 
-        /// <summary>A sub-page (the tabs, STUDIO ›, PILOT STUDIO's opener). Leaving STUDIO lets go of the keyboard; its draft stays.</summary>
         public void ShowSub(int k)
         {
             if (subPages == null || k < 0 || k >= SubLabels.Length) return;
@@ -88,9 +76,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             if (last != null) Refresh(last);
         }
 
-        /// <summary>The wing and the roster's statuses, once a panel refresh; the statuses are rebuilt only when the roster's version
-        /// moved (every change WING shows bumps it: R6 T2/T3). A local search's seconds left are read every refresh: they tick without
-        /// the version moving.</summary>
         private void Snapshot(WmcContext c)
         {
             last = c;
@@ -131,8 +116,7 @@ namespace BoscaliSummer.Modules.Wing.Presentation
                 }
             }
             upcoming = client ? null : WingPilotRoster.Upcoming;
-            // The dossier keeps its pilot; a pilot who left gives way to the next up, else the first, and the table follows to their page.
-            // Turning the page alone never moves the dossier (and a roster change does not turn the page back).
+
             if (inspected == null || !roster.Contains(inspected))
             {
                 inspected = upcoming ?? (roster.Count > 0 ? roster[0] : null);
@@ -146,7 +130,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
 
         private int IndexOf(WingPilot p) => p != null ? roster.IndexOf(p) : -1;
 
-        /// <summary>A sub-page by its label (PILOT STUDIO's opener).</summary>
         public bool ShowSubNamed(string name)
         {
             for (int i = 0; i < SubLabels.Length; i++)
@@ -167,10 +150,9 @@ namespace BoscaliSummer.Modules.Wing.Presentation
                 studioPage.Refresh(c);
                 return;
             }
-            // ROSTER: the table, the personnel file and what hangs on it. Review U1-U2: every refresh (the panel passes the same context
-            // each time; Snapshot and each Refresh below skip their own work when nothing moved).
+
             RefreshRoster();
-            // A client, or a squadron with nobody in it, has no file: the table's one empty line says why.
+
             bool filed = !client && inspected != null;
             fileCard.SetShown(filed);
             if (filed)
@@ -188,7 +170,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             }
         }
 
-        /// <summary>The page's hint and alert, again only when the roster moved (STUDIO keeps it current too).</summary>
         private void RefreshAlert()
         {
             if (alertVersion == scanVersion) return;
@@ -199,13 +180,10 @@ namespace BoscaliSummer.Modules.Wing.Presentation
                 alert = SquadronWords.Alert(status[i], WmcText.Cut(roster[i].Callsign, PilotPick.CallsignChars));
         }
 
-        // ---------------------------------------------------------------- ROSTER: head, table, footer
-
         private WingSquadronHead head;
         private WingPilotList list;
         private WingRosterFoot foot;
 
-        // The row's NAME column.
         private const int RowNameChars = 19;
 
         private void BuildRoster(AvFlow f)
@@ -217,7 +195,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             BuildFile(f);
         }
 
-        /// <summary>Rows, head, pager and footer: rebuilt when the roster, the page, the file's pilot, the next up or a local search's second moved.</summary>
         private void RefreshRoster()
         {
             int key;
@@ -252,7 +229,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             relayout = true;
         }
 
-        /// <summary>A row opens its pilot's personnel file (inspect only: R6 ruling).</summary>
         private void PressRow(int index)
         {
             WingPilot p = index >= 0 && index < list.Count ? list[index].Pilot : null;
@@ -260,7 +236,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             Inspect(p);
         }
 
-        /// <summary>Show this pilot's personnel file; the table follows it to its page.</summary>
         public void Inspect(WingPilot p)
         {
             if (p == null) return;
@@ -271,7 +246,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             WmcPanel.Instance?.Refresh();
         }
 
-        /// <summary>‹ ›: the next page of the table; the pilot on the file stays.</summary>
         private void TurnPage(int dir)
         {
             if (client || roster.Count == 0) return;
@@ -279,7 +253,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             WmcPanel.Instance?.Refresh();
         }
 
-        /// <summary>STUDIO ›: the studio on the dossier's pilot (R7; it opened the room's SQUADRON).</summary>
         private void OpenStudio()
         {
             if (!client && inspected != null) studioPage.Focus(inspected);

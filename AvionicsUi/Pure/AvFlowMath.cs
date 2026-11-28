@@ -2,14 +2,12 @@ using System;
 
 namespace NOAvionics
 {
-    /// <summary>A placed rectangle in top-left panel units (y grows downwards).</summary>
     public readonly struct AvSlot
     {
         public readonly float X, Y, W, H;
         public AvSlot(float x, float y, float w, float h) { X = x; Y = y; W = w; H = h; }
     }
 
-    /// <summary>Shared instrument grid. Scrollbars overlay the outer padding; content has symmetric margins.</summary>
     public static class AvGridTokens
     {
         public const float Pad = 8f, Gap = 5f, Gutter = 0f;
@@ -18,7 +16,6 @@ namespace NOAvionics
         public const float IconInline = 14f, IconHead = 16f, IconTool = 20f;
     }
 
-    /// <summary>Key line versus value line for one metric tile. Both false means the unit is not drawn.</summary>
     public readonly struct MetricLine
     {
         public readonly bool UnitOnTop;
@@ -27,7 +24,6 @@ namespace NOAvionics
         public bool UnitShown => UnitOnTop || UnitByValue;
     }
 
-    /// <summary>One-pass vertical stacking. Engine-free so layout arithmetic is testable.</summary>
     public sealed class AvFlowMath
     {
         private readonly float pad, gap;
@@ -62,10 +58,6 @@ namespace NOAvionics
             return Math.Max(0f, (inner - gap * (columns - 1)) / columns);
         }
 
-        /// <summary>
-        /// Where a metric's unit goes. A unit that fits neither beside the key nor beside the value is
-        /// omitted: the tile cannot grow, and a clipped unit would fail the overflow gate.
-        /// </summary>
         public static MetricLine PlaceMetric(float avail, float keyW, float unitW, float valueW, float gap = 6f)
         {
             if (unitW <= 0.5f || avail <= 0f) return new MetricLine(false, false);

@@ -2,10 +2,6 @@ using BoscaliSummer.Core.Math;
 
 namespace BoscaliSummer.Modules.Trenches.Domain
 {
-    /// <summary>
-    /// Pure wire contract for trench replication: protocol version, trace caps and the
-    /// validators both the reader and the receiver apply. Unity-free so tests can compile it.
-    /// </summary>
     internal static class TrenchWire
     {
         public const byte ProtocolVersion = 1;
@@ -14,7 +10,6 @@ namespace BoscaliSummer.Modules.Trenches.Domain
         public const int MaximumSpurStations = 8;
         public const int MaximumDefenders = 8;
 
-        /// <summary>Faction identity on the wire: hashed name, never a peer-local reference.</summary>
         public static int OwnerHashFor(string factionName)
         {
             int hash = unchecked((int)Deterministic.HashString(factionName));
@@ -24,7 +19,6 @@ namespace BoscaliSummer.Modules.Trenches.Domain
         public static bool ValidStage(int stage) =>
             stage >= (int)TrenchStage.Scrape && stage <= (int)TrenchStage.Saps;
 
-        /// <summary>Trace counts a geometry message may carry: planner bounds, no trust.</summary>
         public static bool ValidTraceCounts(int curve, int threat, int support, int redoubt,
             int links, int spurs)
         {
@@ -39,6 +33,5 @@ namespace BoscaliSummer.Modules.Trenches.Domain
 
         public static bool ValidDefenders(int defenders) =>
             defenders >= 0 && defenders <= MaximumDefenders;
-
     }
 }

@@ -4,7 +4,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Cinematography.Runtime
 {
-    // Native LateUpdate invokes this before CheckOriginShift and weather rendering. No Harmony camera writer.
     internal sealed class CinematicCameraState : CameraBaseState
     {
         private readonly ShotPlan plan;
@@ -66,7 +65,7 @@ namespace BoscaliSummer.Modules.Cinematography.Runtime
         {
             if (!OwnsCamera || cam.currentState != this) return;
             stopping = true;
-            // Native free EnterState looks at this stale history even when already detached.
+
             Unit previous = cam.previousFollowingUnit;
             cam.previousFollowingUnit = null;
             try
@@ -100,8 +99,7 @@ namespace BoscaliSummer.Modules.Cinematography.Runtime
                 Vector3 position = new GlobalPosition(pose.Position.X, pose.Position.Y, pose.Position.Z).ToLocalPosition();
                 if (!clear(position)) { Fail("CAMERA PATH BLOCKED"); return; }
                 float realtime = Time.unscaledTime;
-                // Native camera velocity is metres per real second (free-camera integration and wind audio).
-                // Derive from global positions so rate changes, held moving anchors and origin shifts stay correct.
+
                 if (wrote &&ShotPlan.Finite(realtime) && realtime > lastRealtime)
                 {
                     var velocity = (pose.Position - lastPose.Position) / (realtime - lastRealtime);

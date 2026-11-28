@@ -5,7 +5,6 @@ using UnityEngine.UI;
 
 namespace BoscaliSummer.Modules.Weather.Presentation
 {
-    /// <summary>Small forecast symbology, drawn once per regime change with no texture or update loop.</summary>
     internal sealed class WeatherGlyph : MaskableGraphic
     {
         private static readonly float[] CloudOutline =

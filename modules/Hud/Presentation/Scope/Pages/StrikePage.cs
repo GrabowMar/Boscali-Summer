@@ -5,13 +5,6 @@ using static BoscaliSummer.Core.Contracts.ScopeTone;
 
 namespace BoscaliSummer.Modules.Hud.Presentation
 {
-    /// <summary>
-    /// STRIKE / OPS (prototype: <c>pages/strike.js</c>). The pilot's own strikes stacked as tracks (the platform, the payload travelling its curve to the
-    /// target and a countdown: KINETIC ROD, PRSM, CRUISE, EMP, DECOY), the SAT window of his own RECON PASS or SAT CAMERA, his own CYBER intrusion
-    /// (the node chain with the hop ring and the trace burn) and the OPS perk strip under the body. Fed by <see cref="StrikeScope"/> (Support's
-    /// provider); nothing is drawn that the feed does not say. It is live while a strike is in the air or just landed, a window is open, an intrusion
-    /// is up or a perk is armed. A friendly kinetic strike about to land near the pilot is announced once on the ticker (DANGER CLOSE).
-    /// </summary>
     internal sealed partial class StrikePage : ScopePageBase
     {
         private const int Remembered = 8;
@@ -47,8 +40,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
 
         public override bool HasStrip => strip;
 
-        // ------------------------------------------------------------------------------------------------ poll
-
         public override bool Poll(in ScopeEnv env)
         {
             now = env.Now;
@@ -68,7 +59,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             return true;
         }
 
-        /// <summary>A friendly kinetic strike about to land close: the MSL lamp reads DNGR, amber and flashing (the prototype's strike page).</summary>
         public override bool Lamp(string legend, out LampState state, out bool flash, out string text)
         {
             state = LampState.Caution;
@@ -98,7 +88,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             return ref memos[at];
         }
 
-        /// <summary>Events once: a friendly strike about to land close to the pilot, an impact, the trace crossing its marks, a node arriving.</summary>
         private void Edges(in ScopeEnv env)
         {
             for (int i = 0; i < d.TrackCount; i++)
@@ -132,9 +121,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             else { lastTrace = 0f; lastHeld = 0; }
         }
 
-        // ------------------------------------------------------------------------------------------------ headline
-
-        /// <summary>The one figure at the tab, by what matters most now: the soonest strike, an impact, an effect, the SAT window, the trace, an armed perk.</summary>
         private void ReadHeadline()
         {
             int soon = StrikeMath.Soonest(d.Tracks, d.TrackCount), key;
@@ -203,9 +189,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
 
         public override ScopeHeadline Headline() => live ? new ScopeHeadline { Text = headlineText, Tone = headlineTone, Flash = headlineFlash } : default;
 
-        // ------------------------------------------------------------------------------------------------ gauges
-
-        /// <summary>ALLOC with the strikes' prices as ticks, the kinetic bird's fuel and the own SOF team's mission clock. The trace burn is the CYBER block's bar; the perk strip is drawn under the body.</summary>
         public override string OwnedGauge => strip ? "perk" : null;
 
         public override int Gauges(GaugeSpec[] into)

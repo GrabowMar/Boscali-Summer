@@ -2,7 +2,6 @@ using System;
 
 namespace BoscaliSummer.Modules.Support.Domain.Space
 {
-    /// <summary>Warning timeline of one rod: warn at <see cref="WarnAt"/>, release at <see cref="LaunchAt"/>, land at <see cref="ImpactAt"/>.</summary>
     internal readonly struct RodSchedule
     {
         public readonly float WarnAt, LaunchAt, ImpactAt;
@@ -11,22 +10,14 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
         public bool Valid => SpaceRules.MissionTime(WarnAt) && float.IsFinite(LaunchAt) && float.IsFinite(ImpactAt);
     }
 
-    /// <summary>
-    /// Rod flight and warning arithmetic in mission time. The spec asks for a 10-14 s physical flight and a warning at
-    /// least 15 s before impact, so a short host dwell before release makes up the difference: max(0, 15 - flight).
-    /// </summary>
     internal static class RodTiming
     {
         public const float WarningSeconds = 15f;
-        /// <summary>The geometry the native rod is released with (shared with the action that spawns it).</summary>
+
         public const float ReleaseAltitude = 20000f, ReleaseSpeed = 2500f;
-        /// <summary>
-        /// Lower bound of the flight until real rods have been measured. The drag-free fall from 20 km at the 2.5 km/s release
-        /// speed is 8 s, but a resolved shell prefab may carry a motor (Missile.MotorThrust) that accelerates it, so the floor
-        /// leaves a wide margin below that. A floor that is too short only lengthens the dwell.
-        /// </summary>
+
         public const float MinimumFlightSeconds = 5f;
-        /// <summary>Taken off any flight estimate before planning, so the real lead stays above 15 s even if the rod flies exactly the estimate.</summary>
+
         public const float FlightMarginSeconds = 1f;
 
         public static float Dwell(float flightSeconds) =>
@@ -41,11 +32,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
         }
     }
 
-    /// <summary>
-    /// The flight time the warning is planned with. Nothing is known before the first rod, so it starts at the geometric lower
-    /// bound; each rod that really lands then adds its measured flight, and the estimate is the shortest of the recent ones so
-    /// the planned lead is never overstated.
-    /// </summary>
     internal sealed class RodFlightEstimate
     {
         public const int Window = 4;
@@ -66,7 +52,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
             }
         }
 
-        /// <summary>Forget every sample (a different rod prefab or a new scene invalidates them).</summary>
         public void Reset() { Count = 0; next = 0; }
 
         public bool Record(float seconds)

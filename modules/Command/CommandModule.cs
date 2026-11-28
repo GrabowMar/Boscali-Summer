@@ -45,12 +45,11 @@ namespace BoscaliSummer.Modules.Command
 
         public void Install(ModuleContext context)
         {
-            // First, so its teardown (clearing the static settings handle) is the last teardown action on rollback.
             CommandSettingsScope.Bind(context);
             AvUiSound.Volume = context.Settings.Command.UiSoundVolume.Value;
             AvUiSound.Recorded = name => BoscaliSummer.Core.Fx.SfxClips.Get(name);
             AvUiSound.Route = source => { if (SoundManager.i != null) source.outputAudioMixerGroup = SoundManager.i.InterfaceMixer; };
-            // Every console's header names it with its rail key's words; menus and automation open a key through the rail.
+
             AvConsole.KeyName = code => MfdRailCatalog.For(code).Name;
             AvConsole.PressKey = code => MfdRail.Open(code) || (code == MfdSlots.Drones && DroneMfdPanel.OpenBezel());
             context.AddSceneService<AvionicsSettingsBridge>(48).Configure(context.Settings.Command);
@@ -63,7 +62,7 @@ namespace BoscaliSummer.Modules.Command
             context.AddService<IRadialMenuPage>(new TargetPresetRadialPage());
             context.AddService<IVisorTerrainSettings>(context.Settings.Command);
             context.AddService<ITacticalLog>(new TacticalLog());
-            // Doctrines, decisions and cabinet answers of both sides (Nation) are NEWS lines of the one log.
+
             PoliticsWire.Posted += headline => TacticalLog.Add(TacticalLogEntry.News, headline);
 
             MissionMapCompatibilityEngine compat = context.AddSceneService<MissionMapCompatibilityEngine>(51);
@@ -73,7 +72,7 @@ namespace BoscaliSummer.Modules.Command
             FactionMoraleNet moraleNet = context.AddComponent<FactionMoraleNet>();
             moraleNet.Configure(manager);
             ComMapOverlay overlay = context.AddSceneService<ComMapOverlay>(53);
-            // STR and the MAP bezel resolve this late; neither searches the scene.
+
             context.AddService<ComMapOverlay>(overlay);
             context.AddService<IMapProjection>(new MfdMapProjection());
             ThreatMapOverlay threats = context.AddSceneService<ThreatMapOverlay>(54);
@@ -88,7 +87,7 @@ namespace BoscaliSummer.Modules.Command
             context.AddSceneService<SettingsMfdPanel>(58)
                 .Configure(context.Settings.Command, context.Logger, overlay,
                     context.HostSettings, context.ClientSettings);
-            // EXTRAS (ARES, DEBUG) for every player in dev and player builds (2026-11-15 ruling: no gate).
+
             context.AddSceneService<MiscMfdPanel>(58).Configure(context.Settings, context.Logger);
             context.AddSceneService<DroneMfdPanel>(58).Configure(context.Logger);
             context.AddSceneService<TerrainGhostOverlay>(61).Configure(context.Settings.Command);

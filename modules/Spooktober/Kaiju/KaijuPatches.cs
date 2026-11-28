@@ -6,8 +6,6 @@ using NuclearOption.Networking;
 
 namespace BoscaliSummer.Modules.Spooktober.Kaiju
 {
-    /// <summary>Registers the hardpoint prefab at the moment the game registers its own, so a client that joins
-    /// mid-fight can resolve hardpoints that already exist.</summary>
     [HarmonyPatch(typeof(NetworkManagerNuclearOption), "RegisterPrefabs")]
     internal static class KaijuPrefabPatch
     {
@@ -18,8 +16,6 @@ namespace BoscaliSummer.Modules.Spooktober.Kaiju
         }
     }
 
-    /// <summary>A kaiju's own spikes and footfalls never damage its weak spots. Hot path: one set lookup when a kaiju
-    /// exists, nothing otherwise.</summary>
     [HarmonyPatch(typeof(UnitPart), nameof(UnitPart.TakeDamage))]
     internal static class KaijuSelfDamagePatch
     {

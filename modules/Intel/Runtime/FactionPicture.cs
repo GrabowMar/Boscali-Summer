@@ -6,12 +6,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Intel.Runtime
 {
-    /// <summary>
-    /// One faction's own knowledge: the hostiles its tracking database holds, the pre-war sites
-    /// it was given, the launches its aircraft warned of, the ground its units looked at, and
-    /// the rings all of that adds up to. The unit registry is read only to resolve a unit this
-    /// faction already knows about: its type, whether it still exists, whether it emits.
-    /// </summary>
     internal sealed class FactionPicture
     {
         private readonly KnownHostileTable known = new KnownHostileTable();
@@ -42,7 +36,6 @@ namespace BoscaliSummer.Modules.Intel.Runtime
 
         public FactionHQ Hq { get; private set; }
 
-        /// <summary>The observer id every read is keyed by: FactionHQ.GetInstanceID().</summary>
         public int Id { get; private set; }
 
         public uint Version { get; private set; }
@@ -55,7 +48,6 @@ namespace BoscaliSummer.Modules.Intel.Runtime
 
         public int RingCount { get; private set; }
 
-        /// <summary>The published buffer; rebuilds write the other one and swap.</summary>
         public AirDefenceRing[] Rings => front;
 
         public KnownHostileTable Known => known;
@@ -79,7 +71,6 @@ namespace BoscaliSummer.Modules.Intel.Runtime
             Reseed(level);
         }
 
-        /// <summary>Unsubscribes idempotently, even from an HQ Unity has already destroyed, and forgets everything.</summary>
         public void Detach()
         {
             if (!ReferenceEquals(Hq, null))
@@ -106,11 +97,6 @@ namespace BoscaliSummer.Modules.Intel.Runtime
             faultLogged = false;
         }
 
-        /// <summary>
-        /// Admits what trackingDatabase holds (at most 1024 entries) and, after a complete pass,
-        /// sweeps tracked entries it no longer holds. Runs on attach and whenever the
-        /// event-counted size drifts by more than 16 (vanilla's late-join batch fires no events).
-        /// </summary>
         public void Reseed(float level)
         {
             Dictionary<PersistentID, TrackingInfo> database = Hq != null ? Hq.trackingDatabase : null;
@@ -122,7 +108,7 @@ namespace BoscaliSummer.Modules.Intel.Runtime
                 if (++enumerated > KnownHostileFilter.MaximumSeedEnumeration) break;
                 Admit(pair.Key, pair.Value, level);
             }
-            // Sweep only after a complete enumeration: a capped one has not seen everything.
+
             if (enumerated <= KnownHostileFilter.MaximumSeedEnumeration) known.SweepUnseenConfirmed();
             expectedTracking = database.Count;
         }
@@ -147,11 +133,6 @@ namespace BoscaliSummer.Modules.Intel.Runtime
             }));
         }
 
-        /// <summary>
-        /// Refreshes positions and ages from the faction's own tracking, drops pre-war sites
-        /// seen dead, ages launch memory, and rebuilds the rings into the back buffer before
-        /// swapping. Version moves only when the rings changed.
-        /// </summary>
         public void Rebuild(float level)
         {
             if (Hq == null) return;
@@ -185,7 +166,7 @@ namespace BoscaliSummer.Modules.Intel.Runtime
                     }
                     if (entry.Priority != KnownHostileFilter.PriorityAirDefence || entry.Profile < 0) continue;
                     bool alive = unit != null && !unit.disabled;
-                    // An RWR sees an emitter, so reading the emission is fair (spec §7).
+
                     entry.Emitting = alive && unit.HasRadarEmission();
                     if (alive) entry.Static = IsStatic(unit, entry.Class);
                     if (n < inputs.Length) inputs[n++] = ToInput(in entry, level);
@@ -195,7 +176,7 @@ namespace BoscaliSummer.Modules.Intel.Runtime
                 for (int i = 0; i < launches.Count && n < inputs.Length; i++)
                 {
                     LaunchEntry launch = launches[i];
-                    // A launcher the faction already knows draws its own ring.
+
                     if (known.TryFind(launch.OwnerId, out _)) continue;
                     inputs[n++] = new RingInput
                     {
@@ -258,7 +239,6 @@ namespace BoscaliSummer.Modules.Intel.Runtime
             }
             catch (Exception e)
             {
-                // Never throw into vanilla's tracking RPC.
                 Fault(e);
             }
         }
@@ -268,8 +248,6 @@ namespace BoscaliSummer.Modules.Intel.Runtime
             expectedTracking--;
             try
             {
-                // Vanilla forgets a tracked unit when it dies or changes side. A pre-war site that
-                // dies while tracked therefore leaves here: the observer saw it go.
                 known.Remove(id.Id);
             }
             catch (Exception e)
@@ -314,10 +292,6 @@ namespace BoscaliSummer.Modules.Intel.Runtime
             }));
         }
 
-        /// <summary>
-        /// A missile entered this faction's tracking (MissileWarning pushes it there). If a
-        /// surface unit of another faction fired an anti-air missile, remember where from.
-        /// </summary>
         private void RecordLaunch(Missile missile, float level)
         {
             if (!UnitRegistry.TryGetUnit(missile.ownerID, out Unit owner) || owner == null || owner.disabled) return;

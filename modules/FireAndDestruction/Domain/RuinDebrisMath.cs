@@ -2,19 +2,11 @@ using System;
 
 namespace BoscaliSummer.Modules.FireAndDestruction.Domain
 {
-    /// <summary>
-    /// One ballistic drop onto an 8×8 height field. The shard then rests.
-    /// No Unity and no physics scene: a city of ruins must not wake rigidbodies.
-    /// </summary>
     internal static class RuinDebrisMath
     {
         internal const int MaxPiles = 6;
         internal const float Gravity = 9.8f;
 
-        /// <summary>
-        /// Shoves a resting shard along a flat push and holds it on a leash around its rest
-        /// point. Returns a yaw in degrees so the shove reads as a twist, not a teleport.
-        /// </summary>
         internal static float Kick(
             ref float x, ref float z, float pushX, float pushZ, float power,
             float homeX, float homeZ, float leash)

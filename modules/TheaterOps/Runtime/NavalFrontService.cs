@@ -10,8 +10,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.TheaterOps.Runtime
 {
-    /// <summary>Host-only destinations for uncommanded ships. ShipAI still owns combat,
-    /// pathfinding, steering and the response to explicit UnitCommand orders.</summary>
     internal sealed class NavalFrontService : MonoBehaviour, ISceneService
     {
         internal static NavalFrontService Active { get; private set; }
@@ -51,7 +49,6 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
             NavalFrontChooseTargetPatch.Reset();
         }
 
-        /// <summary>Refresh at each host review. The task expires if its operation stops reviewing.</summary>
         internal void SetObjective(FactionHQ hq, string key, GlobalPosition position, NavalRole role)
         {
             if (!Enabled || hq == null || hq.faction == null || string.IsNullOrEmpty(key) ||
@@ -100,7 +97,6 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
             if (nextRoute.TryGetValue(ship, out float next) && now < next) return false;
             if (nextRoute.Count >= MaximumShips && !nextRoute.ContainsKey(ship))
             {
-                // Ships despawn during missions; reclaim their entries before refusing new ones.
                 var stale = new List<Ship>();
                 foreach (KeyValuePair<Ship, float> entry in nextRoute)
                     if (entry.Key == null || now - entry.Value > TaskSeconds) stale.Add(entry.Key);
@@ -127,7 +123,6 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
         }
 
         private bool Enabled => settings != null && settings.Enabled.Value && GameAccess.IsServer();
-
     }
 
     [HarmonyPatch(typeof(ShipAI), "ChooseTarget")]
@@ -135,7 +130,7 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
     {
         private static readonly MethodInfo SetDestination =
             AccessTools.Method(typeof(ShipAI), "SetDestination", new[] { typeof(GlobalPosition) });
-        // One exception disables routing; ResetForScene clears it so a failure in one mission does not outlive the scene (D8, N-25).
+
         internal static bool Failed;
 
         internal static void Reset() => Failed = false;
@@ -159,8 +154,7 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
             try
             {
                 SetDestination.Invoke(__instance, new object[] { destination });
-                // SetDestination changes the path only. Steer applies throttle only outside holding;
-                // a stale attacking state can also stop at its old standoff distance.
+
                 __instance.state = ShipAI.ShipAIState.navigating;
             }
             catch (Exception exception)

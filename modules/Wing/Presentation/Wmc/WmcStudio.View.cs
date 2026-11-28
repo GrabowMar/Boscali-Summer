@@ -8,12 +8,6 @@ using BoscaliSummer.Modules.Wing.Domain.Pure;
 using BoscaliSummer.Modules.Wing.Runtime;
 namespace BoscaliSummer.Modules.Wing.Presentation
 {
-    // SQUADRON › STUDIO's view on kit v2 (spec bezel v2 §5 SQUADRON › STUDIO; the 2026-10-05 Personnel File redesign), one flow: PILOT — the
-    // picker with ‹ › and the draft's chip, NEW · CLONE · DELETE · IMPORT · EXPORT · FOLDER in one row; the live aircrew ID card (the
-    // portrait, callsign, name, rank, radio and bio as they are edited); LOOK — the layer steppers, RANDOM LOOK; IDENTITY — CALLSIGN and
-    // NAME with RANDOM, RADIO; BIO with its counter, GENERATE and the field; the problem alert; SAVE · REVERT and RECRUIT / DISCHARGE; the
-    // SERVICE line. The portrait is art (a data image): it keeps its sprite inside the card's kit frame. No HEAR button: no voice-line
-    // player takes a draft's persona (VoicePacks plays a flying member's call), so a sample would be made up.
     internal sealed partial class WmcStudio
     {
         private static readonly LookLayer[] Layers = { LookLayer.Body, LookLayer.Face, LookLayer.Hair, LookLayer.Suit, LookLayer.Scene, LookLayer.Accessory };
@@ -42,7 +36,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
         {
             AvFlow f = flow;
 
-            // The pilot picker: ‹ NAME › and the draft's chip.
             f.Section(AvIcon.User, "PILOT");
             picker = f.Add(new PickerPart(f.Content, () => Step(-1), OpenPicker, () => Step(1)));
             picker.Prev.Help = "The previous pilot.";
@@ -65,10 +58,8 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             file[4].Help = "Write every saved pilot to Pilots/exported_pilots.json.";
             file[5].Help = "Open the Pilots folder.";
 
-            // The live aircrew ID card: it repaints as the draft is edited.
             idCard = f.Add(new WingIdCard(f.Content));
 
-            // Why SAVE cannot go; SAVE · REVERT and RECRUIT / DISCHARGE; SERVICE.
             problemAlert = f.Add(new AvAlert(f.Content));
             noteLines = f.Add(new WmcLines(f.Content, 1));
             AvControl[] verbs = f.Buttons(
@@ -85,7 +76,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             recruitButton.Help = StudioWords.RecruitTip;
             serviceLines = f.Add(new WmcLines(f.Content, 1));
 
-            // The layer steppers (the card above shows the result) and RANDOM LOOK.
             lookSection = f.Section(AvIcon.MoodSmile, "LOOK", "STEPS THE PORTRAIT");
             look = f.Add(new LookPart(f.Content, layerText, StepLook));
             for (int i = 0; i < Layers.Length; i++)
@@ -109,7 +99,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             Track(lookVerbs[1]);
             Track(lookVerbs[2]);
 
-            // CALLSIGN and NAME with RANDOM, then RADIO.
             f.Section(AvIcon.Typography, StudioWords.IdentityTitle);
             callsignField = f.Add(new WmcNameField(f.Content, "CALLSIGN", PilotText.CallsignChars, CommitCallsign,
                 "The callsign the wing and the radio use: letters, digits and hyphens, 14 at most. SAVE keeps it.", "CALLSIGN",
@@ -126,7 +115,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             Track(radioStepper.Minus);
             Track(radioStepper.Plus);
 
-            // BIO: its section with the counter, GENERATE and the field.
             bioSection = f.Section(AvIcon.Message2, StudioWords.BioTitle, StudioWords.BioCounter(0));
             AvControl generate = f.Buttons(new AvControl.Spec("GENERATE", GenerateBio, AvButtonStyle.Default, AvIcon.Refresh)).Controls[0];
             generate.Help = "A new bio in this pilot's radio voice.";
@@ -140,7 +128,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             if (tracked.Count < 20) tracked.Add(b);
         }
 
-        /// <summary>The fields take the draft's text when a new draft starts (never while typed in; never on the refresh).</summary>
         private void FillFields()
         {
             if (callsignField == null) return;
@@ -155,8 +142,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             bioField.SetText(draft?.Background ?? "");
             studioKey = int.MinValue;
         }
-
-        // ---------------------------------------------------------------- the picker
 
         private void EnsurePopup()
         {
@@ -182,7 +167,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             popup.Show(WmcPopup.Area(popupParent, picker.Pick.Rect, pickEntries.Count), pickEntries, Open);
         }
 
-        /// <summary>‹ and ›: the next pilot in the picker's order (asking before dropping edits, as a pick does).</summary>
         private void Step(int dir)
         {
             if (entries.Count == 0) return;
@@ -199,7 +183,7 @@ namespace BoscaliSummer.Modules.Wing.Presentation
         private void RefreshPicker()
         {
             int at = IndexOf(selected);
-            // The gate runs out by itself (3 s): its state is part of the key, or DELETE? would stay on the label.
+
             bool deleting = draftOriginal != null && deleteGate.IsArmed(draftOriginal, Time.unscaledTime);
             int key;
             unchecked
@@ -223,8 +207,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             deleteButton.Label = saved && deleting ? "DELETE?" : "DELETE";
             deleteButton.Help = saved ? "Delete this saved pilot (press twice). This mission keeps them." : "Only a saved pilot can be deleted.";
         }
-
-        // ---------------------------------------------------------------- the studio and the record
 
         private void RefreshStudio()
         {
@@ -274,8 +256,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             noteLines.Set(0, problem != null ? "" : !has ? StudioWords.NoPilot : state == DraftState.Edited ? "EDITED · SAVE keeps it, REVERT drops it" : "");
         }
 
-        /// <summary>The ID card from the draft: its words as typed, the rank its pilot holds (a saved record's XP, a live pilot's rank, else
-        /// ROOKIE), the barcode and number from the identity, and the bio's first lines.</summary>
         private void RefreshCard(bool has)
         {
             if (!has)
@@ -302,7 +282,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             idCard.Show(idFace);
         }
 
-        /// <summary>The draft's PNG portrait: under its callsign, else (a rename not saved yet) under the saved one.</summary>
         private Sprite FilePortrait() => draft == null ? null
             : PilotPortrait.FromFile(draft.Callsign) ?? (draftNew ? null : PilotPortrait.FromFile(draftOriginal));
 
@@ -322,7 +301,7 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             if (key == recordKey) return;
             recordKey = key;
             layout = true;
-            // RECRUIT a saved pilot not in this mission; DISCHARGE a free pilot of this mission (press twice).
+
             recruitReason = client ? StudioWords.ClientRecord
                 : draft == null ? StudioWords.NoPilot
                 : live == null && stored == null ? "Save the pilot first: RECRUIT adds a saved pilot to this mission."
@@ -337,9 +316,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
                 : StudioWords.NotSaved);
         }
 
-        // ---------------------------------------------------------------- parts
-
-        /// <summary>‹ [pilot ›] › and the draft's state chip on one 32 px line.</summary>
         private sealed class PickerPart : AvPart
         {
             private const float StepW = 34f, ChipW = 104f, Gap = AvGridTokens.Gap / 2f;
@@ -378,7 +354,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             }
         }
 
-        /// <summary>The six layer steppers in two columns (the ID card above shows the portrait they change).</summary>
         private sealed class LookPart : AvPart
         {
             public readonly AvStepper[] Steppers = new AvStepper[6];

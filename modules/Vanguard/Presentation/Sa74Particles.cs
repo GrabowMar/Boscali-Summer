@@ -8,8 +8,6 @@ using UnityEngine.Rendering;
 
 namespace BoscaliSummer.Modules.Vanguard.Presentation
 {
-    /// <summary>Map-scale shock condensation, boiling dust and incandescent debris around the true mushroom volume.
-    /// Particle poses are derived from site age, so late snapshots and acceptance age jumps show the same effect immediately.</summary>
     [DefaultExecutionOrder(1900)]
     internal sealed class Sa74Particles : MonoBehaviour, ISceneService
     {
@@ -39,7 +37,7 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
         internal static int EjectaParticles { get; private set; }
         internal static int DustParticles { get; private set; }
         internal static int PressureParticles { get; private set; }
-        /// <summary>The pose rate the newest rig last used: 0 in the fast first 30 s, then Domain/Sa74MushroomShape's 20 Hz.</summary>
+
         internal static float PoseInterval { get; private set; }
 
         private enum Kind { PressureMist, Condensation, GroundDust, Ejecta, StemDust, SettlingDust, PressureShell }
@@ -114,15 +112,14 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
             foreach (Rig rig in rigs)
             {
                 float age = Mathf.Max(0f, Time.time - rig.Site.Started);
-                // Paired with the shader's rise: the dust column climbs at the same majestic pace as the volumetric head.
+
                 float growth = Domain.Sa74MushroomShape.Growth(age);
                 float height = 7000f + 51000f * growth;
                 float radius = Sa74Fallout.FrontRadius(age);
                 OuterRadius = Mathf.Max(OuterRadius, radius);
                 Vector3 origin = Datum.origin.InverseTransformPoint(rig.Site.Position.ToLocalPosition());
                 rig.Root.transform.position = rig.Site.Position.ToLocalPosition();
-                // The settled cloud re-poses at Domain/Sa74MushroomShape's throttled rate; poses stay age-derived,
-                // so captures and aged snapshots show the same state instantly between re-poses.
+
                 bool pose = age < Domain.Sa74MushroomShape.FastPoseSeconds || Time.time >= rig.NextPose;
                 PoseInterval = Domain.Sa74MushroomShape.PoseInterval(age);
                 foreach (Layer layer in rig.Layers)
@@ -151,7 +148,7 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
             var root = new GameObject("SA-74N cinematic shock / " + site.Id);
             root.transform.SetParent(Datum.origin, false);
             root.transform.position = site.Position.ToLocalPosition();
-            // A burst whose surface is the sea lofts white spray and mist instead of brown dirt (matches Sa74Mushroom).
+
             Vector3 at = site.Position.ToLocalPosition();
             return new Rig { Site = site, Root = root, Wet = at.y - site.GroundClearance <= Datum.LocalSeaY + 1f, Layers = new[]
             {
@@ -224,12 +221,12 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
                 front = Mathf.Sqrt(Mathf.Max(0f, front * front - groundClearance * groundClearance));
             }
             float disperse = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(75f, 180f, age));
-            // Condensation is a transient humidity response behind the pressure boundary, never a luminous permanent torus.
+
             float condensationFade = Mathf.Exp(-age / 11f) *
                 (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(35f, 55f, age)));
             float arrival = Domain.Sa74BlastShape.ArrivalSeconds(Sa74Fallout.ShockRadius);
             float pressureFade = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(arrival, arrival + 20f, age));
-            // A layer that has faded out is emptied once, not rebuilt particle by particle every frame until the rig retires.
+
             bool gone = layer.Kind == Kind.Condensation ? condensationFade < .004f
                 : layer.Kind == Kind.PressureShell ? pressureFade <= 0f
                 : layer.Kind == Kind.PressureMist && pressureFade <= 0f && condensationFade < .004f;
@@ -261,7 +258,6 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
                     }
                     case Kind.PressureShell:
                     {
-                        // One continuous curved front bridges the billows. Its UV alpha feathers the bottom and top of the shell.
                         position = Vector3.zero;
                         size = front;
                         color = new Color(.93f, .96f, 1f, .20f * pressureFade * appear);
@@ -269,7 +265,6 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
                     }
                     case Kind.Condensation:
                     {
-                        // Cross-sections of the expanding sphere through two humid layers, rather than a ring floating under the cap.
                         float altitude = i % 2 == 0 ? 2200f : 5600f;
                         if (front <= altitude || condensationFade < .004f) continue;
                         angle = (i / 2f) * (Mathf.PI * 2f / 128f) + a * .018f;
@@ -282,7 +277,6 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
                     }
                     case Kind.GroundDust:
                     {
-                        // Three overlapping dirt masses: leading wall, broad turbulent wake, and a lingering blanket inside it.
                         int band = i % 3;
                         angle = (i / 3f) * (Mathf.PI * 2f / 384f) + b * .012f;
                         float roll = .5f + .5f * Mathf.Sin(age * (.15f + b * .08f) + angle * 3f);
@@ -313,7 +307,6 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
                     }
                     case Kind.Ejecta:
                     {
-                        // One finite launch, ballistic motion and cooling. Age never wraps to launch another firework.
                         float travel = age - a * 2.5f;
                         if (travel <= 0f || travel >= 50f) continue;
                         float horizontal = 250f + b * 550f, vertical = 360f + c * 480f;
@@ -333,7 +326,7 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
                         float lifeFade = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(rise * 7f)) *
                             (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.78f, 1f, rise)));
                         angle += age * (.015f + b * .008f) + rise * 4f;
-                        // Rides the surface of the shader's broad multi-megaton stem.
+
                         float radial = (1500f + growth * 9000f) * (1f + rise * .25f) + Mathf.Sin(angle * 4f + age * .08f) * 450f;
                         position = Ring(angle, radial, 250f + rise * height * .46f);
                         size = (1000f + a * 1800f) * (1f + rise * .35f);
@@ -370,8 +363,6 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
             layer.System.SetParticles(layer.Buffer, count);
             if (layer.GroundHeight != null && count > 0)
             {
-                // Simulation is paused: provide conservative bounds from the positions actually submitted,
-                // so an emitter-sized culling box cannot hide the manually posed wake.
                 Vector3 center = Datum.origin.TransformPoint((minimum + maximum) * .5f);
                 layer.Renderer.localBounds = new Bounds(layer.System.transform.InverseTransformPoint(center), maximum - minimum);
                 if (layer.Kind == Kind.GroundDust) debugDust = layer;
@@ -381,7 +372,7 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
         private static Vector3 GroundHug(Layer layer, int index, Vector3 point, float height)
         {
             Vector2 at = new Vector2(point.x, point.z);
-            // No per-frame allocation or full-map search: refresh a puff's terrain sample only after it travels 250 metres.
+
             if (groundQueries > 0 && (float.IsNaN(layer.GroundHeight[index]) || (layer.GroundAt[index] - at).sqrMagnitude > 250f * 250f))
             {
                 groundQueries--;
@@ -449,10 +440,9 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
                 for (int sector = 0; sector <= sectors; sector++)
                 {
                     float t = row / (float)rows, angle = sector * Mathf.PI * 2f / sectors;
-                    // Break the silhouette into rolling banks, keeping the lower lip continuous.
+
                     float edge = 1f + .16f * Mathf.Sin(angle * 7f) + .09f * Mathf.Sin(angle * 13f + .9f);
-                    // A thin broken condensation lip rides above the dense dust wake.
-                    // A broad luminous mesh here reads as a solid dome in the lateral view.
+
                     float elevation = (t - .18f) * .105f * edge + .007f * Mathf.Sin(angle * 8f);
                     int index = row * (sectors + 1) + sector;
                     vertices[index] = Ring(angle, Mathf.Cos(elevation), Mathf.Sin(elevation));
@@ -467,7 +457,7 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
                     triangles[triangle++] = a + 1; triangles[triangle++] = b; triangles[triangle++] = b + 1;
                 }
             var mesh = new Mesh { name = "SA-74N continuous pressure hemisphere", vertices = vertices, uv = uv, triangles = triangles };
-            mesh.RecalculateNormals(); mesh.RecalculateBounds(); mesh.UploadMeshData(false); // Native mesh-particle batching may read the shared vertex buffer.
+            mesh.RecalculateNormals(); mesh.RecalculateBounds(); mesh.UploadMeshData(false);
             return mesh;
         }
 

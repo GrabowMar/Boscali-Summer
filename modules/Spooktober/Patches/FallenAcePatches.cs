@@ -6,8 +6,6 @@ using HarmonyLib;
 
 namespace BoscaliSummer.Modules.Spooktober.Patches
 {
-    /// <summary>The ace's hull: damage resistance, the blink window and three lives (a vital hit with lives to spare is skipped and
-    /// reborn). Anyone else hit by the ace takes the gunnery perk. Hot path: one reference check while no ace is out.</summary>
     [HarmonyPatch(typeof(UnitPart), nameof(UnitPart.TakeDamage))]
     internal static class FallenAcePartDamagePatch
     {
@@ -28,11 +26,9 @@ namespace BoscaliSummer.Modules.Spooktober.Patches
         }
     }
 
-    /// <summary>The ace's pilot: the same resistance, and a killing wound with lives to spare is a rebirth.</summary>
     [HarmonyPatch(typeof(Pilot), nameof(Pilot.ApplyDamage))]
     internal static class FallenAcePilotDamagePatch
     {
-        // After Wing's WingPilotFatalDamagePatch and WingTakeoverPatches: all rewrite or read the same ref damage arguments.
         [HarmonyAfter("com.marci.boscalisummer.module.wing")]
         private static bool Prefix(Pilot __instance, ref float pierceDamage, ref float blastDamage, ref float fireDamage, ref float impactDamage,
                                    float ___hitPoints)
@@ -45,7 +41,6 @@ namespace BoscaliSummer.Modules.Spooktober.Patches
         }
     }
 
-    /// <summary>The ace's rounds on an enemy pilot take the gunnery perk too (Pilot.ApplyDamage below carries no dealer).</summary>
     [HarmonyPatch(typeof(Pilot), nameof(Pilot.TakeDamage))]
     internal static class FallenAcePilotGunPatch
     {
@@ -59,7 +54,6 @@ namespace BoscaliSummer.Modules.Spooktober.Patches
         }
     }
 
-    /// <summary>The ace never bails out of a flyable aircraft, and a bail-out from a wreck is a rebirth while it has lives to spare.</summary>
     [HarmonyPatch(typeof(Aircraft), nameof(Aircraft.StartEjectionSequence))]
     internal static class FallenAceEjectionPatch
     {
@@ -73,7 +67,6 @@ namespace BoscaliSummer.Modules.Spooktober.Patches
         }
     }
 
-    /// <summary>Phantom: a guided missile launched at the ace from beyond the phantom range aims off to one side.</summary>
     [HarmonyPatch(typeof(Missile), nameof(Missile.SetAimpoint))]
     internal static class FallenAcePhantomPatch
     {
@@ -86,11 +79,9 @@ namespace BoscaliSummer.Modules.Spooktober.Patches
         }
     }
 
-    /// <summary>The ace's combat AI hunts the director's target (vanilla never reads Pilot.SetPrimaryTarget) and breaks off in a Stalk.</summary>
     [HarmonyPatch(typeof(CombatAI), nameof(CombatAI.ChooseHQTarget))]
     internal static class FallenAceTargetPatch
     {
-        // After Wing's WingTargetPatch and WingSquad.AceTargetPatch: every postfix may rewrite __result; the ace's choice is the last.
         [HarmonyAfter("com.marci.boscalisummer.module.wing")]
         private static void Postfix(Unit searcher, List<WeaponStation> stationList, ref CombatAI.TargetSearchResults __result)
         {

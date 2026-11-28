@@ -8,8 +8,6 @@ namespace BoscaliSummer.Modules.Megaplane
 {
     internal enum RailgunPhase { Stowed, Opening, Lowering, Deployed, Homing, Raising, Closing }
 
-    /// <summary>The Trident's doors and elevator interlock before the gun can traverse. Stowing waits for the cradle and
-    /// recoil to return to their clearance positions. The native gun supplies the shot event on the owner and observers.</summary>
     internal sealed class MegaplaneRailgun : MonoBehaviour
     {
         private const float DoorPercent = 100f, DoorSwing = 154f, DoorRate = 40f, ElevatorRate = 1f / 5f, HomeRate = 30f;
@@ -130,7 +128,6 @@ namespace BoscaliSummer.Modules.Megaplane
 
         private void OnDestroy() => MegaplaneNet.UnregisterRailgun(this);
 
-        /// <summary>The host replicates the requested position. Each peer follows the same mechanical interlocks.</summary>
         internal void RemoteWant(bool value) { if (aircraft != null && !aircraft.IsServer) remoteWant = value; }
 
         internal void SetRemoteSelection(Player pilot, bool selected)
@@ -168,8 +165,7 @@ namespace BoscaliSummer.Modules.Megaplane
             {
                 WeaponStation station = turret != null ? turret.GetWeaponStation() : null;
                 Unit target = turret != null ? turret.GetTarget() : null;
-                // The native station RPC only updates client observers. Dedicated hosts receive the authenticated
-                // selection separately and retain the native local station as the pilot's own UI state.
+
                 bool remoteSelected = RemoteSelected;
                 if (!remoteSelected) remotePilot = null;
                 bool pilotSelected = remoteSelected || (aircraft.Player != null && aircraft.Player.IsLocalPlayer && Selected);

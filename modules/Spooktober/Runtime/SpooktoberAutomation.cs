@@ -12,19 +12,8 @@ using static BoscaliSummer.Core.Diagnostics.AutomationArgs;
 
 namespace BoscaliSummer.Spooktober
 {
-    /// <summary>
-    /// nomodkit single-player test hook (tests/ingame/spooktober.json); inert outside a sim run. Actions: status,
-    /// reset (fresh progress), spawn / defeat (boss = Kaiju|FallenAce|HellsArmy), dismiss,
-    /// hell_status / hell_enter (Hell's Army's gate; tests/ingame/spooktober-hell.json),
-    /// hell_infection_status / hell_city_breach_pose (bounded growth and native city setup; tests/ingame/spooktober-hell-infection*.json),
-    /// ace_status, ace_hurt (how = wound|eject|hull) and fake_join (on = true|false; tests/ingame/spooktober-ace.json), relaunch (a new mission:
-    /// progress re-read), rad (the look's readout), look (the free camera on the ace or the player) and
-    /// tune ("_Knob": value on every material wearing the look).
-    /// It writes the real progress entry, so a sim that must leave the install alone ends with reset.
-    /// </summary>
     public static class SpooktoberAutomation
     {
-        /// <summary>Command's MapRelief3D entry for hell_map_flat; set by SpooktoberModule.Install, cleared on its rollback.</summary>
         internal static BepInEx.Configuration.ConfigEntry<bool> MapRelief3D;
 
         public static Dictionary<string, object> Step(Dictionary<string, object> args)
@@ -39,11 +28,11 @@ namespace BoscaliSummer.Spooktober
                 case "status":
                     break;
                 case "reset":
-                    // As if the hidden config entry had never been written.
+
                     if (SpookBosses.Settings == null) return Failure("SpooktoberAutomation", action, "Spooktober module not installed");
                     SpookBosses.Settings.Progress.Value = "";
                     SpookStore.Init(SpookBosses.Settings);
-                    SpookBosses.Dismiss(); // and nothing left on the field: the next scenario starts clean
+                    SpookBosses.Dismiss();
                     infectionCityTarget = null;
                     flightParts.Clear();
                     break;
@@ -51,7 +40,7 @@ namespace BoscaliSummer.Spooktober
                 case "defeat":
                     if (!Parse(Text(args, "boss"), out SpookBoss boss)) return Failure("SpooktoberAutomation", action, "boss must be Kaiju, FallenAce or HellsArmy");
                     if (action == "spawn") { message = SpookBosses.Spawn(boss); break; }
-                    // Seeds the chain directly, whatever the menu would allow: the sim says the boss fell.
+
                     message = SpookStore.Current.RecordDefeat(boss) ? "recorded" : "already on record";
                     SpookStore.Save();
                     break;
@@ -63,12 +52,11 @@ namespace BoscaliSummer.Spooktober
                 case "ace_hurt":
                     return AceStatus(action, AceHurt(Text(args, "how") ?? "wound"));
                 case "fake_join":
-                    // A single-player sim cannot connect a client: pretend one joined (on = true) or left again (on = false). The
-                    // director evicts the ace and GHOST on its next frame.
+
                     GhostSide.FakeRemote = Bool(args, "on");
                     return AceStatus(action, GhostSide.FakeRemote ? "a remote player is connected (fake)" : "no remote player");
                 case "relaunch":
-                    // As if the game were restarted into a new mission: progress read back from the config entry.
+
                     if (SpookBosses.Settings == null) return Failure("SpooktoberAutomation", action, "Spooktober module not installed");
                     SpookStore.Init(SpookBosses.Settings);
                     break;
@@ -77,7 +65,7 @@ namespace BoscaliSummer.Spooktober
                 case "look":
                     return Look(args);
                 case "hell":
-                    // The hell look on every unit but the player's within "radius" m of the player (a look check before the faction exists).
+
                     if (!GameManager.GetLocalAircraft(out Aircraft seat)) return Failure("SpooktoberAutomation", action, "no seated aircraft");
                     float reach = Number(args, "radius", 5000f);
                     var recruits = new List<Unit>();
@@ -111,7 +99,7 @@ namespace BoscaliSummer.Spooktober
                 case "hell_city_breach_pose":
                     return CityBreachPose(action);
                 case "hell_enter":
-                    // As if the host flew through the portal (HellRules.Crossed is pinned by the unit tests).
+
                     if (!HellGate.Alive) return Failure("SpooktoberAutomation", action, "no gate open");
                     HellGate.Enter();
                     return HellStatus(action, "entered");
@@ -139,7 +127,7 @@ namespace BoscaliSummer.Spooktober
                 case "hell_assault_base":
                     return HellStatus(action, AssaultBase());
                 case "portal":
-                    // A portal "distance" m ahead of the player at its altitude + "height", facing it; "close": true shuts them all.
+
                     if (Bool(args, "close")) { HellPortal.CloseAll(); message = "closed"; break; }
                     if (!GameManager.GetLocalAircraft(out Aircraft from)) return Failure("SpooktoberAutomation", action, "no seated aircraft");
                     Vector3 ahead = Vector3.ProjectOnPlane(from.transform.forward, Vector3.up).normalized;
@@ -148,8 +136,7 @@ namespace BoscaliSummer.Spooktober
                     message = "portals open: " + HellPortal.Count;
                     break;
                 case "tune":
-                    // Every "_Name": number arg set on every material wearing the look (live A/B of the shader's knobs); "shader"
-                    // picks Boscali/RadGhost (default), Boscali/Hellfire or Boscali/HellPortal.
+
                     string tunedShader = Text(args, "shader") ?? "Boscali/RadGhost";
                     var tuned = new HashSet<Material>();
                     foreach (Renderer r in UnityEngine.Object.FindObjectsOfType<Renderer>())
@@ -165,7 +152,6 @@ namespace BoscaliSummer.Spooktober
             return Status(action, message);
         }
 
-        // ---- FALLEN ACE (Task 9) -----------------------------------------------------------------------------------------------
         private static Airbase assaultedBase;
         private static FactionHQ assaultedOwner;
         private static int infectionPortal, matureMeshId, matureMeshBuilds;
@@ -175,7 +161,6 @@ namespace BoscaliSummer.Spooktober
         private static readonly Dictionary<UnitPart, float> flightParts = new Dictionary<UnitPart, float>();
         private static readonly AccessTools.FieldRef<Pilot, float> PilotHitPoints = AccessTools.FieldRefAccess<Pilot, float>("hitPoints");
 
-        /// <summary>A banked, steep descent crossing the ordinary portal threshold under native complex physics.</summary>
         private static Dictionary<string, object> FlightDive(string action)
         {
             if (HellGate.Portal == null || !GameManager.GetLocalAircraft(out Aircraft aircraft) || aircraft.disabled)
@@ -193,7 +178,6 @@ namespace BoscaliSummer.Spooktober
             return HellStatus(action, "native banked dive started above the portal");
         }
 
-        /// <summary>Position the pilot for the ordinary first 7 km site probe near an existing, live scene building.</summary>
         private static Dictionary<string, object> CityBreachPose(string action)
         {
             if (HellGate.Alive || !GameManager.GetLocalAircraft(out Aircraft own) || own == null || own.disabled)
@@ -219,7 +203,7 @@ namespace BoscaliSummer.Spooktober
                     for (int direction = 0; direction < 16; direction++)
                     {
                         Vector3 offset = Quaternion.Euler(0f, direction * 22.5f, 0f) * Vector3.forward * distance;
-                        // Put the normal site probe in the middle of its 20 m seed cell, away from rounding boundaries.
+
                         var desired = new GlobalPosition(Mathf.Round((target.x + offset.x) / 20f) * 20f, target.y,
                             Mathf.Round((target.z + offset.z) / 20f) * 20f);
                         if (!GroundPlacement.DryGround(desired.ToLocalPosition(), out Vector3 parcel)) continue;
@@ -238,7 +222,7 @@ namespace BoscaliSummer.Spooktober
                         Vector3 pilot = parcel - Vector3.forward * 7000f;
                         pilot.y = Datum.LocalSeaY + 3000f;
                         FallenAce.Relocate(own, pilot, Quaternion.Inverse(own.transform.rotation));
-                        // Keep the next normal spawn probe on this seed cell, even after a slow setup frame.
+
                         foreach (Rigidbody body in own.GetComponentsInChildren<Rigidbody>()) body.velocity = Vector3.zero;
                         if (own.partLookup != null)
                             foreach (UnitPart part in own.partLookup)
@@ -345,11 +329,7 @@ namespace BoscaliSummer.Spooktober
         }
         private static readonly AccessTools.FieldRef<Unit, Dictionary<PersistentID, float>> DamageCredit =
             AccessTools.FieldRefAccess<Unit, Dictionary<PersistentID, float>>("damageCredit");
-        /// <summary>Hurts the ace through the game's own methods. wound: a lethal Pilot.TakeDamage (impact damage, which armour does
-        /// not stop; an aircraft has no vital part, UnitPart.criticalPart is false on the FS-20, run 1: it dies when its pilot does or
-        /// bails out of a wreck): absorbed with lives to spare (reborn next frame), the death on the last. eject:
-        /// Aircraft.StartEjectionSequence on a flyable aircraft, which the ace refuses (no life lost). hull: a 21 % hit on one part
-        /// through UnitPart.TakeDamage, a solid hit that should make it blink away.</summary>
+
         private static string AceHurt(string how)
         {
             Aircraft ace = FallenAce.Current;
@@ -364,19 +344,16 @@ namespace BoscaliSummer.Spooktober
                     foreach (UnitPart part in ace.partLookup)
                         if (part != null && !part.IsDetached() && part.hitPoints > 50f)
                         {
-                            part.TakeDamage(0f, 0f, 0f, 0f, 60f, PersistentID.None); // 21 net at DamageScale 0.35
+                            part.TakeDamage(0f, 0f, 0f, 0f, 60f, PersistentID.None);
                             return "hull hit on " + part.name;
                         }
                     return "no part to hit";
                 default:
-                    pilot.TakeDamage(0f, 0f, 0f, 0f, 5000f, PersistentID.None); // 17x its 100 hit points at DamageScale 0.35
+                    pilot.TakeDamage(0f, 0f, 0f, 0f, 5000f, PersistentID.None);
                     return "lethal wound";
             }
         }
 
-        /// <summary>The evidence: lives, mood and its changes, blinks, rebirths, phantom veers, kills, gun refills, defeat and chain,
-        /// the GHOST registry counts, and the damage the ace's lives dealt to the host's side and to the others (Unit.damageCredit,
-        /// the game's own kill attribution, kept per attacker on the victim).</summary>
         private static Dictionary<string, object> AceStatus(string action, string message)
         {
             Aircraft ace = FallenAce.Current;
@@ -428,16 +405,11 @@ namespace BoscaliSummer.Spooktober
                 ["hit"] = string.Join("; ", hit),
             };
             Plugin.Logger.LogInfo("[Spooktober] ace " + Describe(result));
-            // Registers the ace with the sim, so a record op with "ace" in its ids tracks this life.
+
             if (ace != null) result["ids"] = new Dictionary<string, object> { ["ace"] = ace };
             return result;
         }
 
-        // ---- rad look (Task 10b) -------------------------------------------------------------------------------------------------
-
-        /// <summary>The look's evidence. The ace: its mesh renderers (root and the parts complex physics unparented) wearing
-        /// Boscali/RadGhost, how many of those sit outside the root, and any left bare. The kaiju: renderers wearing it (must be 0, it
-        /// looks normal). Every renderer in the scene still wearing it, and the live ember systems.</summary>
         private static Dictionary<string, object> Rad(string action)
         {
             int aceWorn = 0, aceApart = 0, aceBare = 0, kaijuWorn = 0, anywhere = 0, embers = 0, sparks = 0;
@@ -456,7 +428,7 @@ namespace BoscaliSummer.Spooktober
             Transform model = ModuleServices.TryGet(out IKaijuBoss boss) && boss.Body != null ? boss.Body.transform.Find("Model") : null;
             if (model != null)
                 foreach (Renderer r in model.GetComponentsInChildren<Renderer>(true))
-                    if (Ghosted(r)) kaijuWorn++; // the kaiju looks normal: always 0
+                    if (Ghosted(r)) kaijuWorn++;
             foreach (Renderer r in UnityEngine.Object.FindObjectsOfType<Renderer>())
                 if (Ghosted(r)) anywhere++;
             foreach (ParticleSystem ps in UnityEngine.Object.FindObjectsOfType<ParticleSystem>())
@@ -483,8 +455,6 @@ namespace BoscaliSummer.Spooktober
             return m != null && m.shader != null && m.shader.name == "Boscali/RadGhost";
         }
 
-        /// <summary>The free camera "distance" m from the ace (or, with "at": "player", the seated aircraft) on "bearing" deg off its
-        /// nose and "height" m above it, looking at it with a "fov" deg view (the look screenshots); the rad readout plus the range.</summary>
         private static Dictionary<string, object> Look(Dictionary<string, object> args)
         {
             string target = Text(args, "at");
@@ -502,14 +472,12 @@ namespace BoscaliSummer.Spooktober
             camera.SetCameraPosition(eye.ToGlobalPosition(), Quaternion.LookRotation(at - eye));
             camera.cameraVelocity = Vector3.zero;
             float fov = Number(args, "fov", 60f);
-            camera.SetDesiredFoV(fov, fov); // after the state switch, which resets the wanted FoV
+            camera.SetDesiredFoV(fov, fov);
             Dictionary<string, object> result = Rad("look");
             result["range"] = Vector3.Distance(eye, at);
             return result;
         }
 
-        /// <summary>Hell's Army on the map: members, their map icons and how many of those draw in the black ink, the open
-        /// portals and the HELLGATE signs showing.</summary>
         private static Dictionary<string, object> HellMap(string action, string message)
         {
             int icons = 0, violet = 0;
@@ -580,8 +548,6 @@ namespace BoscaliSummer.Spooktober
             result["territory_error_px"] = territoryWorst;
         }
 
-        /// <summary>The gate's evidence: open, waves, spawned, the army alive and on HELL, how many of it the host's side tracks and
-        /// how many of it are moving, HELL's tracks, the gate's range, fly-ins, defeat and the chain; "ids" registers the army.</summary>
         private static Dictionary<string, object> HellStatus(string action, string message)
         {
             GameManager.GetLocalHQ(out FactionHQ mine);
@@ -732,7 +698,6 @@ namespace BoscaliSummer.Spooktober
             result["player_body_spread"] = spread;
         }
 
-        /// <summary>A live Hell ground unit, else any live member (works with both authored hulls and the shader fallback).</summary>
         private static Transform FirstHell()
         {
             Transform any = null;

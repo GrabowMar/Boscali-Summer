@@ -2,10 +2,9 @@ using System;
 
 namespace BoscaliSummer.Modules.Support.Domain.Fronts
 {
-    /// <summary>One launch cue per bird and host event. Reconnect/faction history is quiet; clock corrections never replay it.</summary>
     internal sealed class SatelliteLaunchTracker
     {
-        private const float MaxAge = 20f, Tolerance = 1.5f; // wire log ages are rounded to whole seconds
+        private const float MaxAge = 20f, Tolerance = 1.5f;
         private readonly float[] seen = { float.NegativeInfinity, float.NegativeInfinity, float.NegativeInfinity };
         private readonly float[] expires = new float[3];
         private byte pending;
@@ -43,7 +42,7 @@ namespace BoscaliSummer.Modules.Support.Domain.Fronts
             }
             for (int i = 0; i < expires.Length; i++)
                 if (now >= expires[i]) pending &= (byte)~(1 << i);
-            if (!ready) return 0; // the independent OPS snapshot may still be bringing the live pad
+            if (!ready) return 0;
             byte launches = pending;
             pending = 0;
             return launches;

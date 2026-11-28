@@ -8,13 +8,11 @@ using BoscaliSummer.Modules.Wing.Networking;
 using BoscaliSummer.Modules.Wing.Configuration;
 using BoscaliSummer.Modules.Wing.Presentation;
 using BoscaliSummer.Core.Lifecycle;
-// Unity calls Awake, Update, FixedUpdate and OnDestroy by reflection.
+
 #pragma warning disable IDE0051
 
 namespace BoscaliSummer.Modules.Wing.Runtime
 {
-    /// <summary>A subsystem driven by <see cref="WingManager"/>. Services activate when a mission becomes
-    /// playable and deactivate on leaving it, so no mission state survives into menus.</summary>
     internal interface IWingService
     {
         string Name { get; }
@@ -24,8 +22,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
         void FixedTick(float dt);
     }
 
-    /// <summary>Persistent host that owns mission lifecycle and ticks services in registration order. A
-    /// service that throws is disabled for the rest of the mission instead of breaking the others.</summary>
     [DefaultExecutionOrder(10000)]
     internal sealed class WingManager : MonoBehaviour, ISceneService
     {
@@ -59,9 +55,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             if (active) Run(service, Phase.Activate, 0f);
         }
 
-        /// <summary>Scene reset is the mission teardown half only: services deactivate (bounded by the
-        /// registration list) and the next frame re-activates them when a mission is playable. Calling
-        /// it twice, or before the first mission, is a no-op.</summary>
         public void ResetForScene()
         {
             faulted.Clear();
@@ -86,8 +79,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             }
         }
 
-        /// <summary>The services are plain objects whose static <c>Instance</c> would otherwise outlive this host after a module
-        /// rollback (still reachable from Dev/Automation, holding the WMC panel's destroyed UI). They are deactivated by then.</summary>
         private void ReleaseServiceInstances()
         {
             for (int i = 0; i < services.Count; i++)
@@ -112,21 +103,19 @@ namespace BoscaliSummer.Modules.Wing.Runtime
 
         private void Update()
         {
-            // BoscaliMod applies the Wing patches after Install returns, so the manifest
-            // gap-check runs on the first frame instead, once, and only warns.
             if (!patchCheckDone)
             {
                 patchCheckDone = true;
                 PatchManifest.Verify();
             }
-            // The network is up before a mission is (the lobby): its hooks and hellos run regardless.
+
             try
             {
                 WingNet.Tick(Time.unscaledDeltaTime);
             }
             catch (Exception e)
             {
-                WingNet.Fail(e);   // review M6c I2: a transport fault must not stop the AI's tick
+                WingNet.Fail(e);
             }
             bool playable = InPlayableState;
             if (playable != active)
@@ -141,7 +130,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             for (int i = 0; i < services.Count; i++) Run(services[i], Phase.Tick, dt);
         }
 
-        // The map relief commits its view in LateUpdate (order 100); WMC's map layer follows it here (order 10000).
         private void LateUpdate()
         {
             WmcPanel panel = WmcPanel.Instance;
@@ -159,7 +147,7 @@ namespace BoscaliSummer.Modules.Wing.Runtime
         {
             active = true;
             faulted.Clear();
-            // Snapshot fidelity on mission entry; setting changes apply to the next mission.
+
             WingFidelity.Begin(WingSettings.Instance.Mode.Value);
             WingLog.Logger.LogInfo(new WingDiagnostic(WingDiagnosticEvent.MissionStarted,
                 WingFidelity.Mode == WingMode.Performance ? 1 : 0));
@@ -175,10 +163,8 @@ namespace BoscaliSummer.Modules.Wing.Runtime
 
         private enum Phase { Activate, Deactivate, Tick, FixedTick }
 
-        // Dispatch by phase rather than delegate so the per-frame path allocates nothing.
         private void Run(IWingService service, Phase phase, float dt)
         {
-            // A fault stops simulation, but must never suppress resource teardown.
             if (phase != Phase.Deactivate && faulted.Contains(service)) return;
             try
             {

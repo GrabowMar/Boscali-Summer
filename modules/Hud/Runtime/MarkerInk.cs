@@ -8,14 +8,6 @@ using UnityEngine.UI;
 
 namespace BoscaliSummer.Modules.Hud.Runtime
 {
-    /// <summary>
-    /// THE RANGE INK on the game's unit markers (AV LAYER 2.3): each marker's colour desaturates toward its own luma and dims with distance (<see cref="HudInk.Range"/>, 16 steps,
-    /// so the colour write, and the mesh rebuild, lands only on a step change). Re-tint only: never sprite, material, size, position or <c>image.enabled</c>.
-    /// The base colour is what the game (and the wing tint after it) last set in <c>UpdateColor</c> (<c>Patches/MarkerPatches.cs</c> -> <see cref="Capture"/>); an rgb some
-    /// other writer put on the image since (the wing tint's re-assert, the end of the 1 s fresh flash) becomes the base, alpha kept. Untouched (the game owns them): selected,
-    /// fresh, flashing (an inbound missile), hidden, any jamming. Full colour: a unit locking us right now (the "on you" fact is never faded).
-    /// Called from <see cref="ThirdPersonHudCenter"/>'s repair, between the marker's projection and its jamming distortion. Allocation-free.
-    /// </summary>
     internal static class MarkerInk
     {
         private sealed class Ink
@@ -30,14 +22,12 @@ namespace BoscaliSummer.Modules.Hud.Runtime
         private static readonly ConditionalWeakTable<HUDUnitMarker, Ink>.CreateValueCallback Make =
             m => new Ink { Base = m.image != null ? m.image.color : Color.white };
 
-        // Radars locking us (Aircraft.onRadarWarning with isTarget), newest per emitter: held HudThreats.LockHold like the LOCK lamp.
         private const int MaxLocks = 8;
         private static readonly Unit[] lockUnits = new Unit[MaxLocks];
         private static readonly float[] lockAt = new float[MaxLocks];
         private static float lastLock = float.NegativeInfinity;
         private static Aircraft watched;
 
-        /// <summary>The game's (and the wing tint's) colour for this marker, just set by <c>UpdateColor</c>.</summary>
         public static void Capture(HUDUnitMarker marker)
         {
             if (marker == null || marker.image == null) return;
@@ -46,7 +36,6 @@ namespace BoscaliSummer.Modules.Hud.Runtime
             ink.Wrote = true;
         }
 
-        /// <summary>Follow <paramref name="aircraft"/>'s radar warnings (null lets go).</summary>
         public static void Watch(Aircraft aircraft)
         {
             if (ReferenceEquals(watched, aircraft)) return;
@@ -65,7 +54,7 @@ namespace BoscaliSummer.Modules.Hud.Runtime
             Ink ink = Table.GetValue(marker, Make);
             Color now = image.color;
             if (ink.Wrote && (now.r != ink.Written.r || now.g != ink.Written.g || now.b != ink.Written.b))
-                ink.Base = new Color(now.r, now.g, now.b, ink.Base.a);      // another writer since ours: its rgb is the base now
+                ink.Base = new Color(now.r, now.g, now.b, ink.Base.a);
 
             Color target = ink.Base;
             if (!LockingUs(marker.unit))
@@ -79,7 +68,7 @@ namespace BoscaliSummer.Modules.Hud.Runtime
                     target = new Color(r.R, r.G, r.B, r.A);
                 }
             }
-            image.color = target;      // Graphic.color ignores an equal value: a rebuild only on a step change
+            image.color = target;
             ink.Written = target;
             ink.Wrote = true;
         }

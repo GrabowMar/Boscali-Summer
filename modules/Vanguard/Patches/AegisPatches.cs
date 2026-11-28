@@ -13,8 +13,6 @@ using UnityEngine.UI;
 
 namespace BoscaliSummer.Modules.Vanguard.Patches
 {
-    // AEGIS-3 CM: attach each pod's MountedMissile cells to their hardpoint and register one AegisCountermeasure
-    // per pod with CountermeasureManager instead of creating a WeaponStation in the weapons selector.
     [HarmonyPatch]
     internal static class AegisRegisterPatch
     {
@@ -42,8 +40,6 @@ namespace BoscaliSummer.Modules.Vanguard.Patches
         }
     }
 
-    // Keep the AEGIS countermeasure station after vanilla Flares/Jammer so index 0 stays Flares (default selection,
-    // PopFlares and GetFlareAmmoProportion). Runs identically on every peer, preserving activeIndex sync.
     [HarmonyPatch]
     internal static class AegisCountermeasureOrderPatch
     {
@@ -88,7 +84,6 @@ namespace BoscaliSummer.Modules.Vanguard.Patches
         }
     }
 
-    // Losing the selected pod's last station can leave the game's index beyond the end of the cycle.
     [HarmonyPatch]
     internal static class AegisCountermeasureRemovalPatch
     {
@@ -114,7 +109,6 @@ namespace BoscaliSummer.Modules.Vanguard.Patches
         }
     }
 
-    // The stock rearm loop paints each station in turn, leaving the last station's data on screen.
     [HarmonyPatch]
     internal static class AegisCountermeasureRearmPatch
     {
@@ -128,7 +122,6 @@ namespace BoscaliSummer.Modules.Vanguard.Patches
         }
     }
 
-    // The cockpit app treats every non-flare as a jammer; render AEGIS before it reads the capacitor.
     [HarmonyPatch]
     internal static class AegisIndicatorPatch
     {
@@ -171,7 +164,6 @@ namespace BoscaliSummer.Modules.Vanguard.Patches
         }
     }
 
-    // The stock station's final ammo update hides single charges; a dart count needs to show 1 and 0.
     [HarmonyPatch]
     internal static class AegisCombatHudPatch
     {
@@ -186,7 +178,7 @@ namespace BoscaliSummer.Modules.Vanguard.Patches
             if (active == null) return;
             if (AegisCountermeasureOrderPatch.StationsField?.GetValue(manager) is IList stations && manager.activeIndex < stations.Count &&
                 AegisCountermeasureOrderPatch.StationName(stations[manager.activeIndex]) != active.displayName)
-                active.UpdateHUD();      // a virtual station (such as supplemental chaff) owns its own readout
+                active.UpdateHUD();
             else manager.UpdateHUD();
         }
 
@@ -209,7 +201,6 @@ namespace BoscaliSummer.Modules.Vanguard.Patches
         }
     }
 
-    // StartMissile runs on every peer: the released dart's grid fins snap open from its age.
     [HarmonyPatch]
     internal static class AegisFinsPatch
     {

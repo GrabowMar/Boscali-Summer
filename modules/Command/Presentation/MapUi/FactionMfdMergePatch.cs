@@ -6,7 +6,6 @@ using UnityEngine.UI;
 
 namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 {
-    /// <summary>Keeps both native HQ controllers while offering one faction bezel.</summary>
     [HarmonyPatch]
     internal static class FactionMfdMergePatch
     {
@@ -29,8 +28,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             if (owner != __instance || currentScreen == null || otherScreen == null)
                 Discover(__instance);
 
-            // Vanilla expects its original screen at every button index. Give it that
-            // entry only for SetupButtons; the released slot remains claimable afterward.
             if (otherSlots != null && otherIndex >= 0 && otherIndex < otherSlots.Count &&
                 otherSlots[otherIndex] == null)
                 otherSlots[otherIndex] = otherScreen;
@@ -72,7 +69,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
         {
             if (otherSlots == null || otherIndex < 0 || otherIndex >= otherSlots.Count) return;
 
-            // Never evict another mod that claimed the former PALA slot.
             if (otherSlots[otherIndex] == otherScreen)
             {
                 otherSlots[otherIndex] = null;

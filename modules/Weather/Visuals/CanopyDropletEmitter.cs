@@ -4,11 +4,6 @@ using UnityEngine.Rendering;
 
 namespace BoscaliSummer.Modules.Weather.Visuals
 {
-    /// <summary>
-    /// Droplets adhered to the canopy glass: a small local-space particle system that
-    /// samples a verified glass submesh. Used only when the shader is unavailable;
-    /// unreadable native geometry fails closed rather than emitting a box in the cockpit.
-    /// </summary>
     internal sealed class CanopyDropletEmitter : MonoBehaviour
     {
         internal const int MaxDroplets = 256;
@@ -22,7 +17,7 @@ namespace BoscaliSummer.Modules.Weather.Visuals
         public void Initialize()
         {
             streakTexture = RainStreakMaterial.CreateTexture();
-            // These drops belong on nearby glass; only airborne rain should fade near the eye.
+
             dropMaterial = RainStreakMaterial.CreateMaterial(streakTexture, cameraFade: false);
             if (dropMaterial == null) return;
 
@@ -49,7 +44,6 @@ namespace BoscaliSummer.Modules.Weather.Visuals
             main.startColor = new Color(0.78f, 0.86f, 0.95f, 0.30f);
             main.gravityModifier = 0f;
 
-            // Explicit local-space drift: never depend on shape emission-direction defaults.
             var drift = ps.velocityOverLifetime;
             drift.enabled = true;
             drift.space = ParticleSystemSimulationSpace.Local;
@@ -83,8 +77,7 @@ namespace BoscaliSummer.Modules.Weather.Visuals
             if (ps == null) return;
             Renderer glass = surface.Renderer;
             if (glass != null) gameObject.layer = glass.gameObject.layer;
-            // Unity mesh particle emission requires CPU-readable geometry. No box-shaped
-            // spray inside the cockpit when native glass cannot provide a surface.
+
             if (glass == null || !glass.enabled || (surface.Lod != null && !glass.isVisible) ||
                 surface.Mesh == null || !surface.Mesh.isReadable || rainIntensity <= 0.02f)
             {
@@ -94,12 +87,10 @@ namespace BoscaliSummer.Modules.Weather.Visuals
 
             if (!ps.isPlaying) ps.Play();
 
-            // Track the glass without touching the vanilla hierarchy.
             transform.position = glass.transform.position;
             transform.rotation = glass.transform.rotation;
             transform.localScale = glass.transform.lossyScale;
 
-            // Only the selected glass triangles; never the opaque frame or a bounds box.
             var shape = ps.shape;
             shape.shapeType = ParticleSystemShapeType.Mesh;
             shape.mesh = surface.Mesh;
@@ -107,12 +98,11 @@ namespace BoscaliSummer.Modules.Weather.Visuals
             shape.useMeshMaterialIndex = true;
             shape.meshMaterialIndex = surface.Submesh;
 
-            // Fallback beads stay on the surface; only the shader can follow curved runoff.
             var main = ps.main;
             main.startSpeed = 0f;
             main.startLifetime = 1.6f;
             var drift = ps.velocityOverLifetime;
-            drift.enabled = false; // remain on the sampled surface; shader handles runoff
+            drift.enabled = false;
             float alpha = RainVisualMath.StreakAlpha(rainIntensity) * 0.9f;
             main.startColor = new Color(0.78f, 0.86f, 0.95f, alpha);
 

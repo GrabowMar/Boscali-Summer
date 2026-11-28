@@ -45,8 +45,7 @@ namespace BoscaliSummer.Modules.Gamemodes
         {
             GameModeKind kind = GamemodeRules.DetectMode(mission?.missionSettings?.description);
             if (kind == GameModeKind.None) return null;
-            // WarBox uses the existing operation, nation and command directors, with native flight/economy.
-            // MISC remains available as an explicit cheat console in every mode.
+
             if (kind == GameModeKind.WarBox) return ["combat"];
             var off = new List<string>(MissionProfile.BattlefieldModules)
                 { "wing", "skylark" };

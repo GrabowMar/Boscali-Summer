@@ -2,10 +2,6 @@ using BoscaliSummer.Core.Contracts;
 
 namespace BoscaliSummer.Modules.Intel.Domain
 {
-    /// <summary>
-    /// Known hostile ground power around a point: ground vehicles and buildings in the
-    /// faction's own list, statics always, mobile units only if seen within 600 s.
-    /// </summary>
     internal static class AreaIntelReader
     {
         public const float MobileMemorySeconds = 600f;

@@ -11,23 +11,15 @@ using UnityEngine.UI;
 
 namespace BoscaliSummer.Modules.Command.Presentation
 {
-    /// <summary>Range rings of the hovered map unit, drawn on the relief. The stock tooltip draws its
-    /// weapon and sensor circles on the flat sheet, which the relief pins and hides, so they land in the
-    /// wrong place there: while the relief draws, those circles are switched off and the same two ranges
-    /// are drawn as projected vector rings instead (solid: sensor reach, dashed: weapon reach).
-    /// Own-side nuclear exclusion zones get the same treatment: the stock circle sprite sits on the flat
-    /// sheet, so on the relief it is hidden and the zone is drawn here as a heavy projected ring.</summary>
     internal sealed class ThreatMapOverlay : MonoBehaviour, ISceneService
     {
         private const int MaxZones = 8;
         private const int MaxEmitters = 1 + MaxZones;
         private const float MinimumDrawableRadius = 1f;
 
-        /// <summary>The stock exclusion circles (<c>DynamicMap.DisplayExclusionZone</c>), hidden while the relief draws.</summary>
         private static readonly System.Collections.Generic.List<GameObject> nativeZones = new System.Collections.Generic.List<GameObject>(4);
         private static bool nativeZonesHidden;
 
-        /// <summary>One unit's two ranges (or one exclusion zone), kept from the range pass to the bake.</summary>
         private struct Sample
         {
             public Vector3 Position;
@@ -54,7 +46,6 @@ namespace BoscaliSummer.Modules.Command.Presentation
         private readonly Sample[] samples = new Sample[MaxEmitters];
         private bool initialized;
 
-        /// <summary>The hovered unit's sensor reach in kilometres; 0 when nothing with a sensor is hovered.</summary>
         public float HoverSensorKm { get; private set; }
 
         public void Configure(CommandSettings config)
@@ -98,19 +89,15 @@ namespace BoscaliSummer.Modules.Command.Presentation
                 return;
             }
 
-            // The flat map's own circles are right; only the relief needs the replacement.
             bool relief = ModuleServices.TryGet(out IMapProjection projection) && projection.IsActive;
             bool shown = DynamicMap.mapMaximized && relief;
             SetShown(shown);
             if (!shown) return;
 
-            // The map regenerates its image on a scene change; stay on it when it does.
             if (rootRect.parent != dynamicMap.mapImage.transform) MapUiAccess.AttachInk(rootRect, dynamicMap);
             Refresh();
         }
 
-        /// <summary>The stock tooltip re-scales and re-enables its range circles in its own refresh
-        /// (they are the ones sized to one unit before scaling); switch them off after it.</summary>
         private void LateUpdate()
         {
             if (root == null || !root.activeSelf || !settings.ThreatHeat.Value) return;
@@ -122,7 +109,6 @@ namespace BoscaliSummer.Modules.Command.Presentation
 
         private static void HideRangeCircle(Image circle)
         {
-            // Airbase and factory progress dials reuse these images at 50-70 px; leave those alone.
             if (circle != null && circle.enabled && circle.rectTransform.sizeDelta == Vector2.one) circle.enabled = false;
         }
 
@@ -165,15 +151,13 @@ namespace BoscaliSummer.Modules.Command.Presentation
             root.SetActive(visible);
         }
 
-        // --------------------------------------------------------------- range pass
-
         private void Refresh()
         {
             int used = 0;
             HoverSensorKm = 0f;
             MapToolTip tip = ToolTipRef(dynamicMap);
             Unit unit = tip != null && tip.isActiveAndEnabled && HoverRef(tip) is UnitMapIcon icon ? icon.unit : null;
-            // The stock tooltip shows an aircraft's rings to its own side only, and none for a missile.
+
             FactionHQ hq = dynamicMap.HQ;
             if (settings.ThreatHeat.Value && unit != null && !unit.disabled && !(unit is Missile) &&
                 (!(unit is Aircraft) || hq == null || unit.NetworkHQ == hq) && MapUiAccess.TryPosition(unit, dynamicMap.HQ, out Vector3 position))
@@ -186,7 +170,7 @@ namespace BoscaliSummer.Modules.Command.Presentation
                     HoverSensorKm = sensor * 0.001f;
                 }
             }
-            // The stock map shows a zone only to the side that launched it, for as long as the weapon lives.
+
             if (hq != null)
                 foreach (NuclearOption.ExclusionZone zone in hq.GetExclusionZones())
                 {
@@ -198,10 +182,8 @@ namespace BoscaliSummer.Modules.Command.Presentation
                 graphic.SetSource(samples, used, dynamicMap, settings != null ? settings.OverlayOpacity.Value : .65f);
         }
 
-        /// <summary>The stock tooltip's sensor figure: the longest radar range, else the longest visual range.</summary>
         private static float SensorRange(Unit unit)
         {
-            // ponytail: walks the hovered unit's hierarchy every frame; one unit, cache it if it ever shows in a profile.
             float best = 0f;
             foreach (TargetDetector detector in unit.GetComponentsInChildren<TargetDetector>())
             {
@@ -211,8 +193,6 @@ namespace BoscaliSummer.Modules.Command.Presentation
             return float.IsFinite(best) ? best : 0f;
         }
 
-        /// <summary>The stock tooltip's weapon figure: an aircraft's selected station, else the longest
-        /// anti-air or anti-missile station.</summary>
         private static float WeaponRange(Unit unit)
         {
             if (unit is Aircraft aircraft)
@@ -282,7 +262,6 @@ namespace BoscaliSummer.Modules.Command.Presentation
                     Sample site = sites[i];
                     if (site.ZoneRadius > 0f)
                     {
-                        // Heavier than a sensor ring, with a dashed inner ring so it reads as an area, not a range.
                         Ring(vh, site.Position, site.ZoneRadius, false, radar, projection, active, scale, 2.2f);
                         Ring(vh, site.Position, site.ZoneRadius * .92f, true, radar, projection, active, scale);
                         continue;
@@ -305,8 +284,7 @@ namespace BoscaliSummer.Modules.Command.Presentation
                 IMapProjection projection, bool active, float scale, float width = 1f)
             {
                 if (!float.IsFinite(radius) || radius < MinimumDrawableRadius) return;
-                // Screen-space chord error below a fraction of a pixel at normal map scales.
-                // ponytail: 160 stations per envelope; bounded below 43000 vertices for 32 dual-sensor sites.
+
                 int segments = Mathf.Clamp(Mathf.CeilToInt(Mathf.Sqrt(radius * map.mapDisplayFactor * scale) * 6f), 48, 160);
                 int run = 0;
                 for (int i = 0; i <= segments; i++)
@@ -339,7 +317,6 @@ namespace BoscaliSummer.Modules.Command.Presentation
     [HarmonyPatch(typeof(DynamicMap), nameof(DynamicMap.DisplayExclusionZone))]
     internal static class ExclusionZoneCirclePatch
     {
-        // The game instantiates the circle as the icon layer's last child and keeps no reference to it.
         [HarmonyPostfix]
         private static void Postfix(DynamicMap __instance)
         {

@@ -4,7 +4,6 @@ using BoscaliSummer.Core.Math;
 
 namespace BoscaliSummer.Modules.Weather.Domain
 {
-    /// <summary>The tape identity (spec 3.2) as plain values: everything <see cref="WeatherTape.Generate"/> reads, and nothing else.</summary>
     internal readonly struct TapeInputs
     {
         public TapeInputs(uint seed, byte story, byte skyPin, byte layoutSalt, byte missionClass, float openingBase, uint id, byte climate = 0)
@@ -12,22 +11,18 @@ namespace BoscaliSummer.Modules.Weather.Domain
 
         public readonly uint Seed, Id;
         public readonly byte Story, SkyPin, LayoutSalt, MissionClass;
-        /// <summary>The map's climate (<see cref="WeatherClimate"/> id), 0 = none: the stories it favours and whether the tape may hold storms.</summary>
+
         public readonly byte Climate;
         public readonly float OpeningBase;
 
         public static TapeInputs From(WeatherKey k) => new TapeInputs(k.Seed, k.Story, k.SkyPin, k.LayoutSalt, k.MissionClass, Quantised(k.OpeningBase), k.TapeId, k.Climate);
 
-        /// <summary>The opening base in the 10 m steps <see cref="WeatherKey.TapeId"/> hashes it in: Generate must read what the identity sees, or two keys with one TapeId (1501 m and 1504 m)
-        /// would generate different tapes and the cache would hand each peer whichever came first.</summary>
         private static float Quantised(float openingBase) =>
             (float)(Math.Round(openingBase / WeatherKey.OpeningBaseStep, MidpointRounding.AwayFromZero) * WeatherKey.OpeningBaseStep);
 
-        /// <summary>Same value as <see cref="WeatherKey.LayoutSeed"/>.</summary>
         public uint LayoutSeed => Deterministic.Hash((int)Seed, LayoutSalt, 0x4C41, 0x5EED);
     }
 
-    /// <summary>One keyframe: a sky instance that holds from its start boundary (the ramp midpoint <see cref="S"/>, 0 for the first) to the next.</summary>
     internal readonly struct TapeKeyframe
     {
         public TapeKeyframe(float s, float width, in SkyParams sky, LowGenus genus, bool hasLow, int skyIndex, int segment)
@@ -42,7 +37,6 @@ namespace BoscaliSummer.Modules.Weather.Domain
         public float RampEnd => S + 0.5f * Width;
     }
 
-    /// <summary>A role block of the story, for the console strip and the tests: where it starts and ends along the tape (ramp midpoints).</summary>
     internal readonly struct TapeSegment
     {
         public TapeSegment(string label, Role role, WeatherRegimeType cls, float s0, float s1, int story, int firstKeyframe)
@@ -54,7 +48,6 @@ namespace BoscaliSummer.Modules.Weather.Domain
         public readonly int Story, FirstKeyframe;
     }
 
-    /// <summary>A front of the tape: s_lead and s_main are ramp starts (spec 5.1), Dpre = s_main - s_lead.</summary>
     internal readonly struct TapeFront
     {
         public TapeFront(int story, float sLead, float sMain, int marker) { Story = story; SLead = sLead; SMain = sMain; Marker = marker; }
@@ -63,11 +56,6 @@ namespace BoscaliSummer.Modules.Weather.Domain
         public float Dpre => SMain - SLead;
     }
 
-    /// <summary>
-    /// The weather tape (spec 5): a one-dimensional picture along s, a pure function of the tape identity. Stories become segments, segments become
-    /// keyframes (sky instances) blended by contrast-scaled ramps, front markers sit on chosen boundaries, and one shared meander bends every
-    /// boundary into a parallel wavy line. Immutable once generated and cached by <see cref="WeatherKey.TapeId"/>.
-    /// </summary>
     internal sealed class WeatherTape
     {
         public const float SpanMetres = BakedTape.SpanMetres;
@@ -87,17 +75,15 @@ namespace BoscaliSummer.Modules.Weather.Domain
         public float MeanderAmplitude { get; private set; }
         public float MeanderWavelength { get; private set; }
         public float MeanderPhase { get; private set; }
-        /// <summary>The opening run's end boundary (ramp midpoint) in metres; 0 when there is no run (a pinned story or sky).</summary>
+
         public float OpeningEnd { get; private set; }
-        /// <summary>True when the first story is a front (the front rule, or a pinned front-bearing story): Solve may place a front opening.</summary>
+
         public bool OpensWithFront { get; private set; }
         public bool HasFront => Fronts.Length > 0;
         public WeatherRegimeType OpeningClass { get; private set; }
 
-        /// <summary>The baked array and texture source (spec 7.2), built on first use and shared by every field.</summary>
         public BakedTape Baked { get { lock (bakeLock) return baked ??= TapeBaker.Bake(this); } }
 
-        /// <summary>The library index (0-based) of the sky showing at position s: the plateau's keyframe, or the nearer side of a ramp.</summary>
         public int SkyIndexAt(float s)
         {
             int ramp = TapeBaker.RampAt(Keyframes, s);
@@ -108,11 +94,8 @@ namespace BoscaliSummer.Modules.Weather.Domain
         public TapeFrame Frame(float headingDeg, float offsetMetres, NoiseXform noise = null) =>
             new TapeFrame(headingDeg, offsetMetres, MeanderAmplitude, MeanderWavelength, MeanderPhase, noise);
 
-        // ---- cache -----------------------------------------------------------------------------
-
         private static readonly List<WeatherTape> Cache = new List<WeatherTape>();
 
-        /// <summary>The tape of a key: a 4-entry LRU behind a lock, so the main field, the forecast field, the lightning slots and the workers share one object.</summary>
         public static WeatherTape For(WeatherKey key)
         {
             lock (Cache)
@@ -130,7 +113,6 @@ namespace BoscaliSummer.Modules.Weather.Domain
             WeatherTape made = Generate(TapeInputs.From(key));
             lock (Cache)
             {
-                // Two threads may both have missed: the first to insert wins and the other shares its object (and its bake).
                 for (int i = 0; i < Cache.Count; i++)
                     if (Cache[i].Inputs.Id == key.TapeId) return Cache[i];
                 Cache.Insert(0, made);
@@ -139,13 +121,11 @@ namespace BoscaliSummer.Modules.Weather.Domain
             return made;
         }
 
-        // ---- generation ------------------------------------------------------------------------
-
         private struct Block
         {
-            public int Sky;                // 0-based library index
-            public float Km;               // nominal length
-            public int Segment;            // index into the segment list
+            public int Sky;
+            public float Km;
+            public int Segment;
             public bool Lead, Main;
             public MarkerKind? Marker;
             public float MarkerStrength;
@@ -157,7 +137,7 @@ namespace BoscaliSummer.Modules.Weather.Domain
         {
             var tape = new WeatherTape(inputs);
             uint layout = inputs.LayoutSeed;
-            // Picks hash the seed, the salt and the mission class only: the opening base never changes which sky is picked (spec 5.1).
+
             uint root = unchecked((uint)Deterministic.Hash((int)inputs.Seed, inputs.LayoutSalt, inputs.MissionClass, 0x7A9E));
             float U(int a, int b = 0, int c = 0) => WeatherMath.Hash01(root, a, b, c);
 
@@ -168,12 +148,11 @@ namespace BoscaliSummer.Modules.Weather.Domain
             bool pinnedSky = inputs.SkyPin < SkyLibrary.Count;
             bool pinnedStory = !pinnedSky && inputs.Story < WeatherStories.Count;
             WeatherRegimeType cls = inputs.MissionClass < WeatherKey.ClassCount ? (WeatherRegimeType)inputs.MissionClass : NoClass(inputs.Seed);
-            // A climate with no storms (the arctic) never opens on one: the remap at capture cannot pick Storm, this covers a class set by hand.
+
             byte climate = inputs.Climate;
             if (cls == WeatherRegimeType.Storm && !WeatherClimate.Storms(climate)) cls = WeatherRegimeType.Overcast;
             tape.OpeningClass = cls;
 
-            // A tape has about 70 blocks and 55 segments (at most a few more than 120 and 80): room for them up front, not four or five doublings of each list.
             var blocks = new List<Block>(128);
             var segments = new List<SegmentRow>(64);
             int openingSky = -1;
@@ -204,7 +183,6 @@ namespace BoscaliSummer.Modules.Weather.Domain
                 }
                 if (!pinnedStory)
                 {
-                    // Stories end at 2600 km (positions grow a little when the ramps lengthen a segment) (the block that crosses it is cut), then the high-pressure tail: at least 300 km, the last keyframe holds beyond it.
                     float run = 0f;
                     int keep = 0;
                     while (keep < blocks.Count && run < 2600f) run += blocks[keep++].Km;
@@ -222,7 +200,6 @@ namespace BoscaliSummer.Modules.Weather.Domain
 
         private static WeatherRegimeType NoClass(uint seed)
         {
-            // No authored class (a fixture): missions open flyable, mostly fair skies.
             float roll = WeatherMath.Hash01(seed, 7, 1);
             if (roll < 0.20f) return WeatherRegimeType.Clear;
             if (roll < 0.55f) return WeatherRegimeType.Fair;
@@ -256,7 +233,7 @@ namespace BoscaliSummer.Modules.Weather.Domain
                         sky = seg.Pool[at];
                     }
                     previous = sky;
-                    // No storms in this climate: the pool's storm sky gives way to an overcast one, picked from the same hash on every peer.
+
                     if (!storms && SkyLibrary.ClassOf(sky - 1) == WeatherRegimeType.Storm)
                         sky = SkyLibrary.PickOpening(WeatherRegimeType.Overcast, Deterministic.Hash((int)root, 20 + round, j * 8 + b, story)) + 1;
                     var block = new Block { Sky = sky - 1, Km = km / n, Segment = row };
@@ -281,7 +258,7 @@ namespace BoscaliSummer.Modules.Weather.Domain
             int n = blocks.Count;
             uint root = unchecked((uint)Deterministic.Hash((int)Inputs.Seed, Inputs.LayoutSalt, Inputs.MissionClass, 0x7A9E));
             var skies = new SkyParams[n];
-            // Instances. The opening base reaches the opening run (auto) or the keyframes that start inside the first 250 km (a pinned story); a pinned sky is its own.
+
             float start = 0f;
             for (int i = 0; i < n; i++)
             {
@@ -292,7 +269,6 @@ namespace BoscaliSummer.Modules.Weather.Domain
                 start += blocks[i].Km;
             }
 
-            // Ramp widths, then positions: a segment is never shorter than half the sum of its two ramps, 12 km, or the clearance of a marker on either side.
             var width = new float[n + 1];
             for (int i = 1; i < n; i++)
                 width[i] = RampWidth.Metres(skies[i - 1], skies[i], blocks[i].Marker.HasValue ? FrontLine.PeakRain(blocks[i].Marker.Value) : 0f);
@@ -334,9 +310,9 @@ namespace BoscaliSummer.Modules.Weather.Domain
                     else if (fronts.Count > 0 && float.IsNaN(fronts[fronts.Count - 1].SMain)) fronts[fronts.Count - 1] = new TapeFront(fronts[fronts.Count - 1].Story, fronts[fronts.Count - 1].SLead, main, -1);
                 }
             }
-            // The last round is cut at 3000 km: a lead whose main change never came is no front (Solve reads Fronts[0] only).
+
             fronts.RemoveAll(f => float.IsNaN(f.SMain));
-            // A front's marker is the first marker on or after its s_main.
+
             for (int f = 0; f < fronts.Count; f++)
             {
                 int m = -1;

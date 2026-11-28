@@ -3,10 +3,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.SeaStructures.Domain
 {
-    /// <summary>
-    /// The look of one section at a given health. Loose pieces fall away in a fixed order as hit points drop, so every
-    /// peer draws the same wreck from the hit points the game already replicates: nothing extra goes over the network.
-    /// </summary>
     internal static class SeaMesh
     {
         internal sealed class Data
@@ -16,13 +12,11 @@ namespace BoscaliSummer.Modules.SeaStructures.Domain
             public readonly List<int> Triangles = new List<int>();
         }
 
-        /// <summary>The hit points (of 100) below which a piece is gone; core pieces never go on their own.</summary>
         public static float BreakAt(SeaPiece piece, int seed, int index) =>
             piece.Core ? float.NegativeInfinity : 12f + 82f * Roll(seed, index);
 
         public static bool Stands(SeaPiece piece, int seed, int index, float hitPoints) => hitPoints >= BreakAt(piece, seed, index);
 
-        /// <summary>How many pieces have fallen at this health; the mesh only changes when this does.</summary>
         public static int Fallen(SeaSection section, int seed, float hitPoints)
         {
             int n = 0;
@@ -39,15 +33,12 @@ namespace BoscaliSummer.Modules.SeaStructures.Domain
             return data;
         }
 
-        /// <summary>Fraction of a point's pool below which one of its loose pieces falls (equal bands).</summary>
         public static float PointBreakFraction(int index, int count) =>
             count <= 0 ? float.PositiveInfinity : (index + 1f) / (count + 1f);
 
-        /// <summary>A point's core (hull) piece stands until the point itself goes; loose pieces fall in bands.</summary>
         public static bool PointStands(SeaPiece piece, int index, int count, float fraction) =>
             fraction > 0f && (piece.Core || fraction >= PointBreakFraction(index, count));
 
-        /// <summary>How many of a point's pieces have fallen at this fraction of its pool.</summary>
         public static int PointFallen(SeaSection section, int[] pieces, float fraction)
         {
             int count = 0, seen = 0, fallen = 0;
@@ -61,7 +52,6 @@ namespace BoscaliSummer.Modules.SeaStructures.Domain
             return fallen;
         }
 
-        /// <summary>The pieces that stood at one fraction and are gone at another (the chunks to throw now).</summary>
         public static void Falls(SeaSection section, int[] pieces, float from, float to, List<int> fallen)
         {
             int count = 0, seen = 0;
@@ -75,7 +65,6 @@ namespace BoscaliSummer.Modules.SeaStructures.Domain
             }
         }
 
-        /// <summary>The mesh of one damage point: only the pieces still standing at this fraction of its pool.</summary>
         public static Data Point(SeaSection section, int[] pieces, float fraction)
         {
             var data = new Data();
@@ -97,7 +86,6 @@ namespace BoscaliSummer.Modules.SeaStructures.Domain
             return copy;
         }
 
-        /// <summary>One piece on its own, about its centre: the chunk that falls.</summary>
         public static Data Chunk(SeaPiece piece)
         {
             var data = new Data();
@@ -105,7 +93,6 @@ namespace BoscaliSummer.Modules.SeaStructures.Domain
             return data;
         }
 
-        /// <summary>The burned skeleton left after the final explosion: every section's core at its place.</summary>
         public static Data Wreck(SeaLayout layout)
         {
             var data = new Data();
@@ -127,7 +114,6 @@ namespace BoscaliSummer.Modules.SeaStructures.Domain
             for (int t = 0; t < piece.Triangles.Length; t++) data.Triangles.Add(at + piece.Triangles[t]);
         }
 
-        /// <summary>A plain box in one paint, for a donor part that has no model of its own (a magazine, a launcher cell block).</summary>
         public static Data Box(Vector3 c, Vector3 size, Vector2 uv)
         {
             var d = new Data();
@@ -141,7 +127,6 @@ namespace BoscaliSummer.Modules.SeaStructures.Domain
             return d;
         }
 
-        /// <summary>One quad at centre + n, spanned by u and v, facing along n (n = u x v), wound clockwise from outside.</summary>
         private static void Face(Data d, Vector2 uv, Vector3 centre, Vector3 n, Vector3 u, Vector3 v)
         {
             int at = d.Vertices.Count;

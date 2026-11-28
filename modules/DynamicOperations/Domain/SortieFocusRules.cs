@@ -3,19 +3,13 @@ using BoscaliSummer.Core.Contracts;
 
 namespace BoscaliSummer.Modules.DynamicOperations.Domain
 {
-    /// <summary>
-    /// Which sortie kinds serve a live operation, how wide its site may be, which kinds the explicitly sent wing may advance, and
-    /// what the board says when no tied card exists. Pure, so the tie table is testable offline (annex 03 section 5).
-    /// </summary>
     internal static class SortieFocusRules
     {
         internal const float DefaultRadius = 8000f, MinimumRadius = 3000f, MaximumRadius = 15000f, MaximumAnchorMetres = 60000f;
 
-        /// <summary>NaN or not above 0 gives DefaultRadius; otherwise clamped to 3000..15000.</summary>
         internal static float ClampRadius(float radius) =>
             !(radius > 0f) ? DefaultRadius : Math.Clamp(radius, MinimumRadius, MaximumRadius);
 
-        /// <summary>The kind map of annex 03 section 5. Rappel, Rooftop, role None and anything the table does not list are never allowed.</summary>
         internal static bool Allows(FocusRole role, OperationKind kind)
         {
             switch (kind)
@@ -47,7 +41,6 @@ namespace BoscaliSummer.Modules.DynamicOperations.Domain
             }
         }
 
-        /// <summary>Status sentence for a focus with no tied card on the board; at most 128 characters, says what to do.</summary>
         internal static string ThinBoardStatus(string place)
         {
             string name = string.IsNullOrWhiteSpace(place) ? "THE OPERATION" : place.Trim();

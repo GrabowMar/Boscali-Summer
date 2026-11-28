@@ -4,16 +4,6 @@ using System.Text;
 
 namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 {
-    /// <summary>
-    /// Pure, deterministic headline generator and event processor for the theater news wire.
-    ///
-    /// The wire carries theater-level consequence and atmosphere only: airbase captures,
-    /// strategic launches, ace defeats, aircrew recovery or capture, strategic strikes and
-    /// warhead interceptions become headlines, followed by one-line reactions and periodic
-    /// SITREPs. Individual traffic — shootdowns, vehicle kills, interceptions, crash sites,
-    /// kill streaks and casualty tallies — stays in the tactical log; atmospheric "LARP"
-    /// bulletins fill the quiet stretches.
-    /// </summary>
     internal sealed class MfdNewsFeed
     {
         internal enum Priority
@@ -57,7 +47,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
         private const int MaxHistory = 96;
         private const int LarpKeepAfterCycle = 7;
         private const float LogisticsThrottleSeconds = 30f;
-        // The wire is atmosphere first: staff SITREPs are rare punctuation, not a feed.
+
         private const float TheaterHeadlineSeconds = 90f;
         private const float ReactionSeconds = 25f;
 
@@ -71,12 +61,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             { "POW", "RED CROSS RELAY REQUESTED FOR AIRCREW HELD IN THE SECTOR" },
         };
 
-        /// <summary>
-        /// Allocation-free pre-filter for the log feed. The kill feed and routine chatter
-        /// dominate the line rate and can never become a headline, so they are rejected
-        /// before CleanTags builds a string or ParseEvent scans the line. Permissive on
-        /// purpose: a false positive only costs the old parse path.
-        /// </summary>
         private static readonly string[] HeadlineTriggers =
         {
             "has been captured by", "nuclear weapon launched", "exclusion zone", "ace",
@@ -175,7 +159,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             SeedInitialQueue();
         }
 
-        /// <summary>Time of the most recent urgent headline; the ticker watches this to flash.</summary>
         public float LastUrgentTime => lastUrgentTime;
 
         private void SeedInitialQueue()
@@ -238,7 +221,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
         public bool IngestGameEvent(string rawLine, float now)
         {
             if (string.IsNullOrWhiteSpace(rawLine)) return false;
-            // Most log lines cannot become a headline; reject them without allocating.
+
             if (!MightCarryHeadline(rawLine)) return false;
 
             string clean = CleanTags(rawLine).Trim();
@@ -247,8 +230,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             HeadlineItem parsed = ParseEvent(clean);
             if (parsed == null) return false;
 
-            // Throttled logistics traffic is dropped before it is remembered, so a later
-            // identical contribution can still be reported once the window reopens.
             if (parsed.Tag == "LOGISTICS" && now - lastLogisticsTime < LogisticsThrottleSeconds)
             {
                 return false;
@@ -285,21 +266,10 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             }
         }
 
-        /// <summary>
-        /// Translates a raw game log or kill-feed line into a wire headline. Returns null
-        /// for individual traffic the wire deliberately leaves to the tactical log:
-        /// repairs, chatter, shootdowns, vehicle kills, crash sites and routine
-        /// interceptions.
-        ///
-        /// Vanilla kill-feed wording comes from KillTypeExtensions.GetVerb:
-        /// "shot down", "destroyed", "demolished", "intercepted", "sank", and the
-        /// unattributed "crashed" / "was destroyed" / "collapsed" forms.
-        /// </summary>
         public static HeadlineItem ParseEvent(string line)
         {
             if (string.IsNullOrWhiteSpace(line)) return null;
 
-            // 1. Airbase capture
             int capturedIdx = line.IndexOf("has been captured by", StringComparison.OrdinalIgnoreCase);
             if (capturedIdx > 0)
             {
@@ -312,7 +282,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                     Priority.Critical);
             }
 
-            // 2. Nuclear Weapon / Exclusion Zone
             if (Contains(line, "Nuclear weapon launched") ||
                 Contains(line, "exclusion zone"))
             {
@@ -323,7 +292,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                     Priority.Critical);
             }
 
-            // 3. Ace Pilot Defeat
             if (Contains(line, "ace defeated") ||
                 (Contains(line, "ace") && Contains(line, "defeated")))
             {
@@ -334,7 +302,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                     Priority.Critical);
             }
 
-            // 4. Downed aircrew (vanilla pilot capture / rescue)
             if (TrySplit(line, " was rescued by ", out string rescuer, out string rescued))
             {
                 return new HeadlineItem(
@@ -352,7 +319,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                     Priority.Major);
             }
 
-            // 5. Warhead destroyed by base point defense (vanilla Warning message)
             if (Contains(line, "warhead") && Contains(line, "destroyed at "))
             {
                 int at = line.IndexOf(" at ", StringComparison.OrdinalIgnoreCase);
@@ -364,7 +330,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                     Priority.Major);
             }
 
-            // 6. Capital ship loss
             if (TrySplit(line, " sank ", out string raider, out string sunk) && IsCapitalShip(sunk))
             {
                 return new HeadlineItem(
@@ -374,7 +339,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                     Priority.Critical);
             }
 
-            // 7. Strategic structure demolition
             if (TrySplit(line, " demolished ", out string demolitionist, out string structure) &&
                 IsStrategicTarget(structure))
             {
@@ -385,7 +349,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                     Priority.Major);
             }
 
-            // 8. Nuclear ordnance intercepted; conventional wave traffic stays in the log
             if (TrySplit(line, " intercepted ", out string defender, out string ordnance) &&
                 (Contains(ordnance, "nuclear") || Contains(ordnance, "nuke")))
             {
@@ -396,7 +359,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                     Priority.Critical);
             }
 
-            // 9. Strategic target destroyed
             if (TrySplit(line, " destroyed ", out string attacker, out string victim) &&
                 IsStrategicTarget(victim))
             {
@@ -407,7 +369,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                     Priority.Critical);
             }
 
-            // 10. Logistics contributions: informative, but throttled to one voice at a time
             int donatedIdx = line.IndexOf(" donated ", StringComparison.OrdinalIgnoreCase);
             int provisionedIdx = line.IndexOf(" provisioned ", StringComparison.OrdinalIgnoreCase);
             if (donatedIdx > 0 || provisionedIdx > 0)
@@ -420,17 +381,9 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 return new HeadlineItem("LOGISTICS", "#FFAA22", dedicated, Priority.Notable);
             }
 
-            // Everything else — shootdowns, vehicle kills, crash sites, routine interceptions —
-            // is individual traffic and belongs in the tactical log, not the theater wire.
             return null;
         }
 
-        /// <summary>
-        /// Periodic theater color from CommandManager. The numbers only choose which
-        /// qualitative dispatch runs — the wire never prints tallies, percentages or
-        /// unit counts, because the desk is writing for morale, not for the staff. Returns the breaking headline it pushed, else null:
-        /// the ticker files that one in the game log (EVN LOG).
-        /// </summary>
         public HeadlineItem UpdateTheaterStatus(
             float now,
             int defcon,
@@ -500,10 +453,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             return null;
         }
 
-        /// <summary>
-        /// Assembles the current headlines into a continuous formatted marquee string.
-        /// Ensures there are enough items for a wide display.
-        /// </summary>
         public string BuildMarqueeText(int minItems = 5)
         {
             while (activeQueue.Count < minItems)
@@ -521,10 +470,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             return sb.ToString();
         }
 
-        /// <summary>
-        /// Retires the one-shot headlines that just scrolled past and refreshes the ambient
-        /// pool, so the next cycle opens on fresh copy instead of repeating the last one.
-        /// </summary>
         public void OnMarqueeCycleComplete()
         {
             activeQueue.RemoveAll(h => !h.IsLarp);
@@ -619,7 +564,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
         internal static string CleanTags(string input)
         {
             if (string.IsNullOrEmpty(input)) return "";
-            // Untagged lines are the common case and are already clean.
+
             if (input.IndexOf('<') < 0) return input;
             var sb = new StringBuilder(input.Length);
             bool insideTag = false;

@@ -11,8 +11,6 @@ using Object = UnityEngine.Object;
 
 namespace BoscaliSummer.Modules.Megaplane
 {
-    /// <summary>Native hardpoint sets for strike stores, air cover, cargo, recovery support, troops, and protected drones.
-    /// The game's loadout screen, rearming, release and multiplayer replay all use these sets.</summary>
     internal static class MegaplaneStores
     {
         internal const string HaloMount = "AB_Paratroopers_x16", TenderMount = "VG_Skywell_Kit";
@@ -64,7 +62,6 @@ namespace BoscaliSummer.Modules.Megaplane
             List<WeaponMount> cargo = e.weaponMounts.Where(m => m != null && !IsTender(m.jsonKey) && !m.Troops && m.prefab != null &&
                 m.prefab.GetComponentInChildren<MountedCargo>(true) is MountedCargo c && c.cargo != null).ToList();
 
-            // The hold door: invisible native BayDoor at the ramp tip. Cargo spawns once it has rolled past it, outside the hull.
             Transform exit = nodes["HoldExit"];
             UnitPart holdPart = exit.GetComponentInParent<UnitPart>(true);
             var doorGo = new GameObject("BS_HoldDoor");
@@ -76,8 +73,7 @@ namespace BoscaliSummer.Modules.Megaplane
             MegaplaneGuns.Set(door, "hingeAngle", 0f);
 
             List<WeaponMount> Options(params string[] keys) => keys.Select(k => Mount(e, k)).Where(m => m != null && m.prefab != null).ToList();
-            // Use the forward and aft racks of each wing beam, leaving 18 m between stores along the beam.
-            // Keep the serialized set indices stable even when optional stores are missing.
+
             manager.hardpointSets = new[]
             {
                 Set(nodes, "INBOARD STRIKE", "Hardpoint_I_", Options(StrikeMounts), null, "_0", "_3"),
@@ -88,7 +84,6 @@ namespace BoscaliSummer.Modules.Megaplane
                 Set(nodes, "WING DRONE BAY", MegaplaneWingBay.HardpointPrefix, Mounted(wingRemora), null),
             };
 
-            // The native player hangar and air starts use loadouts[1]. AI can choose a standard fit for its role.
             Loadout invasion = Fit(manager, new[] { Remora, "AGM_heavy_single" }, new[] { Manta, Scythe },
                 "6x6_1_AAx1", GrozaTenderMount, HaloMount, WingRemoraMount);
             parameters.loadouts = new List<Loadout> { new Loadout { weapons = new List<WeaponMount>(invasion.weapons) }, invasion };
@@ -120,7 +115,6 @@ namespace BoscaliSummer.Modules.Megaplane
             foreach (Weapon weapon in mount.prefab.GetComponentsInChildren<Weapon>(true)) weapon.info = info;
             if (key == GrozaTenderMount)
             {
-                // Keep the kit's rig and damage behavior. Vanguard owns its service stock and intercepts the command.
                 info.name = "WI_VG_Skywell_Groza";
                 info.cargo = false;
                 info.useWeaponDoors = false;
@@ -148,7 +142,6 @@ namespace BoscaliSummer.Modules.Megaplane
             anchor.gameObject.AddComponent<SkywellDeckAnchor>();
             nodes[anchor.name] = anchor;
 
-            // The cradle braces the exterior kit to the aft fuselage and clears the open ramp.
             MeshRenderer skin = aft.GetComponent<MeshRenderer>();
             Material material = skin != null ? skin.sharedMaterials.FirstOrDefault(m => m != null && m.name.Contains("Mech")) : null;
             if (material == null && skin != null) material = skin.sharedMaterial;
@@ -172,7 +165,7 @@ namespace BoscaliSummer.Modules.Megaplane
 
         private static HardpointSet Set(Dictionary<string, Transform> nodes, string name, string prefix, List<WeaponMount> options, BayDoor door, params string[] suffixes)
         {
-            options.Insert(0, null);  // SavedLoadout reserves the first option for an empty station.
+            options.Insert(0, null);
             var set = new HardpointSet { name = name, weaponOptions = options, precludingHardpointSets = new List<byte>() };
             FieldInfo pylons = AccessTools.Field(typeof(Hardpoint), "pylonOptions");
             bool wingBay = prefix == MegaplaneWingBay.HardpointPrefix;
@@ -206,7 +199,6 @@ namespace BoscaliSummer.Modules.Megaplane
                 Find(sets[CargoSlot], cargo), Find(sets[TenderSlot], tender), Find(sets[4], troops), Find(sets[DroneBaySlot], wingBay) } };
         }
 
-        // The Manta can register after the airframe. Add it to the hangar catalogue as well as the default fit.
         internal static void CompletePreset(AircraftDefinition definition, WeaponManager live = null)
         {
             if (definition == null || definition.unitPrefab == null || Encyclopedia.WeaponLookup == null ||
@@ -252,11 +244,8 @@ namespace BoscaliSummer.Modules.Megaplane
         }
     }
 
-    /// <summary>Ramp and petal doors follow the hold's native BayDoor (opened by every peer's cargo/troop fire replay).
-    /// The ventral mission-bay doors open with them at a restrained angle: the aft belly opens as one service line.</summary>
     internal sealed class MegaplaneRamp : MonoBehaviour
     {
-        // Rest-to-open rotations in the art's local axes: Blender ramp +22.6 deg about X, petals +-95 about Y (= Unity Z); Unity negates both.
         internal const float RampOpen = -22.6f, PetalOpen = 95f, BayDoorOpen = 60f;
         private static readonly AccessTools.FieldRef<BayDoor, float> Amount = AccessTools.FieldRefAccess<BayDoor, float>("openAmount");
         private BayDoor door;
@@ -280,8 +269,7 @@ namespace BoscaliSummer.Modules.Megaplane
         private void Update()
         {
             float open = Open;
-            // The petals clear the aft sill before the ramp drops. The same phase
-            // windows sequence the ramp back inside before the petals shut.
+
             foreach ((Transform t, Quaternion rest, Vector3 axis, float angle, float start, float end) in parts)
                 if (t != null && t.IsChildOf(transform))
                 {
@@ -334,7 +322,6 @@ namespace BoscaliSummer.Modules.Megaplane
         internal static readonly AccessTools.FieldRef<WeaponManager, Aircraft> AircraftRef = AccessTools.FieldRefAccess<WeaponManager, Aircraft>("aircraft");
     }
 
-    /// <summary>Group Groza stores by their actual metadata so each distinct cargo or wing bay load remains selectable.</summary>
     [HarmonyLib.HarmonyPatch(typeof(WeaponManager), "StationExistsForWeaponInfo")]
     internal static class MegaplaneCargoStationPatch
     {

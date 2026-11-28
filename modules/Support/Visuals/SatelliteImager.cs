@@ -8,10 +8,6 @@ using UnityEngine.Rendering.Universal;
 
 namespace BoscaliSummer.Modules.Support.Visuals
 {
-    /// <summary>
-    /// A host-revealed contact projected into the optical image: where its bracket belongs (0..1 across the image, origin
-    /// bottom-left like a RawImage) and its words. Only contacts the faction mirror reveals ever get one.
-    /// </summary>
     internal readonly struct OpticalBracket
     {
         public readonly int Id;
@@ -26,28 +22,11 @@ namespace BoscaliSummer.Modules.Support.Visuals
         }
     }
 
-    /// <summary>
-    /// The orbital platform's live optical sensor. A dedicated camera renders
-    /// the scene into a target texture, positioned on the station's true line-of-sight vector
-    /// but with an adaptive standoff distance dynamically scaled to the framed footprint. This
-    /// maintains a stable, natural focal length (10° to 50° FOV) across all zoom levels down to
-    /// deep 60 m close-ups, eliminating floating-point depth buffer collapse, shadow clipping
-    /// and terrain occlusion.
-    ///
-    /// The camera shows the world as a camera sees it: terrain, scenery and units alike, nothing is
-    /// hidden in the pixels. Fog of war is enforced by what can be MARKed, never by what is drawn:
-    /// only host-revealed contacts (the faction mirror, <see cref="SetApprovedContacts"/>) get a
-    /// bracket and a label, and nothing is bracketed just because it is visible. Cloud and rain soften
-    /// the image; at night, with no thermal path in the game, the camera refuses and draws nothing unless the DOWNLINK's IR or
-    /// LOW LIGHT post (<see cref="DownlinkPost"/>) asks for the render (<see cref="NightCapable"/>).
-    /// Radar products are formed separately by SarCollector when the host accepts a scan; the imager
-    /// itself does no GPU readback (only the DOWNLINK post reads a 320x200 copy, asynchronously).
-    /// </summary>
     internal sealed class SatelliteImager : MonoBehaviour
     {
         public const float MaxStandoff = 24000f;
         public const float MinStandoff = 250f;
-        // Haze at full softness: image transmittance across the standoff, e^-HazeOpticalDepth.
+
         private const float HazeOpticalDepth = 1.2f;
         private static readonly Color HazeColour = new Color(0.62f, 0.66f, 0.70f, 1f);
 
@@ -62,7 +41,6 @@ namespace BoscaliSummer.Modules.Support.Visuals
         private OpticalVerdict verdict = OpticalVerdict.Ok;
         private bool posed, cleared;
 
-        // Fog changes made while the feed camera renders, and the proof they were put back.
         private bool fogSaved;
         private int fogSavedFrame;
         private bool fogWas = true;
@@ -76,28 +54,21 @@ namespace BoscaliSummer.Modules.Support.Visuals
         private int rowCount;
         private readonly List<OpticalBracket> brackets = new List<OpticalBracket>(SpaceWire.MaxContacts);
 
-        /// <summary>The picture, or null while the camera refuses (night, no sky state): a refused feed shows words, never the last frame.</summary>
         public Texture Output => Renders ? colour : null;
         public int FramesRendered { get; private set; }
 
-        /// <summary>False when the render-target budget refused the camera's picture: the feed says so instead of showing black.</summary>
         public bool Ready => colour != null;
 
-        /// <summary>False while the feed is not on screen: the camera does not render and spends nothing.</summary>
         public bool Visible { get; set; } = true;
 
-        /// <summary>The DOWNLINK's IR and LOW LIGHT modes post-process the render, so they may image at night; EO keeps refusing. Set before <see cref="SetSky"/>.</summary>
         public bool NightCapable { get; set; }
 
         private bool Renders => verdict == OpticalVerdict.Ok || (verdict == OpticalVerdict.NightUnavailable && NightCapable);
 
-        /// <summary>Why the camera is not rendering (night, no sky state), or Ok.</summary>
         public OpticalVerdict Verdict => verdict;
 
-        /// <summary>The refusal in words, empty while the camera works.</summary>
         public string Words => SpaceFeedRules.OpticalRefusal(verdict);
 
-        /// <summary>Brackets for the revealed contacts that currently fall inside the image. Valid until the next Aim or contact update.</summary>
         public IReadOnlyList<OpticalBracket> Brackets => brackets;
 
         public static SatelliteImager Create(int pixelsWide, int pixelsHigh)
@@ -149,10 +120,6 @@ namespace BoscaliSummer.Modules.Support.Visuals
             RenderPipelineManager.endCameraRendering += OnEndCameraRendering;
         }
 
-        /// <summary>
-        /// The world a camera sees: terrain, water, structures, ground units, ships and effects. The cockpit, HUD and UI layers stay
-        /// out. Nothing here depends on what the faction has revealed.
-        /// </summary>
         private static int WorldMask()
         {
             int excluded = (1 << PhysicsLayers.UI) | (1 << PhysicsLayers.HUD) | (1 << PhysicsLayers.Cockpit);
@@ -161,10 +128,6 @@ namespace BoscaliSummer.Modules.Support.Visuals
             return world & ~excluded;
         }
 
-        /// <summary>
-        /// Tell the camera what the sky is at the aim. Night and an unknown sky stop it rendering (<see cref="Words"/> says why);
-        /// cloud and rain soften the image. Call before <see cref="Aim"/> whenever the aim moves.
-        /// </summary>
         public void SetSky(bool known, in WeatherViewSample sky)
         {
             verdict = SpaceFeedRules.Optical(known, sky);
@@ -177,7 +140,6 @@ namespace BoscaliSummer.Modules.Support.Visuals
             }
         }
 
-        /// <summary>Blank the render target so a refusal can never leave the last daytime frame behind.</summary>
         private void ClearPicture()
         {
             if (colour == null || cleared) return;
@@ -189,13 +151,9 @@ namespace BoscaliSummer.Modules.Support.Visuals
             RenderTexture.active = previous;
         }
 
-        /// <summary>
-        /// The host-revealed contacts (the faction mirror rows) that may be bracketed and labelled over the image. Anything the
-        /// camera happens to show that is not in this list gets no bracket and cannot be MARKed. Rows past their reveal are dropped.
-        /// </summary>
         public void SetApprovedContacts(IReadOnlyList<FeedContact> hostMirroredContacts)
         {
-            int had = rowCount;   // last call's slots: a slot whose contact, position and words are unchanged keeps its ground point and label
+            int had = rowCount;
             rowCount = 0;
             if (hostMirroredContacts != null)
             {
@@ -213,7 +171,7 @@ namespace BoscaliSummer.Modules.Support.Visuals
                         var point = new GlobalPosition(row.X, 0f, row.Z);
                         Vector3 local = point.ToLocalPosition();
                         if (Runtime.SupportTargeting.TryMapPoint(point, out Vector3 ground)) local = ground;
-                        rowPoints[rowCount] = local.ToGlobalPosition(); // stored global: a floating-origin shift must not strand it
+                        rowPoints[rowCount] = local.ToGlobalPosition();
                         rowLabels[rowCount] = SpaceFeedRules.ContactLabel(row.Class, row.Percent);
                     }
                     rows[rowCount] = row;
@@ -223,22 +181,15 @@ namespace BoscaliSummer.Modules.Support.Visuals
             Project();
         }
 
-        /// <summary>
-        /// Point the sensor. <paramref name="lineOfSight"/> is the unit vector from the
-        /// aim point up to the orbital platform; <paramref name="footprint"/> is the ground width framed.
-        /// Standoff distance adapts to footprint to maintain a stable, non-collapsing field of view.
-        /// </summary>
         public void Aim(Vector3 aimLocal, Vector3 lineOfSight, Vector3 along, float footprint, float framesPerSecond)
         {
             if (cam == null || colour == null || !Renders) return;
             cleared = false;
             Vector3 los = lineOfSight.sqrMagnitude > 1e-6f ? lineOfSight.normalized : Vector3.up;
 
-            // Adaptive standoff: scale camera distance proportional to footprint
             standoff = Mathf.Clamp(footprint * 2.8f, MinStandoff, MaxStandoff);
             Vector3 camPos = aimLocal + los * standoff;
 
-            // Terrain clearance guard: ensure camera does not clip through mountains or hills
             float minAlt = aimLocal.y + Mathf.Max(50f, standoff * 0.12f);
             if (camPos.y < minAlt) camPos.y = minAlt;
             transform.position = camPos;
@@ -247,7 +198,6 @@ namespace BoscaliSummer.Modules.Support.Visuals
             if (up.sqrMagnitude < 1e-4f) up = Vector3.ProjectOnPlane(Vector3.forward, los);
             transform.rotation = Quaternion.LookRotation((aimLocal - camPos).normalized, up.normalized);
 
-            // Dynamic FOV and clipping planes
             float tall = footprint / Mathf.Max(0.1f, cam.aspect);
             cam.fieldOfView = Mathf.Clamp(2f * Mathf.Atan(tall * 0.5f / standoff) * Mathf.Rad2Deg, 8f, 55f);
             cam.nearClipPlane = Mathf.Max(2f, standoff * 0.015f);
@@ -265,7 +215,6 @@ namespace BoscaliSummer.Modules.Support.Visuals
             }
         }
 
-        /// <summary>Where a world point (local metres) falls in the picture (0..1, origin bottom-left); false off the picture or with no pose.</summary>
         public bool TryProject(Vector3 local, out Vector2 uv)
         {
             uv = default;
@@ -289,9 +238,8 @@ namespace BoscaliSummer.Modules.Support.Visuals
 
         private void LateUpdate()
         {
-            // A camera enabled for one frame renders once; switch it off again afterwards.
             if (cam != null && cam.enabled && Time.frameCount > enabledFrame) cam.enabled = false;
-            // The end callback restores the scene's fog; if it never ran, put it back now rather than leave the game hazy.
+
             if (fogSaved && Time.frameCount > fogSavedFrame) RestoreFog();
         }
 
@@ -307,8 +255,7 @@ namespace BoscaliSummer.Modules.Support.Visuals
                 fogSaved = true;
                 fogSavedFrame = Time.frameCount;
             }
-            // The feed is a clear satellite look unless cloud or rain hazes it: soften with a bounded exponential fog that never
-            // outlives this camera's render.
+
             if (softness > 0.01f)
             {
                 RenderSettings.fog = true;

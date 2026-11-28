@@ -4,12 +4,6 @@ using HarmonyLib;
 
 namespace BoscaliSummer.Modules.Autopilot.Runtime
 {
-    /// <summary>
-    /// Cached read-only reflection for the few vanilla toggles that keep their state private
-    /// (nav lights, night vision, linked guns), so the interaction menu can print ON / OFF. A
-    /// missing member only blanks that state line; the toggle itself still works. Night vision
-    /// resolves once in Infrastructure GameAccess; the rest are Autopilot-only.
-    /// </summary>
     internal static class CockpitStateProbe
     {
         private static AccessTools.FieldRef<NavLights, bool> navLightsOn;

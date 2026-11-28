@@ -3,15 +3,14 @@ using BoscaliSummer.Core.Chatter;
 
 namespace BoscaliSummer.Modules.Wing.Domain
 {
-    /// <summary>One event of the wingman net as the code raises it: the packs must hold it with this priority and may use these facts (docs/CHATTER_PACKS.md).</summary>
     internal readonly struct WingCue
     {
         public readonly string Event;
         public readonly ChatterPriority Priority;
         public readonly string[] Facts;
-        /// <summary>Every fact is there every time the event is raised (a line may rely on its tokens).</summary>
+
         public readonly bool FactsAlways;
-        /// <summary>One call for the whole wing inside the repeat window, whoever says it.</summary>
+
         public readonly bool WingWide;
 
         public WingCue(string evt, ChatterPriority priority, bool wingWide = false, bool factsAlways = true, params string[] facts)
@@ -24,7 +23,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
         }
     }
 
-    /// <summary>The wingman net's events. The chatter test holds the built-in packs to this table.</summary>
     internal static class WingCues
     {
         public const string Copy = "wing.copy", Unable = "wing.unable", TaskDone = "wing.taskdone",
@@ -62,7 +60,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             return false;
         }
 
-        /// <summary>The launch call: at an aircraft Fox 2 (infrared) or Fox 3; at the ground Magnum (anti-radiation) or Rifle.</summary>
         public static string Shot(bool air, bool infrared, bool antiRadar) => air ? (infrared ? Fox2 : Fox3) : antiRadar ? Magnum : Rifle;
     }
 }

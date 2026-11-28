@@ -2,12 +2,8 @@ using BoscaliSummer.Modules.Wing.Domain;
 using BoscaliSummer.Modules.Wing.Runtime;
 namespace BoscaliSummer.Modules.Wing.Presentation
 {
-    /// <summary>ORDERS' queue (spec 2026-10-04 §4.2): a map order placed with shift held is appended as a
-    /// <see cref="PlanStep"/> to the scope's element lane in the wing plan, instead of replacing the element's task. The plan runs from
-    /// ORDERS' RUN.</summary>
     internal static class WmcQueue
     {
-        /// <summary>The plan step a map click makes (move, orbit, CAP, SWEEP, land, cargo); attack and route keep shift's own meaning.</summary>
         public static bool TryKind(MapClick click, out PlanKind kind)
         {
             switch (click)
@@ -22,7 +18,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             }
         }
 
-        /// <summary>Appends the step at (<paramref name="point"/>) to the scope's element lane; says why when it cannot.</summary>
         public static void Append(WmcContext c, PlanKind kind, GlobalPosition point, float radius)
         {
             WingPlans plans = WingPlans.Instance;
@@ -37,10 +32,10 @@ namespace BoscaliSummer.Modules.Wing.Presentation
                 return;
             }
             Waypoint at = Waypoint.At(point.x, point.z);
-            // Review fix: a drag-sized radius outside the guard's range made the queued plan fail at RUN; 0 keeps the order's default.
+
             float r = (kind == PlanKind.Cap || kind == PlanKind.Sweep) && radius > 0f ? AreaGuard.Clamp(radius) : 0f;
             var step = new PlanStep { Kind = kind, Points = new[] { at }, Radius = r };
-            // An orbit or an area never arrives: it ends on a timer (PlanRules), five minutes unless the plan's editor says otherwise.
+
             if (kind == PlanKind.Orbit || kind == PlanKind.Cap || kind == PlanKind.Sweep)
             {
                 step.End = PlanEnd.Time;

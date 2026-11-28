@@ -10,15 +10,6 @@ using UnityEngine.UI;
 
 namespace BoscaliSummer.Modules.DynamicOperations.Runtime
 {
-    /// <summary>
-    /// The cockpit half of the contract HUD, drawn entirely by the mod in the visor's look:
-    /// one marker per accepted contract, projected through the game camera, in vector strokes
-    /// of the live HUD theme with the game's objective font and label motion. A target in front of the aircraft gets a marker on its position and a label
-    /// beside it; a target off screen is clamped to the frame edge and keeps its bearing, so a
-    /// contract is never invisible just because the nose is pointed elsewhere. Labels glide
-    /// and nudge apart, so three contracts in the same direction stay readable. Nothing is fed
-    /// into, borrowed from, or written to the vanilla objective marker or overlay objects.
-    /// </summary>
     internal sealed class ContractHud : MonoBehaviour, ISceneService
     {
         private const int MaxMarkers = OperationBoard.MaximumCards;
@@ -52,9 +43,6 @@ namespace BoscaliSummer.Modules.DynamicOperations.Runtime
             ground.Clear();
         }
 
-        /// <summary>Ground height (global y) under a contract target, so the marker sits above the land and not at sea
-        /// level inside a hill (tester report: beachhead and recon-pass markers buried). One ray per target, cached;
-        /// a miss (terrain collider not loaded that far out) falls back to active Unity Terrains and retries every 2 s.</summary>
         private readonly Dictionary<long, (float y, bool hit, float retry)> ground = new Dictionary<long, (float, bool, float)>();
         private const float MarkerGroundClearanceM = 12f;
 
@@ -128,7 +116,7 @@ namespace BoscaliSummer.Modules.DynamicOperations.Runtime
                 : Camera.main;
             if (camera == null) { Hide(); return; }
             bool layer = HudLayer.Enabled && HudLayer.Ensure();
-            if (canvas.Root != null && layer != canvas.InLayer) ResetForScene();      // the A/B switch moved: rebuild on the other parent
+            if (canvas.Root != null && layer != canvas.InLayer) ResetForScene();
             if (canvas.Root == null) Build(layer);
             if (canvas.Root == null) return;
 
@@ -189,14 +177,11 @@ namespace BoscaliSummer.Modules.DynamicOperations.Runtime
                     continue;
                 }
 
-                // Vanilla measures everything from the aircraft, not the camera; in a chase or
-                // external view the two differ by the camera offset. Both ends stay global so
-                // the floating origin cancels, while the projection above needs the local point.
                 Vector3 toTarget = target.AsVector3() - self;
                 marker.SetVisible(true);
                 marker.Place(x, y);
                 marker.SetPointer(bearing, clamped);
-                // Range ink: desaturated and dimmed with the target's distance (the ink's own colour, 16 steps).
+
                 float range = toTarget.magnitude;
                 marker.SetRing(card.Radius, range, canvasHeight, camera, clamped, Ranged(colours.AllClear, range));
                 float distance = ContractMarkerMath.Distance(self.x, self.z, card.X, card.Z);
@@ -208,14 +193,6 @@ namespace BoscaliSummer.Modules.DynamicOperations.Runtime
             ResolveLabels();
         }
 
-        /// <summary>
-        /// Vanilla's label anti-overlap: every label's offset decays once a frame, a pair whose
-        /// anchors sit closer than the separation pushes both labels apart along their delta,
-        /// and the labels then glide a fifth of the way toward their anchor plus offset. The
-        /// anchors are tested (not the drifting points), which is what vanilla does and what
-        /// keeps the two labels from pumping in and out of range. Icons stay glued to their
-        /// projected points — only the labels move.
-        /// </summary>
         private void ResolveLabels()
         {
             for (int i = 0; i < markers.Length; i++)
@@ -242,17 +219,9 @@ namespace BoscaliSummer.Modules.DynamicOperations.Runtime
             return new Color(r.R, r.G, r.B, r.A);
         }
 
-        /// <summary>Caution is vanilla's warning colour, everything located is vanilla's own green.</summary>
         private static Color ToneColour(VanillaHudStyle.Palette colours, MarkerTone tone) =>
             tone == MarkerTone.Caution ? colours.Warning : colours.AllClear;
 
-        /// <summary>
-        /// Where the marker should sit on screen, and the bearing it points along. In front of
-        /// the camera the target's own point is used; behind it the camera-space direction is
-        /// taken as-is (Unity already reports it in camera axes, so it needs no mirroring) and
-        /// the point is kept inside the frame. The bearing is measured before the clamp, exactly
-        /// like vanilla, so a marker pinned to the edge still points at its target.
-        /// </summary>
         private bool Project(Camera camera, HudView hud, Vector3 world, float halfWidth, float halfHeight,
             out float x, out float y, out float bearing, out bool clamped)
         {

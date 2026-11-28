@@ -4,7 +4,6 @@ using UnityEngine;
 
 namespace NOAvionics
 {
-    /// <summary>The kit's sheet: a palette layered over avionics.fui.avss.</summary>
     public static partial class AvStyleHost
     {
         private static AvStyleSheet fui;
@@ -21,14 +20,11 @@ namespace NOAvionics
             }
         }
 
-        /// <summary>The Custom scheme's palette text (<see cref="AvThemes.CustomPalette"/>); the host mod keeps it current.</summary>
         public static string CustomPalette = AvThemes.CustomPalette(190f, 200f, 0.6f);
 
-        /// <summary>A scheme's palette sheet: the pilot's override file, else the shipped (or generated) one.</summary>
         public static string PaletteText(AvThemeId id) =>
             ReadFile(AvThemes.OverrideFile(id)) ?? (id == AvThemeId.Custom ? CustomPalette : ReadResource(AvThemes.PaletteResource(id)));
 
-        /// <summary>Compose palette + base, parse, and bump the generation. Never throws; keeps the old sheet on total failure.</summary>
         public static void SetTheme(AvThemeId id)
         {
             try
@@ -52,19 +48,15 @@ namespace NOAvionics
 
         public static AvStyle FuiStyle(string classes, string state = null) => Fui.Resolve(classes, state);
 
-        /// <summary>The text colour of a class list in the live sheet (optionally in an interaction <paramref name="state"/>), or <paramref name="fallback"/>.</summary>
         public static Color FuiInk(string classes, Color fallback, string state = null) =>
             Resolve(FuiStyle(classes, state).Color, fallback);
 
-        /// <summary>The fill colour of a class list in the live sheet, or <paramref name="fallback"/>.</summary>
         public static Color FuiFill(string classes, Color fallback, string state = null) =>
             Resolve(FuiStyle(classes, state).Background, fallback);
 
-        /// <summary>The border colour of a class list in the live sheet, or <paramref name="fallback"/>.</summary>
         public static Color FuiBorder(string classes, Color fallback, string state = null) =>
             Resolve(FuiStyle(classes, state).Border, fallback);
 
-        /// <summary>A :root role resolved against the live game theme.</summary>
         public static Color FuiColor(string role, Color fallback)
         {
             AvPaint p = Fui.Paint(role, fallback.ToRgba());

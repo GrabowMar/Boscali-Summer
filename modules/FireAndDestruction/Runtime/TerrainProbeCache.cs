@@ -4,17 +4,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Fire
 {
-    /// <summary>
-    /// Shared ground probe cache for the fire pipeline. Forest spread candidates, ignition
-    /// snaps and scorch decals all ask the same question about the same terrain — where is
-    /// the ground here — so the answer is kept per 24 m cell and reused until the scene
-    /// resets. The fire front is the biggest raycast source in the mod; this turns most of
-    /// those casts into dictionary lookups.
-    ///
-    /// ponytail: height and normal only — a building destroyed under a cached cell leaves a
-    /// stale roof height until the next scene reset. Clear the cache if fire-on-rubble ever
-    /// needs to be exact.
-    /// </summary>
     internal static class TerrainProbeCache
     {
         private const float CellSize = 24f;
@@ -38,8 +27,6 @@ namespace BoscaliSummer.Fire
             long key = Deterministic.CellKey(position.x, position.z, CellSize);
             if (probes.TryGetValue(key, out Probe cached))
             {
-                // Reuse the cached tangent plane, not the old query's x/z. Returning the
-                // original hit moved adjacent seeds into the same 24 m cache location.
                 float y = cached.Point.y;
                 if (cached.Ok && cached.Normal.y > 0.25f)
                     y -= ((position.x - cached.Point.x) * cached.Normal.x +

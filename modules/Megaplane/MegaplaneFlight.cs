@@ -3,28 +3,19 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Megaplane
 {
-    /// <summary>Game-logic flight in the BOTE manner (its PlayerShipPropulsion turns inputs into forces on the native Aircraft
-    /// rigidbody where LocalSim is true). Flown like a big transport: the stick sets a bank (to 40 deg) that it rolls into at
-    /// about 12 deg/s and turns from, pitch sets a climb rate reached in a few seconds, throttle a speed it takes under a
-    /// minute to reach; it flies nose high when slow and sways a little in the air. Neutral stick levels the wings and holds
-    /// altitude. Damage (<see cref="MegaplaneDamage"/>) shows: a weak wing rolls it toward that side and sinks it, lost pods
-    /// cost speed and yaw it, a lost tailplane porpoises, lost fins fishtail and wander. A disabled carrier glides down in a long burning dive.
-    /// Lift jets (CL-1201 style, details/detail_lift.py) run while the gear is down: they carry about 55% of the weight, so
-    /// the wing needs a third less speed (minimum 70 -> 45 m/s) and the carrier can climb and sink faster near the ground.
-    /// Their intake doors and exhaust vanes open and the nozzles glow on every peer.</summary>
     internal sealed class MegaplaneFlight : MonoBehaviour
     {
-        internal const float MinSpeed = 70f, MaxSpeed = 170f;          // m/s
-        // Big-transport numbers (C-5 / An-225 class): 40 deg bank, ~12 deg/s roll, 1.3 g turns, 20 m/s climb. Heavy, not sluggish.
-        private const float MaxBank = 40f, MaxClimb = 20f;                // deg, m/s
-        private const float RollRate = 12f, RollAccel = 14f, ClimbRamp = 4f;    // deg/s, deg/s^2, m/s^2
-        private const float SpeedGain = .35f, Accel = 2.2f, Decel = 1.6f; // 1/s, m/s^2 along the path (about 45 s from slow to full)
-        private const float VertGain = .9f, VertAccel = 4f, SideGain = 1f, LateralAccel = 8.5f;   // 1/s, m/s^2 (8.5 = 40 deg bank)
-        private const float AttitudeKp = 1.6f, AttitudeKd = 2.5f;         // rad/s^2 per rad, per rad/s (about critically damped)
-        private const float RudderRate = 2.5f;                            // deg/s of flat turn from full rudder
-        private const float CrashFade = 30f, SinkDrag = 9.81f / 3600f;   // s, lift gone; sink settles near 60 m/s
-        internal const float LiftMinSpeed = 45f, LiftClimb = 20f;         // 70 m/s * sqrt(1 - 0.55)
-        private const float LiftSpool = 1f / 4f, DoorOpen = -70f, VaneOpen = 60f;   // art angles: Blender +70 / -60 about X
+        internal const float MinSpeed = 70f, MaxSpeed = 170f;
+
+        private const float MaxBank = 40f, MaxClimb = 20f;
+        private const float RollRate = 12f, RollAccel = 14f, ClimbRamp = 4f;
+        private const float SpeedGain = .35f, Accel = 2.2f, Decel = 1.6f;
+        private const float VertGain = .9f, VertAccel = 4f, SideGain = 1f, LateralAccel = 8.5f;
+        private const float AttitudeKp = 1.6f, AttitudeKd = 2.5f;
+        private const float RudderRate = 2.5f;
+        private const float CrashFade = 30f, SinkDrag = 9.81f / 3600f;
+        internal const float LiftMinSpeed = 45f, LiftClimb = 20f;
+        private const float LiftSpool = 1f / 4f, DoorOpen = -70f, VaneOpen = 60f;
 
         private Aircraft aircraft;
         private Rigidbody rb;
@@ -42,7 +33,7 @@ namespace BoscaliSummer.Modules.Megaplane
         internal float HoldAltitude => altitude;
         internal float Thrust { get; private set; } = 1f;
         internal static float PodHealth(AeroPart owner) => owner == null || owner.IsDetached() ? 0f : Mathf.Clamp01(owner.hitPoints * .01f);
-        internal float Lift { get; private set; }   // lift jets 0 off .. 1 full
+        internal float Lift { get; private set; }
         internal int LiftBanks => liftGlows?.Length ?? 0;
         internal float NoseAssist { get; private set; }
         internal float ForwardSpeed { get; private set; }
@@ -72,13 +63,12 @@ namespace BoscaliSummer.Modules.Megaplane
             if (aircraft == null) return;
             bool on = aircraft.NetworkgearDeployed && !aircraft.disabled && LiftBanks > 0;
             Lift = Mathf.MoveTowards(Lift, on ? 1f : 0f, LiftSpool * Time.deltaTime);
-            float open = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(Lift * 3f));   // doors lead the spool-up
+            float open = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(Lift * 3f));
             for (int i = 0; i < liftDoors.Length; i++) if (liftDoors[i] != null) liftDoors[i].localRotation = doorRest[i] * Quaternion.AngleAxis(DoorOpen * open, Vector3.right);
             for (int i = 0; i < liftVanes.Length; i++) if (liftVanes[i] != null) liftVanes[i].localRotation = vaneRest[i] * Quaternion.AngleAxis(VaneOpen * open, Vector3.right);
             bool glow = Lift > .5f;
             foreach (Transform g in liftGlows) if (g != null && g.gameObject.activeSelf != glow) g.gameObject.SetActive(glow);
-            // The native aircraft synchronizes gear, pilot axes, velocity and part damage to observers.
-            // Horizontal forward travel keeps the fans off while parked, reversing, or falling vertically.
+
             Vector3 forward = Vector3.ProjectOnPlane(transform.forward, Vector3.up).normalized;
             ForwardSpeed = Vector3.Dot(rb.velocity, forward);
             ControlInputs input = aircraft.GetInputs();
@@ -99,8 +89,7 @@ namespace BoscaliSummer.Modules.Megaplane
         {
             if (aircraft == null || rb == null || !aircraft.LocalSim || rb.isKinematic) { holding = false; return; }
             if (damage == null) damage = GetComponent<MegaplaneDamage>();
-            // Native fuel burn can write a single tank's mass into the shared body.
-            // Restore the mass of what is still flying, including only attached branches.
+
             float airframeMass = Mathf.Max(1f, aircraft.definition.mass - (damage != null ? damage.DetachedMass : 0f));
             if (rb.mass != airframeMass) rb.mass = airframeMass;
             float dt = Time.fixedDeltaTime;
@@ -130,25 +119,21 @@ namespace BoscaliSummer.Modules.Megaplane
 
             ControlInputs input = aircraft.GetInputs();
             float wing = (wingL + wingR) * .5f;
-            float climbAuthority = Mathf.Clamp01(Thrust * 2f - .5f) * wing * wing * (.3f + .7f * pitchAuth);   // under a quarter of the pods it can only sink
-            float lift = Lift * Thrust;   // the jets share the pods' bleed: lost pods, weaker lift
+            float climbAuthority = Mathf.Clamp01(Thrust * 2f - .5f) * wing * wing * (.3f + .7f * pitchAuth);
+            float lift = Lift * Thrust;
             float maxClimb = Mathf.Lerp(MaxClimb, LiftClimb, lift);
             float minSpeed = Mathf.Lerp(MinSpeed, LiftMinSpeed, lift) / Mathf.Sqrt(Mathf.Max(wing, .3f));
-            if (Thrust < .5f) altitude -= (.5f - Thrust) * 24f * dt;   // under half the pods it cannot hold height
-            if (wing < .98f) altitude -= (.98f - wing) * 45f * dt;     // every lost panel costs lift: it sinks until the pilot trades speed
+            if (Thrust < .5f) altitude -= (.5f - Thrust) * 24f * dt;
+            if (wing < .98f) altitude -= (.98f - wing) * 45f * dt;
 
-            // Pitch: the stick sets a climb rate, reached in a few seconds. A lost tailplane makes the stick vague.
             float noseLift = NoseAssist * climbAuthority;
             float climbTarget = Mathf.Abs(input.pitch) > .05f ? -input.pitch * maxClimb * climbAuthority : 0f;
             if (input.pitch < -.05f) climbTarget += noseLift * AssistClimb;
             climbCmd = Mathf.MoveTowards(climbCmd, climbTarget, ClimbRamp * dt);
             altitude += climbCmd * dt;
 
-            // Roll: the stick sets a bank angle; the carrier rolls into it at a few degrees a second and turns from the bank.
-            // A weak wing drops (list) and drags it into a turn the pilot has to hold off; a lost fin lets it wallow.
-            // Lift lost on one side rolls it hard toward that side (an outer panel ~10 deg, an inner wing far more).
             float list = Mathf.Clamp((wingL - wingR) * 140f, -60f, 60f);
-            // No fins: directionally unstable, the tail wanders and drags the heading with it (Dutch roll, growing fishtail).
+
             float wallow = (1f - yawAuth) * 10f * Sway(31f) + (1f - yawAuth) * 3f * Mathf.Sin(Time.time * 2f * Mathf.PI * .15f);
             float rollAuth = .4f + .6f * Mathf.Min(wingL, wingR);
             float targetBank = Mathf.Clamp(input.roll, -1f, 1f) * MaxBank * rollAuth + list + wallow;
@@ -158,34 +143,31 @@ namespace BoscaliSummer.Modules.Megaplane
             float turn = 9.81f * Mathf.Tan(bank * Mathf.Deg2Rad) / flatSpeed * Mathf.Rad2Deg;
             turn += (input.yaw * RudderRate * yawAuth + asymThrust * 2.5f + (1f - yawAuth) * 2f * Sway(53f)) * Mathf.Clamp01(flatSpeed / 60f);
             if (damage != null) turn += damage.ForebodyYaw * Mathf.Clamp01(flatSpeed * flatSpeed / 14400f);
-            // The heading may only run as fast as the flight path can follow (v * omega within the lateral limit), or it crabs.
+
             float maxTurn = LateralAccel / flatSpeed * Mathf.Rad2Deg;
             turn = Mathf.Clamp(turn, -maxTurn, maxTurn);
             heading = Mathf.Repeat(heading + turn * dt, 360f);
 
-            float topSpeed = MaxSpeed * (.3f + .7f * Thrust) * (.88f + .12f * yawAuth);   // fewer pods, less speed; a sideslipping hull drags
+            float topSpeed = MaxSpeed * (.3f + .7f * Thrust) * (.88f + .12f * yawAuth);
             if (damage != null) topSpeed *= 1f - damage.ForebodyDrag;
             float speed = Mathf.Lerp(minSpeed, Mathf.Max(topSpeed, minSpeed), Mathf.Clamp01(input.throttle));
             float climb = Mathf.Clamp(climbCmd + (altitude - aircraft.GlobalPosition().y) * .1f, -maxClimb, maxClimb * Mathf.Max(climbAuthority, .05f) + noseLift * AssistClimb);
             Vector3 flat = Quaternion.Euler(0, heading, 0) * Vector3.forward;
             Vector3 error = flat * speed + Vector3.up * climb - v;
-            // Separate limits along the path (thrust spools, drag bleeds), up/down and sideways: momentum you can feel.
+
             float along = Mathf.Clamp(Vector3.Dot(error, flat) * SpeedGain, -Decel, Accel * Mathf.Max(Thrust, .2f));
             float up = Mathf.Clamp(error.y * VertGain, -VertAccel, VertAccel);
             Vector3 side = error - flat * Vector3.Dot(error, flat) - Vector3.up * error.y;
             Vector3 accel = flat * along + Vector3.up * up + Vector3.ClampMagnitude(side * SideGain, LateralAccel);
             rb.AddForce(accel - Physics.gravity, ForceMode.Acceleration);
 
-            // Attitude follows the motion: nose along the path (nose high when slow), banked as flown, a slow sway in the air.
             float slow = Mathf.InverseLerp(MaxSpeed, minSpeed, flatSpeed);
             float porpoise = (1f - pitchAuth) * 7f * Mathf.Sin(Time.time * 2f * Mathf.PI * .07f);
-            float slip = (1f - yawAuth) * 9f * Sway(71f) + asymThrust * 4f;   // nose off the path: fishtail without fins, crab on asymmetric thrust
+            float slip = (1f - yawAuth) * 9f * Sway(71f) + asymThrust * 4f;
             float pitch = -Mathf.Asin(Mathf.Clamp(v.y / Mathf.Max(v.magnitude, 1f), -1f, 1f)) * Mathf.Rad2Deg - Mathf.Lerp(1f, 5f, slow) + porpoise;
             Steer(pitch - noseLift * AssistPitch + Sway(0f) * .3f, heading + slip, bank + Sway(7f) * .6f, AttitudeKp, AttitudeKd);
         }
 
-        /// <summary>Disabled: lift fades over half a minute, the nose drops and the weak wing goes down; pieces come off
-        /// (MegaplaneDamage, host) on the way. Sink is held near what a falling wing that size reaches, so it is a long dive.</summary>
         private void Crash(float dt, float wingL, float wingR, float flatSpeed)
         {
             crash += dt;
@@ -195,7 +177,7 @@ namespace BoscaliSummer.Modules.Megaplane
             float side = wingL < wingR ? -1f : 1f;
             bank = Mathf.MoveTowards(bank, side * Mathf.Min(55f, 5f + crash * 2f), RollRate * dt);
             heading = Mathf.Repeat(heading + Mathf.Clamp(9.81f * Mathf.Tan(bank * Mathf.Deg2Rad) / flatSpeed * Mathf.Rad2Deg, -2f, 2f) * dt, 360f);
-            float pitch = Mathf.Lerp(0f, 25f, crash / 20f);   // Unity Euler x: positive = nose down
+            float pitch = Mathf.Lerp(0f, 25f, crash / 20f);
             Steer(pitch, heading, bank, AttitudeKp * .6f, AttitudeKd * .8f);
         }
 
@@ -208,7 +190,6 @@ namespace BoscaliSummer.Modules.Megaplane
             rb.AddTorque(torque - rb.angularVelocity * kd, ForceMode.Acceleration);
         }
 
-        // Air is never still: a slow, small wander (-1..1, scaled to degrees by the caller), different per axis.
         private static float Sway(float seed) => (Mathf.PerlinNoise(Time.time * .07f + seed, seed * 3.1f) - .5f) * 2f;
     }
 }

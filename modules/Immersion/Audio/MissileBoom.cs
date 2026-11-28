@@ -3,12 +3,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Immersion.Audio
 {
-    /// <summary>
-    /// Missile sonic boom (2026-11-06, idea from Kelly's Client Effects, written from scratch): a supersonic missile
-    /// whose Mach cone sweeps over the camera cracks once, with the game's own boom clip pitched up. The listener is
-    /// inside the cone when the angle from the missile's tail axis to it is under the Mach angle asin(1/M).
-    /// Missiles are found every half second within <see cref="Reach"/>; each is heard at most once.
-    /// </summary>
     internal sealed class MissileBoom
     {
         private const float Reach = 1500f, ScanEvery = .5f;
@@ -21,7 +15,6 @@ namespace BoscaliSummer.Modules.Immersion.Audio
 
         internal int Played { get; private set; }
 
-        /// <summary>True when <paramref name="toListener"/> (missile to listener) lies inside the Mach cone behind a missile flying along <paramref name="velocity"/>.</summary>
         internal static bool InsideCone(Vector3 toListener, Vector3 velocity, float soundSpeed)
         {
             float speed = velocity.magnitude, distance = toListener.magnitude;
@@ -71,7 +64,7 @@ namespace BoscaliSummer.Modules.Immersion.Audio
             var go = new GameObject("BoscaliMissileBoom") { hideFlags = HideFlags.DontSave };
             go.transform.SetParent(host, false);
             float distance = Vector3.Distance(listener, missile);
-            // Placed a short way toward the missile: the right side of the head, at a volume set by the true distance.
+
             go.transform.position = listener + (missile - listener) * Mathf.Min(1f, 60f / Mathf.Max(1f, distance));
             AudioSource s = go.AddComponent<AudioSource>();
             s.clip = clip;

@@ -16,12 +16,6 @@ using static BoscaliSummer.Core.Diagnostics.AutomationArgs;
 
 namespace BoscaliSummer.Modules.Hud.Runtime
 {
-    /// <summary>
-    /// Explicit nomodkit single-player test hook (tests/ingame/missile-hud.json); inert outside a
-    /// sim run. Fires the seated player's own missiles through the game's own
-    /// <c>WeaponStation.Fire</c> and reports the tracker and the follow view
-    /// through the same seams the HUD and the menu use.
-    /// </summary>
     public static class HudAutomation
     {
         private static bool Guard(out Dictionary<string, object> failure)
@@ -35,14 +29,6 @@ namespace BoscaliSummer.Modules.Hud.Runtime
 
         private static object[] pilotOptions;
 
-        /// <summary>
-        /// Set any of the TAC BOARD's options through the settings contract (<see cref="ITacBoardSettings"/>, the same door the SET console and the C menu use) so ONE sim run can try several looks, and return every option as it
-        /// now stands. The names are the contract's, in any case (enabled, layout, scale, shade, declutter, scopeMode, showStores, pageMissileCam, showLamps, showGauges, showTicker, showSystems, sway, corners,
-        /// centreAlerts, arPath, arDomes, arMissiles, arBeacons, hudFx, brow, arcs, boot, reactive, visorSound, textEdge); an enum is given by name (wide, stack, full, auto, off). A name that is
-        /// none of them fails the call, so a typo cannot waste a run, and so does a value the option does not take (a retired one: Declutter is always Full, ScopeMode Manual reads as Auto on the board). IN MEMORY ONLY: the contract's setters save the config file on every set, so the file's save-on-set is held off around them and put back; the file on
-        /// disk is never written by this hook and the pilot's saved options come back with the next start. <c>restore</c> true first puts every option back to what it was at the first call of the run (the pilot's own values).
-        /// The board takes a change on its next 10 Hz tick: wait before a capture.
-        /// </summary>
         public static Dictionary<string, object> Configure(Dictionary<string, object> args)
         {
             if (!Guard(out Dictionary<string, object> failure)) return failure;
@@ -72,7 +58,7 @@ namespace BoscaliSummer.Modules.Hud.Runtime
                     if (given == null) continue;
                     object wanted = OptionValue(option.PropertyType, given);
                     option.SetValue(options, wanted);
-                    // A retired value (Declutter Lean/Minimal, ArPath, ArDomes) or one out of range is not taken: fail rather than capture a look that never applied.
+
                     object now = option.GetValue(options);
                     if (!Equals(now, wanted))
                         return Failure("HudAutomation", "Configure", "option '" + option.Name + "' did not take " + given + " (reads " + now + "): retired or out of range");
@@ -96,7 +82,6 @@ namespace BoscaliSummer.Modules.Hud.Runtime
             return null;
         }
 
-        /// <summary>A scenario's JSON value as the option's own type: a bool, a number, or an enum by name (any case).</summary>
         private static object OptionValue(Type type, object given)
         {
             if (type.IsEnum) return given is string name ? Enum.Parse(type, name, true) : Enum.ToObject(type, Convert.ToInt32(given, CultureInfo.InvariantCulture));
@@ -104,10 +89,6 @@ namespace BoscaliSummer.Modules.Hud.Runtime
             return Convert.ToSingle(given, CultureInfo.InvariantCulture);
         }
 
-        /// <summary>
-        /// Pushes DL EVT LOG's test lines through the game's own feed (<c>MessageUI.KillFeed</c> and <c>GameMessage</c>, both ending in <c>MessageFeed.Enqueue</c>, the one place the log's patch listens): a kill line with colour tags, one in
-        /// which the pilot's own aircraft is the killer, a plain game message and a "Name: text" chat line. Returns how many it pushed and the pilot's names as the log reads them. Wait two seconds, then capture.
-        /// </summary>
         public static Dictionary<string, object> Feed(Dictionary<string, object> args)
         {
             if (!Guard(out Dictionary<string, object> failure)) return failure;
@@ -127,13 +108,6 @@ namespace BoscaliSummer.Modules.Hud.Runtime
             return result;
         }
 
-        /// <summary>
-        /// Pushes the CUE stack's test messages through the game's own calls: <c>AircraftActionsReport.ReportText</c> for an action report ("Weapon safety lock Disabled", armed: AMBER) and for a damage failure the way
-        /// <c>StatusDisplay</c> writes one (alert-coloured: RED), <c>AllocationDisplay.Show</c> for a funds line and <c>KillDisplay.DisplayBonus</c> for a score line. The texts can be given (<c>action</c>, <c>failure</c>) and so
-        /// can the amounts (<c>funds</c>, <c>score</c>); <c>push</c> false pushes nothing and only reports, <c>only</c> (a list of action, failure, funds, score) pushes just those (a later step reads the stack again). Returns the cue ring newest first (text, class, severity, source, size, life, age),
-        /// how many cues the stack has drawn and which game boxes are in its charge; <c>gear</c> true / false lowers or raises the seated player's gear, which the game answers with a real weapon safety report. The action report is captured whether the game's own box takes it or the radio module sends it to the ticker; the funds line shows only while
-        /// the game's allocation display is visible, the score line while the game's kill display is up. Cues last the game's time (five seconds for the reports and the score line): capture 0.15 s, 1 s and 4.8 s later.
-        /// </summary>
         public static Dictionary<string, object> Cue(Dictionary<string, object> args)
         {
             if (!Guard(out Dictionary<string, object> failure)) return failure;
@@ -167,7 +141,7 @@ namespace BoscaliSummer.Modules.Hud.Runtime
                     pushed.Add("score");
                 }
             }
-            // gear: true / false puts the seated player's landing gear down or up through the game's own call: the game then raises its own weapon safety report (Enabled while the gear is out, Disabled once it is up again).
+
             if (Has(args, "gear") && GameManager.GetLocalAircraft(out Aircraft own) && own != null)
             {
                 own.SetGear(Bool(args, "gear"));
@@ -194,10 +168,6 @@ namespace BoscaliSummer.Modules.Hud.Runtime
             return result;
         }
 
-        /// <summary>
-        /// The visor's power-on (tests/ingame/hud-boot.json). <c>mode</c> ("full" or "resync") starts it again now on the HUD's aircraft; <c>hold</c> freezes its clock at that many seconds (a negative number lets it run on), so each phase can be
-        /// captured still; <c>abort</c> true ends it at once. Reads back whether it runs, its age, the self-test lines, how far each zone has come alive, the arcs' lit segments and the rim's etched text.
-        /// </summary>
         public static Dictionary<string, object> Boot(Dictionary<string, object> args)
         {
             if (!Guard(out Dictionary<string, object> failure)) return failure;
@@ -220,11 +190,6 @@ namespace BoscaliSummer.Modules.Hud.Runtime
             return result;
         }
 
-        /// <summary>
-        /// The reactive visor (tests/ingame/hud-react.json): pin each reaction so a still can be taken of a moment that lasts a third of a second. <c>g</c> a load factor to use instead of the real one (a value under -50 gives the real one back);
-        /// <c>hit</c> "round" or "blast" sends a hit through the same counter Immersion's patch writes (<see cref="VisorEvents"/>), <c>glitch</c> (weight 0..1) starts a glitch directly and <c>glitchHold</c> freezes it at that many seconds (negative: runs on);
-        /// <c>emp</c> "on" / "off" / "real" forces the EMP flag and <c>empHold</c> freezes its clock; <c>flash</c> "warning" or "bright" starts a beat and <c>flashHold</c> freezes it. Reads back what the visor is doing.
-        /// </summary>
         public static Dictionary<string, object> Visor(Dictionary<string, object> args)
         {
             if (!Guard(out Dictionary<string, object> failure)) return failure;
@@ -243,12 +208,12 @@ namespace BoscaliSummer.Modules.Hud.Runtime
             string flash = Text(args, "flash");
             if (!string.IsNullOrEmpty(flash)) fx.StartFlash(string.Equals(flash, "bright", StringComparison.OrdinalIgnoreCase) ? FlashKind.Bright : FlashKind.Warning);
             if (Has(args, "flashHold")) { float h = Number(args, "flashHold", -1f); fx.HoldFlash = h < 0f ? float.NaN : h; }
-            // BROKEN HELMET: pin the damage level (degrade 0..1, under 0 the real one) and hold a damage burst at that many seconds in (burstHold, negative: the scheduler runs); jam 0..1 pins the jam level (negative: the game's real one).
+
             if (Has(args, "degrade")) { float d = Number(args, "degrade", -1f); fx.DegradeForce = d < 0f ? float.NaN : d; }
             if (Has(args, "burstHold")) { float h = Number(args, "burstHold", -1f); fx.BurstHold = h < 0f ? float.NaN : h; }
             if (Has(args, "jam")) { float j = Number(args, "jam", -1f); fx.JamForce = j < 0f ? float.NaN : j; }
             if (Bool(args, "empOn")) fx.EmpForce = 1;
-            string shader = Text(args, "shader");      // "off": the stock UI and text shaders everywhere (the healthy-look comparison), "on": the glitch ones again
+            string shader = Text(args, "shader");
             if (!string.IsNullOrEmpty(shader)) BoscaliSummer.Modules.Hud.Presentation.VisorGlitch.SetDisabled(string.Equals(shader, "off", StringComparison.OrdinalIgnoreCase));
             var result = new Dictionary<string, object>
             {
@@ -264,11 +229,6 @@ namespace BoscaliSummer.Modules.Hud.Runtime
             return result;
         }
 
-        /// <summary>
-        /// The visor's sound journal (tests/ingame/hud-boot.json, hud-react.json): every visor clip asked for with its time, variation, gain and what became of it (played, ducked, limited), as the facade logged it.
-        /// <c>clear</c> true empties it first; <c>play</c> a clip name (Tick, Wipe, Glitch...) asks for it <c>times</c> (default 1) times in this very frame, which shows the rate limit and the duck.
-        /// Returns the lines joined with " | ", the count, whether a real alarm or voice would duck now, and the level.
-        /// </summary>
         public static Dictionary<string, object> Sound(Dictionary<string, object> args)
         {
             if (!Guard(out Dictionary<string, object> failure)) return failure;
@@ -289,10 +249,6 @@ namespace BoscaliSummer.Modules.Hud.Runtime
             return result;
         }
 
-        /// <summary>
-        /// The segmented fuel and throttle arcs as they stand (tests/ingame/hud-arcs.json): whether they are up, whether the game's own two gauges are hidden behind them, the lit segments, the measured circle
-        /// and the game's gauges' own alpha. <c>fuel</c> (0..1) first sets every tank to that share of its capacity and <c>throttle</c> (0..1) the player's throttle input, for a capture of a low tank or a full throttle.
-        /// </summary>
         public static Dictionary<string, object> Arcs(Dictionary<string, object> args)
         {
             if (!Guard(out Dictionary<string, object> failure)) return failure;
@@ -320,10 +276,6 @@ namespace BoscaliSummer.Modules.Hud.Runtime
             return result;
         }
 
-        /// <summary>
-        /// The centre combat layer as it stands (tests/ingame/ace-alerts.json): whether it is up, the banner's word and detail, how many marks the THREAT RING draws, the shot callout and
-        /// whether the game's own missile list is hidden behind it. <c>callout</c> (hit, destroyed, missed, decoyed) first pushes that call, <c>sub</c> its line, for a capture of the look.
-        /// </summary>
         public static Dictionary<string, object> Alerts(Dictionary<string, object> args)
         {
             if (!Guard(out Dictionary<string, object> failure)) return failure;
@@ -349,11 +301,6 @@ namespace BoscaliSummer.Modules.Hud.Runtime
             return result;
         }
 
-        /// <summary>
-        /// The AR helmet layer as it stands (tests/ingame/ar-layer.json): what it drew on its last frame. Showcase switches for a capture: <c>pull</c> (g) pretends a hard pull so
-        /// the path draws in level flight (0 or less gives it back to the measured pull); <c>home</c> stands the home beacon whatever the fuel; <c>glitch</c> starts a hit glitch;
-        /// <c>select</c> selects the nearest enemy unit within <c>range</c> (default 20 km) through the game's own target list, which starts a lock spin-in.
-        /// </summary>
         public static Dictionary<string, object> Ar(Dictionary<string, object> args)
         {
             if (!Guard(out Dictionary<string, object> failure)) return failure;
@@ -361,11 +308,10 @@ namespace BoscaliSummer.Modules.Hud.Runtime
             if (ar == null) return Failure("HudAutomation", "Ar", "no AR layer yet (the board builds it on its first tick)");
             if (Has(args, "pull")) { float g = Number(args, "pull", 0f); ar.ForcePullG = g > 0f ? g : float.NaN; }
             if (Has(args, "home")) ar.ForceHome = Bool(args, "home");
-            if (Has(args, "turn")) { float turn = Number(args, "turn", 0f); ar.ForceTurnDegS = turn != 0f ? turn : float.NaN; }      // deg/s right; 0 gives it back
-            if (Has(args, "pitch")) { float pitch = Number(args, "pitch", 0f); ar.ForcePitchDeg = pitch != 0f ? pitch : float.NaN; }      // deg nose-down, prediction only
+            if (Has(args, "turn")) { float turn = Number(args, "turn", 0f); ar.ForceTurnDegS = turn != 0f ? turn : float.NaN; }
+            if (Has(args, "pitch")) { float pitch = Number(args, "pitch", 0f); ar.ForcePitchDeg = pitch != 0f ? pitch : float.NaN; }
             if (Bool(args, "glitch")) ar.Glitch(Time.unscaledTime);
-            // dive (degrees): pitch the seated aircraft and its velocity nose-down at once, so a scripted run can meet the ground with the pilot still flying
-            // (the sim's own fly op hands the aircraft to an AI pilot, and the game drops the HUD with it).
+
             if (Has(args, "dive") && GameManager.GetLocalAircraft(out Aircraft diver) && diver != null && diver.rb != null)
             {
                 Quaternion down = Quaternion.AngleAxis(Number(args, "dive", 30f), diver.transform.right);
@@ -389,7 +335,6 @@ namespace BoscaliSummer.Modules.Hud.Runtime
             return result;
         }
 
-        /// <summary>Fire one own missile station at the nearest enemy aircraft (blind if none).</summary>
         public static Dictionary<string, object> Fire(Dictionary<string, object> args)
         {
             if (!Guard(out Dictionary<string, object> failure)) return failure;
@@ -434,11 +379,6 @@ namespace BoscaliSummer.Modules.Hud.Runtime
             return result;
         }
 
-        /// <summary>
-        /// Select the first loaded fixed gun, designate the nearest enemy aircraft and report the native
-        /// lead pipper (tests/ingame/gun-pipper.json). Call it three times about a second apart: the first
-        /// sights the target, the second designates it, the third reads the pipper.
-        /// </summary>
         public static Dictionary<string, object> Gun(Dictionary<string, object> args)
         {
             if (!Guard(out Dictionary<string, object> failure)) return failure;
@@ -455,7 +395,7 @@ namespace BoscaliSummer.Modules.Hud.Runtime
                 }
             if (gun == null)
                 return Failure("HudAutomation", "Gun", "no loaded fixed gun");
-            if (Bool(args, "release"))      // drop the designation (the cockpit TARGET CAM scenario)
+            if (Bool(args, "release"))
             {
                 CombatHUD held = SceneSingleton<CombatHUD>.i;
                 if (held != null) held.DeselectAll(false);
@@ -467,7 +407,7 @@ namespace BoscaliSummer.Modules.Hud.Runtime
             CombatHUD hud = SceneSingleton<CombatHUD>.i;
             if (hud == null || hud.aircraft != a)
                 return Failure("HudAutomation", "Gun", "the combat HUD is not attached to the local aircraft");
-            // A sighting keeps the track "accurate" for 4 s and spawns the map icon and HUD marker SelectUnit needs.
+
             a.NetworkHQ.RpcUpdateTrackingInfo(target.persistentID);
             if (a.weaponManager.currentWeaponStation != gun) a.SetActiveStation(gun.Number);
             if (!hud.GetTargetList().Contains(target)) hud.SelectUnit(target);
@@ -488,10 +428,6 @@ namespace BoscaliSummer.Modules.Hud.Runtime
             return result;
         }
 
-        /// <summary>
-        /// Select the first loaded anti-air missile station and designate the <c>count</c> (default 2) nearest enemy aircraft inside <c>range</c> (default 30000 m), then report what the WPN cell reads: the
-        /// designated targets, salvo and IN RNG, computed as <see cref="StoresFeed"/> does (tests/ingame/hud-bar.json). Call it twice about a second apart: the first sights the targets, the second designates them.
-        /// </summary>
         public static Dictionary<string, object> Lock(Dictionary<string, object> args)
         {
             if (!Guard(out Dictionary<string, object> failure)) return failure;
@@ -515,7 +451,7 @@ namespace BoscaliSummer.Modules.Hud.Runtime
             int count = (int)Number(args, "count", 2f);
             float range = Number(args, "range", 30000f);
             var picked = new List<Unit>(hud.GetTargetList());
-            // Keep the designated tracks fresh and only fill the list up to count: a repeat call must not add a farther target (it pushed the WPN cell OUT OF RANGE).
+
             foreach (Unit held in picked)
                 if (held != null) a.NetworkHQ.RpcUpdateTrackingInfo(held.persistentID);
             for (int k = picked.Count; k < count; k++)
@@ -523,7 +459,7 @@ namespace BoscaliSummer.Modules.Hud.Runtime
                 Unit target = NearestEnemy(a, range, picked);
                 if (target == null) break;
                 picked.Add(target);
-                // A sighting keeps the track "accurate" for 4 s and spawns the HUD marker SelectUnit needs (the second call designates).
+
                 a.NetworkHQ.RpcUpdateTrackingInfo(target.persistentID);
                 if (!hud.GetTargetList().Contains(target)) hud.SelectUnit(target);
             }
@@ -540,10 +476,8 @@ namespace BoscaliSummer.Modules.Hud.Runtime
             return result;
         }
 
-        /// <summary><see cref="Lock"/>'s IN RNG alone, for a <c>wait_until {call, truthy}</c> (tests/ingame/hud-bar.json): each poll re-sights the targets, the capture waits until the shot is really on.</summary>
         public static bool LockedInRange(Dictionary<string, object> args) => Lock(args).TryGetValue("in_range", out object v) && v is bool b && b;
 
-        /// <summary>Tracker snapshot: preview lines exactly as the HUD publishes them.</summary>
         public static Dictionary<string, object> Missiles(Dictionary<string, object> args)
         {
             if (!Guard(out Dictionary<string, object> failure)) return failure;
@@ -584,7 +518,6 @@ namespace BoscaliSummer.Modules.Hud.Runtime
             return result;
         }
 
-        /// <summary>Drive the follow view through IMissileView (the seam the C-menu uses).</summary>
         public static Dictionary<string, object> View(Dictionary<string, object> args)
         {
             if (!Guard(out Dictionary<string, object> failure)) return failure;
@@ -611,7 +544,6 @@ namespace BoscaliSummer.Modules.Hud.Runtime
             return result;
         }
 
-        /// <summary>Dock geometry probe: native container rect, children, and our board vs visible content.</summary>
         public static Dictionary<string, object> Dock(Dictionary<string, object> args)
         {
             if (!Guard(out Dictionary<string, object> failure)) return failure;
@@ -695,12 +627,6 @@ namespace BoscaliSummer.Modules.Hud.Runtime
             return string.Join(",", list.ToArray());
         }
 
-        // ---- AV LAYER probes (tests/ingame/hud-sync.json, hud-ink.json, hud-perf.json, hud-layout.json) ----
-
-        /// <summary>
-        /// The AV layer's A/B switch and counters. <c>enabled</c> false runs the game's own placement and every module's old path (the baseline half of hud-sync / hud-perf in the same run); true gives the late pass back.
-        /// Reads back the switch and the layer's counters (late frames, forced rebuilds, the last frame the Repair phase finished clean).
-        /// </summary>
         public static Dictionary<string, object> Layer(Dictionary<string, object> args)
         {
             if (!Guard(out Dictionary<string, object> failure)) return failure;
@@ -715,10 +641,6 @@ namespace BoscaliSummer.Modules.Hud.Runtime
             return result;
         }
 
-        /// <summary>
-        /// The footprint profiler for the HUD (the spec's watch list by default), without a map: <c>do</c> uncap (vsync off, no frame cap: a hidden sim window otherwise stalls), profile (<c>deep</c>, <c>watch</c>), reset
-        /// (a fresh window), snapshot (the JSON, <c>snapshot</c> in the result). Same calls as the map sims' <c>MapInputAutomation.Step</c>.
-        /// </summary>
         public static Dictionary<string, object> Profile(Dictionary<string, object> args)
         {
             if (!Guard(out Dictionary<string, object> failure)) return failure;
@@ -742,10 +664,6 @@ namespace BoscaliSummer.Modules.Hud.Runtime
 
         private const string HudProfileWatch = "HudLayer.OnLate;ThirdPersonHudCenter.RefreshProjection;ArLayer.Frame;CombatAlerts.Frame;StatusPanel.Repaint;StatusPanel.Animate;AvVector.UpdateGeometry;AvVector.OnPopulateMesh;ScopeText.Draw;VisorGlitch.Scan;HudBoard.LateUpdate";
 
-        /// <summary>
-        /// A deterministic stand-in for head shake and roll: yaw at a peak of <c>deg_per_s</c> (half a hertz sine), roll <c>roll</c> degrees, FOV breath <c>zoom</c> (fraction), added after the game's own cockpit camera update
-        /// (<see cref="BoscaliSummer.Modules.Hud.Patches.SimSpinPatch"/>). <c>off</c> true (or <c>deg_per_s</c> 0 with no roll or zoom) stops it. Cockpit view only.
-        /// </summary>
         public static Dictionary<string, object> Spin(Dictionary<string, object> args)
         {
             if (!Guard(out Dictionary<string, object> failure)) return failure;
@@ -771,7 +689,6 @@ namespace BoscaliSummer.Modules.Hud.Runtime
             throw new InvalidOperationException("HudAutomation fault probe");
         }
 
-        /// <summary>Makes the layer's Repair phase throw for the next <c>frames</c> late passes (default 3), through a subscriber of its own: the fail-open check (the repair-ok frame must lag, then recover, and the log must not spam).</summary>
         public static Dictionary<string, object> Fault(Dictionary<string, object> args)
         {
             if (!Guard(out Dictionary<string, object> failure)) return failure;
@@ -782,11 +699,6 @@ namespace BoscaliSummer.Modules.Hud.Runtime
             return result;
         }
 
-        /// <summary>
-        /// The sync probe. <c>do</c> start (default; resets the window), stop, read. In every frame the main camera renders it takes, for each visible native marker (not selected, not jammed), the distance in screen pixels between where the game
-        /// drew the marker and where the rendered camera puts the unit (<c>hq.TryGetKnownPosition</c> when the marker is outdated); the HUD centre (position and roll) against the aim point 4 km down the cockpit; the velocity vector against the velocity point.
-        /// Returns max, p95 and mean of the marker error, the centre and velocity-vector error, the origin-shift frames and the worst error on them, the frames the Repair phase had finished clean, and the layer's counters over the window.
-        /// </summary>
         public static Dictionary<string, object> Sync(Dictionary<string, object> args)
         {
             if (!Guard(out Dictionary<string, object> failure)) return failure;
@@ -855,7 +767,7 @@ namespace BoscaliSummer.Modules.Hud.Runtime
                         GlobalPosition known = m.unit.GlobalPosition();
                         if (m.outdated && !own.NetworkHQ.TryGetKnownPosition(m.unit, out known)) continue;
                         Vector3 expect = camera.WorldToScreenPoint(known.ToLocalPosition());
-                        // Only points well inside the screen and in front: the game pins and clamps the rest.
+
                         if (expect.z < 1f || expect.x < camera.pixelWidth * 0.05f || expect.x > camera.pixelWidth * 0.95f || expect.y < camera.pixelHeight * 0.05f || expect.y > camera.pixelHeight * 0.95f) continue;
                         Vector3 drawn = m.image.transform.position;
                         float error = Mathf.Sqrt((drawn.x - expect.x) * (drawn.x - expect.x) + (drawn.y - expect.y) * (drawn.y - expect.y));
@@ -924,7 +836,6 @@ namespace BoscaliSummer.Modules.Hud.Runtime
             }
         }
 
-        /// <summary>The game's private marker state the probes read (a renamed field gives a null ref and reads default, never an exception).</summary>
         private sealed class MarkerRefs
         {
             public readonly HarmonyLib.AccessTools.FieldRef<CombatHUD, List<HUDUnitMarker>> Markers = BoscaliSummer.Modules.Hud.Runtime.NativeRefs.Field<CombatHUD, List<HUDUnitMarker>>("markers");
@@ -943,11 +854,6 @@ namespace BoscaliSummer.Modules.Hud.Runtime
             return Mathf.Sqrt((c.r - l) * (c.r - l) + (c.g - l) * (c.g - l) + (c.b - l) * (c.b - l));
         }
 
-        /// <summary>
-        /// The range ink on the game's own markers (tests/ingame/hud-ink.json). For up to <c>max</c> (default 12) visible markers, nearest first: distance, the 16-step ramp index (<c>HudInk.RangeStep</c>), the observed saturation ratio
-        /// (chroma of the drawn colour over chroma of the colour the game keeps for the marker, 1 = untouched) and alpha ratio (drawn alpha over the game's own opacity), both colours, and the flags that exempt a marker (selected, fresh, flashing,
-        /// jammed, outdated). Also the number of distinct materials across the HUD canvas's renderers (a ramp that swaps materials would raise it). Lines read "name d=m k=step s=ratio a=ratio rgb=... native=... flags".
-        /// </summary>
         public static Dictionary<string, object> Ink(Dictionary<string, object> args)
         {
             if (!Guard(out Dictionary<string, object> failure)) return failure;
@@ -992,10 +898,6 @@ namespace BoscaliSummer.Modules.Hud.Runtime
             return result;
         }
 
-        /// <summary>
-        /// Where the HUD's blocks are on screen (tests/ingame/hud-layout.json), so a run before and after the re-parenting can be compared: for each top-level object the mod keeps in the game's HUD canvas whose name starts with "Boscali",
-        /// the screen-pixel bounds of its drawn graphics ("x0,y0,x1,y1 (n graphics)"), plus the game's own dock (topRightPanel). Keys are <c>rect.name</c>; the name list is <c>names</c>.
-        /// </summary>
         public static Dictionary<string, object> Layout(Dictionary<string, object> args)
         {
             if (!Guard(out Dictionary<string, object> failure)) return failure;
@@ -1019,7 +921,7 @@ namespace BoscaliSummer.Modules.Hud.Runtime
             {
                 Transform child = parent.GetChild(i);
                 if (!child.gameObject.activeInHierarchy) continue;
-                bool layerRoot = child.name == "BoscaliHudOver" || child.name == "BoscaliHudUnder";      // the AV layer roots hold blocks: walk into them
+                bool layerRoot = child.name == "BoscaliHudOver" || child.name == "BoscaliHudUnder";
                 if (!layerRoot && child.name.StartsWith("Boscali", StringComparison.Ordinal))
                 {
                     string key = child.name;
@@ -1031,7 +933,6 @@ namespace BoscaliSummer.Modules.Hud.Runtime
             }
         }
 
-        /// <summary>The screen-pixel bounds of the drawn graphics under a transform (or of its own rect when <paramref name="graphics"/> is false).</summary>
         private static string Bounds(Transform root, Vector3[] corners, bool graphics)
         {
             float x0 = float.MaxValue, y0 = float.MaxValue, x1 = float.MinValue, y1 = float.MinValue;

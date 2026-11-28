@@ -7,27 +7,18 @@ namespace BoscaliSummer.Garrisons
 
     internal enum RopePhase { Aboard, Sliding, Landing, Moving, Holding, Riding, Gone }
 
-    /// <summary>One trooper at one instant on a fast-rope insertion or a SPIES extraction.</summary>
     internal struct RopeSample
     {
         public RopePhase Phase;
         public Vector3 Position;
-        /// <summary>Horizontal unit heading.</summary>
+
         public Vector3 Heading;
-        /// <summary>0..1 through the current stride, for blending the two walk frames.</summary>
+
         public float Stride;
-        /// <summary>0 brand-new on the ground, 1 recovered from the landing crouch.</summary>
+
         public float Recover;
     }
 
-    /// <summary>
-    /// Ibis rope work, decided from replicated inputs so the server's timing and every peer's
-    /// picture agree. Pure: no physics. Insertion: two ropes from the side doors, the squad goes in
-    /// pairs (fast-rope up to 45 m, controlled rappel up to 120 m), then files off to its
-    /// destinations (roof edges, a building entry, or a perimeter in the open). Extraction (SPIES):
-    /// the squad walks to the rope feet, clips in at stepped heights, and is reeled up together.
-    /// The ropes hang from the live helicopter, so samples take the current door positions.
-    /// </summary>
     internal sealed class FastRopePlan
     {
         public const float MinHeight = 2f;
@@ -57,11 +48,10 @@ namespace BoscaliSummer.Garrisons
         private readonly float reelAt, reelSeconds;
 
         public RopeMode Mode { get; }
-        /// <summary>When the last trooper is off the rope: the server resolves the insertion then.</summary>
+
         public float DescentSeconds { get; }
         public float TotalSeconds { get; }
 
-        /// <summary>Insertion mode for a hover <paramref name="height"/> above the surface, or null if out of reach.</summary>
         public static RopeMode? ModeFor(float height)
         {
             if (!(height >= MinHeight) || height > RappelMaxHeight) return null;
@@ -80,7 +70,6 @@ namespace BoscaliSummer.Garrisons
             TotalSeconds = total;
         }
 
-        /// <summary>When the last of <paramref name="count"/> troopers is off the rope; the server's clock for the outcome.</summary>
         public static float InsertionSeconds(RopeMode mode, float height, int count)
         {
             float slide = height / (mode == RopeMode.FastRope ? FastRopeSpeed : RappelSpeed);
@@ -89,15 +78,11 @@ namespace BoscaliSummer.Garrisons
             return (last / 2) * gap + (last % 2) * 0.25f + slide;
         }
 
-        /// <param name="height">Door height above the rope feet at release.</param>
-        /// <param name="feet">Ground (or roof) point under each of the two ropes.</param>
-        /// <param name="destinations">Where each trooper heads once off the rope (one per trooper).</param>
-        /// <param name="enter">Destinations are a building entry: troopers go inside instead of holding.</param>
         public static FastRopePlan Insertion(RopeMode mode, float height, Vector3[] feet, Vector3[] destinations, bool enter)
         {
             int count = Mathf.Clamp(destinations.Length, 1, MaxTroops);
             float slide = height / (mode == RopeMode.FastRope ? FastRopeSpeed : RappelSpeed);
-            // Fast-ropers follow one another down a rope; a rappeller waits for the rope to clear.
+
             float gap = mode == RopeMode.FastRope ? 1.4f : slide * 0.6f + 1f;
             var troopers = new Trooper[count];
             float descent = 0f, total = 0f;
@@ -106,7 +91,7 @@ namespace BoscaliSummer.Garrisons
                 int rope = i % 2, order = i / 2;
                 float start = order * gap + rope * 0.25f;
                 float land = start + slide;
-                // Leaders peel off first; the file keeps a step between troopers.
+
                 float move = land + LandingSeconds + order * FileGap;
                 Vector3 foot = feet[rope];
                 float arrive = move + Flat(destinations[i] - foot).magnitude / WalkSpeed;
@@ -121,7 +106,6 @@ namespace BoscaliSummer.Garrisons
             return new FastRopePlan(troopers, mode, false, enter, descent, 0f, 0f, total);
         }
 
-        /// <param name="sources">Where each trooper is when the helicopter arrives (one per trooper).</param>
         public static FastRopePlan Extraction(float height, Vector3[] feet, Vector3[] sources)
         {
             int count = Mathf.Clamp(sources.Length, 1, MaxTroops);
@@ -143,11 +127,9 @@ namespace BoscaliSummer.Garrisons
             return new FastRopePlan(troopers, RopeMode.FastRope, true, false, 0f, clipped, reelSeconds, clipped + reelSeconds + 0.5f);
         }
 
-        /// <summary>How much rope is paid out (0 stowed .. 1 at the feet) at <paramref name="time"/>.</summary>
         public float RopeOut(float time) =>
             extraction && time >= reelAt ? Mathf.Clamp01(1f - (time - reelAt) / Math.Max(0.1f, reelSeconds)) : 1f;
 
-        /// <summary>True once the insertion ropes are released to fall away.</summary>
         public bool RopesCut(float time) => !extraction && time > DescentSeconds + 1f;
 
         public RopeSample Sample(int index, float time, Vector3 doorLeft, Vector3 doorRight)
@@ -171,7 +153,7 @@ namespace BoscaliSummer.Garrisons
             {
                 float u = (time - t.StartAt) / (t.LandAt - t.StartAt);
                 if (Mode == RopeMode.Rappel)
-                    u = Mathf.Clamp01(u + 0.025f * Mathf.Sin(u * Mathf.PI * 7f) * (1f - u)); // bounding down in the harness
+                    u = Mathf.Clamp01(u + 0.025f * Mathf.Sin(u * Mathf.PI * 7f) * (1f - u));
                 s.Phase = RopePhase.Sliding;
                 s.Position = Vector3.Lerp(door, t.Foot, u);
                 return s;
@@ -214,7 +196,7 @@ namespace BoscaliSummer.Garrisons
                 s.Stride = Frac((time - t.MoveAt) * WalkSpeed / StrideLength);
                 return s;
             }
-            // Clipped on: wait for the rest, then ride the reeling rope up into the door.
+
             Vector3 bottom = Vector3.Lerp(door, t.Foot, RopeOut(time));
             Vector3 span = door - bottom;
             Vector3 up = span.sqrMagnitude > 0.01f ? span.normalized : Vector3.up;
@@ -226,7 +208,7 @@ namespace BoscaliSummer.Garrisons
                 return s;
             }
             s.Phase = RopePhase.Riding;
-            float sway = time > reelAt ? 0.35f : 0f; // a slow pendulum under the rotor wash once airborne
+            float sway = time > reelAt ? 0.35f : 0f;
             s.Position = position + new Vector3(Mathf.Sin(time * 1.3f + t.Order), 0f, Mathf.Cos(time * 1.1f + t.Rope)) * sway;
             return s;
         }

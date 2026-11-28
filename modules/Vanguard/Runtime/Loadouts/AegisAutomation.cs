@@ -11,11 +11,6 @@ namespace BoscaliSummer.Vanguard
     {
         private const string AegisMount = "VG_Aegis_Pod";
 
-        /// <summary>
-        /// AEGIS-3 sim hook: fit the pod to the lead on first use (first legal hardpoint set, other stores kept), select
-        /// AEGIS in the countermeasures menu and pull the CM trigger; press:0 only reports.
-        /// The aegis.* counters are mirrored under "aegis" because sim check paths split on dots.
-        /// </summary>
         private static Dictionary<string, object> Snap(Aircraft lead, Unit target, bool press)
         {
             if (lead == null || lead.weaponManager == null) return Failure("VanguardAutomation", "snap", "no friendly aircraft");
@@ -36,8 +31,6 @@ namespace BoscaliSummer.Vanguard
             return state;
         }
 
-        // `aegisfit`: put the pod on the lead before the first deploy; mounts rebuild a frame later, so wait ~2 s.
-        // A second call with `darts` empties the cells past that count.
         private static Dictionary<string, object> AegisFit(Aircraft lead, int darts)
         {
             if (lead == null || lead.weaponManager == null) return Failure("VanguardAutomation", "aegisfit", "no friendly aircraft");

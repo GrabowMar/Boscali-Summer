@@ -12,7 +12,6 @@ using Object = UnityEngine.Object;
 
 namespace BoscaliSummer.Modules.Megaplane
 {
-    /// <summary>Exercise the same weapon selection and trigger as the occupied Groza in solo and loopback scenarios.</summary>
     public static class MegaplaneSkywellProbe
     {
         private const string PeerName = "Groza client Skywell test";

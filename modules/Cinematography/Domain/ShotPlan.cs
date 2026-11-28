@@ -35,10 +35,10 @@ namespace BoscaliSummer.Modules.Cinematography.Domain
         [DataMember] public bool smooth;
         [DataMember] public bool spline;
         [DataMember(EmitDefaultValue=false)] public string anchorId;
-        /// <summary>A flyby: its one key is an offset in the actor's heading frame until the clip starts, then the fixed vantage (ShotRigs.Place).</summary>
+
         [DataMember(EmitDefaultValue=false)] public bool placeAtStart;
         [DataMember(EmitDefaultValue=false)] public ShotOptions options;
-        // All positions are global sea-level coordinates; never persist Unity-local poses.
+
         [DataMember] public ShotKey[] keys = Array.Empty<ShotKey>();
         [OnDeserializing] private void Defaults(StreamingContext _) { version=1;duration=10;keys=Array.Empty<ShotKey>(); }
 
@@ -83,7 +83,6 @@ namespace BoscaliSummer.Modules.Cinematography.Domain
             return true;
         }
 
-        // ponytail: at most 64 keys; linear segment lookup is cheaper to own than an index.
         internal ShotPose Sample(float seconds)
         {
             ShotKey first = keys[0];

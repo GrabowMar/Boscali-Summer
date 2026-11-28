@@ -5,10 +5,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Vanguard.Runtime
 {
-    /// <summary>
-    /// Live linkable flights on this peer. Launch ownership is captured from the launching player,
-    /// and the host owns the share flag and the single remote pilot seat.
-    /// </summary>
     internal static class DroneRoster
     {
         internal sealed class Entry
@@ -74,7 +70,7 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
 
         private static readonly List<Entry> Entries = new List<Entry>();
         private static readonly Dictionary<Missile, Entry> ByMissile = new Dictionary<Missile, Entry>();
-        private static readonly Dictionary<(Unit, string), int> Counts = new Dictionary<(Unit, string), int>(); // per owner and jsonKey: MANTA counts apart from REMORA
+        private static readonly Dictionary<(Unit, string), int> Counts = new Dictionary<(Unit, string), int>();
 
         internal static uint PlayerId(Player player) => player != null && player.Identity != null ? player.Identity.NetId : 0;
 

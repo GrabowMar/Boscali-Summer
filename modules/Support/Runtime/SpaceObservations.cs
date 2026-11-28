@@ -6,7 +6,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Support.Runtime
 {
-    /// <summary>One faction's host sensor admission. Opaque ids never authorize a registry search.</summary>
     internal sealed class SpaceObservations : IDisposable
     {
         private const int MaximumIndexed = SpaceContacts.MaxReveals + SpaceContacts.MaxMarks;
@@ -26,7 +25,7 @@ namespace BoscaliSummer.Modules.Support.Runtime
         private readonly Dictionary<UnitDefinition, int> types = new Dictionary<UnitDefinition, int>();
         private readonly SpaceRevealWindow[] windows = new SpaceRevealWindow[2];
         private readonly List<PersistentID> expired = new List<PersistentID>(MaximumIndexed);
-        // OVERWATCH: units the RADAR bird keeps following. Bounded (three jobs of eight units); refreshed every FollowSeconds; gone with the scene (Dispose).
+
         private sealed class FollowJob { public Unit[] Units; public float Until, Next; }
         private const int MaximumFollows = 3, MaximumFollowed = 8;
         private const float FollowSeconds = 4f, MovingSpeed = 4f;
@@ -43,7 +42,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
             owner.onRemoveUnit += RemoveOwn;
         }
 
-        /// <summary>Called only by a paid, host-validated sensor task; UI entry never calls this.</summary>
         public int Open(GlobalPosition center, float radius, BirdKind source, float minimumSpeed, float maximumSpeed)
         {
             OpenWalk walk = BeginOpen(center, radius, source, minimumSpeed, maximumSpeed);
@@ -52,7 +50,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
             return walk.Admitted;
         }
 
-        /// <summary>The cheap front half of <see cref="Open"/> (window, caps, tick); null where Open returns -1. The unit walk is <see cref="OpenWalk.Step"/>.</summary>
         public OpenWalk BeginOpen(GlobalPosition center, float radius, BirdKind source, float minimumSpeed, float maximumSpeed, Func<bool> authorize = null, bool booked = false)
         {
             float now = SupportManager.MissionNow();
@@ -63,14 +60,12 @@ namespace BoscaliSummer.Modules.Support.Runtime
             if (units == null) return null;
             if (units.Count > MaximumNativeUnits) { NoteCap(units.Count); return null; }
             if (authorize != null && !authorize()) return null;
-            // The RADAR bird stays busy for BirdBusySeconds (SupportCatalog), so one window per bird never
-            // overwrites a live scan/MTI footprint.
+
             windows[(int)source] = window;
             Tick(now);
             return new OpenWalk(this, units, window, now);
         }
 
-        /// <summary>The unit walk of <see cref="Open"/>, resumable: line of sight per unit in the footprint was the 10-18 ms lump.</summary>
         internal sealed class OpenWalk
         {
             private readonly SpaceObservations o;
@@ -83,7 +78,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
             public OpenWalk(SpaceObservations o, List<Unit> units, SpaceRevealWindow window, float now)
             { this.o = o; this.units = units; this.window = window; this.now = now; }
 
-            /// <summary>Walks units in list order until the budget (ms) is spent; true while more remain.</summary>
             public bool Step(double budgetMs)
             {
                 if (window.Booked && !window.Active(SupportManager.MissionNow())) return false;
@@ -107,22 +101,18 @@ namespace BoscaliSummer.Modules.Support.Runtime
                     (!o.indexed.TryGetValue(unit.persistentID, out Entry entry) || !o.Contacts.TryReveal(entry.Id, observedAt, out _))) return;
                 GlobalPosition point = unit.transform.position.ToGlobalPosition();
                 if (!window.Contains(point.x, point.z, unit.speed, observedAt) || !VisibleSurface(unit)) return;
-                // This accepted task is an actual new sensor observation, including indexed native scenery.
+
                 if (unit.NetworkHQ != null && unit.NetworkHQ != o.owner)
                 {
                     try { o.owner.RpcUpdateTrackingInfo(unit.persistentID); }
                     catch (Exception e) { Plugin.Logger?.LogWarning("[Support.Space] Sensor observation refused: " + e.Message); return; }
                 }
-                // A synchronous native spotting event might already have admitted this unit. Count a booked refresh as a result too.
+
                 if (window.Booked) observedAt = SupportManager.MissionNow();
                 if (o.Observe(unit, point, observedAt, window.Source, window.Booked)) Admitted++;
             }
         }
 
-        /// <summary>
-        /// OVERWATCH: picks the moving enemy ground units nearest <paramref name="center"/> within <paramref name="radius"/> (at most <paramref name="count"/>, at least 4 m/s, in the open like every window sees them)
-        /// and follows them for <paramref name="seconds"/>: each refresh re-reports them to the faction's tracking database and re-admits them as RADAR contacts. Returns how many it follows (0 = none moves there).
-        /// </summary>
         public int Follow(GlobalPosition center, float radius, int count, float seconds)
         {
             if (disposed || owner == null || !GameAccess.IsServer() || !(radius > 0f) || !(seconds > 0f)) return 0;
@@ -180,7 +170,7 @@ namespace BoscaliSummer.Modules.Support.Runtime
         }
 
 #if !PUBLIC_RELEASE
-        /// <summary>TEST ONLY (<see cref="OpsAutomation"/>): the units OVERWATCH follows now, live or not.</summary>
+
         internal void CopyFollowed(List<Unit> into)
         {
             float now = SupportManager.MissionNow();
@@ -189,7 +179,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
         }
 #endif
 
-        /// <summary>An active SPACE reveal window of this faction covers the point: an enemy bird is looking there (the SOF Overwatch: SPACE beats SOF).</summary>
         public bool Covers(float x, float z, float now)
         {
             for (int i = 0; i < windows.Length; i++)
@@ -217,11 +206,10 @@ namespace BoscaliSummer.Modules.Support.Runtime
             }
             for (int i = 0; i < expired.Count; i++) RemoveIndex(expired[i]);
             expired.Clear();
-            // Native late-join batches can insert without either event. Attach handlers without fabricating a sighting.
+
             if (owner.trackingDatabase == null) return;
             if (owner.trackingDatabase.Count > MaximumNativeUnits) { NoteCap(owner.trackingDatabase.Count); return; }
-            // Walk the few admitted entries and look each up in the tracking database, not the other way round: the
-            // database is every unit the faction has ever spotted (up to 4096), the same pairs come out.
+
             foreach (var pair in indexed)
             {
                 if (!owner.trackingDatabase.TryGetValue(pair.Key, out TrackingInfo native)) continue;
@@ -249,7 +237,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
             return Contacts.Mark(player, id, now, recentInput);
         }
 
-        /// <summary>The native ground PersistentID.Id (uint) behind an admitted contact id; 0 when it has none. Never an aircraft.</summary>
         public uint UnitIdOf(in SpaceContact contact, float now) =>
             TryLiveTrack(contact, now, out Entry entry) ? entry.Unit.persistentID.Id : 0u;
 
@@ -260,7 +247,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
                 ids.TryGetValue(contact.Id, out entry) && Ground(entry.Unit);
         }
 
-        /// <summary>Only currently admitted units may contribute pixels. A surviving MARK is a ground point.</summary>
         public bool TryApprovedUnit(int id, float now, out Unit unit)
         {
             unit = null;
@@ -284,7 +270,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
             indexed.Clear(); ids.Clear(); types.Clear(); expired.Clear(); follows.Clear(); Contacts.Clear();
         }
 
-        // These three are subscribed to vanilla FactionHQ events: nothing may throw back into the native delegate.
         private void Discover(PersistentID id)
         {
             try
@@ -322,7 +307,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
         private float warnUntil;
         private bool capLogged;
 
-        /// <summary>One warning per 5 s of real time, so a faulting native event cannot flood the log.</summary>
         private void Warn(string where, Exception e)
         {
             float now = Time.unscaledTime;
@@ -352,7 +336,7 @@ namespace BoscaliSummer.Modules.Support.Runtime
             if (disposed || !GameAccess.IsServer() || !Ground(unit) ||
                 !SpaceRevealWindow.NativeFresh(Time.timeSinceLevelLoad, track.lastSpottedTime)) return;
             float now = SupportManager.MissionNow();
-            GlobalPosition point = track.lastKnownPosition; // Never replace an aged sighting with hidden live coordinates.
+            GlobalPosition point = track.lastKnownPosition;
             SpaceRevealWindow selected = default;
             for (int i = 0; i < windows.Length; i++)
             {
@@ -364,7 +348,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
             if (selected.Radius > 0f) Observe(unit, point, now, selected.Source, selected.Booked);
         }
 
-        /// <summary>True when a normal sighting admits a contact, or when a booked pass admits or refreshes one.</summary>
         private bool Observe(Unit unit, GlobalPosition point, float now, BirdKind source, bool booked = false)
         {
             if (!Ground(unit) || unit.persistentID.Id == 0) return false;
@@ -422,8 +405,7 @@ namespace BoscaliSummer.Modules.Support.Runtime
         {
             Vector3 point = unit.transform.position;
             Vector3 start = point + Vector3.up * 20000f;
-            // Reuse vanilla's target-radius-aware occlusion. Magnification models the orbital sensor,
-            // while the bounded host footprint supplies its acquisition range. Weather sizes the OPTICAL window (SpaceFeedRules); it never occludes single units.
+
             return unit.LineOfSight(start, 1000f);
         }
     }

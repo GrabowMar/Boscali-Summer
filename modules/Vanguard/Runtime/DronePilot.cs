@@ -12,11 +12,10 @@ using Player = NuclearOption.Networking.Player;
 
 namespace BoscaliSummer.Modules.Vanguard.Runtime
 {
-    /// <summary>Runs the local drone station and applies the host's leased commands to each airframe.</summary>
     internal sealed class DronePilot : MonoBehaviour, ISceneService
     {
         private const float SendInterval = 0.05f, InputFreshness = 0.35f, CruiseThrottle = 0.7f;
-        // Positive roll is a right bank, which is negative rotation about Unity's local Z.
+
         private static readonly Vector3 BodyRates = new Vector3(0.8f, 0.7f, -1.7f);
 
         private struct Sample

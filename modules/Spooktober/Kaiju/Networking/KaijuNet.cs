@@ -13,7 +13,7 @@ namespace BoscaliSummer.Modules.Spooktober.Kaiju.Networking
     [NetworkMessage]
     internal struct KaijuState
     {
-        public byte Protocol, Gen, Action; // Action 255: the kaiju is gone
+        public byte Protocol, Gen, Action;
         public float X, Y, Z, Yaw, Elapsed, AimX, AimY, AimZ;
         public bool HasAim;
     }
@@ -25,8 +25,6 @@ namespace BoscaliSummer.Modules.Spooktober.Kaiju.Networking
         public uint[] Ids;
     }
 
-    /// <summary>Host-to-client presentation of the kaiju: its pose stream and which missiles are spikes. Clients never
-    /// act on it beyond drawing; the hardpoints and all damage replicate through the game's own units.</summary>
     internal sealed class KaijuNet : MonoBehaviour, ISceneService
     {
         internal const byte ProtocolVersion = 1;

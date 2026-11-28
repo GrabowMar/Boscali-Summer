@@ -9,11 +9,6 @@ using UnityEngine.UI;
 
 namespace BoscaliSummer.Modules.Command.Presentation
 {
-    /// <summary>The MAP bezel's INDUSTRY and SUPPLY ROUTES layers on the expanded map. INDUSTRY marks every
-    /// factory (square), depot (diamond) and ammo dump (triangle) the local faction knows of, in side colours.
-    /// SUPPLY ROUTES runs a dashed line from each friendly one to the nearest point of the front and puts a
-    /// chevron on every known supply truck. Enemy positions are faction-known fixes only. One graphic, rebuilt
-    /// at 1 Hz or when the view moves; nothing runs while the map is closed.</summary>
     internal sealed class LogisticsMapOverlay : MonoBehaviour, ISceneService
     {
         private const int MaxSites = 256, MaxTrucks = 128;
@@ -26,7 +21,7 @@ namespace BoscaliSummer.Modules.Command.Presentation
             public Vector3 Position;
             public SiteKind Kind;
             public bool Friendly;
-            /// <summary>An own factory whose NATION plant is below 60 % health.</summary>
+
             public bool Damaged;
         }
 
@@ -58,11 +53,11 @@ namespace BoscaliSummer.Modules.Command.Presentation
         public bool Available => initialized && dynamicMap != null;
         public bool IndustryVisible => settings != null && settings.MapIndustry.Value;
         public bool SupplyVisible => settings != null && settings.MapSupplyRoutes.Value;
-        /// <summary>Known factories, depots and ammo dumps in the last pass, both sides.</summary>
+
         public int SiteCount => siteCount;
-        /// <summary>Known supply trucks in the last pass, both sides.</summary>
+
         public int TruckCount => truckCount;
-        /// <summary>Friendly sites given a line to the front in the last pass; 0 without a front.</summary>
+
         public int RouteCount => routeCount;
 
         public void SetIndustryVisible(bool visible)
@@ -136,8 +131,6 @@ namespace BoscaliSummer.Modules.Command.Presentation
             root.SetActive(visible);
         }
 
-        // --------------------------------------------------------------- data pass
-
         private void Refresh()
         {
             siteCount = truckCount = routeCount = 0;
@@ -153,7 +146,6 @@ namespace BoscaliSummer.Modules.Command.Presentation
                     if (unit is Building site && unit.definition is BuildingDefinition building &&
                         TryKind(building.buildingType, out SiteKind kind))
                     {
-                        // A base's factory or dump works for whoever holds the base (its own HQ can lag a capture); one with no side at all is nobody's.
                         Airbase airbase = site.GetAirbase();
                         FactionHQ owner = airbase != null && airbase.CurrentHQ != null ? airbase.CurrentHQ : unit.NetworkHQ;
                         if (owner != null && siteCount < MaxSites && MapUiAccess.TryPosition(unit, hq, out Vector3 at, owner))
@@ -167,7 +159,6 @@ namespace BoscaliSummer.Modules.Command.Presentation
                         vehicle.vehicleType == VehicleType.TRUCK && truckCount < MaxTrucks &&
                         MapUiAccess.TryPosition(unit, hq, out Vector3 truckAt))
                     {
-                        // Only our own trucks show which way they drive; a known enemy fix carries no heading.
                         Vector3 f = unit.transform.forward;
                         Vector2 heading = friendly ? new Vector2(f.x, f.z) : Vector2.zero;
                         trucks[truckCount++] = new Truck
@@ -181,7 +172,6 @@ namespace BoscaliSummer.Modules.Command.Presentation
                     settings != null ? settings.OverlayOpacity.Value : .35f);
         }
 
-        /// <summary>True when the NATION plant within 60 m of this fix is below 60 % health (both GLOBAL metres; the view is the local faction's).</summary>
         private static bool PlantHit(NationView view, Vector3 at)
         {
             if (view == null) return false;
@@ -205,7 +195,6 @@ namespace BoscaliSummer.Modules.Command.Presentation
             }
         }
 
-        /// <summary>Nearest front point for every friendly site; the front is the control field's own trace.</summary>
         private void RouteToFront()
         {
             for (int i = 0; i < siteCount; i++) routed[i] = false;
@@ -214,7 +203,7 @@ namespace BoscaliSummer.Modules.Command.Presentation
             int points = 0;
             for (int t = 0; t < traces; t++) points += frontLengths[t];
             if (points <= 0) return;
-            // ponytail: sites x front points brute force (256 x ~4k at 1 Hz); a grid bucket if fronts get longer.
+
             for (int i = 0; i < siteCount; i++)
             {
                 if (!sites[i].Friendly) continue;
@@ -232,10 +221,8 @@ namespace BoscaliSummer.Modules.Command.Presentation
             }
         }
 
-        // ------------------------------------------------------------------ graphic
-
         [RequireComponent(typeof(CanvasRenderer))]
-        [DefaultExecutionOrder(101)] // After the relief commits its pose.
+        [DefaultExecutionOrder(101)]
         private sealed class LogisticsGraphic : MaskableGraphic
         {
             private LogisticsMapOverlay owner;
@@ -270,7 +257,7 @@ namespace BoscaliSummer.Modules.Command.Presentation
                 bool active = ModuleServices.TryGet(out IMapProjection projection) && projection.IsActive;
                 float ink = Mathf.Clamp01(opacity * 2.4f);
                 Color friendly = AvTheme.RailInfo.WithAlpha(ink), hostile = AvTheme.RailDanger.WithAlpha(ink);
-                // The SYMBOL SCALE choice sizes these marks like the contact glyphs.
+
                 float r = 7f * MapSymbology.SizeFactor() * px;
 
                 if (supply)
@@ -289,7 +276,7 @@ namespace BoscaliSummer.Modules.Command.Presentation
                         if (!Project(t.Position.x, t.Position.z, projection, active, out Vector2 at)) continue;
                         Color c = t.Friendly ? friendly : hostile;
                         if (t.Heading == Vector2.zero) { Diamond(vh, at, r * .55f, px, c); continue; }
-                        // A projected step ahead turns the world heading into a screen heading on the relief too.
+
                         Vector2 dir = Project(t.Position.x + t.Heading.x * 50f, t.Position.z + t.Heading.y * 50f,
                             projection, active, out Vector2 ahead) && (ahead - at).sqrMagnitude > 1e-8f
                             ? (ahead - at).normalized : t.Heading;
@@ -335,7 +322,7 @@ namespace BoscaliSummer.Modules.Command.Presentation
                 float length = Vector2.Distance(a, b);
                 if (!(length > 0f)) return;
                 Vector2 dir = (b - a) / length;
-                // Bounded: a cross-theatre line at max zoom still stops at 200 dashes.
+
                 float step = Mathf.Max(dash + gap, length / 200f);
                 for (float t = 0f; t < length; t += step)
                     MapStroke.Segment(vh, a + dir * t, a + dir * Mathf.Min(length, t + dash), half, px, ink);

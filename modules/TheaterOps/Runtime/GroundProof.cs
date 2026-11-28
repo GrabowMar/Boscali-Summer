@@ -13,39 +13,29 @@ using static BoscaliSummer.Core.Diagnostics.AutomationArgs;
 
 namespace BoscaliSummer.Modules.TheaterOps.Runtime
 {
-    /// <summary>Plain call counters for the MissionPosition postfixes and the slot fallback. Nothing in the game reads them; the sim hook below reports them.
-    /// They change no behaviour, so they are compiled in every build.</summary>
     internal static class GroundProbe
     {
-        /// <summary>Advance postfix: every call, the calls for a ground vehicle, the calls for an enrolled member, the calls that replaced vanilla's answer.</summary>
         internal static int AdvanceRan, AdvanceGround, AdvanceEnrolled, AdvanceReplaced;
-        /// <summary>Why an enrolled member's poll was left to vanilla: its group has no key, no front to stage behind, or the last pass is stale.</summary>
+
         internal static int AdvanceUnassigned, AdvanceNoFront, AdvanceStale;
-        /// <summary>Delivery postfix: every call, the calls that replaced the sort key, depot rewrites, airbase queries left alone (an airbase is never rewritten).</summary>
+
         internal static int DeliveryRan, DeliveryReplaced, DepotRewrites, AirbaseSkips;
-        /// <summary>Members that found no usable slot candidate and hold where they stood; group passes that held in place for want of a known friendly side, and passes with no line to stage behind.</summary>
+
         internal static int SlotFallbacks, SlotMarches, FrameHold, FrameNoFront;
     }
 
 #if !PUBLIC_RELEASE
-    /// <summary>
-    /// Ground-war proof for the unattended STR scenarios (<c>tests/ingame/str-1-ground-*.json</c>). <c>Read</c> reports per faction what the ground service did and
-    /// cross-checks it against the world (where vanilla really steers each answered vehicle); <c>Arm</c> picks for the seated pilot, <c>Order</c> gives one vehicle a
-    /// real player order, <c>Tactics</c> flips the live switch, <c>Late</c> adds vehicles after the first sweep. The mutating verbs refuse outside a nomodkit run.
-    /// Dev tooling, compiled out of public releases. Results are nested dictionaries without dots in key names; an unknown number is -1.
-    /// </summary>
+
     public static class GroundProof
     {
         private const float AnsweredSeconds = 8f, SteadySeconds = 8f;
 
         private sealed class Memo
         {
-            // One episode per group and (key, stage): the distance to the target when it was first read, when, and whether it ever closed 200 m or came within 600 m.
             internal readonly Dictionary<int, Episode> Episodes = new Dictionary<int, Episode>();
-            // The most any single read has shown. The mission script can finish an objective operation within 90 s, so a check that must see "some group landed" or "some group
-            // closed" cannot depend on one named sample falling inside a live operation.
+
             internal int LandedPeak, ClosingPeak, AssignedPeak;
-            internal readonly Dictionary<int, Vector3> Target = new Dictionary<int, Vector3>();   // x = target x, y = stage, z = target z
+            internal readonly Dictionary<int, Vector3> Target = new Dictionary<int, Vector3>();
         }
 
         private sealed class Episode { internal string Key; internal GroundStage Stage; internal float Distance, At; internal bool Closed; }
@@ -65,7 +55,6 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
         private static readonly FieldInfo DepotSorted = AccessTools.Field(typeof(FactionHQ), "depotSorted");
         private static readonly FieldInfo NavigateObjectives = AccessTools.Field(typeof(GroundVehicle), "navigateToObjectives");
 
-        // The pick the seat made (Arm), the hook counters at that moment, and the one player order.
         private static float pickFirstAt = -1f;
         private static int pickCount, pickOverridesBaseline;
         private static string pickKind = "", pickLabel = "", pickNote = "";
@@ -76,10 +65,6 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
 
         private static bool InSimRun => !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("NOMODKIT_SIM_SCENARIO"));
 
-        // ---- Arm: the seated pilot picks ------------------------------------------------------------------------------------------
-
-        /// <summary>{kinds: "ASSAULT,DEFEND"}: sends the panel's own pick for the first card of the first listed kind (a mission objective preferred, since a sector front can lie across
-        /// water from every vehicle); takes the next kind when none appears 30 s after the first deck; picks again when no operation has lived for 10 s, at most six picks.</summary>
         public static Dictionary<string, object> Arm(Dictionary<string, object> args)
         {
             if (!InSimRun) return Failure("GroundProof", "Arm", "requires a nomodkit scenario run");
@@ -131,9 +116,8 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
 
             private TheaterProposalView Choose(TheaterWarSnapshot snapshot, float now)
             {
-                // A kind that has no card 30 s after the first deck gives way to the next one listed.
                 while (kindIndex < Kinds.Length - 1 && !HasKind(snapshot, Kinds[kindIndex]) && now - firstDeckAt >= 30f) kindIndex++;
-                // A mission objective first (the script can finish one early; the picker then picks again), else the first card of the kind.
+
                 TheaterProposalView objective = null, any = null;
                 foreach (TheaterProposalView card in snapshot.Proposals)
                 {
@@ -152,9 +136,6 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
             }
         }
 
-        // ---- Tactics, Order, Late --------------------------------------------------------------------------------------------------
-
-        /// <summary>{enabled: bool}: writes the entry the SET SERVER row writes.</summary>
         public static Dictionary<string, object> Tactics(Dictionary<string, object> args)
         {
             if (!InSimRun) return Failure("GroundProof", "Tactics", "requires a nomodkit scenario run");
@@ -164,8 +145,6 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
             return new Dictionary<string, object> { { "ok", true }, { "enabled", front.Settings.FrontlineTacticsEnabled.Value } };
         }
 
-        /// <summary>{faction: "Boscali"}: a real local-player command (UnitCommand.SetDestination with playerCommand true) for the last live member of the faction's largest group,
-        /// to a point 800 m from its slot. Read reports whether the order won 40 s later.</summary>
         public static Dictionary<string, object> Order(Dictionary<string, object> args)
         {
             if (!InSimRun) return Failure("GroundProof", "Order", "requires a nomodkit scenario run");
@@ -187,8 +166,6 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
             return new Dictionary<string, object> { { "ok", true }, { "group", best }, { "slotX", orderSlotX }, { "slotZ", orderSlotZ } };
         }
 
-        /// <summary>{faction, count, via: "scan" | "depot"}: scan spawns clones of a live member's definition 150 to 300 m behind the faction's largest group, so only the sweep can
-        /// find them; depot adds supply so the vanilla deploy loop brings them out of a depot through MoveFromDepot (the fresh-wave path).</summary>
         public static Dictionary<string, object> Late(Dictionary<string, object> args)
         {
             if (!InSimRun) return Failure("GroundProof", "Late", "requires a nomodkit scenario run");
@@ -202,7 +179,7 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
             foreach (GroundGroupReport g in groupBuffer) if (g.Alive > bestAlive) { best = g.Id; bestAlive = g.Alive; }
             GroundGroupReport group = default;
             foreach (GroundGroupReport g in groupBuffer) if (g.Id == best) group = g;
-            // A definition the placement rule accepts (an artillery piece or a heavy truck may not fit), preferring a member of the largest group.
+
             VehicleDefinition definition = null;
             foreach (GroundMemberReport m in memberBuffer)
                 if (m.Vehicle != null && m.Vehicle.definition is VehicleDefinition d && GroundPlacement.Usable(d) && (definition == null || m.GroupId == best)) definition = d;
@@ -218,8 +195,7 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
             }
             Spawner spawner = NetworkSceneSingleton<Spawner>.i;
             if (spawner == null || !spawner.IsServer) return Failure("GroundProof", "Late", "no spawner on this peer");
-            // Behind the group first (away from its fix), then around it: any dry, level spot 150 to 450 m from its centroid will do for a vehicle only the sweep can find.
-            // GroundPlacement works in local (floating-origin) coordinates at the terrain's own height: a member's transform is the anchor, not the global centroid.
+
             Vector3 anchor = Vector3.zero;
             foreach (GroundMemberReport m in memberBuffer) if (m.GroupId == best && m.Vehicle != null && !m.Vehicle.disabled) anchor = m.Vehicle.transform.position;
             float dx = group.X - group.FixX, dz = group.Z - group.FixZ;
@@ -235,14 +211,14 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
                     Unit unit = spawner.SpawnVehicle(definition.unitPrefab, position.ToGlobalPosition(), Quaternion.identity, Vector3.zero, hq,
                         "BoscaliSummer:GroundProof:late:" + (lateVehicles.Count + 1), 1f, true, null);
                     if (!(unit is GroundVehicle vehicle)) continue;
-                    // A bare spawn holds still and does not head for objectives; a mission-scripted wave and a depot exit both move out, so the clone is set up like them.
+
                     vehicle.SetHoldPosition(false);
                     NavigateObjectives?.SetValue(vehicle, true);
                     lateVehicles.Add(vehicle); lateFactions.Add(faction); spawned++;
                     break;
                 }
             if (spawned == 0) return Failure("GroundProof", "Late", "no spot to place " + definition.name + " near group " + best + " after " + tried + " tries");
-            // Why a clone would not be eligible (the first one): the five conditions of GroundFrontService.AutoNavigating, one by one.
+
             GroundVehicle probe = lateVehicles[lateVehicles.Count - 1];
             return new Dictionary<string, object>
             {
@@ -252,8 +228,6 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
                 { "sameHq", ReferenceEquals(probe.NetworkHQ, hq) }, { "slung", probe.IsSlung() },
             };
         }
-
-        // ---- Read ----------------------------------------------------------------------------------------------------------------------
 
         public static Dictionary<string, object> Read(Dictionary<string, object> args)
         {
@@ -281,13 +255,13 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
                 { "unassigned", GroundProbe.AdvanceUnassigned }, { "noFront", GroundProbe.AdvanceNoFront }, { "stale", GroundProbe.AdvanceStale },
                 { "ran", GroundProbe.AdvanceRan }, { "members", membersAll },
                 { "slotFallbacks", GroundProbe.SlotFallbacks }, { "slotMarches", GroundProbe.SlotMarches }, { "holdFrames", GroundProbe.FrameHold }, { "noFrontFrames", GroundProbe.FrameNoFront },
-                // The postfix polled every enrolled member about three times or more (vanilla asks each vehicle about every 4 s); -1 below four members.
+
                 { "h1", membersAll < 4 ? -1 : GroundProbe.AdvanceEnrolled >= 3 * membersAll ? 1 : 0 },
                 { "overridesSincePick", pickFirstAt >= 0f ? GroundProbe.AdvanceReplaced - pickOverridesBaseline : -1 },
                 { "answered", answered }, { "answeredShare", membersAll > 0 ? answered / (float)membersAll : -1f },
-                // Polls of enrolled members that the staff answered (a staged point or a hold point) against all of them; the rest are groups with no key, left to vanilla.
+
                 { "overrideShare", GroundProbe.AdvanceEnrolled > 0 ? GroundProbe.AdvanceReplaced / (float)GroundProbe.AdvanceEnrolled : -1f },
-                // Of the vehicles the hook answered lately in a settled group: how many are steered by vanilla to the answered point (within max(300 m, 20 percent of the way)).
+
                 { "h2Fraction", steadyAnswered < 4 ? -1f : answeredLanded / (float)steadyAnswered },
                 { "h2Unlanded", steadyAnswered - answeredLanded }, { "h2UnlandedAutoNav", unlandedAuto },
             };
@@ -315,7 +289,6 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
                 TheaterPriorityService priority = TheaterPriorityService.Active;
                 if (depots > 0 && priority != null && priority.TryGetDirective(hq.faction.factionName, out PriorityDirective directive) && sorted[0].Item1 != null)
                 {
-                    // The independent check: of the depots in the faction's own list, is the one the vanilla deploy loop tries first the nearest to the effort?
                     var fix = new GlobalPosition(directive.X, directive.Y, directive.Z);
                     float first = FastMath.Distance(fix, sorted[0].Item1.transform.GlobalPosition()), least = first;
                     foreach ((VehicleDepot depot, float _) in sorted)
@@ -347,7 +320,7 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
                 }
                 GlobalPosition nav = orderVehicle.GetDestination();
                 bool far = Scalar.Distance2D(nav.x, nav.z, orderSlotX, orderSlotZ) > 500f;
-                // The order won: the vehicle left the formation, vanilla holds its commanded destination, and that is nowhere near the slot the staff wanted.
+
                 held = !member && GroundFrontService.IsCommanded(orderVehicle) && far ? 1 : 0;
                 withdrew = groupFound && group.Stage == GroundStage.Withdraw ? 1 : 0;
             }
@@ -364,7 +337,6 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
             string name = hq.faction.factionName;
             bool haveReport = front.TryReport(name, op != null ? op.Key : "", out GroundOpReport report) && report.Steering;
 
-            // Each group's centroid as the proof sees it (from the vehicles, not the service's field).
             var groups = new Dictionary<int, GroundGroupReport>();
             var cx = new Dictionary<int, float>(); var cz = new Dictionary<int, float>(); var alive = new Dictionary<int, int>();
             foreach (GroundGroupReport g in groupBuffer) groups[g.Id] = g;
@@ -395,7 +367,7 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
                 bool isLanded = Scalar.Distance2D(nav.x, nav.z, m.AnswerX, m.AnswerZ) <= Mathf.Max(300f, .2f * away);
                 answeredIn[m.GroupId] = (answeredIn.TryGetValue(m.GroupId, out int ai) ? ai : 0) + 1;
                 if (isLanded) landedIn[m.GroupId] = (landedIn.TryGetValue(m.GroupId, out int li) ? li : 0) + 1;
-                // Vanilla adopts a changed answer within about 30 s, so only members of a settled group are judged for the fraction and for straying.
+
                 if (m.StageAge < SteadySeconds) continue;
                 steadyAnswered++;
                 if (isLanded) answeredLanded++;
@@ -406,7 +378,6 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
                 }
             }
 
-            // The quota recomputed from the proof's own centroids and the staff's operation fix.
             int expected = 0;
             if (op != null)
             {
@@ -432,7 +403,7 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
                 if (g.Stage == GroundStage.Contact) contactGroups++;
                 if (g.Stage == GroundStage.Withdraw) withdrawGroups++;
                 if (!g.Usable && g.Stage != GroundStage.Withdraw) stalledGroups++;
-                // A wave is a group bought for the pick: one that left a depot after the first pick (the vehicles that came out before it belong to nobody's operation).
+
                 if (g.FromDepot && pickFirstAt >= 0f && g.BornAgo < now - pickFirstAt)
                 {
                     waveGroups++;
@@ -447,7 +418,7 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
                 assigned++;
                 if (g.Alive > largest) { largest = g.Alive; leadStage = (int)g.Stage; }
                 float distance = Scalar.Distance2D(centreX, centreZ, g.TargetX, g.TargetZ);
-                // Closing is judged over the group's own episode (same key and stage), across every read the scenario makes, not between two named samples.
+
                 if (!memo.Episodes.TryGetValue(g.Id, out Episode episode) || episode.Key != g.Key || episode.Stage != g.Stage)
                     memo.Episodes[g.Id] = episode = new Episode { Key = g.Key, Stage = g.Stage, Distance = distance, At = now };
                 if (distance <= 600f || (now - episode.At >= 30f && episode.Distance - distance >= 200f)) episode.Closed = true;
@@ -467,7 +438,7 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
             memo.LandedPeak = Math.Max(memo.LandedPeak, landedGroups);
             memo.ClosingPeak = Math.Max(memo.ClosingPeak, arrivedOrClosing);
             memo.AssignedPeak = Math.Max(memo.AssignedPeak, assigned);
-            // A group that is not on the effort is not judged for how it moves; the counts below are the effort's.
+
             int reportMoving = haveReport ? report.Moving : -1;
             return new Dictionary<string, object>
             {
@@ -489,7 +460,6 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
             };
         }
 
-        /// <summary>The share of the live members that count, for the scenario's floor and ceiling; with no member at all, a value that fails both (a floor reads -1, a ceiling 2).</summary>
         private static float AliveShare(Dictionary<int, int> alive, int count, bool ceiling)
         {
             int total = 0;
@@ -497,7 +467,6 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
             return total > 0 ? (float)count / total : ceiling ? 2f : -1f;
         }
 
-        /// <summary>A depot-route late vehicle is whatever new vehicle of that definition and faction appeared since the call.</summary>
         private static void DetectLate()
         {
             for (int p = pendingLate.Count - 1; p >= 0; p--)
@@ -514,15 +483,9 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
             }
         }
 
-        // ---- Directed offensive with a fixed objective ---------------------------------------------------------------------------------
-
         private static int drawOpId = -1;
         private static float drawAt = -1f, drawFixX, drawFixZ, drawMean0 = -1f;
 
-        /// <summary>
-        /// {depth: metres, default 6000}: the local faction's live front with the most friendly ground in reach is the press; the release is depth metres
-        /// along whichever of sixteen rays ends on ground the enemy holds most strongly. Uses the host's directed offensive path.
-        /// </summary>
         public static Dictionary<string, object> Draw(Dictionary<string, object> args)
         {
             if (!InSimRun) return Failure("GroundProof", "Draw", "requires a nomodkit scenario run");
@@ -563,7 +526,6 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
             };
         }
 
-        /// <summary>The drawn operation since Draw: still live and pinned on the drawn fix, its phase and forces, and how far its groups are from the fix.</summary>
         public static Dictionary<string, object> DrawRead(Dictionary<string, object> args)
         {
             if (!InSimRun) return Failure("GroundProof", "DrawRead", "requires a nomodkit scenario run");

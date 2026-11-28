@@ -35,7 +35,7 @@ namespace BoscaliSummer.Modules.DynamicOperations.Networking
     internal sealed class OperationsNet : MonoBehaviour
     {
         internal const byte ProtocolVersion = 5;
-        // The transport keeps the local snapshot fresh itself, so an offer reaches a pilot who never opened a surface.
+
         private const float HeartbeatSeconds = 3f;
         private const int MaximumOperationId = 1000000;
         private const int MaximumSubjectId = 63;
@@ -192,7 +192,6 @@ namespace BoscaliSummer.Modules.DynamicOperations.Networking
             ResetScene();
         }
 
-        // Fixed card and text ceilings keep both late-join replies and parsing bounded.
         internal static string Text(string value) => NetText.Clip(value, 128);
         internal static string PilotText(string value)
         {
@@ -308,7 +307,6 @@ namespace BoscaliSummer.Modules.DynamicOperations.Networking
             return new ObjectiveTasking(family, asset, contact, age, action, blocker, effect, phases, lifecycle, abort, allegiance, subject);
         }
 
-        // Link flags: bit0 OperationLive, bit1 SiteKnown, bit2 WingCounts.
         private static void WriteLink(NetworkWriter writer, SortieLink link)
         {
             writer.WriteByte(link == null ? (byte)0 : (byte)1);
@@ -340,7 +338,6 @@ namespace BoscaliSummer.Modules.DynamicOperations.Networking
 
         private static bool ValidTasking(ObjectiveTasking tasking, bool offered, bool active, bool complete, bool marker)
         {
-            // Legacy offline fixtures may omit tasking; protocol4 host cards always include it.
             if (tasking == null) return true;
             if (tasking.SubjectId < -1 || tasking.SubjectId > MaximumSubjectId ||
                 tasking.Family > ObjectiveFamily.Logistics || tasking.Asset > ObjectiveAsset.Site ||

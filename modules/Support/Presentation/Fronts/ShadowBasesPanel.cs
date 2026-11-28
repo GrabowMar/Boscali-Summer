@@ -8,12 +8,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Support.Presentation.Fronts
 {
-    /// <summary>
-    /// The SHADOW room's TEAMS &amp; BASES tab (spec 7.2), top to bottom: the front's funds; the camps (BUILD CAMP arms the map pick on ground you hold, a building camp
-    /// takes CHIP IN, a lost one REBUILD at the same point) and the FOB (PLACE arms the pick on a held building); the teams, a personnel jacket each with its state, home,
-    /// mission, exposure, odds and live verbs, each queued TRAIN as a jacket in training with CHIP IN, TRAIN TEAM with the reason it is greyed; the standing orders the
-    /// directors follow when nobody drives. Every press is a request to <see cref="IFrontActions"/>; the host judges.
-    /// </summary>
     internal sealed partial class ShadowRoom
     {
         private const float SecX = 12f, CardX = 20f, CampY = 50f, CampH = 204f, CampCardH = 46f, CampStep = 50f, TeamY = 260f, TeamH = 474f, OrderY = 740f, OrderH = 104f;
@@ -24,10 +18,9 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
         private TMP_Text funds, alloc, campHead, campHint, teamHead, teamNote, teamHint, orderLock, orderLine;
         private AvControl buildCamp, train;
         private readonly AvControl[] orders = new AvControl[3];
-        private readonly CampCard[] campCards = new CampCard[MaxCamps + 1]; // the camps by slot, then the FOB
+        private readonly CampCard[] campCards = new CampCard[MaxCamps + 1];
         private string campWhy = "", fobWhy = "";
 
-        // The two local map picks (one at a time) and what a miss said.
         private enum PickMode : byte { None, Camp, Fob }
         private PickMode pick;
         private string pickMiss = "";
@@ -86,7 +79,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             });
         }
 
-        /// <summary>A section of the column: olive glass, a gold hairline and a 3 px gold rail (the field tablet; paper is only for the documents on it).</summary>
         private static void Slab(FrontVector g, float x, float y, float w, float h)
         {
             g.Rect(x, y, w, h, RoomInk.OliveGlass.WithAlpha(0.88f));
@@ -107,7 +99,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             FrontKit.Set(alloc, "YOUR ALLOCATION " + v.Allocation + " AP", RoomInk.Khaki);
             bases.SetMeta("CAMPS " + s.CampsUp + "/" + FrontRules.CampCap + " · TEAMS " + s.TeamsUp + "/" + FrontRules.TeamCap + (s.Fob.Up ? " · FOB UP" : ""), RoomInk.Gold.WithAlpha(0.8f));
 
-            // Camps: BUILD CAMP needs a free camp (the offer's refusal) and ground we hold to click (Why, at the top of the paint). The FOB card follows them.
             FrontOfferView camp = FrontPanels.OfferOf(v, ProgrammeId.Camp);
             FrontKit.Set(campHead, "CAMPS " + s.CampsUp + " / " + FrontRules.CampCap, RoomInk.Gold);
             buildCamp.Latched = pick == PickMode.Camp;
@@ -118,7 +109,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                 : "A CAMP: " + Mathf.RoundToInt(camp.Cost) + " FUNDS · BUILDS " + FrontKit.Clock(camp.BuildSeconds) + " · ON GROUND YOU HOLD · HOLDS " + FrontRules.TeamsPerBase + " TEAMS";
             FrontKit.Set(campHint, FrontKit.Fit(campHint, hint, 10.5f), pick != PickMode.None && pickMiss.Length > 0 ? Paper.Grease : pick != PickMode.None || campWhy.Length > 0 ? RoomInk.Gold : RoomInk.Khaki);
 
-            // Teams: every team on the roster, then the queued ones in training; TRAIN TEAM greys with the ladder's reason.
             FrontOfferView tr = FrontPanels.OfferOf(v, ProgrammeId.TrainTeam);
             int room = Math.Max(0, FrontRules.TeamsPerBase * (s.CampsUp + (s.Fob.Up ? 1 : 0)));
             FrontKit.Set(teamHead, "TEAMS " + s.TeamsUp + " / " + FrontRules.TeamCap, RoomInk.Gold);
@@ -126,13 +116,12 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             Call(train, string.IsNullOrEmpty(tr.Refusal));
             float y = TeamY + 30f;
             for (int i = 0; i < cards.Length; i++) y = i < s.Teams.Count ? cards[i].Paint(v, s.Teams[i], y) : cards[i].Hide(y);
-            // TRAIN's refusal (or the next step) right under the last card, where the eye already is.
+
             string why = !string.IsNullOrEmpty(tr.Refusal) ? "TRAIN TEAM · " + tr.Refusal
                 : s.Teams.Count == 0 ? "NO TEAM YET · TRAIN ONE: IT RAISES AT A CAMP WITH ROOM" : "TO SEND ONE: PICK A TARGET ON TARGETS, OR CLICK OPEN MAP GROUND FOR RECON";
             AvLay.Place(teamHint.rectTransform, CardX + 2f, Mathf.Min(y + 2f, TeamY + TeamH - 22f), bases.Width - 2f * CardX - 4f, 18f);
             FrontKit.Set(teamHint, FrontKit.Fit(teamHint, why, 10.5f), string.IsNullOrEmpty(tr.Refusal) ? RoomInk.Khaki : RoomInk.Gold);
 
-            // Standing orders: a lock held by someone else disables them here (the host still judges).
             float left = r.DirectiveLockUntil - v.Now;
             bool locked = !wait && left > 0f, blocked = locked && !FrontPanels.SameName(r.DirectiveBy, v.Callsign);
             for (int i = 0; i < orders.Length; i++)
@@ -144,7 +133,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             FrontKit.Set(orderLine, FrontKit.Fit(orderLine, wait ? "WAITING FOR THE HOST" : "> " + FrontPanels.Describe(Front.Sof, r.Directive).ToUpperInvariant(), 10.5f), RoomInk.FieldInk);
         }
 
-        /// <summary>Why BUILD CAMP and PLACE FOB are refused now ("" when they may go): the ladder's refusal, else no airbase of ours / no held building to click.</summary>
         private void Why(FrontRoomView v)
         {
             FrontOfferView camp = FrontPanels.OfferOf(v, ProgrammeId.Camp), fob = FrontPanels.OfferOf(v, ProgrammeId.Fob);
@@ -154,16 +142,12 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             fobWhy = !string.IsNullOrEmpty(fob.Refusal) ? fob.Refusal : v.Shadow.Held.Count == 0 ? FrontWords.Refusal(FrontOutcome.NoHeldBuilding, Front.Sof) : "";
         }
 
-        /// <summary>A call to action: the Primary look while it may be pressed, the plain one while refused (a dark Primary keeps its bright edge and reads live).</summary>
         private static void Call(AvControl c, bool on)
         {
             c.SetStyle(on ? AvButtonStyle.Primary : AvButtonStyle.Default);
             OpsKit.Enable(c, on);
         }
 
-        // ---- Map picks -----------------------------------------------------------------------------------------------
-
-        /// <summary>BUILD CAMP or PLACE FOB: arms that pick (the same press again disarms it; one pick at a time).</summary>
         private void Arm(PickMode mode)
         {
             actions.Touch();
@@ -172,7 +156,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             Repaint();
         }
 
-        /// <summary>The window closed, switched rooms or left TEAMS &amp; BASES: the armed pick ends (nothing was sent).</summary>
         public void EndPicks() { pick = PickMode.None; pickMiss = ""; }
 
         public bool CancelMode()
@@ -183,7 +166,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             return true;
         }
 
-        /// <summary>What the armed pick wants (or why the last click missed), short for the map's foot or long for the camp section's hint.</summary>
         private string PickWords(bool foot)
         {
             if (pickMiss.Length > 0) return pickMiss + (pick == PickMode.Camp ? " · INSIDE A RING IS SAFE" : " · CLICK INSIDE A RING") + " · ESC CANCELS";
@@ -191,7 +173,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                 : "PLACE FOB · CLICK A HELD BUILDING" + (foot ? "" : " (RINGED ON THE MAP, 1 KM)") + " · ESC CANCELS";
         }
 
-        /// <summary>The theatre's airbases as the host's own-ground rule reads them (<see cref="FrontPlacement.OwnGround"/>), in world metres.</summary>
         private List<FrontPlacement.Base> Ground(FrontRoomView v)
         {
             ground.Clear();
@@ -200,10 +181,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             return ground;
         }
 
-        /// <summary>
-        /// Where a camp is surely on our ground: round each airbase we hold, half the way to the nearest airbase that is not ours (25 km with none); metres. The click
-        /// itself is judged by the host's rule over the whole map, so a click outside a ring may still be ground we hold.
-        /// </summary>
         private static float SafeRadius(List<FrontPlacement.Base> bases, in FrontPlacement.Base own)
         {
             float best = 50000f;
@@ -216,15 +193,11 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             return best * 0.5f;
         }
 
-        /// <summary>
-        /// The armed pick's click: on ground we hold it queues a CAMP at the point, within 1 km of a held building a FOB on that building, and disarms; anywhere else
-        /// it says why and stays armed. The host judges the place again.
-        /// </summary>
         private void PickAt(Vector2 uv)
         {
             actions.Touch();
             MapFrame f = FrontController.Frame();
-            // A refusal that came up after the pick was armed is said at the click; the pick stays armed (Esc ends it), never dropped behind the operator's back.
+
             string why = pick == PickMode.Camp ? campWhy : fobWhy;
             if (why.Length > 0) { pickMiss = why; return; }
             if (pick == PickMode.Camp)
@@ -242,11 +215,10 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                 if (d <= bestD) { bestD = d; best = i; }
             }
             if (best < 0) { pickMiss = "PICK A SEIZED BUILDING"; return; }
-            // snapped to the building (ruling D-R3: the host takes the held one within 1 km)
+
             if (actions.Queue(Front.Sof, ProgrammeId.Fob, 0, true, lastView.Held[best].X, lastView.Held[best].Y)) EndPicks(); else pickMiss = "NOT SENT · CLICK AGAIN";
         }
 
-        /// <summary>The armed pick's rings on the map: the safe ground round each airbase we hold (CAMP), or 1 km round each held building (FOB).</summary>
         private void PaintPickRings(FrontVector g, FrontRoomView v)
         {
             if (pick == PickMode.None) return;
@@ -261,7 +233,7 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                     if (!b.Ours) continue;
                     Vector2 p = P(f.U(b.X), f.V(b.Z));
                     float r = Mathf.Max(14f, SafeRadius(bases, b) / f.W * mv.Scale);
-                    g.Ring(p, r, 1.8f, k.WithAlpha(0.95f), 72); // no fill: the ring may span the theatre, the map under it stays readable
+                    g.Ring(p, r, 1.8f, k.WithAlpha(0.95f), 72);
                     g.Ring(p, r + 4f, 1f, k.WithAlpha(0.4f), 72, 1f, 1f);
                 }
                 return;
@@ -276,13 +248,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             }
         }
 
-        // ---- Camp and FOB cards ----------------------------------------------------------------------------------------
-
-        /// <summary>
-        /// One camp slot (CAMP-1 is host slot 0) or the FOB, as a paper index card with a pin in its state's colour. A camp: UP / DAMAGED with the teams it holds,
-        /// FUNDING / BUILDING with its bar and CHIP IN, LOST with REBUILD at the same point, or NOT BUILT. The FOB (ruling D-R3): UP with the time left, FUNDING /
-        /// BUILDING with CHIP IN, NOT BUILT with PLACE (the held-building pick), or NEEDS A SEIZED BUILDING.
-        /// </summary>
         private sealed class CampCard
         {
             private readonly ShadowRoom room;
@@ -291,7 +256,7 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             private readonly FrontVector gfx;
             private readonly TMP_Text name, state, line;
             private readonly AvControl act;
-            private int verb; // what the button does now: 0 nothing, 1 CHIP IN, 2 REBUILD, 3 PLACE FOB
+            private int verb;
             private ushort row;
             private float u, v;
 
@@ -316,7 +281,7 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                 if (fv == null) return;
                 room.actions.Touch();
                 if (verb == 1) FrontPanels.Donate(room.actions, Front.Sof, fv, row);
-                else if (verb == 2) room.actions.Queue(Front.Sof, ProgrammeId.Camp, 0, true, u, v); // REBUILD: the same programme at the same point
+                else if (verb == 2) room.actions.Queue(Front.Sof, ProgrammeId.Camp, 0, true, u, v);
                 else if (verb == 3) room.Arm(PickMode.Fob);
             }
 
@@ -335,7 +300,7 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                     st = f.State; a = f.Note; tone = f.Tone;
                     dashed = !f.Up;
                     if (f.Queued) { fill = f.Progress; row = f.Row; verb = Chip(fv, f.Row) > 0 ? 1 : 0; }
-                    else if (!f.Up) verb = 3; // PLACE FOB, greyed with the reason while no building is held
+                    else if (!f.Up) verb = 3;
                 }
                 else
                 {
@@ -400,7 +365,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                     act.Help = room.fobWhy.Length == 0 ? "Arms a pick on the map: click a building your teams hold (ringed, 1 km). Press again or Esc to cancel. Front funds pay, then it builds (3:00)." : room.fobWhy;
                 }
 
-                // The card: shadow, cream stock, a pin in the state's colour (dashed while only coming, crossed once lost), a dark plate under the button.
                 FrontVector g = gfx;
                 g.Clear();
                 g.Rect(1.5f, 2f, w, CampCardH, Paper.Shadow);

@@ -7,7 +7,6 @@ using UnityEngine.Rendering.Universal;
 
 namespace BoscaliSummer.Core.Fx
 {
-    /// <summary>Only URP's unused-stack cache is drained; stacks assigned to cameras and the main stack stay owned.</summary>
     internal static class RenderCacheMaintenance
     {
         private static readonly FieldInfo CachedStacks = typeof(UniversalAdditionalCameraData).GetField("s_CachedVolumeStacks", BindingFlags.Static | BindingFlags.NonPublic);
@@ -31,7 +30,7 @@ namespace BoscaliSummer.Core.Fx
                 foreach (UniversalAdditionalCameraData camera in Resources.FindObjectsOfTypeAll<UniversalAdditionalCameraData>())
                     if (camera != null && camera.volumeStack != null) protectedStacks.Add(camera.volumeStack);
                 VolumeStack[] unused = cache.ToArray();
-                cache.Clear(); // Remove ownership before Dispose: no future camera can pick up a disposed entry.
+                cache.Clear();
                 var seen = new HashSet<VolumeStack>();
                 foreach (VolumeStack stack in unused)
                 {

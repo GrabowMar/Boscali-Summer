@@ -6,22 +6,13 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Hud.Runtime
 {
-    /// <summary>
-    /// Hud's own provider of the SYSTEMS feed (<see cref="SystemsScope"/>): the watchers' reading of this tick (damage with its zones, fuel with
-    /// its marks and the way home) plus what the board adds itself: whether the airframe is a helicopter, the wind
-    /// (Weather's <see cref="IFlightEnvironmentView"/>), whether the aircraft is inside a cloud deck (<see cref="IWeatherView"/>) and the
-    /// load factor. Refreshed at 10 Hz by <c>HudBoard</c>; the page reads the cache through <see cref="Read"/>. Weather is optional: without it
-    /// the page shows no wind line and no cloud word (it never invents a calm clear sky). Client-local.
-    /// </summary>
     internal sealed class SystemsFeed
     {
-        /// <summary>A cloud deck with less cover than this is not "in cloud".</summary>
         private const float CloudCover = 0.3f;
 
         private SystemsScope cache;
         private bool valid;
 
-        /// <summary>The <see cref="ScopeProvider{T}"/> the board registers.</summary>
         public bool Read(out SystemsScope data)
         {
             data = cache;
@@ -30,7 +21,7 @@ namespace BoscaliSummer.Modules.Hud.Runtime
 
         public void Update(Aircraft aircraft, BoardFrame frame)
         {
-            valid = false;      // set again at the end: a read that throws half way leaves no stale reading behind
+            valid = false;
             if (aircraft == null || !frame.Fuel.Valid) return;
             cache.Damage = frame.Damage;
             cache.Fuel = frame.Fuel;
@@ -46,7 +37,7 @@ namespace BoscaliSummer.Modules.Hud.Runtime
                 Vector3 wind = snapshot.WindWorldMps;
                 cache.HasWind = true;
                 cache.WindMps = new Vector2(wind.x, wind.z).magnitude;
-                cache.WindFromDeg = (Mathf.Atan2(wind.x, wind.z) * Mathf.Rad2Deg + 180f + 360f) % 360f;   // the wind vector is where it blows TO
+                cache.WindFromDeg = (Mathf.Atan2(wind.x, wind.z) * Mathf.Rad2Deg + 180f + 360f) % 360f;
                 cache.GustMps = snapshot.GustMps;
                 cache.Turb01 = snapshot.Turbulence01;
                 cache.TempC = snapshot.TemperatureC;

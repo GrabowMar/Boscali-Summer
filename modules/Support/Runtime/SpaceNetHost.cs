@@ -13,12 +13,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Support.Runtime
 {
-    /// <summary>
-    /// Host side of the faction-only SPACE mirror. Every command (remote sender, listen-host and singleplayer alike) arrives with
-    /// the <see cref="Player"/> the transport authenticated; its faction and identity are read from that player, never from the
-    /// message. Replies and state go only to members of the faction that owns the data, and every faction member hears the
-    /// small headline (family, uplinks, live MARKs) so client prices and the sky match the host without opening the feed.
-    /// </summary>
     internal sealed class SpaceNetHost
     {
         private const float PollWallSeconds = .25f;
@@ -49,10 +43,10 @@ namespace BoscaliSummer.Modules.Support.Runtime
             this.manager = manager; this.space = space; this.net = net;
             commands = new SpaceCommandHost(SupportNet.ProtocolVersion, this);
             subs = new SpaceSubscriptions(SupportNet.ProtocolVersion);
-            // CYBER switched off: nothing is built and no CyberStateMessage is sent (a client simply stays on its NO LINK words).
+
             cyberFeed = new StateFeed<CyberStateData>(this, "Cyber",
                 () => manager.Cyber != null && manager.Settings != null && manager.Settings.CyberEnabled.Value,
-                (p, d) => manager.Cyber.FillState(p, d, cyberRound), // the faction view is built once per poll round
+                (p, d) => manager.Cyber.FillState(p, d, cyberRound),
                 (p, d) => net.SendFactionState(p, d, manager.CyberFeed, new CyberStateMessage { Data = d }));
             sofFeed = new StateFeed<SofStateData>(this, "Sof", () => manager.Sof != null,
                 (p, d) => manager.Sof.FillState(p, d),
@@ -67,7 +61,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
             Salt = NewSalt();
         }
 
-        /// <summary>64 bits from the operating system CSPRNG.</summary>
         private static ulong NewSalt()
         {
             var bytes = new byte[8];
@@ -75,7 +68,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
             return BitConverter.ToUInt64(bytes, 0);
         }
 
-        /// <summary>A per-mission secret that never leaves the host: it salts the noise in the probable class shown before a verdict.</summary>
         public ulong Salt { get; private set; }
 
         public void ResetForScene()
@@ -87,9 +79,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
             Salt = NewSalt();
         }
 
-        // ---- Commands ---------------------------------------------------------------------------
-
-        /// <summary>The one entry for a SPACE command, from the wire or in-process. Host only.</summary>
         public void Receive(Player player, in SpaceCommand command)
         {
             if (!GameAccess.IsServer() || player == null || player.HQ == null || command.Protocol != SupportNet.ProtocolVersion ||
@@ -101,36 +90,34 @@ namespace BoscaliSummer.Modules.Support.Runtime
             current = player; resolving = null;
             try
             {
-                // A fresh join (a new link, or a restarted client whose request ids start over) never inherits an old identity's
-                // receipts: they were answers to a different session.
                 if (subs.Ensure(id)) commands.Cache.Forget(id);
                 switch (command.Kind)
                 {
                     case SpaceCommandKind.OpenFeed:
-                        // The feed lease and the poll throttle run on wall time; the message timestamp is mission time.
+
                         if (commands.Admit(id, wall) && subs.OpenFeed(id, wall)) Poll(player, now, wall);
                         break;
                     case SpaceCommandKind.FeedActivity:
-                        // Keeps the lease only. Effort still comes from the ordinary input pulse, never from this message.
+
                         if (commands.Admit(id, wall)) subs.Touch(id, wall);
                         break;
                     case SpaceCommandKind.CloseFeed:
                         if (commands.Admit(id, wall)) { subs.CloseFeed(id); Poll(player, now, wall); }
                         break;
                     case SpaceCommandKind.CyberSync:
-                        // A client that lost its CYBER mirror asks for a fresh state: the next poll sends one. Rate limited like every command.
+
                         if (commands.Admit(id, wall)) cyberFeed.Subs.Resync(id);
                         break;
                     case SpaceCommandKind.SofSync:
-                        // A client that lost its SOF mirror asks for a fresh state: the next poll sends one. Rate limited like every command.
+
                         if (commands.Admit(id, wall)) sofFeed.Subs.Resync(id);
                         break;
                     case SpaceCommandKind.FrontSync:
-                        // A client that lost its front mirror asks for a fresh state: the next poll sends one. Rate limited like every command.
+
                         if (commands.Admit(id, wall)) frontFeed.Subs.Resync(id);
                         break;
                     case SpaceCommandKind.OpSync:
-                        // A client that lost its OPERATIONS mirror asks for a fresh state: the next poll sends one. Rate limited like every command.
+
                         if (commands.Admit(id, wall)) opsFeed.Subs.Resync(id);
                         break;
                     default:
@@ -143,7 +130,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
             finally { current = null; }
         }
 
-        /// <summary>A queued claim reached its verdict: tell its pilot (cached for replays) with the holder's callsign for losers.</summary>
         public void OnTaskedResolved(FactionHQ owner, ulong playerId, int requestId, TaskedResult result)
         {
             Player player = manager.FindTaskedPlayer(owner, playerId);
@@ -155,8 +141,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
             }
             finally { resolving = null; }
         }
-
-        // ---- Mirror push ------------------------------------------------------------------------
 
         public void Tick()
         {
@@ -174,7 +158,7 @@ namespace BoscaliSummer.Modules.Support.Runtime
             {
                 List<Player> players = hq != null ? hq.GetPlayers(false) : null;
                 if (players == null) continue;
-                // GetPlayers hands out a shared list that nested calls refill: poll a private copy.
+
                 roster.Clear();
                 for (int i = 0; i < players.Count && roster.Count < roster.Capacity; i++) roster.Add(players[i]);
                 for (int i = 0; i < roster.Count; i++)
@@ -194,7 +178,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
             void Prune(HashSet<ulong> keep);
         }
 
-        /// <summary>One faction state (CYBER, SOF or OPERATIONS) to one member: change-only, one message per two seconds at most, always the full state.</summary>
         private sealed class StateFeed<T> : IStateFeed where T : FactionStateData<T>, new()
         {
             public readonly FactionSubscriptions<T> Subs = new FactionSubscriptions<T>();
@@ -242,21 +225,20 @@ namespace BoscaliSummer.Modules.Support.Runtime
             if (player == null || player.HQ == null) return;
             ulong id = PlayerIdentity.Of(player);
             if (id == PlayerIdentity.None) return;
-            if (subs.Ensure(id)) commands.Cache.Forget(id); // first sight of this identity this session
+            if (subs.Ensure(id)) commands.Cache.Forget(id);
             subs.Keep(id);
             if (!subs.Due(id, wall)) return;
             try
             {
                 bool feeding = subs.IsFeeding(id, wall);
-                space.FillFeed(player, feeding, scratch, reveals, marks, posts); // fills a not-Active, rowless view when the faction has no SPACE
+                space.FillFeed(player, feeding, scratch, reveals, marks, posts);
                 subs.Epoch = manager.SceneEpoch;
                 SpaceStateData message = subs.Next(id, manager.FactionKeyOf(player.HQ), scratch, now, wall);
-                // A message that did not fit one writer buffer carries its TASKED rows in a follow-up, sent right after.
+
                 for (SpaceStateData part = message; part != null; part = part.Follow) net.SendSpaceState(player, part);
             }
             catch (Exception e)
             {
-                // One member with a dead connection must not stop the mirror for everyone else.
                 if (Time.unscaledTime >= nextWarning)
                 {
                     nextWarning = Time.unscaledTime + 10f;
@@ -265,11 +247,8 @@ namespace BoscaliSummer.Modules.Support.Runtime
             }
         }
 
-        // ---- Host decisions for SpaceCommandHost (the sender is `current`) -----------------------
-
         public float Now => SupportManager.MissionNow();
 
-        // These two ports run only for a command that passed the rate limit, the replay cache and validation.
         public MarkVerdict Mark(ulong player, int contactId) =>
             Is(player) ? manager.ConfirmSpaceMark(current, contactId) : MarkVerdict.NoContact;
 
@@ -279,8 +258,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
         public TaskedResult OrbitalIntel(ulong player, int requestId, int contactId) =>
             Is(player) ? manager.SendOrbitalIntel(current, requestId, contactId) : new TaskedResult(TaskedOutcome.Unavailable, 0, requestId);
 
-        // No favourite flag: the host holds no knowledge of a pilot's CALLS favourites (they live in the client's own settings),
-        // so a client can never assert priority. Arbitration is receipt order inside the 200 ms window.
         public TaskedResult Claim(ulong player, int requestId, int postId) =>
             Is(player) ? manager.ClaimTasked(current, postId, requestId, false) : new TaskedResult(TaskedOutcome.Unavailable, postId, requestId);
 
@@ -296,24 +273,16 @@ namespace BoscaliSummer.Modules.Support.Runtime
             return owner != null && space.TryHolder(owner, callId, out ulong pilot) ? manager.PlayerLabel(owner, pilot) : "";
         }
 
-        // ---- CYBER ---------------------------------------------------------------------
-
         public CyberResult Cyber(ulong player, SpaceCommandKind kind, int target) =>
             Is(player) ? manager.RunCyberVerb(current, kind == SpaceCommandKind.CyberHop ? CyberVerb.Hop : kind == SpaceCommandKind.CyberBurn ? CyberVerb.Burn :
                 kind == SpaceCommandKind.CyberPurge ? CyberVerb.Purge : CyberVerb.Drop, target)
                 : new CyberResult(CyberOutcome.Unavailable);
 
-        // ---- SOF -----------------------------------------------------------------------
-
         public SofResult Sof(ulong player, in SpaceCommand command) =>
             Is(player) ? manager.RunSofVerb(current, command) : new SofResult(SofOutcome.Unavailable);
 
-        // ---- OPERATIONS -----------------------------------------------------------------------
-
         public OpResult Ops(ulong player, in SpaceCommand command) =>
             Is(player) ? manager.RunOpsVerb(current, command) : new OpResult(OpOutcome.Unavailable);
-
-        // ---- FRONTS ---------------------------------------------------------------------------
 
         public FrontResult Front(ulong player, in SpaceCommand command) =>
             Is(player) ? manager.RunFrontVerb(current, command) : new FrontResult(FrontOutcome.Unavailable);

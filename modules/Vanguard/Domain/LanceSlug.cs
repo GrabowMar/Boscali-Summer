@@ -2,11 +2,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Vanguard.Domain
 {
-    /// <summary>
-    /// LANCE through-shot maths. From 78 % power the slug keeps going after the first impact: each part it crosses
-    /// takes damage scaled by remaining speed, each further unit a 25 % cut, and its speed drops by what the armour
-    /// ate (same rule as the game's ArmorPenetrate, but clamped so heavy armour stops it instead of reversing it).
-    /// </summary>
     internal static class LanceSlug
     {
         public const int MaxUnits = 6, MaxParts = 20;
@@ -14,7 +9,6 @@ namespace BoscaliSummer.Modules.Vanguard.Domain
 
         public static bool ThroughEnabled(float power01) => power01 >= LanceCapacitor.ThroughMinPower;
 
-        /// <summary>Metres beyond the first impact that the slug can still reach.</summary>
         public static float ThroughReach(float power01)
         {
             if (power01 < LanceCapacitor.ThroughMinPower) return 14f;

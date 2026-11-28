@@ -5,18 +5,11 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 {
-    /// <summary>
-    /// Centres the open map on a ground point, on the relief or on the flat sheet. Other modules reach it through IMapProjection.Focus (EVN LOG's LOCATE).
-    /// The game's own SetMapTarget is no fix for the flat sheet: it lerps the image position only, and the next MapControls frame
-    /// rebuilds that position from the private offsets, so the sheet snaps back. This writes the offsets instead (the pattern of
-    /// Wing's map fit), with no Harmony patch.
-    /// </summary>
     internal static class MapFocus
     {
         private static AccessTools.FieldRef<DynamicMap, Vector2> positionOffset, stationaryOffset;
         private static bool resolved, usable, warned;
 
-        /// <summary>Relief: ReliefNavigator.Focus (it eases over the next frames). Flat: raise the zoom, then write positionOffset. False when the map is closed or the point is not finite.</summary>
         internal static bool To(float worldX, float worldZ, bool zoomIn)
         {
             DynamicMap map = SceneSingleton<DynamicMap>.i;
@@ -39,7 +32,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 : To(point.x, point.z, zoomIn);
         }
 
-        /// <summary>Where the point is on screen as a fraction of the viewport height from its centre; -1 when unknown. For the sim read-back and the harness.</summary>
         internal static float CentreOffset(float worldX, float worldZ)
         {
             DynamicMap map = SceneSingleton<DynamicMap>.i;

@@ -14,7 +14,6 @@ namespace BoscaliSummer.Modules.Squad.Patches
         }
     }
 
-    // The shared native patch calls this observer when the Squad module is active.
     internal static class SquadKillPatch
     {
         internal static void RecordKill(Unit unit)

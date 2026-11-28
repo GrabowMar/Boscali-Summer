@@ -10,11 +10,6 @@ namespace BoscaliSummer.Modules.Weather.Domain
         Lifr = 3,
     }
 
-    /// <summary>
-    /// Everything the weather says in words. Status always reads in words beside any colour.
-    /// <see cref="WindFrom"/> is the one place a downwind heading becomes the bearing a pilot
-    /// reads (where the wind comes <i>from</i>); every display goes through it.
-    /// </summary>
     internal static class WeatherWords
     {
         private static readonly string[] Cardinals =
@@ -53,6 +48,5 @@ namespace BoscaliSummer.Modules.Weather.Domain
             FlightCategory.Lifr => "LIFR",
             _ => "VFR",
         };
-
     }
 }

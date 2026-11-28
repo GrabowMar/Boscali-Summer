@@ -6,10 +6,6 @@ using UnityEngine;
 using BoscaliSummer.Modules.Wing.Domain;
 namespace BoscaliSummer.Modules.Wing.Presentation
 {
-    /// <summary>ORDERS' queue lane (mockup board/orders.html .queue): what each element is flying now and the plan steps queued behind it,
-    /// one line per element in use, with RUN and CLEAR for the queued plan. Shift + a map order adds a step; ORDERS shows the lane only
-    /// while one is queued or the plan runs (the ADD toggle was cut 2026-11-15). Kit gap: no lane part, so it is a card of kit text and
-    /// buttons.</summary>
     internal sealed class WmcQueueLane : AvPart
     {
         public const int Lines = ElementRoster.MaxElements;
@@ -57,10 +53,8 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             }
         }
 
-        /// <summary>The hint beside the title ("SHIFT + MAP ORDER ADDS", the host-only note).</summary>
         public void SetHint(string text) => AvText.Set(hint, text);
 
-        /// <summary>Line <paramref name="i"/> (rich text), or hidden when null; the card grows by the lines in use.</summary>
         public void SetLine(int i, string text)
         {
             bool on = text != null;

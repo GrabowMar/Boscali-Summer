@@ -10,11 +10,6 @@ using UnityEngine.Rendering.Universal;
 
 namespace BoscaliSummer.Fire
 {
-    /// <summary>
-    /// Stamps a single black scorch decal on a building wall at the point an explosive hit
-    /// landed. Purely local cosmetic: no HP tracking, no damage tiers, no per-building state
-    /// and no networking. Every client that runs the impact patch places its own mark.
-    /// </summary>
     internal sealed class ImpactScorchManager : MonoBehaviour, ISceneService
     {
         private struct PendingExplosion
@@ -23,7 +18,6 @@ namespace BoscaliSummer.Fire
             public float BlastYield;
         }
 
-        /// <summary>A mark whose wall has been found and that waits for its turn to be stamped. The point is global: a local one goes stale at a floating-origin shift.</summary>
         private struct PendingMark
         {
             public GlobalPosition Point;
@@ -36,10 +30,6 @@ namespace BoscaliSummer.Fire
 
         private static readonly int SeedSalt = 0x5c04c1;
 
-        /// <summary>
-        /// Marks stamped per frame: one full cluster (three). Stamping is the costly step while the pool grows
-        /// (Instantiate plus the decal system registering the projector), so a salvo no longer stamps six in one frame.
-        /// </summary>
         private const int MarksPerFrame = 3;
 
         private readonly Queue<PendingExplosion> pending = new Queue<PendingExplosion>(32);
@@ -51,7 +41,6 @@ namespace BoscaliSummer.Fire
         private bool loggedFirstMark, materialWarm;
         private float warmAt;
 
-        // Set by FireAndDestructionModule.Install.
         private FireAndDestructionSettings Fire { get; set; }
         private DiagnosticSettings Diagnostics { get; set; }
 
@@ -75,16 +64,11 @@ namespace BoscaliSummer.Fire
 
         public void ResetForScene() => Clear();
 
-        /// <summary>
-        /// Queue an explosive impact for a scorch mark. Called from the missile/bomb impact
-        /// patches on every client; server authority is irrelevant for a local decal.
-        /// </summary>
         internal void SubmitExplosion(GlobalPosition position, float blastYield)
         {
             if (GameManager.IsHeadless ||
                 !Fire.ImpactScorchEnabled.Value) return;
-            // A missile salvo cannot burst-cast: the queue is bounded and drained a couple
-            // of impacts per frame.
+
             if (pending.Count >= QueueCapacity) return;
             pending.Enqueue(new PendingExplosion { Position = position, BlastYield = blastYield });
         }
@@ -93,7 +77,6 @@ namespace BoscaliSummer.Fire
         {
             if (pending.Count == 0 && placements.Count == 0)
             {
-                // Warm-up: the one indivisible Resources listing is taken here, in the quiet first seconds of the scene, not mid-combat.
                 if (!materialWarm && Time.unscaledTime >= warmAt && !GameManager.IsHeadless && Fire.ImpactScorchEnabled.Value)
                     materialWarm = ScorchDecalMaterialResolver.Step();
                 return;
@@ -101,8 +84,7 @@ namespace BoscaliSummer.Fire
             int budget = PerFrame;
             while (budget-- > 0 && pending.Count > 0 && placements.Count < MarksPerFrame)
                 ProcessExplosion(pending.Dequeue());
-            // The first mark of a scene resolves the vanilla soot material; that scan used to be one call of 20+ ms
-            // inside PlaceMark and is now sliced over a few frames, the marks waiting in the queue meanwhile.
+
             if (placements.Count > 0 && !ScorchDecalMaterialResolver.Step()) return;
             for (int stamped = 0; stamped < MarksPerFrame && placements.Count > 0; stamped++)
             {
@@ -112,7 +94,6 @@ namespace BoscaliSummer.Fire
             }
         }
 
-        /// <summary>Finds the wall an explosion hit and queues its marks; nothing is created here.</summary>
         private void ProcessExplosion(PendingExplosion explosion)
         {
             if (GameAssets.i == null || GameAssets.i.scorchMarkDecal == null) return;
@@ -132,8 +113,7 @@ namespace BoscaliSummer.Fire
                 if (collider == null) continue;
                 float distance = (collider.bounds.center - local).sqrMagnitude;
                 if (distance >= nearestSq) continue;
-                // Two parent-chain searches per collider: only for one that would beat the best owner so far
-                // (the pick is the same, but a 32-collider overlap no longer pays 64 searches).
+
                 int candidate = OwnerOf(collider);
                 if (candidate == 0) continue;
                 nearestSq = distance;
@@ -149,7 +129,6 @@ namespace BoscaliSummer.Fire
             Vector3 point = local;
             Vector3 normal = -toCenter;
 
-            // Cast ray from blast towards building center to find wall surface
             if (Physics.Raycast(local - toCenter * 1.5f, toCenter, out RaycastHit hit, toCenter.magnitude + 40f, PhysicsLayers.StaticsMask))
             {
                 point = hit.point;
@@ -157,7 +136,6 @@ namespace BoscaliSummer.Fire
             }
             else
             {
-                // Cast from building perimeter back towards the blast
                 Vector3 toBlast = (local - buildingCenter).normalized;
                 if (Physics.Raycast(buildingCenter + toBlast * 40f, -toBlast, out RaycastHit hitBack, 55f, PhysicsLayers.StaticsMask))
                 {
@@ -183,15 +161,11 @@ namespace BoscaliSummer.Fire
         private void EnqueueMark(Vector3 localPoint, Vector3 normal, float blastYield, int owner) =>
             placements.Add(new PendingMark { Point = localPoint.ToGlobalPosition(), Normal = normal, BlastYield = blastYield, Owner = owner });
 
-        /// <summary>
-        /// Hides every mark owned by a destroyed building so scorch never floats where
-        /// walls stood. Called from the Destruct path on every peer.
-        /// </summary>
         internal void ReleaseForBuilding(int buildingId)
         {
             if (buildingId == 0) return;
             for (int i = placements.Count - 1; i >= 0; i--)
-                if (placements[i].Owner == buildingId) placements.RemoveAt(i);   // not stamped yet: never stamp it
+                if (placements[i].Owner == buildingId) placements.RemoveAt(i);
             for (int i = 0; i < marks.Count; i++)
             {
                 if (i < owners.Count && owners[i] == buildingId)
@@ -265,7 +239,7 @@ namespace BoscaliSummer.Fire
                 marks.Add(created);
                 return created;
             }
-            // Pool full: recycle the oldest mark in ring order for this newest hit.
+
             GameObject oldest = marks[ringHead];
             ringHead = (ringHead + 1) % marks.Count;
             if (oldest != null) oldest.SetActive(true);

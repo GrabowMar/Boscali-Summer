@@ -20,7 +20,6 @@ namespace BoscaliSummer.Modules.Vanguard.Networking
         public float Yaw, Pitch;
     }
 
-    /// <summary>GLAIVE-2A server-to-client presentation (phase, turret pose, shots, HUD numbers). Clients never steer or fire.</summary>
     internal sealed class SentinelNet : MonoBehaviour, ISceneService
     {
         internal const byte ProtocolVersion = 1;

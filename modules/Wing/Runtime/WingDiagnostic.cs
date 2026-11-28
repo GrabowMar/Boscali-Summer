@@ -9,7 +9,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
         VerboseLoggingChanged,
     }
 
-    /// <summary>Allowlisted diagnostic payload: no strings or arbitrary objects can enter the export.</summary>
     internal sealed class WingDiagnostic
     {
         internal WingDiagnostic(WingDiagnosticEvent kind, int value)

@@ -8,13 +8,6 @@ using UnityEngine.UI;
 
 namespace BoscaliSummer.Modules.Hud.Presentation
 {
-    /// <summary>
-    /// BROKEN HELMET (2026-11-16): the visor's glitch shader, driven once per frame from <see cref="VisorFx"/>. The shader pair lives in avionics-fx.bundle (<c>NOA/UI/VisorGlitch</c> for line art and sprites,
-    /// <c>NOA/TMP/VisorGlitchSDF</c> for words, see AvionicsUi/Assets/Source/NOA_VisorGlitch.cginc for the terms): the words get it because <c>VanillaHudStyle.Glow</c> makes its materials on it; the line art gets it
-    /// because <see cref="Scan"/> puts the one shared material on every default-material graphic under the mod's own HUD holders (never the menu or MFD panels, never anything native). The terms are shader globals, so a frame
-    /// of glitch costs a dozen global writes and no mesh is rebuilt; while no term is on the master is 0 and both shaders draw what the stock ones do. Nothing here allocates per frame. If the bundle or a shader is
-    /// missing, <see cref="Ready"/> is false and the visor keeps its older per-group look.
-    /// </summary>
     internal static class VisorGlitch
     {
         public const string UiShader = "NOA/UI/VisorGlitch";
@@ -29,10 +22,8 @@ namespace BoscaliSummer.Modules.Hud.Presentation
         private static bool live, dirty;
         private static RectTransform calmPage;
 
-        /// <summary>The sim's pin (<c>HudAutomation.Visor shader=off</c>): the stock UI and text shaders are back everywhere and nothing glitches, for the pixel-for-pixel comparison of the healthy visor.</summary>
         internal static bool Disabled { get; private set; }
 
-        /// <summary>Pin the glitch shaders off (the stock ones are put back on every graphic and label at once) or on again (the next <see cref="Scan"/> and the text copies take them back).</summary>
         internal static void SetDisabled(bool disabled)
         {
             if (Disabled == disabled) return;
@@ -53,7 +44,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             BoscaliSummer.Core.Game.VanillaHudStyle.UseStockText(disabled);
         }
 
-        /// <summary>Both shaders are in the bundle and the line-art material is made.</summary>
         public static bool Ready
         {
             get
@@ -69,10 +59,8 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             }
         }
 
-        /// <summary>The material the mod's HUD line art takes (null while not <see cref="Ready"/>).</summary>
         internal static Material LineArt => ui;
 
-        /// <summary>A mod-owned HUD holder whose graphics should glitch with the visor. Idempotent (safe to call every frame); a new holder is scanned on the next <see cref="Scan"/>.</summary>
         public static void Attach(Transform root)
         {
             if (root == null || roots.Contains(root)) return;
@@ -80,22 +68,15 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             dirty = true;
         }
 
-        /// <summary>A block was (re)built under an attached holder: the next <see cref="Scan"/> puts the glitch material on its graphics.</summary>
         public static void Rescan() => dirty = true;
 
-        // TMP owns its labels and fallback submeshes; their material getter may clone a null shared material.
-        // HUD shade/backdrop layers carry VisorGlitchExempt so damage/jam noise never tears or splits the shadow.
         private static bool IsLineArt(Graphic graphic) =>
             graphic != null && !(graphic is TMP_Text) && !(graphic is TMP_SubMeshUI) &&
             graphic.GetComponentInParent<VisorGlitchExempt>() == null;
 
-        /// <summary>
-        /// On a (re)build (<see cref="Attach"/> of a new holder, <see cref="Rescan"/>) and, while the glitch runs, twice a second: every graphic under an attached holder that still has the stock UI material takes the glitch material (a graphic with a material of its own, and every label, is left alone).
-        /// Holders that were destroyed drop out. No allocation: one reused list.
-        /// </summary>
         public static void Scan(float now)
         {
-            if (!Ready || (!dirty && !live) || now < nextScan) return;      // a calm visor costs nothing here: no 2 Hz GetComponentsInChildren
+            if (!Ready || (!dirty && !live) || now < nextScan) return;
             nextScan = now + 0.5f;
             dirty = false;
             Material stock = Graphic.defaultGraphicMaterial;
@@ -114,7 +95,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             graphics.Clear();
         }
 
-        /// <summary>Hand the shader this frame's terms (the master drops to 0 once, the frame the last term goes off).</summary>
         public static void Drive(VisorFx fx)
         {
             if (!Ready) return;
@@ -123,7 +103,7 @@ namespace BoscaliSummer.Modules.Hud.Presentation
                 if (live) { Shader.SetGlobalVector(FxId, Vector4.zero); live = false; }
                 return;
             }
-            if (!live) nextScan = 0f;      // a glitch starts: take in the graphics built since the last scan on the next one
+            if (!live) nextScan = 0f;
             live = true;
             ApplyCalm();
             float[] t = fx.Tear;
@@ -136,11 +116,9 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             Shader.SetGlobalVector(BarsId, new Vector4(fx.BarStrength, fx.BarPos, fx.BarGap, fx.BarJitter));
         }
 
-        /// <summary>The centre of the screen (the WARNING banner's lane, the heading tape, the reticle's arcs with the speed, altitude and G numbers and the shot callout): reference 1080p fractions, y from the top.</summary>
         private static readonly Vector4 CentreCalm = new Vector4(0.31f, 0.10f, 0.71f, 0.62f);
 
-        /// <summary>Where the effect is eased to a mild version (a third of the tear, fewer and paler dropouts, fainter shimmer): the centre of the screen and the board's scope page (null: none).</summary>
-        public static void SetCalm(RectTransform scopePage) => calmPage = scopePage;      // written to the shader by Drive, only while a glitch runs (the terms are off otherwise)
+        public static void SetCalm(RectTransform scopePage) => calmPage = scopePage;
 
         private static void ApplyCalm()
         {
@@ -151,7 +129,7 @@ namespace BoscaliSummer.Modules.Hud.Presentation
         private static Vector4 ScreenRect(RectTransform rt)
         {
             if (rt == null || !rt.gameObject.activeInHierarchy || Screen.width <= 0) return NoRect;
-            rt.GetWorldCorners(corners);      // an overlay canvas: world units are screen pixels, y up
+            rt.GetWorldCorners(corners);
             float w = Screen.width, h = Screen.height;
             return new Vector4(corners[0].x / w, 1f - corners[1].y / h, corners[2].x / w, 1f - corners[0].y / h);
         }
@@ -159,10 +137,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
         private static Material staticMat;
         private static GameObject staticGo;
 
-        /// <summary>
-        /// The jam's rolling bars drawn as light (thin interference lines with grain, only inside a bar): one full-screen quad on the native HUD canvas, on the glitch shader's static material, shown while a bar is on and hidden
-        /// the moment it is not. No dark plate and no tint: outside a bar the quad draws nothing at all.
-        /// </summary>
         public static void ShowStatic(bool on)
         {
             if (!Ready) return;
@@ -189,10 +163,9 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             }
             if (!staticGo.activeSelf) staticGo.SetActive(true);
             Transform tr = staticGo.transform;
-            if (tr.parent != null && tr.GetSiblingIndex() != tr.parent.childCount - 1) tr.SetAsLastSibling();      // over the layer roots too, whenever they were built after it
+            if (tr.parent != null && tr.GetSiblingIndex() != tr.parent.childCount - 1) tr.SetAsLastSibling();
         }
 
-        /// <summary>Everything off (the board went down, the scene ended): the globals rest and the next frame draws the stock look.</summary>
         public static void Off()
         {
             if (live) { Shader.SetGlobalVector(FxId, Vector4.zero); live = false; }
@@ -200,10 +173,8 @@ namespace BoscaliSummer.Modules.Hud.Presentation
         }
     }
 
-    /// <summary>Marks a HUD backdrop/shade subtree so <see cref="VisorGlitch"/> never swaps its material for the noise/glitch shader.</summary>
     internal sealed class VisorGlitchExempt : MonoBehaviour { }
 
-    /// <summary>One white quad over its rect: the carrier of the static shader pass (the pass draws what it draws from the screen position, not from the quad).</summary>
     internal sealed class VisorStaticGraphic : MaskableGraphic
     {
         protected override void OnPopulateMesh(VertexHelper vh)

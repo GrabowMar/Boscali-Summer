@@ -10,11 +10,6 @@ using UnityEngine.UI;
 
 namespace BoscaliSummer.Modules.Hud.Runtime
 {
-    /// <summary>
-    /// Fail-open adapter that docks vanilla <see cref="StatusDisplay"/> (the aircraft top-down damage schematic)
-    /// inside the TAC BOARD's AIRFRAME slot and re-tints its background and part tiles to match the active HUD palette.
-    /// Restores the original <c>FlightHud.statusAnchor</c> transform and indicator state when hidden or disposed.
-    /// </summary>
     internal sealed class NativeStatusDisplay : IDisposable
     {
         private static readonly AccessTools.FieldRef<StatusDisplay, List<PartStatusDisplay>> StatusDisplaysRef =
@@ -47,7 +42,6 @@ namespace BoscaliSummer.Modules.Hud.Runtime
         private bool hasOrigBgColor;
         private bool savedTransform;
 
-        /// <summary>Reparents and updates the native StatusDisplay inside <paramref name="slot"/>. Returns false when no usable native display exists.</summary>
         public bool Sync(RectTransform slot, in ScopePalette pal, bool damaged)
         {
             if (slot == null)
@@ -86,7 +80,6 @@ namespace BoscaliSummer.Modules.Hud.Runtime
             return true;
         }
 
-        /// <summary>Restores the native StatusDisplay to its original <c>FlightHud.statusAnchor</c> parent and transforms.</summary>
         public void Release()
         {
             RestoreFailures();

@@ -7,19 +7,18 @@ using BoscaliSummer.Modules.Support.Domain.Space;
 
 namespace BoscaliSummer.Modules.Support.Domain.Sof
 {
-    /// <summary>Typed host verdict of a SOF command. Wire values; never renumber. Every value has words.</summary>
     internal enum SofOutcome : byte
     {
         None = 0, Raised = 1, Ordered = 2, Sent = 3, Diverted = 4,
         NoTarget = 5, NoCamp = 6, CampDown = 7, TeamCap = 8, NoTeam = 9, NotReady = 10, Pinned = 11, Wounded = 12, NoAmmo = 13,
         LowCredit = 14, Frozen = 15, RateLimited = 16, Unavailable = 17, BadOrder = 18, OutOfTheater = 19, Raising = 20,
-        /// <summary>OPS FRONTS S2: an operator can no longer raise a team; the TRAIN TEAM programme does.</summary>
+
         TrainOnly = 21,
-        /// <summary>Another operator has tasked this team and keeps it until it is back home, lost or they leave.</summary>
+
         Controlled = 22,
-        /// <summary>Protocol 42: the defence verb SWEEP.</summary>
+
         Swept = 23, NothingToSweep = 24, SweepCooling = 25,
-        /// <summary>Organic fronts: every live camp (and the FOB) already runs its two teams.</summary>
+
         CampFull = 26
     }
 
@@ -76,18 +75,16 @@ namespace BoscaliSummer.Modules.Support.Domain.Sof
         Raised = 1, Departed = 2, OnSite = 3, Pinned = 4, Unpinned = 5, Lost = 6, Success = 7, Failed = 8, Home = 9, LiftUp = 10, LiftDown = 11, Seized = 12, Retaken = 13
     }
 
-    /// <summary>A real SOF event: the console, the notices and the mirror's event ring hang off this.</summary>
     internal readonly struct SofEvent
     {
         public readonly SofEventKind Kind;
         public readonly int Slot;
         public readonly MissionKind Mission;
-        /// <summary>Who sent the mission the event belongs to (0 for an event with none): OVERLORD's work is told apart from a human's.</summary>
+
         public readonly ulong Operator;
         public SofEvent(SofEventKind kind, int slot, MissionKind mission, ulong op = 0) { Kind = kind; Slot = slot; Mission = mission; Operator = op; }
     }
 
-    /// <summary>What the enemy looks like around one point, as the host sees it (counts only; the client never gets this).</summary>
     internal readonly struct SofScene
     {
         public readonly int Within300, Within1000, Within2000, Armored1000;
@@ -96,19 +93,18 @@ namespace BoscaliSummer.Modules.Support.Domain.Sof
         { Within300 = within300; Within1000 = within1000; Within2000 = within2000; Armored1000 = armored1000; Stared = stared; }
     }
 
-    /// <summary>What the pure desk needs from the live game. Every effect is a host call; the desk never touches the engine.</summary>
     internal interface ISofPorts
     {
         float Now { get; }
         SofOutcome TrySpend(ulong op, int cr, out int detail);
         void Refund(ulong op, int cr);
         SofScene Scene(float x, float z);
-        /// <summary>The faction's CYBER holds a node within <see cref="SofRules.RingBoostMetres"/> of the point.</summary>
+
         bool CyberNear(float x, float z);
-        /// <summary>One odds roll: true = success.</summary>
+
         bool Roll(int chancePercent);
         void Reveal(float x, float z, float radius, float seconds);
-        /// <summary>Holds a laser on the target. False when the target's unit cannot be resolved (the desk then sets no LASE state and posts nothing).</summary>
+
         bool LaseBegin(int slot, uint key, float x, float z);
         void LaseEnd(int slot, uint key);
         bool TargetAlive(TargetKind kind, AnchorSub sub, uint key);
@@ -124,7 +120,7 @@ namespace BoscaliSummer.Modules.Support.Domain.Sof
     {
         public int Slot;
         public bool Active;
-        /// <summary>Who commands the team: OVERLORD (the TRAIN TEAM pool and its own work) or the one operator who tasked it (see <c>SofDesk.Order</c>). Back at a base it returns to OVERLORD's pool.</summary>
+
         public ulong Raiser;
         public TeamState State;
         public float X, Z, HomeX, HomeZ, DestX, DestZ, Exposure, Ammo = 100f;
@@ -137,25 +133,25 @@ namespace BoscaliSummer.Modules.Support.Domain.Sof
         public TargetKind TargetKind;
         public AnchorSub TargetSub;
         public uint TargetKey;
-        /// <summary>The enemy unit that never adds exposure to this team (its last unit mission target): set at the order, kept resolving whatever the fog says, cleared at home, on loss or when the unit is truly dead.</summary>
+
         public uint ExemptKey;
         public float TargetX, TargetZ;
         public bool Exploit, LaseActive;
         public int Odds;
-        /// <summary>DIRECT ACTION: the team raids <see cref="TargetKey"/> from where it stands; <see cref="RaidOdds"/> (percent) replaces the scene odds for the roll.</summary>
+
         public bool Raid;
         public int RaidOdds;
         public ulong CoverPilot, Carrier;
-        /// <summary>An enemy QRF hunts the team until this mission second (protocol 42): it counts as <see cref="SofRules.HuntExposers"/> more enemies around it.</summary>
+
         public float HuntedUntil;
         public int CarrierId;
         public float CarrierSeenAt;
-        /// <summary>The mission fee and who paid it; zero once the team is on site (a target lost before then refunds it).</summary>
+
         public int MissionCost;
         public ulong MissionPayer;
-        /// <summary>Where the team boarded a helicopter (an extraction pays only for a real flight).</summary>
+
         public float BoardX, BoardZ;
-        /// <summary>Pilots who killed an enemy ground unit within 2 km of the team while it was pinned (the only ones a COVER pay can go to).</summary>
+
         public readonly HashSet<ulong> CoverKillers = new HashSet<ulong>();
     }
 
@@ -166,10 +162,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Sof
         public float X, Z, Until, RetakeSince;
     }
 
-    /// <summary>
-    /// One faction's SOF host path: camps, teams, orders, odds-resolved missions, held buildings and the helicopter lift. Every unknown, hidden or
-    /// foreign target id answers the same <see cref="SofOutcome.NoTarget"/>, so an id is never an oracle for what the enemy has.
-    /// </summary>
     internal sealed class SofDesk
     {
         public const int MaxVisible = 20, MaxHelis = 16, MaxEventsPending = 32;
@@ -199,21 +191,19 @@ namespace BoscaliSummer.Modules.Support.Domain.Sof
         public NodeReveal Reveal { get; } = new NodeReveal();
         public IReadOnlyList<SofTarget> Visible => visible;
         public IReadOnlyList<HeldBuilding> Held => held;
-        /// <summary>M6a FORWARD OPERATING BASE: while on, teams are raised at this point (a held building) instead of the camp, even with the camp down. The runtime sets it.</summary>
+
         public bool FobActive { get; set; }
-        /// <summary>The enemy SPACE front's counter pressure on exposure (1 = none, 1.5 = SPACE leads by 40 or more). The host sets it.</summary>
+
         public float ExposureScale { get; set; } = 1f;
         public float FobX { get; set; }
         public float FobZ { get; set; }
-        /// <summary>Raised once per event after the desk applied it.</summary>
+
         public event Action<SofEvent> Happened;
 
-        // ---- Defence: hostile teams near this faction's own sites (protocol 42) ---------------------
-
         private readonly List<SofHostile> hostiles = new List<SofHostile>(SofRules.MaxHostiles);
-        /// <summary>Enemy teams this faction has detected near its own sites (the runtime fills it every host second from the other desks).</summary>
+
         public IReadOnlyList<SofHostile> Hostiles => hostiles;
-        /// <summary>The QRF reaches its targets at this mission second (0 = none rolling); the next may roll at <see cref="SweepReadyAt"/>.</summary>
+
         public float SweepEndsAt { get; private set; }
         public float SweepReadyAt { get; private set; }
 
@@ -223,7 +213,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Sof
             for (int i = 0; found != null && i < found.Count && hostiles.Count < SofRules.MaxHostiles; i++) hostiles.Add(found[i]);
         }
 
-        /// <summary>SWEEP: a QRF rolls on every hostile team detected near our sites and reaches them <see cref="SofRules.SweepSeconds"/> later. Costs CR; one at a time, then a refit.</summary>
         public SofResult Sweep(ulong op)
         {
             float now = ports.Now;
@@ -237,7 +226,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Sof
             return new SofResult(SofOutcome.Swept, 0, SofRules.SweepCost, (int)SofRules.SweepSeconds);
         }
 
-        /// <summary>True once, when the rolling QRF arrives (the runtime then hunts every hostile team it still detects).</summary>
         public bool TakeSweepDue(float now)
         {
             if (SweepEndsAt <= 0f || now < SweepEndsAt) return false;
@@ -245,7 +233,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Sof
             return true;
         }
 
-        /// <summary>An enemy QRF reached this team: it is hunted until <paramref name="until"/>. False when the slot has no team in the field.</summary>
         public bool Hunt(int slot, float until)
         {
             if (slot < 0 || slot >= Teams.Length) return false;
@@ -262,7 +249,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Sof
 
         private SofTeam Get(int slot) => slot >= 0 && slot < Teams.Length && Teams[slot].Active ? Teams[slot] : null;
 
-        /// <summary>A held building lasts until this mission second (a FOB keeps its building for the whole 20 minutes). False when the id is not held.</summary>
         public bool ExtendHeld(int id, float until)
         {
             for (int i = 0; i < held.Count; i++)
@@ -282,9 +268,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Sof
             target = default; return false;
         }
 
-        // ---- Fog ----------------------------------------------------------------------------------
-
-        /// <summary>Rebuilds the visible target list: a sighted target is stamped, a destroyed one is lost, a target is listed while visible (fresh sighting or engaged by a team), capped.</summary>
         public void Refresh(IReadOnlyList<SofSeed> observed)
         {
             float now = ports.Now;
@@ -293,7 +276,7 @@ namespace BoscaliSummer.Modules.Support.Domain.Sof
             for (int i = 0; observed != null && i < observed.Count; i++)
             {
                 SofSeed o = observed[i];
-                // An id exists only for a target the faction can see (a fresh sighting) or a team is engaged on: the table stays small and never counts the enemy's hidden units.
+
                 int id = Ids.Find(o.Kind, o.Sub, o.Key);
                 if (o.Gone) { if (id != 0) { seen.Add(id); TargetLost(id); } continue; }
                 if (id == 0)
@@ -313,7 +296,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Sof
             Recycle();
         }
 
-        /// <summary>Releases every id that is neither listed this refresh nor engaged by a team (a gone or no longer visible target), so ids are reused instead of exhausting the table.</summary>
         private void Recycle()
         {
             Ids.CopyIds(idScratch);
@@ -332,14 +314,13 @@ namespace BoscaliSummer.Modules.Support.Domain.Sof
             return false;
         }
 
-        /// <summary>The unit keys the runtime must keep resolving whatever the fog says: every team's mission target and every held building.</summary>
         public void CollectKeep(HashSet<uint> into)
         {
             into.Clear();
             for (int i = 0; i < Teams.Length; i++)
             {
                 if (Teams[i].Active && Teams[i].Mission != MissionKind.None && Teams[i].Mission != MissionKind.Recon && Teams[i].TargetKey != 0) into.Add(Teams[i].TargetKey);
-                if (Teams[i].Active && Teams[i].ExemptKey != 0) into.Add(Teams[i].ExemptKey); // the exposure exemption outlives the mission (EXFIL) and must not lapse with the fog
+                if (Teams[i].Active && Teams[i].ExemptKey != 0) into.Add(Teams[i].ExemptKey);
             }
             for (int i = 0; i < held.Count; i++) into.Add(held[i].Key);
         }
@@ -353,7 +334,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Sof
                 if (!engaged.Contains(candidates[i].Id)) visible.Add(candidates[i]);
         }
 
-        /// <summary>The target of a mission vanished (its unit died): the mission ends where the team stands.</summary>
         public void TargetLost(int id)
         {
             for (int i = 0; i < Teams.Length; i++)
@@ -362,18 +342,14 @@ namespace BoscaliSummer.Modules.Support.Domain.Sof
                 if (!t.Active || t.TargetId != id || t.Mission == MissionKind.None) continue;
                 if (t.Mission == MissionKind.Lase && t.LaseActive) EndLase(t);
                 bool onSite = t.State == TeamState.OnSite;
-                if (t.MissionCost > 0) { ports.Refund(t.MissionPayer, t.MissionCost); t.MissionCost = 0; } // lost before the team arrived: the order is refunded
+                if (t.MissionCost > 0) { ports.Refund(t.MissionPayer, t.MissionCost); t.MissionCost = 0; }
                 t.Mission = MissionKind.None; t.TargetId = 0;
                 if (onSite) t.State = TeamState.Ready;
             }
         }
 
-        // ---- Verbs --------------------------------------------------------------------------------
-
-        /// <summary>Teams the faction may field now: <see cref="FrontRules.TeamsPerBase"/> per live camp, as many more while a FOB is up, never above <see cref="FrontRules.TeamCap"/>.</summary>
         public int TeamCap => Math.Min(FrontRules.TeamCap, FrontRules.TeamsPerBase * (Camps.LiveCount() + (FobActive ? 1 : 0)));
 
-        /// <summary>Raises a team at the best camp (or the FOB), up to <see cref="TeamCap"/>: the hard cap answers TEAM CAP, the camps' capacity CAMP FULL.</summary>
         public SofResult Raise(ulong op)
         {
             float now = ports.Now;
@@ -400,7 +376,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Sof
             return new SofResult(SofOutcome.Raised, slot, SofRules.RaiseCost, (int)Math.Ceiling(seconds));
         }
 
-        /// <summary>Starts a mission. RECON takes a point (<paramref name="px"/>, <paramref name="pz"/>); every other kind takes an opaque target id.</summary>
         public SofResult Send(ulong op, int slot, MissionKind kind, int targetId, float px, float pz)
         {
             float now = ports.Now;
@@ -455,7 +430,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Sof
             return new SofResult(SofOutcome.Diverted, slot);
         }
 
-        /// <summary>Own teams on a mission or on the way: moving, on site, pinned or returning (the DIRECT ACTION odds count them).</summary>
         public int Afield
         {
             get
@@ -467,9 +441,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Sof
             }
         }
 
-        /// <summary>
-        /// The team a DIRECT ACTION may use for <paramref name="op"/>: ready, with ammunition, not lifted, and either the operator's own or one of OVERLORD's pool (the rule <see cref="Order"/> uses). The operator's own team comes first.
-        /// </summary>
         public bool TryReadyTeam(ulong op, out int slot)
         {
             slot = -1;
@@ -477,16 +448,12 @@ namespace BoscaliSummer.Modules.Support.Domain.Sof
             {
                 SofTeam t = Teams[i];
                 if (!t.Active || t.State != TeamState.Ready || t.Carried || t.LiftWaiting || t.Ammo + 0.01f < AmmoPerMission || HeldByOther(t, op)) continue;
-                if (t.Raiser == op) { slot = i; return true; } // the operator's own team wins at once
+                if (t.Raiser == op) { slot = i; return true; }
                 if (slot < 0) slot = i;
             }
             return slot >= 0;
         }
 
-        /// <summary>
-        /// DIRECT ACTION: the ready team raids <paramref name="target"/> from where it stands. It goes on site at once on a SABOTAGE mission that lasts <paramref name="seconds"/>, then rolls <paramref name="oddsPercent"/>
-        /// (the scene does not change it): success destroys the target, failure wounds the team and sends it home, exactly as a SABOTAGE does. The perk's price is the allocation the host already took, so the team is charged nothing.
-        /// </summary>
         public SofResult Raid(ulong op, int slot, in SofTarget target, float seconds, int oddsPercent)
         {
             float now = ports.Now;
@@ -508,7 +475,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Sof
             return new SofResult(SofOutcome.Sent, slot);
         }
 
-        /// <summary>A valid order from an operator takes the team over from OVERLORD; another operator's team refuses it (OVERLORD included) until it is home, lost or its operator left.</summary>
         public SofResult Order(ulong op, int slot, TeamVerb verb)
         {
             SofTeam t = Get(slot);
@@ -518,7 +484,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Sof
             return r;
         }
 
-        /// <summary>The team answers to someone else: OVERLORD's pool teams can be taken by any operator, an operator's team only by that operator.</summary>
         private static bool HeldByOther(SofTeam t, ulong op) => t.Raiser != op && (op == SpaceContacts.WatchOfficerId || t.Raiser != SpaceContacts.WatchOfficerId);
 
         private SofResult Run(int slot, TeamVerb verb)
@@ -562,7 +527,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Sof
             }
         }
 
-        /// <summary>Pinned and wounded teams take no orders except the ones that make sense (exfil on a wounded team is the return itself).</summary>
         private SofResult Gate(SofTeam t, float now, bool strict)
         {
             if (t.State == TeamState.Pinned) return new SofResult(SofOutcome.Pinned, t.Slot);
@@ -584,8 +548,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Sof
             ports.LaseEnd(t.Slot, t.TargetKey);
         }
 
-
-        /// <summary>Distance to the nearest base a team can return to: a standing camp or a held building (falls back to where it was raised).</summary>
         private float HomeDistance(SofTeam t, out float bx, out float bz)
         {
             float best = Camps.NearestStanding(t.X, t.Z, out bx, out bz);
@@ -598,9 +560,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Sof
             return best;
         }
 
-        // ---- Time ---------------------------------------------------------------------------------
-
-        /// <summary>Call at about 1 Hz.</summary>
         public void Tick()
         {
             float now = ports.Now;
@@ -629,20 +588,19 @@ namespace BoscaliSummer.Modules.Support.Domain.Sof
             if (t.Carried)
             {
                 if (now - t.CarrierSeenAt >= CarrierLostSeconds) Lose(t, now);
-                return; // the helicopter carries it; position and the drop come from NoteHeli
+                return;
             }
             if (t.State == TeamState.Ready && NearBase(t.X, t.Z)) t.Ammo = Math.Min(100f, t.Ammo + AmmoRefillPerSecond * dt);
             SofScene scene = ports.Scene(t.X, t.Z);
             bool moving = t.State == TeamState.Moving || t.State == TeamState.Returning;
             int exposers = scene.Within2000;
-            // The mission target's own unit never adds exposure, on the approach, on site and on the way home (fun over realism: an unaided team must be able to reach
-            // a lightly defended target and get out). The target key stays on the team after EXFIL; once the unit is dead it is no longer counted by the host anyway.
+
             if (t.ExemptKey != 0)
             {
-                if (!ports.TargetAlive(t.TargetKind, t.TargetSub, t.ExemptKey)) t.ExemptKey = 0; // truly dead (the host keeps the key resolving whatever the fog says)
+                if (!ports.TargetAlive(t.TargetKind, t.TargetSub, t.ExemptKey)) t.ExemptKey = 0;
                 else if (exposers > 0 && SofRules.Distance(t.X, t.Z, t.TargetX, t.TargetZ) <= SofRules.ExposureRadius) exposers--;
             }
-            if (t.HuntedUntil > now) exposers += SofRules.HuntExposers; // an enemy QRF is on the team
+            if (t.HuntedUntil > now) exposers += SofRules.HuntExposers;
             t.Exposure = Math.Clamp(t.Exposure + SofRules.ExposureDelta(exposers, scene.Stared, t.PushOn && moving, t.HoldOn, dt, ExposureScale), 0f, 100f);
             t.Odds = t.Raid ? t.RaidOdds : SofRules.Odds(t.Exposure, scene.Armored1000, t.Insert == Insertion.Helicopter, t.Exploit, ports.CyberNear(t.X, t.Z));
             if (t.State == TeamState.Pinned) { AdvancePinned(t, now); return; }
@@ -662,7 +620,7 @@ namespace BoscaliSummer.Modules.Support.Domain.Sof
             if (t.Exposure <= SofRules.UnpinExposure)
             {
                 t.State = t.PrePin == TeamState.OnSite ? TeamState.OnSite : t.PrePin == TeamState.Returning ? TeamState.Returning : TeamState.Moving;
-                // Cover pays only the claimant who killed something near the team while it was pinned; other relief unpins it for nothing.
+
                 if (t.CoverPilot != 0) { if (t.CoverKillers.Contains(t.CoverPilot)) ports.Pay(t.CoverPilot, SofRules.CoverPay); t.CoverPilot = 0; }
                 t.CoverKillers.Clear();
                 if (t.State == TeamState.OnSite) t.OnSiteEnd += Math.Max(0f, now - (t.PinDeadline - SofRules.PinnedLostSeconds));
@@ -689,18 +647,17 @@ namespace BoscaliSummer.Modules.Support.Domain.Sof
                 if (t.Wounded) { t.State = TeamState.Recovering; t.RecoverUntil = now + SofRules.WoundedSeconds; }
                 else t.State = TeamState.Ready;
                 t.ExemptKey = 0;
-                t.Raiser = SpaceContacts.WatchOfficerId; // recovered at a base: the operator's hold ends
+                t.Raiser = SpaceContacts.WatchOfficerId;
                 Queue(SofEventKind.Home, t);
                 return;
             }
             if (t.Mission != MissionKind.None)
             {
                 t.State = TeamState.OnSite; t.OnSiteStart = now; t.OnSiteEnd = now + SofRules.OnSiteSeconds(t.Mission);
-                t.MissionCost = 0; // on site: the fee is spent
+                t.MissionCost = 0;
                 Queue(SofEventKind.OnSite, t);
                 if (t.Mission == MissionKind.Lase && !BeginLase(t))
                 {
-                    // The designation could not be placed (the unit does not resolve): no LASE state, no post; the mission ends as failed.
                     ClearMission(t);
                     t.State = TeamState.Ready;
                     Queue(SofEventKind.Failed, t, MissionKind.Lase);
@@ -721,7 +678,7 @@ namespace BoscaliSummer.Modules.Support.Domain.Sof
         private void OnSite(SofTeam t, float now)
         {
             if (t.Mission == MissionKind.None) { t.State = TeamState.Ready; return; }
-            if (t.Mission != MissionKind.Recon && !ports.TargetAlive(t.TargetKind, t.TargetSub, t.TargetKey)) { Finish(t, false, false); return; } // target gone: ends quietly, never a success
+            if (t.Mission != MissionKind.Recon && !ports.TargetAlive(t.TargetKind, t.TargetSub, t.TargetKey)) { Finish(t, false, false); return; }
             if (now < t.OnSiteEnd) return;
             if (t.Mission == MissionKind.Lase) { Finish(t, true, true); return; }
             bool ok = ports.Roll(t.Raid ? t.RaidOdds : t.Odds <= 0 ? SofRules.Odds(t.Exposure, 0, t.Insert == Insertion.Helicopter, t.Exploit, ports.CyberNear(t.X, t.Z)) : t.Odds);
@@ -741,7 +698,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Sof
             Finish(t, true, true);
         }
 
-        /// <summary>The mission ends: <paramref name="effect"/> applies it (success), otherwise it just stops (target gone).</summary>
         private void Finish(SofTeam t, bool success, bool effect)
         {
             MissionKind kind = t.Mission;
@@ -799,9 +755,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Sof
             }
         }
 
-        // ---- Cover and lift ------------------------------------------------------------------------
-
-        /// <summary>An enemy ground unit died at (x, z): each pinned team within 2 km is relieved and its lost-timer extended.</summary>
         public int CoverKill(float x, float z)
         {
             float now = ports.Now;
@@ -817,7 +770,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Sof
             return n;
         }
 
-        /// <summary>A pilot claimed the COVER post of a team: the lost-timer extends and the pilot is paid when the team breaks free. False when the team is not pinned.</summary>
         public bool CoverClaimed(int slot, ulong pilot)
         {
             SofTeam t = Get(slot);
@@ -837,7 +789,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Sof
             for (int i = 0; i < gone.Count; i++) landedSince.Remove(gone[i]);
         }
 
-        /// <summary>One player helicopter this pass. A team waiting for a lift boards after the helicopter sits within 150 m for 10 s; a carried team lands after 10 s within 300 m of its destination or a base.</summary>
         public void NoteHeli(int heliId, ulong pilot, float x, float z, bool landed)
         {
             if (heliId == 0 || heliSeen.Count >= MaxHelis) return;
@@ -853,7 +804,7 @@ namespace BoscaliSummer.Modules.Support.Domain.Sof
                 if (t.Carried && t.CarrierId == heliId)
                 {
                     t.X = x; t.Z = z; t.CarrierSeenAt = now;
-                    if (!landed) t.CarrierFlew = true; // a team boards on the ground and is only set down after the helicopter has flown
+                    if (!landed) t.CarrierFlew = true;
                     if (!dwelled || !t.CarrierFlew) continue;
                     bool toDest = t.HasDest && SofRules.Distance(x, z, t.DestX, t.DestZ) <= SofRules.LiftDropMetres;
                     float homeD = HomeDistance(t, out _, out _);
@@ -861,7 +812,7 @@ namespace BoscaliSummer.Modules.Support.Domain.Sof
                     if (!toDest && !atBase) continue;
                     t.Carried = false; t.CarrierId = 0; t.CarrierFlew = false; t.Exposure = 0f; t.Insert = Insertion.Helicopter;
                     if (toDest && !(atBase && t.Mission == MissionKind.None)) ports.Pay(pilot, SofRules.LiftPay);
-                    else if (SofRules.Distance(t.BoardX, t.BoardZ, x, z) >= SofRules.LiftMinPayMetres) ports.Pay(pilot, SofRules.ExtractionPay); // no pay for a hop shorter than 2 km
+                    else if (SofRules.Distance(t.BoardX, t.BoardZ, x, z) >= SofRules.LiftMinPayMetres) ports.Pay(pilot, SofRules.ExtractionPay);
                     if (!t.HasDest) t.State = TeamState.Ready;
                     Queue(SofEventKind.LiftDown, t);
                 }
@@ -874,8 +825,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Sof
             }
         }
 
-        // ---- Events -------------------------------------------------------------------------------
-
         private void Queue(SofEventKind kind, SofTeam t, MissionKind? mission = null)
         {
             if (pending.Count < MaxEventsPending) pending.Add(new SofEvent(kind, t.Slot, mission ?? t.Mission, t.MissionPayer));
@@ -887,7 +836,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Sof
             for (int i = 0; i < drained.Count; i++) Happened?.Invoke(drained[i]);
         }
 
-        /// <summary>The scene ended: every team is gone.</summary>
         public void Reset()
         {
             for (int i = 0; i < Teams.Length; i++) Teams[i] = new SofTeam { Slot = i };

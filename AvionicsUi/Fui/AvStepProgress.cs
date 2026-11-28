@@ -3,8 +3,6 @@ using UnityEngine.UI;
 
 namespace NOAvionics
 {
-    /// <summary>uGUI port of UI Toolkit Extensions' StepProgressBar state and width model.
-    /// Source and BSD notice: ../ThirdParty/UIToolkitExtensions/NOTICE.txt.</summary>
     public sealed class AvStepProgress
     {
         public readonly RectTransform Rect;

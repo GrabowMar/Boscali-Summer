@@ -6,7 +6,6 @@ using NuclearOption.Networking;
 
 namespace BoscaliSummer.Modules.Support.Runtime
 {
-    /// <summary>The real-world node refresh (spec §1.2) and the host verbs (spec §1.3) of <see cref="CyberService"/>.</summary>
     internal sealed partial class CyberService
     {
         private const float NodeRefreshSeconds = 10f;
@@ -19,7 +18,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
             public float NextNodeRefresh;
         }
 
-        /// <summary>Every 10 s: rebuild the faction's node list from the real enemy world and hand it to the desk (fog, caps, lost nodes).</summary>
         partial void TickNodes(FactionCyber f, float now)
         {
             if (now < f.NextNodeRefresh) return;
@@ -29,7 +27,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
             f.Desk.Refresh(f.Observed);
         }
 
-        /// <summary>The mod's own spawned anchors are not generic RADAR / SAM nodes: they become UPLINK and DATA CENTER nodes (or nothing). The SOF camp and FOB vehicles are the mod's too, never a node.</summary>
         private bool IsAnchor(Unit unit) => IsAnchorUnit(unit) || (space != null && space.Spawner.Owns(unit)) || (manager != null && manager.Sof != null && manager.Sof.IsCampUnit(unit));
 
         private void CollectEnemyAnchors(FactionHQ viewer)
@@ -50,7 +47,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
             }
         }
 
-        /// <summary>The faction has at least one intrusion holding a node (the EXPLOIT chip on FLARE BARRAGE and EMP reads it).</summary>
         internal bool HoldsAnyNode(FactionHQ owner)
         {
             if (!TryDesk(owner, out CyberDesk desk)) return false;
@@ -58,10 +54,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
             return false;
         }
 
-        /// <summary>
-        /// HOP, BURN or DROP for one player. Faction and identity come from the transport-authenticated player, never from the message; the desk
-        /// answers the same NO TARGET for an unknown, hidden or foreign node id.
-        /// </summary>
         internal CyberResult Verb(Player player, CyberVerb verb, int target)
         {
             if (!GameAccess.IsServer() || player == null || player.HQ == null || manager?.Settings == null || !manager.Settings.Enabled.Value ||

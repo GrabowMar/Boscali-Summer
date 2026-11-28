@@ -48,8 +48,6 @@ namespace BoscaliSummer.Modules.UrbanCombat
             context.AddService<IZoneFortificationService>(garrisons);
             context.AddService<IBaseDefenseAlarmService>(alarm);
 
-            // Whether occupied buildings defend a zone at all. How many buildings and how
-            // large a stick are balance, and stay in the config file.
             context.AddHostSettings(new HostSettingsTable("URBAN COMBAT")
                 .Toggle(1, context.Settings.UrbanCombat.GarrisonsEnabled, "ZONE GARRISONS",
                     "Occupied buildings near owned airbases become defensive positions; the Zone Fortification support action needs this on.")

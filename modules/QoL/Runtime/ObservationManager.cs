@@ -91,7 +91,7 @@ namespace BoscaliSummer.Modules.QoL.Runtime
         public bool TryGet(out ObservationPoint point)
         {
             point = default;
-            // Pause hides the UI but must not masquerade as an ownship change.
+
             if (owner == null)
             {
                 if (!ReferenceEquals(owner, null)) Clear();

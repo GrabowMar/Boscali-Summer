@@ -7,9 +7,6 @@ using BoscaliSummer.Modules.Wing.Runtime;
 using BoscaliSummer.Modules.Wing.Configuration;
 namespace BoscaliSummer.Modules.Wing.Presentation
 {
-    // WING's personnel file (one card under the roster table): the file's face (portrait, stamp, rank and XP ladder, record, radio style,
-    // ribbon rack), the ASSIGNED line, the PERKS badges and the action row AIR SAR · LOCAL SAR · RELEASE. 2026-10-05 redesign of the
-    // dossier + assignment bar + perks 2x2 (every fact kept; rescues are not tracked by the game's record, so the record line has none).
     internal sealed partial class WmcWing
     {
         private AvCard fileCard;
@@ -20,7 +17,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
         private readonly RibbonId[] rack = new RibbonId[Ribbons.Max];
         private int fileKey = int.MinValue;
 
-        /// <summary>The file card under the roster: face, ASSIGNED, PERKS, actions.</summary>
         private void BuildFile(AvFlow f)
         {
             fileCard = f.Add(new AvCard(f.Content, f.Ticker, f.Inner));
@@ -38,8 +34,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             releaseButton.Help = SquadronWords.ReleaseTip;
         }
 
-        /// <summary>The selected pilot's file (the caller shows it only with a pilot), rebuilt only when the roster, the pilot, RELEASE's ask
-        /// or a local search's second changed.</summary>
         private void RefreshFile()
         {
             WingPilot p = inspected;
@@ -74,7 +68,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             SetRelease(s == PilotStatus.Flying, asking, SquadronWords.ReleaseWhy(s, false));
         }
 
-        /// <summary>The rack's words, for the footer help (the bars are small): the earned ribbons by name, or what earns the first.</summary>
         private string RibbonHelp(int n)
         {
             if (n == 0) return "No ribbons yet: 5 kills, 5 sorties or the first rank-up earn one.";
@@ -91,7 +84,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             releaseButton.Help = on ? SquadronWords.ReleaseTip : why;
         }
 
-        /// <summary>RELEASE, pressed twice: the member flying the file's pilot goes to the game's AI (the Release order).</summary>
         private void Release()
         {
             WingPilot p = inspected;
@@ -113,8 +105,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             });
         }
 
-        // ---------------------------------------------------------------- PERKS: four badges
-
         private AvSection perksSection;
         private readonly WingPerkCard[] perks = new WingPerkCard[PerkCards.Slots];
         private int perksKey = int.MinValue;
@@ -130,8 +120,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             }
         }
 
-        /// <summary>The selected pilot's perks in order, locked slots naming the rank and XP that earn them, and "+n MORE" on the fourth card
-        /// past four (PerkCards). The caller shows the card only with a pilot.</summary>
         private void RefreshPerks()
         {
             WingPilot p = inspected;

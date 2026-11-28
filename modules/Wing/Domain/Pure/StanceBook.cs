@@ -6,8 +6,6 @@ using System.Text;
 using BoscaliSummer.Core.Util;
 namespace BoscaliSummer.Modules.Wing.Domain.Pure
 {
-    /// <summary>A named doctrine preset (spec 2026-10-04 §4.1): the 8 doctrine axes in DoctrineAxis order (Guard, Response,
-    /// Interval, Spread, Targets, Reach, Weapons, Radar) plus optional wing-wide follow-ons (-1 = leave as is).</summary>
     internal sealed class Stance
     {
         public const int AxisCount = 8;
@@ -23,8 +21,6 @@ namespace BoscaliSummer.Modules.Wing.Domain.Pure
         };
     }
 
-    /// <summary>The stances the player can pick (six slots, wing key + 1-6; a stance sits in at most one).
-    /// Built-ins come from the caller and are never read from or written to the file.</summary>
     internal sealed class StanceBook
     {
         public const int Slots = 6, MaxStances = 24;
@@ -43,7 +39,6 @@ namespace BoscaliSummer.Modules.Wing.Domain.Pure
 
         public Stance Slot(int i) => i < 0 || i >= Slots ? null : Find(slots[i]);
 
-        /// <summary>Puts the stance in the slot; the slot it sat in before is left empty (one stance, one key).</summary>
         public bool Assign(int slot, string id)
         {
             if (slot < 0 || slot >= Slots || Find(id) == null) return false;
@@ -69,7 +64,6 @@ namespace BoscaliSummer.Modules.Wing.Domain.Pure
             return true;
         }
 
-        /// <summary>User stances and the six slots, as a small hand-written JSON object.</summary>
         public string ToJson()
         {
             var sb = new StringBuilder();
@@ -125,16 +119,14 @@ namespace BoscaliSummer.Modules.Wing.Domain.Pure
                 }
             if (root.TryGetValue("slots", out object sl) && sl is List<object> sll)
             {
-                // An old file may have one stance on two keys: the first key keeps it. (Its "defaults", DEFAULT FOR, is not read.)
                 var placed = new HashSet<string>();
-                Array.Clear(b.slots, 0, Slots);   // the file's slots are the whole truth: an emptied built-in key stays empty
+                Array.Clear(b.slots, 0, Slots);
                 for (int i = 0; i < Slots && i < sll.Count; i++)
                     if (sll[i] is string sid && placed.Add(sid)) b.Assign(i, sid);
             }
             return b;
         }
 
-        /// <summary>A JSON number as a double (MiniJson reads whole numbers as long).</summary>
         private static bool Num(object v, out double n)
         {
             n = v is long l ? l : v is double d ? d : double.NaN;

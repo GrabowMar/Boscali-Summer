@@ -32,19 +32,8 @@ namespace BoscaliSummer.Modules.Command.Runtime
         Contested = 3
     }
 
-    /// <summary>
-    /// Advisory frontlines from actual strategic ownership and objective ground presence.
-    /// Persistent control follows elapsed mission time; no vanilla capture state is mutated.
-    ///
-    /// <para>Cells sit on the map's base grid (its 1 km minor lattice, aligned through the
-    /// map's own grid offset), so the tint lands on the squares the map already draws.
-    /// Encircled ground with no opposing presence is claimed for the enclosing side —
-    /// airbase cells stay anchored to their real ownership. The texture bake reads
-    /// quadtree clusters, so the quiet rear is a few blocks and only the front stays fine.</para>
-    /// </summary>
     internal sealed class TacticalSectorGrid
     {
-        /// <summary>The map's base grid: one vanilla minor square.</summary>
         public const float DefaultCellSize = 1000f;
         public const int MaximumCells = 16384;
         public const int MaximumNodes = 128;
@@ -52,24 +41,18 @@ namespace BoscaliSummer.Modules.Command.Runtime
         private const int MaximumContourSegments = 4096;
         private const float MinimumCellSize = 100f;
         private const float PresenceThreshold = ControlFieldCore.PresenceThreshold;
-        /// <summary>Ground-control weight of one vehicle or ordinary building.</summary>
+
         public const float VehicleWeight = 2.5f;
-        /// <summary>
-        /// Ground-control weight of one defensive emplacement. Dug-in weapons anchor their
-        /// ground harder than a passing vehicle: a full eight-nest field position outweighs
-        /// one six-vehicle group in its cell and yields to three.
-        /// </summary>
+
         public const float DefensiveBuildingWeight = 5f;
         private bool hasEvaluated;
 
-        /// <summary>Control-field inks. Shared so the map legend cannot drift from the bake.</summary>
         public static readonly Color32 FriendlyTint = new Color32(35, 130, 235, 255);
         public static readonly Color32 HostileTint = new Color32(230, 45, 45, 255);
 
         public float CellSize { get; private set; }
         public uint GridVersion { get; private set; }
 
-        /// <summary>What the texture bake draws: display clusters plus contested stripe shares.</summary>
         private ulong displayHash;
         public ulong DisplayHash
         {
@@ -77,7 +60,6 @@ namespace BoscaliSummer.Modules.Command.Runtime
             private set { displayHash = value; }
         }
 
-        /// <summary>What the vector front draws: contour segments, metre endpoints, pressure.</summary>
         public ulong FrontlineHash { get; private set; }
 
         public int ResolutionX { get; private set; }
@@ -87,15 +69,12 @@ namespace BoscaliSummer.Modules.Command.Runtime
         public float WorldSizeY { get; private set; }
         public float WorldSize => Math.Max(WorldSizeX, WorldSizeY);
 
-        /// <summary>Alignment of the map's own grid labels; cell edges land on that lattice.</summary>
         public float AlignmentX { get; private set; }
         public float AlignmentY { get; private set; }
 
-        /// <summary>World coordinate of the grid's south-west corner (cell 0,0 minimum edge).</summary>
         public float OriginX { get; private set; }
         public float OriginZ { get; private set; }
 
-        // Strategic Node Definition (Airbases, Forward LZs, Encampments, Strategic POIs)
         public struct TacticalNode
         {
             public int Id;
@@ -106,7 +85,7 @@ namespace BoscaliSummer.Modules.Command.Runtime
             public float MaxRadius;
             public bool IsAirbase;
             public bool IsContested;
-            public float CaptureProgress; // Local opposing pressure ratio, not vanilla capture progress.
+            public float CaptureProgress;
 
             public TacticalNode(int id, string name, float x, float z, SectorControl faction, float maxRadius, bool isAirbase)
             {
@@ -122,8 +101,6 @@ namespace BoscaliSummer.Modules.Command.Runtime
             }
         }
 
-        // Discrete Sector Grid Buffers
-        // holdStrength: continuous range from -1.0 (Full Hostile) to +1.0 (Full Friendly), 0.0 = Neutral
         private readonly float[] holdStrength;
         private readonly float[] friendlyForce;
         private readonly float[] hostileForce;
@@ -132,41 +109,31 @@ namespace BoscaliSummer.Modules.Command.Runtime
         private readonly byte[] frontBand;
         private readonly byte[] nodeAnchors;
 
-        // Cached strategic influence: node influence only changes when the node set does,
-        // so the per-cell sqrt sweep is skipped on the 2 Hz observation refresh.
         private readonly float[] strategicField;
         private ulong nodeSignature;
         private ulong strategicSignature;
         private bool strategicDirty = true;
 
-        // Encirclement pass: 1 reachable from the map border, 2 inside an enclosed region;
-        // claims 1 = friendly, 2 = hostile (0 = none).
         private readonly byte[] pocketVisit;
         private readonly byte[] pocketClaim;
         private readonly int[] pocketStack;
         private readonly int[] pocketRegion;
 
-        // Neighbour rule scratch: last pass's hold and this pass's target, plus which cells
-        // carry no presence, claim or anchor of their own and so take their neighbours' lead.
         private readonly float[] previousHold;
         private readonly float[] passStartHold;
         private readonly float[] cellTarget;
         private readonly bool[] cellFree;
         private readonly bool[] cellClaimed;
 
-        // Open water (1): it keeps its hold so the field stays continuous across a strait,
-        // but it takes no tint and carries no front. Empty until the map's land mask is known.
         private readonly byte[] sea;
         private bool hasSea;
         private ulong seaHash;
 
-        // Quadtree clusters are only needed when the large map draws its tint.
         private readonly byte[] cellKeys;
         private SectorClusterTree.Cluster[] displayClusters;
         private int displayQuadCount;
         private bool displayDirty = true;
 
-        // Ordered front traces, chained from frontSegments on demand (never per 2 Hz eval).
         private readonly FrontlineTracePoint[] tracePoints = new FrontlineTracePoint[FrontlineTraceLimits.MaximumPoints];
         private readonly int[] traceLengths = new int[FrontlineTraceLimits.MaximumTraces];
         private readonly float[] tracePressure = new float[FrontlineTraceLimits.MaximumTraces];
@@ -178,34 +145,22 @@ namespace BoscaliSummer.Modules.Command.Runtime
         private int tracePointCount;
         private bool tracesReady;
 
-        // Active nodes
         private readonly List<TacticalNode> nodes = new List<TacticalNode>(MaximumNodes);
 
-        // Cached Pixel Buffer for Instant GPU Texture Baking
         private Color32[] pixelBuffer;
         private int cachedTexWidth;
         private int cachedTexHeight;
-        // True while every pixel of pixelBuffer is still transparent: a repeated clear bake costs nothing.
+
         private bool pixelBufferBlank = true;
         private BakeScratch bakeScratch;
 
-        // Telemetry
         public int FriendlySectorCount { get; private set; }
         public int HostileSectorCount { get; private set; }
         public int ContestedSectorCount { get; private set; }
         public int NeutralSectorCount { get; private set; }
 
-        /// <summary>
-        /// Cell edges where friendly control meets hostile or contested control — the
-        /// frontline's length, in grid segments.
-        ///
-        /// <para>Counted from the same border pass that builds the edge mask, so it costs
-        /// nothing beyond an increment, and it is the one number that separates a long thin
-        /// front from a compact pocket holding the same number of sectors.</para>
-        /// </summary>
         public int FrontlineSegmentCount { get; private set; }
 
-        /// <summary>Total length of the contour, in meters. The honest version of the segment count.</summary>
         public float FrontlineLengthMetres { get; private set; }
         public int TotalSectors => ResolutionX * ResolutionY;
 
@@ -246,10 +201,6 @@ namespace BoscaliSummer.Modules.Command.Runtime
             NeutralSectorCount = TotalSectors;
         }
 
-        /// <summary>
-        /// Snaps the cell grid to the base lattice and coarsens it in powers of two until
-        /// the theater fits <see cref="MaximumCells"/>, so alignment survives giant maps.
-        /// </summary>
         private void UpdateLayout(float requestedCellSize)
         {
             float cell = float.IsFinite(requestedCellSize) ? Math.Max(requestedCellSize, MinimumCellSize) : DefaultCellSize;
@@ -266,11 +217,6 @@ namespace BoscaliSummer.Modules.Command.Runtime
             seaHash = 0UL;
         }
 
-        /// <summary>
-        /// Marks open water from the map's land test (global metres). A cell is sea only when its
-        /// centre and four inner points are all water, so a coast keeps its tint. A test that
-        /// finds no land, or no sea, leaves the grid as it was: nothing to mask.
-        /// </summary>
         internal void SetSeaMask(Func<float, float, bool> isLand)
         {
             if (isLand == null) return;
@@ -298,7 +244,6 @@ namespace BoscaliSummer.Modules.Command.Runtime
 
         private static bool ValidWorldSize(float value) => float.IsFinite(value) && value > 1000f && value <= 10000000f;
 
-        /// <summary>Starts a fresh observation snapshot while retaining control history.</summary>
         public void Clear()
         {
             Array.Clear(friendlyForce, 0, friendlyForce.Length);
@@ -309,11 +254,6 @@ namespace BoscaliSummer.Modules.Command.Runtime
             tracesReady = false;
         }
 
-        /// <summary>
-        /// Stable hash of the node set for the observer-side snapshot check. Unlike the
-        /// accumulating registration signature this is order-independent and does not
-        /// change when the same nodes are re-registered.
-        /// </summary>
         public ulong ComputeNodeHash()
         {
             ulong hash = 1469598103934665603UL;
@@ -328,19 +268,12 @@ namespace BoscaliSummer.Modules.Command.Runtime
             return hash ^ (uint)nodes.Count;
         }
 
-        /// <summary>Finishes the lazy display clusters and front traces, so the first reader pays nothing.</summary>
         internal void Prewarm()
         {
             EnsureDisplay();
             if (!tracesReady) StitchTraces();
         }
 
-        /// <summary>
-        /// Takes over everything another grid of the same layout evaluated: the territory
-        /// view evaluates a spare grid off the main thread and publishes it here in one
-        /// step, so readers of this grid never see a half-advanced field. Scratch buffers
-        /// and the baked pixel buffer stay this grid's own.
-        /// </summary>
         internal void CopyResultFrom(TacticalSectorGrid other)
         {
             if (other.ResolutionX != ResolutionX || other.ResolutionY != ResolutionY || other.CellSize != CellSize ||
@@ -378,11 +311,6 @@ namespace BoscaliSummer.Modules.Command.Runtime
             NeutralSectorCount = other.NeutralSectorCount;
         }
 
-        /// <summary>
-        /// A grid with the same layout and nothing in it: the map overlay copies what it
-        /// shows into one with <see cref="CopyBakeStateFrom"/> and bakes the copy on a worker,
-        /// so the published grid is never read while the main thread changes it.
-        /// </summary>
         internal TacticalSectorGrid NewBakeTwin()
             => new TacticalSectorGrid(CellSize, WorldSizeX, WorldSizeY, AlignmentX, AlignmentY);
 
@@ -391,11 +319,6 @@ namespace BoscaliSummer.Modules.Command.Runtime
                other.OriginX == OriginX && other.OriginZ == OriginZ &&
                other.WorldSizeX == WorldSizeX && other.WorldSizeY == WorldSizeY;
 
-        /// <summary>
-        /// Copies exactly what <see cref="BakeTexture"/> reads from another grid of the same layout:
-        /// the cell states, the hold field and the front band. The copy bakes the same pixels as
-        /// the source and can be baked on another thread while the source goes on changing.
-        /// </summary>
         internal void CopyBakeStateFrom(TacticalSectorGrid other)
         {
             if (!SharesBakeLayout(other)) throw new InvalidOperationException("Territory grids differ in layout.");
@@ -405,7 +328,7 @@ namespace BoscaliSummer.Modules.Command.Runtime
             Array.Copy(other.holdStrength, holdStrength, cells);
             Array.Copy(other.frontBand, frontBand, cells);
             CopySeaFrom(other);
-            // The front band is the display state the bake needs; the cluster tree stays untouched.
+
             displayHash = other.displayHash;
             displayDirty = false;
         }
@@ -449,8 +372,7 @@ namespace BoscaliSummer.Modules.Command.Runtime
             const float inset = 1200f, footprint = 900f, minimumDistance = 9000f;
             float halfX = WorldSizeX * 0.5f - inset, halfZ = WorldSizeY * 0.5f - inset;
             double best = double.MaxValue;
-            // Project onto every boundary cell as well as its endpoints. Choose by distance,
-            // not iteration order, so a far enemy edge cannot win over a nearer eligible one.
+
             for (int side = 0; side < 4; side++)
             {
                 int cells = side < 2 ? ResolutionY : ResolutionX;
@@ -513,10 +435,6 @@ namespace BoscaliSummer.Modules.Command.Runtime
             }
         }
 
-        /// <summary>
-        /// Participation in the influence field, in registration order: Clear plus the same
-        /// observation snapshot must replay to the same signature and skip the rebuild.
-        /// </summary>
         private void HashNode(float worldX, float worldZ, SectorControl faction, float radius, int id)
         {
             nodeSignature = nodeSignature * 1099511628211UL ^ (uint)id;
@@ -526,15 +444,9 @@ namespace BoscaliSummer.Modules.Command.Runtime
             nodeSignature = nodeSignature * 1099511628211UL ^ (uint)radius.GetHashCode();
         }
 
-        /// <summary>Weight one ground observation adds to its side's force.</summary>
         public static float GroundObservationWeight(bool defensiveBuilding)
             => defensiveBuilding ? DefensiveBuildingWeight : VehicleWeight;
 
-        /// <summary>
-        /// Linear falloff for stencil offset (dc, dr) with the unit's sub-cell offset
-        /// (ox, oz) in cell units: exact at quarter-cell offsets, within an eighth of a
-        /// cell of truth elsewhere, so one kernel serves every similarly-placed unit.
-        /// </summary>
         internal static float KernelFalloff(int dc, int dr, float cellSize, float radius, float ox, float oz)
         {
             if (dc == 0 && dr == 0) return 1f;
@@ -544,16 +456,12 @@ namespace BoscaliSummer.Modules.Command.Runtime
             return Math.Max(0f, 1f - distance / radius);
         }
 
-        /// <summary>Snaps a sub-cell offset to the nearest quarter cell, as the kernel reads it.</summary>
         internal static int QuantizeOffset(float fraction)
         {
             int q = (int)Math.Round(fraction * 4.0);
             return q < -2 ? -2 : q > 2 ? 2 : q;
         }
 
-        // Cached presence stencils keyed by cell size, influence radius and quantized
-        // sub-cell offset: one build serves every similarly-placed unit until any of
-        // them changes — no sqrt per cell per unit on the observation refresh.
         private const int KernelCacheCap = 128;
         private readonly Dictionary<long, float[]> kernelCache = new Dictionary<long, float[]>();
 
@@ -592,7 +500,7 @@ namespace BoscaliSummer.Modules.Command.Runtime
                 !WorldToCell(worldX, worldZ, out int col, out int row)) return;
             weight = Math.Min(weight, 100f);
             float radius = Math.Min(influenceRadius, 16000f);
-            // Even the finest grid scans at most a 17 x 17 stencil per unit.
+
             int reach = Math.Min(MaximumInfluenceCells, (int)Math.Ceiling(radius / CellSize));
             CellToCenter(col, row, out float centerX, out float centerZ);
             int qx = QuantizeOffset((worldX - centerX) / CellSize);
@@ -615,10 +523,6 @@ namespace BoscaliSummer.Modules.Command.Runtime
 
         public IReadOnlyList<TacticalNode> GetNodes() => nodes;
 
-        /// <summary>
-        /// Advances the advisory control field using a fresh observation snapshot. The
-        /// exponential response is independent of map refresh rate for unchanged inputs.
-        /// </summary>
         public void EvaluateSectors(float elapsedSeconds = 0.5f)
         {
             float elapsed = float.IsFinite(elapsedSeconds) ? Math.Clamp(elapsedSeconds, 0f, 300f) : 0f;
@@ -638,11 +542,9 @@ namespace BoscaliSummer.Modules.Command.Runtime
             }
 
             EnsureStrategicField();
-            // Encirclements are read from the previous field, then claimed through the same
-            // exponential response: stable while the pocket fills in, gone when relief arrives.
+
             BuildPocketClaims(cellCount);
 
-            // Own targets first: strategic lean, troop pressure, encirclement claims.
             for (int index = 0; index < cellCount; index++)
             {
                 float friendly = friendlyForce[index], hostile = hostileForce[index];
@@ -658,15 +560,9 @@ namespace BoscaliSummer.Modules.Command.Runtime
                 cellFree[index] = !claimed && nodeAnchors[index] == 0 && total <= PresenceThreshold;
             }
 
-            // The automaton step. Ground nobody stands on leans toward its eight neighbours, so
-            // fronts are carried by contact and spread outward, one-cell wedges and trails fill in,
-            // and straight airbase bisectors round off. The coupling is under one, so the field
-            // settles to one answer instead of growing blobs. A free cell its neighbours mostly
-            // oppose falls at capture speed: a pocket or a tendril closes quickly, a held line does not.
             Array.Copy(holdStrength, passStartHold, cellCount);
             if (!hasEvaluated)
             {
-                // First look: settle the neighbour rule now rather than over minutes of recovery.
                 Array.Copy(cellTarget, holdStrength, cellCount);
                 for (int sweep = 0; sweep < NeighbourSettleSweeps; sweep++)
                 {
@@ -677,8 +573,6 @@ namespace BoscaliSummer.Modules.Command.Runtime
             }
             else
             {
-                // Fixed sub-steps: neighbours trade hold every step, so equal elapsed time gives
-                // equal control whether the field is read at 2 Hz or every few seconds.
                 int steps = Math.Clamp((int)Math.Ceiling(elapsed / FieldStepSeconds - 1e-4f), 1, MaximumFieldSteps);
                 float step = elapsed / steps;
                 for (int s = 0; s < steps; s++)
@@ -692,7 +586,7 @@ namespace BoscaliSummer.Modules.Command.Runtime
                             target = Coupled(index, out bool surrounded);
                             response = ControlFieldCore.Response(step, surrounded ? 1f : 0f);
                         }
-                        // An encircled pocket is cut off: it falls at capture speed, not over the slow recovery.
+
                         else response = ControlFieldCore.Response(step, cellClaimed[index] ? 1f : friendlyForce[index] + hostileForce[index]);
                         float was = previousHold[index];
                         holdStrength[index] = nodeAnchors[index] != 0 ? AnchorHold(index) : was + (target - was) * response;
@@ -710,29 +604,21 @@ namespace BoscaliSummer.Modules.Command.Runtime
                     float target = cellTarget[index];
                     float before = passStartHold[index];
 
-                    // Actual vanilla airbase ownership anchors its cell; neither this overlay
-                    // nor an encirclement claim flips a base without a real capture.
                     if (nodeAnchors[index] != 0) holdStrength[index] = AnchorHold(index);
                     float hold = holdStrength[index];
                     SectorControl previousState = sectorStates[index];
                     SectorControl state = (SectorControl)ControlFieldCore.Classify(hold, friendly, hostile, nodeAnchors[index] == 3);
-                    // Ground under anyone's influence is never a hole: a hold inside the epsilon
-                    // goes to the side it leans (or is heading), so the zero contour has owned
-                    // squares on both sides. Neutral stays for ground no one reaches.
+
                     if (state == SectorControl.Neutral && target != 0f)
                         state = (hold != 0f ? hold : target) > 0f ? SectorControl.Friendly : SectorControl.Hostile;
                     sectorStates[index] = state;
 
-                    // Only a real change bumps the grid version: a repainted but identical
-                    // front must not trigger a texture upload. The hold epsilon catches
-                    // contested stripe widths, which read the control value directly.
                     if (sectorStates[index] != previousState || Math.Abs(hold - before) > 0.01f)
                         changed = true;
                 }
             }
             hasEvaluated = true;
 
-            // Extract the front after every cell has advanced (no traversal-order bias).
             FriendlySectorCount = 0;
             HostileSectorCount = 0;
             ContestedSectorCount = 0;
@@ -763,9 +649,8 @@ namespace BoscaliSummer.Modules.Command.Runtime
             if (changed) GridVersion++;
         }
 
-        /// <summary>Share of a free cell's target its eight neighbours decide.</summary>
         internal const float NeighbourCoupling = 0.4f;
-        /// <summary>Opposing neighbours (of eight) that make a free cell fall at capture speed.</summary>
+
         internal const int SurroundedNeighbours = 5;
         private const int NeighbourSettleSweeps = 12;
         private const float FieldStepSeconds = 0.5f;
@@ -774,14 +659,10 @@ namespace BoscaliSummer.Modules.Command.Runtime
         private float AnchorHold(int index)
             => nodeAnchors[index] == 1 ? 1f : nodeAnchors[index] == 2 ? -1f : 0f;
 
-        /// <summary>
-        /// A free cell's target under the neighbour rule, from last pass's hold. The map edge
-        /// is not a neighbour: an edge cell averages the ones it has.
-        /// </summary>
         private float Coupled(int index, out bool surrounded)
         {
             surrounded = false;
-            // Ground no side reaches stays nobody's: neighbours sharpen a claim, they never make one.
+
             if (cellTarget[index] == 0f) return 0f;
             int r = index / ResolutionX, c = index - r * ResolutionX;
             float own = previousHold[index], sum = 0f;
@@ -806,7 +687,6 @@ namespace BoscaliSummer.Modules.Command.Runtime
             return Math.Clamp(cellTarget[index] + (mean - cellTarget[index]) * NeighbourCoupling, -1f, 1f);
         }
 
-        /// <summary>Keeps only front stretches on land: a front at sea is two coasts looking at each other.</summary>
         private int DropSeaSegments(int count)
         {
             int kept = 0;
@@ -838,18 +718,12 @@ namespace BoscaliSummer.Modules.Command.Runtime
 
         private static ulong HashStep(ulong hash, uint word) => (hash ^ word) * 1099511628211UL;
 
-        /// <summary>
-        /// Rebuilds the node influence field only when the observation snapshot actually
-        /// changed it — the 2 Hz refresh re-registers the same airbases every cycle.
-        /// </summary>
         private void EnsureStrategicField()
         {
             if (!strategicDirty && strategicSignature == nodeSignature) return;
             strategicSignature = nodeSignature;
             strategicDirty = false;
 
-            // ponytail: at most 16384 cells x 128 strategic nodes, avoiding pathfinding
-            // and terrain claims. Add terrain-aware supply only after profiling/playtests.
             for (int r = 0; r < ResolutionY; r++)
             {
                 for (int c = 0; c < ResolutionX; c++)
@@ -872,13 +746,6 @@ namespace BoscaliSummer.Modules.Command.Runtime
             }
         }
 
-        /// <summary>
-        /// Marks every ground pocket that is fully enclosed by one side and holds no opposing
-        /// presence (troops or an anchored airbase) as that side's claim. The map border is
-        /// not a wall, so only regions unreachable from it are pockets. Pass order settles
-        /// nested pockets: the outer encirclement claims last, which stays stable once its
-        /// ring flips and the pocket is enclosed by the new owner.
-        /// </summary>
         private void BuildPocketClaims(int cellCount)
         {
             Array.Clear(pocketClaim, 0, cellCount);
@@ -966,10 +833,6 @@ namespace BoscaliSummer.Modules.Command.Runtime
             pocketStack[top++] = index;
         }
 
-        /// <summary>
-        /// 2 for a cell whose hold opposes a neighbour, 1 for the ring behind it. The map
-        /// tints the forward band and lets the quiet rear read as ownership, not noise.
-        /// </summary>
         private void ComputeFrontBand()
         {
             for (int r = 0; r < ResolutionY; r++)
@@ -997,10 +860,6 @@ namespace BoscaliSummer.Modules.Command.Runtime
                 else if (c > 0 && frontBand[idx - 1] == 2) frontBand[idx] = 1;
             }
 
-            // An unheld square with held ground on three or four sides is a gap in the picture, not
-            // open country: left bare, each side's border line bent round it and drew a ring on the
-            // front. It carries its strongest neighbour's band, stored one up (1..3) because 0 on
-            // unheld ground means bare. Last pass, so the ring pass above never reads these values.
             for (int r = 0; r < ResolutionY; r++)
             for (int c = 0; c < ResolutionX; c++)
             {
@@ -1025,7 +884,6 @@ namespace BoscaliSummer.Modules.Command.Runtime
         private static bool Opposing(bool friendly, float neighborHold)
             => friendly ? neighborHold < -0.01f : neighborHold > 0.01f;
 
-        /// <summary>Clusters the current field for the texture bake (see <see cref="SectorClusterTree"/>).</summary>
         private void BuildDisplayQuads(int cellCount)
         {
             for (int i = 0; i < cellCount; i++)
@@ -1046,10 +904,6 @@ namespace BoscaliSummer.Modules.Command.Runtime
             BuildDisplayQuads(ResolutionX * ResolutionY);
         }
 
-        /// <summary>
-        /// What the texture bake actually draws: every display cluster plus the
-        /// contested stripe share, so the overlay re-bakes only on visible change.
-        /// </summary>
         private ulong HashDisplay(SectorClusterTree.Cluster[] quads, int count)
         {
             ulong hash = 1469598103934665603UL ^ seaHash;
@@ -1069,20 +923,13 @@ namespace BoscaliSummer.Modules.Command.Runtime
                     hash = HashStep(hash, (uint)(share * 256f));
                 }
             }
-            // The two colours meet on the hold contour, so a front that slides inside
-            // unchanged cells still has to re-bake - one coarse step at a time.
+
             int cells = ResolutionX * ResolutionY;
             for (int i = 0; i < cells; i++)
                 if (frontBand[i] != 0) hash = HashStep(hash, (uint)(i * 64 + TintStep(i) + 32));
             return hash;
         }
 
-        /// <summary>
-        /// Ordered front traces (a coastline pocket, a diagonal front, a whole frontier in
-        /// one chain). Adjacent cells compute the shared-edge intersection with identical
-        /// arithmetic, so the stretches chain by quantized endpoint while the grid only
-        /// ever keeps flat buffers.
-        /// </summary>
         public int CopyFrontlineTraces(FrontlineTracePoint[] points, int[] lengths, float[] pressure)
         {
             if (points == null || lengths == null || pressure == null) return 0;
@@ -1133,10 +980,6 @@ namespace BoscaliSummer.Modules.Command.Runtime
             tracePointCount = written;
         }
 
-        /// <summary>
-        /// Walks one chain from its start stretch. The backward half is written first and
-        /// reversed, so a trace is one forward slice of the flat point buffer.
-        /// </summary>
         private int WalkTrace(int start, ref int written, out float peak, out float metres)
         {
             SectorFrontSegment first = frontSegments[start];
@@ -1151,12 +994,10 @@ namespace BoscaliSummer.Modules.Command.Runtime
 
             tracePoints[written++] = new FrontlineTracePoint(first.BX, first.BZ);
             WalkFrom(first.BX, first.BZ, ref written, ref peak, ref metres);
-            // A pocket ring walks back to its own start, so the first point repeats last;
-            // consumers read that as a closed trace.
+
             return written - mark;
         }
 
-        /// <summary>Follows unused segments from an endpoint, appending each far end as a trace point.</summary>
         private void WalkFrom(float atX, float atZ, ref int written, ref float peak, ref float metres)
         {
             while (written < tracePoints.Length && FindUnusedEndpoint(atX, atZ, out int next, out int end))
@@ -1203,7 +1044,6 @@ namespace BoscaliSummer.Modules.Command.Runtime
             Array.Sort(traceEndpointKeys, traceEndpointValues, 0, traceEndpointCount);
         }
 
-        /// <summary>Quarter-metre key, so the identical shared-edge intersections coincide.</summary>
         private static long EndpointKey(float x, float z)
         {
             long kx = (long)Math.Round(x * 4f);
@@ -1241,17 +1081,8 @@ namespace BoscaliSummer.Modules.Command.Runtime
             return low;
         }
 
-        /// <summary>Longest side of the baked tint the map overlay may ask for.</summary>
         public const int MaximumTextureSize = 2048;
 
-        /// <summary>
-        /// CPU rasterizer for the sector tint. Territory is a smooth field sampled between cell
-        /// centres, so borders run diagonal and round instead of stepping on the grid: a soft
-        /// fill that deepens toward the fighting, a fine rim where held ground meets open
-        /// ground, and the two colours meeting on the hold field's zero contour - the same one
-        /// the vector front line (`Presentation/MapUi/FrontlineGraphic`) traces. Quads whose
-        /// four cells agree are plain fills, so only border ground pays per-pixel work.
-        /// </summary>
         public Color32[] BakeTexture(
             int texWidth,
             int texHeight,
@@ -1278,25 +1109,19 @@ namespace BoscaliSummer.Modules.Command.Runtime
                 return pixelBuffer;
             }
             EnsureDisplay();
-            // Below, every pixel is written exactly once (fills, runs of fills, or per-pixel
-            // paint), so the buffer needs no clear first.
+
             pixelBufferBlank = false;
 
-            // A wash, not a paint job: the terrain underneath has to stay readable.
             float fillAlpha = Math.Clamp(globalOpacity * 255f * 0.32f, 12f, 40f);
             float pxPerCellX = CellSize / WorldSizeX * texWidth;
             float pxPerCellY = CellSize / WorldSizeY * texHeight;
             float originPxX = (OriginX + WorldSizeX * 0.5f) / WorldSizeX * texWidth;
             float originPxY = (OriginZ + WorldSizeY * 0.5f) / WorldSizeY * texHeight;
-            // Smoothstep weights steepen the field to 1.5 per cell at a border: this turns a
-            // field value into "pixels inside the border".
+
             float edgeScale = Math.Min(pxPerCellX, pxPerCellY) / 1.5f;
             int period = Math.Clamp((int)(Math.Min(pxPerCellX, pxPerCellY) / 2f), 4, 12);
             int hairline = Math.Max(1, period / 5);
 
-            // The pixel centre's place in the field depends on its column alone, or its row
-            // alone, so those terms are worked out once per column and per row, not once per
-            // quad row and pixel. Every expression below is the original one, hoisted.
             BakeScratch scratch = bakeScratch ?? (bakeScratch = new BakeScratch());
             scratch.Reserve(texWidth, texHeight, ResolutionX, ResolutionY);
             BakeColumn[] columns = scratch.Columns;
@@ -1334,15 +1159,11 @@ namespace BoscaliSummer.Modules.Command.Runtime
 
             float hostileR = HostileTint.r, hostileG = HostileTint.g, hostileB = HostileTint.b;
             float spanR = FriendlyTint.r - HostileTint.r, spanG = FriendlyTint.g - HostileTint.g, spanB = FriendlyTint.b - HostileTint.b;
-            // A quad whose four corners are all held is owned in full: owned is exactly 1 there.
+
             float insideHeld = (1f - 0.5f) * edgeScale;
             float coverHeld = Math.Min(1f, insideHeld + 0.5f);
             float rimHeld = Math.Max(0f, 1f - Math.Abs(insideHeld - RimInset) / RimInset);
-            // (insideHeld <= -0.5f never holds: edgeScale is positive.)
 
-            // Quads tile the texture, so each pixel belongs to one quad: plain quads and the
-            // unheld ground between them are written as runs of one colour, only the border
-            // pays per pixel.
             int nextRow = 0;
             for (int qr = -1; qr < ResolutionY; qr++)
             {
@@ -1394,8 +1215,6 @@ namespace BoscaliSummer.Modules.Command.Runtime
                     bool held = w00 > 0f && w10 > 0f && w01 > 0f && w11 > 0f;
                     float h00 = TintHold(i00), h10 = TintHold(i10), h01 = TintHold(i01), h11 = TintHold(i11);
 
-                    // Bilinear terms of this quad, split into the part that depends on the
-                    // column and the part the row adds: value = low + delta * rowT.
                     float hx0 = h10 - h00, hx1 = (h11 - h01) - hx0;
                     float hy0 = h01 - h00, hy1 = (h11 - h10) - hy0;
                     for (int x = xMin; x <= xMax; x++)
@@ -1457,13 +1276,10 @@ namespace BoscaliSummer.Modules.Command.Runtime
                             }
                             float alpha = fillAlpha * (weight + rim * RimStrength);
 
-                            // Which side: the hold field itself, one pixel of blend across its zero.
                             float hold = column.HLow + column.HDelta * ty;
                             float slopeSquared = gx2 + column.Gy2;
                             float friendly = hold >= 0f ? 1f : 0f;
-                            // Outside the one-pixel blend this is already clamped to one side.
-                            // Keep the original calculation at the boundary and near-zero slope;
-                            // only definite interiors skip the per-pixel square root and divide.
+
                             if (slopeSquared <= 1e-12f || hold * hold <= slopeSquared * .250001f)
                             {
                                 float slope = (float)Math.Sqrt(slopeSquared);
@@ -1472,10 +1288,6 @@ namespace BoscaliSummer.Modules.Command.Runtime
 
                             if (hatched)
                             {
-                                // No man's land, never a third colour: the wash fades and thin
-                                // diagonal hairlines in the challenger's colour cross it. The base
-                                // keeps the side that leads (the hold contour), so a glance still
-                                // says who is ahead without a field of full-width stripes.
                                 float contested = column.KLow + column.KDelta * sy;
                                 float hatch = ClampF((contested - 0.5f) * edgeScale + 0.5f, 0f, 1f);
                                 if (hatch > 0f)
@@ -1505,7 +1317,6 @@ namespace BoscaliSummer.Modules.Command.Runtime
             return pixelBuffer;
         }
 
-        /// <summary><c>Math.Clamp</c> for floats, small enough for the JIT to inline into the pixel loop.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private static float ClampF(float value, float low, float high)
             => value < low ? low : value > high ? high : value;
@@ -1515,10 +1326,6 @@ namespace BoscaliSummer.Modules.Command.Runtime
             if (count > 0) Array.Fill(buffer, color, start, count);
         }
 
-        /// <summary>
-        /// Queues columns [<paramref name="from"/>, <paramref name="to"/>) of rows y0..y1 in one colour,
-        /// extending the pending run when it is the same colour right next door.
-        /// </summary>
         private static void AddRun(Color32[] buffer, int texWidth, ref int runFrom, ref int runTo, ref Color32 runColor,
             int y0, int y1, int from, int to, Color32 color)
         {
@@ -1540,14 +1347,12 @@ namespace BoscaliSummer.Modules.Command.Runtime
             if (count <= 0) return;
             if (count == texWidth)
             {
-                // Full-width rows are one block of memory.
                 FillSpan(buffer, y0 * texWidth, (y1 - y0 + 1) * texWidth, color);
                 return;
             }
             for (int y = y0; y <= y1; y++) Array.Fill(buffer, color, y * texWidth + runFrom, count);
         }
 
-        /// <summary>Per pixel column: the quad-independent field position, then the current quad's bilinear terms.</summary>
         private struct BakeColumn
         {
             public float Tx, Sx;
@@ -1559,7 +1364,6 @@ namespace BoscaliSummer.Modules.Command.Runtime
             public float Ty, Sy;
         }
 
-        /// <summary>Per-bake working tables, kept between bakes so a re-bake allocates nothing.</summary>
         private sealed class BakeScratch
         {
             public BakeColumn[] Columns = new BakeColumn[0];
@@ -1575,35 +1379,30 @@ namespace BoscaliSummer.Modules.Command.Runtime
             }
         }
 
-        /// <summary>Pixels inside the border where the rim line peaks; it is twice this wide.</summary>
         private const float RimInset = 0.9f;
         private const float RimStrength = 0.7f;
         private const float HatchStrength = 0.55f;
-        /// <summary>How far contested ground's wash fades between the hairlines.</summary>
+
         private const float NoMansLandFade = 0.55f;
-        /// <summary>Steps of hold the tint can tell apart; the display hash re-bakes on one step.</summary>
+
         private const float TintHoldSteps = 8f;
 
-        /// <summary>First pixel whose centre lies in the quad starting at cell centre <paramref name="quad"/>;
-        /// the outermost quads run to the grid edge.</summary>
         private static int QuadStart(float originPx, float pxPerCell, int quad, int resolution)
         {
             float cell = quad < 0 ? 0f : quad >= resolution ? resolution : quad + 0.5f;
             return (int)Math.Ceiling(originPx + cell * pxPerCell - 0.5f);
         }
 
-        /// <summary>Full at the front, quiet in the rear, nothing on unheld ground.</summary>
         private float BandWeight(int index)
         {
             if (hasSea && sea[index] != 0) return 0f;
             byte band = frontBand[index];
-            // Unheld ground is bare unless ComputeFrontBand marked it a closed-in gap (band + 1).
+
             if (sectorStates[index] == SectorControl.Neutral)
                 return band == 3 ? 1f : band == 2 ? 0.55f : band == 1 ? 0.22f : 0f;
             return band == 2 ? 1f : band == 1 ? 0.55f : 0.22f;
         }
 
-        /// <summary>The cell's hold in coarse signed steps, never zero for held ground.</summary>
         private float TintHold(int index) => TintStep(index) / TintHoldSteps;
 
         private int TintStep(int index)
@@ -1615,10 +1414,6 @@ namespace BoscaliSummer.Modules.Command.Runtime
             return step != 0 ? step : hold > 0f ? 1 : -1;
         }
 
-        /// <summary>
-        /// The side a closed-in gap leans to: one step toward whoever holds more of its four
-        /// neighbours, zero when they balance, so on the line the two colours meet inside it.
-        /// </summary>
         private int GapStep(int index)
         {
             int r = index / ResolutionX, c = index - r * ResolutionX;

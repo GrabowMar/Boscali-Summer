@@ -50,7 +50,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 TextAlignmentOptions.MidlineLeft);
         }
 
-        /// <summary>A fixed-box caption: kit type role, role colour, shrinks toward the 11 px floor instead of spilling.</summary>
         private static TMP_Text Label(RectTransform parent, string name, AvTextRole role, Rect area, string colourRole,
             TextAlignmentOptions align)
         {

@@ -3,11 +3,6 @@ using System.Collections.Generic;
 
 namespace BoscaliSummer.Modules.Support.Domain.Space
 {
-    /// <summary>
-    /// Per-player token bucket for SPACE commands (wall time: this is transport abuse control, not gameplay).
-    /// Bounded to <see cref="SpaceContacts.MaxPlayers"/> records; only an idle record is ever evicted, a full table of busy
-    /// players refuses a stranger rather than resetting anyone's limit.
-    /// </summary>
     internal sealed class SpaceCommandLimiter
     {
         public const int Burst = 10, MaxPlayers = SpaceContacts.MaxPlayers;
@@ -47,12 +42,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
         }
     }
 
-    /// <summary>
-    /// Exact-result replay for SPACE requests: at most <see cref="PerPlayer"/> receipts for each of
-    /// <see cref="MaxPlayers"/> identities, keyed by (scene epoch, request channel, request id). A receipt remembers what was
-    /// asked (kind and payload fingerprint) so the same id with a different payload is refused, never executed. Pending
-    /// entries (a queued claim, or a request in progress) are never evicted; only completed old receipts are.
-    /// </summary>
     internal sealed class SpaceReplayCache
     {
         public const int MaxPlayers = SpaceContacts.MaxPlayers, PerPlayer = 32;
@@ -93,7 +82,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
             return e.Pending ? Lookup.Pending : Lookup.Replay;
         }
 
-        /// <summary>Claims a slot before the request runs, so a request that cannot be remembered is never executed. False: refuse it.</summary>
         public bool Begin(ulong player, int epoch, int channel, in SpaceCommand command, float now)
         {
             if (player == 0 || command.RequestId <= 0) return false;
@@ -118,7 +106,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
             return true;
         }
 
-        /// <summary>Records the verdict. <paramref name="pending"/> keeps the entry live until <see cref="Resolve"/> (a queued claim).</summary>
         public void Complete(ulong player, int epoch, int channel, int request, in SpaceReply reply, bool pending)
         {
             Entry e = Get(player, new Key(epoch, channel, request));
@@ -126,7 +113,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
             e.Reply = reply; e.Pending = pending;
         }
 
-        /// <summary>Request ids of this player's pending entries that have waited longer than <paramref name="ttl"/> mission seconds.</summary>
         public int StalePending(ulong player, float now, float ttl, List<int> into)
         {
             into.Clear();
@@ -136,7 +122,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
             return into.Count;
         }
 
-        /// <summary>The queued claim reached its final verdict. False when the receipt was already gone.</summary>
         public bool Resolve(ulong player, int epoch, int channel, int request, in SpaceReply final)
         {
             Entry e = Get(player, new Key(epoch, channel, request));
@@ -145,7 +130,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
             return true;
         }
 
-        /// <summary>The request never ran (it threw): forget its placeholder so a retry can run.</summary>
         public void Abort(ulong player, int epoch, int channel, int request)
         {
             if (!players.TryGetValue(player, out Ring ring)) return;
@@ -164,7 +148,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
             return null;
         }
 
-        /// <summary>Makes room for a stranger by dropping the least recently used identity that holds no live request.</summary>
         private bool EvictPlayer()
         {
             ulong victim = 0; long oldest = long.MaxValue; bool found = false;
@@ -178,11 +161,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
         }
     }
 
-    /// <summary>
-    /// In-process replies (singleplayer and the listen-host player) are queued and delivered on the next frame, never from inside
-    /// the request call: the requester only learns its request id when the call returns, so a verdict raised earlier would find
-    /// nobody waiting for it. Bounded; a full queue refuses (the caller logs) rather than growing.
-    /// </summary>
     internal sealed class SpaceReplyQueue
     {
         public const int Capacity = 64;

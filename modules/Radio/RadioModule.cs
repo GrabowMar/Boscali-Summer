@@ -28,7 +28,7 @@ namespace BoscaliSummer.Modules.Radio
             context.AddService<IRadioComms>(radio);
             context.AddSceneService<Presentation.RadioHudLine>(41).Configure(radio);
             var gauge = new RadioScopeGauge(radio);
-            gauge.Register();      // the TAC BOARD's RADIO gauge
+            gauge.Register();
             context.OnTeardown(gauge.Unregister);
             context.AddClientSetting("RADIO COMMS", "CIVILIAN RADIO",
                 "Play civilian station adverts and news bulletins between radio music tracks.",

@@ -1,6 +1,5 @@
 namespace BoscaliSummer.Core.Contracts
 {
-    /// <summary>The nation layer's screen words (pure): policy and outcome words. Decisions, doctrines and cards are in Politics.</summary>
     internal static class NationWords
     {
         public static string EconomyWord(EconomyPolicy p) => p == EconomyPolicy.War ? "WAR ECONOMY" : p == EconomyPolicy.Civilian ? "CIVILIAN ECONOMY" : "BALANCED ECONOMY";

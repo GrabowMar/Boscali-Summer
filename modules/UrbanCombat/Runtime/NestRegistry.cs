@@ -3,13 +3,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Garrisons
 {
-    /// <summary>
-    /// Client-side nest registry: every peer learns the live rooftop nests from the
-    /// replicated nest names when they spawn, so remote clients can guard strongpoint
-    /// shells, read zone tiers and dress the warzone without scene scans. Bounded to
-    /// the 96-nest theater ceiling; dead nests prune lazily on read and on the slow
-    /// dressing tick.
-    /// </summary>
     internal static class NestRegistry
     {
         private sealed class Entry
@@ -26,11 +19,6 @@ namespace BoscaliSummer.Garrisons
         private static readonly Dictionary<int, Entry> byShell = new Dictionary<int, Entry>(MaxEntries);
         private static readonly RaycastHit[] rayHits = new RaycastHit[4];
 
-        /// <summary>
-        /// Records a nest from its replicated name plus one downward raycast to its
-        /// shell. Called for every nest on every peer: directly at spawn on the server,
-        /// from the client-visual patch everywhere else. Idempotent per nest.
-        /// </summary>
         public static void Add(Building nest)
         {
             if (nest == null) return;
@@ -62,7 +50,6 @@ namespace BoscaliSummer.Garrisons
                 byShell[entry.Shell.GetInstanceID()] = entry;
         }
 
-        /// <summary>O(1) nest-to-shell lookup for the server's nest damage redirect.</summary>
         public static bool TryGetShell(Building nest, out GameObject shell)
         {
             shell = null;
@@ -71,7 +58,6 @@ namespace BoscaliSummer.Garrisons
             return shell != null;
         }
 
-        /// <summary>O(1) strongpoint-shell test for the client damage guard.</summary>
         public static bool IsStrongpointShell(MapBuilding shell)
         {
             if (shell == null) return false;
@@ -84,8 +70,7 @@ namespace BoscaliSummer.Garrisons
                 byShell.Remove(id);
                 return false;
             }
-            // Reference check, not id alone: a recycled instance id must never guard a
-            // building that was never garrisoned.
+
             return ReferenceEquals(entry.Shell, go);
         }
 
@@ -117,7 +102,6 @@ namespace BoscaliSummer.Garrisons
             return intact;
         }
 
-        /// <summary>Fills the destination with live nests for the dressing rebuild.</summary>
         public static int CopyLiveNests(List<Building> dest, int cap)
         {
             if (dest == null || cap <= 0) return 0;
@@ -176,6 +160,5 @@ namespace BoscaliSummer.Garrisons
             }
             return null;
         }
-
     }
 }

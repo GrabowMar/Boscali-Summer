@@ -2,11 +2,6 @@ using BepInEx.Configuration;
 
 namespace BoscaliSummer.Modules.Events.Configuration
 {
-    /// <summary>
-    /// World-event rotation tuning. The host owns rotation and broadcasts one active event
-    /// at a time; a client's only configuration effect is on what its own panel predicts and
-    /// what its own alert shows.
-    /// </summary>
     internal sealed class EventsSettings
     {
         public ConfigEntry<bool> Enabled { get; }

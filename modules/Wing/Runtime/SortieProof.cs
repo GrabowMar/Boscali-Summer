@@ -9,11 +9,6 @@ using static BoscaliSummer.Core.Diagnostics.AutomationArgs;
 
 namespace BoscaliSummer.Modules.Wing.Runtime
 {
-    /// <summary>
-    /// Host-truth readback of the wing's sortie tasking and one lever for the SEND WING proof (<c>tests/ingame/str-5-wing.json</c>). The presses themselves go through the console
-    /// (StrAutomation.Ticket), the production path. Funnel gives the wing a radial order (the C-key path). Compiled out of public releases; changing verbs refuse outside a sim run.
-    /// An unknown number is -1; state codes are WingSortieState (None 0, Tasked 1, OnStation 2, Done 3, Failed 4, Recalled 5).
-    /// </summary>
     public static class SortieProof
     {
         private static bool InSimRun => !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("NOMODKIT_SIM_SCENARIO"));
@@ -50,7 +45,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             };
         }
 
-        /// <summary>{metres}: the wing's combat leash, which sets the attack reach (0.9 x). Seated near the fight the seat does not survive, so the proof widens it; the rule itself is unchanged.</summary>
         public static Dictionary<string, object> Leash(Dictionary<string, object> args)
         {
             if (!InSimRun) return Failure("SortieProof", "Leash", "requires a nomodkit scenario run");
@@ -59,7 +53,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             return new Dictionary<string, object> { { "ok", true }, { "before", before }, { "after", CombatSupervisor.LeashMetres } };
         }
 
-        /// <summary>The radial path: FORM UP for the whole wing, as the C-key menu sends it.</summary>
         public static Dictionary<string, object> Funnel(Dictionary<string, object> args)
         {
             if (!InSimRun) return Failure("SortieProof", "Funnel", "requires a nomodkit scenario run");

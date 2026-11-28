@@ -3,22 +3,10 @@ using UnityEngine.UI;
 
 namespace NOAvionics
 {
-    /// <summary>
-    /// A passive batched mesh for one <see cref="AvQuadBuffer"/>: the caller fills the
-    /// buffer with <see cref="AvStrokes"/> calls, then <see cref="Commit"/>s once. This
-    /// component never allocates or computes geometry of its own; it only reads the
-    /// buffer's arrays into a UI mesh.
-    /// </summary>
     public sealed class AvVector : MaskableGraphic
     {
-        /// <summary>The geometry this graphic draws. Filled by the caller every rebuild.</summary>
         public AvQuadBuffer Buffer { get; private set; }
 
-        /// <summary>
-        /// Builds a stretched, non-interactive vector surface parented under
-        /// <paramref name="parent"/>, backed by a fresh buffer of <paramref name="capacity"/> quads.
-        /// </summary>
-        /// <summary><paramref name="glow"/> &gt; 0 makes every line and arc glow (<see cref="AvQuadBuffer.Glow"/>; the buffer gets three times the quads).</summary>
         public static AvVector Create(RectTransform parent, string name, int capacity, float glow, float glowAlpha)
         {
             AvVector v = Create(parent, name, glow > 0f ? capacity * 3 : capacity);
@@ -48,10 +36,6 @@ namespace NOAvionics
         private ulong committedHash;
         private int committedCount = -1;
 
-        /// <summary>
-        /// Marks the mesh dirty so the buffer's current contents are (re)drawn; a no-op when they match the last commit. <paramref name="force"/> is for a buffer
-        /// redrawn every frame anyway (Motion): it always redraws, and from then on the buffer stops hashing what it is fed.
-        /// </summary>
         public void Commit(bool force = false)
         {
             AvQuadBuffer b = Buffer;
@@ -68,7 +52,6 @@ namespace NOAvionics
             SetVerticesDirty();
         }
 
-        // Own mesh and capacity arrays: no VertexHelper list appends or second copy on a rebuild; the index buffer is written once.
         private Mesh mesh;
         private Vector3[] verts;
         private Color[] cols;
@@ -145,7 +128,6 @@ namespace NOAvionics
             base.OnDestroy();
         }
 
-        /// <summary>The stock path (unused while <see cref="UpdateGeometry"/> is overridden; kept for anything that asks a graphic for its mesh).</summary>
         protected override void OnPopulateMesh(VertexHelper vh)
         {
             vh.Clear();

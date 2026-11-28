@@ -2,15 +2,8 @@ using UnityEngine;
 
 namespace NOAvionics
 {
-    /// <summary>
-    /// A tiny reveal driver: an alpha fade and a scale punch, each running on a fixed
-    /// number of slots (no <c>List</c> growth, no coroutines). Idle costs nothing —
-    /// <see cref="Behaviour.enabled"/> is off whenever nothing is running, so Unity never
-    /// calls <see cref="Update"/>.
-    /// </summary>
     public sealed class AvReveal : MonoBehaviour
     {
-        /// <summary>Set by the consumer (reduced motion / low FX / pause): every call applies its end value immediately.</summary>
         public static bool Snap;
 
         public const int MaxConcurrent = 2;
@@ -29,7 +22,6 @@ namespace NOAvionics
 
         private readonly Slot[] slots = new Slot[MaxConcurrent];
 
-        /// <summary>Scales <paramref name="target"/> from <paramref name="fromScale"/> to 1, easing out on unscaled time.</summary>
         public void Punch(RectTransform target, float fromScale, float seconds)
         {
             if (target == null) return;
@@ -59,7 +51,6 @@ namespace NOAvionics
             enabled = true;
         }
 
-        /// <summary>Snaps every running slot to its end value.</summary>
         public void Finish()
         {
             for (int i = 0; i < slots.Length; i++)
@@ -92,7 +83,6 @@ namespace NOAvionics
 
                 if (slots[i].IsPunch ? slots[i].Target == null : slots[i].Group == null)
                 {
-                    // The target was destroyed under us; drop the slot rather than fault.
                     slots[i].Active = false;
                     continue;
                 }

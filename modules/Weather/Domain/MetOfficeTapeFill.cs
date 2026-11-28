@@ -2,13 +2,8 @@ using System;
 
 namespace BoscaliSummer.Modules.Weather.Domain
 {
-    /// <summary>
-    /// The weather console's view of the tape (the pure half of <c>MetOfficeAdapter.Fill</c>): front markers as polylines along the meander, and the strip along the wind
-    /// from the segments and markers within <see cref="ReachKm"/> of the camera.
-    /// </summary>
     internal static class MetOfficeTapeFill
     {
-        /// <summary>The strip shows this far downwind and upwind of the camera.</summary>
         public const float ReachKm = 150f;
         private const float FrontReachMetres = 260000f;
 
@@ -20,7 +15,6 @@ namespace BoscaliSummer.Modules.Weather.Domain
             _ => MetFrontKind.Cold,
         };
 
-        /// <summary>The line of one marker as a polyline in km (map frame: x east, z north, origin = theater centre): the points with s(x, z) = s_k, so every point has signed distance 0.</summary>
         public static void Line(TapeMarker marker, TapeFrame frame, MetFront into)
         {
             into.Kind = KindOf(marker.Kind);
@@ -28,14 +22,13 @@ namespace BoscaliSummer.Modules.Weather.Domain
             float step = 2f * MetChartMath.RangeKm / (MetFront.MaxPoints - 1);
             for (int i = 0; i < into.Count; i++)
             {
-                float across = -MetChartMath.RangeKm + i * step;                       // km along w
-                float along = marker.S - frame.Offset - frame.Meander(across * 1000f); // metres along u
+                float across = -MetChartMath.RangeKm + i * step;
+                float along = marker.S - frame.Offset - frame.Meander(across * 1000f);
                 into.X[i] = (frame.UX * along - frame.UZ * across * 1000f) * 0.001f;
                 into.Z[i] = (frame.UZ * along + frame.UX * across * 1000f) * 0.001f;
             }
         }
 
-        /// <summary>Fills the model's fronts with the markers nearest the camera along the tape (cap <see cref="MetOfficeModel.MaxFronts"/>).</summary>
         public static void Fronts(MetOfficeModel m, WeatherTape tape, TapeFrame frame, float camXMetres, float camZMetres)
         {
             m.FrontCount = 0;
@@ -56,7 +49,6 @@ namespace BoscaliSummer.Modules.Weather.Domain
             }
         }
 
-        /// <summary>The strip: segment blocks and front ticks within <see cref="ReachKm"/> of the camera (upwind positive), the pattern's name and the role overhead.</summary>
         public static void Strip(MetOfficeModel m, WeatherTape tape, float sCam)
         {
             m.BlockCount = m.MarkCount = 0;

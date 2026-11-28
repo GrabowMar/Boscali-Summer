@@ -4,8 +4,6 @@ namespace BoscaliSummer.Modules.Weather.Domain
 {
     internal enum StoryKind : byte { FrontalSystem = 0, ColdFront = 1, ConvectiveDay = 2, Occluded = 3, HighPressure = 4 }
 
-    /// <summary>One segment of a story (spec 5.1): where it sits (<see cref="Role"/>), how long it is, which skies it draws from (1-based sky numbers of spec 4.4)
-    /// and what its start boundary means. Arrival order is increasing s, so the start boundary is the edge that reaches a point first.</summary>
     internal sealed class SegmentDef
     {
         public SegmentDef(string label, Role role, float minKm, float maxKm, int[] pool, float stepKm = 0f, bool progressive = false,
@@ -19,15 +17,15 @@ namespace BoscaliSummer.Modules.Weather.Domain
         public readonly Role Role;
         public readonly float MinKm, MaxKm, StepKm;
         public readonly int[] Pool;
-        /// <summary>Keyframes inside the segment walk the pool in order (the altostratus lowering), instead of picking at random.</summary>
+
         public readonly bool Progressive;
-        /// <summary>A marker on the start boundary (the warm line is the boundary between the warm body and the warm sector).</summary>
+
         public readonly MarkerKind? Marker;
-        /// <summary>The cold marker becomes a squall marker when the squall line (sky 37) is the pick.</summary>
+
         public readonly bool SquallAllowed;
-        /// <summary>The start boundary is the front's s_lead (first change) and / or s_main (the warm body, or the marker of a cold front).</summary>
+
         public readonly bool Lead, Main;
-        /// <summary>Under Story auto this segment (Ridge, Fair or Clearing, the first of a story) is replaced by the opening run (spec 5.1).</summary>
+
         public bool OpeningCandidate => Role == Role.Ridge || Role == Role.Clearing || Role == Role.HighPress;
     }
 
@@ -39,8 +37,6 @@ namespace BoscaliSummer.Modules.Weather.Domain
         public readonly SegmentDef[] Segments;
     }
 
-    /// <summary>The five stories of the first bench review (spec 5.1). Stationary and Marine are added after the slice 4 bench review, which is when
-    /// <see cref="Count"/>, <see cref="WeatherKey.StoryCount"/> and the wire bump together.</summary>
     internal static class WeatherStories
     {
         public const int Count = 5;
@@ -91,8 +87,6 @@ namespace BoscaliSummer.Modules.Weather.Domain
         public static StoryDef Get(int index) => Stories[index];
         public static string Name(int index) => Stories[index].Name;
 
-        /// <summary>The share of a story's length (segment midpoints) whose skies are of <paramref name="cls"/> or a neighbouring class: the weight of
-        /// the story for a mission of that class is 1 + 4 * share (spec 5.1).</summary>
         public static float Share(int story, WeatherRegimeType cls)
         {
             float near = 0f, total = 0f;
@@ -108,9 +102,6 @@ namespace BoscaliSummer.Modules.Weather.Domain
 
         public static float Weight(int story, WeatherRegimeType cls) => 1f + 4f * Share(story, cls);
 
-        /// <summary>A hashed pick among <paramref name="candidates"/> with the class weights; <paramref name="roll"/> is a uniform [0, 1).
-        /// A <paramref name="climate"/> (<see cref="WeatherClimate"/> id) multiplies each weight by its story bias: a zero removes the story, and when
-        /// it removes them all the pick is High pressure. With no climate every bias is exactly 1, so the pick is the one it always was.</summary>
         public static int Pick(int[] candidates, WeatherRegimeType cls, float roll, byte climate = 0)
         {
             float total = 0f;

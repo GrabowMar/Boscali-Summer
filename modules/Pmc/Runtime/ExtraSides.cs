@@ -12,16 +12,10 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Pmc.Runtime
 {
-    /// <summary>
-    /// A side the base game does not have. Its <see cref="Faction"/> lives for the session. Its <see cref="FactionHQ"/> is made per scene, only for a mission
-    /// whose faction list names it (a mission script brings it), as a Mirage scene object with a fresh sceneId so its sync and server setup run like any other
-    /// HQ. It is kept out of <c>FactionRegistry.HQLookup</c>: the join screen has two slots, and a script enlists into it by name.
-    /// </summary>
     internal sealed class ExtraSide
     {
         private static readonly FieldInfo SceneIdField = AccessTools.Field(typeof(NetworkIdentity), "_sceneId");
 
-        /// <summary>Its faction name in mission files.</summary>
         internal readonly string Key;
         internal Faction Faction;
         internal FactionHQ Hq;
@@ -30,12 +24,10 @@ namespace BoscaliSummer.Modules.Pmc.Runtime
 
         internal ExtraSide(string key) => Key = key;
 
-        /// <summary>True when the mission names this side.</summary>
         internal bool Wanted(Mission mission) => Faction != null && mission != null && mission.TryGetFaction(Key, out _);
 
         internal bool Owns(FactionHQ hq) => Faction != null && hq != null && hq.faction == Faction;
 
-        /// <summary>Takes the side out of the game's registries; the next mission that names it brings it back.</summary>
         internal void Forget()
         {
             if (Faction != null)
@@ -50,14 +42,12 @@ namespace BoscaliSummer.Modules.Pmc.Runtime
             UnitPids.Clear();
         }
 
-        /// <summary>This scene's HQ of the side, made (and spawned, once the scene objects are) on first ask.</summary>
         internal FactionHQ Ensure()
         {
             if (Hq != null) return Hq;
             UnitIds.Clear();
             UnitPids.Clear();
-            // The server makes and spawns the HQ. A client building its own would never be spawned, and would leave the side in its registries
-            // for the vanilla missions after (a client never runs SetMission, where Forget happens).
+
             if (Faction == null || !GameAccess.IsServer()) return null;
             ManualLogSource log = ExtraSides.Log;
             try
@@ -80,12 +70,12 @@ namespace BoscaliSummer.Modules.Pmc.Runtime
                     log?.LogError("[Pmc] no FactionHQ could be made for " + Key + ".");
                     return null;
                 }
-                // Without a stats tracker Gun.SpawnBullet throws for the side's guns.
+
                 MissionStatsTracker stats = go.AddComponent<MissionStatsTracker>();
                 hq.faction = Faction;
                 hq.missionStatsTracker = stats;
                 stats.hq = hq;
-                // SyncSettings stays at Mirage's default (server -> owner and observers, every 0.1 s), which is what the HQ needs.
+
                 if (!FactionRegistry.factions.Contains(Faction)) FactionRegistry.factions.Add(Faction);
                 FactionRegistry.factionLookup[Key] = Faction;
                 MissionManager.CurrentMission?.EnsureFactionExists(Faction, out _);
@@ -101,7 +91,6 @@ namespace BoscaliSummer.Modules.Pmc.Runtime
             }
         }
 
-        /// <summary>Registers the HQ with the server once the scene objects are spawned; before that the scene spawn picks it up itself.</summary>
         internal void TrySpawn()
         {
             ServerObjectManager som = ExtraSides.Som;
@@ -130,7 +119,6 @@ namespace BoscaliSummer.Modules.Pmc.Runtime
         }
     }
 
-    /// <summary>The sides this module adds: PMC (the player's employer in a contract mission) and Pirates (nobody's navy).</summary>
     internal static class ExtraSides
     {
         internal static ExtraSide Pmc, Pirates;
@@ -180,7 +168,6 @@ namespace BoscaliSummer.Modules.Pmc.Runtime
             return null;
         }
 
-        /// <summary>True for a unit of any extra side.</summary>
         internal static bool Holds(int unitInstanceId)
         {
             foreach (ExtraSide side in All) if (side.UnitIds.Contains(unitInstanceId)) return true;
@@ -190,7 +177,7 @@ namespace BoscaliSummer.Modules.Pmc.Runtime
         private static Faction Build(string key, string tag, string displayName, Color color)
         {
             Faction faction = ScriptableObject.CreateInstance<Faction>();
-            // A scene change unloads assets nothing in a scene holds; the session needs this one, and its logos, to survive.
+
             faction.hideFlags = HideFlags.DontUnloadUnusedAsset;
             faction.name = key;
             faction.factionName = key;
@@ -198,7 +185,7 @@ namespace BoscaliSummer.Modules.Pmc.Runtime
             faction.factionExtendedName = displayName;
             faction.color = color;
             faction.selectedColor = Color.Lerp(faction.color, Color.white, 0.3f);
-            // Different screens read different sprite slots; an empty one shows a grey placeholder.
+
             faction.factionColorLogo = Logo(faction.color);
             faction.factionHeaderSprite = faction.factionColorLogo;
             faction.factionGrayscaleLogo = Gray(faction.factionColorLogo);
@@ -207,7 +194,6 @@ namespace BoscaliSummer.Modules.Pmc.Runtime
             return faction;
         }
 
-        /// <summary>A disc with a darker ring and an eight-pointed star.</summary>
         private static Sprite Logo(Color color)
         {
             const int size = 128;

@@ -4,22 +4,15 @@ using System.Collections.Generic;
 using BoscaliSummer.Core.Math;
 namespace BoscaliSummer.Modules.Wing.Domain
 {
-    /// <summary>Where a field launch without a hangar stands, and where it joins the taxi graph.</summary>
     internal struct ServiceSpot
     {
         public int Point;
         public WingPose WingPose;
         public int StartNode;
-        /// <summary>The queue spot and remaining edge bends; StartNode supplies the far end.</summary>
+
         public Vec3[] TaxiPrefix;
     }
 
-    /// <summary>Where a field launch without a hangar stands (spec M3 §3.1): on service point j as the game parks it, or
-    /// place l of a queue on that point's way out, <see cref="Spread"/>·l along its route to the hold-short and facing
-    /// along it (they leave in route order, the parked one last, and nobody turns out across another); the first spot
-    /// with no aircraft within <see cref="ClearRadius"/>, points nearer the hold-short by route first, every point before a second place, up to
-    /// <see cref="MaxLanes"/>, never within <see cref="Spread"/> of the hold-short or on a runway. Fixed-wing spots
-    /// must be near the field's actual taxi roads when it has roads; vertical launches do not need that access.</summary>
     internal static class ServiceSpots
     {
         public static float Spread = 30f, ClearRadius = 15f;
@@ -37,8 +30,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             return false;
         }
 
-        /// <summary>Service points by taxi route to the departure hold-short, shortest first (index order breaks ties; sweep
-        /// 2026-10-18, airbase_city: in index order launches stood at the far end of the field from the departure end).</summary>
         private static int[] ByRoute(FieldTraffic field, List<int> nodes, List<int> edges)
         {
             TaxiGraph g = field.Graph;
@@ -65,8 +56,7 @@ namespace BoscaliSummer.Modules.Wing.Domain
             TaxiGraph g = field.Graph;
             int node = g.ServiceNode(j), goal = g.HoldShort(field.RunwayIndex, field.Reverse);
             spot = new ServiceSpot { Point = j, WingPose = field.Field.ServicePoints[j], StartNode = node };
-            // Some strips have a stand at the opposite runway end but no taxi road there. A synthetic graph connector
-            // crosses hundreds of metres of grass; use another place on a serviced taxi route instead.
+
             if (taxiRequired && !NearTaxiRoad(field.Field, spot.WingPose.Pos)) return false;
             if (lane == 0 && !taxiRequired) return true;
             if (node < 0 || goal < 0 || !TaxiRouter.Route(g, node, goal, null, nodes, edges)) return false;

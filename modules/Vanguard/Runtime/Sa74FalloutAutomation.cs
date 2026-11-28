@@ -8,7 +8,6 @@ using static BoscaliSummer.Core.Diagnostics.AutomationArgs;
 
 namespace BoscaliSummer.Vanguard
 {
-    /// <summary>Explicit nomodkit acceptance hook. Only "sample" freezes presentation; ordinary actions preserve native time.</summary>
     public static class Sa74FalloutAutomation
     {
         private static float beforeSampleScale = 1f;
@@ -75,7 +74,7 @@ namespace BoscaliSummer.Vanguard
             {
                 if (Time.timeScale > 0f) beforeSampleScale = Time.timeScale;
                 sampling = true;
-                Time.timeScale = 0f; // Rendering continues: sub-second flash captures do not require real-time waits.
+                Time.timeScale = 0f;
             }
             if (action == "time")
             {

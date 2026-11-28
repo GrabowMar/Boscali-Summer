@@ -4,10 +4,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Vanguard.Presentation
 {
-    /// <summary>
-    /// Emissive tint for the lamps of one SKYWELL joint: every renderer under the joint's DIRECT children named Glow*
-    /// (LOD siblings hang beneath them). A MaterialPropertyBlock, never the shared Glow material; updated only on change.
-    /// </summary>
     internal sealed class SkywellGlow
     {
         private static readonly int BaseColor = Shader.PropertyToID("_BaseColor");
@@ -43,7 +39,6 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
                 if (r != null) r.SetPropertyBlock(block);
         }
 
-        /// <summary>Back to the material's own colour.</summary>
         public void Clear()
         {
             if (!tinted) return;

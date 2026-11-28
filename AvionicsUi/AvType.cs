@@ -4,11 +4,6 @@ using UnityEngine;
 
 namespace NOAvionics
 {
-    /// <summary>
-    /// Kit v2 typography. Faces come from avionics-ui.bundle; when it is absent every face falls
-    /// back to ONE vanilla font resolved deterministically from the game's MFD label (never "whatever
-    /// the last panel built"), so a v2 console is always a single typeface.
-    /// </summary>
     public static class AvType
     {
         private static readonly Dictionary<AvFace, TMP_FontAsset> Faces = new Dictionary<AvFace, TMP_FontAsset>(5);
@@ -50,7 +45,6 @@ namespace NOAvionics
 
         public static void ResetScene() { vanilla = null; }
 
-        // Barlow lacks a few symbols (▲ ✕ →); JetBrains Mono has them; the vanilla face backs both.
         private static void LinkFallbacks()
         {
             if (fallbacksLinked) return;

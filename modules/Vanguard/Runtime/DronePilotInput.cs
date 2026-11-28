@@ -6,7 +6,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Vanguard.Runtime
 {
-    /// <summary>Reads drone keys and the player's mapped hardware actions without running the aircraft pilot.</summary>
     internal sealed class DronePilotInput
     {
         internal struct Frame
@@ -29,7 +28,7 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
 
         private static bool RadialOpen => SceneSingleton<RadialMenuMain>.i != null && RadialMenuMain.IsInUse();
         internal static bool CanReturn => !InputFieldChecker.InsideInputField && !RadialOpen;
-        // The multiplayer scoreboard object stays active inside a hidden menu canvas.
+
         internal static bool GameplayOpen => CanReturn && !GameplayUI.GameIsPaused && !DynamicMap.mapMaximized;
 
         internal static bool PointerHeld => Input.GetKey(KeyCode.LeftAlt)
@@ -134,7 +133,7 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
                     lastHardwareThrottle = float.NaN;
                     if (fromHardware && Mathf.Abs(analog) > 0.1f) change += Mathf.Sign(analog);
                 }
-                // A centered lever may stop appearing as a current input source. Preserve the transition to zero.
+
                 else if (fromHardware || analog == 0f) TrackAbsoluteThrottle(fromHardware ? analog : 0f, PlayerSettings.throttleUseNegative);
             }
             else lastHardwareThrottle = float.NaN;
@@ -144,7 +143,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
 
         private void TrackAbsoluteThrottle(float analog, bool signed)
         {
-            // A lever left at the aircraft's setting must move before taking over the drone throttle.
             if (float.IsNaN(lastHardwareThrottle)) lastHardwareThrottle = analog;
             else if (Mathf.Abs(analog - lastHardwareThrottle) >= 0.035f)
             {

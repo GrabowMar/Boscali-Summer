@@ -5,7 +5,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Effects.Runtime
 {
-    /// <summary>Owns the optional cinematic streak shader without changing native tonemapping.</summary>
     internal sealed class CinematicAssets : IDisposable
     {
         private AssetBundle bundle;

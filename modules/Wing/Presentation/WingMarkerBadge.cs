@@ -6,8 +6,6 @@ using TMPro;
 using BoscaliSummer.Modules.Wing.Domain;
 namespace BoscaliSummer.Modules.Wing.Presentation
 {
-    /// <summary>Separate membership ring and screen-aligned command brackets without recolouring the
-    /// aircraft silhouette.</summary>
     internal static class WingMarkerBadge
     {
         private const string LayerObjectName = "WingCommand_BadgeLayer";
@@ -15,7 +13,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
         private const string SelectionObjectName = "WingCommand_SelectionBadge";
         private const string StatusObjectName = "WingCommand_StatusLabel";
 
-        /// <summary>The badge children of one host, found once (only this class creates them).</summary>
         private sealed class Slots
         {
             public RectTransform Layer;
@@ -37,7 +34,7 @@ namespace BoscaliSummer.Modules.Wing.Presentation
                     if (h == null) deadHosts.Add(h);
                 foreach (Image h in deadHosts) slots.Remove(h);
             }
-            // The children live under the layer. A layer a hot reload left (its pose is the old assembly's) is dropped with them.
+
             Transform layer = host.transform.Find(LayerObjectName);
             WingMapBadgePose pose = layer != null ? layer.GetComponent<WingMapBadgePose>() : null;
             if (pose != null) pose.Host = host;
@@ -84,8 +81,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             known.Layer.gameObject.SetActive(true);
             CancelIconScale(host, known.Layer);
 
-            // Measure rendered icon dimensions because native local scale includes zoom, icon size, and
-            // heading rotation.
             Canvas canvas = ScreenCanvas(host);
             Camera camera = canvas != null && canvas.renderMode != RenderMode.ScreenSpaceOverlay
                 ? canvas.worldCamera : null;
@@ -146,8 +141,7 @@ namespace BoscaliSummer.Modules.Wing.Presentation
 
             label.gameObject.SetActive(true);
             AlignToScreen(label.rectTransform, canvas, camera);
-            // Offset in world space: anchoredPosition is in the icon's own space, which carries map zoom and heading.
-            // After AlignToScreen one local unit is one pixel, so lossyScale is world units per pixel.
+
             RectTransform rt = label.rectTransform;
             rt.position = host.rectTransform.position + rt.up * ((geometry.OuterRadiusPixels + 9f) * rt.lossyScale.y);
             rt.sizeDelta = new Vector2(120f, 18f);
@@ -157,8 +151,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
 
         private static Material outlined;
 
-        /// <summary>One shared copy of the font material with a dark outline: the badge reads on snow, sea and relief alike,
-        /// with no plate behind it.</summary>
         private static Material Outlined(Material font)
         {
             if (outlined != null || font == null) return outlined != null ? outlined : font;
@@ -170,15 +162,11 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             return outlined;
         }
 
-        /// <summary>The root canvas: the icons' nested canvas turns with the heading-up minimap, so lining the
-        /// badge up with it left the labels rotated there (issue #32).</summary>
         private static Canvas ScreenCanvas(Image host) => host.canvas != null ? host.canvas.rootCanvas : null;
 
         private static Vector2 ScreenPoint(RectTransform transform, Vector2 point, Camera camera) =>
             RectTransformUtility.WorldToScreenPoint(camera, transform.TransformPoint(point));
 
-        // Cancel nonuniform icon scale before the children cancel heading; doing both on a single
-        // transform leaves shear. The native map and relief can change both after Apply's postfix.
         private static void CancelIconScale(Image host, RectTransform layer)
         {
             layer.anchoredPosition = Vector2.zero;
@@ -216,7 +204,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             }
         }
 
-        /// <summary>Centre badge geometry on the icon in screen-pixel coordinates.</summary>
         private static void AlignToScreen(RectTransform badge, Canvas canvas, Camera camera)
         {
             badge.anchorMin = badge.anchorMax = new Vector2(0.5f, 0.5f);
@@ -224,14 +211,13 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             badge.anchoredPosition = Vector2.zero;
             badge.localScale = Vector3.one;
             badge.rotation = canvas != null ? canvas.transform.rotation : Quaternion.identity;
-            // Whatever still turns the badge on screen (a rotated RectTransform under the heading-up minimap, not
-            // only a nested canvas) is cancelled in the canvas plane, so the label reads upright (#32).
+
             float roll = ScreenRoll(badge, camera);
             if (Mathf.Abs(roll) > 0.5f)
             {
                 Quaternion upright = badge.rotation * Quaternion.Euler(0f, 0f, -roll);
                 badge.rotation = upright;
-                // A canvas seen from behind turns the other way on screen.
+
                 if (Mathf.Abs(ScreenRoll(badge, camera)) > 1f) badge.rotation = upright * Quaternion.Euler(0f, 0f, 2f * roll);
             }
 
@@ -242,7 +228,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
                                           1f / Mathf.Max(0.0001f, scaleY), 1f);
         }
 
-        /// <summary>Screen angle of the badge's local up from screen up, in degrees, anticlockwise positive.</summary>
         private static float ScreenRoll(RectTransform badge, Camera camera)
         {
             Vector2 up = ScreenPoint(badge, Vector2.up, camera) - ScreenPoint(badge, Vector2.zero, camera);
@@ -280,7 +265,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
         }
     }
 
-    /// <summary>Size against the final map pose, after native refresh, symbol fitting and relief projection.</summary>
     internal sealed class WingMapBadgePose : MonoBehaviour
     {
         internal Image Host;
@@ -289,8 +273,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
         private void Refresh() => WingMarkerBadge.RefreshPose(Host);
     }
 
-    /// <summary>Unfilled UI ring with feathered edges, avoiding overlapping silhouette copies from Unity
-    /// Outline.</summary>
     internal sealed class WingMapRingGraphic : MaskableGraphic
     {
         private WingMapBadgeGeometry geometry;
@@ -313,8 +295,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             Color transparent = new Color(color.r, color.g, color.b, 0f);
             Vector2 center = rectTransform.rect.center;
 
-            // Build transparent-to-solid edge bands around a 1 px stroke; leave the aircraft interior
-            // unfilled.
             for (int row = 0; row < 4; row++)
             {
                 float radius = row == 0 ? geometry.InnerRadiusPixels - WingMapBadgeGeometry.FeatherPixels

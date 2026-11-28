@@ -4,7 +4,6 @@ using UnityEngine.UI;
 
 namespace NOAvionics
 {
-    /// <summary>A single, non-interactive glass finish above an MFD's complete UI tree.</summary>
     public sealed class AvDisplayGlass : MonoBehaviour
     {
         private Image image;
@@ -29,10 +28,6 @@ namespace NOAvionics
         private static readonly int BootId = Shader.PropertyToID("_NOA_Boot");
         private static float life = .6f;
 
-        /// <summary>
-        /// Live signal (0..1) of the full-display finish: the edge commissioning trace, the slow refresh sweep and how hard a
-        /// jam or hit breaks the picture up. 0 is a still display. Needs the Glass2 shader; ignored without it.
-        /// </summary>
         public static void ConfigureLife(float value)
         {
             value = Mathf.Clamp01(value);
@@ -42,7 +37,6 @@ namespace NOAvionics
             RefreshVisible();
         }
 
-        // A brief edge trace commissions the display without covering its content (shader side: _NOA_Boot).
         private void PowerOn()
         {
             if (shaderMode && effects && life > 0f && AvFxDriver.Tier == AvFxTier.Full && !AvFxDriver.ReducedMotion && Application.isPlaying)
@@ -92,7 +86,6 @@ namespace NOAvionics
             RefreshVisible();
         }
 
-        // Presentation values only: the owning feature binds and persists its settings.
         public static void Configure(bool enabled, float glass, bool adaptToLight,
             float scan, float edge)
         {
@@ -112,7 +105,6 @@ namespace NOAvionics
             return Attach(content, "DisplayGlass", AvSprites.DisplayGlass, 6f);
         }
 
-        /// <summary>One passive finish for the entire maximized display, including the map.</summary>
         public static Image AttachFullDisplay(RectTransform content)
         {
             Image glass = Attach(content, "DisplayScreenFinish", AvSprites.DisplayScreen, 0f);
@@ -121,7 +113,6 @@ namespace NOAvionics
             Material glassMat = AvFxDriver.GlassMaterial;
             if (glassMat != null)
             {
-                // One procedural quad replaces the scanline/vignette layers (kit v2, spec §7.2).
                 glass.sprite = null;
                 glass.material = glassMat;
                 driver.shaderMode = true;
@@ -147,7 +138,7 @@ namespace NOAvionics
             var rect = (RectTransform)go.transform;
             rect.SetParent(content, false);
             AvLay.Fill(rect);
-            // Panel glass stays inside its bezel; the display finish spans every column.
+
             rect.offsetMin = new Vector2(inset, inset);
             rect.offsetMax = new Vector2(-inset, -inset);
 
@@ -200,11 +191,11 @@ namespace NOAvionics
                     m.SetFloat(ReflectionId, reflection * .45f);
                     m.SetFloat(ScanId, scanStrength);
                     m.SetFloat(EdgeId, edgeStrength);
-                    // Older asset bundles still expose the retired colour-wash property.
+
                     if (m.HasProperty(TintStrengthId)) m.SetFloat(TintStrengthId, 0f);
                     m.SetFloat(LifeId, motion ? life : 0f);
                     image.color = Color.white;
-                    // CLEAR has no transparent full-screen draw. A real jam wakes the same quad.
+
                     image.enabled = effects && (reflection > 0f || scanStrength > 0f || edgeStrength > 0f || (motion && (life > 0f || glitchVisible)));
                 }
                 if (changed || !Mathf.Approximately(appliedLight, level)) m.SetFloat(LightId, level);
@@ -212,7 +203,7 @@ namespace NOAvionics
                 return;
             }
             image.color = new Color(1f, 1f, 1f, effects ? reflection * level * .45f : 0f);
-            // Disable only the Graphic: this driver must stay awake so OFF can be reversed.
+
             image.enabled = effects && reflection > 0f;
             if (scanlines == null) return;
             scanlines.enabled = effects && scanStrength > 0f;
@@ -236,7 +227,6 @@ namespace NOAvionics
 
         private static void EnsureTextures()
         {
-            // Two shared, immutable textures. No per-frame pixels, materials or UI objects.
             if (scanTexture == null)
             {
                 scanTexture = new Texture2D(1, 4, TextureFormat.RGBA32, false)

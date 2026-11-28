@@ -7,25 +7,9 @@ using UnityEngine.UI;
 
 namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 {
-    /// <summary>
-    /// Lays the maximised tactical map out in three columns: mod panels on the left, the map
-    /// in the centre, and one thin rail of buttons on the right.
-    ///
-    /// <para>The stock screen puts a 900×900 map square in the middle of the canvas with a
-    /// column of bezel buttons down each side, which leaves roughly 500 units of dead space
-    /// on both flanks and no coherent place for a mod panel. The previous version of this
-    /// file tried to solve that by turning the two bezel columns into rows above and below
-    /// the map; the result read as scattered, and it was answering a question nobody asked —
-    /// the columns were never in the map's way. This lays out all three regions instead.</para>
-    ///
-    /// <para><b>Everything here is reversible.</b> Vanilla state is snapshotted on the first
-    /// maximise and restored on minimise, so a player who turns the setting off, or removes
-    /// the mod, gets the stock screen back exactly.</para>
-    /// </summary>
     [HarmonyPatch]
     internal static class MfdRailPatch
     {
-        /// <summary>Extra size the map's background carries over the map viewport, as vanilla does.</summary>
         private const float BackgroundBleed = 20f;
 
         private sealed class MapSnapshot
@@ -102,7 +86,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             }
         }
 
-        /// <summary>Where a bezel button sat before the rail stowed it. The button itself is never altered.</summary>
         private sealed class ButtonSnapshot
         {
             public Button Button;
@@ -123,13 +106,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             }
         }
 
-        /// <summary>
-        /// A bezel column's backdrop, hidden once the rail has emptied it.
-        ///
-        /// LeftButtons and RightButtons each carry their own Image. Reparenting the buttons
-        /// out leaves those two panels behind as small dark rectangles floating either side
-        /// of the map — the frame of a bezel that no longer has anything in it.
-        /// </summary>
         private sealed class ContainerSkin
         {
             public Image Backdrop;
@@ -144,8 +120,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
         private static readonly List<ButtonSnapshot> buttons = new List<ButtonSnapshot>();
         private static readonly List<ContainerSkin> containers = new List<ContainerSkin>();
 
-        /// <summary>Hairline outline and corner ticks around the map viewport, so the three
-        /// columns read as one instrument rather than a map dropped between two panels.</summary>
         private static GameObject mapFrame;
         private const string MapFrameName = "NOAvionics.MapFrame";
 
@@ -175,16 +149,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             MfdScreenFinish.Ensure(display == null ? null : display.maximizedMapCanvas);
         }
 
-        /// <summary>
-        /// Install or update layout when a new MFD screen appears. Does not tear down an
-        /// already-applied layout — Restore+rebuild was dropping docked screens back onto
-        /// the gameplay canvas.
-        ///
-        /// <para>The rail is rebuilt here too: a screen can appear or disappear after the
-        /// first maximise — a hosted EVN/ADM button, ADM tearing down when a second client
-        /// connects, a panel that lost its first race — and its button has to be branded
-        /// (or dropped) without waiting for the next map open.</para>
-        /// </summary>
         public static void OnStructureChanged(DynamicMap dynamicMap)
         {
             if (dynamicMap == null) return;
@@ -212,15 +176,12 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
         [HarmonyPatch(typeof(DynamicMap), nameof(DynamicMap.Maximize))]
         public static void MaximizePostfix(DynamicMap __instance)
         {
-            // Native Maximize returns early while AllowedToOpen is false (aircraft selection): nothing opened.
             if (__instance == null || !DynamicMap.mapMaximized) return;
 
             if (!MfdPresentation.Expanded)
             {
-                // Restoring here happens with the map still maximised, so the map rect does
-                // have to be put back — unlike on Minimize, where vanilla has already done it.
                 Restore(onMinimize: false);
-                // The one faction key still needs its two-HQ selector in stock layout.
+
                 VanillaMfdRebuild.TryApply(FactionMfdMergePatch.Screen);
                 MfdScreenFinish.Ensure(__instance.maximizedMapCanvas);
                 return;
@@ -268,36 +229,14 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
         [HarmonyPatch(typeof(DynamicMap), nameof(DynamicMap.Minimize))]
         public static void MinimizePostfix(DynamicMap __instance)
         {
-            // Vanilla hides every screen on this path; enforce the invariant in case a
-            // custom screen's close callback is skipped, then restore the layout.
             MfdPanelDock.SyncSurfaceVisibility(__instance == null
                 ? null
                 : MapMfdLookup.Resolve(__instance.maximizedMapCanvas));
             Restore(onMinimize: true, dynamicMap: __instance);
         }
 
-        // ------------------------------------------------------------------------- map
-
-        /// <summary>
-        /// Move the map into the centre column.
-        ///
-        /// Only the *viewport* changes. The map root carries a <c>RectMask2D</c> over a much
-        /// larger content image, so resizing its rect shows more map at the same scale rather
-        /// than scaling what is there. That distinction matters: <c>mapScaleMaximized</c> is
-        /// public and looks like the obvious lever, but the value 900 is also written as a
-        /// literal inside <c>GetCursorCoordinates</c> and <c>LoadMapImage</c>. Changing the
-        /// field moves <c>mapDisplayFactor</c> — and therefore every icon — while those two
-        /// literals stay put, so icons and right-click waypoints would land at the wrong
-        /// world coordinates. Changing the rect leaves every coordinate path consistent.
-        ///
-        /// Cursor hit-testing and pan clamping both read the background rect, so they follow
-        /// this for free.
-        /// </summary>
         private static void ResizeMap(DynamicMap dynamicMap, MfdLayout.Columns columns)
         {
-            // The private mapRectTransform is this component's own RectTransform, and the
-            // private backgroundRectTransform is the public mapBackground's — so the whole
-            // relayout needs no reflection.
             var root = dynamicMap.GetComponent<RectTransform>();
             RectTransform background = dynamicMap.mapBackground != null
                 ? dynamicMap.mapBackground.rectTransform
@@ -333,18 +272,12 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             {
                 background.sizeDelta = size + new Vector2(BackgroundBleed, BackgroundBleed);
 
-                // MapFrame owns the viewport bezel, so the map bed needs only the unframed
-                // ground fade. The generated sprite already contains theme-ground pixels;
-                // tinting it with AvTheme.Ground again would multiply those colours into the
-                // muddy blue-green stain the stock screen used to show.
                 Image ground = dynamicMap.mapBackground;
                 ground.sprite = AvSprites.GroundGradient;
                 ground.type = Image.Type.Simple;
                 ground.color = new Color(1f, 1f, 1f, 0.68f);
             }
 
-            // Nothing but ClampToMapEdge reads mapScaleCurrent, and it uses it as a radius.
-            // The shorter side is the honest answer for a non-square viewport.
             dynamicMap.mapScaleCurrent = Mathf.Min(size.x, size.y);
 
             EnsureMapFrame(dynamicMap.maximizedMapCanvas, columns);
@@ -352,11 +285,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             Patches.GridLabelsPatch.RepositionCornerReadouts(dynamicMap.gridLabels);
         }
 
-        /// <summary>
-        /// Draw (or move) the map viewport's frame: a 1px hairline outline and four corner
-        /// ticks, matching the panel column's own frame. A canvas child rather than a child
-        /// of the map root, whose <c>RectMask2D</c> would clip it.
-        /// </summary>
         private static void EnsureMapFrame(Canvas canvas, MfdLayout.Columns columns)
         {
             if (canvas == null) return;
@@ -394,8 +322,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             rt.SetAsLastSibling();
         }
 
-        // ------------------------------------------------------------------------ rail
-
         private static void BuildRail(Canvas canvas, MfdLayout.Columns columns)
         {
             VirtualMFD mfd = MapMfdLookup.Resolve(canvas);
@@ -406,9 +332,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             List<Button> left = MapUiAccess.GetLeftButtons(mfd);
             List<Button> right = MapUiAccess.GetRightButtons(mfd);
 
-            // The whole stock bezel goes out of sight, spares included, and the rail builds
-            // a key of its own for every slot that drives a screen. The game re-activates
-            // its buttons on each map open; inside the rail's inactive stowage that shows nothing.
             Stow(left);
             Stow(right);
             MfdRail.Build(left, MapUiAccess.GetLeftScreens(mfd),
@@ -416,14 +339,11 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             HideEmptiedContainers();
         }
 
-        /// <summary>Move one bezel column's buttons into the rail's stowage, remembering where each belongs.</summary>
         private static void Stow(List<Button> source)
         {
             RectTransform stowage = MfdRail.Stowage;
             if (source == null || stowage == null) return;
 
-            // A screen hosted while the map is open clones its button next to a stowed
-            // sibling, so it is born in the stowage; it goes home to that sibling's column.
             Transform column = null;
             for (int i = 0; i < source.Count && column == null; i++)
             {
@@ -459,12 +379,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             return null;
         }
 
-        /// <summary>
-        /// Hide the backdrop of any bezel container the rail has emptied.
-        ///
-        /// Only containers that actually lost every button are hidden, so a column the rail
-        /// declined to adopt from keeps its frame.
-        /// </summary>
         private static void HideEmptiedContainers()
         {
             if (containers.Count > 0) return;
@@ -490,8 +404,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             {
                 Transform child = container.GetChild(i);
 
-                // Spares left in place but hidden do not count: a container holding only
-                // those is empty as far as anything on screen is concerned.
                 if (!child.gameObject.activeSelf) continue;
                 if (child.GetComponent<Button>() != null) return true;
             }
@@ -505,8 +417,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             return false;
         }
 
-        // ---------------------------------------------------------------------- panels
-
         private static void DockPanels(Canvas canvas, MfdLayout.Columns columns)
         {
             VirtualMFD mfd = MapMfdLookup.Resolve(canvas);
@@ -517,9 +427,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             MfdSinglePanelPatch.Reconcile(mfd);
         }
 
-        /// <summary>
-        /// Adapts column geometry to the active screen's visible width, or the token fallback.
-        /// </summary>
         public static void ReLayoutForActiveScreen(MFDScreen screen)
         {
             float targetWidth = screen != null && screen.isActive
@@ -536,7 +443,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             ReLayout(panelWidth);
         }
 
-        /// <summary>The panel column folded or opened: lay everything out again for the shown screen, even at an unchanged width.</summary>
         public static void ReLayoutNow()
         {
             MFDScreen screen = MfdSinglePanelPatch.ActiveScreen;
@@ -544,17 +450,10 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             ReLayout(currentPanelWidth);
         }
 
-        /// <summary>
-        /// Re-resolve grid and update map, rail and panel dock when the panel column widens.
-        /// </summary>
         public static void ReLayout(float panelWidth)
         {
             if (!applied || map == null || map.Root == null) return;
 
-            // The map root's nearest Canvas is the viewport itself (DynamicMap sits on
-            // MapCanvas), and this code has already resized that rect to the map column.
-            // Resolve against the canvas MaximizePostfix uses, or a relayout divided the
-            // already-shrunk viewport again (the panel-click map collapse).
             var dynamicMap = map.Root.GetComponent<DynamicMap>();
             Canvas canvas = dynamicMap != null ? dynamicMap.maximizedMapCanvas : null;
             if (canvas == null) canvas = map.Root.GetComponentInParent<Canvas>();
@@ -585,14 +484,8 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             MfdNewsTicker.Ensure(canvas, columns, CommandSettingsScope.Current);
         }
 
-        // --------------------------------------------------------------------- restore
-
         private static void Restore(bool onMinimize = false, DynamicMap dynamicMap = null)
         {
-            // The bezel goes home first, and whether or not the layout finished installing:
-            // its buttons wait inside the rail, so they must be back in their columns before
-            // the rail is destroyed. Backdrops lead, or a hidden frame would surround them.
-            // Each button returns with whatever active flag the game last gave it.
             for (int i = 0; i < containers.Count; i++) containers[i].Restore();
             containers.Clear();
             for (int i = 0; i < buttons.Count; i++) buttons[i].Restore();
@@ -602,9 +495,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 
             if (!applied)
             {
-                // Maximise can be interrupted while the UI is still coming up. The deck is
-                // independently owned, so clean it even if no complete map transaction was
-                // captured yet rather than leaving a root overlay canvas behind.
                 MfdMapDeck.Restore();
                 MfdScreenFinish.Restore();
                 return;
@@ -625,9 +515,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 
             MfdPanelDock.Restore();
 
-            // On Minimize, restore framing and minimap state cleanly back to the HUD anchor
-            // without canopy projection or stretched offsets.
-            // On the settings-off path (still maximized), Restore() puts everything back.
             if (onMinimize)
             {
                 map?.RestoreFraming(dynamicMap);
@@ -642,7 +529,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             appliedCanvasSize = Vector2.zero;
         }
 
-        /// <summary>Forget captured state at end of mission so the next scene re-snapshots.</summary>
         public static void Reset()
         {
             Restore();
@@ -672,4 +558,3 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
         }
     }
 }
-

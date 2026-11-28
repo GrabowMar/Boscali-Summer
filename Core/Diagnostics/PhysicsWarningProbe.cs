@@ -11,7 +11,6 @@ using UnityEngine.SceneManagement;
 
 namespace BoscaliSummer.Core.Diagnostics
 {
-    /// <summary>Explicit, bounded nomodkit attribution probe. It never skips or changes a physics call.</summary>
     public static class PhysicsWarningProbe
     {
         private const int Limit = 32;
@@ -191,7 +190,7 @@ namespace BoscaliSummer.Core.Diagnostics
                     { "message", message }, { "query", query?.Key ?? "no recorded candidate on this thread" },
                     { "scope", explicitScope ?? (canary ? "intentional canary" : "ordinary gameplay") },
                     { "api", query?.Api ?? "unknown" }, { "point", query == null ? "" : query.Point + query.Pose },
-                    // Actual warnings own their metadata budget, even after harmless candidates filled Queries.
+
                     { "shape", query == null || ReferenceEquals(query.Collider, null) ? "unknown" : Describe(query.Collider, main) },
                     { "thread", Thread.CurrentThread.ManagedThreadId }, { "stack", Clip(stack) },
                 });

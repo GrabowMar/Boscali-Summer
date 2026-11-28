@@ -2,11 +2,6 @@ using BepInEx.Configuration;
 
 namespace BoscaliSummer.Modules.Intel.Configuration
 {
-    /// <summary>
-    /// Intel's two switches. The master switch is read once at startup: a module that was
-    /// never installed cannot be switched on mid-mission. PreWarIntel is read when a mission's
-    /// pre-war seeding runs, 30 s after it starts.
-    /// </summary>
     internal sealed class IntelSettings
     {
         public ConfigEntry<bool> Enabled { get; }

@@ -1,6 +1,5 @@
 namespace BoscaliSummer.Modules.Comms.Domain
 {
-    /// <summary>How loud a comms item is. Decides its ink and its HUD tone; the words say the same.</summary>
     internal enum CommsTone : byte
     {
         Info = 0,
@@ -10,14 +9,12 @@ namespace BoscaliSummer.Modules.Comms.Domain
         Fun = 4,
     }
 
-    /// <summary>Who hears it: the sender's own side, or every player on the server.</summary>
     internal enum CommsChannel : byte
     {
         Team = 0,
         All = 1,
     }
 
-    /// <summary>One tactical ping type: a code for the map, a phrase for the feed, a glyph and a tone.</summary>
     internal readonly struct PingKind
     {
         public PingKind(string code, string phrase, string glyph, CommsTone tone, bool ring)
@@ -34,11 +31,9 @@ namespace BoscaliSummer.Modules.Comms.Domain
         public readonly string Glyph;
         public readonly CommsTone Tone;
 
-        /// <summary>Draw a threat ring under the glyph: an area, not a point, is what matters.</summary>
         public readonly bool Ring;
     }
 
-    /// <summary>A pen colour, as bytes so the rules and the wire never touch Unity.</summary>
     internal readonly struct PenInk
     {
         public PenInk(string name, byte r, byte g, byte b)
@@ -55,10 +50,6 @@ namespace BoscaliSummer.Modules.Comms.Domain
         public readonly byte B;
     }
 
-    /// <summary>
-    /// A canned radio call. Brevity first: the words a pilot would actually key, not prose.
-    /// A call that means "here" can drop a ping at the caller's own position.
-    /// </summary>
     internal readonly struct BrevityCall
     {
         public BrevityCall(string code, string meaning, CommsTone tone, int pingAtSelf = -1)
@@ -73,16 +64,11 @@ namespace BoscaliSummer.Modules.Comms.Domain
         public readonly string Meaning;
         public readonly CommsTone Tone;
 
-        /// <summary>Ping kind dropped at the caller's position, or -1 for a call without one.</summary>
         public readonly int PingAtSelf;
 
         public bool MarksPosition => PingAtSelf >= 0;
     }
 
-    /// <summary>
-    /// Every table the COMMS screen and its rules share. Indices are the wire values, so a
-    /// row is only ever appended, never inserted or reordered.
-    /// </summary>
     internal static class CommsCatalog
     {
         public const int PingAttack = 3;
@@ -98,12 +84,11 @@ namespace BoscaliSummer.Modules.Comms.Domain
             new PingKind("ATTACK", "ATTACK HERE", "attack", CommsTone.Caution, false),
             new PingKind("DEFEND", "DEFEND HERE", "defend", CommsTone.Friendly, true),
             new PingKind("RALLY", "RALLY HERE", "rally", CommsTone.Friendly, false),
-            // Not offered on the palette: the NEED SUPPORT and SPIKE calls drop these at the caller.
+
             new PingKind("HELP", "NEEDS SUPPORT", "help", CommsTone.Caution, true),
             new PingKind("SPIKE", "SPIKED", "spike", CommsTone.Danger, false),
         };
 
-        /// <summary>Ping kinds a player picks from; HELP and SPIKE only come from their calls.</summary>
         public const int PalettePings = 6;
 
         public static readonly PenInk[] Pens =
@@ -116,7 +101,6 @@ namespace BoscaliSummer.Modules.Comms.Domain
             new PenInk("PINK", 255, 110, 214),
         };
 
-        /// <summary>Stroke half-widths in screen pixels, by width index.</summary>
         public static readonly float[] PenWidths = { 1.1f, 1.9f, 3.2f };
 
         public static readonly string[] PenWidthNames = { "THIN", "MED", "THICK" };

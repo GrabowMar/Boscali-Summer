@@ -10,7 +10,6 @@ using Object = UnityEngine.Object;
 
 namespace BoscaliSummer.Modules.Megaplane
 {
-    /// <summary>Reads the forward bay slot for the scripted recovery proof without steering or repositioning its fighter.</summary>
     public static class MegaplaneRecoveryProbe
     {
         private const string PeerName = "Groza client recovery test";
@@ -93,7 +92,7 @@ namespace BoscaliSummer.Modules.Megaplane
                     "deck" => bay.DeckReady,
                     "released" => state == 2 && alive,
                     "recallable" => state == 2 && alive && capture == null,
-                    // At the marshal gate the fighter can already be clear of the bay. Bank once it has flown inside the gate.
+
                     "lineup" => phase == 1 && local.z > -165f,
                     "bolter" => phase == 4,
                     "captured" => state == 4 && !alive ? "captured" :

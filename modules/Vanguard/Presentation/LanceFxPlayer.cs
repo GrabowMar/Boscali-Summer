@@ -4,11 +4,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Vanguard.Presentation
 {
-    /// <summary>
-    /// Every peer with a screen: the through-shot streak, a cyan-white line from the first impact to the last pierced
-    /// point that fades in 0.45 s. Positions are world-anchored (GlobalPosition) and re-converted every frame after the
-    /// floating-origin shift (CameraStateManager.LateUpdate, order 2) so the line never flashes.
-    /// </summary>
     [DefaultExecutionOrder(1000)]
     internal sealed class LanceFxPlayer : MonoBehaviour, ISceneService
     {
@@ -76,15 +71,13 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
                 line.receiveShadows = false;
                 beams.Add(beam = new BeamLine { Line = line });
             }
-            else beam = beams[next++ % Pool]; // overwrite the oldest slot
+            else beam = beams[next++ % Pool];
             beam.A = a;
             beam.B = b;
             beam.At = Time.time;
             beam.Line.enabled = true;
         }
 
-        // "Universal Render Pipeline/Unlit" made with new Material() is opaque: switch it to additive transparent so the
-        // beam blends over the scene and fades to nothing instead of staying full brightness and popping off.
         internal static void MakeAdditive(Material m)
         {
             if (!m.shader.name.StartsWith("Universal Render Pipeline", System.StringComparison.Ordinal)) return;
@@ -115,9 +108,8 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
                 beam.Line.SetPosition(1, beam.B.ToLocalPosition());
                 beam.Line.startWidth = 0.35f * (1f - 0.5f * t);
                 beam.Line.endWidth = 0.05f;
-                // Additive, so the fade is the RGB scaled down (an opaque or additive shader ignores alpha); alpha follows for
-                // the alpha-blended Sprites/Default fallback.
-                var color = new Color(0.9f * 2.5f * alpha, 1.1f * 2.5f * alpha, 1.3f * 2.5f * alpha, alpha); // HDR white-cyan
+
+                var color = new Color(0.9f * 2.5f * alpha, 1.1f * 2.5f * alpha, 1.3f * 2.5f * alpha, alpha);
                 block.SetColor(BaseColor, color);
                 block.SetColor(Color0, color);
                 beam.Line.SetPropertyBlock(block);

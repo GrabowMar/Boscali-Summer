@@ -4,30 +4,23 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.SeaStructures.Domain
 {
-    /// <summary>One damage point of a sea structure: a spine (a section's core) or a local detail group.</summary>
     internal sealed class SeaPointPlan
     {
         public string Name;
         public int Section;
-        public int Parent = -1;          // index into the plan; -1 for the root spine
+        public int Parent = -1;
         public bool Spine;
         public bool Required = true;
-        public int[] Pieces;             // indices into the section's Pieces
-        public float Capacity = 100f;    // native UnitPart hit points
-        public float Toughness = 1f;     // 1 = donor hull armor; below 1 takes damage faster
-        public Vector3 Min, Max;         // section-local bounds of the point's geometry
+        public int[] Pieces;
+        public float Capacity = 100f;
+        public float Toughness = 1f;
+        public Vector3 Min, Max;
 
         public Vector3 Centre => (Min + Max) * 0.5f;
         public Vector3 Size => Max - Min;
         public int Triangles { get; internal set; }
     }
 
-    /// <summary>
-    /// Procedural damage graph for a sea structure. One spine per authored section owns its core pieces;
-    /// the remaining pieces are grouped into local detail points by logical assembly and proximity. The
-    /// plan is a pure function of the model: the same file produces the same points and parent order on
-    /// every peer, with no random numbers. Pinned by the offline tests.
-    /// </summary>
     internal static class SeaDamagePlanner
     {        public const int MaxPoints = 64;
         public const int MaxPerSection = 7;
@@ -38,7 +31,6 @@ namespace BoscaliSummer.Modules.SeaStructures.Domain
             var plans = new List<SeaPointPlan>(MaxPoints);
             if (layout == null || layout.Sections == null) return plans;
 
-            // Spines first, in section order (the model guarantees a parent precedes its child).
             var spine = new int[layout.Sections.Length];
             for (int s = 0; s < layout.Sections.Length; s++)
             {
@@ -52,8 +44,6 @@ namespace BoscaliSummer.Modules.SeaStructures.Domain
                 spine[s] = plans.Count - 1;
             }
 
-            // Detail points per section, parented to that section's spine. The flight deck stays one hull
-            // point: extra boxes on its landing surface would block native landing gear rays and AI approaches.
             for (int s = 0; s < layout.Sections.Length; s++)
             {
                 SeaSection section = layout.Sections[s];
@@ -69,8 +59,6 @@ namespace BoscaliSummer.Modules.SeaStructures.Domain
                         ToughnessOf(section, groups[g])));
             }
 
-            // Keep the byte-sized native part budget honest even on a future detailed model: merge the
-            // smallest detail into its parent until the cap holds. Spines are never merged.
             while (plans.Count > MaxPoints)
             {
                 int smallest = -1;
@@ -86,7 +74,7 @@ namespace BoscaliSummer.Modules.SeaStructures.Domain
                 Extend(parent, detail);
                 for (int i = 0; i < plans.Count; i++)
                     if (plans[i].Parent == smallest) plans[i].Parent = detail.Parent;
-                // Nothing is parented to a detail point by construction; repair anyway for the future.
+
                 for (int i = 0; i < plans.Count; i++)
                     if (plans[i].Parent > smallest) plans[i].Parent--;
                 plans.RemoveAt(smallest);
@@ -133,7 +121,7 @@ namespace BoscaliSummer.Modules.SeaStructures.Domain
                 if (best >= 0) { groups[best].Add(piece); continue; }
                 groups.Add(new List<int> { piece });
             }
-            // Near-boundary pieces that formed their own group fall back into the nearest one.
+
             while (groups.Count > cap)
             {
                 int smallest = 0;
@@ -202,7 +190,6 @@ namespace BoscaliSummer.Modules.SeaStructures.Domain
         }
     }
 
-    /// <summary>The same plan for a kind, computed once per peer from the embedded model.</summary>
     internal static class SeaDamagePlans
     {
         private static readonly List<SeaPointPlan>[] Cache = new List<SeaPointPlan>[2];

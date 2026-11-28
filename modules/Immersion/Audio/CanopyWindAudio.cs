@@ -5,12 +5,6 @@ using UnityEngine.Audio;
 
 namespace BoscaliSummer.Modules.Immersion.Audio
 {
-    /// <summary>
-    /// Cockpit aerodynamic slipstream and canopy wind rush sound.
-    /// Uses a shared recording, loaded when the cockpit first needs it.
-    /// Modulates volume, timbre and stereo balance with airspeed, rough air and lateral airflow.
-    /// Integrates with FxVoiceBus to adhere to loop voice limits.
-    /// </summary>
     internal sealed class CanopyWindAudio : MonoBehaviour
     {
         private const string VoiceId = "cockpit-wind";
@@ -113,7 +107,7 @@ namespace BoscaliSummer.Modules.Immersion.Audio
             Silence();
             if (windRoot != null) { Destroy(windRoot); windRoot = null; }
             windSource = null;
-            windClip = null; // SfxClips owns the shared recording.
+            windClip = null;
             windFilter = null;
             clipsReady = clipLoaded = false;
         }

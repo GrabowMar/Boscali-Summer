@@ -2,12 +2,6 @@ using System;
 
 namespace BoscaliSummer.Garrisons
 {
-    /// <summary>
-    /// Pure staging for occupied-shell damage: hits scar the rooftop nest's markings.
-    /// Staging is visual only: the siege floor holds until the nest dies.
-    /// Fractions are occupy-relative (damage sustained while garrisoned), so re-occupying a
-    /// battered building starts a fresh assessment instead of guessing vanilla max HP.
-    /// </summary>
     internal static class UrbanRuinMath
     {
         public const int StageIntact = 0;
@@ -29,6 +23,5 @@ namespace BoscaliSummer.Garrisons
             if (maxHp <= 0f) return 0f;
             return Math.Clamp(1f - currentHp / maxHp, 0f, 1f);
         }
-
     }
 }

@@ -11,10 +11,6 @@ namespace BoscaliSummer.Modules.Autopilot.Domain
         Final = 4
     }
 
-    /// <summary>
-    /// Rectangular carrier traffic: four gates before the existing winged final.
-    /// Distances are metres in runway-right coordinates. Pure.
-    /// </summary>
     internal static class CarrierPattern
     {
         public const float GateRadius = 250f;
@@ -35,11 +31,6 @@ namespace BoscaliSummer.Modules.Autopilot.Domain
             timeOnLeg >= LegTimeout ||
             (distanceToGate < GateRadius && headingErrorDeg < HeadingAlign);
 
-        /// <summary>
-        /// Gate in world metres relative to touchdown. <paramref name="landingDx"/> / Dz is the
-        /// landing-direction unit; <paramref name="side"/> is +1 right-hand / −1 left-hand.
-        /// Y is AGL above the deck.
-        /// </summary>
         public static void Gate(CarrierLeg leg, float landingDx, float landingDz, float side,
             out float x, out float y, out float z)
         {

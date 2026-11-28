@@ -5,30 +5,20 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Wing.Runtime
 {
-    /// <summary>Wing-owned private game access (landing destinations, hangar spawns). The radial wheel, its wedges and the MFD
-    /// resolve once in Core GameAccess. Local application policy blocks
-    /// publicizer tasks. Resolve at startup and disable unavailable integrations instead of throwing each frame.</summary>
     internal static partial class GameAccess
     {
-        // Read the native landing state's chosen airbase; a guessed nearest base may differ from the
-        // actual destination.
         private static AccessTools.FieldRef<AIPilotLandingState, Airbase> landingAirbaseRef;
         private static AccessTools.FieldRef<AIHeloLandingState, Airbase.VerticalLandingPoint>
             heloLandingPointRef;
 
-        /// <summary>Whether native landing destinations are readable.</summary>
         public static bool LandingDestinationAvailable { get; private set; }
 
-        // Read the private spawned prefab immediately after TrySpawnAircraft, before registry
-        // discovery.
         private static AccessTools.FieldRef<Hangar, GameObject> hangarSpawnedObjectRef;
 
-        /// <summary>Whether the hangar's spawned object is readable.</summary>
         public static bool HangarSpawnAvailable { get; private set; }
 
         public static void Initialise()
         {
-            // If landing reflection fails, omit the RTB map line.
             try
             {
                 landingAirbaseRef = Field<AIPilotLandingState, Airbase>("airbase");
@@ -57,7 +47,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
                     "). Hangar deliveries will wait for the unit registry.");
             }
 
-            // Optional and independent: flight fields for profiles, wind and the player autopilot.
             InitialiseFlight();
         }
 
@@ -74,9 +63,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             return member;
         }
 
-        // Landing accessors.
-
-        /// <summary>The field the game's jet landing state picked (null: none or unreadable).</summary>
         public static bool TryGetLandingAirbase(AIPilotLandingState state, out Airbase airbase)
         {
             airbase = null;
@@ -86,7 +72,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             return airbase != null;
         }
 
-        /// <summary>The pad the game's helicopter landing state picked (null: none or unreadable).</summary>
         public static bool TryGetLandingPad(AIHeloLandingState state, out Airbase.VerticalLandingPoint pad)
         {
             pad = null;

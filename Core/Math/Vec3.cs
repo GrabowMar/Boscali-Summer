@@ -2,8 +2,6 @@ using System;
 
 namespace BoscaliSummer.Core.Math
 {
-    /// <summary>Engine-free 3D vector in Unity's axes (x right/east, y up, z forward/north; left-handed).
-    /// The engine adapter converts to and from UnityEngine.Vector3 at the sensing/actuation boundary.</summary>
     internal readonly struct Vec3 : IEquatable<Vec3>
     {
         public readonly float X, Y, Z;
@@ -42,20 +40,17 @@ namespace BoscaliSummer.Core.Math
 
         public static float Dot(Vec3 a, Vec3 b) => a.X * b.X + a.Y * b.Y + a.Z * b.Z;
 
-        /// <summary>Same formula as UnityEngine.Vector3.Cross, so handedness matches the engine.</summary>
         public static Vec3 Cross(Vec3 a, Vec3 b) =>
             new Vec3(a.Y * b.Z - a.Z * b.Y, a.Z * b.X - a.X * b.Z, a.X * b.Y - a.Y * b.X);
 
         public static Vec3 Lerp(Vec3 a, Vec3 b, float t) => a + (b - a) * t;
 
-        /// <summary>Compass heading of the horizontal component, degrees clockwise from +z, in [0, 360).</summary>
         public static float HeadingDeg(Vec3 v)
         {
             float deg = (float)(System.Math.Atan2(v.X, v.Z) * 180.0 / System.Math.PI);
             return deg < 0f ? deg + 360f : deg;
         }
 
-        /// <summary>Horizontal vector of the given length pointing along a compass heading.</summary>
         public static Vec3 FromHeading(float headingDeg, float length = 1f)
         {
             double r = headingDeg * System.Math.PI / 180.0;

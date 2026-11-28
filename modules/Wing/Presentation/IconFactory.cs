@@ -6,7 +6,6 @@ using BoscaliSummer.Modules.Wing.Domain;
 using BoscaliSummer.Modules.Wing.Runtime;
 namespace BoscaliSummer.Modules.Wing.Presentation
 {
-    /// <summary>Cached white PNG silhouettes, tinted by their controls.</summary>
     internal static class IconFactory
     {
         private static readonly Dictionary<string, Sprite> cache = new Dictionary<string, Sprite>();
@@ -28,8 +27,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             return cache[key] = sprite;
         }
 
-        /// <summary>Copy the airframe map silhouette, falling back to its friendly icon, and remove opaque
-        /// backgrounds without modifying native map/HUD sprites.</summary>
         public static Sprite Aircraft(AircraftDefinition definition)
         {
             Sprite source = null;

@@ -9,11 +9,10 @@ using UnityEngine.Rendering.Universal;
 
 namespace BoscaliSummer.Modules.Performance.Runtime
 {
-    /// <summary>Lifetime and explicit opt-ins for savings in the existing renderer.</summary>
     internal sealed class RenderTuning : MonoBehaviour, ISceneService, IRenderTuning
     {
         private static RenderTuning live;
-        // Registration belongs to the relief's lifetime, independently of this service.
+
         private static Camera reliefCamera;
         private PerformanceSettings settings;
 
@@ -38,7 +37,6 @@ namespace BoscaliSummer.Modules.Performance.Runtime
         void IRenderTuning.RegisterReliefCamera(Camera camera) => RegisterReliefCamera(camera);
         void IRenderTuning.UnregisterReliefCamera(Camera camera) => UnregisterReliefCamera(camera);
 
-        // Feature callbacks, not GPU pass timings. The normal direct-draw relief path never calls this feature.
         internal static int ReliefAoCalls { get; private set; }
         internal static int ReliefAoSkipped { get; private set; }
         internal static bool ReliefCameraRegistered => reliefCamera != null;
@@ -76,7 +74,6 @@ namespace BoscaliSummer.Modules.Performance.Runtime
         }
     }
 
-    /// <summary>Omit only lighting AO on the registered unlit relief camera; never mutate a shared renderer feature.</summary>
     [HarmonyPatch]
     internal static class ReliefAmbientOcclusionPatch
     {
@@ -100,7 +97,7 @@ namespace BoscaliSummer.Modules.Performance.Runtime
         {
             if (AfterOpaque?.FieldType != typeof(bool) || feature == null || !FeatureType.IsInstanceOfType(feature)) return false;
             object settings = Settings.GetValue(feature);
-            // AfterOpaque multiplies the finished image, including unlit pixels, so preserve that mode.
+
             return settings != null && !(bool)AfterOpaque.GetValue(settings);
         }
 

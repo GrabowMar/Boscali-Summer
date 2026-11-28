@@ -6,13 +6,8 @@ using UnityEngine.UI;
 
 namespace BoscaliSummer.Modules.Comms.Presentation
 {
-    // Layout parts for the shared map's drawing tools.
     internal sealed partial class CommsMfdPanel
     {
-        /// <summary>
-        /// Keys on one column grid, so every row of a deck lines up with the rows above it. A key may span
-        /// several columns (the OFF key takes two), and a short last row keeps its columns instead of stretching.
-        /// </summary>
         private sealed class KeyGrid : AvPart
         {
             private readonly int columns;
@@ -58,10 +53,6 @@ namespace BoscaliSummer.Modules.Comms.Presentation
             }
         }
 
-        /// <summary>
-        /// The ink line: six swatches and the three line weights, each group under its own key that names the
-        /// choice in words (colour alone never carries it), the picked swatch ringed and ticked.
-        /// </summary>
         private sealed class InkDeck : AvPart
         {
             private const float SwatchW = 34f, Gap = 4f, Between = 14f, KeyH = 15f;
@@ -93,7 +84,6 @@ namespace BoscaliSummer.Modules.Comms.Presentation
                 Restyle();
             }
 
-            /// <summary>The two key lines, e.g. "INK · CYAN" and "LINE · MED".</summary>
             public void SetKeys(string ink, string line)
             {
                 AvText.Set(inkKey, ink);
@@ -127,7 +117,6 @@ namespace BoscaliSummer.Modules.Comms.Presentation
             }
         }
 
-        /// <summary>One clickable ink swatch: the pen's own colour (data) in a frame; the picked one is ringed in the select colour and ticked.</summary>
         private sealed class PenSwatch : AvPart
         {
             private readonly AvFrame frame;
@@ -151,7 +140,6 @@ namespace BoscaliSummer.Modules.Comms.Presentation
 
             public bool Selected { get => selected; set { if (selected == value) return; selected = value; Restyle(); } }
 
-            /// <summary>Hover help shown in the console footer.</summary>
             public string Help { set => AvHelpTip.Attach(frame.gameObject, value); }
 
             public override float Measure(float width) => AvGridTokens.Row;
@@ -170,11 +158,10 @@ namespace BoscaliSummer.Modules.Comms.Presentation
                 frame.Stroke = selected ? 2.25f : 0.65f;
                 frame.Paint(ink, stroke);
                 frame.SetVerticesDirty();
-                // The tick is dark ink on a bright swatch: every pen colour is light.
+
                 tick.color = AvStyleHost.FuiColor("ground", AvTheme.Ground);
                 tick.enabled = selected;
             }
         }
-
     }
 }

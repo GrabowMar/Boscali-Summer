@@ -15,10 +15,8 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
         public bool Contains(float now) => now >= StartAt && now <= EndAt;
     }
 
-    /// <summary>Two circular reference orbits and the time at which a pending transfer switches between them. Coordinates name ground-track nodes.</summary>
     internal readonly struct GeoBird
     {
-        // The legacy percentage helpers remain for callers which have not installed the orbit view.
         public const float Slew = 0.011f, BurnBase = 1.5f, BurnPerUnit = 36f;
 
         public readonly float FromU, FromV, ToU, ToV;
@@ -28,7 +26,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
         public readonly BirdKind Payload;
         public readonly int OrbitRevision;
 
-        // A position-only value is a coarse track or an unlaunched preview. It carries no orbital elements.
         public GeoBird(float u, float v, float fuel, SatelliteBus bus = SatelliteBus.Balanced) : this(u, v, u, v, 0f, fuel, bus) { }
 
         public GeoBird(float fromU, float fromV, float toU, float toV, float departAt, float fuel, SatelliteBus bus = SatelliteBus.Balanced)
@@ -42,7 +39,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
             FromEpochAt = fromEpochAt; EpochAt = epochAt; ArrivalAt = arrivalAt; OrbitRevision = orbitRevision;
         }
 
-        /// <summary>Map height over width, set from the shared theatre frame by the host and peers.</summary>
         public static float Aspect = 1f;
 
         public bool Orbital => OrbitRevision > 0;
@@ -91,7 +87,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
             v += y * distance / Aspect;
         }
 
-        /// <summary>The current sub-satellite point, including the old track while a transfer remains underway.</summary>
         public bool Covers(float now, float u, float v, float radius)
         {
             Project(now, out float x, out float y);

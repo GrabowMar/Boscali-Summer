@@ -3,8 +3,6 @@ using BoscaliSummer.Core.Math;
 
 namespace BoscaliSummer.Fire
 {
-    // A jittered lattice provides local Voronoi neighbours without a world-sized grid.
-    // Cells are built only on ignition; all clients recover the same polygon from its seed.
     internal sealed class FireFrontCell
     {
         internal const float Spacing = 28f;

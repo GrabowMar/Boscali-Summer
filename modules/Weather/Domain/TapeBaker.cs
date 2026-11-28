@@ -3,28 +3,21 @@ using System.Collections.Generic;
 
 namespace BoscaliSummer.Modules.Weather.Domain
 {
-    /// <summary>
-    /// The bake of spec 7.2: a tape's keyframes become the 4096-texel array the CPU samples and the shader texture is uploaded from. Each texel is the
-    /// exact smoothstep blend of the keyframes either side of the nearest boundary; the genus is that of the keyframe on the near side of the ramp
-    /// midpoint, the cumulus level is recomputed from the blended cover and capacity (never lerped), and the horizon deck altitude is the length-weighted
-    /// median of the low bases over the tape. The baked array is truth: nothing else evaluates the smoothstep.
-    /// </summary>
     internal static class TapeBaker
     {
-        /// <summary>The library default deck of a tape with no low layer anywhere: base 1500 m + 0.4 * 500 m (spec 7.3).</summary>
         public const float DefaultDeckAltitude = 1700f;
 
         public static BakedTape Bake(WeatherTape tape)
         {
             TapeKeyframe[] k = tape.Keyframes;
             var baked = new BakedTape(BakedTape.FullTexels);
-            // s only grows, so both searches resume where the last texel left them (a keyframe passed for one s is passed for every larger s: same answers as a scan from the start).
+
             int rampFrom = 1, plateauFrom = 0;
-            // The level is a pure function of the two covers, and a plateau repeats them for hundreds of texels: remember the last pair (by bits).
+
             int coverBits = 0, capacityBits = 0;
             float level = 0f;
             bool haveLevel = false;
-            // The ends of the ramp being baked (see SkyParams.LerpEnds): the same for all its texels.
+
             int endsOf = -1;
             SkyParams endA = default, endB = default;
             for (int i = 0; i < baked.Texels; i++)
@@ -60,15 +53,12 @@ namespace BoscaliSummer.Modules.Weather.Domain
             return baked;
         }
 
-        /// <summary>The keyframe whose ramp contains s, or -1 when s lies on a plateau. Ramps never overlap (the generator keeps segments at least half the sum of their ramps).</summary>
         public static int RampAt(TapeKeyframe[] k, float s)
         {
             int from = 1;
             return RampAt(k, s, ref from);
         }
 
-        /// <summary><see cref="RampAt(TapeKeyframe[], float)"/> for a caller whose s never decreases: <paramref name="from"/> is the first keyframe the scan has not yet passed (start at 1).
-        /// A keyframe passed for one s (s at or past its ramp's start and end) is passed for every larger s, so resuming there finds the same ramp.</summary>
         public static int RampAt(TapeKeyframe[] k, float s, ref int from)
         {
             for (int i = from; i < k.Length; i++)
@@ -80,21 +70,18 @@ namespace BoscaliSummer.Modules.Weather.Domain
             return -1;
         }
 
-        /// <summary>The keyframe that holds at s outside any ramp: the last whose ramp has ended.</summary>
         public static int PlateauAt(TapeKeyframe[] k, float s)
         {
             int j = 0;
             return PlateauAt(k, s, ref j);
         }
 
-        /// <summary><see cref="PlateauAt(TapeKeyframe[], float)"/> for a caller whose s never decreases: <paramref name="j"/> (start at 0) is where the last call ended, and the scan resumes there.</summary>
         public static int PlateauAt(TapeKeyframe[] k, float s, ref int j)
         {
             while (j + 1 < k.Length && s >= k[j + 1].RampEnd) j++;
             return j;
         }
 
-        /// <summary>H = length-weighted median low CloudBase over the keyframes that have a low layer + 0.4 * the median low depth (DeckTop - CloudBase).</summary>
         public static float DeckAltitude(TapeKeyframe[] k)
         {
             var bases = new List<KeyValuePair<float, float>>();

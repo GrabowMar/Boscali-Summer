@@ -13,11 +13,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Nation.Runtime
 {
-    /// <summary>
-    /// The nation layer's owner. Host: one <see cref="NationBook"/> and one <see cref="PoliticsBook"/> per faction over the vanilla economy
-    /// (the game's factory buildings, its stock dictionaries and faction funds), ticked once a second; the staff runs every faction every 30 s.
-    /// Client: a mirror of the local faction's snapshot. Screens read <see cref="INationView"/>, the convoy owners <see cref="INationModifiers"/>.
-    /// </summary>
     internal sealed partial class NationService : MonoBehaviour, ISceneService, INationView, INationModifiers
     {
         private static readonly string[] Missions = { "Escalation", "Terminal Control", "Domination", "WarBox" };
@@ -41,22 +36,22 @@ namespace BoscaliSummer.Modules.Nation.Runtime
             public readonly List<UnitDefinition> Rows = new List<UnitDefinition>(NationRules.MaxStockRows);
             public readonly int[] Stock = new int[NationRules.MaxStockRows], Target = new int[NationRules.MaxStockRows];
             public readonly bool[] Air = new bool[NationRules.MaxStockRows];
-            /// <summary>Vehicles made and not yet sent: a convoy draws from here (the game's own vehicle stock deploys at once, so it cannot hold them).</summary>
+
             public readonly int[] Reserve = new int[NationRules.MaxStockRows];
             public readonly Dictionary<int, PlantRef> Plants = new Dictionary<int, PlantRef>(NationRules.MaxPlants);
             public readonly NationView View = new NationView();
             public int FreeBuilds;
-            public Vector3 Site;      // GLOBAL metres, valid while Book.Building
+            public Vector3 Site;
             public Quaternion SiteRotation = Quaternion.identity;
             public float Charged;
             public float LastFunds = -1f, NextIncome;
             public NationOutcome LastRefusal;
             public int Initial = -1;
-            /// <summary>GENERAL OFFENSIVE's objective while it runs (taking it pays war support back).</summary>
+
             public Airbase OffensiveAt;
-            /// <summary>The airbase this side lost last (COUNTERATTACK).</summary>
+
             public Airbase LastLost;
-            /// <summary>The enemy plant our SABOTAGE stopped (destroying it pays), until when.</summary>
+
             public int SabotagedPlant;
             public float SabotagedUntil;
         }
@@ -86,7 +81,6 @@ namespace BoscaliSummer.Modules.Nation.Runtime
             live = this;
         }
 
-        /// <summary>True for a factory whose production this layer does itself (see <c>NationFactoryPatch</c>).</summary>
         internal static bool Manages(Factory factory) => live != null && factory != null && live.managed.Contains(factory);
 
         public void ResetForScene()
@@ -114,8 +108,6 @@ namespace BoscaliSummer.Modules.Nation.Runtime
             if (live == this) live = null;
         }
 
-        // ---- The contracts ---------------------------------------------------------------------------
-
         public bool Active => layerOn && Local != null;
 
         public NationView Local
@@ -137,7 +129,6 @@ namespace BoscaliSummer.Modules.Nation.Runtime
             return Answer(Apply(hq, player, verb, a, b));
         }
 
-        /// <summary>Records an answer for the local player (the host's own, or the host's reply on a client).</summary>
         internal NationOutcome Answer(NationOutcome outcome)
         {
             LastOutcome = outcome;
@@ -147,8 +138,6 @@ namespace BoscaliSummer.Modules.Nation.Runtime
 
         public bool CanSupply(FactionHQ hq, Faction.ConvoyGroup group) => Covers(hq, group);
 
-        // ---- Convoys draw on the vehicle reserve -------------------------------------------------------
-
         private static bool Row(Side side, UnitDefinition type, out int row)
         {
             for (row = 0; row < side.Rows.Count; row++) if (!side.Air[row] && side.Rows[row] == type) return true;
@@ -156,7 +145,6 @@ namespace BoscaliSummer.Modules.Nation.Runtime
             return false;
         }
 
-        /// <summary>True when the reserve holds every vehicle of the group, and wherever the layer does not run this faction.</summary>
         internal static bool Covers(FactionHQ hq, Faction.ConvoyGroup group)
         {
             if (live == null || !live.layerOn || hq == null || group?.Constituents == null || !live.sides.TryGetValue(hq, out Side side) || side.Rows.Count == 0) return true;
@@ -165,7 +153,6 @@ namespace BoscaliSummer.Modules.Nation.Runtime
             return true;
         }
 
-        /// <summary>The group leaves: its vehicles come out of the reserve (never below zero, so a free or scripted convoy still goes).</summary>
         internal static void Draw(FactionHQ hq, Faction.ConvoyGroup group)
         {
             if (live == null || !live.layerOn || hq == null || group?.Constituents == null || !live.sides.TryGetValue(hq, out Side side)) return;
@@ -178,8 +165,6 @@ namespace BoscaliSummer.Modules.Nation.Runtime
         {
             if (live != null && live.net != null) live.net.Reply(player, outcome);
         }
-
-        // ---- Client mirror ---------------------------------------------------------------------------
 
         internal void Receive(byte[] payload, int count)
         {
@@ -217,8 +202,6 @@ namespace BoscaliSummer.Modules.Nation.Runtime
                 mirror.Plants[i] = p;
             }
         }
-
-        // ---- Tick ------------------------------------------------------------------------------------
 
         private void Update()
         {
@@ -281,14 +264,13 @@ namespace BoscaliSummer.Modules.Nation.Runtime
             }
         }
 
-        /// <summary>The faction's producible types and their targets (the mission's own stock), then the starting-stock cut, once.</summary>
         private bool Seed(Side side)
         {
             seed.Clear();
             FactionHQ hq = side.Owner;
             foreach (var pair in hq.AircraftSupply) if (pair.Key != null && pair.Value.Count > 0) seed.Add(new KeyValuePair<UnitDefinition, int>(pair.Key, pair.Value.Count));
             int aircraft = seed.Count;
-            // Vehicle lines are what the faction's convoy groups are made of; a line's target is two of the largest group's worth.
+
             List<Faction.ConvoyGroup> groups = hq.faction != null ? hq.faction.GetConvoyGroups() : null;
             if (groups != null)
                 foreach (Faction.ConvoyGroup group in groups)
@@ -337,7 +319,6 @@ namespace BoscaliSummer.Modules.Nation.Runtime
             };
         }
 
-        /// <summary>Drops dead or captured plants and adopts every live production factory building, mission-placed or built here.</summary>
         private void Adopt()
         {
             foreach (Side side in sides.Values)
@@ -360,17 +341,16 @@ namespace BoscaliSummer.Modules.Nation.Runtime
                 if (!sides.TryGetValue(building.NetworkHQ, out Side side) || side.Plants.Count >= NationRules.MaxPlants) continue;
                 int id = building.GetInstanceID();
                 if (side.Plants.ContainsKey(id) || !building.TryGetComponent(out Factory factory)) continue;
-                // Big missions place more factories than the layer runs: it takes the first MissionPlants of them (the rest stay the game's own),
-                // which leaves room under the cap for the ones a faction builds.
+
                 bool ours = building.NetworkUniqueName != null && building.NetworkUniqueName.StartsWith(PlantName, StringComparison.Ordinal);
                 if (!ours && side.Plants.Count >= MissionPlants) continue;
-                // A warhead plant (no unit, an interval) stays the game's own.
+
                 if (factory.ProductionUnit == null && factory.ProductionInterval > 0f) continue;
                 side.Plants.Add(id, new PlantRef { Unit = building, Factory = factory, Baseline = Mathf.Max(1f, Health(building)) });
                 side.Book.AddPlant(id);
                 managed.Add(factory);
             }
-            // The first census is what the mission gave: those plants never count against the slots.
+
             foreach (Side side in sides.Values) if (side.Initial < 0 && side.Rows.Count > 0) side.Initial = side.Plants.Count;
         }
 
@@ -383,8 +363,6 @@ namespace BoscaliSummer.Modules.Nation.Runtime
                 if (parts[i] != null && !parts[i].IsDetached() && float.IsFinite(parts[i].hitPoints)) total += Mathf.Max(0f, parts[i].hitPoints);
             return float.IsFinite(total) ? total : 0f;
         }
-
-        // ---- Effects ---------------------------------------------------------------------------------
 
         private void Effect(Side side, NationEvent e)
         {
@@ -404,8 +382,6 @@ namespace BoscaliSummer.Modules.Nation.Runtime
             }
         }
 
-        // ponytail: income law as a correction on the treasury's own growth, once a minute. The game has no single income call to
-        // scale, so a minute in which the faction spent more than it earned is simply not corrected; hook the real sources if that matters.
         private void Income(Side side, float now)
         {
             if (now < side.NextIncome) return;
@@ -417,9 +393,6 @@ namespace BoscaliSummer.Modules.Nation.Runtime
             side.LastFunds = funds + bonus;
         }
 
-        // ---- Building a factory ------------------------------------------------------------------------
-
-        /// <summary>The staff's build, with the refusal said once per reason so a faction that cannot build is not a silent one.</summary>
         private bool StaffBuild(Side side, in NationWorld w, float now, bool free)
         {
             NationOutcome outcome = TryBuild(side, w, now, free);
@@ -461,10 +434,6 @@ namespace BoscaliSummer.Modules.Nation.Runtime
             return factoryDefinition;
         }
 
-        /// <summary>
-        /// Dry level ground on a ring round the rear-most held land airbase (the one farthest from any airbase the faction does not hold).
-        /// </summary>
-        // ponytail: at most 36 footprint tests, only when a build starts; walk more rings if maps turn out cramped.
         private bool FindSite(Side side, out Vector3 global, out Quaternion rotation)
         {
             global = default;
@@ -502,7 +471,6 @@ namespace BoscaliSummer.Modules.Nation.Runtime
             return false;
         }
 
-        /// <summary>The footprint settled on terrain: centre and four corners dry and within 3 m of each other, nothing in the volume.</summary>
         private static bool Place(UnitDefinition definition, Vector3 desired, Quaternion rotation, out Vector3 position)
         {
             position = default;
@@ -526,7 +494,7 @@ namespace BoscaliSummer.Modules.Nation.Runtime
             if (definition == null || spawner == null || !spawner.IsServer) return false;
             Vector3 local = new GlobalPosition(side.Site.x, side.Site.y, side.Site.z).ToLocalPosition();
             Quaternion rotation = side.SiteRotation;
-            // The ground may have been taken since the build began: look again before giving up.
+
             if (!Place(definition, local, rotation, out Vector3 point))
             {
                 if (!FindSite(side, out Vector3 global, out rotation)) return false;
@@ -540,9 +508,6 @@ namespace BoscaliSummer.Modules.Nation.Runtime
             return true;
         }
 
-        // ---- What the game and the screens see -----------------------------------------------------------
-
-        /// <summary>Keeps the factory's own replicated fields telling the truth, so the game's map tooltip shows the line.</summary>
         private static void SyncFactories(Side side)
         {
             foreach (Plant plant in side.Book.Plants)
@@ -599,9 +564,6 @@ namespace BoscaliSummer.Modules.Nation.Runtime
             FillPolitics(side, now);
         }
 
-        // ---- Verbs (host) ----------------------------------------------------------------------------
-
-        /// <summary>A faction member's request, judged by the books. <paramref name="player"/> null is the host's own console.</summary>
         internal NationOutcome Apply(FactionHQ hq, Player player, NationVerb verb, int a, int b)
         {
             if (!layerOn || !GameAccess.IsServer()) return NationOutcome.Off;
@@ -648,9 +610,6 @@ namespace BoscaliSummer.Modules.Nation.Runtime
             catch (Exception) { return "PILOT"; }
         }
 
-        // ---- For the net -----------------------------------------------------------------------------
-
-        /// <summary>The faction's snapshot when it changed (or <paramref name="force"/>); clears the change mark.</summary>
         internal bool TryPack(FactionHQ hq, bool force, out byte[] bytes)
         {
             bytes = null;

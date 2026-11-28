@@ -6,18 +6,10 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Progression.Presentation
 {
-    /// <summary>
-    /// Local squadron-emblem art: textures of the procedural <see cref="EmblemRaster"/> drawing
-    /// plus a bounded picker for user-supplied PNGs. Nothing is ever bundled or downloaded; files
-    /// are read only from the canonical config folder.
-    /// </summary>
     internal static class EmblemRenderer
     {
-        /// <summary>Card sprites: twice the largest size a panel shows them at.</summary>
         public const int CardSize = 128;
 
-        /// <summary>Tail markings: twice the livery atlas's texel density on the largest fin, so the bake only ever
-        /// samples the drawing down and a keyline stays a keyline.</summary>
         public const int PaintSize = 512;
 
         private const int MaximumCachedDesigns = 64;
@@ -38,7 +30,6 @@ namespace BoscaliSummer.Modules.Progression.Presentation
             }
         }
 
-        /// <summary>Bounded PNG scan. Missing folder means no custom art, never an error.</summary>
         public static string[] ScanFiles()
         {
             try
@@ -62,11 +53,6 @@ namespace BoscaliSummer.Modules.Progression.Presentation
             catch (Exception) { return Array.Empty<string>(); }
         }
 
-        /// <summary>
-        /// Shared, cached card sprite for a design that does not change under its viewer: the
-        /// hostile crests. The oldest entry is destroyed once 64 are held, so a design the player
-        /// is still editing must use an <see cref="EmblemCanvas"/> instead.
-        /// </summary>
         public static Sprite Procedural(EmblemDesign design)
         {
             if (designs.TryGetValue(design, out Sprite cached) && cached != null) return cached;
@@ -86,7 +72,6 @@ namespace BoscaliSummer.Modules.Progression.Presentation
             return sprite;
         }
 
-        /// <summary>The pixels of a flat, unshaded marking for metal. Pure arithmetic: safe on a worker thread.</summary>
         public static byte[] PaintPixels(EmblemDesign design, EmblemFinish finish)
         {
             var pixels = new byte[PaintSize * PaintSize * 4];
@@ -94,7 +79,6 @@ namespace BoscaliSummer.Modules.Progression.Presentation
             return pixels;
         }
 
-        /// <summary>Uploads <see cref="PaintPixels"/>. The caller owns and destroys the texture.</summary>
         public static Texture2D PaintTexture(byte[] pixels)
         {
             Texture2D texture = Blank(PaintSize, "BoscaliEmblemPaint");
@@ -130,8 +114,6 @@ namespace BoscaliSummer.Modules.Progression.Presentation
                 hideFlags = HideFlags.HideAndDontSave,
             };
 
-        /// <summary>User PNG, bounded by size and count; cached sprites are never destroyed
-        /// because a live panel may still display one, so the cache simply stops growing.</summary>
         public static Sprite File(string path)
         {
             if (string.IsNullOrEmpty(path)) return null;
@@ -162,11 +144,6 @@ namespace BoscaliSummer.Modules.Progression.Presentation
         }
     }
 
-    /// <summary>
-    /// One reusable card sprite for a design that changes under its viewer: the player's own
-    /// emblem and each proof on the STUDIO sheet. Redrawing in place keeps a long editing session
-    /// at a fixed handful of textures.
-    /// </summary>
     internal sealed class EmblemCanvas
     {
         private Texture2D texture;

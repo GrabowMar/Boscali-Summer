@@ -5,11 +5,6 @@ using UnityEngine.Audio;
 
 namespace BoscaliSummer.Modules.Immersion.Audio
 {
-    /// <summary>
-    /// Recorded airframe creaks, fired when specific-force
-    /// jerk spikes (hard pull, buffet onset, touchdown thump) with a cooldown so it seasons without nagging.
-    /// Uses FxVoiceBus to adhere to the client FX voice budget.
-    /// </summary>
     internal sealed class AirframeAudio : MonoBehaviour
     {
         private AudioSource creakSource;
@@ -22,7 +17,6 @@ namespace BoscaliSummer.Modules.Immersion.Audio
         private float cooldown;
         private readonly System.Random rng = new System.Random(9182);
 
-        /// <summary>Creaks fired since the scene loaded (automation readout).</summary>
         public int Creaks { get; private set; }
         internal bool IsPlaying => creakSource != null && creakSource.isPlaying;
 
@@ -53,7 +47,6 @@ namespace BoscaliSummer.Modules.Immersion.Audio
             float volume = ImmersionMath.CreakVolume(jerk);
             if (volume <= 0f) return;
 
-            // Check global client FX voice bus allocation
             creakSource.pitch = 0.75f + (float)rng.NextDouble() * 0.5f;
             if (!FxVoiceBus.TryOneShot(creakClip.length / creakSource.pitch)) return;
             creakSource.PlayOneShot(creakClip, volume * masterVolume);
@@ -83,7 +76,7 @@ namespace BoscaliSummer.Modules.Immersion.Audio
         {
             Silence();
             if (creakSource != null) { Destroy(creakSource); creakSource = null; }
-            creakClip = null; // SfxClips owns the shared recording.
+            creakClip = null;
             clipsReady = clipLoaded = false;
         }
 

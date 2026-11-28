@@ -3,18 +3,17 @@ using BoscaliSummer.Core.Contracts;
 
 namespace BoscaliSummer.Modules.Nation.Domain
 {
-    /// <summary>What the host read from the game for one faction this tick. Arrays are shared scratch; only the first <see cref="Rows"/> entries count.</summary>
     internal struct NationWorld
     {
         public int[] Stock, Target;
         public bool[] Aircraft;
         public int Rows;
         public int HeldAirbases;
-        /// <summary>Plants the mission itself gave the faction (they never count against the slots).</summary>
+
         public int InitialPlants;
         public float Funds, Stability;
         public int Escalation;
-        /// <summary>Host settings: the base factory price and the base build time.</summary>
+
         public float FactoryCost, BuildSeconds;
     }
 
@@ -23,9 +22,9 @@ namespace BoscaliSummer.Modules.Nation.Domain
     internal struct NationEvent
     {
         public NationEventKind Kind;
-        /// <summary>The plant id for <see cref="NationEventKind.Produced"/>.</summary>
+
         public int A;
-        /// <summary>The stock row for <see cref="NationEventKind.Produced"/>.</summary>
+
         public int B;
     }
 
@@ -35,17 +34,13 @@ namespace BoscaliSummer.Modules.Nation.Domain
         public LineKind Kind;
         public int Row = -1;
         public bool Pinned, Resting;
-        /// <summary>Mission time of the next unit; 0 = start the clock on the next tick.</summary>
+
         public float NextAt;
         public float Interval;
-        /// <summary>An enemy SABOTAGE stops the plant until this mission time.</summary>
+
         public float RaidedUntil;
     }
 
-    /// <summary>
-    /// One faction's economy on the host: the two laws and the plants with their lines. Every verb judges itself and returns a
-    /// <see cref="NationOutcome"/>. Politics (war support, doctrine, decisions, the cabinet) is the faction's <see cref="PoliticsBook"/>.
-    /// </summary>
     internal sealed class NationBook
     {
         public EconomyPolicy Economy = EconomyPolicy.Balanced;
@@ -53,10 +48,10 @@ namespace BoscaliSummer.Modules.Nation.Domain
         public float EconomyLockUntil, PriorityLockUntil;
         public bool Building;
         public float BuildStart, BuildEnd;
-        /// <summary>What politics adds to production right now (SURGE PRODUCTION, LOOK AWAY); 1 = nothing.</summary>
+
         public float Boost = 1f;
         public readonly List<Plant> Plants = new List<Plant>(NationRules.MaxPlants);
-        /// <summary>Set by anything a client would see; the owner clears it when it has sent a snapshot.</summary>
+
         public bool Dirty = true;
 
         public Plant Find(int id)
@@ -107,7 +102,6 @@ namespace BoscaliSummer.Modules.Nation.Domain
             return NationOutcome.Ok;
         }
 
-        /// <summary>A pilot's line for one plant; it stays until un-pinned or the plant dies. <paramref name="rows"/> bounds the row.</summary>
         public NationOutcome SetLine(int plantId, LineKind kind, int row, bool aircraft, int rows)
         {
             Plant plant = Find(plantId);
@@ -131,7 +125,6 @@ namespace BoscaliSummer.Modules.Nation.Domain
             return NationOutcome.Ok;
         }
 
-        /// <summary>Begins a factory. <paramref name="charged"/> is what the caller takes from the treasury (0 when free or refused).</summary>
         public NationOutcome StartBuild(float now, in NationWorld w, bool free, out float charged)
         {
             charged = 0f;
@@ -147,7 +140,6 @@ namespace BoscaliSummer.Modules.Nation.Domain
             return NationOutcome.Ok;
         }
 
-        /// <summary>Advances the clocks. Produced units are counted into <c>w.Stock</c> as they are emitted, so one tick never overshoots a target.</summary>
         public void Tick(float now, in NationWorld w, List<NationEvent> events)
         {
             if (Building && now >= BuildEnd)
@@ -164,7 +156,7 @@ namespace BoscaliSummer.Modules.Nation.Domain
                 if (plant.Kind != LineKind.Aircraft && plant.Kind != LineKind.Vehicle) { plant.Resting = false; continue; }
                 if (plant.Row < 0 || plant.Row >= w.Rows) { plant.Kind = LineKind.Idle; plant.Row = -1; Dirty = true; continue; }
                 plant.Interval = NationRules.UnitSeconds(plant.Kind == LineKind.Aircraft) / (output > 0.1f ? output : 0.1f);
-                if (now < plant.RaidedUntil) { plant.NextAt = now + plant.Interval; continue; }   // a raided plant restarts its clock when the raid ends
+                if (now < plant.RaidedUntil) { plant.NextAt = now + plant.Interval; continue; }
                 if (plant.NextAt <= 0f) plant.NextAt = now + plant.Interval;
                 int target = w.Target[plant.Row] > 0 ? w.Target[plant.Row] : 1;
                 bool resting = w.Stock[plant.Row] >= (plant.Pinned ? target * 2 : target);
@@ -178,10 +170,8 @@ namespace BoscaliSummer.Modules.Nation.Domain
         }
     }
 
-    /// <summary>The staff: the default answer to every economic decision, for AI factions and for humans who never open the page.</summary>
     internal static class AutoStaff
     {
-        /// <summary>Runs the staff's pass. True when it wants a factory built now (the owner checks the ground and pays).</summary>
         public static bool Run(NationBook book, in NationWorld w, float now)
         {
             float cost = w.FactoryCost > 0f ? w.FactoryCost : NationRules.FactoryCost;
@@ -203,10 +193,6 @@ namespace BoscaliSummer.Modules.Nation.Domain
 
         private static readonly int[] assigned = new int[NationRules.MaxStockRows];
 
-        /// <summary>
-        /// Points every un-pinned plant at the largest relative shortage, weighted 2:1 by PRIORITY. A plant whose line still has a
-        /// shortage keeps it (no thrash); one plant goes to CONSTRUCTION while a factory is being built.
-        /// </summary>
         public static void AssignLines(NationBook book, in NationWorld w)
         {
             int rows = w.Rows < assigned.Length ? w.Rows : assigned.Length;
@@ -248,7 +234,6 @@ namespace BoscaliSummer.Modules.Nation.Domain
             }
         }
 
-        /// <summary>Relative shortage of a row after the plants already on it, times the priority weight; 0 or less = no plant wanted.</summary>
         private static float Need(in NationWorld w, int row, PriorityPolicy priority)
         {
             int target = w.Target[row];

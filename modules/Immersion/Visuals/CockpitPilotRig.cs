@@ -5,7 +5,6 @@ using BoscaliSummer.Modules.Immersion.Configuration;
 
 namespace BoscaliSummer.Modules.Immersion.Visuals
 {
-    // An owned visual skeleton, with a dedicated cockpit mesh and the full native reflection mesh.
     internal sealed class CockpitPilotRig
     {
         private const int MaxNodes = 64;
@@ -160,8 +159,7 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
             if (source == null || replacement == null || source.name != "pilot" || source.vertexCount != 3814 ||
                 replacement.subMeshCount != 1 || bones.Length != NativeBoneNames.Length) return false;
             for (int i = 0; i < bones.Length; i++) if (bones[i].name != NativeBoneNames[i]) return false;
-            // Skinning bind matrices remain CPU-accessible even when native vertex buffers are unreadable.
-            // Compare once at bind, never read back or bake native geometry in the update loop.
+
             Matrix4x4[] original = source.bindposes, derived = replacement.bindposes;
             if (original.Length != 16 || derived.Length != 16) return false;
             for (int i = 0; i < 16; i++)
@@ -170,7 +168,6 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
             return true;
         }
 
-        // Switching touches only the owned headless body. Native pilots and the reflection stay native.
         internal void SetModel(PilotModelStyle style)
         {
             if ((uint)style >= 4) style = PilotModelStyle.Standard;
@@ -240,7 +237,7 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
         {
             if (count >= MaxNodes) return false;
             var node = new GameObject(source.name);
-            node.layer = 3; // Verified PhysicsLayers.Cockpit; native pilot remains on Default.
+            node.layer = 3;
             Transform copy = node.transform;
             copy.SetParent(parent, false);
             sources[count] = source; copies[count++] = copy;
@@ -263,7 +260,6 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
 
         internal void SetFrame(Transform value) { if (value != null) frame = value; }
 
-        /// <summary>A body-attached renderer (the kneeboard) shown only to the bound cockpit camera, like the body.</summary>
         internal void SetCompanion(Renderer renderer) { companion = renderer; }
 
         internal void SetControlHandedness(bool rightHandStick)
@@ -279,8 +275,7 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
         {
             float nativeLength = joystick == stickOnRight ? rightArmLength : leftArmLength;
             if (!float.IsFinite(maximumDistance) || nativeLength <= .001f) return;
-            // Fit the owned sleeve once to the authored full throw. Preserve glove size,
-            // seat/head position and the existing small per-frame reach allowances.
+
             float fit = Mathf.Clamp(maximumDistance + .015f - nativeLength - GripReachAllowance - GripShoulderAllowance, 0f, GripRestAllowance);
             if (joystick) stickRestFit = fit; else throttleRestFit = fit;
         }
@@ -291,8 +286,7 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
         internal static Vector3 GripPoint(Mesh mesh)
         {
             Bounds bounds = mesh.bounds;
-            // Verified native curved cyclic heads; whole-shaft X/Z bounds put the
-            // palm in empty space ahead of the physical hand grip.
+
             if (mesh.name == "utilityHelo1_joystick" && mesh.vertexCount == 1467 && Mathf.Abs(bounds.max.y - .8688719f) < .001f)
                 return new Vector3(-.011583f, .768872f, -.138844f);
             if (mesh.name == "quadVTOL1_joystick" && mesh.vertexCount == 1436 && Mathf.Abs(bounds.max.y - .8252178f) < .001f)
@@ -319,35 +313,32 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
         {
             localGrip = Vector3.zero;
             localRotation = Quaternion.identity;
-            // The native lap pose is not a reach limit. Reject by shoulder/arm
-            // geometry below, then use lap distance only to choose among controls.
+
             wristDistance = float.PositiveInfinity;
             if (lever == null || hand == null || hand.parent == null || shoulder == null) return false;
             float maxReach = Vector3.Distance(shoulder.position, hand.parent.position) + Vector3.Distance(hand.parent.position, hand.position);
             bool found = false;
-            // Binding only: retain transforms/anchors afterwards, never scan meshes per frame.
+
             MeshFilter[] meshes = lever.GetComponentsInChildren<MeshFilter>(true);
             for (int i = 0; i < meshes.Length && i < 16; i++)
             {
                 MeshFilter filter = meshes[i];
                 if (filter == null || filter.sharedMesh == null) continue;
                 Vector3 point = GripPoint(filter.sharedMesh);
-                // Native seated hands rest in the lap. Fit the curled glove to the handle
-                // with its thumb up, rather than capturing that unrelated resting orientation.
+
                 Transform handle = filter.transform;
                 Vector3 palm = handle.TransformPoint(point);
                 Quaternion rotation;
                 if (joystick) rotation = Quaternion.LookRotation(rightHand ? -handle.right : handle.right, handle.forward);
                 else
                 {
-                    // A collective is gripped along the reach direction, avoiding a right-angle wrist bend.
                     Vector3 fingers = (palm - shoulder.position).normalized;
                     Vector3 thumb = Vector3.ProjectOnPlane(handle.up, fingers);
                     if (thumb.sqrMagnitude < .000001f) thumb = Vector3.ProjectOnPlane(handle.right, fingers);
                     if (fingers.sqrMagnitude < .000001f || thumb.sqrMagnitude < .000001f) continue;
                     rotation = Quaternion.LookRotation(rightHand ? Vector3.Cross(fingers, thumb.normalized) : Vector3.Cross(thumb.normalized, fingers), fingers);
                 }
-                // Native glove centre in world metres; imported bones carry scale 100.
+
                 Vector3 palmOffset = rotation * new Vector3(0, .085f, .02f);
                 Vector3 world = palm - palmOffset;
                 float distance = (world - hand.position).sqrMagnitude;
@@ -395,7 +386,6 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
         internal void AttachControls(Transform stickTransform, Vector3 stickLocalGrip, Quaternion stickLocalRotation,
             Transform throttleTransform, Vector3 throttleLocalGrip, Quaternion throttleLocalRotation)
         {
-            // A delayed second control must not recalibrate a hand already holding a tilted lever.
             if (!StickBound && stickTransform != null && StickHand != null)
             {
                 stick = stickTransform; stickGrip = stickLocalGrip;
@@ -412,7 +402,7 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
         {
             if (!Valid || frame == null) return;
             float blend = PilotPoseMath.Smoothing(dt, 10f);
-            // CopySeatedPose ran first: reapply the last presentation state even when time is paused.
+
             Vector3 look = lookLocal.eulerAngles;
             float wantedPitch = Mathf.Clamp(Mathf.DeltaAngle(0, look.x), -45f, 35f);
             float wantedYaw = Mathf.Clamp(Mathf.DeltaAngle(0, look.y), -75f, 75f);
@@ -435,7 +425,7 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
                 if (rightFoot != null) rightFoot.rotation = FrameRotation(Quaternion.Euler(-pedals * 8f, 0, 0)) * rightFoot.rotation;
             }
             else { lean = pitchLean = pedals = 0f; }
-            // Contact follows the native lever after animation, including when optional body motion is off.
+
             if (StickBound) SolveArm(stickOnRight ? rightUpper : leftUpper, stickOnRight ? rightLower : leftLower,
                 StickHand, stick.TransformPoint(stickGrip), stick.rotation * stickRotation, Vector3.zero);
             if (ThrottleBound) SolveArm(stickOnRight ? leftUpper : rightUpper, stickOnRight ? leftLower : rightLower,
@@ -456,9 +446,7 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
             float distance = reach.magnitude;
             if (a <= .001f || b <= .001f || distance <= .001f || distance > a + b + GripReachAllowance + GripShoulderAllowance ||
                 distance < Mathf.Abs(a - b) - GripReachAllowance || !float.IsFinite(distance)) return;
-            // A short reach of the owned shoulder covers side-stick corners without
-            // moving the seat/head or increasing the existing arm-stretch allowance.
-            // Native pose copying resets this displacement before every update.
+
             float shoulderReach = Mathf.Clamp(distance - (a + b + GripReachAllowance) + .001f, 0f, GripShoulderAllowance);
             if (shoulderReach > 0f)
             {
@@ -466,7 +454,7 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
                 origin = upper.position; elbow = lower.position;
                 reach = target - origin; distance = reach.magnitude;
             }
-            // Distribute any small full-throw fit across both arm segments rather than stretching only the wrist.
+
             float reachScale = Mathf.Max(1f, distance / (a + b));
             a *= reachScale; b *= reachScale;
             distance = Mathf.Clamp(distance, Mathf.Abs(a - b) + .001f, a + b - .001f);
@@ -476,8 +464,6 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
             bool lowElbow = elbowDown.sqrMagnitude > .5f;
             if (lowElbow)
             {
-                // A bent throttle arm hangs beside the torso. The imported lap pole can
-                // point at the cockpit camera after a large reach/orientation change.
                 Vector3 down = Vector3.ProjectOnPlane(elbowDown, direction);
                 if (down.sqrMagnitude > .000001f) pole = down;
             }
@@ -489,12 +475,6 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
             float twist;
             if (bend.sqrMagnitude > 1e-8f)
             {
-                // Keep the elbow a hinge: carry the native bend axis (in each bone's own frame) onto the
-                // solved bend plane; shortest-arc turns rolled the two bones apart and wrung the sleeve.
-                // The palm's remaining roll is pronation. The native lap pose hinges the elbow about 90
-                // degrees away from a stick grip, so swivel the elbow about the shoulder-hand line until
-                // that roll is gone, as far as the elbow moves at most 5 cm (a nearly straight arm swivels
-                // freely; a bent one would raise a chicken wing). The forearm takes whatever is left.
                 Vector3 upperHinge = Quaternion.Inverse(upper.rotation) * bend, lowerHinge = Quaternion.Inverse(lower.rotation) * bend;
                 Quaternion lowerRotation = PlaceForearm(origin, direction, pole, a, b, distance, target, lower.rotation, lowerHinge,
                     hand, gripRotation, out nextElbow, out twist);
@@ -503,8 +483,7 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
                 float limit = radius <= .025f ? 180f : 2f * Mathf.Asin(.025f / radius) * Mathf.Rad2Deg;
                 PlaceForearm(origin, direction, Quaternion.AngleAxis(30f, direction) * pole, a, b, distance, target, lower.rotation, lowerHinge,
                     hand, gripRotation, out _, out float probe);
-                // The throttle stays within the travel cap around its downward pole.
-                // A wrist-roll correction must not lift it back into the player's view.
+
                 float lastSwivel = 30f, lastTwist = probe, swivel = 0f;
                 for (int phase = 0; phase < (lowElbow ? 1 : 2); phase++)
                 {
@@ -536,13 +515,10 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
                 lower.rotation = Quaternion.FromToRotation(hand.position - lower.position, target - lower.position) * lower.rotation;
                 twist = WristRoll(lower.rotation, hand, gripRotation, axis);
             }
-            // Turning the palm rolls the forearm; it should not twist the wrist joint.
-            // The imported lap hinge is not a neutral palm reference; the tucked
-            // throttle arm needs more relative roll to keep its glove cuff continuous.
+
             float pronation = lowElbow ? 135f : 90f;
             lower.rotation *= Quaternion.AngleAxis(Mathf.Clamp(twist, -pronation, pronation), axis);
-            // Keep the owned wrist exactly on its anchor at full throw. The reach guard
-            // bounds segment extension to eight centimetres; native bones remain untouched.
+
             hand.position = target;
             hand.rotation = gripRotation;
         }
@@ -564,7 +540,6 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
             return Mathf.DeltaAngle(0, 2f * Mathf.Atan2(axial, wrist.w) * Mathf.Rad2Deg);
         }
 
-        // World rotation whose bone axis (toward the child) lies along `along` and whose local `hinge` lies along `bend`.
         private static Quaternion Hinge(Vector3 along, Vector3 bend, Quaternion current, Vector3 hinge, Vector3 child)
         {
             Vector3 bone = child.normalized;
@@ -595,8 +570,7 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
         internal void SetBodyVisible(bool value)
         {
             bodyVisible = value;
-            // The full renderer must keep skinning for explicit reflection draws. The
-            // headless body can skip camera culling/submission until its bound camera.
+
             if (firstPerson != null) firstPerson.enabled = false;
             if (material != null) material.SetFloat(BodyVisibleId, 0f);
             if (bodyMaterial != null) bodyMaterial.SetFloat(BodyVisibleId, 0f);
@@ -613,7 +587,7 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
             bool visible = bodyVisible && rendering == camera;
             if (firstPerson != null) firstPerson.enabled = visible;
             if (companion != null) companion.enabled = visible;
-            // The native pilot sits on top of the owned body: left casting here, it keeps the body in permanent shade.
+
             if (nativeRenderer != null) nativeRenderer.shadowCastingMode = visible ? ShadowCastingMode.Off : nativeShadows;
             if (material != null) material.SetFloat(BodyVisibleId, visible && firstPerson == null ? 1f : 0f);
             if (bodyMaterial != null) bodyMaterial.SetFloat(BodyVisibleId, visible ? 1f : 0f);

@@ -64,7 +64,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             void Complete()
             {
                 MaintenanceAction action = maintenanceAction;
-                CancelMaintenance(); // A second click cannot repeat the operation.
+                CancelMaintenance();
                 if (action == MaintenanceAction.None) return;
                 if (action == MaintenanceAction.Factory && (!HostAuthority() || configFile == null))
                 {

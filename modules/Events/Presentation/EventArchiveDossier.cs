@@ -7,12 +7,6 @@ using UnityEngine.UI;
 
 namespace BoscaliSummer.Modules.Events.Presentation
 {
-    /// <summary>
-    /// An authored event's dossier. The hero is its poster inside plate brackets with the tier slab on it;
-    /// beside it (or under it in a narrow pane) the three effect figures, each with a bar scaled against the
-    /// widest swing or longest window in the catalog, and the tier / target / story boxes. Then the timed
-    /// orders as a timeline, the desk note, the same story line's other dossiers and the file line.
-    /// </summary>
     internal sealed class EventDossierPart : AvPart
     {
         private const int Steps = EventsMfdPanel.MaximumEventSteps;
@@ -49,7 +43,6 @@ namespace BoscaliSummer.Modules.Events.Presentation
         private bool placed;
         private AvSlot last;
 
-        /// <summary>The record a cross-reference chip asks for.</summary>
         public Action<int> OpenRecord { set => refs.Picked = value; }
 
         public EventDossierPart(RectTransform parent)
@@ -102,7 +95,6 @@ namespace BoscaliSummer.Modules.Events.Presentation
             Restyle();
         }
 
-        /// <summary>The catalog's widest price or reset swing and its longest window: what the effect bars are scaled against.</summary>
         private static void Scales()
         {
             if (longestWindow > 0f) return;
@@ -180,7 +172,7 @@ namespace BoscaliSummer.Modules.Events.Presentation
             effect.Centred = true;
             effect.From = 0.5f;
             effect.To = 0.5f + (widestSwing > 0f ? Mathf.Clamp((multiplier - 1f) / widestSwing, -1f, 1f) * 0.5f : 0f);
-            // The scale's ends are the widest swing any dossier in the catalog authors, either way.
+
             effect.Low.text = "x" + AvNum.Fixed(1f - widestSwing, 2);
             effect.High.text = "x" + AvNum.Fixed(1f + widestSwing, 2);
         }
@@ -201,7 +193,6 @@ namespace BoscaliSummer.Modules.Events.Presentation
             Arrange(s.W, true, s.H);
         }
 
-        /// <summary>Key, value (the state word beside or under it), the bar and the two ends of its scale.</summary>
         private static float EffectHeight(Effect e, float w) => BarOffset(e, w) + 5f + 2f + 15f;
 
         private static float BarOffset(Effect e, float w) => 15f + 32f + (Beside(e, w) ? 0f : 15f) + 5f;
@@ -234,7 +225,6 @@ namespace BoscaliSummer.Modules.Events.Presentation
             float natural = y + heroMin + 14f + ordersH + 12f + noteH + 12f + (allRows > 0 ? RefStrip.Height(1) + 12f : 0f) + fileH;
             if (!place) return natural;
 
-            // Spare height: whole cross-reference rows first, the poster takes what is left.
             float extra = Mathf.Max(0f, slotHeight - natural);
             int rows = allRows > 0 ? 1 : 0;
             while (rows < allRows && extra >= RefStrip.RowPitch) { rows++; extra -= RefStrip.RowPitch; }
@@ -311,7 +301,6 @@ namespace BoscaliSummer.Modules.Events.Presentation
             return natural;
         }
 
-        /// <summary>Price and reset bars run from a centre mark (left is cheaper or faster); the window bar runs from its shortest to its longest.</summary>
         private void PaintBars()
         {
             if (!placed) return;
@@ -368,13 +357,6 @@ namespace BoscaliSummer.Modules.Events.Presentation
         }
     }
 
-    /// <summary>
-    /// A local volume (WORLD or MANUAL) typeset as one continuous field-manual page: every entry in order, each
-    /// with its document code, page reference, margin numeral, title and a body set to a readable measure
-    /// behind a margin rule. The entry picked in the index carries the accent rule and is scrolled to the top.
-    /// The page closes with the reading room's orders and the volume's file line. An empty shelf uses the same
-    /// page for its one notice.
-    /// </summary>
     internal sealed class VolumePart : AvPart
     {
         private const int MaxSections = 8;
@@ -436,7 +418,6 @@ namespace BoscaliSummer.Modules.Events.Presentation
             Restyle();
         }
 
-        /// <summary>Where entry <paramref name="index"/> starts inside the part, for scrolling it to the top of the pane.</summary>
         public float SectionTop(int index) => index >= 0 && index < count ? tops[index] : 0f;
 
         public void Bind(string volume, EventDocEntry[] entries, int open)
@@ -459,7 +440,6 @@ namespace BoscaliSummer.Modules.Events.Presentation
             Rebind();
         }
 
-        /// <summary>A drawer with nothing in it: one in-world notice in place of the entries.</summary>
         public void BindNotice(string code, string title, string body)
         {
             count = 1;
@@ -517,7 +497,6 @@ namespace BoscaliSummer.Modules.Events.Presentation
             float natural = y + 21f + ordersH + 12f + fileH;
             if (!place) return natural;
 
-            // A page shorter than the pane seats its closing block on the bottom edge, as a printed page does.
             y += Mathf.Max(0f, slotHeight - natural);
             AvLay.Place(ordersKey.rectTransform, Margin, y, measure, 16f);
             AvLay.Place(orders.rectTransform, Margin, y + 21f, measure, ordersH);

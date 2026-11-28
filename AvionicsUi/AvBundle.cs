@@ -7,12 +7,6 @@ using UnityEngine.UI;
 
 namespace NOAvionics
 {
-    /// <summary>
-    /// The shared avionics UI bundle: FUI fonts, the icon font, the UI shaders and a noise texture.
-    /// Loaded once from the embedding plugin's resources. Everything here fails closed: a missing,
-    /// corrupt or unsupported asset is null, it is logged once, and callers fall back to
-    /// vanilla fonts and no effects.
-    /// </summary>
     public static class AvBundle
     {
         public const string ResourceName = "NOAvionics.avionics-ui.bundle";
@@ -45,10 +39,6 @@ namespace NOAvionics
         private static Texture2D ground;
         private static bool groundTried;
 
-        /// <summary>
-        /// The console ground: matte anti-glare terminal glass, 1024x1536 (white, micro-texture and top light in alpha), tinted per scheme by the caller.
-        /// Embedded as a plain PNG so it never needs a bundle re-bake. Decoded once on first use; null when missing or bad.
-        /// </summary>
         public static Texture2D Ground
         {
             get
@@ -61,8 +51,7 @@ namespace NOAvionics
                     if (png == null) return null;
                     var t = new Texture2D(2, 2, TextureFormat.RGBA32, false) { name = "NOA console ground", wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.HideAndDontSave };
                     if (!ImageConversion.LoadImage(t, png, false)) return null;
-                    // The game blends in linear space: a faint white at alpha a lands near a^(1/2.2) on screen. Bake the inverse
-                    // into the alpha once so the texture reads as authored (the caller converts its tint the same way).
+
                     if (QualitySettings.activeColorSpace == ColorSpace.Linear)
                     {
                         Color32[] px = t.GetPixels32();
@@ -71,7 +60,7 @@ namespace NOAvionics
                         for (int i = 0; i < px.Length; i++) px[i].a = lut[px[i].a];
                         t.SetPixels32(px);
                     }
-                    t.Apply(false, true);   // upload, then drop the CPU copy
+                    t.Apply(false, true);
                     ground = t;
                 }
                 catch (Exception) { ground = null; }
@@ -79,24 +68,15 @@ namespace NOAvionics
             }
         }
 
-        /// <summary>
-        /// An overlay alpha authored by eye in gamma space, as it must be sent when the game blends in linear space (a faint
-        /// white overlay otherwise reads several times lighter). Identity in gamma space.
-        /// </summary>
         public static float OverlayAlpha(float a) => QualitySettings.activeColorSpace == ColorSpace.Linear ? Mathf.Pow(Mathf.Clamp01(a), 2.2f) : a;
 
         private static readonly System.Collections.Generic.Dictionary<string, Texture2D> consoleArt =
             new System.Collections.Generic.Dictionary<string, Texture2D>(16);
 
-        /// <summary>
-        /// A console's decorative geometry: the embedded greyscale PNG "NOAvionics.art.&lt;id&gt;.png" (white lines on black), returned
-        /// white with the drawing in alpha so the caller tints it per scheme. Decoded once per id on first use and kept; null when the
-        /// host embeds none for that id.
-        /// </summary>
         public static Texture2D ConsoleArt(string id)
         {
             if (string.IsNullOrEmpty(id)) return null;
-            // A cached null means "none embedded"; a destroyed texture (Unity null, not a C# null) is decoded again.
+
             if (consoleArt.TryGetValue(id, out Texture2D hit) && (ReferenceEquals(hit, null) || hit != null)) return hit;
             Texture2D t = null;
             try
@@ -107,7 +87,6 @@ namespace NOAvionics
                     t = new Texture2D(2, 2, TextureFormat.RGBA32, false) { name = "NOA art " + id, wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.HideAndDontSave };
                     if (ImageConversion.LoadImage(t, png, false))
                     {
-                        // Same linear-space correction as the ground: the drawing reads as authored once the caller converts its tint too.
                         bool linear = QualitySettings.activeColorSpace == ColorSpace.Linear;
                         var lut = new byte[256];
                         for (int i = 0; i < 256; i++) lut[i] = linear ? (byte)Mathf.RoundToInt(Mathf.Pow(i / 255f, 2.2f) * 255f) : (byte)i;
@@ -115,7 +94,7 @@ namespace NOAvionics
                         for (int i = 0; i < px.Length; i++) px[i] = new Color32(255, 255, 255, lut[px[i].r]);
                         t.SetPixels32(px);
                         if ((t.width & 3) == 0 && (t.height & 3) == 0) t.Compress(false);
-                        t.Apply(false, true);   // upload, then drop the CPU copy
+                        t.Apply(false, true);
                     }
                     else { UnityEngine.Object.Destroy(t); t = null; }
                 }
@@ -139,10 +118,6 @@ namespace NOAvionics
         public const string FxResourceName = "NOAvionics.avionics-fx.bundle";
         private static AssetBundle fxBundle;
 
-        /// <summary>
-        /// The second-generation UI shaders (Glass2), shipped as their own small bundle so the font bundle never has
-        /// to be re-baked for an effect. Optional: without it every caller keeps the first-generation shader.
-        /// </summary>
         private static void LoadFx(Action<string> log)
         {
             if (fxBundle != null) return;
@@ -162,7 +137,6 @@ namespace NOAvionics
             }
         }
 
-        /// <summary>Public so an offline Unity check can load the bundle file it was handed.</summary>
         public static void LoadFxFromBytes(byte[] bytes, Action<string> log)
         {
             if (fxBundle != null || bytes == null) return;
@@ -175,14 +149,12 @@ namespace NOAvionics
             log?.Invoke("avionics-fx.bundle loaded: " + count + " shaders");
         }
 
-        /// <summary>Load from raw bytes. Public so offline Unity checks (another assembly) can exercise the failure paths.</summary>
         public static void LoadFromBytes(byte[] bytes, Action<string> log)
         {
             if (attempted && bundle != null) return;
             attempted = true;
             try
             {
-                // Reuse only this asset revision; other mods can carry the older shared bundle.
                 foreach (AssetBundle loaded in AssetBundle.GetAllLoadedAssetBundles())
                     if (loaded != null && loaded.name == "boscali-mfd-ui.bundle") { bundle = loaded; break; }
                 if (bundle == null) bundle = AssetBundle.LoadFromMemory(bytes);
@@ -194,7 +166,6 @@ namespace NOAvionics
                     else if (s != null) log?.Invoke("UI shader unsupported on this GPU: " + s.name);
                 noise = bundle.LoadAsset<Texture2D>("noise64");
 
-                // Bundled TMP materials reference a bundled copy of the SDF shader; use the game's own.
                 Shader sdf = UnityEngine.Shader.Find("TextMeshPro/Distance Field");
                 if (sdf != null) foreach (TMP_FontAsset f in Fonts.Values) if (f.material != null) f.material.shader = sdf;
 
@@ -208,11 +179,6 @@ namespace NOAvionics
         public const string IconResourceName = "NOAvionics.avionics-icons.bundle";
         private static AssetBundle iconBundle;
 
-        /// <summary>
-        /// The NOA Angular icon font, built by tools/Build-AvIcons.py and baked apart from the text fonts so a
-        /// glyph change never re-bakes them. It replaces the icon face of the main bundle under the same name;
-        /// without it the older face stays in use.
-        /// </summary>
         private static void LoadIcons(Action<string> log)
         {
             if (iconBundle != null) return;
@@ -220,7 +186,6 @@ namespace NOAvionics
             catch (Exception e) { log?.Invoke("avionics-icons.bundle error: " + e.Message); }
         }
 
-        /// <summary>Public so an offline Unity check can render the icon face the game shows (call after <see cref="LoadFromBytes"/>).</summary>
         public static void LoadIconsFromBytes(byte[] bytes, Action<string> log)
         {
             if (iconBundle != null || bytes == null) return;

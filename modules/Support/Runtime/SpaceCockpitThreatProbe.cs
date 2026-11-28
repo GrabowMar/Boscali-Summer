@@ -6,25 +6,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Support.Runtime
 {
-    /// <summary>
-    /// Support's own read of the local cockpit's warnings for the SPACE feed. It reads only verified native state and has no
-    /// dependency on the optional Autopilot module, so disabling that module cannot remove a feed warning.
-    ///
-    /// <para>Verified against Assembly-CSharp 2026-10-05:</para>
-    /// <list type="bullet">
-    /// <item><c>Aircraft.onRadarWarning</c> is raised by <c>UserCode_RpcGetRadarWarning</c> for every report of an emitter, so a
-    /// steady lock repeats. The probe keeps its own bounded emitter table and sets a short spike only for a new emitter or a rising
-    /// detected/target edge. It never calls <c>Aircraft.KnownRadarWarning</c>, which mutates the game's known-emitter set and would
-    /// change which sound the vanilla receiver plays.</item>
-    /// <item><c>RadarWarning</c> (the native receiver) already plays <c>SoundManager.PlayRadarWarningOneShot</c> on those same
-    /// events. The feed adds no sound of its own and mutes nothing; audibility with the feed open is a Task 10 live check.</item>
-    /// <item><c>MissileWarning.IsWarning()</c> is polled (no event needed).</item>
-    /// <item><c>TerrainWarningSystem.urgency</c> is only refreshed by the autopilot's own tick, so a manually flown aircraft would
-    /// show a stale value. The probe asks <c>CheckTerrain()</c> (self-throttled to 2 Hz by the game) before reading it.</item>
-    /// <item>Bandits are the local faction's known hostile aircraft in <c>trackingDatabase</c>, spotted within ten seconds.
-    /// There is no scan of all enemy units.</item>
-    /// </list>
-    /// </summary>
     internal static class SpaceCockpitThreatProbe
     {
         public const float SpikeHoldSeconds = 4f;
@@ -40,10 +21,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
         private static CockpitThreatSnapshot cached;
         private static bool haveCached;
 
-        /// <summary>
-        /// The current cockpit picture. False only when there is no local player at all; a ground operator returns true with
-        /// <c>ValidOwnship</c> false and no warnings. Cached for a quarter second, so every frame may call it.
-        /// </summary>
         public static bool TryRead(out CockpitThreatSnapshot snapshot)
         {
             float wall = Time.unscaledTime;
@@ -88,7 +65,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
             return true;
         }
 
-        /// <summary>Scene change or teardown: drop the subscription, the emitter table and every cached value.</summary>
         public static void ResetForScene()
         {
             Unsubscribe();
@@ -97,8 +73,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
             nextPoll = -1f;
             haveCached = false;
         }
-
-        // ---- RWR ---------------------------------------------------------------------------------------------
 
         private static void Subscribe(Aircraft aircraft)
         {
@@ -128,22 +102,20 @@ namespace BoscaliSummer.Modules.Support.Runtime
                 bool spike;
                 if (Emitters.TryGetValue(key, out Emitter known))
                 {
-                    // A rising edge, not a steady repeat; an emitter silent for a while and then re-reported is a new lock.
                     spike = (engaged && !known.Engaged) || now - known.Seen > ReLockSilenceSeconds;
                     Emitters[key] = new Emitter { Engaged = engaged, Seen = now };
                 }
                 else
                 {
-                    spike = true; // a newly reported emitter
+                    spike = true;
                     if (Emitters.Count >= MaxEmitters) PruneEmitters(now);
                     if (Emitters.Count < MaxEmitters) Emitters[key] = new Emitter { Engaged = engaged, Seen = now };
                 }
                 if (spike) spikeUntil = now + SpikeHoldSeconds;
             }
-            catch (Exception) { /* a warning read must never throw into the game's event */ }
+            catch (Exception) {  }
         }
 
-        /// <summary>Evicts emitters not reported for a while; never clears a table of live ones.</summary>
         private static void PruneEmitters(float now)
         {
             Expired.Clear();
@@ -153,14 +125,12 @@ namespace BoscaliSummer.Modules.Support.Runtime
             Expired.Clear();
         }
 
-        // ---- Bandits -----------------------------------------------------------------------------------------
-
         private static float NearestKnownBandit(Player player, Aircraft own)
         {
             FactionHQ hq = player.HQ;
             if (hq == null || hq.trackingDatabase == null) return float.PositiveInfinity;
             GlobalPosition here = own.transform.GlobalPosition();
-            float nativeNow = Time.timeSinceLevelLoad; // TrackingInfo.lastSpottedTime stays in this native domain
+            float nativeNow = Time.timeSinceLevelLoad;
             float best = float.PositiveInfinity;
             int examined = 0;
             foreach (TrackingInfo track in hq.trackingDatabase.Values)

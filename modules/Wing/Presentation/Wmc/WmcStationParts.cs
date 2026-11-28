@@ -9,22 +9,19 @@ using BoscaliSummer.Modules.Wing.Domain.Pure;
 using BoscaliSummer.Modules.Wing.Networking;
 namespace BoscaliSummer.Modules.Wing.Presentation
 {
-    /// <summary>What the Station Board draws and lists for the scope's element at one refresh, as plain values (host or client mirror feed
-    /// the same fields; the offline preview fills it by hand).</summary>
     internal sealed class StationData
     {
         public const int Max = WcSnapshot.MaxMembers;
         public FormationDefinition Shape;
-        /// <summary>Metres between slots (the shape's range already applied).</summary>
+
         public float Spacing = 80f;
         public float HeadingDeg;
-        /// <summary>Members are listed (rows); HavePos: their positions are known too (the host's), so the plan view can draw them.</summary>
+
         public bool HaveLive, HavePos;
-        /// <summary>The frame's origin is the player (drawn "YOU"), not the element's lead or an anchor ("LEAD").</summary>
+
         public bool LeadIsYou = true;
         public int Count;
-        /// <summary>Per member: the seat's number ("#2"), its slot index in the shape, its offset from the element's lead in the lead's
-        /// frame (right and aft, metres), its phase, slot error (m) and whether it is in the scope.</summary>
+
         public readonly string[] Who = new string[Max];
         public readonly int[] Slot = new int[Max];
         public readonly float[] Right = new float[Max], Aft = new float[Max], ErrorM = new float[Max];
@@ -41,8 +38,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
         }
     }
 
-    /// <summary>A shape's slots as a small drawn glyph (the leader a filled square, each slot a chevron): the favourites strip and the
-    /// shape cards. Canvas units, +Y up, inside a <paramref name="w"/> × <paramref name="h"/> box.</summary>
     internal static class ShapeGlyph
     {
         public static void Draw(AvQuadBuffer b, FormationDefinition shape, float w, float h, float pad, Rgba lead, Rgba slot)
@@ -70,10 +65,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
         }
     }
 
-    /// <summary>FORMATION's plan view (mockup board/formation.html #planA): a bracketed card with a grid, the shape's slots as dashed boxes
-    /// with an error ring, each member's live position with its closure to the slot (dashed, with its number and error when it is out of
-    /// the slot), the leader, a scale bar and the heading. The drawing is domain data in a kit <see cref="AvVector"/>; the words are kit
-    /// text.</summary>
     internal sealed class WmcPlanCard : AvPart
     {
         private const float CardH = 248f, EmptyH = 44f, SlotBox = 11f, Ring = 16f;
@@ -107,7 +98,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
 
         private TMP_Text Word(string name, TextAlignmentOptions align) => WmcSheet.Text(Rect, name, AvTextRole.Micro, align);
 
-        // No shape to draw (a client, or no wing yet): a one-line card, not a 248 px blank.
         private bool Blank => data == null || data.Shape == null;
 
         public override float Measure(float w) => Blank ? EmptyH : CardH;
@@ -123,7 +113,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             if (data != null) Draw();
         }
 
-        /// <summary>The card shows <paramref name="d"/>; call after the data changes.</summary>
         public void Show(StationData d, string note)
         {
             bool was = Blank;
@@ -157,7 +146,7 @@ namespace BoscaliSummer.Modules.Wing.Presentation
                 vector.Commit();
                 return;
             }
-            // Scale: the farthest slot, and the live aircraft, inside the card with a margin; the leader a third of the way down.
+
             const float mx = 46f, mt = 34f, mb = 30f;
             float up = h * 0.3f - mt, down = h * 0.7f - mb, half = w * 0.5f - mx;
             float mRight = 1f, mAft = 1f, mAhead = 0f;
@@ -170,7 +159,7 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             float mpp = Math.Max(Math.Max(mRight / half, mAft / down), Math.Max(mAhead / up, d.Spacing / 70f));
             if (!(mpp > 0f)) mpp = 1f;
             float cx = w * 0.5f, cy = h * 0.3f;
-            // Grid at a round step that keeps its lines at least 28 px apart.
+
             float stepM = 20f;
             foreach (float s in new[] { 20f, 40f, 80f, 160f, 320f, 640f }) { stepM = s; if (s / mpp >= 28f) break; }
             float step = stepM / mpp;
@@ -183,7 +172,7 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             AvStrokes.Line(b, w - 10f - barPx, 22f, w - 10f, 22f, 1.2f, Rg(dim));
             AvText.Set(scaleWord, AvNum.Fixed(bar, 0) + " m");
             scaleWord.rectTransform.anchoredPosition = new Vector2(w - 10f - 78f, -(h - 21f - 8f));
-            // Slots.
+
             int slots = d.Shape.Slots.Length;
             for (int i = 0; i < slots; i++)
             {
@@ -203,11 +192,10 @@ namespace BoscaliSummer.Modules.Wing.Presentation
                 sw.color = dim;
                 AvLay.Place(sw.rectTransform, Mathf.Min(sx + 15f, w - 34f), Mathf.Max(0f, sy - 22f), 30f, 18f);
             }
-            // Live members: a chevron at the offset from the lead, a dashed line to its slot while it is out of it.
+
             if (d.HavePos)
                 for (int m = 0; m < d.Count; m++)
                 {
-                    // Aft is positive behind the lead, so a larger Aft is lower on the card (larger y down).
                     float lx = Mathf.Clamp(cx + d.Right[m] / mpp, 8f, w - 8f), ly = Mathf.Clamp(cy + d.Aft[m] / mpp, 8f, h - 8f);
                     bool outSlot = d.Phase[m] != (byte)StationPhase.InSlot;
                     Color c = d.Picked[m] ? AvStyleHost.FuiColor("select", AvTheme.Accent) : outSlot ? caution : key;
@@ -225,7 +213,7 @@ namespace BoscaliSummer.Modules.Wing.Presentation
                     lw.color = outSlot ? caution : ink;
                     AvLay.Place(lw.rectTransform, Mathf.Clamp(lx + 9f, 0f, w - 112f), Mathf.Clamp(ly + 4f, 0f, h - 18f), 110f, 18f);
                 }
-            // The leader.
+
             AvStrokes.Fill(b, cx - 4f, h - cy - 4f, 8f, 8f, Rg(ink));
             leaderWord.gameObject.SetActive(true);
             AvText.Set(leaderWord, d.LeadIsYou ? "YOU" : "LEAD");
@@ -253,8 +241,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
         }
     }
 
-    /// <summary>FORMATION's member rows (mockup .row.ok): number, slot, error in metres and the phase word. The rail is ready in the
-    /// slot, caution while joining and danger behind.</summary>
     internal sealed class WmcStationRows : AvPart
     {
         private const float RowH = 26f, Gap = 2f, Pad = 8f;
@@ -322,7 +308,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             }
         }
 
-        /// <summary>One row per member in the scope's element, in slot order.</summary>
         public void Show(StationData d)
         {
             int n = d != null && d.HaveLive ? d.Count : 0;
@@ -343,7 +328,7 @@ namespace BoscaliSummer.Modules.Wing.Presentation
                 r.Word.color = phase == StationPhase.InSlot ? key : c;
                 r.Err.color = phase == StationPhase.InSlot ? AvStyleHost.FuiInk("row-name", AvTheme.TextPrimary) : c;
             }
-            // The rows sit in the block by their number alone: the flow places them when the count (so the height) moves.
+
             if (n == shown) return;
             shown = n;
             Changed();
@@ -364,7 +349,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
         }
     }
 
-    /// <summary>A row of shape cells (the favourites strip, the shape cards): each a kit button with the shape drawn above its name.</summary>
     internal sealed class WmcShapeCells : AvPart
     {
         private readonly int columns;
@@ -425,7 +409,7 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             float w = cells[i].Rect.rect.width, h = cellH - 20f;
             if (w <= 1f) w = 80f;
             Color key = AvStyleHost.FuiColor("info", AvTheme.RailInfo), ink = AvStyleHost.FuiColor("ink", AvTheme.TextPrimary);
-            // The glyph sits above the name: shift its box up by the name's height.
+
             ShapeGlyph.Draw(b, shapes[i], w, h, 8f, ink.ToRgba(), key.ToRgba());
             glyphs[i].Commit();
         }
@@ -462,9 +446,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
         }
     }
 
-    /// <summary>FORMATION's spacing row (mockup .slider): − and +, and between them a track over the shape's own range with a mark at each
-    /// preset that fits it and a thumb at the one flown. The presets (40, 80, 160, 350 m) are what the wing's SetSpacing order takes; one
-    /// outside the shape's range is the range's end, so it is left off the track.</summary>
     internal sealed class WmcSpacingRow : AvPart
     {
         private const float RowH = 46f, ButtonW = 40f, TrackY = 6f, TrackH = 20f;
@@ -498,7 +479,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             Restyle();
         }
 
-        // The preset words under the track only take their band when a preset is in range.
         private bool Worded => valid[0] || valid[1] || valid[2] || valid[3];
 
         public override float Measure(float width) => Worded ? RowH : TrackY + TrackH + 4f;
@@ -511,7 +491,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             Layout();
         }
 
-        /// <summary>The shape's range, the metres now and the preset metres (and which fit the range).</summary>
         public void Show(float rangeMin, float rangeMax, float metresNow, float[] presetMetres)
         {
             min = rangeMin;
@@ -547,7 +526,7 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             AvLay.Place(thumb.rectTransform, tx - 2f, TrackY - 3f, 4f, TrackH + 6f);
             AvText.Set(value, AvNum.Fixed(now, 0) + " M");
             AvLay.Place(value.rectTransform, x0, TrackY, w, TrackH);
-            // The value sits on the track's middle; move it off the thumb by putting it on the side with more room.
+
             value.alignment = tx < x0 + w * 0.5f ? TextAlignmentOptions.MidlineRight : TextAlignmentOptions.MidlineLeft;
             AvLay.Place(value.rectTransform, tx < x0 + w * 0.5f ? tx + 10f : x0 + 8f, TrackY, tx < x0 + w * 0.5f ? x1 - tx - 14f : tx - x0 - 18f, TrackH);
         }

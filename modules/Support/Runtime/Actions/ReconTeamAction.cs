@@ -2,7 +2,6 @@ using System;
 
 namespace BoscaliSummer.Modules.Support.Runtime.Actions
 {
-    /// <summary>RECON TEAM: the SOF RECON effect at the aim (reveal of enemy ground units within 2 km for 300 s). No team micromanagement; it needs a live camp.</summary>
     internal sealed class ReconTeamAction : ISupportAction
     {
         public SupportResult Execute(in SupportContext context)

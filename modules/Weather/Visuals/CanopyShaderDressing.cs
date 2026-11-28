@@ -7,11 +7,6 @@ using BoscaliSummer.Modules.Weather.Domain;
 
 namespace BoscaliSummer.Modules.Weather.Visuals
 {
-    // Additional glass-only draws preserve all native materials, frames and animations.
-    // Owns the droplet sim tick plus the heightfield render: UpdateSim steps every live
-    // pane with its projected flow (called in any view so rain stays live), Draw shows
-    // the state through the cockpit camera. Dry glass releases the sim: fresh rain
-    // starts from a clean sheet instead of resurrecting stale puddles.
     internal sealed class CanopyShaderDressing : IClientEffect
     {
         private static readonly int IntensityId = Shader.PropertyToID("_Intensity");
@@ -27,8 +22,8 @@ namespace BoscaliSummer.Modules.Weather.Visuals
         private static readonly int PaneBoundsId = Shader.PropertyToID("_PaneBounds");
         private static readonly int SceneTexId = Shader.PropertyToID("_SceneTex");
 
-        private const float PatternDensity = 3f; // tiles/m, mirrors the shader
-        private const float GravityTiles = 0.08f; // parked beads creep; airflow drives fast runoff
+        private const float PatternDensity = 3f;
+        private const float GravityTiles = 0.08f;
 
         private readonly MaterialPropertyBlock properties = new MaterialPropertyBlock();
         private readonly CanopyDropletSim sim = new CanopyDropletSim();
@@ -57,11 +52,6 @@ namespace BoscaliSummer.Modules.Weather.Visuals
             state["fx.canopy.frost"] = frost;
         }
 
-        /// <summary>
-        /// World-space lighting for the glass: sun direction (toward the sun, zero when it
-        /// is off), its colour, the fog colour used as the drop body, and whether the
-        /// pipeline provides an opaque texture to refract. Defaults keep the fixture look.
-        /// </summary>
         internal void SetLighting(Vector3 sunDirWorld, Color sun, Color fog, bool sceneRefraction)
         {
             sunDirection = sunDirWorld;
@@ -70,11 +60,8 @@ namespace BoscaliSummer.Modules.Weather.Visuals
             refract = sceneRefraction;
         }
 
-        /// <summary>The finished world frame behind the glass (CanopySceneCopy),
-        /// or null when it is not current: the glass then falls back to a fog-coloured body.</summary>
         internal void SetScene(Texture sceneTexture) => scene = sceneTexture;
 
-        /// <param name="snowfall">Falling snow at the glass, 0..1 (0 on a vanilla map): it rimes the canopy to the frost ceiling at once, however little below freezing the air is.</param>
         internal void SetColdMoisture(float temperatureC, float deposition, float dt, float snowfall = 0f)
         {
             float step = Mathf.Clamp(dt, 0f, 0.1f);
@@ -160,8 +147,6 @@ namespace BoscaliSummer.Modules.Weather.Visuals
             return drawn;
         }
 
-        // Planar frame = the mesh's thin axis (CPU-side bounds, no vertex read).
-        // Must mirror the shader's _MapAxis mapping exactly.
         private static int MapAxis(Mesh mesh)
         {
             Vector3 size = mesh.bounds.size;

@@ -3,23 +3,12 @@ using UnityEngine;
 
 namespace NOAvionics
 {
-    /// <summary>
-    /// Shared plumbing of the kit's live <c>.avss</c> sheet (the sheet itself, its themes and their overrides, is
-    /// <c>AvStyleHost.Fui.cs</c>): where the player-editable overrides live, the loggers, and the turn of a declared paint into a
-    /// Unity colour against the live game theme. Nothing here throws.
-    /// </summary>
     public static partial class AvStyleHost
     {
         private static string configDir;
         private static Action<string> log;
         private static Action<string> warn;
 
-        /// <summary>
-        /// Point the host at this plugin's config directory and loggers.
-        ///
-        /// Called once at startup by each mod. Both mods may call it; last writer wins and
-        /// they agree on the path, which is the point — one sheet, both panels.
-        /// </summary>
         public static void Configure(string bepInExConfigDir, Action<string> info, Action<string> warning)
         {
             log = info;
@@ -38,12 +27,6 @@ namespace NOAvionics
             else if (log != null) log(message);
         }
 
-        // ---------------------------------------------------------------- resolution
-
-        /// <summary>
-        /// Turn a declared paint into a colour, resolving live theme references against
-        /// whatever the player's mission theme currently is.
-        /// </summary>
         public static Color Resolve(AvPaint paint, Color fallback)
         {
             switch (paint.Kind)

@@ -10,7 +10,6 @@ namespace BoscaliSummer.Core.Contracts
         internal string WaveOffBlocked;
     }
 
-    /// <summary>Flight deck commands and status for the local player's fighter bay.</summary>
     internal interface ICarrierBayControl
     {
         bool TryRead(out CarrierBayStatus status);

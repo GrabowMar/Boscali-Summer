@@ -4,12 +4,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Vanguard.Runtime
 {
-    /// <summary>
-    /// Vanguard's gauges of the TAC BOARD's row (HUD v8), each answering from state the module already holds and showing only while it has something to say:
-    /// LANCE (the RG-12 capacitor) and REMORA (drones flying, on STRIKE or SCREEN). REMORA reads the server's registry,
-    /// so it shows on the host and in solo only. SKYWELL's gauge is <see cref="Presentation.SkywellScopeFeed"/>'s.
-    /// The LANCE gauge stays after the corner takeover: the RG-12 keeps its own charge bank and never draws the aircraft capacitor, so the stores header's capacitor row cannot show it.
-    /// </summary>
     internal sealed class VanguardScopeGauges
     {
         private readonly IDroneCommand drones;
@@ -35,7 +29,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
 
         private static bool Local(out Aircraft me) => GameManager.GetLocalAircraft(out me) && me != null && !me.disabled;
 
-        /// <summary>The pod stations of the local aircraft, found again only when the aircraft changes.</summary>
         private void Stations(Aircraft me)
         {
             if (stationsFor == me) return;
@@ -61,7 +54,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             return cache[n] ?? (cache[n] = n + tail);
         }
 
-        /// <summary>LANCE: the capacitor as an arc, the pod's rounds under it; empty reads EMPTY in amber.</summary>
         public bool ReadLance(out GaugeSpec gauge)
         {
             gauge = default;
@@ -78,7 +70,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             return true;
         }
 
-        /// <summary>REMORA: how many drones are flying and whether they are sent to STRIKE or kept on SCREEN. None flying: no gauge.</summary>
         public bool ReadRemora(out GaugeSpec gauge)
         {
             gauge = default;

@@ -2,9 +2,6 @@ using System;
 
 namespace BoscaliSummer.Modules.Vanguard.Domain
 {
-    /// <summary>Presentation envelopes, not a damage model. Source and eye adaptation share the two pulses.
-    /// Pulse timing follows Glasstone and Dolan's thermal scaling for 74 Mt: minimum near 0.0025*sqrt(kt) = 0.7 s,
-    /// second maximum near 0.0417*kt^0.44 = 5.8 s, most of the heat within a minute.</summary>
     internal static class Sa74Flash
     {
         public static float Pulse(float age)
@@ -15,7 +12,6 @@ namespace BoscaliSummer.Modules.Vanguard.Domain
             return Math.Max(prompt, thermal);
         }
 
-        // The cloud first sheds fallout (ash, radiation), and only as it spreads into the sky does the cold set in.
         public static float Fallout(float age) => Smooth(90f, 420f, age);
         public static float Winter(float age) => Smooth(600f, 2100f, age);
         public static float Range(float distance)

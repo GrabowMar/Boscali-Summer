@@ -6,11 +6,6 @@ using UnityEngine.UI;
 
 namespace BoscaliSummer.Core.Game
 {
-    /// <summary>
-    /// Named MFD bezel claim on top of <see cref="BezelRegistry"/>. The physical slot
-    /// comes from the live VirtualMFD lists; the registry stops a same-frame race with
-    /// Wing Command's WMC screen.
-    /// </summary>
     internal static class MfdBezel
     {
         public static bool TryClaim(
@@ -65,7 +60,7 @@ namespace BoscaliSummer.Core.Game
 
             Button bezel = buttons[slot];
             MatchLabel(bezel, buttons);
-            AvInput.StripNavigation(bezel); // a flight stick must never steer focus across the bezel and fire a screen
+            AvInput.StripNavigation(bezel);
             bezel.gameObject.SetActive(DynamicMap.mapMaximized);
             bezel.enabled = true;
             bezel.interactable = true;
@@ -84,11 +79,6 @@ namespace BoscaliSummer.Core.Game
             return true;
         }
 
-        /// <summary>
-        /// The classic layout shows the bezel button itself, so its label must read like the stock ones: the first
-        /// stock button's type sizes, on one line. A spare slot or a hosted button kept TMP's word wrap, so autosize
-        /// broke a three-letter code over two lines at a larger size ("CO / M").
-        /// </summary>
         private static void MatchLabel(Button bezel, List<Button> buttons)
         {
             TMP_Text label = bezel.GetComponentInChildren<TMP_Text>(true);
@@ -121,7 +111,6 @@ namespace BoscaliSummer.Core.Game
             return null;
         }
 
-        /// <summary>True when the bezel button exists and no screen is bound to that slot (the Wing WMC bezel claims through the same test).</summary>
         internal static bool IsFree(List<Button> buttons, List<MFDScreen> screens, int index)
         {
             if (buttons == null || index < 0 || index >= buttons.Count || buttons[index] == null)

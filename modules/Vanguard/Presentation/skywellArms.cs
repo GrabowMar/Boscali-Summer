@@ -4,19 +4,8 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Vanguard.Presentation
 {
-    /// <summary>
-    /// The tender's dorsal hardware: the fuel boom (FuelBase yaw, FuelBoom pitch, FuelTele telescope, Nozzle tip), the loader arm
-    /// (LoadBase yaw, LoadUpper and LoadFore pitch, Gripper) and the rotary magazine with its rounds. Everything reaches UP at the
-    /// receiver. The arms are aimed with world-space FromTo rotations re-derived from the stowed pose every frame, so they work
-    /// whatever the model's local axes are, and every joint a model lacks is simply skipped.
-    /// </summary>
     internal sealed partial class SkywellVisuals
     {
-        /// <summary>
-        /// The launcher angle that brings each slot into the pickup position. The launcher is a rotary rack about the tender's long axis
-        /// and the stowed model holds Round0 in the pickup position (beside the loader), so slot s needs minus s steps; the step is the
-        /// model's own Round0 to Round1 spacing about that axis.
-        /// </summary>
         private static void MeasureMagazine(Rig rig)
         {
             float step = SkywellRig.MagazineStepDeg;
@@ -39,16 +28,12 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
             bool stationWork = armWork && rig.PoseStage == StageStation;
             float t = rig.ArmClock;
 
-            // ---- fuel boom: swings up onto the receptacle (the slide is along the boom, so it reads as a telescope), holds through the
-            // flow, then unplugs: it comes back faster than it went out, so it is clear before the tender moves on.
             float flow = Mathf.Max(0f, v.JobTenths / 10f - PitPlan.FuelPlug - PitPlan.FuelUnplug - (v.JobIndex > 0 ? PitPlan.TravelSeconds : 0f));
             float swingTarget = fuelWork ? SkywellHandoff.Boom(t, flow) : 0f;
             bool unplugging = swingTarget < rig.Swing;
             rig.Swing = unplugging ? Mathf.MoveTowards(rig.Swing, swingTarget, dt / (hot ? 0.15f : 0.4f)) : swingTarget;
             if (rig.Swing > 0.001f && poseOn) PoseBoom(rig, body, SkywellBoard.FuelPoint(px), rig.Swing);
 
-            // ---- loader: unfolds off the tender's back once it is on a rail's station, then lifts each round straight up to the pylon
-            // (0.8 s), latches (0.4 s, the host commits at the end of it), lowers (0.8 s) while the carousel indexes (0.5 s).
             float unfoldTarget = poseOn && rig.PoseStage == StageStation && rig.Gap < 8f ? 1f : 0f;
             rig.Unfold = Mathf.MoveTowards(rig.Unfold, unfoldTarget, dt / (hot ? 0.3f : 0.7f));
             if (stationWork) rig.Reach = SkywellHandoff.Reach(t);
@@ -66,10 +51,6 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
             rig.ArmStowed = rig.Reach < 0.05f && rig.Swing < 0.05f;
         }
 
-        /// <summary>
-        /// Fuel boom aimed at the receptacle: the yaw turns the base so the boom's bearing matches, the pitch tips the boom onto the
-        /// point, the telescope runs out along it. The boom blends from its stowed direction by <paramref name="weight"/>.
-        /// </summary>
         private static void PoseBoom(Rig rig, Quaternion body, Vector3 point, float weight)
         {
             if (!rig.FuelBoom.Ok || !rig.Nozzle.Ok) return;
@@ -88,7 +69,7 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
                 if (from.sqrMagnitude > 0.01f && to.sqrMagnitude > 0.01f)
                     rig.FuelBase.T.rotation = Quaternion.AngleAxis(Vector3.SignedAngle(from, to, up), up) * rig.FuelBase.T.rotation;
             }
-            pivot = rig.FuelBoom.T.position; // the yaw may have moved it a little
+            pivot = rig.FuelBoom.T.position;
             Vector3 now = rig.Nozzle.T.position - pivot;
             if (now.sqrMagnitude > 1e-4f) rig.FuelBoom.T.rotation = Quaternion.FromToRotation(now, dir) * rig.FuelBoom.T.rotation;
             if (rig.FuelTele.Ok && rig.FuelTele.T.parent != null)
@@ -98,12 +79,6 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
             }
         }
 
-        /// <summary>
-        /// Loader arm reaching <paramref name="target"/> with its gripper, the elbow trailing aft and up (never into the receiver). The yaw at the
-        /// base and the pitch at the shoulder aim the upper arm at the elbow, the forearm at the target; two passes settle the shoulder's
-        /// small offset from the yaw axis. The result blends from the stowed (folded) pose by <paramref name="weight"/>, so it unfolds
-        /// without a pop.
-        /// </summary>
         private static void PoseLoader(Rig rig, Quaternion body, Vector3 target, float weight)
         {
             if (!rig.LoadUpper.Ok || !rig.LoadFore.Ok || !rig.Gripper.Ok) return;
@@ -141,10 +116,6 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
             if (j.Ok) j.T.localRotation = Quaternion.Slerp(j.Rot, j.T.localRotation, weight);
         }
 
-        /// <summary>
-        /// The carousel presents the slot being served to the loader and indexes to the next one in the last 0.5 s of a hand-off; between
-        /// hand-offs it sits on the next full slot (and follows a restock smoothly).
-        /// </summary>
         private static void PoseMagazine(Rig rig, SkywellView v, bool stationWork, float t, float dt)
         {
             if (!rig.Magazine.Ok) return;
@@ -163,7 +134,6 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
             rig.Magazine.Hinge(rig.Body0, Vector3.forward, rig.MagAngle);
         }
 
-        /// <summary>Spent slots are empty; the round being served rides the gripper from the carousel up to the pylon and is gone when the latch ends.</summary>
         private static void PoseRounds(Rig rig, SkywellView v, Aircraft px, bool carrying, float t, Quaternion body)
         {
             bool committed = rig.CarrySlot >= 0 && !SkywellHandoff.Carrying(t) && rig.ArmClock > 0f;
@@ -181,7 +151,7 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
             if (!carrying || !rig.Gripper.Ok || px == null || rig.CarrySlot < 0 || rig.CarrySlot >= SkywellMagazine.Rounds) return;
             Joint carried = rig.Rounds[rig.CarrySlot];
             if (!carried.Ok) return;
-            // The round keeps its stowed attitude relative to the tender, and turns to the receiver's as it rises to the rail.
+
             Quaternion rel = Quaternion.Inverse(body) * carried.T.rotation;
             float lift = SkywellHandoff.Reach(t);
             carried.T.SetPositionAndRotation(rig.Gripper.T.position, Quaternion.Slerp(body * rel, px.transform.rotation * rel, lift));

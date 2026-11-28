@@ -4,13 +4,12 @@ using System.Collections.Generic;
 using BoscaliSummer.Modules.Wing.Domain;
 namespace BoscaliSummer.Modules.Wing.Presentation
 {
-    // SUPPLY step 1 AIRFRAME (every listed airframe as a tile, no paging) and step 3 FIT & FUEL (two labelled rows and EDIT LOADOUT).
     internal sealed partial class WmcSupply
     {
         private WmcAirGrid tiles;
         private WmcHeadBar airHead;
         private int airCountShown = -1;
-        /// <summary>The airframe each tile shows, bound at refresh: a click acts on what was shown, not on a list that refilled since.</summary>
+
         private readonly AircraftDefinition[] tileDef = new AircraftDefinition[WmcAirGrid.Capacity];
 
         private void BuildAirframe(AvFlow f)
@@ -19,9 +18,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             tiles = f.Add(new WmcAirGrid(f.Content, PickTile));
         }
 
-        /// <summary>Every listed airframe: each tile quoted with its own reason, else the wing-wide block that stops it going (said in full
-        /// on DISPATCH), rebound only when its quote, stock or selection changes. A selection no longer listed stays selected and DISPATCH
-        /// says why.</summary>
         private void RefreshAirframe()
         {
             List<AircraftDefinition> cat = WingRequisition.Catalogue;
@@ -53,7 +49,7 @@ namespace BoscaliSummer.Modules.Wing.Presentation
                 }
                 if (!tiles.NeedsBind(s, key)) continue;
                 bool blocked = q.Tile != TileBlock.None;
-                // Its own block first; the wing's block is the card's to say (once, above), so the tiles go quiet with a dash.
+
                 string reason = blocked ? AirReason(q, a) : q.Wing != WingBlock.None ? "—" : q.OverLimit ? "OVER LIMIT" : "READY";
                 string level = q.Allowed ? q.OverLimit ? "warn" : "ok" : q.Tile == TileBlock.Funds ? "bad" : blocked ? "warn" : "";
                 tiles.Bind(s, IconFactory.Aircraft(d), SupplyWords.Code(d.code, d.unitName), SupplyWords.Name(d.unitName, d.code),
@@ -62,7 +58,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             }
         }
 
-        /// <summary>The tile's reason word: its own block, funds said short (the price is on the tile).</summary>
         private static string AirReason(in ShopQuote q, in ShopAirframe a) =>
             q.Tile == TileBlock.Funds ? "FUNDS" : ShopRules.TileFoot(q, a, false);
 
@@ -76,8 +71,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             WingRequisition.Selected = d;
             WmcPanel.Instance?.Refresh();
         }
-
-        // ---------------------------------------------------------------- step 3 FIT & FUEL
 
         private static readonly string[] FitTips =
         {
@@ -105,8 +98,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             editButton = f.Buttons(new AvControl.Spec("EDIT LOADOUT", EditFit, AvButtonStyle.Default, AvIcon.Stack2)).Controls[0];
         }
 
-        /// <summary>The selected airframe's fit (AUTO, YOUR LOADOUT, CUSTOM once LOADOUT has built one — shown greyed with how to get
-        /// one until then) and the fuel at launch, rebuilt only when either changes.</summary>
         private void RefreshFit()
         {
             string fit = WingRequisition.FitOf(selected);
@@ -152,7 +143,6 @@ namespace BoscaliSummer.Modules.Wing.Presentation
             WmcPanel.Instance?.Refresh();
         }
 
-        /// <summary>EDIT LOADOUT: the selected airframe's hardpoints, stores and livery open (or fold away) under FIT &amp; FUEL.</summary>
         private void EditFit()
         {
             if (client || selected == null) return;

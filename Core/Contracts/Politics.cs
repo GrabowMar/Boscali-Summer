@@ -3,10 +3,6 @@ using System.Collections.Generic;
 
 namespace BoscaliSummer.Core.Contracts
 {
-    // POLITICS v2, engine-free (linked by tests/Nation.Tests): the decisions a side can take, the doctrines and the six cabinet cards, in
-    // the words every screen shares. The host's rules over them live in modules/Nation/Domain/PoliticsBook.
-
-    /// <summary>Two shared decisions, then three per doctrine in rank order.</summary>
     internal enum DecisionId : byte
     {
         WarBonds, SurgeProduction,
@@ -18,9 +14,9 @@ namespace BoscaliSummer.Core.Contracts
     internal static class Decisions
     {
         public const int Count = 11;
-        /// <summary>A side sees five: its doctrine's three and the two shared.</summary>
+
         public const int PerSide = 5;
-        /// <summary>A decision can be taken again this long after it was.</summary>
+
         public const float CooldownSeconds = 600f;
 
         private static readonly string[] Names =
@@ -41,7 +37,6 @@ namespace BoscaliSummer.Core.Contracts
 
         private static readonly byte[] Costs = { 15, 20, 30, 25, 60, 20, 25, 30, 20, 25, 40 };
 
-        /// <summary>Seconds a decision stays in force (0: it acts at once).</summary>
         private static readonly short[] Durations = { 0, 600, 600, 600, 0, 0, 600, 0, 300, 0, 600 };
 
         public static bool Valid(int id) => id >= 0 && id < Count;
@@ -50,15 +45,12 @@ namespace BoscaliSummer.Core.Contracts
         public static int Cost(int id) => Valid(id) ? Costs[id] : 0;
         public static float Lasts(int id) => Valid(id) ? Durations[id] : 0f;
 
-        /// <summary>None for the two shared.</summary>
         public static Doctrine DoctrineOf(int id) => !Valid(id) || id < 2 ? Doctrine.None : (Doctrine)(1 + (id - 2) / 3);
 
-        /// <summary>The doctrine rank that opens it (0 for the shared two).</summary>
         public static int Rank(int id) => !Valid(id) || id < 2 ? 0 : 1 + (id - 2) % 3;
 
         public static int Of(Doctrine doctrine, int rank) => doctrine == Doctrine.None || rank < 1 || rank > 3 ? -1 : 2 + ((int)doctrine - 1) * 3 + rank - 1;
 
-        /// <summary>The ids a side sees in screen order: its doctrine's three by rank, then the shared two. Returns the count.</summary>
         public static int Shown(Doctrine doctrine, int[] into)
         {
             int n = 0;
@@ -76,23 +68,21 @@ namespace BoscaliSummer.Core.Contracts
 
         public static string Name(Doctrine d) => (int)d < Names.Length ? Names[(int)d] : "";
 
-        /// <summary>The emblem key for <c>NationArt</c>; empty before a doctrine.</summary>
         public static string ArtKey(Doctrine d) => (int)d < Art.Length ? Art[(int)d] : "";
     }
 
     internal enum CardId : byte { WarCabinet, FallOf, VictoryAt, HeavyLosses, WarProfiteers, PeaceFeeler }
 
-    /// <summary>The six cabinet cards: words, options, what each option does (as chips) and the option the staff marks.</summary>
     internal static class CabinetCards
     {
         public const int Count = 6;
-        /// <summary>The staff answers a card nobody answered after this long.</summary>
+
         public const float AnswerSeconds = 90f;
-        /// <summary>At most one card in this long per side (WAR CABINET excepted), and the same card not again within RepeatSeconds.</summary>
+
         public const float GapSeconds = 480f, RepeatSeconds = 900f;
-        /// <summary>WAR CABINET sits this far into the mission.</summary>
+
         public const float WarCabinetAt = 300f;
-        /// <summary>An answered card stays on the dispatch this long, with the answer and who gave it.</summary>
+
         public const float AnsweredSeconds = 30f;
 
         private static readonly string[] Titles = { "WAR CABINET", "FALL OF {0}", "VICTORY AT {0}", "HEAVY LOSSES", "WAR PROFITEERS", "PEACE FEELER" };
@@ -109,7 +99,6 @@ namespace BoscaliSummer.Core.Contracts
             "{0} sends word through a neutral embassy: talks, if we stop now.",
         };
 
-        // One string per option: the label, then its chips. A chip's first character is its tone for the reader: + good, - bad, = neutral.
         private static readonly string[][] Options =
         {
             new[] { "TOTAL WAR|=R1 GENERAL OFFENSIVE|=R2 AIR SURGE|=R3 STRATEGIC STRIKE", "FORTRESS|=R1 HOLD THE LINE|=R2 SHIELD|=R3 COUNTERATTACK",
@@ -121,7 +110,6 @@ namespace BoscaliSummer.Core.Contracts
             new[] { "REFUSE|+WAR SUPPORT +10", "TALK|-WAR SUPPORT -10|+THEIRS -10 TOO" },
         };
 
-        /// <summary>The answer the staff marks (WAR CABINET's is the host's call).</summary>
         private static readonly int[] StaffChoices = { 0, 0, 1, 0, 1, 0 };
 
         public static bool Valid(int card) => card >= 0 && card < Count;
@@ -138,7 +126,6 @@ namespace BoscaliSummer.Core.Contracts
             return bar < 0 ? s : s.Substring(0, bar);
         }
 
-        /// <summary>Fills <paramref name="into"/> (reused) from the view's open card. False when there is none.</summary>
         public static bool Fill(NationView v, CabinetCard into)
         {
             int card = v.CabinetId;
@@ -174,7 +161,7 @@ namespace BoscaliSummer.Core.Contracts
     internal struct CabinetChip
     {
         public string Text;
-        /// <summary>+1 good for the reader's side, -1 bad, 0 neutral.</summary>
+
         public sbyte Tone;
     }
 
@@ -184,11 +171,10 @@ namespace BoscaliSummer.Core.Contracts
         public readonly List<CabinetChip> Chips = new List<CabinetChip>(4);
     }
 
-    /// <summary>One cabinet card as the dispatch shows it. The same <see cref="Serial"/> shown again updates it in place (timer, answer).</summary>
     internal sealed class CabinetCard
     {
         public int Serial, Card = -1;
-        /// <summary>Bundled poster key (EventArtCache) and, once WAR CABINET is answered, the doctrine emblem (NationArt).</summary>
+
         public string ArtKey = "", EmblemKey = "";
         public string Kicker = "", Title = "", Text = "";
         public readonly List<CabinetOption> Options = new List<CabinetOption>(3);
@@ -197,17 +183,13 @@ namespace BoscaliSummer.Core.Contracts
         public float SecondsLeft, SecondsTotal;
     }
 
-    /// <summary>Client-local (Events): shows the cabinet card on EVN DISPATCH and in the shared map event notice.</summary>
     internal interface IPoliticalDispatch
     {
-        /// <summary>Shows or updates a card. <paramref name="pick"/> receives the option a local press chose; the host decides.</summary>
         void Show(CabinetCard card, Action<int> pick);
 
-        /// <summary>Takes the card off screen.</summary>
         void Close(int serial);
     }
 
-    /// <summary>Political headlines (doctrines, decisions, answers, for both sides) for the game log's NEWS. Client-local; Command listens.</summary>
     internal static class PoliticsWire
     {
         public static event Action<string> Posted;
@@ -216,7 +198,7 @@ namespace BoscaliSummer.Core.Contracts
         {
             if (string.IsNullOrEmpty(headline)) return;
             try { Posted?.Invoke(headline); }
-            catch (Exception) { /* a log fault never stops politics */ }
+            catch (Exception) {  }
         }
     }
 }

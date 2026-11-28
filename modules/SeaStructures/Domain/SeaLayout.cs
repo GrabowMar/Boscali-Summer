@@ -8,39 +8,33 @@ namespace BoscaliSummer.Modules.SeaStructures.Domain
     internal enum SeaKind { OilRig = 0, SeaFort = 1 }
     internal enum MountKind { Gun = 0, Missile = 1, Store = 2 }
 
-    /// <summary>One piece of a section: what falls off together. Geometry is relative to the section's origin; UVs
-    /// address the model atlas in version 2, or the paint/shade ramp in version 1.</summary>
     internal sealed class SeaPiece
     {
-        public bool Core; // never falls: goes only when the section does
+        public bool Core;
         public Vector3 Centre, Size;
         public Vector3[] Vertices, Normals;
         public Vector2[] Uv;
         public int[] Triangles;
     }
 
-    /// <summary>A hit box, relative to the section's origin.</summary>
     internal readonly struct SeaBox
     {
         public readonly Vector3 Centre, Size;
         public SeaBox(Vector3 centre, Vector3 size) { Centre = centre; Size = size; }
     }
 
-    /// <summary>A part of the structure that takes damage and is destroyed on its own. <see cref="At"/> is relative to the
-    /// structure's origin (sea level, centre); a section stands on <see cref="Parent"/> and goes with it.</summary>
     internal sealed class SeaSection
     {
         public string Name;
         public int Parent = -1;
         public Vector3 At;
-        public bool Critical; // gets the donor's critical parts
-        public bool Sensor;   // high and clear: gets the donor's radar and lookouts
-        public bool Pad;      // gets the donor's hangar part
+        public bool Critical;
+        public bool Sensor;
+        public bool Pad;
         public SeaBox[] Boxes;
         public SeaPiece[] Pieces;
     }
 
-    /// <summary>A hardpoint: where a donor turret (or magazine) stands, relative to the structure's origin.</summary>
     internal readonly struct SeaMount
     {
         public readonly int Section;
@@ -54,22 +48,17 @@ namespace BoscaliSummer.Modules.SeaStructures.Domain
         }
     }
 
-    /// <summary>
-    /// A structure's model, read from a .seamodel file written by nomodkit's mods/boscalisummer/tools/SeaStructures/sealib.py (the
-    /// format is described there, in <c>_write</c>): palette, sections with hit boxes and pieces, hardpoints.
-    /// </summary>
     internal sealed class SeaLayout
     {
         public int Version = 1;
         public SeaKind Kind;
         public string Key, UnitName;
-        public byte[] Palette; // rgb triples
-        public SeaSection[] Sections; // [0] is the root: it stands until the rest is gone
+        public byte[] Palette;
+        public SeaSection[] Sections;
         public SeaMount[] Mounts;
 
         public int Paints => Palette.Length / 3;
 
-        // Version 2 reserves the bottom 2% of every atlas for small runtime-generated fittings.
         public Vector2 PaintUv(int paint, float shade) => new Vector2((paint + 0.5f) / Paints,
             Version >= 2 ? 0.004f + 0.012f * Mathf.Clamp01(shade) : shade);
 
@@ -131,12 +120,10 @@ namespace BoscaliSummer.Modules.SeaStructures.Domain
     {
         public const string RigFile = "BS_OilRig.seamodel", FortFile = "BS_SeaFort.seamodel";
 
-        /// <summary>Where the model bytes come from: the mod's embedded resources in game, the files on disk in the tests.</summary>
         public static Func<string, byte[]> Source;
 
         private static readonly SeaLayout[] Loaded = new SeaLayout[2];
 
-        /// <summary>The model of a kind; null (and logged by the caller) when its file is missing.</summary>
         public static SeaLayout Of(SeaKind kind)
         {
             if (Loaded[(int)kind] != null) return Loaded[(int)kind];

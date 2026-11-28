@@ -21,7 +21,6 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
         public string FlightState => Occupied ? "PILOTED" : "AUTO";
     }
 
-    /// <summary>The local roster selection and its shared sensor feed. The host owns sharing and the active pilot.</summary>
     [DefaultExecutionOrder(100)]
     internal sealed class DroneLinkService : MonoBehaviour, ISceneService, IDroneCommand
     {

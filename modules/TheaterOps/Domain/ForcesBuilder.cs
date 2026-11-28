@@ -3,21 +3,18 @@ using BoscaliSummer.Core.Contracts;
 
 namespace BoscaliSummer.Modules.TheaterOps.Domain
 {
-    /// <summary>Turns the ground service's report into what the snapshot and the phase rule take: unknown stays unknown and every number stays inside the wire bounds.</summary>
     internal static class ForcesBuilder
     {
         internal const int MaxMarks = 8;
         private const byte Unknown = 255;
         private const float MaxCoordinate = 1e6f, MaxDistance = 1e7f;
 
-        /// <summary>The phase rule's input. haveReport false means the ground side could not say anything yet (the phase is Awaiting with no note).</summary>
         internal static PhaseInput PhaseOf(in GroundOpReport r, bool haveReport) => new PhaseInput
         {
             HaveReport = haveReport, Steering = r.Steering, Groups = r.Groups, Rally = r.Rally, Line = r.Line, Assault = r.Assault,
             Contact = r.Contact, Withdraw = r.Withdraw, NearestToFixMeters = r.NearestToFixMeters,
         };
 
-        /// <summary>A fresh, never-mutated view of the report. A negative count is unknown (255), a count past its wire bound is clamped to it, at most MaxMarks finite marks are kept.</summary>
         internal static TheaterForcesView Of(in GroundOpReport r, GroundMark[] marks, int markCount)
         {
             var view = new TheaterForcesView

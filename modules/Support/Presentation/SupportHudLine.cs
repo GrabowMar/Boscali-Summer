@@ -12,12 +12,6 @@ using NOAvionics;
 
 namespace BoscaliSummer.Modules.Support.Presentation
 {
-    /// <summary>
-    /// The support net's cockpit line: armed / pending / recent refusal of the CALL flow, then the SPACE notices: a new TASKED post
-    /// (not your own) and a changed ENEMY INTENT, each a four-second line with one chime. The notices come only from the faction
-    /// mirror (<see cref="SpaceNoticeTracker"/> owns the rate limits); the QUIET setting silences them and nothing else. There is no
-    /// map pin: Support has no map-pin seam, and it must not reach into the map module for one.
-    /// </summary>
     internal sealed class SupportHudLine : HudLineWidget
     {
         private const string WidgetOwner = "support-net";
@@ -29,7 +23,7 @@ namespace BoscaliSummer.Modules.Support.Presentation
         private readonly SofNoticeTracker sofNotices = new SofNoticeTracker();
         private readonly OpsNoticeTracker opsNotices = new OpsNoticeTracker();
         private readonly FrontNoticeTracker frontNotices = new FrontNoticeTracker();
-        /// <summary>Front milestones said so far, and the last one (automation reads them back).</summary>
+
         internal int FrontNoticeCount { get; private set; }
         internal string LastFrontNotice { get; private set; } = "";
         private string text, detail, noticeText;
@@ -66,7 +60,6 @@ namespace BoscaliSummer.Modules.Support.Presentation
             }
             if (noticeText != null && SupportManager.MissionNow() < noticeUntil)
             {
-                // The 14 px C2 strip word rides the line's detail row; the words stay the notice's own.
                 text = noticeText; detail = C2Words.HudStrip(noticeKind);
                 C2Tone strip = C2Words.HudStripTone(noticeKind);
                 tone = strip == C2Tone.Danger ? HudTone.Warning : strip == C2Tone.Warn ? HudTone.Caution : HudTone.Info;
@@ -80,7 +73,7 @@ namespace BoscaliSummer.Modules.Support.Presentation
             SpaceFeedMirror mirror = manager.SpaceMirror;
             bool quiet = manager.Settings != null && manager.Settings.QuietNotices.Value;
             float now = SupportManager.MissionNow();
-            // Mission time restarted (a new scene): a notice from the old clock must not linger.
+
             if (noticeText != null && noticeUntil - now > SpaceNoticeTracker.ToastSeconds + 0.5f) noticeText = null;
             CyberNoticeKind cyber = cyberNotices.Observe(manager.CyberMirror.Known, manager.CyberMirror.State, now, quiet);
             if (cyber != CyberNoticeKind.None)
@@ -101,14 +94,13 @@ namespace BoscaliSummer.Modules.Support.Presentation
             OpsNotice opsNotice = opsNotices.Observe(manager.OpsMirror.Known, manager.OpsMirror.State, now, quiet);
             if (opsNotice.Kind != OpsNoticeKind.None)
             {
-                // Own EXECUTE / BROKEN / EXECUTED, or an enemy ping: the words are the notice, the 14 px strip says it is an OPERATION.
                 noticeText = opsNotice.Text;
                 noticeKind = opsNotice.Kind == OpsNoticeKind.Execute ? C2HudKind.OpsExecute : opsNotice.Kind == OpsNoticeKind.Broken ? C2HudKind.OpsBroken :
                     opsNotice.Kind == OpsNoticeKind.Done ? C2HudKind.OpsDone : C2HudKind.OpsPing;
                 noticeUntil = now + SpaceNoticeTracker.ToastSeconds;
                 AvUiSound.Play(opsNotice.Kind == OpsNoticeKind.Done ? AvUiCue.Confirm : AvUiCue.Caution);
             }
-            // The fronts' milestones: a programme done, failed, or an asset lost.
+
             FrontNotice front = frontNotices.Observe(manager.FrontMirror.Known, manager.FrontMirror.State, now, quiet);
             if (front.Kind != FrontNoticeKind.None)
             {

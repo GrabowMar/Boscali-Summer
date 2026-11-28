@@ -5,16 +5,8 @@ using UnityEngine.UI;
 
 namespace BoscaliSummer.Modules.Command.Presentation
 {
-    /// <summary>
-    /// Kit v2 building blocks used by the STR console.
-    /// The kit has no wrapped-paragraph part, no stage strip and no tile; these are built from
-    /// <see cref="AvPart"/>/<see cref="AvText"/>/<see cref="AvLay"/>/<see cref="AvFrame"/> exactly as the
-    /// kit's own parts are, and every one that changes its own text or height reports it through
-    /// <see cref="AvPart.Changed"/>. Kit gaps are listed in the slice report.
-    /// </summary>
     internal static class TabHelp
     {
-        /// <summary>Hover help for a console's icon tabs, in tab order (null keeps a tab without help).</summary>
         public static void Apply(AvTabBar bar, params string[] hints)
         {
             if (bar == null) return;
@@ -24,7 +16,6 @@ namespace BoscaliSummer.Modules.Command.Presentation
         }
     }
 
-    /// <summary>Hover help for the console's header tiles (the kit gives metrics no help seam; the tile's frame takes one).</summary>
     internal static class StrTips
     {
         public static void Metric(AvMetric metric, string tip)
@@ -34,18 +25,15 @@ namespace BoscaliSummer.Modules.Command.Presentation
             var graphic = frame != null ? frame.GetComponent<AvFrame>() : null;
             if (graphic == null) return;
             graphic.raycastTarget = true;
-            // The header tiles live on the console's non-interactive "live" canvas; hover needs a raycaster there.
+
             Canvas host = metric.Rect.GetComponentInParent<Canvas>();
             if (host != null && host.GetComponent<GraphicRaycaster>() == null) host.gameObject.AddComponent<GraphicRaycaster>();
             AvHelpTip.Attach(graphic.gameObject, tip);
         }
     }
 
-    /// <summary>Text helpers the STR parts share (colours come from <see cref="AvInk"/>).</summary>
     internal static class StrPaint
     {
-
-        /// <summary>A fixed-role text child that never wraps and shrinks toward the floor instead of spilling.</summary>
         public static TMP_Text Fit(RectTransform parent, string name, AvTextRole role,
             TextAlignmentOptions align = TextAlignmentOptions.MidlineLeft)
         {
@@ -55,10 +43,6 @@ namespace BoscaliSummer.Modules.Command.Presentation
         }
     }
 
-    /// <summary>
-    /// The one empty-state card: an icon, what is missing, and what to do about it. Used instead of
-    /// section headers with blank space under them.
-    /// </summary>
     internal sealed class StrNote : AvPart
     {
         private const float PadX = 12f, PadY = 9f, IconW = 26f;
@@ -101,8 +85,7 @@ namespace BoscaliSummer.Modules.Command.Presentation
             base.Place(s);
             float w = TextW(s.W), th = AvText.Height(title, w), bh = AvText.Height(body, w);
             float content = th + (body.text.Length > 0 ? 3f + bh : 0f);
-            // A note that soaks up leftover height draws a compact card centred in the slot: a frame
-            // stretched across the whole well reads as an empty container, not an empty state.
+
             float h0 = Mathf.Min(s.H, Mathf.Max(AvGridTokens.Row + 8f, PadY + content + PadY));
             float y0 = (s.H - h0) * 0.5f;
             float top = y0 + Mathf.Max(PadY, (h0 - content) * 0.5f);

@@ -6,26 +6,22 @@ using UnityEngine;
 
 namespace BoscaliSummer.Garrisons
 {
-    /// <summary>
-    /// Places or reinforces a vanilla emplacement outpost; extra troops raise its tier.
-    /// </summary>
     internal static class InfantryEncampmentBuilder
     {
         internal const string NamePrefix = "BoscaliSummer:Encampment:";
         internal const int MaximumSites = 12;
-        /// <summary>Game-start air defence camps; counted apart so they never block an insertion.</summary>
+
         internal const int MaximumSeededSites = 64;
 
         public enum EncampmentType
         {
-            MGNest = 0,    // 12.7mm Heavy Machine Gun Nest
-            AGMNest = 1,   // AT-145 Anti-Tank Missile Nest
-            AANest = 2     // IRM-S1 & 23mm Air Defense Nest
+            MGNest = 0,
+            AGMNest = 1,
+            AANest = 2
         }
 
         public sealed class EncampmentSite
         {
-            // Stored global: sites outlive floating-origin shifts.
             private GlobalPosition center;
             public Vector3 Center { get => center.ToLocalPosition(); set => center = value.ToGlobalPosition(); }
             public Vector3 Forward;
@@ -37,7 +33,7 @@ namespace BoscaliSummer.Garrisons
             public EncampmentType Type;
             public bool Rappel;
             public bool Seeded;
-            /// <summary>One emplacement per slot; a destroyed one frees its slot for reinforcement.</summary>
+
             public readonly Building[] Slots = new Building[4];
 
             public bool Standing
@@ -52,7 +48,7 @@ namespace BoscaliSummer.Garrisons
         }
 
         private static readonly List<EncampmentSite> ActiveSites = new List<EncampmentSite>();
-        /// <summary>Read-only view for the sim hook (AirborneAutomation "camps").</summary>
+
         internal static IReadOnlyList<EncampmentSite> Sites => ActiveSites;
         private static readonly Dictionary<string, BuildingDefinition> CachedDefs =
             new Dictionary<string, BuildingDefinition>(StringComparer.OrdinalIgnoreCase);
@@ -69,7 +65,6 @@ namespace BoscaliSummer.Garrisons
 
         private static bool IsStanding(Building building) => building != null && !building.disabled;
 
-        /// <summary>Drops sites whose emplacements are all gone: at most 12 sites x 4 slots.</summary>
         internal static void PruneFallenSites()
         {
             for (int i = ActiveSites.Count - 1; i >= 0; i--)
@@ -121,10 +116,6 @@ namespace BoscaliSummer.Garrisons
             return null;
         }
 
-        /// <summary>
-        /// Exfil (server): strikes the nearest standing site <paramref name="owner"/> holds within
-        /// <paramref name="radius"/> of <paramref name="near"/> and hands back its centre and troops.
-        /// </summary>
         internal static bool TryRelease(Vector3 near, float radius, FactionHQ owner, out Vector3 centre, out int troops)
         {
             centre = default;
@@ -162,10 +153,9 @@ namespace BoscaliSummer.Garrisons
 
         public static bool DeployOrReinforce(Vector3 dropPos, FactionHQ owner, Airbase airbase, int troopCount)
         {
-            // A fallen site no longer counts toward the cap, blocks placement or absorbs a drop.
             PruneFallenSites();
             EncampmentSite existing = FindNearbySite(dropPos, 150f);
-            // A seeded AA camp is already at full strength: reinforcing it would put nothing new on the ground.
+
             if (existing != null && existing.Owner == owner && !existing.Seeded)
             {
                 ReinforceSite(existing, troopCount);
@@ -175,13 +165,6 @@ namespace BoscaliSummer.Garrisons
             return CreateNewSite(dropPos, owner, airbase, troopCount);
         }
 
-        /// <summary>
-        /// Paradrop: dig in at the touchdown point, or at the first workable ground near it.
-        /// The exact slot is often a roof, a slope or a treeline where no emplacement fits, so
-        /// (like a rappel camp) the search walks rings outward instead of giving up on the
-        /// one point the stick aimed at. Positions are local; each candidate is snapped to
-        /// the ground it would stand on before it is tried.
-        /// </summary>
         public static bool DeployParadropEncampment(Vector3 position, FactionHQ owner, Airbase airbase, int troopCount)
         {
             if (!GameAccess.IsServer() || owner == null) return false;
@@ -200,7 +183,6 @@ namespace BoscaliSummer.Garrisons
             return false;
         }
 
-        /// <summary>Camps troops established (seeded air defence excluded): the insertion cap counts these.</summary>
         internal static int ActiveSiteCount => CountSites(false);
 
         private static int CountSites(bool seeded)
@@ -211,10 +193,6 @@ namespace BoscaliSummer.Garrisons
             return n;
         }
 
-        /// <summary>
-        /// Game start (server): rings an owned zone with full-strength AA camps 2.2-3.2 km out,
-        /// fanned toward the nearest enemy base so the way in is covered and the runway stays clear.
-        /// </summary>
         public static int SeedAirDefense(Airbase airbase, FactionHQ owner, int camps)
         {
             if (!GameAccess.IsServer() || airbase == null || owner == null || camps <= 0) return 0;
@@ -254,15 +232,11 @@ namespace BoscaliSummer.Garrisons
         public static bool DeployRappelEncampment(Vector3 position, FactionHQ owner, Airbase airbase)
         {
             if (!BoscaliSummer.Core.Game.GameAccess.IsServer() || owner == null) return false;
-            // One stick establishes one camp.
+
             PruneFallenSites();
             return ActiveSiteCount < MaximumSites && TryCreateRappelCamp(position, owner, airbase);
         }
 
-        /// <summary>
-        /// One camp near the LZ. Repeated insertions at the same place get distinct
-        /// four-position camps; at most twelve candidate positions, matching the site ceiling.
-        /// </summary>
         internal static bool TryCreateRappelCamp(Vector3 position, FactionHQ owner, Airbase airbase)
         {
             for (int i = 0; i < MaximumSites; i++)
@@ -312,7 +286,7 @@ namespace BoscaliSummer.Garrisons
                         new SlotSpec("Emplacement1_ATGM", "ATGM", "AGM2"),
                         new SlotSpec("Emplacement1_MANPADS", "MANPADS", "AA")
                     };
-                default: // MGNest
+                default:
                     return new[]
                     {
                         new SlotSpec("Emplacement1_MG", "MG", "MG"),
@@ -343,7 +317,7 @@ namespace BoscaliSummer.Garrisons
                 Owner = owner,
                 Airbase = airbase,
                 Troops = Math.Max(1, troopCount),
-                // Ids name the emplacements, so a pruned site's id is never handed out again.
+
                 Id = nextSiteId,
                 Rappel = rappel,
                 Seeded = seeded,
@@ -403,7 +377,7 @@ namespace BoscaliSummer.Garrisons
                         break;
                     case 1:
                         pos = SnapToGround(site.Center + site.Forward * 9f + right * 6f);
-                        // Yaw only: the flanks face out along the ground, whatever its slope.
+
                         rot = Quaternion.LookRotation(Vector3.ProjectOnPlane(pos - site.Center, Vector3.up), Vector3.up);
                         break;
                     case 2:
@@ -432,15 +406,10 @@ namespace BoscaliSummer.Garrisons
             if (def == null || spawner == null || !GameAccess.IsServer() || site.Owner == null ||
                 !TryPlaceNear(def, position, rotation, out Vector3 placed))
             {
-                // Seeding tries many candidates at game start; only a drop's miss is worth a line.
                 if (!site.Seeded) Plugin.Logger.LogInfo($"[ENCAMPMENT] No level open ground for {label} within {PlacementRadii[PlacementRadii.Length - 1]:0} m of ({position.x:0}, {position.z:0}).");
                 return null;
             }
 
-            // Only seeded base-defense camps belong to an airbase: vanilla Airbase.AddBuilding
-            // re-owns every member building to the base's CurrentHQ, and Airbase.CaptureFaction
-            // flips them all when that base changes hands. Rappelled and paradropped camps stay
-            // detached so dropping in enemy territory never hands the emplacement to the enemy.
             Airbase memberAirbase = site.Seeded ? site.Airbase : null;
             Building spawned = spawner.SpawnBuilding(
                 def.unitPrefab,
@@ -453,21 +422,14 @@ namespace BoscaliSummer.Garrisons
                 null);
             if (spawned != null && !site.Seeded)
             {
-                // Inserted troops contest and capture the zone they drop into (1 capture strength per
-                // troop, split across the 4-slot camp, matching MountedTroops on the carrier).
                 float perSlot = Mathf.Max(1f, site.Troops / (float)site.Slots.Length);
                 spawned.ModifyCaptureStrength(perSlot);
             }
             return spawned;
         }
 
-
         private static readonly float[] PlacementRadii = { 0f, 6f, 12f, 20f, 30f };
 
-        /// <summary>
-        /// The drop point itself is often a slope, a road or a treeline where the strict shared rule
-        /// fits no emplacement; walk short rings out before giving up (at most 33 tries).
-        /// </summary>
         private static bool TryPlaceNear(BuildingDefinition def, Vector3 position, Quaternion rotation, out Vector3 placed)
         {
             for (int r = 0; r < PlacementRadii.Length; r++)

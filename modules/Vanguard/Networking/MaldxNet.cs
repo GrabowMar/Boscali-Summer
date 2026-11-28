@@ -18,11 +18,10 @@ namespace BoscaliSummer.Modules.Vanguard.Networking
         public int Count;
     }
 
-    /// <summary>Server-to-client MALD-X HUD events (presentation only; exposure itself rides the game's tracking RPC).</summary>
     internal sealed class MaldxNet : MonoBehaviour, ISceneService
     {
         internal const byte ProtocolVersion = 1;
-        internal const byte Airborne = 0, Exposed = 1, Down = 2, Chaffed = 3; // Chaffed: Site = the aircraft the missile was after
+        internal const byte Airborne = 0, Exposed = 1, Down = 2, Chaffed = 3;
         private HandlerSlot slot;
         private HandlerSlot ClientHandlers => slot ??= HandlerSlot.Of<MaldxEvent>(Receive);
         private float nextRegistration;
@@ -58,7 +57,6 @@ namespace BoscaliSummer.Modules.Vanguard.Networking
             NetFeed.Poll(ClientHandlers, ref nextRegistration);
         }
 
-        /// <summary>Server: show on the host's own HUD and send to every client.</summary>
         internal static void Send(byte kind, Missile bait, Unit launcher, uint site, int count)
         {
             var e = new MaldxEvent

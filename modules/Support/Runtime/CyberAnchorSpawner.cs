@@ -5,42 +5,27 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Support.Runtime
 {
-    /// <summary>
-    /// Real EW trucks and data centers, spawned through the same legal-ground, atomic-group path as the SPACE uplinks
-    /// (<see cref="UplinkSpawner"/>). A truck is one radar truck held in place; a data center is one static radar unit with two AAA guards.
-    /// Only a complete legal group counts; a refused member removes the whole group.
-    /// </summary>
     internal sealed class CyberAnchorSpawner
     {
         private const int MaximumOwned = 32;
-        /// <summary>Verified allowed and usable in the world check: HLT-R and Truck2-R (300 HP radar trucks), SPAAG1. RadarContainer1 is disallowed in Free Flight, so it is tried first and skipped when unusable.</summary>
+
         internal static readonly string[] TruckKeys = { "HLT-R", "Truck2-R" };
         internal static readonly string[] CenterKeys = { "RadarContainer1", "Truck2-R", "HLT-R" };
-        /// <summary>
-        /// SOF camp: one supply or command vehicle plus two light escorts. UNVERIFIED keys (the world check proved only HLT-R, Truck2-R, SPAAG1 and RadarSAM1 usable):
-        /// the first usable key of each list is taken and the log line names what was resolved; the native fixture probes the real encyclopedia (plan Task 8).
-        /// </summary>
+
         internal static readonly string[] CampKeys = { "HLT-L", "Truck2-L", "HLT-R", "Truck2-R" };
         internal static readonly string[] CampGuardKeys = { "Truck2-MRAP", "LightTruck1_AA", "SPAAG1" };
-        /// <summary>
-        /// M6a ASAT launcher: a real launcher vehicle for the 60 s countdown. RadarSAM1 (a T9K41 SAM launcher) is the one proven allowed and usable (world check, 2026-10-04); the
-        /// ballistic-missile and rocket trucks are tried first only when the encyclopedia allows them, so a better-looking launcher wins without ever failing the operation.
-        /// </summary>
+
         internal static readonly string[] LauncherKeys = { "Truck2-TBM", "Truck2-MLRS", "RadarSAM1" };
-        /// <summary>
-        /// M6a FOB points: the first usable vehicle whose prefab carries a vanilla <c>Rearmer</c> (it registers with the faction's rearm missions by itself) and the first whose prefab carries a
-        /// vanilla <c>Refueler</c> (it refuels every friendly aircraft within its range every 5 s, no mission needed). None carrying one: the FOB has no such point.
-        /// </summary>
+
         internal static readonly string[] FobSupplyKeys = { "HLT-M", "Truck2-M", "HLT-L", "Truck2-L", "HLT-T", "Truck2-T" };
         internal static readonly string[] FobFuelKeys = { "HLT-FT", "Truck2-FT", "HLT-FC", "Truck2-FC" };
         private readonly List<Unit> owned = new List<Unit>(MaximumOwned);
         private readonly List<Unit> pendingCleanup = new List<Unit>(MaximumOwned);
         private readonly Dictionary<Unit, List<Unit>> groups = new Dictionary<Unit, List<Unit>>();
         private int serial;
-        /// <summary>A unit this spawner raised and still holds, a destroyed one included (Unity-null but still in its group), so slot reuse can remove the wreck and its guards.</summary>
+
         internal bool Owns(Unit unit) => !ReferenceEquals(unit, null) && owned.Contains(unit);
 
-        /// <summary>The definition keys this mission actually resolved, for the log line and the native fixture.</summary>
         internal static string Describe()
         {
             VehicleDefinition truck = FindFirst(TruckKeys, null), center = FindFirst(CenterKeys, truck);
@@ -48,28 +33,24 @@ namespace BoscaliSummer.Modules.Support.Runtime
                 " guard=" + (UplinkSpawner.Find("SPAAG1") != null ? "SPAAG1" : "none");
         }
 
-        /// <summary>What the SOF camp resolved to this mission, for the log line and the native fixture.</summary>
         internal static string DescribeCamp()
         {
             VehicleDefinition camp = FindFirst(CampKeys, null), guard = FindFirst(CampGuardKeys, null);
             return "camp=" + (camp != null ? camp.jsonKey : "none") + " escort=" + (guard != null ? guard.jsonKey : "none");
         }
 
-        /// <summary>The launcher key this mission resolved, for the log line and the native fixture.</summary>
         internal static string DescribeLauncher()
         {
             VehicleDefinition launcher = FindFirst(LauncherKeys, null);
             return "launcher=" + (launcher != null ? launcher.jsonKey : "none");
         }
 
-        /// <summary>The FOB vehicle keys this mission resolved (the first allowed ones with a vanilla Rearmer and a vanilla Refueler), for the log line and the native fixture.</summary>
         internal static string DescribeFobSupply()
         {
             VehicleDefinition rearm = FindFobVehicle(false), fuel = FindFobVehicle(true);
             return "fobRearm=" + (rearm != null ? rearm.jsonKey : "none") + " fobFuel=" + (fuel != null ? fuel.jsonKey : "none");
         }
 
-        /// <summary>The first allowed vehicle whose prefab carries a <c>Rearmer</c> (or, with <paramref name="fuel"/>, a <c>Refueler</c>); null when none does.</summary>
         private static VehicleDefinition FindFobVehicle(bool fuel)
         {
             string[] keys = fuel ? FobFuelKeys : FobSupplyKeys;
@@ -83,7 +64,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
             return null;
         }
 
-        /// <summary>One FOB vehicle (a rearm truck, or with <paramref name="fuel"/> a fuel truck) near a held building. False when no allowed vehicle carries the component or no legal spot is found. Not held in place: the vanilla rearm AI drives it to the aircraft it serves.</summary>
         internal bool TryCreateFobSupply(FactionHQ owner, int ordinal, GlobalPosition near, bool fuel, out Unit supply)
         {
             supply = null;
@@ -101,7 +81,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
             return false;
         }
 
-        /// <summary>One launcher near <paramref name="near"/> (a data center): rings of 8 points at 70, 110 and 150 m, the first legal one wins. Held in place like every anchor.</summary>
         internal bool TryCreateLauncher(FactionHQ owner, int ordinal, GlobalPosition near, Airbase parent, out Unit launcher)
         {
             launcher = null;
@@ -126,8 +105,7 @@ namespace BoscaliSummer.Modules.Support.Runtime
             VehicleDefinition camp = FindFirst(CampKeys, null), guard = FindFirst(CampGuardKeys, null);
             if (camp == null || guard == null) return false;
             Vector3 origin = anchor.ToLocalPosition();
-            // A camp sits 6.5 km out on open country, where the exact ring point is rarely level for a 1 m footprint (in-game probe 2026-10-06:
-            // 74 dry ring points, 5 fit the truck, 0 fit the group): the camp searches 120 m round the point, each escort 15 m round its slot.
+
             var planned = new GlobalPosition[3];
             if (!PlanNear(camp, origin, parent, rotation, CampReach, out planned[0])) return false;
             Vector3 center = planned[0].ToLocalPosition();
@@ -139,7 +117,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
 
         private const float CampReach = 120f, EscortReach = 15f, TruckReach = 120f;
 
-        /// <summary>The desired spot first, then 8 bearings at half and full <paramref name="reach"/>, nearest first.</summary>
         private static readonly Vector2[] Nudges = BuildNudges();
 
         private static Vector2[] BuildNudges()
@@ -153,7 +130,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
             return n;
         }
 
-        // ponytail: up to 17 footprint tests per spot, only when a camp is planned or a truck is deployed / unpacked.
         private static bool PlanNear(VehicleDefinition definition, Vector3 desired, Airbase parent, Quaternion rotation, float reach, out GlobalPosition planned)
         {
             for (int i = 0; i < Nudges.Length; i++)
@@ -194,7 +170,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
             return true;
         }
 
-        /// <summary>One EW truck on legal level ground at <paramref name="anchor"/> or nudged up to 120 m round it (an exact open-country point rarely fits). Held in place.</summary>
         internal bool TryCreateTruckNear(FactionHQ owner, int ordinal, GlobalPosition anchor, Airbase parent, out Unit truck)
         {
             truck = null;
@@ -223,7 +198,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
             {
                 for (int i = 0; i < definitions.Length; i++)
                 {
-                    // Recheck immediately before spawn: other native spawners can occupy a planned footprint.
                     Vector3 raw = positions[i].ToLocalPosition() - rotation * definitions[i].spawnOffset;
                     if (!GroundPlacement.TryPlace(definitions[i], raw, rotation, out Vector3 point) || !UplinkSpawner.Legal(point, parent))
                         throw new InvalidOperationException("Cyber " + kind + " footprint became occupied");
@@ -260,10 +234,9 @@ namespace BoscaliSummer.Modules.Support.Runtime
             for (int i = pendingCleanup.Count - 1; i >= 0; i--) Remove(pendingCleanup[i]);
         }
 
-        /// <summary>Removes a whole anchor group (the anchor and its guards): a rebuilt anchor's wreck. A unit that heads no group is removed alone.</summary>
         internal void DiscardGroup(Unit first)
         {
-            if (ReferenceEquals(first, null)) return; // a destroyed unit is Unity-null but still owns its group slot
+            if (ReferenceEquals(first, null)) return;
             if (!groups.TryGetValue(first, out List<Unit> group)) { Remove(first); return; }
             groups.Remove(first);
             for (int i = group.Count - 1; i >= 0; i--) Remove(group[i]);
@@ -285,7 +258,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
                     }
                     finally
                     {
-                        // Native Destroy silently returns for an unregistered NetId0 identity.
                         if (unit != null) UnityEngine.Object.Destroy(unit.gameObject);
                     }
                 }

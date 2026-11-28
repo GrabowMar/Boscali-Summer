@@ -10,23 +10,14 @@ using UnityEngine.UI;
 
 namespace BoscaliSummer.Modules.Support.Presentation.Fronts
 {
-    /// <summary>
-    /// The CYBER front's room (R4, an Uplink-style intrusion terminal). The map is the theatre node graph: every node is a hex, ours (data centers, EW trucks)
-    /// cyan with their reach rings, queued ones as dashed ghosts with their timers, a breach into one of ours flagged, the live route drawn as links. The column
-    /// has two tabs: INFRASTRUCTURE (data centers, trucks, standing orders: NetworkInfraPanel.cs) and NODES (the session strip, one filterable list of every node
-    /// with the picked one acting in place, ZERO-DAY: NetworkNodesPanel.cs). Three local map picks, one at a time: BUILD DATA CENTER (within 8 km of a held land
-    /// airbase), DEPLOY TRUCK (within 20 km of a standing or queued data center) and RELOCATE (within 20 km of a standing data center); a miss says why and stays
-    /// armed, Esc ends it, and no node takes a click meanwhile. Paints from <see cref="NetworkRoomView"/> only.
-    /// </summary>
     internal sealed partial class NetworkRoom : IFrontRoom
     {
         private const float TopH = 540f, LinkKm = 12f, Adv = 6.3f, DragSlop = 6f, FootX = 560f, FootRight = 190f;
         private const int Cols = 12, Rows = 8, MaxHops = 3;
-        /// <summary>Enemy nodes then our own anchors; then the ghost points (queued builds and a relocating truck's destination) share the spread.</summary>
+
         private const int MaxNodes = CyberWire.MaxNodes + CyberWire.MaxAnchors, MaxGhosts = FrontRules.MaxQueue + 1, MaxPts = MaxNodes + MaxGhosts;
         private static readonly string[] KindName = { "RADAR", "SAM C2", "RELAY", "UPLINK", "DATA CENTER" };
 
-        // The terminal's own fixed inks (a different console in a different room: they sit on top of the pilot's scheme). Keep text on them at 4.5:1 over the glass.
         private static readonly Color Phos = RoomInk.Phosphor, PhosDim = RoomInk.PhosphorDim, TraceRed = RoomInk.Trace,
             OutInk = RoomInk.Rgb(0x5E8795), Bright = RoomInk.PhosphorInk, Ally = RoomInk.Rgb(0x8FA8FF),
             HopInk = RoomInk.Hop, Amber = RoomInk.Rgb(0xFFB020), Glass = RoomInk.Rgb(0x02090F, 0.95f);
@@ -43,27 +34,26 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
         private TMP_Text footLabel;
         private readonly Image[] nodeHits = new Image[MaxNodes];
         private readonly int[] hitIds = new int[MaxNodes];
-        // Screen points for one paint (nodes, then ghosts): true map points, and the drawn ones (things sharing a spot fanned apart) with their cluster.
+
         private readonly Vector2[] nodeTrue = new Vector2[MaxPts], nodeAt = new Vector2[MaxPts];
         private readonly int[] nodeCluster = new int[MaxPts];
         private const float StackGap = 22f;
-        // The ghost points of one paint: queued builds with a point, and a packing truck's destination (room memory).
+
         private readonly Vector2[] ghostUv = new Vector2[MaxGhosts], ghostFrom = new Vector2[MaxGhosts];
         private readonly string[] ghostWord = new string[MaxGhosts];
         private readonly byte[] ghostKind = new byte[MaxGhosts];
 
-        // The three local map picks (one at a time) and what a miss said; the room's own pick of one of our anchors (a negative node id, never sent).
         private enum PickMode : byte { None, Center, Truck, Relocate }
         private PickMode pick;
         private string pickMiss = "";
         private int moveTruck = -1, selOwn;
         private FrontRoomView last;
         private readonly List<Vector2> rings = new List<Vector2>(FrontRoomView.MaxAirbases);
-        // A map pick is a press and a release that stay together: a pan, a zoom or a drag in between places nothing.
+
         private bool pressed;
         private Vector2 pressAt, pressCenter;
         private float pressZoom;
-        // RELOCATE memory per truck slot (the mirror says only PACKING): when this room first saw it packing, when it sent the move and where to.
+
         private readonly float[] packSince = { -1f, -1f, -1f, -1f }, movedAt = { -100f, -100f, -100f, -100f };
         private readonly Vector2[] packTo = new Vector2[4];
 
@@ -79,15 +69,13 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
 
         private void Do(Action a) { actions.Touch(); a(); }
 
-        /// <summary>The room's column panels in tab order; the window adds the FRONT tab after them.</summary>
         public IReadOnlyList<ColumnTab> Column => columnTabs;
-        /// <summary>The column tab a map pick asked for since the last call, or -1.</summary>
+
         public int TakeTab() { int t = wantTab; wantTab = -1; return t; }
         private ColumnTab[] columnTabs = new ColumnTab[0];
         private int wantTab = -1;
         private float mapH = TopH;
 
-        /// <summary>The NODES column tab's index (INFRASTRUCTURE is 0).</summary>
         private const int NodesTab = 1;
 
         public void Build(RectTransform hero, float w, float h, RectTransform column, float cw, float ch)
@@ -99,9 +87,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             columnTabs = new[] { new ColumnTab("INFRASTRUCTURE", AvIcon.Database, infra.Rect), new ColumnTab("NODES", AvIcon.Link, nodesBox.Rect) };
         }
 
-        // ---- Graph ---------------------------------------------------------------------------------------------------------
-
-        /// <summary>A wrapping mono block (two or three lines) pinned to the top-left of its rect.</summary>
         private static TMP_Text Wrapped(RectTransform p, string name, float x, float y, float w, float h, float size, bool strong = false)
         {
             TMP_Text t = AvText.Make(p, name, strong ? AvTextRole.DataStrong : AvTextRole.DataSmall, "", TextAlignmentOptions.TopLeft, true);
@@ -117,7 +102,7 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
         {
             graph = new FrontBox(hero, skin, "Network", 0f, 0f, heroW, mapH, "CYBER SITUATION · THEATRE NODE GRAPH", AvIcon.ShieldLock, FrontLook.Terminal).Tagged("tty1");
             RectTransform b = graph.Rect;
-            // The plate fills the box body and clips its own vector layer: the whole room is map, the column carries the rest.
+
             plate = new FrontMapPlate(b, skin, heroW, mapH, Cols, Rows);
             plate.Tint = RoomInk.Rgba(0.6f, 0.88f, 1f, 1f);
             airbases = new FrontMap.AirbaseLayer(b);
@@ -141,23 +126,21 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                 int slot = i;
                 Image hit = FrontKit.Solid(b, "NodeHit" + i, 0f, 0f, 30f, 30f, Color.clear);
                 hit.raycastTarget = true;
-                // Any node opens NODES on its row (one of ours is a room-local pick: the host never hears of it).
+
                 AvHit.On(hit).Click = e => { if (e.button == UnityEngine.EventSystems.PointerEventData.InputButton.Left) Do(() => PickNode(hitIds[slot])); };
                 hit.gameObject.SetActive(false);
                 nodeHits[i] = hit;
             }
-            // The foot of the plate, right of the cursor readout: what the armed pick wants, or why the last click missed.
+
             footLabel = FrontKit.Mono(b, "FootLabel", plate.X + FootX, plate.Y + plate.H - 20f, plate.W - FootX - FootRight, 16f, 10.5f, TextAlignmentOptions.MidlineLeft, true);
         }
 
-        /// <summary>A node clicked on the map (never while a pick is armed: the hits are off then): NODES opens on its row, this frame.</summary>
         private void PickNode(int id)
         {
             wantTab = NodesTab;
             Pick(id, false);
         }
 
-        /// <summary>The own pick, the filter or a map pick changed: the map, INFRASTRUCTURE and NODES all show it.</summary>
         private void Repaint()
         {
             if (last == null) return;
@@ -165,8 +148,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             PaintInfra(last);
             PaintNodes(last);
         }
-
-        // ---- Paint -----------------------------------------------------------------------------------------------------
 
         public void Paint(FrontRoomView v)
         {
@@ -179,7 +160,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             PaintNodes(v);
         }
 
-        /// <summary>The room's memory against a new view: when each truck was first seen packing; an own pick whose anchor left, or a RELOCATE whose truck cannot move now, ends.</summary>
         private void Remember(FrontRoomView v)
         {
             NetworkRoomView n = v.Network;
@@ -201,11 +181,9 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             return false;
         }
 
-        /// <summary>Seconds a packing truck has left as this room counts them (from when it first saw it packing: the mirror carries no clock), or -1.</summary>
         private int PackLeft(int ordinal, float now) =>
             ordinal >= 0 && ordinal < packSince.Length && packSince[ordinal] >= 0f ? Mathf.Max(0, Mathf.CeilToInt(FrontRules.TruckPackSeconds - (now - packSince[ordinal]))) : -1;
 
-        /// <summary>Where a packing truck redeploys: known only when this room sent its RELOCATE just before it started packing.</summary>
         private bool PackDest(int ordinal, out Vector2 uv)
         {
             uv = default;
@@ -224,10 +202,8 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
 
         private static bool AllyHeld(in NetNodeView n) => n.State == NetNodeState.Held && n.Owner != "YOU";
 
-        /// <summary>A node held by an ally wears the cool cyan and a dashed ring: ownership is a shape and a word, never colour alone.</summary>
         private static Color NodeInk(in NetNodeView n) => AllyHeld(n) ? Ally : StateInk(n.State);
 
-        /// <summary>The terminal's reading ink of a state word (ready phosphor, caution amber, danger trace red, info the in-flight white).</summary>
         private static Color Tone(AvState s) =>
             s == AvState.Ready ? Phos : s == AvState.Caution ? Amber : s == AvState.Danger ? TraceRed : s == AvState.Info ? HopInk : PhosDim;
 
@@ -242,7 +218,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             return -1;
         }
 
-        /// <summary>The enemy rows: they come first, our own anchors as nodes after them.</summary>
         private static int Enemies(NetworkRoomView n)
         {
             int k = 0;
@@ -250,7 +225,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             return k;
         }
 
-        /// <summary>A link with a wide faint underlay and a bright core: phosphor on glass.</summary>
         private static void Glow(FrontVector g, Vector2 a, Vector2 b, Color k, float core)
         {
             g.Line(a, b, core + 9f, k.WithAlpha(0.06f));
@@ -258,7 +232,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             g.Line(a, b, core, k);
         }
 
-        /// <summary>Data packets running along a live link.</summary>
         private static void Packets(FrontVector g, Vector2 a, Vector2 b, float time, float phase, Color k, int count)
         {
             for (int i = 0; i < count; i++)
@@ -270,11 +243,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             }
         }
 
-        /// <summary>
-        /// The screen points of this paint: the nodes (ours after the enemy's), then the ghost points. Things that share a spot (closer than
-        /// <see cref="StackGap"/> on screen) are fanned onto a small ring around their common point, so each keeps its own glyph, label and click; the glyph
-        /// pass draws a tick back to the true point.
-        /// </summary>
         private void Spread(NetworkRoomView n, int count, int ghosts)
         {
             int total = count + ghosts;
@@ -302,7 +270,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             }
         }
 
-        /// <summary>The ghost points of this paint: every queued center or truck with a point, then a packing truck's destination (this room's memory) with its road.</summary>
         private int Ghosts(FrontRoomView v)
         {
             NetworkRoomView n = v.Network;
@@ -320,17 +287,15 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             return k;
         }
 
-        /// <summary>The drawn point of own anchor <paramref name="t"/> (its node row follows the enemy rows, one per anchor, in anchor order).</summary>
         private Vector2 AnchorPoint(NetworkRoomView n, int t, int enemies, int count) => enemies + t < count ? nodeAt[enemies + t] : P(n.Anchors[t].X, n.Anchors[t].Y);
 
-        /// <summary>Our anchor's ink: cyan standing, amber damaged or packing up, trace red down (the word and the shape say the same).</summary>
         private static Color OwnInk(in NetAnchorView a) =>
             a.Health == AnchorHealth.Down ? TraceRed : a.Health == AnchorHealth.Damaged || a.Packing ? Amber : Phos;
 
         private void PaintGraph(FrontRoomView v, NetworkRoomView n)
         {
             FrontMapView mv = plate.View;
-            // Centre on our own anchors, else on our airbases (where the first data center goes), else on the enemy's nodes; a pan or zoom takes over.
+
             Vector2 sum = Vector2.zero;
             int na = 0;
             for (int i = 0; i < n.Anchors.Count; i++) { sum += new Vector2(n.Anchors[i].X, n.Anchors[i].Y); na++; }
@@ -349,9 +314,8 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             Color own = Own, amber = Amber, danger = TraceRed, key = HopInk, dim = OutInk;
             int count = Math.Min(n.Nodes.Count, MaxNodes), enemies = Math.Min(Enemies(n), count), ghosts = Ghosts(v);
             Spread(n, count, ghosts);
-            if (pick != PickMode.None) labels.Take(new Rect(plate.X + FootX, plate.Y + plate.H - 24f, plate.W - FootX - FootRight, 24f)); // the foot words
+            if (pick != PickMode.None) labels.Take(new Rect(plate.X + FootX, plate.Y + plate.H - 24f, plate.W - FootX - FootRight, 24f));
 
-            // The glass: a teal-black tint over the satellite picture and a vignette. Every layer is under 0.2 alpha, so it reads as a tint.
             float px = mv.X, py = mv.Y, pw = mv.W, ph = mv.H;
             g.Rect(px, py, pw, ph, RoomInk.Rgb(0x02101A, 0.19f));
             g.Rect(px, py, pw, ph, RoomInk.Rgb(0x0B3A4A, 0.11f));
@@ -364,7 +328,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
 
             FrontMap.AirbaseLayer.Glyphs(g, v.Airbases, P);
 
-            // The armed pick's rings: where a click is legal (held land airbases, 8 km; standing data centers, and for DEPLOY TRUCK the queued ones, 20 km).
             if (pick != PickMode.None)
             {
                 float r = Mathf.Max(10f, RingMetres(pick) / FrontController.Frame().W * mv.Scale);
@@ -377,7 +340,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                 }
             }
 
-            // Edges between enemy nodes: nearby ones first, then the reach of every node you can hop to (from the source the host would hop from), then the intrusions' own paths on top.
             for (int i = 0; i < enemies; i++)
                 for (int j = i + 1; j < enemies; j++)
                 {
@@ -424,7 +386,7 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                 g.Line(from, lead, 9f, key.WithAlpha(0.07f));
                 g.Line(from, lead, 5f, key.WithAlpha(0.14f));
                 g.Line(from, lead, 2.6f, key);
-                for (int k = 0; k < 3; k++)   // packets crawling along the opened part
+                for (int k = 0; k < 3; k++)
                 {
                     float tt = (k / 3f + (v.Now * 0.45f) % 1f) % 1f;
                     g.Disc(Vector2.Lerp(from, lead, tt), 2.4f, key, 10);
@@ -443,7 +405,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             }
             for (int i = hl; i < MaxHops; i++) hopLabels[i].gameObject.SetActive(false);
 
-            // Our trucks' reach rings (a packing or down truck has none: offline); an armed pick's rings stand alone.
             for (int t = 0; pick == PickMode.None && t < n.Anchors.Count; t++)
             {
                 NetAnchorView a = n.Anchors[t];
@@ -454,7 +415,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                 g.Ring(p, a.Reach * mv.Scale, 1.2f, k.WithAlpha(0.6f), 72, 1f, 1f);
             }
 
-            // Queued builds and a packing truck's destination: dashed hexes (a packing truck's road dashed to its ghost).
             for (int i = 0; i < ghosts; i++)
             {
                 Vector2 p = nodeAt[count + i];
@@ -466,15 +426,14 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                 labels.Take(new Rect(p.x - 14f, p.y - 14f, 28f, 28f));
             }
 
-            // Enemy nodes.
             for (int i = 0; i < enemies; i++)
             {
                 NetNodeView nd = n.Nodes[i];
                 Vector2 p = nodeAt[i];
                 Color k = NodeInk(nd);
-                if ((p - nodeTrue[i]).sqrMagnitude > 4f) { g.Line(nodeTrue[i], p, 1f, k.WithAlpha(0.5f)); g.Disc(nodeTrue[i], 2f, k.WithAlpha(0.8f), 8); } // fanned out of a shared spot: a tick to where it really stands
+                if ((p - nodeTrue[i]).sqrMagnitude > 4f) { g.Line(nodeTrue[i], p, 1f, k.WithAlpha(0.5f)); g.Disc(nodeTrue[i], 2f, k.WithAlpha(0.8f), 8); }
                 if (nd.State == NetNodeState.Held) { g.Disc(p, 19f, k.WithAlpha(0.07f), 24); g.Disc(p, 15f, k.WithAlpha(0.18f), 24); }
-                g.Disc(p, 13f, Glass, 6); // every node sits on a hex plate (the ICE look)
+                g.Disc(p, 13f, Glass, 6);
                 Hex(g, p, 13f, k.WithAlpha(0.45f), 1f);
                 Glyph(g, nd.Kind, p, 9f, k, nd.State == NetNodeState.Held ? 2f : 1.5f);
                 if (AllyHeld(nd)) g.Ring(p, 17f, 1.2f, k.WithAlpha(0.9f), 28, 1f, 1f);
@@ -483,10 +442,10 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                     FrontKit.Cross(g, p, 10f, danger);
                     g.Ring(p, 17f, 1.2f, danger.WithAlpha(0.8f), 28, 1f, 1f);
                 }
-                if (selOwn == 0 && nd.Id == n.SelectedId) FrontKit.Brackets(g, p, 18f, AvInk.Select); // one pick on the map: one of ours wins
+                if (selOwn == 0 && nd.Id == n.SelectedId) FrontKit.Brackets(g, p, 18f, AvInk.Select);
                 labels.Take(new Rect(p.x - 14f, p.y - 14f, 28f, 28f));
             }
-            // Our own nodes: a bright hex with the truck or data center inside; packing dashed, down crossed, a trace lock ringed red, a breach flagged.
+
             for (int i = enemies; i < count; i++)
             {
                 NetNodeView nd = n.Nodes[i];
@@ -500,13 +459,12 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                 if (a.Kind == AnchorKind.EwTruck) Truck(g, p, k); else Glyph(g, NodeKind.DataCenter, p, 8f, k, 1.4f);
                 if (a.Health == AnchorHealth.Down) FrontKit.Cross(g, p, 9f, danger);
                 if (a.LockLeft > 0) g.Ring(p, 17f, 1.4f, danger.WithAlpha(0.9f), 24, 1f, 1f);
-                if (nd.Breached) Flag(g, p + new Vector2(11f, -8f), 16f, danger); // top right of the hex
+                if (nd.Breached) Flag(g, p + new Vector2(11f, -8f), 16f, danger);
                 if (nd.Id == selOwn || pick == PickMode.Relocate && a.Kind == AnchorKind.EwTruck && a.Slot == moveTruck) FrontKit.Brackets(g, p, 18f, AvInk.Select);
                 labels.Take(new Rect(p.x - 14f, p.y - 14f, 28f, 28f));
             }
 
-            // Words: ours name themselves first (the session starts from them), then the enemy's where there is room (the node list names every one).
-            bool hits = pick == PickMode.None; // an armed pick owns the click: no node takes one
+            bool hits = pick == PickMode.None;
             for (int pass = 0; pass < 2; pass++)
                 for (int i = pass == 0 ? enemies : 0; i < (pass == 0 ? count : enemies); i++)
                 {
@@ -535,7 +493,7 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                         Color k = NodeInk(nd);
                         bool live = nd.State == NetNodeState.Held || nd.State == NetNodeState.Hopping;
                         t.text = C2Kit.Tint("<b>" + nd.Label + "</b> · " + KindName[(int)nd.Kind], nd.State == NetNodeState.OutOfReach ? dim : k) + "\n" + C2Kit.Tint(StateWord(nd), live ? k : dim);
-                        optional = !(live || nd.Id == n.SelectedId); // the picked node and the nodes in play are always named; the others take a clear spot or stay unlabelled
+                        optional = !(live || nd.Id == n.SelectedId);
                     }
                     t.color = Bright;
                     Rect spot = labels.Place(t, p, 16f, false, optional);
@@ -545,7 +503,7 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                     AvLay.Place(hit.rectTransform, p.x - 15f, p.y - 15f, 30f, 30f);
                 }
             for (int i = count; i < MaxNodes; i++) { nodeLabels[i].gameObject.SetActive(false); nodeHits[i].gameObject.SetActive(false); }
-            // Ghost words: "DC-2 · OPAL · 0:48" where there is room.
+
             int gw = 0;
             for (int i = 0; i < ghosts && gw < ghostLabels.Length; i++)
             {
@@ -562,7 +520,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             for (int i = gw; i < ghostLabels.Length; i++) ghostLabels[i].gameObject.SetActive(false);
             airbases.Names(g, v.Airbases, P, mv, (t, a) => labels.Place(t, a, 9f, true, true));
 
-            // The foot: what the armed pick wants, or why the last click missed.
             footLabel.gameObject.SetActive(pick != PickMode.None);
             if (pick != PickMode.None) FrontKit.Set(footLabel, FrontKit.Fit(footLabel, PickWords(true), 10.5f), pickMiss.Length > 0 ? danger : amber);
 
@@ -575,9 +532,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             graph.SetMeta(n.Active ? (count - enemies) + " MINE · " + enemies + " ENEMY · " + inReach + " IN REACH · " + held + " HELD" : n.Meta, held > 0 ? Phos : PhosDim);
         }
 
-        // ---- Map picks -----------------------------------------------------------------------------------------------
-
-        /// <summary>BUILD DATA CENTER, DEPLOY TRUCK or a truck's RELOCATE: arms that pick (the same press again disarms it; one pick at a time).</summary>
         private void Arm(PickMode mode, int truck = -1)
         {
             actions.Touch();
@@ -588,7 +542,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             Repaint();
         }
 
-        /// <summary>The window closed, switched rooms or left INFRASTRUCTURE: the armed pick ends (nothing was sent).</summary>
         public void EndPicks() { pick = PickMode.None; pickMiss = ""; }
 
         public bool CancelMode()
@@ -601,7 +554,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
 
         private static float RingMetres(PickMode mode) => mode == PickMode.Center ? FrontRules.PadPickMetres : FrontRules.TruckReachMetres;
 
-        /// <summary>The centres a pick's rings stand on: held land airbases (DATA CENTER), else standing data centers, with the queued ones that have a point for DEPLOY TRUCK.</summary>
         private List<Vector2> Rings(FrontRoomView v, PickMode mode)
         {
             rings.Clear();
@@ -615,7 +567,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             return rings;
         }
 
-        /// <summary>What the armed pick wants (or why the last click missed), short for the map's foot or long for the INFRASTRUCTURE hint.</summary>
         private string PickWords(bool foot)
         {
             if (pickMiss.Length > 0) return pickMiss + " · CLICK INSIDE A RING" + (foot ? "" : " ON THE MAP") + " · ESC CANCELS";
@@ -624,10 +575,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             return what + " · CLICK WITHIN " + where + (foot ? "" : " (RINGED ON THE MAP)") + " · ESC CANCELS";
         }
 
-        /// <summary>
-        /// The armed pick's click: inside a ring it queues the build at the point (or sends the truck's RELOCATE there) and disarms; anywhere else it says why and
-        /// stays armed. The host judges the place again.
-        /// </summary>
         private void PickAt(Vector2 uv)
         {
             actions.Touch();
@@ -640,7 +587,7 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                 if (dx * dx + dz * dz <= reach * reach) { inside = true; break; }
             }
             if (!inside) { pickMiss = FrontWords.Refusal(pick == PickMode.Center ? FrontOutcome.NotHeld : FrontOutcome.TooFar, Front.Cyber); return; }
-            // The pick ends only once the request is out: a press still waiting for the host keeps it armed for another click.
+
             bool sent;
             if (pick == PickMode.Center) sent = actions.Queue(Front.Cyber, ProgrammeId.DataCenter, 0, true, uv.x, uv.y);
             else if (pick == PickMode.Truck) sent = actions.Queue(Front.Cyber, ProgrammeId.EwTruck, 0, true, uv.x, uv.y);
@@ -660,28 +607,22 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             return true;
         }
 
-        /// <summary>On the map plate. A word or glyph under the click does not matter: a pick never misses in silence.</summary>
         private bool OnMap(Vector2 p)
         {
             FrontMapView mv = plate.View;
             return p.x >= mv.X && p.x <= mv.X + mv.W && p.y >= mv.Y && p.y <= mv.Y + mv.H;
         }
 
-        /// <summary>The window closed: the next open (a new mission, maybe) lets NODES auto-pick again.</summary>
         internal void ForgetPick() => handPicked = false;
 
-        /// <summary>
-        /// One frame of input. A pan, zoom or inset move repaints only the map and a wheel over the node list only the list; both return false (the column does not
-        /// depend on the view). True only for a pick's click, which changes the column too. Node clicks arrive through their own hits.
-        /// </summary>
         public bool Tick(Vector2 mouse)
         {
             if (last == null) { pressed = false; return false; }
             FrontMapView mv = plate.View;
-            Vector2 center = mv.Center;   // the view as the press found it: a press on the inset overview moves it, and that is no click on the map
+            Vector2 center = mv.Center;
             float zoomStep = mv.Zoom;
             bool changed = plate.Tick(mouse, pick != PickMode.None);
-            if (plate.RightClick(mouse, out Vector2 ruv) && pick != PickMode.None) { PickAt(ruv); return true; } // an armed pick places with either button
+            if (plate.RightClick(mouse, out Vector2 ruv) && pick != PickMode.None) { PickAt(ruv); return true; }
             float wheel = FrontPointer.Wheel;
             if (Mathf.Abs(wheel) > 0.01f && nodesBox.Rect.gameObject.activeInHierarchy && RectTransformUtility.RectangleContainsScreenPoint(nodesBox.Rect, mouse, null))
             {
@@ -693,17 +634,16 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                 pressed = pick != PickMode.None && Local(mouse, out pressAt) && OnMap(pressAt);
                 pressCenter = center; pressZoom = zoomStep;
             }
-            if (pressed && (plate.DraggedLeft || FrontPointer.Held(1) || FrontPointer.Held(2))) pressed = false;   // a pan gesture is no click
+            if (pressed && (plate.DraggedLeft || FrontPointer.Held(1) || FrontPointer.Held(2))) pressed = false;
             if (!pressed || !FrontPointer.Up(0)) return MapOnly(changed);
             pressed = false;
-            // Only a click that stayed put on an unmoved, unzoomed map picks anything.
+
             if (pick == PickMode.None || !Local(mouse, out Vector2 p) || !OnMap(p) || (p - pressAt).sqrMagnitude > FrontMapPlate.ClickSlop * FrontMapPlate.ClickSlop || Mathf.Abs(mv.Zoom - pressZoom) > 1e-4f ||
                 (mv.Center - pressCenter).sqrMagnitude > 1e-8f) return MapOnly(changed);
             PickAt(mv.UV(p));
             return true;
         }
 
-        /// <summary>The view moved: the map repaints now, the window repaints nothing else.</summary>
         private bool MapOnly(bool changed)
         {
             if (changed) PaintGraph(last, last.Network);
@@ -712,7 +652,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
 
         public BoscaliSummer.Core.Ui.CursorShape Cursor(Vector2 mouse) => plate.Cursor(mouse, pick != PickMode.None);
 
-        /// <summary>A hex outline in dashes: a ghost, or one of our trucks packing up.</summary>
         private static void DashedHex(FrontVector g, Vector2 p, float r, Color k)
         {
             for (int i = 0; i < 6; i++)
@@ -722,7 +661,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             }
         }
 
-        /// <summary>A breach flag: a pole of height <paramref name="h"/> standing on <paramref name="foot"/> and a pennant at its top (the word BREACHED rides the label).</summary>
         private static void Flag(FrontVector g, Vector2 foot, float h, Color k)
         {
             Vector2 top = foot + new Vector2(0f, -h);
@@ -730,9 +668,7 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             g.Tri(top, top + new Vector2(h * 0.7f, h * 0.25f), top + new Vector2(0f, h * 0.5f), k);
         }
 
-        /// <summary>Truncates to the width only when the text could overflow it (7.5 px a mono glyph is the ceiling at 10.5 px), so a repaint measures few strings.</summary>
         private static string Fit(TMP_Text t, string s, float width) => s.Length * 7.5f <= width ? s : C2Kit.FitTo(t, s, width);
-
 
         private static void Hex(FrontVector g, Vector2 p, float r, Color k, float w)
         {
@@ -750,7 +686,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             g.Line(p + new Vector2(-8f, -9f), p + new Vector2(2f, -9f), 2f, k);
         }
 
-        /// <summary>One glyph per node kind, centred on <paramref name="p"/>.</summary>
         internal static void Glyph(FrontVector g, NodeKind kind, Vector2 p, float r, Color k, float w)
         {
             switch (kind)

@@ -3,10 +3,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Core.Util
 {
-    /// <summary>
-    /// The three doctrine emblems: embedded PNGs <c>BoscaliSummer.NationArt.&lt;key&gt;.png</c> (keys from <c>Doctrines.ArtKey</c>), decoded once
-    /// and cached for the session. A missing key returns null and the caller keeps its vector glyph. Main thread only.
-    /// </summary>
     internal static class NationArt
     {
         private const int MaximumBytes = 256 * 1024;

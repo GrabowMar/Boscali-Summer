@@ -9,13 +9,10 @@ using UnityEngine.UI;
 
 namespace BoscaliSummer.Modules.Events.Presentation
 {
-    // EVN DISPATCH's politics: FOR THE CABINET (the open card, its picture and its answers; any pilot answers, else the staff at 0:00) and
-    // LATEST DECISIONS (one line per side; the full record is in the map log). Fed by CabinetDispatch and INationView; hidden while Nation is off.
     internal sealed partial class EventsMfdPanel
     {
         private const int CabinetOptions = 3;
 
-        /// <summary>The cabinet card Nation hands over (set by the module).</summary>
         internal CabinetDispatch Cabinet;
 
         private AvSection cabinetSection, decisionsSection;
@@ -56,7 +53,6 @@ namespace BoscaliSummer.Modules.Events.Presentation
             if (!on) foreach (AvRow row in cabinetOptions) row.SetShown(false);
         }
 
-        /// <summary>Binds the card and the decisions; returns the footer's words while a card waits ("" otherwise).</summary>
         private string RefreshCabinet()
         {
             if (cabinetSection == null) return "";
@@ -114,7 +110,6 @@ namespace BoscaliSummer.Modules.Events.Presentation
                 age < 60f ? "NOW" : Mathf.FloorToInt(age / 60f) + " MIN", enemy ? AvState.Danger : AvState.Ready);
         }
 
-        /// <summary>The cabinet card: the picture with its kicker and clock, the title and the text. The answers are rows under it.</summary>
         private sealed class CabinetCardPart : AvPart
         {
             private const float Plate = 150f, Pad = 10f;

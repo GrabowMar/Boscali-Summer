@@ -5,17 +5,8 @@ using BoscaliSummer.Modules.Wing.Presentation;
 using BoscaliSummer.Modules.Wing.Networking;
 namespace BoscaliSummer.Modules.Wing.Runtime
 {
-    /// <summary>Runs the wing's plan on the host (spec WMC rebuild §PLAN runner; bezel v2 §6): at 2 Hz of mission time it
-    /// tells the <see cref="PlanRunner"/> what each lane's aircraft are doing and sends the orders it emits through the
-    /// executor as the plan's. A player's order to a lane's aircraft holds the lane; a refusal, or its task failing, blocks it
-    /// with the reason. A lane starts as its element (lane B is element B) and then follows the aircraft its last step went to:
-    /// an element that merged into A (every member recovering, review P2) is regrouped by id for its next step, and its RTB and
-    /// REFIT end on those aircraft, not on an empty letter. Nothing runs on a client, and nothing allocates while no plan runs.</summary>
     internal sealed class WingPlans : IWingService
     {
-
-        /// <summary>Where lane <paramref name="e"/>'s element is and how fast it goes: its task lead when one flies, else its members'
-        /// mean (a grounded element is timed at cruise). False when it has none.</summary>
         internal static bool ElementFrom(WingService w, int e, out float x0, out float z0, out float speed)
         {
             x0 = z0 = speed = 0f;
@@ -50,30 +41,27 @@ namespace BoscaliSummer.Modules.Wing.Runtime
 
         public static WingPlans Instance { get; private set; }
 
-        /// <summary>How often the plan is stepped, s of mission time.</summary>
         public static float TickSeconds = 0.5f;
 
         public string Name => "Plans";
 
-        /// <summary>The plan being drawn (and, once executed, run).</summary>
         public WingPlan Plan { get; private set; } = new WingPlan();
-        /// <summary>The run of <see cref="Plan"/> (null until EXECUTE).</summary>
+
         public PlanRunner Runner { get; private set; }
         public bool Running => Runner != null && Runner.Running;
-        /// <summary>The last run went through every step.</summary>
+
         public bool Completed { get; private set; }
-        /// <summary>Mission time the last run went through its last step (SORTIE's clock stops there).</summary>
+
         public float FinishedAt { get; private set; }
         public int Sent { get; private set; }
-        /// <summary>Each step's planned start and end, s after EXECUTE, frozen then (SORTIE's plan bars; NaN: open).</summary>
+
         public readonly float[,] PlannedStart = new float[WingPlan.Lanes, WingPlan.MaxSteps], PlannedEnd = new float[WingPlan.Lanes, WingPlan.MaxSteps];
         private readonly float[] fromX = new float[WingPlan.Lanes], fromZ = new float[WingPlan.Lanes], fromSpeed = new float[WingPlan.Lanes];
 
         private readonly LaneFacts[] facts = new LaneFacts[WingPlan.Lanes];
         private readonly List<PlanEmit> emits = new List<PlanEmit>(WingPlan.Lanes);
         private readonly bool[] ordered = new bool[WingPlan.Lanes];
-        // Per lane: the event count when its step's order went out, the last TaskCompleted and TaskFailed of its element, the
-        // element its aircraft are in and the aircraft themselves (as its last step went out).
+
         private readonly long[] sentAt = new long[WingPlan.Lanes];
         private readonly long[] completedAt = new long[WingPlan.Lanes];
         private readonly long[] failedAt = new long[WingPlan.Lanes];
@@ -81,7 +69,7 @@ namespace BoscaliSummer.Modules.Wing.Runtime
         private readonly int[] laneElement = new int[WingPlan.Lanes];
         private readonly List<uint>[] laneIds =
             { new List<uint>(FormationCatalog.MaxSlots), new List<uint>(FormationCatalog.MaxSlots), new List<uint>(FormationCatalog.MaxSlots), new List<uint>(FormationCatalog.MaxSlots) };
-        // Per element (event element index): the last TaskCompleted and TaskFailed seen.
+
         private readonly long[] elementCompleted = new long[WingPlan.Lanes];
         private readonly long[] elementFailed = new long[WingPlan.Lanes];
         private readonly TransitionReason[] elementFailedWhy = new TransitionReason[WingPlan.Lanes];
@@ -106,7 +94,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
 
         public void FixedTick(float dt) { }
 
-        /// <summary>A new, empty plan (a running one is aborted).</summary>
         public void Clear()
         {
             Abort();
@@ -114,7 +101,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             Completed = false;
         }
 
-        /// <summary>A finished or aborted run is forgotten (the plan is being edited).</summary>
         public void ForgetRun()
         {
             if (Running) return;
@@ -122,7 +108,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             Completed = false;
         }
 
-        /// <summary>Loads <paramref name="plan"/> in place of the one drawn (a running one is aborted).</summary>
         public void Load(WingPlan plan)
         {
             Abort();
@@ -130,7 +115,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             Completed = false;
         }
 
-        /// <summary>Runs the plan from now: null, or the checks it fails.</summary>
         public List<string> Execute()
         {
             WingService w = WingService.Instance;
@@ -142,7 +126,7 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             Completed = false;
             Sent = 0;
             cursor.Seen = w.Events.Total;
-            // A new run owns nothing yet: the last run's aircraft must not keep lane A from its own element.
+
             foreach (List<uint> ids in laneIds) ids.Clear();
             for (int l = 0; l < WingPlan.Lanes; l++)
             {
@@ -167,8 +151,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             WingLog.Logger.LogInfo($"[Plan] {Plan.Name} aborted");
         }
 
-        /// <summary>The lanes a player's order to <paramref name="scope"/> reaches, as bits (0 while no plan runs): those whose element
-        /// it names, or whose aircraft it names.</summary>
         public int Reaches(in WingScope scope)
         {
             if (!Running) return 0;
@@ -190,7 +172,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             }
         }
 
-        /// <summary>The player ordered these lanes' aircraft (bits from <see cref="Reaches"/>): they hold on the next step.</summary>
         public void PlayerOrdered(int lanes)
         {
             for (int l = 0; l < WingPlan.Lanes; l++)
@@ -215,12 +196,9 @@ namespace BoscaliSummer.Modules.Wing.Runtime
                 facts[l] = Facts(w, l, out int alive);
                 int s = Runner.Current(l);
                 if (s < 0 || Runner.State(l, s) != StepState.Running || facts[l].TaskDone) continue;
-                // A step that ends at bingo, Winchester or its targets down is ending, though its task failed for that very reason
-                // (bingo home: NoWing). Blocked here first, CAP until BINGO then RTB stalled whenever the planner's NoWing beat this
-                // tick (in game, about every other run).
+
                 if (PlanRunner.Ended(Plan.Steps[l][s], facts[l], -1f)) continue;
-                // Review P2: a running step whose task failed (nobody left to fly it, bingo home) waits for SKIP with the reason; so
-                // does one whose aircraft are all gone.
+
                 if (TaskKind(Plan.Steps[l][s].Kind) && failedAt[l] >= sentAt[l] && sentAt[l] >= 0)
                     Block(l, s, "its task failed" + (failedWhy[l] == TransitionReason.None ? "" : " (" + failedWhy[l] + ")"));
                 else if (alive == 0) Block(l, s, $"lane {ElementRoster.Letter(l)} has no aircraft left");
@@ -236,7 +214,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             WingToast.Show($"{Plan.Name} complete");
         }
 
-        /// <summary>Steps whose end comes from their task (the element's planner): its failure is theirs.</summary>
         private static bool TaskKind(PlanKind k) =>
             k == PlanKind.Move || k == PlanKind.Route || k == PlanKind.Orbit || k == PlanKind.Cap || k == PlanKind.Sweep
             || k == PlanKind.Land || k == PlanKind.Cargo;
@@ -266,8 +243,7 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             int l = e.Lane;
             string name = PlanRules.Name(l, e.Step);
             WingOrder o = e.Order;
-            // The lane's aircraft: its element while that holds exactly them, else its own aircraft by id — an element that merged
-            // into A (all recovering), a letter reused by other aircraft, or A holding another lane's jets (review 2 [1], [4]).
+
             Alive(w, l, scratch);
             Members(w, laneElement[l], elementScratch);
             if (PlanLanes.ByElement(l, laneElement[l], w.Roster.InUse(laneElement[l]), scratch, elementScratch))
@@ -282,15 +258,13 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             }
             bool inUse = r.Element >= 0 && r.Element < WingPlan.Lanes && w.Roster.InUse(r.Element);
             if (inUse) laneElement[l] = r.Element;
-            // The aircraft the step went to (review 2 [2], [3]: not after an RTB or REFIT, an ATTACK, or a FORM UP into A).
+
             PlanKind kind = Plan.Steps[l][e.Step].Kind;
             if (PlanLanes.Recapture(l, r.Element, inUse, kind)) Capture(w, l, laneElement[l]);
             Sent++;
             WingLog.Logger.LogInfo($"[Plan] {name} {kind}: {r.Ack}");
         }
 
-        /// <summary>Lane <paramref name="l"/>'s aircraft are element <paramref name="e"/>'s members now — less any flying for another
-        /// lane that still has steps (review 2 [4]: lane A took B's recovering jets).</summary>
         private void Capture(WingService w, int l, int e)
         {
             laneIds[l].Clear();
@@ -302,7 +276,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
                     laneIds[l].Add(m.Aircraft.persistentID.Id);
         }
 
-        /// <summary>Element <paramref name="e"/>'s live members, into <paramref name="into"/>.</summary>
         private static void Members(WingService w, int e, List<uint> into)
         {
             into.Clear();
@@ -310,7 +283,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
                 if (!m.Released && m.Alive && (object)m.Aircraft != null && w.ElementOf(m) == e) into.Add(m.Aircraft.persistentID.Id);
         }
 
-        /// <summary>The lane's aircraft still flying with the wing, into <paramref name="into"/>.</summary>
         private void Alive(WingService w, int l, List<uint> into)
         {
             into.Clear();
@@ -327,7 +299,6 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             WingToast.Show($"PLAN {name} BLOCKED · {why}");
         }
 
-        /// <summary>What lane <paramref name="l"/>'s aircraft are doing, for its current step; <paramref name="alive"/> of them fly.</summary>
         private LaneFacts Facts(WingService w, int l, out int alive)
         {
             var f = new LaneFacts { PlayerOrdered = ordered[l] };
@@ -352,26 +323,22 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             switch (step.Kind)
             {
                 case PlanKind.Attack: f.TaskDone = f.TargetsDown; break;
-                // Night-2 review: on the lane's own aircraft — home (landed or back in the reserve), or all airborne again.
+
                 case PlanKind.Rtb: f.TaskDone = flying == 0; break;
-                // ponytail: a refit is over when every aircraft is airborne with no recovery (one still waiting to start reads as
-                // back); a per-member latch if refits end early in game.
+
                 case PlanKind.Refit: f.TaskDone = alive == 0 || back == alive; break;
                 case PlanKind.FormUp: f.TaskDone = true; break;
                 default: f.TaskDone = completedAt[l] >= sentAt[l] && sentAt[l] >= 0; break;
             }
-            // An RTB or REFIT with no aircraft left is done, not blocked.
+
             if ((step.Kind == PlanKind.Rtb || step.Kind == PlanKind.Refit || step.Kind == PlanKind.FormUp) && alive == 0) alive = 1;
             return f;
         }
 
-        /// <summary>How near a step's point counts as on its area (at least; an area step's own radius when larger).</summary>
         public static float StationMetres = 3000f;
 
-        /// <summary>An orbiting lead flies its orbit radius from the point: within this many of them is on station too.</summary>
         public static float OrbitMargin = 1.25f;
 
-        /// <summary>A lane aircraft is within the step's area (review 2 [6]: a timed ORBIT, CAP or SWEEP counts from here).</summary>
         private bool OnStation(WingService w, int l, PlanStep step)
         {
             if (step.Points == null || step.Points.Length == 0) return false;
@@ -381,9 +348,7 @@ namespace BoscaliSummer.Modules.Wing.Runtime
             foreach (WingMember m in w.Members)
             {
                 if (m.Released || !m.Alive || (object)m.Aircraft == null || !laneIds[l].Contains(m.Aircraft.persistentID.Id)) continue;
-                // The task lead orbits at its task speed (CruiseFraction of cruise; an FS-20 flew a 6.5 km ring): inside 3 km a jet
-                // never was, so a timed ORBIT, CAP or SWEEP never started its clock. Not the member's own speed: inbound at 244 m/s
-                // (in game) that counted 21 km out as on station and the timed step ran out before the wing got there.
+
                 float r = System.Math.Max(System.Math.Max(StationMetres, area),
                     OrbitMargin * TaskLead.OrbitRadius(WingPlanner.CruiseFraction * m.Profile.CruiseSpeed));
                 float dx = m.Last.Pos.X - p.X, dz = m.Last.Pos.Z - p.Z;

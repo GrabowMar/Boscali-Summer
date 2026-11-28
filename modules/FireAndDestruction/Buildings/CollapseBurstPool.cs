@@ -8,7 +8,6 @@ using UnityEngine.Rendering;
 
 namespace BoscaliSummer.Fire
 {
-    /// <summary>Grounded concrete pressure fronts and ballistic grit. Four collapse slots or six impact slots.</summary>
     internal sealed class CollapseBurstPool
     {
         private sealed class Burst
@@ -33,7 +32,7 @@ namespace BoscaliSummer.Fire
         private FireAndDestructionSettings settings;
 
         internal CollapseBurstPool(int impactCapacity = 0) { this.impactCapacity = impactCapacity; }
-        /// <summary>The collapse pool (no fixed impact capacity) sizes itself from these; its owner hands them over.</summary>
+
         internal void Configure(FireAndDestructionSettings fire) => settings = fire;
         internal void Warm()
         {
@@ -59,7 +58,7 @@ namespace BoscaliSummer.Fire
                 if (bursts.Count >= maximum) return;
                 burst = Create(); bursts.Add(burst);
             }
-            // Acquire only for a real slot. The pooled effect owns the whole burst, including the delayed loft.
+
             if (!depthLease) depthLease = DestructionAssets.AcquireDepth();
             burst.Position = position; burst.Expires = Time.timeSinceLevelLoad + (collapse ? 7f : 3.2f);
             burst.Root.transform.position = origin; burst.Root.SetActive(true);
@@ -114,7 +113,6 @@ namespace BoscaliSummer.Fire
             }
         }
 
-        // One recorded rumble per collapse, positional, capped by the voice bus. The weapon already made the bang.
         private static void Rumble(Burst burst)
         {
             AudioClip clip = SfxClips.Get("building-collapse");
@@ -131,7 +129,6 @@ namespace BoscaliSummer.Fire
             Rumbles++;
         }
 
-        /// <summary>Collapse rumbles played since load (automation readout).</summary>
         internal static int Rumbles { get; private set; }
 
         internal void EmitLanding(GlobalPosition position, float size)
@@ -189,7 +186,7 @@ namespace BoscaliSummer.Fire
                 {
                     active = true;
                     if (burst.LoftCount == 0 || now < burst.LoftAt) continue;
-                    // The low front expands first; a slower, rising body follows instead of one spherical puff.
+
                     Vector3 origin = burst.Position.ToLocalPosition();
                     float extent = Mathf.Max(burst.Footprint.x, burst.Footprint.y);
                     for (int i = 0; i < burst.LoftCount; i++)

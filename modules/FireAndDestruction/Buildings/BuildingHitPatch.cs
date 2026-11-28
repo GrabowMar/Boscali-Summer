@@ -6,10 +6,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Fire
 {
-    /// <summary>
-    /// Feeds the client-local hit ledger from every frag-trace shockwave on a building.
-    /// Vanilla's TakeShockwave body is empty; the call itself is the per-hit notification.
-    /// </summary>
     [HarmonyPatch]
     internal static class BuildingHitPatch
     {
@@ -18,7 +14,6 @@ namespace BoscaliSummer.Fire
 
         private static void Postfix(MapBuilding __instance, Vector3 origin, float blastPower)
         {
-            // One bad raycast must not break the detonation that carries it.
             try
             {
                 BuildingHitLedger.Instance?.SubmitShockwave(__instance, origin, blastPower);

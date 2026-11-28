@@ -1,11 +1,5 @@
-
 namespace BoscaliSummer.Modules.Hud.Runtime
 {
-    /// <summary>
-    /// The missile-cam gate (2026-10-10): the C-menu's MISSILE VIEW rides one of our missiles with the orbit camera. <see cref="IsOwnMissileView"/> is the pure query (the local
-    /// player's live aircraft, the orbit camera, the followed unit is that aircraft's own missile): the native HUD canvas is forced open on it and the MISSILE CAM page of the
-    /// TAC BOARD is fed from it (<see cref="MissileCamScopeFeed"/>). Read-only.
-    /// </summary>
     internal static class MissileCam
     {
         public static bool IsOwnMissileView(out Aircraft own, out Missile missile)

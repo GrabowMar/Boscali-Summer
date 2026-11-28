@@ -180,8 +180,6 @@ namespace BoscaliSummer.Core.Game
                 Plugin.Logger?.LogWarning("Night vision volume access unavailable: " + e.Message);
             }
 
-            // The native radial wheel both radial entries (Autopilot's and Wing's) drive:
-            // one resolver, before any feature installs.
             try
             {
                 FieldRef<RadialMenuMain, RadialMenuAction[]>("actionsMain");
@@ -193,7 +191,6 @@ namespace BoscaliSummer.Core.Game
 
             try
             {
-                // Only checked: the wedge fields Wing's native wheel relies on still exist in this game build.
                 foreach (string name in new[] { "actionType", "iconSprite", "backgroundSprite", "backgroundColorInactive", "backgroundColorActive", "iconImage" })
                     RequireField(typeof(RadialMenuAction), name);
             }
@@ -256,19 +253,9 @@ namespace BoscaliSummer.Core.Game
             if (aiHeloCurrentTargetRef != null && modes != null) aiHeloCurrentTargetRef(modes) = target;
         }
 
-        /// <summary>
-        /// The prefab-assigned first-person cockpit renderers (toggled by
-        /// <c>Aircraft.SetCockpitRenderers</c>), or null when the seam is unavailable.
-        /// Readable even while disabled, so the glow can bind outside cockpit view.
-        /// </summary>
         public static Renderer[] GetCockpitRenderers(Aircraft aircraft) =>
             cockpitRenderersRef == null || aircraft == null ? null : cockpitRenderersRef(aircraft);
 
-        /// <summary>
-        /// Vanilla night-vision state without patching anything: selected is user intent,
-        /// active is the faded-in state. Either means goggles are on (covers transitions).
-        /// False when the seam is unavailable — callers fail closed to vanilla NV.
-        /// </summary>
         public static bool TryGetNightVisionState(out bool selected, out bool active)
         {
             selected = active = false;
@@ -279,10 +266,6 @@ namespace BoscaliSummer.Core.Game
             return true;
         }
 
-        /// <summary>
-        /// Put the goggles on or off as the N key would, without its cursor checks, and swap the volumes now: vanilla's
-        /// Toggle and Update both stand still while any cursor (the C menu) is up, so the picture would only change on close.
-        /// </summary>
         public static bool SetNightVisionSelected(bool on)
         {
             NightVision nv = NightVision.i;
@@ -292,7 +275,6 @@ namespace BoscaliSummer.Core.Game
             LevelInfo level = NetworkSceneSingleton<LevelInfo>.i;
             if (nvActiveRef != null && volume != null && level != null && level.PostProcessing != null && nvActiveRef(nv) != on)
             {
-                // the same swap as NightVision.Update, so its next pass finds nothing to do
                 nvActiveRef(nv) = on;
                 volume.enabled = on;
                 level.PostProcessing.enabled = !on;
@@ -300,7 +282,6 @@ namespace BoscaliSummer.Core.Game
             return true;
         }
 
-        /// <summary>Vanilla's night-vision volume and its gain range in exposure stops. False when the seam is unavailable.</summary>
         public static bool TryGetNightVisionRig(out UnityEngine.Rendering.Volume volume, out float gainMin, out float gainMax)
         {
             volume = null;
@@ -313,19 +294,14 @@ namespace BoscaliSummer.Core.Game
             return volume != null;
         }
 
-        /// <summary>The unit's infrared sources as the game's seekers see them, or null.</summary>
         public static List<IRSource> GetIrSources(Unit unit) => irSourcesRef == null || unit == null ? null : irSourcesRef(unit);
 
         public static bool IsServer()
         {
-            // Hosting and disconnecting can change authority within one frame.
-            // The preloaded singleton is cheap to read; never retain the previous role.
             try { return NetworkManagerOrNull?.Server?.Active == true; }
             catch { return false; }
         }
 
-        // The native singleton getter logs an error until MainMenu finishes its async preload.
-        // Poll readiness without invoking that getter during startup or early scene callbacks.
         public static NetworkManagerNuclearOption NetworkManagerOrNull =>
             networkLoader != null && networkLoader.IsLoaded ? NetworkManagerNuclearOption.i : null;
 
@@ -336,7 +312,6 @@ namespace BoscaliSummer.Core.Game
 
         private static VLSBooster vlsBooster;
 
-        /// <summary>The first vanilla VLS booster on a mount's missile prefab (the anti-ship missiles carry one): its plume, smoke trail, lights and roar.</summary>
         public static VLSBooster VlsBoosterOrNull()
         {
             if (vlsBooster != null) return vlsBooster;
@@ -351,7 +326,6 @@ namespace BoscaliSummer.Core.Game
             return null;
         }
 
-        /// <summary>The local player's faction HQ, only once it has a faction assigned.</summary>
         public static bool TryGetLocalFaction(out FactionHQ hq)
         {
             hq = null;
@@ -361,7 +335,6 @@ namespace BoscaliSummer.Core.Game
             return true;
         }
 
-        /// <summary>The faction called <paramref name="name"/> (case-insensitive); an empty name is the local player's faction. For the sim hooks' <c>faction</c> argument.</summary>
         public static bool TryFindFaction(string name, out FactionHQ hq)
         {
             hq = null;
@@ -371,10 +344,6 @@ namespace BoscaliSummer.Core.Game
             return false;
         }
 
-        /// <summary>
-        /// The faction's active mission objectives. The native call logs "Mission Runner was null" on every ask while no
-        /// mission runs (sim boot, editor), so polls go through here and simply read false then.
-        /// </summary>
         public static bool TryGetActiveObjectives(FactionHQ hq, out List<NuclearOption.SavedMission.Objective> objectives)
         {
             objectives = null;

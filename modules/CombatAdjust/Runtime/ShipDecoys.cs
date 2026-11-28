@@ -5,11 +5,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.CombatAdjust.Runtime
 {
-    /// <summary>
-    /// Ship decoys. Vanilla ships are not IRadarReturn, so no seeker ever hears a ship's chaff; this fires the salvo itself. Every peer fires
-    /// the same salvos (a guided missile closing on the ship crosses 6 km, then 2.5 km; 6 per ship, 8 s apart); the host rolls each inbound
-    /// missile within 8 km once per salvo and holds a seduced one's aim on the decoy point off the ship's beam.
-    /// </summary>
     internal sealed class ShipDecoys
     {
         public const int Salvos = 6;

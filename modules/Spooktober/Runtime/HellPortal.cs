@@ -6,8 +6,6 @@ using UnityEngine.Rendering;
 
 namespace BoscaliSummer.Modules.Spooktober.Runtime
 {
-    /// <summary>A ground rift: an irregular black well, torn dark lip and sparse falling ash. Root.forward remains the
-    /// invasion's march direction; the visual disc lies in the ground plane. Terrain hole edits are restored on close.</summary>
     internal sealed class HellPortal
     {
         private static readonly List<HellPortal> Open = new List<HellPortal>();
@@ -42,7 +40,7 @@ namespace BoscaliSummer.Modules.Spooktober.Runtime
                 var disc = new GameObject("Abyss");
                 disc.transform.SetParent(Root.transform, false);
                 surface = disc.transform;
-                // Sample before opening a true Terrain hole, and cover every future growth stage once.
+
                 surfaceMesh = BuildSurface();
                 disc.AddComponent<MeshFilter>().sharedMesh = surfaceMesh;
                 material = new Material(shader) { name = "BoscaliSummer.HellPortal" };
@@ -54,7 +52,7 @@ namespace BoscaliSummer.Modules.Spooktober.Runtime
                 r.receiveShadows = false;
             }
             ground.Open(worldPos, Radius);
-            // Cosmetic failures must leave a registered, closable gate.
+
             try
             {
                 if (!AuthoredAtmosphere())
@@ -66,13 +64,12 @@ namespace BoscaliSummer.Modules.Spooktober.Runtime
             catch (System.Exception e) { Plugin.Logger.LogWarning("[Spooktober] hell rift atmosphere: " + e.Message); }
         }
 
-        /// <summary>Grows on the ground instead of lifting away from it.</summary>
         public void SetScale(float scale)
         {
             if (Root == null) return;
             Scale = Mathf.Clamp(scale, 1f, HellRules.MaxGateScale);
             Root.transform.localScale = Vector3.one * Scale;
-            // The shader grows over a fixed terrain envelope; neither hills nor roads move as the gate grows.
+
             if (surface != null) surface.localScale = Vector3.one / Scale;
             if (material != null) material.SetFloat("_ExtentScale", HellRules.MaxGateScale / Scale);
             ground.Open(Root.transform.position, Radius * Scale);
@@ -109,7 +106,6 @@ namespace BoscaliSummer.Modules.Spooktober.Runtime
             return mesh;
         }
 
-        /// <summary>A loose, low ash disturbance on opening or collapse; the retained name is the director's cue API.</summary>
         public void Shockwave()
         {
             if (Root == null || Datum.origin == null) return;
@@ -147,7 +143,7 @@ namespace BoscaliSummer.Modules.Spooktober.Runtime
         }
 
         public bool Alive => Root != null;
-        /// <summary>A horizontal rift just above terrain. Facing sets the invasion's exit direction.</summary>
+
         public static HellPortal Spawn(Vector3 worldPos, Quaternion facing, float radius = 145f)
         {
             var portal = new HellPortal(worldPos, facing, radius);
@@ -174,7 +170,7 @@ namespace BoscaliSummer.Modules.Spooktober.Runtime
             Material smoke = SmokeFx.Puff, sparks = GlowFx.Glow;
             if (prefab == null || smoke == null || sparks == null) return false;
             var holder = new GameObject("RQL Hell Rift Atmosphere");
-            holder.SetActive(false); // no emission before shared materials and all caps have been assigned
+            holder.SetActive(false);
             holder.transform.SetParent(Root.transform, false);
             holder.transform.localScale = Vector3.one * (Radius / 145f);
             try
@@ -263,13 +259,13 @@ namespace BoscaliSummer.Modules.Spooktober.Runtime
             fall.space = ParticleSystemSimulationSpace.Local;
             fall.x = new ParticleSystem.MinMaxCurve(0f, 0f);
             fall.y = new ParticleSystem.MinMaxCurve(0f, 0f);
-            fall.z = new ParticleSystem.MinMaxCurve(1.2f, 2.5f); // local +Z points down into the horizontal rift
+            fall.z = new ParticleSystem.MinMaxCurve(1.2f, 2.5f);
             fall.radial = new ParticleSystem.MinMaxCurve(-radius * .04f, -radius * .02f);
             ParticleSystem.NoiseModule noise = ps.noise;
             noise.strength = .12f;
             ParticleSystemRenderer renderer = ps.GetComponent<ParticleSystemRenderer>();
             renderer.sharedMaterial = ashMaterial;
-            renderer.minParticleSize = 0f; // distant ash must not inflate into visible white specks
+            renderer.minParticleSize = 0f;
             ParticleSystem.EmissionModule emission = ps.emission;
             emission.rateOverTime = 12f * FxBus.Scales.Particles;
             ps.gameObject.SetActive(true);

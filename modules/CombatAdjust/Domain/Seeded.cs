@@ -1,9 +1,5 @@
 namespace BoscaliSummer.Modules.CombatAdjust.Domain
 {
-    /// <summary>
-    /// Rolls every peer agrees on: an integer hash of the persistent ids involved (and a salt per rule), so a client draws the same smoke
-    /// or decoy the host decided, with no message between them.
-    /// </summary>
     internal static class Seeded
     {
         public static float Roll01(uint a, uint b, uint salt) => (Hash(a, b, salt) >> 8) * (1f / 16777216f);

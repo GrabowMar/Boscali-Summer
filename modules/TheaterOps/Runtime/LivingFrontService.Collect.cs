@@ -9,24 +9,18 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.TheaterOps.Runtime
 {
-    // Sensing: the place book, one pass over the units, the fronts (named for places, followed along the contour) and what stands around them.
     internal sealed partial class LivingFrontService
     {
         private const float HeldAbove = .35f;
         private static readonly List<(int Hostile, int Index)> postScratch = new List<(int, int)>(LivingWarRules.MaximumBasePosts);
         private List<Objective> activeObjectives;
 
-        /// <summary>
-        /// Everything a review or a command needs to know about the faction's fronts, rebuilt in place: places, contacts, candidates (the live operation's and the
-        /// deck's fronts re-found by key, then own bases under attack, mission objectives, contour samples), rings and the reads. It writes no baseline, no
-        /// log line and no Fronts: only PublishFronts does, from a review.
-        /// </summary>
         private void Collect(FactionWar war, float now)
         {
             BindSorties();
             FactionHQ hq = war.HQ;
             BuildPlaces(war);
-            if (scanned) scanned = false;   // the review's contacts were gathered ahead, in slices
+            if (scanned) scanned = false;
             else ScanContacts(war, now);
             activeObjectives = GameAccess.TryGetActiveObjectives(hq, out List<Objective> active) ? active : null;
             int traces = Territory != null
@@ -67,15 +61,12 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
             }
         }
 
-        // The scan a review waits for, taken in slices of ScanUnitsPerFrame units: the faction it is for, the unit it has reached and the clock it started on.
-        // The contact lists are shared, so one scan is in flight at a time; a command's whole-list scan (ScanContacts) cancels it and the review starts over.
         private FactionWar scanWar;
         private int scanAt;
         private float scanNow;
-        private bool scanned;   // the review being run has its contacts already
+        private bool scanned;
         private const int ScanUnitsPerFrame = 512;
 
-        /// <summary>One pass over the units into the contact list the rings count, all at once (a command wants the picture now).</summary>
         private void ScanContacts(FactionWar war, float now)
         {
             BeginScan(war, now);
@@ -94,7 +85,6 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
             scanWar = war; scanAt = 0; scanNow = now;
         }
 
-        /// <summary>The next slice of the scan: hostile units count only while the faction has a fresh track on them. True when the scan is over.</summary>
         private bool StepScan(int budget)
         {
             List<Unit> all = UnitRegistry.allUnits;
@@ -137,7 +127,6 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
             return end >= cap;
         }
 
-        /// <summary>An AI aircraft that is neither the player's, a wing member, nor reserved for another task: the staff counts it as other presence.</summary>
         private bool IsStaffAircraft(Aircraft aircraft) =>
             aircraft.Player == null && aircraft.pilots != null && aircraft.pilots.Length > 0 && aircraft.pilots[0] != null &&
             !aircraft.pilots[0].playerControlled &&
@@ -157,7 +146,6 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
             return null;
         }
 
-        /// <summary>A candidate rebuilt from the operation itself, for the case the previous pass lost it.</summary>
         private static FrontCandidate SeedOf(Operation op) => new FrontCandidate
         { Key = op.Key, Name = op.Name, PlaceId = op.PlaceId, X = op.X, Z = op.Z, Source = op.Source, Live = true };
 
@@ -167,7 +155,6 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
             return false;
         }
 
-        /// <summary>Re-finds a pinned front by its key: an objective by name, a sector along the contour, a base in the place book. The name stays what the pilot saw.</summary>
         private void AddSeed(FactionWar war, FrontCandidate c, int traces)
         {
             if (war.Candidates.Count >= LivingWarRules.MaximumFronts || HasKey(war, c.Key)) return;
@@ -205,7 +192,6 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
             return -1;
         }
 
-        /// <summary>The trace point nearest (x, z) within FollowRadius, with its trace's pressure; false when the contour no longer runs there.</summary>
         private bool FollowFix(float x, float z, int traces, out float fx, out float fz, out float pressure)
         {
             fx = x; fz = z; pressure = 0f;
@@ -227,10 +213,6 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
             return found;
         }
 
-        /// <summary>
-        /// A hostile at an owned airbase is a DEFEND the contour can never show (the base sits behind the line). Up to ReservedBaseSlots of them join the candidates,
-        /// the most pressed first, so contour sampling leaves them room.
-        /// </summary>
         private void AddOwnBasesUnderAttack(FactionWar war)
         {
             postScratch.Clear();
@@ -298,7 +280,6 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
             war.Candidates.Add(new FrontCandidate { Key = key, Name = NameObjective(war, objective, x, z), X = x, Z = z, Source = FrontSource.Objective, Live = true });
         }
 
-        /// <summary>A capture is named for the airbase it targets; a destroy objective for what its author typed, else for the place nearest it.</summary>
         private static string NameObjective(FactionWar war, Objective objective, float x, float z)
         {
             SavedObjective saved = objective.SavedObjective;
@@ -313,10 +294,6 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
             return PlaceNames.Clip(MfdAirbaseFormatter.FormatRaw(PlaceNames.StripTags(saved.UniqueName)));
         }
 
-        /// <summary>
-        /// Contour samples, nearest our own ground first, up to three per trace. A trace whose peak pressure is below the presence threshold is the strategic
-        /// bisector between two airbases, not a fight. A sector is keyed by the airbase nearest the point, so the key survives the contour moving.
-        /// </summary>
         private void AddContour(FactionWar war, int traces)
         {
             if (traces == 0 || war.Places.Count == 0) return;
@@ -349,7 +326,6 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
             }
         }
 
-        /// <summary>True when a front with this key, or any sector or base within 2 km of the point, is already a candidate; that front takes the pressure of the trace running through it.</summary>
         private static bool MergeInto(FactionWar war, string key, float x, float z, float pressure)
         {
             for (int i = 0; i < war.Candidates.Count; i++)
@@ -362,7 +338,6 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
             return false;
         }
 
-        /// <summary>The objective already names this place, so a sector anchored within 6 km of one is not a second front.</summary>
         private static bool NearObjective(FactionWar war, Place place)
         {
             for (int i = 0; i < war.Candidates.Count; i++)
@@ -371,7 +346,6 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
             return false;
         }
 
-        /// <summary>Fills <see cref="pointOrder"/> with this trace's point indices, nearest own ground first; with no own ground it is the quarter points. Returns how many to try.</summary>
         private int OrderByOwnGround(int start, int length)
         {
             if (length < 2) return 0;
@@ -380,7 +354,7 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
                 for (int part = 1; part <= 3; part++) pointOrder[part - 1] = start + (length - 1) * part / 4;
                 return 3;
             }
-            // ponytail: at most 64 evenly spaced points per trace (~2.5 km apart on a 160 km line) x own vehicles per 10 s review; a spatial index would be the upgrade if factions field thousands of vehicles.
+
             int stride = Mathf.Max(1, length / 64), n = 0;
             for (int i = 0; i < length; i += stride, n++)
             {
@@ -395,7 +369,6 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
             return n;
         }
 
-        /// <summary>Counts what stands around each candidate in both rings and reads whether it is held and observed.</summary>
         private void BuildReads(FactionWar war, FactionHQ hq, float now)
         {
             war.Reads.Clear();
@@ -423,7 +396,6 @@ namespace BoscaliSummer.Modules.TheaterOps.Runtime
             for (int i = 0; i < forgotten.Count; i++) map.Remove(forgotten[i]);
         }
 
-        /// <summary>Objectives are found by name and never throw: the game's own lookup raises on a key it does not hold.</summary>
         private static class ObjectiveBook
         {
             internal static Objective Find(string key)

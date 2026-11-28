@@ -9,7 +9,6 @@ using Object = UnityEngine.Object;
 
 namespace BoscaliSummer.Modules.Spooktober.Runtime
 {
-    /// <summary>Reversible basalt growth, built once and raised in groups. Native terrain edits share cell ownership.</summary>
     internal static class HellGrowth
     {
         private const int GroupCount = 6, FormsPerZone = 70, MaxForms = 1200, MaxHeightCells = 65536;
@@ -105,7 +104,7 @@ namespace BoscaliSummer.Modules.Spooktober.Runtime
                     Transform group = groups[i];
                     if (group.gameObject.activeSelf != grown > .001f) group.gameObject.SetActive(grown > .001f);
                     group.localScale = new Vector3(1f, Mathf.Max(.001f, grown), 1f);
-                    // Scale about the lowest planted point, so growth on a slope emerges from below instead of floating.
+
                     group.localPosition = Vector3.up * baseHeights[i] * (1f - grown);
                 }
                 int stage = Mathf.FloorToInt(age * GroupCount);
@@ -268,7 +267,6 @@ namespace BoscaliSummer.Modules.Spooktober.Runtime
                 renderer.sharedMaterials = soil != null ? new[] { soil, soil, soil } : HellMaterials.Shared;
                 renderer.shadowCastingMode = ShadowCastingMode.Off;
                 renderer.receiveShadows = soil != null;
-                // No colliders: the forest changes the silhouette while roads and native vehicle movement remain usable.
             }
 
             private bool Sample(Vector3 local, out Vector3 surface)
@@ -432,7 +430,7 @@ namespace BoscaliSummer.Modules.Spooktober.Runtime
                     {
                         if (!cells.TryGetValue(point.Key, out HeightCell cell)) continue;
                         float external = current[point.Row, point.Col] - cell.Written;
-                        if (Mathf.Abs(external) > .0001f) cell.Original += external; // ignore heightmap quantization; preserve external edits
+                        if (Mathf.Abs(external) > .0001f) cell.Original += external;
                         if (remove) cell.Owners.Remove(owner);
                         else cell.Owners[owner] = point.Delta * amount;
                         float displacement = 0f;

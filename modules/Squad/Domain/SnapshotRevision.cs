@@ -1,17 +1,10 @@
 namespace BoscaliSummer.Modules.Squad.Domain
 {
-    /// <summary>
-    /// Content revision of one squad snapshot. The host stamps every full reply with it and the
-    /// client echoes the last one it applied, so an unchanged board costs a header instead of a
-    /// kilobyte. Only the host computes it, so it needs no cross-process stability. Zero is
-    /// reserved for "nothing applied yet".
-    /// </summary>
     internal struct SnapshotRevision
     {
         private const uint Offset = 2166136261u;
         private const uint Prime = 16777619u;
 
-        // FNV-1a state xor its offset basis, so default(SnapshotRevision) is a valid start.
         private uint state;
 
         public void Add(bool value) => Mix(value ? 1u : 0u);
@@ -20,7 +13,6 @@ namespace BoscaliSummer.Modules.Squad.Domain
 
         public void Add(uint value) => Mix(value);
 
-        /// <summary>Null and empty mix identically: both travel as an empty string.</summary>
         public void Add(string value)
         {
             int length = value?.Length ?? 0;

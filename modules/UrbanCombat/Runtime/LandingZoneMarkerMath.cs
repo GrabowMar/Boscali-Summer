@@ -3,7 +3,6 @@ using System.Globalization;
 
 namespace BoscaliSummer.Garrisons
 {
-    /// <summary>HUD-frame placement, independent of the camera and the floating origin.</summary>
     internal static class LandingZoneMarkerMath
     {
         public static bool Place(float projectedX, float projectedY, bool inFront,
@@ -20,7 +19,7 @@ namespace BoscaliSummer.Garrisons
                 directionX = x; directionY = y;
             }
             if (!Finite(directionX) || !Finite(directionY)) return false;
-            // Exactly astern has no lateral bearing: point down instead of leaving a false centred fix.
+
             if (Math.Abs(directionX) + Math.Abs(directionY) < 1e-5f) directionY = -1f;
             double scale = Math.Min(Math.Abs(directionX) > 1e-6f ? halfWidth / (double)Math.Abs(directionX) : double.MaxValue,
                 Math.Abs(directionY) > 1e-6f ? halfHeight / (double)Math.Abs(directionY) : double.MaxValue);

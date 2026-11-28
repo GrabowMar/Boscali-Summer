@@ -5,15 +5,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Support.Runtime.Actions
 {
-    /// <summary>
-    /// JTAC mark. The SOF team lases the nearest hostile unit (buildings included)
-    /// inside the mark radius through the HQ lased registry, so every friendly
-    /// laser-guided weapon sees it; empty ground answers <see cref="SupportResult.NoMarkTarget"/>
-    /// (S4 offers the INS point strike there). The lase is refcounted natively with
-    /// no expiry, so the mark schedules its own balanced un-lase after the host's
-    /// mark duration. PAW S1 resolves at the best-intel radius; S4 scales it with
-    /// intel quality and renders the lase state.
-    /// </summary>
     internal sealed class MarkAction : ISupportAction
     {
         public SupportResult Execute(in SupportContext context)
@@ -45,7 +36,6 @@ namespace BoscaliSummer.Modules.Support.Runtime.Actions
             }
         }
 
-        /// <summary>Hostile units inside the radius, bounded; buildings included, faction excluded.</summary>
         internal static void Collect(FactionHQ faction, Vector3 centre, float radius,
             List<Unit> units, List<MarkCandidate> candidates)
         {

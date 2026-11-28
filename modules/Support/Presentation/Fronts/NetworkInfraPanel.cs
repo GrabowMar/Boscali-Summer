@@ -9,12 +9,6 @@ using UnityEngine.UI;
 
 namespace BoscaliSummer.Modules.Support.Presentation.Fronts
 {
-    /// <summary>
-    /// The NETWORK room's INFRASTRUCTURE tab (spec 6.2), top to bottom: the front's funds; the data centers (BUILD DATA CENTER arms the map pick, a building one
-    /// takes CHIP IN, a lost one REBUILD at the same point); the EW trucks (what their reach covers, the trace of the sessions they source, RELOCATE: pack up for
-    /// 45 s and redeploy at a picked point; DEPLOY TRUCK arms the pick); the standing orders the directors follow when nobody drives; a key to the map.
-    /// Every press is a request to <see cref="IFrontActions"/>; the host judges.
-    /// </summary>
     internal sealed partial class NetworkRoom
     {
         private const float SecX = 12f, CardX = 20f, CardH = 76f, CardStep = 80f, DcY = 50f, SecH = 224f, TrY = 282f, OrderY = 514f, OrderH = 112f, KeyY = 634f, KeyH = 108f;
@@ -97,7 +91,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             });
         }
 
-        /// <summary>A section of the column: dark glass, a phosphor hairline, a 3 px rail in the section's hue.</summary>
         private static void Slab(FrontVector g, float x, float y, float w, float h, Color rail)
         {
             g.Rect(x, y, w, h, Glass.WithAlpha(0.88f));
@@ -105,7 +98,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             g.Rect(x, y, 3f, h, rail.WithAlpha(0.9f));
         }
 
-        /// <summary>The map key's swatches, two columns of four: ours, a ghost, a truck's reach, a breach; then the enemy node states.</summary>
         private static void Key(FrontVector g, float x, float y, float colW)
         {
             for (int i = 0; i < 8; i++)
@@ -125,7 +117,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             }
         }
 
-        /// <summary>A section heading on its slab.</summary>
         private static TMP_Text SecHead(RectTransform p, string name, float y, float secW) =>
             FrontKit.Mono(p, name, SecX + 10f, y + 5f, 178f, 18f, 11.5f, TextAlignmentOptions.MidlineLeft, true, 1f);
 
@@ -139,7 +130,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             return c;
         }
 
-        /// <summary>A card clicked: one of ours is picked (its node lit on the map) and the map centres on it. Local: nothing is sent.</summary>
         private void CardClick(int ownId, float u, float v)
         {
             actions.Touch();
@@ -147,7 +137,7 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             {
                 selOwn = ownId;
                 handPicked = true;
-                if (filter == NodeFilter.Enemy || filter == NodeFilter.Reach) filter = NodeFilter.All; // NODES opens on it too
+                if (filter == NodeFilter.Enemy || filter == NodeFilter.Reach) filter = NodeFilter.All;
             }
             if (u >= 0f) plate.View.CenterOn(new Vector2(u, v));
             Repaint();
@@ -163,7 +153,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             FrontKit.Set(alloc, "YOUR ALLOCATION " + v.Allocation + " AP", PhosDim);
             infra.SetMeta("DATA CENTERS " + n.CentersUp + "/" + FrontRules.DataCenterCap + " · TRUCKS " + n.TrucksUp + "/" + FrontRules.TruckCap, PhosDim);
 
-            // Data centers: BUILD DATA CENTER needs a free slot (the offer's refusal) and a held land airbase to click.
             bool held = false;
             foreach (MapAirbaseView a in v.Airbases) held |= a.Side == AirbaseSide.Own;
             dcWhy = !string.IsNullOrEmpty(n.BuildCenter.Refusal) ? n.BuildCenter.Refusal : held ? "" : FrontWords.Refusal(FrontOutcome.NoSite, Front.Cyber);
@@ -175,8 +164,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                 "A DATA CENTER: " + Mathf.RoundToInt(n.BuildCenter.Cost) + " FUNDS · BUILDS " + FrontKit.Clock(n.BuildCenter.BuildSeconds) + " · AT A HELD AIRBASE · RUNS ONE EW TRUCK · " + effect);
             for (int i = 0; i < centerCards.Length; i++) centerCards[i].Paint(v);
 
-            // Trucks: DEPLOY TRUCK needs a free data center (the offer's refusal) and a ring to click in (a standing data center, or a queued one with a point).
-            // The ladder counts every queued center; a picked truck (always picked here) is judged by the host against the centers that have a spot only.
             int trucksComing = 0, spots = Rings(v, PickMode.Truck).Count;
             foreach (InfraTruckView t in n.Trucks) if (t.State == InfraState.Building) trucksComing++;
             trWhy = !string.IsNullOrEmpty(n.DeployTruck.Refusal) ? n.DeployTruck.Refusal : spots == 0 ? "WAITS FOR A DATA CENTER WITH A SPOT"
@@ -188,7 +175,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                 "AN EW TRUCK: " + Mathf.RoundToInt(n.DeployTruck.Cost) + " FUNDS · BUILDS " + FrontKit.Clock(n.DeployTruck.BuildSeconds) + " · WITHIN 20 KM OF A DATA CENTER · ITS REACH IS WHERE HACKS START");
             for (int i = 0; i < truckCards.Length; i++) truckCards[i].Paint(v);
 
-            // Standing orders: a lock held by someone else disables them here (the host still judges).
             float left = r.DirectiveLockUntil - v.Now;
             bool locked = !wait && left > 0f, blocked = locked && !FrontPanels.SameName(r.DirectiveBy, v.Callsign);
             for (int i = 0; i < orders.Length; i++)
@@ -200,7 +186,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             FrontKit.Set(orderLine, FrontKit.Fit(orderLine, wait ? "WAITING FOR THE HOST" : "> " + FrontPanels.Describe(Front.Cyber, r.Directive).ToUpperInvariant(), 10.5f), Bright);
         }
 
-        /// <summary>A section's foot: the armed pick's words (the miss in trace red), else why its button is greyed, else what the build costs and does.</summary>
         private void Hint(TMP_Text t, PickMode mode, string why, string verb, string offer)
         {
             bool armed = pick == mode;
@@ -208,13 +193,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             FrontKit.Set(t, s, armed && pickMiss.Length > 0 ? TraceRed : armed || why.Length > 0 ? Amber : PhosDim);
         }
 
-        // ---- Cards -------------------------------------------------------------------------------------------------
-
-        /// <summary>
-        /// One data center or truck slot. A center: UP / DAMAGED with the truck it runs and what it does for the trace, FUNDING / BUILDING with its bar and CHIP IN,
-        /// LOST with REBUILD at the same point, or NOT BUILT. A truck: UP / DAMAGED / LOCKED with the enemy nodes in its reach, the trace of its sessions and RELOCATE,
-        /// PACKING with the room's countdown, FUNDING / BUILDING with CHIP IN, DOWN, or NOT DEPLOYED. A click lights it on the map and centres there.
-        /// </summary>
         private sealed class InfraCard
         {
             private readonly NetworkRoom room;
@@ -271,7 +249,7 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                 InfraState st = truck ? unit.State : center.State;
                 if (st == InfraState.Building) FrontPanels.Donate(room.actions, Front.Cyber, v, truck ? unit.Row : center.Row);
                 else if (truck) room.Arm(PickMode.Relocate, slot);
-                else if (st == InfraState.Lost && center.U >= 0f) room.actions.Queue(Front.Cyber, ProgrammeId.DataCenter, 0, true, center.U, center.V); // REBUILD: the same programme at the same point
+                else if (st == InfraState.Lost && center.U >= 0f) room.actions.Queue(Front.Cyber, ProgrammeId.DataCenter, 0, true, center.U, center.V);
             }
 
             public void Paint(FrontRoomView v)
@@ -363,7 +341,7 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                     nm += " · " + center.Place;
                     bool damaged = s == InfraState.Damaged;
                     k = damaged ? Amber : Phos; sk = center.Breached ? TraceRed : k;
-                    st = (damaged ? "DAMAGED" : "UP") + (center.Breached ? " · BREACHED" : ""); // the map flags it; the card says it
+                    st = (damaged ? "DAMAGED" : "UP") + (center.Breached ? " · BREACHED" : "");
                     a = center.Runs + " · " + center.Effect;
                     flag = center.Breached;
                     b = center.Breached ? "BREACHED · AN ENEMY HOLDS IT · PURGE IT ON NODES" : "";
@@ -376,7 +354,7 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                 bar.Show(showBar);
                 if (showBar) bar.Set(fill, bk);
                 if (act.Rect.gameObject.activeSelf != showAct) act.Rect.gameObject.SetActive(showAct);
-                // The card's own node: the hex and glyph the map draws, dashed while it is only coming (or packing), crossed once lost.
+
                 glyph.Clear();
                 Vector2 c0 = new Vector2(17f, 11f);
                 glyph.Disc(c0, 9f, Glass, 6);

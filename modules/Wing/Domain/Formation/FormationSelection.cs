@@ -4,10 +4,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
 {
     internal enum SpacingPreset : byte { Close, Standard, Open, Spread }
 
-    /// <summary>The wing's chosen shape and spacing preset (radial "Shape" and "Spacing"). Shapes cycle within
-    /// their family in catalog order; "next family" jumps to the first shape of the next family. Only shapes that
-    /// suit the wing's <see cref="Use"/> (behind a jet, behind a helicopter, escorting) take part. The preset's
-    /// metres are clamped to the shape's allowed spacing.</summary>
     internal sealed class FormationSelection
     {
         private readonly List<FormationDefinition> all;
@@ -15,7 +11,7 @@ namespace BoscaliSummer.Modules.Wing.Domain
         public FormationDefinition Current { get; private set; }
         public SpacingPreset Spacing = SpacingPreset.Standard;
         public FormationUse Use { get; private set; } = FormationUse.Jet;
-        /// <summary>The shape last flown under each use (index by bit: jet, rotary, escort), restored on return.</summary>
+
         private readonly FormationDefinition[] lastByUse = new FormationDefinition[3];
 
         public FormationSelection(List<FormationDefinition> catalog, string defaultId)
@@ -37,7 +33,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             }
         }
 
-        /// <summary>Picks a shape by id; an unknown id leaves the current shape and returns false.</summary>
         public bool Select(string id)
         {
             FormationDefinition d = FormationCatalog.Find(all, id);
@@ -46,13 +41,8 @@ namespace BoscaliSummer.Modules.Wing.Domain
             return true;
         }
 
-        /// <summary>The escort shape for a wing escorting a unit: helicopters hold close-escort slots (jets among them
-        /// fly high cover by role); an all-jet wing flies high cover.</summary>
         public static string EscortDefaultId(bool anyRotary) => anyRotary ? "close-escort" : "high-cover";
 
-        /// <summary>The wing now flies behind another kind of anchor. The shape last flown under that use comes back;
-        /// otherwise a current shape that does not suit it gives way to <paramref name="defaultId"/>, or to the first
-        /// shape that suits it.</summary>
         public void SetUse(FormationUse use, string defaultId)
         {
             if (use == Use) return;
@@ -77,7 +67,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
 
         public FormationDefinition NextFamily() => Step(sameFamily: false);
 
-        /// <summary>The shapes that suit the wing's use, in catalog order (spec M7b §3 FORM).</summary>
         public void Suitable(List<FormationDefinition> into)
         {
             into.Clear();
@@ -85,7 +74,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
                 if (Suits(d)) into.Add(d);
         }
 
-        /// <summary>The families of <paramref name="shapes"/>, each once, in first-seen order.</summary>
         public static void Families(List<FormationDefinition> shapes, List<string> into)
         {
             into.Clear();

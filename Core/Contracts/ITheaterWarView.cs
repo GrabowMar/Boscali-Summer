@@ -25,7 +25,7 @@ namespace BoscaliSummer.Core.Contracts
         StaffFault = 12, OperationLive = 13, TacticsOff = 14, RtsOwnsOrders = 15, NoTerritoryField = 16,
     }
     internal enum TheaterViewState : byte { Live = 0, WaitingForHost = 1, HostLacksModule = 2, StaffOff = 3, NoFaction = 4, Stale = 5 }
-    /// <summary>Bounds of a directed offensive: the distance from its origin to its objective and how far its origin may be from a front.</summary>
+
     internal static class TheaterDrawLimits
     {
         public const float MinimumMetres = 1500f, MaximumMetres = 30000f, SnapMetres = 8000f;
@@ -40,38 +40,32 @@ namespace BoscaliSummer.Core.Contracts
     internal enum TheaterCaps : ushort
     {
         None = 0,
-        StaffRunning = 1,      // the host staff is authoritative, enabled and healthy
-        GroundSteering = 2,    // ground steering is available (adapter on, no RTS, host authority)
-        GroundCarriers = 4,    // at least one front read has a carrier within reach
-        GroundWar = 8,         // the mission fields ground vehicles for this faction or a tracked hostile ground force
-        ConvoyGroups = 16,     // the wave desk reports a selectable combat convoy group
-        HumanPilot = 32,       // the faction has at least one human player
-        TerritoryField = 64,   // Command's control field is present (fronts can be sensed)
-        Objectives = 128,      // the mission has active CaptureAirbase or DestroyUnits objectives for this faction
-        Intel = 256,           // the threat picture is present (area scouting)
+        StaffRunning = 1,
+        GroundSteering = 2,
+        GroundCarriers = 4,
+        GroundWar = 8,
+        ConvoyGroups = 16,
+        HumanPilot = 32,
+        TerritoryField = 64,
+        Objectives = 128,
+        Intel = 256,
     }
 
-    /// <summary>Ground: stage of a ground group. The byte is the wire value.</summary>
     internal enum GroundStage : byte { None = 0, Rally = 1, Line = 2, Assault = 3, Contact = 4, Withdraw = 5 }
 
-    /// <summary>Ground: why a faction's ground steering is, or is not, running. The byte is the wire value; 255 = not host-measured.</summary>
     internal enum GroundReason : byte
     {
         Ready = 0, TacticsOff = 1, RtsOwnsOrders = 2, Unsupported = 3, NotHost = 4, NoVehicles = 5, NoFront = 6, Pending = 7,
         Unknown = 255,
     }
 
-    /// <summary>Sorties: reinforcement wave state.</summary>
     internal enum WaveState : byte { Off = 0, Earning = 1, Blocked = 2 }
 
-    /// <summary>Sorties: first failing gate in this evaluation order; None = a wave could be bought now.</summary>
     internal enum WaveBlock : byte
     { None = 0, SwitchedOff = 1, NoSorties = 2, MissionForbids = 3, NoOperation = 4, NoDepot = 5, NoGroup = 6, Cooling = 7, PoolShort = 8 }
 
-    /// <summary>The one fresh window for a hostile contact, seconds. HostileContact, ground ContactRule and the engine's rings all read it.</summary>
     internal static class ContactWindow { public const float FreshSeconds = 30f; }
 
-    /// <summary>Friendly ground per tracked hostile an ASSAULT needs, by posture: the three ratios that are literals at LivingWarRules.cs:68-70 today. LivingWarRules.Evaluate and TheaterWords.Posture both read it, so the rule and its caption cannot drift apart.</summary>
     internal static class PostureRule
     {
         public const float CautiousRatio = 1.25f, SteadyRatio = 1.0f, BoldRatio = 0.75f;
@@ -81,12 +75,12 @@ namespace BoscaliSummer.Core.Contracts
 
     internal sealed class TheaterFrontView
     {
-        public string Key = "", Name = "";                          // Name <= 28 characters, a place
-        public float X, Z, Pressure, Trend;                         // Pressure 0..1, Trend -1..1; both 0 while !Observed (print a dash)
-        public float ObservedAgeSeconds = -1f;                      // -1 = never observed
+        public string Key = "", Name = "";
+        public float X, Z, Pressure, Trend;
+        public float ObservedAgeSeconds = -1f;
         public TheaterFrontStatus Status;
         public bool Observed, Objective, Held;
-        public byte NearFriendly = 255, NearHostile = 255, Carriers = 255;   // 255 = unknown (NearHostile is 255 when !Observed)
+        public byte NearFriendly = 255, NearHostile = 255, Carriers = 255;
     }
 
     internal sealed class TheaterProposalView
@@ -94,39 +88,39 @@ namespace BoscaliSummer.Core.Contracts
         public int Id, Revision;
         public TheaterOpKind Kind;
         public string Name = "", TargetKey = "";
-        public float X, Z, Radius, Pressure;                        // Radius = LivingWarRules.RadiusOf(kind), metres
+        public float X, Z, Radius, Pressure;
         public TheaterRisk Risk;
         public TheaterCarrier Carrier;
         public byte FriendlyGround = 255, FriendlyOther = 255, HostileTracked = 255;
-        public bool Recommended;                                    // the staff's choice
+        public bool Recommended;
     }
 
-    internal sealed class TheaterForceMark { public float X, Z; public byte Stage, Alive; }   // Stage = GroundStage 0..5; Alive 0..6
+    internal sealed class TheaterForceMark { public float X, Z; public byte Stage, Alive; }
 
     internal sealed class TheaterForcesView
     {
         public byte Groups = 255, Vehicles = 255, Formed = 255, Rally = 255, Line = 255, Assault = 255, Contact = 255, Withdraw = 255,
-            Moving = 255, Steered = 255, OnSlot = 255, Stalled = 255;   // 255 = unknown
-        public ushort EtaSeconds = 65535;                           // 65535 = unknown
-        public float NearestToFixMeters = -1f;                      // -1 = unknown
-        public TheaterForceMark[] Marks = Array.Empty<TheaterForceMark>();   // at most 8, nearest the fix first
+            Moving = 255, Steered = 255, OnSlot = 255, Stalled = 255;
+        public ushort EtaSeconds = 65535;
+        public float NearestToFixMeters = -1f;
+        public TheaterForceMark[] Marks = Array.Empty<TheaterForceMark>();
     }
 
     internal sealed class TheaterOperationView
     {
-        public int Id, Revision;                                    // Id = the picked card's id, never reused
+        public int Id, Revision;
         public TheaterOpKind Kind;
         public string TargetKey = "", Name = "";
         public float X, Z, OriginX, OriginZ, Radius;
         public TheaterPhase Phase;
         public TheaterPhaseNote PhaseNote;
         public float ElapsedSeconds, LimitSeconds;
-        public float Progress = -1f;                                // -1 = unknown
+        public float Progress = -1f;
         public TheaterForcesView Forces = new TheaterForcesView();
         public string PickedBy = "";
         public ulong PickedById;
         public bool PickedByStaff;
-        public float LockSeconds;                                   // 0 = none; decay by ITheaterWarView.SecondsSincePublished
+        public float LockSeconds;
     }
 
     internal sealed class TheaterResultView
@@ -142,7 +136,6 @@ namespace BoscaliSummer.Core.Contracts
 
     internal sealed class TheaterCommandResult { public TheaterCommandCode Code; public string Detail = ""; public float LockSeconds, SecondsAgo; }
 
-    /// <summary>Counts measured by the host per faction. -1 = unknown. default(TheaterCensus) is "not measured": check Known first.</summary>
     internal struct TheaterCensus
     {
         public bool Known;
@@ -150,11 +143,10 @@ namespace BoscaliSummer.Core.Contracts
         public short BasesFriendly, BasesHostile, BasesNeutral, BasesContested, Radars;
         public short SectorsFriendly, SectorsHostile, SectorsContested, SectorsNeutral;
         public short SortieCap, SortieSead, SortieCas, SortieStrike, SortieTransit;
-        public float FrontMetres;                                   // -1 unknown
-        public byte Threat;                                         // 0 unknown, 1 maximum .. 5 nominal
+        public float FrontMetres;
+        public byte Threat;
         public TheaterThreatWhy ThreatWhy;
 
-        /// <summary>Every number -1, Known false, Threat 0.</summary>
         public static TheaterCensus Unmeasured => new TheaterCensus
         {
             Known = false,
@@ -167,21 +159,20 @@ namespace BoscaliSummer.Core.Contracts
         };
     }
 
-    /// <summary>The reinforcement wave as the host measured it. Numbers are seconds or funds at build time; -1 is unknown and prints as a dash.</summary>
     internal sealed class TheaterWaveView
     {
         public WaveState State { get; }
-        public WaveBlock Block { get; }          // the gate as of now, also while earning, so the price shows a check or a cross up front
-        public int Credits { get; }              // banked finished tied sorties, 0..6
-        public int CreditsPerWave { get; }       // 3, a host constant, shown not assumed
-        public string Group { get; }             // next group name, "" when none is selectable (at most 32)
-        public int Cost { get; }                 // native GetCost rounded; -1 unknown
-        public int Pool { get; }                 // floor of factionFunds, clamped to 1,000,000; -1 unknown
-        public int CooldownSeconds { get; }      // native cooldown left; -1 unknown
-        public int Bought { get; }               // waves bought this mission, monotone (clients diff it for a callout)
-        public float LastBoughtAgo { get; }      // seconds at build time; -1 never
-        public bool DepotKnown { get; }          // DepotX, DepotZ valid
-        public float DepotX { get; }             // global metres: the standing depot nearest the operation fix
+        public WaveBlock Block { get; }
+        public int Credits { get; }
+        public int CreditsPerWave { get; }
+        public string Group { get; }
+        public int Cost { get; }
+        public int Pool { get; }
+        public int CooldownSeconds { get; }
+        public int Bought { get; }
+        public float LastBoughtAgo { get; }
+        public bool DepotKnown { get; }
+        public float DepotX { get; }
         public float DepotZ { get; }
 
         public TheaterWaveView(WaveState state, WaveBlock block, int credits, int creditsPerWave, string group, int cost,
@@ -193,17 +184,16 @@ namespace BoscaliSummer.Core.Contracts
         }
     }
 
-    /// <summary>The newest finished sortie. Clients diff Seq (and Wave.Bought) to raise one cockpit callout each.</summary>
     internal sealed class TheaterOutcomeView
     {
-        public int Seq { get; }                  // strictly increasing per faction war, at least 1
-        public string Title { get; }             // at most 40
-        public string Pilot { get; }             // at most 32
-        public float X { get; }                  // global metres, finite
+        public int Seq { get; }
+        public string Title { get; }
+        public string Pilot { get; }
+        public float X { get; }
         public float Z { get; }
-        public bool Counted { get; }             // credited to an operation (live or inside the 120 s window)
+        public bool Counted { get; }
         public bool ByWing { get; }
-        public int Credits { get; }              // bank after this outcome, 0..6
+        public int Credits { get; }
 
         public TheaterOutcomeView(int seq, string title, string pilot, float x, float z, bool counted, bool byWing, int credits)
         {
@@ -218,37 +208,37 @@ namespace BoscaliSummer.Core.Contracts
         public TheaterWarPosture Posture;
         public TheaterCaps Caps;
         public TheaterEmptyReason Reason;
-        public float ReasonSeconds;                                 // e.g. seconds to the first deal
-        public float SensedAgeSeconds;                              // age of fronts and counts when published (mission clock)
-        public float StaffPickSeconds = -1f;                        // -1 none; seconds to the staff's pick while it is armed
-        public GroundReason GroundReason = GroundReason.Unknown;    // Unknown when not host-measured
-        public TheaterFrontView[] Fronts = Array.Empty<TheaterFrontView>();         // live fronts, pressure descending, at most 8
-        public TheaterProposalView[] Proposals = Array.Empty<TheaterProposalView>(); // the deck, at most 3
-        public TheaterOperationView Operation;                      // null when none
-        public TheaterWaveView Wave;                                // null when the desk is unavailable
-        public TheaterResultView LastResult;                        // newest ended operation, null if none
-        public TheaterOutcomeView LastOutcome;                      // newest finished sortie, null if none
+        public float ReasonSeconds;
+        public float SensedAgeSeconds;
+        public float StaffPickSeconds = -1f;
+        public GroundReason GroundReason = GroundReason.Unknown;
+        public TheaterFrontView[] Fronts = Array.Empty<TheaterFrontView>();
+        public TheaterProposalView[] Proposals = Array.Empty<TheaterProposalView>();
+        public TheaterOperationView Operation;
+        public TheaterWaveView Wave;
+        public TheaterResultView LastResult;
+        public TheaterOutcomeView LastOutcome;
         public TheaterCensus Census = TheaterCensus.Unmeasured;
-        public string[] Log = Array.Empty<string>();                // newest first, at most 8, each <= 64
+        public string[] Log = Array.Empty<string>();
     }
 
     internal interface ITheaterWarView
     {
-        bool Available { get; }                       // the local module is installed and switched on
+        bool Available { get; }
         TheaterViewState State { get; }
-        TheaterWarSnapshot Snapshot { get; }          // null until the first host report; never mutated after publication
+        TheaterWarSnapshot Snapshot { get; }
         bool HasSnapshot { get; }
-        float SnapshotAgeSeconds { get; }             // -1 none; host on the mission clock, client send-age plus unscaled receipt time
-        float SecondsSincePublished { get; }          // -1 none; decay base for the seconds-fields of Snapshot
-        bool IsFresh { get; }                         // age in 0..15
+        float SnapshotAgeSeconds { get; }
+        float SecondsSincePublished { get; }
+        bool IsFresh { get; }
         bool CommandPending { get; }
-        TheaterCommandResult LastCommand { get; }     // null once older than 6 s (unscaled)
+        TheaterCommandResult LastCommand { get; }
         bool CanCommand { get; }
         IReadOnlyList<TheaterProposalView> Proposals { get; }
         TheaterOperationView ActiveOperation { get; }
         void Refresh();
-        bool RequestPick(int proposalId, int revision);      // set or redirect the main effort
-        bool RequestCancel(int operationId, int revision);   // CALL OFF; vetoes the front for 180 s
+        bool RequestPick(int proposalId, int revision);
+        bool RequestCancel(int operationId, int revision);
         bool RequestPosture(TheaterWarPosture posture);
     }
 }

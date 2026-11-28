@@ -3,10 +3,6 @@ using BoscaliSummer.Core.Game;
 
 namespace BoscaliSummer.Modules.Wing.Domain
 {
-    /// <summary>A launch field's name for the panel (spec WMC rebuild §SUPPLY): the game's display name, else its unique name
-    /// formatted by <see cref="MfdAirbaseFormatter.FormatRaw"/> (so every screen names a base alike), shortened to
-    /// <see cref="Max"/> characters by its common words ("Airbase" → "AB", "General Aviation" → "GA") and then at a word
-    /// boundary — never with "…".</summary>
     internal static class BaseName
     {
         public const int Max = 20;

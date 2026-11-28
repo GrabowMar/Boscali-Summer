@@ -7,12 +7,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 {
-    /// <summary>
-    /// On-map visual cues around the pointer: hover brackets on contacts and airbases,
-    /// the 3D orbit pivot ring on the relief terrain, a live dashed ruler from the dropped
-    /// range mark to the cursor, selection-box live count preview, and a compact contextual
-    /// action pill when the cursor enters a non-trivial state. Zero raycast blocking.
-    /// </summary>
     internal static class MapCursorCue
     {
         private const float PillHeight = 20f;
@@ -58,7 +52,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 
             bool showCue = CommandSettingsScope.Current?.MapCursor?.Value != false;
 
-            // A. Hover target brackets on the icon under the cursor.
             if (showCue && MapCursor.OverMap && !ReliefNavigator.Turning && !ReliefNavigator.Grabbing &&
                 MfdMapInteractions.BoxDragging == MapBoxMode.None && !MapPicker.IsBusy)
             {
@@ -80,7 +73,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 }
             }
 
-            // B. 3D orbit pivot ring projected onto the terrain point being orbited.
             if (ReliefNavigator.Turning && MfdTerrainRelief.IsDrawing &&
                 MfdTerrainRelief.TryProjectModel(ReliefNavigator.OrbitAnchor, out Vector2 pivot))
             {
@@ -94,7 +86,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 AvStrokes.Line(b, px, py + 8f, px, py + 16f, 1.4f, ringInk);
             }
 
-            // C. Live range-mark ruler line + midpoint distance/bearing badge.
             bool rulerShown = false;
             if (MfdMapInteractions.Mark.HasValue && MapCursor.OverMap && hasMouse &&
                 !ReliefNavigator.Turning && !ReliefNavigator.Grabbing &&
@@ -115,7 +106,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             }
             if (!rulerShown && rulerRect.gameObject.activeSelf) rulerRect.gameObject.SetActive(false);
 
-            // D & E. Live contextual cursor pill (box count, armed tool, orbit telemetry, hover action).
             bool pillShown = false;
             if (showCue && hasMouse)
             {

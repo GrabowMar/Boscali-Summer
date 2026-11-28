@@ -3,10 +3,6 @@ using System.Collections.Generic;
 
 namespace BoscaliSummer.Modules.HighCommand.Domain
 {
-    /// <summary>
-    /// One faction's fixed staff structure. Generation is deterministic from the faction
-    /// seed; promotion moves people between the fixed posts and never edits the tree.
-    /// </summary>
     internal sealed class CommandTree
     {
         public const int MaximumSites = 8;
@@ -60,7 +56,6 @@ namespace BoscaliSummer.Modules.HighCommand.Domain
             return weight;
         }
 
-        /// <summary>Weight of the whole roster, ignoring who is still alive: the cohesion denominator.</summary>
         public float TotalWeight
         {
             get
@@ -86,7 +81,6 @@ namespace BoscaliSummer.Modules.HighCommand.Domain
             }
         }
 
-        /// <summary>Share of the roster still standing, 0..1, plus a temporary boost, clamped.</summary>
         public float Cohesion(float boost)
         {
             float total = TotalWeight;
@@ -96,11 +90,6 @@ namespace BoscaliSummer.Modules.HighCommand.Domain
             return value;
         }
 
-        /// <summary>
-        /// Replace the person in <paramref name="slotId"/>: the next in line (a direct report who is not away on a
-        /// convoy) moves into the post and takes its rank. Returns the slot that received a freshly assigned person
-        /// (-1 when the post itself was refilled with a new name). The slot's status is the caller's to set.
-        /// </summary>
         public int Promote(int slotId, int newSeed)
         {
             CommandSlot dead = Find(slotId);

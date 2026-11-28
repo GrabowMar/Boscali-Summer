@@ -7,14 +7,7 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Spooktober.Kaiju.Runtime
 {
-    /// <summary>
-    /// The kaiju as every peer sees it: the skinned, animated body under <c>Datum.origin</c> at 15x, solid capsule colliders
-    /// on layer Statics (bullets, missiles and aircraft hit it), the hardpoint units ridden on their bones, glowing
-    /// blisters, the head turning to its aim point, stomps and the beam. The host's <see cref="KaijuBrain"/> writes the
-    /// public state directly; clients get it from <see cref="KaijuNet"/> and ease towards it. Cosmetic apart from the
-    /// colliders and the hardpoint poses, which every peer computes the same way.
-    /// </summary>
-    [DefaultExecutionOrder(200)] // after the Animator and the floating-origin shift in CameraStateManager.LateUpdate
+    [DefaultExecutionOrder(200)]
     internal sealed class KaijuBody : MonoBehaviour
     {
         public const string NodePrefix = "KAIJU#";
@@ -24,7 +17,7 @@ namespace BoscaliSummer.Modules.Spooktober.Kaiju.Runtime
         private static readonly string[] AimChain = { "Neck0_M", "Neck1_M", "Neck2_M", "Neck3_M", "Neck4_M", "Neck5_M", "Head_M" };
         private static readonly RaycastHit[] Hits = new RaycastHit[64];
         private static readonly HashSet<uint> NodeIds = new HashSet<uint>();
-        private static readonly string[] Torso = { "Root_M", "Chest_M", "Neck0_M", "Neck3_M", "Head_M", "Jaw_M" }; // hull segment starts
+        private static readonly string[] Torso = { "Root_M", "Chest_M", "Neck0_M", "Neck3_M", "Head_M", "Jaw_M" };
 
         public byte Gen;
         public GlobalPosition Position;
@@ -39,9 +32,9 @@ namespace BoscaliSummer.Modules.Spooktober.Kaiju.Runtime
 
         public Building[] Nodes { get; private set; }
         public int Broken { get; private set; }
-        /// <summary>Sounds started since spawn (automation readout).</summary>
+
         public int Sounds { get; private set; }
-        /// <summary>Worst vertical gap (m) between a fully planted foot and the ground under it after the ground IK (automation readout).</summary>
+
         public float FootGap { get; private set; }
 
         private Transform model;
@@ -55,11 +48,11 @@ namespace BoscaliSummer.Modules.Spooktober.Kaiju.Runtime
         private bool[] popped, attached;
         private MaterialPropertyBlock block;
         private GlobalPosition shownPos;
-        private Vector3 shownAim; // global; clients ease it between the 10 Hz states so the beam and head sweep instead of stepping
+        private Vector3 shownAim;
         private float shownYaw, shownStart = -1f, aimWeight, nextScan, nextBeamFx, walkPhase = -1f;
         private KaijuAction shownAction = (KaijuAction)255;
-        private readonly float[] planted = new float[KaijuRig.Limbs.Length]; // ground-IK weight per leg, 0..1
-        private readonly Vector3[] footGround = new Vector3[KaijuRig.Limbs.Length]; // where each foot last landed
+        private readonly float[] planted = new float[KaijuRig.Limbs.Length];
+        private readonly Vector3[] footGround = new Vector3[KaijuRig.Limbs.Length];
         private LineRenderer core, glow;
         private Material coreMat, glowMat;
         private Light mouthLight, beamLight;
@@ -83,18 +76,16 @@ namespace BoscaliSummer.Modules.Spooktober.Kaiju.Runtime
         public Vector3 Chest => bones["Chest_M"].position;
         public Vector3 Mouth => Vector3.Lerp(bones["HeadEnd_M"].position, bones["JawEnd_M"].position, 0.45f);
         public Vector3 SpotWorld(int i) => bones[KaijuRig.Spots[i].Bone].TransformPoint(offsets[i]);
-        /// <summary>Hitbox radius in metres: the blister's size plus 20 m, so a missile that bursts on the hide right beside a
-        /// weak spot still counts (tests/ingame/kaiju-tune.json: eye and knee shots burst 7-26 m short on the hull).</summary>
+
         public static float HitboxRadius(int i) => KaijuRig.Spots[i].Radius * KaijuRules.Scale * spotScale + 20f;
-        /// <summary>[Kaiju] WeakSpotScale, set by the director; read once per spawn so blister and hitbox always match.</summary>
+
         public static Func<float> SpotScaleSetting;
         private static float spotScale = 1f;
         public bool Owns(Collider c) => c != null && own.Contains(c);
         public bool Alive(int i) => Nodes[i] != null && !Nodes[i].disabled;
-        /// <summary>Spawned and since destroyed; the game deletes a dead building a moment later, so null counts.</summary>
+
         public bool Dead(int i) => attached[i] && (Nodes[i] == null || Nodes[i].disabled);
 
-        /// <summary>The kaiju never hurts its own weak spots (spike blasts on its back, its own footfalls).</summary>
         public static bool IsSelfHit(Unit target, PersistentID dealer) =>
             NodeIds.Count > 0 && target != null && NodeIds.Contains(dealer.Id) && NodeIds.Contains(target.persistentID.Id);
         public bool IsKaiju(Unit unit) => unit != null && Array.IndexOf(Nodes, unit) >= 0;
@@ -110,7 +101,6 @@ namespace BoscaliSummer.Modules.Spooktober.Kaiju.Runtime
             foreach (Transform t in model.GetComponentsInChildren<Transform>(true))
                 if (!bones.ContainsKey(t.name)) bones[t.name] = t;
 
-            // The Animator has not run yet: this is the bind pose the weak spots were measured on.
             KaijuRig.Spot[] spots = KaijuRig.Spots;
             offsets = new Vector3[spots.Length];
             blisters = new Renderer[spots.Length];
@@ -138,7 +128,7 @@ namespace BoscaliSummer.Modules.Spooktober.Kaiju.Runtime
                 hull.transform.SetParent(a, false);
                 hull.transform.position = (a.position + b.position) * 0.5f;
                 hull.transform.rotation = Quaternion.FromToRotation(Vector3.up, b.position - a.position);
-                hull.transform.localScale = Vector3.one / a.lossyScale.x; // world-unit capsule under the 0.01-scaled rig
+                hull.transform.localScale = Vector3.one / a.lossyScale.x;
                 var capsule = hull.AddComponent<CapsuleCollider>();
                 float r = radius * KaijuRules.Scale;
                 capsule.radius = r;
@@ -147,11 +137,7 @@ namespace BoscaliSummer.Modules.Spooktober.Kaiju.Runtime
                 own.Add(capsule);
                 if (Array.IndexOf(Torso, from) >= 0) torso.Add(hull);
             }
-            // The hulls are coarser than the skin, so most weak spots measured on it sit inside one, where nothing can touch
-            // them: missiles burst on the hull and the game's blast traces stop there (tests/ingame/kaiju-tune.json: throat,
-            // eyes, knees took 0 from five AGMs). Lift each hitbox centre just out of every hull; the blister stays on the skin.
-            // The unit stays on the lifted centre too: guided missiles home on the unit, and one on the blister burst every AGM on
-            // the hide (kaiju-tune 2026-10-27: throat, eyes, knees untouched by six AGM-1), so the marker sits 14-54 m off it.
+
             var lifted = new List<string>();
             for (int i = 0; i < spots.Length; i++)
             {
@@ -170,7 +156,7 @@ namespace BoscaliSummer.Modules.Spooktober.Kaiju.Runtime
                 if (p != skin) lifted.Add(spots[i].Name + " " + Vector3.Distance(p, skin).ToString("0") + " m");
             }
             if (lifted.Count > 0) Debug.Log("[Kaiju] hitboxes lifted out of the hull: " + string.Join(", ", lifted));
-            var rb = gameObject.AddComponent<Rigidbody>(); // kinematic compound: moving bone colliders stay cheap
+            var rb = gameObject.AddComponent<Rigidbody>();
             rb.isKinematic = true;
             rb.useGravity = false;
 
@@ -183,7 +169,6 @@ namespace BoscaliSummer.Modules.Spooktober.Kaiju.Runtime
             ground = NewSound("KaijuGround", transform, 2000f);
         }
 
-        /// <summary>Host: hand over a hardpoint it just spawned. Clients find theirs by unique name.</summary>
         public void Attach(int i, Building node)
         {
             Nodes[i] = node;
@@ -199,7 +184,6 @@ namespace BoscaliSummer.Modules.Spooktober.Kaiju.Runtime
                 foreach (GameObject hull in torso) hull.AddComponent<KaijuHeartHide>().Heart = node.GetComponentInChildren<UnitPart>();
         }
 
-        /// <summary>A spike is an IR missile wearing the kaiju's horn: hide the missile, keep its smoke and seeker.</summary>
         public static void Restyle(Missile missile)
         {
             if (missile == null || KaijuAssets.Spike == null || missile.transform.Find("KaijuSpike") != null) return;
@@ -209,7 +193,6 @@ namespace BoscaliSummer.Modules.Spooktober.Kaiju.Runtime
             spike.transform.localScale = Vector3.one * (60f / Mathf.Max(0.001f, missile.transform.lossyScale.x));
         }
 
-        /// <summary>Where a beam from <paramref name="from"/> stops: the first thing that is not the kaiju.</summary>
         public Vector3 BeamEnd(Vector3 from, Vector3 dir, out RaycastHit hit)
         {
             hit = default;
@@ -245,7 +228,7 @@ namespace BoscaliSummer.Modules.Spooktober.Kaiju.Runtime
             if (Action != shownAction || !Mathf.Approximately(ActionStart, shownStart))
             {
                 string state = KaijuRig.State(Action);
-                if (Action == shownAction) animator.Play(state, 0, 0f); // same attack again: restart it
+                if (Action == shownAction) animator.Play(state, 0, 0f);
                 else animator.CrossFadeInFixedTime(state, Action == KaijuAction.Death ? 0.3f : 0.6f);
                 if (Action == KaijuAction.Death || Action == KaijuAction.Roar) WorldEffectCamera.Shake(Chest, 30000f, 1.6f);
                 Sound(Action);
@@ -261,13 +244,6 @@ namespace BoscaliSummer.Modules.Spooktober.Kaiju.Runtime
             Effects(dt);
         }
 
-        /// <summary>
-        /// Plant each foot on whatever is under it (terrain, plaza, runway). The clip is authored off the body's origin, which
-        /// is only the ground under its centre, and the toes sit ~20 m above that origin, so unadjusted feet float on flat
-        /// ground and sink on slopes. Each leg's lowest contact is probed down to the nearest surface that is not the kaiju,
-        /// and the leg is bent to put that contact on it. A swinging foot (Walk) and a raised arm (any attack) keep the clip; a
-        /// dying kaiju lets go.
-        /// </summary>
         private void GroundLimbs(float dt)
         {
             AnimatorStateInfo info = animator.GetCurrentAnimatorStateInfo(0);
@@ -280,22 +256,21 @@ namespace BoscaliSummer.Modules.Spooktober.Kaiju.Runtime
                 bool hit = Surface(contact, out float ground);
                 footGround[i] = hit ? new Vector3(contact.x, ground, contact.z) : contact;
                 bool standing = Action == KaijuAction.Walk || Action == KaijuAction.Rise || Action == KaijuAction.Idle;
-                bool bearing = !limb.Fore || standing; // the arms only carry weight when walking or standing
+                bool bearing = !limb.Fore || standing;
                 bool want = hit && bearing && Action != KaijuAction.Death && (!walking || limb.Planted(phase));
                 planted[i] = Mathf.MoveTowards(planted[i], want ? 1f : 0f, dt * 6f);
                 if (planted[i] <= 0f) continue;
 
                 Transform end = bones[limb.End];
                 Quaternion endRotation = end.rotation;
-                float lift = hit ? ground - contact.y : 0f; // no surface: fade out where the clip has it
+                float lift = hit ? ground - contact.y : 0f;
                 Solve(bones[limb.Root], bones[limb.Mid], end, end.position + Vector3.up * lift, planted[i]);
-                end.rotation = endRotation; // the foot keeps its clip orientation; only the legs above it bend
+                end.rotation = endRotation;
                 if (hit && planted[i] >= 1f) gap = Mathf.Max(gap, Mathf.Abs(LowestOf(limb.Contact).y - ground));
             }
             FootGap = gap;
         }
 
-        /// <summary>Highest surface below a point that is not one of the kaiju's own colliders.</summary>
         private bool Surface(Vector3 from, out float y)
         {
             int n = Physics.RaycastNonAlloc(from + Vector3.up * 300f, Vector3.down, Hits, 600f, PhysicsLayers.StaticsMask, QueryTriggerInteraction.Ignore);
@@ -316,10 +291,6 @@ namespace BoscaliSummer.Modules.Spooktober.Kaiju.Runtime
             return low;
         }
 
-        /// <summary>
-        /// Two-bone IK: swing the root so the mid joint sits on the same side of the root-to-target line as the clip's knee,
-        /// then the mid so the end reaches the target. <paramref name="weight"/> blends the rotations towards the clip.
-        /// </summary>
         private static void Solve(Transform root, Transform mid, Transform end, Vector3 target, float weight)
         {
             Vector3 a = root.position, b = mid.position;
@@ -335,7 +306,6 @@ namespace BoscaliSummer.Modules.Spooktober.Kaiju.Runtime
             mid.rotation = Quaternion.Slerp(Quaternion.identity, Quaternion.FromToRotation(end.position - m, target - m), weight) * mid.rotation;
         }
 
-        /// <summary>Turn the neck and head towards <see cref="Aim"/> on top of the clip, spread over the chain.</summary>
         private void AimHead(float dt)
         {
             bool beam = Action == KaijuAction.LaserCharge || Action == KaijuAction.LaserFire;
@@ -382,12 +352,6 @@ namespace BoscaliSummer.Modules.Spooktober.Kaiju.Runtime
             }
         }
 
-        /// <summary>
-        /// Every peer, 1 Hz: each side that already tracks a live weak spot sees it as just spotted. A side's known position
-        /// follows the unit only within 4 s of a spot (<c>TrackingInfo.GetPosition</c>), and buildings are never re-spotted, so
-        /// without this a HUD marker turned "outdated" once the spot moved 20 m and stayed pinned where the kaiju had been
-        /// until the host's next 4 s reveal. Discovery stays with the host's reveal (<see cref="KaijuBrain"/>).
-        /// </summary>
         private void KeepTracked()
         {
             foreach (FactionHQ hq in FactionRegistry.GetAllHQs())
@@ -424,7 +388,6 @@ namespace BoscaliSummer.Modules.Spooktober.Kaiju.Runtime
             WorldEffectCamera.Shake(at, 15000f, 1f);
         }
 
-        /// <summary>Walk-cycle footfalls at each foot's landing ground: dust, a ground shake, and (host) <see cref="OnStomp"/> crush damage.</summary>
         private void Footfalls()
         {
             AnimatorStateInfo info = animator.GetCurrentAnimatorStateInfo(0);
@@ -496,10 +459,6 @@ namespace BoscaliSummer.Modules.Spooktober.Kaiju.Runtime
             }
         }
 
-        /// <summary>
-        /// The action's sound: the voice from the head, a spike volley from the back, a claw from its wrist. Clips over 3.5 s
-        /// are built squeezed (PICKS speed in tools/Build-SoundClips.py) and play back at pitch 1/speed.
-        /// </summary>
         private void Sound(KaijuAction action)
         {
             switch (action)
@@ -510,7 +469,7 @@ namespace BoscaliSummer.Modules.Spooktober.Kaiju.Runtime
                 case KaijuAction.Flinch: Play(voice, "kaiju-shriek", UnityEngine.Random.Range(0.92f, 1.06f)); break;
                 case KaijuAction.Death:
                     Play(voice, "kaiju-bellow", 1f / 1.6f);
-                    Play(ground, "building-collapse", 0.5f, 4.8f); // the chest hits the ground about 5 s in
+                    Play(ground, "building-collapse", 0.5f, 4.8f);
                     break;
                 case KaijuAction.Spike:
                     limb.transform.SetParent(bones["Chest_M"], false);
@@ -519,10 +478,10 @@ namespace BoscaliSummer.Modules.Spooktober.Kaiju.Runtime
                 case KaijuAction.SwipeL:
                 case KaijuAction.SwipeR:
                     limb.transform.SetParent(bones[action == KaijuAction.SwipeL ? "Wrist_L" : "Wrist_R"], false);
-                    Play(limb, "kaiju-swipe", 1f, KaijuRig.SwipeHitStart / KaijuRig.Playback(action) - 0.5f); // the rush peaks 0.8 s in
+                    Play(limb, "kaiju-swipe", 1f, KaijuRig.SwipeHitStart / KaijuRig.Playback(action) - 0.5f);
                     break;
                 default:
-                    voice.Stop(); // walking again: a beam cut short goes quiet with it
+                    voice.Stop();
                     break;
             }
         }
@@ -543,15 +502,11 @@ namespace BoscaliSummer.Modules.Spooktober.Kaiju.Runtime
             AudioClip clip = SfxClips.Get("kaiju-step");
             if (clip == null || !FxVoiceBus.TryOneShot(clip.length)) return;
             ground.transform.position = foot;
-            ground.pitch = UnityEngine.Random.Range(0.85f, 1.1f); // one clip, never the same boom twice
+            ground.pitch = UnityEngine.Random.Range(0.85f, 1.1f);
             ground.PlayOneShot(clip);
             Sounds++;
         }
 
-        /// <summary>
-        /// A 3D source for a 900 m creature: full volume within <paramref name="near"/> metres, then about 6 dB quieter per
-        /// doubling of distance; past 40 km it holds that floor, so the kaiju is heard across the theatre.
-        /// </summary>
         private static AudioSource NewSound(string name, Transform parent, float near)
         {
             var go = new GameObject(name);
@@ -559,7 +514,7 @@ namespace BoscaliSummer.Modules.Spooktober.Kaiju.Runtime
             AudioSource source = go.AddComponent<AudioSource>();
             source.playOnAwake = false;
             source.spatialBlend = 1f;
-            source.dopplerLevel = 0f; // floating-origin shifts would read as speed
+            source.dopplerLevel = 0f;
             source.priority = 0;
             source.rolloffMode = AudioRolloffMode.Logarithmic;
             source.minDistance = near;
@@ -604,7 +559,7 @@ namespace BoscaliSummer.Modules.Spooktober.Kaiju.Runtime
 
         private void OnDestroy()
         {
-            NodeIds.Clear(); // one kaiju per peer
+            NodeIds.Clear();
             if (coreMat != null) Destroy(coreMat);
             if (glowMat != null) Destroy(glowMat);
         }
@@ -623,18 +578,12 @@ namespace BoscaliSummer.Modules.Spooktober.Kaiju.Runtime
         }
     }
 
-    /// <summary>
-    /// Once the heart is open its torso, neck and head hulls take hits for it ("HIT THE CHEST"): the heart sits under the
-    /// jutting head, where a diving missile cannot reach its own hitbox (tests/ingame/kaiju-tune.json). On every peer, so a
-    /// client's gun claims its hits against the heart too.
-    /// </summary>
     internal sealed class KaijuHeartHide : MonoBehaviour, IDamageable
     {
         public UnitPart Heart;
         private static int lastFrame;
         private static uint lastDealer;
 
-        /// <summary>One hit per shooter per frame: a round's pierce trace or a blast runs through several overlapping hulls.</summary>
         public void TakeDamage(float pierce, float blast, float affected, float fire, float impact, PersistentID dealer)
         {
             if (Time.frameCount == lastFrame && dealer.Id == lastDealer) return;

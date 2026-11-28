@@ -4,16 +4,6 @@ using UnityEngine.UI;
 
 namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 {
-    /// <summary>
-    /// Chrome-icon lookup for the old free-text glyph keys (kit v2 spec 5.4: "MfdGlyph ... move to AvIcon
-    /// where a Tabler match exists"). Callers building an <see cref="AvControl.Spec"/>, an
-    /// <see cref="AvConsole.Tabs"/> entry or an <see cref="AvFlow.Section"/> pick the closest entry here
-    /// instead of hand-picking an <see cref="AvIcon"/> per call site, so the same label always reads the
-    /// same symbol across FAC/MAP/HUD/TGT/MIS. Unmapped keys (mostly literal platform/unit-type names —
-    /// AIRCRAFT, SHIPS, VEHICLES, BUILDINGS, MISSILES, CONVOY) have no acceptable Tabler stand-in and stay
-    /// on <see cref="MfdGlyph"/>'s procedural renderer below, which is genuinely data (a NATO-adjacent
-    /// platform silhouette), not chrome.
-    /// </summary>
     internal static class MfdChromeIcon
     {
         public static AvIcon For(string text)
@@ -53,11 +43,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
         }
     }
 
-    /// <summary>
-    /// Small vector renderer for platform/unit-type glyphs that have no Tabler equivalent (AIRCRAFT, SHIPS,
-    /// VEHICLES, BUILDINGS, MISSILES, CONVOY): genuinely data, kept procedural per the brief's data-viz
-    /// exemption. Every kind that had a decent chrome match moved to <see cref="MfdChromeIcon"/>/AvIcon.
-    /// </summary>
     [RequireComponent(typeof(CanvasRenderer))]
     internal sealed class MfdGlyph : MaskableGraphic
     {
@@ -78,10 +63,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             SetSelected(selected);
         }
 
-        /// <summary>
-        /// Set a glyph shape directly instead of deriving it from a label. The rail brands
-        /// each button from a catalog entry, where the code ("SET") is not the shape name.
-        /// </summary>
         public void SetKind(string glyphKind, Color tint)
         {
             sourceText = null;
@@ -89,18 +70,15 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             if (next != kind) { kind = next; SetVerticesDirty(); }
             restColor = tint;
             color = tint;
-            // A glyph wearing a native sprite is hidden; a direct kind must bring it back.
+
             enabled = true;
         }
 
-        /// <summary>Latched controls brighten their glyph; colour is never the only signal.</summary>
         public void SetSelected(bool selected)
         {
             color = selected ? AvTheme.Accent : restColor;
         }
 
-        /// <summary>Only the platform/unit-type kinds that have no acceptable Tabler stand-in
-        /// (see <see cref="MfdChromeIcon"/> for everything that moved to AvIcon).</summary>
         private static string Kind(string text)
         {
             string key = (text ?? "").ToUpperInvariant().Split(' ')[0];
@@ -184,5 +162,4 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             mesh.AddTriangle(start,start+1,start+2); mesh.AddTriangle(start,start+2,start+3);
         }
     }
-
 }

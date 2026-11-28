@@ -4,10 +4,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Vanguard.Presentation
 {
-    /// <summary>
-    /// Every peer: a sparse ribbon of tumbling foil left by a MALD-X BAIT. Looks only:
-    /// the clouds that blind seekers and their lifetime live in MaldxService on the server.
-    /// </summary>
     internal static class MaldxChaff
     {
         private static readonly ChaffVisuals Visuals = new ChaffVisuals();
@@ -19,7 +15,7 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
             if (VanguardKeys.RoleOf(missile.definition.jsonKey) != VanguardRole.Decoy || Datum.origin == null) return;
 
             var go = new GameObject("Vanguard / Bait Chaff");
-            go.SetActive(false); // set up before the system starts
+            go.SetActive(false);
             go.transform.SetParent(missile.transform, false);
             ParticleSystem particles = go.AddComponent<ParticleSystem>();
             if (!Visuals.Configure(particles, Datum.origin, MaldxRules.ChaffSeconds, ribbon: true))
@@ -29,7 +25,6 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
             }
             go.SetActive(true);
 
-            // Visible fibres drift after the bait is gone; radar-cloud persistence is independent.
             missile.onDisableUnit += _ =>
             {
                 if (go == null) return;

@@ -5,10 +5,8 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Support.Presentation.C2
 {
-    /// <summary>Text and paint helpers shared by the C2 terminal parts. Colours always come from palette roles.</summary>
     internal static class C2Kit
     {
-        /// <summary>A fixed-size mono line (codes, numbers, console). Never auto-sizes: callers truncate with <see cref="FitTo"/>.</summary>
         public static TMP_Text Mono(RectTransform parent, string name, float size, TextAlignmentOptions align, bool strong = false, float tracking = 0f)
         {
             TMP_Text t = AvText.Make(parent, name, strong ? AvTextRole.DataStrong : AvTextRole.DataSmall, "", align, false);
@@ -18,7 +16,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.C2
             return t;
         }
 
-        /// <summary>A fixed-size condensed line in a kit role at an explicit size.</summary>
         public static TMP_Text Cond(RectTransform parent, string name, AvTextRole role, float size, TextAlignmentOptions align)
         {
             TMP_Text t = AvText.Make(parent, name, role, "", align, false);
@@ -30,16 +27,12 @@ namespace BoscaliSummer.Modules.Support.Presentation.C2
         public static float Width(TMP_Text t, string s) =>
             string.IsNullOrEmpty(s) ? 0f : Mathf.Ceil(t.GetPreferredValues(s, 100000f, 100f).x);
 
-        /// <summary>
-        /// The longest prefix of <paramref name="s"/> (ending in an ellipsis when cut) whose width in this text object's
-        /// font fits <paramref name="width"/>. Plain text only (callers add rich colour tags after fitting).
-        /// </summary>
         public static string FitTo(TMP_Text t, string s, float width)
         {
             if (string.IsNullOrEmpty(s)) return "";
             if (width <= 0f) return "";
             if (Width(t, s) <= width) return s;
-            int lo = 0, hi = s.Length - 1; // keep `lo` chars + ellipsis
+            int lo = 0, hi = s.Length - 1;
             while (lo < hi)
             {
                 int mid = (lo + hi + 1) / 2;
@@ -52,7 +45,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.C2
 
         public static string Tint(string text, Color c) => "<color=" + Hex(c) + ">" + text + "</color>";
 
-        /// <summary>The ink that sits on a slab (the palette's ground colour).</summary>
         public static Color SlabInk => AvStyleHost.FuiInk("slab", Color.black);
 
         public static AvState StateOf(C2Tone tone) =>

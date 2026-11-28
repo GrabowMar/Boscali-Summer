@@ -6,15 +6,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Vanguard.Runtime
 {
-    /// <summary>
-    /// LANCE power draw on the engines of aircraft this peer simulates (owner peer; AI pods on the server). While the bank
-    /// charges and primes, jets lose a share of their DRY thrust (any loss also cuts the afterburner) and turboprops lose
-    /// throttle. The jets' loss is written straight into the private parasiticThrustLoss field every physics step: the
-    /// SetParasiticLoss setters are one-line methods the JIT inlines into their callers, so a Harmony prefix on them would
-    /// silently never run. This component runs after every other FixedUpdate (order 1000), so on swivel-duct airframes,
-    /// which rewrite their own loss each step, the Lance share lands on top of the swivel's. The turboprop throttle patch
-    /// stays a Harmony patch (Transmission calls Throttle through an interface, which is not inlined).
-    /// </summary>
     [DefaultExecutionOrder(1000)]
     internal sealed class LanceEngineDraw : MonoBehaviour, ISceneService
     {
@@ -45,10 +36,8 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
 
         public static float ThrottleFactor(TurbineEngine engine) => Throttle.TryGetValue(engine, out float factor) ? factor : 1f;
 
-        /// <summary>Fraction of dry thrust the Lance is removing from this aircraft right now.</summary>
         public static float SagOf(Aircraft aircraft) => aircraft != null && Sags.TryGetValue(aircraft, out float sag) ? sag : 0f;
 
-        /// <summary>The loss (N) the engines of this aircraft really carry in their parasiticThrustLoss field (sim status).</summary>
         public static float FieldLoss(Aircraft aircraft)
         {
             float total = 0f;
@@ -60,7 +49,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             return total;
         }
 
-        /// <summary>The part of that loss the Lance added (sim status: proves the field write took).</summary>
         public static float TotalLoss(Aircraft aircraft)
         {
             float total = 0f;
@@ -132,9 +120,6 @@ namespace BoscaliSummer.Modules.Vanguard.Runtime
             VanguardStats.Bump("lance.drawTicks");
         }
 
-        // Puts `extra` newtons of Lance loss on top of whatever else sets this engine's loss. If the field still holds what
-        // this method wrote last step nobody else touched it, so the other share is the remembered base; otherwise the
-        // swivel-duct system rewrote it this step and the field IS the base.
         private static void Overlay(object engine, ref float loss, float extra)
         {
             float baseLoss = Marks.TryGetValue(engine, out Mark mark) && loss == mark.Written ? mark.Base : loss;

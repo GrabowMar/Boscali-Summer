@@ -6,15 +6,6 @@ using UnityEngine.UI;
 
 namespace BoscaliSummer.Modules.Support.Visuals
 {
-    /// <summary>
-    /// Delivers the full cinematic cockpit electronic meltdown for aircraft inside or near
-    /// the EMP shockwave radius:
-    /// 1. Electromagnetic screen pulse & cyan static wash via CameraStateManager blackout overlay.
-    /// 2. HUD scramble, target marker corruption, and attitude ladder jitter.
-    /// 3. Cockpit MFD screen flicker and reboot glitch.
-    /// 4. Dashboard electrical spark flashes and camera electromagnetic jolt.
-    /// 5. One recorded cockpit electrical failure loop on the effects mixer.
-    /// </summary>
     internal sealed class CockpitEmpDisruption : MonoBehaviour
     {
         private const string VoiceId = "cockpit-emp";
@@ -57,23 +48,20 @@ namespace BoscaliSummer.Modules.Support.Visuals
 
         private void Disrupt(float severity)
         {
-            // One pulse, one upset: the host loop, the detonation patch and a second burst can all ask within the same second, and every
-            // repeat restarted the E1 blackout flash and the jolt, so a pilot under the burst saw it pulse for as long as the asks came.
             if (disruptionRoutine != null) return;
             currentSeverity = severity;
             disruptionDuration = Mathf.Clamp(severity * 5.5f, 4f, 10f);
             endTime = Time.time + disruptionDuration;
-            BoscaliSummer.Core.Game.VisorEvents.EmpUntil = endTime;      // the HUD's visor stutters out for as long as this runs, then re-syncs
+            BoscaliSummer.Core.Game.VisorEvents.EmpUntil = endTime;
             virtualMfd = GetComponentInChildren<VirtualMFD>();
 
             EnsureAudio();
 
-            // Cockpit dashboard spark light
             if (cockpitSparkLight == null)
             {
                 var sparkObj = new GameObject("CockpitSparkLight");
                 sparkObj.transform.SetParent(transform, false);
-                sparkObj.transform.localPosition = new Vector3(0f, 0.45f, 0.7f); // In front of pilot
+                sparkObj.transform.localPosition = new Vector3(0f, 0.45f, 0.7f);
                 cockpitSparkLight = sparkObj.AddComponent<Light>();
                 cockpitSparkLight.type = LightType.Point;
                 cockpitSparkLight.color = new Color(0.6f, 0.85f, 1.0f);
@@ -82,12 +70,11 @@ namespace BoscaliSummer.Modules.Support.Visuals
                 cockpitSparkLight.shadows = LightShadows.None;
             }
 
-            // Headset static & avionics failure audio
             if (staticSource == null)
             {
                 staticSource = gameObject.AddComponent<AudioSource>();
                 staticSource.clip = staticAudioClip;
-                staticSource.spatialBlend = 0f; // Direct 2D in-headset audio
+                staticSource.spatialBlend = 0f;
                 staticSource.playOnAwake = false;
                 staticSource.volume = 0.85f;
                 staticSource.loop = true;
@@ -101,7 +88,6 @@ namespace BoscaliSummer.Modules.Support.Visuals
                 staticSource.Play();
             }
 
-            // Initial camera jolt
             var csm = SceneSingleton<CameraStateManager>.i;
             if (csm != null)
             {
@@ -135,7 +121,6 @@ namespace BoscaliSummer.Modules.Support.Visuals
                     float late = Mathf.Clamp01(1f - (elapsed - E2Window) /
                         Mathf.Max(0.1f, disruptionDuration - E2Window));
 
-                    // 1. Screen flash & static pulse on native blackout overlay
                     if (blackout != null)
                     {
                         float flicker = 0.5f + Mathf.Sin(Time.time * 50f) * 0.5f;
@@ -143,7 +128,6 @@ namespace BoscaliSummer.Modules.Support.Visuals
                         blackout.color = new Color(0.25f, 0.65f, 1f, pulse);
                     }
 
-                    // 2. Scramble CombatHUD markers & radar
                     var combatHud = SceneSingleton<CombatHUD>.i;
                     if (combatHud != null)
                     {
@@ -151,7 +135,6 @@ namespace BoscaliSummer.Modules.Support.Visuals
                         combatHud.jamAccumulation = Mathf.Max(combatHud.jamAccumulation, strength);
                     }
 
-                    // 3. Glitch VirtualMFD screens during the prompt and intermediate pulses
                     if (elapsed < E2Window && virtualMfd != null)
                     {
                         mfdGlitchTimer -= Time.deltaTime;
@@ -170,7 +153,6 @@ namespace BoscaliSummer.Modules.Support.Visuals
                         virtualMfd.gameObject.SetActive(true);
                     }
 
-                    // 4. Cockpit spark light flickering
                     if (cockpitSparkLight != null)
                     {
                         float sparkChance = prompt > 0f ? 0.2f : intermediate > 0.3f ? 0.55f : 0.8f;
@@ -186,7 +168,6 @@ namespace BoscaliSummer.Modules.Support.Visuals
                         }
                     }
 
-                    // 5. Camera jolt scaled by pulse phase
                     if (csm != null)
                     {
                         float jitter = prompt * 0.9f + intermediate * 0.35f + late * 0.08f;
@@ -211,7 +192,6 @@ namespace BoscaliSummer.Modules.Support.Visuals
                     blackout.color = originalBlackout;
                 }
 
-                // Restore MFD screens to their active state after reboot
                 if (virtualMfd != null && !virtualMfd.gameObject.activeSelf)
                 {
                     virtualMfd.gameObject.SetActive(true);

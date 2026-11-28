@@ -10,19 +10,11 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Support.Visuals
 {
-    /// <summary>
-    /// Client-local look of the OPS buildings: a native anchor unit (pad, data center, EW truck, camp, launcher) keeps its
-    /// collision, damage and networking, but its own meshes are hidden and the matching compound model
-    /// (assets/OpsMobileCompounds, baked by build_compounds.py into Assets/Compounds/*.opsc) is drawn in its place. Every peer
-    /// finds the anchors by their replicated unique name, so no network traffic. A dead anchor gets its native meshes back,
-    /// so the vanilla wreck and fire show. No colliders.
-    /// </summary>
     internal sealed class OpsCompoundVisuals : MonoBehaviour, ISceneService
     {
         private const float ScanInterval = 2f;
         private const int ScanCap = 4096;
 
-        /// <summary>Name tag of a group's anchor (guards carry a "Guard" kind, so they never match) and its compound blob.</summary>
         private static readonly string[][] Kinds =
         {
             new[] { SupportNaming.Prefix + "Uplink:", "uplink" },
@@ -44,7 +36,6 @@ namespace BoscaliSummer.Modules.Support.Visuals
         private int prewarmKind;
         private static int prewarmedModels, missionBuiltModels;
 
-        // Loaded once per process: one mesh per compound, one material per palette name.
         private static readonly Dictionary<string, KeyValuePair<Mesh, Material[]>> models = new Dictionary<string, KeyValuePair<Mesh, Material[]>>();
         private static readonly Dictionary<string, Material> palette = new Dictionary<string, Material>();
 
@@ -86,8 +77,6 @@ namespace BoscaliSummer.Modules.Support.Visuals
             }
         }
 
-        // PNG decode/upload and tangent generation still need the main thread. Pay that cost before the mission,
-        // one model per frame, rather than on the first new kind of compound built during flight.
         private void PrewarmModels()
         {
             if (MissionManager.IsRunning || GameManager.IsHeadless || prewarmKind >= Kinds.Length) return;
@@ -102,15 +91,15 @@ namespace BoscaliSummer.Modules.Support.Visuals
 
         private void Dress(Unit unit, string kind)
         {
-            if (!TryModel(kind, out Mesh mesh, out Material[] materials, out bool decoding) && decoding) return; // still unpacking: the next scan dresses it
+            if (!TryModel(kind, out Mesh mesh, out Material[] materials, out bool decoding) && decoding) return;
             var entry = new Dressed();
-            dressed[unit] = entry; // a failed load is remembered too, so it is not retried every scan
+            dressed[unit] = entry;
             if (mesh == null) return;
 
             float ground = float.MaxValue;
             foreach (Renderer r in unit.GetComponentsInChildren<Renderer>(true))
             {
-                if (!(r is MeshRenderer) && !(r is SkinnedMeshRenderer)) continue; // keep particles, trails and lines
+                if (!(r is MeshRenderer) && !(r is SkinnedMeshRenderer)) continue;
                 if (r.enabled && r.gameObject.activeInHierarchy) ground = Mathf.Min(ground, r.bounds.min.y);
                 if (r.forceRenderingOff) continue;
                 r.forceRenderingOff = true;
@@ -119,7 +108,7 @@ namespace BoscaliSummer.Modules.Support.Visuals
 
             var model = new GameObject("OpsCompound_" + kind);
             model.transform.SetParent(unit.transform, false);
-            // Wheels on the ground: the compound root sits at ground level under its truck.
+
             if (ground < float.MaxValue) model.transform.localPosition = new Vector3(0f, ground - unit.transform.position.y, 0f);
             model.AddComponent<MeshFilter>().sharedMesh = mesh;
             model.AddComponent<MeshRenderer>().sharedMaterials = materials;
@@ -137,15 +126,11 @@ namespace BoscaliSummer.Modules.Support.Visuals
         private void Awake()
         {
             live = this;
-            // Unpacking a blob (gunzip + ~150 kB of floats) was a 16-40 ms frame on the first compound of each kind: do it off the main thread, ahead of need.
+
             if (!Application.isBatchMode)
                 foreach (string[] kind in Kinds) Unpacking(kind[1]);
         }
 
-        /// <summary>
-        /// Sim hook (tests/ingame/ops-compounds.json): the dressed anchors, each with its kind, whether the model drew and how many
-        /// native meshes it hides. With "frame": n, the free camera looks at the n-th compound from 35 m.
-        /// </summary>
         public static Dictionary<string, object> Probe(Dictionary<string, object> args)
         {
             var rows = new List<object>();
@@ -170,7 +155,7 @@ namespace BoscaliSummer.Modules.Support.Visuals
                         ["iconSize"] = pair.Key.definition != null ? pair.Key.definition.mapIconSize : -1f,
                     });
                 }
-            // Control group: every other own ground vehicle with an icon, and how many of those icons show.
+
             int controlIcons = 0, controlShown = 0;
             DynamicMap dm = SceneSingleton<DynamicMap>.i;
             if (dm != null && args != null && args.ContainsKey("openMap")) dm.Maximize();
@@ -198,7 +183,6 @@ namespace BoscaliSummer.Modules.Support.Visuals
                 ["missionBuiltModels"] = missionBuiltModels };
         }
 
-        /// <summary>A compound blob unpacked off the main thread: plain arrays, no Unity objects.</summary>
         private sealed class Unpacked
         {
             public readonly List<Vector3> Positions = new List<Vector3>();
@@ -224,7 +208,6 @@ namespace BoscaliSummer.Modules.Support.Visuals
             return task;
         }
 
-        /// <summary>False with <paramref name="decoding"/> set while the blob is still unpacking; false without it when the model is unusable for good.</summary>
         private static bool TryModel(string kind, out Mesh mesh, out Material[] materials, out bool decoding)
         {
             decoding = false;
@@ -235,7 +218,7 @@ namespace BoscaliSummer.Modules.Support.Visuals
             if (!task.IsCompleted) { decoding = true; return false; }
             try
             {
-                Unpacked data = task.Result; // a faulted task rethrows here
+                Unpacked data = task.Result;
                 if (data != null)
                 {
                     Build(data, kind, out mesh, out materials);
@@ -251,7 +234,6 @@ namespace BoscaliSummer.Modules.Support.Visuals
             return mesh != null;
         }
 
-        /// <summary>Reads the blob build_compounds.py writes (layout in its export_game_blob docstring). Thread-safe: no Unity objects.</summary>
         private static Unpacked Unpack(byte[] packed)
         {
             using (var gz = new GZipStream(new MemoryStream(packed), CompressionMode.Decompress))
@@ -346,7 +328,7 @@ namespace BoscaliSummer.Modules.Support.Visuals
             if (palette.TryGetValue(name, out Material known)) return known;
             Shader shader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
             var material = new Material(shader) { name = name };
-            Color color = linear.gamma; // the blob carries Blender's linear factors; material colours are sRGB
+            Color color = linear.gamma;
             material.color = color;
             if (material.HasProperty("_BaseColor")) material.SetColor("_BaseColor", color);
             if (material.HasProperty("_Smoothness")) material.SetFloat("_Smoothness", smoothness);
@@ -360,15 +342,14 @@ namespace BoscaliSummer.Modules.Support.Visuals
             }
             if (normal != null)
             {
-                // RGB tangent normals with alpha=1 work with both URP RGB and RG/AG unpacking.
                 material.SetTexture("_BumpMap", normal);
                 material.EnableKeyword("_NORMALMAP");
             }
             if (mask != null)
             {
                 material.SetTexture("_MetallicGlossMap", mask);
-                material.EnableKeyword("_METALLICSPECGLOSSMAP"); // URP
-                material.EnableKeyword("_METALLICGLOSSMAP"); // Standard
+                material.EnableKeyword("_METALLICSPECGLOSSMAP");
+                material.EnableKeyword("_METALLICGLOSSMAP");
                 material.SetFloat("_Smoothness", 1f);
                 if (material.HasProperty("_GlossMapScale")) material.SetFloat("_GlossMapScale", 1f);
                 material.SetTexture("_OcclusionMap", mask);

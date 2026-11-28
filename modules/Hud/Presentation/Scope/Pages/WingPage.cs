@@ -7,17 +7,8 @@ using static BoscaliSummer.Core.Contracts.ScopeTone;
 
 namespace BoscaliSummer.Modules.Hud.Presentation
 {
-    /// <summary>
-    /// WING (prototype: <c>pages/wing.js</c>): the player's wing against the player. One dominant shape, a heading-up formation plot (you at the centre, the rim 700 m): slot
-    /// diamonds at the formation offsets, each wingman's chevron at its REAL relative position with a thin tether to its slot (who is out of slot, by how much), wingmen past
-    /// the rim clamped onto it with a range tag, engaging wingmen with a dashed ray to a target diamond on the rim, a missile guiding on a wingman with a red line to it. Right: one
-    /// unboxed block per wingman (chevron, callsign, fuel and ammunition bars, state word; the task line under it). Top-left: the formation's name. The order is the headline (refit 5.3: one home per fact).
-    /// Feed: <see cref="WingBoardScope"/> (the Wing module's provider: the live wing on the host and solo, the snapshot mirror on a client). Shown whenever the
-    /// player has wingmen; the headline says what matters most (a hit, a defence, WINCH, ENGAGE, how many are out of slot, IN SLOT). Events (hit, a missile on a wingman, winchester, an order acknowledged) go to the ticker once.
-    /// </summary>
     internal sealed class WingPage : ScopePageBase
     {
-        /// <summary>A fresh hit reads DAMAGED on its row this long.</summary>
         private const float HoldSeconds = 8f;
         private const float InSlotFilledM = 40f;
         private const int Cap = 8, TrailLen = 6, LabelCap = 24, LabelChars = 28;
@@ -40,7 +31,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
         private float lastAckId = float.NaN;
         private bool engagedBefore;
 
-        // Deferred plot labels (placed last so none sits on another): text copied out of the shared scratch.
         private readonly char[] labelText = new char[LabelCap * LabelChars];
         private readonly int[] labelLen = new int[LabelCap];
         private readonly float[] labelX = new float[LabelCap], labelY = new float[LabelCap];
@@ -66,8 +56,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
 
         public override bool Fast => live;
 
-        // ------------------------------------------------------------------------------------------------ poll
-
         public override bool Poll(in ScopeEnv env)
         {
             now = env.Now;
@@ -78,13 +66,12 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             primed = true;
             defenders = 0;
             for (int i = 0; i < d.Count && i < Cap; i++) if (d.Members[i].State == WingState.Defend) defenders++;
-            // The pilot picked this page: a wing in formation is something to show (the headline says IN SLOT), not only a wing that needs attention.
+
             live = true;
             UpdateHeadline();
             return true;
         }
 
-        /// <summary>Events once: a wingman is hit, has a missile on it, runs dry, turns for home; an order is answered.</summary>
         private void Edges(in ScopeEnv env)
         {
             int n = Math.Min(d.Count, Cap);
@@ -93,7 +80,7 @@ namespace BoscaliSummer.Modules.Hud.Presentation
                 WingBoardMember m = d.Members[i];
                 bool same = primed && seen[i] == m.Number;
                 string who = m.Name ?? "WINGMAN";
-                if (same && m.Damaged && !wasDamaged[i])        // a fresh hit: worded DAMAGED for a few seconds, then an amber suffix on the row
+                if (same && m.Damaged && !wasDamaged[i])
                 {
                     env.Notice?.Invoke("wing", HudTone.Warning, who + " HIT", m.HasHull ? "HULL " + (int)Math.Round(m.Hull * 100f) + "%" : null);
                     flashUntil = now + 1.5f; flashFor = m.Number; damagedUntil[i] = now + HoldSeconds;
@@ -159,7 +146,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
 
         public override ScopeHeadline Headline() => live ? new ScopeHeadline { Text = headlineText, Tone = headlineTone, Flash = headlineFlash } : default;
 
-        /// <summary>A wingman defending: the MSL lamp lights amber and flashes as "MSL n" (the prototype's wing page); a missile on the player keeps its own lamp.</summary>
         public override bool Lamp(string legend, out LampState state, out bool flash, out string text)
         {
             state = LampState.Caution;
@@ -171,7 +157,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             return false;
         }
 
-        /// <summary>The state the row and the marker word: a fresh hit reads DAMAGED for a few seconds (unless a missile is on the wingman), else its state. The rays and tethers go by the true state.</summary>
         private WingState Shown(int i, in WingBoardMember m) => i < Cap && now < damagedUntil[i] && m.Damaged && m.State != WingState.Defend ? WingState.Damaged : m.State;
 
         public override int Gauges(GaugeSpec[] into)
@@ -182,8 +167,8 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             {
                 into[n++] = new GaugeSpec { Id = "ap", Label = "AUTOPILOT", Kind = GaugeKind.Mode, Text = d.ApText, Sub = d.ApSub, Value = d.ApProgress, Tone = Ink };
             }
-            if (count <= WingBoardMath.MaxRows) return n;      // every wingman has a roster block: its bars are the fuel's home
-            // WING FUEL: the lowest of the wingmen the roster has no room for.
+            if (count <= WingBoardMath.MaxRows) return n;
+
             int low = WingBoardMath.MaxRows;
             float minFuel = 2f;
             for (int i = WingBoardMath.MaxRows; i < count; i++) if (d.Members[i].Fuel < minFuel) { minFuel = d.Members[i].Fuel; low = i; }
@@ -200,8 +185,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             return n;
         }
 
-        // ------------------------------------------------------------------------------------------------ paint
-
         public override void Paint(ScopeCanvas g, in PagePaint p)
         {
             if (!ScopeFeeds.TryRead(out d) || d.Count <= 0) return;
@@ -213,7 +196,7 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             labels = 0;
             placer.Reset();
             Plot(g, p.Now, n);
-            if (d.Shape != null) g.FitText(d.Shape, 0f, 34f, WingBoardMath.RosterX - 8f, Dim, HudType.Label, HudType.Label);      // the formation's name; its geometry is the plot
+            if (d.Shape != null) g.FitText(d.Shape, 0f, 34f, WingBoardMath.RosterX - 8f, Dim, HudType.Label, HudType.Label);
             Roster(g, p.Now, n);
             Flush(g);
         }
@@ -236,9 +219,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
 
         private readonly int[] trailOwner = new int[Cap];
 
-        // ---------------------------------------------------------------- deferred labels
-
-        /// <summary>Start a deferred label (text is appended with <see cref="Append"/>, so two scratch-backed words can join); returns its slot or -1 when full.</summary>
         private int Begin(float x, float y, ScopeTone tone, bool bold, ScopeAlign align)
         {
             if (labels >= LabelCap) return -1;
@@ -269,13 +249,10 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             }
         }
 
-        // ---------------------------------------------------------------- the plot
-
         private const float Px = WingBoardMath.PlotX, Py = WingBoardMath.PlotY, R = WingBoardMath.PlotR;
 
         private void Plot(ScopeCanvas g, float t, int n)
         {
-            // Frame: rim, 350 m ring, axes, bearing ticks, the scale.
             g.Line(Px, Py - R, Px, Py + R, Faint, 1f, 1f, 2f, 4f);
             g.Line(Px - R, Py, Px + R, Py, Faint, 1f, 1f, 2f, 4f);
             g.Ring(Px, Py, R / 2f, Faint, 1f, 1f, Ink, 0f, 3f, 3f);
@@ -296,7 +273,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             g.Text(rimScale, Px + 4f, rimY, Dim, 12f, ScopeAlign.Left);
             placer.Reserve(Px + 4f, Px + 4f + ScopeCanvas.TextW(rimScale, 12f), rimY);
 
-            // Formation skeleton and slots (a client has none: the snapshot does not carry the shape).
             int slots = 0;
             for (int i = 0; i < n; i++)
                 if (d.Members[i].HasSlot) { slotX[slots] = d.Members[i].SlotX; slotY[slots] = d.Members[i].SlotY; slots++; }
@@ -322,12 +298,11 @@ namespace BoscaliSummer.Modules.Hud.Presentation
                 {
                     string digit = ScopeStr.Int(m.Number);
                     float half = ScopeCanvas.TextW(digit, 12f) / 2f;
-                    placer.Reserve(x - half, x + half, y + 13f);      // the V labels keep 15 clear of it (LAYOUT.md 12.5)
+                    placer.Reserve(x - half, x + half, y + 13f);
                     g.Text(digit, x, y + 13f, Dim, 12f, ScopeAlign.Center, false, 0.9f);
                 }
             }
 
-            // Tethers: a thin line wingman -> slot (amber when it is an involuntary miss).
             for (int i = 0; i < n; i++)
             {
                 WingBoardMember m = d.Members[i];
@@ -339,7 +314,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
                 g.Line(ax, ay, sx, sy, voluntary || m.SlotErrM < WingBoardMath.TetherFarM ? Dim : Amber, voluntary ? 0.55f : 0.9f, 1f, 2f, 3f, t * 4f);
             }
 
-            // Engage rays and the target diamonds on the rim (the target's name and range are the task line's).
             for (int i = 0; i < n; i++)
             {
                 WingBoardMember m = d.Members[i];
@@ -352,7 +326,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
                 g.Ring(tx, ty, 9f + 2f * ScopeCanvas.Pulse(t, 2f), Hi, 0.4f);
             }
 
-            // A missile guiding on a wingman.
             for (int i = 0; i < n; i++)
             {
                 WingBoardMember m = d.Members[i];
@@ -364,13 +337,12 @@ namespace BoscaliSummer.Modules.Hud.Presentation
                 else g.Chevron(ax, ay, (float)(Math.Atan2(bx - ax, -(by - ay)) * 180.0 / Math.PI), 5f, Red, true);
             }
 
-            // The wingmen.
             for (int i = 0; i < n; i++)
             {
                 WingBoardMember m = d.Members[i];
                 WingBoardMath.Place(m.X, m.Y, out float ax, out float ay, out bool rim);
                 WingState shown = Shown(i, m);
-                ScopeTone tone = m.Damaged && WingBoardMath.ToneOf(shown) == Ink ? Amber : WingBoardMath.ToneOf(shown);       // a hit wingman keeps an amber chevron after the DAMAGED word is gone
+                ScopeTone tone = m.Damaged && WingBoardMath.ToneOf(shown) == Ink ? Amber : WingBoardMath.ToneOf(shown);
                 bool hollow = WingBoardMath.Hollow(shown);
                 if (!rim)
                 {
@@ -398,14 +370,10 @@ namespace BoscaliSummer.Modules.Hud.Presentation
                 }
             }
 
-            // You.
             g.Jet(Px, Py, 0f, 9f, Ink, true, 0.07f);
         }
 
-        /// <summary>A plot distance in the player's units, rounded to 50 (700 m is 700, 2300 ft).</summary>
         private int Scale(float metres) => (int)(Math.Round(AvUnitTable.Altitude(metres, units) / 50f) * 50f);
-
-        // ---------------------------------------------------------------- the roster
 
         private void Roster(ScopeCanvas g, float t, int n)
         {
@@ -414,10 +382,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             if (n > shown) g.Text(ScopeStr.Cat("+", n - shown, " AC"), 0f, 164f, Dim, HudType.Label);
         }
 
-        /// <summary>
-        /// A wingman's block, no box (refit 5.3): line A at <paramref name="a"/> the chevron, the callsign, the fuel bar (with its quarter tick) and the ammunition bar, the state word at the right; line B what is short
-        /// (BINGO, JOKER, a low figure) and the task line.
-        /// </summary>
         private void Block(ScopeCanvas g, in WingBoardMember m, int index, float a, float t)
         {
             const float X = WingBoardMath.RosterX, W = WingBoardMath.RosterW;
@@ -428,7 +392,7 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             g.FitText(m.Name ?? "", X + 22f, a, 106f, Ink, HudType.Body, HudType.Label);
             bool low = m.Fuel < 0.25f || m.Bingo || m.Joker;
             g.Bar(X + 136f, a - 1f, 48f, 3f, m.Fuel, low ? Amber : Ink, 8);
-            g.BarTick(X + 136f, a - 1f, 48f, 3f, 0.25f, m.Fuel < 0.25f ? Amber : Dim);        // the quarter mark every caution below it is read against
+            g.BarTick(X + 136f, a - 1f, 48f, 3f, 0.25f, m.Fuel < 0.25f ? Amber : Dim);
             g.Bar(X + 192f, a - 1f, 24f, 3f, m.Ammo, m.Ammo <= 0f ? Amber : Ink, 4);
             ScopeTone wordTone = caution ? Amber : engage ? Hi : st == WingState.Join ? Ink : Dim;
             float wordAlpha = st == WingState.Damaged && (int)(t * 6f) % 2 == 1 ? 0.55f : 1f;
@@ -444,13 +408,11 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             TaskLine(g, m, st, index, x, b, w, caution || engage ? Ink : Dim);
         }
 
-        /// <summary>The row's third line: what the wingman is doing, from what is known of it.</summary>
         private void TaskLine(ScopeCanvas g, in WingBoardMember m, WingState st, int index, float x, float y, float w, ScopeTone tone)
         {
             string unit = units == AvUnits.Imperial ? " FT" : " M";
             if (m.Damaged && st != WingState.Damaged)
             {
-                // Hit earlier and not mended: an amber suffix at the end of the line, the task cut to leave it room.
                 ReadOnlySpan<char> hit = m.HasHull ? ScopeStr.Cat("HIT - HULL ", (int)Math.Round(m.Hull * 100f), "%") : "HIT";
                 float hw = ScopeCanvas.TextW(hit, 12f);
                 g.Text(hit, x + w, y, Amber, 12f, ScopeAlign.Right, true);
@@ -494,7 +456,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             }
         }
 
-        /// <summary>"SU-30 6.9KM": the name (cut to fit) and the range in the player's units after it, drawn as two words so nothing is built per frame.</summary>
         private void NameThenRange(ScopeCanvas g, string name, float metres, float x, float y, float maxW, ScopeTone tone)
         {
             ReadOnlySpan<char> range = ScopeStr.Distance(null, metres, units, 10);

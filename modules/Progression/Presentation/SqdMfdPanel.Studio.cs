@@ -8,11 +8,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Progression.Presentation
 {
-    /// <summary>
-    /// STUDIO tab: the squadron (roster, personnel files and the pilot studio that owns custom-pilot editing; Wing builds it here
-    /// through <see cref="IWingSquad.BuildSquadron"/>, it was WMC's WING tab), then the squadron insignia generator (a proof sheet of
-    /// fresh rolls over eight hand-set layers), the kneeboard card picker and FLY AS.
-    /// </summary>
     internal sealed partial class SqdMfdPanel
     {
         private const float StudioEmblemHeight = 136f;
@@ -28,7 +23,6 @@ namespace BoscaliSummer.Modules.Progression.Presentation
         };
         private static readonly string[] PaintNames = { "OFF", "COLOUR", "LOW-VIS" };
 
-        /// <summary>How a studio message reads: a success, a caution, or a refusal.</summary>
         private enum StudioTone : byte { Info, Ok, Warn, Bad }
 
         private bool studioArtDirty = true;
@@ -75,11 +69,8 @@ namespace BoscaliSummer.Modules.Progression.Presentation
             Array.Clear(proofDrawnSet, 0, proofDrawnSet.Length);
         }
 
-        // ---- STUDIO page -------------------------------------------------------------------
-
         private void BuildStudioPage(AvFlow p)
         {
-            // The squadron is Wing's; with Wing off it is one dim line.
             if (ModuleServices.TryGet(out wingSquad))
             {
                 p.Section(AvIcon.UsersGroup, "SQUADRON", null);
@@ -154,7 +145,6 @@ namespace BoscaliSummer.Modules.Progression.Presentation
                 () => string.IsNullOrEmpty(settings.PilotProfile.Value) ? "SQUADRON RECORD" : settings.PilotProfile.Value.ToUpperInvariant(),
                 () => StepFlyAs(-1), () => StepFlyAs(1)));
             StepperHelp(studioFlyAs, "saved pilot to fly as (SQUADRON RECORD shows the host's generated pilot)");
-
         }
 
         private static void StepperHelp(AvStepper stepper, string what)
@@ -163,10 +153,7 @@ namespace BoscaliSummer.Modules.Progression.Presentation
             stepper.Plus.Help = "Next " + what + ".";
         }
 
-        /// <summary>Kit v2's <see cref="AvField"/> has no help setter; the field root receives hover from its frame.</summary>
         private static void FieldHelp(AvField field, string text) => AvHelpTip.Attach(field.Rect.gameObject, text);
-
-        // ---- STUDIO refresh ------------------------------------------------------------------
 
         private void RefreshStudioPage()
         {
@@ -203,9 +190,6 @@ namespace BoscaliSummer.Modules.Progression.Presentation
             }
         }
 
-        // ---- STUDIO actions --------------------------------------------------------------
-
-        /// <summary>FLY AS: the squadron record, then each saved pilot in studio order.</summary>
         private void StepFlyAs(int direction)
         {
             string[] pilots = WingLink.SavedPilotCallsigns();
@@ -245,7 +229,6 @@ namespace BoscaliSummer.Modules.Progression.Presentation
             nextRefresh = 0f;
         }
 
-        /// <summary>The adopted proof and the current insignia trade places, so the sheet doubles as undo.</summary>
         private void AdoptProof(int index)
         {
             if (index < 0 || index >= ProofCount) return;
@@ -301,7 +284,7 @@ namespace BoscaliSummer.Modules.Progression.Presentation
         private string StudioStatusLine()
         {
             if (StudioMessageLive) return studioMessage;
-            // While the paint shop is on, its own words say whether the fin really carries the insignia.
+
             if (settings != null && settings.EmblemPaint.Value != EmblemPaint.Off && Visuals.TailPaint.Status.Length > 0)
                 return Visuals.TailPaint.Status + ". Only you see it.";
             return wingSquad?.SquadronLine ?? StudioQuietLine;

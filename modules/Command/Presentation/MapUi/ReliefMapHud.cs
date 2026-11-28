@@ -5,13 +5,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 {
-    /// <summary>
-    /// Compact on-map tactical HUD chrome inside the map viewport:
-    /// a top-right view pill (rotating north compass, TOP / 3D perspective toggle, FIT, zoom readout)
-    /// and a bottom-right metric scale bar with live cursor fix / elevation / bearing readout.
-    /// The top-right pill registers with <see cref="MapUiPointer"/> so its buttons never pass clicks
-    /// to the map; the bottom-right scale bar is non-interactive (<c>raycastTarget = false</c>).
-    /// </summary>
     internal static class ReliefMapHud
     {
         private const float PillW = 234f, PillH = 28f;
@@ -98,7 +91,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 : map.mapImage != null && map.mapDisplayFactor > 0f
                     ? 1f / Mathf.Max(1e-5f, map.mapDisplayFactor * Mathf.Abs(map.mapImage.transform.lossyScale.x))
                     : 0f;
-            // Convert canvas-space lossyScale ratio so bar pixels match viewport local units.
+
             float canvasScale = scaleRoot.lossyScale.x > 0f && map.mapBackground.rectTransform.lossyScale.x > 0f
                 ? scaleRoot.lossyScale.x / map.mapBackground.rectTransform.lossyScale.x : 1f;
             float mPerUnit = mpp * canvasScale;
@@ -190,7 +183,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
         {
             Reset();
 
-            // Top-right view pill
             pillRoot = AvLay.Child(chrome, "NOAvionics.ReliefViewPill");
             pillRoot.anchorMin = pillRoot.anchorMax = pillRoot.pivot = new Vector2(1f, 1f);
             pillRoot.anchoredPosition = new Vector2(-10f, -10f);
@@ -215,7 +207,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
             zoomLabel.raycastTarget = false;
             AvText.Fit(zoomLabel, false);
 
-            // Bottom-right scale bar + cursor readout (non-interactive, seated cleanly above native Current grid label)
             scaleRoot = AvLay.Child(chrome, "NOAvionics.ReliefScaleHud");
             scaleRoot.anchorMin = scaleRoot.anchorMax = scaleRoot.pivot = new Vector2(1f, 0f);
             scaleRoot.anchoredPosition = new Vector2(-12f, 48f);

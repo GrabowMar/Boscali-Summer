@@ -2,25 +2,14 @@ using System;
 
 namespace BoscaliSummer.Modules.Command.Runtime
 {
-    /// <summary>
-    /// One interpolated stretch of the front between cells of opposing hold, in world
-    /// coordinates. Threat points from the grid's own side toward the enemy side.
-    /// </summary>
     internal struct SectorFrontSegment
     {
-        /// <summary>The raw contour endpoints, for chaining stretches into ordered traces.</summary>
         public float AX, AZ, BX, BZ;
         public float ThreatX, ThreatZ;
         public float HalfLength;
         public float Pressure;
     }
 
-    /// <summary>
-    /// Extracts the control field's zero contour with marching squares. Cell-edge bitmasks
-    /// could only ever express cardinal fronts on cell boundaries; this yields real
-    /// positions, real normals and real lengths, so fortification traces and map symbols
-    /// follow the fighting instead of the grid.
-    /// </summary>
     internal static class SectorContour
     {
         public static int Extract(
@@ -72,8 +61,6 @@ namespace BoscaliSummer.Modules.Command.Runtime
                     if ((v01 > 0f) != (v11 > 0f)) { float t = v01 / (v01 - v11); tx2 = x0 + (x1 - x0) * t; tz2 = z1; }
                     if ((v00 > 0f) != (v01 > 0f)) { float t = v00 / (v00 - v01); tx3 = x0; tz3 = z0 + (z1 - z0) * t; }
 
-                    // Saddle quads split on the centre's sign; the hold field's exponential
-                    // response smooths true saddles out at cell resolution.
                     bool saddleAway = (v00 + v10 + v11 + v01) * 0.25f > 0f;
                     switch (code)
                     {

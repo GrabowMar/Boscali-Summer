@@ -8,10 +8,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Vanguard.Presentation
 {
-    /// <summary>
-    /// The launcher's REMORA line on channel vg.remora (4 Hz): "ARCHER 2/2 READY", "ARCHER ENGAGING 1/2",
-    /// "REMORA GUIDED BOMB — INBOUND", plus "ARCHER AWAY" notices. The designation picks the role: air hunts, ground bombs. Also drops dead drones from RemoraBoard on every peer.
-    /// </summary>
     internal sealed class RemoraHud : MonoBehaviour, ISceneService
     {
         private const string Owner = "vanguard.remora";
@@ -70,16 +66,15 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
             }
             line ??= VanguardHudFeeds.Acquire(board, Owner, Channel, "archer");
             HudTone tone = worst == RemoraPhase.Ram ? HudTone.Warning : worst == RemoraPhase.Engage ? HudTone.Caution : HudTone.Info;
-            // REMORA hunts the air, MANTA strikes the ground (2026-10-27).
+
             string detail = worst == RemoraPhase.Ram ? "WARHEAD ARMED — RAMMING"
                 : worst == RemoraPhase.Engage ? (mantas > 0 && remoras == 0 ? "AGM STRIKE" : "AIR HUNT")
                 : ready > 0 ? (mantas == 0 ? "HUNTING AIR" : remoras == 0 ? "STRIKING GROUND" : "AIR + GROUND") + " - FLARES " + flares : "DESIGNATE TO RAM";
-            // Only MANTAs airborne: their own words; any REMORA among them keeps the shared ARCHER line.
+
             string status = remoras == 0 ? MantaRules.Status(ready, capacity, worst) : RemoraArcher.Status(ready, capacity, worst);
             line?.Set(tone, status, detail, ready / (float)capacity);
         }
 
-        // Board entries outlive their drone; any peer drops ids that no longer resolve to a live missile.
         private void Prune()
         {
             gone.Clear();

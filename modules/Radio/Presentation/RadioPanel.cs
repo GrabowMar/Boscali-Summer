@@ -6,7 +6,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Radio.Presentation
 {
-    /// <summary>One local receiver: station programming and military receive are distinct controls.</summary>
     internal static class RadioPanel
     {
         private const int TabReceiver = 0, TabDeck = 1, PresetRows = 6, TrackRows = 15, MinTrackRows = 1;
@@ -232,7 +231,6 @@ namespace BoscaliSummer.Modules.Radio.Presentation
             float progress = playing ? Mathf.Clamp01(manager.DeckProgress) : 0f;
             deckBar.Set(progress, timeText, playing ? AvState.Ready : AvState.Inert);
 
-            // Nothing loaded: the one card below says so, and the track line, bar and transport stay out of the way.
             nowRow.SetShown(loaded);
             deckBar.SetShown(loaded);
             deckStrip.SetShown(hasFolders);
@@ -262,8 +260,6 @@ namespace BoscaliSummer.Modules.Radio.Presentation
             Gate(folderHeader[0], hasFolders && folder > 0, FolderPreviousTip, hasFolders ? FirstFolderTip : PlayNoTracksTip);
             Gate(folderHeader[1], hasFolders && folder + 1 < folders, FolderNextTip, hasFolders ? LastFolderTip : PlayNoTracksTip);
 
-            // Titles can wrap. Fit after applying the current title instead of reserving a fixed
-            // height, so every track advertised by the pager fits in the compact console.
             FitTrackRows();
 
             int pages = Math.Max(1, (trackCount + trackShown - 1) / trackShown);
@@ -324,7 +320,6 @@ namespace BoscaliSummer.Modules.Radio.Presentation
             console.Footer.Set(hasFolders ? manager.DeckStatus : string.Empty, AvState.Inert);
         }
 
-        /// <summary>The track list shows as many rows as the page can hold, so a short console pages instead of scrolling.</summary>
         private static void FitTrackRows()
         {
             AvFlow page = console.Page(TabDeck);

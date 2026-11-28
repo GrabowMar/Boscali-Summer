@@ -11,10 +11,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Garrisons
 {
-    /// <summary>
-    /// Fires HALO paratroopers (Blueprinter mount) and Ibis fast-rope from the troops weapon trigger. Only the
-    /// server decides where a stick ends up; every peer with a screen just watches it drop.
-    /// </summary>
     internal sealed class AirAssaultController : MonoBehaviour, ISceneService, IAirAssaultObservation
     {
         public static AirAssaultController Instance { get; private set; }
@@ -37,23 +33,17 @@ namespace BoscaliSummer.Garrisons
         private const int MaximumRappelWaves = 4;
         private const float MinFireInterval = 0.8f;
         private const float CargoDoorHoldSeconds = 10f;
-        /// <summary>Exfil picks up a friendly position within this of the point below the helicopter.</summary>
+
         private const float ExfilRadius = 70f;
         private const float ExfilMaxSpeed = 8f;
         private static Airbase[] cachedAirbases;
 
-        /// <summary>
-        /// The HALO paratrooper mount from the mod's Blueprinter bundle (modules/UrbanCombat/Assets/Editor/AirborneBuilder.cs).
-        /// Blueprinter registers it and adds it to the Tarantula and Aryx Chimera cargo bays; without
-        /// Blueprinter it does not exist.
-        /// </summary>
         internal const string HaloMountKey = "AB_Paratroopers_x16";
-        /// <summary>Ramp opening before the first pair goes; every peer and the server add the same lead.</summary>
+
         private const float HaloRampSeconds = 2.5f;
 
         private UrbanCombatSettings urban;
 
-        /// <summary>Set by UrbanCombatModule.Install.</summary>
         internal void Configure(UrbanCombatSettings settings) => urban = settings;
 
         private void Awake() => Instance = this;
@@ -70,11 +60,6 @@ namespace BoscaliSummer.Garrisons
             AirAssaultVisuals.ResetForScene();
         }
 
-        /// <summary>
-        /// Runs wherever the troops fire is replayed: the owner locally, the server through
-        /// CmdLaunchMissile, observers through RpcLaunchMissile (twice for a remote owner). The
-        /// per-aircraft window takes one stick per trigger, so every peer books the same troops.
-        /// </summary>
         public void DeployFromWeaponStation(Aircraft aircraft, MountedTroops mountedTroops, WeaponStation station, Unit target, GlobalPosition aimpoint)
         {
             if (aircraft == null || !TroopAccountingAvailable) return;
@@ -88,12 +73,9 @@ namespace BoscaliSummer.Garrisons
             if (mountedTroops == null)
                 mountedTroops = aircraft.GetComponentInChildren<MountedTroops>();
 
-            // The mount decides: HALO sticks jump from anything carrying them; vanilla troop
-            // benches only fast-rope from the Ibis and otherwise keep vanilla landing capture.
             bool halo = IsHalo(mountedTroops);
             if (!halo && !IsIbis(name, def)) return;
 
-            // Vanilla keeps its station index on the first troop mount, even when empty.
             int needed = halo ? 1 : TroopDeploymentMath.DefaultSquadSize;
             if (station != null)
                 foreach (Weapon weapon in station.Weapons)
@@ -124,10 +106,9 @@ namespace BoscaliSummer.Garrisons
         {
             int dropCount = TroopDeploymentMath.ComputeDropSize(aboard, Mathf.Clamp(urban.TroopsPerDeploy.Value, 2, HaloGlidePlan.MaxJumpers));
             Vector3 velocity = aircraft.rb != null ? aircraft.rb.velocity : aircraft.transform.forward * 60f;
-            // Every peer predicts the same ramp point from replicated state; the stick leaves it once the ramp is down.
+
             Vector3 exit = ComputeCargoDropExitPosition(aircraft, dropCount) + velocity * HaloRampSeconds;
-            // A set landing zone stands over the fire-time designation (read here, at release,
-            // on every peer: the host broadcasts each zone, so every plan agrees).
+
             bool onZone = LandingZones.TryGet(aircraft, out GlobalPosition zone);
             Vector3? aim = onZone ? zone.AsVector3() : HaloAim(aircraft, target, aimpoint);
             HaloGlidePlan plan = HaloGlidePlan.Build(exit.ToGlobalPosition().AsVector3(), velocity, aim, HaloGroundAt, dropCount);
@@ -143,7 +124,7 @@ namespace BoscaliSummer.Garrisons
                 FactionHQ owner = aircraft.NetworkHQ;
                 Airbase airbase = FindNearestAirbase(aircraft.transform.position, owner);
                 var ground = new GlobalPosition(landing.x, landing.y, landing.z);
-                // The stick is on the ground once its first jumper touches down; the rest of the stick lands within seconds.
+
                 Schedule(HaloRampSeconds + plan.FirstLandingSeconds, () => ResolveParadrop(ground, owner, airbase, dropCount, aircraft));
             }
 
@@ -152,12 +133,11 @@ namespace BoscaliSummer.Garrisons
             AirAssaultVisuals.SpawnHaloDrop(plan, HaloRampSeconds, aircraft);
         }
 
-        /// <summary>The designated target in global coordinates, if any.</summary>
         private static Vector3? HaloAim(Aircraft aircraft, Unit target, GlobalPosition aimpoint)
         {
             if (target != null && !target.disabled)
                 return target.GlobalPosition().AsVector3();
-            // A point designation arrives as an aimpoint; an unset one sits at the origin or on the aircraft.
+
             Vector3 point = aimpoint.AsVector3();
             Vector3 self = aircraft.GlobalPosition().AsVector3();
             if (point.sqrMagnitude > 1f && new Vector2(point.x - self.x, point.z - self.z).sqrMagnitude > 200f * 200f)
@@ -165,7 +145,6 @@ namespace BoscaliSummer.Garrisons
             return null;
         }
 
-        /// <summary>Roof or ground height under a global point (sea level over water), in global metres.</summary>
         internal static float HaloGroundAt(Vector3 global)
         {
             Vector3 local = new GlobalPosition(global.x, global.y, global.z).ToLocalPosition();
@@ -185,7 +164,6 @@ namespace BoscaliSummer.Garrisons
             if (!Physics.Raycast(point + Vector3.up * 300f, Vector3.down, out RaycastHit hit, 6300f, PhysicsLayers.StaticsMask, QueryTriggerInteraction.Ignore) ||
                 hit.point.y <= Datum.LocalSeaY + 0.5f)
             {
-                // Coastal drops near a shoreline search dry-ground rings up to 90 m before giving up at sea.
                 if (garrisons.TryDeployEncampment(point, owner, airbase, troopCount))
                 {
                     Landed?.Invoke(owner.GetInstanceID(), landing.x, landing.z, 0);
@@ -208,7 +186,6 @@ namespace BoscaliSummer.Garrisons
                 return;
             }
 
-            // Garrisons off, shell already held or no roof fit: dig in where they landed.
             if (garrisons.TryDeployEncampment(hit.point, owner, airbase, troopCount))
             {
                 Plugin.Logger.LogInfo($"[AIR ASSAULT] Paratroopers ({troopCount} troops) established combat encampment at ({hit.point.x:0}, {hit.point.z:0})!");
@@ -221,7 +198,6 @@ namespace BoscaliSummer.Garrisons
             }
         }
 
-        // shortcut: outcome notices only fire on the simulating host; remote clients see the live stick icon and landing smoke (add an AirAssaultNet message if client notices are ever needed).
         private static void NotifyDropOutcome(Aircraft launcher, HudTone tone, string title, string detail)
         {
             if (Application.isBatchMode || launcher == null) return;
@@ -232,7 +208,6 @@ namespace BoscaliSummer.Garrisons
 
         private void DeployFastRope(Aircraft aircraft, MountedTroops troops, WeaponStation station)
         {
-            // UH-90 Ibis: fast-rope (to 45 m) or rappel (to 120 m) a squad from a hover.
             Vector3 origin = aircraft.transform.position;
             if (DeckBelow(aircraft, out Ship ship, out _))
             {
@@ -262,7 +237,7 @@ namespace BoscaliSummer.Garrisons
             int dropCount = TroopDeploymentMath.DefaultSquadSize;
             ConsumeTroops(aircraft, troops, station, dropCount);
             float descent = FastRopePlan.InsertionSeconds(mode.Value, height, dropCount);
-            // One insertion at a time: the helicopter holds until its squad is off the ropes.
+
             Throttle(aircraft, descent + 1f);
             HoverHold.Engage(aircraft, descent + 1f);
             string how = mode == RopeMode.FastRope ? "Fast-roping" : "Rappelling";
@@ -283,7 +258,6 @@ namespace BoscaliSummer.Garrisons
             AirAssaultVisuals.SpawnRopeInsertion(aircraft, mode.Value, height, hit.point, shell, dropCount);
         }
 
-        /// <summary>The first thing under the helicopter (its own colliders skipped) is a ship's deck.</summary>
         private static bool DeckBelow(Aircraft aircraft, out Ship ship, out Vector3 deck)
         {
             ship = null;
@@ -301,17 +275,12 @@ namespace BoscaliSummer.Garrisons
             return false;
         }
 
-        /// <summary>
-        /// Future: roping boarding parties onto cargo and disabled ships. Not implemented yet, so
-        /// the squad stays aboard and no troops are spent.
-        /// </summary>
         private static bool TryShipBoarding(Aircraft aircraft, Ship ship)
         {
             Plugin.Logger.LogInfo($"[Air Assault] Ship boarding ({ship.name}) is not available yet; the squad stays aboard {aircraft.name}.");
             return false;
         }
 
-        /// <summary>The vanilla troop bench with room for a squad, if this helicopter has one.</summary>
         private static MountedTroops Bench(Aircraft aircraft)
         {
             foreach (MountedTroops troops in aircraft.GetComponentsInChildren<MountedTroops>())
@@ -319,7 +288,6 @@ namespace BoscaliSummer.Garrisons
             return null;
         }
 
-        /// <summary>Any peer: a slow Ibis in rope range with room on a troop bench.</summary>
         public bool CanExfil(Aircraft aircraft)
         {
             if (aircraft == null || aircraft.disabled || aircraft.rb == null || !TroopAccountingAvailable) return false;
@@ -329,10 +297,6 @@ namespace BoscaliSummer.Garrisons
                 FastRopePlan.ModeFor(aircraft.radarAlt) != null && Bench(aircraft) != null;
         }
 
-        /// <summary>
-        /// Server: strikes the nearest friendly encampment or held building below and hands back
-        /// where the squad comes from (global), how many board and the rope length.
-        /// </summary>
         public bool TryExfil(Aircraft aircraft, out Vector3 site, out int count, out float height)
         {
             site = default;
@@ -346,7 +310,6 @@ namespace BoscaliSummer.Garrisons
             bool found = InfantryEncampmentBuilder.TryRelease(hit.point, ExfilRadius, owner, out Vector3 centre, out int troops);
             if (!found)
             {
-                // An occupation keeps no head count (and TryRelease just zeroed ours): a full squad comes out.
                 troops = TroopDeploymentMath.DefaultSquadSize;
                 found = ZoneGarrisonManager.Instance != null && ZoneGarrisonManager.Instance.TryReleaseOccupation(hit.point, ExfilRadius, owner, out centre);
             }
@@ -362,7 +325,6 @@ namespace BoscaliSummer.Garrisons
             return true;
         }
 
-        /// <summary>Every peer: the squad boards (bench refilled locally, as vanilla never syncs ammo) and rides up.</summary>
         public void PlayExfil(Aircraft aircraft, Vector3 site, int count, float height)
         {
             MountedTroops bench = aircraft != null ? Bench(aircraft) : null;
@@ -393,7 +355,7 @@ namespace BoscaliSummer.Garrisons
 
             Vector3 global = landing.AsVector3();
             Landed?.Invoke(owner.GetInstanceID(), global.x, global.z, landingShellId);
-            // Roped onto a roof: hold that building, as a HALO stick landing on one does.
+
             if (shell != null && ZoneGarrisonManager.Instance != null && ZoneGarrisonManager.Instance.TryOccupyBuilding(shell, owner))
             {
                 Plugin.Logger.LogInfo($"[AIR ASSAULT] Roped squad secured and fortified building: {shell.name}!");
@@ -428,7 +390,6 @@ namespace BoscaliSummer.Garrisons
 
         private void Throttle(Aircraft aircraft, float seconds)
         {
-            // Every entry is a gate of seconds; forgetting them only reopens gates early.
             if (nextDropTimes.Count >= MaximumTrackedAircraft)
                 nextDropTimes.Clear();
             nextDropTimes[aircraft.GetInstanceID()] = Time.unscaledTime + seconds;
@@ -436,7 +397,6 @@ namespace BoscaliSummer.Garrisons
 
         private void Schedule(float delay, Action outcome)
         {
-            // Past the cap an outcome resolves at once rather than being dropped.
             if (pendingDrops >= MaximumPendingDrops)
             {
                 outcome();
@@ -461,12 +421,6 @@ namespace BoscaliSummer.Garrisons
         internal static bool TroopAccountingAvailable => CaptureStrengthField != null &&
             CaptureActiveField != null && TroopMassField != null && TroopHardpointField != null;
 
-        /// <summary>
-        /// Vanilla never syncs weapon ammo: each peer replays the fire and updates its own copy
-        /// (MountedMissile.Fire zeroes ammo and hardpoint mass everywhere), which feeds that
-        /// peer's HUD, Ready() gate and flight mass. Troops follow suit. Capture strength is only
-        /// read by the server's capture, so only the server moves it.
-        /// </summary>
         private static void ConsumeTroops(Aircraft aircraft, MountedTroops troops, WeaponStation station, int count)
         {
             troops.ammo = Mathf.Max(0, troops.ammo - count);
@@ -479,8 +433,7 @@ namespace BoscaliSummer.Garrisons
                 CaptureStrengthField.SetValue(troops, (float)troops.ammo);
                 if ((bool)CaptureActiveField.GetValue(troops)) aircraft.ModifyCaptureStrength(-count);
             }
-            // Each native Ibis mount is one eight-man bench. Keep its weapon alive
-            // for station bookkeeping while removing the disembarked passengers.
+
             if (troops.ammo == 0)
                 foreach (Renderer renderer in troops.GetComponentsInChildren<Renderer>(true))
                     renderer.enabled = false;
@@ -579,11 +532,6 @@ namespace BoscaliSummer.Garrisons
             return null;
         }
 
-        /// <summary>
-        /// The nearest airbase <paramref name="owner"/> holds, or null. Never another faction's: vanilla
-        /// <c>Airbase.AddBuilding</c> hands every member building to the base's CurrentHQ, so a camp joined
-        /// to an enemy base spawned as the enemy's.
-        /// </summary>
         private static Airbase FindNearestAirbase(Vector3 pos, FactionHQ owner)
         {
             if (cachedAirbases == null || cachedAirbases.Length == 0)
@@ -666,7 +614,6 @@ namespace BoscaliSummer.Garrisons
             }
             catch
             {
-                // ignore; the stick exits without the door animation
             }
 
             return false;

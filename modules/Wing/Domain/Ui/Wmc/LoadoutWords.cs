@@ -5,31 +5,24 @@ using static BoscaliSummer.Modules.Wing.Domain.WmcText;
 
 namespace BoscaliSummer.Modules.Wing.Domain
 {
-    /// <summary>LOADOUT's words (spec WMC rebuild §LOADOUT): the build card, the chain, station and row words, the captions and the
-    /// hints — each capped at the source, never with "…".</summary>
     internal static class LoadoutWords
     {
         public const int BuildChars = 60, CaptionChars = 22, StationChars = 40, StoreChars = 48, LiveryChars = 36;
         public const string EmptyStore = "EMPTY", Standard = "STANDARD (FACTION)";
         public const string Unreadable = "This airframe's hardpoints cannot be read here";
 
-        /// <summary>The one empty-state line (no airframe to edit).</summary>
         public const string NoAirframe = "NO AIRFRAME · pick one above";
 
-        /// <summary>Why nothing can be edited on a client: the host launches the wing, so the host's loadouts and liveries are the ones used.</summary>
         public const string ClientWhy = "HOST ONLY · the host launches the wing, so only the host edits loadouts and liveries";
 
         public static string Title(string code, bool custom) => code + " · " + (custom ? "CUSTOM LOADOUT" : "STANDARD FIT");
 
-        /// <summary>STANDARD (nothing saved yet: the airframe's own stores), SUPPLY FIT (SUPPLY's fit flies the custom loadout), else SAVED.</summary>
         public static string Chip(bool custom, bool supplyFit, out string state)
         {
             state = !custom ? "inert" : supplyFit ? "info" : "live";
             return !custom ? "STANDARD" : supplyFit ? "SUPPLY FIT" : "SAVED";
         }
 
-        /// <summary>The build card's second line (spec bezel v2: the STATIONS, MASS and ROLE tiles are gone; the card carries them):
-        /// fitted of stations, stores mass, role, then what does not fly.</summary>
         public static string Build(in FitSummary f, int emptyHere)
         {
             string s = Stations(f) + " FITTED · " + Mass(f.Mass) + " KG · " + Role(f);
@@ -37,12 +30,10 @@ namespace BoscaliSummer.Modules.Wing.Domain
             return caption == "ALL FITTED" || s.Length + 3 + caption.Length > BuildChars ? s : s + " · " + caption;
         }
 
-        /// <summary>The station picker's head: "STATION 3 · INNER L" (the number is 1-based).</summary>
         public static string PickerHead(int station, string name) => "STATION " + N(station + 1) + " · " + (name ?? "").ToUpperInvariant();
 
         public static string PickerHolds(string label) => string.IsNullOrEmpty(label) ? "EMPTY" : WmcText.Cut(label, 30) + " IS FITTED";
 
-        /// <summary>The station's name and, for a pair or a multi-pylon set, how many pylons it fits ("Fuselage Pylon ×2").</summary>
         public static string StationName(string name, int pylons)
         {
             string suffix = pylons > 1 ? " ×" + N(pylons) : "";
@@ -57,7 +48,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             return v < 1_000_000 ? v.ToString("N0", CultureInfo.InvariantCulture) : (v / 1000).ToString("N0", CultureInfo.InvariantCulture) + "t";
         }
 
-        /// <summary>A-A or A-G when one side has half again the other's rounds, MULTI when both fly, else what there is.</summary>
         public static string Role(in FitSummary f)
         {
             int aa = f.Aam, ag = f.Agm + f.Bombs;
@@ -73,7 +63,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             return "UNARMED";
         }
 
-        /// <summary>What does not fly and why, whole parts within 22 characters; ALL FITTED when everything does.</summary>
         public static string StationsCaption(in FitSummary f, int emptyHere)
         {
             int empty = Math.Max(0, f.Stations - f.Fitted - f.Blocked - emptyHere);
@@ -84,7 +73,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             return sb.Length == 0 ? "ALL FITTED" : sb.ToString();
         }
 
-        /// <summary>The status strip's alert when stations hold stores this mission refuses; null when none.</summary>
         public static string EmptyHereAlert(int n) =>
             n <= 0 ? null : n == 1 ? "1 STATION LAUNCHES EMPTY HERE · clear it or fit another store"
             : N(n) + " STATIONS LAUNCH EMPTY HERE · clear them or fit other stores";

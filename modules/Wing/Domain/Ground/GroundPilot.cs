@@ -6,83 +6,32 @@ namespace BoscaliSummer.Modules.Wing.Domain
 {
     internal enum GroundPhase : byte { Parked, TaxiOut, HoldShort, LineUp, Roll, ClimbOut, LiftOff, Done, Aborted, TaxiIn, Stand }
 
-    /// <summary>What holds a taxiing member where it stops (diagnostics).</summary>
     internal enum GroundStop : byte { None, Claims, Member, Foreign, Blocked, Goal, Relocating, PulledAside }
 
-    /// <summary>One member from its spawn on a field until it is airborne and the formation pilot takes over (spec M3 §3).
-    /// <list type="bullet">
-    /// <item>Parked: brakes for <see cref="ParkedSeconds"/>, then routes to the departure hold-short.</item>
-    /// <item>TaxiOut / HoldShort: pure pursuit along the route, claiming <see cref="ClaimAhead"/> of it; it stops where its
-    /// claims end, <see cref="FollowGap"/> short of another member and <see cref="ObstacleGap"/> short of a foreign
-    /// aircraft within <see cref="ObstacleCorridor"/> of its path or ahead of its nose (whatever edges they hold). Two
-    /// members stopped for each other: the lower id goes first when its path passes the other with its span plus
-    /// <see cref="PassMargin"/> to spare; when it cannot, neither wait counts as legitimate (the watchdog acts). On
-    /// the last edge, or <see cref="QueueReach"/> from the hold-short along its route (a queue longer than the last
-    /// edge), it joins the departure queue (HoldShort) and creeps to the hold-short node.</item>
-    /// <item>LineUp: once the sequencer lets it, from the hold-short across the threshold to its row and lane, aligned
-    /// over the last <see cref="LineupRunIn"/>; it releases its taxi claims once clear of the hold-short and tells the
-    /// sequencer when it is past the threshold. Stopped on its slot it is lined up when within
-    /// <see cref="LineupAlignDeg"/> of the runway heading; stopped but off it past <see cref="AlignSettleSeconds"/> it is put
-    /// on its slot exactly (the roll cannot steer out tens of degrees).</item>
-    /// <item>Roll: on the sequencer's word, full throttle along its lane to the takeoff speed; braked while a foreign
-    /// aircraft is in the lane ahead.</item>
-    /// <item>Aborted: not lined up within <see cref="LineUpSeconds"/>, or not at takeoff speed
-    /// <see cref="RollSeconds"/> after starting the roll, it leaves the field (the runway lock goes with it) and the
-    /// engine returns it to the reserve.</item>
-    /// <item>ClimbOut: the flight pipeline flies the runway's extended centreline climbing to
-    /// <see cref="ClimbOutAboveRunway"/>; done at <see cref="ClimbOutHeight"/> radar altitude or after
-    /// <see cref="ClimbOutSeconds"/>.</item>
-    /// <item>Helicopters and tiltwings lift off in place (LiftOff), hover-taxiing out first when a roof is overhead; a
-    /// helicopter first spools its rotor to <see cref="SpoolRpm"/> at <see cref="SpoolCollective"/> (at most
-    /// <see cref="SpoolSeconds"/>).</item>
-    /// <item>TaxiIn (spec M3 §4): after a landing, or recalled before lining up, to the nearest free stand (a service
-    /// point, else a hangar exit, else the node nearest the field centre), from the runway exit ahead when on a runway;
-    /// it claims with Landing priority while on a runway, TaxiIn off it; the same taxiing rules apply. Stand: stopped
-    /// there, holding the node, until it departs again (<see cref="Depart"/>) or leaves the field.</item>
-    /// <item>Routes avoid blocked edges and edges in use the other way (<see cref="OppositeCost"/>) when they can. A
-    /// blocked edge within its claims, a deadlock naming it the victim, or the watchdog (no progress) reroutes it: short
-    /// of the edge to avoid, it keeps its route and claims up to the node before it and takes another way from there;
-    /// on that edge, it turns back to that node when nobody follows it. With no other way it keeps its route (a victim
-    /// tells the field, which picks another) — unless it can pull aside: when the member it waits for will drive through
-    /// the node it is at (or just passed, when nobody follows it), onto an edge there that member will not use, <see cref="PullAsideMetres"/> in,
-    /// where it waits until that member has passed the node (at most <see cref="PullAsideSeconds"/>, which the
-    /// watchdog counts), then carries on. The watchdog then relocates it once to the hold-short, as soon as the
-    /// hold-short is free (no claim, nobody within <see cref="RelocateClearRadius"/>) and claimed; it keeps trying to
-    /// taxi meanwhile, and a member that gets going again (<see cref="RelocateCancelMetres"/>) is not moved.</item>
-    /// </list></summary>
     internal sealed class GroundPilot
     {
         public static float ParkedSeconds = 2f, ClaimAhead = 80f, NodeClearRadius = 15f, FollowGap = 40f, QueueReach = 400f;
         public static float ObstacleCorridor = 15f, ObstacleGap = 30f, ObstacleLookahead = 150f, PassMargin = 2f, ForeignHalfSpan = 8f;
         public static float VehicleHalfWidth = 3f, VehicleGap = 8f;
-        /// <summary>Behind a member: at least its own length plus this, centre to centre (day-1 sim: a 40 m gap put an SFB-81's nose
-        /// into the tail ahead).</summary>
+
         public static float FollowMargin = 10f;
-        /// <summary>Leaving a stand (or a service-point spawn) with the way out more than this far round from the nose, it is towed
-        /// round where it stands first (overnight 2026-09-28: a refitted FS-20 U-turned out of its stand into something).</summary>
+
         public static float TowTurnDeg = 100f, TowLookMetres = 20f;
         public static float ThresholdEntry = 10f, ClearedPastThreshold = 30f, LineupRunIn = 25f, AlignTail = 80f;
         public static float LineupTolerance = 3f, LineupAlignDeg = 10f, StoppedSpeed = 0.5f;
         public static float LiftOffHeight = 30f, HoverExitHeight = 3f, HoverExitReached = 5f;
-        /// <summary>A helicopter still not up this long after starting its lift-off is moved out of its hangar, once (night-1 sim runs:
-        /// a UH-90 hovered pinned under a roof for five minutes).</summary>
+
         public static float LiftOffStuckSeconds = 40f;
-        /// <summary>Above this (m), a lift-off that stopped climbing clear of its hangar is airborne: it hands over, never moved.</summary>
+
         public static float LiftOffAirborneHeight = 2f;
         public static float ClimbOutHeight = 150f, ClimbOutSeconds = 30f, ClimbOutAboveRunway = 300f, ClimbOutSpeedFactor = 1.3f;
-        /// <summary>The takeoff roll rotates from <see cref="RotateFraction"/> × the takeoff speed toward
-        /// <see cref="RotatePitchDeg"/> nose-up (pitch stick <see cref="RotateGain"/> per degree short), as the game's own
-        /// takeoff aims up from 0.7 × takeoff speed; climb-out begins only above <see cref="WheelsOffHeight"/> radar altitude
-        /// (the fly-by-wire is off on the wheels) and holds full throttle, as the game's does.</summary>
+
         public static float RotateFraction = 0.7f, RotatePitchDeg = 10f, RotateGain = 0.25f, RotateForceFactor = 1.1f, WheelsOffHeight = 1.5f;
         public static float RerouteCost = 1e4f, OppositeCost = 1000f, RelocateClearRadius = 30f, RelocateCancelMetres = 10f, RelocateSpanMargin = 10f;
         public static float AlignSettleSeconds = 5f, LineUpSeconds = 120f, RollSeconds = 60f;
-        /// <summary>A line-up that has not moved for this long is put on its slot (day-1 sims: the turn from a hold point behind
-        /// and beside the runway stuck at 85 % throttle, and the member was released when the line-up time ran out).</summary>
+
         public static float LineUpStuckSeconds = 20f;
-        /// <summary>Line-up progress that counts as moving: less than this toward the slot in
-        /// <see cref="LineUpStuckSeconds"/> is stuck (wing-taxi sim 2026-10-06: a jet beached nose-up in the ruts crept
-        /// under 1 m/s for 120 s and timed out, never slow enough for the old stopped-speed trip).</summary>
+
         public static float LineupProgressMetres = 25f;
         public static float PullAsideMetres = 45f, PullAsideSeconds = 90f;
         public static float SpoolRpm = 0.9f, SpoolCollective = 0.05f, SpoolSeconds = 30f;
@@ -92,13 +41,13 @@ namespace BoscaliSummer.Modules.Wing.Domain
         public GroundPhase Phase { get; private set; } = GroundPhase.Parked;
         public bool Done => Phase == GroundPhase.Done;
         public FieldTraffic Field => traffic;
-        /// <summary>While taxiing: what its stop point is set by, and whose (a member or a claim holder, −1: none).</summary>
+
         public GroundStop Stop { get; private set; }
-        /// <summary>The last pursuit command and the distance to where it must stop (diagnostics).</summary>
+
         public GroundCommand LastCommand { get; private set; }
         public float StopDistance { get; private set; }
         public int StopWho { get; private set; } = -1;
-        /// <summary>Set by the engine at spawn: a structure overhead (a helicopter must leave the hangar first).</summary>
+
         public bool RoofOverhead;
         public ControlOutput LastOutput;
 
@@ -122,13 +71,12 @@ namespace BoscaliSummer.Modules.Wing.Domain
         private float[] cum = new float[0];
         private int progress;
         private float phaseStart = float.NaN, liftoffTime = float.NaN, settleStart = float.NaN, rollStart = float.NaN;
-        // The climb-out's own lane (its offset from the centreline at lift-off: abreast departures stay abreast) and the wing's floor
-        // and collision bias for it (night-1 sim runs, 2026-09-28).
+
         private float lane;
         private bool liftOffMoved;
-        /// <summary>The lift-off's best progress so far (height plus distance from the spawn) and when it last grew a metre.</summary>
+
         private float liftOffBest = float.NaN, liftOffProgressAt = float.NaN;
-        // How high the root stood above the spawn pose when the lift-off began (its gear: 5.3 m for a VL-49).
+
         private float standHeight;
         private LimitContext air;
         private bool hasAir;
@@ -138,9 +86,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
         private Vec3 relocateFrom;
         private int lineupSlotIndex, lineupEntryIndex;
 
-        /// <summary>A member launched from hangar <paramref name="hangarIndex"/> (−1: none) joins the taxi graph at that
-        /// hangar's exit, else at <paramref name="startNode"/> (a service spot's), else at the node nearest to it.
-        /// A queue spot supplies the remaining bends of its current edge in <paramref name="taxiPrefix"/>.</summary>
         public GroundPilot(int owner, FieldTraffic field, AirframeClass cls, WingPose spawn, int hangarIndex, int startNode = -1, Vec3[] taxiPrefix = null)
         {
             Owner = owner;
@@ -153,15 +98,11 @@ namespace BoscaliSummer.Modules.Wing.Domain
             lastPose = spawn;
         }
 
-        /// <summary>A fallback stand keeps this far outside every runway's edges; a stand found taken on the way is given up
-        /// for another at most <see cref="MaxRestands"/> times.</summary>
         public static float StandRunwayMargin = 30f;
         public static int MaxRestands = 2;
 
-        /// <summary>A helicopter launched under a roof has hovered out of the hangar door.</summary>
         public bool ExitedHangar => exitedHangar;
 
-        /// <summary>Arriving and still on a runway (it keeps the field's departure runway busy, review M3b I3).</summary>
         public bool ArrivingOnRunway => arriving && Phase == GroundPhase.TaxiIn && OnRunway(lastPose.Pos, 0f);
 
         private int StartNode(Vec3 pos) =>
@@ -169,12 +110,8 @@ namespace BoscaliSummer.Modules.Wing.Domain
 
         private bool Vertical => cls != AirframeClass.FixedWing;
 
-        /// <summary>Where the route ends: the departure hold-short, or the stand when arriving.</summary>
         private int Goal => arriving ? standNode : traffic.Graph.HoldShort(traffic.RunwayIndex, traffic.Reverse);
 
-        /// <summary>Turns the member round for a stand (spec M3 §4): after a landing (a new pilot) or while parked or
-        /// taxiing out; it leaves the departure. False when it is past that (lining up, rolling, airborne) or the field
-        /// has no stand for it.</summary>
         public bool TaxiIn(in AircraftState s, float time, WingEventRing events, int slot)
         {
             if (Phase == GroundPhase.Stand || Phase == GroundPhase.TaxiIn) return true;
@@ -196,7 +133,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             return true;
         }
 
-        /// <summary>Stands where it is (a helicopter down on a pad, or a jet with no stand to taxi to).</summary>
         public void StandHere(WingPose at, float time)
         {
             traffic.Departures.Remove(Owner);
@@ -206,8 +142,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             Enter(GroundPhase.Stand, time);
         }
 
-        /// <summary>From its stand, out again: parked, then the departure as from a spawn (the engine expects it at the
-        /// field's departures).</summary>
         public void Depart()
         {
             if (Phase != GroundPhase.Stand) return;
@@ -227,9 +161,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             phaseStart = float.NaN;
         }
 
-        /// <summary>The nearest stand nobody else has (other than <paramref name="except"/>): service points, else hangar
-        /// exits, else a taxiway node at least <see cref="StandRunwayMargin"/> off every runway — a dead end (parking)
-        /// first. −1 when there is none.</summary>
         private int ChooseStand(Vec3 pos, int except = -1)
         {
             TaxiGraph g = traffic.Graph;
@@ -269,8 +200,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             return false;
         }
 
-        /// <summary>The stand was taken on the way (review M3b I6): another one; else, once off the runway, it stands where
-        /// it is (the engine then treats it as on its stand). On a runway it tries again at the watchdog's next cycle.</summary>
         private bool Restand(in AircraftState s, float time, WingEventRing events, int slot)
         {
             relocationWanted = false;
@@ -301,7 +230,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             return true;
         }
 
-        /// <summary>On a runway: the nearest runway exit ahead (else the nearest one); elsewhere the nearest node.</summary>
         private int ArrivalStart(in AircraftState s)
         {
             TaxiGraph g = traffic.Graph;
@@ -347,8 +275,7 @@ namespace BoscaliSummer.Modules.Wing.Domain
             switch (Phase)
             {
                 case GroundPhase.Parked:
-                    // A helicopter spools its rotor up at low collective first, as the game's own takeoff does: full
-                    // collective on a stopped rotor keeps it from ever reaching speed.
+
                     o = new ControlOutput { Brake = 1f, Throttle = Vertical ? SpoolCollective : 0f };
                     if (float.IsNaN(phaseStart)) phaseStart = time;
                     bool spooled = cls != AirframeClass.Rotary || s.RotorRpm >= SpoolRpm || time - phaseStart >= SpoolSeconds;
@@ -401,10 +328,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             return o;
         }
 
-        /// <summary>From a stand or a service point whose way out lies behind it: turned where it stands to face the way out (the
-        /// engine moves it, as a tow would), never a tight U-turn next to what surrounds a stand. A hangar spawn faces out already.
-        /// Not with another aircraft within a span of it (review, day 1: turning in place would put the two into each other); then it
-        /// drives out and the span-aware corridor stops it for the neighbour.</summary>
         private void TowRound(in AircraftState s, AirframeProfile p)
         {
             if (hangar >= 0 || path.Length < 2) return;
@@ -422,8 +345,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             spawn = relocation;
         }
 
-        /// <summary>How far round from the departure runway's heading <paramref name="fwd"/> points (deg, + right) and how far off its
-        /// centreline <paramref name="pos"/> is (m, + right): the take-off roll's dev trace.</summary>
         public void RunwayError(Vec3 pos, Vec3 fwd, out float headingDeg, out float lateral)
         {
             RunwaySample r = traffic.Runway;
@@ -432,7 +353,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             lateral = Vec3.Dot(pos - (traffic.Reverse ? r.End : r.Start), Vec3.Cross(Vec3.Up, d).Normalized);
         }
 
-        /// <summary>A pending relocation (the engine moves the aircraft there, once).</summary>
         public bool TakeRelocation(out WingPose pose)
         {
             pose = relocation;
@@ -441,23 +361,16 @@ namespace BoscaliSummer.Modules.Wing.Domain
             return true;
         }
 
-        /// <summary>A member released now goes back to the reserve rather than to the game's AI (spec M3 §3.6): it is
-        /// still on the surface (parked, taxiing, lining up, rolling) or a helicopter below half the lift-off height. The
-        /// game's combat AI ejects a pilot that sits still on the ground.</summary>
         public bool DespawnOnRelease(in AircraftState s) =>
             Phase <= GroundPhase.Roll || Phase == GroundPhase.Aborted || Phase == GroundPhase.TaxiIn || Phase == GroundPhase.Stand ||
             (Phase == GroundPhase.LiftOff && s.RadarAlt < 0.5f * LiftOffHeight);
 
-        /// <summary>Off the field for good (airborne, dead, released).</summary>
         public void Leave() => traffic.Leave(Owner);
 
         private ControlOutput Taxi(in AircraftState s, AirframeProfile p, float time, float dt, WingEventRing events, int slot)
         {
             if (relocationWanted)
             {
-                // Live 2026-10-12 (highway strip): #2's one relocation was asked for while #3 held the goal, never happened, and
-                // was cancelled when #2 drove on — then it wedged at 85 % throttle for six minutes with the watchdog spent.
-                // A relocation that never happened does not count as the one.
                 if ((s.Pos - relocateFrom).Horizontal.Length > RelocateCancelMetres)
                 {
                     relocationWanted = false;
@@ -473,8 +386,7 @@ namespace BoscaliSummer.Modules.Wing.Domain
             float total = cum[cum.Length - 1];
             float goalDistance = (s.Pos - path[path.Length - 1]).Horizontal.Length;
             bool passedGoal = PassedEnd(s, p.SpanM);
-            // Projection can reach the end while still beside it. Pursue the physical goal, with every
-            // obstacle and reservation below retaining authority to shorten the available distance.
+
             float stopAt = passedGoal ? along : Math.Max(total, along + goalDistance);
             GroundStop binding = GroundStop.None;
             bool reservationWait = false;
@@ -485,7 +397,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
                 while (step + steps < edges.Count && NodeAt(step + steps) < along + ClaimAhead) steps++;
                 if (member >= 0)
                 {
-                    // Never claim past a member ahead on the path: what lies beyond it is its to take first.
                     int limit = 0;
                     while (step + limit < edges.Count && NodeAt(step + limit + 1) < obstacle + Follow(p)) limit++;
                     steps = Math.Min(steps, limit);
@@ -493,8 +404,7 @@ namespace BoscaliSummer.Modules.Wing.Domain
                 for (int k = step; k < edges.Count; k++)
                 {
                     if (!traffic.Reservations.Blocked(edges[k])) continue;
-                    // A wreck or a stuck aircraft anywhere ahead: find another way now, while the nodes before it are
-                    // still ahead to turn off at, rather than wait for it.
+
                     if (edges[k] != deadEndEdge)
                     {
                         if (Reroute(s.Pos, k, -1, along, events, time, slot)) return new ControlOutput { Brake = 1f };
@@ -505,8 +415,7 @@ namespace BoscaliSummer.Modules.Wing.Domain
                     binding = GroundStop.Blocked;
                     break;
                 }
-                // The last step's far node only once it is within the claim window (a long edge's far end is not held
-                // from the other end of it).
+
                 bool lastNode = NodeAt(step + steps) < along + ClaimAhead;
                 int items = steps > 0
                     ? traffic.Reservations.TryAdvance(Owner, Priority(s.Pos), nodes, edges, step, steps,
@@ -531,15 +440,13 @@ namespace BoscaliSummer.Modules.Wing.Domain
                         stopAt = claimed;
                         binding = GroundStop.Claims;
                     }
-                    // Waiting for a holder that waits for us (a mixed cycle the deadlock check cannot see) is not
-                    // legitimate: the watchdog acts.
+
                     reservationWait = stopAt - along < 3f && traffic.WaitsFor(traffic.Reservations.WaitingFor(Owner)) != Owner;
                 }
             }
             traffic.ReportWait(Owner, obstacle < stopAt ? member : -1);
             if (obstacle < stopAt)
             {
-                // Stopped behind a member: the edge it stands on is what a deadlock victim would go round.
                 if (member >= 0 && edges.Count > 0)
                 {
                     waitEdge = Math.Min(StepAt(obstacle + Follow(p)), edges.Count - 1);
@@ -547,8 +454,7 @@ namespace BoscaliSummer.Modules.Wing.Domain
                 }
                 stopAt = obstacle;
                 binding = member >= 0 ? GroundStop.Member : GroundStop.Foreign;
-                // Queued behind another member is a legitimate wait (unless it waits for us too); stuck behind a foreign
-                // aircraft is not.
+
                 reservationWait |= member >= 0 && traffic.WaitsFor(member) != Owner && stopAt - along < 3f;
             }
 
@@ -565,7 +471,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             StopWho = Stop == GroundStop.Member ? member : Stop == GroundStop.Claims ? traffic.Reservations.WaitingForAny(Owner) : -1;
             if (arriving && atGoal)
             {
-                // On the stand: only the stand node stays held.
                 traffic.Reservations.ReleaseAll(Owner);
                 holdClaim[0] = standNode;
                 traffic.Reservations.TryAdvance(Owner, TaxiPriority.TaxiIn, holdClaim, noEdges, 0, 0);
@@ -609,8 +514,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             return controller.Step(c, s, p, dt);
         }
 
-        /// <summary>A deadlock victim with no other way: off the conflict onto a side edge at the node it is at (or just
-        /// passed, turning back when nobody follows it), one the member it waits for will not use.</summary>
         private bool PullAside(in AircraftState s, float along, float time, WingEventRing events, int slot)
         {
             int other = traffic.Reservations.WaitingForAny(Owner);
@@ -620,8 +523,7 @@ namespace BoscaliSummer.Modules.Wing.Domain
             bool atNode = along < NodeAt(on) + 0.5f;
             int u = nodes[on];
             if (!atNode && !traffic.Reservations.SoleUser(Owner, edges[on])) return false;
-            // Only a node the other member will drive through is worth clearing (sweep 2026-10-18, airbase_city: the other never
-            // passed it, the refuge was given up the next tick and the victim pulled aside again every second).
+
             if (!traffic.RouteAhead(other, u)) return false;
             foreach (int e in g.EdgesOf(u))
             {
@@ -648,13 +550,11 @@ namespace BoscaliSummer.Modules.Wing.Domain
             return false;
         }
 
-        /// <summary>Pulled aside: to the refuge and stopped there, letting go of the node once clear of it; back on the
-        /// route when the other member has passed the node (or after <see cref="PullAsideSeconds"/>).</summary>
         private ControlOutput Aside(in AircraftState s, AirframeProfile p, float time, float dt)
         {
             Stop = GroundStop.PulledAside;
             StopWho = asideFor;
-            // Clear of the node on the refuge side: the node and the way back to it are the other's now.
+
             float fromNode = (s.Pos - traffic.Graph.NodePos(asideNode)).Horizontal.Length;
             if (progress >= path.Length - 2 && fromNode > NodeClearRadius + 5f)
             {
@@ -680,8 +580,7 @@ namespace BoscaliSummer.Modules.Wing.Domain
                 pulledAside = false;
                 relocationWanted = true;
                 relocateFrom = s.Pos;
-                // A busy goal can defer relocation. Restore the taxi route before the next Taxi step:
-                // the refuge path has different point indices from the route kept while pulled aside.
+
                 traffic.Reservations.ReleaseAll(Owner);
                 RouteFrom(new[] { s.Pos }, asideNode);
                 return new ControlOutput { Brake = 1f };
@@ -692,18 +591,12 @@ namespace BoscaliSummer.Modules.Wing.Domain
             return controller.Step(c, s, p, dt);
         }
 
-        /// <summary>The path's end is within <see cref="NodeClearRadius"/> (or under the wing: half the span) and abeam or behind:
-        /// it has been reached. The member brakes where it is rather than turning back for the exact point (wing-taxi sim
-        /// 2026-10-18, highway strip: an FS-20 ran 2 m past a hold-short at the end of a sharp turn, circled back for it and
-        /// beached itself off the strip; sweep, airbase_boscali_north: an SFB-81 swept 18 m past one and circled the grass).</summary>
         private bool PassedEnd(in AircraftState s, float span)
         {
             Vec3 toEnd = (path[path.Length - 1] - s.Pos).Horizontal;
             return toEnd.Length < Math.Max(NodeClearRadius, 0.5f * span) && Vec3.Dot(toEnd, s.Fwd.Horizontal) <= 0f;
         }
 
-        /// <summary>The point <paramref name="metres"/> along edge <paramref name="e"/> from its end <paramref name="from"/>
-        /// (at most half the edge).</summary>
         private Vec3 PointAlong(int e, int from, float metres)
         {
             TaxiGraph g = traffic.Graph;
@@ -727,8 +620,7 @@ namespace BoscaliSummer.Modules.Wing.Domain
             Vec3 threshold = traffic.Reverse ? r.End : r.Start;
             traffic.Departures.SlotOf(Owner, out int row, out int column);
             Vec3 lane = LineupPlanner.Slot(r, traffic.Reverse, row, column, traffic.Departures.Abreast, traffic.Departures.Rows);
-            // The road on to the runway end from where it holds (its own approach, else the hold-short's: TaxiGraph.Lineup), its
-            // bends after the leg nearest the aircraft.
+
             Vec3[] road = holdLead ?? traffic.Graph.Lineup(traffic.RunwayIndex, traffic.Reverse) ?? new[] { pos, threshold };
             int from = road.Length - 1;
             float nearest = float.MaxValue;
@@ -798,16 +690,13 @@ namespace BoscaliSummer.Modules.Wing.Domain
                 Enter(GroundPhase.Roll, time);
                 return new ControlOutput { Brake = 1f };
             }
-            // Stopped beside or past the slot, or off the runway heading: put it on exactly (the roll cannot steer
-            // out tens of degrees — wing-taxi sim 2026-10-06: a 40° roll entry ground-looped 86 m off the runway).
+
             if (stoppedAtProjection && time - settleStart >= AlignSettleSeconds && !lineUpMoved &&
                 PutOnSlot(p.SpanM, dir, time, events, slot)) return new ControlOutput { Brake = 1f };
             GroundCommand c = GroundGuidance.Pursue(path, ref progress, s, toSlot);
             return controller.Step(c, s, p, dt);
         }
 
-        /// <summary>Once per line-up: the engine moves the aircraft onto its slot facing down the runway (the group's runway is
-        /// locked for it), unless someone is within its span of the slot.</summary>
         private bool PutOnSlot(float span, Vec3 dir, float time, WingEventRing events, int slot)
         {
             Vec3 lane = path[lineupSlotIndex];
@@ -843,15 +732,14 @@ namespace BoscaliSummer.Modules.Wing.Domain
             }
             GroundCommand c = GroundGuidance.Pursue(path, ref progress, s, 1e6f, extendEnd: true);
             ControlOutput o = controller.Step(c, s, p, 0f);
-            // Anything foreign in the lane ahead (the whole runway: one long segment): hold or reject the takeoff.
+
             float along = Along(s.Pos);
             bool blocked = false;
             foreach (Vec3 obstacle in traffic.Obstacles) blocked |= OnPathAt(obstacle, along, s, ObstacleCorridor, out _) < float.MaxValue;
             o.Throttle = blocked ? 0f : 1f;
             o.Brake = blocked ? 1f : 0f;
             float speed = Vec3.Dot(s.Vel, s.Fwd.Horizontal.Normalized);
-            // Some published take-off speeds are far below the lift-off (the FS-20 lists 35 m/s): the rotation starts from the larger
-            // of it and the stall speed, so a fighter never hauls its nose up at a walking pace.
+
             if (!blocked) o.Pitch = Math.Max(o.Pitch, RotateStick(speed, Math.Max(p.TakeoffSpeed, p.StallSpeed), s.PitchDeg));
             if (s.RadarAlt > WheelsOffHeight)
             {
@@ -863,17 +751,13 @@ namespace BoscaliSummer.Modules.Wing.Domain
                 Enter(GroundPhase.ClimbOut, time);
                 return o;
             }
-            // Still on the wheels this long: reject the takeoff rather than report a jet in the grass as airborne.
+
             if (time - rollStart > RollSeconds) return Abort(time, events, slot);
             return o;
         }
 
         public static float ClimbOutClearance = 40f;
 
-        /// <summary>The take-off roll's pitch stick (night-1 sim runs: an SFB-81 never rotated on (10° − pitch) × 0.08, the fly-by-wire
-        /// passing a fifth of it on the ground): none below <see cref="RotateFraction"/> × take-off speed, then full nose-up stick easing
-        /// off over the last degrees to <see cref="RotatePitchDeg"/>, and full stick again past <see cref="RotateForceFactor"/> ×
-        /// take-off speed while still on the wheels.</summary>
         internal static float RotateStick(float speed, float takeoffSpeed, float pitchDeg)
         {
             if (speed < RotateFraction * takeoffSpeed) return 0f;
@@ -881,18 +765,12 @@ namespace BoscaliSummer.Modules.Wing.Domain
             return Scalar.Clamp((RotatePitchDeg - pitchDeg) * RotateGain, 0f, 1f);
         }
 
-        /// <summary>The wing's terrain floor and collision bias for this member (the engine sets them each tick): the climb-out flies
-        /// under them.</summary>
         public void SetAir(in LimitContext context)
         {
             air = context;
             hasAir = true;
         }
 
-        /// <summary>What the climb-out flies under (night-1 sim runs, 2026-09-28): the ground under the jet or the wing's floor, whichever
-        /// is higher, with <see cref="ClimbOutClearance"/> above it — so the speed priority can never push a jet that left the runway
-        /// below its loaded minimum speed back onto it — and the wing's collision bias, so departures keep apart. No GCAS: its
-        /// recovery model would trip on the runway just left.</summary>
         internal static LimitContext ClimbOutLimits(in AircraftState s, in LimitContext air, bool hasAir)
         {
             float ground = s.Pos.Y - Math.Max(0f, s.RadarAlt);
@@ -940,14 +818,12 @@ namespace BoscaliSummer.Modules.Wing.Domain
         {
             Vec3 fwd = spawn.Fwd.Horizontal.Normalized;
             Vec3 exit = spawn.Pos + fwd * TaxiGraph.HangarExitDistance;
-            // Night-1 sim runs: a helicopter launched from a hangar hovers out of it first whatever the upward ray found (a roof it
-            // missed pinned a UH-90 for five minutes).
+
             bool roof = RoofOverhead || hangar >= 0;
             if (roof && !exitedHangar && (s.Pos - exit).Horizontal.Length < HoverExitReached) exitedHangar = true;
             bool outside = !roof || exitedHangar;
             Vec3 over = roof ? exit : spawn.Pos;
-            // Night-2 sim (UH-90): a lift-off still gaining ground — sliding out of its hangar, then climbing — is not stuck, however
-            // slow; only one that has gained no metre (up or away from its spawn) for the whole time is moved out, once.
+
             float progress = Math.Max(0f, s.RadarAlt) + (s.Pos - spawn.Pos).Horizontal.Length;
             if (float.IsNaN(liftOffBest) || progress > liftOffBest + 1f)
             {
@@ -955,11 +831,9 @@ namespace BoscaliSummer.Modules.Wing.Domain
                 liftOffProgressAt = time;
             }
             bool stuck = !float.IsNaN(liftOffProgressAt) && time - liftOffProgressAt > LiftOffStuckSeconds && s.RadarAlt < LiftOffHeight - 3f;
-            // Night-2 sim (SAH-46, mountains): off the ground and clear of its hangar, a lift-off that stopped climbing hands over to
-            // flight — moving it from the air onto the ground lost all three.
+
             bool handOver = stuck && outside && s.RadarAlt >= LiftOffAirborneHeight;
-            // Night-2 sim (VL-49, mountains): in the open, one that never left the ground gives up the departure — a move cannot
-            // help it lift, and moving it destroyed all three.
+
             if (stuck && outside && !handOver) return Abort(time, events, slot);
             if (!liftOffMoved && stuck && !handOver)
             {
@@ -969,8 +843,7 @@ namespace BoscaliSummer.Modules.Wing.Domain
                 relocationPending = true;
                 Log(events, time, slot, WingEventKind.Relocated);
             }
-            // Night-2 sim (VL-49): the pose is the hangar floor and the root stands its gear above it, so the heights are measured
-            // from where it stood — from the floor, 3 m up was below a tall aircraft's root and the lift-off asked it to descend.
+
             Vec3 target = new Vec3(over.X, spawn.Pos.Y + standHeight + (outside ? LiftOffHeight : HoverExitHeight), over.Z);
             var intent = new FlightIntent
             {
@@ -991,8 +864,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             return o;
         }
 
-        /// <summary>Gives up the departure: off the field (claims, queue place, runway lock), braked, for the engine to
-        /// return it to the reserve.</summary>
         private ControlOutput Abort(float time, WingEventRing events, int slot)
         {
             traffic.Leave(Owner);
@@ -1009,11 +880,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             Enter(GroundPhase.Done, time);
         }
 
-        /// <summary>Another way round route edge <paramref name="k"/> (and node <paramref name="avoidNode"/> when ≥ 0):
-        /// from the furthest node still ahead, back to the nearest, the first with a way round keeps the route and its
-        /// claims up to that node and takes the new way from there; with none, a member on an edge it has to itself turns
-        /// back to the edge's first node. False, with nothing changed, when every way still needs what it avoids or a
-        /// blocked edge.</summary>
         private bool Reroute(Vec3 pos, int k, int avoidNode, float along, WingEventRing events, float time, int slot)
         {
             if (edges.Count == 0) return false;
@@ -1030,7 +896,7 @@ namespace BoscaliSummer.Modules.Wing.Domain
             int behind = nodes[on], owner = traffic.Reservations.OwnerOfNode(behind);
             if (along < NodeAt(on) + 0.5f || (owner >= 0 && owner != Owner) || !traffic.Reservations.SoleUser(Owner, edges[on]) ||
                 !TryRoute(behind, 0, avoidEdge, avoidNode, edges[on])) return false;
-            // Turn back along the edge to its first node, holding the edge and that node for the way back.
+
             int back = edges[on], far = nodes[on + 1];
             traffic.Reservations.ReleaseAll(Owner);
             backEdge = traffic.Reservations.TryClaimEdge(Owner, back, far) ? back : -1;
@@ -1046,9 +912,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             return true;
         }
 
-        /// <summary>A route from <paramref name="start"/> to the hold-short into the candidate lists that uses none of: the
-        /// first <paramref name="keptEdges"/> route edges, <paramref name="avoidEdge"/>, <paramref name="alsoAvoid"/>, an
-        /// edge touching <paramref name="avoidNode"/>, a blocked edge.</summary>
         private bool TryRoute(int start, int keptEdges, int avoidEdge, int avoidNode, int alsoAvoid)
         {
             TaxiGraph g = traffic.Graph;
@@ -1061,8 +924,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             return true;
         }
 
-        /// <summary>Keeps the route to node <paramref name="j"/> (and its claims) and continues along the candidate route;
-        /// only what lay beyond node j is let go.</summary>
         private void Divert(int j)
         {
             TaxiGraph g = traffic.Graph;
@@ -1098,19 +959,15 @@ namespace BoscaliSummer.Modules.Wing.Domain
             return false;
         }
 
-        /// <summary>What an edge costs beyond its length, entered from <paramref name="from"/>: blocked, or in use the
-        /// other way.</summary>
         private float RouteCost(int e, int from) =>
             (traffic.Reservations.Blocked(e) ? RerouteCost : 0f) + (traffic.Reservations.Against(e, from) ? OppositeCost : 0f);
 
-        /// <summary>Once, when the goal (hold-short or stand) is free: claimed, then the engine moves the aircraft there.
-        /// False while it is not free (an arriving member looks for another stand instead, <see cref="Restand"/>).</summary>
         private bool Relocate(in AircraftState s, float span, float time, WingEventRing events, int slot)
         {
             int hold = Goal;
             Vec3 at = traffic.Graph.NodePos(hold);
             int owner = traffic.Reservations.OwnerOfNode(hold);
-            // Night-2 sim (SFB-81): nobody nearer than this aircraft's span and a margin — 30 m is less than a bomber's wingspan.
+
             float clear = Math.Max(RelocateClearRadius, span + RelocateSpanMargin);
             if ((owner >= 0 && owner != Owner) || traffic.Occupied(at, clear, Owner) || traffic.RelocatedNear(at, clear, Owner))
                 return arriving ? Restand(s, time, events, slot) : RecoverLineup(s, span, time, events, slot);
@@ -1131,8 +988,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             return true;
         }
 
-        /// <summary>A blocked hold-short must not leave a whole convoy waiting forever. Once the existing watchdog
-        /// asks for a tow, its sequenced runway slot is an alternative only when the runway and destination are clear.</summary>
         private bool RecoverLineup(in AircraftState s, float span, float time, WingEventRing events, int slot)
         {
             if (!enqueued || Phase != GroundPhase.HoldShort || traffic.Departures.NativeLandingPending ||
@@ -1152,8 +1007,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             return !traffic.Occupied(at, clear, Owner) && !traffic.RelocatedNear(at, clear, Owner);
         }
 
-        /// <summary>The path is <paramref name="prefix"/> (from where the aircraft is) followed by the route from
-        /// <paramref name="start"/> to the goal (see <see cref="RouteCost"/>).</summary>
         private void RouteFrom(Vec3[] prefix, int start)
         {
             int goal = Goal;
@@ -1166,8 +1019,7 @@ namespace BoscaliSummer.Modules.Wing.Domain
                 nodePathIndex.Clear();
                 return;
             }
-            // A start past the route's next node (a hangar exit beyond the road it joins: highwaystrip2's hangar 2 lies 8 m past
-            // its junction, highwaystrip1's 19 m) is skipped; out to it and back is a U-turn off the pavement.
+
             if (nodes.Count >= 2 && OnTheWay(prefix[prefix.Length - 1], nodes[0], nodes[1]))
             {
                 nodes.RemoveAt(0);
@@ -1183,9 +1035,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             if (entry > 0) EndShortOfRunway();
         }
 
-        /// <summary>The first route node between start and goal at the departure threshold (−1: none). Where the road from the
-        /// stands reaches the threshold itself and the hold-short lies on another road (airbase_boscali_north, airbase_city's north
-        /// end: 36 m back), the route to it ran onto the runway end and doubled back (sweep 2026-10-18: an SFB-81 circled the grass).</summary>
         private int ThresholdNode()
         {
             RunwaySample r = traffic.Runway;
@@ -1195,8 +1044,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             return -1;
         }
 
-        /// <summary>The route, cut at that threshold node, ends <see cref="TaxiGraph.HoldShortClear"/> short of it on the road it
-        /// came by (it holds short there); the rest of that road is where it lines up (<see cref="holdLead"/>).</summary>
         private void EndShortOfRunway()
         {
             int last = nodePathIndex[nodePathIndex.Count - 1], before = nodePathIndex[nodePathIndex.Count - 2];
@@ -1215,9 +1062,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             nodePathIndex[nodePathIndex.Count - 1] = i + 1;
         }
 
-        /// <summary>Node <paramref name="next"/> lies on the way from <paramref name="from"/> to node <paramref name="first"/>: ahead
-        /// of from, within <see cref="NodeClearRadius"/> of that line and further back from first than off it (on to first and
-        /// then to next turns over 135°; a corner at first is kept).</summary>
         private bool OnTheWay(Vec3 from, int first, int next)
         {
             Vec3 a = from.Horizontal, ab = traffic.Graph.NodePos(first).Horizontal - a, an = traffic.Graph.NodePos(next).Horizontal - a;
@@ -1227,7 +1071,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             return ahead > 0f && lateral <= NodeClearRadius && length - ahead > lateral;
         }
 
-        /// <summary>The path for the current route: <paramref name="prefix"/>, then the route's points.</summary>
         private void SetRoutePath(Vec3[] prefix)
         {
             Vec3[] pts = traffic.Graph.PathPoints(nodes, edges);
@@ -1255,7 +1098,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
 
         private float NodeAt(int k) => k < nodePathIndex.Count ? cum[nodePathIndex[k]] : cum[cum.Length - 1];
 
-        /// <summary>The route step (edge index) at a distance along the path.</summary>
         private int StepAt(float along)
         {
             int step = 0;
@@ -1287,12 +1129,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             return cum[i] + t;
         }
 
-        /// <summary>Where to stop for another aircraft (a very long distance when none): foreign ones
-        /// <see cref="ObstacleGap"/> short, members <see cref="FollowGap"/> short (<paramref name="member"/>: a member
-        /// sets it).</summary>
-        /// <summary>Where to stop for another aircraft (a very long distance when none): foreign ones
-        /// <see cref="ObstacleGap"/> short, members <see cref="FollowGap"/> short (<paramref name="member"/>: the member
-        /// that sets it, −1 when none).</summary>
         private static float Follow(AirframeProfile p) => Math.Max(FollowGap, p.LengthM + FollowMargin);
 
         private float ObstacleStop(float along, in AircraftState s, AirframeProfile p, out int member)
@@ -1300,8 +1136,7 @@ namespace BoscaliSummer.Modules.Wing.Domain
             float stop = float.MaxValue;
             member = -1;
             if (path.Length < 2) return stop;
-            // Overnight 2026-09-28 (SFB-81): a fixed 15 m corridor let a 42 m wingspan sweep a member 25 m off the path. A member
-            // is taken to be as wide as this aircraft; a foreign one as wide as a fighter.
+
             float foreign = Math.Max(ObstacleCorridor, 0.5f * p.SpanM + ForeignHalfSpan), members = Math.Max(ObstacleCorridor, p.SpanM + PassMargin);
             float follow = Follow(p), gap = Math.Max(ObstacleGap, 0.5f * p.LengthM + ForeignHalfSpan + PassMargin);
             foreach (Vec3 o in traffic.Obstacles)
@@ -1309,7 +1144,7 @@ namespace BoscaliSummer.Modules.Wing.Domain
                 float at = OnPathAt(o, along, s, foreign, out _);
                 if (at - gap < stop) stop = at - gap;
             }
-            // A truck is narrow and parks beside taxiways: only one the wing would sweep counts, and the stop is close.
+
             float truck = 0.5f * p.SpanM + VehicleHalfWidth, truckGap = 0.5f * p.LengthM + VehicleGap;
             foreach (Vec3 o in traffic.Vehicles)
             {
@@ -1321,7 +1156,7 @@ namespace BoscaliSummer.Modules.Wing.Domain
                 if (m.Key == Owner) continue;
                 float at = OnPathAt(m.Value, along, s, members, out float lateral);
                 if (at == float.MaxValue) continue;
-                // It waits for us: the lower id goes first, when it passes clear of it.
+
                 if (Owner < m.Key && traffic.WaitsFor(m.Key) == Owner && lateral >= p.SpanM + PassMargin) continue;
                 if (at - follow >= stop) continue;
                 stop = at - follow;
@@ -1330,9 +1165,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             return stop;
         }
 
-        /// <summary>How far along the path this one would reach an aircraft at <paramref name="o"/> (float.MaxValue: never):
-        /// one within <paramref name="corridor"/> of the path ahead (up to <see cref="ObstacleLookahead"/>), or of the
-        /// line ahead of the nose; <paramref name="lateral"/> is how far it stands off that line.</summary>
         private float OnPathAt(Vec3 o, float along, in AircraftState s, float corridor, out float lateral)
         {
             float at = float.MaxValue;

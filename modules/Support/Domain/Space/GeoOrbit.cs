@@ -9,7 +9,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
         private const float MissionClockScale = 23.5f;
         private const float ReferenceTheatreKm = 160f;
 
-        // The physical period uses circular orbital elements. A compressed ground-track projection keeps each pass playable on the theatre map.
         public const float TrackRevolutionWidths = 2.8f;
         public const float MinimumNodeChange = 0.01f;
         public const float RephaseStepSeconds = 24f;
@@ -58,7 +57,6 @@ namespace BoscaliSummer.Modules.Support.Domain.Space
 
         public static float PhaseDeltaV(BirdKind payload, float shift)
         {
-            // Two small burns for a temporary circular reference adjustment, with a compressed coast time.
             float fraction = Math.Abs(shift) / PeriodSeconds(payload);
             return fraction <= 0f ? 0f : CircularSpeed(payload) * fraction * (2f / 3f);
         }

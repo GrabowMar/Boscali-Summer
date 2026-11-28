@@ -4,27 +4,18 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Immersion.Visuals
 {
-    /// <summary>
-    /// Night airfield lighting (2026-11-06, idea from Kelly's Client Effects, written from scratch): white runway
-    /// edges, blue taxiway edges, a threshold bar that shows green at the end you are landing on and red at the far
-    /// one, an approach bar with a sequenced flasher running toward the threshold twice a second, a four-box PAPI on
-    /// the left of the touchdown zone (3 degree glide path), and a military rotating beacon (white-white-green) on the
-    /// tower. Only the end the camera is approaching shows its approach bar and PAPI. At most <see cref="MaxFields"/>
-    /// fields within <see cref="Reach"/> are built; carriers are skipped (they move). Positions are approximate:
-    /// the game's airbases carry runway ends and the taxi network, nothing surveyed.
-    /// </summary>
     internal sealed class AirfieldLights
     {
         private const float Reach = 18000f, Drop = 22000f, EdgeStep = 60f, TaxiStep = 45f, BarSpacing = 30f;
         private const int MaxFields = 3, Barrettes = 15, MaxTaxiLights = 1500;
-        // The steady approach bar is dimmer than the flasher, or its 80 lamps merge into one blob that hides the flasher.
+
         private static readonly Color32 Steady = new Color32(150, 140, 120, 255);
         private static readonly Color32 White = new Color32(255, 240, 210, 255), Blue = new Color32(25, 70, 190, 255),
             Green = new Color32(60, 255, 120, 255), Red = new Color32(255, 40, 25, 255), Off = new Color32(0, 0, 0, 0);
 
         private sealed class End
         {
-            public Vector3 At, Out;          // threshold (global) and the unit vector pointing away from the runway
+            public Vector3 At, Out;
             public ParticleSystem Bar, Approach, Rabbit, Papi;
             public Vector3 PapiAt;
             public Color32[] BarColors, RabbitColors = new Color32[Barrettes], PapiColors = new Color32[4];
@@ -65,7 +56,7 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
             {
                 Field f = fields[i];
                 if (f.Root == null) continue;
-                // Renderers, not SetActive: a paused particle set may come back empty from a disabled GameObject.
+
                 if (f.Shown != show)
                 {
                     f.Shown = show;
@@ -152,11 +143,11 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
             var pts = new List<Vector3>();
             var cols = new List<Color32>();
             Vector3 local = threshold - center + Vector3.up * .5f;
-            // Threshold / end bar across the full width, a little beyond the paint.
+
             for (float x = -half - 8f; x <= half + 8f; x += 3f) Add(pts, cols, local + outward * 2f + side * x, Green);
             end.Bar = LightPoints.Build(root, "Threshold", pts, cols, 1.6f, .0024f, .007f);
             end.BarColors = cols.ToArray();
-            // Approach bar: five-lamp barrettes every 30 m, a crossbar at 300 m.
+
             pts.Clear(); cols.Clear();
             for (int i = 1; i <= Barrettes; i++)
             {
@@ -168,7 +159,7 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
             pts.Clear(); cols.Clear();
             for (int i = 1; i <= Barrettes; i++) Add(pts, cols, local + outward * (i * BarSpacing) + Vector3.up * .6f, Off);
             end.Rabbit = LightPoints.Build(root, "Flasher", pts, cols, 3f, .0035f, .012f);
-            // PAPI: four boxes on the pilot's left, abeam the touchdown zone; the box nearest the runway is set highest.
+
             Vector3 left = Vector3.Cross(-outward, Vector3.up);
             end.PapiAt = threshold - outward * Mathf.Min(300f, length * .25f) + left * (half + 15f) + Vector3.up * .8f;
             pts.Clear(); cols.Clear();
@@ -215,7 +206,7 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
         private static AccessTools.FieldRef<Airbase, Building> TowerRef()
         {
             try { return AccessTools.FieldRefAccess<Airbase, Building>("tower"); }
-            catch (System.Exception) { return null; }   // the beacon falls back to the field centre
+            catch (System.Exception) { return null; }
         }
 
         private static void Add(List<Vector3> pts, List<Color32> cols, Vector3 p, Color32 c) { pts.Add(p); cols.Add(c); }
@@ -223,7 +214,7 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
         private static void Step(Strip s, Vector3 eye, float time)
         {
             float outA = Vector3.Dot(eye - s.A.At, s.A.Out), outB = Vector3.Dot(eye - s.B.At, s.B.Out);
-            // Keep the landing end through the rollout; swap only once the camera is well past the other threshold.
+
             if (!s.Known) { s.AActive = outA >= outB; s.Known = true; }
             else if (outA > 100f) s.AActive = true;
             else if (outB > 100f) s.AActive = false;
@@ -246,7 +237,6 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
             Show(e.Papi, approach);
             if (!approach) return;
 
-            // Sequenced flasher: one barrette at a time from the far end inward, two runs a second.
             int lit = Barrettes - 1 - Mathf.FloorToInt(Mathf.Repeat(time * 2f, 1f) * Barrettes);
             if (lit != e.Lit)
             {
@@ -268,10 +258,6 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
             }
         }
 
-        /// <summary>
-        /// The runway end the eye is on final for (global coordinates): 300 m to 12 km out, near the extended centreline.
-        /// Only built fields count, so it needs AIRFIELD LIGHTS on (by day too; the fields are built day and night).
-        /// </summary>
         internal bool TryApproach(Vector3 eye, out Vector3 threshold, out Vector3 outward)
         {
             threshold = outward = Vector3.zero;
@@ -291,7 +277,6 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
             return best < float.MaxValue;
         }
 
-        /// <summary>Box 0 sits nearest the runway at 3.5 degrees; on the 3 degree path two boxes show white, two red.</summary>
         internal static float PapiSetting(int box) => 3.5f - box / 3f;
 
         private static void Beacon(Field f, float time)

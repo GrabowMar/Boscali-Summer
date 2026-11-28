@@ -8,11 +8,6 @@ using UnityEngine.UI;
 
 namespace BoscaliSummer.Modules.Support.Presentation.Fronts
 {
-    /// <summary>
-    /// The visible window onto the theatre: the plate (box pixels) covers the whole area it is given, so the theatre picture is scaled to COVER
-    /// it (aspect kept, the overflowing axis cropped) and then zoomed 1x..3x. <see cref="P"/> is the one projection every marker uses and
-    /// <see cref="ImageUv"/> is the crop of the same view, so a marker always lands on the pixel it describes.
-    /// </summary>
     internal sealed class FrontMapView
     {
         public const float MinZoom = 1f;
@@ -20,17 +15,15 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
         public readonly float X, Y, W, H;
         public float Zoom = MinZoom;
         public Vector2 Center = new Vector2(0.5f, 0.5f);
-        /// <summary>The operator moved or zoomed the view: automatic centring stops.</summary>
+
         public bool Touched;
         private bool centered;
 
-        /// <summary>The visible part of the theatre in 0..1 units.</summary>
         public float VW { get; private set; }
         public float VH { get; private set; }
 
         public FrontMapView(float x, float y, float w, float h) { X = x; Y = y; W = w; H = h; Refresh(); }
 
-        /// <summary>Plate pixels per theatre width: multiply a fraction of the theatre's width (a reach, a radius) by it.</summary>
         public float Scale => W / VW;
 
         public void Refresh()
@@ -47,17 +40,14 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
 
         public Vector2 UV(Vector2 p) => new Vector2(Center.x - VW * 0.5f + (p.x - X) / W * VW, Center.y - VH * 0.5f + (p.y - Y) / H * VH);
 
-        /// <summary>Whether a projected point (plus a margin for its glyph) is inside the plate.</summary>
         public bool Visible(Vector2 p, float pad = 8f) => p.x >= X + pad && p.x <= X + W - pad && p.y >= Y + pad && p.y <= Y + H - pad;
 
-        /// <summary>The crop of the theatre picture (<paramref name="src"/> is the whole theatre in texture uv) that the view shows.</summary>
         public Rect ImageUv(Rect src)
         {
             float u0 = Center.x - VW * 0.5f, v0 = Center.y - VH * 0.5f;
             return new Rect(src.x + u0 * src.width, src.y + (1f - v0 - VH) * src.height, VW * src.width, VH * src.height);
         }
 
-        /// <summary>Wheel zoom: smooth exponential zoom around <paramref name="p"/>.</summary>
         public bool ZoomAt(Vector2 p, float notches)
         {
             float z = Mathf.Clamp(Zoom * Mathf.Pow(1.35f, notches), MinZoom, MaxZoom);
@@ -93,7 +83,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
 
         public void CenterOn(Vector2 uv) { Center = uv; Refresh(); Touched = true; }
 
-        /// <summary>Centres once on the area of interest (until the operator takes the view).</summary>
         public void AutoCenter(Vector2 uv)
         {
             if (Touched || centered) return;
@@ -103,18 +92,13 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
         }
     }
 
-    /// <summary>
-    /// The theatre plate every front room draws on: the real vanilla map image (DynamicMap.mapImage's sprite), a clipped vector layer in box
-    /// pixels, the grid, and the plate chrome (vignette, scale bar in km, north arrow, grid readout under the cursor, inset overview map with
-    /// the view rectangle). Wheel zooms around the cursor, right or middle drag pans, a click on the inset recentres.
-    /// </summary>
     internal sealed class FrontMapPlate
     {
         private const float MiniW = 168f, RowH = 24f, Edge = 70f;
         private static readonly float[] NiceKm = { 1f, 2f, 5f, 10f, 20f, 25f, 50f, 100f };
 
         public readonly FrontMapView View;
-        /// <summary>Box-pixel vector layer, clipped to the plate.</summary>
+
         public readonly FrontVector G;
         public readonly FrontLabels Labels;
 
@@ -153,7 +137,7 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             image.raycastTarget = false;
             AvLay.Place(image.rectTransform, 0f, 0f, w, h);
             G = FrontVector.Add(clip, "Map");
-            AvLay.Place(G.rectTransform, -x, -y, boxW, boxH);   // box pixels inside the clipped plate
+            AvLay.Place(G.rectTransform, -x, -y, boxW, boxH);
 
             float mh = Mathf.Round(MiniW / Mathf.Max(0.5f, FrontMap.Aspect));
             miniRect = new Rect(x + w - 8f - MiniW, y + h - 8f - mh, MiniW, mh);
@@ -187,15 +171,12 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
         public float W => View.W;
         public float H => View.H;
 
-        /// <summary>A strip the room lays over the plate top (NETWORK's bounce chain): the ruler and the grid names start below it.</summary>
         public float TopInset { get; set; }
 
-        /// <summary>The theatre picture's colour: each room sees the same map through its own glass (NETWORK teal, SHADOW sand).</summary>
         public Color Tint { get; set; } = new Color(0.9f, 0.94f, 0.92f, 1f);
 
         public Vector2 P(float u, float v) => View.P(u, v);
 
-        /// <summary>Map point (u, v) in screen pixels: where a click must land to hit it (the in-game GUI check aims with it).</summary>
         public Vector2 Screen(float u, float v)
         {
             Vector2 p = View.P(u, v);
@@ -203,10 +184,8 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             return RectTransformUtility.WorldToScreenPoint(null, box.TransformPoint(new Vector3(r.xMin + p.x, r.yMax - p.y, 0f)));
         }
 
-        /// <summary>A marker the operator can see: inside the plate and not under an overlay card.</summary>
         public bool Shown(Vector2 p, float pad = 12f) => View.Visible(p, pad) && !Labels.Blocked(new Rect(p.x - 8f, p.y - 8f, 16f, 16f));
 
-        /// <summary>A dot for the inset overview (own forces, the area of interest).</summary>
         public void Dot(float u, float v, Color k) { dotPos.Add(new Vector2(u, v)); dotInk.Add(k); }
 
         private static TMP_Text GridLabel(RectTransform p, string name)
@@ -216,9 +195,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             return t;
         }
 
-        // ---- Paint ---------------------------------------------------------------------------------------------------
-
-        /// <summary>Starts a paint: image crop, scrim, grid, vignette and the grid labels. The room draws its markers into <see cref="G"/> next.</summary>
         public void Begin()
         {
             FrontMapView v = View;
@@ -232,7 +208,7 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                 image.texture = tex; image.uvRect = v.ImageUv(uv); image.color = Tint;
                 mini.texture = tex; mini.uvRect = uv; mini.color = new Color(Tint.r * 0.9f, Tint.g * 0.9f, Tint.b * 0.9f, 1f);
             }
-            // A light scrim keeps markers legible over bright terrain without hiding it; with no image it is the old opaque ground.
+
             G.Rect(v.X, v.Y, v.W, v.H, AvInk.Ground.WithAlpha(has ? 0.16f : 0.9f));
             ResolveAxes();
             Color hair = AvInk.Hairline, frame = AvInk.Frame;
@@ -246,7 +222,7 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                 float gy = v.P(0f, rowAxis.Edges[j]).y;
                 if (gy > v.Y && gy < v.Y + v.H) G.Line(new Vector2(v.X, gy), new Vector2(v.X + v.W, gy), 1f, hair.WithAlpha(0.3f));
             }
-            // Ruler ticks along the top: a long tick on each square edge, four short ones inside it.
+
             for (int i = 0; i < colAxis.Count; i++)
                 for (int k = 0; k < 5; k++)
                 {
@@ -254,7 +230,7 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                     if (tx < v.X || tx > v.X + v.W) continue;
                     G.Line(new Vector2(tx, v.Y + TopInset), new Vector2(tx, v.Y + TopInset + th), 1f, frame.WithAlpha(0.8f));
                 }
-            // Vignette: the plate edges fall off into the ground colour.
+
             Color c0 = AvInk.Ground.WithAlpha(0.55f), c1 = AvInk.Ground.WithAlpha(0f);
             G.Grad(v.X, v.Y, Edge, v.H, c0, c1, c1, c0);
             G.Grad(v.X + v.W - Edge, v.Y, Edge, v.H, c1, c0, c0, c1);
@@ -262,8 +238,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             G.Grad(v.X, v.Y + v.H - Edge * 0.6f, v.W, Edge * 0.6f, c1, c1, c0, c0);
             G.Rect(v.X, v.Y + v.H - RowH, v.W, RowH, AvInk.Ground.WithAlpha(0.5f));
 
-            // Grid names ride the view: columns along the top edge, rows down the left edge.
-            // A name sits at its square's top-left corner, or at the plate edge while that corner is panned off (one name per square, never repeated).
             for (int i = 0; i < GridAxis.MaxCells; i++)
             {
                 bool on = i < colAxis.Count;
@@ -298,10 +272,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             Labels.Take(new Rect(miniRect.x - 4f, miniRect.y - 4f, miniRect.width + 8f, miniRect.height + 8f));
         }
 
-        /// <summary>
-        /// The plate's squares are the vanilla grid's own (lines on its edges, its names), resolved once per theatre span. Until the
-        /// grid answers in names (no map yet, or a kilometre grid) the plate keeps an even numbered lattice and asks again next paint.
-        /// </summary>
         private void ResolveAxes()
         {
             Vector2 span = BoscaliSummer.Core.Game.TheaterFrame.Resolve();
@@ -309,10 +279,9 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             if (FrontMap.Axes(FrontMap.GridSource, span, out colAxis, out rowAxis)) { axesSpan = span; return; }
             colAxis = GridAxis.Even(cols, i => (30 + i).ToString());
             rowAxis = GridAxis.Even(rows, j => (6 + j).ToString("00"));
-            axesSpan = new Vector2(float.NaN, float.NaN); // never equal: try the grid again next paint
+            axesSpan = new Vector2(float.NaN, float.NaN);
         }
 
-        /// <summary>Finishes a paint: frame, scale bar, north arrow, inset, then pushes both layers.</summary>
         public void End()
         {
             FrontMapView v = View;
@@ -331,7 +300,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             chrome.Tri(new Vector2(nx, ny - 16f), new Vector2(nx + 5f, ny - 3f), new Vector2(nx - 5f, ny - 3f), ink);
             chrome.Line(new Vector2(nx, ny - 3f), new Vector2(nx, ny - 8f), 1.4f, back);
 
-            // Inset: the whole theatre, the view rectangle, the area-of-interest dots.
             Rect m = miniRect;
             chrome.Frame(m.x - 1f, m.y - 1f, m.width + 2f, m.height + 2f, 1.4f, AvInk.Frame);
             float u0 = v.Center.x - v.VW * 0.5f, v0 = v.Center.y - v.VH * 0.5f;
@@ -343,8 +311,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             chrome.Flush();
         }
 
-        // ---- Input (polled by the window: the Rewired mouse is off, the event system hears nothing) --------------------
-
         private bool ToBox(Vector2 screen, out Vector2 p)
         {
             p = default;
@@ -353,18 +319,12 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             return true;
         }
 
-        /// <summary>Screen pixels a click may wander between press and release and still be a click (standardized with <see cref="MapTool.ClickSlop"/>).</summary>
         public const float ClickSlop = MapTool.ClickSlop;
         private Vector2 rightAt;
         private bool rightDown;
 
-        /// <summary>True while a left-button pan drag is active or on the frame it ended, so rooms do not treat pan releases as clicks.</summary>
         public bool DraggedLeft { get; private set; }
 
-        /// <summary>
-        /// A right click that stayed put on the plate (outside the inset): an armed pick places with it too, as every armed tool on the big map does (rule B).
-        /// Right-drag also pans, so clicks only fire within <see cref="ClickSlop"/>. Call once a frame.
-        /// </summary>
         public bool RightClick(Vector2 mouse, out Vector2 uv)
         {
             uv = default;
@@ -378,7 +338,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             return true;
         }
 
-        /// <summary>The cursor this plate asks for: the grab hand while a pan drags, the placing reticle while a pick is armed, the map crosshair over the map, else none.</summary>
         public CursorShape Cursor(Vector2 mouse, bool armed)
         {
             if (dragging) return CursorShape.Grab;
@@ -386,7 +345,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             return armed ? CursorShape.Place : CursorShape.Ground;
         }
 
-        /// <summary>One frame of pointer input; true when the view moved and the room must repaint.</summary>
         public bool Tick(Vector2 mouse, bool armed = false)
         {
             DraggedLeft = false;
@@ -427,7 +385,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             float wheel = FrontPointer.Wheel;
             if (inPlate && Mathf.Abs(wheel) > 0.01f) changed |= v.ZoomAt(p, wheel);
 
-            // Standardized pan: left, middle, or right drag past ClickSlop pans the map; clicks stay put.
             if (dragButton < 0 && inPlate && !inMini)
             {
                 for (int btn = 0; btn <= 2; btn++)
@@ -501,7 +458,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
         }
     }
 
-    /// <summary>One axis of a plate's grid: <see cref="Count"/> squares, their edges as theatre fractions (Count + 1, 0 to 1) and names.</summary>
     internal sealed class GridAxis
     {
         public const int MaxCells = 24;
@@ -523,13 +479,10 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
         }
     }
 
-    /// <summary>The theatre picture source and the pure helpers around it.</summary>
     internal static class FrontMap
     {
-        /// <summary>Grid naming for the plate edges: the vanilla grid live; the harness swaps in a fixture grid.</summary>
         internal static System.Func<float, float, string> GridSource = OpsKit.Grid;
 
-        /// <summary>The theatre's width over height, from the same span the views project with.</summary>
         public static float Aspect { get { Vector2 s = BoscaliSummer.Core.Game.TheaterFrame.Resolve(); return s.x / Mathf.Max(1f, s.y); } }
 
         internal static bool Source(out Texture tex, out Rect uv)
@@ -548,16 +501,11 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                     return true;
                 }
             }
-            catch (System.Exception) { /* no live map */ }
+            catch (System.Exception) {  }
             tex = null;
             return false;
         }
 
-        /// <summary>
-        /// The vanilla grid's own squares across and down the theatre (through <paramref name="grid"/>, OpsKit.Grid live): each axis's square
-        /// edges as theatre fractions and each square's name. False when the grid is unavailable (it answers in kilometres), its squares are
-        /// not a letters-plus-digits name, or an axis has more than <see cref="GridAxis.MaxCells"/> squares; the caller keeps an even lattice.
-        /// </summary>
         public static bool Axes(System.Func<float, float, string> grid, Vector2 span, out GridAxis cols, out GridAxis rows)
         {
             cols = rows = null;
@@ -565,7 +513,7 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             System.Func<float, string[]> down = t => Split(grid(0f, span.y * 0.5f - t * span.y));
             string[] c0 = across(0.001f), c1 = across(0.999f), r0 = down(0.001f), r1 = down(0.999f);
             if (c0 == null || c1 == null || r0 == null || r1 == null) return false;
-            // Columns vary in one part of the name (letters or digits), rows in the other; take whichever part actually changes.
+
             int cp = c0[0] != c1[0] ? 0 : 1, rp = r0[1] != r1[1] ? 1 : 0;
             if (cp == rp) return false;
             cols = Walk(across, cp);
@@ -573,13 +521,12 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             return cols != null && rows != null;
         }
 
-        /// <summary>Steps along one axis and bisects every change of name to a square edge (to 1/20 000 of the theatre).</summary>
         private static GridAxis Walk(System.Func<float, string[]> at, int part)
         {
             const int Steps = 160;
             var edges = new List<float>(GridAxis.MaxCells + 1) { 0f };
             var names = new List<string>(GridAxis.MaxCells);
-            // Outside the vanilla grid the name is empty: those samples just widen the neighbouring square.
+
             string prev = null;
             for (int s = 0; s < Steps; s++)
             {
@@ -610,12 +557,11 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             string letters = s.Substring(0, k), digits = s.Substring(k).Trim('-', ' ', '_', '/');
             if (letters.Length == 0 || digits.Length == 0) return null;
             for (int i = 0; i < digits.Length; i++) if (!char.IsDigit(digits[i])) return null;
-            // The vanilla name is row letter + 1 km minor letter, column number + 1 km minor digit ("CD47": square C4): keep the 10 km square.
+
             if (letters.Length >= 2 && digits.Length >= 2) { letters = letters.Substring(0, letters.Length - 1); digits = digits.Substring(0, digits.Length - 1); }
             return new[] { letters, digits };
         }
 
-        /// <summary>Airbase marks and names on a theatre plate; owned by the room, one label pool each.</summary>
         public sealed class AirbaseLayer
         {
             private readonly TMP_Text[] names = new TMP_Text[FrontRoomView.MaxAirbases];
@@ -631,7 +577,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
 
             public static Color Ink(AirbaseSide s) => s == AirbaseSide.Own ? AvInk.State(AvState.Ready) : s == AirbaseSide.Enemy ? AvInk.Hostile : AvInk.Dim;
 
-            /// <summary>The glyphs; draw before the room's own markers so they sit underneath.</summary>
             public static void Glyphs(FrontVector g, List<MapAirbaseView> list, System.Func<float, float, Vector2> p)
             {
                 for (int i = 0; i < list.Count; i++)
@@ -645,7 +590,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
                 }
             }
 
-            /// <summary>The names, last: <paramref name="place"/> returns an empty rect when no clear spot is left, and then the name is dropped.</summary>
             public void Names(FrontVector g, List<MapAirbaseView> list, System.Func<float, float, Vector2> p, FrontMapView view, System.Func<TMP_Text, Vector2, Rect> place)
             {
                 for (int i = 0; i < names.Length; i++)
@@ -666,7 +610,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
         public static void Plate(FrontVector g, Rect r) => g.Rect(r.x - 2f, r.y - 1f, r.width + 4f, r.height + 2f, AvInk.Ground.WithAlpha(0.72f));
     }
 
-    /// <summary>First-fit label placement beside an anchor on a map: the first spot clear of every taken rect and inside the map.</summary>
     internal sealed class FrontLabels
     {
         private readonly Rect map;
@@ -674,12 +617,10 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
 
         public FrontLabels(float mapX, float mapY, float mapW, float mapH) { map = new Rect(mapX, mapY, mapW, mapH); }
 
-        /// <summary>A permanent obstacle (an overlay card).</summary>
         public void Fixed(Rect r) => fixedRects.Add(r);
 
         public void Reset() { taken.Clear(); taken.AddRange(fixedRects); }
 
-        /// <summary>Whether a rect touches an overlay card (those never give way).</summary>
         public bool Blocked(Rect r)
         {
             foreach (Rect o in fixedRects) if (r.Overlaps(o)) return true;
@@ -688,7 +629,6 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
 
         public void Take(Rect r) => taken.Add(r);
 
-        /// <summary>With <paramref name="optional"/> a spot must be fully clear; otherwise nothing is placed and an empty rect comes back.</summary>
         public Rect Place(TMP_Text t, Vector2 anchor, float off, bool single, bool optional = false)
         {
             t.ForceMeshUpdate();
@@ -697,7 +637,7 @@ namespace BoscaliSummer.Modules.Support.Presentation.Fronts
             {
                 new Vector2(off, -lh - 2f), new Vector2(off, 4f), new Vector2(-off - lw, -lh - 2f), new Vector2(-off - lw, 4f),
                 new Vector2(-lw * 0.5f, -lh - off), new Vector2(-lw * 0.5f, off), new Vector2(off, -lh * 0.5f), new Vector2(-off - lw, -lh * 0.5f),
-                // A crowded map: further out, a label's height above or below the first spots, before giving up and overlapping.
+
                 new Vector2(off, -2f * lh - 4f), new Vector2(off, lh + 6f), new Vector2(-off - lw, -2f * lh - 4f), new Vector2(-off - lw, lh + 6f),
                 new Vector2(-lw * 0.5f, -2f * lh - off), new Vector2(-lw * 0.5f, lh + off + 4f),
             };

@@ -4,13 +4,6 @@ using UnityEngine.Rendering.Universal;
 
 namespace BoscaliSummer.Modules.Effects.Runtime
 {
-    /// <summary>
-    /// AMD FidelityFX RCAS sharpening with no shader of our own. The game never touches render
-    /// scale or upscaling, and URP treats the FSR filter as upscaling even at 100 % scale, so
-    /// selecting it on the pipeline asset runs RCAS in the final blit (<c>FinalPost</c> keeps its
-    /// <c>_RCAS</c> variants in the build). The asset's three fields are captured on first use and
-    /// put back when sharpening is switched off or the module unloads.
-    /// </summary>
     internal sealed class Sharpening
     {
         private UniversalRenderPipelineAsset asset;
@@ -23,7 +16,7 @@ namespace BoscaliSummer.Modules.Effects.Runtime
         public void Apply(bool on, float strength)
         {
             UniversalRenderPipelineAsset current = Current;
-            // A quality-level change can swap the asset under us: hand the old one back first.
+
             if (asset != null && asset != current) Restore();
             if (!on || current == null)
             {

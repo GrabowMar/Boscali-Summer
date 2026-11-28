@@ -10,11 +10,6 @@ using BoscaliSummer.Core.Ui;
 
 namespace BoscaliSummer.Modules.Weather
 {
-    /// <summary>
-    /// Dynamic weather and environment: smooth regime transitions with procedural rain,
-    /// canopy water, terrain wetting and lightning. The host drives the native sky channels;
-    /// the ENV bezel screen reads the same state.
-    /// </summary>
     internal sealed class WeatherModule : IModule
     {
         private static readonly ModuleMetadata Module =
@@ -67,13 +62,13 @@ namespace BoscaliSummer.Modules.Weather
                 "Volumetric clouds, atmospheric sky, sunset scattering and a faint galactic night sky. " +
                 "Falls back to the native sky if the shaders are unavailable. Client-local; applies now.",
                 weather.CinematicCloudsEnabled, ClientPreset.Light);
-            // SET > PERFORMANCE: one quality strip plus the four knobs it sets; touching a knob shows CUSTOM.
+
             context.AddClientChoice("WEATHER QUALITY", "CLOUD QUALITY",
                 "LOW: soft clouds, cheapest. MEDIUM: a little softer than HIGH. HIGH: the default look. " +
                 "ULTRA: crisper far cloud and every cloud pixel redrawn each frame (about 4x the GPU cost of HIGH). " +
                 "CUSTOM: your own mix from CLOUD DETAIL below.",
                 weather.Quality, new[] { "LOW", "MEDIUM", "HIGH", "ULTRA", "CUSTOM" }, clouds,
-                // the costliest mod knob measured (Escalation: HIGH -> clouds off saves ~2.8 ms): every preset sets it
+
                 new[] { WeatherQuality.High, WeatherQuality.Medium, WeatherQuality.Low });
             ClientSettingToggle halfRes = context.AddClientSetting("CLOUD DETAIL", "HALF-RES CLOUDS",
                 "Draw clouds at half resolution and upscale (about 4x cheaper). Off draws every pixel at full resolution: " +

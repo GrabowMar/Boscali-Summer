@@ -7,19 +7,11 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 {
-    /// <summary>
-    /// What the local faction knows about a clicked map point, as ready-to-print rows for the
-    /// context card. Every figure comes from the faction's own picture (control field, Intel
-    /// threat picture) or the player's own aircraft; one that could not be established reads as
-    /// a dash, and a service that is not installed adds no row.
-    /// </summary>
     internal static class MapContextRead
     {
-        /// <summary>Height the air-defence read assumes when the player is not flying.</summary>
         private const float DefaultAgl = 1000f;
         private const float ReconRadius = 1500f;
 
-        /// <summary>Fills <paramref name="rows"/> and returns the tone of the ground's holder for the card's rail.</summary>
         internal static Color Fill(DynamicMap map, GlobalPosition ground, GlobalPosition? mark, List<MapMenuRow> rows)
         {
             Color ink = AvStyleHost.FuiColor("ink", AvTheme.TextPrimary);
@@ -74,7 +66,7 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
                 rows.Add(new MapMenuRow { Key = "AIR DEF", Value = "—", Tone = muted });
                 return tone;
             }
-            // The height is printed with the answer: coverage is a cone, so the read is only true at that height.
+
             string at = "  ·  " + AvNum.Fixed(Mathf.Round(agl / 10f) * 10f, 0) + " M AGL";
             if (picture.TryGetCoverage(observer, ground.x, ground.z, agl, out _, out int rings) && rings >= 0)
                 rows.Add(rings > 0

@@ -6,11 +6,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Vanguard.Presentation
 {
-    /// <summary>
-    /// Every peer: draws the ALE-X fiber from the pod's exit point to the decoy from the frame the decoy exists
-    /// (TowAnchor.Capture calls Track), and drops it the moment the kite is cut. Runs after the floating-origin
-    /// shift (CameraStateManager.LateUpdate, order 2) so the line never flashes.
-    /// </summary>
     [DefaultExecutionOrder(1000)]
     internal sealed class TowCable : MonoBehaviour, ISceneService
     {
@@ -49,7 +44,7 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
                     gone.Add(decoy);
                     continue;
                 }
-                // No view yet (a client before the first AlexState) counts as on the fiber.
+
                 bool onFiber = !AlexBoard.Views.TryGetValue(decoy.persistentID.Id, out AlexView view) ||
                     view.State == KiteState.Deploy || view.State == KiteState.Towed;
                 pair.Value.enabled = onFiber;
@@ -69,7 +64,6 @@ namespace BoscaliSummer.Modules.Vanguard.Presentation
             if (decoy == null || decoy.disabled || lines.ContainsKey(decoy)) return;
             if (material == null)
             {
-                // UnityEngine.Object overloads ==, so no ??: a headless server has neither shader and draws nothing.
                 Shader shader = Shader.Find("Universal Render Pipeline/Unlit");
                 if (shader == null) shader = Shader.Find("Sprites/Default");
                 if (shader == null) return;

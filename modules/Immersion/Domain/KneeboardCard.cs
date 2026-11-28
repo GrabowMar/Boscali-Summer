@@ -3,7 +3,6 @@ using System.Collections.Generic;
 
 namespace BoscaliSummer.Modules.Immersion.Domain
 {
-    /// <summary>Text of the thigh kneeboard's mission card. Laid out once per sortie (and on rearm), never per frame.</summary>
     internal static class KneeboardCard
     {
         public const int Width = 28, MaxLines = 14, WeaponRows = 6;
@@ -62,17 +61,11 @@ namespace BoscaliSummer.Modules.Immersion.Domain
             return (minutes / 60).ToString("00") + ":" + (minutes % 60).ToString("00") + " L";
         }
 
-        /// <summary>Gallery index that wraps both ways (stepping back from the first card reaches the last).</summary>
         public static int Wrap(int index, int count) => count <= 0 ? 0 : ((index % count) + count) % count;
 
         private static string Fit(string line) => line.Length <= Width ? line : line.Substring(0, Width - 3) + "...";
     }
 
-    /// <summary>
-    /// When the kneeboard binds and renders. One bind attempt per cockpit entry. One render per aircraft, plus one
-    /// after a rearm or loadout change, never per cockpit re-entry. Re-rendering stops only when a warm render exceeds
-    /// 2 ms; the first render pays the text system's one-off start-up and is exempt.
-    /// </summary>
     internal sealed class KneeboardSchedule
     {
         public const float WarmBudgetMs = 2f;

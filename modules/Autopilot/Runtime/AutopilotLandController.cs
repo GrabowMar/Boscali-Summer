@@ -9,7 +9,6 @@ using BoscaliSummer.Core.Math;
 
 namespace BoscaliSummer.Modules.Autopilot.Runtime
 {
-    /// <summary>What the APPROACH page needs of a landing the autopilot is flying: the chain stage, the runway (or pad) and the speed it is flying to.</summary>
     internal struct AutolandView
     {
         public ApproachStage Stage;
@@ -73,11 +72,6 @@ namespace BoscaliSummer.Modules.Autopilot.Runtime
 
         public bool IsEngaged => phase != Phase.None;
 
-        /// <summary>
-        /// The landing chain for the APPROACH page: INTERCEPT (pattern, join, or flying to a pad), GLIDE (final, approach, the pad descent), FLARE (the last five seconds to the
-        /// touchdown, the vertical lander's hover touchdown, the last metres over a pad) and ROLLOUT, with the runway and the speed the autopilot is flying to. False when nothing is
-        /// engaged. The phase enum stays private; the page reads this and never re-derives the state machine.
-        /// </summary>
         internal bool TryHudLanding(out AutolandView view)
         {
             view = default;
@@ -130,8 +124,6 @@ namespace BoscaliSummer.Modules.Autopilot.Runtime
             Engage();
         }
 
-        /// <summary>Runs from the player fixed-step prefix. Returning true suppresses the native
-        /// player input pass for this step so the native autopilot has sole axis authority.</summary>
         public bool TakeOver(Pilot pilot)
         {
             if (!IsEngaged) return false;
@@ -241,7 +233,6 @@ namespace BoscaliSummer.Modules.Autopilot.Runtime
             HoldSkylarkFans(true);
         }
 
-        // A Skylark's own fan modes stand aside while the landing flies its fans and auto-hover.
         private static void HoldSkylarkFans(bool held)
         {
             if (BoscaliSummer.Core.Services.ModuleServices.TryGet(out ISkylarkControl skylark)) skylark.AutopilotOwnsFans = held;
@@ -377,7 +368,7 @@ namespace BoscaliSummer.Modules.Autopilot.Runtime
             if (!baseline && Time.timeSinceLevelLoad < nextSeveritySample) return;
             nextSeveritySample = Time.timeSinceLevelLoad + 1f;
             if (aircraft == null) { severity = 0f; return; }
-            IList<UnitPart> parts = aircraft.partLookup; // the game's own part list: no component scan
+            IList<UnitPart> parts = aircraft.partLookup;
             if (parts == null || parts.Count == 0) parts = aircraft.GetComponentsInChildren<UnitPart>(true);
             int count = parts == null ? 0 : parts.Count;
             float hp = 0f;
@@ -584,9 +575,7 @@ namespace BoscaliSummer.Modules.Autopilot.Runtime
 
             Vector3 direction = runwayUsage.GetDirection().normalized;
             Vector3 ahead = runwayUsage.Runway.GetNearestPoint(aircraft.transform.position, false) + direction * 100f;
-            // Keep the rollout aim level with the aircraft. The native landing state reuses the
-            // glideslope height here, which commands a climb while still fast enough to fly and
-            // makes a landed aircraft lift off again.
+
             ahead.y = aircraft.transform.position.y;
             aircraft.autopilot.AutoAim(ahead.ToGlobalPosition(), false, true, true, 1.01f, 5f, false, 0f, Vector3.zero);
 
@@ -647,9 +636,6 @@ namespace BoscaliSummer.Modules.Autopilot.Runtime
             if (filter != null && !filter.IsAutoHoverEnabled() &&
                 FastMath.InRange(destination, aircraft.GlobalPosition(), 200f))
             {
-                // Mirror AIHeloLandingState: hand the final descent to the native hover
-                // controller instead of letting the native tiltwing AutoAim keep rewriting
-                // flight assist (and its wing-tilt automation) every fixed step.
                 filter.SetAutoHover(true);
                 aircraft.SetFlightAssist(false);
             }

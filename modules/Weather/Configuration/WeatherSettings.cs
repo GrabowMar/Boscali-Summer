@@ -4,9 +4,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Weather.Configuration
 {
-    /// <summary>
-    /// Configuration settings for the Weather feature, dynamic transitions, and procedural rain.
-    /// </summary>
     internal sealed class WeatherSettings
     {
         public ConfigEntry<bool> Enabled { get; }
@@ -53,8 +50,6 @@ namespace BoscaliSummer.Modules.Weather.Configuration
             Enabled = config.Bind(section, "Enabled", true,
                 "Enable the Weather module: the ENV bezel screen, native weather transitions and local rain.");
 
-            // A new key on purpose: BepInEx keeps the player's stored DynamicWeatherEnabled=false, which
-            // must not freeze the new weather. LegacyConfigMigration purges the old key.
             TapeMoves = config.Bind(section, "TapeMoves", true,
                 "Let weather systems cross the map over mission time. Off holds the sky where it is " +
                 "(the weather console can still change it).");
@@ -199,7 +194,6 @@ namespace BoscaliSummer.Modules.Weather.Configuration
                     new AcceptableValueRange<float>(0.0f, 1.0f)));
         }
 
-        // LOW .. ULTRA in WeatherQuality order. HIGH is the 2026-10-26 default look; ULTRA marches every half-res texel each frame.
         private static readonly (float Near, float Far, bool Half, bool Temporal)[] QualityTiers =
         {
             (48f, 16f, true, true),
@@ -212,7 +206,7 @@ namespace BoscaliSummer.Modules.Weather.Configuration
         private void ApplyQuality()
         {
             int i = (int)Quality.Value;
-            if (i >= QualityTiers.Length) return;   // Custom keeps the hand-set values
+            if (i >= QualityTiers.Length) return;
             applyingQuality = true;
             CloudSteps.Value = QualityTiers[i].Near;
             CloudFarSteps.Value = QualityTiers[i].Far;

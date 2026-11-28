@@ -4,12 +4,8 @@ using static BoscaliSummer.Core.Diagnostics.AutomationArgs;
 
 namespace BoscaliSummer.Modules.Radio.Runtime
 {
-    /// <summary>Client-local sim hooks for the station talk breaks.</summary>
     public static class RadioAutomation
     {
-        /// <summary>station selects a preset; advance ends the item; action=state is read-only, action=stop stops music.
-        /// receive, military_volume and music_volume control the independent local receivers. faction is retained for compatibility.
-        /// Default action starts the station if stopped. No live API calls or network messages are involved.</summary>
         public static Dictionary<string, object> Step(Dictionary<string, object> args)
         {
             Dictionary<string, object> state = RadioManager.AutomationStep(

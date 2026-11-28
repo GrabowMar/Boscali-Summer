@@ -2,22 +2,8 @@ using System;
 
 namespace BoscaliSummer.Modules.DynamicOperations.Domain
 {
-    /// <summary>
-    /// Escalation stage name used for pacing only.
-    /// </summary>
     internal enum OperationTempoStage : byte { Conventional, Tactical, Strategic }
 
-    /// <summary>
-    /// Escalation-aware war tempo: how often the director offers contracts and how much a
-    /// fresh offer is worth at the moment it is created.
-    ///
-    /// It reads only the mission's own thresholds, with a tactical or strategic threshold
-    /// greater than zero gating that stage. An unset threshold of zero means "no such stage"
-    /// and can never invent one (the ladder is shared with the MIS main tab: Core.Math.EscalationStage). Nonsense
-    /// escalation or thresholds fall back to the conventional stage; every interval and
-    /// multiplier is hard-clamped to the bounds declared here. The callers keep the existing
-    /// money/XP and RewardMultiplier clamps on top of the tempo multiplier.
-    /// </summary>
     internal static class OperationTempo
     {
         internal const float ConventionalInterval = 30f;
@@ -65,11 +51,9 @@ namespace BoscaliSummer.Modules.DynamicOperations.Domain
             return Math.Clamp(scale, MinimumReward, MaximumReward);
         }
 
-
         internal static bool Finite(float current, float tactical, float strategic) =>
             float.IsFinite(current) && float.IsFinite(tactical) && float.IsFinite(strategic);
 
-        /// <summary>Flatten and clamp a scale, the same way the director treats RewardMultiplier.</summary>
         internal static float Scale(float value) => Math.Clamp(float.IsFinite(value) ? value : 1f, MinimumReward, MaximumReward);
     }
 }

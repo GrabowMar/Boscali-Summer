@@ -3,9 +3,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Vanguard.Runtime
 {
-    /// <summary>
-    /// Scene reset hub for Vanguard server state (registries, orders, stats, AEGIS CM pod tracking).
-    /// </summary>
     internal sealed class AegisService : MonoBehaviour, ISceneService
     {
         public void ResetForScene()

@@ -7,11 +7,6 @@ using BoscaliSummer.Core.Math;
 
 namespace BoscaliSummer.Modules.Weather.Visuals
 {
-    /// <summary>Cloud shadows through the native directional-light cookie: a camera-centred,
-    /// 48 km, 256-square transmission map computed from the same cloud bodies the volume
-    /// shader draws, so each cloud casts its own shadow on terrain, sea and aircraft.
-    /// Rebuilt on a worker when the camera moves far, the sun turns, or the tape or D changes;
-    /// the weather is held in between, so nothing needs rebuilding while it holds.</summary>
     internal sealed class WeatherCloudShadows
     {
         private const int Size = 256;
@@ -58,8 +53,7 @@ namespace BoscaliSummer.Modules.Weather.Visuals
                 ResetPixels();
             }
             Light light = WeatherLighting.Source(level);
-            // No light up (vanilla kills the sun under overcast): hold the last projection
-            // rather than restoring the native cookie and flashing the ground bright.
+
             if (light == null) return;
 
             float now = Time.unscaledTime;
@@ -69,7 +63,7 @@ namespace BoscaliSummer.Modules.Weather.Visuals
                 nextBuild = 0f;
             }
             GlobalPosition eye = camera.transform.GlobalPosition();
-            // SameTape ignores D: a held offset edit (a rebased key, SetFixtureTape) would otherwise leave the cookie built for the old D.
+
             bool keyChanged = key == null || !field.Key.SameTape(key) || field.Frame.Offset != builtOffset;
             bool turned = Vector3.Dot(projectedDirection, light.transform.forward) < 0.9986f;
             if (keyChanged || turned)
@@ -81,7 +75,7 @@ namespace BoscaliSummer.Modules.Weather.Visuals
                 projectedDirection = light.transform.forward;
                 nextBuild = 0f;
             }
-            // A drift away from the centre rebuilds.
+
             double dx = eye.x - centreX, dz = eye.z - centreZ;
             if (target == null || dx * dx + dz * dz > RecentreDistance * RecentreDistance) nextBuild = 0f;
 
@@ -89,8 +83,7 @@ namespace BoscaliSummer.Modules.Weather.Visuals
             if (result != null && result.Revision == Volatile.Read(ref revision))
             {
                 bool moved = result.CentreX != centreX || result.CentreZ != centreZ || target == null;
-                // Same clouds, same centre: fade. A recentred map shows the same static
-                // clouds, so it swaps in at once without a visible change.
+
                 float oldBlend = moved ? 1f : Mathf.Clamp01((now - blendStart) / BlendSeconds);
                 for (int i = 0; i < previous.Length; i++)
                     previous[i] = moved ? result.Pixels[i] : LerpByte(previous[i], target[i], oldBlend);
@@ -123,14 +116,9 @@ namespace BoscaliSummer.Modules.Weather.Visuals
             {
                 nextUpload = now + UploadSeconds;
                 float strength = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.06f, 0.20f, elevation));
-                // The shadows used to fade out as the observer climbed through the deck (a cookie cannot tell receiver altitude, so an aircraft above the
-                // clouds is shaded too). That removed every ground shadow for anyone flying at cloud level or higher, which is most of a sortie: the ground
-                // matters more than the airframe, so the shadows stay.
+
                 float blend = Mathf.Clamp01((now - blendStart) / BlendSeconds);
-                // The cookie is static while the tape holds: rebuild its 64k pixels only
-                // while a new map fades in or the strength has moved.
-                // 2 % strength steps are invisible on ground shadows; finer steps rebuilt all
-                // 64k pixels at every 4 Hz tick while climbing through a deck.
+
                 bool changed = blend != uploadedBlend || Mathf.Abs(strength - uploadedStrength) > 0.02f ||
                     (strength != uploadedStrength && (strength <= 0f || strength >= 1f));
                 uploadedBlend = blend;
@@ -149,9 +137,6 @@ namespace BoscaliSummer.Modules.Weather.Visuals
                 }
             }
 
-            // SetCookie normalizes the sun's roll. Match that basis before computing the
-            // offset. URP uses (inverseLightPosition.xy - offset) / size + 0.5, so the offset
-            // is the cookie centre in light space.
             sun.BeforeWrite(true);
             moon.BeforeWrite(false);
             level.sun.transform.rotation = Quaternion.LookRotation(level.sun.transform.forward, Vector3.up);
@@ -202,7 +187,7 @@ namespace BoscaliSummer.Modules.Weather.Visuals
             WeatherKey requestKey = field.Key;
             float time = field.Time, halfX = field.HalfX, halfZ = field.HalfZ;
             float hour = field.HourOfDay, haze = field.HazeScale;
-            // SetCookie aligns sun roll to world-up; the moon retains its actual basis.
+
             Quaternion rotation = light == owner.sun
                 ? Quaternion.LookRotation(light.transform.forward, Vector3.up) : light.transform.rotation;
             Vector3 scale = light.transform.lossyScale;
@@ -228,12 +213,10 @@ namespace BoscaliSummer.Modules.Weather.Visuals
                         if (requestRevision != Volatile.Read(ref revision)) return;
                         for (int x = 0; x < Size; x++)
                         {
-                            // The plane through the centre, perpendicular to the light.
                             float u = ((x + 0.5f) / Size - 0.5f) * Span, v = ((y + 0.5f) / Size - 0.5f) * Span;
                             float px = cx + right.x * u + up.x * v, py = right.y * u + up.y * v;
                             float pz = cz + right.z * u + up.z * v;
-                            // One weather sample where the ray crosses the deck; cloud bodies
-                            // vary along the ray, the weather map barely does over a few km.
+
                             float deckT = (baseY + 700f - py) / direction.y;
                             WeatherPoint p = snapshot.Sample(px + direction.x * deckT, pz + direction.z * deckT);
                             float depth = 0f;
@@ -244,7 +227,7 @@ namespace BoscaliSummer.Modules.Weather.Visuals
                                 float wx = px + direction.x * t, wz = pz + direction.z * t;
                                 depth += body.Density(p, wx, altitude, wz) * rayStep * 0.0085f;
                             }
-                            // A soft border fades the shadows out toward the cookie's edge.
+
                             float edge = Math.Min(Math.Min(x, Size - 1 - x), Math.Min(y, Size - 1 - y)) / 24f;
                             float shade = 0.85f * (1f - (float)Math.Exp(-depth)) * Scalar.Clamp01(edge);
                             pixels[y * Size + x] = (byte)Math.Round((1f - shade) * 255f);
@@ -285,8 +268,7 @@ namespace BoscaliSummer.Modules.Weather.Visuals
             internal void BeforeWrite(bool rotate)
             {
                 if (light == null || data == null) return;
-                // Native sky updates and other mods may replace individual values while active.
-                // Rebase those originals before taking ownership again.
+
                 if (!written || light.cookie != writtenCookie) cookie = light.cookie;
                 if (!written || !data.lightCookieSize.Equals(writtenSize)) size = data.lightCookieSize;
                 if (!written || !data.lightCookieOffset.Equals(writtenOffset)) offset = data.lightCookieOffset;

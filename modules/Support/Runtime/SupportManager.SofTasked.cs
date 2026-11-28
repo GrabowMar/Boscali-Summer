@@ -6,10 +6,8 @@ using NuclearOption.Networking;
 
 namespace BoscaliSummer.Modules.Support.Runtime
 {
-    /// <summary>The TASKED claim of a SOF post (COVER TEAM, LASE TARGET): authority, the (empty) resource slot, and the effect that runs when a pilot claims it.</summary>
     internal sealed partial class SupportManager
     {
-        /// <summary>Authority for a SOF post: a connected member of the owning faction with SOF standing. Free: no tier floor, no cooldown, no price.</summary>
         internal TaskedOutcome AuthorizeSofTasked(FactionHQ owner, ulong playerId, SupportActionId action, bool claiming,
             out int baselinePrice, out bool charge, out int detail)
         {
@@ -18,7 +16,7 @@ namespace BoscaliSummer.Modules.Support.Runtime
                 (playerId == SpaceContacts.WatchOfficerId && claiming) || !SofPosts.IsPost(action)) return TaskedOutcome.Unavailable;
             Player player = playerId == SpaceContacts.WatchOfficerId ? null : FindPlayer(owner, playerId);
             if (playerId != SpaceContacts.WatchOfficerId && (player == null || player.HQ != owner)) return TaskedOutcome.Unavailable;
-            if (claiming) baselinePrice = 1; // the fee table prices a SOF post at 0; a positive baseline only says "priced by the host"
+            if (claiming) baselinePrice = 1;
             return TaskedOutcome.None;
         }
 
@@ -28,7 +26,6 @@ namespace BoscaliSummer.Modules.Support.Runtime
             return refusal == TaskedOutcome.None ? new SofSlot(sof, owner) : null;
         }
 
-        /// <summary>Applies the SOF post and reports the launch receipt to the job; a team that no longer needs it means no receipt (the post reopens and withdraws).</summary>
         internal void LaunchSofTasked(FactionHQ owner, TaskedLaunchJob job)
         {
             bool done;

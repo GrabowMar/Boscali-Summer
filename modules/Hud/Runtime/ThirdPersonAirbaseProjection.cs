@@ -6,8 +6,6 @@ using UnityEngine.UI;
 
 namespace BoscaliSummer.Modules.Hud.Runtime
 {
-    // Native AirbaseOverlay updates before the camera's LateUpdate. Reproject its cached
-    // choice without advancing taxi/landing registration, reachedRunway or takeoff state.
     internal static class ThirdPersonAirbaseProjection
     {
         private static readonly AccessTools.FieldRef<AirbaseOverlay, Airbase> Nearest = NativeRefs.Field<AirbaseOverlay, Airbase>("nearestAirbase");
@@ -38,8 +36,7 @@ namespace BoscaliSummer.Modules.Hud.Runtime
             Image glide = NativeRefs.Get(Glideslope, overlay);
             Image aim = NativeRefs.Get(GlideslopeAim, overlay);
             if (glide == null || aim == null) return;
-            // GetGlideslopeAimpoint is pure geometry; unlike native PositionMarkers and
-            // UpdateNearestAirbase, these draw methods never advance runway/flight state.
+
             bool show = usage.HasValue && usage.Value.Runway != null && aircraft.gearDeployed &&
                 DrawGlide(overlay, aircraft, usage.Value);
             glide.enabled = aim.enabled = show;

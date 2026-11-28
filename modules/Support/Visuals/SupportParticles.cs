@@ -4,7 +4,6 @@ using UnityEngine.Rendering;
 
 namespace BoscaliSummer.Modules.Support.Visuals
 {
-    // Shared by the three support bursts. Local presentation only; no damage or sensors.
     internal static class SupportParticles
     {
         private static Material glow, smoke, lightning;
@@ -107,7 +106,6 @@ namespace BoscaliSummer.Modules.Support.Visuals
             }
         }
 
-        /// <summary>A finished pooled effect: out of the active list, switched off, onto the free stack.</summary>
         public static void Recycle<T>(List<T> active, Stack<T> free, T effect) where T : Component
         {
             active.Remove(effect);
@@ -115,7 +113,6 @@ namespace BoscaliSummer.Modules.Support.Visuals
             free.Push(effect);
         }
 
-        /// <summary>Scene teardown of a pooled effect: every active and free object destroyed, both collections emptied.</summary>
         public static void DestroyPool<T>(List<T> active, Stack<T> free) where T : Component
         {
             for (int i = 0; i < active.Count; i++) if (active[i] != null) Object.Destroy(active[i].gameObject);

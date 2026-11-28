@@ -2,12 +2,8 @@ using System.Globalization;
 
 namespace BoscaliSummer.Modules.Wing.Domain
 {
-    /// <summary>TACTICAL's short words (spec WMC rebuild §bezel shell): posture, scope, the armed-order cue and telemetry
-    /// fields — invariant culture, a dash when unknown, bounded length so nothing is cut with "…".</summary>
     internal static class WmcWords
     {
-
-        /// <summary>The scope row's words: the wing or an element with its size; up to three member numbers, else a count.</summary>
         public static string ScopeText(string label, int members)
         {
             string n = members.ToString(CultureInfo.InvariantCulture);
@@ -19,7 +15,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             return numbers > 3 ? n + " AIRCRAFT" : label;
         }
 
-        /// <summary>What the armed order waits for.</summary>
         public static string Cue(MapMode mode)
         {
             switch (mode)
@@ -31,7 +26,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             }
         }
 
-        /// <summary>The ORDERS cue banner while a map order is armed; null when none is.</summary>
         public static string Banner(MapMode mode) => mode == MapMode.Off ? null : "ARMED " + MapOrders.Label(mode) + " · " + Cue(mode);
 
         private static readonly System.Collections.Generic.Dictionary<string, string> shapeCodes =
@@ -45,8 +39,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
                 { "low-cover", "LO COVER" }, { "sweep-ahead", "SWEEP" }, { "close-escort", "CLOSE" },
             };
 
-        /// <summary>A shape in eight characters (review R1 I3): the shipped shapes by code, anything else by its name without
-        /// the bracketed part, upper-cased and cut to eight (the full name is in the tooltip).</summary>
         public static string Shape(string id, string name)
         {
             if (id != null && shapeCodes.TryGetValue(id, out string code)) return code;

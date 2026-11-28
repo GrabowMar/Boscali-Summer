@@ -3,13 +3,6 @@ using UnityEngine.UI;
 
 namespace BoscaliSummer.Modules.Immersion.Visuals
 {
-    /// <summary>
-    /// Canopy frost (2026-11-06, idea from NoAtmoFX's wet glass, written from scratch): flying through cloud or
-    /// precipitation below freezing rimes the canopy from the frame inward; it melts above +1 C and slowly sublimes
-    /// in dry freezing air. One Screen Space Overlay image under the vanilla HUD, cockpit view only. The texture
-    /// holds a fixed "reach" map (frame distance plus crystal noise); <see cref="Level"/> sets how far the rime has
-    /// crept, re-baked only when it moves by a 25th.
-    /// </summary>
     internal sealed class CanopyFrost
     {
         private const int Width = 384, Height = 216, Steps = 25;
@@ -24,7 +17,6 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
         internal float Level { get; private set; }
         internal bool Visible => image != null && image.enabled;
 
-        /// <summary>One step of the rime: builds in freezing cloud or precipitation, melts warm, sublimes slowly in dry cold air.</summary>
         internal static float Step(float frost, float temperatureC, float moisture01, float dt)
         {
             if (temperatureC > 1f) return Mathf.Max(0f, frost - dt / 12f * Mathf.InverseLerp(1f, 6f, temperatureC) - dt / 40f);
@@ -47,7 +39,6 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
 
         private bool Create()
         {
-            // A scene change destroys the canvas with the scene; the texture and reach map survive and are reused.
             baked = -1;
             if (texture != null) { UnderHudCanvas(); return true; }
             texture = new Texture2D(Width, Height, TextureFormat.RGBA32, false)
@@ -59,16 +50,15 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
                 for (int x = 0; x < Width; x++)
                 {
                     float u = x / (float)(Width - 1), v = y / (float)(Height - 1);
-                    // Distance from the canopy frame: the top and both sides. The lower part of the view is the
-                    // instrument panel, inside the canopy, so the rime never grows there (v = 0 is the bottom).
+
                     float frame = Mathf.Min(Mathf.Min(u, 1f - u) * 2f, (1f - v) * 2.2f);
                     float noise = Mathf.PerlinNoise(u * 6f, v * 3.4f) * .6f + Mathf.PerlinNoise(u * 23f + 7f, v * 13f) * .4f;
-                    // Feathery crystals: radial streaks from the centre.
+
                     float angle = Mathf.Atan2(v - .5f, (u - .5f) * 1.78f);
                     float feather = Mathf.PerlinNoise(angle * 9f + 3f, frame * 2f) * .35f;
                     int i = y * Width + x;
                     reach[i] = Mathf.Lerp(1f, Mathf.Clamp01(frame * .9f + noise * .25f - feather * .35f), Edge(.28f, .46f, v));
-                    // Fine ice grain, high contrast, so it reads as crystals and not as a grey haze.
+
                     float grain = Mathf.PerlinNoise(u * 70f + 3f, v * 40f) * .6f + Mathf.PerlinNoise(u * 160f, v * 90f + 5f) * .4f;
                     crystal[i] = (byte)(Mathf.Clamp01((grain - .3f) * 1.8f) * 255f);
                 }
@@ -76,7 +66,6 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
             return true;
         }
 
-        /// <summary>Shader-style smoothstep (Unity's Mathf.SmoothStep interpolates between its first two arguments instead).</summary>
         private static float Edge(float from, float to, float x)
         {
             float t = Mathf.Clamp01((x - from) / (to - from));
@@ -104,12 +93,12 @@ namespace BoscaliSummer.Modules.Immersion.Visuals
         private void Bake(float level)
         {
             baked = Mathf.RoundToInt(level * Steps);
-            // Full rime reaches about two thirds of the way in: the middle of the windscreen stays clear.
+
             float edge = level * .72f;
             for (int i = 0; i < pixels.Length; i++)
             {
                 float a = Mathf.Clamp01((edge - reach[i]) * 6f);
-                // Thick and white at the frame, glassy grain where it is still creeping.
+
                 float body = Mathf.Lerp(.25f + .75f * crystal[i] / 255f, 1f, Mathf.Clamp01((edge - reach[i]) * 2.5f));
                 pixels[i] = new Color32(235, 242, 255, (byte)(a * body * 235f));
             }

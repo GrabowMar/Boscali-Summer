@@ -3,17 +3,6 @@ using NOAvionics;
 
 namespace BoscaliSummer.Modules.Support.Configuration
 {
-    /// <summary>
-    /// The host-only support knobs the SET SERVER page exposes. Kept beside the settings it
-    /// writes and free of runtime types, so the declaration can be checked without the
-    /// module's managers.
-    ///
-    /// <para>What earns a row here is a decision a host makes while a mission is running:
-    /// which call-ins exist, and what they cost in allocation. The ordnance
-    /// dimensions behind them - blast radii, flare counts and similar tuning - are balance, set once and left alone, and live in the
-    /// config file and the F1 window's advanced half instead of on a page a host scrolls
-    /// mid-sortie.</para>
-    /// </summary>
     internal static class SupportHostSettings
     {
         public static HostSettingsTable Build(SupportSettings settings) =>

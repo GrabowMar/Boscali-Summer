@@ -2,19 +2,14 @@ using System;
 
 namespace BoscaliSummer.Modules.Wing.Domain
 {
-    /// <summary>The TIMELINE's planned times (spec WMC rebuild §PLAN timeline, frozen at EXECUTE): each step's start and end, in seconds
-    /// after EXECUTE, from where each lane's element is and how fast it flies, the steps' distances, TIME ends, T+ and AFTER. An end that
-    /// cannot be known in advance (bingo, Winchester, an RTB) is NaN, and so is every start that waits for it.</summary>
     internal static class PlanTimeline
     {
-        /// <summary>Fills <paramref name="start"/> and <paramref name="end"/> ([lane, step]) for <paramref name="plan"/>; the lanes'
-        /// elements are at (<paramref name="x"/>, <paramref name="z"/>) flying <paramref name="speed"/> m/s. No allocation.</summary>
         public static void Planned(WingPlan plan, float[] x, float[] z, float[] speed, float[,] start, float[,] end)
         {
             for (int l = 0; l < WingPlan.Lanes; l++)
                 for (int s = 0; s < WingPlan.MaxSteps; s++)
                     start[l, s] = end[l, s] = float.NaN;
-            // Resolved steps per lane; a pass resolves what it can, AFTERs on later lanes on the next pass.
+
             Span<int> done = stackalloc int[WingPlan.Lanes];
             Span<float> fx = stackalloc float[WingPlan.Lanes], fz = stackalloc float[WingPlan.Lanes];
             for (int l = 0; l < WingPlan.Lanes; l++)
@@ -45,7 +40,7 @@ namespace BoscaliSummer.Modules.Wing.Domain
                                 else if (done[p.AfterLane] <= p.AfterStep)
                                 {
                                     at = float.NaN;
-                                    wait = true;   // not resolved yet: this lane goes on in a later pass
+                                    wait = true;
                                 }
                                 else at = Math.Max(from, end[p.AfterLane, p.AfterStep] + p.Delay);
                                 break;
@@ -66,7 +61,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             }
         }
 
-        /// <summary>How long a step lasts (NaN: open), from where the element is; the point it leaves the element at.</summary>
         private static float Duration(PlanStep p, ref float x, ref float z, float speed)
         {
             float metres = 0f;

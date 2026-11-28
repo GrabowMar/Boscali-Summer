@@ -7,8 +7,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Hud.Patches
 {
-    /// <summary>The shot tracker's one ledger (client-local, presentation only): launches arrive from
-    /// <c>MissileTracker.Launched</c>, outcomes from the detonation postfix below.</summary>
     internal static class ShotFeed
     {
         public static readonly ShotLedger Ledger = new ShotLedger();
@@ -20,14 +18,6 @@ namespace BoscaliSummer.Modules.Hud.Patches
         }
     }
 
-    /// <summary>
-    /// Resolves a shot when the weapon detonates on this client: the Mirage RPC body <c>UserCode_RpcDetonate_*</c>
-    /// (<c>relativeUnit, useUnit, pos, armed, hitArmor, hitTerrain, normal</c>). The flags are bound by NAME, not position:
-    /// the old <c>__1</c> was <c>useUnit</c>, which is only true within 200 m of a target, so dumb bombs always read MISS.
-    /// The place is read off the missile: the RPC body has just moved it to where it went off (<c>pos</c> is relative to a
-    /// unit in one case and global in the other; the body resolves both), so the SHOT page stamps the result there.
-    /// Found by name prefix so a regenerated hash suffix does not break it; tests/BoscaliSummer.PatchProbe pins the names.
-    /// </summary>
     [HarmonyPatch]
     internal static class ShotDetonatePatch
     {

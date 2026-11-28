@@ -6,19 +6,10 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Hud.Presentation
 {
-    /// <summary>How a text sits on its anchor point.</summary>
     internal enum ScopeAlign : byte { Left, Center, Right }
 
-    /// <summary>
-    /// Every word of one scope surface: a pool of TMP labels in the native HUD font, reused frame to frame in draw order (a property
-    /// or the characters are only written when they changed, so a steady frame allocates nothing and re-meshes nothing).
-    /// Positions are PIXELS of the surface (origin top-left, y down), sizes are the em of the design size in pixels. The
-    /// prototype's face advances 0.65 em per character (B612 Mono: 7.8 px at 12): the pool measures the native font once and sizes its
-    /// labels so every character advances exactly that, so a column budget worked out in the prototype holds here.
-    /// </summary>
     internal sealed class ScopeText
     {
-        /// <summary>Advance of one character in em of the design size: the prototype's mono face.</summary>
         public const float DesignAdvance = 0.65f;
 
         private struct Slot
@@ -38,7 +29,7 @@ namespace BoscaliSummer.Modules.Hud.Presentation
         private readonly List<Slot> slots = new List<Slot>(64);
         private float advance = -1f, boldSpacing;
         private int used;
-        // The tags that take the clear width off either side of a decimal point (the point sits DotShift right of the centre of its narrower cell), and the scratch the marked-up word is built in (only a word with a decimal point is).
+
         private char[] dotLead, dotTrail;
         private char[] marked = new char[64];
 
@@ -57,10 +48,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
                 if (slots[i].Text.gameObject.activeSelf) slots[i].Text.gameObject.SetActive(false);
         }
 
-        /// <summary>
-        /// One word. <paramref name="x"/> is the anchor (left edge, centre or right edge by <paramref name="align"/>), <paramref name="yMid"/> the
-        /// middle of the line; <paramref name="size"/> the design size in pixels (12 px at 1080p is 12, at 720p 8).
-        /// </summary>
         public void Draw(ReadOnlySpan<char> text, float x, float yMid, float size, ScopeAlign align, Color color, bool bold)
         {
             if (text.Length == 0 || color.a <= 0.001f) return;
@@ -85,11 +72,10 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             {
                 s.Text.color = color;
                 s.Color = color;
-                Material glow = BoscaliSummer.Core.Game.VanillaHudStyle.Glow(material, color);      // the halo is the word's own colour (one cached material per tone)
+                Material glow = BoscaliSummer.Core.Game.VanillaHudStyle.Glow(material, color);
                 if (glow != null && s.Text.fontSharedMaterial != glow) s.Text.fontSharedMaterial = glow;
             }
 
-            // A decimal point is narrowed with <space> tags (the glyph keeps the geometry of every other character, so it sits on the baseline like them); a word with a "<" in it is never marked up.
             bool rich = PageInk.Decimals(text) > 0 && text.IndexOf('<') < 0;
             if (s.Rich != rich) { s.Text.richText = rich; s.Rich = rich; s.Length = -1; }
             ReadOnlySpan<char> shown = rich ? Mark(text) : text;
@@ -101,7 +87,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
                 s.Text.SetCharArray(s.Chars, 0, s.Length);
             }
 
-            // The rect only matters for alignment: wide enough for the text, anchored at its left, centre or right.
             float w = text.Length * DesignAdvance * size * 1.1f + 6f, h = size * 1.5f;
             float left = align == ScopeAlign.Left ? x : align == ScopeAlign.Right ? x - w : x - w * 0.5f, top = yMid - h * 0.5f;
             if (s.X != left || s.Y != top || s.W != w || s.H != h)
@@ -115,7 +100,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             used++;
         }
 
-        /// <summary>The word with the clear width of each decimal point taken off both its sides: the point's own cell is <see cref="PageInk.DotAdvance"/> wide.</summary>
         private ReadOnlySpan<char> Mark(ReadOnlySpan<char> s)
         {
             int need = s.Length + PageInk.Decimals(s) * (dotLead.Length + dotTrail.Length);
@@ -134,7 +118,6 @@ namespace BoscaliSummer.Modules.Hud.Presentation
         private char[] Space(float designEm) =>
             ("<space=-" + (designEm * advance / DesignAdvance).ToString("0.#####", System.Globalization.CultureInfo.InvariantCulture) + "em>").ToCharArray();
 
-        /// <summary>Measures the font once: how far a character advances per unit of font size, and the spacing that cancels TMP's synthetic-bold widening.</summary>
         private void Measure()
         {
             if (advance > 0f) return;
@@ -147,10 +130,9 @@ namespace BoscaliSummer.Modules.Hud.Presentation
             UnityEngine.Object.Destroy(probe.gameObject);
             if (normal < 1f) normal = 60f;
             advance = normal / 100f;
-            // characterSpacing is in hundredths of an em and both advances were measured at size 100: the difference brings bold back to regular.
+
             boldSpacing = Mathf.Clamp(normal - bold, -20f, 0f);
-            // What a decimal point gives back, in the font's own em (the labels' font size is the design size scaled so a character advances DesignAdvance): the point's glyph is centred in a full cell, so
-            // the lead takes its half of the narrowing less the shift to the right, the trail the rest.
+
             float lead = (DesignAdvance - PageInk.DotAdvance) * 0.5f - PageInk.DotShift, trail = DesignAdvance - PageInk.DotAdvance - lead;
             dotLead = Space(lead);
             dotTrail = Space(trail);

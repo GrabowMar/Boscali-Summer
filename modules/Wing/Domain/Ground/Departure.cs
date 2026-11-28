@@ -4,10 +4,6 @@ using System.Collections.Generic;
 using BoscaliSummer.Core.Math;
 namespace BoscaliSummer.Modules.Wing.Domain
 {
-    /// <summary>Where a departure group lines up (spec M3 §3.4): up to <see cref="MaxAbreast"/> aircraft per row, as many as
-    /// fit the runway width at span + <see cref="SideMargin"/> each (at least one); lanes centred on the centreline;
-    /// rows <see cref="RowGap"/> apart, the first row furthest down the runway and the last
-    /// <see cref="ThresholdMargin"/> past the threshold.</summary>
     internal static class LineupPlanner
     {
         public static float SideMargin = 10f, RowGap = 30f, ThresholdMargin = 40f;
@@ -28,21 +24,12 @@ namespace BoscaliSummer.Modules.Wing.Domain
         }
     }
 
-    /// <summary>Runway a type needs to lift off at full fuel, as Wing launches it by default, where that is known to exceed what the game
-    /// says (wing-taxi sweeps 2026-10-18/19). A fully fuelled SFB-81 (25 t of fuel; the game's own AI flies it at 40 %) does not rotate on its
-    /// wheels and rolls about 1.9 km to 93-95 m/s: from highwaystrip1/2, airstrip_city2 and desert1 (834-1306 m) it ran off the end. The
-    /// game's takeoffDistance cannot tell (1200 m for the SFB-81 and the KR-67 alike, and a KR-67 flies from 834 m). A known limit by the
-    /// user's ruling 2026-10-19: launch fuel stays at 100 % by default, and SUPPLY says so for the fuel it has chosen.</summary>
     internal static class TakeoffRuns
     {
         public static float FullFuelMetres(string unitName) => unitName == "SFB-81 Darkreach" ? 1900f : 0f;
 
-        /// <summary>The run at <paramref name="fuelPercent"/> (0: nothing is known of the type). ponytail: it scales with the fuel
-        /// fraction, which fits the two points known (100 % rolls about 1.9 km, the AI's 40 % lifts off from 834 m); recalibrate with a sweep
-        /// if a 50 or 75 % launch proves otherwise.</summary>
         public static float NeedMetres(string unitName, int fuelPercent) => FullFuelMetres(unitName) * Math.Min(100, Math.Max(0, fuelPercent)) / 100f;
 
-        /// <summary>The runway is shorter than the type needs at that fuel (false when nothing is known of the type).</summary>
         public static bool Short(string unitName, float runwayMetres, int fuelPercent)
         {
             float need = NeedMetres(unitName, fuelPercent);
@@ -50,15 +37,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
         }
     }
 
-    /// <summary>One field's departures (spec M3 §3.4–3.5). Expected members gather at the hold-short; the group lines
-    /// up once all have arrived (or <see cref="GatherTimeout"/> after the first), taking the runway lock (never while a
-    /// native landing is pending or a foreign aircraft is on the runway, <see cref="RunwayBusy"/>). The group is the
-    /// queue at that moment, its <see cref="Abreast"/> the fewest any of its
-    /// types allows; both stay fixed until the lock is released, and a member arriving later waits for the next group.
-    /// Members line up one at a time as the previous clears the threshold, whoever of the group reaches the hold-short
-    /// next, each into the next slot (the first row furthest down the runway); rows roll in order, each
-    /// <see cref="RowInterval"/> after the previous and never into a busy runway; the lock is released when the last
-    /// member of the group is airborne. A member removed on the ground (lost, released) never blocks its row.</summary>
     internal sealed class DepartureSequencer
     {
         public static float RowInterval = 10f, GatherTimeout = 90f, ClearHeight = 75f;
@@ -76,7 +54,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
         private float firstArrival = float.NaN;
         private int lockedAbreast = 1;
 
-        /// <summary>Aircraft per row: fixed for the locked group, else the fewest any expected member's type allows.</summary>
         public int Abreast => RunwayLocked ? lockedAbreast : Fewest(expected, queue);
 
         public int Rows
@@ -88,21 +65,18 @@ namespace BoscaliSummer.Modules.Wing.Domain
             }
         }
 
-        /// <summary>The sequencer's state in one line (the in-game ground trace).</summary>
         public string Describe() =>
             $"locked={RunwayLocked} busy={RunwayBusy} native={NativeLandingPending} expected={Ids(expected)} queue={Ids(queue)} " +
             $"group={Ids(group)} order={Ids(order)} cleared={Ids(cleared)}";
 
         private static string Ids(IEnumerable<int> ids) => "[" + string.Join(",", ids) + "]";
 
-        /// <summary>A member will depart; <paramref name="abreast"/> is how many of its type fit the runway side by side.</summary>
         public void Expect(int owner, int abreast)
         {
             if (!expected.Contains(owner)) expected.Add(owner);
             abreastOf[owner] = Math.Max(1, abreast);
         }
 
-        /// <summary>The member holds short; returns its place in the queue.</summary>
         public int Enqueue(int owner, float time)
         {
             if (float.IsNaN(firstArrival)) firstArrival = time;
@@ -134,14 +108,11 @@ namespace BoscaliSummer.Modules.Wing.Domain
             return true;
         }
 
-        /// <summary>Queued and not lined up yet, in the group once it formed (a later arrival waits for the next group).</summary>
         public bool WaitingToLineUp(int owner) =>
             queue.Contains(owner) && !order.Contains(owner) && !removed.Contains(owner) && (!RunwayLocked || group.Contains(owner));
 
-        /// <summary>The member is well past the threshold on its way to its slot: the next may line up.</summary>
         public void ClearedThreshold(int owner) => cleared.Add(owner);
 
-        /// <summary>The member's slot: its place in the lineup order (the next free slot before it lines up).</summary>
         public void SlotOf(int owner, out int row, out int column)
         {
             int i = order.IndexOf(owner);
@@ -152,7 +123,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
 
         public void LinedUp(int owner) => linedUp.Add(owner);
 
-        /// <summary>The member's row is complete on the runway and the previous row rolled at least an interval ago.</summary>
         public bool MayRoll(int owner, float time)
         {
             SlotOf(owner, out int row, out _);
@@ -165,7 +135,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             {
                 if (i >= order.Count)
                 {
-                    // Slots beyond the lineup so far: still to be filled while members are on their way.
                     if (i < order.Count + pending) return false;
                     continue;
                 }
@@ -182,8 +151,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
             ReleaseWhenDone();
         }
 
-        /// <summary>The member will not depart after all (lost, released, recalled): before the lock it is forgotten;
-        /// in a locked group it never blocks its row.</summary>
         public void Remove(int owner)
         {
             if (!RunwayLocked || !group.Contains(owner))

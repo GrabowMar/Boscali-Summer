@@ -15,11 +15,6 @@ namespace BoscaliSummer.Modules.HighCommand.Domain
         }
     }
 
-    /// <summary>
-    /// Generated staff identities. The whole person is a pure function of (seed, tier), so
-    /// the console can render a name, portrait and bio on any client from the synced seed.
-    /// Text stays inside the MFD's row widths: name 24, rank 8, bio 280 characters.
-    /// </summary>
     internal static class CommanderGenerator
     {
         public const int MaxName = 24;

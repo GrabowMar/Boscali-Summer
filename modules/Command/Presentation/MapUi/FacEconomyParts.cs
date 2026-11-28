@@ -8,10 +8,6 @@ using UnityEngine.UI;
 
 namespace BoscaliSummer.Modules.Command.Presentation.MapUi
 {
-    // Read-only NATION blocks of the FAC ECONOMY page. Each part owns a pool of rows it grows on demand and
-    // hides when spare; a height change goes through Changed() so the flow re-lays only when it really moved.
-
-    /// <summary>Stock: one row per airframe or vehicle line, a bar of Count against Target, and c/t.</summary>
     internal sealed class FacStockPart : AvPart
     {
         public const int MaxRows = 10;
@@ -98,7 +94,6 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
         }
     }
 
-    /// <summary>Plants: a four-wide grid of tiles, one per factory, then the building site and the free slots.</summary>
     internal sealed class FacPlantsPart : AvPart
     {
         private const int Columns = 4, MaxTiles = 12;
@@ -233,11 +228,10 @@ namespace BoscaliSummer.Modules.Command.Presentation.MapUi
         private static void SetBar(Tile t, float share, Color tone)
         {
             t.Fill.color = tone;
-            t.Fill.fillAmount = share;   // read back by Place for the width
+            t.Fill.fillAmount = share;
         }
     }
 
-    /// <summary>In force: the economy and priority policies, stability, and the total output (politics' SURGE PRODUCTION included).</summary>
     internal sealed class FacForcePart : AvPart
     {
         private const float RowH = 20f;

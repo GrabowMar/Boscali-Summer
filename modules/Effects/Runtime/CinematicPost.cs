@@ -12,7 +12,6 @@ using Object = UnityEngine.Object;
 
 namespace BoscaliSummer.Modules.Effects.Runtime
 {
-    /// <summary>Snapshot of sun elevation, cloud shade, rain and altitude for weather-reactive grading.</summary>
     internal readonly struct CinematicAtmosphere
     {
         internal readonly bool Valid;
@@ -31,7 +30,6 @@ namespace BoscaliSummer.Modules.Effects.Runtime
             float.IsNaN(value) || float.IsInfinity(value) ? fallback : Mathf.Clamp(value, min, max);
     }
 
-    /// <summary>A reversible, client-local cinematic look using the game's own URP effects.</summary>
     internal sealed class CinematicPost
     {
         private static readonly FieldInfo GameExposure = AccessTools.Field(typeof(ExposureController), "colorAdjustments");
@@ -87,8 +85,6 @@ namespace BoscaliSummer.Modules.Effects.Runtime
                 goldenAir = golden * lowAir;
             }
 
-            // These operations precede URP's global saturation, so native G-LOC still removes their colour.
-            // No ColorAdjustments or Tonemapping: display contrast, ExposureController and G-LOC keep ownership.
             float bloomGain, targetScatter, streakScale;
             Color bloomTint;
             if (look == CinematicLook.Tactical)
@@ -179,11 +175,10 @@ namespace BoscaliSummer.Modules.Effects.Runtime
             if (bloom.active)
             {
                 float original = nativeBloom != null && nativeBloom.active ? nativeBloom.intensity.value : 0f;
-                // Dampen extra bloom when vanilla already drives heavy night bloom (night intensity ~3 vs day 0.5).
+
                 float nightDamp = Mathf.Lerp(1f, 0.25f, Mathf.InverseLerp(1.2f, 2.5f, original));
                 bloom.intensity.Override(original + bloomGain * glow * nightDamp);
-                // URP thresholds the raw HDR frame before exposure and converts this parameter from gamma.
-                // A fixed threshold would make the whole daylight sky bloom at the game's usual negative EV.
+
                 float threshold = Mathf.LinearToGammaSpace(1.2f * Mathf.Pow(2f, -exposure));
                 bloom.threshold.Override(Mathf.Max(threshold, nativeBloom != null ? nativeBloom.threshold.value : 0f));
                 bloom.scatter.Override(Mathf.Lerp(nativeBloom != null ? nativeBloom.scatter.value : 0.7f, targetScatter, strength));
@@ -233,12 +228,12 @@ namespace BoscaliSummer.Modules.Effects.Runtime
             bloom = profile.Add<Bloom>();
             vignette = profile.Add<Vignette>();
             grain = profile.Add<FilmGrain>();
-            // The game's built-in grain lookups are stripped; share the existing safe custom noise tile.
+
             grain.type.Override(FilmGrainLookup.Custom);
             grain.texture.Override(FeedCamera.Noise());
             volume = holder.AddComponent<Volume>();
             volume.isGlobal = true;
-            volume.priority = 0.8f; // Above the display grade (0.75), below native night vision (1).
+            volume.priority = 0.8f;
             volume.sharedProfile = profile;
         }
 

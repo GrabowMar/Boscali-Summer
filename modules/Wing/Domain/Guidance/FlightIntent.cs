@@ -2,7 +2,6 @@ using BoscaliSummer.Core.Math;
 
 namespace BoscaliSummer.Modules.Wing.Domain
 {
-    /// <summary>A reference trajectory point to track (world, SI).</summary>
     internal readonly struct RefState
     {
         public readonly Vec3 Pos, Vel, Acc;
@@ -29,25 +28,22 @@ namespace BoscaliSummer.Modules.Wing.Domain
         }
     }
 
-    /// <summary>What the active behaviour asks the flight pipeline to track this tick.</summary>
     internal struct FlightIntent
     {
         public RefState Ref;
         public SpeedLimits Limits;
-        /// <summary>Pilot precision 0.8–1.2; guidance time constants are divided by it (0 means 1).</summary>
+
         public float Precision;
-        /// <summary>0–1; widens the bank ceiling from 60° to 85°.</summary>
+
         public float Aggression;
-        /// <summary>Formation spacing in metres for the near-reference overtake cap; 0 disables it.</summary>
+
         public float Spacing;
         public float TerrainClearance;
-        /// <summary>The heading to face when slow (a helicopter holding a slot faces its leader's way).</summary>
+
         public bool HasHeading;
         public float HeadingDeg;
     }
 
-    /// <summary>Guidance output: commanded kinematic acceleration and velocity (world). A rotary law also sets the
-    /// heading to face (<see cref="HasHeading"/>); without one the aircraft holds its heading.</summary>
     internal struct GuidanceCommand
     {
         public Vec3 Accel, VelCmd;
@@ -56,7 +52,6 @@ namespace BoscaliSummer.Modules.Wing.Domain
         public float HeadingDeg;
     }
 
-    /// <summary>Attitude-level demand for the inner loops. EnergyRate is V·V̇/g + ḣ in m/s.</summary>
     internal struct AttitudeCommand
     {
         public float BankDeg, Nz, EnergyRate;

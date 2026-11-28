@@ -2,8 +2,6 @@ using System.Globalization;
 
 namespace BoscaliSummer.Modules.Wing.Domain
 {
-    /// <summary>What a field launch answers (spec M3 §3; WMC rebuild §SUPPLY): the type, the field and the pilot, and why the
-    /// rest did not go when the launch was cut short.</summary>
     internal static class CallWords
     {
         public static string Launched(int n, string type, string field, string pilot, string cutShort) =>

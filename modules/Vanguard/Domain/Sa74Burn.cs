@@ -2,8 +2,6 @@ using System;
 
 namespace BoscaliSummer.Modules.Vanguard.Domain
 {
-    /// <summary>The thermal flash and firestorm char only the affected land around ground zero;
-    /// strength ramps up over the first minute.</summary>
     internal static class Sa74Burn
     {
         public const float StartSeconds = 2f, FullSeconds = 60f, MaxRadius = 22000f;

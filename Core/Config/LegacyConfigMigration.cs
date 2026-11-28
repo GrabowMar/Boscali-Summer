@@ -6,9 +6,6 @@ namespace BoscaliSummer.Core.Config
     {
         public static void RemoveEntries(ConfigFile config)
         {
-            // Bind-then-remove consumes old values from BepInEx's orphan table as well as
-            // active entries, so the next save leaves a clean compact config file.
-            // The 60 fps cap only ever lowered the frame rate; removed 2026-10-13.
             BindAndRemove(config, "Performance", "FrameRateCap", false);
             BindAndRemove(config, "Smoke", "Enabled", true);
             BindAndRemove(config, "Smoke", "Strength", 1f);
@@ -33,13 +30,12 @@ namespace BoscaliSummer.Core.Config
             BindAndRemove(config, "Fires", "SpreadDistance", 62f);
             BindAndRemove(config, "Fires", "SpreadGenerations", 2);
 
-            // Replaced by BloomBoost, a multiplier on the game's own bloom (2026-09-24).
             BindAndRemove(config, "Visuals", "BloomIntensity", 0.4f);
-            // The game's own renderer already runs SSAO; the duplicate switch was dropped.
+
             BindAndRemove(config, "Visuals", "AmbientOcclusionEnabled", false);
-            // URP camera motion blur smears the whole view through the game's overlay post camera.
+
             BindAndRemove(config, "Visuals", "MotionBlurEnabled", true);
-            // Runtime point lights never reached the cockpit shaders (tested 2026-09-25).
+
             BindAndRemove(config, "Immersion", "CockpitFloodLightEnabled", true);
 
             BindAndRemove(config, "Destruction", "MaximumPersistentRuins", 256);
@@ -58,19 +54,13 @@ namespace BoscaliSummer.Core.Config
             BindAndRemove(config, "Garrisons", "StrongholdDefenseType", "auto");
             BindAndRemove(config, "Air Assault", "InfantryPerFastRope", 8);
 
-            // The sector grid moved from a fixed dimension count to cells on the map's own
-            // base grid, so the old size knob no longer means anything.
             BindAndRemove(config, "Command", "GridResolution", 32);
-            // The retired checkerboard overlay no longer reads an opacity.
+
             BindAndRemove(config, "Command", "CheckerboardOpacity", 0.08f);
 
-            // Offensives stopped charging one price for the staff work and the first wave
-            // together: the overhead and each wave slot are priced apart now. The old keys are
-            // purged rather than reused so the new defaults are not read as 60 and 40.
             BindAndRemove(config, "TheaterOps", "OperationSetupCost", 60f);
             BindAndRemove(config, "TheaterOps", "OperationCommitCost", 40f);
 
-            // The legacy director and offensive planner never ran under Living Front; their knobs went.
             BindAndRemove(config, "TheaterOps", "DirectorFactions", "PlayerFactions");
             BindAndRemove(config, "TheaterOps", "OperationOverheadCost", 25f);
             BindAndRemove(config, "TheaterOps", "OperationWaveBudget", 45f);
@@ -82,22 +72,18 @@ namespace BoscaliSummer.Core.Config
             BindAndRemove(config, "TheaterOps", "OperationHoldSeconds", 90f);
             BindAndRemove(config, "TheaterOps", "OperationAssaultSeconds", 600f);
 
-            // Support costs stopped being hand-picked constants and became vanilla-value
-            // derived. The old keys are purged rather than reused: an existing config would
-            // otherwise keep charging 10 and 8 allocation against a four-figure balance.
             BindAndRemove(config, "Support", "FortificationCost", 10f);
             BindAndRemove(config, "Support", "ArtilleryCost", 8f);
             BindAndRemove(config, "Support", "VehicleAirdrops", true);
             BindAndRemove(config, "Support", "VehicleAirdropCost", 12f);
             BindAndRemove(config, "Support", "ArtilleryDefinitionKey", string.Empty);
-            // Stations hold a fixed sector now, so there are no pass gaps left to scale.
+
             BindAndRemove(config, "Support", "OrbitGapScale", 1f);
 
-            // Purge keys from the retired synoptic weather controller and radar.
             BindAndRemove(config, "Weather", "RainEffects", true);
             BindAndRemove(config, "Weather", "RainEffectDensity", 1f);
             BindAndRemove(config, "Weather", "RainAudio", true);
-            // The SET effect pack was removed; keep obsolete values out of the live config.
+
             BindAndRemove(config, "Visuals", "Enabled", true);
             BindAndRemove(config, "Visuals", "CinematicPostFxEnabled", true);
             BindAndRemove(config, "Visuals", "BloomBoost", 1.35f);
@@ -130,21 +116,19 @@ namespace BoscaliSummer.Core.Config
             BindAndRemove(config, "Weather", "SupercellDetail", 0.6f);
             BindAndRemove(config, "Weather", "ReplaceVanillaClouds", false);
             BindAndRemove(config, "Weather", "CloudSortFudge", -100f);
-            // The moving front/cell model gave way to static weather states.
+
             BindAndRemove(config, "Weather", "TransitionIntervalMinutes", 4f);
             BindAndRemove(config, "Weather", "TransitionDurationMinutes", 2f);
             BindAndRemove(config, "Weather", "RadarRangeKm", 40f);
-            // The F11 weather cycling gave way to the Ctrl+O weather console.
+
             BindAndRemove(config, "Weather", "DebugControlsEnabled", true);
             BindAndRemove(config, "Weather", "DebugKey", "F11");
             BindAndRemove(config, "Weather", "DebugKeyRequiresCtrl", false);
-            // The weather tape replaced the stepping timeline: TapeMoves supersedes DynamicWeatherEnabled (its
-            // stored false must not freeze the tape), and the step interval and fade became constants.
+
             BindAndRemove(config, "Weather", "DynamicWeatherEnabled", true);
             BindAndRemove(config, "Weather", "StateIntervalMinutes", 5.0f);
             BindAndRemove(config, "Weather", "StateFadeSeconds", 60.0f);
 
-            // The weather overhaul's own [WeatherFronts] section is gone with the module.
             BindAndRemove(config, "WeatherFronts", "Enabled", true);
             BindAndRemove(config, "WeatherFronts", "LocalRendering", true);
             BindAndRemove(config, "WeatherFronts", "Seed", 13u);
@@ -157,7 +141,6 @@ namespace BoscaliSummer.Core.Config
             BindAndRemove(config, "WeatherFronts", "Quality", "standard");
             BindAndRemove(config, "WeatherFronts", "DebugActions", false);
 
-            // The Campaign module and its authored mission were removed; purge its gate.
             BindAndRemove(config, "Campaign", "Enabled", true);
         }
 

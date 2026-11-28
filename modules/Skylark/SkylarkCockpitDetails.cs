@@ -8,10 +8,6 @@ using UnityEngine.Rendering;
 
 namespace BoscaliSummer.Modules.Skylark
 {
-    /// <summary>
-    /// Physical cockpit controls, animated switches, gear handle, rudder pedals, annunciator cluster,
-    /// HUD collimator projector, consoles, canopy interior hardware, and balanced night instrument lighting.
-    /// </summary>
     internal sealed class SkylarkCockpitDetails : MonoBehaviour
     {
         private static readonly string[] AnnunciatorLabels = { "EV", "BST", "BAT", "DRY", "C2", "GR", "FUL", "CNP" };
@@ -27,11 +23,11 @@ namespace BoscaliSummer.Modules.Skylark
         [SerializeField] private Transform canopyLockHandle, thumbwheel, ecsToggle, navToggle;
         [SerializeField] private Transform pedalL, pedalR, pedalPlateL, pedalPlateR;
         [SerializeField] private Renderer gearKnobLed, flapLed, modeDrnLed, modePlnLed, c2TxLed;
-        [SerializeField] private Renderer[] gearWheelLeds; // F, L, R
-        [SerializeField] private Renderer[] coilChargeLeds; // 5 segments
-        [SerializeField] private Renderer[] annunciatorLeds; // 8 lamps
+        [SerializeField] private Renderer[] gearWheelLeds;
+        [SerializeField] private Renderer[] coilChargeLeds;
+        [SerializeField] private Renderer[] annunciatorLeds;
         [SerializeField] private TextMeshPro[] annunciatorTexts;
-        [SerializeField] private Renderer[] keypadLeds; // backlit keypad strip
+        [SerializeField] private Renderer[] keypadLeds;
         [SerializeField] private Light[] consoleFloods;
         [SerializeField] private int controlCount;
         private Vector3 pedalRestL, pedalRestR;
@@ -74,7 +70,6 @@ namespace BoscaliSummer.Modules.Skylark
             TMP_FontAsset font = AvType.Face(AvFace.Mono);
             int controls = 0;
 
-            // 1. HUD collimator housing & combiner lens on top of glareshield (kept below eye-line).
             Transform hud = Frame("HudProjector", root, new Vector3(0f, .435f, 2.09f), Quaternion.Euler(12f, 0f, 0f), layer);
             var hudBox = new SkylarkMeshKit.Builder();
             hudBox.Box(new Vector3(0f, -.005f, 0f), new Vector3(.21f, .026f, .11f));
@@ -91,11 +86,10 @@ namespace BoscaliSummer.Modules.Skylark
             hudKnobs.Attach("HudKnobs", hud, Vector3.zero, Quaternion.identity, Vector3.one, SkylarkMeshKit.DarkAlloy, layer, false);
             controls += 2;
 
-            // 2. Left Instrument Sub-Panel: Landing Gear Lever, N/L/R + FLAP LEDs, DRONE/PLANE Switch, AUTO/EV/HYB Dial.
             Transform leftSub = Frame("LeftSubPanel", root, new Vector3(-.392f, .148f, 1.77f), Quaternion.Euler(34f, 19f, 0f), layer);
             var leftPlate = new SkylarkMeshKit.Builder();
             leftPlate.Box(Vector3.zero, new Vector3(.136f, .112f, .014f));
-            leftPlate.Box(new Vector3(-.038f, .004f, -.009f), new Vector3(.018f, .068f, .006f)); // gear track slot
+            leftPlate.Box(new Vector3(-.038f, .004f, -.009f), new Vector3(.018f, .068f, .006f));
             leftPlate.Attach("LeftSubPlate", leftSub, Vector3.zero, Quaternion.identity, Vector3.one, SkylarkMeshKit.ConsoleDark, layer, false);
 
             gearLever = Frame("GearHandle", leftSub, new Vector3(-.038f, .006f, -.010f), Quaternion.identity, layer);
@@ -125,7 +119,6 @@ namespace BoscaliSummer.Modules.Skylark
             AddCaption(font, leftSub, "VEC   DRV", new Vector3(.018f, -.004f, -.0085f), .00070f, layer);
             controls += 3;
 
-            // 3. Right Instrument Sub-Panel: Halberd Arm + 5-Segment Capacitor Bar, Guarded C2 Mast Switch, 8-Lamp Caution Matrix.
             Transform rightSub = Frame("RightSubPanel", root, new Vector3(.392f, .148f, 1.77f), Quaternion.Euler(34f, -19f, 0f), layer);
             var rightPlate = new SkylarkMeshKit.Builder();
             rightPlate.Box(Vector3.zero, new Vector3(.136f, .112f, .014f));
@@ -157,7 +150,6 @@ namespace BoscaliSummer.Modules.Skylark
             AddCaption(font, rightSub, "COIL  C2", new Vector3(-.025f, .047f, -.0085f), .00070f, layer);
             controls += 2;
 
-            // 4. Center Pedestal: UFC Keypad, Emergency Gear T-Handle, and Yellow/Black Ejection Handle.
             Transform ped = Frame("CenterPedestal", root, new Vector3(0f, -.175f, 1.63f), Quaternion.Euler(38f, 0f, 0f), layer);
             var pedBox = new SkylarkMeshKit.Builder();
             pedBox.Box(Vector3.zero, new Vector3(.18f, .24f, .08f));
@@ -182,7 +174,6 @@ namespace BoscaliSummer.Modules.Skylark
             ejBlk.Attach("EjectPullStripes", eject, Vector3.zero, Quaternion.identity, Vector3.one, SkylarkMeshKit.ConsoleDark, layer, false);
             controls++;
 
-            // 5. Left & Right Side Consoles + Canopy Lock Lever.
             Transform leftCon = Frame("LeftConsole", root, new Vector3(-.53f, -.10f, 1.54f), Quaternion.Euler(10f, 0f, -15f), layer);
             var lcMesh = new SkylarkMeshKit.Builder();
             lcMesh.Box(Vector3.zero, new Vector3(.12f, .03f, .44f));
@@ -215,7 +206,6 @@ namespace BoscaliSummer.Modules.Skylark
             knobKit.Attach("RightConsoleDials", rightCon, Vector3.zero, Quaternion.identity, Vector3.one, SkylarkMeshKit.DarkAlloy, layer, false);
             controls += 3;
 
-            // 6. Animated Rudder Pedals with Toe Brakes in Footwell.
             var rails = new SkylarkMeshKit.Builder();
             foreach (float sx in new[] { -.17f, .17f })
             {
@@ -233,7 +223,7 @@ namespace BoscaliSummer.Modules.Skylark
                 Transform plate = Frame(name + "Plate", carriage, new Vector3(0f, .04f, 0f), Quaternion.Euler(-16f, 0f, 0f), layer);
                 var pMesh = new SkylarkMeshKit.Builder();
                 pMesh.Box(new Vector3(0f, .055f, 0f), new Vector3(.10f, .11f, .014f));
-                pMesh.Box(new Vector3(0f, .005f, -.016f), new Vector3(.10f, .016f, .030f)); // heel cup
+                pMesh.Box(new Vector3(0f, .005f, -.016f), new Vector3(.10f, .016f, .030f));
                 pMesh.Attach(name + "Face", plate, Vector3.zero, Quaternion.identity, Vector3.one, SkylarkMeshKit.ConsoleDark, layer, false);
                 return (carriage, plate);
             }
@@ -241,7 +231,6 @@ namespace BoscaliSummer.Modules.Skylark
             (pedalR, pedalPlateR) = BuildPedal("RudderPedalR", .17f);
             controls += 2;
 
-            // 7. Fan-Tilt Thumbwheel attached to Throttle grip.
             if (nodes.TryGetValue("Throttle", out Transform throttleNode))
             {
                 thumbwheel = new GameObject("ThrottleFanThumbwheel") { layer = layer }.transform;
@@ -255,7 +244,6 @@ namespace BoscaliSummer.Modules.Skylark
                 controls++;
             }
 
-            // 8. Canopy Bow Interior Mirrors, Grab Handles & Latch Hooks on Canopy_Frame_Int.
             if (nodes.TryGetValue("Canopy_Frame_Int", out Transform bowInt))
             {
                 Transform bowFrame = new GameObject("SkylarkBowDetails") { layer = layer }.transform;
@@ -268,13 +256,11 @@ namespace BoscaliSummer.Modules.Skylark
                 var mirrorGlass = new SkylarkMeshKit.Builder();
                 foreach (float sx in new[] { -.34f, .34f })
                 {
-                    // High upper-bow rear-view mirror housings (clear of forward HUD sightline).
                     Vector3 mPos = new Vector3(sx, .80f, 1.72f);
                     Quaternion mRot = Quaternion.Euler(14f, sx < 0 ? 18f : -18f, 0f);
                     bowKit.Box(mPos, new Vector3(.10f, .042f, .022f), mRot);
                     mirrorGlass.Box(mPos + mRot * new Vector3(0f, 0f, -.011f), new Vector3(.086f, .030f, .004f), mRot);
 
-                    // Side grab handles & sill latch hooks.
                     float hx = sx < 0 ? -.49f : .49f;
                     bowKit.Cylinder(new Vector3(hx, .42f, 1.38f), new Vector3(hx, .42f, 1.56f), .011f, .011f, 8);
                     bowKit.Box(new Vector3(hx, .39f, 1.38f), new Vector3(.024f, .045f, .022f));
@@ -285,7 +271,6 @@ namespace BoscaliSummer.Modules.Skylark
                 mirrorGlass.Attach("CanopyBowMirrors", bowFrame, Vector3.zero, Quaternion.identity, Vector3.one, SkylarkMeshKit.Chrome, layer, false);
             }
 
-            // 9. Console & Footwell Flood Lights (cockpitLayer only, soft slate-cyan glow so night cockpit reads cleanly).
             consoleFloods = new Light[2];
             for (int i = 0; i < 2; i++)
             {
@@ -403,7 +388,6 @@ namespace BoscaliSummer.Modules.Skylark
             float dt = Time.deltaTime;
             bool powered = !aircraft.disabled && aircraft.Ignition && cockpitPart != null && !cockpitPart.IsDetached();
 
-            // Mechanical movements (follow aircraft state smoothly).
             bool gearDown = aircraft.gearState == LandingGear.GearState.LockedExtended || aircraft.gearState == LandingGear.GearState.Extending;
             gearPos = Mathf.MoveTowards(gearPos, gearDown ? 1f : 0f, dt * 6f);
             if (gearLever != null) gearLever.localRotation = Quaternion.Euler(Mathf.Lerp(-26f, 26f, gearPos), 0f, 0f);

@@ -5,10 +5,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.CombatAdjust.Runtime
 {
-    /// <summary>
-    /// Armour smoke. Every peer judges the same missiles with the same seeded rolls and pops the same clouds; the host's clouds are the ones
-    /// that blind seekers (<see cref="Blind"/>) and eyes (<see cref="Blocks"/>). Clouds are kept as GlobalPositions (floating origin).
-    /// </summary>
     internal sealed class SmokeField
     {
         public const int Charges = 2, MaxClouds = 16;
@@ -37,7 +33,6 @@ namespace BoscaliSummer.Modules.CombatAdjust.Runtime
 
         public bool Any { get; private set; }
 
-        /// <summary>Every peer, 5 Hz: judge new threats once, pop due smoke, retire spent clouds.</summary>
         public void Trigger(MissileBook book, float now)
         {
             foreach (Missile m in book.Live)
@@ -72,7 +67,6 @@ namespace BoscaliSummer.Modules.CombatAdjust.Runtime
             }
         }
 
-        /// <summary>Host, 10 Hz: a laser/TV/IR missile whose line to its target crosses a cloud aims 20-50 m off while blocked, plus 1 s.</summary>
         public void Blind(MissileBook book, float now)
         {
             foreach (Missile m in book.Live)

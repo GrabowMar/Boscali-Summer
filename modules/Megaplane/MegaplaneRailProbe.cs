@@ -96,7 +96,7 @@ namespace BoscaliSummer.Modules.Megaplane
                 aircraft.SetActiveStation(station.Number);
                 rail.Turret.SetVector(aircraft.transform.TransformDirection(Quaternion.Euler(14f, Convert.ToSingle(bearing), 0f) * Vector3.forward));
             }
-            // Hit the native trigger even while cycling to verify the mount rejects it mechanically.
+
             if (args.ContainsKey("fire")) station.Fire(aircraft, rail.Turret.GetTarget());
             Vector3 aim = rail.NativeAim;
             return new

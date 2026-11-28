@@ -3,17 +3,10 @@ using System.Text;
 
 namespace BoscaliSummer.Modules.Weather.Domain
 {
-    /// <summary>
-    /// The METAR-style line of the ENV screen (spec 8.4), derived only from the active layers at a point: each layer's cover to
-    /// oktas (under 0.05 none, under 0.19 FEW, under 0.44 SCT, under 0.81 BKN, else OVC) and its base in hundreds of feet, lowest
-    /// first, then the weather (-RA, RA, +RA by rate; TS where lightning is active). No hand-written string per sky.
-    /// On a map with a climate the precipitation reads SN at freezing surface air and the line ends with the temperature group ("M09/M12").
-    /// </summary>
     internal static class WeatherMetar
     {
         public const float FeetPerMetre = 3.28084f;
 
-        /// <summary>FEW, SCT, BKN or OVC for a layer cover; empty under 0.05.</summary>
         public static string Oktas(float cover)
         {
             if (cover < 0.05f) return "";
@@ -23,7 +16,6 @@ namespace BoscaliSummer.Modules.Weather.Domain
             return "OVC";
         }
 
-        /// <summary>A base height in hundreds of feet, three digits, capped at 999.</summary>
         public static string Height(float metres)
         {
             int hundreds = (int)Math.Round(Math.Max(0f, metres) * FeetPerMetre / 100f);

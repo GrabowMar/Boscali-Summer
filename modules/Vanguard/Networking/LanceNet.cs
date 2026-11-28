@@ -13,31 +13,21 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.Vanguard.Networking
 {
-    /// <summary>
-    /// Owner client to server. Level is the held charge (Charge) or the requested raw power (Release), 0..255. Count is the
-    /// number of slugs a Release volley fired (one per pod of the station; the server clamps it to the pods it knows).
-    /// </summary>
     [NetworkMessage]
     internal struct LanceIntent
     {
         public byte Protocol, Station, Kind, Level, Count;
     }
 
-    /// <summary>Server to clients: another pod's charge / shot / cancel for visuals, and the through-shot beam.</summary>
     [NetworkMessage]
     internal struct LanceFx
     {
         public byte Protocol;
         public uint ShooterId;
         public byte Station, Kind, Level, Heat, Hits;
-        public float Ax, Ay, Az, Bx, By, Bz; // Beam only: global positions
+        public float Ax, Ay, Az, Bx, By, Bz;
     }
 
-    /// <summary>
-    /// LANCE wire. The owner tells the server its held charge (4 Hz) and its release; the server bounds the claim by its
-    /// own bank clock and heat (LanceServer), then tells everyone the confirmed power so every peer shows the same pod.
-    /// Damage never rides the wire: it is decided where the vanilla hit claim lands (the server).
-    /// </summary>
     internal sealed class LanceNet : MonoBehaviour, ISceneService
     {
         internal const byte ProtocolVersion = 2;
@@ -112,8 +102,6 @@ namespace BoscaliSummer.Modules.Vanguard.Networking
             ClientHandlers.Release();
         }
 
-        // ---- owner peer
-
         private static byte Level(float value01) => (byte)Mathf.Clamp(Mathf.RoundToInt(value01 * 255f), 0, 255);
         private static byte HeatByte(float heat) => Level(heat / 1.5f);
         private static float FromLevel(byte level) => level / 255f;
@@ -126,7 +114,6 @@ namespace BoscaliSummer.Modules.Vanguard.Networking
             else SendIntent(pod, IntentCharge, charge01);
         }
 
-        /// <summary>Client owner: the raw (pre-derate) power it held and how many slugs the station fired; the server applies its own bound and heat.</summary>
         public static void SendRelease(LancePod pod, float requested01, int count) => SendIntent(pod, IntentRelease, requested01, count);
 
         public static void SendCancel(LancePod pod)
@@ -147,9 +134,6 @@ namespace BoscaliSummer.Modules.Vanguard.Networking
             });
         }
 
-        // ---- server
-
-        /// <summary>Server-owned pod (host or AI) fired: tell everyone the shot power.</summary>
         public static void ServerShot(LancePod pod, float power01) =>
             Broadcast(new LanceFx { Kind = FxShot, ShooterId = pod.Aircraft.persistentID.Id, Station = pod.Station.Number, Level = Level(power01), Heat = HeatByte(pod.Heat) });
 
@@ -169,14 +153,14 @@ namespace BoscaliSummer.Modules.Vanguard.Networking
             if (server == null || !server.Active) return;
             fx.Protocol = ProtocolVersion;
             server.SendToAll(fx, authenticatedOnly: true, excludeLocalPlayer: true);
-            Apply(fx); // the host is excluded from SendToAll
+            Apply(fx);
         }
 
         private void ReceiveIntent(INetworkPlayer sender, LanceIntent intent)
         {
             if (intent.Protocol != ProtocolVersion || !sender.IsAuthenticated ||
                 !sender.TryGetPlayer<Player>(out Player player) || player == null) return;
-            Aircraft aircraft = player.Aircraft; // never taken from the message
+            Aircraft aircraft = player.Aircraft;
             if (aircraft == null || aircraft.disabled || intent.Station >= aircraft.weaponStations.Count) return;
             WeaponStation station = aircraft.weaponStations[intent.Station];
             int pods = LanceService.AttachedIn(station);
@@ -186,9 +170,6 @@ namespace BoscaliSummer.Modules.Vanguard.Networking
             uint id = aircraft.persistentID.Id;
             if (intent.Kind == IntentRelease)
             {
-                // Only a loaded station can fire. The selected station is NOT checked: a dedicated server never receives the
-                // owner's RpcSetActiveStation, so its weaponManager.currentWeaponStation would reject honest shots. The slugs
-                // per volley claimed are bounded by the pods the server sees.
                 if (station.Ammo <= 0)
                 {
                     VanguardStats.Bump("lance.rejected");
@@ -203,8 +184,6 @@ namespace BoscaliSummer.Modules.Vanguard.Networking
             else if (intent.Kind == IntentCancel)
                 Broadcast(new LanceFx { Kind = FxCancel, ShooterId = id, Station = intent.Station });
         }
-
-        // ---- every peer
 
         private void ReceiveFx(INetworkPlayer sender, LanceFx fx)
         {
@@ -225,8 +204,8 @@ namespace BoscaliSummer.Modules.Vanguard.Networking
                     LanceService.Notice(HudTone.Info, "THROUGH-SHOT  x" + fx.Hits);
                 return;
             }
-            List<LancePod> pods = LanceService.PodsIn(aircraft, fx.Station); // every pod of the station shows the same charge and shot
-            if (pods.Count == 0 || aircraft.LocalSim) return; // the owner already drew its own pods
+            List<LancePod> pods = LanceService.PodsIn(aircraft, fx.Station);
+            if (pods.Count == 0 || aircraft.LocalSim) return;
             float now = Time.time;
             foreach (LancePod pod in pods)
             {
@@ -249,7 +228,6 @@ namespace BoscaliSummer.Modules.Vanguard.Networking
 
         private static bool Finite(GlobalPosition p) => float.IsFinite(p.x + p.y + p.z);
 
-        // Counterplay for the victim: a hostile pod charged past 70 % within 3.5 km and pointing within 6 deg of us.
         private static void Cue(LancePod pod, Aircraft shooter, float charge, float now)
         {
             if (charge < 0.7f || now < nextCue || GameManager.IsHeadless || !GameManager.GetLocalAircraft(out Aircraft me) || me == shooter ||

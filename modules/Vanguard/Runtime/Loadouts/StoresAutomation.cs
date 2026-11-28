@@ -9,8 +9,6 @@ using static BoscaliSummer.Core.Diagnostics.AutomationArgs;
 
 namespace BoscaliSummer.Vanguard
 {
-    // ---- runtime stores (tests/ingame/vg-stores.json): put TORCH / SUNSPEAR / STORMCELL / WATCHTOWER / MANTA on live jets
-    // through their real stations, freeze-frame close-ups of the mounts, and fire a store's station the way the trigger does.
     public static partial class VanguardAutomation
     {
         private static readonly string[] RuntimeKeys =
@@ -66,7 +64,6 @@ namespace BoscaliSummer.Vanguard
             return result;
         }
 
-        // Fills the free stations that offer each store, in the order given; a station the loadout blocks (a MANTA's partner) is skipped.
         private static Dictionary<string, object> StoresEquip(Aircraft craft, string keys)
         {
             if (craft == null || craft.weaponManager == null) return Failure("VanguardAutomation", "stores", "no such aircraft");
@@ -94,7 +91,7 @@ namespace BoscaliSummer.Vanguard
                 if (loadout.weapons[i] == null && sets[i].BlockedByOtherHardpoint(loadout)) blocked.Add(sets[i].name);
                 layout.Add(i + " " + sets[i].name + " [" + string.Join("/", RuntimeKeys.Where(k => sets[i].weaponOptions.Contains(RuntimeStores.Mount(k)))) + "]");
             }
-            // A store that does not fit is reported, not failed: the scenario hangs it on another jet.
+
             return new Dictionary<string, object>
             {
                 ["ok"] = true, ["aircraft"] = craft.definition.unitName, ["placed"] = string.Join("; ", placed), ["placedCount"] = placed.Count,
@@ -102,12 +99,11 @@ namespace BoscaliSummer.Vanguard
             };
         }
 
-        // Freezes the game (Time.timeScale 0) and parks a free camera on the unit: a 200 m/s jet stands still for the capture.
         private static Dictionary<string, object> StoresLook(Unit unit, string angle, float distance)
         {
             CameraStateManager camera = SceneSingleton<CameraStateManager>.i;
             if (camera == null) return Failure("VanguardAutomation", "stores", "no camera");
-            if (unit == null) return new Dictionary<string, object> { ["ok"] = true, ["looked"] = false }; // not out yet: the capture shows the last view
+            if (unit == null) return new Dictionary<string, object> { ["ok"] = true, ["looked"] = false };
             Transform t = unit.transform;
             Vector3 offset;
             switch (angle)
@@ -115,7 +111,7 @@ namespace BoscaliSummer.Vanguard
                 case "side": offset = t.right * distance + t.up * (distance * 0.15f); break;
                 case "front": offset = t.forward * distance - t.up * (distance * 0.25f) + t.right * (distance * 0.35f); break;
                 case "rear": offset = -t.forward * distance + t.up * (distance * 0.2f) + t.right * (distance * 0.45f); break;
-                default: offset = -t.up * (distance * 0.55f) + t.right * (distance * 0.75f) + t.forward * (distance * 0.35f); break; // below, front quarter
+                default: offset = -t.up * (distance * 0.55f) + t.right * (distance * 0.75f) + t.forward * (distance * 0.35f); break;
             }
             Time.timeScale = 0f;
             GlobalPosition at = unit.GlobalPosition() + offset;
@@ -136,12 +132,10 @@ namespace BoscaliSummer.Vanguard
             return null;
         }
 
-        // The trigger's path: select the store's station, aim it at the target, WeaponManager.Fire. A laser has to be held, so
-        // "seconds" keeps pressing every physics step.
         private static Dictionary<string, object> StoresFire(Aircraft craft, string key, Unit target, float seconds)
         {
             WeaponStation station = StationOf(craft, key);
-            // Reported, not failed, so the rest of a showcase still runs; the scenario's checks catch it.
+
             if (station == null) return new Dictionary<string, object> { ["ok"] = true, ["fired"] = 0, ["error"] = key + " has no station on " + (craft != null ? craft.unitName : "nothing") };
             craft.weaponManager.ClearTargetList();
             if (target != null) craft.weaponManager.AddTargetList(target);
@@ -166,7 +160,7 @@ namespace BoscaliSummer.Vanguard
             status["torchThrust"] = thrust;
             PowerSupply power = craft.GetPowerSupply();
             Missile manta = FindManta();
-            // SUNSPEAR diagnostics: a vanilla Laser fires only when its own forward can be turned onto the target within maxAngle.
+
             Laser laser = craft.GetComponentsInChildren<Laser>(true).FirstOrDefault();
             Aircraft target = FindAircraft("Primeva");
             if (laser != null)
@@ -191,7 +185,6 @@ namespace BoscaliSummer.Vanguard
             };
         }
 
-        /// <summary>Holds the trigger (the active station's WeaponManager.Fire every physics step) until a game time, then goes.</summary>
         private sealed class TriggerHold : MonoBehaviour
         {
             public float Until;

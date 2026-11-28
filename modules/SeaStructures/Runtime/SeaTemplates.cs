@@ -12,10 +12,6 @@ using UnityEngine;
 
 namespace BoscaliSummer.Modules.SeaStructures.Runtime
 {
-    /// <summary>
-    /// Meshes and one shared material per model. Version 2 models use embedded albedo, tangent normal and surface
-    /// atlases; legacy models retain their palette/shade ramp. Damaged sections keep the same UVs and material.
-    /// </summary>
     internal static class SeaArt
     {
         private const int Column = 4, Rows = 32;
@@ -23,7 +19,6 @@ namespace BoscaliSummer.Modules.SeaStructures.Runtime
         private static readonly Dictionary<int, Mesh> Full = new Dictionary<int, Mesh>();
         private static Texture2D detailAlbedo, detailNormal;
 
-        /// <summary>Point the domain at the embedded model files (idempotent).</summary>
         public static void Bind()
         {
             if (SeaLayouts.Source == null)
@@ -69,7 +64,7 @@ namespace BoscaliSummer.Modules.SeaStructures.Runtime
                 {
                     if (detailAlbedo == null) detailAlbedo = Atlas("Sea", "detail_albedo", true, true);
                     if (detailNormal == null) detailNormal = Atlas("Sea", "detail_normal", true, true);
-                    // Opaque base alpha stores the material mask: glass and tiny palette fittings receive no grain.
+
                     material.SetTexture("_DetailMask", albedo);
                     material.SetTexture("_DetailAlbedoMap", detailAlbedo);
                     material.SetTexture("_DetailNormalMap", detailNormal);
@@ -82,7 +77,7 @@ namespace BoscaliSummer.Modules.SeaStructures.Runtime
                     }
                     else
                     {
-                        material.SetFloat("_UVSec", 0f); // Standard uses UV0 and its unscaled multiply-by-two variant.
+                        material.SetFloat("_UVSec", 0f);
                         material.EnableKeyword("_DETAIL_MULX2");
                     }
                     if (material.HasProperty("_Surface")) material.SetFloat("_Surface", 0f);
@@ -118,8 +113,7 @@ namespace BoscaliSummer.Modules.SeaStructures.Runtime
                 throw new InvalidDataException("invalid " + size + "px sea texture " + resource);
             }
             texture.Apply(true, false);
-            // Native GPU compression keeps the colour/mask atlases small. Preserve normal gradients instead
-            // of feeding an RGB normal map through colour-block compression; its alpha stays 1 for URP RG/AG unpacking.
+
             if (!map.EndsWith("normal") && SystemInfo.SupportsTextureFormat(TextureFormat.DXT5)) texture.Compress(true);
             texture.Apply(false, true);
             return texture;
@@ -131,7 +125,7 @@ namespace BoscaliSummer.Modules.SeaStructures.Runtime
             {
                 name = "BoscaliSummer.Sea.Ramp", hideFlags = HideFlags.HideAndDontSave, wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear
             };
-            // Use the same palette UVs for surface response: glazing, bare steel and matte paint remain one draw material.
+
             surface = new Texture2D(layout.Paints * Column, 1, TextureFormat.RGBA32, false, true)
             {
                 name = "BoscaliSummer.Sea.Surface", hideFlags = HideFlags.HideAndDontSave,
@@ -154,7 +148,6 @@ namespace BoscaliSummer.Modules.SeaStructures.Runtime
             ramp.Apply(false, true);
         }
 
-        /// <summary>The undamaged mesh of a section, shared.</summary>
         public static Mesh Whole(SeaLayout layout, int section)
         {
             int key = (int)layout.Kind * 1000 + section;
@@ -164,7 +157,6 @@ namespace BoscaliSummer.Modules.SeaStructures.Runtime
             return mesh;
         }
 
-        /// <summary>The undamaged mesh of one damage point.</summary>
         public static Mesh Point(SeaLayout layout, SeaSection section, SeaPointPlan point, int index)
         {
             return ToMesh(SeaMesh.Point(section, point.Pieces, 1f), layout.Key + ":p" + index);
@@ -184,18 +176,10 @@ namespace BoscaliSummer.Modules.SeaStructures.Runtime
         }
     }
 
-    /// <summary>
-    /// The two structure prefabs. Each is a vanilla warship cloned at runtime and refitted: its hull parts become the
-    /// structure's sections (moved, re-boxed, given a mesh built in code), its turrets move onto the hardpoints and keep
-    /// their own models, and the hull is pinned in place. Everything that matters in a fight stays the game's own: weapons,
-    /// fire control, per-part damage, sections breaking off, flooding and sinking, and their replication. Every peer builds
-    /// the same clone and registers it under a fixed prefab hash, so the host's spawn messages resolve on clients. The
-    /// clone has its own definition (definitions go over the network by Encyclopedia index).
-    /// </summary>
     internal static class SeaTemplates
     {
         public const string MeshPrefix = "BSS";
-        private static readonly int[] Hashes = { 0x42535231, 0x42534631 }; // "BSR1", "BSF1": identical on every peer
+        private static readonly int[] Hashes = { 0x42535231, 0x42534631 };
         private static readonly FieldInfo Disintegrate = AccessTools.Field(typeof(UnitPart), "disintegrateObjects");
         private static readonly FieldInfo CriticalPart = AccessTools.Field(typeof(UnitPart), "criticalPart");
         private static readonly FieldInfo Structural = AccessTools.Field(typeof(UnitPart), "structuralThreshold");
@@ -219,8 +203,6 @@ namespace BoscaliSummer.Modules.SeaStructures.Runtime
 
         public static string Donor(SeaKind kind) => DonorKeys[(int)kind];
 
-        /// <summary>Register both prefabs with this peer's client (cheap to call often). <paramref name="force"/>
-        /// re-registers after the game rebuilt its own prefab table.</summary>
         public static void EnsureRegistered(bool force = false)
         {
             NetworkManagerNuclearOption manager = GameAccess.NetworkManagerOrNull;
@@ -247,13 +229,12 @@ namespace BoscaliSummer.Modules.SeaStructures.Runtime
             SeaArt.Bind();
             Debug.Log("[SeaStructures] building templates from " + encyclopedia.ships.Count + " ships");
             holder = new GameObject("SeaStructureTemplates");
-            holder.SetActive(false); // children never wake: spawning instantiates live copies
+            holder.SetActive(false);
             UnityEngine.Object.DontDestroyOnLoad(holder);
             foreach (SeaKind kind in new[] { SeaKind.OilRig, SeaKind.SeaFort })
             {
                 try
                 {
-                    // A donor with a hull part for most sections, so each breaks off on its own; any armed ship failing that.
                     ShipDefinition donor = Pick(encyclopedia.ships, kind == SeaKind.SeaFort, 10) ?? Pick(encyclopedia.ships, kind == SeaKind.SeaFort, 6);
                     if (donor == null) { Debug.LogWarning("[SeaStructures] no warship to refit as " + kind); continue; }
                     SeaLayout layout = SeaLayouts.Of(kind);
@@ -265,7 +246,6 @@ namespace BoscaliSummer.Modules.SeaStructures.Runtime
             }
         }
 
-        /// <summary>The fort takes the frigate (else the most heavily armed escort); the rig the most lightly armed ship.</summary>
         private static ShipDefinition Pick(List<ShipDefinition> ships, bool fort, int minParts)
         {
             ShipDefinition best = null;
@@ -294,8 +274,6 @@ namespace BoscaliSummer.Modules.SeaStructures.Runtime
             Ship ship = go.GetComponent<Ship>();
             ShipPart rootPart = go.GetComponent<ShipPart>();
 
-            // What the donor carries: turret mounts (a turret with whatever sits between it and its hull part), other
-            // equipment parts (magazines, cell blocks) and the hull parts themselves.
             var mounts = new List<Transform>();
             var turretOf = new Dictionary<Transform, Transform>();
             var kinds = new Dictionary<Transform, MountKind>();
@@ -311,8 +289,7 @@ namespace BoscaliSummer.Modules.SeaStructures.Runtime
                 mounts.Add(r);
                 turretOf[r] = turret.transform;
                 bool missile = r.GetComponentInChildren<MissileLauncher>(true) != null;
-                // Frigate CMLauncher controls launchers on separate hull parts. Its transform is only fire control,
-                // so keep the controller but do not spend a physical hardpoint on it or classify it as a gun.
+
                 if (TurretStations?.GetValue(turret) is WeaponStation[] stations)
                     foreach (WeaponStation station in stations)
                         foreach (Weapon weapon in station.Weapons)
@@ -320,8 +297,7 @@ namespace BoscaliSummer.Modules.SeaStructures.Runtime
                 kinds[r] = missile ? MountKind.Missile : MountKind.Gun;
                 if (missile && r.GetComponentInChildren<Weapon>(true) == null) controllers.Add(r);
             }
-            // Preserve the actual fixed cruise launch assemblies too: these are referenced by WeaponStation rather
-            // than parented below its Turret. Leaving them on the donor hull moves their launch points into the island.
+
             foreach (MissileLauncher launcher in go.GetComponentsInChildren<MissileLauncher>(true))
             {
                 if (Under(launcher.transform, mounts)) continue;
@@ -345,7 +321,6 @@ namespace BoscaliSummer.Modules.SeaStructures.Runtime
             var kept = new List<Transform>(mounts);
             kept.AddRange(stores);
 
-            // Looks: the hull goes, the turrets stay (their top level of detail only).
             var low = new HashSet<Renderer>();
             var top = new HashSet<Renderer>();
             foreach (LODGroup group in go.GetComponentsInChildren<LODGroup>(true))
@@ -360,17 +335,14 @@ namespace BoscaliSummer.Modules.SeaStructures.Runtime
             {
                 if (!(r is MeshRenderer) && !(r is SkinnedMeshRenderer)) continue;
                 if (Under(r.transform, mounts) && (!low.Contains(r) || top.Contains(r))) continue;
-                // The flag alone does not hold (the game drives it on live units), so the renderer also loses its mesh. The
-                // renderer itself stays: the part's damage material still writes to it.
+
                 r.forceRenderingOff = true;
                 MeshFilter filter = r.GetComponent<MeshFilter>();
                 if (filter != null) filter.sharedMesh = null;
             }
 
-            // No wake: it never moves.
             foreach (WaterEffect wake in go.GetComponentsInChildren<WaterEffect>(true)) wake.gameObject.SetActive(false);
 
-            // Flatten: every mount, store and hull part hangs off the root, so "its children" means its own fittings.
             PhysicMaterial surface = null;
             foreach (Collider c in go.GetComponentsInChildren<Collider>(true))
                 if (c.sharedMaterial != null) { surface = c.sharedMaterial; break; }
@@ -379,8 +351,6 @@ namespace BoscaliSummer.Modules.SeaStructures.Runtime
             foreach (Collider c in go.GetComponentsInChildren<Collider>(true))
                 if (!Under(c.transform, kept)) UnityEngine.Object.DestroyImmediate(c);
 
-            // Hull parts to sections: the hangar to the pad, radar and lookouts up high, critical parts to what holds the
-            // structure up, the rest in order.
             int n = layout.Sections.Length;
             var assigned = new ShipPart[n];
             assigned[0] = rootPart;
@@ -392,7 +362,6 @@ namespace BoscaliSummer.Modules.SeaStructures.Runtime
             Take(layout, assigned, hull, critical.Contains, s => true);
             Take(layout, assigned, hull, p => true, s => true);
 
-            // Damage plan: one spine per section plus local detail points, identical on every peer.
             var plan = SeaDamagePlans.Of(layout.Kind);
             Debug.Log("[SeaStructures] " + layout.Key + " plan: " + plan.Count + " points");
             var spinePlan = new SeaPointPlan[n];
@@ -419,8 +388,6 @@ namespace BoscaliSummer.Modules.SeaStructures.Runtime
                 }
                 else
                 {
-                    // A section with no donor hull part of its own gets a plain spine part under the section
-                    // below it. parentUnit is set explicitly so the game never has to infer it from the tree.
                     var holder = new GameObject("BSPINE" + i);
                     holder.transform.SetParent(node[section.Parent], false);
                     holder.transform.position = section.At;
@@ -453,7 +420,7 @@ namespace BoscaliSummer.Modules.SeaStructures.Runtime
                     PointMesh(part.transform, p, "BSD", detail, section, layout, -detail.Centre);
                 }
             }
-            // Hull parts beyond the layout's sections sit inside the root's core, out of reach but still registered.
+
             for (int i = 0; i < hull.Count; i++)
             {
                 Transform t = hull[i].transform;
@@ -462,7 +429,6 @@ namespace BoscaliSummer.Modules.SeaStructures.Runtime
                 Box(t.gameObject, Vector3.zero, Vector3.one, surface);
             }
 
-            // Turrets and magazines onto the hardpoints.
             var free = new List<int>();
             for (int i = 0; i < layout.Mounts.Length; i++) free.Add(i);
             int spare = 0;
@@ -479,15 +445,12 @@ namespace BoscaliSummer.Modules.SeaStructures.Runtime
                 }
                 else
                 {
-                    // More turrets than hardpoints: double up beside the weapon hardpoints, 7 m along.
                     var weapons = new List<SeaMount>();
                     foreach (SeaMount point in layout.Mounts) if (point.Kind != MountKind.Store) weapons.Add(point);
                     SeaMount b = weapons[spare++ % weapons.Count];
                     at = new SeaMount(b.Section, b.At + new Vector3(0f, 0f, b.At.z > 0f ? -7f : 7f), b.Yaw, kind);
                 }
                 Place(mount, turretOf[mount], at, node[at.Section], fixedLaunchers.Contains(mount));
-                // VLS/cruise apertures are part of the authored structure; their donor hull mesh was not a separate
-                // weapon model. Keep native firing code and hit boxes without drawing an opaque magazine over it.
             }
             for (int i = 0; i < stores.Count; i++)
             {
@@ -502,8 +465,6 @@ namespace BoscaliSummer.Modules.SeaStructures.Runtime
                 else stores[i].position = new Vector3(4f + 2f * i, -8f, 0f);
             }
 
-            // A control-only turret owns launchers elsewhere in the hierarchy. Keep its native magazine dependencies
-            // and subscribe to each launcher's new supporting section when the serialized clone wakes on every peer.
             foreach (Transform controller in controllers)
             {
                 Turret turret = turretOf[controller].GetComponent<Turret>();
@@ -511,20 +472,17 @@ namespace BoscaliSummer.Modules.SeaStructures.Runtime
                 foreach (WeaponStation station in turret.GetWeaponStations())
                     foreach (Weapon weapon in station.Weapons)
                     {
-                        UnitPart owner = weapon.GetComponentInParent<UnitPart>(true); // the template holder is inactive
+                        UnitPart owner = weapon.GetComponentInParent<UnitPart>(true);
                         if (owner != null && !dependencies.Contains(owner)) dependencies.Add(owner);
                     }
                 TurretParts.SetValue(turret, dependencies.ToArray());
             }
 
-            // A part whose owner the game would look up through a grandparent that is no longer a part.
             foreach (UnitPart part in go.GetComponentsInChildren<UnitPart>(true))
                 if (part.parentUnit == null && (part.transform.parent == null || part.transform.parent.parent == null ||
                                                 part.transform.parent.parent.GetComponent<UnitPart>() == null))
                     part.parentUnit = ship;
 
-            // The structure's own rules replace the ship's: no part is critical, nothing breaks off as a floating body
-            // (SeaStructure removes a destroyed section in place) and the unit dies only when every section has.
             ship.criticalParts.Clear();
             foreach (UnitPart part in go.GetComponentsInChildren<UnitPart>(true))
             {
@@ -532,7 +490,6 @@ namespace BoscaliSummer.Modules.SeaStructures.Runtime
                 Structural?.SetValue(part, -1e9f);
             }
 
-            // Static, with one native vertical flight facility on the actual authored deck.
             Rigidbody body = go.GetComponent<Rigidbody>();
             if (body != null) body.constraints = RigidbodyConstraints.FreezeAll;
             int padIndex = Array.FindIndex(layout.Sections, s => s.Pad);
@@ -549,7 +506,6 @@ namespace BoscaliSummer.Modules.SeaStructures.Runtime
             return go;
         }
 
-        /// <summary>A new damage part: owner, armor and the game's damage material plumbing.</summary>
         private static void ConfigurePoint(UnitPart part, UnitPart template, SeaPointPlan point, Ship ship)
         {
             part.parentUnit = ship;
@@ -618,10 +574,9 @@ namespace BoscaliSummer.Modules.SeaStructures.Runtime
             BoxCollider box = on.AddComponent<BoxCollider>();
             box.center = centre;
             box.size = size;
-            box.sharedMaterial = surface; // the game's blast traces stop at a collider with no material
+            box.sharedMaterial = surface;
         }
 
-        /// <summary>Stand a mount on its hardpoint: pivot over the point, lowest mesh on the deck, facing the yaw.</summary>
         private static void Place(Transform mount, Transform pivot, SeaMount at, Transform section, bool preserveTilt = false)
         {
             mount.SetParent(section, true);
@@ -643,8 +598,7 @@ namespace BoscaliSummer.Modules.SeaStructures.Runtime
                 foreach (MissileLauncher launcher in mount.GetComponentsInChildren<MissileLauncher>(true))
                 {
                     hatchPlane = true;
-                    // A renderless VLS hardpoint denotes its hatch plane. The frigate's launch points are 1 m below
-                    // its controller, below even the magazine hit-box bottom; aligning that box would bury launches.
+
                     if (LaunchPoints?.GetValue(launcher) is Transform[] points && points.Length > 0)
                     {
                         foreach (Transform point in points) if (point != null) low = Mathf.Min(low, point.position.y);
@@ -659,8 +613,6 @@ namespace BoscaliSummer.Modules.SeaStructures.Runtime
             if (hatchPlane)
                 foreach (BoxCollider box in mount.GetComponentsInChildren<BoxCollider>(true))
                 {
-                    // The native VLS damage volume is the magazine below the hatches, not an invisible obstacle
-                    // above them after aligning the launch plane to the authored deck.
                     float top = box.transform.TransformPoint(box.center + Vector3.up * box.size.y * 0.5f).y;
                     box.center += box.transform.InverseTransformVector(Vector3.up * (at.At.y - top));
                 }
@@ -677,7 +629,6 @@ namespace BoscaliSummer.Modules.SeaStructures.Runtime
             return low;
         }
 
-        /// <summary>A mount or store with nothing left to see (its model was part of the hull) gets a plain dark box per hit box.</summary>
         private static void Dress(Transform mount, SeaLayout layout)
         {
             foreach (Renderer r in mount.GetComponentsInChildren<Renderer>(true))
