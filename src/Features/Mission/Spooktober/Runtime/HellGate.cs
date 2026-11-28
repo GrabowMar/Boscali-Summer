@@ -40,20 +40,6 @@ namespace BoscaliSummer.Features.Spooktober.Runtime
 
         public static IReadOnlyList<Unit> Aircraft => Air;
 
-        public static IReadOnlyList<Unit> Guards => Wardens;
-
-        public static int CleanupRequested => CleanupUnits.Count;
-        public static int CleanupRemaining
-        {
-            get
-            {
-                int count = 0;
-                foreach (Unit unit in CleanupUnits)
-                    if (unit != null && unit.gameObject.activeInHierarchy) count++;
-                return count;
-            }
-        }
-
         public static string CannotSpawn()
         {
             if (!GameAccess.IsServer()) return "HOST ONLY";

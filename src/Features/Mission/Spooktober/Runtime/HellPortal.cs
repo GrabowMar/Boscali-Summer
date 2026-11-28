@@ -23,10 +23,6 @@ namespace BoscaliSummer.Features.Spooktober.Runtime
         internal bool AuthoredEffects { get; private set; }
         internal int ParticleBudget { get; private set; }
         internal int EffectSystems => effects.Count;
-        internal int ParticleCount
-        {
-            get { int count = 0; foreach (ParticleSystem effect in effects) if (effect != null) count += effect.particleCount; return count; }
-        }
 
         private HellPortal(Vector3 worldPos, Quaternion facing, float radius)
         {

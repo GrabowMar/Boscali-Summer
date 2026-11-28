@@ -57,30 +57,6 @@ namespace BoscaliSummer.Features.Spooktober.Runtime
         internal static int MaxFootprintProbes { get; private set; }
         internal static int ScheduledTargets => Scheduled.Count;
         internal static int DiscoveryPending => Discovery.Count + Preparation.Count;
-        internal static int TouchedPending
-        {
-            get
-            {
-                int count = 0;
-                foreach (var entry in Due)
-                {
-                    if (entry.due > Time.time) break;
-                    Job job = DueJobs[entry.serial];
-                    if (Live(job.Field) && job.Target.Subject != null && !Attempted.Contains(job.Target.Id)) count++;
-                }
-                return count;
-            }
-        }
-        internal static int SurvivingTouched
-        {
-            get
-            {
-                int count = 0;
-                foreach (int id in Attempted)
-                    if (Targets.TryGetValue(id, out Target target) && Alive(target.Subject)) count++;
-                return count;
-            }
-        }
 
         internal static void Register(HellTerritory.Zone zone)
         {

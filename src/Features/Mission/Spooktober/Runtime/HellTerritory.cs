@@ -55,14 +55,6 @@ namespace BoscaliSummer.Features.Spooktober.Runtime
         internal static int Captured { get; private set; }
         internal static int Liberated { get; private set; }
         internal static int Textured => Dressed.Count;
-        internal static int InfectionFields
-        {
-            get { int count = 0; foreach (Zone zone in Active) if (zone.Infection != null && zone.Ground != null) count++; return count; }
-        }
-        internal static int InfectionGrowing
-        {
-            get { int count = 0; foreach (Zone zone in Active) if (zone.Infection != null && Age(zone) < HellInfection.Duration) count++; return count; }
-        }
         internal static int InfectionMeshBuilds => infectionMeshBuilds;
         internal static float BreachAge => Age(breach);
         internal static bool BreachGrowing => breach?.Infection != null && BreachAge < HellInfection.Duration;
@@ -70,22 +62,6 @@ namespace BoscaliSummer.Features.Spooktober.Runtime
         internal static int BreachMeshBuilds => breach?.MeshBuilds ?? 0;
         internal static int BreachRoadSamples => breach?.RoadSamples ?? 0;
         internal static int BreachMeshId => breach?.Mesh != null ? breach.Mesh.GetInstanceID() : 0;
-        internal static float BreachCoverage
-        {
-            get
-            {
-                if (breach?.Infection == null) return 0f;
-                float sum = 0f, age = BreachAge;
-                for (int z = 0; z < HellInfection.Side; z++)
-                    for (int x = 0; x < HellInfection.Side; x++)
-                    {
-                        var sample = breach.Infection.Sample(x * 2f / (HellInfection.Side - 1) - 1f, z * 2f / (HellInfection.Side - 1) - 1f);
-                        float shown = Mathf.Clamp01((age - sample.Arrival * (HellInfection.Duration - 2f)) * .5f);
-                        sum += sample.Coverage * shown * shown * (3f - 2f * shown);
-                    }
-                return sum / (HellInfection.Side * HellInfection.Side);
-            }
-        }
         private static float Age(Zone zone) => zone?.Infection == null ? 0f : HellInfection.Phase(Time.time, zone.InfectionBorn) * HellInfection.Duration;
 
         internal static void Frame(float now)
@@ -289,20 +265,6 @@ namespace BoscaliSummer.Features.Spooktober.Runtime
                 {
                     foreach (List<(VehicleDepot depot, float distance)> list in lists) list.RemoveAll(entry => entry.depot == depot);
                     if (depot.NetworkHQ != null) depot.NetworkHQ.AddDepot(depot);
-                }
-        }
-
-        internal static void DepotReadout(out int owned, out int stale)
-        {
-            owned = stale = 0;
-            var counted = new HashSet<VehicleDepot>();
-            foreach (FactionHQ hq in DepotOwners())
-                foreach ((VehicleDepot depot, float distance) entry in Depots(hq))
-                {
-                    VehicleDepot depot = entry.depot;
-                    if (depot == null) continue;
-                    if (depot.NetworkHQ != hq) stale++;
-                    else if (HellSide.Side.Owns(hq) && counted.Add(depot)) owned++;
                 }
         }
 
