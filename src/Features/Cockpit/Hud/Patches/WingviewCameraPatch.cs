@@ -13,8 +13,8 @@ namespace BoscaliSummer.Features.Hud.Patches
         {
             try
             {
-                if (cam.currentState != __instance) return;
-                HudBoard.Instance?.TickWingview(cam, ref ___panView, ref ___tiltView, ___viewDistAdjust, ___lookAtTargetLerp);
+                if (cam.currentState != __instance || HudBoard.Instance == null) return;
+                HudBoard.Instance.TickWingview(cam, ref ___panView, ref ___tiltView, ___viewDistAdjust, ___lookAtTargetLerp);
             }
             catch (Exception e)
             {

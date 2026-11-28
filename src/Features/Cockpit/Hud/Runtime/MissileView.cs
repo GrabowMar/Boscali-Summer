@@ -178,7 +178,7 @@ namespace BoscaliSummer.Features.Hud.Runtime
 
             public override void EnterState(CameraStateManager cam)
             {
-                cam.followingUnit?.SetDoppler(false);
+                if (cam.followingUnit != null) cam.followingUnit.SetDoppler(false);
                 cam.cameraPivot.SetParent(Datum.origin);
                 cam.transform.SetParent(cam.cameraPivot);
                 cam.transform.localPosition = Vector3.zero;

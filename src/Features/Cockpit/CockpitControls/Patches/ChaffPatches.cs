@@ -60,7 +60,8 @@ namespace BoscaliSummer.Features.CockpitControls.Patches
     {
         private static void Postfix(CountermeasureManager __instance, ref Countermeasure __result)
         {
-            Countermeasure chaff = ChaffDispenser.Instance?.SelectedFor(__instance);
+            ChaffDispenser dispenser = ChaffDispenser.Instance;
+            Countermeasure chaff = dispenser != null ? dispenser.SelectedFor(__instance) : null;
             if (chaff != null) __result = chaff;
         }
     }

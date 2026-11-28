@@ -143,11 +143,12 @@ namespace BoscaliSummer.Features.Radio.Runtime
                     AddUnique(clips, clipIds, tactical);
 
                     if (!selectStationSeeds) continue;
+                    AudioClip seed = strategic != null ? strategic : tactical != null ? tactical : start;
                     string name = faction.factionName ?? string.Empty;
                     if (agrapol == null && name.IndexOf("Boscali", StringComparison.OrdinalIgnoreCase) >= 0)
-                        agrapol = strategic ?? tactical ?? start;
+                        agrapol = seed;
                     if (maris == null && name.IndexOf("Primeva", StringComparison.OrdinalIgnoreCase) >= 0)
-                        maris = strategic ?? tactical ?? start;
+                        maris = seed;
                 }
                 catch { }
             }

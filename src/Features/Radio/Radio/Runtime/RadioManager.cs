@@ -774,8 +774,8 @@ namespace BoscaliSummer.Features.Radio.Runtime
                     interruptedVanillaTime = audible.time;
                     interruptedVanillaLoop = audible.loop;
                 }
-                current?.Stop();
-                if (fade != current) fade?.Stop();
+                if (current != null) current.Stop();
+                if (fade != current && fade != null) fade.Stop();
             }
             catch (Exception e)
             {
@@ -796,8 +796,8 @@ namespace BoscaliSummer.Features.Radio.Runtime
                 bool audible = (current != null && current.isPlaying) ||
                                (fade != null && fade.isPlaying);
                 if (!audible) return;
-                current?.Stop();
-                if (fade != current) fade?.Stop();
+                if (current != null) current.Stop();
+                if (fade != current && fade != null) fade.Stop();
                 music.StopMusic();
             }
             catch (Exception e)

@@ -17,7 +17,7 @@ namespace BoscaliSummer.Features.Chatter.Patches
         [HarmonyPrefix]
         private static void Prefix(PersistentID killerID, PersistentID killedID)
         {
-            try { ChatterHost.Instance?.Flight?.OnKill(killerID, killedID); }
+            try { ChatterHost host = ChatterHost.Instance; if (host != null) host.Flight?.OnKill(killerID, killedID); }
             catch (Exception error) { PatchGuard.Report("Chatter.Kill", error); }
         }
     }
@@ -29,7 +29,7 @@ namespace BoscaliSummer.Features.Chatter.Patches
         private static void Prefix(Ship __instance, bool oldState, bool newState)
         {
             if (oldState || !newState) return;
-            try { ChatterHost.Instance?.Flight?.OnShipDisabled(__instance); }
+            try { ChatterHost host = ChatterHost.Instance; if (host != null) host.Flight?.OnShipDisabled(__instance); }
             catch (Exception error) { PatchGuard.Report("Chatter.Ship", error); }
         }
     }
@@ -40,7 +40,7 @@ namespace BoscaliSummer.Features.Chatter.Patches
         [HarmonyPrefix]
         private static bool Prefix(string report)
         {
-            try { return !(ChatterHost.Instance?.Flight?.TakeNotice(report) ?? false); }
+            try { ChatterHost host = ChatterHost.Instance; return host == null || !(host.Flight?.TakeNotice(report) ?? false); }
             catch (Exception error) { PatchGuard.Report("Chatter.Notice", error); return true; }
         }
     }

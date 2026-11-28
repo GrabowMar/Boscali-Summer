@@ -38,8 +38,10 @@ namespace BoscaliSummer.Features.Radio.Runtime
 
         public RadioProgram(MonoBehaviour runner, GameObject host, string name, ManualLogSource logger)
         {
-            this.runner = runner ?? throw new ArgumentNullException(nameof(runner));
-            this.host = host ?? throw new ArgumentNullException(nameof(host));
+            if (runner == null) throw new ArgumentNullException(nameof(runner));
+            if (host == null) throw new ArgumentNullException(nameof(host));
+            this.runner = runner;
+            this.host = host;
             this.name = name ?? "Program";
             this.logger = logger;
         }
