@@ -231,7 +231,7 @@
     <EmbeddedResource Include="src\Features\Mission\Spooktober\Assets\spooktober.bundle" Condition="Exists('src\Features\Mission\Spooktober\Assets\spooktober.bundle')">
       <LogicalName>BoscaliSummer.Spooktober.spooktober.bundle</LogicalName>
     </EmbeddedResource>
-    <EmbeddedResource Include="src\Features\Mission\Spooktober\Assets\hell-meshes.bin" Condition="Exists('src\Features\Mission\Spooktober\Assets\hell-meshes.bin')" LogicalName="BoscaliSummer.Spooktober.hell-meshes.bin" />
+    <EmbeddedResource Include="src\Features\Mission\Spooktober\Assets\hell-meshes.bundle" Condition="Exists('src\Features\Mission\Spooktober\Assets\hell-meshes.bundle')" LogicalName="BoscaliSummer.Spooktober.hell-meshes.bundle" />
       <EmbeddedResource Include="src\Features\Mission\Spooktober\Assets\hell-particles.bundle" Condition="Exists('src\Features\Mission\Spooktober\Assets\hell-particles.bundle')" LogicalName="BoscaliSummer.Spooktober.hell-particles.bundle" />
     <EmbeddedResource Include="src\Features\Mission\Spooktober\Assets\Dossiers\*.png" LogicalName="BoscaliSummer.Spooktober.Dossiers.%(Filename)%(Extension)" />
     <EmbeddedResource Include="src\Features\World\Weather\Assets\weatherrain.bundle" Condition="Exists('src\Features\World\Weather\Assets\weatherrain.bundle')">
