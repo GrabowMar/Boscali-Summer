@@ -10,7 +10,7 @@ using BoscaliSummer.Features.Vanguard.Runtime;
 
 namespace BoscaliSummer.Features.Vanguard.Runtime
 {
-    internal sealed partial class SkywellService : MonoBehaviour, ISceneService, ISkywellTenderView
+    internal sealed partial class SkywellService : MonoBehaviour, ISceneService
     {
         public const float FuelStockKg = 8000f;
         public const float AiEngageRange = 1500f;
@@ -101,21 +101,6 @@ namespace BoscaliSummer.Features.Vanguard.Runtime
 
         public static float FuelKg(Aircraft tanker) =>
             instance != null && tanker != null && instance.kits.TryGetValue(tanker, out Kit k) ? k.FuelKg : -1f;
-
-        internal static string StateOf(Aircraft tanker)
-        {
-            if (tanker == null) return "none";
-            if (instance != null && instance.kits.TryGetValue(tanker, out Kit kit)) return kit.State.ToString();
-            return SkywellBoard.Views.TryGetValue(tanker.persistentID.Id, out SkywellView view) ? view.State.ToString() : "none";
-        }
-
-        string ISkywellTenderView.TenderState(Aircraft tanker) => StateOf(tanker);
-
-        bool ISkywellTenderView.TryGetPosition(Aircraft tanker, out Vector3 position)
-        {
-            position = default;
-            return tanker != null && Presentation.SkywellVisuals.TenderWorld(tanker.persistentID.Id, out position);
-        }
 
         public static int Rounds(Aircraft tanker) =>
             instance != null && tanker != null && instance.kits.TryGetValue(tanker, out Kit k) ? k.Rounds : -1;
