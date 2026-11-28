@@ -91,8 +91,6 @@ namespace BoscaliSummer.Core
 
         public static BoscaliMod Start(ManualLogSource logger, ModConfiguration settings)
         {
-            GameAccess.Initialise();
-
             MissionProfile.SetDisabled(MissionProfile.Parse(settings.MissionDisabledModules.Value));
             var mod = new BoscaliMod(logger, settings);
             try

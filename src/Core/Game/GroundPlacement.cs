@@ -34,7 +34,7 @@ namespace BoscaliSummer.Core.Game
         public static bool DryGround(Vector3 desired, out Vector3 point)
         {
             point = default;
-            if (!Finite(desired) || GameAssets.i?.terrainMaterial == null) return false;
+            if (!Finite(desired) || GameAssets.i == null || GameAssets.i.terrainMaterial == null) return false;
 
             Vector3 from = desired + Vector3.up * 500f;
             RaycastHit hit = default;

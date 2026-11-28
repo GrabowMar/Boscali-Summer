@@ -32,7 +32,7 @@ namespace BoscaliSummer.Ui.Fui
                 rows[i] = factory(Rect, i);
                 rows[i].Parent = this;
                 if (startHidden) rows[i].Rect.gameObject.SetActive(false);
-                ticker?.Register(rows[i]);
+                if (ticker != null) ticker.Register(rows[i]);
             }
             prev = AvControl.Make(Rect, new AvControl.Spec("PREV", () => Go(Page - 1), AvButtonStyle.Quiet, AvIcon.ChevronLeft));
             next = AvControl.Make(Rect, new AvControl.Spec("NEXT", () => Go(Page + 1), AvButtonStyle.Quiet, AvIcon.ChevronRight, true));

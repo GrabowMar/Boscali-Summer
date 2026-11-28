@@ -100,8 +100,8 @@ namespace BoscaliSummer.Core.Game
 
         public static MFDScreen FindTemplate(VirtualMFD mfd, bool preferNative = false)
         {
-            return FindTemplate(GameAccess.GetLeftMfdScreens(mfd), preferNative) ??
-                   FindTemplate(GameAccess.GetRightMfdScreens(mfd), preferNative);
+            MFDScreen left = FindTemplate(GameAccess.GetLeftMfdScreens(mfd), preferNative);
+            return left != null ? left : FindTemplate(GameAccess.GetRightMfdScreens(mfd), preferNative);
         }
 
         public static MFDScreen FindTemplate(List<MFDScreen> screens, bool preferNative = false)

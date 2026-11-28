@@ -1,16 +1,12 @@
 using System;
-using HarmonyLib;
 using UnityEngine;
 using BoscaliSummer.Core.Contracts;
-using BoscaliSummer.Core.Util;
 
 namespace BoscaliSummer.Core.Game
 {
     internal static class CargoStationRead
     {
-        private static readonly AccessTools.FieldRef<Weapon, WeaponMount> MountRef = FieldRefs.OrNull<Weapon, WeaponMount>("mount");
-
-        public static WeaponMount Mount(Weapon weapon) => weapon != null && MountRef != null ? MountRef(weapon) : null;
+        public static WeaponMount Mount(Weapon weapon) => weapon != null ? weapon.mount : null;
 
         private static string Key(Weapon weapon) => Mount(weapon) is WeaponMount mount ? mount.jsonKey : null;
 

@@ -88,7 +88,7 @@ namespace BoscaliSummer.Ui.Fui
         {
             if (part == null) return;
             part.Owner = this;
-            Ticker?.Register(part);
+            if (Ticker != null) Ticker.Register(part);
         }
 
         public void RequestRelayout()

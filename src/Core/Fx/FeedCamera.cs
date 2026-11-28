@@ -1,4 +1,3 @@
-using HarmonyLib;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
@@ -29,7 +28,6 @@ namespace BoscaliSummer.Core.Fx
 
         public float Fps = 15f, FieldOfView = 40f;
 
-        private static readonly System.Reflection.FieldInfo GameExposure = AccessTools.Field(typeof(ExposureController), "colorAdjustments");
         private ColorAdjustments ours;
 
         private bool Hdr => true;
@@ -183,12 +181,8 @@ namespace BoscaliSummer.Core.Fx
 
         private static float Exposure()
         {
-            try
-            {
-                var game = GameExposure?.GetValue(null) as ColorAdjustments;
-                return game != null ? game.postExposure.value : 0f;
-            }
-            catch (System.Exception) { return 0f; }
+            ColorAdjustments game = ExposureController.colorAdjustments;
+            return game != null ? game.postExposure.value : 0f;
         }
 
         private static Texture2D noise;

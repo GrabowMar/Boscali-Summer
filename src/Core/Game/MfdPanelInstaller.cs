@@ -101,7 +101,8 @@ namespace BoscaliSummer.Core.Game
                     return;
                 }
 
-                MFDScreen template = MfdBezel.FindTemplate(screens, PreferNative) ?? MfdBezel.FindTemplate(mfd, PreferNative);
+                MFDScreen template = MfdBezel.FindTemplate(screens, PreferNative);
+                if (template == null) template = MfdBezel.FindTemplate(mfd, PreferNative);
                 if (template == null)
                 {
                     Release();
@@ -156,7 +157,8 @@ namespace BoscaliSummer.Core.Game
                 AvLay.Fill(host);
             }
 
-            RectTransform display = Builder(host, height) ?? host;
+            RectTransform display = Builder(host, height);
+            if (display == null) display = host;
             MFDScreen screen = root.AddComponent<MFDScreen>();
             screen.shortName = ShortName ?? id;
             screen.displayPanel = display.gameObject;

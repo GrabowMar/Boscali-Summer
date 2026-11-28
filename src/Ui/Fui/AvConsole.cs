@@ -419,7 +419,7 @@ namespace BoscaliSummer.Ui.Fui
                 AvFxPacking.Resolve(AvFxKind.Scan, AvFxDriver.Tier, AvFxDriver.ReducedMotion) == AvFxKind.None)
             {
                 scanCover.enabled = false;
-                scanFx?.Clear();
+                if (scanFx != null) scanFx.Clear();
             }
         }
 
