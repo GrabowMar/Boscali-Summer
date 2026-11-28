@@ -175,18 +175,8 @@ namespace BoscaliSummer.Features.Immersion.Visuals
             return new Glyph { Go = go, Mat = mat, Renderer = r };
         }
 
-        private static Texture2D Bake(string name, int size, System.Func<float, float, Color> pixel)
-        {
-            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false)
-                { name = "BoscaliSky" + name, wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.HideAndDontSave };
-            var px = new Color32[size * size];
-            for (int y = 0; y < size; y++)
-                for (int x = 0; x < size; x++)
-                    px[y * size + x] = pixel((x + .5f) / size * 2f - 1f, (y + .5f) / size * 2f - 1f);
-            tex.SetPixels32(px);
-            tex.Apply(false, true);
-            return tex;
-        }
+        private static Texture2D Bake(string name, int size, System.Func<float, float, Color> pixel) =>
+            TextureBake.Make("BoscaliSky" + name, size, size, (x, y) => pixel((x + .5f) / size * 2f - 1f, (y + .5f) / size * 2f - 1f));
 
         private static Color Spectrum(float x) => Color.HSVToRGB(Mathf.Lerp(0f, .78f, Mathf.Clamp01(x)), .7f, 1f);
 
