@@ -53,7 +53,7 @@ namespace BoscaliSummer.Features.Command
             AvUiSound.Route = source => { if (SoundManager.i != null) source.outputAudioMixerGroup = SoundManager.i.InterfaceMixer; };
 
             AvConsole.KeyName = code => MfdRailCatalog.For(code).Name;
-            AvConsole.PressKey = code => MfdRail.Open(code) || MfdPages.Open(code);
+            AvConsole.PressKey = code => MfdRail.Open(code) || (DynamicMap.mapMaximized && MfdPages.Open(code));
             context.AddSceneService<AvionicsSettingsBridge>(48).Configure(context.Settings.Command);
             TargetPresetRuntime.Configure(context.Settings.Command);
             context.AddSceneService<TargetPresetHotkeys>(49).Configure(context.Settings.Command);

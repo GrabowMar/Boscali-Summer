@@ -5,8 +5,6 @@ namespace BoscaliSummer.Ui.Pure
 {
     public static class BezelRegistry
     {
-        public const string Wmc = "WMC";
-
         public const string PreferredLeft = "left";
         public const string PreferredRight = "right";
 
