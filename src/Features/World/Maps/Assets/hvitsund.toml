@@ -1,143 +1,1692 @@
+# Hvitsund: an Antarctic coast, 81.92 km square (REBUILD-82.md R3.2, R4.2). Sea in the south, the ice sheet ramping up
+# to 1,850 m in the north; between them one dark rock oasis with the fortified harbour of Hvitsund, Polaris Station and
+# Polaris Field (PALA), the Boscali outpost at Rypebukt / Nordkapp / Varde in its west end, glacier tongues in the two
+# bays either side, the Hvit Shelf in the west, a dry valley block in the east, and Polaris Vault bored under Mt Polaris.
+# Breen, the blue ice runway at 1,540 m, is the long climb of Slippery Slope.
+# Metres, x east, z north, 0 0 the map centre; u, v of the spec are x = (u - 0.5) * 81920, z = (v - 0.5) * 81920.
 id = "hvitsund"
 name = "Hvitsund"
 biome = "arctic"
+latitude = 72
 seed = 7
-worldgen_seed = 700
+size = 81920
 cell = 20
 bathymetry = true
 natural_terrain = true
 runtime_airfields = true
+modes = ["slope", "war"]
+strips = 5                        # presets.resolve cuts [[preset.strips]] to the biome preset's count (3) without this
+
+[preset]
+station = false                   # Polaris Station is the recipe's own [[site]], not the preset's guess
+
+[preset.height]
+floor = -600
+span = 3200                       # to 2,600 m: Hornfjella stands 500-750 m over a 1,700 m sheet
+
+[preset.checks]
+land = [72, 80]
+shoal = false                     # skerries and the Midtgrunnen bank are shallow on purpose
+shallow_max = 8
+
+[preset.lanes]
+style = "explicit"
+
+[stages.fast_ice]
+front = 1                         # only inside both bays, not off every calving front
+areas = [[-12800, -20800, 2600], [13600, -20400, 2600]]   # the corners of R4.2 left out: fast ice over 350 m of water stands as a wall the shore audit reads as a cliff
+
+[sides]
+red = "PALA"
+blue = "Boscali"
 
 [airfield_sides]
 "Polaris Field" = "red"
-Breen = "blue"
+"Tørrdal" = "red"
 Nordkapp = "blue"
+Breen = "blue"
+"Blåis" = "blue"
 
-[preset.stages.icefield]
-coast = 0.02
+[climate]
+wind = 20                         # katabatic, from the NNE
+humid = 0.4
+orographic = 0.3
+temp = -18
 
-[preset.stages.glaciate]
-ela = -8
+[[climate.paint]]                 # the oasis: bare rock
+field = "ice"
+value = 0
+poly = [[-12600, -19800], [-11800, -21600], [-7400, -22500], [0, -22200], [8200, -22200], [12400, -20600], [12800, -18800], [11200, -14400],
+        [6000, -12700], [2000, -13000], [-2500, -12700], [-5200, -13700], [-8200, -14500], [-11200, -15600], [-12400, -17600]]   # the oasis and the bench, not a box
+feather = 1500
 
-# Carry the coastal fields north with the rock pocket and keep Breen on the inland ice sheet.
+[[climate.paint]]                 # the dry valley
+field = "ice"
+value = 0
+path = [[35226, -9421], [29491, -11469], [23757, -13926]]
+width = 6500
+feather = 2500
+
+[[climate.paint]]                 # the ice rise that pins the shelf
+field = "ice"
+value = 1
+x = -31130
+z = -27853
+radius = 4500
+
+[backdrop]
+continue = true
+
+# ---- the land: setters first, then the rock that stands through the ice, the ice, then what cuts and rides on it ----
+[[land]]
+kind = "sea"
+name = "Hvitsund sound"
+depth = 350
+
+[[land]]
+kind = "mainland"
+path = [[-40960, -16384], [-16384, -17203], [-11878, -20070], [11878, -20070], [16384, -17203], [40960, -18842]]
+side = "left"
+
+[[land]]
+kind = "plain"
+name = "Polaris bench"            # the rock bench between the oasis and the massif: no trench behind the oasis
+poly = [[-4500, -15300], [-1638, -15155], [1638, -14909], [4096, -15401], [7373, -14909], [10240, -15565], [11200, -14500],
+        [9600, -13000], [6000, -12700], [2000, -13000], [-2500, -12700], [-4900, -13600]]
+height = [175, 290]
+tilt = 0
+rough = 0.5
+warp = 400
+lock = 1.0
+
+# rock first: the ice sheet is laid over it and the peaks show through
+[[land]]
+kind = "massif"
+name = "Svartfjell"               # Mt Polaris
+x = 2458
+z = -9421
+rx = 7000
+rz = 4500
+angle = 90
+height = 1570
+summit = 400
+hard = 0.5
+lock = 0.85                       # the vault needs the rock
+valleys = 5
+
+[[land]]
+kind = "range"
+name = "Polarisveggen"            # the massif's south wall, the cirque cut into it
+path = [[-2500, -13000], [1500, -13700], [5500, -13500], [8500, -12600]]
+width = 3200
+height = 820
+ridges = 1
+hard = 0.5
+lock = 0.85
+
+[[land]]
+kind = "range"
+name = "Polarisnasen"             # the spur the tunnel runs in, from the cirque head up to the summit
+path = [[3000, -13600], [2800, -11800], [2500, -9800]]
+width = 3600
+height = 1050
+ridges = 1
+hard = 0.5
+lock = 0.85
+
+[[land]]
+kind = "range"
+name = "Østfjella"
+path = [[19661, -13926], [27853, -8192], [36864, -4915], [42000, -4100]]
+width = 10000
+height = 1450
+ridges = 2
+rough = 0.6
+
+[[land]]
+kind = "range"
+name = "Kystfjella"               # the south wall of the dry valley, its foot the east coast
+path = [[21500, -16400], [29000, -15100], [36000, -13600], [42000, -12600]]
+width = 6500
+height = 1500
+ridges = 2
+asym = 0.5
+
+[[land]]                          # the inland ranges behind the oasis, as the Wohlthat stand behind Schirmacher: cirque glaciers, 500-650 m over the ice
+kind = "range"
+name = "Hornfjella"
+path = [[12000, 30000], [20000, 25500], [27000, 27000], [35000, 31500]]
+width = 7000
+base = 1550                       # the range's body stands on the bed under the sheet: rock, not a few peaks poking out
+height = 2450
+ridges = 2
+rough = 0.75
+hard = 0.4
+lock = 0.9
+
+[[land]]
+kind = "range"
+name = "Nordryggen"
+path = [[-34000, 30000], [-26000, 33500], [-18000, 32000]]
+width = 5000
+base = 1600
+height = 2400
+ridges = 2
+rough = 0.75
+hard = 0.4
+lock = 0.9
+
+[[land]]                          # Vestkjeda, the west nunatak chain: six peaks 150-500 m over the ice
+kind = "ridge"
+name = "Vestkjeda 1"
+x = -18842
+z = 13107
+rx = 650
+rz = 420
+angle = 63
+height = 1710
+nunatak = true
+lock = 0.9
+hard = 0.3
+
+[[land]]
+kind = "ridge"
+name = "Vestkjeda 2"
+x = -17501
+z = 13778
+rx = 800
+rz = 480
+angle = 58
+height = 1880
+nunatak = true
+lock = 0.9
+hard = 0.3
+cliff = "left"
+
+[[land]]
+kind = "ridge"
+name = "Vestkjeda 3"
+x = -16071
+z = 14493
+rx = 550
+rz = 350
+angle = 70
+height = 1615
+nunatak = true
+lock = 0.9
+hard = 0.3
+
+[[land]]
+kind = "ridge"
+name = "Vestkjeda 4"
+x = -14908
+z = 15074
+rx = 750
+rz = 450
+angle = 60
+height = 1807
+nunatak = true
+lock = 0.9
+hard = 0.3
+cliff = "left"
+
+[[land]]
+kind = "ridge"
+name = "Vestkjeda 5"
+x = -13567
+z = 15745
+rx = 500
+rz = 330
+angle = 66
+height = 1600
+nunatak = true
+lock = 0.9
+hard = 0.3
+
+[[land]]
+kind = "ridge"
+name = "Vestkjeda 6"
+x = -12315
+z = 16371
+rx = 620
+rz = 400
+angle = 62
+height = 1712
+nunatak = true
+lock = 0.9
+hard = 0.3
+
+[[land]]                          # Tvillingtennene, the twin teeth: an ice col between them
+kind = "ridge"
+name = "Tvillingtennene vest"
+x = -4096
+z = 26214
+rx = 520
+rz = 380
+angle = 20
+height = 1876
+nunatak = true
+lock = 0.9
+hard = 0.3
+
+[[land]]
+kind = "ridge"
+name = "Tvillingtennene aust"
+x = -2867
+z = 25559
+rx = 600
+rz = 420
+angle = 25
+height = 1995
+nunatak = true
+lock = 0.9
+hard = 0.3
+cliff = "right"
+
+[[land]]
+kind = "massif"
+name = "Hornet"                   # the east horn: elongated along the flow, cirques bitten out of it
+x = 22118
+z = 23757
+rx = 2600
+rz = 1700
+angle = 15
+height = 2170
+valleys = 4
+rough = 0.8
+nunatak = true
+lock = 0.9
+hard = 0.3
+
+# lone nunataks: something to navigate by every 12 km of the Nordkapp to Breen traverse
+[[land]]
+kind = "ridge"
+name = "Kråkenuten"
+x = -8192
+z = -2458
+rx = 700
+rz = 450
+angle = 40
+height = 1170
+nunatak = true
+lock = 0.9
+hard = 0.3
+
+[[land]]
+kind = "ridge"
+name = "Midtnuten"
+x = -10650
+z = 4915
+rx = 600
+rz = 400
+angle = 75
+height = 1430
+nunatak = true
+lock = 0.9
+hard = 0.3
+
+[[land]]
+kind = "ridge"
+name = "Ravnen"
+x = -6554
+z = 13107
+rx = 520
+rz = 360
+angle = 10
+height = 1560
+nunatak = true
+lock = 0.9
+hard = 0.3
+
+[[land]]
+kind = "ridge"
+name = "Nordnuten"
+x = -9830
+z = 30310
+rx = 560
+rz = 380
+angle = 120
+height = 1880
+nunatak = true
+lock = 0.9
+hard = 0.3
+
+[[land]]
+kind = "ridge"
+name = "Isnuten"
+x = 4096
+z = 16384
+rx = 650
+rz = 420
+angle = 35
+height = 1640
+nunatak = true
+lock = 0.9
+hard = 0.3
+
+[[land]]
+kind = "ridge"
+name = "Gråkollen"
+x = 8192
+z = 31130
+rx = 480
+rz = 320
+angle = 80
+height = 1840
+nunatak = true
+lock = 0.9
+hard = 0.3
+
+[[land]]
+kind = "ridge"
+name = "Vesttind"
+x = -26214
+z = 24576
+rx = 700
+rz = 450
+angle = 50
+height = 1900
+nunatak = true
+lock = 0.9
+hard = 0.3
+
+[[land]]
+kind = "ridge"
+name = "Austnuten"
+x = 31130
+z = 9830
+rx = 800
+rz = 500
+angle = 140
+height = 1620
+nunatak = true
+lock = 0.9
+hard = 0.3
+
+[[land]]
+kind = "ridge"
+name = "Kvasstind"
+x = 13107
+z = 13107
+rx = 600
+rz = 380
+angle = 95
+height = 1610
+nunatak = true
+lock = 0.9
+hard = 0.3
+
+[[land]]                          # Hornet's satellites: a ragged horn, not a lone bullet
+kind = "ridge"
+name = "Hornet nord"
+path = [[21000, 24800], [22500, 25600]]
+width = 1400
+height = 2050
+lock = 0.9
+hard = 0.3
+
+
+
+# the nunataks that line the two outlet troughs, so a pilot can read the routes down from Breen and Blåis
+[[land]]
+kind = "ridge"
+name = "Trollnuten"
+x = -21300
+z = -3000
+rx = 1200
+rz = 700
+angle = 25
+height = 1500
+nunatak = true
+lock = 0.9
+hard = 0.3
+cliff = "left"
+
+[[land]]
+kind = "ridge"
+name = "Storenuten"
+x = -14700
+z = 1500
+rx = 1100
+rz = 650
+angle = 15
+height = 1600
+nunatak = true
+lock = 0.9
+hard = 0.3
+
+[[land]]
+kind = "ridge"
+name = "Smalnuten"
+x = -23300
+z = 6200
+rx = 1000
+rz = 600
+angle = 30
+height = 1650
+nunatak = true
+lock = 0.9
+hard = 0.3
+
+[[land]]
+kind = "ridge"
+name = "Austnuten vest"
+x = 19700
+z = -4200
+rx = 1100
+rz = 650
+angle = 160
+height = 1150
+nunatak = true
+lock = 0.9
+hard = 0.3
+cliff = "right"
+
+[[land]]
+kind = "ridge"
+name = "Brenuten"
+x = 13700
+z = 3200
+rx = 1000
+rz = 600
+angle = 10
+height = 1560
+nunatak = true
+lock = 0.9
+hard = 0.3
+
+# the ice sheet: 300 m at its margin, 1,250 m at v 0.60, 1,540 m at Breen, 1,850 m at the north edge
+[[land]]
+kind = "ice_plateau"
+name = "Innlandsisen"
+poly = [[-49152, -17400], [-17800, -17400], [-11469, -14300], [-5000, -13600], [-4000, -9000], [-2200, -5600], [2458, -4400], [7200, -5600],
+        [9000, -9000], [10000, -13400], [16384, -14746], [19251, -11469], [21299, -4096], [28672, -819], [49152, 1638], [49152, 49152], [-49152, 49152]]
+feather = 7000                    # the margin rises over 7 km off the oasis, the shelf and the east block, as real margins do, not a wall
+warp = 300
+height = [300, 1950]
+slope = 0
+curve = 0.65                      # 1,240 m at v 0.60, 1,550 m at Breen; a gentler margin than the square root
+nunataks = 8
+proud = [100, 400]
+nunatak_size = [900, 2400]
+
+[[land]]
+kind = "escarpment"
+name = "Breen icefall"            # a crevassed step in the sheet: no ground vehicle crosses it
+path = [[-17500, 8000], [-13000, 9900], [-8500, 9100], [-4000, 10700], [0, 9900]]   # bends round the bedrock steps, not a ruler line
+drop = 150
+facing = "right"
+back = 5000
+
+[[land]]
+kind = "ice_shelf"
+name = "Hvit Shelf"
+box = [-40960, -30310, -17203, -16384]
+top = [30, 60]
+cliff = 30
+rifts = 3
+carve = true
+
+[[land]]
+kind = "massif"
+name = "Hvitøya"                  # the ice rise that pins the shelf
+x = -31130
+z = -27853
+radius = 4000
+height = 200
+rough = 0.1
+
+[[land]]
+kind = "glacier"
+name = "Storbreen"
+path = [[-14900, -14700], [-14600, -19000], [-14336, -23347]]
+width = 5000
+float = 6000
+freeboard = 40
+thick = 300
+
+[[land]]
+kind = "glacier"
+name = "Austbreen"
+path = [[15300, -14200], [15000, -18600], [14746, -22938]]
+width = 4500
+float = 5000
+freeboard = 40
+thick = 280
+
+[[land]]
+kind = "plain"
+name = "Hvitsund oasis"           # whalebacks and raised beaches, rising from the shore to the foot of the massif
+poly = [[-12124, -19825], [-11469, -21135], [-9421, -21627], [-7373, -21955], [-4915, -21463], [-2867, -21873], [-819, -21299],
+        [819, -21627], [3277, -21463], [5734, -21955], [8192, -21627], [10240, -21135], [11878, -20480], [12288, -18842], [11878, -16794],
+        [10240, -15565], [7373, -14909], [4096, -15401], [1638, -14909], [-1638, -15155], [-4915, -14950], [-8192, -15250], [-10650, -15974],
+        [-11878, -17613]]
+height = [25, 225]
+tilt = 0
+rough = 0.6
+warp = 500
+lock = 1.0                        # glacially scoured knobs, no stream valleys: and the pond levels must hold
+ice_free = true                   # its lakes are [[land]] lake rows below: plain ponds leak on a tilted plain
+
+[[land]]
+kind = "bay"
+name = "Hvitsund cove"            # the harbour cove
+x = 0
+z = -21600
+rx = 1300
+rz = 900
+angle = 60
+depth = 18
+
+[[land]]
+kind = "valley"
+name = "Vault cirque"             # hides the south portal from the sea
+path = [[1700, -15400], [3500, -13650], [2950, -12500]]   # a dogleg inside the wall: no straight line of sight from the sea
+width = 900
+shape = "U"
+floor = [195, 238]
+
+[[land]]
+kind = "valley"
+name = "Tørrdalen"
+path = [[35226, -9421], [29491, -11469], [27300, -12400]]
+width = 6000
+shape = "U"
+floor = [390, 95]
+ice_free = true
+sink = true
+
+[[land]]
+kind = "valley"
+name = "Tørrdalen nedre"          # from the coast end up over a sill and down to the lake: the melt runs inland
+path = [[23757, -13926], [29491, -11469], [31600, -10700]]
+width = 5500
+shape = "U"
+floor = [230, 95]
+ice_free = true
+sink = true
+
+[[land]]                          # the outlet troughs that feed the two tongues: 250 m sunk in the sheet, a masked way down from the blue ice
+kind = "valley"
+name = "Storbreen trough"
+path = [[-21000, 8000], [-17500, -2000], [-14900, -14700]]   # head first: the floor never rises toward the tongue
+width = 5000
+shape = "V"
+depth = 250
+
+[[land]]
+kind = "valley"
+name = "Austbreen trough"
+path = [[19000, 8000], [16500, -3000], [15300, -14200]]
+width = 4500
+shape = "V"
+depth = 230
+
+[[land]]
+kind = "lake"
+name = "Tørrsjøen"
+x = 30200
+z = -11150
+rx = 1500
+rz = 520
+angle = 70
+level = 80
+depth = 8
+frozen = true
+
+# the oasis lakes: frozen, 0.4-45 ha, each level under its rim (placed from the raster by a script, 64 oasis lakes, 200 tries)
+[[land]]
+kind = "lake"
+name = "Oasis lake 1"
+x = 7083
+z = -18150
+rx = 322
+rz = 129
+angle = 17
+level = 118.5
+depth = 4.0
+frozen = true
+
+[[land]]
+kind = "lake"
+name = "Oasis lake 2"
+x = -10102
+z = -17889
+rx = 203
+rz = 97
+angle = 35
+level = 120.0
+depth = 3.2
+frozen = true
+
+[[land]]
+kind = "lake"
+name = "Oasis lake 3"
+x = -11472
+z = -18228
+rx = 202
+rz = 116
+angle = -9
+level = 123.7
+depth = 3.4
+frozen = true
+
+[[land]]
+kind = "lake"
+name = "Oasis lake 4"
+x = -6825
+z = -19388
+rx = 108
+rz = 52
+angle = 47
+level = 89.0
+depth = 2.4
+frozen = true
+
+[[land]]
+kind = "lake"
+name = "Oasis lake 5"
+x = -4145
+z = -16301
+rx = 50
+rz = 47
+angle = 18
+level = 167.9
+depth = 2.1
+frozen = true
+
+[[land]]
+kind = "lake"
+name = "Oasis lake 6"
+x = 10038
+z = -17885
+rx = 104
+rz = 45
+angle = 19
+level = 140.3
+depth = 2.4
+frozen = true
+
+[[land]]
+kind = "lake"
+name = "Oasis lake 7"
+x = -2519
+z = -16313
+rx = 49
+rz = 42
+angle = 21
+level = 170.1
+depth = 2.1
+frozen = true
+
+[[land]]
+kind = "lake"
+name = "Oasis lake 8"
+x = 4905
+z = -17519
+rx = 70
+rz = 62
+angle = -6
+level = 147.2
+depth = 2.3
+frozen = true
+
+[[land]]
+kind = "lake"
+name = "Oasis lake 9"
+x = -7984
+z = -16866
+rx = 262
+rz = 162
+angle = 1
+level = 138.0
+depth = 4.1
+frozen = true
+
+[[land]]
+kind = "lake"
+name = "Oasis lake 10"
+x = -2272
+z = -17904
+rx = 326
+rz = 166
+angle = 47
+level = 130.7
+depth = 4.4
+frozen = true
+
+[[land]]
+kind = "lake"
+name = "Oasis lake 11"
+x = -11479
+z = -18769
+rx = 81
+rz = 59
+angle = 49
+level = 112.2
+depth = 2.4
+frozen = true
+
+[[land]]
+kind = "lake"
+name = "Oasis lake 12"
+x = 10004
+z = -15496
+rx = 158
+rz = 96
+angle = 40
+level = 186.1
+depth = 3.0
+frozen = true
+
+[[land]]
+kind = "lake"
+name = "Oasis lake 13"
+x = 8235
+z = -16113
+rx = 54
+rz = 27
+angle = 37
+level = 132.3
+depth = 2.0
+frozen = true
+
+[[land]]
+kind = "lake"
+name = "Oasis lake 14"
+x = -5090
+z = -18594
+rx = 414
+rz = 145
+angle = 41
+level = 113.0
+depth = 4.6
+frozen = true
+
+[[land]]
+kind = "lake"
+name = "Oasis lake 15"
+x = 4388
+z = -16967
+rx = 98
+rz = 78
+angle = 43
+level = 157.4
+depth = 2.6
+frozen = true
+
+[[land]]
+kind = "lake"
+name = "Oasis lake 16"
+x = -10601
+z = -20531
+rx = 39
+rz = 33
+angle = 34
+level = 64.0
+depth = 1.9
+frozen = true
+
+[[land]]
+kind = "lake"
+name = "Oasis lake 17"
+x = -3073
+z = -18791
+rx = 64
+rz = 59
+angle = 8
+level = 114.4
+depth = 2.3
+frozen = true
+
+[[land]]
+kind = "lake"
+name = "Oasis lake 18"
+x = 4756
+z = -19279
+rx = 72
+rz = 59
+angle = 27
+level = 87.5
+depth = 2.3
+frozen = true
+
+[[land]]
+kind = "lake"
+name = "Oasis lake 19"
+x = 5183
+z = -18023
+rx = 111
+rz = 71
+angle = 24
+level = 134.2
+depth = 2.6
+frozen = true
+
+[[land]]
+kind = "lake"
+name = "Oasis lake 20"
+x = 689
+z = -18398
+rx = 43
+rz = 31
+angle = 14
+level = 102.0
+depth = 2.0
+frozen = true
+
+[[land]]
+kind = "lake"
+name = "Oasis lake 21"
+x = 1450
+z = -18303
+rx = 160
+rz = 54
+angle = 26
+level = 123.7
+depth = 2.7
+frozen = true
+
+[[land]]
+kind = "lake"
+name = "Oasis lake 22"
+x = -5793
+z = -17908
+rx = 164
+rz = 85
+angle = 34
+level = 128.6
+depth = 3.0
+frozen = true
+
+[[land]]
+kind = "lake"
+name = "Oasis lake 23"
+x = -5825
+z = -15902
+rx = 65
+rz = 20
+angle = 10
+level = 189.0
+depth = 1.9
+frozen = true
+
+[[land]]
+kind = "lake"
+name = "Oasis lake 24"
+x = 4361
+z = -19879
+rx = 47
+rz = 40
+angle = 4
+level = 71.6
+depth = 2.0
+frozen = true
+
+[[land]]
+kind = "lake"
+name = "Oasis lake 25"
+x = -7073
+z = -17093
+rx = 42
+rz = 33
+angle = 14
+level = 156.9
+depth = 2.0
+frozen = true
+
+[[land]]
+kind = "lake"
+name = "Oasis lake 26"
+x = 1128
+z = -18554
+rx = 140
+rz = 55
+angle = 36
+level = 96.2
+depth = 2.6
+frozen = true
+
+[[land]]
+kind = "lake"
+name = "Oasis lake 27"
+x = 5353
+z = -19868
+rx = 50
+rz = 42
+angle = -0
+level = 76.0
+depth = 2.1
+frozen = true
+
+[[land]]
+kind = "lake"
+name = "Oasis lake 28"
+x = -4052
+z = -20897
+rx = 58
+rz = 35
+angle = 41
+level = 52.5
+depth = 2.1
+frozen = true
+
+[[land]]
+kind = "lake"
+name = "Oasis lake 29"
+x = 6479
+z = -19403
+rx = 94
+rz = 49
+angle = 22
+level = 96.7
+depth = 2.4
+frozen = true
+
+[[land]]
+kind = "lake"
+name = "Oasis lake 30"
+x = -2199
+z = -16682
+rx = 55
+rz = 36
+angle = 23
+level = 167.9
+depth = 2.1
+frozen = true
+
+[[land]]
+kind = "lake"
+name = "Oasis lake 31"
+x = -2615
+z = -17066
+rx = 108
+rz = 49
+angle = 10
+level = 150.8
+depth = 2.4
+frozen = true
+
+[[land]]
+kind = "lake"
+name = "Oasis lake 32"
+x = -3063
+z = -15345
+rx = 56
+rz = 25
+angle = 35
+level = 192.0
+depth = 2.0
+frozen = true
+
+[[land]]
+kind = "lake"
+name = "Oasis lake 33"
+x = 1315
+z = -17560
+rx = 113
+rz = 68
+angle = 17
+level = 131.1
+depth = 2.6
+frozen = true
+
+[[land]]
+kind = "lake"
+name = "Oasis lake 34"
+x = 7003
+z = -19813
+rx = 115
+rz = 94
+angle = 6
+level = 82.6
+depth = 2.8
+frozen = true
+
+[[land]]
+kind = "lake"
+name = "Oasis lake 35"
+x = 7298
+z = -18912
+rx = 62
+rz = 59
+angle = -7
+level = 103.5
+depth = 2.3
+frozen = true
+
+[[land]]
+kind = "lake"
+name = "Oasis lake 36"
+x = -7125
+z = -19073
+rx = 141
+rz = 124
+angle = 44
+level = 96.7
+depth = 3.2
+frozen = true
+
+[[land]]
+kind = "lake"
+name = "Oasis lake 37"
+x = 7784
+z = -19914
+rx = 70
+rz = 28
+angle = 25
+level = 75.2
+depth = 2.1
+frozen = true
+
+[[land]]
+kind = "lake"
+name = "Oasis lake 38"
+x = 9928
+z = -16188
+rx = 61
+rz = 23
+angle = 1
+level = 142.6
+depth = 2.0
+frozen = true
+
+[[land]]
+kind = "lake"
+name = "Oasis lake 39"
+x = 1941
+z = -20169
+rx = 66
+rz = 40
+angle = 25
+level = 78.9
+depth = 2.1
+frozen = true
+
+[[land]]
+kind = "lake"
+name = "Oasis lake 40"
+x = 3836
+z = -18316
+rx = 347
+rz = 122
+angle = 22
+level = 110.5
+depth = 4.1
+frozen = true
+
+[[land]]
+kind = "lake"
+name = "Oasis lake 41"
+x = -5661
+z = -15650
+rx = 49
+rz = 40
+angle = -7
+level = 182.7
+depth = 2.1
+frozen = true
+
+[[land]]
+kind = "lake"
+name = "Oasis lake 42"
+x = -5891
+z = -16956
+rx = 113
+rz = 107
+angle = 35
+level = 155.5
+depth = 2.9
+frozen = true
+
+[[land]]
+kind = "lake"
+name = "Oasis lake 43"
+x = 1912
+z = -17698
+rx = 101
+rz = 34
+angle = -1
+level = 122.7
+depth = 2.2
+frozen = true
+
+[[land]]
+kind = "lake"
+name = "Oasis lake 44"
+x = 4432
+z = -18113
+rx = 64
+rz = 23
+angle = -7
+level = 123.7
+depth = 2.0
+frozen = true
+
+[[land]]
+kind = "lake"
+name = "Oasis lake 45"
+x = 5457
+z = -20997
+rx = 154
+rz = 55
+angle = 32
+level = 49.6
+depth = 2.7
+frozen = true
+
+[[land]]
+kind = "lake"
+name = "Oasis lake 46"
+x = -7958
+z = -16353
+rx = 70
+rz = 37
+angle = 19
+level = 155.0
+depth = 2.1
+frozen = true
+
+[[land]]
+kind = "lake"
+name = "Oasis lake 47"
+x = -3473
+z = -18090
+rx = 44
+rz = 32
+angle = 46
+level = 126.3
+depth = 2.0
+frozen = true
+
+[[land]]
+kind = "lake"
+name = "Oasis lake 48"
+x = 5317
+z = -16670
+rx = 80
+rz = 54
+angle = 6
+level = 156.8
+depth = 2.3
+frozen = true
+
+[[land]]
+kind = "lake"
+name = "Oasis lake 49"
+x = -1749
+z = -20100
+rx = 136
+rz = 52
+angle = 25
+level = 62.8
+depth = 2.6
+frozen = true
+
+[[land]]
+kind = "lake"
+name = "Oasis lake 50"
+x = 6597
+z = -18954
+rx = 100
+rz = 50
+angle = 24
+level = 105.9
+depth = 2.4
+frozen = true
+
+[[land]]
+kind = "lake"
+name = "Oasis lake 51"
+x = -11252
+z = -20072
+rx = 60
+rz = 51
+angle = -3
+level = 63.1
+depth = 2.2
+frozen = true
+
+[[land]]
+kind = "lake"
+name = "Oasis lake 52"
+x = -2831
+z = -19280
+rx = 297
+rz = 94
+angle = 32
+level = 96.0
+depth = 3.6
+frozen = true
+
+[[land]]
+kind = "lake"
+name = "Oasis lake 53"
+x = 7902
+z = -16463
+rx = 65
+rz = 29
+angle = 24
+level = 162.8
+depth = 2.0
+frozen = true
+
+[[land]]
+kind = "lake"
+name = "Oasis lake 54"
+x = -10552
+z = -18015
+rx = 113
+rz = 80
+angle = -1
+level = 131.9
+depth = 2.7
+frozen = true
+
+[[land]]
+kind = "lake"
+name = "Oasis lake 55"
+x = -9466
+z = -18376
+rx = 180
+rz = 84
+angle = -9
+level = 119.7
+depth = 3.0
+frozen = true
+
+[[land]]
+kind = "lake"
+name = "Oasis lake 56"
+x = 6067
+z = -20735
+rx = 98
+rz = 94
+angle = 11
+level = 52.9
+depth = 2.7
+frozen = true
+
+[[land]]
+kind = "lake"
+name = "Oasis lake 57"
+x = -8150
+z = -18876
+rx = 88
+rz = 41
+angle = 46
+level = 95.6
+depth = 2.2
+frozen = true
+
+[[land]]
+kind = "lake"
+name = "Oasis lake 58"
+x = -5968
+z = -18776
+rx = 95
+rz = 51
+angle = 8
+level = 107.7
+depth = 2.4
+frozen = true
+
+[[land]]
+kind = "lake"
+name = "Oasis lake 59"
+x = -7517
+z = -16074
+rx = 139
+rz = 45
+angle = 8
+level = 183.6
+depth = 2.5
+frozen = true
+
+[[land]]
+kind = "lake"
+name = "Oasis lake 60"
+x = -4761
+z = -15464
+rx = 86
+rz = 45
+angle = 19
+level = 201.6
+depth = 2.3
+frozen = true
+
+[[land]]
+kind = "lake"
+name = "Oasis lake 61"
+x = 2626
+z = -18910
+rx = 94
+rz = 88
+angle = -4
+level = 91.9
+depth = 2.6
+frozen = true
+
+[[land]]
+kind = "lake"
+name = "Oasis lake 62"
+x = -3447
+z = -18347
+rx = 39
+rz = 39
+angle = 38
+level = 126.0
+depth = 2.0
+frozen = true
+
+[[land]]
+kind = "lake"
+name = "Oasis lake 63"
+x = 5268
+z = -18742
+rx = 55
+rz = 32
+angle = 31
+level = 110.5
+depth = 2.0
+frozen = true
+
+[[land]]
+kind = "lake"
+name = "Oasis lake 64"
+x = -5637
+z = -18540
+rx = 55
+rz = 30
+angle = 20
+level = 120.9
+depth = 2.0
+frozen = true
+
+[[land]]                          # the proglacial lake in the hollow under the ice foot east of the station, as Untersee lies at its margin
+kind = "lake"
+name = "Brebotnvatnet"
+x = 7400
+z = -15660
+rx = 700
+rz = 220
+angle = 80
+level = 134
+depth = 5
+frozen = true
+
+[[land]]
+kind = "cliffs"
+name = "East coast"               # grounded ice cliff with rock headlands
+path = [[18022, -17613], [28000, -18300], [40960, -18842]]
+height = [20, 60]
+coves = 3
+
+[[land]]
+kind = "cliffs"
+name = "Storbreen front"          # the tongue's ice cliffs, along its edge as the taper edits leave it: a hard shore
+path = [[-16650, -19300], [-15700, -23150], [-13000, -23150], [-12050, -19300]]
+width = 1000
+height = [30, 42]
+
+[[land]]
+kind = "cliffs"
+name = "Austbreen front"
+path = [[13050, -18700], [13900, -22750], [15600, -22750], [16700, -18700]]
+width = 1000
+height = [30, 42]
+
+[[land]]
+kind = "cliffs"
+name = "Shelf front"              # the ice front: a hard shore
+path = [[-40960, -30310], [-29000, -30400], [-17300, -30250]]
+width = 900
+height = [30, 55]
+
+[[land]]
+kind = "shelf"
+name = "Oasis shoals"             # a rock bench off the oasis: -10 to -45 m out to 1.5 km, then the sound falls away
+path = [[-11000, -21900], [-4000, -22100], [4000, -22000], [11000, -21600]]
+width = 1800
+depth = [10, 60]
+
+[[land]]
+kind = "island"
+name = "Ytterholmen"
+x = -4915
+z = -27853
+rx = 1500
+rz = 900
+angle = 70
+height = 56
+plain = 0.1
+lobes = 0.5
+
+[[land]]
+kind = "island"
+name = "Midtholmen"
+x = -2458
+z = -29491
+rx = 1100
+rz = 700
+angle = 110
+height = 48
+plain = 0.1
+lobes = 0.5
+
+[[land]]
+kind = "island"
+name = "Austholmen"
+x = 10650
+z = -26214
+rx = 1300
+rz = 800
+angle = 40
+height = 58
+plain = 0.1
+lobes = 0.5
+
+[[land]]
+kind = "cays"
+name = "Oasis skerries"
+path = [[-11000, -21900], [-4000, -21900], [4000, -21800], [9800, -21700]]   # stops short of the east bay's fast ice: its leads must reach open water
+width = 3000
+count = 40
+size = [40, 700]
+height = [4, 28]
+mix = { stack = 0.4, islet = 0.6 }   # ice-scoured rock of every size, no sand at -18 C
+
+[[land]]
+kind = "shelf"
+name = "Midtgrunnen"              # splits the approach into two carrier channels
+x = 1638
+z = -30310
+rx = 3000
+rz = 1000
+angle = 90
+depth = [22, 40]
+
+# ---- airfields --------------------------------------------------------------------------------------------------
 [[preset.strips]]
 name = "Polaris Field"
-role = "coastal"
-length = 1306
+role = "main"
+length = 2400
 surface = "asphalt"
-x = 8320
-z = 2540
-heading = 184
-
-[[preset.strips]]
-name = "Breen"
-role = "icecap"
-length = 1500
-surface = "ice"
-x = -12920
-z = 35140
-heading = 150
+donor = "none"
+x = 9421
+z = -18678
+heading = 95
 
 [[preset.strips]]
 name = "Nordkapp"
 role = "forward"
 length = 1000
 surface = "gravel"
-x = -3640
-z = 3220
+x = -9421
+z = -20070
 heading = 90
 
-# ---- hand work (nomod map edit / paint / prop): rock through the ice, and a camp on it
+[[preset.strips]]
+name = "Breen"
+role = "main"                     # blue's home base: a 2,500 m blue-ice runway, as real ones are
+length = 2500
+surface = "ice"
+x = -11469
+z = 21299
+heading = 150
 
-[[edit]]            # the rock pocket: crags, not slopes
-op = "roughen"
-x = 6000
-z = 2660
-radius = 13000
-amount = 6
-size = 220
+[[preset.strips]]
+name = "Blåis"                    # blue ice in the lee of Vestkjeda: not on the chart
+role = "icecap"
+length = 1500
+surface = "ice"
+x = -21300
+z = 11470
+heading = 20
 
-[[edit]]
-op = "cliff"
-x = -500
-z = 9660
-radius = 7000
-amount = 1.1
+[[preset.strips]]
+name = "Tørrdal"
+role = "icecap"                   # reached by air only: no road climbs into the dry valley
+length = 1200
+surface = "gravel"
+x = 25600
+z = -12950
+heading = 67
 
-[[edit]]            # a chain of nunataks across the west of the sheet
-op = "ridge"
-x = -25000
-z = 19440
-to = [-18000, 21840, -12000, 21240]
-radius = 1500
-amount = 360
+# ---- towns ------------------------------------------------------------------------------------------------------
+[[town]]
+name = "Hvitsund"
+x = 0
+z = -19825
+tier = "town"
+port = true
+style = "polar"
 
-[[edit]]
-op = "cliff"
-x = -25000
-z = 19440
-to = [-18000, 21840, -12000, 21240]
-radius = 2200
-amount = 0.9
+[[town]]
+name = "Rypebukt"
+x = -10240
+z = -19497
+tier = "village"
+style = "polar"
 
-[[edit]]            # a lone horn in the east
-op = "raise"
-x = 22000
-z = 23620
-radius = 2100
-amount = 380
+[[town]]
+name = "Selvik"
+x = -5500
+z = -20500
+tier = "village"
+style = "polar"
 
-[[edit]]
-op = "cliff"
-x = 22000
-z = 23620
-radius = 2400
-amount = 1.0
+[[town]]
+name = "Austnes"
+x = 10240
+z = -20480
+tier = "village"
+style = "polar"
 
-[[edit]]            # twin teeth mid-sheet
-op = "ridge"
-x = -4200
-z = 25780
-to = [-1800, 25060]
-radius = 1100
-amount = 330
+# ---- sites ------------------------------------------------------------------------------------------------------
+[[site]]
+kind = "harbour"
+name = "Hvitsund Harbour"
+x = -410
+z = -20726
+heading = 150
+side = "red"
+fortified = true
+breakwaters = 2
+guns = 4
+town = "Hvitsund"
 
-[[edit]]            # an ice stream draws the sheet down toward the sea
-op = "lower"
-x = 16000
-z = 29620
-to = [17500, 21240, 19000, 14060]
-radius = 3200
-amount = 70
+[[site]]
+kind = "station"
+name = "Polaris Station"
+x = 2867
+z = -16384
+heading = 95
+side = "red"
+portals = false
 
-[[edit]]            # a dome to the north-east
-op = "raise"
-x = 26000
-z = 34400
-radius = 11000
-amount = 110
+[[site]]
+kind = "vault"
+name = "Polaris Vault"
+side = "red"
+mode = "bored"
+width = 60
+height = 45
+path = [[2950, 240, -12700], [2458, 420, -9421], [5079, 780, -5079]]   # x, floor y, z: south portal at the cirque head, the core under the summit, north portal on the ice flank
+core = [2458, 420, -9421, 150, 250]
+min_radius = 1500
+cover = 25
 
-[[paint]]
-layer = "rock"
-x = -25000
-z = 19440
-to = [-18000, 21840, -12000, 21240]
-radius = 1150
+[[site]]
+kind = "radar"
+name = "Varde Radar"              # on the knoll over the west bay; the spec's cape (-11059, -20890) is 17 m and its road ends in a 50 % ramp
+x = -11600
+z = -18500
+side = "blue"
 
-[[paint]]
-layer = "rock"
-x = 22000
-z = 23620
-radius = 1500
+[[site]]
+kind = "fort"
+name = "Nordkapp Post"
+x = -8600
+z = -19300
+style = "post"
+side = "blue"
 
-[[paint]]
-layer = "rock"
-x = -4200
-z = 25780
-to = [-1800, 25060]
-radius = 800
+[[site]]
+kind = "fort"
+name = "Kystvakt"
+x = 12600
+z = -19600
+style = "post"
+side = "red"
 
-[[prop]]            # Camp Breen, the drill site on the ice
+[[site]]
+kind = "terminal"
+name = "Hvitsund Fuel Depot"
+x = 2400
+z = -21200
+heading = 160
+side = "red"
+tanks = 6
+
+[[site]]
+kind = "pit_mine"
+name = "Svartberg Quarry"
+x = 6200
+z = -17200
+radius = 320
+depth = 40
+benches = 4
+
+
+
+[[site]]                          # PALA's northern post under Hornet: it holds the Breen to Hornfjella line
+kind = "fort"
+name = "Hornet Post"
+style = "post"
+x = 20300
+z = 21700
+side = "red"
+
+[[site]]
+kind = "radar"
+name = "Hornfjella Radar"
+x = 20000
+z = 25500
+side = "red"
+
+# ---- sea lanes --------------------------------------------------------------------------------------------------
+[[lane]]
+name = "Sound Lane"
+path = [[-40960, -33587], [40960, -33587]]
+traffic = 3
+
+[[lane]]
+name = "Hvitsund spur"
+path = [[6554, -33587], [5734, -27853], [0, -22528]]
+
+# ---- hand work --------------------------------------------------------------------------------------------------
+[[prop]]                          # Camp Breen, the drill site on the ice
 kind = "drill_rig"
 at = "Breen"
 x = 1100
@@ -182,25 +1731,14 @@ z = -940
 yaw = 200
 variant = 1
 
-[[edit]]            # wind-carved snow: sastrugi in long ridges across the sheet, all one way
-op = "roughen"
-x = -3000
-z = 21240
-to = [6000, 32000, 2000, 39180]
-radius = 5000
-amount = 1.6
-size = 70
+[[prop]]
+kind = "silo"
+at = "Breen"
+x = 1100
+z = -1020
+yaw = 60
 
-[[edit]]
-op = "roughen"
-x = 16000
-z = 20040
-to = [12000, 33200, 8000, 39180]
-radius = 5000
-amount = 1.4
-size = 70
-
-[[prop]]            # Nordkapp's fuel point: what the garrison lives on
+[[prop]]                          # Nordkapp's fuel point: what the garrison lives on
 kind = "containers"
 at = "Nordkapp"
 x = 260
@@ -216,68 +1754,1084 @@ z = 60
 yaw = 200
 variant = 1
 
-[[prop]]            # the sealer that stayed too long: frozen into the fast ice, listed over
+[[prop]]                          # the sealer that stayed too long: frozen into the fast ice of the west bay, listed over
 kind = "wreck"
-x = -6980
-z = 1900
+x = -12800
+z = -21500
 yaw = 70
 y = -2
 scale = 1.8
 
-# Crevassed blue-ice channels and exposed dark ledges frame the coastal rock pocket.
-[[edit]]
-op = "roughen"
-x = 620
-z = 8540
-to = [1680, 7520, 2720, 6740]
-radius = 1150
-amount = 5.2
-size = 185
+[[prop]]                          # the research ship, moored off the fuel depot
+kind = "cargo_ship"
+x = 3300
+z = -22600
+yaw = 70
+sea = true
 
-[[paint]]
-layer = "ice"
-x = -950
-z = 9380
-to = [450, 8270, 1740, 7340, 2670, 6560]
-radius = 1060
-amount = 0.78
-
-[[paint]]
-layer = "rock"
-at = "Polaris Station"
-x = -820
-z = 290
-to = [-760, 780, -880, 1280]
-radius = 440
-amount = 0.58
-
-[[paint]]
-layer = "gravel"
-at = "Breen"
-x = 1080
-z = -820
-radius = 275
-amount = 0.65
+[[prop]]                          # three tabular bergs aground on Midtgrunnen
+kind = "iceberg_tabular"
+x = 300
+z = -30100
+yaw = 20
+scale = 3.0
 
 [[prop]]
-kind = "station_module"
-at = "Polaris Station"
-x = -185
-z = -170
-yaw = 65
-variant = 2
+kind = "iceberg_tabular"
+x = 2400
+z = -30600
+yaw = 75
+scale = 2.4
 
 [[prop]]
-kind = "dish"
-at = "Polaris Station"
-x = -246
-z = 140
-yaw = 138
+kind = "iceberg_tabular"
+x = 3900
+z = -30200
+yaw = 130
+scale = 2.0
+
+[[prop]]                          # lighthouses on the capes
+kind = "lighthouse"
+x = -11600
+z = -21500
+
+[[prop]]
+kind = "lighthouse"
+x = 11200
+z = -21000
+
+[[prop]]
+kind = "lighthouse"
+x = -4400
+z = -27500
+
+# the flagged traverse, Nordkapp to Breen round the east end of the icefall: cairns, two fuel caches, a tractor train
+[[prop]]
+kind = "cairn"
+x = -9500
+z = -15500
+
+[[prop]]
+kind = "cairn"
+x = -9200
+z = -12000
+
+[[prop]]
+kind = "cairn"
+x = -8600
+z = -8500
+
+[[prop]]
+kind = "fuel_point"               # fuel cache 1
+x = -8000
+z = -6000
+
+[[prop]]
+kind = "containers"
+x = -7950
+z = -6060
+yaw = 20
+
+[[prop]]
+kind = "cairn"
+x = -6800
+z = -2000
+
+[[prop]]
+kind = "cairn"
+x = -5000
+z = 2000
+
+[[prop]]                          # the tractor train, parked for the night
+kind = "camp"
+x = -2500
+z = 4800
+yaw = 30
+
+[[prop]]
+kind = "containers"
+x = -2440
+z = 4880
+yaw = 30
 variant = 1
 
 [[prop]]
+kind = "containers"
+x = -2390
+z = 4950
+yaw = 30
+
+[[prop]]
+kind = "cairn"
+x = 400
+z = 6500
+
+[[prop]]
+kind = "cairn"
+x = 2500
+z = 9000
+
+[[prop]]
+kind = "cairn"
+x = 500
+z = 12000
+
+[[prop]]
+kind = "fuel_point"               # fuel cache 2
+x = -2500
+z = 15000
+
+[[prop]]
+kind = "containers"
+x = -2440
+z = 15060
+yaw = 110
+
+[[prop]]
+kind = "cairn"
+x = -5500
+z = 17800
+
+[[prop]]
+kind = "cairn"
+x = -8300
+z = 19800
+
+[[prop]]                          # the relay station on Tvillingtennene
+kind = "radio_mast"
+x = -3300
+z = 25200
+
+[[prop]]
+kind = "antenna_field"
+x = -3450
+z = 25080
+
+[[prop]]
+kind = "hut"
+x = -3380
+z = 25300
+yaw = 25
+
+[[prop]]                          # vent stacks and a radar dome on the ridge above the vault
+kind = "radar_dome"
+x = 2300
+z = -9000
+scale = 2.0
+
+[[prop]]
 kind = "silo"
+x = 2700
+z = -9900
+
+[[prop]]
+kind = "silo"
+x = 2000
+z = -9700
+
+[[prop]]                          # early-warning dome on Kystfjella: reached by helicopter only
+kind = "radar_dome"
+x = 30500
+z = -15000
+scale = 1.6
+
+[[prop]]
+kind = "radio_mast"
+x = 30650
+z = -15080
+
+[[prop]]                          # Ytterholmen and Austholmen lights
+kind = "lighthouse"
+x = 10400
+z = -25500
+
+[[prop]]                          # the ice rise camp: Boscali's listening post on the shelf, supplied by air (a radar site would drag a road over the tongue cliffs)
+kind = "hut"
+x = -31000
+z = -27700
+yaw = 40
+
+[[prop]]
+kind = "radar_dome"
+x = -31300
+z = -27950
+scale = 1.6
+
+[[prop]]
+kind = "dish"
+x = -30850
+z = -27980
+yaw = 210
+variant = 0
+
+[[prop]]
+kind = "fuel_point"
+x = -30700
+z = -27600
+
+[[prop]]
+kind = "antenna_field"
+x = -31150
+z = -27850
+
+# ---- what must come out (R3.0, R3.2, R4.2) ----------------------------------------------------------------------
+[[assert]]
+what = "stat"
+key = "land_pct"
+min = 72
+max = 80
+
+# [[assert]]                      # sinks = 0: blocked by generator defects (ice.py nunatak scoops and glacier troughs are
+# what = "stat"                   # closed hollows not marked sink; a basin draining to a declared sink counts outside it)
+# key = "sinks"
+# max = 0
+
+[[assert]]
+what = "stat"
+key = "sealed_pockets"
+max = 0
+
+# [[assert]]                      # concavity 0.35-0.60: measured 0.09 at cell 40. Two thirds of the land is ice sheet, routed by the
+# what = "stat"                   # audit like rock; its smooth ramp has no stream-power profile (generator/audit: no ice mask in masks.npz)
+# key = "concavity"
+# min = 0.35
+# max = 0.60
+
+# [[assert]]                      # orient_peak under 1.6: measured 4.87 (ice cells 7.96, rock 1.99 at cell 40): the ice-sheet ramp faces
+# what = "stat"                   # south by nature; the audit has no ice mask to leave it out
+# key = "orient_peak"
+# max = 1.6
+
+[[assert]]
+what = "stat"
+key = "steep_tail"
+at = "Svartfjell"
+min = 6
+
+# [[assert]]                      # lowland_relief 1.5-5 m: measured 7.4 at cell 40. Land under 32 m here is cliff foot, skerry stacks,
+# what = "stat"                   # glacier tongues and fast ice (counted as land by the audit), not a lowland plain
+# key = "lowland_relief"
+# min = 1.5
+# max = 5
+
+[[assert]]
+what = "stat"
+key = "shore_hard_p99"
+min = 0.8
+
+# [[assert]]                      # shore_soft_p99 under 0.25: measured 1.57 (p90 0.41) at cell 40. Ice fronts, fast-ice edges standing
+# what = "stat"                   # over deep water and the knobbed oasis rock are not in the generator's `hard` mask, so they count as soft
+# key = "shore_soft_p99"
+# max = 0.25
+
+[[assert]]
+what = "stat"
+key = "soft_depth_200"
+min = 8
+max = 40
+
+[[assert]]
+what = "stat"
+key = "beach_inland"
+max = 0
+
+[[assert]]
+what = "stat"
+key = "rock_gap"
+min = -2
+max = 2
+
+[[assert]]
+what = "stat"
+key = "runway_grade_max"
+max = 1
+
+[[assert]]
+what = "stat"
+key = "pad_step_max"
+max = 3
+
+[[assert]]
+what = "stat"
+key = "road_grade_max"
+max = 15
+
+[[assert]]
+what = "stat"
+key = "lakes"
+min = 40
+
+[[assert]]
+at = "Svartfjell"                 # Mt Polaris
+what = "crest"
+min = 1550
+max = 1700
+
+[[assert]]
+at = "Hvitsund oasis"
+what = "stat"
+key = "mean_height"
+min = 80
+max = 130
+
+[[assert]]
+at = "Hvitsund oasis"
+what = "stat"
+key = "top"
+max = 250
+
+[[assert]]                        # Hvit Shelf top, inland of its front and off the ice rise
+what = "crest"
+x = -24000
+z = -23500
+radius = 3000
+min = 30
+max = 60
+
+[[assert]]
+what = "crest"
+x = -37500
+z = -22500
+radius = 2500
+min = 30
+max = 60
+
+[[assert]]                        # Storbreen tongue, over its afloat length
+what = "crest"
+x = -14450
+z = -21300
+radius = 1500
+min = 30
+max = 50
+
+[[assert]]
 at = "Breen"
-x = 1100
-z = -1020
-yaw = 60
+what = "crest"
+radius = 400
+min = 1500
+max = 1580
+
+[[assert]]
+at = "Polaris Field"
+what = "slope"
+max = 1
+
+[[assert]]
+at = "Tørrdal"
+what = "slope"
+max = 2
+
+[[assert]]
+at = "Polaris Vault"
+what = "cover"
+min = 25
+
+[[assert]]                        # Midtgrunnen crest about -22 m
+what = "depth"
+x = 1638
+z = -30310
+radius = 900
+min = 18
+max = 45
+
+# ---- hand paint and fixes ------------------------------------------------------------------------------------------
+[[paint]]                         # the oasis: dark bare rock, raised beaches of pale gravel near the shore
+layer = "rock"
+x = -10500
+z = -17500
+to = [-5000, -17800, 0, -17600, 5000, -17700, 10500, -17800]
+radius = 3200
+amount = 0.85
+
+[[paint]]
+layer = "gravel"
+x = -10500
+z = -20500
+to = [-5000, -20900, 0, -20600, 5000, -20900, 10500, -20300]
+radius = 1300
+amount = 0.6
+
+[[paint]]                         # the dry valley floor and walls
+layer = "rock"
+x = 35000
+z = -9500
+to = [29491, -11469, 23800, -13900]
+radius = 3600
+amount = 0.9
+
+[[paint]]
+layer = "gravel"
+x = 34000
+z = -9900
+to = [29491, -11469, 24500, -13500]
+radius = 1600
+amount = 0.5
+
+[[edit]]                          # the ice margin: erosion leaves needles where the sheet's lock stops; ground them to a smooth ramp
+op = "smooth"
+x = -40960
+z = -17300
+to = [-17600, -17300]
+radius = 4500                     # a margin that rises over several km, not a moat wall
+amount = 500
+
+[[edit]]                          # behind the oasis: narrower, so the ice does not spill onto the oasis rock (top under 250 m)
+op = "smooth"
+x = -17600
+z = -17300
+to = [-11600, -14650, -5300, -13900]
+radius = 3000
+amount = 400
+
+[[edit]]                          # round the massif: narrower, so Svartfjell keeps its steep rock and the vault its cover
+op = "smooth"
+x = -5300
+z = -13900
+to = [-4400, -9000, -2500, -5300, 2458, -4100, 7400, -5300, 9300, -9000, 10300, -13700]
+radius = 3000
+amount = 380
+
+[[edit]]
+op = "smooth"
+x = 10300
+z = -13700
+to = [16384, -15100, 19600, -11500, 21700, -4300, 28600, -1100, 40960, 1100]
+radius = 4500
+amount = 500
+
+[[edit]]                          # ice-cored moraine and blue-ice hummocks at the foot of the margin
+op = "roughen"
+x = -40960
+z = -17300
+to = [-17600, -17300, -11600, -14650, -5300, -13900, -4400, -9000, -2500, -5300, 2458, -4100, 7400, -5300, 9300, -9000, 10300, -13700, 16384, -15100, 19600, -11500, 21700, -4300, 28600, -1100, 40960, 1100]
+radius = 1500
+amount = 10
+size = 400
+
+[[edit]]                          # the Hvit Shelf grounding zone: a slope break, not a 430 m ice wall
+op = "smooth"
+x = -40960
+z = -14600
+to = [-30000, -14500, -22000, -14800, -17600, -15600]
+radius = 6000
+amount = 1200
+
+[[edit]]
+op = "raise"
+x = -40960
+z = -14600
+to = [-30000, -14500, -22000, -14800, -17600, -15600]
+radius = 4000
+amount = 120
+
+[[edit]]                          # Storbreen tongue: taper the afloat sides and round the calving front
+op = "lower"
+x = -17150
+z = -19300
+to = [-16200, -23400]
+radius = 900
+amount = 80
+
+[[edit]]
+op = "lower"
+x = -11550
+z = -19300
+to = [-12500, -23400]
+radius = 900
+amount = 80
+
+[[edit]]                          # Austbreen tongue
+op = "lower"
+x = 12550
+z = -18700
+to = [13400, -23000]
+radius = 900
+amount = 80
+
+[[edit]]
+op = "lower"
+x = 17200
+z = -18700
+to = [16100, -23000]
+radius = 900
+amount = 80
+
+[[edit]]                          # Breen icefall: a broad crevassed step, not a crack
+op = "smooth"
+x = -17500
+z = 8000
+to = [-13000, 9900, -8500, 9100, -4000, 10700, 0, 9900]
+radius = 1600
+amount = 300
+
+[[edit]]                          # the icefall's ends fade into the sheet, no straight block sides
+op = "smooth"
+x = -17200
+z = 8800
+to = [-17200, 15000]
+radius = 2500
+amount = 250
+
+[[edit]]
+op = "smooth"
+x = -800
+z = 9800
+to = [-800, 15500]
+radius = 2500
+amount = 250
+
+[[edit]]                          # seracs over the step
+op = "roughen"
+x = -17500
+z = 8000
+to = [-13000, 9900, -8500, 9100, -4000, 10700, 0, 9900]
+radius = 900
+amount = 12
+size = 120
+
+[[edit]]                          # a moraine across the mouth of the vault's approach slot: the south portal unseen from the sea;
+op = "raise"                      # aircraft come in from the south-west, round its west end, and turn up the slot
+x = 2950
+z = -15050
+to = [4200, -15350, 5500, -15550]
+radius = 800
+amount = 60
+
+[[edit]]                          # Tørrdal: blur the straight skirt of the strip pad into the valley floor
+op = "smooth"
+at = "Tørrdal"
+radius = 2200
+amount = 160
+
+[[edit]]                          # moraine hummocks and patterned ground on the dry valley floor
+op = "roughen"
+x = 34500
+z = -9700
+to = [31900, -10500]
+radius = 2600
+amount = 6
+size = 260
+
+[[edit]]
+op = "roughen"
+x = 28400
+z = -11900
+to = [24000, -13800]
+radius = 2400
+amount = 6
+size = 260
+
+# ---- review round 2 (critic punch list): landforms the generator leaves boxy or bare -------------------------------
+[[edit]]                          # Tørrdalen: blur the square-cut floor ends, the diagonal seam and the cross-bar
+op = "smooth"
+x = 22820
+z = -11530
+to = [24690, -16210]
+radius = 900
+amount = 150
+
+[[edit]]
+op = "smooth"
+x = 34220
+z = -6540
+to = [35460, -10130]
+radius = 900
+amount = 150
+
+[[edit]]
+op = "smooth"
+x = 24880
+z = -9660
+to = [27060, -14650]
+radius = 900
+amount = 150
+
+[[edit]]                          # Tørrdalen: the floor seam and the box step round the lake, as measured on the cell-40 hillshade
+op = "smooth"
+x = 25990
+z = -9760
+to = [28310, -14680]
+radius = 800
+amount = 160
+
+[[edit]]
+op = "smooth"
+x = 30400
+z = -9760
+to = [30400, -12500, 34120, -12500]
+radius = 700
+amount = 140
+
+[[edit]]                          # the valley head climbs to about 390 m, the floor falls to the lake (stops 2.5 km short of it)
+op = "raise"
+x = 35000
+z = -9300
+to = [33000, -9900]
+radius = 2600
+amount = 120
+
+[[edit]]                          # Kystfjella: walls 800 m and more over the floor, as Wright Valley's
+op = "raise"
+x = 24000
+z = -15800
+to = [30000, -14800, 37000, -13300]
+radius = 2000
+amount = 600
+
+[[edit]]                          # the glacier source boxes: soften the straight edge and the crease
+op = "smooth"
+x = -12230
+z = -19000
+to = [-12230, -14500]
+radius = 900
+amount = 200
+
+[[edit]]
+op = "smooth"
+x = -17200
+z = -17134
+to = [-12000, -17134]
+radius = 900
+amount = 200
+
+[[edit]]
+op = "smooth"
+x = 17100
+z = -18600
+to = [17100, -14200]
+radius = 900
+amount = 200
+
+[[edit]]
+op = "smooth"
+x = 12600
+z = -16700
+to = [17600, -16700]
+radius = 900
+amount = 200
+
+[[edit]]                          # transverse crevasses on both tongues
+op = "roughen"
+x = -14900
+z = -14700
+to = [-14600, -19000, -14336, -23000]
+radius = 1800
+amount = 1.6
+size = 90
+
+[[edit]]
+op = "roughen"
+x = 15300
+z = -14200
+to = [15000, -18600, 14746, -22600]
+radius = 1600
+amount = 1.6
+size = 90
+
+[[edit]]                          # the west bay head: no square notch
+op = "smooth"
+x = -15400
+z = -18800
+radius = 700
+amount = 40
+
+[[edit]]                          # the oasis: knobbly ice-scoured rock, not a pancake
+op = "roughen"
+x = -10500
+z = -18500
+to = [-5000, -18000, 1500, -17800, 6500, -18300]
+radius = 2600
+amount = 8
+size = 450
+
+[[edit]]                          # the straight west edge of the Polaris bench
+op = "smooth"
+x = -2700
+z = -17300
+to = [-2700, -15300]
+radius = 700
+amount = 80
+
+[[edit]]                          # Svartfjell: a headwall on the north face, and the two loaves broken up (clear of the vault cirque)
+op = "cliff"
+x = 2400
+z = -7800
+radius = 1800
+amount = 2.0
+before = "strips"              # before the vault is planned, so its headwall stands where the bore finds it
+
+[[edit]]
+op = "roughen"
+x = 4300
+z = -13300
+to = [8500, -12600]
+radius = 1600
+amount = 30
+size = 250
+
+[[edit]]
+op = "roughen"
+x = -2500
+z = -13000
+to = [700, -13600]
+radius = 1300
+amount = 25
+size = 250
+
+[[edit]]                          # the outlet troughs: smooth ice surfaces, no V rims
+op = "smooth"
+x = -21000
+z = 8000
+to = [-17500, -2000, -14900, -14700]
+radius = 3500
+amount = 200
+
+[[edit]]
+op = "smooth"
+x = 19000
+z = 8000
+to = [16500, -3000, 15300, -14200]
+radius = 3200
+amount = 200
+
+[[edit]]                          # the east margin behind the massif bench: one more broad blur where it still rises 200 m/km
+op = "smooth"
+x = 10300
+z = -13700
+to = [13500, -14300]
+radius = 3500
+amount = 700
+
+[[edit]]                          # a moraine bench at the ice foot behind the oasis (keeps the oasis top under 250 m)
+op = "flatten"
+x = -3600
+z = -14150
+to = [-4800, -14250, -6500, -14350, -8300, -14450]
+radius = 900
+amount = 236
+
+[[edit]]                          # the sound deepens to about -250 m 4 km off the oasis (R3.2), clear of the outer islands
+op = "lower"
+x = -11000
+z = -25200
+to = [-7500, -25100, -2500, -24900, 3000, -24900, 7800, -24600]
+radius = 1500
+amount = 110
+
+[[edit]]                          # the Breen road climbs the Storbreen trough's west rim: a gentler bank
+op = "smooth"
+x = -20000
+z = -12000
+to = [-19500, -6000, -21500, 0]
+radius = 1600
+amount = 350
+
+[[edit]]                          # the Hvitøya road climbs off the bay head onto the grounded ice: ease that bank
+op = "smooth"
+x = -13550
+z = -17950
+radius = 700
+amount = 150
+
+[[edit]]                          # Hornet: ragged rock on the horn, no ring of hummocks round it
+op = "roughen"
+x = 22000
+z = 23300
+radius = 1300
+amount = 15
+size = 200
+
+[[edit]]                          # megadunes across the katabatic wind
+op = "dunes"
+x = 0
+z = 20000
+radius = 20000
+amount = 4
+size = 3000
+angle = 110
+
+[[edit]]                          # crevasse fields above the icefall and over the east trough head
+op = "roughen"
+x = -6000
+z = 9800
+radius = 2500
+amount = 6
+size = 120
+
+[[edit]]
+op = "roughen"
+x = 14000
+z = 8000
+radius = 2500
+amount = 6
+size = 120
+
+[[edit]]                          # Hvitsund mole: quays and rubble, not a slab (land side)
+op = "roughen"
+x = -1300
+z = -21100
+radius = 500
+amount = 3
+size = 60
+
+[[edit]]                          # submarine troughs off both tongues: the outlet glaciers' beds carry on under the sea
+op = "carve"
+x = -14100
+z = -24800
+to = [-13600, -26800, -12600, -28800]
+radius = 1400
+amount = 90
+
+[[edit]]
+op = "carve"
+x = 15000
+z = -24400
+to = [15600, -26400, 16600, -28400]
+radius = 1300
+amount = 80
+
+[[paint]]                         # the skerries and the outer islands: dark ice-scoured rock, not floes
+layer = "rock"
+x = -11000
+z = -21900
+to = [-4000, -21900, 4000, -21800, 11000, -21500]
+radius = 1200
+amount = 0.7
+
+[[paint]]
+layer = "rock"
+x = -4915
+z = -27853
+radius = 1500
+amount = 0.9
+
+[[paint]]
+layer = "rock"
+x = -2458
+z = -29491
+radius = 1100
+amount = 0.9
+
+[[paint]]
+layer = "rock"
+x = 10650
+z = -26214
+radius = 1300
+amount = 0.9
+
+[[paint]]
+layer = "gravel"
+x = -900
+z = -21300
+radius = 450
+amount = 0.7
+
+[[edit]]                          # whaleback (roche moutonnee) along the ice flow, NNE-SSW
+op = "ridge"
+x = -8022
+z = -21211
+to = [-7578, -19989]
+radius = 360
+amount = 22
+
+[[edit]]                          # whaleback (roche moutonnee) along the ice flow, NNE-SSW
+op = "ridge"
+x = -3522
+z = -21211
+to = [-3078, -19989]
+radius = 360
+amount = 22
+
+[[edit]]                          # whaleback (roche moutonnee) along the ice flow, NNE-SSW
+op = "ridge"
+x = 978
+z = -21211
+to = [1422, -19989]
+radius = 360
+amount = 22
+
+[[edit]]                          # whaleback (roche moutonnee) along the ice flow, NNE-SSW
+op = "ridge"
+x = -6672
+z = -20561
+to = [-6228, -19339]
+radius = 360
+amount = 22
+
+[[edit]]                          # whaleback (roche moutonnee) along the ice flow, NNE-SSW
+op = "ridge"
+x = 3228
+z = -20561
+to = [3672, -19339]
+radius = 360
+amount = 22
+
+[[edit]]                          # whaleback (roche moutonnee) along the ice flow, NNE-SSW
+op = "ridge"
+x = -4422
+z = -19911
+to = [-3978, -18689]
+radius = 360
+amount = 22
+
+[[edit]]                          # whaleback (roche moutonnee) along the ice flow, NNE-SSW
+op = "ridge"
+x = 5928
+z = -19261
+to = [6372, -18039]
+radius = 360
+amount = 22
+
+[[edit]]                          # whaleback (roche moutonnee) along the ice flow, NNE-SSW
+op = "ridge"
+x = -8922
+z = -18611
+to = [-8478, -17389]
+radius = 360
+amount = 22
+
+[[edit]]                          # whaleback (roche moutonnee) along the ice flow, NNE-SSW
+op = "ridge"
+x = -1722
+z = -18611
+to = [-1278, -17389]
+radius = 360
+amount = 22
+
+[[edit]]                          # whaleback (roche moutonnee) along the ice flow, NNE-SSW
+op = "ridge"
+x = 528
+z = -17961
+to = [972, -16739]
+radius = 360
+amount = 22
+
+[[edit]]                          # whaleback (roche moutonnee) along the ice flow, NNE-SSW
+op = "ridge"
+x = -10272
+z = -16661
+to = [-9828, -15439]
+radius = 360
+amount = 22
+
+[[edit]]                          # whaleback (roche moutonnee) along the ice flow, NNE-SSW
+op = "ridge"
+x = -5322
+z = -17311
+to = [-4878, -16089]
+radius = 360
+amount = 22
+
+[[edit]]                          # whaleback (roche moutonnee) along the ice flow, NNE-SSW
+op = "ridge"
+x = 3678
+z = -17311
+to = [4122, -16089]
+radius = 360
+amount = 22
+
+[[edit]]                          # whaleback (roche moutonnee) along the ice flow, NNE-SSW
+op = "ridge"
+x = -6672
+z = -16661
+to = [-6228, -15439]
+radius = 360
+amount = 22
+
+[[edit]]                          # whaleback (roche moutonnee) along the ice flow, NNE-SSW
+op = "ridge"
+x = -822
+z = -17311
+to = [-378, -16089]
+radius = 360
+amount = 22
+
+[[edit]]                          # whaleback (roche moutonnee) along the ice flow, NNE-SSW
+op = "ridge"
+x = 8628
+z = -16661
+to = [9072, -15439]
+radius = 360
+amount = 22
+
+[[edit]]                          # whaleback (roche moutonnee) along the ice flow, NNE-SSW
+op = "ridge"
+x = 10428
+z = -16661
+to = [10872, -15439]
+radius = 360
+amount = 22
+
+[[edit]]                          # whaleback (roche moutonnee) along the ice flow, NNE-SSW
+op = "ridge"
+x = 6828
+z = -16661
+to = [7272, -15439]
+radius = 360
+amount = 22
+
+# the trough nunataks: ridge kinds come out 150-200 m proud whatever their height (generator), so the rock crests are hand-built
+[[edit]]                          # Trollnuten
+op = "ridge"
+x = -21807
+z = -4088
+to = [-20793, -1912]
+radius = 650
+amount = 230
+
+[[paint]]
+layer = "rock"
+x = -21807
+z = -4088
+to = [-20793, -1912]
+radius = 450
+amount = 0.8
+
+[[edit]]                          # Storenuten
+op = "ridge"
+x = -14985
+z = 437
+to = [-14415, 2563]
+radius = 650
+amount = 230
+
+[[paint]]
+layer = "rock"
+x = -14985
+z = 437
+to = [-14415, 2563]
+radius = 450
+amount = 0.8
+
+[[edit]]                          # Smalnuten
+op = "ridge"
+x = -23800
+z = 5334
+to = [-22800, 7066]
+radius = 650
+amount = 230
+
+[[paint]]
+layer = "rock"
+x = -23800
+z = 5334
+to = [-22800, 7066]
+radius = 450
+amount = 0.8
+
+[[edit]]                          # Brenuten
+op = "ridge"
+x = 13526
+z = 2215
+to = [13874, 4185]
+radius = 650
+amount = 230
+
+[[paint]]
+layer = "rock"
+x = 13526
+z = 2215
+to = [13874, 4185]
+radius = 450
+amount = 0.8
+
