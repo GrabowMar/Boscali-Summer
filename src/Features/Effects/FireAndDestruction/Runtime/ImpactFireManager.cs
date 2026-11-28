@@ -1,4 +1,3 @@
-using System;
 using System.Collections;
 using System.Collections.Generic;
 using BoscaliSummer.Core.Math;
@@ -10,9 +9,7 @@ using BoscaliSummer.Core.Services;
 using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Core.Diagnostics;
 using BoscaliSummer.Core.Game;
-using NuclearOption.Effects;
 using UnityEngine;
-using UnityEngine.Rendering;
 
 namespace BoscaliSummer.Fire
 {
@@ -23,16 +20,6 @@ namespace BoscaliSummer.Fire
             public GlobalPosition Position;
             public bool Explosive;
             public int Salt;
-        }
-
-        private struct ScorchMark
-        {
-            public GlobalPosition Position;
-            public float MarkRadius;
-            public float TreeClearBlastRadius;
-            public float ScarDiameter;
-            public FireFrontCell Cell;
-            public float Born, Life;
         }
 
         private struct VehicleExplosionEvent
@@ -53,30 +40,19 @@ namespace BoscaliSummer.Fire
         private sealed class FireSite
         {
             public GlobalPosition Position;
-            public float Born;
             public float Expires;
-            public float NextSmoke;
             public float NextSpread;
             public int Generation;
             public int SpreadAttempts;
             public bool Forest;
-            public float ClusterScale;
             public Building BurningBuilding;
             public MapBuilding BurningMapBuilding;
-            public FireVisualPool.Visual Visual;
-            public FuelDepotSmokePool.Visual BuildingSmoke;
             public FireFrontCell Cell;
             public int TriedEdges;
-            public int JoinedEdges;
-            public bool TreesCleared;
-            public bool SmokeOwner = true;
-            public GlobalPosition SmokePosition;
-            public Vector2 SmokeExtents;
         }
 
         public static ImpactFireManager Instance { get; private set; }
 
-        private const int MaximumScorchQueue = 128;
         private const int MaximumImpacts = 256;
 
         private const int MaximumSpreadProbesPerTick = 24;
@@ -84,38 +60,21 @@ namespace BoscaliSummer.Fire
         private readonly Queue<ImpactEvent> impacts = new Queue<ImpactEvent>(MaximumImpacts);
         private readonly Queue<VehicleExplosionEvent> vehicleExplosions = new Queue<VehicleExplosionEvent>(32);
         private readonly List<ScheduledCookoff> scheduledCookoffs = new List<ScheduledCookoff>(CookoffPolicy.MaxScheduled);
-        private readonly Queue<ScorchMark> scorches = new Queue<ScorchMark>(MaximumScorchQueue);
         private readonly List<FireSite> fires = new List<FireSite>(32);
         private readonly Dictionary<long, float> cellCooldowns = new Dictionary<long, float>();
         private readonly Dictionary<int, float> vehicleCooldowns = new Dictionary<int, float>();
         private readonly List<long> expiredCooldownCells = new List<long>(128);
         private readonly Collider[] colliderBuffer = new Collider[32];
         private readonly RaycastHit[] roofHitBuffer = new RaycastHit[24];
-        private static readonly List<Renderer> visibleRendererBuffer = new List<Renderer>(32);
         private readonly ForestIndex forestIndex = new ForestIndex();
-        private readonly FireVisualPool visualPool = new FireVisualPool();
-        private float nextVisualWarm;
-        private readonly FuelDepotSmokePool fuelDepotSmokePool = new FuelDepotSmokePool(32);
-        private readonly BurnScarPool burnScars = new BurnScarPool();
         private Coroutine indexRoutine;
-        private CommandBuffer burnMarkCommands;
         private ServiceRegistry services;
         private float nextTick;
         private int impactSequence;
         private int spreadBudget;
         private int spreadCursor;
-        private bool topologyDirty;
-        private readonly int[] componentRoots = new int[FireAndDestructionSettings.MaximumFireSites];
-        private readonly Dictionary<long, int> activeForestCells = new Dictionary<long, int>(FireAndDestructionSettings.MaximumFireSites);
         private readonly Dictionary<long, float> forestCooldowns = new Dictionary<long, float>(256);
         private const int MaximumForestHistory = 4096;
-
-        private const int MaximumPendingTreeClears = 256;
-        private const float TreeClumpClearRadius = 4f;
-        private readonly List<GlobalPosition> pendingTreeClears = new List<GlobalPosition>(64);
-        private readonly float[] clumpBuffer = new float[3 * 48];
-        private float nextTreeClearFlush;
-        private readonly FireVisualPool.Visual[] litVisuals = new FireVisualPool.Visual[3];
 
         private FireAndDestructionSettings injectedFire;
         private DiagnosticSettings injectedDiagnostics;
@@ -134,14 +93,6 @@ namespace BoscaliSummer.Fire
         private void OnDestroy()
         {
             if (Instance == this) Instance = null;
-            visualPool.Clear();
-            fuelDepotSmokePool.Clear();
-            burnScars.Clear();
-            if (burnMarkCommands != null)
-            {
-                burnMarkCommands.Dispose();
-                burnMarkCommands = null;
-            }
         }
 
         public void ResetForScene()
@@ -149,24 +100,11 @@ namespace BoscaliSummer.Fire
             impacts.Clear();
             vehicleExplosions.Clear();
             scheduledCookoffs.Clear();
-            scorches.Clear();
             cellCooldowns.Clear();
             vehicleCooldowns.Clear();
             forestCooldowns.Clear();
-            activeForestCells.Clear();
-            spreadCursor = 0; topologyDirty = false;
-            pendingTreeClears.Clear();
-            System.Array.Clear(litVisuals, 0, litVisuals.Length);
-            for (int i = 0; i < fires.Count; i++)
-            {
-                visualPool.Release(fires[i].Visual);
-                fuelDepotSmokePool.Release(fires[i].BuildingSmoke);
-            }
+            spreadCursor = 0;
             fires.Clear();
-            visibleRendererBuffer.Clear();
-            visualPool.Clear();
-            fuelDepotSmokePool.Clear();
-            burnScars.Clear();
             TerrainProbeCache.Clear();
             impactSequence = 0;
             if (indexRoutine != null) StopCoroutine(indexRoutine);
@@ -194,7 +132,7 @@ namespace BoscaliSummer.Fire
             var origin = new Vector3(local.x, Mathf.Max(local.y, Datum.LocalSeaY) + 3000f, local.z);
             if (Physics.Raycast(origin, Vector3.down, out RaycastHit hit, 8000f, PhysicsLayers.StaticsMask)) local = hit.point;
             if (local.y < Datum.LocalSeaY + 0.5f) return false;
-            FindBuildings(local, out Building networkBuilding, out MapBuilding mapBuilding);
+            BuildingFootprint.FindBuildings(local, colliderBuffer, out Building networkBuilding, out MapBuilding mapBuilding);
             GlobalPosition anchor = local.ToGlobalPosition();
             bool forest = networkBuilding == null && mapBuilding == null && forestIndex.Contains(anchor);
             if (!forest && (networkBuilding != null || mapBuilding != null)) anchor = SnapBuildingFireToRoof(anchor, networkBuilding, mapBuilding);
@@ -241,30 +179,6 @@ namespace BoscaliSummer.Fire
 
         private void Update()
         {
-            if (!GameManager.IsHeadless && Datum.origin != null && Time.unscaledTime >= nextVisualWarm)
-            {
-                nextVisualWarm = Time.unscaledTime + 1f;
-                if (!visualPool.Warm(4) && Fire.FiresEnabled.Value) fuelDepotSmokePool.Warm();
-            }
-
-            int scorchBudget = scorches.Count > 8 ? 2 : 1;
-            bool burnMarks = false;
-            while (scorchBudget-- > 0 && scorches.Count > 0)
-            {
-                ScorchMark scorch = scorches.Dequeue();
-                burnMarks |= QueueBurnMark(scorch);
-
-                if (scorch.Cell != null) burnScars.StampForest(scorch.Position, scorch.Cell,
-                    scorch.Born + Time.time - Time.timeSinceLevelLoad, scorch.Life);
-                else if (scorch.ScarDiameter > 0f)
-                    burnScars.Stamp(scorch.Position, scorch.ScarDiameter);
-            }
-            if (burnMarks) FlushBurnMarks();
-            if (pendingTreeClears.Count > 0 && Time.unscaledTime >= nextTreeClearFlush) FlushTreeClears();
-
-            for (int i = 0; i < litVisuals.Length; i++)
-                if (litVisuals[i] != null && litVisuals[i].Active && !litVisuals[i].Sleeping) litVisuals[i].SetLight(true);
-
             int budget = 8;
             while (budget-- > 0 && impacts.Count > 0) ProcessImpact(impacts.Dequeue());
 
@@ -277,55 +191,8 @@ namespace BoscaliSummer.Fire
             UpdateFires();
         }
 
-        private bool QueueBurnMark(ScorchMark scorch)
-        {
-            BlastManager blast = SceneSingleton<BlastManager>.i;
-            if (GameManager.IsHeadless || blast == null || blast.Texture == null || scorch.MarkRadius <= 0f) return false;
-            float radius = Mathf.Max(scorch.MarkRadius, blast.worldSizeToResolution * 0.5f);
-            if (burnMarkCommands == null)
-                burnMarkCommands = new CommandBuffer { name = "BoscaliSummer.BurnMark" };
-            blast.DrawBlast(burnMarkCommands, new BlastManager.DetailBlast(scorch.Position, radius));
-            if (scorch.TreeClearBlastRadius > 0f)
-                blast.AddBlast(scorch.Position, scorch.TreeClearBlastRadius);
-            return true;
-        }
-
-        private void QueueCellTreeClear(FireSite site)
-        {
-            if (GameManager.IsHeadless || site.Cell == null) return;
-            long key = site.Cell.Key;
-            int n = forestIndex.CopyNear(site.Position.x, site.Position.z, FireFrontCell.Spacing * 1.5f, clumpBuffer);
-            for (int i = 0; i < n && pendingTreeClears.Count < MaximumPendingTreeClears; i++)
-            {
-                float x = clumpBuffer[i * 3], y = clumpBuffer[i * 3 + 1], z = clumpBuffer[i * 3 + 2];
-                if (FireFrontCell.Locate(x, z) == key) pendingTreeClears.Add(new GlobalPosition(x, y, z));
-            }
-            if (pendingTreeClears.Count > 0 && nextTreeClearFlush < Time.unscaledTime)
-                nextTreeClearFlush = Time.unscaledTime + 1f;
-        }
-
-        private void FlushTreeClears()
-        {
-            BlastManager blast = SceneSingleton<BlastManager>.i;
-
-            if (blast != null)
-            {
-                for (int i = 0; i < pendingTreeClears.Count; i++) blast.AddBlast(pendingTreeClears[i], TreeClumpClearRadius);
-                ClearedClumps += pendingTreeClears.Count;
-            }
-            pendingTreeClears.Clear();
-        }
-
         internal ForestIndex Forest => forestIndex;
-        internal int ClearedClumps { get; private set; }
         internal int ActiveForestSites { get { int n = 0; for (int i = 0; i < fires.Count; i++) if (fires[i].Forest) n++; return n; } }
-
-        private void FlushBurnMarks()
-        {
-            if (burnMarkCommands == null) return;
-            Graphics.ExecuteCommandBuffer(burnMarkCommands);
-            burnMarkCommands.Clear();
-        }
 
         private void ProcessImpact(ImpactEvent impact)
         {
@@ -336,7 +203,7 @@ namespace BoscaliSummer.Fire
             float now = Time.timeSinceLevelLoad;
             if (cellCooldowns.TryGetValue(cell, out float retryAt) && now < retryAt) return;
 
-            FindBuildings(local, out Building networkBuilding, out MapBuilding mapBuilding);
+            BuildingFootprint.FindBuildings(local, colliderBuffer, out Building networkBuilding, out MapBuilding mapBuilding);
             bool eligible = mapBuilding != null || networkBuilding != null || forestIndex.Contains(impact.Position);
             if (!eligible) return;
 
@@ -510,20 +377,15 @@ namespace BoscaliSummer.Fire
                         if (forest)
                         {
                             forestCooldowns[forestKey] = fires[i].Expires + Fire.FireLifetime;
-                            ModNet.BroadcastFire(
-                                fires[i].Position, fires[i].Expires - now, true, fires[i].ClusterScale);
                             if (Diagnostics.VerboseLogging.Value)
                                 Plugin.Logger.LogInfo($"Merged forest ignition into fire front at {fires[i].Position}; " +
                                     $"cell={forestKey}.");
                         }
+                        Announce(fires[i].Position, fires[i].Expires - now, forest);
                         if (burningBuilding != null) fires[i].BurningBuilding = burningBuilding;
                         if (burningMapBuilding != null)
                             fires[i].BurningMapBuilding = burningMapBuilding;
-                        if (burningBuilding != null || burningMapBuilding != null)
-                        {
-                            fires[i].Forest = false;
-                            fires[i].Visual?.Configure(false, fires[i].Position);
-                        }
+                        if (burningBuilding != null || burningMapBuilding != null) fires[i].Forest = false;
                         return;
                     }
                 }
@@ -545,90 +407,37 @@ namespace BoscaliSummer.Fire
             var site = new FireSite
             {
                 Position = position,
-                Born = now,
                 Expires = now + Fire.FireLifetime,
-
-                NextSmoke = now + 1.75f,
                 NextSpread = now + Fire.FireSpreadInterval * spreadJitter,
                 Generation = generation,
                 SpreadAttempts = 0,
                 Forest = forest,
-                ClusterScale = 1f,
                 BurningBuilding = burningBuilding,
-                BurningMapBuilding = burningMapBuilding,
-                Visual = GameManager.IsHeadless ? null : visualPool.Acquire(position, forest),
-                BuildingSmoke = null
+                BurningMapBuilding = burningMapBuilding
             };
 
             if (!forest && (site.BurningBuilding == null || site.BurningMapBuilding == null))
             {
                 Vector3 local = position.ToLocalPosition();
-                FindBuildings(local, out Building nearbyBuilding, out MapBuilding nearbyMapBuilding);
+                BuildingFootprint.FindBuildings(local, colliderBuffer, out Building nearbyBuilding, out MapBuilding nearbyMapBuilding);
                 if (site.BurningBuilding == null) site.BurningBuilding = nearbyBuilding;
                 if (site.BurningMapBuilding == null) site.BurningMapBuilding = nearbyMapBuilding;
             }
             fires.Add(site);
             if (forest)
             {
-                SetupForestCell(site);
+                site.Cell = FireFrontCell.FromKey(FireFrontCell.Locate(position.x, position.z));
                 forestCooldowns[forestKey] = site.Expires + Fire.FireLifetime;
-                QueueForestScorch(site);
             }
-            else QueueScorch(position, 1f);
-            ModNet.BroadcastFire(position, Fire.FireLifetime, forest, 1f);
+            Announce(position, Fire.FireLifetime, forest);
             if (Diagnostics.VerboseLogging.Value) Plugin.Logger.LogInfo("Ignited fire at " + position);
         }
 
-        private void SetupForestCell(FireSite site)
+        private void Announce(GlobalPosition position, float remainingLifetime, bool forest)
         {
-            site.Cell = FireFrontCell.FromKey(FireFrontCell.Locate(site.Position.x, site.Position.z));
-            TerrainProbeCache.TryProbe(site.Position, out _, out Vector3 normal);
-            site.Visual?.SetForestCell(site.Cell, normal);
-            site.SmokePosition = site.Position;
-            site.SmokeExtents = Vector2.one * FireFrontCell.Spacing * 0.5f;
-            topologyDirty = true;
-        }
-
-        internal void ReceiveIgnition(
-            GlobalPosition position, float remainingLifetime, bool forest, float clusterScale)
-        {
-            if (GameAccess.IsServer() || remainingLifetime <= 0f) return;
-            float now = Time.timeSinceLevelLoad;
-            float original = Fire.FireLifetime;
-            for (int i = 0; i < fires.Count; i++)
-            {
-                if (fires[i].Forest != forest || (forest
-                    ? fires[i].Cell?.Key != FireFrontCell.Locate(position.x, position.z)
-                    : (fires[i].Position - position).sqrMagnitude >= 16f)) continue;
-                fires[i].Expires = Mathf.Max(fires[i].Expires, now + remainingLifetime);
-                fires[i].Forest = forest;
-                fires[i].ClusterScale = Mathf.Max(fires[i].ClusterScale, clusterScale);
-                fires[i].Visual?.SetClusterScale(fires[i].ClusterScale);
-                fires[i].BuildingSmoke?.SetForestClusterScale(fires[i].ClusterScale);
-                return;
-            }
-
-            if (fires.Count >= FireAndDestructionSettings.MaximumFireSites) return;
-            var site = new FireSite
-            {
-                Position = position,
-                Born = now - Mathf.Clamp(original - remainingLifetime, 0f, original),
-                Expires = now + Mathf.Min(remainingLifetime, original),
-                NextSmoke = now,
-                NextSpread = float.MaxValue,
-                Generation = 0,
-                SpreadAttempts = 0,
-                Forest = forest,
-                ClusterScale = Mathf.Clamp(clusterScale, 1f, 3f),
-                BurningBuilding = null,
-                BurningMapBuilding = null,
-                Visual = GameManager.IsHeadless ? null : visualPool.Acquire(position, forest),
-                BuildingSmoke = null
-            };
-            site.Visual?.SetClusterScale(site.ClusterScale);
-            fires.Add(site);
-            if (forest) { SetupForestCell(site); QueueForestScorch(site); }
-            else QueueScorch(position, 1f);
+            ModNet.BroadcastFire(position, remainingLifetime, forest, 1f);
+            if (ModuleServices.TryGet(out IFireVisuals visuals))
+                visuals.ShowFire(position, remainingLifetime, Fire.FireLifetime, forest, 1f);
         }
 
         internal void SendSnapshot(Mirage.INetworkPlayer player)
@@ -637,205 +446,31 @@ namespace BoscaliSummer.Fire
             float now = Time.timeSinceLevelLoad;
             for (int i = 0; i < fires.Count; i++)
                 ModNet.SendFire(player, fires[i].Position, Mathf.Max(0f, fires[i].Expires - now),
-                    fires[i].Forest, fires[i].ClusterScale);
+                    fires[i].Forest, 1f);
         }
 
         private void UpdateFires()
         {
-            Camera camera = GameManager.IsHeadless ? null : SceneSingleton<CameraStateManager>.i?.mainCamera ?? Camera.main;
-            burnScars.UpdateCulling(camera);
             if (fires.Count == 0) return;
-            if (topologyDirty) RefreshForestTopology();
             float now = Time.timeSinceLevelLoad;
-            Vector3 wind = NetworkSceneSingleton<LevelInfo>.i != null
-                ? NetworkSceneSingleton<LevelInfo>.i.GetWind()
-                : Vector3.zero;
-            Vector3 camPos = camera != null ? camera.transform.position : Vector3.zero;
-            FireVisualPool.Visual nearestA = null, nearestB = null, nearestC = null;
-            float distA = float.MaxValue, distB = float.MaxValue, distC = float.MaxValue;
-            int smokeAcquireBudget = 1;
-
-            const float FireCullDistanceSq = 15000f * 15000f;
-            const float FireWakeDistanceSq = 14000f * 14000f;
-            const float FlameCullDistanceSq = 9000f * 9000f;
-            const float FlameWakeDistanceSq = 8000f * 8000f;
-
             for (int i = fires.Count - 1; i >= 0; i--)
             {
-                FireSite site = fires[i];
-                if (now >= site.Expires)
-                {
-                    DemolishBurnedBuilding(site);
-                    if (site.Forest && !site.TreesCleared) QueueCellTreeClear(site);
-                    visualPool.Release(site.Visual);
-                    fuelDepotSmokePool.Release(site.BuildingSmoke);
-                    fires.RemoveAt(i);
-                    topologyDirty = true;
-                    continue;
-                }
-
-                if (site.Forest && !site.TreesCleared && site.Expires - now <= Fire.FireLifetime * 0.27f)
-                {
-                    site.TreesCleared = true;
-                    QueueCellTreeClear(site);
-                }
-
-                float distToCamSq = camera != null
-                    ? (camPos - site.Position.ToLocalPosition()).sqrMagnitude
-                    : 0f;
-
-                bool flameSleep = camera != null && distToCamSq >
-                    (site.Visual?.Sleeping == true ? FlameWakeDistanceSq : FlameCullDistanceSq);
-                bool shouldSleep = camera != null && distToCamSq >
-                    (site.BuildingSmoke?.Sleeping == true ? FireWakeDistanceSq : FireCullDistanceSq);
-
-                site.Visual?.SetSleeping(flameSleep);
-                site.BuildingSmoke?.SetSleeping(shouldSleep);
-
-                if (!flameSleep && site.Visual != null)
-                {
-                    site.Visual.SetPosition(site.Position);
-                    site.Visual.SetClusterScale(site.ClusterScale);
-                    site.Visual.LodScale = Mathf.Lerp(1f, 0.35f, Mathf.InverseLerp(1500f, 6000f, Mathf.Sqrt(distToCamSq)));
-                    site.Visual.SetPhase(
-                        Mathf.Max(0f, now - site.Born),
-                        Mathf.Clamp01((site.Expires - now) / Fire.FireLifetime),
-                        wind);
-                }
-                if (!shouldSleep)
-                {
-                    if (site.BuildingSmoke != null)
-                    {
-                        site.BuildingSmoke.SetPosition(site.Forest ? site.SmokePosition : site.Position);
-                        site.BuildingSmoke.SetForestClusterScale(site.ClusterScale);
-                        site.BuildingSmoke.SetPhase(
-                            Mathf.Max(0f, now - site.Born),
-                            Mathf.Clamp01((site.Expires - now) / Fire.FireLifetime),
-                            wind);
-                    }
-                }
-                if (site.SmokeOwner && now >= site.NextSmoke)
-                {
-                    if (!site.Forest && site.BurningBuilding == null && site.BurningMapBuilding == null)
-                    {
-                        Vector3 local = site.Position.ToLocalPosition();
-                        FindBuildings(local, out site.BurningBuilding, out site.BurningMapBuilding);
-                    }
-                    bool buildingFire = site.BurningBuilding != null || site.BurningMapBuilding != null;
-                    if (site.BuildingSmoke == null && !GameManager.IsHeadless && smokeAcquireBudget > 0 && !shouldSleep)
-                    {
-                        Vector2 halfExtents = buildingFire
-                            ? GetBuildingHalfExtents(site.BurningBuilding, site.BurningMapBuilding)
-                            : site.SmokeExtents;
-                        site.BuildingSmoke = fuelDepotSmokePool.Acquire(
-                            site.Forest ? site.SmokePosition : site.Position, halfExtents,
-                            site.Forest
-                                ? FuelDepotSmokePool.SmokeProfile.Forest
-                                : FuelDepotSmokePool.SmokeProfile.Building);
-                        if (site.BuildingSmoke != null) smokeAcquireBudget--;
-                        if (buildingFire && site.BuildingSmoke != null)
-                            BoscaliSummer.Core.Fx.ParticleFx.Spawn("fx-fuel-fireball", site.Position.ToLocalPosition(), Quaternion.identity, Mathf.Clamp(halfExtents.magnitude / 30f, 0.5f, 2.5f));
-                        site.BuildingSmoke?.SetForestClusterScale(site.ClusterScale);
-                    }
-                    site.NextSmoke = site.BuildingSmoke == null ? now + 2.4f : float.MaxValue;
-                }
-                if (camera == null || site.Visual == null || flameSleep) continue;
-                float d = distToCamSq;
-                if (d < distA)
-                {
-                    distC = distB; nearestC = nearestB;
-                    distB = distA; nearestB = nearestA;
-                    distA = d; nearestA = site.Visual;
-                }
-                else if (d < distB)
-                {
-                    distC = distB; nearestC = nearestB;
-                    distB = d; nearestB = site.Visual;
-                }
-                else if (d < distC) { distC = d; nearestC = site.Visual; }
-            }
-
-            litVisuals[0] = nearestA; litVisuals[1] = nearestB; litVisuals[2] = nearestC;
-            for (int i = 0; i < fires.Count; i++)
-            {
-                FireVisualPool.Visual visual = fires[i].Visual;
-                visual?.SetLight(visual == litVisuals[0] || visual == litVisuals[1] || visual == litVisuals[2]);
+                if (now < fires[i].Expires) continue;
+                DemolishBurnedBuilding(fires[i]);
+                fires.RemoveAt(i);
             }
 
             int count = fires.Count;
             if (count > 0)
             {
+                Vector3 wind = NetworkSceneSingleton<LevelInfo>.i != null
+                    ? NetworkSceneSingleton<LevelInfo>.i.GetWind()
+                    : Vector3.zero;
                 int start = spreadCursor % count, processed = 0;
                 for (; processed < count && spreadBudget > 0; processed++)
                     TrySpread(fires[(start + processed) % count], now, wind);
                 spreadCursor = (start + Mathf.Max(1, processed)) % count;
             }
-            if (topologyDirty) RefreshForestTopology();
-        }
-
-        private void RefreshForestTopology()
-        {
-            topologyDirty = false;
-            activeForestCells.Clear();
-            for (int i = 0; i < fires.Count; i++)
-            {
-                componentRoots[i] = i;
-                if (fires[i].Cell != null) activeForestCells[fires[i].Cell.Key] = i;
-            }
-            for (int i = 0; i < fires.Count; i++)
-            {
-                FireSite site = fires[i];
-                if (site.Cell == null) continue;
-                int mask = 0;
-                for (int edge = 0; edge < site.Cell.Count; edge++)
-                {
-                    if (!activeForestCells.TryGetValue(site.Cell.Neighbours[edge], out int j)) continue;
-                    mask |= 1 << edge;
-                    int a = ComponentRoot(i), b = ComponentRoot(j);
-                    if (a != b) componentRoots[Mathf.Max(a, b)] = Mathf.Min(a, b);
-                }
-
-                site.JoinedEdges |= mask;
-                site.Visual?.SetFrontEdges(site.JoinedEdges);
-            }
-            for (int i = 0; i < fires.Count; i++)
-            {
-                FireSite site = fires[i];
-                if (site.Cell == null) continue;
-                site.SmokeOwner = ComponentRoot(i) == i;
-                if (!site.SmokeOwner)
-                {
-                    fuelDepotSmokePool.Release(site.BuildingSmoke); site.BuildingSmoke = null;
-                    continue;
-                }
-                Vector3 sum = Vector3.zero;
-                float minX = float.MaxValue, minZ = float.MaxValue, maxX = float.MinValue, maxZ = float.MinValue;
-                int members = 0;
-                for (int j = 0; j < fires.Count; j++)
-                {
-                    if (ComponentRoot(j) != i || fires[j].Cell == null) continue;
-                    FireSite member = fires[j]; sum += member.Position.ToLocalPosition(); members++;
-                    for (int v = 0; v < member.Cell.Count; v++)
-                    {
-                        float x = member.Position.x + member.Cell.Vertices[v].X;
-                        float z = member.Position.z + member.Cell.Vertices[v].Z;
-                        minX = Mathf.Min(minX, x); maxX = Mathf.Max(maxX, x);
-                        minZ = Mathf.Min(minZ, z); maxZ = Mathf.Max(maxZ, z);
-                    }
-                }
-                site.SmokePosition = (sum / Mathf.Max(1, members)).ToGlobalPosition();
-                site.SmokeExtents = new Vector2((maxX - minX) * 0.5f, (maxZ - minZ) * 0.5f);
-                site.ClusterScale = Mathf.Clamp(1f + Mathf.Sqrt(members - 1) * 0.35f, 1f, 3f);
-                site.BuildingSmoke?.SetForestClusterScale(site.ClusterScale);
-                site.BuildingSmoke?.SetForestFootprint(site.SmokeExtents);
-                if (site.BuildingSmoke == null) site.NextSmoke = Time.timeSinceLevelLoad;
-            }
-        }
-
-        private int ComponentRoot(int index)
-        {
-            while (componentRoots[index] != index) index = componentRoots[index];
-            return index;
         }
 
         private void TrySpread(FireSite source, float now, Vector3 wind)
@@ -907,52 +542,6 @@ namespace BoscaliSummer.Fire
                 cellCooldowns.Remove(expiredCooldownCells[i]);
         }
 
-        private void QueueScorch(GlobalPosition position, float clusterScale)
-        {
-            if (scorches.Count >= MaximumScorchQueue) return;
-            float scale = Mathf.Clamp(clusterScale, 1f, 3f);
-            scorches.Enqueue(new ScorchMark
-            {
-                Position = position,
-                MarkRadius = FireScorchPolicy.BurnMarkRadius(scale),
-                TreeClearBlastRadius = FireScorchPolicy.TreeClearBlastRadius(scale),
-                ScarDiameter = FireScorchPolicy.ScarDiameter(scale)
-            });
-        }
-
-        private void QueueForestScorch(FireSite site)
-        {
-            if (scorches.Count >= MaximumScorchQueue || site.Cell == null) return;
-
-            scorches.Enqueue(new ScorchMark { Position = site.Position, Cell = site.Cell, Born = site.Born, Life = site.Expires - site.Born });
-        }
-
-        private void FindBuildings(
-            Vector3 position, out Building networkBuilding, out MapBuilding mapBuilding)
-        {
-            networkBuilding = null;
-            mapBuilding = null;
-            int count = Physics.OverlapSphereNonAlloc(position, 5f, colliderBuffer);
-            for (int i = 0; i < count; i++)
-            {
-                Collider collider = colliderBuffer[i];
-                if (collider == null) continue;
-                if (mapBuilding == null)
-                    mapBuilding = collider.GetComponentInParent<MapBuilding>();
-                if (networkBuilding == null)
-                {
-                    Building candidate = collider.GetComponentInParent<Building>();
-                    if (candidate != null && !candidate.disabled)
-                    {
-                        BuildingDefinition definition = candidate.definition as BuildingDefinition;
-                        if (definition != null && definition.buildingType == BuildingType.CIV)
-                            networkBuilding = candidate;
-                    }
-                }
-                if (networkBuilding != null && mapBuilding != null) return;
-            }
-        }
-
         private const float ImpactGroundSnapDrop = 30f;
 
         private static bool TrySnapForestFireToGround(
@@ -972,13 +561,11 @@ namespace BoscaliSummer.Fire
         private GlobalPosition SnapBuildingFireToRoof(
             GlobalPosition position, Building networkBuilding, MapBuilding mapBuilding)
         {
-            GameObject shell = networkBuilding != null
-                ? networkBuilding.gameObject
-                : mapBuilding != null ? mapBuilding.gameObject : null;
+            GameObject shell = BuildingFootprint.Shell(networkBuilding, mapBuilding);
             if (shell == null) return position;
 
             Bounds bounds;
-            if (!TryGetVisibleBuildingBounds(shell, out bounds)) return position;
+            if (!BuildingFootprint.TryVisibleBounds(shell, out bounds)) return position;
 
             Vector3 local = position.ToLocalPosition();
             float insetX = Mathf.Min(3f, bounds.extents.x * 0.28f);
@@ -1003,49 +590,11 @@ namespace BoscaliSummer.Fire
             return local.ToGlobalPosition();
         }
 
-        private static Vector2 GetBuildingHalfExtents(
-            Building networkBuilding, MapBuilding mapBuilding)
-        {
-            GameObject shell = networkBuilding != null
-                ? networkBuilding.gameObject
-                : mapBuilding != null ? mapBuilding.gameObject : null;
-            if (shell == null) return new Vector2(8f, 8f);
-
-            Bounds bounds;
-            bool found = TryGetVisibleBuildingBounds(shell, out bounds);
-            return found
-                ? new Vector2(Mathf.Max(3f, bounds.extents.x), Mathf.Max(3f, bounds.extents.z))
-                : new Vector2(8f, 8f);
-        }
-
-        private static bool TryGetVisibleBuildingBounds(GameObject shell, out Bounds bounds)
-        {
-            bounds = default(Bounds);
-            if (shell == null) return false;
-            shell.GetComponentsInChildren(false, visibleRendererBuffer);
-            bool found = false;
-            for (int i = 0; i < visibleRendererBuffer.Count; i++)
-            {
-                Renderer renderer = visibleRendererBuffer[i];
-                if (renderer == null || !renderer.enabled || renderer is ParticleSystemRenderer ||
-                    !renderer.gameObject.activeInHierarchy) continue;
-                string name = renderer.gameObject.name;
-                if (name.IndexOf("rubble", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                    name.IndexOf("wreck", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                    name.IndexOf("destroyed", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                    name.IndexOf("ruin", StringComparison.OrdinalIgnoreCase) >= 0) continue;
-                if (!found) { bounds = renderer.bounds; found = true; }
-                else bounds.Encapsulate(renderer.bounds);
-            }
-            visibleRendererBuffer.Clear();
-            return found;
-        }
-
         private void DemolishBurnedBuilding(FireSite site)
         {
             if (!Fire.DemolishUnoccupiedBuildings.Value || !GameAccess.IsServer()) return;
 
-            Vector2 ruinExtents = GetBuildingHalfExtents(
+            Vector2 ruinExtents = BuildingFootprint.HalfExtents(
                 site.BurningBuilding, site.BurningMapBuilding);
             GlobalPosition ruinAnchor = GetRuinAnchor(
                 site.Position, site.BurningBuilding, site.BurningMapBuilding);
@@ -1081,20 +630,15 @@ namespace BoscaliSummer.Fire
                     Plugin.Logger.LogInfo("Fire burned out; demolished unoccupied map building " + mapBuilding.name + ".");
             }
 
-            if (demolished)
-                RuinAftermathManager.Instance?.RegisterRuin(
-                    ruinAnchor, ruinExtents, 0f, true, true);
+            if (demolished && RuinLedger.Instance != null)
+                RuinLedger.Instance.Record(ruinAnchor, ruinExtents, true);
         }
 
         private static GlobalPosition GetRuinAnchor(
             GlobalPosition fallback, Building networkBuilding, MapBuilding mapBuilding)
         {
-            GameObject shell = networkBuilding != null
-                ? networkBuilding.gameObject
-                : mapBuilding != null ? mapBuilding.gameObject : null;
-            if (shell == null) return fallback;
-            Bounds bounds;
-            if (!TryGetVisibleBuildingBounds(shell, out bounds)) return fallback;
+            if (!BuildingFootprint.TryVisibleBounds(BuildingFootprint.Shell(networkBuilding, mapBuilding), out Bounds bounds))
+                return fallback;
             Vector3 local = fallback.ToLocalPosition();
             local.x = Mathf.Clamp(local.x, bounds.min.x, bounds.max.x);
             local.z = Mathf.Clamp(local.z, bounds.min.z, bounds.max.z);

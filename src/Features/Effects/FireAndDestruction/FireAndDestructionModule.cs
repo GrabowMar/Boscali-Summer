@@ -5,6 +5,7 @@ using BoscaliSummer.Core.Modules;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Modules.FireAndDestruction.Configuration;
 using BoscaliSummer.Modules.FireAndDestruction.Networking;
+using UnityEngine;
 
 namespace BoscaliSummer.Modules.FireAndDestruction
 {
@@ -16,6 +17,9 @@ namespace BoscaliSummer.Modules.FireAndDestruction
         {
             typeof(BulletImpactPatch),
             typeof(MissileImpactPatch),
+            typeof(HostBuildingDestructPatch),
+            typeof(BulletHitMarkPatch),
+            typeof(MissileScorchPatch),
             typeof(GroundVehicleDestructionPatch),
             typeof(BuildingHitPatch),
             typeof(BuildingDestructPatch),
@@ -40,7 +44,14 @@ namespace BoscaliSummer.Modules.FireAndDestruction
             context.AddSceneService<BuildingCarver>(16).Configure(fire);
             context.AddSceneService<BuildingHitLedger>(17).Configure(fire);
             context.AddSceneService<RuinAftermathManager>(20).Configure(fire);
-            context.AddSceneService<ModNet>(100);
+            context.AddSceneService<RuinLedger>(21);
+            if (!Application.isBatchMode)
+            {
+                FireVisualsManager visuals = context.AddSceneService<FireVisualsManager>(11);
+                context.AddService<IFireVisuals>(visuals);
+                context.AddClientEffect(visuals);
+            }
+            context.AddSceneService<ModNet>(100).Configure(fire);
             context.AddService<IFoliageCover>(fires);
             context.AddService<IFireStarter>(fires);
 

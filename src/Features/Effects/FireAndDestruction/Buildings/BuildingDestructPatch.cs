@@ -62,7 +62,7 @@ namespace BoscaliSummer.Fire
             RuinAftermathManager manager = RuinAftermathManager.Instance;
             manager?.RegisterRuin(
                 __state.RuinPosition, __state.HalfExtents, 0f,
-                GameAccess.IsServer(), Time.timeSinceLevelLoad >= 10f, !custom);
+                Time.timeSinceLevelLoad >= 10f, !custom);
 
             if (!custom && !__state.TreeRow && Time.timeSinceLevelLoad < 10f && __state.DestroyedFacade != null)
                 manager?.AttachFacade(__state.RuinPosition, __state.DestroyedFacade, true);
@@ -99,41 +99,11 @@ namespace BoscaliSummer.Fire
                 Valid = true, Building = building,
                 BuildingId = building.GetInstanceID(),
                 TreeRow = treeRow,
-                RuinPosition = building.transform.GlobalPosition(),
-                HalfExtents = new Vector2(8f, 8f),
                 DestroyedFacade = treeRow || Time.timeSinceLevelLoad >= 10f ? null : CaptureDestroyedPrefab(building)
             };
-            Renderer[] renderers = building.GetComponentsInChildren<Renderer>(false);
-            Bounds bounds = default;
-            bool found = false;
-            for (int i = 0; i < renderers.Length; i++)
-            {
-                Renderer renderer = renderers[i];
-                if (renderer == null || renderer is ParticleSystemRenderer ||
-                    !renderer.gameObject.activeInHierarchy) continue;
-                if (!found) { bounds = renderer.bounds; found = true; }
-                else bounds.Encapsulate(renderer.bounds);
-            }
-            if (found)
-            {
-                geometry.HalfExtents = new Vector2(
-                    Mathf.Max(3f, bounds.extents.x), Mathf.Max(3f, bounds.extents.z));
-                Vector3 anchor = bounds.center;
-
-                float ground = BuildingCarver.Instance != null && BuildingCarver.Instance.TryStreetLevel(building, out float street)
-                    ? street : Mathf.Max(building.transform.position.y, bounds.min.y);
-                anchor.y = ground + 0.5f;
-                geometry.RuinPosition = anchor.ToGlobalPosition();
-                Vector3 scar = bounds.center;
-                scar.y = ground + 0.2f;
-                geometry.ScarPosition = scar;
-            }
-            else
-            {
-                Vector3 fallback = building.transform.position;
-                fallback.y += 0.2f;
-                geometry.ScarPosition = fallback;
-            }
+            float? street = BuildingCarver.Instance != null && BuildingCarver.Instance.TryStreetLevel(building, out float level)
+                ? level : (float?)null;
+            BuildingFootprint.Measure(building, street, out geometry.RuinPosition, out geometry.HalfExtents, out geometry.ScarPosition);
             return geometry;
         }
 

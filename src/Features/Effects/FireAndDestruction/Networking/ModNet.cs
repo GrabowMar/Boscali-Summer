@@ -2,8 +2,11 @@ using System;
 using System.Collections;
 using System.Reflection;
 using BoscaliSummer.Fire;
+using BoscaliSummer.Core.Contracts;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Lifecycle;
+using BoscaliSummer.Core.Services;
+using BoscaliSummer.Modules.FireAndDestruction.Configuration;
 using Mirage;
 using Mirage.Serialization;
 using NuclearOption.Networking;
@@ -39,6 +42,9 @@ namespace BoscaliSummer.Modules.FireAndDestruction.Networking
         private MessageHandler registeredClientHandler;
         private NetworkServer subscribedServer;
         private float nextRegistrationCheck;
+        private FireAndDestructionSettings fire;
+
+        internal void Configure(FireAndDestructionSettings settings) => fire = settings;
 
         private void Awake()
         {
@@ -153,7 +159,7 @@ namespace BoscaliSummer.Modules.FireAndDestruction.Networking
         {
             if (!GameAccess.IsServer() || player == null || !player.IsAuthenticated) return;
             ImpactFireManager.Instance?.SendSnapshot(player);
-            RuinAftermathManager.Instance?.SendSnapshot(player);
+            if (RuinLedger.Instance != null) RuinLedger.Instance.SendSnapshot(player);
         }
 
         private void ReceiveFire(INetworkPlayer player, FireIgnitedMessage message)
@@ -162,9 +168,9 @@ namespace BoscaliSummer.Modules.FireAndDestruction.Networking
                 !float.IsFinite(message.RemainingLifetime) || message.RemainingLifetime <= 0f ||
                 !float.IsFinite(message.ClusterScale) || message.ClusterScale <= 0f)
                 return;
-            ImpactFireManager.Instance?.ReceiveIgnition(
-                new GlobalPosition(message.X, message.Y, message.Z),
-                message.RemainingLifetime, message.Forest, message.ClusterScale);
+            if (fire != null && ModuleServices.TryGet(out IFireVisuals visuals))
+                visuals.ShowFire(new GlobalPosition(message.X, message.Y, message.Z),
+                    message.RemainingLifetime, fire.FireLifetime, message.Forest, message.ClusterScale);
         }
 
         private void ReceiveRuin(INetworkPlayer player, RuinCreatedMessage message)
@@ -174,12 +180,9 @@ namespace BoscaliSummer.Modules.FireAndDestruction.Networking
                 message.HalfX <= 0f || message.HalfZ <= 0f ||
                 !float.IsFinite(message.AgeSeconds) || message.AgeSeconds < 0f)
                 return;
-            RuinAftermathManager.Instance?.RegisterRuin(
-                new GlobalPosition(message.X, message.Y, message.Z),
-                new Vector2(message.HalfX, message.HalfZ),
-                message.AgeSeconds,
-                false,
-                message.AgeSeconds < 2f);
+            if (ModuleServices.TryGet(out IFireVisuals visuals))
+                visuals.ShowRuin(new GlobalPosition(message.X, message.Y, message.Z),
+                    new Vector2(message.HalfX, message.HalfZ), message.AgeSeconds);
         }
 
         private static void InstallSerializers()

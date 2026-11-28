@@ -1,7 +1,6 @@
 using System.Collections.Generic;
 using BoscaliSummer.Modules.FireAndDestruction.Configuration;
 using BoscaliSummer.Modules.FireAndDestruction.Domain;
-using BoscaliSummer.Modules.FireAndDestruction.Networking;
 using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Core.Game;
 using UnityEngine;
@@ -52,7 +51,7 @@ namespace BoscaliSummer.Fire
 
         internal void RegisterRuin(
             GlobalPosition position, Vector2 halfExtents, float ageSeconds = 0f,
-            bool broadcast = false, bool collapseBurst = true, bool genericDebris = true)
+            bool collapseBurst = true, bool genericDebris = true)
         {
             for (int i = 0; i < ruins.Count; i++)
                 if ((ruins[i].Position - position).sqrMagnitude < 64f) return;
@@ -69,7 +68,6 @@ namespace BoscaliSummer.Fire
             ruins.Add(site);
             if (genericDebris) debrisPool.Place(position, halfExtents, collapseBurst && ageSeconds < 2f);
             if (collapseBurst && ageSeconds < 2f) collapsePool.Emit(position, halfExtents);
-            if (broadcast) ModNet.BroadcastRuin(position, halfExtents);
             nextSelection = 0f;
         }
 
@@ -88,15 +86,6 @@ namespace BoscaliSummer.Fire
             if (!debrisPool.Nudge(point, power)) return;
             if (power >= HitEscalation.MinBlastPower)
                 collapsePool.EmitImpact(point.ToGlobalPosition(), Vector3.up, 6f);
-        }
-
-        internal void SendSnapshot(Mirage.INetworkPlayer player)
-        {
-            if (!GameAccess.IsServer() || player == null) return;
-            float now = Time.timeSinceLevelLoad;
-            for (int i = 0; i < ruins.Count; i++)
-                ModNet.SendRuin(player, ruins[i].Position, ruins[i].HalfExtents,
-                    Mathf.Max(0f, now - ruins[i].Born));
         }
 
         private void Update()
