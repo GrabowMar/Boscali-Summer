@@ -100,7 +100,6 @@ namespace BoscaliSummer.Features.Strategic.Nation.Runtime
             clock.Reset(); staffGate.Reset(); adoptGate.Reset();
             ClosePresented();
             newsReady = false;
-            newsPosted = 0;
         }
 
         private void OnDestroy()

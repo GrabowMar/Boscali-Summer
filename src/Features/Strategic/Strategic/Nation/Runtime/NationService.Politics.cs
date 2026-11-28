@@ -21,7 +21,6 @@ namespace BoscaliSummer.Features.Strategic.Nation.Runtime
         private int presented, postedOurs, postedTheirs, postedAnswer;
         private Doctrine postedDoctrine, postedEnemyDoctrine;
         private bool newsReady;
-        private int newsPosted;
         private float nextPresent;
 
         private void PollAirbases(float now)
@@ -289,12 +288,12 @@ namespace BoscaliSummer.Features.Strategic.Nation.Runtime
             string us = GameAccess.TryGetLocalFaction(out FactionHQ hq) && hq.faction != null ? hq.faction.factionName.ToUpperInvariant() : "WE";
             if (newsReady)
             {
-                if (v.DecidedSerial != postedOurs && v.Decided >= 0) Post(us + " DECIDES " + Decisions.Name(v.Decided) + " · " + v.DecidedBy);
-                if (v.EnemyDecidedSerial != postedTheirs && v.EnemyDecided >= 0) Post(v.EnemyName + " DECIDES " + Decisions.Name(v.EnemyDecided));
-                if (v.Doctrine != postedDoctrine && v.Doctrine != Doctrine.None) Post(us + " CHOOSES " + Doctrines.Name(v.Doctrine) + " · " + v.DoctrineBy);
-                if (v.EnemyDoctrine != postedEnemyDoctrine && v.EnemyDoctrine != Doctrine.None) Post(v.EnemyName + " CHOOSES " + Doctrines.Name(v.EnemyDoctrine));
+                if (v.DecidedSerial != postedOurs && v.Decided >= 0) PoliticsWire.Post(us + " DECIDES " + Decisions.Name(v.Decided) + " · " + v.DecidedBy);
+                if (v.EnemyDecidedSerial != postedTheirs && v.EnemyDecided >= 0) PoliticsWire.Post(v.EnemyName + " DECIDES " + Decisions.Name(v.EnemyDecided));
+                if (v.Doctrine != postedDoctrine && v.Doctrine != Doctrine.None) PoliticsWire.Post(us + " CHOOSES " + Doctrines.Name(v.Doctrine) + " · " + v.DoctrineBy);
+                if (v.EnemyDoctrine != postedEnemyDoctrine && v.EnemyDoctrine != Doctrine.None) PoliticsWire.Post(v.EnemyName + " CHOOSES " + Doctrines.Name(v.EnemyDoctrine));
                 if (v.CabinetSerial > 0 && v.CabinetChosen >= 0 && v.CabinetSerial != postedAnswer && v.CabinetId != (int)CardId.WarCabinet)
-                    Post("CABINET · " + CabinetCards.Title(v.CabinetId, v.CabinetPlace) + ": " + CabinetCards.OptionLabel(v.CabinetId, v.CabinetChosen) + " · " + v.CabinetChosenBy);
+                    PoliticsWire.Post("CABINET · " + CabinetCards.Title(v.CabinetId, v.CabinetPlace) + ": " + CabinetCards.OptionLabel(v.CabinetId, v.CabinetChosen) + " · " + v.CabinetChosenBy);
             }
             newsReady = true;
             postedOurs = v.DecidedSerial;
@@ -302,89 +301,6 @@ namespace BoscaliSummer.Features.Strategic.Nation.Runtime
             postedDoctrine = v.Doctrine;
             postedEnemyDoctrine = v.EnemyDoctrine;
             if (v.CabinetSerial > 0 && v.CabinetChosen >= 0) postedAnswer = v.CabinetSerial;
-        }
-
-        private void Post(string headline)
-        {
-            newsPosted++;
-            PoliticsWire.Post(headline);
-        }
-
-        public static Dictionary<string, object> Probe(Dictionary<string, object> args)
-        {
-            var result = new Dictionary<string, object> { ["ok"] = live != null && live.layerOn };
-            if (live == null) return result;
-            if (args != null && args.TryGetValue("verb", out object verb) && Enum.TryParse(Convert.ToString(verb), true, out NationVerb parsed))
-                result["outcome"] = live.Request(parsed, args.TryGetValue("a", out object a) ? Convert.ToInt32(a) : 0,
-                    args.TryGetValue("b", out object b) ? Convert.ToInt32(b) : 0).ToString();
-            NationView view = live.Local;
-            if (args != null && args.TryGetValue("answer", out object answer))
-                result["answered"] = (view != null && view.CabinetSerial > 0 ? live.Request(NationVerb.Answer, view.CabinetSerial, Convert.ToInt32(answer)) : NationOutcome.NotOpen).ToString();
-            if (args != null && args.TryGetValue("decide", out object decide))
-                result["decided"] = live.Request(NationVerb.Decide, Convert.ToInt32(decide)).ToString();
-            var factions = new List<object>();
-            int cardsOpen = 0, answered = 0, doctrines = 0, decisions = 0, staffDoctrines = 0;
-            foreach (Side side in live.sides.Values)
-            {
-                NationView v = side.View;
-                PoliticsBook p = side.Politics;
-                int produced = 0;
-                for (int i = 0; i < v.Stock.Count; i++) produced += v.Stock[i].Count;
-                if (p.Card >= 0) cardsOpen++;
-                answered += p.Serial - (p.Card >= 0 && p.Chosen < 0 ? 1 : 0);
-                if (p.Doctrine != Doctrine.None) doctrines++;
-                if (p.Doctrine != Doctrine.None && p.ChosenBy == PoliticsRules.Staff) staffDoctrines++;
-                decisions += p.DecidedSerial;
-                factions.Add(new Dictionary<string, object>
-                {
-                    ["faction"] = side.Owner != null ? side.Owner.name : "", ["plants"] = v.Plants.Count, ["slots"] = v.Slots,
-                    ["economy"] = v.Economy.ToString(), ["priority"] = v.Priority.ToString(), ["building"] = v.Building, ["stock"] = produced,
-                    ["rows"] = v.Stock.Count, ["funds"] = Mathf.RoundToInt(v.Funds), ["output"] = v.Output,
-                    ["warSupport"] = Mathf.RoundToInt(p.WarSupport), ["doctrine"] = p.Doctrine.ToString(), ["rank"] = v.Rank,
-                    ["chosenBy"] = p.ChosenBy, ["card"] = p.Card, ["cardSerial"] = p.Serial, ["chosen"] = p.Chosen, ["answeredBy"] = p.AnsweredBy,
-                    ["decided"] = p.Decided >= 0 ? Decisions.Name(p.Decided) : "", ["decidedBy"] = p.DecidedBy, ["decisions"] = p.DecidedSerial,
-                    ["jets"] = v.JetsDelta, ["floor"] = (int)v.PostureFloor, ["ceiling"] = (int)v.PostureCeiling, ["moves"] = v.Moves.Count,
-                });
-            }
-            if (args != null && args.TryGetValue("convoy", out object convoy) && GameAccess.TryGetLocalFaction(out FactionHQ mine) &&
-                mine.faction.TryGetConvoyGroup(Convert.ToInt32(convoy), out Faction.ConvoyGroup group) && live.sides.TryGetValue(mine, out Side own))
-            {
-                int sent = 0;
-                while (sent < 8 && Covers(mine, group)) { mine.AddConvoy(group); sent++; }
-                int left = 0;
-                for (int i = 0; i < own.Rows.Count; i++) if (!own.Air[i]) left += own.Reserve[i];
-                result["convoysSent"] = sent;
-                result["convoyRefused"] = !Covers(mine, group);
-                result["reserveLeft"] = left;
-            }
-            int vehicleRows = 0, reserve = 0, plants = 0, stock = 0;
-            foreach (Side side in live.sides.Values)
-            {
-                for (int i = 0; i < side.Rows.Count; i++) if (!side.Air[i]) { vehicleRows++; reserve += side.Reserve[i]; }
-                plants += side.View.Plants.Count;
-                for (int i = 0; i < side.View.Stock.Count; i++) stock += side.View.Stock[i].Count;
-            }
-            if (view != null)
-                result["local"] = new Dictionary<string, object>
-                {
-                    ["warSupport"] = Mathf.RoundToInt(view.WarSupport), ["doctrine"] = view.Doctrine.ToString(), ["rank"] = view.Rank,
-                    ["cabinetSerial"] = view.CabinetSerial, ["cabinetId"] = view.CabinetId, ["cabinetChosen"] = view.CabinetChosen,
-                    ["cabinetLeft"] = Mathf.RoundToInt(view.CabinetLeft), ["decided"] = view.Decided >= 0 ? Decisions.Name(view.Decided) : "",
-                    ["enemy"] = view.EnemyName, ["enemyDoctrine"] = view.EnemyDoctrine.ToString(), ["jets"] = view.JetsDelta, ["moves"] = view.Moves.Count,
-                };
-            result["vehicleRows"] = vehicleRows;
-            result["reserve"] = reserve;
-            result["sides"] = live.sides.Count;
-            result["plantsTotal"] = plants;
-            result["stockTotal"] = stock;
-            result["cardsOpen"] = cardsOpen;
-            result["cardsAnswered"] = answered;
-            result["doctrines"] = doctrines;
-            result["staffDoctrines"] = staffDoctrines;
-            result["newsPosted"] = live.newsPosted;
-            result["decisions"] = decisions;
-            result["factions"] = factions;
-            return result;
         }
     }
 }
