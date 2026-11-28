@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using HarmonyLib;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -7,9 +6,6 @@ namespace BoscaliSummer.Features.Progression.Presentation
 {
     internal sealed class PlaneNativeDamageView
     {
-        private static readonly System.Reflection.FieldInfo PartsField = AccessTools.Field(typeof(StatusDisplay), "statusDisplays");
-        private static readonly System.Reflection.FieldInfo BackgroundField = AccessTools.Field(typeof(StatusDisplay), "aircraftBackground");
-        private static readonly System.Reflection.FieldInfo FailuresField = AccessTools.Field(typeof(StatusDisplay), "failureIndicators");
         private readonly RectTransform parent;
         private readonly Rect area;
         private GameObject copy;
@@ -27,7 +23,8 @@ namespace BoscaliSummer.Features.Progression.Presentation
 
         internal void Refresh(Aircraft aircraft)
         {
-            GameObject prefab = aircraft != null ? aircraft.GetAircraftParameters()?.StatusDisplay : null;
+            var parameters = aircraft != null ? aircraft.GetAircraftParameters() : null;
+            GameObject prefab = parameters != null ? parameters.StatusDisplay : null;
             if (prefab != source) Build(prefab);
             if (copy == null || overlays == null) return;
             List<UnitPart> parts = aircraft.partLookup;
@@ -64,7 +61,7 @@ namespace BoscaliSummer.Features.Progression.Presentation
         {
             Clear();
             source = prefab;
-            if (prefab == null || PartsField == null || BackgroundField == null) return;
+            if (prefab == null) return;
             copy = Object.Instantiate(prefab, parent, false);
             StatusDisplay status = copy.GetComponent<StatusDisplay>();
             RectTransform rect = copy.GetComponent<RectTransform>();
@@ -72,17 +69,17 @@ namespace BoscaliSummer.Features.Progression.Presentation
             status.enabled = false;
             foreach (Graphic graphic in copy.GetComponentsInChildren<Graphic>(true))
                 graphic.raycastTarget = false;
-            overlays = PartsField.GetValue(status) as List<PartStatusDisplay>;
+            overlays = status.statusDisplays;
             if (overlays != null)
             {
                 originalInk = new Color[overlays.Count];
                 for (int i = 0; i < overlays.Count; i++)
                     originalInk[i] = overlays[i]?.partImage != null ? overlays[i].partImage.color : Color.white;
             }
-            Image background = BackgroundField.GetValue(status) as Image;
+            Image background = status.aircraftBackground;
             if (background != null) background.color = Color.white;
-            if (FailuresField?.GetValue(status) is List<GameObject> failures)
-                foreach (GameObject failure in failures) if (failure != null) failure.SetActive(false);
+            if (status.failureIndicators != null)
+                foreach (GameObject failure in status.failureIndicators) if (failure != null) failure.SetActive(false);
             rect.anchorMin = rect.anchorMax = new Vector2(0f, 1f);
             rect.pivot = new Vector2(.5f, .5f);
             Bounds art = RectTransformUtility.CalculateRelativeRectTransformBounds(rect,

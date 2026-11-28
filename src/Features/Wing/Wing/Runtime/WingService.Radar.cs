@@ -91,7 +91,7 @@ namespace BoscaliSummer.Features.Wing.Runtime
                 PilotBaseState state = m.Pilot.currentState;
                 if (state is AIPilotCombatModes plane) CoreGameAccess.SetAiCurrentTarget(plane, null);
                 else if (state is AIHeloCombatState helo) CoreGameAccess.SetAiHeloCurrentTarget(helo, null);
-                m.Aircraft.weaponManager?.ClearTargetList();
+                if (m.Aircraft.weaponManager != null) m.Aircraft.weaponManager.ClearTargetList();
                 if (m.AssignedTarget != null && !AllowsTarget(m, m.AssignedTarget)) Assign(m, null);
             }
         }

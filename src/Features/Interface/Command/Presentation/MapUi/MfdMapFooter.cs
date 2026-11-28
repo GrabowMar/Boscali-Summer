@@ -218,7 +218,7 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
 
         public static void Ensure(Canvas canvas, MfdLayout.Columns columns, VirtualMFD mfd)
         {
-            if (canvas == null || mfd == null || !MapUiAccess.MfdFooterAvailable) return;
+            if (canvas == null || mfd == null) return;
 
             EnsureRoot(canvas);
             if (footer == null) return;
@@ -450,8 +450,10 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
             if (gameplayUi == null) gameplayUi = SceneSingleton<GameplayUI>.i;
             if (unitDebugUi == null) unitDebugUi = Object.FindObjectOfType<UnitDebug>(true);
             GameplayUI gameplay = gameplayUi;
-            RectTransform airbasePanel = MapUiAccess.GetSelectAirbasePanel(gameplay)?.transform as RectTransform;
-            RectTransform spectatorPanel = MapUiAccess.GetSpectatorPanel(gameplay)?.transform as RectTransform;
+            GameObject airbaseObject = MapUiAccess.GetSelectAirbasePanel(gameplay);
+            GameObject spectatorObject = MapUiAccess.GetSpectatorPanel(gameplay);
+            RectTransform airbasePanel = airbaseObject != null ? airbaseObject.transform as RectTransform : null;
+            RectTransform spectatorPanel = spectatorObject != null ? spectatorObject.transform as RectTransform : null;
             UnitDebug unitDebugComponent = unitDebugUi;
             RectTransform unitDebugPanel = unitDebugComponent != null ? unitDebugComponent.transform as RectTransform : null;
 

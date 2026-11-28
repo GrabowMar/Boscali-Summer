@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using HarmonyLib;
 using NuclearOption.MissionEditorScripts;
 using UnityEngine;
 using UnityEngine.UI;
@@ -17,15 +16,6 @@ namespace BoscaliSummer.Features.Command.Runtime
     {
         private const float CenterLiftShare = 0.055f;
         private const float BaseRefreshInterval = 0.5f;
-
-        private static readonly AccessTools.FieldRef<DynamicMap, RectTransform> MapRect = AccessTools.FieldRefAccess<DynamicMap, RectTransform>("mapRectTransform");
-        private static readonly AccessTools.FieldRef<DynamicMap, RectTransform> BackRect = AccessTools.FieldRefAccess<DynamicMap, RectTransform>("backgroundRectTransform");
-        private static readonly AccessTools.FieldRef<DynamicMap, Dictionary<Airbase, AirbaseMapIcon>> AirbasesRef =
-            AccessTools.FieldRefAccess<DynamicMap, Dictionary<Airbase, AirbaseMapIcon>>("airbaseIconLookup");
-        private static readonly AccessTools.FieldRef<CameraCockpitState, float> CockpitFovAdj =
-            AccessTools.FieldRefAccess<CameraCockpitState, float>("FOVAdjustment");
-        private static readonly AccessTools.FieldRef<CameraOrbitState, float> OrbitDistAdj =
-            AccessTools.FieldRefAccess<CameraOrbitState, float>("viewDistAdjust");
 
         internal static MapHoldKey Live { get; private set; }
         internal static bool ShowOverlays { get; private set; }
@@ -165,13 +155,13 @@ namespace BoscaliSummer.Features.Command.Runtime
         {
             CameraStateManager cam = SceneSingleton<CameraStateManager>.i;
             if (cam == null) return;
-            if (cam.currentState is CameraCockpitState cockpit && CockpitFovAdj != null)
+            if (cam.currentState is CameraCockpitState cockpit)
             {
-                CockpitFovAdj(cockpit) += 5f * scroll;
+                cockpit.FOVAdjustment += 5f * scroll;
             }
-            else if (cam.currentState is CameraOrbitState orbit && OrbitDistAdj != null)
+            else if (cam.currentState is CameraOrbitState orbit)
             {
-                OrbitDistAdj(orbit) += 0.05f * scroll * 10f;
+                orbit.viewDistAdjust += 0.05f * scroll * 10f;
             }
         }
 
@@ -185,15 +175,15 @@ namespace BoscaliSummer.Features.Command.Runtime
             ShowOverlays = ActiveOverlays && eased > 0.15f;
 
             var screen = (RectTransform)canvas.rootCanvas.transform;
-            float scale = Mathf.Max(1e-4f, MapRect(map).lossyScale.y);
+            float scale = Mathf.Max(1e-4f, map.mapRectTransform.lossyScale.y);
             float sizeShare = Mathf.Clamp(settings.QuickMapSize.Value, 0.50f, 0.90f);
             float targetSide = screen.rect.height * screen.lossyScale.y * sizeShare / scale;
             float curSide = Mathf.Lerp(map.mapScaleMinimized, targetSide, eased);
             LastSidePx = curSide;
 
-            RectTransform mapRect = MapRect(map);
+            RectTransform mapRect = map.mapRectTransform;
             mapRect.sizeDelta = Vector2.one * curSide;
-            BackRect(map).sizeDelta = mapRect.sizeDelta + new Vector2(20f, 20f);
+            map.backgroundRectTransform.sizeDelta = mapRect.sizeDelta + new Vector2(20f, 20f);
 
             Vector3 liftedCenter = screen.position + Vector3.up * (screen.rect.height * screen.lossyScale.y * CenterLiftShare);
             map.transform.position = Vector3.Lerp(restWorldPos, liftedCenter, eased);
@@ -252,7 +242,7 @@ namespace BoscaliSummer.Features.Command.Runtime
             bool show = ShowOverlays && SceneSingleton<MapOptions>.i != null && SceneSingleton<MapOptions>.i.showAirbaseIcon;
             if (show == showingAirbases) return;
             showingAirbases = show;
-            Dictionary<Airbase, AirbaseMapIcon> lookup = AirbasesRef(map);
+            Dictionary<Airbase, AirbaseMapIcon> lookup = map.airbaseIconLookup;
             if (lookup == null || map.mapImage == null) return;
             float invScale = 1f / Mathf.Max(0.1f, appliedScale);
             foreach (AirbaseMapIcon icon in lookup.Values)
@@ -313,15 +303,15 @@ namespace BoscaliSummer.Features.Command.Runtime
 
             if (map == null || DynamicMap.mapMaximized) return;
             map.transform.localPosition = Vector3.zero;
-            MapRect(map).sizeDelta = Vector2.one * map.mapScaleMinimized;
-            BackRect(map).sizeDelta = MapRect(map).sizeDelta + new Vector2(20f, 20f);
+            map.mapRectTransform.sizeDelta = Vector2.one * map.mapScaleMinimized;
+            map.backgroundRectTransform.sizeDelta = map.mapRectTransform.sizeDelta + new Vector2(20f, 20f);
             if (map.mapImage != null) map.mapImage.transform.localScale = Vector3.one * savedScale;
             if (map.mapBackground != null)
             {
                 map.mapBackground.enabled = savedBgEnabled;
                 map.mapBackground.color = savedBgColor;
             }
-            Dictionary<Airbase, AirbaseMapIcon> lookup = AirbasesRef(map);
+            Dictionary<Airbase, AirbaseMapIcon> lookup = map.airbaseIconLookup;
             if (lookup != null)
                 foreach (AirbaseMapIcon icon in lookup.Values)
                     if (icon != null && icon.gameObject.activeSelf) icon.gameObject.SetActive(false);

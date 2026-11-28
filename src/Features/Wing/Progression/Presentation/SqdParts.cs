@@ -302,7 +302,7 @@ namespace BoscaliSummer.Features.Progression.Presentation
             icon.color = AvInk.Muted;
             title.color = AvInk.Ink;
             hint.color = AvInk.Dim;
-            action?.Restyle();
+            if (action != null) action.Restyle();
         }
     }
 

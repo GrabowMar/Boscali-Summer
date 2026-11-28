@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using HarmonyLib;
 using TMPro;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -97,12 +96,6 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
             internal bool Airborne;
             internal Vector3 NativeScale;
         }
-        private static readonly AccessTools.FieldRef<MapIcon, Vector3> NativeIconPosition =
-            AccessTools.Field(typeof(MapIcon), "globalPosition") == null ? null
-                : AccessTools.FieldRefAccess<MapIcon, Vector3>("globalPosition");
-        private static readonly AccessTools.FieldRef<UnitMapIcon, TrackingInfo> NativeTrackingInfo =
-            AccessTools.Field(typeof(UnitMapIcon), "trackingInfo") == null ? null
-                : AccessTools.FieldRefAccess<UnitMapIcon, TrackingInfo>("trackingInfo");
 
         private static GameObject mapImageSource;
         private static Image mapImageComponent;
@@ -275,7 +268,7 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
 
         internal static float MetresPerViewportPixel()
         {
-            if (!IsDrawing || owner?.mapBackground == null || source == null || ModelSpanX <= 0f) return 0f;
+            if (!IsDrawing || owner == null || owner.mapBackground == null || source == null || ModelSpanX <= 0f) return 0f;
             float height = owner.mapBackground.rectTransform.rect.height;
             if (height <= 0f) return 0f;
             return 2f * camera.orthographicSize / height * source.MapSize.x / ModelSpanX;
@@ -284,7 +277,7 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
         internal static bool TryProjectModel(Vector3 modelPoint, out Vector2 viewportLocal)
         {
             viewportLocal = default;
-            if (!IsDrawing || owner?.mapBackground == null) return false;
+            if (!IsDrawing || owner == null || owner.mapBackground == null) return false;
             Vector3 screen = camera.WorldToViewportPoint(sceneRoot.transform.position + modelPoint);
             if (screen.z <= 0f) return false;
             Rect bounds = owner.mapBackground.rectTransform.rect;
@@ -296,7 +289,7 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
         internal static bool ViewportPoint(Vector2 screen, out float vx, out float vy)
         {
             vx = vy = .5f;
-            if (owner?.mapBackground == null) return false;
+            if (owner == null || owner.mapBackground == null) return false;
             RectTransform viewport = owner.mapBackground.rectTransform;
             Rect bounds = viewport.rect;
             if (bounds.width <= 0f || bounds.height <= 0f) return false;
@@ -342,7 +335,7 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
 
         internal static void PinNative(DynamicMap map)
         {
-            if (!IsDrawing || map != owner || map?.mapImage == null) return;
+            if (!IsDrawing || map != owner || map == null || map.mapImage == null) return;
             if (Mathf.Abs(map.GetZoomLevel() - 1f) > 1e-4f) map.SetZoomLevel(1f);
             if (map.mapImage.transform.localPosition != Vector3.zero)
                 map.mapImage.transform.localPosition = Vector3.zero;
@@ -598,7 +591,7 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
 
         private static bool UpdateViewportCamera(DynamicMap map)
         {
-            if (camera == null || map?.mapBackground == null || map.mapImage == null)
+            if (camera == null || map == null || map.mapBackground == null || map.mapImage == null)
                 return false;
             RectTransform viewport = map.mapBackground.rectTransform;
             RectTransform imageRect = MapImageRect(map.mapImage);

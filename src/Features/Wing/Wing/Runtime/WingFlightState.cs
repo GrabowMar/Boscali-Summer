@@ -25,7 +25,8 @@ namespace BoscaliSummer.Features.Wing.Runtime
             switch (member.Profile.Class)
             {
                 case AirframeClass.Rotary:
-                    aircraft.GetControlsFilter()?.SetAutoHover(false);
+                    var controlsFilter = aircraft.GetControlsFilter();
+                    if (controlsFilter != null) controlsFilter.SetAutoHover(false);
                     controlInputs.customAxis1 = RotaryController.AuxNeutral;
                     break;
                 case AirframeClass.FixedWing:

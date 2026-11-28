@@ -1,5 +1,4 @@
 using System;
-using HarmonyLib;
 using UnityEngine;
 using BoscaliSummer.Core;
 using BoscaliSummer.Features.Command.Domain;
@@ -8,8 +7,7 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
 {
     internal static class MapFocus
     {
-        private static AccessTools.FieldRef<DynamicMap, Vector2> positionOffset, stationaryOffset;
-        private static bool resolved, usable, warned;
+        private static bool warned;
 
         internal static bool To(float worldX, float worldZ, bool zoomIn)
         {
@@ -53,15 +51,14 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
 
         private static bool Flat(DynamicMap map, float worldX, float worldZ, bool zoomIn)
         {
-            if (!Resolve()) return false;
             try
             {
                 float current = map.GetZoomLevel();
                 float zoom = FlatFocus.Zoom(current, zoomIn);
                 if (zoom != current) map.SetZoomLevel(zoom);
-                Vector2 stationary = stationaryOffset(map);
+                Vector2 stationary = map.stationaryOffset;
                 FlatFocus.Offset(worldX, worldZ, map.mapDisplayFactor, stationary.x, stationary.y, out float x, out float z);
-                positionOffset(map) = new Vector2(x, z);
+                map.positionOffset = new Vector2(x, z);
                 return true;
             }
             catch (Exception error)
@@ -69,24 +66,6 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
                 Warn("could not move the flat map (" + error.Message + ")");
                 return false;
             }
-        }
-
-        private static bool Resolve()
-        {
-            if (resolved) return usable;
-            resolved = true;
-            try
-            {
-                positionOffset = AccessTools.FieldRefAccess<DynamicMap, Vector2>("positionOffset");
-                stationaryOffset = AccessTools.FieldRefAccess<DynamicMap, Vector2>("stationaryOffset");
-                usable = true;
-            }
-            catch (Exception error)
-            {
-                usable = false;
-                Warn("flat map offsets not found (" + error.Message + "): locate does nothing on the flat sheet");
-            }
-            return usable;
         }
 
         private static void Warn(string message)

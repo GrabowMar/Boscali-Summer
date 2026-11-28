@@ -997,10 +997,10 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
             if (eventData.button == PointerEventData.InputButton.Left)
                 MfdMapInteractions.HandleAirbaseClick(Icon);
         }
-        public void OnPointerEnter(PointerEventData eventData) =>
-            SceneSingleton<DynamicMap>.i?.DisplayTooltip(Icon);
-        public void OnPointerExit(PointerEventData eventData) =>
-            SceneSingleton<DynamicMap>.i?.HideTooltip();
+        public void OnPointerEnter(PointerEventData eventData)
+        { DynamicMap map = SceneSingleton<DynamicMap>.i; if (map != null) map.DisplayTooltip(Icon); }
+        public void OnPointerExit(PointerEventData eventData)
+        { DynamicMap map = SceneSingleton<DynamicMap>.i; if (map != null) map.HideTooltip(); }
     }
 
     internal sealed class UnitHitTarget : MonoBehaviour, IPointerClickHandler,
@@ -1013,9 +1013,9 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
             if (eventData.button == PointerEventData.InputButton.Left)
                 MfdMapInteractions.HandleUnitClick(Icon, true);
         }
-        public void OnPointerEnter(PointerEventData eventData) =>
-            SceneSingleton<DynamicMap>.i?.DisplayTooltip(Icon);
-        public void OnPointerExit(PointerEventData eventData) =>
-            SceneSingleton<DynamicMap>.i?.HideTooltip();
+        public void OnPointerEnter(PointerEventData eventData)
+        { DynamicMap map = SceneSingleton<DynamicMap>.i; if (map != null) map.DisplayTooltip(Icon); }
+        public void OnPointerExit(PointerEventData eventData)
+        { DynamicMap map = SceneSingleton<DynamicMap>.i; if (map != null) map.HideTooltip(); }
     }
 }

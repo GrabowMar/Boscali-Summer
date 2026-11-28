@@ -57,9 +57,9 @@ namespace BoscaliSummer.Features.Wing.Presentation.Wmc
             bool next = ReferenceEquals(p, upcoming);
             assign.SetRail(SquadronWords.Rail(s, next));
             AircraftDefinition current = m != null ? m.Aircraft.definition : isInbound ? launch.Type : null;
-            assign.SetText(WmcText.Cut(SquadronWords.Airframe(current?.unitName, p.LastAircraft), 44),
+            assign.SetText(WmcText.Cut(SquadronWords.Airframe(current != null ? current.unitName : null, p.LastAircraft), 44),
                 Slot(p, s, next, m, row, isInbound, launch, left, cost, airCan));
-            SetIcon(current ?? LastFlown(p));
+            SetIcon(current != null ? current : LastFlown(p));
 
             int rescuer = s == PilotStatus.Rescue ? number[at] : 0;
             airWhy = SquadronWords.AirWhy(s, false) ?? (airCan ? null : "AIR SAR · " + air);

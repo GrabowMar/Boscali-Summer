@@ -1,7 +1,5 @@
 using System.Collections;
 using System.Collections.Generic;
-using System.Reflection;
-using HarmonyLib;
 using UnityEngine;
 using BoscaliSummer.Core.Flight.Game;
 using BoscaliSummer.Core.Math;
@@ -12,9 +10,6 @@ namespace BoscaliSummer.Features.Wing.Runtime
     internal static class SafeRelocate
     {
         public static float SurfaceProbeHeight = 20f;
-
-        private static readonly FieldInfo ImpactPrev = AccessTools.Field(typeof(ImpactDetector), "velocityPrev");
-        private static readonly FieldInfo FuelPrev = AccessTools.Field(typeof(FuelTank), "velocityPrev");
 
         private static readonly List<Rigidbody> bodies = new List<Rigidbody>();
         private static readonly List<GameObject> objects = new List<GameObject>();
@@ -51,7 +46,7 @@ namespace BoscaliSummer.Features.Wing.Runtime
                     if (part.rb != null && !bodies.Contains(part.rb)) bodies.Add(part.rb);
                     if (!part.transform.IsChildOf(root)) objects.Add(part.gameObject);
                 }
-            WingLog.Verbose($"[Ground] relocating {a.definition?.unitName}: {bodies.Count} bodies, {objects.Count - 1} parts apart from it, " +
+            WingLog.Verbose($"[Ground] relocating {(a.definition != null ? a.definition.unitName : null)}: {bodies.Count} bodies, {objects.Count - 1} parts apart from it, " +
                                   $"from {origin} to {target} (graph y {graphY:0.00}, surface y {surfaceY:0.00} of {n} hits, offset " +
                                   $"{(a.definition != null ? a.definition.spawnOffset.y : 0f):0.00})");
             foreach (Rigidbody rb in bodies)
@@ -72,13 +67,11 @@ namespace BoscaliSummer.Features.Wing.Runtime
                     if (pilot != null) pilot.velocityPrev = Vector3.zero;
             foreach (GameObject o in objects)
             {
-                if (ImpactPrev != null)
-                    foreach (ImpactDetector d in o.GetComponentsInChildren<ImpactDetector>(true)) ImpactPrev.SetValue(d, Vector3.zero);
-                if (FuelPrev != null)
-                    foreach (FuelTank f in o.GetComponentsInChildren<FuelTank>(true)) FuelPrev.SetValue(f, Vector3.zero);
+                foreach (ImpactDetector d in o.GetComponentsInChildren<ImpactDetector>(true)) d.velocityPrev = Vector3.zero;
+                foreach (FuelTank f in o.GetComponentsInChildren<FuelTank>(true)) f.velocityPrev = Vector3.zero;
             }
             WingLog.Logger.LogInfo($"[Ground] moved {a.definition.unitName} to ({to.Pos.X:0}, {to.Pos.Z:0}) heading {Vec3.HeadingDeg(to.Fwd):0} (stuck, or towed round at its stand)");
-            WingManager.Instance?.StartCoroutine(Watch(a, target));
+            if (WingManager.Instance != null) WingManager.Instance.StartCoroutine(Watch(a, target));
         }
 
         private static IEnumerator Watch(Aircraft a, Vector3 target)

@@ -163,7 +163,7 @@ namespace BoscaliSummer.Features.Squad.Runtime
             pendingChatterRelease = 0f;
             pendingChatterSpeaker = pendingChatterStatus = pendingChatterMessage = null;
             lastChatterHuntId = 0;
-            ClearLocal("Waiting for a running mission."); network?.ResetScene();
+            ClearLocal("Waiting for a running mission."); if (network != null) network.ResetScene();
         }
 
         private void OnDestroy()
@@ -219,7 +219,8 @@ namespace BoscaliSummer.Features.Squad.Runtime
             if (!GameManager.GetLocalPlayer<Player>(out Player player) || player == null)
                 return "No local player found.";
             if (!careers.TryGetValue(PlayerIdentity.Of(player), out Career career)) return "No local pilot career.";
-            int count = ClearDebugWings(career, NetworkSceneSingleton<MissionManager>.i?.MissionTime ?? 0);
+            MissionManager mission = NetworkSceneSingleton<MissionManager>.i;
+            int count = ClearDebugWings(career, mission != null ? mission.MissionTime : 0);
             if (count > 0)
             {
                 Apply(Snapshot(player), PlayerIdentity.Of(player));
@@ -387,9 +388,6 @@ namespace BoscaliSummer.Features.Squad.Runtime
             }
         }
 
-        private static readonly HarmonyLib.AccessTools.FieldRef<Unit, Dictionary<PersistentID, float>> DamageCredit =
-            HarmonyLib.AccessTools.FieldRefAccess<Unit, Dictionary<PersistentID, float>>("damageCredit");
-
         internal void RecordKill(Unit victim)
         {
             if (victim == null || !victim.disabled) return;
@@ -404,14 +402,15 @@ namespace BoscaliSummer.Features.Squad.Runtime
 
         private void AddKillHeat(Unit victim)
         {
-            Dictionary<PersistentID, float> credit = DamageCredit(victim);
+            Dictionary<PersistentID, float> credit = victim.damageCredit;
             if (credit == null || credit.Count == 0 || !UnitRegistry.TryGetPersistentUnit(victim.persistentID, out PersistentUnit dead)) return;
             float worth = Mathf.Sqrt(Mathf.Max(0f, dead.definition != null ? dead.definition.value : 0f)), total = 0f;
             if (worth <= 0f) return;
             foreach (float share in credit.Values) total += share;
             if (!(total > 0f)) return;
             FactionHQ victimHq = dead.GetHQ();
-            float now = NetworkSceneSingleton<MissionManager>.i?.MissionTime ?? 0;
+            MissionManager mission = NetworkSceneSingleton<MissionManager>.i;
+            float now = mission != null ? mission.MissionTime : 0;
             foreach (KeyValuePair<PersistentID, float> entry in credit)
             {
                 if (!UnitRegistry.TryGetPersistentUnit(entry.Key, out PersistentUnit source) || source.player == null) continue;
@@ -449,7 +448,8 @@ namespace BoscaliSummer.Features.Squad.Runtime
         private static bool TryCalculateEnemyIngress(Aircraft target, FactionHQ enemyHq, out float ingressX, out float ingressZ)
         {
             ingressX = ingressZ = 0f;
-            var map = NetworkSceneSingleton<LevelInfo>.i?.LoadedMapSettings;
+            LevelInfo level = NetworkSceneSingleton<LevelInfo>.i;
+            var map = level != null ? level.LoadedMapSettings : null;
             if (map == null || target == null || enemyHq == null) return false;
             GlobalPosition player = target.GlobalPosition();
             Vector2 enemyCenter = Vector2.zero;
@@ -515,7 +515,7 @@ namespace BoscaliSummer.Features.Squad.Runtime
                 territory.TryNearestEdge(career.ProvokedHq.GetInstanceID(), playerPosition.x, playerPosition.z,
                     out ingressX, out ingressZ))
             {
-                validIngress = !IsTooCloseToFriendlies(career.Player?.HQ, ingressX, ingressZ, 15000f);
+                validIngress = !IsTooCloseToFriendlies(career.Player != null ? career.Player.HQ : null, ingressX, ingressZ, 15000f);
             }
             if (!validIngress && !TryCalculateEnemyIngress(target, career.ProvokedHq, out ingressX, out ingressZ))
                 return false;

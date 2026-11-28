@@ -54,7 +54,7 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
                 point = new Vector2(at.x, at.y);
                 return true;
             }
-            if (owner?.mapBackground == null || owner.mapImage == null) return false;
+            if (owner == null || owner.mapBackground == null || owner.mapImage == null) return false;
             Vector3 world = sceneRoot.transform.position + model;
             Vector3 screen = camera.WorldToViewportPoint(world);
             if (screen.z <= 0f) return false;
@@ -91,20 +91,19 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
             bool wasAirborne = fix.Airborne;
             fix.Airborne = false;
             if (icon is UnitMapIcon trackedIcon &&
-                (trackedIcon.unit is Aircraft || trackedIcon.unit is Missile) &&
-                NativeIconPosition != null)
+                (trackedIcon.unit is Aircraft || trackedIcon.unit is Missile))
             {
-                fix.Altitude = NativeIconPosition(icon).y / mapDisplayFactor;
+                fix.Altitude = icon.globalPosition.y / mapDisplayFactor;
 
-                TrackingInfo tracking = NativeTrackingInfo == null ? null : NativeTrackingInfo(trackedIcon);
-                bool observed = NativeTrackingInfo != null && (tracking == null || tracking.Observed());
+                TrackingInfo tracking = trackedIcon.trackingInfo;
+                bool observed = tracking == null || tracking.Observed();
                 if (trackedIcon.unit is Missile) fix.Airborne = true;
                 else if (!observed) fix.Airborne = wasAirborne;
 
                 else fix.Airborne = ((Aircraft)trackedIcon.unit).radarAlt > .2f;
             }
             if (wasAirborne != fix.Airborne) minisMoved = true;
-            if (icon is UnitMapIcon unitIcon && unitIcon.unit?.definition?.mapOrient == true)
+            if (icon is UnitMapIcon unitIcon && unitIcon.unit != null && unitIcon.unit.definition != null && unitIcon.unit.definition.mapOrient)
             {
                 float nativeAngle = symbol.eulerAngles.z;
                 if (!headings.TryGetValue(unitIcon, out HeadingMark headingMark))
@@ -121,7 +120,7 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
 
         private static void ReprojectCachedIcons()
         {
-            if (owner?.mapImage == null) return;
+            if (owner == null || owner.mapImage == null) return;
             RectTransform imageRect = MapImageRect(owner.mapImage);
             if (imageRect == null) return;
             bool fast = poseExact;
@@ -160,7 +159,7 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
 
         private static bool BuildProjection()
         {
-            if (!IsDrawing || source == null || owner?.mapBackground == null || owner.mapImage == null ||
+            if (!IsDrawing || source == null || owner == null || owner.mapBackground == null || owner.mapImage == null ||
                 !camera.orthographic) return false;
             RectTransform viewport = owner.mapBackground.rectTransform;
             Rect bounds = viewport.rect;

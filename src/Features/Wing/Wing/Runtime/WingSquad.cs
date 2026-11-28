@@ -70,13 +70,14 @@ namespace BoscaliSummer.Features.Wing.Runtime
                 return Array.Empty<Aircraft>();
 
             AircraftDefinition definition = SelectAirframe(tier);
-            Aircraft template = definition?.unitPrefab?.GetComponent<Aircraft>();
+            Aircraft template = definition != null && definition.unitPrefab != null ? definition.unitPrefab.GetComponent<Aircraft>() : null;
             if (template == null) return Array.Empty<Aircraft>();
             Loadout loadout = InterceptLoadout(definition);
             if (loadout?.weapons == null || loadout.weapons.Count == 0)
                 return Array.Empty<Aircraft>();
 
-            var map = NetworkSceneSingleton<LevelInfo>.i?.LoadedMapSettings;
+            LevelInfo level = NetworkSceneSingleton<LevelInfo>.i;
+            var map = level != null ? level.LoadedMapSettings : null;
             if (map == null || float.IsNaN(ingressX) || float.IsInfinity(ingressX) ||
                 float.IsNaN(ingressZ) || float.IsInfinity(ingressZ) ||
                 Math.Abs(ingressX) > map.MapSize.x * 0.5f - 900 ||
@@ -148,7 +149,8 @@ namespace BoscaliSummer.Features.Wing.Runtime
                 if (owned[aircraft] != target) WakeCombat(aircraft, target);
                 owned[aircraft] = target;
                 RefreshHuntTrack(aircraft, target);
-                AircraftReadout.PrimaryPilot(aircraft)?.SetPrimaryTarget(target);
+                Pilot primary = AircraftReadout.PrimaryPilot(aircraft);
+                if (primary != null) primary.SetPrimaryTarget(target);
                 changed = true;
             }
             return changed;
@@ -168,7 +170,7 @@ namespace BoscaliSummer.Features.Wing.Runtime
                 if (destroy)
                 {
                     owned.Remove(aircraft);
-                    NetworkManagerNuclearOption.i?.ServerObjectManager.Destroy(
+                    if (NetworkManagerNuclearOption.i != null) NetworkManagerNuclearOption.i.ServerObjectManager.Destroy(
                         aircraft.Identity, !aircraft.Identity.IsSceneObject);
                 }
                 else if (!aircraft.disabled) WakeCombat(aircraft, null);
@@ -203,7 +205,7 @@ namespace BoscaliSummer.Features.Wing.Runtime
                 record.Native == null || !record.Native.IsServer || record.Native.Networkplayer != null) return false;
             record.Outcome = 2;
             record.Native.NetworkunitState = Unit.UnitState.Returned;
-            NetworkManagerNuclearOption.i?.ServerObjectManager.Destroy(record.Native.Identity, !record.Native.Identity.IsSceneObject);
+            if (NetworkManagerNuclearOption.i != null) NetworkManagerNuclearOption.i.ServerObjectManager.Destroy(record.Native.Identity, !record.Native.Identity.IsSceneObject);
             record.Native = null;
             return true;
         }
@@ -267,12 +269,13 @@ namespace BoscaliSummer.Features.Wing.Runtime
                 return false;
             WeaponStation best = null;
             float opportunity = 0f;
+            var power = aircraft.GetPowerSupply();
             for (int i = 0; i < Math.Min(stations.Count, 64); i++)
             {
                 WeaponStation station = stations[i];
                 if (station == null || station.Cargo || station.Ammo <= 0 || station.WeaponInfo == null ||
                     station.WeaponInfo.nuclear ||
-                    (station.WeaponInfo.energy && (aircraft.GetPowerSupply()?.GetCharge() ?? 0f) < 0.6f)) continue;
+                    (station.WeaponInfo.energy && (power != null ? power.GetCharge() : 0f) < 0.6f)) continue;
                 float value = CombatAI.AnalyzeTarget(station, aircraft, tracking, 0f, -1f, 100f).opportunity;
                 if (value <= opportunity) continue;
                 opportunity = value;
@@ -325,13 +328,13 @@ namespace BoscaliSummer.Features.Wing.Runtime
 
         private static AircraftDefinition SelectAirframe(int tier)
         {
-            var catalogue = Encyclopedia.i?.aircraft;
+            var catalogue = Encyclopedia.i != null ? Encyclopedia.i.aircraft : null;
             string wanted = tier == 1 ? "T/A-30" : tier == 2 ? "CT-7" : tier == 3 ? "FS-12" : tier == 4 ? "FS-20" : tier == 5 ? "KR-67" : null;
             if (catalogue == null || wanted == null) return null;
             for (int i = 0; i < Math.Min(catalogue.Count, 128); i++)
             {
                 AircraftDefinition definition = catalogue[i];
-                if (definition?.unitPrefab == null ||
+                if (definition == null || definition.unitPrefab == null ||
                     definition.unitPrefab.GetComponentInChildren<AutopilotPlane>(true) == null) continue;
 
                 string name = definition.unitName ?? "";

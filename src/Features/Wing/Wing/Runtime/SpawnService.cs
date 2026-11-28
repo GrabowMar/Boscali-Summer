@@ -197,7 +197,7 @@ namespace BoscaliSummer.Features.Wing.Runtime
                 definition = DefaultEscort();
                 if (definition != null) WingToast.Show("Escort: " + definition.unitName);
             }
-            definition = definition ?? caller.definition;
+            if (definition == null) definition = caller.definition;
             GameObject prefab = definition != null ? definition.unitPrefab : null;
             Aircraft template = prefab != null ? prefab.GetComponent<Aircraft>() : null;
             if (template == null || template.pilots == null || template.pilots.Length == 0 || template.pilots[0] == null ||
@@ -477,7 +477,7 @@ namespace BoscaliSummer.Features.Wing.Runtime
         private static GroundLaunch FromHangar(Airbase airbase, AircraftDefinition definition, FieldTraffic traffic, HashSet<Hangar> used,
             Loadout loadout, float fuel, LiveryKey livery)
         {
-            if (airbase.hangars == null || !GameAccess.HangarSpawnAvailable) return null;
+            if (airbase.hangars == null) return null;
             for (int i = 0; i < airbase.hangars.Count; i++)
             {
                 Hangar h = airbase.hangars[i];
@@ -485,7 +485,7 @@ namespace BoscaliSummer.Features.Wing.Runtime
 
                 int sample = FieldBounds.SampleOf(traffic.Field, i);
                 if (sample < 0) continue;
-                GameObject before = GameAccess.GetHangarSpawnedObject(h);
+                GameObject before = h.spawnedObject;
                 if (!h.TrySpawnAircraft(null, definition, livery, loadout, fuel).Allowed) continue;
                 used.Add(h);
                 Transform t = h.GetSpawnTransform();
@@ -566,7 +566,7 @@ namespace BoscaliSummer.Features.Wing.Runtime
 
                 if ((object)g.Aircraft == null)
                 {
-                    GameObject spawned = g.Hangar != null ? GameAccess.GetHangarSpawnedObject(g.Hangar) : null;
+                    GameObject spawned = g.Hangar != null ? g.Hangar.spawnedObject : null;
                     Aircraft found = spawned != null && !ReferenceEquals(spawned, g.Before) ? spawned.GetComponent<Aircraft>() : null;
                     if (found != null) g.Aircraft = found;
                     if ((object)g.Aircraft == null)
@@ -609,7 +609,7 @@ namespace BoscaliSummer.Features.Wing.Runtime
                 float off = (at - g.Spawn.Pos).Horizontal.Length;
                 if (off > 300f)
                     WingLog.Logger.LogWarning("[Spawn] " + g.Aircraft.definition.unitName + " appeared " + (off / 1000f).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)
-                        + " km from its launch point at " + g.Field?.name);
+                        + " km from its launch point at " + (g.Field != null ? g.Field.name : null));
                 WingService wing = WingService.Instance;
                 if (wing != null && (g.Air ? wing.AdoptAir(g.Aircraft, g.Pilot)
                         : wing.AdoptGround(g.Aircraft, g.Traffic, g.Spawn, g.HangarIndex, g.StartNode, g.Pilot, g.TaxiPrefix)))

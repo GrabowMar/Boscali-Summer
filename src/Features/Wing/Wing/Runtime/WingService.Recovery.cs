@@ -195,7 +195,8 @@ namespace BoscaliSummer.Features.Wing.Runtime
         {
             m.PadHeld = m.Profile.Class != AirframeClass.FixedWing;
             Aircraft a = m.Aircraft;
-            Airbase airbase = NativeLandingBridge.Field(m.Pilot) ?? NearestAirbase(a.transform.position);
+            Airbase airbase = NativeLandingBridge.Field(m.Pilot);
+            if (airbase == null) airbase = NearestAirbase(a.transform.position);
             FieldTraffic field = airbase != null && !airbase.AttachedAirbase ? FieldRegistry.For(airbase) : null;
             if (field == null)
             {

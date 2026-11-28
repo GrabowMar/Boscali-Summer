@@ -52,7 +52,8 @@ namespace BoscaliSummer.Features.Command.Presentation
             protected override void OnPopulateMesh(VertexHelper vh)
             {
                 vh.Clear();
-                RoadNetwork network = NetworkSceneSingleton<LevelInfo>.i?.roadNetwork;
+                LevelInfo level = NetworkSceneSingleton<LevelInfo>.i;
+                RoadNetwork network = level != null ? level.roadNetwork : null;
                 IMapProjection projection = MfdMapProjection.Instance;
                 if (network?.roads == null || !projection.IsActive) return;
                 float scale = Mathf.Max(.001f, Mathf.Abs(transform.lossyScale.x));

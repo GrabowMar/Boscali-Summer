@@ -10,7 +10,7 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
     {
         private static void HideNativeGrid()
         {
-            if (owner?.gridLabels == null) return;
+            if (owner == null || owner.gridLabels == null) return;
             Transform labels = owner.gridLabels.transform;
             for (int i = 0; i < labels.childCount; i++)
             {
@@ -126,7 +126,7 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
         [HarmonyPostfix]
         private static void Postfix(ObjectiveMarker __instance) =>
             MfdTerrainRelief.ProjectMarker(__instance.transform,
-                SceneSingleton<DynamicMap>.i?.mapDisplayFactor ?? 0f);
+                SceneSingleton<DynamicMap>.i != null ? SceneSingleton<DynamicMap>.i.mapDisplayFactor : 0f);
     }
 
     [HarmonyPatch(typeof(TargetMarker), "Update")]

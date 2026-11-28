@@ -407,7 +407,7 @@ namespace BoscaliSummer.Features.Progression.Presentation
                         var node = new SkillNode(Rect, id, onSelect);
                         if (g < lanes[l].Nodes.Count - 1)
                             node.Connector = AvLay.Solid(Rect, "Connector " + id, AvTheme.Hairline);
-                        ticker?.Register(node);
+                        if (ticker != null) ticker.Register(node);
                         Rows.Add(new SkillRow { Id = id, Node = node });
                     }
                 }

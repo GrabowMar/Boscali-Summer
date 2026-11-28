@@ -156,7 +156,8 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
             nextRead = Time.unscaledTime + .15f;
             if (layoutPending) { layoutPending = false; Layout(); }
             string prompt = MapPicker.Prompt;
-            int count = SceneSingleton<DynamicMap>.i?.selectedIcons?.Count ?? 0;
+            DynamicMap map = SceneSingleton<DynamicMap>.i;
+            int count = map != null ? map.selectedIcons?.Count ?? 0 : 0;
             AvText.Set(status, !string.IsNullOrEmpty(prompt) ? prompt : count + (count == 1 ? " TRACK SELECTED" : " TRACKS SELECTED"));
             status.color = MapPicker.IsBusy ? AvInk.State(AvState.Caution) : AvInk.Dim;
             string viewStatus = !Folded ? MapSelectionDeck.StatusLine : null;
@@ -192,7 +193,7 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
 
         private static void Restyle()
         {
-            frame?.Paint(AvInk.Ground.WithAlpha(.95f), AvInk.Frame.WithAlpha(.85f));
+            if (frame != null) frame.Paint(AvInk.Ground.WithAlpha(.95f), AvInk.Frame.WithAlpha(.85f));
             if (header != null) header.color = AvInk.Raised.WithAlpha(.9f);
             if (rule != null) rule.color = AvInk.Frame.WithAlpha(.65f);
             if (title != null) title.color = AvInk.Key;

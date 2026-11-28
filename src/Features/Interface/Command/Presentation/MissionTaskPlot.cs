@@ -80,11 +80,12 @@ namespace BoscaliSummer.Features.Command.Presentation
             worldX = worldZ = 0f;
             selfX = selfZ = float.NaN;
             DynamicMap map = SceneSingleton<DynamicMap>.i;
-            Image source = map?.mapImage?.GetComponent<Image>();
+            Image source = map != null && map.mapImage != null ? map.mapImage.GetComponent<Image>() : null;
             if (source != null && source.sprite != null && ModuleServices.TryGet(out ComMapOverlay overlay))
             {
                 var grid = overlay.Grid;
-                var settings = NetworkSceneSingleton<LevelInfo>.i?.LoadedMapSettings;
+                LevelInfo level = NetworkSceneSingleton<LevelInfo>.i;
+                var settings = level != null ? level.LoadedMapSettings : null;
 
                 if (grid != null && settings != null && ValidSpan(settings.MapSize.x) && ValidSpan(settings.MapSize.y) &&
                     Mathf.Abs(grid.WorldSizeX-settings.MapSize.x) < 1f && Mathf.Abs(grid.WorldSizeY-settings.MapSize.y) < 1f)

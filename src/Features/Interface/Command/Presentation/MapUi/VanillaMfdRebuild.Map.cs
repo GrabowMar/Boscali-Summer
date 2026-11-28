@@ -289,11 +289,11 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
 
             private void SetOverlayLayer(int index, bool visible)
             {
-                if (index == 0) Overlay?.SetControlFieldVisible(visible);
-                else if (index == 1) Overlay?.SetFrontLineVisible(visible);
-                else if (index == 2) Logistics?.SetIndustryVisible(visible);
-                else if (index == 3) Logistics?.SetSupplyVisible(visible);
-                else if (index == RoadsLayer) Roads?.SetVisible(visible);
+                if (index == 0 && Overlay != null) Overlay.SetControlFieldVisible(visible);
+                else if (index == 1 && Overlay != null) Overlay.SetFrontLineVisible(visible);
+                else if (index == 2 && Logistics != null) Logistics.SetIndustryVisible(visible);
+                else if (index == 3 && Logistics != null) Logistics.SetSupplyVisible(visible);
+                else if (index == RoadsLayer && Roads != null) Roads.SetVisible(visible);
             }
 
             private bool OverlayReady(int index)

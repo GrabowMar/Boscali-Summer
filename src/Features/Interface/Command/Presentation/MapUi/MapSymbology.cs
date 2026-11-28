@@ -134,7 +134,8 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi
 
             var vehicle = unit.definition as VehicleDefinition;
             GameObject prefab = unit.definition != null ? unit.definition.unitPrefab : null;
-            symbol.GlyphSprite = MapVehicleIcons.For(prefab != null ? prefab.name : null) ??
+            Sprite glyph = MapVehicleIcons.For(prefab != null ? prefab.name : null);
+            symbol.GlyphSprite = glyph != null ? glyph :
                 MapSymbolAtlas.Glyph(GroundGlyph(vehicle != null ? vehicle.vehicleType : VehicleType.LCV));
             return symbol;
         }

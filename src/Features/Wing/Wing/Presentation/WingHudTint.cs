@@ -1,5 +1,4 @@
 using System;
-using System.Reflection;
 using HarmonyLib;
 using UnityEngine;
 using BoscaliSummer.Features.Wing.Configuration;
@@ -12,21 +11,12 @@ namespace BoscaliSummer.Features.Wing.Presentation
 {
     internal static class WingHudTint
     {
-        private static MethodInfo updateColor;
-        private static bool resolved;
-
         public static void Restore(Unit unit)
         {
             if (!TryMarker(unit, out HUDUnitMarker marker)) return;
-            if (!resolved)
-            {
-                resolved = true;
-                updateColor = AccessTools.Method(typeof(HUDUnitMarker), "UpdateColor");
-                if (updateColor == null) WingLog.Logger.LogWarning("[Map] HUDUnitMarker.UpdateColor not found; HUD marks will not clear");
-            }
             try
             {
-                updateColor?.Invoke(marker, null);
+                marker.UpdateColor();
             }
             catch (Exception)
             {

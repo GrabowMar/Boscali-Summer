@@ -493,7 +493,8 @@ namespace BoscaliSummer.Features.Wing.Runtime
             bool draft = c.Airframe == null && c.Field == null && c.Pilot == null && c.Fit == null && c.Fuel <= 0f;
             AircraftDefinition drafted = draft && WingRequisition.Selected != null && WingRequisition.Catalogue.Contains(WingRequisition.Selected)
                 ? WingRequisition.Selected : null;
-            AircraftDefinition type = drafted ?? (c.Airframe != null ? WingRequisition.FindAirframe(c.Airframe) : WingCommands.CallAirframe() ?? caller.definition);
+            AircraftDefinition type = drafted != null ? drafted : c.Airframe != null ? WingRequisition.FindAirframe(c.Airframe) : WingCommands.CallAirframe();
+            if (type == null && c.Airframe == null) type = caller.definition;
             if (type == null) return "No such airframe: " + c.Airframe;
             if (draft)
             {

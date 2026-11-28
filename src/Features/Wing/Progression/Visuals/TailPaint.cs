@@ -1,10 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
-using System.Reflection;
 using System.Threading.Tasks;
 using BepInEx.Logging;
-using HarmonyLib;
 using NuclearOption.Networking;
 using UnityEngine;
 using UnityEngine.Experimental.Rendering;
@@ -36,7 +34,6 @@ namespace BoscaliSummer.Features.Progression.Visuals
         private static readonly int UpId = Shader.PropertyToID("_EmblemUp");
         private static readonly int NormalId = Shader.PropertyToID("_EmblemNormal");
         private static readonly int ParamsId = Shader.PropertyToID("_EmblemParams");
-        private static readonly FieldInfo DamageField = AccessTools.Field(typeof(UnitPart), "damageMaterial");
 
         internal static string Status { get; private set; } = string.Empty;
 
@@ -319,7 +316,7 @@ namespace BoscaliSummer.Features.Progression.Visuals
                 worn.RemoveAt(i);
                 break;
             }
-            if (worn.Count >= MaximumWorn || DamageField == null) return;
+            if (worn.Count >= MaximumWorn) return;
             if (!aircraft.TryGetLiveryBehaviour(out LiveryBehaviour livery) || livery == null || livery.IsLoading) return;
 
             Texture source = Survey(aircraft);
@@ -373,7 +370,7 @@ namespace BoscaliSummer.Features.Progression.Visuals
             {
                 UnitPart part = parts[p];
                 if (part == null) continue;
-                List<Renderer> renderers = (DamageField.GetValue(part) as DamageMaterial)?.renderers;
+                List<Renderer> renderers = part.damageMaterial?.renderers;
                 if (renderers == null) continue;
                 for (int r = 0; r < renderers.Count; r++)
                 {
@@ -405,11 +402,11 @@ namespace BoscaliSummer.Features.Progression.Visuals
         private void Repaint(Aircraft aircraft, Texture from, Texture to)
         {
             List<UnitPart> parts = aircraft.partLookup;
-            if (parts == null || DamageField == null || from == null) return;
+            if (parts == null || from == null) return;
             for (int p = 0; p < parts.Count; p++)
             {
                 if (parts[p] == null) continue;
-                List<Renderer> renderers = (DamageField.GetValue(parts[p]) as DamageMaterial)?.renderers;
+                List<Renderer> renderers = parts[p].damageMaterial?.renderers;
                 if (renderers == null) continue;
                 for (int r = 0; r < renderers.Count; r++)
                 {

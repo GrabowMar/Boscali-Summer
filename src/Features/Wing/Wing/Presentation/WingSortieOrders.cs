@@ -54,7 +54,7 @@ namespace BoscaliSummer.Features.Wing.Presentation
             if (!Tracked(hq, u)) return null;
             if (!w.CanAttackAny(u)) return WingSortieRules.NoWeapon;
             float reach = WingSortieRules.AttackReach(CombatSupervisor.LeashMetres);
-            GlobalPosition lead = (w.LeaderUnit ?? w.Player).GlobalPosition(), at = u.GlobalPosition();
+            GlobalPosition lead = (w.LeaderUnit != null ? w.LeaderUnit : w.Player).GlobalPosition(), at = u.GlobalPosition();
             float distance = (float)System.Math.Sqrt((lead.x - at.x) * (lead.x - at.x) + (lead.z - at.z) * (lead.z - at.z));
             return distance > reach ? WingSortieRules.TooFar(distance, reach) : null;
         }

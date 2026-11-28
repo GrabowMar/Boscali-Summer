@@ -10,7 +10,7 @@ namespace BoscaliSummer.Features.Squad.Patches
     {
         private static void Postfix(Unit __instance, PersistentID lastDamagedBy, float damageAmount)
         {
-            if (GameAccess.IsServer()) SquadRuntime.Active?.RecordDamage(__instance, lastDamagedBy, damageAmount);
+            if (GameAccess.IsServer() && SquadRuntime.Active != null) SquadRuntime.Active.RecordDamage(__instance, lastDamagedBy, damageAmount);
         }
     }
 
@@ -18,7 +18,7 @@ namespace BoscaliSummer.Features.Squad.Patches
     {
         internal static void RecordKill(Unit unit)
         {
-            if (GameAccess.IsServer()) SquadRuntime.Active?.RecordKill(unit);
+            if (GameAccess.IsServer() && SquadRuntime.Active != null) SquadRuntime.Active.RecordKill(unit);
         }
     }
 
@@ -26,11 +26,11 @@ namespace BoscaliSummer.Features.Squad.Patches
     internal static class SquadPilotDeathPatch
     {
         private static void Prefix(Pilot __instance, out Player __state) =>
-            __state = __instance == null || __instance.dead ? null : __instance.aircraft?.Player;
+            __state = __instance == null || __instance.dead || __instance.aircraft == null ? null : __instance.aircraft.Player;
         private static void Postfix(Pilot __instance, Player __state)
         {
-            if (GameAccess.IsServer() && __state != null && __instance.dead)
-                SquadRuntime.Active?.RecordPilotDeath(__state, __instance);
+            if (GameAccess.IsServer() && __state != null && __instance.dead && SquadRuntime.Active != null)
+                SquadRuntime.Active.RecordPilotDeath(__state, __instance);
         }
     }
 }
